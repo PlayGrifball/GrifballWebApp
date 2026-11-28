@@ -315,15 +315,19 @@ public class HistoricalSourceServiceUnitTests : SqliteContextFixture
         refused.Gids(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns((Dictionary<string, string>?)null);
         var unreachable = Substitute.For<IGoogleSheetTabs>();
         unreachable.Gids(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns<Dictionary<string, string>?>(_ => throw new HttpRequestException("no route"));
+        var slow = Substitute.For<IGoogleSheetTabs>();
+        slow.Gids(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns<Dictionary<string, string>?>(_ => throw new TaskCanceledException("timed out"));
 
         var first = await WithTabs(refused).Refresh();
         _time.Advance(TimeSpan.FromDays(1));
         var second = await WithTabs(unreachable).Refresh();
+        _time.Advance(TimeSpan.FromDays(1));
+        var third = await WithTabs(slow).Refresh();
 
         var source = await Context.HistoricalSources.AsNoTracking().SingleAsync(s => s.HistoricalSourceID == "2019-wl19-schedule-stats");
         using (Assert.EnterMultipleScope())
         {
-            Assert.That((first.Changed.Count, first.Failed.Count, second.Failed.Count), Is.EqualTo((1, 0, 0)), "the tabs are only for links: the download stands");
+            Assert.That((first.Changed.Count, first.Failed.Count, second.Failed.Count, third.Failed.Count), Is.EqualTo((1, 0, 0, 0)), "the tabs are only for links: the download stands");
             Assert.That(source.TabGids, Is.Null);
         }
     }

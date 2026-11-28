@@ -16,6 +16,7 @@ public class HistoricalArchiveOriginsTests
 
     private static readonly string[] PlayerRows = ["A2:D2", "A3:D3"];
     private static readonly string[] RowsPastEmptyOnes = ["A3:C3", "A5:C5"];
+    private static readonly string[] OnlyBears = ["Bears"];
 
     private const string MatchId = "6f1c55aa-1b2c-4d3e-8f90-a1b2c3d4e5f6";
 
@@ -107,6 +108,34 @@ public class HistoricalArchiveOriginsTests
             Assert.That(players["Bee"].TeamOrigin, Is.Null, "its row names its team");
             Assert.That((players["Cee"].TeamName, players["Cee"].TeamOrigin?.SourceId, players["Cee"].TeamOrigin?.Cells),
                 Is.EqualTo(((string?)"Charlie", (string?)"sl20-rosters", (string?)"A2:B2")));
+        }
+    }
+
+    [Test]
+    public void RosterParser_ADraftBoardsPlayer_IsTheirCell_OnlyWithSomewhereToPutIt()
+    {
+        // A board whose labels are in column B: a note row too short to reach them is passed over
+        var board = new GrifballWebApp.Infrastructure.Excel.SheetTable
+        {
+            Name = "Teams",
+            Rows = [["", "Team Name:", "Bears"], ["", "Captain:", "Ace"], ["note"], ["", "1st Round:", "Bee"]],
+        };
+        var cells = new Dictionary<string, ArchiveOrigin>();
+
+        var teams = RosterParser.Parse(board, sourceId: "fl24", cells: cells);
+        var unrecorded = RosterParser.Parse(board, sourceId: "fl24");
+        var empty = RosterParser.Parse(new GrifballWebApp.Infrastructure.Excel.SheetTable { Name = "Empty" }, sourceId: "fl24", cells: []);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(teams.Values.Distinct(), Is.EqualTo(OnlyBears));
+            Assert.That(cells.ToDictionary(c => c.Key, c => c.Value.Cells), Is.EqualTo(new Dictionary<string, string?>
+            {
+                [GrifballWebApp.Application.Historical.HistoricalKeys.Normalize("Ace")] = "C2",
+                [GrifballWebApp.Application.Historical.HistoricalKeys.Normalize("Bee")] = "C4",
+            }), "each player's own cell");
+            Assert.That(unrecorded, Is.EqualTo(teams), "the same teams, their cells asked for nowhere");
+            Assert.That(empty, Is.Empty);
         }
     }
 }

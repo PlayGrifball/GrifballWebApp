@@ -270,6 +270,7 @@ public class HistoricalAggregateUnitTests
                 "a tab by its name, compared as the import does (trimmed, any case)");
             Assert.That((HistoricalSource.GidIn(source.TabGids, "Missing"), HistoricalSource.GidIn(null, "Stats"), HistoricalSource.GidIn("not json", "Stats")),
                 Is.EqualTo(((string?)null, (string?)null, (string?)null)), "no tab, no list, a list that can't be read");
+            Assert.That(HistoricalSource.GidIn("null", "Stats"), Is.Null, "a list of nothing");
         }
     }
 }
