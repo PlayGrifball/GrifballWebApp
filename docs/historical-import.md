@@ -103,8 +103,9 @@ Rayzyr: no account, earlier row, gamertag history or placeholder of the season h
   and `GET /api/historical-sources/{sourceID}/provenance?sheet=...` (what a tab made), sysadmins only; the Historical Import
   page has a lookup. Rows link straight to their cells: a source that is one Google Sheets tab by its gid, a whole workbook by
   its tabs' gids, which each refresh lists with the Sheets API (the xlsx export doesn't give them; `HistoricalSource.TabGids`).
-  That takes a Google API key with the Sheets API on: `HistoricalImport:GoogleApiKey`, else `YouTube:ApiKey`. Without one,
-  or for a sheet the API refuses (private), a whole workbook's rows link the workbook and name the tab and cells.
+  It reads them as the export to Google Sheets' service account (`GoogleSheets:Key`, the chart's `backend.googleCredentials`),
+  which can open any sheet shared by link. Without that key, or for a sheet it can't open, a whole workbook's rows link the
+  workbook and name the tab and cells.
 - A stats row whose team a roster tab gave (`RosterSheets`, roster tabs of another source) points at the roster's cell for
   its team (`ArchivePlayer.TeamOrigin`); a bracket drawn from per-round tabs names each series' rows. Rows imported before
   provenance began have no Created rows: the import didn't record them then.

@@ -16,8 +16,7 @@ public static class HistoricalServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddHistoricalImport(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddOptions<HistoricalImportOptions>().Bind(configuration.GetSection("HistoricalImport"))
-            .PostConfigure(o => o.GoogleApiKey = string.IsNullOrWhiteSpace(o.GoogleApiKey) ? configuration["YouTube:ApiKey"] : o.GoogleApiKey);
+        services.AddOptions<HistoricalImportOptions>().Bind(configuration.GetSection("HistoricalImport"));
         services.AddOptions<HistoricalImportWorkerOptions>().Bind(configuration.GetSection("HistoricalImport:Worker"));
         services.AddOptions<HistoricalGuardrailOptions>().Bind(configuration.GetSection("HistoricalImport:Guardrail"));
         services.AddTransient<IHistoricalImportService, HistoricalImportService>();

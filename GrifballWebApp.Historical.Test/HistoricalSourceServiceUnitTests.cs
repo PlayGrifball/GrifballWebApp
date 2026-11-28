@@ -6,6 +6,8 @@ using GrifballWebApp.Historical.Sources;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
+using NSubstitute;
+using GrifballWebApp.Infrastructure.Excel;
 
 namespace GrifballWebApp.Historical.Test;
 
@@ -274,35 +276,30 @@ public class HistoricalSourceServiceUnitTests : SqliteContextFixture
         }
     }
 
-    private static readonly byte[] TabsJson = Encoding.UTF8.GetBytes(
-        """{"sheets":[{"properties":{"sheetId":0,"title":"Stats"}},{"properties":{"sheetId":1897324,"title":"Game Results"}}]}""");
-
-    private HistoricalSourceService Keyed(string? key) => new(Context, new HistoricalSourceFetcher(new HttpClient(_handler)), _time,
-        NullLogger<HistoricalSourceService>.Instance, Microsoft.Extensions.Options.Options.Create(new GrifballWebApp.Historical.Import.HistoricalImportOptions { GoogleApiKey = key }));
+    private HistoricalSourceService WithTabs(IGoogleSheetTabs? tabs) => new(Context, new HistoricalSourceFetcher(new HttpClient(_handler)), _time,
+        NullLogger<HistoricalSourceService>.Instance, tabs);
 
     [Test]
-    public async Task ARefresh_WithAGoogleApiKey_ListsAWorkbooksTabs_AndWithoutOneAsksNothing()
+    public async Task ARefresh_WithTheServiceAccount_ListsAWorkbooksTabs_AndWithoutItAsksNothing()
     {
         await OnlyEnabled("2019-wl19-schedule-stats");
-        _respond = request => request.RequestUri!.Host switch
-        {
-            "docs.google.com" => HistoricalSourcesFakeHandler.Ok(Xlsx, HistoricalSourceFetcher.XlsxContentType),
-            "sheets.googleapis.com" => HistoricalSourcesFakeHandler.Ok(TabsJson, "application/json"),
-            _ => HistoricalSourcesFakeHandler.Status(HttpStatusCode.NotFound),
-        };
+        _respond = request => request.RequestUri!.Host == "docs.google.com"
+            ? HistoricalSourcesFakeHandler.Ok(Xlsx, HistoricalSourceFetcher.XlsxContentType)
+            : HistoricalSourcesFakeHandler.Status(HttpStatusCode.NotFound);
+        var tabs = Substitute.For<IGoogleSheetTabs>();
+        tabs.Gids(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<string, string> { ["Stats"] = "0", ["Game Results"] = "1897324" });
 
-        await Keyed(null).Refresh();
+        await WithTabs(null).Refresh();
         var unlisted = (await Context.HistoricalSources.AsNoTracking().SingleAsync(s => s.HistoricalSourceID == "2019-wl19-schedule-stats")).TabGids;
         _time.Advance(TimeSpan.FromDays(1));
-        await Keyed("the-key").Refresh();
+        await WithTabs(tabs).Refresh();
 
         var source = await Context.HistoricalSources.AsNoTracking().SingleAsync(s => s.HistoricalSourceID == "2019-wl19-schedule-stats");
-        var asked = _handler.Requests.Where(r => r.Contains("sheets.googleapis.com", StringComparison.Ordinal)).ToList();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(unlisted, Is.Null, "no key, no list");
-            Assert.That(asked, Is.EqualTo(new[] { HistoricalSourceFetcher.TabsUrl(source.SheetKey!, "the-key") }), "once, by the keyed refresh");
-            Assert.That(asked[0], Does.Contain("fields=sheets.properties(sheetId,title)"), "only the tabs' IDs and names");
+            Assert.That(unlisted, Is.Null, "no service account, no list");
+            await tabs.Received(1).Gids(source.SheetKey!, Arg.Any<CancellationToken>());
             Assert.That((HistoricalSource.GidIn(source.TabGids, "Game Results"), HistoricalSource.GidIn(source.TabGids, "Stats")), Is.EqualTo(((string?)"1897324", (string?)"0")));
         }
     }
@@ -313,14 +310,20 @@ public class HistoricalSourceServiceUnitTests : SqliteContextFixture
         await OnlyEnabled("2019-wl19-schedule-stats");
         _respond = request => request.RequestUri!.Host == "docs.google.com"
             ? HistoricalSourcesFakeHandler.Ok(Xlsx, HistoricalSourceFetcher.XlsxContentType)
-            : HistoricalSourcesFakeHandler.Status(HttpStatusCode.Forbidden);
+            : HistoricalSourcesFakeHandler.Status(HttpStatusCode.NotFound);
+        var refused = Substitute.For<IGoogleSheetTabs>();
+        refused.Gids(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns((Dictionary<string, string>?)null);
+        var unreachable = Substitute.For<IGoogleSheetTabs>();
+        unreachable.Gids(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns<Dictionary<string, string>?>(_ => throw new HttpRequestException("no route"));
 
-        var result = await Keyed("the-key").Refresh();
+        var first = await WithTabs(refused).Refresh();
+        _time.Advance(TimeSpan.FromDays(1));
+        var second = await WithTabs(unreachable).Refresh();
 
         var source = await Context.HistoricalSources.AsNoTracking().SingleAsync(s => s.HistoricalSourceID == "2019-wl19-schedule-stats");
         using (Assert.EnterMultipleScope())
         {
-            Assert.That((result.Changed.Count, result.Failed.Count), Is.EqualTo((1, 0)), "the tabs are only for links: the download stands");
+            Assert.That((first.Changed.Count, first.Failed.Count, second.Failed.Count), Is.EqualTo((1, 0, 0)), "the tabs are only for links: the download stands");
             Assert.That(source.TabGids, Is.Null);
         }
     }

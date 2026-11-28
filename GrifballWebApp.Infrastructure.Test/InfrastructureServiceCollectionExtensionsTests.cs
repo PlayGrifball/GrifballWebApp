@@ -148,6 +148,19 @@ public class InfrastructureServiceCollectionExtensionsTests
         }
     }
 
+    [TestCase(null, false)]
+    [TestCase("/etc/google-credentials/grifball.json", true)]
+    public void AddInfrastructure_ReadsSheetTabs_OnlyWithTheExportsServiceAccount(string? key, bool registered)
+    {
+        var settings = ValidInfrastructureSettings(preview: false);
+        settings["GoogleSheets:Key"] = key;
+        var services = new ServiceCollection();
+
+        services.AddInfrastructure(Config(settings), discordOff: true);
+
+        Assert.That(services.Any(d => d.ServiceType == typeof(IGoogleSheetTabs)), Is.EqualTo(registered), "the key file is read only when the tabs are asked for");
+    }
+
     private static Dictionary<string, string?> ValidInfrastructureSettings(bool preview) => new()
     {
         ["Database:Provider"] = "Sqlite",

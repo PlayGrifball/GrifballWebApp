@@ -107,9 +107,6 @@ public class HistoricalImportOptions
     /// <summary>A recorded game of the same two teams as a Waypoint game no further from it than this is that game (the
     /// Waypoint one is kept).</summary>
     public TimeSpan RecordedGameWaypointWindow { get; set; } = TimeSpan.FromMinutes(30);
-    /// <summary>A Google API key with the Sheets API on: each refresh then lists every workbook's tabs' gids, for links straight to a
-    /// row's cells (HistoricalProvenance). Unset: <c>YouTube:ApiKey</c>, the same Google project's key; neither, no lists.</summary>
-    public string? GoogleApiKey { get; set; }
 }
 
 public class HistoricalImportReport

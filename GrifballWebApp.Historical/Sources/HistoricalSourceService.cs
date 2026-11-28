@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using GrifballWebApp.Historical.Sources;
 using Microsoft.Extensions.Logging;
 using GrifballWebApp.Infrastructure;
+using GrifballWebApp.Infrastructure.Excel;
 
 namespace GrifballWebApp.Historical.Sources;
 
@@ -45,18 +46,17 @@ public class HistoricalSourceService
     private readonly HistoricalSourceFetcher _fetcher;
     private readonly TimeProvider _time;
     private readonly ILogger<HistoricalSourceService> _logger;
-    /// <summary>The Google API key a refresh lists workbooks' tabs with (HistoricalImport:GoogleApiKey); null: no lists.</summary>
-    private readonly string? _googleApiKey;
+    /// <summary>What a refresh lists workbooks' tabs with (the export's service account); null where it has no key: no lists.</summary>
+    private readonly IGoogleSheetTabs? _tabs;
 
     public HistoricalSourceService(GrifballContext context, HistoricalSourceFetcher fetcher, TimeProvider time, ILogger<HistoricalSourceService> logger,
-        Microsoft.Extensions.Options.IOptions<GrifballWebApp.Historical.Import.HistoricalImportOptions>? options = null)
+        IGoogleSheetTabs? tabs = null)
     {
         _context = context;
         _fetcher = fetcher;
         _time = time;
         _logger = logger;
-        var key = options?.Value.GoogleApiKey;
-        _googleApiKey = string.IsNullOrWhiteSpace(key) ? null : key.Trim();
+        _tabs = tabs;
     }
 
     /// <summary>Adds the catalog's new sources and brings the others' catalog fields up to date; Enabled and the fetch status
@@ -185,18 +185,21 @@ public class HistoricalSourceService
     }
 
     /// <summary>
-    /// A whole workbook's tabs' gids (a key set, its xlsx downloaded), for links straight to a row's cells. The tabs are only for
-    /// links: the Sheets API refusing (a private sheet, a key without the API) is logged, and the download stands.
+    /// A whole workbook's tabs' gids (its xlsx downloaded, the service account's key set), for links straight to a row's cells. The
+    /// tabs are only for links: the Sheets API refusing (a sheet the account can't open) is logged, and the download stands.
     /// </summary>
     private async Task ListTabs(HistoricalSource source, FetchedContent fetched, CancellationToken ct)
     {
-        if (_googleApiKey is null || source.SheetKey is null || source.Gid is not null || fetched.ContentType != HistoricalSourceFetcher.XlsxContentType)
+        if (_tabs is null || source.SheetKey is null || source.Gid is not null || fetched.ContentType != HistoricalSourceFetcher.XlsxContentType)
             return;
         try
         {
-            source.TabsListed(await _fetcher.TabGids(source.SheetKey, _googleApiKey, ct));
+            if (await _tabs.Gids(source.SheetKey, ct) is { } gids)
+                source.TabsListed(gids);
+            else
+                _logger.LogWarning("Historical source {SourceID}'s tabs could not be listed (the Sheets API refused it); its rows link the workbook", source.HistoricalSourceID);
         }
-        catch (Exception ex) when (ex is HistoricalFetchException or HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested))
+        catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested))
         {
             _logger.LogWarning("Historical source {SourceID}'s tabs could not be listed ({Reason}); its rows link the workbook", source.HistoricalSourceID,
                 ex is TaskCanceledException ? "timed out" : ex.Message);
