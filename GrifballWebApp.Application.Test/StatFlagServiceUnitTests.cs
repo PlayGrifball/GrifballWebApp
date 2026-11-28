@@ -1102,7 +1102,7 @@ internal sealed class StatFlagServiceUnitTests : ApplicationDbContextTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(flag.PlayerUserID, Is.EqualTo(ringer.Id));
-            Assert.That(flag.Reason, Does.Contain("isn't on either team's roster (a sub?)"));
+            Assert.That(flag.Reason, Does.Contain("isn't on either team's roster now (a sub, or traded since?)"));
         }
     }
 
@@ -1119,12 +1119,12 @@ internal sealed class StatFlagServiceUnitTests : ApplicationDbContextTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(flag.SeasonMatchID, Is.EqualTo(seeded.SeasonMatch.SeasonMatchID));
-            Assert.That(flag.Reason, Does.StartWith("Games 1 and 3 have the same score (2-1) and the same 8 players, 0.5 h apart"));
+            Assert.That(flag.Reason, Is.EqualTo("Games 1 and 3 have the same winner, score (2-1) and 8 players, 0.5 h apart: maybe the same game twice"));
         }
     }
 
     [Test]
-    public async Task CheckSeriesGamesAsync_AManualGameMatchingAWaypointGame_IsFlagged_UnlessPlayedFarApart()
+    public async Task CheckSeriesGamesAsync_AManualGameMatchingAWaypointGame_IsFlagged_NotOneTheOtherSideWon()
     {
         var seeded = await SeedAsync(Context, bestOf: 5);
         var waypoint = await AddMatchAsync(Context, 1, InSeason, HomeXbox, Outcomes.Won, AwayXbox, Outcomes.Lost, team0Score: 5, team1Score: 3);
@@ -1137,10 +1137,38 @@ internal sealed class StatFlagServiceUnitTests : ApplicationDbContextTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(close?.Reason, Does.StartWith("Games 1 and 2 have the same score (5-3)"));
+            Assert.That(close?.Reason, Does.StartWith("Games 1 and 2 have the same winner, score (5-3) and 8 players, 1 h apart"));
             Assert.That(await Context.StatFlags.CountAsync(f => f.Rule == StatFlagRule.PossibleDuplicateGame), Is.EqualTo(1),
-                "game 3 has the same score either way round, but a day after game 1 and 2");
+                "game 3 has the same score, but the other side won it (and a day later)");
         }
+    }
+
+    [Test]
+    public async Task AddManualGame_AlikeGamesPlayedFarApart_OrWonByTheOtherSide_AreNotFlagged()
+    {
+        var seeded = await SeedAsync(Context, bestOf: 5);
+        await _service.AddManualGame(seeded.SeasonMatch.SeasonMatchID, Entry(3, 1, playedAt: InSeason, players: FullLines(seeded)));
+        // The same score the other way round, within the hour: the away side won this one
+        await _service.AddManualGame(seeded.SeasonMatch.SeasonMatchID, Entry(1, 3, playedAt: InSeason.AddMinutes(20), players: FullLines(seeded)));
+        // The same as game 1, but four hours later
+        await _service.AddManualGame(seeded.SeasonMatch.SeasonMatchID, Entry(3, 1, playedAt: InSeason.AddHours(4), players: FullLines(seeded)));
+
+        Assert.That(await Context.StatFlags.AnyAsync(f => f.Rule == StatFlagRule.PossibleDuplicateGame), Is.False);
+    }
+
+    [Test]
+    public async Task CheckSeriesGamesAsync_AWaypointGameWithAPlayerWithNoAccount_StillMatchesItsManualEntry()
+    {
+        // Waypoint's away side had XUID 301, who has no site account: the game entered by hand can only list the other three
+        var seeded = await SeedAsync(Context, bestOf: 5);
+        var waypoint = await AddMatchAsync(Context, 1, InSeason, HomeXbox, Outcomes.Won, [201, 202, 203, 301], Outcomes.Lost, team0Score: 5, team1Score: 3);
+        seeded.SeasonMatch.AddGame(waypoint, 1);
+        await Context.SaveChangesAsync();
+
+        await _service.AddManualGame(seeded.SeasonMatch.SeasonMatchID, Entry(5, 3, playedAt: InSeason.AddMinutes(30), players: [.. FullLines(seeded).Take(7)]));
+
+        var flag = await Context.StatFlags.SingleAsync(f => f.Rule == StatFlagRule.PossibleDuplicateGame);
+        Assert.That(flag.Reason, Does.StartWith("Games 1 and 2 have the same winner, score (5-3)"));
     }
 
     [Test]
@@ -1199,6 +1227,31 @@ internal sealed class StatFlagServiceUnitTests : ApplicationDbContextTests
     {
         await SeedPlayerMatchesAsync(earlier, kills: 2, goals: 1);
         var match = (await SeedPlayerMatchesAsync(1, kills: kills, goals: 1, startDay: 20)).Single();
+
+        await _statFlags.CheckMatchAsync(match);
+
+        Assert.That(await Context.StatFlags.AnyAsync(f => f.Rule == StatFlagRule.UnusualForPlayer), Is.False);
+    }
+
+    [Test]
+    public async Task CheckMatchAsync_AnEvenCountsUsual_IsTheHalfBetween_NotRoundedDown()
+    {
+        // Five games of 0 goals and five of 1: the usual is 0.5, so 10 goals is 9.5 above it, short of the margin of 10
+        await SeedPlayerMatchesAsync(5, kills: 2, goals: 0);
+        await SeedPlayerMatchesAsync(5, kills: 2, goals: 1, startDay: 5);
+        var match = (await SeedPlayerMatchesAsync(1, kills: 2, goals: 10, startDay: 20)).Single();
+
+        await _statFlags.CheckMatchAsync(match);
+
+        Assert.That(await Context.StatFlags.AnyAsync(f => f.Rule == StatFlagRule.UnusualForPlayer), Is.False);
+    }
+
+    [Test]
+    public async Task CheckMatchAsync_MatchesOlderThanTheWindow_DontSetTheUsual()
+    {
+        // Ten games a year before: outside the 180 days, so the player has no usual for this one
+        await SeedPlayerMatchesAsync(10, kills: 2, goals: 1);
+        var match = (await SeedPlayerMatchesAsync(1, kills: 40, goals: 1, startDay: 365)).Single();
 
         await _statFlags.CheckMatchAsync(match);
 

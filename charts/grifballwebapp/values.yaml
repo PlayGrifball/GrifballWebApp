@@ -197,6 +197,8 @@ backend:
     #   # A Halo player's kills or goals at least UnusualFactor times their median over their last UnusualHistoryGames
     #   # matches, and UnusualMinMargin above it, once they have UnusualMinHistory (UnusualForPlayer).
     #   UnusualHistoryGames: 20
+    #   # Only matches this many days before the one judged count toward the usual.
+    #   UnusualHistoryDays: 180
     #   UnusualMinHistory: 10
     #   UnusualFactor: 5
     #   UnusualMinMargin: 10

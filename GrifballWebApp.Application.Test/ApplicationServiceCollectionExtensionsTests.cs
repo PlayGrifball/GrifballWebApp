@@ -357,6 +357,7 @@ internal sealed class ApplicationServiceCollectionExtensionsTests
 
     [TestCase("DuplicateGameWithinHours", "-1", "DuplicateGameWithinHours must not be negative")]
     [TestCase("UnusualHistoryGames", "0", "UnusualHistoryGames must be positive")]
+    [TestCase("UnusualHistoryDays", "0", "UnusualHistoryDays must be positive")]
     [TestCase("UnusualMinHistory", "0", "UnusualMinHistory must be positive and at most UnusualHistoryGames")]
     [TestCase("UnusualMinHistory", "21", "UnusualMinHistory must be positive and at most UnusualHistoryGames")]
     [TestCase("UnusualFactor", "1", "UnusualFactor must be above 1")]

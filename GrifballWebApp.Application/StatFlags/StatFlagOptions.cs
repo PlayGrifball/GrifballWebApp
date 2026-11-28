@@ -47,6 +47,10 @@ public class StatFlagOptions
     /// <summary>A Halo player's usual is their median over this many of their previous matches (StatFlagRule.UnusualForPlayer).</summary>
     public int UnusualHistoryGames { get; set; } = 20;
 
+    /// <summary>Only matches within this many days before the one judged count toward the usual: a long-standing player's
+    /// whole history is never read, and their form from long ago doesn't set it.</summary>
+    public int UnusualHistoryDays { get; set; } = 180;
+
     /// <summary>A player with fewer previous matches than this has no usual yet: nothing is unusual for them.</summary>
     public int UnusualMinHistory { get; set; } = 10;
 

@@ -166,6 +166,7 @@ public static class ApplicationServiceCollectionExtensions
                     (options.MaxGoalsPerMinute <= 0, "MaxGoalsPerMinute must be positive"),
                     (options.DuplicateGameWithinHours < 0, "DuplicateGameWithinHours must not be negative"),
                     (options.UnusualHistoryGames <= 0, "UnusualHistoryGames must be positive"),
+                    (options.UnusualHistoryDays <= 0, "UnusualHistoryDays must be positive"),
                     (options.UnusualMinHistory <= 0 || options.UnusualMinHistory > options.UnusualHistoryGames, "UnusualMinHistory must be positive and at most UnusualHistoryGames"),
                     (options.UnusualFactor <= 1, "UnusualFactor must be above 1"),
                     (options.UnusualMinMargin < 0, "UnusualMinMargin must not be negative"),
