@@ -104,6 +104,11 @@ public class DataPullServicePullAsyncUnitTests : SqliteContextFixture
         // oldest first, the big game has ten earlier ones to be judged by (StatFlagRule.UnusualForPlayer); saved in any
         // other order it might have had fewer and never been flagged
         var service = new DataPullService(NullLogger<DataPullService>.Instance, _halo, Context, _getsert, new GrifballWebApp.Application.StatFlags.StatFlagService(Context));
+        // The two players, known once: every match's lookup gives the same tracked account
+        Context.XboxUsers.AddRange(XboxUser.FromXbox(1, "gt1"), XboxUser.FromXbox(9, "gt9"));
+        await Context.SaveChangesAsync();
+        _getsert.GetsertXboxUserByXuid(Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(ci => Context.XboxUsers.Single(x => x.XboxUserID == ci.Arg<long>()));
         var ids = Enumerable.Range(0, 11).Select(_ => Guid.NewGuid()).ToList();
         for (var day = 0; day < ids.Count; day++)
         {

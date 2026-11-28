@@ -217,7 +217,8 @@ public class StatFlagService
         var latest = matches.Max(m => m.StartTime);
         if (xuids.Count == 0 || latest is null)
             return Array.Empty<PastGame>().ToLookup(_ => 0L);
-        var from = matches.Min(m => m.StartTime ?? latest.Value).AddDays(-_options.UnusualHistoryDays);
+        // A batch whose latest has a start time has an earliest one too: Min skips the matches without
+        var from = matches.Min(m => m.StartTime)!.Value.AddDays(-_options.UnusualHistoryDays);
         var rows = await _context.HaloMatchParticipants
             .Where(p => xuids.Contains(p.XboxUserID) && p.MatchTeam.Match.StartTime != null && p.MatchTeam.Match.StartTime >= from && p.MatchTeam.Match.StartTime < latest)
             .Select(p => new { p.XboxUserID, p.MatchID, Start = p.MatchTeam.Match.StartTime!.Value, p.Kills, p.Score, p.Goals, Decoded = p.MatchTeam.Match.ScoreLayout != null })
@@ -372,7 +373,7 @@ public class StatFlagService
     private static Finding DuplicateFinding(GameShape a, GameShape b)
     {
         var apart = a.At is DateTime atA && b.At is DateTime atB ? $", {Math.Abs((atA - atB).TotalHours):0.#} h apart" : "";
-        var (low, high) = a.SeriesGameID < b.SeriesGameID ? (a.SeriesGameID, b.SeriesGameID) : (b.SeriesGameID, a.SeriesGameID);
+        var (low, high) = (Math.Min(a.SeriesGameID, b.SeriesGameID), Math.Max(a.SeriesGameID, b.SeriesGameID));
         return new Finding(StatFlagRule.PossibleDuplicateGame, null,
             $"Games {a.GameNumber} and {b.GameNumber} have the same winner, score ({a.Winner.Score}-{a.Loser.Score}) and {a.Winner.Count + a.Loser.Count} players{apart}: maybe the same game twice",
             Discriminator: ((long)low << 32) | (uint)high);
@@ -388,8 +389,8 @@ public class StatFlagService
                 recorded.Participants.Count(p => p.RecordedGameTeamID == t.RecordedGameTeamID)))).ToList();
             return Shape(game, recorded.IsManual, sides, recorded.PlayedAt);
         }
-        if (game.Match is not { } match)
-            return null;
+        // Not a recorded game, so a Halo match: a series game is one or the other (CK_Event_SeriesGames_OneGame)
+        var match = game.Match!;
         var teams = match.MatchTeams.Select(t => (t.Outcome, Side: new SideShape(t.Score,
             t.MatchParticipants.Select(p => userIDByXuid.GetValueOrDefault(p.XboxUserID)).Where(id => id > 0).ToHashSet(),
             t.MatchParticipants.Count))).ToList();
@@ -401,7 +402,7 @@ public class StatFlagService
     {
         var winners = sides.Where(s => s.Outcome is Outcomes.Won).ToList();
         var losers = sides.Where(s => s.Outcome is Outcomes.Lost).ToList();
-        if (sides.Count != 2 || winners.Count != 1 || losers.Count != 1 || sides.Any(s => s.Side.Count == 0))
+        if (winners.Count != 1 || losers.Count != 1 || sides.Any(s => s.Side.Count == 0))
             return null;
         return new GameShape(game.SeriesGameID, game.GameNumber, enteredByHand, winners[0].Side, losers[0].Side, at);
     }

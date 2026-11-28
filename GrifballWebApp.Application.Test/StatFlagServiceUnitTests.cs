@@ -1132,6 +1132,8 @@ internal sealed class StatFlagServiceUnitTests : ApplicationDbContextTests
         await _service.AddManualGame(seeded.SeasonMatch.SeasonMatchID, Entry(1, 3, playedAt: InSeason.AddMinutes(20), players: FullLines(seeded)));
         // The same as game 1, but four hours later
         await _service.AddManualGame(seeded.SeasonMatch.SeasonMatchID, Entry(3, 1, playedAt: InSeason.AddHours(4), players: FullLines(seeded)));
+        // The same winner and score as game 1 within the hour, but a different losing side (one player fewer)
+        await _service.AddManualGame(seeded.SeasonMatch.SeasonMatchID, Entry(3, 1, playedAt: InSeason.AddMinutes(30), players: [.. FullLines(seeded).Take(7)]));
 
         Assert.That(await Context.StatFlags.AnyAsync(f => f.Rule == StatFlagRule.PossibleDuplicateGame), Is.False);
     }
@@ -1152,11 +1154,29 @@ internal sealed class StatFlagServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task CheckSeriesGamesAsync_AnUndatedManualGame_ThenItsWaypointPull_IsFlagged_WithoutATimeApart()
+    {
+        // Entered by hand first, every player listed and no date; pulled later from Waypoint, where XUID 301 has no account
+        var seeded = await SeedAsync(Context, bestOf: 5);
+        await _service.AddManualGame(seeded.SeasonMatch.SeasonMatchID, Entry(5, 3, players: FullLines(seeded)));
+        var waypoint = await AddMatchAsync(Context, 1, InSeason, HomeXbox, Outcomes.Won, [201, 202, 203, 301], Outcomes.Lost, team0Score: 5, team1Score: 3);
+        seeded.SeasonMatch.AddGame(waypoint, 2);
+        await Context.SaveChangesAsync();
+
+        await _statFlags.CheckSeriesGamesAsync(seeded.SeasonMatch.SeasonMatchID);
+
+        var flag = await Context.StatFlags.SingleAsync(f => f.Rule == StatFlagRule.PossibleDuplicateGame);
+        Assert.That(flag.Reason, Is.EqualTo("Games 1 and 2 have the same winner, score (5-3) and 8 players: maybe the same game twice"));
+    }
+
+    [Test]
     public async Task CheckSeriesGamesAsync_TwoWaypointGamesAlike_AreNotFlagged()
     {
         var seeded = await SeedAsync(Context, bestOf: 3);
         seeded.SeasonMatch.AddGame(await AddMatchAsync(Context, 1, InSeason, HomeXbox, Outcomes.Won, AwayXbox, Outcomes.Lost), 1);
         seeded.SeasonMatch.AddGame(await AddMatchAsync(Context, 2, InSeason.AddMinutes(15), HomeXbox, Outcomes.Won, AwayXbox, Outcomes.Lost), 2);
+        // And a tie, which has no winner to compare
+        seeded.SeasonMatch.AddGame(await AddMatchAsync(Context, 3, InSeason.AddMinutes(30), HomeXbox, Outcomes.Tie, AwayXbox, Outcomes.Tie, team0Score: 2, team1Score: 2), 3);
         await Context.SaveChangesAsync();
 
         await _statFlags.CheckSeriesGamesAsync(seeded.SeasonMatch.SeasonMatchID);
@@ -1166,7 +1186,7 @@ internal sealed class StatFlagServiceUnitTests : ApplicationDbContextTests
 
     /// <summary>Halo matches of XUID 101 alone, one a day from 1 Jan 2026: <paramref name="kills"/> kills and
     /// <paramref name="goals"/> goals each (an undecoded match's goals are its Score).</summary>
-    private async Task<List<Domain.Halo.Match>> SeedPlayerMatchesAsync(int count, int kills, int goals, int startDay = 0)
+    private async Task<List<Domain.Halo.Match>> SeedPlayerMatchesAsync(int count, int kills, int goals, int startDay = 0, CustomScoreLayout? layout = null)
     {
         if (!await Context.XboxUsers.AnyAsync(x => x.XboxUserID == 101))
             Context.XboxUsers.Add(XboxUser.FromXbox(101, "GT101"));
@@ -1174,7 +1194,7 @@ internal sealed class StatFlagServiceUnitTests : ApplicationDbContextTests
         for (var i = 0; i < count; i++)
         {
             var start = SeasonStart.AddDays(startDay + i);
-            var match = Domain.Halo.Match.Seed(Guid.NewGuid(), startTime: start, endTime: start.AddMinutes(10), duration: TimeSpan.FromMinutes(10));
+            var match = Domain.Halo.Match.Seed(Guid.NewGuid(), startTime: start, endTime: start.AddMinutes(10), duration: TimeSpan.FromMinutes(10), scoreLayout: layout);
             match.AddTeam(0, 1, Outcomes.Won);
             match.AddParticipant(0, 101, new MatchParticipantStats { Kills = kills, Deaths = 5, Score = goals });
             Context.Matches.Add(match);
@@ -1187,7 +1207,11 @@ internal sealed class StatFlagServiceUnitTests : ApplicationDbContextTests
     [Test]
     public async Task CheckMatchAsync_KillsAndGoalsFarAboveThePlayersUsual_AreFlaggedAsUnusual()
     {
-        await SeedPlayerMatchesAsync(10, kills: 4, goals: 1);
+        // Thirteen earlier games (an odd count): eleven of 4 kills and 1 goal, a decoded one with no goals recorded, and an
+        // undecoded one whose Score (25) is past a plain number: neither of those two counts toward the goals
+        await SeedPlayerMatchesAsync(11, kills: 4, goals: 1);
+        await SeedPlayerMatchesAsync(1, kills: 4, goals: 0, startDay: 11, layout: CustomScoreLayout.Plain);
+        await SeedPlayerMatchesAsync(1, kills: 4, goals: 25, startDay: 12);
         var match = (await SeedPlayerMatchesAsync(1, kills: 31, goals: 12, startDay: 20)).Single();
 
         await _statFlags.CheckMatchAsync(match);
