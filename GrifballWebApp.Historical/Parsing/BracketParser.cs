@@ -365,7 +365,7 @@ public static partial class BracketParser
 
     /// <summary>A section's games: its runs two by two, a game each. A grand final's second game of its teams is its sudden death.</summary>
     /// <summary>A team's run of rows in a round tab: its name, seed, rows and wins, and its first and last rows (its series' cells).</summary>
-    private readonly record struct Run(string Team, int? Seed, int Rows, decimal Wins, string[] First, string[] Last);
+    private readonly record struct Run(string Team, int? TeamSeed, int Rows, decimal Wins, string[] First, string[] Last);
 
     private static List<Draft> Pair(string sourceId, string sheet, Func<string[], string[], ArchiveOrigin> between, (Bracket Bracket, int Round) section, List<Run> runs, List<string> warnings)
     {
@@ -383,8 +383,8 @@ public static partial class BracketParser
                 Round = suddenDeath ? section.Round + 1 : section.Round,
                 Home = home.Team,
                 Away = away.Team,
-                HomeSeed = home.Seed,
-                AwaySeed = away.Seed,
+                HomeSeed = home.TeamSeed,
+                AwaySeed = away.TeamSeed,
                 // One game
                 HomeWins = GameWon(winner, SeasonMatchSide.Home),
                 AwayWins = GameWon(winner, SeasonMatchSide.Away),
