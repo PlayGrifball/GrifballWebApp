@@ -17,13 +17,14 @@ public class GoogleSheetTabsUnitTests
     [Test]
     public async Task Gids_AreEachTabsIDByItsName_AskingForNothingElse()
     {
-        _handler.Respond = _ => """{"sheets":[{"properties":{"sheetId":0,"title":"Stats"}},{"properties":{"sheetId":1897324,"title":"Game Results"}},{"properties":{"title":"No ID"}}]}""";
+        // As the API answers: a field at its default is left out, so the first tab (gid 0) has no sheetId
+        _handler.Respond = _ => """{"sheets":[{"properties":{"title":"Stats"}},{"properties":{"sheetId":1897324,"title":"Game Results"}},{"properties":{"sheetId":5}}]}""";
 
         var gids = await Tabs().Gids("abc", CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(gids, Is.EqualTo(new Dictionary<string, string> { ["Stats"] = "0", ["Game Results"] = "1897324" }), "a tab without an ID is left out");
+            Assert.That(gids, Is.EqualTo(new Dictionary<string, string> { ["Stats"] = "0", ["Game Results"] = "1897324" }), "no sheetId is gid 0; a tab without a title is left out");
             Assert.That(_handler.Requests.Single().Url, Does.Contain("/v4/spreadsheets/abc").And.Contain("fields=sheets.properties(sheetId,title)"));
         }
     }
@@ -37,13 +38,24 @@ public class GoogleSheetTabsUnitTests
         Assert.That(await Tabs().Gids("private", CancellationToken.None), Is.Null);
     }
 
-    [TestCase(null, null)]
-    [TestCase("  ", null)]
-    [TestCase("/etc/google-credentials/grifball.json", "/etc/google-credentials/grifball.json")]
-    public void KeyPath_IsTheExportsKeyFile_WhenSet(string? key, string? expected)
+    [Test]
+    public void KeyPath_IsTheExportsKeyFile_OnlyWhenItIsThere()
     {
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["GoogleSheets:Key"] = key }).Build();
+        var file = Path.GetTempFileName();
+        try
+        {
+            string? KeyPath(string? key) => GoogleSheetTabs.KeyPath(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["GoogleSheets:Key"] = key }).Build());
 
-        Assert.That(GoogleSheetTabs.KeyPath(configuration), Is.EqualTo(expected));
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That((KeyPath(null), KeyPath("  ")), Is.EqualTo(((string?)null, (string?)null)));
+                Assert.That(KeyPath(file), Is.EqualTo(file));
+                Assert.That(KeyPath(file + ".missing"), Is.Null, "an optional secret not there: the chart still names its path");
+            }
+        }
+        finally
+        {
+            File.Delete(file);
+        }
     }
 }

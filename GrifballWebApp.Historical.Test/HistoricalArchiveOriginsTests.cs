@@ -138,4 +138,22 @@ public class HistoricalArchiveOriginsTests
             Assert.That(empty, Is.Empty);
         }
     }
+
+    [Test]
+    public void Build_ATeamTheTabCarriedDown_IsNotTheRostersEvenWhenItAgrees()
+    {
+        // Bee's team cell is blank: the tab carries Alpha down from Ace's row, as the roster tab also says
+        var source = Source("wl21", new HistoricalSourceConfig
+            {
+                Season = new SeasonDefaults { Name = "Winter League 2021", Game = "reach" },
+                Tabs = [new() { Name = "Stats", CarryTeam = true }],
+                RosterSheets = ["Rosters"],
+            },
+            Workbook(("Stats", [Row("Player", "Team", "Kills"), Row("Ace", "Alpha", 3), Row("Bee", null, 2)]),
+                ("Rosters", [Row("Team Name", "Player Name"), Row("Alpha", "Bee")])));
+
+        var bee = HistoricalArchiveBuilder.Build([source]).Input.Seasons.Seasons.Single().Players.Single(p => p.Gamertag == "Bee");
+
+        Assert.That((bee.TeamName, bee.TeamOrigin), Is.EqualTo(((string?)"Alpha", (ArchiveOrigin?)null)), "the stats tab named the team");
+    }
 }

@@ -103,6 +103,9 @@ public class HistoricalSource : AuditableEntity
         Title = listing.Title;
         Url = listing.Url;
         Kind = listing.Kind;
+        // Another workbook: the gids listed were the old one's
+        if (SheetKey != listing.SheetKey)
+            TabGids = null;
         SheetKey = listing.SheetKey;
         Gid = listing.Gid;
         CsvSheetName = listing.CsvSheetName;
@@ -172,20 +175,62 @@ public class HistoricalSource : AuditableEntity
         return true;
     }
 
-    /// <summary>A tab's gid in <see cref="TabGids"/>, by its name (trimmed, any case); null for a tab it hasn't, or no list.</summary>
-    public static string? GidIn(string? tabGids, string sheet)
+    /// <summary>The workbook's tabs couldn't be listed (the Sheets API refused it): the gids kept go, as they may no longer be its
+    /// tabs'. True when there were some.</summary>
+    public bool TabsUnlisted()
+    {
+        if (TabGids is null)
+            return false;
+        TabGids = null;
+        Raise(new HistoricalSourceChanged(this));
+        return true;
+    }
+
+    /// <summary>The gids by name a <see cref="TabGids"/> holds; null for none, or one that can't be read.</summary>
+    public static IReadOnlyDictionary<string, string>? TabGidsOf(string? tabGids)
     {
         if (string.IsNullOrWhiteSpace(tabGids))
             return null;
         try
         {
-            var gids = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(tabGids);
-            return gids?.FirstOrDefault(g => string.Equals(g.Key.Trim(), sheet.Trim(), StringComparison.OrdinalIgnoreCase)).Value;
+            return System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(tabGids);
         }
         catch (System.Text.Json.JsonException)
         {
             return null;
         }
+    }
+
+    /// <summary>A tab's gid in <see cref="TabGids"/>, by its name (trimmed, any case); null for a tab it hasn't, or no list.</summary>
+    public static string? GidIn(string? tabGids, string sheet) => GidAmong(TabGidsOf(tabGids), sheet);
+
+    /// <summary>
+    /// A tab's gid, by the name the xlsx export gave it: the title as it is (trimmed, any case), else the one title the export
+    /// would have named so (cut to <see cref="XlsxSheetNameLength"/> characters, those Excel refuses replaced: compared by their
+    /// letters and digits). Null for none, or two alike.
+    /// </summary>
+    public static string? GidAmong(IReadOnlyDictionary<string, string>? gids, string sheet)
+    {
+        if (gids is null)
+            return null;
+        var name = sheet.Trim();
+        if (gids.FirstOrDefault(g => string.Equals(g.Key.Trim(), name, StringComparison.OrdinalIgnoreCase)) is { Key: not null } exact)
+            return exact.Value;
+        var key = XlsxKey(name);
+        var alike = gids.Where(g => XlsxKey(g.Key) == key).Take(2).ToList();
+        return key.Length > 0 && alike.Count == 1 ? alike[0].Value : null;
+    }
+
+    /// <summary>The longest name an Excel tab takes: the xlsx export cuts a longer title.</summary>
+    public const int XlsxSheetNameLength = 31;
+
+    private static readonly char[] XlsxRefused = [':', '\\', '/', '?', '*', '[', ']'];
+
+    /// <summary>A tab name as the xlsx export would write it, by its letters and digits only (lower case).</summary>
+    private static string XlsxKey(string name)
+    {
+        var safe = new string(name.Trim().Select(c => XlsxRefused.Contains(c) ? '_' : c).ToArray());
+        return new string(safe[..Math.Min(safe.Length, XlsxSheetNameLength)].Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
     }
 
     private void EnsureDownloadable()

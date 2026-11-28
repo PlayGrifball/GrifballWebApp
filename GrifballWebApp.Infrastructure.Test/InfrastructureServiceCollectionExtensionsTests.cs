@@ -148,17 +148,28 @@ public class InfrastructureServiceCollectionExtensionsTests
         }
     }
 
-    [TestCase(null, false)]
-    [TestCase("/etc/google-credentials/grifball.json", true)]
-    public void AddInfrastructure_ReadsSheetTabs_OnlyWithTheExportsServiceAccount(string? key, bool registered)
+    [Test]
+    public void AddInfrastructure_ReadsSheetTabs_OnlyWithTheExportsServiceAccountsKeyFile()
     {
-        var settings = ValidInfrastructureSettings(preview: false);
-        settings["GoogleSheets:Key"] = key;
-        var services = new ServiceCollection();
+        var file = Path.GetTempFileName();
+        try
+        {
+            bool Registered(string? key)
+            {
+                var settings = ValidInfrastructureSettings(preview: false);
+                settings["GoogleSheets:Key"] = key;
+                var services = new ServiceCollection();
+                services.AddInfrastructure(Config(settings), discordOff: true);
+                return services.Any(d => d.ServiceType == typeof(IGoogleSheetTabs));
+            }
 
-        services.AddInfrastructure(Config(settings), discordOff: true);
-
-        Assert.That(services.Any(d => d.ServiceType == typeof(IGoogleSheetTabs)), Is.EqualTo(registered), "the key file is read only when the tabs are asked for");
+            Assert.That((Registered(null), Registered(file + ".missing"), Registered(file)), Is.EqualTo((false, false, true)),
+                "no key, a key file not mounted (an optional secret), the key file");
+        }
+        finally
+        {
+            File.Delete(file);
+        }
     }
 
     private static Dictionary<string, string?> ValidInfrastructureSettings(bool preview) => new()

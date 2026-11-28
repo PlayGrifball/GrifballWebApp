@@ -294,6 +294,9 @@ public class HistoricalSourceServiceUnitTests : SqliteContextFixture
         var unlisted = (await Context.HistoricalSources.AsNoTracking().SingleAsync(s => s.HistoricalSourceID == "2019-wl19-schedule-stats")).TabGids;
         _time.Advance(TimeSpan.FromDays(1));
         await WithTabs(tabs).Refresh();
+        // Unchanged, its tabs listed already: not asked again
+        _time.Advance(TimeSpan.FromDays(1));
+        await WithTabs(tabs).Refresh();
 
         var source = await Context.HistoricalSources.AsNoTracking().SingleAsync(s => s.HistoricalSourceID == "2019-wl19-schedule-stats");
         using (Assert.EnterMultipleScope())
@@ -317,18 +320,42 @@ public class HistoricalSourceServiceUnitTests : SqliteContextFixture
         unreachable.Gids(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns<Dictionary<string, string>?>(_ => throw new HttpRequestException("no route"));
         var slow = Substitute.For<IGoogleSheetTabs>();
         slow.Gids(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns<Dictionary<string, string>?>(_ => throw new TaskCanceledException("timed out"));
+        var signedOut = Substitute.For<IGoogleSheetTabs>();
+        signedOut.Gids(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns<Dictionary<string, string>?>(_ => throw new InvalidOperationException("token refused"));
 
         var first = await WithTabs(refused).Refresh();
         _time.Advance(TimeSpan.FromDays(1));
         var second = await WithTabs(unreachable).Refresh();
         _time.Advance(TimeSpan.FromDays(1));
         var third = await WithTabs(slow).Refresh();
+        _time.Advance(TimeSpan.FromDays(1));
+        var fourth = await WithTabs(signedOut).Refresh();
 
         var source = await Context.HistoricalSources.AsNoTracking().SingleAsync(s => s.HistoricalSourceID == "2019-wl19-schedule-stats");
         using (Assert.EnterMultipleScope())
         {
-            Assert.That((first.Changed.Count, first.Failed.Count, second.Failed.Count, third.Failed.Count), Is.EqualTo((1, 0, 0, 0)), "the tabs are only for links: the download stands");
+            Assert.That((first.Changed.Count, first.Failed.Count, second.Failed.Count, third.Failed.Count, fourth.Failed.Count), Is.EqualTo((1, 0, 0, 0, 0)), "the tabs are only for links: the download stands");
             Assert.That(source.TabGids, Is.Null);
         }
+    }
+
+    [Test]
+    public async Task ARefresh_WhoseTabsAreRefusedNow_DropsTheGidsItHad()
+    {
+        await OnlyEnabled("2019-wl19-schedule-stats");
+        var page = Xlsx;
+        _respond = request => request.RequestUri!.Host == "docs.google.com"
+            ? HistoricalSourcesFakeHandler.Ok(page, HistoricalSourceFetcher.XlsxContentType)
+            : HistoricalSourcesFakeHandler.Status(HttpStatusCode.NotFound);
+        var tabs = Substitute.For<IGoogleSheetTabs>();
+        tabs.Gids(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(new Dictionary<string, string> { ["Stats"] = "0" }, (Dictionary<string, string>?)null);
+        await WithTabs(tabs).Refresh();
+
+        // The sheet changed and its tabs can no longer be listed (made private): the gids may not be its tabs' now
+        page = HistoricalXlsx.Workbook(("Stats", HistoricalXlsx.StatsTab(("B", "T", 2))));
+        _time.Advance(TimeSpan.FromDays(1));
+        await WithTabs(tabs).Refresh();
+
+        Assert.That((await Context.HistoricalSources.AsNoTracking().SingleAsync(s => s.HistoricalSourceID == "2019-wl19-schedule-stats")).TabGids, Is.Null);
     }
 }

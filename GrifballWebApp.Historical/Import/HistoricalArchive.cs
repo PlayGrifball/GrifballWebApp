@@ -105,6 +105,13 @@ public sealed record ArchiveOrigin(string SourceId, string? Sheet = null, string
         return row => tabs.Where(t => t.Index.ContainsKey(row)).Select(t => Row(sourceId, t.Sheet, t.Index[row])).FirstOrDefault();
     }
 
+    /// <summary>The rows from one to another, by the rows themselves (a round tab's team runs): indexed once.</summary>
+    public static Func<string[], string[], ArchiveOrigin> BetweenOf(string sourceId, SheetTable sheet)
+    {
+        var index = RowIndexes(sheet);
+        return (first, last) => Rows(sourceId, sheet, index[first], index[last]);
+    }
+
     /// <summary>Each of a tab's rows' index, by the row itself.</summary>
     private static Dictionary<string[], int> RowIndexes(SheetTable sheet)
     {

@@ -120,5 +120,5 @@ internal sealed class HistoricalProvenanceServiceUnitTests : ApplicationDbContex
     [TestCase("Missing", "C4", null)]
     [TestCase(null, "C4", null)]
     public void CellsUrl_AWholeWorkbooksTab_ByTheGidsItsTabsWereListedWith(string? sheet, string cells, string? expected)
-        => Assert.That(HistoricalProvenanceService.CellsUrl("abc", null, null, sheet, cells, """{"Game Results":"1897324","Stats":"0"}"""), Is.EqualTo(expected));
+        => Assert.That(HistoricalProvenanceService.CellsUrl("abc", null, null, sheet, cells, HistoricalSource.TabGidsOf("""{"Game Results":"1897324","Stats":"0"}""")), Is.EqualTo(expected));
 }

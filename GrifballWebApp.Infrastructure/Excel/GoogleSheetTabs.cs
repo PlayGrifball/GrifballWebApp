@@ -28,9 +28,10 @@ public sealed class GoogleSheetTabs(SheetsService sheets) : IGoogleSheetTabs
         return new SheetsService(new Google.Apis.Services.BaseClientService.Initializer { HttpClientInitializer = credential });
     }
 
-    /// <summary>The service account's key file, when the configuration names one.</summary>
+    /// <summary>The service account's key file, when the configuration names one that is there (the chart names its path even when
+    /// an optional secret isn't mounted).</summary>
     public static string? KeyPath(IConfiguration configuration)
-        => configuration.GetValue<string>("GoogleSheets:Key") is { } path && !string.IsNullOrWhiteSpace(path) ? path : null;
+        => configuration.GetValue<string>("GoogleSheets:Key") is { } path && !string.IsNullOrWhiteSpace(path) && File.Exists(path) ? path : null;
 
     public async Task<Dictionary<string, string>?> Gids(string spreadsheetID, CancellationToken ct)
     {
@@ -42,8 +43,9 @@ public sealed class GoogleSheetTabs(SheetsService sheets) : IGoogleSheetTabs
             var spreadsheet = await request.ExecuteAsync(ct);
             var gids = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var properties in (spreadsheet.Sheets ?? []).Select(s => s.Properties).OfType<Google.Apis.Sheets.v4.Data.SheetProperties>())
-                if (properties.Title is { } title && properties.SheetId is int id)
-                    gids.TryAdd(title, id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                // The API leaves out a field at its default: no sheetId is the first tab's 0
+                if (properties.Title is { } title)
+                    gids.TryAdd(title, (properties.SheetId ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture));
             return gids;
         }
         catch (GoogleApiException)

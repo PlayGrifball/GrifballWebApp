@@ -300,7 +300,7 @@ public static partial class SeasonStatsParser
             if (TryParseTabRow(sheet, r, config, tab, columns, sides, rosters, stints, ref currentTeam) is { } player)
             {
                 player.Origin = ArchiveOrigin.Row(sourceId, sheet, r);
-                player.TeamOrigin = RosterTeamCell(player, sheet, r, tab, columns, rosters, rosterCells);
+                player.TeamOrigin = RosterTeamCell(player, sheet, r, tab, columns, rosters, rosterCells, currentTeam);
                 players.Add(player);
             }
         }
@@ -620,13 +620,13 @@ public static partial class SeasonStatsParser
     [GeneratedRegex(@"^(W|L)\s+vs\s+(.+?)\s*\(", RegexOptions.IgnoreCase)]
     private static partial Regex SideBySideTeamHeader();
 
-    /// <summary>The roster cell a row's team came from: when its own team cell names none (blank, a side, a label) and the
-    /// roster's team is the one it took.</summary>
+    /// <summary>The roster cell a row's team came from: when its own team cell names none (blank, a side, a label), the tab didn't
+    /// carry it down from a row above (<paramref name="carried"/>, a CarryTeam tab), and the roster's team is the one it took.</summary>
     private static ArchiveOrigin? RosterTeamCell(ArchivePlayer player, SheetTable sheet, int r, StatsTab tab, Dictionary<int, (string Key, string Header)> columns,
-        Dictionary<string, string> rosters, Dictionary<string, ArchiveOrigin> rosterCells)
+        Dictionary<string, string> rosters, Dictionary<string, ArchiveOrigin> rosterCells, string? carried)
     {
         var key = HistoricalKeys.Normalize(player.Gamertag);
-        if (player.TeamName is null || !rosterCells.TryGetValue(key, out var cell) || rosters.GetValueOrDefault(key) != player.TeamName)
+        if (player.TeamName is null || (tab.CarryTeam && player.TeamName == carried) || !rosterCells.TryGetValue(key, out var cell) || rosters.GetValueOrDefault(key) != player.TeamName)
             return null;
         var (_, rowTeam) = NameCells(sheet, r, tab, columns);
         return string.IsNullOrWhiteSpace(rowTeam) || HistoricalKeys.IsExcludedTeamName(rowTeam) || ArchiveCells.Number(rowTeam) is not null ? cell : null;
