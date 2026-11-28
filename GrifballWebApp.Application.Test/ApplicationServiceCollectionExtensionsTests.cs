@@ -355,6 +355,23 @@ internal sealed class ApplicationServiceCollectionExtensionsTests
         Assert.That(ex!.Message, Does.Contain($"{setting} must be positive"));
     }
 
+    [TestCase("DuplicateGameWithinHours", "-1", "DuplicateGameWithinHours must not be negative")]
+    [TestCase("UnusualHistoryGames", "0", "UnusualHistoryGames must be positive")]
+    [TestCase("UnusualMinHistory", "0", "UnusualMinHistory must be positive and at most UnusualHistoryGames")]
+    [TestCase("UnusualMinHistory", "21", "UnusualMinHistory must be positive and at most UnusualHistoryGames")]
+    [TestCase("UnusualFactor", "1", "UnusualFactor must be above 1")]
+    [TestCase("UnusualMinMargin", "-1", "UnusualMinMargin must not be negative")]
+    public void AddValidatedStatFlagOptions_TheUnusualAndDuplicateSettingsOutOfRange_Throw(string setting, string value, string message)
+    {
+        var services = new ServiceCollection();
+        services.AddValidatedStatFlagOptions(Config(new() { [$"StatFlags:{setting}"] = value }));
+        using var provider = services.BuildServiceProvider();
+
+        var ex = Assert.Throws<ArgumentException>(() => _ = provider.GetRequiredService<IOptions<StatFlagOptions>>().Value);
+
+        Assert.That(ex!.Message, Does.Contain(message));
+    }
+
     [Test]
     public void AddValidatedStatFlagOptions_TheDefaults_ResolveWithoutThrowing()
     {

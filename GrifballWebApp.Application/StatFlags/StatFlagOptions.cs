@@ -38,4 +38,21 @@ public class StatFlagOptions
 
     /// <summary>The same, for goals.</summary>
     public float MaxGoalsPerMinute { get; set; } = 2f;
+
+    /// <summary>Two games of one series (at least one entered by hand) with the same score and players count as maybe the same
+    /// game (StatFlagRule.PossibleDuplicateGame) when played within this many hours of each other; an undated game is
+    /// compared by score and players alone.</summary>
+    public int DuplicateGameWithinHours { get; set; } = 3;
+
+    /// <summary>A Halo player's usual is their median over this many of their previous matches (StatFlagRule.UnusualForPlayer).</summary>
+    public int UnusualHistoryGames { get; set; } = 20;
+
+    /// <summary>A player with fewer previous matches than this has no usual yet: nothing is unusual for them.</summary>
+    public int UnusualMinHistory { get; set; } = 10;
+
+    /// <summary>Kills or goals at least this many times the player's usual are unusual (with <see cref="UnusualMinMargin"/>).</summary>
+    public float UnusualFactor { get; set; } = 5f;
+
+    /// <summary>And at least this many above it, so a usual of 1 doesn't make 5 unusual.</summary>
+    public int UnusualMinMargin { get; set; } = 10;
 }

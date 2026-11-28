@@ -1082,6 +1082,141 @@ internal sealed class StatFlagServiceUnitTests : ApplicationDbContextTests
         Assert.That(await Context.StatFlags.AnyAsync(f => f.Rule == StatFlagRule.DateOutsideMatchWeek), Is.False);
     }
 
+    /// <summary>Every player of both seeded teams, 4v4, with no goals entered.</summary>
+    private static ManualGamePlayerRequestDto[] FullLines(Seeded seeded) =>
+        [.. seeded.HomeUsers.Select(u => Line(u.Id, true)), .. seeded.AwayUsers.Select(u => Line(u.Id, false))];
+
+    [Test]
+    public async Task AddManualGame_WithAPlayerOnNeitherRoster_IsFlagged_AsMaybeASub()
+    {
+        var seeded = await SeedAsync(Context);
+        var ringer = User.Seed(userName: "ringer", displayName: "Ringer");
+        ringer.TieToXbox(XboxUser.FromXbox(999, "Ringer"));
+        Context.Users.Add(ringer);
+        await Context.SaveChangesAsync();
+        var dto = Entry(2, 1, playedAt: InSeason, players: [.. FullLines(seeded).Take(7), Line(ringer.Id, false)]);
+
+        await _service.AddManualGame(seeded.SeasonMatch.SeasonMatchID, dto);
+
+        var flag = await Context.StatFlags.SingleAsync(f => f.Rule == StatFlagRule.NotOnRoster);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(flag.PlayerUserID, Is.EqualTo(ringer.Id));
+            Assert.That(flag.Reason, Does.Contain("isn't on either team's roster (a sub?)"));
+        }
+    }
+
+    [Test]
+    public async Task AddManualGame_TheSameGameEnteredTwice_IsFlaggedOnTheSeries_ADifferentScoreIsNot()
+    {
+        var seeded = await SeedAsync(Context, bestOf: 5);
+        await _service.AddManualGame(seeded.SeasonMatch.SeasonMatchID, Entry(2, 1, playedAt: InSeason, players: FullLines(seeded)));
+        await _service.AddManualGame(seeded.SeasonMatch.SeasonMatchID, Entry(3, 1, playedAt: InSeason.AddMinutes(20), players: FullLines(seeded)));
+
+        await _service.AddManualGame(seeded.SeasonMatch.SeasonMatchID, Entry(2, 1, playedAt: InSeason.AddMinutes(30), players: FullLines(seeded)));
+
+        var flag = await Context.StatFlags.SingleAsync(f => f.Rule == StatFlagRule.PossibleDuplicateGame);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(flag.SeasonMatchID, Is.EqualTo(seeded.SeasonMatch.SeasonMatchID));
+            Assert.That(flag.Reason, Does.StartWith("Games 1 and 3 have the same score (2-1) and the same 8 players, 0.5 h apart"));
+        }
+    }
+
+    [Test]
+    public async Task CheckSeriesGamesAsync_AManualGameMatchingAWaypointGame_IsFlagged_UnlessPlayedFarApart()
+    {
+        var seeded = await SeedAsync(Context, bestOf: 5);
+        var waypoint = await AddMatchAsync(Context, 1, InSeason, HomeXbox, Outcomes.Won, AwayXbox, Outcomes.Lost, team0Score: 5, team1Score: 3);
+        seeded.SeasonMatch.AddGame(waypoint, 1);
+        await Context.SaveChangesAsync();
+
+        await _service.AddManualGame(seeded.SeasonMatch.SeasonMatchID, Entry(5, 3, playedAt: InSeason.AddHours(1), players: FullLines(seeded)));
+        var close = await Context.StatFlags.SingleOrDefaultAsync(f => f.Rule == StatFlagRule.PossibleDuplicateGame);
+        await _service.AddManualGame(seeded.SeasonMatch.SeasonMatchID, Entry(3, 5, playedAt: InSeason.AddDays(1), players: FullLines(seeded)));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(close?.Reason, Does.StartWith("Games 1 and 2 have the same score (5-3)"));
+            Assert.That(await Context.StatFlags.CountAsync(f => f.Rule == StatFlagRule.PossibleDuplicateGame), Is.EqualTo(1),
+                "game 3 has the same score either way round, but a day after game 1 and 2");
+        }
+    }
+
+    [Test]
+    public async Task CheckSeriesGamesAsync_TwoWaypointGamesAlike_AreNotFlagged()
+    {
+        var seeded = await SeedAsync(Context, bestOf: 3);
+        seeded.SeasonMatch.AddGame(await AddMatchAsync(Context, 1, InSeason, HomeXbox, Outcomes.Won, AwayXbox, Outcomes.Lost), 1);
+        seeded.SeasonMatch.AddGame(await AddMatchAsync(Context, 2, InSeason.AddMinutes(15), HomeXbox, Outcomes.Won, AwayXbox, Outcomes.Lost), 2);
+        await Context.SaveChangesAsync();
+
+        await _statFlags.CheckSeriesGamesAsync(seeded.SeasonMatch.SeasonMatchID);
+
+        Assert.That(await Context.StatFlags.AnyAsync(f => f.Rule == StatFlagRule.PossibleDuplicateGame), Is.False);
+    }
+
+    /// <summary>Halo matches of XUID 101 alone, one a day from 1 Jan 2026: <paramref name="kills"/> kills and
+    /// <paramref name="goals"/> goals each (an undecoded match's goals are its Score).</summary>
+    private async Task<List<Domain.Halo.Match>> SeedPlayerMatchesAsync(int count, int kills, int goals, int startDay = 0)
+    {
+        if (!await Context.XboxUsers.AnyAsync(x => x.XboxUserID == 101))
+            Context.XboxUsers.Add(XboxUser.FromXbox(101, "GT101"));
+        var matches = new List<Domain.Halo.Match>();
+        for (var i = 0; i < count; i++)
+        {
+            var start = SeasonStart.AddDays(startDay + i);
+            var match = Domain.Halo.Match.Seed(Guid.NewGuid(), startTime: start, endTime: start.AddMinutes(10), duration: TimeSpan.FromMinutes(10));
+            match.AddTeam(0, 1, Outcomes.Won);
+            match.AddParticipant(0, 101, new MatchParticipantStats { Kills = kills, Deaths = 5, Score = goals });
+            Context.Matches.Add(match);
+            matches.Add(match);
+        }
+        await Context.SaveChangesAsync();
+        return matches;
+    }
+
+    [Test]
+    public async Task CheckMatchAsync_KillsAndGoalsFarAboveThePlayersUsual_AreFlaggedAsUnusual()
+    {
+        await SeedPlayerMatchesAsync(10, kills: 4, goals: 1);
+        var match = (await SeedPlayerMatchesAsync(1, kills: 31, goals: 12, startDay: 20)).Single();
+
+        await _statFlags.CheckMatchAsync(match);
+
+        var flag = await Context.StatFlags.SingleAsync(f => f.Rule == StatFlagRule.UnusualForPlayer);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(flag.Discriminator, Is.EqualTo(101));
+            Assert.That(flag.Reason, Is.EqualTo("GT101: 31 kills (usually 4), 12 goals (usually 1), unusual for them, not necessarily wrong"));
+        }
+    }
+
+    [TestCase(9, 31, TestName = "CheckMatchAsync_APlayerWithTooFewEarlierMatches_HasNoUsualYet")]
+    // 11 is over five times the usual 2, but only 9 above it
+    [TestCase(10, 11, TestName = "CheckMatchAsync_KillsNotFarEnoughAboveTheUsual_AreNotUnusual")]
+    public async Task CheckMatchAsync_UnusualNeedsHistoryAndAMargin(int earlier, int kills)
+    {
+        await SeedPlayerMatchesAsync(earlier, kills: 2, goals: 1);
+        var match = (await SeedPlayerMatchesAsync(1, kills: kills, goals: 1, startDay: 20)).Single();
+
+        await _statFlags.CheckMatchAsync(match);
+
+        Assert.That(await Context.StatFlags.AnyAsync(f => f.Rule == StatFlagRule.UnusualForPlayer), Is.False);
+    }
+
+    [Test]
+    public async Task CheckMatchesAsync_JudgesEachMatchOnlyByTheMatchesBeforeIt()
+    {
+        // A big game first, then ten quiet ones: the big one had no history yet, and the quiet ones aren't unusual
+        var big = await SeedPlayerMatchesAsync(1, kills: 40, goals: 1);
+        var quiet = await SeedPlayerMatchesAsync(10, kills: 3, goals: 1, startDay: 1);
+
+        await _statFlags.CheckMatchesAsync([.. big, .. quiet]);
+
+        Assert.That(await Context.StatFlags.AnyAsync(f => f.Rule == StatFlagRule.UnusualForPlayer), Is.False);
+    }
+
     private async Task<Domain.Halo.Match> SeedTimedMatchAsync(TimeSpan duration, int kills, int deaths, int goals)
     {
         Context.XboxUsers.Add(XboxUser.FromXbox(101, "GT101"));

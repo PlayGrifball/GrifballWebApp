@@ -44,6 +44,9 @@ export class StatFlagsComponent implements OnInit {
       case 'KillsDoNotMatchDeaths': return "Kills don't match deaths";
       case 'DateOutsideMatchWeek': return "Date outside the match's week";
       case 'StatsExceedGameLength': return "Stats beyond the game's length";
+      case 'NotOnRoster': return 'Not on either roster';
+      case 'PossibleDuplicateGame': return 'Maybe the same game twice';
+      case 'UnusualForPlayer': return 'Unusual for the player';
       default: return rule;
     }
   }

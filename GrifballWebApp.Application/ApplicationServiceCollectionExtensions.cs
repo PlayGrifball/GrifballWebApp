@@ -164,6 +164,11 @@ public static class ApplicationServiceCollectionExtensions
                     (options.MaxDaysFromScheduled < 0, "MaxDaysFromScheduled must not be negative"),
                     (options.MaxKillsOrDeathsPerMinute <= 0, "MaxKillsOrDeathsPerMinute must be positive"),
                     (options.MaxGoalsPerMinute <= 0, "MaxGoalsPerMinute must be positive"),
+                    (options.DuplicateGameWithinHours < 0, "DuplicateGameWithinHours must not be negative"),
+                    (options.UnusualHistoryGames <= 0, "UnusualHistoryGames must be positive"),
+                    (options.UnusualMinHistory <= 0 || options.UnusualMinHistory > options.UnusualHistoryGames, "UnusualMinHistory must be positive and at most UnusualHistoryGames"),
+                    (options.UnusualFactor <= 1, "UnusualFactor must be above 1"),
+                    (options.UnusualMinMargin < 0, "UnusualMinMargin must not be negative"),
                 ];
                 var errors = checks.Where(c => c.Broken).Select(c => c.Message).ToList();
 

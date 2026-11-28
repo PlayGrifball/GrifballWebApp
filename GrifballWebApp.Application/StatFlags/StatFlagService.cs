@@ -1,4 +1,5 @@
 using GrifballWebApp.Application.Database;
+using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Application.SeasonMatchPage;
 using GrifballWebApp.Domain.Archive;
 using GrifballWebApp.Domain.Halo;
@@ -57,15 +58,15 @@ public class StatFlagService
     {
         StatFlagRule.ScoreDoesNotMatchGoals, StatFlagRule.WinnerDoesNotMatchScores,
         StatFlagRule.TeamSmallerThanFormat, StatFlagRule.DateOutsideSeason,
-        StatFlagRule.KillsDoNotMatchDeaths, StatFlagRule.DateOutsideMatchWeek,
+        StatFlagRule.KillsDoNotMatchDeaths, StatFlagRule.DateOutsideMatchWeek, StatFlagRule.NotOnRoster,
     };
 
     /// <summary>Every rule run on a Halo Infinite match.</summary>
     private static readonly HashSet<StatFlagRule> MatchRules = new()
-        { StatFlagRule.NegativeStat, StatFlagRule.ImpossibleAccuracy, StatFlagRule.UndecodedCustomScore, StatFlagRule.StatsExceedGameLength };
+        { StatFlagRule.NegativeStat, StatFlagRule.ImpossibleAccuracy, StatFlagRule.UndecodedCustomScore, StatFlagRule.StatsExceedGameLength, StatFlagRule.UnusualForPlayer };
 
-    /// <summary>The one rule a season's series is checked by.</summary>
-    private static readonly HashSet<StatFlagRule> SeriesRules = new() { StatFlagRule.SeriesDoesNotMatchGames };
+    /// <summary>The rules a season's series is checked by.</summary>
+    private static readonly HashSet<StatFlagRule> SeriesRules = new() { StatFlagRule.SeriesDoesNotMatchGames, StatFlagRule.PossibleDuplicateGame };
 
     /// <summary>
     /// Runs every rule that applies to <paramref name="game"/> (the "any game" rules always; the hand-entered ones only
@@ -146,7 +147,8 @@ public class StatFlagService
         IReadOnlyDictionary<long, string>? gamertagByXuid, bool isNewMatch, CancellationToken ct)
     {
         (userIDByXuid, gamertagByXuid) = await ResolvedAsync([match], userIDByXuid, gamertagByXuid, ct);
-        var findings = MatchFindings(match, userIDByXuid, gamertagByXuid, _options);
+        var history = await HistoryAsync([match], ct);
+        var findings = MatchFindings(match, userIDByXuid, gamertagByXuid, history, _options);
         await ReconcileAsync(match.MatchID, null, null, findings, _time.GetUtcNow().UtcDateTime, MatchRules, ct, skipExistingQuery: isNewMatch);
     }
 
@@ -163,6 +165,7 @@ public class StatFlagService
         if (matches.Count == 0)
             return;
         var (userIDByXuid, gamertagByXuid) = await ResolvedAsync(matches, null, null, ct);
+        var history = await HistoryAsync(matches, ct);
 
         var matchIDs = matches.Select(m => m.MatchID).ToList();
         var existingByMatch = (await _context.StatFlags
@@ -175,7 +178,7 @@ public class StatFlagService
         var anyChange = false;
         foreach (var match in matches)
         {
-            var findings = MatchFindings(match, userIDByXuid, gamertagByXuid, _options);
+            var findings = MatchFindings(match, userIDByXuid, gamertagByXuid, history, _options);
             var existing = existingByMatch.GetValueOrDefault(match.MatchID, []);
             anyChange |= ReconcileInMemory(match.MatchID, null, null, findings, existing, now);
         }
@@ -199,12 +202,37 @@ public class StatFlagService
         return (userIDByXuid, gamertagByXuid);
     }
 
-    private static List<Finding> MatchFindings(Match match, IReadOnlyDictionary<long, int> userIDByXuid, IReadOnlyDictionary<long, string> gamertagByXuid, StatFlagOptions options)
+    /// <summary>A Halo player's earlier match: what <see cref="UnusualForPlayerFindings"/> takes their usual from.</summary>
+    private sealed record PastGame(Guid MatchID, DateTime Start, int Kills, int? Goals);
+
+    /// <summary>
+    /// Every earlier Halo match of <paramref name="matches"/>' players (before the latest of them started), by XUID, in
+    /// one query. Goals are counted the way <see cref="MatchParticipant.CountedGoals"/> counts them (a decoded match's
+    /// goals; an undecoded one's Score while it's a plain number), worked out here from the same three columns because
+    /// that expression can't be projected next to the others.
+    /// </summary>
+    private async Task<ILookup<long, PastGame>> HistoryAsync(IReadOnlyCollection<Match> matches, CancellationToken ct)
+    {
+        var xuids = matches.SelectMany(m => m.MatchTeams.SelectMany(t => t.MatchParticipants)).Select(p => p.XboxUserID).Distinct().ToList();
+        var latest = matches.Max(m => m.StartTime);
+        if (xuids.Count == 0 || latest is null)
+            return Array.Empty<PastGame>().ToLookup(_ => 0L);
+        var rows = await _context.HaloMatchParticipants
+            .Where(p => xuids.Contains(p.XboxUserID) && p.MatchTeam.Match.StartTime != null && p.MatchTeam.Match.StartTime < latest)
+            .Select(p => new { p.XboxUserID, p.MatchID, Start = p.MatchTeam.Match.StartTime!.Value, p.Kills, p.Score, p.Goals, Decoded = p.MatchTeam.Match.ScoreLayout != null })
+            .ToListAsync(ct);
+        return rows.ToLookup(r => r.XboxUserID,
+            r => new PastGame(r.MatchID, r.Start, r.Kills, r.Decoded ? r.Goals : r.Score <= Match.PlainMaxScore ? r.Score : null));
+    }
+
+    private static List<Finding> MatchFindings(Match match, IReadOnlyDictionary<long, int> userIDByXuid, IReadOnlyDictionary<long, string> gamertagByXuid,
+        ILookup<long, PastGame> history, StatFlagOptions options)
     {
         var findings = new List<Finding>();
         findings.AddRange(NegativeStatFindings(match, userIDByXuid, gamertagByXuid));
         findings.AddRange(AccuracyFindings(match, userIDByXuid, gamertagByXuid, options));
         findings.AddRange(StatsExceedGameLengthFindings(match, userIDByXuid, gamertagByXuid, options));
+        findings.AddRange(UnusualForPlayerFindings(match, userIDByXuid, gamertagByXuid, history, options));
         if (match.ScoreLayout is CustomScoreLayout.Undecoded)
             findings.Add(new Finding(StatFlagRule.UndecodedCustomScore, null,
                 "The match's custom game mode couldn't be decoded (#217): its players' scores are still Halo's packed numbers, not goals"));
@@ -237,6 +265,7 @@ public class StatFlagService
         var seasonMatches = await _context.SeasonMatches
             .Where(m => seasonMatchIDs.Contains(m.SeasonMatchID))
             .Include(m => m.SeriesGames).ThenInclude(g => g.RecordedGame!.Teams)
+            .Include(m => m.SeriesGames).ThenInclude(g => g.RecordedGame!.Participants)
             .Include(m => m.SeriesGames).ThenInclude(g => g.Match!.MatchTeams).ThenInclude(t => t.MatchParticipants)
             .AsSplitQuery()
             .ToListAsync(ct);
@@ -251,11 +280,20 @@ public class StatFlagService
                 .ToListAsync(ct))
             .GroupBy(f => f.SeasonMatchID!.Value).ToDictionary(g => g.Key, g => g.ToList());
 
+        // The Waypoint games' players as site users, once for every series: a duplicate is told by the same players
+        var xuids = seasonMatches.SelectMany(m => m.SeriesGames).Where(g => g.Match is not null)
+            .SelectMany(g => g.Match!.MatchTeams.SelectMany(t => t.MatchParticipants)).Select(p => p.XboxUserID).Distinct().ToList();
+        var userIDByXuid = xuids.Count == 0 ? new Dictionary<long, int>()
+            : await _context.Users.Where(u => u.XboxUserID != null && xuids.Contains(u.XboxUserID!.Value))
+                .Select(u => new { XboxUserID = u.XboxUserID!.Value, u.Id })
+                .ToDictionaryAsync(u => u.XboxUserID, u => u.Id, ct);
+
         var now = _time.GetUtcNow().UtcDateTime;
         var anyChange = false;
         foreach (var seasonMatch in seasonMatches)
         {
             var findings = await SeriesFindingsAsync(seasonMatch, ct);
+            findings.AddRange(PossibleDuplicateGameFindings(seasonMatch, userIDByXuid, _options));
             var existing = existingByMatch.GetValueOrDefault(seasonMatch.SeasonMatchID, []);
             anyChange |= ReconcileInMemory(null, null, seasonMatch.SeasonMatchID, findings, existing, now);
         }
@@ -281,6 +319,59 @@ public class StatFlagService
             return [];
         return [new Finding(StatFlagRule.SeriesDoesNotMatchGames, null,
             $"The series shows {seasonMatch.HomeTeamScore}-{seasonMatch.AwayTeamScore}, but its {seasonMatch.SeriesGames.Count} game(s) add up to {home}-{away}")];
+    }
+
+    /// <summary>A series game as a duplicate is told by: its score either way round, its players as site users, and when it was played.</summary>
+    private sealed record GameShape(int GameNumber, bool FromWaypoint, (int Low, int High) Score, IReadOnlySet<int> Players, DateTime? At);
+
+    /// <summary>
+    /// Two games of the series that look like the same game entered twice: the same score (either way round), the same
+    /// players, and played within <see cref="StatFlagOptions.DuplicateGameWithinHours"/> of each other (an undated game is
+    /// told by score and players alone). At least one of the two isn't from Waypoint: two Halo matches are two games
+    /// (each has its own Waypoint ID, and one can't be on two series games). A game with no players entered (a
+    /// score-only one) can't be told apart, so it's left out. <see cref="Finding.Discriminator"/> is the pair's game
+    /// numbers, so each pair is its own flag.
+    /// </summary>
+    private static IEnumerable<Finding> PossibleDuplicateGameFindings(SeasonMatch seasonMatch, IReadOnlyDictionary<long, int> userIDByXuid, StatFlagOptions options)
+    {
+        var games = seasonMatch.SeriesGames.OrderBy(g => g.GameNumber).Select(g => ShapeOf(g, userIDByXuid)).OfType<GameShape>().ToList();
+        for (var i = 0; i < games.Count; i++)
+        {
+            for (var j = i + 1; j < games.Count; j++)
+            {
+                var (a, b) = (games[i], games[j]);
+                if ((a.FromWaypoint && b.FromWaypoint) || a.Score != b.Score || !a.Players.SetEquals(b.Players))
+                    continue;
+                var apart = a.At is DateTime atA && b.At is DateTime atB ? Math.Abs((atA - atB).TotalHours) : (double?)null;
+                if (apart > options.DuplicateGameWithinHours)
+                    continue;
+                yield return new Finding(StatFlagRule.PossibleDuplicateGame, null,
+                    $"Games {a.GameNumber} and {b.GameNumber} have the same score ({a.Score.High}-{a.Score.Low}) and the same {a.Players.Count} players"
+                    + (apart is double hours ? $", {hours:0.#} h apart" : "") + ": maybe the same game twice",
+                    Discriminator: a.GameNumber * 1000L + b.GameNumber);
+            }
+        }
+    }
+
+    /// <summary>The game's <see cref="GameShape"/>; null for one with no players to compare (a score-only game).</summary>
+    private static GameShape? ShapeOf(SeriesGame game, IReadOnlyDictionary<long, int> userIDByXuid)
+    {
+        static (int, int) Ordered(int x, int y) => x <= y ? (x, y) : (y, x);
+        if (game.RecordedGame is { } recorded)
+        {
+            var scores = recorded.Teams.Select(t => t.Score ?? 0).ToList();
+            if (recorded.Participants.Count == 0 || scores.Count != 2)
+                return null;
+            return new GameShape(game.GameNumber, false, Ordered(scores[0], scores[1]), recorded.Participants.Select(p => p.UserID).ToHashSet(), recorded.PlayedAt);
+        }
+        if (game.Match is not { } match || match.MatchTeams.Count != 2)
+            return null;
+        var players = match.MatchTeams.SelectMany(t => t.MatchParticipants)
+            .Select(p => userIDByXuid.GetValueOrDefault(p.XboxUserID)).Where(id => id > 0).ToHashSet();
+        if (players.Count == 0)
+            return null;
+        var teams = match.MatchTeams.ToList();
+        return new GameShape(game.GameNumber, true, Ordered(teams[0].Score, teams[1].Score), players, match.StartTime);
     }
 
     /// <summary>
@@ -358,6 +449,7 @@ public class StatFlagService
         {
             findings.AddRange(await DateOutsideSeasonFindingsAsync(game, seasonMatch, ct));
             findings.AddRange(DateOutsideMatchWeekFindings(game, seasonMatch, _options));
+            findings.AddRange(await NotOnRosterFindingsAsync(game, seasonMatch, ct));
         }
         return findings;
     }
@@ -394,6 +486,21 @@ public class StatFlagService
         if (days > options.MaxDaysFromScheduled)
             yield return new Finding(StatFlagRule.DateOutsideMatchWeek, null,
                 $"Played at {playedAt:yyyy-MM-dd}, {days:0} day(s) from the match's scheduled time ({scheduled:yyyy-MM-dd})");
+    }
+
+    /// <summary>A player on neither team's roster (today's rosters, <see cref="TeamQueries.Rosters"/>): perhaps a
+    /// sub, which can't be marked yet, so the reason says so. Nothing to check for a season match whose teams aren't both
+    /// decided.</summary>
+    private async Task<List<Finding>> NotOnRosterFindingsAsync(RecordedGame game, SeasonMatch seasonMatch, CancellationToken ct)
+    {
+        if (game.Participants.Count == 0 || seasonMatch.HomeTeamID is not int homeTeamID || seasonMatch.AwayTeamID is not int awayTeamID)
+            return [];
+        var onRosters = (await _context.Teams.Rosters()
+            .Where(tp => tp.TeamID == homeTeamID || tp.TeamID == awayTeamID)
+            .Select(tp => tp.UserID)
+            .ToListAsync(ct)).ToHashSet();
+        return [.. game.Participants.Where(p => !onRosters.Contains(p.UserID))
+            .Select(p => new Finding(StatFlagRule.NotOnRoster, p.UserID, $"{p.Gamertag} isn't on either team's roster (a sub?)"))];
     }
 
     /// <summary>The team scores don't match the players' goals added up: only checked for a side with at least one
@@ -542,6 +649,43 @@ public class StatFlagService
                 yield return new Finding(StatFlagRule.StatsExceedGameLength, PlayerID(p.XboxUserID, userIDByXuid),
                     $"{Gamertag(p.XboxUserID, gamertagByXuid)}: {string.Join(", ", over)} in a {match.Duration.TotalMinutes:0.#}-minute match", p.XboxUserID);
         }
+    }
+
+    /// <summary>
+    /// A player's kills or goals far above their own usual: at least <see cref="StatFlagOptions.UnusualFactor"/> times the
+    /// median of their last <see cref="StatFlagOptions.UnusualHistoryGames"/> earlier matches, and
+    /// <see cref="StatFlagOptions.UnusualMinMargin"/> above it, once they have <see cref="StatFlagOptions.UnusualMinHistory"/>
+    /// of them. Unusual, not wrong: the reason says so. A match without a start time has no "earlier" to compare with.
+    /// <see cref="Finding.Discriminator"/> is the XUID, as the rules above.
+    /// </summary>
+    private static IEnumerable<Finding> UnusualForPlayerFindings(Match match, IReadOnlyDictionary<long, int> userIDByXuid,
+        IReadOnlyDictionary<long, string> gamertagByXuid, ILookup<long, PastGame> history, StatFlagOptions options)
+    {
+        if (match.StartTime is not DateTime start)
+            yield break;
+        foreach (var p in match.MatchTeams.SelectMany(t => t.MatchParticipants))
+        {
+            var past = history[p.XboxUserID].Where(g => g.MatchID != match.MatchID && g.Start < start)
+                .OrderByDescending(g => g.Start).Take(options.UnusualHistoryGames).ToList();
+            var over = new List<string>();
+            if (Unusual(p.Kills, past.Select(g => g.Kills).ToList(), options) is int usualKills)
+                over.Add($"{p.Kills} kills (usually {usualKills})");
+            if (CountedGoals(p) is int goals && Unusual(goals, past.Where(g => g.Goals is not null).Select(g => g.Goals!.Value).ToList(), options) is int usualGoals)
+                over.Add($"{goals} goals (usually {usualGoals})");
+            if (over.Count > 0)
+                yield return new Finding(StatFlagRule.UnusualForPlayer, PlayerID(p.XboxUserID, userIDByXuid),
+                    $"{Gamertag(p.XboxUserID, gamertagByXuid)}: {string.Join(", ", over)}, unusual for them, not necessarily wrong", p.XboxUserID);
+        }
+    }
+
+    /// <summary>The player's usual (the median of <paramref name="past"/>) when <paramref name="value"/> is far above it; null otherwise, or with too few games to tell.</summary>
+    private static int? Unusual(int value, List<int> past, StatFlagOptions options)
+    {
+        if (past.Count < options.UnusualMinHistory)
+            return null;
+        past.Sort();
+        var median = past.Count % 2 == 1 ? past[past.Count / 2] : (past[past.Count / 2 - 1] + past[past.Count / 2]) / 2;
+        return value >= median * options.UnusualFactor && value - median >= options.UnusualMinMargin ? median : null;
     }
 
     private static int? PlayerID(long xboxUserID, IReadOnlyDictionary<long, int> userIDByXuid) =>

@@ -192,6 +192,14 @@ backend:
     #   # A Halo player's kills or deaths, and goals, per minute of the match's length (StatsExceedGameLength).
     #   MaxKillsOrDeathsPerMinute: 6
     #   MaxGoalsPerMinute: 2
+    #   # Two games of a series (one entered by hand) with the same score and players, played this close (PossibleDuplicateGame).
+    #   DuplicateGameWithinHours: 3
+    #   # A Halo player's kills or goals at least UnusualFactor times their median over their last UnusualHistoryGames
+    #   # matches, and UnusualMinMargin above it, once they have UnusualMinHistory (UnusualForPlayer).
+    #   UnusualHistoryGames: 20
+    #   UnusualMinHistory: 10
+    #   UnusualFactor: 5
+    #   UnusualMinMargin: 10
     HealthChecks:
       # Endpoint paths (defaults); the probes below follow them.
       # Path: /health

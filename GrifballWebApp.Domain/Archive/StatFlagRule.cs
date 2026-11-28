@@ -3,8 +3,7 @@ namespace GrifballWebApp.Domain.Archive;
 /// <summary>
 /// A plain rule a <see cref="StatFlag"/> is found by: conservative thresholds, each one in one place - fixed ones in
 /// StatFlagThresholds, the team size and accuracy ones configurable (StatFlagOptions, fourth review), both in the
-/// Application's StatFlagService - not spread through the checks. Left for later: how a game compares to a player's
-/// own history, duplicate-game detection, and roster-membership checks (the issue's other candidate rules).
+/// Application's StatFlagService - not spread through the checks.
 /// </summary>
 public enum StatFlagRule
 {
@@ -32,4 +31,10 @@ public enum StatFlagRule
     DateOutsideMatchWeek = 11,
     /// <summary>Halo match: a player's kills, deaths or goals are more than the match's length allows.</summary>
     StatsExceedGameLength = 12,
+    /// <summary>Hand-entered: a player who isn't on either team's roster (perhaps a sub: there's no way to mark one yet).</summary>
+    NotOnRoster = 13,
+    /// <summary>A series: two of its games, at least one entered by hand, look like the same game (the same score and players, close in time).</summary>
+    PossibleDuplicateGame = 14,
+    /// <summary>Halo match: a player's kills or goals far above their own usual, flagged as unusual, not as wrong.</summary>
+    UnusualForPlayer = 15,
 }
