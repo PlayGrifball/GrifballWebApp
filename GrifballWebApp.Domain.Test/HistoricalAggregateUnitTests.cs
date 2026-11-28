@@ -254,12 +254,6 @@ public class HistoricalAggregateUnitTests
         Assert.That((settings.LastScheduledRunAt, settings.LastScheduledJobID, settings.LastScheduledRunNote, paused.SchedulePaused),
             Is.EqualTo(((DateTime?)At, (int?)4, (string?)null, false)));
     }
-}
-
-/// <summary>HistoricalAggregateTests' helpers, shared with its integration tests.</summary>
-internal static class HistoricalAggregateTestData
-{
-    internal static HistoricalSourceListing Listing(bool isDead = false) => new() { Category = "Test", Title = "T", Url = "https://example.org/", IsDead = isDead };
 
     [Test]
     public void ATabsGid_IsFoundByItsName_AndListingTheSameTabsChangesNothing()
@@ -278,4 +272,10 @@ internal static class HistoricalAggregateTestData
                 Is.EqualTo(((string?)null, (string?)null, (string?)null)), "no tab, no list, a list that can't be read");
         }
     }
+}
+
+/// <summary>HistoricalAggregateTests' helpers, shared with its integration tests.</summary>
+internal static class HistoricalAggregateTestData
+{
+    internal static HistoricalSourceListing Listing(bool isDead = false) => new() { Category = "Test", Title = "T", Url = "https://example.org/", IsDead = isDead };
 }
