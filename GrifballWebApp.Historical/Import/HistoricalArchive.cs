@@ -286,6 +286,8 @@ public class ArchivePlayer
     public JsonElement? ExtendedMetrics { get; init; }
     /// <summary>The stat row.</summary>
     public ArchiveOrigin? Origin { get; set; }
+    /// <summary>The roster tab's cell its team was taken from, when its row names none (or only a side or a label).</summary>
+    public ArchiveOrigin? TeamOrigin { get; set; }
 }
 
 /// <summary>agla-champions.json: every AGLA title and its roster.</summary>

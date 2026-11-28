@@ -39,6 +39,34 @@ public class HistoricalSourceFetcher
 
     public static string WaybackUrl(string timestamp, string url) => $"https://web.archive.org/web/{timestamp}id_/{url}";
 
+    /// <summary>The Sheets API's list of a workbook's tabs: only their IDs (gids) and names.</summary>
+    public static string TabsUrl(string sheetKey, string apiKey)
+        => $"https://sheets.googleapis.com/v4/spreadsheets/{Uri.EscapeDataString(sheetKey)}?fields=sheets.properties(sheetId,title)&key={Uri.EscapeDataString(apiKey)}";
+
+    /// <summary>A workbook's tabs' gids by name, from the Sheets API with <paramref name="apiKey"/>; thrown when it refuses (a
+    /// private sheet, a key without the Sheets API) or answers something else.</summary>
+    public async Task<Dictionary<string, string>> TabGids(string sheetKey, string apiKey, CancellationToken ct)
+    {
+        var (status, json, _) = await Get(TabsUrl(sheetKey, apiKey), ct);
+        if (json is null)
+            throw new HistoricalFetchException($"the Sheets API answered {status}");
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var tabs = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var sheet in doc.RootElement.GetProperty("sheets").EnumerateArray())
+            {
+                var properties = sheet.GetProperty("properties");
+                tabs.TryAdd(properties.GetProperty("title").GetString() ?? "", properties.GetProperty("sheetId").GetInt64().ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+            return tabs;
+        }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            throw new HistoricalFetchException("the Sheets API's answer isn't a list of tabs");
+        }
+    }
+
     public async Task<FetchedContent> Fetch(HistoricalSource source, CancellationToken ct)
     {
         switch (source.Kind)

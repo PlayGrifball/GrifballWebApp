@@ -94,7 +94,7 @@ public class HistoricalProvenanceService(IApplicationDbContext context)
     {
         var sourceIDs = rows.Select(r => r.SourceID).Distinct().ToList();
         var sources = await context.HistoricalSources.AsNoTracking().Where(s => sourceIDs.Contains(s.HistoricalSourceID))
-            .Select(s => new { s.HistoricalSourceID, s.Title, s.Url, s.SheetKey, s.Gid, s.CsvSheetName })
+            .Select(s => new { s.HistoricalSourceID, s.Title, s.Url, s.SheetKey, s.Gid, s.CsvSheetName, s.TabGids })
             .ToDictionaryAsync(s => s.HistoricalSourceID, ct);
         return [.. rows.Select(r =>
         {
@@ -113,7 +113,7 @@ public class HistoricalProvenanceService(IApplicationDbContext context)
                 SourceUrl = source?.Url,
                 Sheet = r.Sheet,
                 Cells = r.Cells,
-                CellsUrl = source is null ? null : CellsUrl(source.SheetKey, source.Gid, source.CsvSheetName, r.Sheet, r.Cells),
+                CellsUrl = source is null ? null : CellsUrl(source.SheetKey, source.Gid, source.CsvSheetName, r.Sheet, r.Cells, source.TabGids),
                 Value = r.Value,
                 Detail = r.Detail,
             };
@@ -121,14 +121,16 @@ public class HistoricalProvenanceService(IApplicationDbContext context)
     }
 
     /// <summary>
-    /// The cells in Google Sheets: only for a source that is one tab (its gid), the tab the row names. A whole workbook's tabs
-    /// have gids its xlsx export doesn't give, so its rows link the workbook (<see cref="HistoricalProvenanceDto.SourceUrl"/>).
+    /// The cells in Google Sheets: a source that is one tab by its gid (the tab the row names); a whole workbook by the gid of the
+    /// row's tab among <paramref name="tabGids"/> (HistoricalSource.TabGids, listed with the Sheets API). Neither: none, and the row
+    /// links the workbook (<see cref="HistoricalProvenanceDto.SourceUrl"/>).
     /// </summary>
-    public static string? CellsUrl(string? sheetKey, string? gid, string? csvSheetName, string? sheet, string? cells)
+    public static string? CellsUrl(string? sheetKey, string? gid, string? csvSheetName, string? sheet, string? cells, string? tabGids = null)
     {
-        if (string.IsNullOrWhiteSpace(sheetKey) || string.IsNullOrWhiteSpace(gid) || string.IsNullOrWhiteSpace(cells))
-            return null;
         if (csvSheetName is not null && sheet is not null && !string.Equals(csvSheetName.Trim(), sheet.Trim(), StringComparison.OrdinalIgnoreCase))
+            return null;
+        gid ??= sheet is null ? null : HistoricalSource.GidIn(tabGids, sheet);
+        if (string.IsNullOrWhiteSpace(sheetKey) || string.IsNullOrWhiteSpace(gid) || string.IsNullOrWhiteSpace(cells))
             return null;
         return $"https://docs.google.com/spreadsheets/d/{Uri.EscapeDataString(sheetKey)}/edit#gid={Uri.EscapeDataString(gid)}&range={Uri.EscapeDataString(cells)}";
     }

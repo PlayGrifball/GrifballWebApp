@@ -260,4 +260,22 @@ public class HistoricalAggregateUnitTests
 internal static class HistoricalAggregateTestData
 {
     internal static HistoricalSourceListing Listing(bool isDead = false) => new() { Category = "Test", Title = "T", Url = "https://example.org/", IsDead = isDead };
+
+    [Test]
+    public void ATabsGid_IsFoundByItsName_AndListingTheSameTabsChangesNothing()
+    {
+        var source = HistoricalSource.FromCatalog("wl23", Listing(), enabled: true);
+
+        var first = source.TabsListed(new Dictionary<string, string> { ["Stats"] = "0", ["Game Results"] = "1897324" });
+        var again = source.TabsListed(new Dictionary<string, string> { ["Game Results"] = "1897324", ["Stats"] = "0" });
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((first, again), Is.EqualTo((true, false)), "the same tabs in another order are no change");
+            Assert.That((HistoricalSource.GidIn(source.TabGids, "Game Results"), HistoricalSource.GidIn(source.TabGids, " stats ")), Is.EqualTo(((string?)"1897324", (string?)"0")),
+                "a tab by its name, compared as the import does (trimmed, any case)");
+            Assert.That((HistoricalSource.GidIn(source.TabGids, "Missing"), HistoricalSource.GidIn(null, "Stats"), HistoricalSource.GidIn("not json", "Stats")),
+                Is.EqualTo(((string?)null, (string?)null, (string?)null)), "no tab, no list, a list that can't be read");
+        }
+    }
 }

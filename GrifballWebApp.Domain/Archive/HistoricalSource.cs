@@ -65,6 +65,9 @@ public class HistoricalSource : AuditableEntity
     public string? LastFetchStatus { get; private set; }
     /// <summary>When its content last changed (its latest snapshot).</summary>
     public DateTime? LastChangedAt { get; private set; }
+    /// <summary>A Google Sheets workbook's tabs' gids by name (JSON), from the Sheets API: what a link to a tab's cells needs (the
+    /// xlsx export doesn't give them). Null until listed.</summary>
+    public string? TabGids { get; private set; }
 
     /// <summary>Its downloaded contents, oldest first: added only by <see cref="Fetched"/>, removed with it.</summary>
     public IReadOnlyCollection<HistoricalSourceSnapshot> Snapshots => _snapshots;
@@ -156,6 +159,33 @@ public class HistoricalSource : AuditableEntity
         LastChangedAt = at;
         Raise(new HistoricalSourceChanged(this));
         return snapshot;
+    }
+
+    /// <summary>The workbook's tabs' gids by name, as the Sheets API listed them; true when they differ from those kept.</summary>
+    public bool TabsListed(IReadOnlyDictionary<string, string> gids)
+    {
+        var json = System.Text.Json.JsonSerializer.Serialize(new SortedDictionary<string, string>(gids.ToDictionary(g => g.Key, g => g.Value), StringComparer.Ordinal));
+        if (json == TabGids)
+            return false;
+        TabGids = json;
+        Raise(new HistoricalSourceChanged(this));
+        return true;
+    }
+
+    /// <summary>A tab's gid in <see cref="TabGids"/>, by its name (trimmed, any case); null for a tab it hasn't, or no list.</summary>
+    public static string? GidIn(string? tabGids, string sheet)
+    {
+        if (string.IsNullOrWhiteSpace(tabGids))
+            return null;
+        try
+        {
+            var gids = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(tabGids);
+            return gids?.FirstOrDefault(g => string.Equals(g.Key.Trim(), sheet.Trim(), StringComparison.OrdinalIgnoreCase)).Value;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
     }
 
     private void EnsureDownloadable()

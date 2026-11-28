@@ -105,4 +105,14 @@ public class HistoricalServiceCollectionExtensionsTests
 
         Assert.That(provider.GetRequiredService<ITypeLoader>().LoadType(stored), Is.EqualTo(typeof(HistoricalRefreshJob)));
     }
+
+    [TestCase(null, null, null)]
+    [TestCase(null, "yt-key", "yt-key")]
+    [TestCase("sheets-key", "yt-key", "sheets-key")]
+    public void AddHistoricalImport_TheGoogleApiKey_IsItsOwn_ElseYouTubes(string? own, string? youTube, string? expected)
+    {
+        using var provider = AddHistoricalImport(new() { ["HistoricalImport:GoogleApiKey"] = own, ["YouTube:ApiKey"] = youTube }).BuildServiceProvider();
+
+        Assert.That(provider.GetRequiredService<IOptions<HistoricalImportOptions>>().Value.GoogleApiKey, Is.EqualTo(expected));
+    }
 }

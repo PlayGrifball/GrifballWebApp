@@ -73,4 +73,40 @@ public class HistoricalArchiveOriginsTests
 
         Assert.That(players.Select(p => p.Origin?.Cells), Is.EqualTo(RowsPastEmptyOnes));
     }
+
+    [Test]
+    public void Build_ATeamARosterTabGave_KeepsTheRostersCell()
+    {
+        List<HistoricalSourceContent> sources =
+        [
+            // Ace's row names no team: this workbook's roster tab puts them on Alpha
+            Source("wl20", new HistoricalSourceConfig
+                {
+                    Season = new SeasonDefaults { Name = "Winter League 2020", Game = "reach" },
+                    Tabs = [new() { Name = "Stats" }],
+                    RosterSheets = ["Rosters"],
+                },
+                Workbook(("Stats", [Row("Player", "Team", "Kills"), Row("Ace", null, 3), Row("Bee", "Bravo", 1)]),
+                    ("Rosters", [Row("Team Name", "Player Name"), Row("Alpha", "Ace"), Row("Bravo", "Bee")]))),
+            // Cee's row names no team either: another workbook's roster tab of the season puts them on Charlie
+            Source("sl20", new HistoricalSourceConfig
+                {
+                    Season = new SeasonDefaults { Name = "Spring League 2020", Game = "reach" },
+                    Tabs = [new() { Name = "Stats" }],
+                },
+                Workbook(("Stats", [Row("Player", "Team", "Kills"), Row("Cee", null, 2)]))),
+            Source("sl20-rosters", new HistoricalSourceConfig { Rosters = [new() { Sheet = "Teams", Season = "sl20" }] },
+                Workbook(("Teams", [Row("Team Name", "Player Name"), Row("Charlie", "Cee")]))),
+        ];
+
+        var players = HistoricalArchiveBuilder.Build(sources).Input.Seasons.Seasons.SelectMany(s => s.Players).ToDictionary(p => p.Gamertag);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((players["Ace"].TeamName, players["Ace"].TeamOrigin), Is.EqualTo(((string?)"Alpha", (ArchiveOrigin?)new ArchiveOrigin("wl20", "Rosters", "A2:B2", "Alpha | Ace"))));
+            Assert.That(players["Bee"].TeamOrigin, Is.Null, "its row names its team");
+            Assert.That((players["Cee"].TeamName, players["Cee"].TeamOrigin?.SourceId, players["Cee"].TeamOrigin?.Cells),
+                Is.EqualTo(((string?)"Charlie", (string?)"sl20-rosters", (string?)"A2:B2")));
+        }
+    }
 }

@@ -51,7 +51,7 @@ public sealed partial class HistoricalArchiveBuilder
     /// <summary>Each Waypoint tab's games, parsed as its source is read; put under their season's key once every season is known.</summary>
     private readonly List<(string SourceId, WaypointTab Tab, (List<string> Regular, List<string> Playoffs, List<ScheduledGame> Schedule, List<string> Unparsed, Dictionary<string, ArchiveOrigin> Origins)? Games)> _waypoint = [];
     /// <summary>Rosters of seasons whose stats are in another source, applied once every season is known.</summary>
-    private readonly List<(string SourceId, RosterTab Tab, Dictionary<string, string>? Teams)> _rosters = [];
+    private readonly List<(string SourceId, RosterTab Tab, Dictionary<string, string>? Teams, Dictionary<string, ArchiveOrigin> Cells)> _rosters = [];
     /// <summary>Each standings tab's teams, put on their season's regular season once every season is known.</summary>
     private readonly List<(string SourceId, StandingsTab Tab, List<ArchiveTeam>? Teams)> _standings = [];
     /// <summary>Each ladder tab's players (with its workbook's season defaults, its year and its past finishes), put on their
@@ -141,7 +141,10 @@ public sealed partial class HistoricalArchiveBuilder
     private void AddSeasonTabs(string id, HistoricalSourceConfig config, SheetWorkbook workbook)
     {
         foreach (var tab in config.Rosters)
-            _rosters.Add((id, tab, workbook.Sheet(tab.Sheet) is { } rosterSheet ? RosterParser.Parse(rosterSheet, config, tab.Names) : null));
+        {
+            var cells = new Dictionary<string, ArchiveOrigin>(StringComparer.Ordinal);
+            _rosters.Add((id, tab, workbook.Sheet(tab.Sheet) is { } rosterSheet ? RosterParser.Parse(rosterSheet, config, tab.Names, id, cells) : null, cells));
+        }
         foreach (var tab in config.Standings)
             _standings.Add((id, tab, workbook.Sheet(tab.Sheet) is { } standingsSheet ? Named(StandingsParser.Parse(standingsSheet, tab, id), config) : null));
         foreach (var tab in config.Drafts)
@@ -397,7 +400,7 @@ public sealed partial class HistoricalArchiveBuilder
     private void FillTeamsFromRosters()
     {
         // Rosters from another source fill the team of the season's players whose stats name none
-        foreach (var (sourceId, tab, teams) in _rosters)
+        foreach (var (sourceId, tab, teams, cells) in _rosters)
         {
             var entries = _seasons.Where(s => string.Equals(s.SourceWorkbook, tab.Season, StringComparison.OrdinalIgnoreCase)).ToList();
             if (teams is null || entries.Count == 0)
@@ -406,7 +409,12 @@ public sealed partial class HistoricalArchiveBuilder
                 continue;
             }
             foreach (var player in entries.SelectMany(e => e.Players).Where(p => string.IsNullOrWhiteSpace(p.TeamName)))
-                player.TeamName = teams.GetValueOrDefault(HistoricalKeys.Normalize(player.Gamertag));
+            {
+                var key = HistoricalKeys.Normalize(player.Gamertag);
+                player.TeamName = teams.GetValueOrDefault(key);
+                if (player.TeamName is not null)
+                    player.TeamOrigin = cells.GetValueOrDefault(key);
+            }
             if (_changedSourceIds?.Contains(sourceId) != false)
                 _affected.UnionWith(entries.Select(e => HistoricalKeys.SeasonSourceId(e.SourceWorkbook!, e.SourceSheet!)));
         }

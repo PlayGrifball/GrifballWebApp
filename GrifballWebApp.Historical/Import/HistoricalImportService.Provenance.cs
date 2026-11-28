@@ -32,7 +32,11 @@ public partial class HistoricalImportService
             foreach (var team in entry.Teams)
                 Add(team.TeamName, team.Origin, n => $"Standings, roster or draft of {n}");
             foreach (var player in entry.Players)
+            {
                 Add(player.TeamName, player.Origin, n => $"{player.Gamertag}'s stat row names {n}");
+                // Nothing when no roster tab gave the team (a note without cells is dropped)
+                Add(player.TeamName, player.TeamOrigin, n => $"Its roster tab lists {player.Gamertag}");
+            }
         }
         foreach (var title in group.Championships)
             Add(title.Team, title.Origin, n => $"{n}'s {title.Tier} title");
@@ -84,9 +88,17 @@ public partial class HistoricalImportService
         : StatRowWhy(sheetRow, teamName);
 
     /// <summary>Why a stat row's player is on their team: the row names it, or the schedule does.</summary>
-    internal static string StatRowWhy(ArchivePlayer player, string? teamName) => HistoricalKeys.IsExcludedTeamName(player.TeamName)
-        ? $"{player.Gamertag}'s stat row; on {teamName} by the schedule"
-        : $"{player.Gamertag}'s stat row names {teamName}";
+    internal static string StatRowWhy(ArchivePlayer player, string? teamName)
+    {
+        if (player.TeamOrigin is not null)
+            return $"{player.Gamertag} is on {teamName}'s roster tab (their stat row names no team)";
+        return HistoricalKeys.IsExcludedTeamName(player.TeamName)
+            ? $"{player.Gamertag}'s stat row; on {teamName} by the schedule"
+            : $"{player.Gamertag}'s stat row names {teamName}";
+    }
+
+    /// <summary>The cells that put a stat row's player on their team: the roster tab's when it gave the team, else the row.</summary>
+    internal static ArchiveOrigin? TeamCells(ArchivePlayer? player) => player?.TeamOrigin ?? player?.Origin;
 
     /// <summary>A new series' games, in order, each read from where its game was.</summary>
     private void AddSeriesGames(Domain.League.SeasonMatch match, List<ImportedGame> played)

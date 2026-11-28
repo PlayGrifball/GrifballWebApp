@@ -107,6 +107,9 @@ public class HistoricalImportOptions
     /// <summary>A recorded game of the same two teams as a Waypoint game no further from it than this is that game (the
     /// Waypoint one is kept).</summary>
     public TimeSpan RecordedGameWaypointWindow { get; set; } = TimeSpan.FromMinutes(30);
+    /// <summary>A Google API key with the Sheets API on: each refresh then lists every workbook's tabs' gids, for links straight to a
+    /// row's cells (HistoricalProvenance). Unset: <c>YouTube:ApiKey</c>, the same Google project's key; neither, no lists.</summary>
+    public string? GoogleApiKey { get; set; }
 }
 
 public class HistoricalImportReport
@@ -1523,7 +1526,7 @@ public partial class HistoricalImportService : IHistoricalImportService
                 .SelectMany(e => e.Players)
                 .FirstOrDefault(p => HistoricalKeys.Normalize(p.Gamertag) == HistoricalKeys.Normalize(gamertag));
             var teamName = teams.TeamOf(sheetRow?.TeamName, player.Key.XboxUserID, null, gamertag);
-            if (teams.Join(teamName, userId, sheetRow?.Origin ?? listed, WaypointJoinWhy(sheetRow, teamName)) is not null
+            if (teams.Join(teamName, userId, TeamCells(sheetRow) ?? listed, WaypointJoinWhy(sheetRow, teamName)) is not null
                 && HistoricalKeys.IsExcludedTeamName(sheetRow?.TeamName))
                 teams.ScheduleByUser.TryAdd(userId, teamName!);
             players.Users[player.Key.Playoffs].Add(userId);
@@ -2022,7 +2025,7 @@ public partial class HistoricalImportService : IHistoricalImportService
                 sheetPlayers[entry.IsPlayoffs].Add(new SheetPlayer(userId, HistoricalKeys.CleanGamertag(player.Gamertag), player.TeamName, player.Origin));
                 // On the team's roster even when the player's Waypoint stats replace the row
                 var teamName = teams.TeamOf(player.TeamName, null, userId, player.Gamertag);
-                var teamId = teams.Join(teamName, userId, player.Origin, StatRowWhy(player, teamName));
+                var teamId = teams.Join(teamName, userId, TeamCells(player), StatRowWhy(player, teamName));
                 if (waypointUsers[entry.IsPlayoffs].Contains(userId))
                 {
                     counts.ManualReplacedByWaypoint++;
