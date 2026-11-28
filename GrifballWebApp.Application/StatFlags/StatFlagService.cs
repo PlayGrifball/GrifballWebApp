@@ -1,5 +1,4 @@
 using GrifballWebApp.Application.Database;
-using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Application.SeasonMatchPage;
 using GrifballWebApp.Domain.Archive;
 using GrifballWebApp.Domain.Halo;
@@ -58,7 +57,7 @@ public class StatFlagService
     {
         StatFlagRule.ScoreDoesNotMatchGoals, StatFlagRule.WinnerDoesNotMatchScores,
         StatFlagRule.TeamSmallerThanFormat, StatFlagRule.DateOutsideSeason,
-        StatFlagRule.KillsDoNotMatchDeaths, StatFlagRule.DateOutsideMatchWeek, StatFlagRule.NotOnRoster,
+        StatFlagRule.KillsDoNotMatchDeaths, StatFlagRule.DateOutsideMatchWeek,
     };
 
     /// <summary>Every rule run on a Halo Infinite match.</summary>
@@ -482,7 +481,6 @@ public class StatFlagService
         {
             findings.AddRange(await DateOutsideSeasonFindingsAsync(game, seasonMatch, ct));
             findings.AddRange(DateOutsideMatchWeekFindings(game, seasonMatch, _options));
-            findings.AddRange(await NotOnRosterFindingsAsync(game, seasonMatch, ct));
         }
         return findings;
     }
@@ -519,21 +517,6 @@ public class StatFlagService
         if (days > options.MaxDaysFromScheduled)
             yield return new Finding(StatFlagRule.DateOutsideMatchWeek, null,
                 $"Played at {playedAt:yyyy-MM-dd}, {days:0} day(s) from the match's scheduled time ({scheduled:yyyy-MM-dd})");
-    }
-
-    /// <summary>A player on neither team's roster (today's rosters, <see cref="TeamQueries.Rosters"/>): perhaps a
-    /// sub, which can't be marked yet, so the reason says so. Nothing to check for a season match whose teams aren't both
-    /// decided.</summary>
-    private async Task<List<Finding>> NotOnRosterFindingsAsync(RecordedGame game, SeasonMatch seasonMatch, CancellationToken ct)
-    {
-        if (game.Participants.Count == 0 || seasonMatch.HomeTeamID is not int homeTeamID || seasonMatch.AwayTeamID is not int awayTeamID)
-            return [];
-        var onRosters = (await _context.Teams.Rosters()
-            .Where(tp => tp.TeamID == homeTeamID || tp.TeamID == awayTeamID)
-            .Select(tp => tp.UserID)
-            .ToListAsync(ct)).ToHashSet();
-        return [.. game.Participants.Where(p => !onRosters.Contains(p.UserID))
-            .Select(p => new Finding(StatFlagRule.NotOnRoster, p.UserID, $"{p.Gamertag} isn't on either team's roster now (a sub, or traded since?)"))];
     }
 
     /// <summary>The team scores don't match the players' goals added up: only checked for a side with at least one

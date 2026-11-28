@@ -19360,7 +19360,6 @@
           "KillsDoNotMatchDeaths",
           "DateOutsideMatchWeek",
           "StatsExceedGameLength",
-          "NotOnRoster",
           "PossibleDuplicateGame",
           "UnusualForPlayer"
         ],

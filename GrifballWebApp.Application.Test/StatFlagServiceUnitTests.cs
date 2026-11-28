@@ -1087,26 +1087,6 @@ internal sealed class StatFlagServiceUnitTests : ApplicationDbContextTests
         [.. seeded.HomeUsers.Select(u => Line(u.Id, true)), .. seeded.AwayUsers.Select(u => Line(u.Id, false))];
 
     [Test]
-    public async Task AddManualGame_WithAPlayerOnNeitherRoster_IsFlagged_AsMaybeASub()
-    {
-        var seeded = await SeedAsync(Context);
-        var ringer = User.Seed(userName: "ringer", displayName: "Ringer");
-        ringer.TieToXbox(XboxUser.FromXbox(999, "Ringer"));
-        Context.Users.Add(ringer);
-        await Context.SaveChangesAsync();
-        var dto = Entry(2, 1, playedAt: InSeason, players: [.. FullLines(seeded).Take(7), Line(ringer.Id, false)]);
-
-        await _service.AddManualGame(seeded.SeasonMatch.SeasonMatchID, dto);
-
-        var flag = await Context.StatFlags.SingleAsync(f => f.Rule == StatFlagRule.NotOnRoster);
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(flag.PlayerUserID, Is.EqualTo(ringer.Id));
-            Assert.That(flag.Reason, Does.Contain("isn't on either team's roster now (a sub, or traded since?)"));
-        }
-    }
-
-    [Test]
     public async Task AddManualGame_TheSameGameEnteredTwice_IsFlaggedOnTheSeries_ADifferentScoreIsNot()
     {
         var seeded = await SeedAsync(Context, bestOf: 5);

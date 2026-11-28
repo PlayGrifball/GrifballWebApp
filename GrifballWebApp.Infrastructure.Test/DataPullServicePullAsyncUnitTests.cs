@@ -116,7 +116,7 @@ public class DataPullServicePullAsyncUnitTests : SqliteContextFixture
             stats.MatchInfo.Duration = TimeSpan.FromMinutes(10);
             _halo.StatsGetMatchStats(ids[day]).Returns(Ok(stats));
         }
-        _halo.StatsGetMatchHistory("xuid(1)", 0, Arg.Any<int>(), Arg.Any<GruntMatchType>())
+        _halo.StatsGetMatchHistory("xuid(1)", Arg.Is(0), Arg.Any<int>(), Arg.Any<GruntMatchType>())
             .Returns(Ok(new MatchHistoryResponse { Results = [.. Enumerable.Reverse(ids).Select(id => Record(id.ToString(), 41))] }));
         _halo.StatsGetMatchHistory("xuid(1)", Arg.Is<int>(start => start > 0), Arg.Any<int>(), Arg.Any<GruntMatchType>())
             .Returns(Ok(new MatchHistoryResponse { Results = [] }));

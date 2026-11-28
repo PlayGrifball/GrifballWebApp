@@ -73,7 +73,7 @@ describe('StatFlagsComponent', () => {
     const rules: StatFlagRule[] = [
       'ScoreDoesNotMatchGoals', 'WinnerDoesNotMatchScores', 'TeamSmallerThanFormat',
       'DateOutsideSeason', 'NegativeStat', 'ImpossibleAccuracy', 'UndecodedCustomScore', 'SeriesDoesNotMatchGames',
-      'KillsDoNotMatchDeaths', 'DateOutsideMatchWeek', 'StatsExceedGameLength', 'NotOnRoster', 'PossibleDuplicateGame', 'UnusualForPlayer',
+      'KillsDoNotMatchDeaths', 'DateOutsideMatchWeek', 'StatsExceedGameLength', 'PossibleDuplicateGame', 'UnusualForPlayer',
     ];
     http.expectOne('/api/stat-flags').flush([]);
 

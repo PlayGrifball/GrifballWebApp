@@ -7,5 +7,5 @@
  * StatFlagThresholds, the team size and accuracy ones configurable (StatFlagOptions, fourth review), both in the
  * Application's StatFlagService - not spread through the checks.
  */
-export type StatFlagRule = 'ScoreDoesNotMatchGoals' | 'WinnerDoesNotMatchScores' | 'TeamSmallerThanFormat' | 'DateOutsideSeason' | 'NegativeStat' | 'ImpossibleAccuracy' | 'UndecodedCustomScore' | 'SeriesDoesNotMatchGames' | 'KillsDoNotMatchDeaths' | 'DateOutsideMatchWeek' | 'StatsExceedGameLength' | 'NotOnRoster' | 'PossibleDuplicateGame' | 'UnusualForPlayer';
+export type StatFlagRule = 'ScoreDoesNotMatchGoals' | 'WinnerDoesNotMatchScores' | 'TeamSmallerThanFormat' | 'DateOutsideSeason' | 'NegativeStat' | 'ImpossibleAccuracy' | 'UndecodedCustomScore' | 'SeriesDoesNotMatchGames' | 'KillsDoNotMatchDeaths' | 'DateOutsideMatchWeek' | 'StatsExceedGameLength' | 'PossibleDuplicateGame' | 'UnusualForPlayer';
 
