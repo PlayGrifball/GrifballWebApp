@@ -194,6 +194,9 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddDomainEvents(typeof(InfrastructureServiceCollectionExtensions).Assembly);
         services.AddTransient<IDatabaseLocks, ContextDatabaseLocks>();
         services.AddTransient<ExcelService>();
+        // The tabs' gids the historical import links a row's cells with: through the export's service account, where its key is set
+        if (GoogleSheetTabs.KeyPath(configuration) is { } googleKey)
+            services.AddSingleton<IGoogleSheetTabs>(_ => new GoogleSheetTabs(GoogleSheetTabs.ServiceFor(googleKey)));
         services.AddDatabaseBackups(configuration);
         services.AddTransient<GetsertXboxUserService>();
         // A preview's smoke players get made-up gamertags; everything else is looked up on Halo

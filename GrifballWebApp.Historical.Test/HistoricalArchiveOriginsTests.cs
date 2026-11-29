@@ -16,6 +16,7 @@ public class HistoricalArchiveOriginsTests
 
     private static readonly string[] PlayerRows = ["A2:D2", "A3:D3"];
     private static readonly string[] RowsPastEmptyOnes = ["A3:C3", "A5:C5"];
+    private static readonly string[] OnlyBears = ["Bears"];
 
     private const string MatchId = "6f1c55aa-1b2c-4d3e-8f90-a1b2c3d4e5f6";
 
@@ -72,5 +73,87 @@ public class HistoricalArchiveOriginsTests
         var players = HistoricalArchiveBuilder.Build([source]).Input.Seasons.Seasons.Single().Players;
 
         Assert.That(players.Select(p => p.Origin?.Cells), Is.EqualTo(RowsPastEmptyOnes));
+    }
+
+    [Test]
+    public void Build_ATeamARosterTabGave_KeepsTheRostersCell()
+    {
+        List<HistoricalSourceContent> sources =
+        [
+            // Ace's row names no team: this workbook's roster tab puts them on Alpha
+            Source("wl20", new HistoricalSourceConfig
+                {
+                    Season = new SeasonDefaults { Name = "Winter League 2020", Game = "reach" },
+                    Tabs = [new() { Name = "Stats" }],
+                    RosterSheets = ["Rosters"],
+                },
+                Workbook(("Stats", [Row("Player", "Team", "Kills"), Row("Ace", null, 3), Row("Bee", "Bravo", 1)]),
+                    ("Rosters", [Row("Team Name", "Player Name"), Row("Alpha", "Ace"), Row("Bravo", "Bee")]))),
+            // Cee's row names no team either: another workbook's roster tab of the season puts them on Charlie
+            Source("sl20", new HistoricalSourceConfig
+                {
+                    Season = new SeasonDefaults { Name = "Spring League 2020", Game = "reach" },
+                    Tabs = [new() { Name = "Stats" }],
+                },
+                Workbook(("Stats", [Row("Player", "Team", "Kills"), Row("Cee", null, 2)]))),
+            Source("sl20-rosters", new HistoricalSourceConfig { Rosters = [new() { Sheet = "Teams", Season = "sl20" }] },
+                Workbook(("Teams", [Row("Team Name", "Player Name"), Row("Charlie", "Cee")]))),
+        ];
+
+        var players = HistoricalArchiveBuilder.Build(sources).Input.Seasons.Seasons.SelectMany(s => s.Players).ToDictionary(p => p.Gamertag);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((players["Ace"].TeamName, players["Ace"].TeamOrigin), Is.EqualTo(((string?)"Alpha", (ArchiveOrigin?)new ArchiveOrigin("wl20", "Rosters", "A2:B2", "Alpha | Ace"))));
+            Assert.That(players["Bee"].TeamOrigin, Is.Null, "its row names its team");
+            Assert.That((players["Cee"].TeamName, players["Cee"].TeamOrigin?.SourceId, players["Cee"].TeamOrigin?.Cells),
+                Is.EqualTo(((string?)"Charlie", (string?)"sl20-rosters", (string?)"A2:B2")));
+        }
+    }
+
+    [Test]
+    public void RosterParser_ADraftBoardsPlayer_IsTheirCell_OnlyWithSomewhereToPutIt()
+    {
+        // A board whose labels are in column B: a note row too short to reach them is passed over
+        var board = new GrifballWebApp.Infrastructure.Excel.SheetTable
+        {
+            Name = "Teams",
+            Rows = [["", "Team Name:", "Bears"], ["", "Captain:", "Ace"], ["note"], ["", "1st Round:", "Bee"]],
+        };
+        var cells = new Dictionary<string, ArchiveOrigin>();
+
+        var teams = RosterParser.Parse(board, sourceId: "fl24", cells: cells);
+        var unrecorded = RosterParser.Parse(board, sourceId: "fl24");
+        var empty = RosterParser.Parse(new GrifballWebApp.Infrastructure.Excel.SheetTable { Name = "Empty" }, sourceId: "fl24", cells: []);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(teams.Values.Distinct(), Is.EqualTo(OnlyBears));
+            Assert.That(cells.ToDictionary(c => c.Key, c => c.Value.Cells), Is.EqualTo(new Dictionary<string, string?>
+            {
+                [GrifballWebApp.Application.Historical.HistoricalKeys.Normalize("Ace")] = "C2",
+                [GrifballWebApp.Application.Historical.HistoricalKeys.Normalize("Bee")] = "C4",
+            }), "each player's own cell");
+            Assert.That(unrecorded, Is.EqualTo(teams), "the same teams, their cells asked for nowhere");
+            Assert.That(empty, Is.Empty);
+        }
+    }
+
+    [Test]
+    public void Build_ATeamTheTabCarriedDown_IsNotTheRostersEvenWhenItAgrees()
+    {
+        // Bee's team cell is blank: the tab carries Alpha down from Ace's row, as the roster tab also says
+        var source = Source("wl21", new HistoricalSourceConfig
+            {
+                Season = new SeasonDefaults { Name = "Winter League 2021", Game = "reach" },
+                Tabs = [new() { Name = "Stats", CarryTeam = true }],
+                RosterSheets = ["Rosters"],
+            },
+            Workbook(("Stats", [Row("Player", "Team", "Kills"), Row("Ace", "Alpha", 3), Row("Bee", null, 2)]),
+                ("Rosters", [Row("Team Name", "Player Name"), Row("Alpha", "Bee")])));
+
+        var bee = HistoricalArchiveBuilder.Build([source]).Input.Seasons.Seasons.Single().Players.Single(p => p.Gamertag == "Bee");
+
+        Assert.That((bee.TeamName, bee.TeamOrigin), Is.EqualTo(((string?)"Alpha", (ArchiveOrigin?)null)), "the stats tab named the team");
     }
 }

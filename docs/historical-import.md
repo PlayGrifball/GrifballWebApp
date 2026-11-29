@@ -101,10 +101,16 @@ Rayzyr: no account, earlier row, gamertag history or placeholder of the season h
   foreign key: a row of any table, and a deleted one still says where it came from.
 - **Reading it**: `GET /api/historical-provenance?entity=User&key=4182` (a user's include the placeholders merged into them)
   and `GET /api/historical-sources/{sourceID}/provenance?sheet=...` (what a tab made), sysadmins only; the Historical Import
-  page has a lookup. A source that is one Google Sheets tab (its gid known) links straight to the cells; a whole workbook's
-  tabs have gids its xlsx export doesn't give, so its rows link the workbook and name the tab and cells.
-- **Not covered yet**: a roster tab that only fills in a stats row's missing team (`RosterSheets`, roster tabs of another
-  source) points at the stats row, not the roster's cell; a bracket drawn from per-round tabs names its tab, not its rows.
+  page has a lookup. Rows link straight to their cells: a source that is one Google Sheets tab by its gid, a whole workbook by
+  its tabs' gids, which each refresh lists with the Sheets API (the xlsx export doesn't give them; `HistoricalSource.TabGids`).
+  It reads them as the export to Google Sheets' service account (`GoogleSheets:Key`, the chart's `backend.googleCredentials`),
+  which can open any sheet shared by link. An Excel file kept in Drive (an uploaded .xlsx Google opens in its Office mode) is
+  refused by the Sheets API, so its gids come from its editor's page instead (`HistoricalSourceFetcher.PageTabGids`, as a
+  visitor opens it), which embeds every tab, hidden ones too. That page is no API: should Google change it, those workbooks'
+  rows link the workbook and name the tab and cells, as do sheets neither gives.
+- A stats row whose team a roster tab gave (`RosterSheets`, roster tabs of another source) points at the roster's cell for
+  its team (`ArchivePlayer.TeamOrigin`); a bracket drawn from per-round tabs names each series' rows. Rows imported before
+  provenance began have no Created rows: the import didn't record them then.
 
 ## Using it
 
@@ -175,6 +181,11 @@ Run workflow, on any branch).
 Both fill a copy once, run this commit's import and its base's on it, and report each season whose counts changed: in
 the run's summary, and on a PR from this repository a comment each, kept up to date. The import's known gaps don't fail
 them; a check that passed on the base and fails on the change (a regression) does, and the report names it.
+The report also gives the Historical layer's line coverage in this commit's run: `historical-archive-public.yml` fails below
+90% (`min-coverage`), the in-cluster run only reports it. It counts the code whose result depends only on the sheets and
+runs as the suite builds and imports them (the parsers and builder, the import, the sources' catalog and configs); it
+leaves out, by file, the network (the fetcher, a refresh), the hosted app (the worker, the scheduled refresh, the
+registration) and the job queue's bookkeeping, which their own tests cover (`GrifballWebApp.HistoricalArchive.Test/coverage.runsettings`).
 The summaries and imported databases are each run's artifact. They share `historical-archive-run.yml`; they differ in
 where they run, so in what their copy can have:
 

@@ -38,9 +38,11 @@ public sealed partial class HistoricalArchiveBuilder
             }
             // The list is all a season names its teams by: they are its teams
             if (names.IsEmpty)
-                regular.Teams.AddRange(games.SelectMany(g => g.Teams).Select(t => t.Name).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)
-                    .Where(n => regular.Teams.TrueForAll(t => !string.Equals(t.TeamName, n, StringComparison.OrdinalIgnoreCase)))
-                    .Select(n => new ArchiveTeam { TeamName = n }));
+                // Each read from the first game that names it
+                regular.Teams.AddRange(games.SelectMany(g => g.Teams.Select(t => (t.Name, g.Origin))).Where(t => t.Name is not null)
+                    .DistinctBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+                    .Where(n => regular.Teams.TrueForAll(t => !string.Equals(t.TeamName, n.Name, StringComparison.OrdinalIgnoreCase)))
+                    .Select(n => new ArchiveTeam { TeamName = n.Name!, Origin = n.Origin }));
             _games.AddRange(games);
             if (_changedSourceIds?.Contains(sourceId) != false)
                 _affected.Add(key);

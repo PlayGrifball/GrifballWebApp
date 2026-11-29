@@ -684,6 +684,10 @@ namespace GrifballWebApp.Migrations.Postgres.Migrations
                         .HasColumnType("character varying(100)")
                         .UseCollation("case_insensitive");
 
+                    b.Property<string>("TabGids")
+                        .HasColumnType("text")
+                        .UseCollation("case_insensitive");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(300)

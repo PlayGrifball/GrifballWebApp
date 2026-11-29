@@ -254,6 +254,75 @@ public class HistoricalAggregateUnitTests
         Assert.That((settings.LastScheduledRunAt, settings.LastScheduledJobID, settings.LastScheduledRunNote, paused.SchedulePaused),
             Is.EqualTo(((DateTime?)At, (int?)4, (string?)null, false)));
     }
+
+    [Test]
+    public void ATabsGid_IsFoundByItsName_AndListingTheSameTabsChangesNothing()
+    {
+        var source = HistoricalSource.FromCatalog("wl23", Listing(), enabled: true);
+
+        var first = source.TabsListed(new Dictionary<string, string> { ["Stats"] = "0", ["Game Results"] = "1897324" });
+        var again = source.TabsListed(new Dictionary<string, string> { ["Game Results"] = "1897324", ["Stats"] = "0" });
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((first, again), Is.EqualTo((true, false)), "the same tabs in another order are no change");
+            Assert.That((HistoricalSource.GidIn(source.TabGids, "Game Results"), HistoricalSource.GidIn(source.TabGids, " stats ")), Is.EqualTo(((string?)"1897324", (string?)"0")),
+                "a tab by its name, compared as the import does (trimmed, any case)");
+            Assert.That((HistoricalSource.GidIn(source.TabGids, "Missing"), HistoricalSource.GidIn(null, "Stats"), HistoricalSource.GidIn("not json", "Stats")),
+                Is.EqualTo(((string?)null, (string?)null, (string?)null)), "no tab, no list, a list that can't be read");
+            Assert.That(HistoricalSource.GidIn("null", "Stats"), Is.Null, "a list of nothing");
+        }
+    }
+
+    [Test]
+    public void TabGids_GoWhenTheSourceIsAnotherWorkbook_OrTheyCantBeListed()
+    {
+        var moved = HistoricalSource.FromCatalog("wl23", Listing() with { SheetKey = "old" }, enabled: true);
+        moved.TabsListed(new Dictionary<string, string> { ["Stats"] = "0" });
+        var refused = HistoricalSource.FromCatalog("wl24", Listing() with { SheetKey = "k" }, enabled: true);
+        refused.TabsListed(new Dictionary<string, string> { ["Stats"] = "0" });
+        var kept = HistoricalSource.FromCatalog("wl25", Listing() with { SheetKey = "k" }, enabled: true);
+        kept.TabsListed(new Dictionary<string, string> { ["Stats"] = "0" });
+
+        moved.UpdateCatalog(Listing() with { SheetKey = "new" }, enabled: true);
+        kept.UpdateCatalog(Listing() with { SheetKey = "k", Title = "Renamed" }, enabled: true);
+        var cleared = refused.TabsUnlisted();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(moved.TabGids, Is.Null, "another workbook's gids would link the wrong cells");
+            Assert.That((cleared, refused.TabGids, refused.TabsUnlisted()), Is.EqualTo((true, (string?)null, false)), "a refused list goes, once");
+            Assert.That(kept.TabGids, Is.Not.Null, "the same workbook keeps them");
+        }
+    }
+
+    [TestCase("A Very Long Tab Name Of Game Results 2024", "A Very Long Tab Name Of Game Re", "7")]
+    [TestCase("Week 1: Results", "Week 1_ Results", "8")]
+    [TestCase("Week 1: Results", "Week 1 Results", "8")]
+    [TestCase("Week 2/3", "Week 2_3", "9")]
+    public void GidIn_ATabTheXlsxExportRenamed_IsFoundToo(string title, string xlsxName, string gid)
+    {
+        var gids = HistoricalSource.TabGidsOf(System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string> { [title] = gid, ["Stats"] = "0" }));
+
+        Assert.That(HistoricalSource.GidAmong(gids, xlsxName), Is.EqualTo(gid), "the export cuts a name to 31 characters and replaces those Excel refuses");
+    }
+
+    [Test]
+    public void GidAmong_ANameOfNoLettersOrDigits_MatchesOnlyExactly()
+    {
+        var gids = HistoricalSource.TabGidsOf("""{"???":"1","!!!":"2"}""");
+
+        Assert.That((HistoricalSource.GidAmong(gids, "!!!"), HistoricalSource.GidAmong(gids, "***")), Is.EqualTo(((string?)"2", (string?)null)),
+            "nothing to compare such names by but themselves");
+    }
+
+    [Test]
+    public void GidIn_TwoTabsTheExportWouldNameAlike_IsNeither()
+    {
+        var gids = HistoricalSource.TabGidsOf("""{"Week 1: Results":"1","Week 1/ Results":"2"}""");
+
+        Assert.That(HistoricalSource.GidAmong(gids, "Week 1_ Results"), Is.Null, "no guess between them");
+    }
 }
 
 /// <summary>HistoricalAggregateTests' helpers, shared with its integration tests.</summary>

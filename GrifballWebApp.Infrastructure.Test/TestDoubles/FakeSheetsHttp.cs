@@ -12,12 +12,14 @@ internal sealed class FakeSheetsHandler : HttpMessageHandler
 {
     public List<(HttpMethod Method, string Url, string Body)> Requests { get; } = new();
     public Func<HttpRequestMessage, string> Respond { get; set; } = _ => "{}";
+    /// <summary>The status every answer has (a refusal's error JSON goes in <see cref="Respond"/>).</summary>
+    public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
         Requests.Add((request.Method, Uri.UnescapeDataString(request.RequestUri!.ToString()), body));
-        return new HttpResponseMessage(HttpStatusCode.OK)
+        return new HttpResponseMessage(Status)
         {
             Content = new StringContent(Respond(request), Encoding.UTF8, "application/json"),
         };

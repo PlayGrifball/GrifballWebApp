@@ -210,6 +210,21 @@ public class BracketParserTests
     }
 
     [Test]
+    public void Rounds_EachSeries_NamesItsTeamsRows()
+    {
+        // Row 1 the header; Alpha and Delta rows 2 to 5 (Delta's second player under a blank team cell), the losers' header row
+        // 6, then Delta rows 7 and 9 around a stray Echo row 8, Charlie rows 10 and 11
+        var round1 = Round("Round 1",
+            Line("1", "Alpha", "a1", "1"), Line("1", "Alpha", "a2", "1"), Line("4", "Delta", "d1", "0"), Line("", "", "d2", "0"),
+            ["Losers Bracket: Round 1"],
+            Line("4", "Delta", "d1", "1"), Line("5", "Echo", "e1", "1"), Line("4", "Delta", "d2", "1"), Line("3", "Charlie", "c1", "0"), Line("3", "Charlie", "c2", "0"));
+
+        var origins = Parse(new BracketTab { Rounds = [new() { Sheet = "Round 1", Round = 1 }] }, round1).Series.Select(s => (s.Origin?.Sheet, s.Origin?.Cells)).ToList();
+
+        Assert.That(origins, Is.EqualTo(new[] { ((string?)"Round 1", (string?)"A2:D5"), ("Round 1", "A7:D11") }), "from the home team's first row to the away team's last");
+    }
+
+    [Test]
     public void Rounds_ATeamWithoutAnOpponent_IsLeftOut_Warned_AndAMissingTabIsNoBracket()
     {
         var round1 = Round("Round 1", Line("1", "Alpha", "a1", "1"), Line("2", "Bravo", "b1", "0"), Line("3", "Charlie", "c1", "0"));

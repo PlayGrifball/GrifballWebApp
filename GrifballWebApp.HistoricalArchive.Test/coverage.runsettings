@@ -1,0 +1,27 @@
+<RunSettings>
+  <!--
+    What the real-archive run measures of the Historical layer (historical-archive-run.yml's coverage, the public run's 90%
+    gate). Counted: the code whose result depends only on the archive's sheets and runs in this process as the suite builds
+    and imports them (the parsers and builder, the import, the sources' catalog and configs): given the sheets, it does the
+    right thing or it doesn't, and these tests see which. A counted file's path the suite can't reach (the import's Waypoint
+    pulls, which need Halo) stays counted.
+
+    Left out, by file (ExcludeByFile, in this order): what needs what this suite hasn't, each covered by its own unit and
+    integration tests in CI. A file not named is counted: leaving one out is a change to review.
+    - what .NET's regex and logging source generators write at build time, as coverlet.runsettings leaves out;
+    - the network: HistoricalSourceFetcher (downloads from Google and the Wayback Machine) and HistoricalSourceService (a
+      refresh: its snapshots and tab gids);
+    - the hosted app: Worker/ (the worker, the runner that drives a job, the scheduled refresh) and the services' registration;
+    - the job queue's bookkeeping (claims, heartbeats, a job's state): HistoricalImportJobs, HistoricalImportJobQueries.
+  -->
+  <DataCollectionRunSettings>
+    <DataCollectors>
+      <DataCollector friendlyName="XPlat Code Coverage">
+        <Configuration>
+          <Include>[GrifballWebApp.Historical]*</Include>
+          <ExcludeByFile>**/System.Text.RegularExpressions.Generator/**/*.g.cs,**/Microsoft.Extensions.Logging.Generators/**/*.g.cs,**/Microsoft.Gen.Logging/**/*.g.cs,**/GrifballWebApp.Historical/Sources/HistoricalSourceFetcher.cs,**/GrifballWebApp.Historical/Sources/HistoricalSourceService.cs,**/GrifballWebApp.Historical/Worker/*.cs,**/GrifballWebApp.Historical/HistoricalServiceCollectionExtensions.cs,**/GrifballWebApp.Historical/Import/HistoricalImportJobs.cs,**/GrifballWebApp.Historical/Import/HistoricalImportJobQueries.cs</ExcludeByFile>
+        </Configuration>
+      </DataCollector>
+    </DataCollectors>
+  </DataCollectionRunSettings>
+</RunSettings>

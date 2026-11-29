@@ -114,4 +114,11 @@ internal sealed class HistoricalProvenanceServiceUnitTests : ApplicationDbContex
     [TestCase("abc", "123", null, "Stats", null, null)]
     public void CellsUrl_OnlyForOneTabOfGoogleSheets(string? sheetKey, string? gid, string? csvSheetName, string? sheet, string? cells, string? expected)
         => Assert.That(HistoricalProvenanceService.CellsUrl(sheetKey, gid, csvSheetName, sheet, cells), Is.EqualTo(expected));
+
+    [TestCase("Game Results", "C4", "https://docs.google.com/spreadsheets/d/abc/edit#gid=1897324&range=C4")]
+    [TestCase(" stats ", "A5:K5", "https://docs.google.com/spreadsheets/d/abc/edit#gid=0&range=A5%3AK5")]
+    [TestCase("Missing", "C4", null)]
+    [TestCase(null, "C4", null)]
+    public void CellsUrl_AWholeWorkbooksTab_ByTheGidsItsTabsWereListedWith(string? sheet, string cells, string? expected)
+        => Assert.That(HistoricalProvenanceService.CellsUrl("abc", null, null, sheet, cells, HistoricalSource.TabGidsOf("""{"Game Results":"1897324","Stats":"0"}""")), Is.EqualTo(expected));
 }

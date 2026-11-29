@@ -1,7 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Google.Apis.Sheets.v4;
 using Google.Apis.Sheets.v4.Data;
-using Google.Apis.Auth.OAuth2;
 using System.Text.RegularExpressions;
 using GrifballWebApp.Domain.Halo;
 using GrifballWebApp.Domain.Players;
@@ -22,16 +21,7 @@ public class ExcelService
     }
 
     private static SheetsService CreateSheetsService(IConfiguration configuration)
-    {
-        // A service account's key file: read as that type only, not whatever credential the file says it is
-        var credential = CredentialFactory.FromFile<ServiceAccountCredential>(configuration.GetValue<string>("GoogleSheets:Key") ?? throw new Exception("Missing GoogleSheets:Key"))
-            .ToGoogleCredential()
-            .CreateScoped(SheetsService.Scope.Spreadsheets);
-        return new SheetsService(new Google.Apis.Services.BaseClientService.Initializer()
-        {
-            HttpClientInitializer = credential
-        });
-    }
+        => GoogleSheetTabs.ServiceFor(configuration.GetValue<string>("GoogleSheets:Key") ?? throw new Exception("Missing GoogleSheets:Key"));
 
     /// <summary>
     /// Test seam: a ready-made <paramref name="sheetsService"/> (one on a fake HTTP handler), so tests need neither a

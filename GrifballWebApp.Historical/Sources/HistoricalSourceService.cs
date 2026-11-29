@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using GrifballWebApp.Historical.Sources;
 using Microsoft.Extensions.Logging;
 using GrifballWebApp.Infrastructure;
+using GrifballWebApp.Infrastructure.Excel;
 
 namespace GrifballWebApp.Historical.Sources;
 
@@ -39,19 +40,23 @@ public record HistoricalSourceContent(HistoricalSource Source, int SnapshotID, b
 /// The archive's sources and their snapshots: the catalog kept in the database, refreshes (download, keep the content
 /// when its hash changed), and the snapshots an import reads.
 /// </summary>
-public class HistoricalSourceService
+public partial class HistoricalSourceService
 {
     private readonly GrifballContext _context;
     private readonly HistoricalSourceFetcher _fetcher;
     private readonly TimeProvider _time;
     private readonly ILogger<HistoricalSourceService> _logger;
+    /// <summary>What a refresh lists workbooks' tabs with (the export's service account); null where it has no key: no lists.</summary>
+    private readonly IGoogleSheetTabs? _tabs;
 
-    public HistoricalSourceService(GrifballContext context, HistoricalSourceFetcher fetcher, TimeProvider time, ILogger<HistoricalSourceService> logger)
+    public HistoricalSourceService(GrifballContext context, HistoricalSourceFetcher fetcher, TimeProvider time, ILogger<HistoricalSourceService> logger,
+        IGoogleSheetTabs? tabs = null)
     {
         _context = context;
         _fetcher = fetcher;
         _time = time;
         _logger = logger;
+        _tabs = tabs;
     }
 
     /// <summary>Adds the catalog's new sources and brings the others' catalog fields up to date; Enabled and the fetch status
@@ -153,6 +158,7 @@ public class HistoricalSourceService
             var snapshot = source.Fetched(now, fetched.Content, fetched.ContentType, latest);
             if (snapshot is null)
                 unchanged++;
+            await ListTabs(source, fetched, snapshot is not null, ct);
             await SaveAndLetGo(source, snapshot, ct);
             if (snapshot is not null)
                 changed.Add((source.HistoricalSourceID, snapshot.HistoricalSourceSnapshotID));
@@ -177,6 +183,57 @@ public class HistoricalSourceService
             return null;
         }
     }
+
+    /// <summary>
+    /// A whole workbook's tabs' gids (its xlsx downloaded), for links straight to a row's cells: when it <paramref name="changed"/> (a
+    /// tab added or renamed changes the xlsx) or has none listed yet. From the Sheets API through the export's service account; else
+    /// (an Excel file in Drive, which the API refuses, or no service account) from the workbook's editor page. The tabs are only for
+    /// links: whatever stops the listing (a sheet not shared, a key refused, the network) is logged, and the download stands.
+    /// </summary>
+    private async Task ListTabs(HistoricalSource source, FetchedContent fetched, bool changed, CancellationToken ct)
+    {
+        if (source.SheetKey is null || source.Gid is not null || fetched.ContentType != HistoricalSourceFetcher.XlsxContentType
+            || (!changed && source.TabGids is not null))
+            return;
+        try
+        {
+            var gids = await ApiTabGids(source.SheetKey, ct) ?? await _fetcher.PageTabGids(source.SheetKey, ct);
+            if (gids is not null)
+            {
+                source.TabsListed(gids);
+                return;
+            }
+            // Not listed now: the gids kept may not be its tabs' any more
+            source.TabsUnlisted();
+            _logger.LogWarning("Historical source {SourceID}'s tabs could not be listed (neither the Sheets API nor its editor's page gave them); its rows link the workbook",
+                source.HistoricalSourceID);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            _logger.LogWarning("Historical source {SourceID}'s tabs could not be listed ({Reason}); its rows link the workbook", source.HistoricalSourceID,
+                ex is TaskCanceledException ? "timed out" : ex.Message);
+        }
+    }
+
+    /// <summary>The workbook's tabs from the Sheets API, through the export's service account; null without one, or whatever stops it
+    /// (an Office file, a sheet it can't open, a key refused: no GoogleApiException), so that the editor's page is tried next.</summary>
+    private async Task<Dictionary<string, string>?> ApiTabGids(string sheetKey, CancellationToken ct)
+    {
+        if (_tabs is null)
+            return null;
+        try
+        {
+            return await _tabs.Gids(sheetKey, ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            LogApiTabsFailed(_logger, sheetKey, ex is TaskCanceledException ? "timed out" : ex.Message);
+            return null;
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The Sheets API could not list {SheetKey}'s tabs ({Reason}); trying its editor's page")]
+    private static partial void LogApiTabsFailed(ILogger logger, string sheetKey, string reason);
 
     private async Task SaveAndLetGo(HistoricalSource source, HistoricalSourceSnapshot? snapshot, CancellationToken ct)
     {

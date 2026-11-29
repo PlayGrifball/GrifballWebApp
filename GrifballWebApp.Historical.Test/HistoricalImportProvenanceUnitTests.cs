@@ -257,6 +257,33 @@ internal sealed class HistoricalImportProvenanceUnitTests : ApplicationDbContext
             Assert.That(HistoricalImportService.WaypointJoinWhy(sub, "Blue Team"), Is.EqualTo("Church's stat row; on Blue Team by the schedule"),
                 "a row whose team is a label: the schedule's team");
             Assert.That(HistoricalImportService.WaypointJoinWhy(null, "Blue Team"), Is.EqualTo("Played the Waypoint matches listed here; on Blue Team by the schedule"));
+            var rostered = Player("Church", team: "Red Team");
+            rostered.TeamOrigin = Cells("A4:B4", "Red Team | Church", "Rosters");
+            Assert.That((HistoricalImportService.StatRowWhy(rostered, "Red Team"), HistoricalImportService.TeamCells(rostered)?.Sheet),
+                Is.EqualTo(("Church is on Red Team's roster tab (their stat row names no team)", (string?)"Rosters")), "a team a roster tab gave: its cell");
+            Assert.That(HistoricalImportService.TeamCells(null), Is.Null);
+        }
+    }
+
+    [Test]
+    public async Task Import_ASeasonOnlyTheChampionsRecordNames_IsReadFromItsTitlesRow()
+    {
+        var report = await _service.Import(new HistoricalArchiveInput
+        {
+            Seasons = new UnifiedArchive(),
+            Championships = new ChampionsArchive
+            {
+                Champions = [new ArchiveChampionship { Season = "Original 8", Tier = "Open", Team = "Red Team", Roster = ["Church"],
+                    Origin = new ArchiveOrigin("history-agla-champions", "Champions", "A3:E3", "Original 8 | Red Team") }],
+            },
+        });
+
+        var season = (await Rows(nameof(Domain.League.Season))).Single();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.Errors, Is.Empty);
+            Assert.That((season.Kind, season.SourceID, season.Cells, season.Detail),
+                Is.EqualTo((HistoricalProvenanceKind.Created, "history-agla-champions", (string?)"A3:E3", (string?)"Red Team's Open title of Original 8")));
         }
     }
 }
