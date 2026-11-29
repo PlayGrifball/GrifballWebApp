@@ -36,3 +36,5 @@ jobs:
       runner: ubuntu-latest
       fill: download
       name: public
+      # The Historical layer's line coverage in this run: at least 90%
+      min-coverage: 90

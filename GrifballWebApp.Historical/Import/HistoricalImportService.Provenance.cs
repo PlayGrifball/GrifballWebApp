@@ -10,11 +10,14 @@ public partial class HistoricalImportService
     private static ArchiveOrigin? OriginOf(ArchiveSeason entry)
         => entry.Origin ?? (string.IsNullOrWhiteSpace(entry.SourceWorkbook) ? null : new ArchiveOrigin(entry.SourceWorkbook.Trim(), entry.SourceSheet?.Trim()));
 
-    /// <summary>The season (or matchmaking season) is read from each of its entries' tabs.</summary>
+    /// <summary>The season (or matchmaking season) is read from each of its entries' tabs, and from its titles' rows (all a season
+    /// only the champions record names has).</summary>
     private void NoteSeason(object season, SeasonGroup group)
     {
         foreach (var entry in group.Entries)
             _provenance.Read(season, OriginOf(entry), $"{(entry.IsPlayoffs ? "Playoffs" : "Regular season")} of {entry.SeasonName}");
+        foreach (var title in group.Championships)
+            _provenance.Read(season, title.Origin, $"{title.Team}'s {title.Tier} title of {title.Season}");
     }
 
     /// <summary>The records that name each team of the season, by its name as the import stores it: its standings, roster and

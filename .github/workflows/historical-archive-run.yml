@@ -7,7 +7,8 @@ name: Historical archive (run)
 # they don't fail the job; the comparison is the result. A check that passed on the base and fails here does: a
 # regression (.github/scripts/historical-archive-regressions.sh), named in the report too. On a PR from this
 # repository, it's a comment (kept up to date); always the run's summary; the summaries and the imported databases are
-# artifacts. docs/historical-import.md.
+# artifacts. docs/historical-import.md. This commit's run also measures the Historical layer's line coverage
+# (GrifballWebApp.Historical), in the report; a caller's min-coverage makes it a gate (the public run: 90%).
 #
 # Called by its two runs, which differ in where they run and so what the copy can have:
 # - historical-archive.yml, on the org's in-cluster runners: the test environment's snapshots (its SQL Server, through
@@ -30,6 +31,11 @@ on:
         description: Its name in the report and the comment's (one comment per run kind)
         type: string
         required: true
+      min-coverage:
+        description: The least line coverage (percent) of the Historical layer (GrifballWebApp.Historical) this commit's run may have; 0 reports it without a gate
+        type: number
+        required: false
+        default: 0
 
 permissions:
   contents: read
@@ -101,12 +107,29 @@ jobs:
           [ -n "${ARCHIVE_DB_PASSWORD:-}" ] || { echo "::error::The runner has no ARCHIVE_DB_PASSWORD (the homelab's arc-grif)"; exit 1; }
           export GRIF_HISTORICAL_DATABASE="Server=$ARCHIVE_DB_HOST;Database=GrifballWebApp;User Id=grif_archive;Password=$ARCHIVE_DB_PASSWORD;Encrypt=True;TrustServerCertificate=True;ApplicationIntent=ReadOnly"
         fi
-        # Failed checks are the import's known gaps: the summary is the result
-        dotnet test GrifballWebApp.HistoricalArchive.Test --configuration Release --logger "trx;LogFileName=head.trx" --results-directory "$RUNNER_TEMP/results" || true
+        # Failed checks are the import's known gaps: the summary is the result. With the Historical layer's line coverage
+        # (that assembly only), for the report and the min-coverage gate
+        dotnet test GrifballWebApp.HistoricalArchive.Test --configuration Release --logger "trx;LogFileName=head.trx" --results-directory "$RUNNER_TEMP/results" \
+          --collect:"XPlat Code Coverage" --settings coverlet.runsettings \
+          -- 'DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Include=[GrifballWebApp.Historical]*' || true
         [ -s "$GRIF_HISTORICAL_ARCHIVE/summary.md" ] || { echo "::error::No summary: the copy or the import failed (the test's output above)"; exit 1; }
         mkdir -p "$RUNNER_TEMP/out"
         cp "$GRIF_HISTORICAL_ARCHIVE/summary.md" "$RUNNER_TEMP/out/head-summary.md"
         cp "$GRIF_HISTORICAL_ARCHIVE/import.db" "$RUNNER_TEMP/out/head-import.db"
+
+    # The Historical layer's line coverage in this commit's run: its lines covered of its lines (coverlet's Cobertura file)
+    - name: The Historical layer's coverage
+      id: coverage
+      run: |
+        file=$(find "$RUNNER_TEMP/results" -name coverage.cobertura.xml | head -n 1)
+        if [ -z "$file" ]; then echo "::warning::No coverage file from this commit's run"; exit 0; fi
+        cp "$file" "$RUNNER_TEMP/out/head-coverage.cobertura.xml"
+        root=$(grep -o '<coverage [^>]*>' "$file" | head -n 1)
+        covered=$(echo "$root" | sed -E 's/.* lines-covered="([0-9]+)".*/\1/')
+        valid=$(echo "$root" | sed -E 's/.* lines-valid="([0-9]+)".*/\1/')
+        percent=$(awk -v c="$covered" -v v="$valid" 'BEGIN { printf "%.2f", v > 0 ? 100 * c / v : 0 }')
+        echo "percent=$percent" >> "$GITHUB_OUTPUT"
+        echo "The Historical layer: $covered of $valid lines covered, $percent%"
 
     # The base's import, on the same copy (no fill: the same sheets on both sides)
     - name: The base's import
@@ -131,6 +154,8 @@ jobs:
         SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         RUN_NAME: ${{ inputs.name }}
         BASE: ${{ steps.base.outputs.sha }}
+        COVERAGE: ${{ steps.coverage.outputs.percent }}
+        MIN_COVERAGE: ${{ inputs.min-coverage }}
       run: |
         out="$RUNNER_TEMP/out"
         {
@@ -162,7 +187,16 @@ jobs:
             fi
           fi
           echo
-          echo "The summaries and imported databases: this run's historical-archive artifact."
+          if [ -n "$COVERAGE" ]; then
+            if awk -v m="$MIN_COVERAGE" 'BEGIN { exit !(m > 0) }'; then
+              verdict=$(awk -v c="$COVERAGE" -v m="$MIN_COVERAGE" 'BEGIN { print (c >= m) ? "at least " m "%, as required" : "**below the " m "% required**" }')
+              echo "The Historical layer's line coverage: $COVERAGE% ($verdict)."
+            else
+              echo "The Historical layer's line coverage: $COVERAGE%."
+            fi
+            echo
+          fi
+          echo "The summaries, imported databases and coverage: this run's historical-archive artifact."
         } > "$out/report.md"
         cat "$out/report.md" >> "$GITHUB_STEP_SUMMARY"
 
@@ -218,3 +252,17 @@ jobs:
           exit 1
         fi
         echo "Every check that passed on the base still passes"
+
+    # Last too: the Historical layer's line coverage in this commit's run, when the caller sets a least (the public run's 90%)
+    - name: The Historical layer's coverage is enough
+      if: inputs.min-coverage > 0
+      env:
+        COVERAGE: ${{ steps.coverage.outputs.percent }}
+        MIN_COVERAGE: ${{ inputs.min-coverage }}
+      run: |
+        if [ -z "$COVERAGE" ]; then echo "::error::No coverage from this commit's run to check against $MIN_COVERAGE%"; exit 1; fi
+        if awk -v c="$COVERAGE" -v m="$MIN_COVERAGE" 'BEGIN { exit !(c < m) }'; then
+          echo "::error::The Historical layer's line coverage is $COVERAGE%, below the $MIN_COVERAGE% required"
+          exit 1
+        fi
+        echo "The Historical layer's line coverage is $COVERAGE% (at least $MIN_COVERAGE%)"
