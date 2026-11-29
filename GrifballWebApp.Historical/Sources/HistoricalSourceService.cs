@@ -185,31 +185,51 @@ public class HistoricalSourceService
     }
 
     /// <summary>
-    /// A whole workbook's tabs' gids (its xlsx downloaded, the service account's key set), for links straight to a row's cells: when
-    /// it <paramref name="changed"/> (a tab added or renamed changes the xlsx) or has none listed yet. The tabs are only for links:
-    /// whatever stops the listing (a sheet the account can't open, a key refused, the network) is logged, and the download stands.
+    /// A whole workbook's tabs' gids (its xlsx downloaded), for links straight to a row's cells: when it <paramref name="changed"/> (a
+    /// tab added or renamed changes the xlsx) or has none listed yet. From the Sheets API through the export's service account; else
+    /// (an Excel file in Drive, which the API refuses, or no service account) from the workbook's editor page. The tabs are only for
+    /// links: whatever stops the listing (a sheet not shared, a key refused, the network) is logged, and the download stands.
     /// </summary>
     private async Task ListTabs(HistoricalSource source, FetchedContent fetched, bool changed, CancellationToken ct)
     {
-        if (_tabs is null || source.SheetKey is null || source.Gid is not null || fetched.ContentType != HistoricalSourceFetcher.XlsxContentType
+        if (source.SheetKey is null || source.Gid is not null || fetched.ContentType != HistoricalSourceFetcher.XlsxContentType
             || (!changed && source.TabGids is not null))
             return;
         try
         {
-            if (await _tabs.Gids(source.SheetKey, ct) is { } gids)
+            var gids = await ApiTabGids(source.SheetKey, ct) ?? await _fetcher.PageTabGids(source.SheetKey, ct);
+            if (gids is not null)
             {
                 source.TabsListed(gids);
                 return;
             }
-            // Refused now: the gids kept may not be its tabs' any more
+            // Not listed now: the gids kept may not be its tabs' any more
             source.TabsUnlisted();
-            _logger.LogWarning("Historical source {SourceID}'s tabs could not be listed (the Sheets API refused it); its rows link the workbook", source.HistoricalSourceID);
+            _logger.LogWarning("Historical source {SourceID}'s tabs could not be listed (neither the Sheets API nor its editor's page gave them); its rows link the workbook",
+                source.HistoricalSourceID);
         }
-        // Anything the Google client throws (a token refused is no GoogleApiException) must not cost the download being saved
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             _logger.LogWarning("Historical source {SourceID}'s tabs could not be listed ({Reason}); its rows link the workbook", source.HistoricalSourceID,
                 ex is TaskCanceledException ? "timed out" : ex.Message);
+        }
+    }
+
+    /// <summary>The workbook's tabs from the Sheets API, through the export's service account; null without one, or whatever stops it
+    /// (an Office file, a sheet it can't open, a key refused: no GoogleApiException), so that the editor's page is tried next.</summary>
+    private async Task<Dictionary<string, string>?> ApiTabGids(string sheetKey, CancellationToken ct)
+    {
+        if (_tabs is null)
+            return null;
+        try
+        {
+            return await _tabs.Gids(sheetKey, ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            _logger.LogInformation("The Sheets API could not list {SheetKey}'s tabs ({Reason}); trying its editor's page", sheetKey,
+                ex is TaskCanceledException ? "timed out" : ex.Message);
+            return null;
         }
     }
 

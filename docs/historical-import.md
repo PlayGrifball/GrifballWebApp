@@ -104,8 +104,10 @@ Rayzyr: no account, earlier row, gamertag history or placeholder of the season h
   page has a lookup. Rows link straight to their cells: a source that is one Google Sheets tab by its gid, a whole workbook by
   its tabs' gids, which each refresh lists with the Sheets API (the xlsx export doesn't give them; `HistoricalSource.TabGids`).
   It reads them as the export to Google Sheets' service account (`GoogleSheets:Key`, the chart's `backend.googleCredentials`),
-  which can open any sheet shared by link. Without that key, or for a sheet it can't open, a whole workbook's rows link the
-  workbook and name the tab and cells.
+  which can open any sheet shared by link. An Excel file kept in Drive (an uploaded .xlsx Google opens in its Office mode) is
+  refused by the Sheets API, so its gids come from its editor's page instead (`HistoricalSourceFetcher.PageTabGids`, as a
+  visitor opens it), which embeds every tab, hidden ones too. That page is no API: should Google change it, those workbooks'
+  rows link the workbook and name the tab and cells, as do sheets neither gives.
 - A stats row whose team a roster tab gave (`RosterSheets`, roster tabs of another source) points at the roster's cell for
   its team (`ArchivePlayer.TeamOrigin`); a bracket drawn from per-round tabs names each series' rows. Rows imported before
   provenance began have no Created rows: the import didn't record them then.

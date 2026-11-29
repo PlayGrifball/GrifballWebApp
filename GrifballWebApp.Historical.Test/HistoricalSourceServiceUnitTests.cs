@@ -301,7 +301,7 @@ public class HistoricalSourceServiceUnitTests : SqliteContextFixture
         var source = await Context.HistoricalSources.AsNoTracking().SingleAsync(s => s.HistoricalSourceID == "2019-wl19-schedule-stats");
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(unlisted, Is.Null, "no service account, no list");
+            Assert.That(unlisted, Is.Null, "no service account, and an editor's page without tabs: no list");
             await tabs.Received(1).Gids(source.SheetKey!, Arg.Any<CancellationToken>());
             Assert.That((HistoricalSource.GidIn(source.TabGids, "Game Results"), HistoricalSource.GidIn(source.TabGids, "Stats")), Is.EqualTo(((string?)"1897324", (string?)"0")));
         }
@@ -357,5 +357,42 @@ public class HistoricalSourceServiceUnitTests : SqliteContextFixture
         await WithTabs(tabs).Refresh();
 
         Assert.That((await Context.HistoricalSources.AsNoTracking().SingleAsync(s => s.HistoricalSourceID == "2019-wl19-schedule-stats")).TabGids, Is.Null);
+    }
+
+    [Test]
+    public async Task ARefresh_OfAnExcelFileTheSheetsApiRefuses_ListsItsTabsFromItsEditorsPage()
+    {
+        await OnlyEnabled("2019-wl19-schedule-stats");
+        var page = Encoding.UTF8.GetBytes("""<html>[21350203,"[4,0,\"865256829\",[{\"1\":[[0,0,\"Schedule\"]]}]]"]</html>""");
+        _respond = request => request.RequestUri!.AbsolutePath.EndsWith("/edit", StringComparison.Ordinal)
+            ? HistoricalSourcesFakeHandler.Ok(page, "text/html")
+            : HistoricalSourcesFakeHandler.Ok(Xlsx, HistoricalSourceFetcher.XlsxContentType);
+        // The Sheets API refuses an Office file
+        var officeFile = Substitute.For<IGoogleSheetTabs>();
+        officeFile.Gids(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns((Dictionary<string, string>?)null);
+
+        await WithTabs(officeFile).Refresh();
+
+        var source = await Context.HistoricalSources.AsNoTracking().SingleAsync(s => s.HistoricalSourceID == "2019-wl19-schedule-stats");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(HistoricalSource.GidIn(source.TabGids, "Schedule"), Is.EqualTo("865256829"));
+            Assert.That(_handler.Requests, Does.Contain(HistoricalSourceFetcher.EditUrl(source.SheetKey!)));
+        }
+    }
+
+    [Test]
+    public async Task ARefresh_WithoutTheServiceAccount_StillListsTheTabsItsEditorsPageGives()
+    {
+        await OnlyEnabled("2019-wl19-schedule-stats");
+        var page = Encoding.UTF8.GetBytes("""<html>[21350203,"[4,0,\"0\",[{\"1\":[[0,0,\"Stats\"]]}]]"]</html>""");
+        _respond = request => request.RequestUri!.AbsolutePath.EndsWith("/edit", StringComparison.Ordinal)
+            ? HistoricalSourcesFakeHandler.Ok(page, "text/html")
+            : HistoricalSourcesFakeHandler.Ok(Xlsx, HistoricalSourceFetcher.XlsxContentType);
+
+        await WithTabs(null).Refresh();
+
+        Assert.That(HistoricalSource.GidIn((await Context.HistoricalSources.AsNoTracking().SingleAsync(s => s.HistoricalSourceID == "2019-wl19-schedule-stats")).TabGids, "Stats"),
+            Is.EqualTo("0"));
     }
 }
