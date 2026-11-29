@@ -40,7 +40,7 @@ public record HistoricalSourceContent(HistoricalSource Source, int SnapshotID, b
 /// The archive's sources and their snapshots: the catalog kept in the database, refreshes (download, keep the content
 /// when its hash changed), and the snapshots an import reads.
 /// </summary>
-public class HistoricalSourceService
+public partial class HistoricalSourceService
 {
     private readonly GrifballContext _context;
     private readonly HistoricalSourceFetcher _fetcher;
@@ -227,11 +227,14 @@ public class HistoricalSourceService
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            _logger.LogInformation("The Sheets API could not list {SheetKey}'s tabs ({Reason}); trying its editor's page", sheetKey,
-                ex is TaskCanceledException ? "timed out" : ex.Message);
+            if (_logger.IsEnabled(LogLevel.Information))
+                LogApiTabsFailed(_logger, sheetKey, ex is TaskCanceledException ? "timed out" : ex.Message);
             return null;
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The Sheets API could not list {SheetKey}'s tabs ({Reason}); trying its editor's page")]
+    private static partial void LogApiTabsFailed(ILogger logger, string sheetKey, string reason);
 
     private async Task SaveAndLetGo(HistoricalSource source, HistoricalSourceSnapshot? snapshot, CancellationToken ct)
     {
