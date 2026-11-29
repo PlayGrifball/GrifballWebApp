@@ -1,4 +1,5 @@
 import { InjectionToken } from '@angular/core';
+import { applyEnergySwords } from './energySword';
 
 /** A 3D view of one model in a canvas: show a model by its address, pose it with one of its clips, and let go of everything the view holds. */
 export interface SpartanScene {
@@ -23,6 +24,9 @@ export const releaseModel = (
     object.geometry.dispose();
     for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
       for (const value of Object.values(material)) if (value instanceof THREE.Texture) value.dispose();
+      // A shader material (the energy sword blade) holds its textures in its uniforms
+      const uniforms = (material as { uniforms?: Record<string, { value: unknown }> }).uniforms ?? {};
+      for (const { value } of Object.values(uniforms)) if (value instanceof THREE.Texture) value.dispose();
       material.dispose();
     }
   });
@@ -39,6 +43,8 @@ export const createSpartanScene: SpartanSceneFactory = async canvas => {
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  // The renders' view transform (Khronos PBR Neutral): saturated colours, the blade's blue among them, stay saturated
+  renderer.toneMapping = THREE.NeutralToneMapping;
   const scene = new THREE.Scene();
   const environment = new THREE.PMREMGenerator(renderer);
   const environmentMap = environment.fromScene(new RoomEnvironment(), 0.04);
@@ -53,6 +59,8 @@ export const createSpartanScene: SpartanSceneFactory = async canvas => {
   let model: InstanceType<typeof THREE.Group> | null = null;
   let mixer: InstanceType<typeof THREE.AnimationMixer> | null = null;
   let clips: InstanceType<typeof THREE.AnimationClip>[] = [];
+  let blades: InstanceType<typeof THREE.ShaderMaterial>[] = [];
+  const clock = new THREE.Clock();
   let wanted: string | null = null;
   let latest = 0;
   let disposed = false;
@@ -75,6 +83,8 @@ export const createSpartanScene: SpartanSceneFactory = async canvas => {
   observer.observe(canvas);
   resize();
   renderer.setAnimationLoop(() => {
+    const time = clock.getElapsedTime();
+    for (const blade of blades) blade.uniforms['time'].value = time;
     controls.update();
     renderer.render(scene, camera);
   });
@@ -83,12 +93,14 @@ export const createSpartanScene: SpartanSceneFactory = async canvas => {
     async show(url) {
       const mine = ++latest;
       const gltf = await loader.loadAsync(url);
+      const swords = await applyEnergySwords(THREE, gltf.scene, index => gltf.parser.getDependency('texture', index));
       if (disposed || mine !== latest) {
         releaseModel(THREE, scene, gltf.scene);
         return [];
       }
       if (model) releaseModel(THREE, scene, model);
       model = gltf.scene;
+      blades = swords;
       mixer = new THREE.AnimationMixer(model);
       clips = gltf.animations;
       scene.add(model);
