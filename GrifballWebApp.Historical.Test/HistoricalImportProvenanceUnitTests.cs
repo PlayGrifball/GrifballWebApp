@@ -264,4 +264,26 @@ internal sealed class HistoricalImportProvenanceUnitTests : ApplicationDbContext
             Assert.That(HistoricalImportService.TeamCells(null), Is.Null);
         }
     }
+
+    [Test]
+    public async Task Import_ASeasonOnlyTheChampionsRecordNames_IsReadFromItsTitlesRow()
+    {
+        var report = await _service.Import(new HistoricalArchiveInput
+        {
+            Seasons = new UnifiedArchive(),
+            Championships = new ChampionsArchive
+            {
+                Champions = [new ArchiveChampionship { Season = "Original 8", Tier = "Open", Team = "Red Team", Roster = ["Church"],
+                    Origin = new ArchiveOrigin("history-agla-champions", "Champions", "A3:E3", "Original 8 | Red Team") }],
+            },
+        });
+
+        var season = (await Rows(nameof(Domain.League.Season))).Single();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.Errors, Is.Empty);
+            Assert.That((season.Kind, season.SourceID, season.Cells, season.Detail),
+                Is.EqualTo((HistoricalProvenanceKind.Created, "history-agla-champions", (string?)"A3:E3", (string?)"Red Team's Open title of Original 8")));
+        }
+    }
 }
