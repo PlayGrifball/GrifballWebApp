@@ -84,6 +84,8 @@ public class HistoricalArchiveResultsTests
             Assert.That((season.GameVersion, season.League, season.Division, season.SourceWorkbook, season.SourceSheet, season.IsPlayoffs),
                 Is.EqualTo(("halo5", "AGLA", "Open", "sml18", "Fixtures", false)));
             Assert.That(season.Teams.Select(t => t.TeamName), Is.EqualTo(NotoriousAndGhosts), "Once, however many tabs list a team");
+            Assert.That(season.Teams.Select(t => (t.Origin?.Sheet, t.Origin?.Cells)), Is.All.EqualTo(((string?)"Fixtures", (string?)"C1:F1")),
+                "each team where a game first names it: the series cell and its scores");
             Assert.That(build.Input.Seasons.Seasons, Has.Count.EqualTo(2), "One season of its own for both tabs");
             Assert.That(build.Input.RecordedGames!.Select(g => (g.SeasonSourceId, g.GameVersion)), Is.All.EqualTo(("sml18/Fixtures", "halo5")));
         }

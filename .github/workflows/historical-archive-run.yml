@@ -127,7 +127,7 @@ jobs:
         root=$(grep -o '<coverage [^>]*>' "$file" | head -n 1)
         covered=$(echo "$root" | sed -E 's/.* lines-covered="([0-9]+)".*/\1/')
         valid=$(echo "$root" | sed -E 's/.* lines-valid="([0-9]+)".*/\1/')
-        percent=$(awk -v c="$covered" -v v="$valid" 'BEGIN { printf "%.2f", v > 0 ? 100 * c / v : 0 }')
+        percent=$(awk -v c="$covered" -v v="$valid" 'BEGIN { printf "%.2f", (v > 0 ? 100 * c / v : 0) }')
         echo "percent=$percent" >> "$GITHUB_OUTPUT"
         echo "The Historical layer: $covered of $valid lines covered, $percent%"
 
@@ -189,7 +189,7 @@ jobs:
           echo
           if [ -n "$COVERAGE" ]; then
             if awk -v m="$MIN_COVERAGE" 'BEGIN { exit !(m > 0) }'; then
-              verdict=$(awk -v c="$COVERAGE" -v m="$MIN_COVERAGE" 'BEGIN { print (c >= m) ? "at least " m "%, as required" : "**below the " m "% required**" }')
+              verdict=$(awk -v c="$COVERAGE" -v m="$MIN_COVERAGE" 'BEGIN { if (c >= m) print "at least " m "%, as required"; else print "**below the " m "% required**" }')
               echo "The Historical layer's line coverage: $COVERAGE% ($verdict)."
             else
               echo "The Historical layer's line coverage: $COVERAGE%."
