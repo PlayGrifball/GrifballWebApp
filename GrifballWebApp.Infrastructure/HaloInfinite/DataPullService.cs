@@ -265,7 +265,8 @@ public partial class DataPullService : IDataPullService
         _grifballContext.ChangeTracker.AutoDetectChangesEnabled = false;
         try
         {
-            foreach (var matchStats in matchStatsBag)
+            // Oldest first: a match's stat flags judge a player by the matches saved before it (StatFlagRule.UnusualForPlayer)
+            foreach (var matchStats in matchStatsBag.OrderBy(m => m.MatchInfo.StartTime))
             {
                 if (await SaveMatch(matchStats, knownXboxUserIDs, userIDByXuid, gamertagByXuid, ct))
                     saved++;

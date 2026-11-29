@@ -98,6 +98,45 @@ public class DataPullServicePullAsyncUnitTests : SqliteContextFixture
     private static PlayerMatchHistoryRecord Record(string id, int category) => new() { MatchId = id, MatchInfo = new MatchInfo { GameVariantCategory = (GameVariantCategory)category } };
 
     [Test]
+    public async Task DownloadRecentMatchesForPlayers_SavesOldestFirst_SoEachMatchIsJudgedByThePlayersEarlierOnes()
+    {
+        // Eleven games of player 1, one a day, Halo's history newest first: ten quiet ones, then a 30-kill game. Saved
+        // oldest first, the big game has ten earlier ones to be judged by (StatFlagRule.UnusualForPlayer); saved in any
+        // other order it might have had fewer and never been flagged
+        var service = new DataPullService(NullLogger<DataPullService>.Instance, _halo, Context, _getsert, new GrifballWebApp.Application.StatFlags.StatFlagService(Context));
+        // The two players, known once: every match's lookup gives the same tracked account
+        Context.XboxUsers.AddRange(XboxUser.FromXbox(1, "gt1"), XboxUser.FromXbox(9, "gt9"));
+        await Context.SaveChangesAsync();
+        _getsert.GetsertXboxUserByXuid(Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(ci => Context.XboxUsers.Single(x => x.XboxUserID == ci.Arg<long>()));
+        var ids = Enumerable.Range(0, 11).Select(_ => Guid.NewGuid()).ToList();
+        for (var day = 0; day < ids.Count; day++)
+        {
+            var start = new DateTimeOffset(2024, 1, 1 + day, 10, 0, 0, TimeSpan.Zero);
+            var player = PlayerOf("xuid(1)", 0, (0, 1));
+            player.PlayerTeamStats.Single().Stats.CoreStats.Kills = day == ids.Count - 1 ? 30 : 2;
+            var stats = StatsOf(ids[day], [(0, 2), (1, 3)], player, PlayerOf("xuid(9)", 1, (1, 1)));
+            stats.MatchInfo.StartTime = start;
+            stats.MatchInfo.EndTime = start.AddMinutes(10);
+            stats.MatchInfo.Duration = TimeSpan.FromMinutes(10);
+            _halo.StatsGetMatchStats(ids[day]).Returns(Ok(stats));
+        }
+        _halo.StatsGetMatchHistory("xuid(1)", Arg.Is(0), Arg.Any<int>(), Arg.Any<GruntMatchType>())
+            .Returns(Ok(new MatchHistoryResponse { Results = [.. Enumerable.Reverse(ids).Select(id => Record(id.ToString(), 41))] }));
+        _halo.StatsGetMatchHistory("xuid(1)", Arg.Is<int>(start => start > 0), Arg.Any<int>(), Arg.Any<GruntMatchType>())
+            .Returns(Ok(new MatchHistoryResponse { Results = [] }));
+
+        await service.DownloadRecentMatchesForPlayers([1], startPage: 0, endPage: 1, perPage: 25);
+
+        var flag = await Context.StatFlags.SingleAsync(f => f.Rule == StatFlagRule.UnusualForPlayer);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(flag.MatchID, Is.EqualTo(ids[^1]));
+            Assert.That(flag.Reason, Does.Contain("30 kills (usually 2)"));
+        }
+    }
+
+    [Test]
     public async Task DownloadRecentMatchesForPlayers_HandlesNullEmptyAndFilteredHistory()
     {
         var newMatch = Guid.NewGuid();
