@@ -28,12 +28,12 @@ describe('applyEnergySwords', () => {
   it('draws a blade material with its shader, once for every mesh that shares it, and leaves the armour alone', async () => {
     const { THREE, halfA, halfB, plain, armor, blades } = await setup(blade());
 
-    expect(blades.length).toBe(1);
+    expect(blades).toHaveSize(1);
     const shader = blades[0];
-    expect(halfA.material).toBe(shader);
+    expect(halfA.material as unknown).toBe(shader);
     expect((halfB.material as unknown[])[0]).toBe(armor);
     expect((halfB.material as unknown[])[1]).toBe(shader);
-    expect(plain.material).toBe(armor);
+    expect(plain.material as unknown).toBe(armor);
     expect(shader).toBeInstanceOf(THREE.ShaderMaterial);
     expect(shader.transparent).toBeTrue();
     expect(shader.depthWrite).toBeFalse();
@@ -68,7 +68,7 @@ describe('applyEnergySwords', () => {
     const none = await setup(null);
 
     expect(missing.blades).toEqual([]);
-    expect(missing.halfA.material).toBe(missing.bladeMaterial);
+    expect(missing.halfA.material as unknown).toBe(missing.bladeMaterial);
     expect(missing.loaded).toEqual([]);
     expect(none.blades).toEqual([]);
   });

@@ -60,7 +60,7 @@ export const createSpartanScene: SpartanSceneFactory = async canvas => {
   let mixer: InstanceType<typeof THREE.AnimationMixer> | null = null;
   let clips: InstanceType<typeof THREE.AnimationClip>[] = [];
   let blades: InstanceType<typeof THREE.ShaderMaterial>[] = [];
-  const clock = new THREE.Clock();
+  const start = performance.now();
   let wanted: string | null = null;
   let latest = 0;
   let disposed = false;
@@ -83,7 +83,7 @@ export const createSpartanScene: SpartanSceneFactory = async canvas => {
   observer.observe(canvas);
   resize();
   renderer.setAnimationLoop(() => {
-    const time = clock.getElapsedTime();
+    const time = (performance.now() - start) / 1000;
     for (const blade of blades) blade.uniforms['time'].value = time;
     controls.update();
     renderer.render(scene, camera);
