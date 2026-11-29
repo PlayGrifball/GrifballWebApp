@@ -308,6 +308,15 @@ public class HistoricalAggregateUnitTests
     }
 
     [Test]
+    public void GidAmong_ANameOfNoLettersOrDigits_MatchesOnlyExactly()
+    {
+        var gids = HistoricalSource.TabGidsOf("""{"???":"1","!!!":"2"}""");
+
+        Assert.That((HistoricalSource.GidAmong(gids, "!!!"), HistoricalSource.GidAmong(gids, "***")), Is.EqualTo(((string?)"2", (string?)null)),
+            "nothing to compare such names by but themselves");
+    }
+
+    [Test]
     public void GidIn_TwoTabsTheExportWouldNameAlike_IsNeither()
     {
         var gids = HistoricalSource.TabGidsOf("""{"Week 1: Results":"1","Week 1/ Results":"2"}""");

@@ -395,4 +395,22 @@ public class HistoricalSourceServiceUnitTests : SqliteContextFixture
         Assert.That(HistoricalSource.GidIn((await Context.HistoricalSources.AsNoTracking().SingleAsync(s => s.HistoricalSourceID == "2019-wl19-schedule-stats")).TabGids, "Stats"),
             Is.EqualTo("0"));
     }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ARefresh_WhoseEditorsPageCantBeReached_StillKeepsTheDownload(bool timesOut)
+    {
+        await OnlyEnabled("2019-wl19-schedule-stats");
+        _respond = request => request.RequestUri!.AbsolutePath.EndsWith("/edit", StringComparison.Ordinal)
+            ? throw (timesOut ? new TaskCanceledException("timed out") : new HttpRequestException("no route"))
+            : HistoricalSourcesFakeHandler.Ok(Xlsx, HistoricalSourceFetcher.XlsxContentType);
+
+        var result = await WithTabs(null).Refresh();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((result.Changed.Count, result.Failed.Count), Is.EqualTo((1, 0)), "the tabs are only for links");
+            Assert.That((await Context.HistoricalSources.AsNoTracking().SingleAsync(s => s.HistoricalSourceID == "2019-wl19-schedule-stats")).TabGids, Is.Null);
+        }
+    }
 }

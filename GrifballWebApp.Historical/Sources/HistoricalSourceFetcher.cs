@@ -65,8 +65,8 @@ public partial class HistoricalSourceFetcher
     {
         try
         {
-            var once = System.Text.Json.JsonSerializer.Deserialize<string>($"\"{escaped}\"");
-            return once is null ? null : System.Text.Json.JsonSerializer.Deserialize<string>($"\"{once}\"");
+            var once = System.Text.Json.JsonSerializer.Deserialize<string>($"\"{escaped}\"")!;
+            return System.Text.Json.JsonSerializer.Deserialize<string>($"\"{once}\"");
         }
         catch (System.Text.Json.JsonException)
         {

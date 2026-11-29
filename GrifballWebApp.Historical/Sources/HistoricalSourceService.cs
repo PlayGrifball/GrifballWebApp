@@ -227,8 +227,7 @@ public partial class HistoricalSourceService
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            if (_logger.IsEnabled(LogLevel.Information))
-                LogApiTabsFailed(_logger, sheetKey, ex is TaskCanceledException ? "timed out" : ex.Message);
+            LogApiTabsFailed(_logger, sheetKey, ex is TaskCanceledException ? "timed out" : ex.Message);
             return null;
         }
     }
