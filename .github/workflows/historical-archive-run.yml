@@ -108,10 +108,9 @@ jobs:
           export GRIF_HISTORICAL_DATABASE="Server=$ARCHIVE_DB_HOST;Database=GrifballWebApp;User Id=grif_archive;Password=$ARCHIVE_DB_PASSWORD;Encrypt=True;TrustServerCertificate=True;ApplicationIntent=ReadOnly"
         fi
         # Failed checks are the import's known gaps: the summary is the result. With the Historical layer's line coverage
-        # (that assembly only), for the report and the min-coverage gate
+        # (what the suite's coverage.runsettings counts, and why), for the report and the min-coverage gate
         dotnet test GrifballWebApp.HistoricalArchive.Test --configuration Release --logger "trx;LogFileName=head.trx" --results-directory "$RUNNER_TEMP/results" \
-          --collect:"XPlat Code Coverage" --settings coverlet.runsettings \
-          -- 'DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Include=[GrifballWebApp.Historical]*' || true
+          --collect:"XPlat Code Coverage" --settings GrifballWebApp.HistoricalArchive.Test/coverage.runsettings || true
         [ -s "$GRIF_HISTORICAL_ARCHIVE/summary.md" ] || { echo "::error::No summary: the copy or the import failed (the test's output above)"; exit 1; }
         mkdir -p "$RUNNER_TEMP/out"
         cp "$GRIF_HISTORICAL_ARCHIVE/summary.md" "$RUNNER_TEMP/out/head-summary.md"
