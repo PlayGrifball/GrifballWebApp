@@ -9,7 +9,8 @@ describe('applyEnergySwords', () => {
     ...changes,
   });
 
-  async function setup(ext: EnergySwordExtension | null) {
+  async function setup(ext: EnergySwordExtension | null, failing = false) {
+    const warned: unknown[] = [];
     const THREE = await import('three');
     const root = new THREE.Group();
     const bladeMaterial = new THREE.MeshStandardMaterial();
@@ -21,8 +22,12 @@ describe('applyEnergySwords', () => {
     const plain = new THREE.Mesh(geometry, armor);
     root.add(halfA, halfB, plain);
     const loaded: number[] = [];
-    const blades = await applyEnergySwords(THREE, root, async index => { loaded.push(index); return new THREE.Texture(); });
-    return { THREE, root, halfA, halfB, plain, armor, bladeMaterial, blades, loaded };
+    const blades = await applyEnergySwords(THREE, root, async index => {
+      loaded.push(index);
+      if (failing) throw new Error('The texture would not decode');
+      return new THREE.Texture();
+    }, { warn: (_message, cause) => warned.push(cause) });
+    return { THREE, root, halfA, halfB, plain, armor, bladeMaterial, blades, loaded, warned };
   }
 
   it('draws a blade material with its shader, once for every mesh that shares it, and leaves the armour alone', async () => {
@@ -72,6 +77,15 @@ describe('applyEnergySwords', () => {
     expect(missing.halfA.material as unknown).toBe(missing.bladeMaterial);
     expect(missing.loaded).toEqual([]);
     expect(none.blades).toEqual([]);
+  });
+
+  it('keeps the fallback glow, and the rest of the model, when a blade\'s texture fails to load', async () => {
+    const failed = await setup(blade(), true);
+
+    expect(failed.blades).toEqual([]);
+    expect(failed.halfA.material as unknown).toBe(failed.bladeMaterial);
+    expect(failed.plain.material as unknown).toBe(failed.armor);
+    expect(failed.warned).toHaveSize(1);
   });
 
   it('frees the blade\'s textures with the model', async () => {

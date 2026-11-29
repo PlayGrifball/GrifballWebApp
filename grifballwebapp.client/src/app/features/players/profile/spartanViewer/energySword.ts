@@ -4,6 +4,8 @@
  * two flowmapped energy layers and the blade's edges looked up in its palette, glowing, alpha blended, flowing in time.
  * glTF holds the blade's UVs in the game's own orientation, so the shader uses them as they are.
  */
+import type { AppLog } from '@core/telemetry/appLog';
+
 type Three = typeof import('three');
 type Texture = InstanceType<Three['Texture']>;
 
@@ -149,13 +151,14 @@ export const bladeMaterial = (THREE: Three, ext: EnergySwordExtension, maps: Rec
 
 /**
  * Draws every blade in the model with its shader: each material carrying the extension (and all its textures) is
- * replaced. Returns the blade materials, whose time the caller advances each frame. A blade missing a texture keeps its
- * plain fallback glow.
+ * replaced. Returns the blade materials, whose time the caller advances each frame. A blade missing a texture, or whose
+ * textures fail to load, keeps its plain fallback glow.
  */
 export const applyEnergySwords = async (
   THREE: Three,
   root: InstanceType<Three['Object3D']>,
   loadTexture: (index: number) => Promise<Texture>,
+  log: Pick<AppLog, 'warn'>,
 ): Promise<InstanceType<Three['ShaderMaterial']>[]> => {
   const meshes: InstanceType<Three['Mesh']>[] = [];
   root.traverse(o => { if (o instanceof THREE.Mesh) meshes.push(o); });
@@ -174,7 +177,14 @@ export const applyEnergySwords = async (
 
   async function build(ext: EnergySwordExtension) {
     if (SLOTS.some(slot => ext.textures[slot] === undefined)) return null;
-    const loaded = await Promise.all(SLOTS.map(slot => loadTexture(ext.textures[slot]!)));
+    let loaded: Texture[];
+    try {
+      loaded = await Promise.all(SLOTS.map(slot => loadTexture(ext.textures[slot]!)));
+    } catch (error) {
+      // The rest of the model still shows: this blade keeps its fallback glow
+      log.warn('The energy sword blade\'s textures did not load', error);
+      return null;
+    }
     const maps = Object.fromEntries(SLOTS.map((slot, i) => [slot, loaded[i]])) as Record<Slot, Texture>;
     // The palette is colour; the rest are masks and flow data
     for (const slot of SLOTS) maps[slot].colorSpace = slot === 'Palette' ? THREE.SRGBColorSpace : THREE.NoColorSpace;

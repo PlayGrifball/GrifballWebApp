@@ -1,4 +1,5 @@
-import { InjectionToken } from '@angular/core';
+import { inject, InjectionToken } from '@angular/core';
+import { AppLog } from '@core/telemetry/appLog';
 import { applyEnergySwords } from './energySword';
 
 /** A 3D view of one model in a canvas: show a model by its address, pose it with one of its clips, and let go of everything the view holds. */
@@ -33,7 +34,7 @@ export const releaseModel = (
 };
 
 /** three.js is loaded here, on first use, so only a page that shows a Spartan in 3D pays for it. */
-export const createSpartanScene: SpartanSceneFactory = async canvas => {
+export const createSpartanScene = async (canvas: HTMLCanvasElement, log: Pick<AppLog, 'warn'>): Promise<SpartanScene> => {
   const [THREE, { GLTFLoader }, { OrbitControls }, { RoomEnvironment }] = await Promise.all([
     import('three'),
     import('three/examples/jsm/loaders/GLTFLoader.js'),
@@ -93,7 +94,7 @@ export const createSpartanScene: SpartanSceneFactory = async canvas => {
     async show(url) {
       const mine = ++latest;
       const gltf = await loader.loadAsync(url);
-      const swords = await applyEnergySwords(THREE, gltf.scene, index => gltf.parser.getDependency('texture', index));
+      const swords = await applyEnergySwords(THREE, gltf.scene, index => gltf.parser.getDependency('texture', index), log);
       if (disposed || mine !== latest) {
         releaseModel(THREE, scene, gltf.scene);
         return [];
@@ -133,5 +134,8 @@ export const createSpartanScene: SpartanSceneFactory = async canvas => {
 
 export const SPARTAN_SCENE = new InjectionToken<SpartanSceneFactory>('SPARTAN_SCENE', {
   providedIn: 'root',
-  factory: () => createSpartanScene,
+  factory: (): SpartanSceneFactory => {
+    const log = inject(AppLog);
+    return canvas => createSpartanScene(canvas, log);
+  },
 });
