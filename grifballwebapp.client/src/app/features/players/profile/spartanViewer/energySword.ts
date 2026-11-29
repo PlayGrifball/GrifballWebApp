@@ -8,8 +8,13 @@ type Three = typeof import('three');
 type Texture = InstanceType<Three['Texture']>;
 
 export const ENERGY_SWORD_EXTENSION = 'PLAYGRIFBALL_energy_sword';
-/** The game scales the blade's glow by its camera exposure, which no material holds: the renders' choice, matched to in-game screenshots. */
-export const BLADE_EXPOSURE = 0.05;
+/** The game scales the blade's glow by its camera exposure, which no material holds: chosen against in-game screenshots. */
+export const BLADE_EXPOSURE = 0.1;
+/**
+ * The game scales the blade's alpha (and glow) by a day and night factor, from noonExposureMult (1) in bright scenes to
+ * midnightExposureMult (0.4) in dark ones, set live from the scene's exposure: chosen against in-game screenshots.
+ */
+export const BLADE_DAY_NIGHT = 0.6;
 /** Sword_Fade_Control of a lit sword (the game drives it from 1, out, to 0 as the sword turns on). */
 const LIT = 0;
 
@@ -98,7 +103,7 @@ void main() {
 export const bladeUniforms = (THREE: Three, ext: EnergySwordExtension, maps: Record<Slot, Texture>) => {
   const v = ext.values as Record<string, unknown>;
   const u = <T>(value: T) => ({ value });
-  const exposure = num(v, 'noon_exposure_mult', 1) * BLADE_EXPOSURE;
+  const exposure = BLADE_EXPOSURE;
   return {
     time: u(0),
     uvDistortMap: u(maps.UvDistort), energyMap1: u(maps.EnergyLayer1), energyMap2: u(maps.EnergyLayer2), flowMap: u(maps.Flowmap),
@@ -120,7 +125,7 @@ export const bladeUniforms = (THREE: Three, ext: EnergySwordExtension, maps: Rec
     masterEdgesIntensity: u(num(v, 'master_edges_intensity')), revealIntensity: u(num(v, 'reveal_edge_intensity')),
     fade: u(num(v, 'sword_idle_override') + LIT),
     emissive: u(num(v, 'emissive_strength') * exposure),
-    alphaMultiplier: u(num(v, 'alpha_multiplier', 1) * num(v, 'noon_exposure_mult', 1)),
+    alphaMultiplier: u(num(v, 'alpha_multiplier', 1) * BLADE_DAY_NIGHT),
     paletteV: u(num(v, 'palette_v_coord')),
     paletteHue: u(new THREE.Vector3(...vec3(v, 'palette_hue', [1, 1, 1]))),
     revealColor: u(new THREE.Vector3(...vec3(v, 'reveal_edge_grad_color', [0, 0, 0]))),

@@ -1,5 +1,5 @@
 import { releaseModel } from './spartanScene';
-import { applyEnergySwords, BLADE_EXPOSURE, ENERGY_SWORD_EXTENSION, EnergySwordExtension } from './energySword';
+import { applyEnergySwords, BLADE_DAY_NIGHT, BLADE_EXPOSURE, ENERGY_SWORD_EXTENSION, EnergySwordExtension } from './energySword';
 
 describe('applyEnergySwords', () => {
   // The default blade's slots and a few of its values, as the render service writes them
@@ -45,6 +45,7 @@ describe('applyEnergySwords', () => {
     const u = blades[0].uniforms;
 
     expect(u['emissive'].value).toBeCloseTo(30 * BLADE_EXPOSURE);
+    expect(u['alphaMultiplier'].value).toBeCloseTo(BLADE_DAY_NIGHT);
     expect(u['baseIntensity'].value).toBe(1.25);
     expect(u['fade'].value).toBe(0);
     expect(u['flipAlphaV'].value).toBeTrue();
