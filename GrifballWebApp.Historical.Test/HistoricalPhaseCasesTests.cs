@@ -208,6 +208,7 @@ public class HistoricalPhaseCasesTests
         Assert.That(games.Single().Players.Select(p => p.Gamertag), Is.EqualTo(CarnageExpectedPlayers));
     }
 
+    private static readonly string[] VersusGames = ["Tuna:Won:5 Damage:Lost:2", "Fence:Lost:3 Hype:Won:5"];
     private static readonly string[] UndecidedLeftOut = ["wl/Game Results: 1 games titled \"vs\" with no winner left out"];
 
     [Test]
@@ -227,10 +228,7 @@ public class HistoricalPhaseCasesTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(games.Select(g => string.Join(" ", g.Teams.Select(t => $"{t.Name}:{t.Outcome}:{t.Score}"))), Is.EqualTo(new[]
-            {
-                "Tuna:Won:5 Damage:Lost:2", "Fence:Lost:3 Hype:Won:5",
-            }));
+            Assert.That(games.Select(g => string.Join(" ", g.Teams.Select(t => $"{t.Name}:{t.Outcome}:{t.Score}"))), Is.EqualTo(VersusGames));
             Assert.That(games.Select(g => g.Players.Count), Is.All.EqualTo(2));
             Assert.That(warnings, Is.EqualTo(UndecidedLeftOut));
         }

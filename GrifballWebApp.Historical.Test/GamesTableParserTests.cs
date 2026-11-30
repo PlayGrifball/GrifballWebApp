@@ -146,6 +146,8 @@ public class GamesTableParserTests
         }
     }
 
+    private static readonly string[] ReportedPlayers = ["A", "B"];
+
     [Test]
     public void Reported_ATeamReportedInAnotherCase_IsTheTeam_AndADeletedGamesLinesAreNoWarning()
     {
@@ -175,7 +177,7 @@ public class GamesTableParserTests
         {
             Assert.That(game.SeasonSourceId, Is.EqualTo("agla/stats#s1_Amateur"));
             Assert.That(Sides(game), Is.EqualTo(new[] { (1, (string?)"Four Guys", Outcomes.Won, (int?)null), (2, "Others", Outcomes.Lost, null) }));
-            Assert.That(game.Players.Select(p => p.Gamertag), Is.EqualTo(new[] { "A", "B" }));
+            Assert.That(game.Players.Select(p => p.Gamertag), Is.EqualTo(ReportedPlayers));
             Assert.That(build.Warnings, Has.None.Contain("reported:"));
         }
     }

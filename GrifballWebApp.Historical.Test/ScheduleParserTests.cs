@@ -208,6 +208,17 @@ public class ScheduleParserTests
         Assert.That((match.First, match.Second), Is.EqualTo((first, second)));
     }
 
+    [Test]
+    public void ASideFollowedByManyTimes_ThatEndsInNone_IsReadAtOnce()
+    {
+        // The trailing times' pattern once backtracked exponentially over these
+        var side = "B" + string.Concat(Enumerable.Repeat(" 9 est", 40)) + " x";
+
+        var match = Parse(new ScheduleTab { Sheet = "Schedule" }, Sheet(["Date", "6/1/2020"], ["", "A vs " + side])).SingleOrDefault();
+
+        Assert.That(match?.Second, Is.Null.Or.EqualTo(side), "Longer than a team's name, or the name as it is");
+    }
+
     [TestCase("A vs B 930pm", 2, 1, 30)]
     [TestCase("A vs B 9am", 1, 13, 0)]
     [TestCase("A vs B 21:30", 2, 1, 30)]
