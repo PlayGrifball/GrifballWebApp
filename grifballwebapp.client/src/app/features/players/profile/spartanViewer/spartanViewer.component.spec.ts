@@ -3,6 +3,17 @@ import { AppLog } from '@core/telemetry/appLog';
 import { createSpartanScene, releaseModel, SPARTAN_SCENE, SpartanScene, SpartanSceneFactory } from './spartanScene';
 import { SpartanViewerComponent } from './spartanViewer.component';
 
+/**
+ * Leaves out the scene's heavy graphics work, the room's reflections and the frames: software WebGL (CI has no GPU) is
+ * still at it seconds after a test ends, and the browser freezes meanwhile, in whatever test runs then. That fails that
+ * test on its timeout, or the run when Karma drops the browser. These tests check what the scene does, not its pixels.
+ */
+async function skipHeavyGraphics(): Promise<void> {
+  const THREE = await import('three');
+  spyOn(THREE.PMREMGenerator.prototype, 'fromScene').and.callFake(() => new THREE.WebGLCubeRenderTarget(1));
+  spyOn(window, 'requestAnimationFrame').and.returnValue(0);
+}
+
 describe('SpartanViewerComponent', () => {
   let shown: string[];
   let played: string[];
@@ -194,6 +205,7 @@ describe('releaseModel', () => {
     if (!webgl) { pending('This browser has no WebGL.'); return; }
     TestBed.overrideProvider(AppLog, { useValue: jasmine.createSpyObj<AppLog>('AppLog', ['warn']) });
     const canvas = document.createElement('canvas');
+    await skipHeavyGraphics();
 
     const scene = await TestBed.inject(SPARTAN_SCENE)(canvas);
     scene.dispose();
@@ -221,10 +233,11 @@ describe('createSpartanScene', () => {
   };
   const triangle = triangleWith(null);
 
+  beforeEach(skipHeavyGraphics);
+
   it('shows a model and lets go of it, where the browser can draw WebGL', async () => {
     if (!webgl) { pending('This browser has no WebGL.'); return; }
-    // A size as if laid out, but never put on the page: there, software WebGL (CI) blocks the browser for 10 s and
-    // more, and Karma drops it (ping timeout), failing the whole run
+    // A size as if laid out, without putting it on the page
     const canvas = document.createElement('canvas');
     Object.defineProperties(canvas, { clientWidth: { value: 200 }, clientHeight: { value: 100 } });
     const scene = await createSpartanScene(canvas, jasmine.createSpyObj<AppLog>('AppLog', ['warn']));
