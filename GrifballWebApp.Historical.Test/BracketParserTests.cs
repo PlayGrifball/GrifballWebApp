@@ -210,6 +210,27 @@ public class BracketParserTests
     }
 
     [Test]
+    public void Rounds_AGrandFinalsSecondGame_StartingWithTheFirstsLastTeam_IsItsOwn()
+    {
+        // GWL Tournament Series #1's Finals: Bravo's rows of the first game, then Bravo's again of the second
+        var finals = Round("Finals",
+            Line("1", "Alpha", "a1", "1"), Line("1", "Alpha", "a2", "1"), Line("2", "Bravo", "b1", "0"), Line("2", "Bravo", "b2", "0"),
+            Line("2", "Bravo", "b2", "1"), Line("2", "Bravo", "b1", "1"), Line("1", "Alpha", "a1", "0"), Line("1", "Alpha", "a2", "0"));
+
+        var series = Parse(new BracketTab { Rounds = [new() { Sheet = "Finals", Round = 5, Bracket = Bracket.GrandFinal }] }, finals).Series.Select(Row);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(series, Is.EqualTo(new SeriesRow[]
+            {
+                (Bracket.GrandFinal, 5, 1, "Alpha", "Bravo", 1, 2, 1, 0, SeasonMatchSide.Home),
+                (Bracket.GrandFinalSuddenDeath, 6, 2, "Bravo", "Alpha", 2, 1, 1, 0, SeasonMatchSide.Home),
+            }));
+            Assert.That(_warnings, Is.Empty);
+        }
+    }
+
+    [Test]
     public void Rounds_EachSeries_NamesItsTeamsRows()
     {
         // Row 1 the header; Alpha and Delta rows 2 to 5 (Delta's second player under a blank team cell), the losers' header row

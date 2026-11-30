@@ -317,17 +317,26 @@ public static partial class BracketParser
         => RoundPattern().Match(header) is { Success: true } m ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : null;
 
     /// <summary>A section's runs of rows of one team: its seed (its first row's) and its wins. A row without its team's name
-    /// is the team above's; rows before any team are nobody's.</summary>
+    /// is the team above's; rows before any team are nobody's. A player who comes back starts the team's next game's run
+    /// (a grand final's two games, the second's first team the first's last).</summary>
     private static List<Run> Blocks(List<string[]> rows, List<string> columns)
     {
-        var (seedColumn, teamColumn, winsColumn) = (columns.IndexOf("seed"), columns.IndexOf("teamname"), columns.IndexOf("wins"));
+        var (seedColumn, teamColumn, winsColumn, playerColumn) = (columns.IndexOf("seed"), columns.IndexOf("teamname"), columns.IndexOf("wins"), columns.IndexOf("player"));
         var blocks = new List<Run>();
+        var players = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         string? team = null;
         foreach (var row in rows)
         {
             team = NonEmpty(Cell(row, teamColumn)) ?? team;
-            if (team is not null)
-                AddRow(blocks, team, Seed(Cell(row, seedColumn)), ArchiveCells.Number(Cell(row, winsColumn)) ?? 0, row);
+            if (team is null)
+                continue;
+            var player = NonEmpty(Cell(row, playerColumn));
+            var again = player is not null && players.Contains(player);
+            if (again || blocks.Count == 0 || blocks[^1].Team != team)
+                players.Clear();
+            if (player is not null)
+                players.Add(player);
+            AddRow(blocks, again, team, Seed(Cell(row, seedColumn)), ArchiveCells.Number(Cell(row, winsColumn)) ?? 0, row);
         }
         return blocks;
     }
@@ -337,9 +346,9 @@ public static partial class BracketParser
     private static string? NonEmpty(string cell) => string.IsNullOrWhiteSpace(cell) ? null : cell.Trim();
 
     /// <summary>A player's row: one more of its team's run of rows, or the start of the next run.</summary>
-    private static void AddRow(List<Run> blocks, string team, int? seed, decimal wins, string[] row)
+    private static void AddRow(List<Run> blocks, bool anotherGame, string team, int? seed, decimal wins, string[] row)
     {
-        if (blocks.Count > 0 && blocks[^1].Team == team)
+        if (!anotherGame && blocks.Count > 0 && blocks[^1].Team == team)
             blocks[^1] = blocks[^1] with { Rows = blocks[^1].Rows + 1, Wins = blocks[^1].Wins + wins, Last = row };
         else
             blocks.Add(new Run(team, seed, 1, wins, row, row));

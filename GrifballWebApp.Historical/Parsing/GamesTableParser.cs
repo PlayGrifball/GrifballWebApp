@@ -100,7 +100,8 @@ public static partial class GamesTableParser
         private readonly StatsTable _stats;
         private readonly SheetWorkbook _workbook;
         private readonly Dictionary<string, string> _canonical;
-        private readonly Dictionary<string, string[]> _teams = new(StringComparer.Ordinal);
+        /// <summary>The teams by the key the games give: a name's case is as the game was reported ("Four guys one ball").</summary>
+        private readonly Dictionary<string, string[]> _teams = new(StringComparer.OrdinalIgnoreCase);
         private readonly int _teamName;
         private readonly int _division;
         private readonly HashSet<string> _deleted = new(StringComparer.Ordinal);
@@ -173,9 +174,9 @@ public static partial class GamesTableParser
             return new PlayerLines(header, byGame);
         }
 
-        /// <summary>The lines of the games not listed: counted, as left out.</summary>
+        /// <summary>The lines of the games not listed: counted, as left out. A deleted game's are the site's to leave out.</summary>
         private void CountStray(PlayerLines lines, HashSet<string> listed)
-            => _strayLines += lines.ByGame.Where(g => !listed.Contains(g.Key)).Sum(g => g.Value.Count);
+            => _strayLines += lines.ByGame.Where(g => !listed.Contains(g.Key) && !_deleted.Contains(g.Key)).Sum(g => g.Value.Count);
 
         /// <summary>A game's players: a line per player, the first kept (a second for the same gamertag is counted).</summary>
         private List<RecordedPlayerInput> Distinct(IEnumerable<RecordedPlayerInput> lines)

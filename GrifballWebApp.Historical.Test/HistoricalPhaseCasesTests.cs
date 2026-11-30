@@ -208,6 +208,34 @@ public class HistoricalPhaseCasesTests
         Assert.That(games.Single().Players.Select(p => p.Gamertag), Is.EqualTo(CarnageExpectedPlayers));
     }
 
+    private static readonly string[] UndecidedLeftOut = ["wl/Game Results: 1 games titled \"vs\" with no winner left out"];
+
+    [Test]
+    public void BlockGames_TitledVs_AreTheirOwnGames_WonByThePlayersWins_AndLeftOutWhenNobodyWon()
+    {
+        // SL19: "Week 6 - Hypest vs On the Fence 5-0" with stats, "... vs ... No Stats" without
+        var workbook = SheetWorkbook.Read(Workbook(("Game Results", [
+            Row("Week 6 - Tuna over Damage (5-2)"), BlockHeader,
+            Row("Tuna", "A", 1, 1), Row("Damage", "B", 1, 0),
+            Row("Week 6 - Fence vs Hype 5-3 https://example.org/vod"), BlockHeader,
+            Row("Fence", "C", 1, 0), Row("Hype", "D", 1, 1),
+            Row("Week 6 - Defiance vs Doc No Stats"), BlockHeader,
+            Row(null, null, 0, 0)])))!;
+        var warnings = new List<string>();
+
+        var games = RecordedGameParser.Parse("wl", new GamesTab { Sheet = "Game Results", Season = "wl/Stats", Game = "halo3", Layout = GamesLayout.Blocks }, workbook, warnings);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(games.Select(g => string.Join(" ", g.Teams.Select(t => $"{t.Name}:{t.Outcome}:{t.Score}"))), Is.EqualTo(new[]
+            {
+                "Tuna:Won:5 Damage:Lost:2", "Fence:Lost:3 Hype:Won:5",
+            }));
+            Assert.That(games.Select(g => g.Players.Count), Is.All.EqualTo(2));
+            Assert.That(warnings, Is.EqualTo(UndecidedLeftOut));
+        }
+    }
+
     [Test]
     public void BlockGame_TotalsRowsInSideOrPlayerColumn_AreNoPlayers()
     {

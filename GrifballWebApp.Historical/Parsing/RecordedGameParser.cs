@@ -13,17 +13,20 @@ namespace GrifballWebApp.Historical.Parsing;
 /// <list type="bullet">
 /// <item><see cref="GamesLayout.Carnage"/>: a row per player per game (Player, Team, GamesPlayed, Wins, Loses, Goals,
 /// Kills, Assists, Deaths, ..., TimeStamp). A game is the rows sharing a timestamp; without one (a column of zeros, or none),
-/// a run of rows that ends when a player or a side comes back or the game time jumps. Rows naming a week or the playoffs
-/// mark the phase of the games below.</item>
+/// a run of rows that ends when a player or a side comes back or the game time changes, and then the runs of one side
+/// joined to the game they are part of: players who joined late (shorter times) and a row whose timestamp was left out.
+/// Rows naming a week or the playoffs mark the phase of the games below.</item>
 /// <item><see cref="GamesLayout.Blocks"/> (AGLA 2019): a title row per game ("Week 1 - 1/28/19 - A over B (5-2)"), the
-/// players below it, each side its team's rows (subs play for the side above them).</item>
+/// players below it, each side its team's rows (subs play for the side above them). A title "A vs B" names no winner: the
+/// players' wins do, and a block where nobody won is left out (reported).</item>
 /// </list>
 /// A game with only one side is left out (reported): it is a partial copy.
 /// </summary>
 public static partial class RecordedGameParser
 {
-    /// <summary>Game times within this many seconds are one game's (players who joined late have shorter ones).</summary>
-    private const int GameTimeTolerance = 60;
+    /// <summary>Game times within this many seconds are one game's (its rows' are the same, or a second apart). The next
+    /// game's can be only a few seconds off.</summary>
+    private const int GameTimeTolerance = 2;
 
     public static List<RecordedGameInput> Parse(string sourceId, GamesTab tab, SheetWorkbook workbook, List<string> warnings)
     {
@@ -33,7 +36,7 @@ public static partial class RecordedGameParser
             warnings.Add($"{sourceId}: no games sheet '{tab.Sheet}', or it is empty");
             return [];
         }
-        var games = tab.Layout == GamesLayout.Blocks ? Blocks(sourceId, tab, sheet) : Carnage(sourceId, tab, sheet);
+        var games = tab.Layout == GamesLayout.Blocks ? Blocks(sourceId, tab, sheet, warnings) : Carnage(sourceId, tab, sheet);
         var complete = games.Where(g => g.Teams.Count >= 2).ToList();
         if (complete.Count < games.Count)
             warnings.Add($"{sourceId}/{tab.Sheet}: {games.Count - complete.Count} games with only one side left out");
@@ -51,13 +54,35 @@ public static partial class RecordedGameParser
     {
         public required int FirstRow { get; init; }
         public DateTime? PlayedAt { get; init; }
-        public string? TimestampText { get; init; }
-        public int? GameTime { get; init; }
+        /// <summary>The longest of its rows' game times: those who joined late have shorter ones.</summary>
+        public int? GameTime { get; set; }
         public bool Playoffs { get; init; }
         public List<string[]> Rows { get; } = [];
         public HashSet<string> Players { get; } = new(StringComparer.OrdinalIgnoreCase);
         public HashSet<string> Sides { get; } = [];
         public string? LastSide { get; set; }
+        public bool OneSided => Sides.Count < 2;
+
+        /// <summary>Whether this run's game time is longer than another's by more than one game's rows differ.</summary>
+        public bool LongerThan(GameRows other) => GameTime - other.GameTime > GameTimeTolerance;
+
+        /// <summary>Whether both runs have a game time, of one game.</summary>
+        public bool SameTimeAs(GameRows other) => GameTime is int a && other.GameTime is int b && Math.Abs(a - b) <= GameTimeTolerance;
+
+        /// <summary>Whether the two runs can be one game: of one phase, not of two timestamps, no player in both.</summary>
+        public bool CanJoin(GameRows next) => Playoffs == next.Playoffs
+            && (PlayedAt is null || next.PlayedAt is null || PlayedAt == next.PlayedAt)
+            && !Players.Overlaps(next.Players);
+
+        /// <summary>This run and the one after it as one.</summary>
+        public GameRows Join(GameRows next)
+        {
+            var joined = new GameRows { FirstRow = FirstRow, PlayedAt = PlayedAt ?? next.PlayedAt, GameTime = new[] { GameTime, next.GameTime }.Max(), Playoffs = Playoffs, LastSide = next.LastSide };
+            joined.Rows.AddRange(Rows.Concat(next.Rows));
+            joined.Players.UnionWith(Players.Concat(next.Players));
+            joined.Sides.UnionWith(Sides.Concat(next.Sides));
+            return joined;
+        }
     }
 
     /// <summary>A Carnage sheet's columns (-1 for one it hasn't): the player's, and the stats a game's rows give.</summary>
@@ -101,7 +126,7 @@ public static partial class RecordedGameParser
     }
 
     /// <summary>The sheet's rows, a game's at a time: a new game at a new timestamp, or (without one) at a player or side seen
-    /// already, or a game time too far from the game's.</summary>
+    /// already, or another game time; then the runs a game was split into joined again.</summary>
     private static List<GameRows> CarnageBlocks(SheetTable sheet, CarnageColumns c)
     {
         var blocks = new List<GameRows>();
@@ -124,21 +149,96 @@ public static partial class RecordedGameParser
                 continue;
             current = Place(blocks, current, (r, row, name), c, playoffs);
         }
+        JoinInterrupted(blocks);
+        while (JoinOneSided(blocks, c))
+        {
+            // One run at a time, until none is left that is part of a game beside it
+        }
         return blocks;
+    }
+
+    /// <summary>The games late joiners interrupt: shorter runs between two of one game time, one of them with one side, are
+    /// all one game.</summary>
+    private static void JoinInterrupted(List<GameRows> blocks)
+    {
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            var after = i + 1;
+            while (after < blocks.Count && blocks[i].LongerThan(blocks[after]))
+                after++;
+            if (after == i + 1 || after == blocks.Count || !blocks[i].SameTimeAs(blocks[after]) || !(blocks[i].OneSided || blocks[after].OneSided))
+                continue;
+            if (Joined(blocks.GetRange(i, after - i + 1)) is not { } game)
+                continue;
+            blocks[i] = game;
+            blocks.RemoveRange(i + 1, after - i);
+            // The game may be interrupted again
+            i--;
+        }
+    }
+
+    /// <summary>The runs as one game; null when one of them can't be part of it.</summary>
+    private static GameRows? Joined(List<GameRows> runs)
+    {
+        var game = runs[0];
+        foreach (var run in runs.Skip(1))
+        {
+            if (!game.CanJoin(run))
+                return null;
+            game = game.Join(run);
+        }
+        return game;
+    }
+
+    /// <summary>The first run of one side that is part of the game before or after it, joined to it; false when there is none.</summary>
+    private static bool JoinOneSided(List<GameRows> blocks, CarnageColumns c)
+    {
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            if (!blocks[i].OneSided)
+                continue;
+            int first;
+            if (i > 0 && JoinsGameBefore(blocks[i - 1], blocks[i], c))
+                first = i - 1;
+            else if (i + 1 < blocks.Count && JoinsGameAfter(blocks[i], blocks[i + 1], c))
+                first = i;
+            else
+                continue;
+            blocks[first] = blocks[first].Join(blocks[first + 1]);
+            blocks.RemoveAt(first + 1);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>A late joiner of the game before: a shorter time, and a side that game has fewer players of.</summary>
+    private static bool JoinsGameBefore(GameRows game, GameRows run, CarnageColumns c)
+        => game.LongerThan(run) && game.CanJoin(run) && !game.OneSided && Lacks(game, run, c);
+
+    /// <summary>The start of the game after: no longer a time than its (a late joiner, or the same time with the timestamp
+    /// left out), the game after one side too or with fewer players of the run's side.</summary>
+    private static bool JoinsGameAfter(GameRows run, GameRows game, CarnageColumns c)
+        => (game.LongerThan(run) || run.SameTimeAs(game)) && run.CanJoin(game) && (game.OneSided || Lacks(game, run, c));
+
+    /// <summary>Whether a game has fewer players of a one-sided run's side than of its others.</summary>
+    private static bool Lacks(GameRows game, GameRows run, CarnageColumns c)
+    {
+        var same = game.Rows.Count(row => c.TeamOf(row).Trim() == run.LastSide);
+        return same < game.Rows.Count - same;
     }
 
     private static GameRows Place(List<GameRows> blocks, GameRows? current, (int Index, string[] Row, string Name) line, CarnageColumns c, bool playoffs)
     {
         var (index, row, name) = line;
-        var stampText = c.Stamp < 0 ? null : Cell(row, c.Stamp).Trim();
-        var playedAt = Timestamp(stampText);
+        var playedAt = c.Stamp < 0 ? null : Timestamp(Cell(row, c.Stamp).Trim());
         var time = Int(row, c.GameTime);
         var side = c.TeamOf(row).Trim();
         if (current is null || StartsAnotherGame(current, playedAt, name, side, time))
         {
-            current = new GameRows { FirstRow = index, PlayedAt = playedAt, TimestampText = playedAt is null ? null : stampText, GameTime = time, Playoffs = playoffs };
+            current = new GameRows { FirstRow = index, PlayedAt = playedAt, Playoffs = playoffs };
             blocks.Add(current);
         }
+        current.GameTime = new[] { current.GameTime, time }.Max();
         current.Rows.Add(row);
         current.Players.Add(name);
         current.Sides.Add(side);
@@ -202,9 +302,10 @@ public static partial class RecordedGameParser
         };
     }
 
-    private static List<RecordedGameInput> Blocks(string sourceId, GamesTab tab, SheetTable sheet)
+    private static List<RecordedGameInput> Blocks(string sourceId, GamesTab tab, SheetTable sheet, List<string> warnings)
     {
         var games = new List<RecordedGameInput>();
+        var undecided = 0;
         for (var r = 0; r < sheet.Rows.Count; r++)
         {
             var title = sheet.Rows[r].Length > 0 ? sheet.Rows[r][0].Trim() : "";
@@ -226,10 +327,18 @@ public static partial class RecordedGameParser
             r = block.End - 1;
             var game = BlockGame(sourceId, tab, title, titleMatch, titleRow, block);
             game.Origin = ArchiveOrigin.Rows(sourceId, sheet, titleRow, Math.Max(titleRow, block.End - 1));
-            games.Add(game);
+            // "A vs B" says no winner: a block where nobody won (no stats) is no game
+            if (IsVersus(titleMatch) && !game.Teams.Exists(t => t.Outcome == Outcomes.Won))
+                undecided++;
+            else
+                games.Add(game);
         }
+        if (undecided > 0)
+            warnings.Add($"{sourceId}/{tab.Sheet}: {undecided} games titled \"vs\" with no winner left out");
         return games;
     }
+
+    private static bool IsVersus(System.Text.RegularExpressions.Match title) => title.Groups["verb"].Value.Equals("vs", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The header row after a block's title (after a "Postgame Page" banner row); null when there is none before
     /// the next title (a forfeit's title has no block).</summary>
@@ -434,8 +543,9 @@ public static partial class RecordedGameParser
     private static partial Regex PlayoffsPattern();
 
     // "Week 1 - 1/28/19 - A over B (5-2)", or the winner first with no phase: "A over B 5-3 - host" (DJBluePDX's, one
-    // title of which spells it "pver"), a score or a " - host" after it: a team's row ("Thunder Over Dallas") has neither
-    [GeneratedRegex(@"^(?:(?<phase>[^-]*?)\s*-.*\s(?<verb>over|pver|tied)\s|[^-]+?\s(?<verb>over|pver|tied)\s.*?(?:\d{1,2}-\d{1,2}|\s-\s))", RegexOptions.IgnoreCase)]
+    // title of which spells it "pver"), a score or a " - host" after it: a team's row ("Thunder Over Dallas") has neither.
+    // SL19 also writes "Week 6 - A vs B 5-0" and "... vs B No Stats", only after a week or the playoffs
+    [GeneratedRegex(@"^(?:(?<phase>[^-]*?)\s*-.*\s(?<verb>over|pver|tied)\s|(?<phase>(?:week|playoff)[^-]*?)\s*-.*\s(?<verb>vs)\s|[^-]+?\s(?<verb>over|pver|tied)\s.*?(?:\d{1,2}-\d{1,2}|\s-\s))", RegexOptions.IgnoreCase)]
     private static partial Regex TitlePattern();
 
     [GeneratedRegex(@"\(?\b(\d{1,2})-(\d{1,2})\b\)?")]

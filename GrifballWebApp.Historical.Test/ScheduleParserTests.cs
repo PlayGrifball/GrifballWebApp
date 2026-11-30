@@ -176,6 +176,39 @@ public class ScheduleParserTests
             Is.EqualTo(new[] { (new DateTime(2023, 3, 1, 0, 0, 0, DateTimeKind.Utc), "E") }), "No 30th of February; \"Mar 1\" is March's 1st");
     }
 
+    [Test]
+    public void AWeeksRow_IsAllTheWeeksCells_TheRowsBelowItAreNoDays()
+    {
+        // GWL SL23's Schedule: under a week's row, a list of every pair's rescheduled dates, then the make up week
+        var sheet = Sheet(
+            ["AWAY @ HOME", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday"],
+            ["April 2nd - 8th", "", "A @ B"],
+            ["Red - Away   Blue - Home", "Mav vs ADhilly   March 20th 9PM EST", "ActiveHate vs Dior Glori      March 7th 10PM EST"],
+            ["", "Mavbrid vs yLuxe      March 17th 9PM EST"],
+            ["Make Up Week      April 9th - 15th", "C @ D"]);
+
+        var matches = Parse(new ScheduleTab { Sheet = "Schedule", Year = 2023 }, sheet);
+
+        Assert.That(matches.Select(m => (m.Day, m.First, m.Second)), Is.EqualTo(new[]
+        {
+            (new DateTime(2023, 4, 3), "A", "B"), (new DateTime(2023, 4, 9), "C", "D"),
+        }));
+    }
+
+    [TestCase("2 - 0 8P over GH", "8P", "GH")]
+    [TestCase("2 - 0 8th Place over TA", "8th Place", "TA")]
+    [TestCase("OD vs FG @ 9est", "OD", "FG")]
+    [TestCase("RB vs YH @ 8:30est", "RB", "YH")]
+    [TestCase("DBAGS vs CMP @ 9:30 PM EST", "DBAGS", "CMP")]
+    [TestCase("A V. Rpawn All-Stars 930pm", "A", "Rpawn All-Stars")]
+    public void AMatchsTeams_AreItsNames_WithoutTheSeriesScoreBeforeThem_OrTheTimeAfterThem(string cell, string first, string second)
+    {
+        var match = Parse(new ScheduleTab { Sheet = "Schedule" }, Sheet(["Date", "6/1/2020"], ["", cell])).Single();
+
+        Assert.That((match.First, match.Second), Is.EqualTo((first, second)));
+    }
+
+    [TestCase("A vs B 930pm", 2, 1, 30)]
     [TestCase("A vs B 9am", 1, 13, 0)]
     [TestCase("A vs B 21:30", 2, 1, 30)]
     [TestCase("A vs B 8:00pm", 2, 0, 0)]

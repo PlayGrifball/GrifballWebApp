@@ -694,6 +694,84 @@ public class HistoricalArchiveParsingTests
         }
     }
 
+    /// <summary>The games of a sheet of rows without timestamps, each its players' names.</summary>
+    private static IEnumerable<string> CarnagePlayers(List<string> warnings, params object?[][] rows)
+        => RecordedGameParser.Parse("ll", new GamesTab { Sheet = "G", Season = "ll/S", Game = "halo3" }, Read(Workbook(("G", [CarnageHeader, .. rows]))), warnings)
+            .Select(g => string.Join(",", g.Players.Select(p => p.Gamertag)));
+
+    private static object?[] Untimed(string player, int team, int gameTime) => Carnage(player, team, team == 1, 10, null, gameTime);
+
+    private static readonly string[] TwoJoinedGames = ["A,B,C,D", "E,F,G,H"];
+
+    [Test]
+    public void CarnageGames_ALateJoinerAfterItsGamesRows_IsOfThatGame_WhichLacksOneOfItsSide()
+        => Assert.That(CarnagePlayers([],
+            Untimed("A", 1, 1187), Untimed("B", 1, 1187), Untimed("C", 0, 1187), Untimed("D", 0, 1081),
+            Untimed("E", 1, 629), Untimed("F", 1, 629), Untimed("G", 0, 629), Untimed("H", 0, 629)), Is.EqualTo(TwoJoinedGames));
+
+    [Test]
+    public void CarnageGames_ALateJoinerBeforeItsGamesRows_IsOfTheGameAfter()
+        => Assert.That(CarnagePlayers([],
+            Untimed("A", 1, 451), Untimed("B", 1, 451), Untimed("C", 0, 451), Untimed("D", 0, 451),
+            Untimed("E", 1, 944), Untimed("F", 1, 1158), Untimed("G", 0, 1158), Untimed("H", 0, 1158)), Is.EqualTo(TwoJoinedGames));
+
+    private static readonly string[] OneInterruptedGame = ["A,B,C,D,E,F,G,H"];
+
+    [Test]
+    public void CarnageGames_LateJoinersInTheMiddleOfAGame_DontSplitIt()
+        => Assert.That(CarnagePlayers([],
+            Untimed("A", 1, 1609), Untimed("B", 1, 1609), Untimed("C", 1, 1609), Untimed("D", 1, 1384), Untimed("E", 0, 1555),
+            Untimed("F", 0, 1609), Untimed("G", 0, 1608), Untimed("H", 0, 1609)), Is.EqualTo(OneInterruptedGame));
+
+    private static readonly string[] SecondOfTheSameSideFirst = ["A,B,C,D", "E,F,G,H"];
+
+    [Test]
+    public void CarnageGames_TheNextGame_StartingWithTheSideTheLastEndedOn_AFewSecondsOff_IsItsOwn()
+        => Assert.That(CarnagePlayers([],
+            Untimed("A", 0, 596), Untimed("B", 0, 596), Untimed("C", 1, 596), Untimed("D", 1, 596),
+            Untimed("E", 1, 608), Untimed("F", 1, 608), Untimed("G", 0, 608), Untimed("H", 0, 607)), Is.EqualTo(SecondOfTheSameSideFirst));
+
+    private static readonly string[] TheGameAfterTheRepeat = ["A,C"];
+    private static readonly string[] TheRepeatedSideLeftOut = ["ll/G: 1 games with only one side left out"];
+
+    [Test]
+    public void CarnageGames_RunsWithAPlayerInBoth_AreNotJoined()
+    {
+        var warnings = new List<string>();
+
+        var games = CarnagePlayers(warnings, Untimed("A", 1, 600), Untimed("B", 1, 600), Untimed("A", 1, 500), Untimed("C", 0, 600)).ToList();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(games, Is.EqualTo(TheGameAfterTheRepeat));
+            Assert.That(warnings, Is.EqualTo(TheRepeatedSideLeftOut));
+        }
+    }
+
+    private static readonly string[] StubLeftOut = ["h3/G: 1 games with only one side left out"];
+
+    [Test]
+    public void CarnageGames_ARowWithoutItsTimestamp_IsOfTheGameAfter_AndAStubOfAnotherTimestampStaysLeftOut()
+    {
+        const string first = "Mon Aug 23 01:01:23 2021", second = "Mon Aug 23 01:20:36 2021", stub = "Sat Jul 16 23:40:46 2022";
+        var warnings = new List<string>();
+        var workbook = Read(Workbook(("G", [CarnageHeader,
+            Carnage("A", 1, true, 1, first, 774), Carnage("B", 0, false, 1, first, 774),
+            Carnage("C", 1, true, 1, null, 680), Carnage("D", 1, true, 1, second, 680), Carnage("E", 0, false, 1, second, 680), Carnage("G", 0, false, 1, second, 680),
+            Carnage("F", 0, true, 1, stub, 77)])));
+
+        var games = RecordedGameParser.Parse("h3", new GamesTab { Sheet = "G", Season = "h3/S", Game = "halo3" }, workbook, warnings);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(games.Select(g => (g.SourceKey, string.Join(",", g.Players.Select(p => p.Gamertag)))), Is.EqualTo(new[]
+            {
+                ("h3/G@20210823010123", "A,B"), ("h3/G@20210823012036", "C,D,E,G"),
+            }));
+            Assert.That(warnings, Is.EqualTo(StubLeftOut));
+        }
+    }
+
     [Test]
     public void CarnageGames_SharingATimestamp_GetTheirOwnKeys_AndASheetWithoutKillsHasNone()
     {

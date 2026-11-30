@@ -25,7 +25,8 @@ public sealed record CalendarMatch(DateTime PlayedAt, string First, string Secon
 /// the first row's month is the tab's, and a day earlier than the last is the next month's.</item>
 /// </list>
 /// A day's column runs to the next day's (the last day's as wide as the one before it): what is left of the first day (a
-/// time, a week's label) and right of the last (the standings) is no match. A match is "A vs. B", "A @ B", "A over B 2-0",
+/// time, a week's label) and right of the last (the standings) is no match. A week's row ("March 5th - 11th", its days
+/// the weekday headers' columns) holds its week's matches itself, so only its own cells are under its days. A match is "A vs. B", "A @ B", "A over B 2-0",
 /// "A tied B 1-1", "2-0 A over B", "ND 5-3 IMP" or "9:30pm: A (5) vs. B (1)", a cell's lines each a match; its time
 /// ("9:00", "8pm", "8 PM Est.") is in its line, the row's first
 /// cell or the cell below it, Eastern time, in the evening when it says no am or pm. A day without a time is its date at
@@ -94,9 +95,13 @@ public static partial class ScheduleParser
             {
                 width = found.Count > 1 ? found.Zip(found.Skip(1), (a, b) => b.Column - a.Column).Min() : width;
                 days = found;
-                // A week's label beside its days' matches ("March 5th - 11th"): the row is its own matches'
+                // A week's label beside its days' matches ("March 5th - 11th"): the row is its own matches', and they
+                // are all the week's: the rows below it are under no day (SL23's list of every pair's rescheduled dates)
                 if (inline)
+                {
                     rows[r] = (days, width);
+                    days = null;
+                }
                 continue;
             }
             rows[r] = (days, width);
@@ -337,8 +342,8 @@ public static partial class ScheduleParser
     [GeneratedRegex(@"^(\d{1,2}/\d{1,2}/\d{2,4}|\d{4}-\d{2}-\d{2}|([A-Za-z]{3,9},?\s+)?[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4})(\b.*)?$")]
     private static partial Regex FullDate();
 
-    /// <summary>"2-0 " before the first team ("2-0 G over Z").</summary>
-    [GeneratedRegex(@"^\d{1,2}\s*-\s*\d{1,2}\s+(?=\D)")]
+    /// <summary>"2-0 " before the first team ("2-0 G over Z"), a name that starts with a number too ("2-0 8th Place over TA").</summary>
+    [GeneratedRegex(@"^\d{1,2}\s*-\s*\d{1,2}\s+(?=\D|\d+[A-Za-z])")]
     private static partial Regex LeadingScore();
 
     /// <summary>A week: "March 5th - 11th", "March 26th - April 1st", "Make Up Week April 9th - 15th".</summary>
@@ -367,11 +372,11 @@ public static partial class ScheduleParser
     [GeneratedRegex(@"^(?<a>\D.*?)\s+\d{1,2}\s*-\s*\d{1,2}\s+(?<b>\D.*)$")]
     private static partial Regex Between();
 
-    /// <summary>What may follow a side's name: times, a score, a count, a time zone.</summary>
-    [GeneratedRegex(@"(\s+(\d{1,2}(:\d{2})?\s*([ap]\.?\s*m\.?)?|\d{1,2}\s*-\s*\d{1,2}|e[sd]?t\.?|eastern|\(\d+\s*-\s*\d+\)|\(\d{1,2}\)))+\s*\.?$", RegexOptions.IgnoreCase)]
+    /// <summary>What may follow a side's name: times ("9:30pm", "930pm", "@ 9:30est"), a score, a count, a time zone.</summary>
+    [GeneratedRegex(@"(\s+((@\s*)?\d{1,2}(:\d{2})?\s*([ap]\.?\s*m\.?)?(\s*e[sd]t\.?)?|\d{3,4}\s*[ap]\.?\s*m\.?|\d{1,2}\s*-\s*\d{1,2}|e[sd]?t\.?|eastern|\(\d+\s*-\s*\d+\)|\(\d{1,2}\)))+\s*\.?$", RegexOptions.IgnoreCase)]
     private static partial Regex TrailingNoise();
 
-    [GeneratedRegex(@"(?<![\d:])(?<h>\d{1,2})(?::(?<m>\d{2}))?(?::\d{2})?(?:\s*(?<ap>[ap])\.?\s*m?\.?(?![a-z]))?(?![\d-])", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<![\d:])(?<h>\d{1,2})(?::(?<m>\d{2})|(?<m>[0-5]\d)(?=\s*[ap]\.?m))?(?::\d{2})?(?:\s*(?<ap>[ap])\.?\s*m?\.?(?![a-z]))?(?![\d-])", RegexOptions.IgnoreCase)]
     private static partial Regex TimePattern();
 
     /// <summary>"9:30pm: ", "*8pm: " before a match (SL20 Console's calendar).</summary>
