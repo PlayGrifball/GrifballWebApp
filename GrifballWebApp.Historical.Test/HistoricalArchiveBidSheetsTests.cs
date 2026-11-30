@@ -6,7 +6,7 @@ using static GrifballWebApp.Infrastructure.Test.HistoricalXlsx;
 namespace GrifballWebApp.Historical.Test;
 
 /// <summary>The catalog's configs of the AGLA 2017 bidding sheets, whose table of teams gives their captains, against small
-/// workbooks laid out as those sheets are.</summary>
+/// workbooks with those tables' columns.</summary>
 [TestFixture]
 [FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 [Parallelizable(ParallelScope.All)]
@@ -32,13 +32,13 @@ public class HistoricalArchiveBidSheetsTests
                     Season = new SeasonDefaults { Name = "Spring League 2017 (Pro)", Game = "halo5" },
                     Tabs = [new() { Name = "Player Stats" }],
                 },
-                Workbook(("Player Stats", [statsHeader, Row("KID TONGA 1", "Impulse", 4, 1), Row("DCleak", "Impulse", 4, 1),
-                    Row("TariqmacpotV4", "Next Dimension", 4, 1), Row("Killerz Legit", "Next Dimension", 4, 1)]))),
+                Workbook(("Player Stats", [statsHeader, Row("KID TONGA 1", "Impulse", 4, 1), Row("Ace B S1lentND1", "Impulse", 4, 1), Row("DCleak", "Impulse", 4, 1),
+                    Row("TariqmacpotV4", "Next Dimension", 4, 1), Row("iGalvanator", "Next Dimension", 4, 1), Row("Killerz Legit", "Next Dimension", 4, 1)]))),
             BidSheet("2017-sl17-pro-bidding", "Teams",
             [
-                Row("Player", "Current Bid", "Team", "Captain", "CCV", "Co-Captain", null, "Player 3", "Bid"),
-                Row("Pinnheadlarry24", 190, "Impulse", "Kid Tonga 1", 260, "Ace B S1lentND1", "Co", "Dcleak", 130),
-                Row("about73puppies", 190, "Next Dimension", "Tariqmacpotv3", 200, "iGalvanator", "Co", "Killerz Legit", 20),
+                Row("Player", "Current Bid", "Team", "Captain", "CCV", "Co-Captain", null, "Player 3", "Bid", "Player 4", "Bid", "Player 5"),
+                Row("Pinnheadlarry24", 190, "Impulse", "Kid Tonga 1", 260, "Ace B S1lentND1", "Co", "Dcleak", 130, "KING RICKXL", 10, "Tourbjorn", "Draft"),
+                Row("about73puppies", 190, "Next Dimension", "Tariqmacpotv3", 200, "iGalvanator", "Co", "Killerz Legit", 20, "Outgunnery sgt", 10),
                 Row("DCleak", 130),
                 // The budgets below are no second list of teams
                 Row("KID TONGA 1", 60, "Team", "Budget", "Draft"),
@@ -55,11 +55,53 @@ public class HistoricalArchiveBidSheetsTests
         }));
     }
 
-    [TestCase("2017-fl17-pro-bidding", "agla-fl17-pro")]
-    [TestCase("2017-fl17-legacy-bidding", "agla-fl17-legacy")]
-    public void FallLeague2017sBidding_GivesEachTeamItsCaptain_FromTheTableBesideThePlayers(string id, string seasonId)
+    [Test]
+    public void FallLeague2017Pros_Bidding_PutsOneHitWondersPicksUnderTheirTaggedGamertags()
     {
-        var pro = seasonId == "agla-fl17-pro";
+        var season = FallLeague2017("2017-fl17-pro-bidding", "agla-fl17-pro",
+            [
+                ("InfiniteRainge", "Vital Signs"), ("Ouglaf11", "Vital Signs"), ("Jeakilla85", "Vital Signs"), ("NOPLEX", "Vital Signs"),
+                ("OHW Tariq", "One Hit Wonders"), ("OHW Shad", "One Hit Wonders"), ("OHW Crusader", "One Hit Wonders"), ("OHW Cleak", "One Hit Wonders"),
+                ("OHW BCN", "One Hit Wonders"),
+            ],
+            [
+                Row("Team", "Captain", "CCV", "Co-Captain", "Co", "Player 3", "Bid", "Player 4", "Bid", "Sub", "Ttl"),
+                Row("Infinity", "InfiniteRainge", 200, "Ouglaf11", "-", "Jeakilla85", 80, "NOPLEX", 10, "oUnique Rose", 290),
+                Row("One Hit Wonders", "Tariq TE", 150, "ImShad", "-", "Ming Crusader", 30, "DCleak", 10, "BCN19", 190),
+            ]);
+
+        Assert.That(Teams(season), Is.EqualTo(new (string, string?, string)[]
+        {
+            ("Vital Signs", "InfiniteRainge", "Jeakilla85, NOPLEX"),
+            ("One Hit Wonders", "OHW Tariq", "OHW Crusader, OHW Cleak"),
+        }));
+    }
+
+    [Test]
+    public void FallLeague2017Legacys_Bidding_GivesEachTeamItsCaptain_AndItsPicksWhoPlayed()
+    {
+        var season = FallLeague2017("2017-fl17-legacy-bidding", "agla-fl17-legacy",
+            [
+                ("l Copilot l", "Zero Gravity"), ("l GodlyOtaku l", "Zero Gravity"), ("MsMeowlla", "Zero Gravity"), ("KDSkill", "Zero Gravity"),
+                ("Myst the Cold", "Glass Hammers"),
+            ],
+            [
+                Row("Team", "Captain", "CCV", "Co-Captain", "Co", "Player 3", "Bid", "Player 4", "Bid", "Player 5", "Bid", "Draft/Sub", "-", "Ttl"),
+                // Myst The Cold, picked here, played for Glass Hammers; xxV erityxx never played in the division
+                Row("Zero Gravity", "l Copilot l", 190, "l Godly Otaku l", " -", "MsMeowlla", 220, "KDSkill", 80, "Myst The Cold", 10, "xxV erityxx", "-", 500),
+            ]);
+
+        Assert.That(Teams(season), Is.EqualTo(new (string, string?, string)[]
+        {
+            ("Zero Gravity", "l Copilot l", "MsMeowlla, KDSkill, Myst the Cold"),
+        }));
+    }
+
+    /// <summary>A Fall League 2017 division built from its players in the GrifballHub archive's stats table and its bidding
+    /// sheet's table of teams, which stands beside the players' bids (their own "Team" column the winning captain).</summary>
+    private static ArchiveSeason FallLeague2017(string id, string seasonId, (string Gamertag, string Team)[] players, object?[][] table)
+    {
+        object?[][] bids = [Row("Gamertag", "Current Bid", "Team", null), Row("BCN19", "Draft", "Shad", null), Row("Silva", 20, "Saintz", null)];
         var build = HistoricalArchiveBuilder.Build(
         [
             Source("history-grifballhub-db", new HistoricalSourceConfig
@@ -69,25 +111,14 @@ public class HistoricalArchiveBidSheetsTests
                         new() { Sheet = "Player_Stats", Game = "halo5", SeasonColumn = "season_id", Seasons = new() { [seasonId] = new() { Name = "Fall League 2017" } } },
                     ],
                 },
-                Workbook(("Player_Stats", [Row("season_id", "gamertag", "team", "games played"), Row(seasonId, "InfiniteRainge", "Vital Signs", 4),
-                    Row(seasonId, "Ouglaf11", "Vital Signs", 4), Row(seasonId, "OHW Tariq", "One Hit Wonders", 4)]))),
-            // The players' bids fill the columns left of the teams' table, under their own "Team" (the winning captain)
+                Workbook(("Player_Stats", [Row("season_id", "gamertag", "team", "games played"), .. players.Select(p => Row(seasonId, p.Gamertag, p.Team, 4))]))),
+            // The table's header is on the last row of bids shown, its teams below the others
             BidSheet(id, "Sheet1",
             [
-                Row("Gamertag", "Current Bid", "Team", null, "Rules:"),
-                Row("BCN19", "Draft", "Shad", null, "1. Teams must buy 2 players"),
-                Row("Silva", 20, "Saintz", null, "Team", "Captain", "CCV", "Player 3", "Bid"),
-                Row("Ouglaf11", 80, "Rain", null, pro ? "Infinity" : "Vital Signs", "InfiniteRainge", 200, "Ouglaf11", 80),
-                Row("Tariq TE", 150, "Shad", null, "One Hit Wonders", "Tariq TE", 150, "Ming Crusader", 30),
+                bids[0], bids[1], [.. bids[2], .. table[0]], .. table.Skip(1).Select(row => (object?[])[null, null, null, null, .. row]),
             ]),
         ]);
 
-        var season = build.Input.Seasons.Seasons.Single();
-        Assert.That(Teams(season), Is.EqualTo(new (string, string?, string)[]
-        {
-            ("Vital Signs", "InfiniteRainge", "Ouglaf11"),
-            // Only Fall League 2017 (Pro)'s stats put its One Hit Wonders under their team's tag
-            ("One Hit Wonders", pro ? "OHW Tariq" : null, ""),
-        }));
+        return build.Input.Seasons.Seasons.Single();
     }
 }
