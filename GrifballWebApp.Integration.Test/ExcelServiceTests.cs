@@ -252,7 +252,11 @@ public class ExcelServiceTests
 
         var result = await controller.AppendMatch(Guid.NewGuid(), SheetDto.From(Target));
 
-        Assert.That(result, Is.TypeOf<NotFoundObjectResult>());
-        Assert.That(((ProblemDetails)((NotFoundObjectResult)result).Value!).Detail, Does.Contain("Nothing was written"));
+        var problem = result as ObjectResult;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(problem?.StatusCode, Is.EqualTo(404));
+            Assert.That((problem?.Value as ProblemDetails)?.Detail, Does.Contain("Nothing was written"));
+        }
     }
 }
