@@ -577,7 +577,7 @@ public class JobsTests
         var retired = new JobKey("SheetExportJob", SchedulerConstants.ScheduledJobGroup);
         var before = await StartHost(Job(TimeSpan.FromHours(1), startIn: TimeSpan.FromHours(1)));
         var scheduler = await Scheduler(before);
-        await scheduler.AddJob(JobBuilder.Create<BlockingJob>().WithIdentity(retired).StoreDurably().Build(), replace: false);
+        await scheduler.AddJob(JobBuilder.Create<BlockingJob>().WithIdentity(retired).StoreDurably().Build());
         await StopHost(before);
 
         var after = await StartHost(Job(TimeSpan.FromHours(1), startIn: TimeSpan.FromHours(1)));
