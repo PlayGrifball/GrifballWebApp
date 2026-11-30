@@ -160,21 +160,79 @@ public class ArchiveRerunTests
         }
     }
 
-    [Test]
-    public async Task ASeasonSplitIntoTiers_RetiresTheSeasonItWas()
+    /// <summary>The first plain season with stats, and the archive with it renamed: "Summer League 2011" is "Summer League
+    /// 2011 (Renamed)" now, keyed by another part of the same sheet.</summary>
+    private static async Task<(SeasonRow Season, string Key, HistoricalArchiveInput Archive)> Renamed(GrifballContext context)
     {
-        await using var context = Context();
         var season = (await PlainSeasons(context, withStats: true))[0];
         var archive = ArchiveNode();
-        // "Summer League 2011" is "Summer League 2011 (Renamed)" now, keyed by another part of the same sheet
         var key = season.Key.Split('#')[0] + "#renamed";
         foreach (var (_, json) in Entries(archive).Where(e => KeyOf(e.Entry) == season.Key))
         {
             json["SeasonName"] = season.Name + " (Renamed)";
             json["HistoricalSourceId"] = key;
         }
+        return (season, key, InputOf(archive));
+    }
 
-        var report = await Import(context).Run(InputOf(archive), new HistoricalImportRunOptions());
+    /// <summary>A season of matches only, and the archive with it made one with a season of its league with stats: its
+    /// entries take that season's name.</summary>
+    private static async Task<(SeasonRow Leftover, string Into, HistoricalArchiveInput Archive)> Merged(GrifballContext context)
+    {
+        var entries = Archive.Build.Input.Seasons.Seasons;
+        var (leftover, into) = (await PlainSeasons(context, withStats: false))
+            .Select(s => (Leftover: s, League: entries.First(e => KeyOf(e) == s.Key).League))
+            .Select(s => (s.Leftover, Into: entries.FirstOrDefault(e => !e.IsPlayoffs && e.Players.Count > 0 && e.League == s.League
+                && e.SeasonName != s.Leftover.Name && !HistoricalKeys.IsLateLeague(e.League, e.Format, e.SeasonName))?.SeasonName))
+            .First(m => m.Into is not null);
+        var archive = ArchiveNode();
+        foreach (var (_, json) in Entries(archive).Where(e => KeyOf(e.Entry) == leftover.Key))
+            json["SeasonName"] = into;
+        return (leftover, into!, InputOf(archive));
+    }
+
+    [Test]
+    public async Task ADryRunOfASeasonSplitIntoTiers_ShowsTheRetirement_AndChangesNothing()
+    {
+        await using var context = Context();
+        var (season, _, archive) = await Renamed(context);
+        var before = await CountsOf(context);
+
+        var report = await Import(context).Run(archive, new HistoricalImportRunOptions { DryRun = true });
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.Errors, Is.Empty);
+            Assert.That(report.SeasonRemovals.Select(r => r.SeasonKey), Does.Contain(season.Key), $"{season.Name}: would be retired");
+            Assert.That(report.Warnings, Has.Some.Contains("applying this retires it"));
+            Assert.That(await CountsOf(context), Is.EqualTo(before), "rolled back");
+        }
+    }
+
+    [Test]
+    public async Task ADryRunOfASeasonMergedIntoAnother_ShowsTheRetirement_AndChangesNothing()
+    {
+        await using var context = Context();
+        var (leftover, into, archive) = await Merged(context);
+        var before = await CountsOf(context);
+
+        var report = await Import(context).Run(archive, new HistoricalImportRunOptions { DryRun = true });
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.SeasonRemovals.Select(r => r.SeasonKey), Does.Contain(leftover.Key), $"{leftover.Name}: would be retired, part of {into}");
+            Assert.That(report.SeasonsRetired, Is.GreaterThan(0));
+            Assert.That(await CountsOf(context), Is.EqualTo(before), "rolled back");
+        }
+    }
+
+    [Test]
+    public async Task ASeasonSplitIntoTiers_RetiresTheSeasonItWas()
+    {
+        await using var context = Context();
+        var (season, key, archive) = await Renamed(context);
+
+        var report = await Import(context).Run(archive, new HistoricalImportRunOptions());
 
         var successor = await context.Seasons.AsNoTracking().SingleOrDefaultAsync(s => s.HistoricalSourceID == key);
         using (Assert.EnterMultipleScope())
@@ -192,18 +250,9 @@ public class ArchiveRerunTests
     public async Task ASeasonMergedIntoAnother_RetiresTheSeasonItsSheetMade()
     {
         await using var context = Context();
-        // A season of matches only, made one with a season of its league with stats: its entries take that season's name
-        var entries = Archive.Build.Input.Seasons.Seasons;
-        var (leftover, into) = (await PlainSeasons(context, withStats: false))
-            .Select(s => (Leftover: s, League: entries.First(e => KeyOf(e) == s.Key).League))
-            .Select(s => (s.Leftover, Into: entries.FirstOrDefault(e => !e.IsPlayoffs && e.Players.Count > 0 && e.League == s.League
-                && e.SeasonName != s.Leftover.Name && !HistoricalKeys.IsLateLeague(e.League, e.Format, e.SeasonName))?.SeasonName))
-            .First(m => m.Into is not null);
-        var archive = ArchiveNode();
-        foreach (var (_, json) in Entries(archive).Where(e => KeyOf(e.Entry) == leftover.Key))
-            json["SeasonName"] = into;
+        var (leftover, into, archive) = await Merged(context);
 
-        var report = await Import(context).Run(InputOf(archive), new HistoricalImportRunOptions());
+        var report = await Import(context).Run(archive, new HistoricalImportRunOptions());
 
         using (Assert.EnterMultipleScope())
         {
