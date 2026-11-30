@@ -751,12 +751,13 @@ public class HistoricalArchiveParsingTests
     private static readonly string[] TwoGamesAroundTheStub = ["A,B", "D,E"];
     private static readonly string[] OneRunLeftOut = ["ll/G: 1 games with only one side left out"];
 
-    [Test]
-    public void CarnageGames_AShortRunBetweenTwoWholeGames_IsOfNeither()
+    [TestCase(600)]
+    [TestCase(900)]
+    public void CarnageGames_AShortRunBetweenTwoWholeGames_IsOfNeither(int nextGameTime)
     {
         var warnings = new List<string>();
 
-        var games = CarnagePlayers(warnings, Untimed("A", 1, 600), Untimed("B", 0, 600), Untimed("C", 0, 77), Untimed("D", 1, 600), Untimed("E", 0, 600)).ToList();
+        var games = CarnagePlayers(warnings, Untimed("A", 1, 600), Untimed("B", 0, 600), Untimed("C", 0, 77), Untimed("D", 1, nextGameTime), Untimed("E", 0, nextGameTime)).ToList();
 
         using (Assert.EnterMultipleScope())
         {

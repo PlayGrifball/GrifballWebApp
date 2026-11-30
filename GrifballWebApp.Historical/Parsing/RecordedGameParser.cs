@@ -71,7 +71,7 @@ public static partial class RecordedGameParser
 
         /// <summary>Whether the two runs can be one game: of one phase, not of two timestamps, no player in both.</summary>
         public bool CanJoin(GameRows next) => Playoffs == next.Playoffs
-            && (PlayedAt is null || next.PlayedAt is null || PlayedAt == next.PlayedAt)
+            && !(PlayedAt is DateTime mine && next.PlayedAt is DateTime theirs && mine != theirs)
             && !Players.Overlaps(next.Players);
 
         /// <summary>This run and the one after it as one.</summary>
