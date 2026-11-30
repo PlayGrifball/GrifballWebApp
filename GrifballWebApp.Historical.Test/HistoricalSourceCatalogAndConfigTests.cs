@@ -46,6 +46,16 @@ internal sealed class HistoricalSourceCatalogAndConfigTests
     }
 
     [Test]
+    public void Sources_EveryLiveEntry_HasAConfigOrSaysWhyItIsUnread_AndADeadOneNeedsNoReason()
+    {
+        var wrong = HistoricalSourceCatalog.Sources
+            .Where(s => s.IsDead ? s.Unread is not null : (s.Config is null) == string.IsNullOrWhiteSpace(s.Unread))
+            .Select(s => s.HistoricalSourceID);
+
+        Assert.That(wrong, Is.Empty);
+    }
+
+    [Test]
     public void FromJson_Null_ReturnsNull()
     {
         Assert.That(HistoricalSourceConfig.FromJson(null), Is.Null);
