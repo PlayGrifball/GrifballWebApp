@@ -111,10 +111,13 @@ public static partial class ScheduleParser
                 width = found.Count > 1 ? found.Zip(found.Skip(1), (a, b) => b.Column - a.Column).Min() : width;
                 // A week's label beside its days' matches ("March 5th - 11th"): the row is its own matches', and they
                 // are all the week's: the rows below it are under no day (SL23's list of every pair's rescheduled dates)
-                days = inline ? null : found;
-                week = inline ? found : null;
                 if (inline)
+                {
                     rows[r] = (found, null, width);
+                    (days, week) = (null, found);
+                }
+                else
+                    (days, week) = (found, null);
                 continue;
             }
             rows[r] = (days, week, width);
