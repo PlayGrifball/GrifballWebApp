@@ -596,7 +596,7 @@ internal sealed class HistoricalImportServiceMoreUnitTests : ApplicationDbContex
         using (Assert.EnterMultipleScope())
         {
             Assert.That(report.SeasonRemovals.Select(r => r.SeasonKey), Does.Contain("sml18-fantasy/Fixtures & Results"));
-            Assert.That(report.SeasonsRetired, Is.Zero);
+            Assert.That(report.SeasonsRetired, Is.EqualTo(1), "The totals say what it would do");
         }
     }
 
@@ -617,7 +617,7 @@ internal sealed class HistoricalImportServiceMoreUnitTests : ApplicationDbContex
             Assert.That(report.Warnings, Has.None.Contain("not imported this run"), "The leftover would go, so the merged season is not held back");
             Assert.That(report.SeasonRemovals.Select(r => r.SeasonKey), Does.Contain("sml18-fantasy/Fixtures & Results"));
             Assert.That((report.SeasonsCreated, report.SeasonsUpdated), Is.EqualTo((1, 0)), "The merged season, new: not the leftover taken over");
-            Assert.That(report.SeasonsRetired, Is.Zero);
+            Assert.That(report.SeasonsRetired, Is.EqualTo(1));
             Assert.That(await Snapshot(), Is.EqualTo(before));
         }
     }
@@ -638,7 +638,7 @@ internal sealed class HistoricalImportServiceMoreUnitTests : ApplicationDbContex
             Assert.That(report.Errors, Is.Empty);
             Assert.That(report.Warnings, Has.None.Contain("not imported this run"));
             Assert.That(report.RecordedGamesImported, Is.EqualTo(2));
-            Assert.That(report.SeasonsRetired, Is.Zero);
+            Assert.That(report.SeasonsRetired, Is.EqualTo(1));
             Assert.That(await Snapshot(), Is.EqualTo(before));
             Assert.That(await Context.RecordedGames.AsNoTracking().OrderBy(g => g.SourceKey).Select(g => g.SeasonID).ToListAsync(), Is.EqualTo(games));
         }
@@ -665,6 +665,124 @@ internal sealed class HistoricalImportServiceMoreUnitTests : ApplicationDbContex
         {
             Assert.That(report.Errors, Is.Empty);
             Assert.That(report.SeasonRemovals.Count(r => r.SeasonKey == "sml18-fantasy/Fixtures & Results"), Is.EqualTo(1));
+            Assert.That(await Snapshot(), Is.EqualTo(before));
+        }
+    }
+
+    [Test]
+    public async Task Import_DryRunOfAMerge_FreesALeftoversNameForEverySeason_NotOnlyItsOwn()
+    {
+        // The leftover is "Other League"'s by its sheet, and holds the name of "Summer League 2018" in the same workbook
+        await _service.Import(Input(Tab("Summer League 2018", "Fixtures & Results", Player("Hen", team: "Hens"))));
+        Context.ChangeTracker.Clear();
+        await Context.PlayerSeasonStats.ExecuteDeleteAsync();
+        var other = Tab("Other League", "Other Stats", Player("Silva", team: "Cabs"));
+        var input = Input(
+            new ArchiveSeason
+            {
+                SeasonName = other.SeasonName, GameVersion = other.GameVersion, League = other.League, Division = other.Division,
+                SourceWorkbook = other.SourceWorkbook, SourceSheet = other.SourceSheet, Players = other.Players,
+                AlsoFromSheets = ["sml18-fantasy/Fixtures & Results"],
+            },
+            Tab("Summer League 2018", "Total Stats", Player("Hen", team: "Hens")));
+        var before = await Snapshot();
+
+        var report = await _service.Run(input, new HistoricalImportRunOptions { DryRun = true });
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.Errors, Is.Empty);
+            Assert.That((report.SeasonsCreated, report.SeasonsUpdated), Is.EqualTo((2, 0)), "Both new: the leftover is not taken over for its name");
+            Assert.That(await Snapshot(), Is.EqualTo(before));
+        }
+    }
+
+    [Test]
+    public async Task Import_DryRunOfAMerge_TotalsWhatTheRealRunDoes()
+    {
+        await _service.Import(TwoTabs("Summer League 2018 (Fantasy Rey)", "Summer League 2018"));
+        Context.ChangeTracker.Clear();
+        var merged = TwoTabs("Summer League 2018", "Summer League 2018");
+
+        var dry = await _service.Run(merged, new HistoricalImportRunOptions { DryRun = true });
+        Context.ChangeTracker.Clear();
+        var real = await _service.Import(merged);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Removals(dry), Is.EqualTo(Removals(real)));
+            Assert.That(real.SeasonsRetired, Is.EqualTo(1));
+        }
+    }
+
+    private static (int, int, int, int, int, int) Removals(HistoricalImportReport report)
+        => (report.SeasonsRetired, report.TeamsRemoved, report.StatsRemoved, report.ChampionshipsRemoved, report.AwardsRemoved, report.SeasonMatchesRemoved);
+
+    [Test]
+    public async Task Import_DryRunOfARename_ListsTheOldSeasonsRetirement_ThoughItsSuccessorIsNew()
+    {
+        var first = OneSeason("Summer League 2018", "sml18-fantasy/Stats#s14");
+        await _service.Import(new HistoricalArchiveInput
+        {
+            Seasons = first.Seasons,
+            RecordedGames = [Game("old#1", [("Silva", 1), ("Hen", 2)], "halo5", seasonKey: "sml18-fantasy/Stats#s14")],
+        });
+        Context.ChangeTracker.Clear();
+        var before = await Snapshot();
+
+        var report = await _service.Run(OneSeason("Summer League 2018 (Pro)", "sml18-fantasy/Stats#sPro"), new HistoricalImportRunOptions { DryRun = true });
+
+        var removal = report.SeasonRemovals.SingleOrDefault(r => r.SeasonKey == "sml18-fantasy/Stats#s14");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.Errors, Is.Empty);
+            Assert.That(removal?.StatsRemoved, Is.EqualTo(1), "What applying it deletes");
+            Assert.That(removal?.Stopped, Is.False);
+            Assert.That(report.SeasonsRetired, Is.EqualTo(1));
+            Assert.That(report.Warnings, Has.Some.Contain("sml18-fantasy/Stats#s14").And.Contain("recorded games"));
+            Assert.That(await Snapshot(), Is.EqualTo(before));
+            Assert.That(await Context.RecordedGames.CountAsync(), Is.EqualTo(1));
+        }
+    }
+
+    [Test]
+    public async Task Import_DryRunOfARename_WhoseSuccessorWouldLoseItsStats_ListsNoRetirement()
+    {
+        await _service.Import(OneSeason("Summer League 2018", "sml18-fantasy/Stats#s14"));
+        await _service.Import(OneSeason("Summer League 2018 (Pro)", "other-workbook/Stats#sPro"));
+        Context.ChangeTracker.Clear();
+        var withoutStats = OneSeason("Summer League 2018 (Pro)", "other-workbook/Stats#sPro", withStats: false);
+        var sameSheet = OneSeason("Winter League 2018", "sml18-fantasy/Stats#s15");
+
+        var report = await _service.Run(Input([.. withoutStats.Seasons.Seasons, .. sameSheet.Seasons.Seasons]), new HistoricalImportRunOptions { DryRun = true });
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.Errors, Is.Empty);
+            Assert.That(report.SeasonsRetired, Is.Zero, "The real run finds no successor with stats");
+        }
+    }
+
+    [Test]
+    public async Task Run_ADryRun_OfASeasonAdoptingATitlesOnlySeason_ListsNoRetirementOfIt()
+    {
+        var champions = new ChampionsArchive { Champions = [new ArchiveChampionship { Season = "Winter League 2011", Game = "Halo Reach", Tier = "Pro", Team = "Cabs", Roster = ["halfbreed105"] }] };
+        await _service.Import(new HistoricalArchiveInput { Seasons = new UnifiedArchive(), Championships = champions });
+        Context.ChangeTracker.Clear();
+        var before = await Snapshot();
+        var input = new HistoricalArchiveInput
+        {
+            Seasons = Input(Entry("Winter League 2011", "reach", "AGLA", false, Player("halfbreed105", team: "Cabs"))).Seasons,
+            Championships = champions,
+        };
+
+        var report = await _service.Run(input, new HistoricalImportRunOptions { DryRun = true });
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.Errors, Is.Empty);
+            Assert.That((report.SeasonsCreated, report.SeasonsUpdated, report.SeasonsRetired), Is.EqualTo((0, 1, 0)), "As the real run: adopted, not retired");
+            Assert.That(report.SeasonRemovals.Select(r => r.SeasonKey), Does.Not.Contain("history-agla-champions/Winter League 2011"));
             Assert.That(await Snapshot(), Is.EqualTo(before));
         }
     }
@@ -1281,7 +1399,7 @@ internal sealed class HistoricalImportServiceMoreUnitTests : ApplicationDbContex
         var removal = report.SeasonRemovals.Single(r => r.SeasonKey == titlesOnly.HistoricalSourceID);
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(report.SeasonsRetired, Is.Zero);
+            Assert.That(report.SeasonsRetired, Is.EqualTo(1), "Would be");
             Assert.That((removal.Stopped, removal.TitlesRemoved, removal.TeamsRemoved), Is.EqualTo((false, 2, 2)));
             Assert.That(await Context.Seasons.CountAsync(), Is.EqualTo(1), "Rolled back: neither tier's season was kept, nor the retirement");
         }

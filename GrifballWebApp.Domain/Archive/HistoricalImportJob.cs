@@ -55,7 +55,9 @@ public class HistoricalImportJob : AuditableEntity
     /// <summary>A download of the sources; a scheduled one queues a guarded import when a source the import reads changed.</summary>
     public static HistoricalImportJob Refresh(HistoricalImportJobTrigger trigger = HistoricalImportJobTrigger.Manual) => new(HistoricalImportJobKind.Refresh, trigger);
 
-    /// <summary>A dry run of importing the sources' snapshots: <paramref name="snapshotIDs"/>, or each one's latest.</summary>
+    /// <summary>A dry run of importing each source's latest snapshot. Its run reads the latest whatever
+    /// <see cref="SnapshotIDs"/> holds (the app queues it with none, and a run records what it read, for applying it);
+    /// <paramref name="snapshotIDs"/> is a finished one's record.</summary>
     public static HistoricalImportJob Preview(string? snapshotIDs = null) => new(HistoricalImportJobKind.Preview, snapshotIDs: snapshotIDs);
 
     /// <summary>An import of the sources' snapshots by hand: <paramref name="snapshotIDs"/> (what a preview read), or each
@@ -94,8 +96,8 @@ public class HistoricalImportJob : AuditableEntity
     public HistoricalImportJobTrigger Trigger { get; private set; } = HistoricalImportJobTrigger.Manual;
     /// <summary>A season whose import would remove too much is stopped for review instead (the scheduled imports).</summary>
     public bool Guarded { get; private set; }
-    /// <summary>The snapshots an import or dry run reads (comma-separated IDs), so applying a preview imports what was
-    /// previewed; null reads each source's latest.</summary>
+    /// <summary>The snapshots an import reads (comma-separated IDs), or a dry run read, so applying a preview imports what
+    /// was previewed; an import with null reads each source's latest, as a dry run always does.</summary>
     public string? SnapshotIDs { get; private set; }
     /// <summary>The seasons (HistoricalSourceIDs, one per line) it imports; null is all of them.</summary>
     public string? SeasonKeys { get; private set; }

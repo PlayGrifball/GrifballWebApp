@@ -100,15 +100,7 @@ public partial class HistoricalImportRunner
     private async Task<HistoricalImportReport> Import(HistoricalImportJob job, DateTime claim, bool dryRun, Func<HistoricalImportProgress, Task> progress, CancellationToken ct)
     {
         await progress(new HistoricalImportProgress("Reading the sources", 0, 0));
-        // Reading each source's latest, it takes this build's source configs first, as a refresh would. One pinned to
-        // snapshots (an applied preview, an approved season, a scheduled refresh's import) keeps the configs stored, so
-        // that approving or applying reads the snapshots as what was reviewed did
-        if (job.SnapshotIDs is null)
-        {
-            await _sources.EnsureCatalog(ct);
-            _context.ChangeTracker.Clear();
-        }
-        var snapshotIds = ParseIds(job.SnapshotIDs) ?? await _sources.LatestSnapshotIds(ct);
+        var snapshotIds = await SnapshotsToRead(job, ct);
         var changed = job.ChangedSourceIDs?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
         // One snapshot at a time: each is parsed and let go of before the next is fetched
         var builder = new HistoricalArchiveBuilder(changed);
@@ -156,6 +148,22 @@ public partial class HistoricalImportRunner
         else
             LogImported(_logger, job.Kind, job.HistoricalImportJobID, job.Trigger, report.SeasonsCreated + report.SeasonsUpdated);
         return report;
+    }
+
+    /// <summary>
+    /// A preview reads each source's latest snapshot, on its first run and when queued again after a restart (the
+    /// snapshots its first run read are recorded on it by then), and so does an import with none pinned: with this
+    /// build's source configs, written first as a refresh would. A job pinned to snapshots (an applied preview, an
+    /// approved season, a scheduled refresh's import) reads those, and doesn't sync the configs itself: it reads with
+    /// whatever is stored, which a preview or the sources page may have synced meanwhile.
+    /// </summary>
+    private async Task<List<int>> SnapshotsToRead(HistoricalImportJob job, CancellationToken ct)
+    {
+        if (job.Kind != HistoricalImportJobKind.Preview && ParseIds(job.SnapshotIDs) is { } pinned)
+            return pinned;
+        await _sources.EnsureCatalog(ct);
+        _context.ChangeTracker.Clear();
+        return await _sources.LatestSnapshotIds(ct);
     }
 
     /// <summary>A VOD step: a failure there is reported, never the job's (the sources' refresh and import stand).</summary>

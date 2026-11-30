@@ -199,6 +199,7 @@ public partial class HistoricalImportService : IHistoricalImportService
     private readonly GrifballWebApp.Application.StatFlags.StatFlagService _statFlags;
     /// <summary>The run's provenance: where each row it makes or reads came from. Each <see cref="Run"/> starts its own.</summary>
     private HistoricalProvenanceLog _provenance;
+    private DryRunState _rolledBack = new();
 
     public HistoricalImportService(IApplicationDbContext context, IDataPullService dataPullService, IOptions<HistoricalImportOptions> options, ILogger<HistoricalImportService> logger, GamertagMatching matching, TimeProvider timeProvider,
         GrifballWebApp.Application.Profile.IUserMergeService merges, GrifballWebApp.Application.StatFlags.StatFlagService? statFlags = null)
@@ -245,8 +246,6 @@ public partial class HistoricalImportService : IHistoricalImportService
         /// are then left as they are).</summary>
         public List<ArchiveScheduledMatchInput>? ScheduledMatches { get; set; }
         public SeasonFormat Format { get; set; } = SeasonFormat.LeagueSeason;
-        /// <summary>A dry run's only: the leftover seasons of its sheets that would be retired.</summary>
-        public List<Leftover> RolledBackLeftovers { get; } = [];
     }
 
     private sealed record SheetPlayer(int UserId, string Gamertag, string? TeamName, ArchiveOrigin? Origin = null);
@@ -322,6 +321,7 @@ public partial class HistoricalImportService : IHistoricalImportService
         progress ??= _ => Task.CompletedTask;
         var report = new HistoricalImportReport();
         _provenance = new HistoricalProvenanceLog(_context, _timeProvider, options.JobID, input.SnapshotIDs);
+        _rolledBack = new DryRunState();
         var leagues = await _context.Leagues.ToListAsync(ct);
         var gameVersions = await _context.GameVersions.ToListAsync(ct);
         var urls = (input.Catalog?.Sources ?? []).Where(s => !string.IsNullOrWhiteSpace(s.Url))
@@ -721,6 +721,8 @@ public partial class HistoricalImportService : IHistoricalImportService
             .Where(s => prefixes.Any(p => s.HistoricalSourceID.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
             .Where(s => !archiveSeasons.Contains(s.HistoricalSourceID))
             .Where(s => options.Seasons is not { } only || only.Contains(s.HistoricalSourceID))
+            // A dry run's rolled back: a placeholder its season adopted, or one retired already
+            .Where(s => !_rolledBack.Took(s.SeasonID))
             .ToList();
 
         foreach (var season in leftover)
@@ -859,7 +861,7 @@ public partial class HistoricalImportService : IHistoricalImportService
         await using var transaction = await _context.Database.BeginTransactionAsync(ct);
         try
         {
-            await TakeAwayRolledBackLeftovers(group, ct);
+            await TakeAwayRolledBackLeftovers(ct);
             var season = await UpsertSeason(group, championsPrefixes, counts, ct);
             if (season is null)
             {
@@ -903,6 +905,7 @@ public partial class HistoricalImportService : IHistoricalImportService
             await _context.SaveChangesAsync(ct);
             // Where each row came from, in the season's transaction: rolled back with it
             await _provenance.FlushAsync(ct);
+            await NoteForDryRun(season, group.SourceId, options, ct);
             counts.DummyUsersCreated = resolver.DummiesCreated;
             (removal.StatsRemoved, removal.TeamsRemoved, removal.TitlesRemoved) = (counts.StatsRemoved, counts.TeamsRemoved, counts.ChampionshipsRemoved);
             removal.AwardsRemoved = counts.AwardsRemoved;

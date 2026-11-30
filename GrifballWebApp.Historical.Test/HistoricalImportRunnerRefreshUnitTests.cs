@@ -173,7 +173,26 @@ public class HistoricalImportRunnerRefreshUnitTests : SqliteContextFixture
     }
 
     [Test]
-    public async Task AnImportPinnedToSnapshots_KeepsTheStoredSourceConfigs()
+    public async Task APreviewQueuedAgainAfterARestart_StillTakesThisBuildsSourceConfigs()
+    {
+        await DownloadThenLoseTheStoredConfig();
+        // Its first run, under the old build, recorded what it read: not the source that had no config then
+        var preview = HistoricalImportJob.Preview("");
+        Context.HistoricalImportJobs.Add(preview);
+        await Context.SaveChangesAsync();
+
+        await _runner.Run(preview.HistoricalImportJobID, Claim, NoProgress, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            await _import.Received(1).Run(Arg.Is<HistoricalArchiveInput>(i => i.Catalog != null && i.Catalog.Sources.Any(c => c.Id == "2019-wl19-schedule-stats")),
+                Arg.Any<HistoricalImportRunOptions>(), Arg.Any<Func<HistoricalImportProgress, Task>?>(), Arg.Any<CancellationToken>());
+            Assert.That(await StoredConfig(), Is.Not.Null);
+        }
+    }
+
+    [Test]
+    public async Task AnImportPinnedToSnapshots_DoesNotSyncTheSourceConfigsItself()
     {
         await DownloadThenLoseTheStoredConfig();
         var snapshotIds = string.Join(',', await _sources.LatestSnapshotIds());
