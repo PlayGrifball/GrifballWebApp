@@ -117,6 +117,12 @@ no page hides itself until it is ready.
   footer).
 - **Specs** check the skeleton is there before the answer and gone after it (`querySelector('app-skeleton')`).
 
+## Server errors
+
+A call that gets a 5xx, or a save that gets no answer, tells the user in a snack bar that stays until closed, with the
+call's trace ID and a button that copies it (`errorNoticeInterceptor`, `@core/http/errorNotice`). Every call has it: a
+store doesn't add its own for these. The trace ID is what to search the telemetry for.
+
 ## Logging
 
 Log through `AppLog` (`@core/telemetry/appLog`), not `console`: `this.log.error('Failed to save the season', error)`.

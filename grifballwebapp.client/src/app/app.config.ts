@@ -6,6 +6,7 @@ import { provideRouter, TitleStrategy, withComponentInputBinding } from '@angula
 import { APP_ROUTES } from './app.routes';
 import { authInterceptor } from './core/auth/auth.interceptor';
 import { ReportingErrorHandler, clientErrorsInterceptor } from './core/http/clientErrors';
+import { errorNoticeInterceptor } from './core/http/errorNotice';
 import { earlyFetchInterceptor } from './core/http/earlyFetch.interceptor';
 import { PageMetaTitleStrategy } from './shared/pageMeta';
 import { provideRowEnterAnimation } from './shared/rowEnterAnimation';
@@ -22,9 +23,10 @@ export const appConfig: ApplicationConfig = {
     // (clientErrors.ts), as do failed API calls: outermost, so it sees what the app does
     provideBrowserGlobalErrorListeners(),
     { provide: ErrorHandler, useClass: ReportingErrorHandler },
+    // errorNoticeInterceptor tells the user of a server error, with its trace ID (core/http/errorNotice.ts)
     // tracingInterceptor last, nearest the network: a span (and traceparent) for each call that goes out, the
     // antiforgery token's fetch included, none for an answer earlyFetchInterceptor already had
-    provideHttpClient(withXhr(), withInterceptors([clientErrorsInterceptor, earlyFetchInterceptor, authInterceptor, tracingInterceptor])),
+    provideHttpClient(withXhr(), withInterceptors([clientErrorsInterceptor, errorNoticeInterceptor, earlyFetchInterceptor, authInterceptor, tracingInterceptor])),
     // The browser's telemetry: a span for each navigation, and the Web Vitals (core/telemetry/browserTracing.ts)
     provideBrowserTelemetry(),
     provideRouter(APP_ROUTES
