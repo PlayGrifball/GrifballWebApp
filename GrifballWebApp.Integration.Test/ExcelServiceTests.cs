@@ -5,12 +5,9 @@ using GrifballWebApp.Domain.Players;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using NSubstitute;
-using Quartz;
 using System.Text.Json;
 using GrifballWebApp.Application.HaloInfinite;
-using GrifballWebApp.Application.Jobs;
 using GrifballWebApp.Infrastructure.Excel;
-using GrifballWebApp.Infrastructure.Jobs;
 using FakeSheetsHandler = GrifballWebApp.Infrastructure.Test.FakeSheetsHandler;
 using FakeSheetsHttpClientFactory = GrifballWebApp.Infrastructure.Test.FakeSheetsHttpClientFactory;
 
@@ -21,7 +18,6 @@ namespace GrifballWebApp.Integration.Test;
 [Parallelizable(ParallelScope.All)]
 public class ExcelServiceTests
 {
-    private const string CopySpreadsheet = "copy-spreadsheet";
     private const string TargetSpreadsheet = "target-spreadsheet";
     private const int ColumnsPerRow = 197; // A..GO
 
@@ -29,13 +25,11 @@ public class ExcelServiceTests
     private IDataPullService _dataPull;
     private FakeSheetsHandler _handler;
     private string _lColumnJson = """{"values":[]}""";
-    private string _copySheetJson = """{"values":[]}""";
 
     private static readonly SheetInfo Target = new() { Name = "Target", SpreadsheetID = TargetSpreadsheet, SheetName = "Stats" };
-    private static readonly string[] expected = new[] { "Amy200", "Zed200", "Bob200", "Amy100", "Zed100", "Bob100" };
-    private static readonly int[] expectedArray = new[] { 1, 1, 0, 1, 1, 0 };
-    private static readonly int[] expectedArray0 = new[] { 2, 2, 3, 2, 2, 3 };
-    private static readonly string[] expectedArray1 = new[] { "Amy300", "Zed300", "Bob300" };
+    private static readonly string[] expected = ["Amy300", "Zed300", "Bob300"];
+    private static readonly int[] expectedArray = [1, 1, 0];
+    private static readonly int[] expectedArray0 = [2, 2, 3];
 
     [SetUp]
     public async Task Setup()
@@ -46,11 +40,8 @@ public class ExcelServiceTests
         {
             Respond = req =>
             {
-                var url = Uri.UnescapeDataString(req.RequestUri!.ToString());
                 if (req.Method == HttpMethod.Post)
                     return $$"""{"spreadsheetId":"{{TargetSpreadsheet}}"}""";
-                if (url.Contains(CopySpreadsheet))
-                    return _copySheetJson;
                 return _lColumnJson;
             },
         };
@@ -64,11 +55,7 @@ public class ExcelServiceTests
 
     private static IConfiguration Config(Dictionary<string, string?>? extra = null)
     {
-        var values = new Dictionary<string, string?>
-        {
-            ["GoogleSheets:CopySpreadsheetID"] = CopySpreadsheet,
-            ["GoogleSheets:CopySheetNameRange"] = "Matches!A:Z",
-        };
+        var values = new Dictionary<string, string?>();
         foreach (var kv in extra ?? new())
             values[kv.Key] = kv.Value;
         return new ConfigurationBuilder().AddInMemoryCollection(values).Build();
@@ -173,48 +160,26 @@ public class ExcelServiceTests
     }
 
     [Test]
-    public async Task ExportAll_PullsEveryGuidAndWritesRowsFromA2()
+    public async Task AppendMatch_WritesAfterLastFilledRowOfColumnL()
     {
         await SeedMedals();
-        var early = Guid.Parse("11111111-1111-1111-1111-111111111111");
-        var late = Guid.Parse("22222222-2222-2222-2222-222222222222");
-        var notInDb = Guid.Parse("33333333-3333-3333-3333-333333333333");
-        // Pasted in upper case (as some tools print GUIDs): still a match ID, pulled like the rest
-        var upperCase = Guid.Parse("44444444-abcd-4ef0-abcd-0123456789ab");
-        await SeedMatch(late, new DateTime(2024, 2, 1, 0, 0, 0, DateTimeKind.Utc), 100);
-        await SeedMatch(early, new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc), 200);
-        _copySheetJson = $$"""
-        {"values":[
-          ["header aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa (skipped)"],
-          ["https://halowaypoint.com/halo-infinite/players/x/matches/{{late}}", "no guid here"],
-          ["{{early}} and {{notInDb}}"],
-          ["UPPERCASE {{upperCase.ToString().ToUpperInvariant()}} is pulled too"]
-        ]}
-        """;
+        var matchID = Guid.NewGuid();
+        await SeedMatch(matchID, new DateTime(2024, 3, 1, 0, 0, 0, DateTimeKind.Utc), 300);
+        _lColumnJson = """{"values":[["Gamertag"],["a"],["b"],["c"],["d"]]}""";
         var service = CreateService();
 
-        await service.ExportAll(Target);
+        await service.AppendMatch(Target, matchID);
 
-        Received.InOrder(() =>
-        {
-            _ = _dataPull.GetAndSaveMatch(late);
-            _ = _dataPull.GetAndSaveMatch(early);
-            _ = _dataPull.GetAndSaveMatch(notInDb);
-            _ = _dataPull.GetAndSaveMatch(upperCase);
-        });
-        await _dataPull.ReceivedWithAnyArgs(4).GetAndSaveMatch(default);
-
+        await _dataPull.Received(1).GetAndSaveMatch(matchID);
         var get = _handler.Requests.Single(r => r.Method == HttpMethod.Get);
-        Assert.That(get.Url, Does.Contain($"spreadsheets/{CopySpreadsheet}/values/Matches!A:Z"));
-
+        Assert.That(get.Url, Does.Contain($"spreadsheets/{TargetSpreadsheet}/values/Stats!L:L"));
         var (range, rows, inputOption) = SingleBatchUpdate();
         using (Assert.EnterMultipleScope())
         {
             Assert.That(inputOption, Is.EqualTo("USER_ENTERED"));
-            Assert.That(range, Is.EqualTo("Stats!A2:GO7"));
-            Assert.That(rows, Has.Length.EqualTo(6));
+            Assert.That(range, Is.EqualTo("Stats!A6:GO8"));
             Assert.That(rows.All(r => r.Length == ColumnsPerRow), Is.True);
-            // Earliest match first, winners first, then by gamertag
+            // Winners first, then by gamertag
             Assert.That(rows.Select(r => r[11].GetString()), Is.EqualTo(expected));
             Assert.That(rows.Select(r => r[1].GetInt32()), Is.EqualTo(expectedArray), "team id");
             Assert.That(rows.Select(r => r[2].GetInt32()), Is.EqualTo(expectedArray0), "outcome");
@@ -230,64 +195,6 @@ public class ExcelServiceTests
             Assert.That(rows[0][181].GetInt32(), Is.EqualTo(5), "melee kills");
             Assert.That(rows[0][196].GetInt32(), Is.EqualTo(1), "rank is the last column");
             Assert.That(rows[2][196].GetInt32(), Is.EqualTo(3));
-        }
-    }
-
-    [Test]
-    public async Task ExportAll_NoGuidsInSheet_DoesNotWrite()
-    {
-        _copySheetJson = """{"values":[["header"],["nothing"],["here"]]}""";
-        var service = CreateService();
-
-        await service.ExportAll(Target);
-
-        await _dataPull.DidNotReceiveWithAnyArgs().GetAndSaveMatch(default);
-        Assert.That(_handler.Requests.Any(r => r.Method == HttpMethod.Post), Is.False);
-    }
-
-    [Test]
-    public async Task ExportAll_MissingCopySpreadsheetConfig_Throws()
-    {
-        var service = CreateService(Config(new() { ["GoogleSheets:CopySpreadsheetID"] = null }));
-
-        var ex = await Assert.ThrowsAsync<Exception>(() => service.ExportAll(Target));
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(ex!.Message, Is.EqualTo("Missing GoogleSheets:CopySpreadsheetID"));
-            Assert.That(_handler.Requests, Is.Empty);
-        }
-    }
-
-    [Test]
-    public async Task ExportAll_MissingCopySheetRangeConfig_Throws()
-    {
-        var service = CreateService(Config(new() { ["GoogleSheets:CopySheetNameRange"] = null }));
-
-        var ex = await Assert.ThrowsAsync<Exception>(() => service.ExportAll(Target));
-
-        Assert.That(ex!.Message, Is.EqualTo("Missing GoogleSheets:CopySheetNameRange"));
-    }
-
-    [Test]
-    public async Task AppendMatch_WritesAfterLastFilledRowOfColumnL()
-    {
-        await SeedMedals();
-        var matchID = Guid.NewGuid();
-        await SeedMatch(matchID, new DateTime(2024, 3, 1, 0, 0, 0, DateTimeKind.Utc), 300);
-        _lColumnJson = """{"values":[["Gamertag"],["a"],["b"],["c"],["d"]]}""";
-        var service = CreateService();
-
-        await service.AppendMatch(Target, matchID);
-
-        await _dataPull.Received(1).GetAndSaveMatch(matchID);
-        var get = _handler.Requests.Single(r => r.Method == HttpMethod.Get);
-        Assert.That(get.Url, Does.Contain($"spreadsheets/{TargetSpreadsheet}/values/Stats!L:L"));
-        var (range, rows, _) = SingleBatchUpdate();
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(range, Is.EqualTo("Stats!A6:GO8"));
-            Assert.That(rows.Select(r => r[11].GetString()), Is.EqualTo(expectedArray1));
         }
     }
 
@@ -320,37 +227,6 @@ public class ExcelServiceTests
         var ok = result as OkObjectResult;
         Assert.That(ok, Is.Not.Null);
         Assert.That(ok!.Value, Is.TypeOf<SheetDto[]>());
-    }
-
-    [Test]
-    public async Task Controller_ExportAll_QueuesTheExport_OnceAtATime()
-    {
-        _copySheetJson = """{"values":[["header"]]}""";
-        var controller = new ExcelController(CreateService());
-        await using var jobs = await InMemoryJobs.Create(TimeProvider.System, null);
-
-        var idle = await controller.ExportAllStatus(jobs.OnDemand, CancellationToken.None);
-        var queued = (await controller.ExportAll(SheetDto.From(Target), jobs.OnDemand, CancellationToken.None)).Accepted();
-        var again = (await controller.ExportAll(SheetDto.From(Target), jobs.OnDemand, CancellationToken.None)).Accepted();
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That((idle.State, queued.State, again.State), Is.EqualTo((OnDemandJobState.Idle, OnDemandJobState.Queued, OnDemandJobState.Queued)));
-            Assert.That((await controller.ExportAllStatus(jobs.OnDemand, CancellationToken.None)).State, Is.EqualTo(OnDemandJobState.Queued));
-            Assert.That(await jobs.Scheduler.GetTriggersOfJob(OnDemandJobs.JobKeyOf(typeof(SheetExportJob))), Has.Count.EqualTo(1));
-            Assert.That(_handler.Requests, Is.Empty, "Nothing written until the worker runs it");
-        }
-    }
-
-    [Test]
-    public async Task TheExportJob_ExportsToItsSheet()
-    {
-        _copySheetJson = """{"values":[["header"]]}""";
-        var context = Substitute.For<Quartz.IJobExecutionContext>();
-
-        await new SheetExportJob(CreateService()).Execute(context, Target);
-
-        Assert.That(_handler.Requests, Has.Count.EqualTo(1), "Read the copy sheet; no match in it, nothing written");
     }
 
     [Test]

@@ -10,9 +10,13 @@ namespace GrifballWebApp.Infrastructure.Jobs;
 /// worker starts: registered before Quartz's hosted service, so this runs on the scheduler before it starts firing. A
 /// trigger that is there is left alone (<see cref="TriggerConflict.Keep"/>, decided under the store's lock, so two pods
 /// starting at once make it once).
+/// The stored jobs of <see cref="Retired"/> are deleted too.
 /// </summary>
 public sealed partial class RecurringJobSeeder : IHostedService
 {
+    /// <summary>On-demand jobs since removed from the code: the store keeps a durable job until it is deleted, and the Jobs page would list it.</summary>
+    private static readonly JobKey[] Retired = [new("SheetExportJob", SchedulerConstants.ScheduledJobGroup)];
+
     private readonly ISchedulerFactory _schedulers;
     private readonly RecurringJobs _jobs;
     private readonly IServiceScopeFactory _scopes;
@@ -31,6 +35,11 @@ public sealed partial class RecurringJobSeeder : IHostedService
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         var scheduler = await _schedulers.GetScheduler(cancellationToken);
+        foreach (var key in Retired)
+        {
+            if (await scheduler.DeleteJob(key, cancellationToken))
+                LogRetiredDeleted(_logger, key);
+        }
         foreach (var (_, job) in _jobs.All)
             await SeedAsync(scheduler, job, cancellationToken);
     }
@@ -60,6 +69,9 @@ public sealed partial class RecurringJobSeeder : IHostedService
         }
         return true;
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Retired job {Job} deleted from the store")]
+    private static partial void LogRetiredDeleted(ILogger logger, JobKey job);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Recurring job {Job} is off or manual only: its trigger was removed")]
     private static partial void LogTriggerRemoved(ILogger logger, JobKey job);

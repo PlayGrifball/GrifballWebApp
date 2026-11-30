@@ -181,7 +181,6 @@ public static class InfrastructureServiceCollectionExtensions
             jobs.AddOnDemand<SeasonMatchPullJob>("season-match-pull", SeasonMatchPullJob.Description);
             jobs.AddOnDemand<XboxAccountPullJob>("xbox-account-pull", XboxAccountPullJob.Description);
             jobs.AddOnDemand<ScheduleRecommendationJob>("schedule-recommendation", ScheduleRecommendationJob.Description);
-            jobs.AddOnDemand<SheetExportJob>("sheet-export", SheetExportJob.Description);
             jobs.AddOnDemand<DatabaseBackupJob>("database-backup", DatabaseBackupJob.Description);
             jobs.AddOnDemand<DatabaseExportJob>("database-export", DatabaseExportJob.Description);
             // Queued as a worker starts (ScratchScaleDown), with an on-demand scratch server only

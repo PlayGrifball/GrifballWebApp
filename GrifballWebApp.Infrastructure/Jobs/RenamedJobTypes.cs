@@ -1,6 +1,5 @@
 using GrifballWebApp.Infrastructure.DatabaseBackup;
 using GrifballWebApp.Infrastructure.Events;
-using GrifballWebApp.Infrastructure.Excel;
 using GrifballWebApp.Infrastructure.HaloInfinite;
 using GrifballWebApp.Infrastructure.Historical;
 using GrifballWebApp.Infrastructure.Matchmaking;
@@ -26,7 +25,6 @@ public static class RenamedJobTypes
         ["GrifballWebApp.Server.DatabaseBackup.DatabaseExportJob, GrifballWebApp.Server"] = typeof(DatabaseExportJob),
         ["GrifballWebApp.Server.DatabaseBackup.ScratchStopJob, GrifballWebApp.Server"] = typeof(ScratchStopJob),
         ["GrifballWebApp.Server.Events.SeasonEventsJob, GrifballWebApp.Server"] = typeof(SeasonEventsJob),
-        ["GrifballWebApp.Server.Excel.SheetExportJob, GrifballWebApp.Server"] = typeof(SheetExportJob),
         ["GrifballWebApp.Server.HaloInfinite.MatchVariantBackfillJob, GrifballWebApp.Server"] = typeof(MatchVariantBackfillJob),
         ["GrifballWebApp.Server.Historical.XboxPlaceholderJob, GrifballWebApp.Server"] = typeof(XboxPlaceholderJob),
         ["GrifballWebApp.Server.Matchmaking.MatchmakingQueueJob, GrifballWebApp.Server"] = typeof(MatchmakingQueueJob),

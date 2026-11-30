@@ -572,6 +572,20 @@ public class JobsTests
     }
 
     [Test]
+    public async Task ARetiredJobStillInTheStore_IsDeletedAsAWorkerStarts()
+    {
+        var retired = new JobKey("SheetExportJob", SchedulerConstants.ScheduledJobGroup);
+        var before = await StartHost(Job(TimeSpan.FromHours(1), startIn: TimeSpan.FromHours(1)));
+        var scheduler = await Scheduler(before);
+        await scheduler.AddJob(JobBuilder.Create<BlockingJob>().WithIdentity(retired).StoreDurably().Build(), replace: false);
+        await StopHost(before);
+
+        var after = await StartHost(Job(TimeSpan.FromHours(1), startIn: TimeSpan.FromHours(1)));
+
+        Assert.That((await Service(after).Overview()).Jobs.Select(j => j.Name), Does.Not.Contain(retired.Name));
+    }
+
+    [Test]
     public async Task AnOnDemandJob_IsListedOnTheJobsPage_ButNotRunOrPausedFromIt()
     {
         var host = await StartHost(Job(TimeSpan.FromHours(1), startIn: TimeSpan.FromHours(1)), onDemand: true);

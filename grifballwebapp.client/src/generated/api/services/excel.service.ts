@@ -14,11 +14,6 @@ import { appendMatch } from '../fn/excel/append-match';
 import { AppendMatch$Params } from '../fn/excel/append-match';
 import { defaultSheetInfo } from '../fn/excel/default-sheet-info';
 import { DefaultSheetInfo$Params } from '../fn/excel/default-sheet-info';
-import { exportAll } from '../fn/excel/export-all';
-import { ExportAll$Params } from '../fn/excel/export-all';
-import { exportAllStatus } from '../fn/excel/export-all-status';
-import { ExportAllStatus$Params } from '../fn/excel/export-all-status';
-import { OnDemandJobStatusDto } from '../models/on-demand-job-status-dto';
 import { SheetDto } from '../models/sheet-dto';
 
 @Injectable({ providedIn: 'root' })
@@ -59,78 +54,6 @@ export class ExcelService extends BaseService {
     const resp = this.defaultSheetInfo$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<Array<SheetDto>>): Array<SheetDto> => r.body)
-    );
-  }
-
-  /** Path part for operation `exportAllStatus()` */
-  static readonly ExportAllStatusPath = '/sheets/export';
-
-  /**
-   * Where the export of every match is.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `exportAllStatus()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  exportAllStatus$Response(params?: ExportAllStatus$Params, context?: HttpContext): Observable<StrictHttpResponse<OnDemandJobStatusDto>> {
-    const obs = exportAllStatus(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Where the export of every match is.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `exportAllStatus$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  exportAllStatus(params?: ExportAllStatus$Params, context?: HttpContext): Observable<OnDemandJobStatusDto> {
-    const resp = this.exportAllStatus$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<OnDemandJobStatusDto>): OnDemandJobStatusDto => r.body)
-    );
-  }
-
-  /** Path part for operation `exportAll()` */
-  static readonly ExportAllPath = '/sheets/export';
-
-  /**
-   * Queues the export of every match in the copy sheet to sheet (GrifballWebApp.Infrastructure.Excel.SheetExportJob,
-   * on the worker); nothing more while one is queued or running. Returns where it is.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `exportAll()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  exportAll$Response(params?: ExportAll$Params, context?: HttpContext): Observable<StrictHttpResponse<OnDemandJobStatusDto>> {
-    const obs = exportAll(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Queues the export of every match in the copy sheet to sheet (GrifballWebApp.Infrastructure.Excel.SheetExportJob,
-   * on the worker); nothing more while one is queued or running. Returns where it is.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `exportAll$Response()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  exportAll(params?: ExportAll$Params, context?: HttpContext): Observable<OnDemandJobStatusDto> {
-    const resp = this.exportAll$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<OnDemandJobStatusDto>): OnDemandJobStatusDto => r.body)
     );
   }
 
