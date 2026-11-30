@@ -213,10 +213,9 @@ public class BracketParserTests
     public void Rounds_AGrandFinalsSecondGame_StartingWithTheFirstsLastTeam_IsItsOwn()
     {
         // GWL Tournament Series #1's Finals: Bravo's rows of the first game, then Bravo's again of the second
-        var finals = Round("Finals",
-            Line("1", "Alpha", "a1", "1"), Line("1", "Alpha", "a2", "1"), Line("2", "Bravo", "b1", "0"), Line("2", "Bravo", "b2", "0"),
+        var finals = Round("Finals", [.. Team("1", "Alpha", "a", "1"), .. Team("2", "Bravo", "b", "0"),
             // A row naming no player is one more of its team's
-            Line("2", "Bravo", "b2", "1"), Line("2", "Bravo", "b1", "1"), Line("1", "Alpha", "a1", "0"), Line("1", "Alpha", "a2", "0"), Line("1", "Alpha", "", "0"));
+            .. Team("2", "Bravo", "b", "1"), .. Team("1", "Alpha", "a", "0"), Line("1", "Alpha", "", "0")]);
 
         var series = Parse(new BracketTab { Rounds = [new() { Sheet = "Finals", Round = 5, Bracket = Bracket.GrandFinal }] }, finals).Series.Select(Row);
 
@@ -227,6 +226,30 @@ public class BracketParserTests
                 (Bracket.GrandFinal, 5, 1, "Alpha", "Bravo", 1, 2, 1, 0, SeasonMatchSide.Home),
                 (Bracket.GrandFinalSuddenDeath, 6, 2, "Bravo", "Alpha", 2, 1, 1, 0, SeasonMatchSide.Home),
             }));
+            Assert.That(_warnings, Is.Empty);
+        }
+    }
+
+    /// <summary>A team's game in a round tab: a row for each of its four players.</summary>
+    private static string[][] Team(string seed, string team, string players, string wins)
+        => [.. Enumerable.Range(1, 4).Select(i => Line(seed, team, players + i, wins))];
+
+    // A row copied inside a team's rows or after its whole team's, and two rows of a name that is no one player's
+    [TestCase("a1,a2,a2,a3,a4")]
+    [TestCase("a1,a2,a3,a4,a4")]
+    [TestCase("a1,a2,a3,a4,a1,a2,a3")]
+    [TestCase("a1,Sub,Sub,a4")]
+    [TestCase("0,0,a3,a4")]
+    public void Rounds_ARepeatedName_DoesNotSplitItsTeamsRows(string alpha)
+    {
+        var round1 = Round("Round 1", [.. alpha.Split(',').Select(player => Line("1", "Alpha", player, "1")), .. Team("2", "Bravo", "b", "0"),
+            .. Team("3", "Charlie", "c", "1"), .. Team("4", "Delta", "d", "0")]);
+
+        var series = Parse(new BracketTab { Rounds = [new() { Sheet = "Round 1", Round = 1 }] }, round1).Series.Select(s => (s.Home, s.Away));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(series, Is.EqualTo(new[] { ("Alpha", "Bravo"), ("Charlie", "Delta") }));
             Assert.That(_warnings, Is.Empty);
         }
     }

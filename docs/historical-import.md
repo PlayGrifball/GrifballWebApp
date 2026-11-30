@@ -176,8 +176,9 @@ about 4 minutes; a run from the copy, under 2.
 ### Build warnings the sheets account for
 
 The build (reading the sheets into the import's input) warns of what it leaves out. These are left out because the sheet
-has no more, so `Build_HasNoWarnings` accepts them, worded as the build words them (`ArchiveSourceTests.Accepted`): any
-other warning, or one of these with another count, fails it. When a sheet is corrected or a warning's cause is read,
+has no more, so `Build_HasNoWarnings` expects exactly them, worded as the build words them
+(`ArchiveSourceTests.Accepted`; those of the sources the run's copy has): any other warning, one of these with another
+count, or one of these gone fails it. When a sheet is corrected or a warning's cause is read,
 change both.
 
 | Source and tab | Left out | Why |
@@ -201,6 +202,7 @@ change both.
 | WL20 Reach PC, `Full Schedule` | 7 meetings | Against "Free Agents", which the import takes for no team (its standings tab lists them with a captain and wins). |
 | WL21 Schedule, `Legacy Schedule` | 10 meetings | 9 are "MM"'s (the team of the blank results), 1 is "G over Z", which names no known team. |
 | SL23 Reach Stats, `Schedule` | 4 meetings | Make up week rematches `HR_MatchH` has no second game of. |
+| SL23 Reach Stats, `Schedule` | 9 rows | A list of every pair's rescheduled dates, below the weeks: no week's matches. |
 
 ### In CI: `historical-archive.yml` and `historical-archive-public.yml`
 

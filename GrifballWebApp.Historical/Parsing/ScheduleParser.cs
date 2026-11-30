@@ -41,12 +41,17 @@ public static partial class ScheduleParser
 
     public static List<CalendarMatch> Parse(string sourceId, ScheduleTab tab, SheetTable sheet, List<string> warnings)
     {
-        var dayOf = Grid(sheet, tab.Year, tab.Month, out var needsMonth);
+        var days = Grid(sheet, tab.Year, tab.Month, out var needsMonth);
         var matches = new List<CalendarMatch>();
+        var unread = new HashSet<int>();
         for (var r = 0; r < sheet.Rows.Count; r++)
             for (var c = 0; c < sheet.Rows[r].Length; c++)
-                if (dayOf(r, c) is DateTime day)
+                if (days.Of(r, c) is DateTime day)
                     matches.AddRange(CellMatches(sheet, r, c, day, ArchiveOrigin.Cell(sourceId, sheet, r, c)));
+                else if (days.BelowAWeek(r, c) && CellMatches(sheet, r, c, DateTime.UnixEpoch, ArchiveOrigin.Cell(sourceId, sheet, r, c)).Any())
+                    unread.Add(r);
+        if (unread.Count > 0)
+            warnings.Add($"{sourceId}/{tab.Sheet}: {unread.Count} row(s) of matches below a week's row not read (under no day)");
         if (needsMonth)
             warnings.Add($"{sourceId}/{tab.Sheet}: rows of days of the month not read (the tab's Year and Month aren't set)");
         return matches;
@@ -78,36 +83,40 @@ public static partial class ScheduleParser
         return TimeOnly().IsMatch(below) ? Time(below) : null;
     }
 
+    /// <summary>A calendar's cells: each one's day (null for a cell under none), and whether it is under a week's days but
+    /// below that week's row, so under none.</summary>
+    public sealed record CalendarDays(Func<int, int, DateTime?> Of, Func<int, int, bool> BelowAWeek);
+
     /// <summary>The day of each cell of a calendar (a result list's, <see cref="ResultsLayout.Calendar"/>), as <see cref="Parse"/>
-    /// reads its rows of days: null for a cell under no day.</summary>
-    public static Func<int, int, DateTime?> DayOfCell(SheetTable sheet, int? year, int? month) => Grid(sheet, year, month, out _);
+    /// reads its rows of days.</summary>
+    public static CalendarDays DaysOfCells(SheetTable sheet, int? year, int? month) => Grid(sheet, year, month, out _);
 
     /// <summary>Each cell's day: the one above it in the last row of days (none in a row of days itself).</summary>
-    private static Func<int, int, DateTime?> Grid(SheetTable sheet, int? year, int? month, out bool needsMonth)
+    private static CalendarDays Grid(SheetTable sheet, int? year, int? month, out bool needsMonth)
     {
         var calendar = new Calendar(year, month);
-        var rows = new (List<(int Column, DateTime Day)>? Days, int Width)[sheet.Rows.Count];
+        var rows = new (List<(int Column, DateTime Day)>? Days, List<(int Column, DateTime Day)>? Week, int Width)[sheet.Rows.Count];
         List<(int Column, DateTime Day)>? days = null;
+        List<(int Column, DateTime Day)>? week = null;
         var width = 1;
         for (var r = 0; r < sheet.Rows.Count; r++)
         {
             if (calendar.Days(sheet.Rows[r], out var inline) is { Count: > 0 } found)
             {
                 width = found.Count > 1 ? found.Zip(found.Skip(1), (a, b) => b.Column - a.Column).Min() : width;
-                days = found;
                 // A week's label beside its days' matches ("March 5th - 11th"): the row is its own matches', and they
                 // are all the week's: the rows below it are under no day (SL23's list of every pair's rescheduled dates)
+                days = inline ? null : found;
+                week = inline ? found : null;
                 if (inline)
-                {
-                    rows[r] = (days, width);
-                    days = null;
-                }
+                    rows[r] = (found, null, width);
                 continue;
             }
-            rows[r] = (days, width);
+            rows[r] = (days, week, width);
         }
         needsMonth = calendar.NeedsMonth;
-        return (r, c) => rows[r].Days is { } d ? DayOf(d, rows[r].Width, c) : null;
+        return new CalendarDays((r, c) => rows[r].Days is { } d ? DayOf(d, rows[r].Width, c) : null,
+            (r, c) => rows[r].Week is { } w && DayOf(w, rows[r].Width, c) is not null);
     }
 
     /// <summary>A day at the time a text gives ("9:30pm"), Eastern, in UTC; midnight UTC when it gives none.</summary>
@@ -373,7 +382,7 @@ public static partial class ScheduleParser
     private static partial Regex Between();
 
     /// <summary>What may follow a side's name: times ("9:30pm", "930pm", "@ 9:30est"), a score, a count, a time zone.</summary>
-    [GeneratedRegex(@"(\s+((@\s*)?\d{1,2}(:\d{2})?(\s*[ap]\.?(\s*m\.?)?)?(e[sd]t\.?)?|\d{3,4}\s*[ap]\.?\s*m\.?|\d{1,2}\s*-\s*\d{1,2}|e[sd]?t\.?|eastern|\(\d+\s*-\s*\d+\)|\(\d{1,2}\)))+\s*\.?$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(\s+((@\s*)?\d{1,2}(:\d{2})?(\s*[ap]\.?\s*m\.?)?(e[sd]t\.?)?|\d{3,4}\s*[ap]\.?\s*m\.?|\d{1,2}\s*-\s*\d{1,2}|e[sd]?t\.?|eastern|\(\d+\s*-\s*\d+\)|\(\d{1,2}\)))+\s*\.?$", RegexOptions.IgnoreCase)]
     private static partial Regex TrailingNoise();
 
     [GeneratedRegex(@"(?<![\d:])(?<h>\d{1,2})(?::(?<m>\d{2})|(?<m>[0-5]\d)(?=\s*[ap]\.?m))?(?::\d{2})?(?:\s*(?<ap>[ap])\.?\s*m?\.?(?![a-z]))?(?![\d-])", RegexOptions.IgnoreCase)]

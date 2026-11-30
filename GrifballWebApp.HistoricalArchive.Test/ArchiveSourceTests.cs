@@ -56,13 +56,19 @@ public class ArchiveSourceTests
         "2020-wl20-reach-pc-schedule/Full Schedule: 7 of 28 scheduled meetings date no game",
         "2021-wl21-schedule/Legacy Schedule: 10 of 46 scheduled meetings date no game",
         "2023-gwl-sl23-reach-stats/Schedule: 4 of 61 scheduled meetings date no game",
+        // SL23's list of every pair's rescheduled dates, below its weeks
+        "2023-gwl-sl23-reach-stats/Schedule: 9 row(s) of matches below a week's row not read (under no day)",
     ];
 
-    /// <summary>The build's only warnings are those the sheets account for (<see cref="Accepted"/>).</summary>
+    /// <summary>The build's warnings are exactly those the sheets account for (<see cref="Accepted"/>), each once; of a copy
+    /// without a source (see <see cref="Copy_HasEverySourceTheImportReads"/>), those of the sources it has.</summary>
     [Test]
     public void Build_HasNoWarnings()
     {
-        Assert.That(Archive.Build.Warnings.Except(Accepted), Is.Empty, "What the build could not read (a missing tab, an unreadable snapshot, a link without a match)");
+        // A warning starts with its source's ID
+        var expected = Accepted.Where(warning => Archive.Snapshots.Manifest.ContainsKey(warning.Split('/', ':')[0]));
+
+        Assert.That(Archive.Build.Warnings, Is.EquivalentTo(expected), "What the build could not read (a missing tab, an unreadable snapshot, a link without a match)");
     }
 
     [Test]

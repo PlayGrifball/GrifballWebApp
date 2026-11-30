@@ -11,6 +11,8 @@ public class ScheduleParserTests
 {
     private static readonly string[] NoMonth = ["sml20/Full Schedule: rows of days of the month not read (the tab's Year and Month aren't set)"];
 
+    private static readonly string[] RowsBelowAWeek = ["sml20/Schedule: 2 row(s) of matches below a week's row not read (under no day)"];
+
     private static SheetTable Sheet(params string[][] rows) => new() { Name = "Full Schedule", Rows = [.. rows] };
 
     private static List<CalendarMatch> Parse(ScheduleTab tab, SheetTable sheet, List<string>? warnings = null)
@@ -187,12 +189,27 @@ public class ScheduleParserTests
             ["", "Mavbrid vs yLuxe      March 17th 9PM EST"],
             ["Make Up Week      April 9th - 15th", "C @ D"]);
 
-        var matches = Parse(new ScheduleTab { Sheet = "Schedule", Year = 2023 }, sheet);
+        var warnings = new List<string>();
 
-        Assert.That(matches.Select(m => (m.Day, m.First, m.Second)), Is.EqualTo(new[]
+        var matches = Parse(new ScheduleTab { Sheet = "Schedule", Year = 2023 }, sheet, warnings);
+
+        using (Assert.EnterMultipleScope())
         {
-            (new DateTime(2023, 4, 3), "A", "B"), (new DateTime(2023, 4, 9), "C", "D"),
-        }));
+            Assert.That(matches.Select(m => (m.Day, m.First, m.Second)), Is.EqualTo(new[]
+            {
+                (new DateTime(2023, 4, 3), "A", "B"), (new DateTime(2023, 4, 9), "C", "D"),
+            }));
+            Assert.That(warnings, Is.EqualTo(RowsBelowAWeek));
+        }
+    }
+
+    [TestCase("A vs Squad 2 A", "Squad 2 A")]
+    [TestCase("A vs Level 9 P", "Level 9 P")]
+    public void AMatchsTeam_EndingInANumberAndALetter_KeepsThem(string cell, string second)
+    {
+        var match = Parse(new ScheduleTab { Sheet = "Schedule" }, Sheet(["Date", "6/1/2020"], ["", cell])).Single();
+
+        Assert.That(match.Second, Is.EqualTo(second));
     }
 
     [TestCase("2 - 0 8P over GH", "8P", "GH")]
