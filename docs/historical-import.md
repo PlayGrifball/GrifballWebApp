@@ -173,6 +173,35 @@ A run leaves `import.db` (the imported database, to query) and `summary.md` (eac
 matches, playoff matches and titles, and the build's and import's warnings) in the copy's folder. A fill and run take
 about 4 minutes; a run from the copy, under 2.
 
+### Build warnings the sheets account for
+
+The build (reading the sheets into the import's input) warns of what it leaves out. These are left out because the sheet
+has no more, so `Build_HasNoWarnings` accepts them, worded as the build words them (`ArchiveSourceTests.Accepted`): any
+other warning, or one of these with another count, fails it. When a sheet is corrected or a warning's cause is read,
+change both.
+
+| Source and tab | Left out | Why |
+|---|---|---|
+| WL21 Legacy Stats, `Game Results` | 16 results | The winner or loser cell is blank. All 16 match series on the `NH` (No Handlebars) tab, but the results don't name it. |
+| H3 Action League 22 Stats, `Match_History` | 1 game | A game stopped after 77 seconds: only one side's rows have anything (the whole game follows it). |
+| Late League main sheet, `H3S7_MatchH` | 1 game | The tab ends after three rows of one side. |
+| SL19 Schedule & Stats, `Game Results` | 11 blocks | Titled "A vs B No Stats" (one "5-0 NO STATS"), with no player who won: no winner. |
+| grifball.com, `Matches` | 2 games, 18 lines | Two games entered twice under one Bungie game ID (one copy names another opponent); the 18 lines are the second entries'. |
+| grifball.com, `Match_Players` | 23 lines | 17 rows copied, and 6 of guests who share one gamertag ("jediphoenix7(G)", "XXJones21(G)"). |
+| grifball.info, `hr_pstats` season -1 | 4737 rows | All-time totals, not a season: `h3_pstats`'s rows again. |
+| grifball.info, season 14 (`hr_pstats`, `gb_teamstats`) | 363 rows, 193 games | Deliberately not read: Summer League 2011, read from the `agla_*` tables, which hold the same 193 games. |
+| grifball.info, `agla_playerstats` season "rush" | 1 row | Every other value in it is NULL. |
+| grifball.info, `gb_teamstats` | 128 rows | Forfeits of Spring and Summer League 2012: their game ID is 0 or -1, so no game pairs the two sides. |
+| grifball.info, `h_games` | 2 rows | One match reported twice, each naming a winner that is neither of its teams. Its game is read from the player lines. |
+| grifball.info, `h_games` lines | 18 lines | Two games' rows entered twice (one block copied whole), and a player ID with two different lines in a game. |
+| grifball.info, `agla_gamesreported` | 13 forfeits, 5 lines | The forfeits name no season (and have no date); the lines are second guests under one gamertag ("panigh (g)"). |
+| SML17 Standings & Schedule, `Schedule` | 1 result, 14 meetings | "TANK over JFLB" has no score; the other 13 are written "A v B", with no result. |
+| SL19, `Schedule` | 5 meetings | Their games are the "vs ... No Stats" blocks. |
+| FL20 PC, `Full Schedule` | 2 meetings | "FB vs USA ... FF" has no result in `Game Results`; "(Game 2)" of a series whose games the first meeting dated. |
+| WL20 Reach PC, `Full Schedule` | 7 meetings | Against "Free Agents", which the import takes for no team (its standings tab lists them with a captain and wins). |
+| WL21 Schedule, `Legacy Schedule` | 10 meetings | 9 are "MM"'s (the team of the blank results), 1 is "G over Z", which names no known team. |
+| SL23 Reach Stats, `Schedule` | 4 meetings | Make up week rematches `HR_MatchH` has no second game of. |
+
 ### In CI: `historical-archive.yml` and `historical-archive-public.yml`
 
 The same tests run in CI: `historical-archive-public.yml` on every PR that changes the import (`GrifballWebApp.Historical`,

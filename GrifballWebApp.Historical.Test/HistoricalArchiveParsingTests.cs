@@ -748,6 +748,51 @@ public class HistoricalArchiveParsingTests
         }
     }
 
+    private static readonly string[] TwoGamesAroundTheStub = ["A,B", "D,E"];
+    private static readonly string[] OneRunLeftOut = ["ll/G: 1 games with only one side left out"];
+
+    [Test]
+    public void CarnageGames_AShortRunBetweenTwoWholeGames_IsOfNeither()
+    {
+        var warnings = new List<string>();
+
+        var games = CarnagePlayers(warnings, Untimed("A", 1, 600), Untimed("B", 0, 600), Untimed("C", 0, 77), Untimed("D", 1, 600), Untimed("E", 0, 600)).ToList();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(games, Is.EqualTo(TwoGamesAroundTheStub));
+            Assert.That(warnings, Is.EqualTo(OneRunLeftOut));
+        }
+    }
+
+    private static readonly string[] BothPhasesLeftOut = ["ll/G: 2 games with only one side left out"];
+
+    [Test]
+    public void CarnageGames_RunsOfTwoPhases_AreNotJoined()
+    {
+        var warnings = new List<string>();
+
+        var games = CarnagePlayers(warnings, Untimed("A", 1, 600), Row("Playoffs", 0, 0, 0, 0, 0, 0), Untimed("B", 0, 600)).ToList();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(games, Is.Empty);
+            Assert.That(warnings, Is.EqualTo(BothPhasesLeftOut));
+        }
+    }
+
+    private static readonly string[] OneStampedGame = ["A,B,C,D"];
+
+    [Test]
+    public void CarnageGames_ALateJoinerWithoutATimestamp_InTheMiddleOfAStampedGame_IsOfIt()
+    {
+        const string stamp = "Mon Aug 23 01:01:23 2021";
+        var games = RecordedGameParser.Parse("h3", new GamesTab { Sheet = "G", Season = "h3/S", Game = "halo3" }, Read(Workbook(("G", [CarnageHeader,
+            Carnage("A", 1, true, 1, stamp, 774), Carnage("B", 0, false, 1, stamp, 774), Carnage("C", 1, true, 1, null, 500), Carnage("D", 0, false, 1, stamp, 774)]))), []);
+
+        Assert.That(games.Select(g => string.Join(",", g.Players.Select(p => p.Gamertag))), Is.EqualTo(OneStampedGame));
+    }
+
     private static readonly string[] StubLeftOut = ["h3/G: 1 games with only one side left out"];
 
     [Test]
