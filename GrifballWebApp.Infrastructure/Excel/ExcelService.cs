@@ -75,7 +75,8 @@ public class ExcelService
         return info;
     }
 
-    public async Task AppendMatch(SheetInfo sheetInfo, Guid matchID)
+    /// <summary>Appends the match's rows to the sheet. False when there was nothing to write (the match isn't saved).</summary>
+    public async Task<bool> AppendMatch(SheetInfo sheetInfo, Guid matchID)
     {
         await _dataPullService.GetAndSaveMatch(matchID);
 
@@ -85,11 +86,11 @@ public class ExcelService
         //response.Values[0][11] = "Test";
         //await UpdateData(spreadsheetID, sheetName, response.Values);
 
-        await AppendRows(sheetInfo, matchID);
+        return await AppendRows(sheetInfo, matchID);
     }
 
     /// <summary>Writes a saved match's rows, one a player, after the sheet's last filled row. Nothing for a match not saved.</summary>
-    private async Task AppendRows(SheetInfo sheetInfo, Guid matchID)
+    private async Task<bool> AppendRows(SheetInfo sheetInfo, Guid matchID)
     {
         var matches = await _context.Matches
                     .AsNoTracking()
@@ -106,7 +107,8 @@ public class ExcelService
 
         // Find first empty row
         var column = await _sheetsService.Spreadsheets.Values.Get(sheetInfo.SpreadsheetID, sheetInfo.SheetName + "!L:L").ExecuteAsync();
-        var startRow = column.Values.Count + 1;
+        // An empty range comes back with no values at all
+        var startRow = (column.Values?.Count ?? 0) + 1;
 
         var data = new List<IList<object>>();
         foreach (var match in matches)
@@ -331,9 +333,10 @@ public class ExcelService
             }
         }
         if (data.Count == 0)
-            return;
+            return false;
 
-        var response = await UpdateData(sheetInfo.SpreadsheetID, sheetInfo.SheetName, data, startRow);
+        await UpdateData(sheetInfo.SpreadsheetID, sheetInfo.SheetName, data, startRow);
+        return true;
     }
 
     private async Task<BatchUpdateValuesResponse> UpdateData(string spreadsheetID, string sheet, IList<IList<object>> data, int startRow)

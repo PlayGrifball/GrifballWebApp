@@ -29,9 +29,11 @@ public class ExcelController : ControllerBase
     /// <summary>Appends one match to the given sheet. Commissioners and sysadmins only.</summary>
     [HttpPost("matches/{matchID:guid}/append-to-sheet", Name = "AppendMatch")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
     public async Task<IActionResult> AppendMatch([FromRoute] Guid matchID, [FromBody] SheetDto sheet)
     {
-        await _e.AppendMatch(sheet.ToInfo(), matchID);
-        return NoContent();
+        return await _e.AppendMatch(sheet.ToInfo(), matchID)
+            ? NoContent()
+            : this.NotFoundProblem("Nothing was written: the match has no team stats to add.");
     }
 }

@@ -3,6 +3,7 @@ import { inject, Injectable, signal } from '@angular/core';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import type { SheetDto } from '@api/models';
 import { ExcelService } from '@api/services/excel.service';
+import { isReportedFailure } from '@core/http/clientErrors';
 import { AppLog } from '@core/telemetry/appLog';
 import { problemText } from '@shared/errorText';
 
@@ -16,7 +17,7 @@ export class ExcelFormStore {
   private readonly _submittingMatch = signal(false);
   readonly submittingMatch = this._submittingMatch.asReadonly();
 
-  /** Appends a match to the sheet, and says whether it worked (a server error says so with its trace ID, errorNotice.ts). */
+  /** Appends a match to the sheet, and says whether it worked (a server error, or no answer, is errorNotice.ts's to say, with its trace ID). */
   appendMatch(matchID: string, sheet: SheetDto): void {
     this._submittingMatch.set(true);
     this.excel.appendMatch({ matchID, body: sheet })
@@ -27,7 +28,8 @@ export class ExcelFormStore {
         },
         error: (error: HttpErrorResponse) => {
           this.log.error('Excel: failed to append the match', error);
-          this.snackBar.open(problemText(error, "Couldn't append the match to the sheet"), 'Close');
+          if (!isReportedFailure(error))
+            this.snackBar.open(problemText(error, "Couldn't append the match to the sheet"), 'Close');
         },
       }).add(() => this._submittingMatch.set(false));
   }
