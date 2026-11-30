@@ -137,6 +137,34 @@ public class RequestTelemetryUnitTests
         Assert.That(activity.GetTagItem("user.id"), Is.Null);
     }
 
+    [Test]
+    public async Task Middleware_SignedInWithoutActivity_RunsThePipeline()
+    {
+        var previous = Activity.Current;
+        Activity.Current = null;
+        try
+        {
+            var context = new DefaultHttpContext { User = SignedIn("42") };
+            var ran = false;
+            await new RequestTelemetryMiddleware(_ =>
+            {
+                ran = true;
+                return Task.CompletedTask;
+            }).InvokeAsync(context);
+            Assert.That(ran, Is.True);
+        }
+        finally
+        {
+            Activity.Current = previous;
+        }
+    }
+
+    [Test]
+    public void UserId_APrincipalWithNoIdentity_IsNull()
+    {
+        Assert.That(RequestTelemetryMiddleware.UserId(new DefaultHttpContext { User = new ClaimsPrincipal() }), Is.Null);
+    }
+
     private static LogEvent LoggedDuring(HttpContext? context, string template = "Something happened", params object[] values)
     {
         var sink = new CollectingSink();
