@@ -173,8 +173,6 @@ backend:
     #     - Name: Season Match History
     #       SpreadsheetID: ""
     #       SheetName: Season Match History
-    #   CopySpreadsheetID: ""
-    #   CopySheetNameRange: ""
     # The stat flag checks' tunable thresholds (#548), validated at startup (MinTeamSize and MaxAccuracy positive,
     # MaxTeamSize at least MinTeamSize):
     # StatFlags:

@@ -74,8 +74,6 @@ Manage User Secrets; elsewhere `dotnet user-secrets --project GrifballWebApp.Ser
     ]
   },
   "GoogleSheets:Key": "C:/Users/username/grifball-449020-2e7985f8e46b.json", // Path to the Google Sheets API key file, should be kept secret.
-  "GoogleSheets:CopySpreadsheetID": "1-zTTfLK4RgxlTJfzWEGhI-vaecS6UOSLhZq3ikTyzA4",
-  "GoogleSheets:CopySheetNameRange": "Game History!F:F",
   "Discord:Token": "", // Token for the Discord bot, should be kept secret
   "Discord:QueueChannel": "1368687948010356797", // Channel where the bot post the queue message.
   "Discord:MatchPlayers": "2", // The number of players needed to start a LL match. Notice I set it to 2 for testing purposes.

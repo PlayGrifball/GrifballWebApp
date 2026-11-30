@@ -22,20 +22,17 @@ namespace GrifballWebApp.Infrastructure.Test;
 [Parallelizable(ParallelScope.All)]
 public class ExcelServiceExportUnitTests : SqliteContextFixture
 {
-    private const string CopySpreadsheet = "copy-spreadsheet";
     private const string TargetSpreadsheet = "target-spreadsheet";
     private const int ColumnsPerRow = 197; // A..GO
 
     private IDataPullService _dataPull = null!;
     private FakeSheetsHandler _handler = null!;
     private string _lColumnJson = """{"values":[]}""";
-    private string _copySheetJson = """{"values":[]}""";
 
     private static readonly SheetInfo Target = new() { Name = "Target", SpreadsheetID = TargetSpreadsheet, SheetName = "Stats" };
-    private static readonly string[] expected = ["Amy200", "Zed200", "Bob200", "Amy100", "Zed100", "Bob100"];
-    private static readonly int[] expectedArray = [1, 1, 0, 1, 1, 0];
-    private static readonly int[] expectedArray0 = [2, 2, 3, 2, 2, 3];
-    private static readonly string[] expectedArray1 = ["Amy300", "Zed300", "Bob300"];
+    private static readonly string[] expected = ["Amy300", "Zed300", "Bob300"];
+    private static readonly int[] expectedArray = [1, 1, 0];
+    private static readonly int[] expectedArray0 = [2, 2, 3];
     private static readonly string[] MainOnly = ["Main"];
 
     [SetUp]
@@ -46,11 +43,8 @@ public class ExcelServiceExportUnitTests : SqliteContextFixture
         {
             Respond = req =>
             {
-                var url = Uri.UnescapeDataString(req.RequestUri!.ToString());
                 if (req.Method == HttpMethod.Post)
                     return $$"""{"spreadsheetId":"{{TargetSpreadsheet}}"}""";
-                if (url.Contains(CopySpreadsheet))
-                    return _copySheetJson;
                 return _lColumnJson;
             },
         };
@@ -58,11 +52,7 @@ public class ExcelServiceExportUnitTests : SqliteContextFixture
 
     private static IConfiguration Config(Dictionary<string, string?>? extra = null)
     {
-        var values = new Dictionary<string, string?>
-        {
-            ["GoogleSheets:CopySpreadsheetID"] = CopySpreadsheet,
-            ["GoogleSheets:CopySheetNameRange"] = "Matches!A:Z",
-        };
+        var values = new Dictionary<string, string?>();
         foreach (var kv in extra ?? new())
             values[kv.Key] = kv.Value;
         return new ConfigurationBuilder().AddInMemoryCollection(values).Build();
@@ -208,48 +198,26 @@ public class ExcelServiceExportUnitTests : SqliteContextFixture
     }
 
     [Test]
-    public async Task ExportAll_PullsEveryGuidAndWritesRowsFromA2()
+    public async Task AppendMatch_WritesAfterLastFilledRowOfColumnL()
     {
         await SeedMedals();
-        var early = Guid.Parse("11111111-1111-1111-1111-111111111111");
-        var late = Guid.Parse("22222222-2222-2222-2222-222222222222");
-        var notInDb = Guid.Parse("33333333-3333-3333-3333-333333333333");
-        // Pasted in upper case (as some tools print GUIDs): still a match ID, pulled like the rest
-        var upperCase = Guid.Parse("44444444-abcd-4ef0-abcd-0123456789ab");
-        await SeedMatch(late, new DateTime(2024, 2, 1, 0, 0, 0, DateTimeKind.Utc), 100);
-        await SeedMatch(early, new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc), 200);
-        _copySheetJson = $$"""
-        {"values":[
-          ["header aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa (skipped)"],
-          ["https://halowaypoint.com/halo-infinite/players/x/matches/{{late}}", "no guid here"],
-          ["{{early}} and {{notInDb}}"],
-          ["UPPERCASE {{upperCase.ToString().ToUpperInvariant()}} is pulled too"]
-        ]}
-        """;
+        var matchID = Guid.NewGuid();
+        await SeedMatch(matchID, new DateTime(2024, 3, 1, 0, 0, 0, DateTimeKind.Utc), 300);
+        _lColumnJson = """{"values":[["Gamertag"],["a"],["b"],["c"],["d"]]}""";
         var service = CreateService();
 
-        await service.ExportAll(Target);
+        await service.AppendMatch(Target, matchID);
 
-        Received.InOrder(() =>
-        {
-            _ = _dataPull.GetAndSaveMatch(late);
-            _ = _dataPull.GetAndSaveMatch(early);
-            _ = _dataPull.GetAndSaveMatch(notInDb);
-            _ = _dataPull.GetAndSaveMatch(upperCase);
-        });
-        await _dataPull.ReceivedWithAnyArgs(4).GetAndSaveMatch(default);
-
+        await _dataPull.Received(1).GetAndSaveMatch(matchID);
         var get = _handler.Requests.Single(r => r.Method == HttpMethod.Get);
-        Assert.That(get.Url, Does.Contain($"spreadsheets/{CopySpreadsheet}/values/Matches!A:Z"));
-
+        Assert.That(get.Url, Does.Contain($"spreadsheets/{TargetSpreadsheet}/values/Stats!L:L"));
         var (range, rows, inputOption) = SingleBatchUpdate();
         using (Assert.EnterMultipleScope())
         {
             Assert.That(inputOption, Is.EqualTo("USER_ENTERED"));
-            Assert.That(range, Is.EqualTo("Stats!A2:GO7"));
-            Assert.That(rows, Has.Length.EqualTo(6));
+            Assert.That(range, Is.EqualTo("Stats!A6:GO8"));
             Assert.That(rows.All(r => r.Length == ColumnsPerRow), Is.True);
-            // Earliest match first, winners first, then by gamertag
+            // Winners first, then by gamertag
             Assert.That(rows.Select(r => r[11].GetString()), Is.EqualTo(expected));
             Assert.That(rows.Select(r => r[1].GetInt32()), Is.EqualTo(expectedArray), "team id");
             Assert.That(rows.Select(r => r[2].GetInt32()), Is.EqualTo(expectedArray0), "outcome");
@@ -269,81 +237,17 @@ public class ExcelServiceExportUnitTests : SqliteContextFixture
     }
 
     [Test]
-    public async Task ExportAll_NoGuidsInSheet_DoesNotWrite()
-    {
-        _copySheetJson = """{"values":[["header"],["nothing"],["here"]]}""";
-        var service = CreateService();
-
-        await service.ExportAll(Target);
-
-        await _dataPull.DidNotReceiveWithAnyArgs().GetAndSaveMatch(default);
-        Assert.That(_handler.Requests.Any(r => r.Method == HttpMethod.Post), Is.False);
-    }
-
-    /// <summary>The same game twice in the sheet (a lower-case Waypoint URL, and its ID pasted in upper case): pulled once.</summary>
-    [Test]
-    public async Task ExportAll_SameGameInTwoCases_PullsItOnce()
-    {
-        var game = Guid.Parse("55555555-abcd-4ef0-abcd-0123456789ab");
-        _copySheetJson = $$"""
-        {"values":[
-          ["header"],
-          ["https://halowaypoint.com/halo-infinite/players/x/matches/{{game}}"],
-          ["{{game.ToString().ToUpperInvariant()}}"]
-        ]}
-        """;
-        var service = CreateService();
-
-        await service.ExportAll(Target);
-
-        Assert.That(_dataPull.ReceivedCalls().Count(), Is.EqualTo(1), "One pull, not one per copy");
-        await _dataPull.Received(1).GetAndSaveMatch(game);
-    }
-
-    [Test]
-    public async Task ExportAll_MissingCopySpreadsheetConfig_Throws()
-    {
-        var service = CreateService(Config(new() { ["GoogleSheets:CopySpreadsheetID"] = null }));
-
-        var ex = await Assert.ThrowsAsync<Exception>(() => service.ExportAll(Target));
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(ex!.Message, Is.EqualTo("Missing GoogleSheets:CopySpreadsheetID"));
-            Assert.That(_handler.Requests, Is.Empty);
-        }
-    }
-
-    [Test]
-    public async Task ExportAll_MissingCopySheetRangeConfig_Throws()
-    {
-        var service = CreateService(Config(new() { ["GoogleSheets:CopySheetNameRange"] = null }));
-
-        var ex = await Assert.ThrowsAsync<Exception>(() => service.ExportAll(Target));
-
-        Assert.That(ex!.Message, Is.EqualTo("Missing GoogleSheets:CopySheetNameRange"));
-    }
-
-    [Test]
-    public async Task AppendMatch_WritesAfterLastFilledRowOfColumnL()
+    public async Task AppendMatch_OnAnEmptyTab_WritesFromTheFirstRow()
     {
         await SeedMedals();
         var matchID = Guid.NewGuid();
         await SeedMatch(matchID, new DateTime(2024, 3, 1, 0, 0, 0, DateTimeKind.Utc), 300);
-        _lColumnJson = """{"values":[["Gamertag"],["a"],["b"],["c"],["d"]]}""";
-        var service = CreateService();
+        // The Sheets API leaves the values out of an empty range
+        _lColumnJson = "{}";
 
-        await service.AppendMatch(Target, matchID);
+        await CreateService().AppendMatch(Target, matchID);
 
-        await _dataPull.Received(1).GetAndSaveMatch(matchID);
-        var get = _handler.Requests.Single(r => r.Method == HttpMethod.Get);
-        Assert.That(get.Url, Does.Contain($"spreadsheets/{TargetSpreadsheet}/values/Stats!L:L"));
-        var (range, rows, _) = SingleBatchUpdate();
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(range, Is.EqualTo("Stats!A6:GO8"));
-            Assert.That(rows.Select(r => r[11].GetString()), Is.EqualTo(expectedArray1));
-        }
+        Assert.That(SingleBatchUpdate().Range, Is.EqualTo("Stats!A1:GO3"));
     }
 
     [Test]
@@ -361,18 +265,5 @@ public class ExcelServiceExportUnitTests : SqliteContextFixture
             Assert.That(_handler.Requests.Count(r => r.Method == HttpMethod.Get), Is.EqualTo(1));
             Assert.That(_handler.Requests.Any(r => r.Method == HttpMethod.Post), Is.False);
         }
-    }
-
-    [Test]
-    public async Task TheExportJob_ExportsTheCopySheetsMatches_ToItsInput()
-    {
-        var id = Guid.Parse("55555555-5555-5555-5555-555555555555");
-        _copySheetJson = $$"""{"values":[["header"],["{{id}}"]]}""";
-        var run = Substitute.For<Quartz.IJobExecutionContext>();
-
-        await new SheetExportJob(CreateService()).Execute(run, Target);
-
-        run.Received(1).ReportProgress(0, "Exporting to Stats");
-        await _dataPull.Received(1).GetAndSaveMatch(id);
     }
 }

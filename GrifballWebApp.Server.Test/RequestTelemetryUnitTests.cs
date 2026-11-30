@@ -104,6 +104,103 @@ public class RequestTelemetryUnitTests
         }
     }
 
+    private static ClaimsPrincipal SignedIn(string id)
+        => new(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, id), new Claim(ClaimTypes.Name, "a-login-name")], "Identity.Application"));
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Middleware_TagsTheSpanWithWhoSignedInFurtherDownThePipeline(bool fails)
+    {
+        using var activity = new Activity("request").Start();
+        var middleware = new RequestTelemetryMiddleware(context =>
+        {
+            context.User = SignedIn("42");
+            return fails ? Task.FromException(new InvalidOperationException()) : Task.CompletedTask;
+        });
+
+        var run = middleware.InvokeAsync(new DefaultHttpContext());
+        if (fails)
+            await Assert.ThrowsAsync<InvalidOperationException>(() => run);
+        else
+            await run;
+
+        Assert.That(activity.GetTagItem("user.id"), Is.EqualTo("42"));
+    }
+
+    [Test]
+    public async Task Middleware_AnonymousRequest_HasNoUserTag()
+    {
+        using var activity = new Activity("request").Start();
+
+        await new RequestTelemetryMiddleware(_ => Task.CompletedTask).InvokeAsync(new DefaultHttpContext());
+
+        Assert.That(activity.GetTagItem("user.id"), Is.Null);
+    }
+
+    [Test]
+    public async Task Middleware_SignedInWithoutActivity_RunsThePipeline()
+    {
+        var previous = Activity.Current;
+        Activity.Current = null;
+        try
+        {
+            var context = new DefaultHttpContext { User = SignedIn("42") };
+            var ran = false;
+            await new RequestTelemetryMiddleware(_ =>
+            {
+                ran = true;
+                return Task.CompletedTask;
+            }).InvokeAsync(context);
+            Assert.That(ran, Is.True);
+        }
+        finally
+        {
+            Activity.Current = previous;
+        }
+    }
+
+    [Test]
+    public void UserId_APrincipalWithNoIdentity_IsNull()
+    {
+        Assert.That(RequestTelemetryMiddleware.UserId(new DefaultHttpContext { User = new ClaimsPrincipal() }), Is.Null);
+    }
+
+    private static LogEvent LoggedDuring(HttpContext? context, string template = "Something happened", params object[] values)
+    {
+        var sink = new CollectingSink();
+        var accessor = Substitute.For<IHttpContextAccessor>();
+        accessor.HttpContext.Returns(context);
+        using var logger = new LoggerConfiguration().Enrich.With(new RequestUserEnricher(accessor)).WriteTo.Sink(sink).CreateLogger();
+        logger.Warning(template, values);
+        return sink.Events.Single();
+    }
+
+    [Test]
+    public void RequestUserEnricher_PutsTheSignedInUsersIdOnTheEvent_NotTheirName()
+    {
+        var logged = LoggedDuring(new DefaultHttpContext { User = SignedIn("42") });
+
+        Assert.That(logged.Properties.Select(p => (p.Key, p.Value.ToString())), Is.EqualTo(new[] { ("UserId", "\"42\"") }));
+    }
+
+    [Test]
+    public void RequestUserEnricher_NoRequest_OrNoOneSignedIn_AddsNothing()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(LoggedDuring(null).Properties, Is.Empty);
+            Assert.That(LoggedDuring(new DefaultHttpContext()).Properties, Is.Empty);
+        }
+    }
+
+    [Test]
+    public void RequestUserEnricher_KeepsTheMessagesOwnUserId()
+    {
+        var logged = LoggedDuring(new DefaultHttpContext { User = SignedIn("42") }, "Could not link user {UserId}", 7);
+
+        Assert.That(logged.Properties["UserId"].ToString(), Is.EqualTo("7"));
+    }
+
     [TestCase("/api/Teams", 200, false, LogEventLevel.Information)]
     [TestCase("/health", 200, false, LogEventLevel.Verbose)]
     [TestCase("/health/ready", 503, false, LogEventLevel.Error)]

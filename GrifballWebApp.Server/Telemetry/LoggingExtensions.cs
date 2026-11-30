@@ -48,6 +48,9 @@ public static class LoggingExtensions
             logger.ReadFrom.Services(services);
 
         logger.Enrich.FromLogContext();
+        // Who the request is signed in as, on every line written during it, the exception handler's included
+        if (services?.GetService<IHttpContextAccessor>() is { } accessor)
+            logger.Enrich.With(new RequestUserEnricher(accessor));
 
         // JSON everywhere, Development included, so every line carries its trace and span ids (@tr, @sp).
         var json = new RenderedCompactJsonFormatter();
