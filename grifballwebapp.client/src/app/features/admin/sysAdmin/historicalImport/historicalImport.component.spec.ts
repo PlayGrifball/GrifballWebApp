@@ -213,6 +213,11 @@ describe('HistoricalImportComponent', () => {
       teamsRemoved: 2, titlesBefore: 0, titlesRemoved: 0, ladderBefore: 0, ladderRemoved: 0, awardsBefore: 0, awardsRemoved: 0, matchesBefore,
       matchesRemoved: matchesBefore, removesAnything: true, stopped: false, summary: '' });
 
+    expect(fixture.componentInstance.matchRemovals().size).withContext('No job shown').toBe(0);
+    // Reviews are saved before the job's report is: until then, no matches show
+    await showJob(job(8, { status: 'Failed', reviews: [review(1, 'a/Fixtures')], report: null }));
+    expect(text(region('Season removals'))).not.toContain('matches');
+
     await showJob(job(7, { reviews: [review(1, 'a/Fixtures'), review(2, 'b/Stats')], report: report({ seasonRemovals: [removal('a/Fixtures', 12), removal('b/Stats', 0)] }) }));
 
     const rows = Array.from(region('Season removals').querySelectorAll('tbody tr'));
