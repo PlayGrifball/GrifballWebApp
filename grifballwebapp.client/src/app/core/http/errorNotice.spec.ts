@@ -45,13 +45,21 @@ describe('errorNoticeInterceptor', () => {
   }
 
   it('shows a server error with its trace ID, and copies the ID', async () => {
-    const write = spyOn(navigator.clipboard, 'writeText').and.resolveTo();
+    // The spec's own clipboard, taken away after: another spec may have left one on navigator
+    const before = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const write = jasmine.createSpy('writeText').and.resolveTo();
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: write }, configurable: true });
     fail('POST', '/api/x', 500, { detail: 'An unexpected error occurred.' }, { traceresponse: traceparent });
     await settled();
 
     expect(open).toHaveBeenCalledOnceWith(`An unexpected error occurred. (500) Trace ID: ${TRACE}`, 'Copy trace ID', { duration: 0 });
     action.next();
     expect(write).toHaveBeenCalledOnceWith(TRACE);
+
+    if (before)
+      Object.defineProperty(navigator, 'clipboard', before);
+    else
+      delete (navigator as { clipboard?: Clipboard }).clipboard;
   });
 
   it("takes the trace ID from the problem's traceId when there is no header", async () => {
