@@ -306,6 +306,22 @@ public class HistoricalPhaseCasesTests
         Assert.That((game.IsForfeit, Result(game)), Is.EqualTo((true, "Fence:Won: Hype:Lost:")));
     }
 
+    private static readonly string[] OneSidedTieLeftOut = ["wl/G: 1 games with only one side left out"];
+
+    [Test]
+    public void BlockGame_ATieWithOneSidesStats_OfATeamTheTitleDoesntName_HasNoOtherSide()
+    {
+        var warnings = new List<string>();
+
+        var games = Versus(warnings, Row("Week 6 - Fence tied Hype 3-3"), BlockHeader, Row("Nobody", "C", 1, 0));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(games, Is.Empty);
+            Assert.That(warnings, Is.EqualTo(OneSidedTieLeftOut));
+        }
+    }
+
     private static readonly string[] OverOfATeamNamedVs = ["Future Admins:Won:5 Red vs Brew:Lost:3"];
 
     [Test]

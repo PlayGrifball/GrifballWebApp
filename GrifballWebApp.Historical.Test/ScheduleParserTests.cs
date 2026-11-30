@@ -187,6 +187,7 @@ public class ScheduleParserTests
             ["April 2nd - 8th", "", "A @ B"],
             ["Red - Away   Blue - Home", "Mav vs ADhilly   March 20th 9PM EST", "ActiveHate vs Dior Glori      March 7th 10PM EST"],
             ["", "Mavbrid vs yLuxe      March 17th 9PM EST"],
+            ["", "Red is away"],
             ["Make Up Week      April 9th - 15th", "C @ D"]);
 
         var warnings = new List<string>();

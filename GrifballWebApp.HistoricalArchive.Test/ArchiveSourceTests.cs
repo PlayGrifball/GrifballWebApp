@@ -60,15 +60,21 @@ public class ArchiveSourceTests
         "2023-gwl-sl23-reach-stats/Schedule: 9 row(s) of matches below a week's row not read (under no day)",
     ];
 
-    /// <summary>The build's warnings are exactly those the sheets account for (<see cref="Accepted"/>), each once; of a copy
-    /// without a source (see <see cref="Copy_HasEverySourceTheImportReads"/>), those of the sources it has.</summary>
+    /// <summary>The build's warnings are exactly those the sheets account for (<see cref="Accepted"/>), each once. Of a
+    /// copy without a source (see <see cref="Copy_HasEverySourceTheImportReads"/>), the warnings of the sources it has whose
+    /// config names none it lacks, and not those saying they lack one.</summary>
     [Test]
     public void Build_HasNoWarnings()
     {
+        var entries = ArchiveSnapshots.ImportedEntries().ToList();
+        var missing = entries.Select(e => e.HistoricalSourceID).Where(id => !Archive.Snapshots.Manifest.ContainsKey(id)).ToList();
+        var withoutOne = entries.Where(e => missing.Exists(id => e.HistoricalSourceID == id || e.Config!.ToJson().Contains(id, StringComparison.OrdinalIgnoreCase)))
+            .Select(e => e.HistoricalSourceID).ToHashSet(StringComparer.OrdinalIgnoreCase);
         // A warning starts with its source's ID
-        var expected = Accepted.Where(warning => Archive.Snapshots.Manifest.ContainsKey(warning.Split('/', ':')[0]));
+        bool Comparable(string warning) => !withoutOne.Contains(warning.Split('/', ':')[0]) && !missing.Exists(id => warning.Contains(id, StringComparison.OrdinalIgnoreCase));
 
-        Assert.That(Archive.Build.Warnings, Is.EquivalentTo(expected), "What the build could not read (a missing tab, an unreadable snapshot, a link without a match)");
+        Assert.That(Archive.Build.Warnings.Where(Comparable), Is.EquivalentTo(Accepted.Where(Comparable)),
+            "What the build could not read (a missing tab, an unreadable snapshot, a link without a match)");
     }
 
     [Test]

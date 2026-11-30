@@ -177,8 +177,8 @@ about 4 minutes; a run from the copy, under 2.
 
 The build (reading the sheets into the import's input) warns of what it leaves out. These are left out because the sheet
 has no more, so `Build_HasNoWarnings` expects exactly them, worded as the build words them
-(`ArchiveSourceTests.Accepted`; those of the sources the run's copy has): any other warning, one of these with another
-count, or one of these gone fails it. When a sheet is corrected or a warning's cause is read,
+(`ArchiveSourceTests.Accepted`): any other warning, one of these with another count, or one of these gone fails it
+(of a copy lacking a source, the warnings of that source and of those that read from it aren't compared). When a sheet is corrected or a warning's cause is read,
 change both.
 
 | Source and tab | Left out | Why |

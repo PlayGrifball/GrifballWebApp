@@ -214,8 +214,8 @@ public class BracketParserTests
     {
         // GWL Tournament Series #1's Finals: Bravo's rows of the first game, then Bravo's again of the second
         var finals = Round("Finals", [.. Team("1", "Alpha", "a", "1"), .. Team("2", "Bravo", "b", "0"),
-            // A row naming no player is one more of its team's
-            .. Team("2", "Bravo", "b", "1"), .. Team("1", "Alpha", "a", "0"), Line("1", "Alpha", "", "0")]);
+            // A blank team cell is the team above's, and a row naming no player one more of its team's
+            .. Team("2", "Bravo", "b", "1")[..2], Line("", "", "b3", "1"), Line("2", "Bravo", "b4", "1"), .. Team("1", "Alpha", "a", "0"), Line("1", "Alpha", "", "0")]);
 
         var series = Parse(new BracketTab { Rounds = [new() { Sheet = "Finals", Round = 5, Bracket = Bracket.GrandFinal }] }, finals).Series.Select(Row);
 

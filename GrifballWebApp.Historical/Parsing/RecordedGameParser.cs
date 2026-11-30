@@ -208,8 +208,12 @@ public static partial class RecordedGameParser
     /// <summary>Whether each side's players were in the game no longer together than a team's four through all of it: a
     /// late joiner fills a place, or takes a leaver's.</summary>
     private static bool SidesFit(GameRows game, CarnageColumns c)
-        => game.GameTime is int length && game.Rows.GroupBy(row => c.TeamOf(row).Trim())
+    {
+        // Runs are only joined by their times, so the game has one; a row without its own played all of it
+        var length = game.GameTime.GetValueOrDefault();
+        return game.Rows.GroupBy(row => c.TeamOf(row).Trim())
             .All(side => side.Sum(row => Int(row, c.GameTime) ?? length) <= TeamSize * (length + GameTimeTolerance));
+    }
 
     /// <summary>Whether the rows' wins and losses are one game's: no side with both, no two sides with the same.</summary>
     private static bool ResultsAgree(GameRows game, CarnageColumns c)
@@ -331,7 +335,7 @@ public static partial class RecordedGameParser
         var undecided = 0;
         for (var r = 0; r < sheet.Rows.Count; r++)
         {
-            var title = sheet.Rows[r].Length > 0 ? sheet.Rows[r][0].Trim() : "";
+            var title = sheet.Cell(r, 0).Trim();
             var titleMatch = TitlePattern().Match(title);
             if (!titleMatch.Success)
                 continue;
@@ -339,15 +343,8 @@ public static partial class RecordedGameParser
             if (BlockHeaderRow(sheet, r) is not { } headerRow)
             {
                 // A forfeit has a title only: nobody played it
-                if (ForfeitGame(sourceId, tab, title, titleMatch, titleRow) is { } forfeit)
-                {
-                    forfeit.Origin = ArchiveOrigin.Row(sourceId, sheet, titleRow);
-                    games.Add(forfeit);
-                }
-                else if (IsVersus(titleMatch))
-                {
+                if (!AddForfeit(games, ForfeitGame(sourceId, tab, title, titleMatch, titleRow), ArchiveOrigin.Row(sourceId, sheet, titleRow)) && IsVersus(titleMatch))
                     undecided++;
-                }
                 continue;
             }
             var block = BlockPlayers(sourceId, sheet, headerRow);
@@ -363,6 +360,15 @@ public static partial class RecordedGameParser
         if (undecided > 0)
             warnings.Add($"{sourceId}/{tab.Sheet}: {undecided} games titled \"vs\" with no winner left out");
         return games;
+    }
+
+    private static bool AddForfeit(List<RecordedGameInput> games, RecordedGameInput? forfeit, ArchiveOrigin title)
+    {
+        if (forfeit is null)
+            return false;
+        forfeit.Origin = title;
+        games.Add(forfeit);
+        return true;
     }
 
     private static bool IsVersus(System.Text.RegularExpressions.Match title) => title.Groups["verb"].Value.StartsWith("vs", StringComparison.OrdinalIgnoreCase);

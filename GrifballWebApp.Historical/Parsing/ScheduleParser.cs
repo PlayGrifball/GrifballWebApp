@@ -43,19 +43,24 @@ public static partial class ScheduleParser
     {
         var days = Grid(sheet, tab.Year, tab.Month, out var needsMonth);
         var matches = new List<CalendarMatch>();
-        var unread = new HashSet<int>();
         for (var r = 0; r < sheet.Rows.Count; r++)
             for (var c = 0; c < sheet.Rows[r].Length; c++)
                 if (days.Of(r, c) is DateTime day)
                     matches.AddRange(CellMatches(sheet, r, c, day, ArchiveOrigin.Cell(sourceId, sheet, r, c)));
-                else if (days.BelowAWeek(r, c) && CellMatches(sheet, r, c, DateTime.UnixEpoch, ArchiveOrigin.Cell(sourceId, sheet, r, c)).Any())
-                    unread.Add(r);
-        if (unread.Count > 0)
-            warnings.Add($"{sourceId}/{tab.Sheet}: {unread.Count} row(s) of matches below a week's row not read (under no day)");
+        var unread = RowsBelowAWeek(sourceId, sheet, days);
+        if (unread > 0)
+            warnings.Add($"{sourceId}/{tab.Sheet}: {unread} row(s) of matches below a week's row not read (under no day)");
         if (needsMonth)
             warnings.Add($"{sourceId}/{tab.Sheet}: rows of days of the month not read (the tab's Year and Month aren't set)");
         return matches;
     }
+
+    /// <summary>The rows with a match in a cell below a week's row, which no day's cell is.</summary>
+    private static int RowsBelowAWeek(string sourceId, SheetTable sheet, CalendarDays days)
+        => Enumerable.Range(0, sheet.Rows.Count).Count(r => Enumerable.Range(0, sheet.Rows[r].Length)
+            .Where(c => days.BelowAWeek(r, c))
+            .SelectMany(c => CellMatches(sheet, r, c, DateTime.UnixEpoch, ArchiveOrigin.Cell(sourceId, sheet, r, c)))
+            .Any());
 
     /// <summary>A day's cell's matches: a line each ("9:30pm: Impulse (5) vs. High Voltage (1)", a blank line, the next), or a
     /// run of spaces between them (GWL SL23's "A @ B      8PM EST      C @ D      9PM EST").</summary>
