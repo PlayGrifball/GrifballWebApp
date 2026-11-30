@@ -100,6 +100,14 @@ public partial class HistoricalImportRunner
     private async Task<HistoricalImportReport> Import(HistoricalImportJob job, DateTime claim, bool dryRun, Func<HistoricalImportProgress, Task> progress, CancellationToken ct)
     {
         await progress(new HistoricalImportProgress("Reading the sources", 0, 0));
+        // Reading each source's latest, it takes this build's source configs first, as a refresh would. One pinned to
+        // snapshots (an applied preview, an approved season, a scheduled refresh's import) keeps the configs stored, so
+        // that approving or applying reads the snapshots as what was reviewed did
+        if (job.SnapshotIDs is null)
+        {
+            await _sources.EnsureCatalog(ct);
+            _context.ChangeTracker.Clear();
+        }
         var snapshotIds = ParseIds(job.SnapshotIDs) ?? await _sources.LatestSnapshotIds(ct);
         var changed = job.ChangedSourceIDs?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
         // One snapshot at a time: each is parsed and let go of before the next is fetched

@@ -64,7 +64,10 @@ The app downloads and imports it itself; the Node `archive-tools` scripts that u
   `DraftPick`), as the app's own draft keeps them. A board whose columns are no draft order (`Order` `None`: a bid draft's teams)
   gives captains and rounds but no order; bid prices wait for the bid draft (#19).
 - **Jobs**: everything runs in the worker role through the historical import job queue (one job at a time):
-  refresh, preview (a dry run: each season's transaction rolled back) and import.
+  refresh, preview (a dry run: each season's transaction rolled back) and import. A preview shows a merge of seasons
+  too: the leftover's removal, and the merged season imported without it. A job that reads each source's latest snapshot
+  (a preview) writes the catalog's source configs to the table first, as a refresh does; one pinned to snapshots (an
+  applied preview, an approved season, a scheduled refresh's import) reads them with the configs stored.
 - **Schedule** (`HistoricalRefreshJob`, a Quartz job, daily by default): a scheduled refresh queues a guarded import of
   the seasons the changed sources make up, and nothing when nothing changed. A run that falls due while a job is queued
   or running tries again 5 minutes later. It can be paused on the page (or on the Jobs page, which also changes its

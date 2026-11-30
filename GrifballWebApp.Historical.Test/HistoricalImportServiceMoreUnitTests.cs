@@ -600,6 +600,85 @@ internal sealed class HistoricalImportServiceMoreUnitTests : ApplicationDbContex
         }
     }
 
+    [Test]
+    public async Task Import_DryRunOfAMerge_ShowsTheMergedSeasonToo_AndChangesNothing()
+    {
+        // The leftover holds the merged season's name, and the merged season's own sheet has no season yet
+        await _service.Import(Input(Tab("Summer League 2018", "Fixtures & Results", Player("Hen", team: "Hens"))));
+        Context.ChangeTracker.Clear();
+        await Context.PlayerSeasonStats.ExecuteDeleteAsync();
+        var before = await Snapshot();
+
+        var report = await _service.Run(TwoTabs("Summer League 2018", "Summer League 2018"), new HistoricalImportRunOptions { DryRun = true });
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.Errors, Is.Empty);
+            Assert.That(report.Warnings, Has.None.Contain("not imported this run"), "The leftover would go, so the merged season is not held back");
+            Assert.That(report.SeasonRemovals.Select(r => r.SeasonKey), Does.Contain("sml18-fantasy/Fixtures & Results"));
+            Assert.That((report.SeasonsCreated, report.SeasonsUpdated), Is.EqualTo((1, 0)), "The merged season, new: not the leftover taken over");
+            Assert.That(report.SeasonsRetired, Is.Zero);
+            Assert.That(await Snapshot(), Is.EqualTo(before));
+        }
+    }
+
+    [Test]
+    public async Task Import_DryRunOfAMergeThatBringsRecordedGamesBack_ShowsThem_AndLeavesThemOnTheLeftover()
+    {
+        await _service.Import(WithGames(TwoTabs("Summer League 2018 (Fantasy Rey)", "Summer League 2018"), "sml18-fantasy/Fixtures & Results", "sml18#1", "sml18#2"));
+        Context.ChangeTracker.Clear();
+        var before = await Snapshot();
+        var games = await Context.RecordedGames.AsNoTracking().OrderBy(g => g.SourceKey).Select(g => g.SeasonID).ToListAsync();
+
+        var report = await _service.Run(WithGames(TwoTabs("Summer League 2018", "Summer League 2018"), "sml18-fantasy/Total Stats", "sml18#1", "sml18#2"),
+            new HistoricalImportRunOptions { DryRun = true });
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.Errors, Is.Empty);
+            Assert.That(report.Warnings, Has.None.Contain("not imported this run"));
+            Assert.That(report.RecordedGamesImported, Is.EqualTo(2));
+            Assert.That(report.SeasonsRetired, Is.Zero);
+            Assert.That(await Snapshot(), Is.EqualTo(before));
+            Assert.That(await Context.RecordedGames.AsNoTracking().OrderBy(g => g.SourceKey).Select(g => g.SeasonID).ToListAsync(), Is.EqualTo(games));
+        }
+    }
+
+    [Test]
+    public async Task Import_DryRunOfAMergeTwoSeasonsNameTheLeftoverOf_ListsItOnce()
+    {
+        await _service.Import(TwoTabs("Summer League 2018 (Fantasy Rey)", "Summer League 2018"));
+        Context.ChangeTracker.Clear();
+        var input = JoinedToStatsTab();
+        var other = Tab("Other League", "Other Stats", Player("Silva", team: "Cabs"));
+        input.Seasons!.Seasons.Add(new ArchiveSeason
+        {
+            SeasonName = other.SeasonName, GameVersion = other.GameVersion, League = other.League, Division = other.Division,
+            SourceWorkbook = other.SourceWorkbook, SourceSheet = other.SourceSheet, Players = other.Players,
+            AlsoFromSheets = ["sml18-fantasy/Fixtures & Results"],
+        });
+        var before = await Snapshot();
+
+        var report = await _service.Run(input, new HistoricalImportRunOptions { DryRun = true });
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.Errors, Is.Empty);
+            Assert.That(report.SeasonRemovals.Count(r => r.SeasonKey == "sml18-fantasy/Fixtures & Results"), Is.EqualTo(1));
+            Assert.That(await Snapshot(), Is.EqualTo(before));
+        }
+    }
+
+    /// <summary>The seasons, teams, stat rows and titles there are: what a dry run leaves as they were.</summary>
+    private async Task<string> Snapshot()
+    {
+        var seasons = await Context.Seasons.AsNoTracking().OrderBy(s => s.SeasonID).Select(s => $"{s.SeasonID} {s.HistoricalSourceID} {s.SeasonName}").ToListAsync();
+        var teams = await Context.Teams.AsNoTracking().OrderBy(t => t.TeamID).Select(t => $"{t.TeamID} {t.SeasonID} {t.TeamName}").ToListAsync();
+        var stats = await Context.PlayerSeasonStats.CountAsync();
+        var titles = await Context.Set<PlayerChampionship>().CountAsync();
+        return string.Join('|', seasons.Concat(teams).Append($"{stats} stat rows, {titles} titles"));
+    }
+
     private static HistoricalArchiveInput JoinedToStatsTab(params ArchiveForfeitInput[] forfeits)
     {
         var stats = Tab("Summer League 2018", "Total Stats", Player("Silva", team: "Cabs"), Player("Hen", team: "Hens"));

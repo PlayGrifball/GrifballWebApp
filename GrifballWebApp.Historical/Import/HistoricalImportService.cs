@@ -245,6 +245,8 @@ public partial class HistoricalImportService : IHistoricalImportService
         /// are then left as they are).</summary>
         public List<ArchiveScheduledMatchInput>? ScheduledMatches { get; set; }
         public SeasonFormat Format { get; set; } = SeasonFormat.LeagueSeason;
+        /// <summary>A dry run's only: the leftover seasons of its sheets that would be retired.</summary>
+        public List<Leftover> RolledBackLeftovers { get; } = [];
     }
 
     private sealed record SheetPlayer(int UserId, string Gamertag, string? TeamName, ArchiveOrigin? Origin = null);
@@ -857,6 +859,7 @@ public partial class HistoricalImportService : IHistoricalImportService
         await using var transaction = await _context.Database.BeginTransactionAsync(ct);
         try
         {
+            await TakeAwayRolledBackLeftovers(group, ct);
             var season = await UpsertSeason(group, championsPrefixes, counts, ct);
             if (season is null)
             {
