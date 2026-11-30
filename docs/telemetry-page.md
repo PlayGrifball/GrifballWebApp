@@ -30,3 +30,5 @@ own policies must let the backend in.
 The queries expect what the app exports: Serilog over OTLP into Loki with structured metadata (`trace_id`,
 `SourceContext`...), the ASP.NET Core, .NET runtime and EF Core metrics in Prometheus with a `service_name` label, and
 traces in Tempo under `resource.service.name`.
+
+During a signed-in request every log event carries `UserId` (the numeric ID, never the login name), and the span of the request has it as `user.id`.
