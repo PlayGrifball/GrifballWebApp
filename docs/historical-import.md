@@ -193,7 +193,7 @@ change both.
 | grifball.info, `agla_playerstats` season "rush" | 1 row | Every other value in it is NULL. |
 | grifball.info, `gb_teamstats` | 128 rows | Forfeits of Spring and Summer League 2012: their game ID is 0 or -1, so no game pairs the two sides. |
 | grifball.info, `h_games` | 2 rows | One match reported twice, each naming a winner that is neither of its teams. Its game is read from the player lines. |
-| grifball.info, `h_games` lines | 18 lines | Two games' rows entered twice (one block copied whole), and a player ID with two different lines in a game. |
+| grifball.info, `h_games` lines | 18 lines | Two games' rows entered twice, and two player IDs with two different lines in a game. |
 | grifball.info, `agla_gamesreported` | 13 forfeits, 5 lines | The forfeits name no season (and have no date); the lines are second guests under one gamertag ("panigh (g)"). |
 | SML17 Standings & Schedule, `Schedule` | 1 result, 14 meetings | "TANK over JFLB" has no score; the other 13 are written "A v B", with no result. |
 | SL19, `Schedule` | 5 meetings | Their games are the "vs ... No Stats" blocks. |

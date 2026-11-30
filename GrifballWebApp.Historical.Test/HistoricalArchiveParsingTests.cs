@@ -772,7 +772,7 @@ public class HistoricalArchiveParsingTests
     {
         var warnings = new List<string>();
 
-        var games = CarnagePlayers(warnings, Untimed("A", 1, 600), Row("Playoffs", 0, 0, 0, 0, 0, 0), Untimed("B", 0, 600)).ToList();
+        var games = CarnagePlayers(warnings, Untimed("A", 1, 500), Row("Playoffs", 0, 0, 0, 0, 0, 0), Untimed("B", 0, 600)).ToList();
 
         using (Assert.EnterMultipleScope())
         {
