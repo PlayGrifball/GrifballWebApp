@@ -1,20 +1,20 @@
 import { HttpClient, provideHttpClient, withInterceptors, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { MatSnackBar, MatSnackBarRef, TextOnlySnackBar } from '@angular/material/snack-bar';
-import { Subject } from 'rxjs';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { TELEMETRY_URL } from '../telemetry/browserTelemetry';
 import { errorNoticeInterceptor, SERVER_UNREACHABLE } from './errorNotice';
 
 const TRACE = '0af7651916cd43dd8448eb211c80319c';
 const traceparent = `00-${TRACE}-b7ad6b7169203331-01`;
+const NOTICE = `Something went wrong. (500) Trace ID: ${TRACE}`;
 
 describe('errorNoticeInterceptor', () => {
   let client: HttpClient;
   let http: HttpTestingController;
-  let open: jasmine.Spy;
-  let action: Subject<void>;
-  let dismissed: Subject<void>;
+  let snackBar: MatSnackBar;
+  let clipboardBefore: PropertyDescriptor | undefined;
+  let write: jasmine.Spy;
 
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -22,20 +22,27 @@ describe('errorNoticeInterceptor', () => {
     });
     client = TestBed.inject(HttpClient);
     http = TestBed.inject(HttpTestingController);
-    action = new Subject<void>();
-    dismissed = new Subject<void>();
-    open = spyOn(TestBed.inject(MatSnackBar), 'open').and.returnValue({
-      onAction: () => action.asObservable(),
-      afterDismissed: () => dismissed.asObservable(),
-    } as unknown as MatSnackBarRef<TextOnlySnackBar>);
+    snackBar = TestBed.inject(MatSnackBar);
+    // The spec's own clipboard, taken away after: another spec may have left one on navigator
+    clipboardBefore = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    write = jasmine.createSpy('writeText').and.resolveTo();
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: write }, configurable: true });
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    http.verify();
+    if (clipboardBefore)
+      Object.defineProperty(navigator, 'clipboard', clipboardBefore);
+    else
+      delete (navigator as { clipboard?: Clipboard }).clipboard;
+  });
 
-  /** The notice opens once the snack bar's code has loaded. */
-  const settled = () => new Promise(resolve => setTimeout(resolve, 100));
+  /** What the snack bar open now says, and its button. */
+  const shown = () => snackBar._openedSnackBarRef?.instance.data as { message: string; action: string } | undefined;
+  /** The notice opens once the snack bar's code has loaded, and a closed one takes a moment to go. */
+  const settled = () => new Promise(resolve => setTimeout(resolve, 300));
 
-  function fail(method: 'GET' | 'POST', url: string, status: number, body: object | null = null, headers: Record<string, string> = {}): void {
+  function fail(method: 'GET' | 'POST', url: string, status: number, body: object | string | null = null, headers: Record<string, string> = {}): void {
     client.request(method, url).subscribe({ error: () => undefined });
     const request = http.expectOne(url);
     if (status === 0)
@@ -44,43 +51,42 @@ describe('errorNoticeInterceptor', () => {
       request.flush(body, { status, statusText: 'Failed', headers });
   }
 
-  it('shows a server error with its trace ID, and copies the ID', async () => {
-    // The spec's own clipboard, taken away after: another spec may have left one on navigator
-    const before = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
-    const write = jasmine.createSpy('writeText').and.resolveTo();
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText: write }, configurable: true });
+  const failTraced = (url = '/api/x') => fail('POST', url, 500, null, { traceresponse: traceparent });
+
+  it('shows a server error with its trace ID, copies the ID, and is done', async () => {
     fail('POST', '/api/x', 500, { detail: 'An unexpected error occurred.' }, { traceresponse: traceparent });
     await settled();
+    expect(shown()).toEqual(jasmine.objectContaining({ message: `An unexpected error occurred. (500) Trace ID: ${TRACE}`, action: 'Copy trace ID' }));
 
-    expect(open).toHaveBeenCalledOnceWith(`An unexpected error occurred. (500) Trace ID: ${TRACE}`, 'Copy trace ID', { duration: 0 });
-    action.next();
+    snackBar._openedSnackBarRef!.dismissWithAction();
+    await settled();
     expect(write).toHaveBeenCalledOnceWith(TRACE);
-
-    if (before)
-      Object.defineProperty(navigator, 'clipboard', before);
-    else
-      delete (navigator as { clipboard?: Clipboard }).clipboard;
+    expect(shown()).toBeUndefined();
   });
 
   it("takes the trace ID from the problem's traceId when there is no header", async () => {
     fail('GET', '/api/x', 503, { title: 'Unavailable', traceId: traceparent });
     await settled();
 
-    expect(open).toHaveBeenCalledOnceWith(`Unavailable (503) Trace ID: ${TRACE}`, 'Copy trace ID', { duration: 0 });
+    expect(shown()?.message).toBe(`Unavailable (503) Trace ID: ${TRACE}`);
   });
 
-  it('shows an error without a trace, with nothing to copy', async () => {
-    fail('GET', '/api/x', 502);
+  it("does not show a proxy's own page or text", async () => {
+    fail('GET', '/api/x', 502, '<html><body>Bad gateway at /api/x?token=abc</body></html>');
     await settled();
 
-    expect(open).toHaveBeenCalledOnceWith('Something went wrong. (502)', 'Close', { duration: 0 });
+    expect(shown()).toEqual(jasmine.objectContaining({ message: 'Something went wrong. (502)', action: 'Close' }));
+    snackBar._openedSnackBarRef!.dismissWithAction();
+    await settled();
+    expect(shown()).toBeUndefined();
   });
 
-  it('says a save got no answer', async () => {
+  it('says a save got no answer, on a hidden page too', async () => {
+    spyOnProperty(document, 'visibilityState').and.returnValue('hidden');
     fail('POST', '/api/x', 0);
     await settled();
 
-    expect(open).toHaveBeenCalledOnceWith(SERVER_UNREACHABLE, 'Close', { duration: 0 });
+    expect(shown()?.message).toBe(SERVER_UNREACHABLE);
   });
 
   it('says nothing of a refusal, a read with no answer, or the telemetry', async () => {
@@ -89,18 +95,42 @@ describe('errorNoticeInterceptor', () => {
     fail('POST', TELEMETRY_URL, 500);
     await settled();
 
-    expect(open).not.toHaveBeenCalled();
+    expect(shown()).toBeUndefined();
   });
 
-  it('keeps the first notice until it is closed', async () => {
-    fail('POST', '/api/x', 500);
-    fail('POST', '/api/y', 500);
+  it('comes back after another snack bar takes its place, a later failure notwithstanding', async () => {
+    failTraced();
     await settled();
-    expect(open).toHaveBeenCalledTimes(1);
 
-    dismissed.next();
-    fail('POST', '/api/z', 500);
+    // A second failure, and its caller's own snack bar
+    fail('POST', '/api/y', 500);
+    snackBar.open('Failed to save', 'Close');
     await settled();
-    expect(open).toHaveBeenCalledTimes(2);
+    expect(shown()?.message).toBe('Failed to save');
+
+    snackBar.dismiss();
+    await settled();
+    expect(shown()?.message).toBe(NOTICE);
+  });
+
+  it('shows the next failure once the first notice is closed', async () => {
+    failTraced();
+    await settled();
+    snackBar._openedSnackBarRef!.dismissWithAction();
+    await settled();
+
+    fail('POST', '/api/y', 502);
+    await settled();
+    expect(shown()?.message).toBe('Something went wrong. (502)');
+  });
+
+  it('keeps the trace ID on screen when it cannot be copied', async () => {
+    write.and.rejectWith(new Error('refused'));
+    failTraced();
+    await settled();
+
+    snackBar._openedSnackBarRef!.dismissWithAction();
+    await settled();
+    expect(shown()).toEqual(jasmine.objectContaining({ message: NOTICE, action: 'Close' }));
   });
 });

@@ -232,12 +232,27 @@ public class ExcelServiceTests
     [Test]
     public async Task Controller_AppendMatch_ReturnsOk()
     {
-        var controller = new ExcelController(CreateService());
+        await SeedMedals();
         var matchID = Guid.NewGuid();
+        await SeedMatch(matchID, new DateTime(2024, 3, 1, 0, 0, 0, DateTimeKind.Utc), 300);
+        _lColumnJson = """{"values":[["Gamertag"]]}""";
+        var controller = new ExcelController(CreateService());
 
         var result = await controller.AppendMatch(matchID, SheetDto.From(Target));
 
         Assert.That(result, Is.TypeOf<NoContentResult>());
         await _dataPull.Received(1).GetAndSaveMatch(matchID);
+    }
+
+    [Test]
+    public async Task Controller_AppendMatch_NothingToWrite_IsNotFound()
+    {
+        _lColumnJson = """{"values":[["Gamertag"]]}""";
+        var controller = new ExcelController(CreateService());
+
+        var result = await controller.AppendMatch(Guid.NewGuid(), SheetDto.From(Target));
+
+        Assert.That(result, Is.TypeOf<NotFoundObjectResult>());
+        Assert.That(((ProblemDetails)((NotFoundObjectResult)result).Value!).Detail, Does.Contain("Nothing was written"));
     }
 }

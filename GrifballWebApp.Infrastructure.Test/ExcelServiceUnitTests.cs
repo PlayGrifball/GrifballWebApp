@@ -237,6 +237,20 @@ public class ExcelServiceExportUnitTests : SqliteContextFixture
     }
 
     [Test]
+    public async Task AppendMatch_OnAnEmptyTab_WritesFromTheFirstRow()
+    {
+        await SeedMedals();
+        var matchID = Guid.NewGuid();
+        await SeedMatch(matchID, new DateTime(2024, 3, 1, 0, 0, 0, DateTimeKind.Utc), 300);
+        // The Sheets API leaves the values out of an empty range
+        _lColumnJson = "{}";
+
+        await CreateService().AppendMatch(Target, matchID);
+
+        Assert.That(SingleBatchUpdate().Range, Is.EqualTo("Stats!A1:GO3"));
+    }
+
+    [Test]
     public async Task AppendMatch_UnknownMatch_DoesNotWrite()
     {
         _lColumnJson = """{"values":[["Gamertag"]]}""";

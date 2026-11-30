@@ -52,4 +52,13 @@ describe('ExcelFormStore', () => {
     http.expectOne('/api/matches/m-2/append-to-sheet').flush(null, { status: 400, statusText: 'Bad Request' });
     expect(open).toHaveBeenCalledOnceWith("Couldn't append the match to the sheet", 'Close');
   });
+
+  it("leaves a server error, and no answer, to the app's error notice", () => {
+    store.appendMatch('m-1', sheet);
+    http.expectOne('/api/matches/m-1/append-to-sheet').flush(null, { status: 500, statusText: 'Server Error' });
+    store.appendMatch('m-2', sheet);
+    http.expectOne('/api/matches/m-2/append-to-sheet').error(new ProgressEvent('error'));
+
+    expect(open).not.toHaveBeenCalled();
+  });
 });
