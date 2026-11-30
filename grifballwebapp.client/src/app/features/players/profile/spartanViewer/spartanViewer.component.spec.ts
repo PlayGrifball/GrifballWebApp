@@ -223,16 +223,19 @@ describe('createSpartanScene', () => {
 
   it('shows a model and lets go of it, where the browser can draw WebGL', async () => {
     if (!webgl) { pending('This browser has no WebGL.'); return; }
+    // A size as if laid out, but never put on the page: there, software WebGL (CI) blocks the browser for 10 s and
+    // more, and Karma drops it (ping timeout), failing the whole run
     const canvas = document.createElement('canvas');
-    document.body.appendChild(canvas);
+    Object.defineProperties(canvas, { clientWidth: { value: 200 }, clientHeight: { value: 100 } });
     const scene = await createSpartanScene(canvas, jasmine.createSpyObj<AppLog>('AppLog', ['warn']));
 
     await scene.show(triangle);
     await scene.show(triangle);
     scene.dispose();
-    canvas.remove();
 
-    expect(canvas.isConnected).toBeFalse();
+    // Drawn at the canvas's size on screen
+    const ratio = Math.min(window.devicePixelRatio, 2);
+    expect([canvas.width, canvas.height]).toEqual([Math.floor(200 * ratio), Math.floor(100 * ratio)]);
   }, 30000);
 
   it('adds only the newest model, and none once it is disposed', async () => {
