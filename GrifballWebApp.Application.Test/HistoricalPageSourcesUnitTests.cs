@@ -21,6 +21,15 @@ internal sealed class HistoricalPageSourcesUnitTests : ApplicationDbContextTests
     private static readonly Guid Run = Guid.Parse("0b4a7c1e-91f3-4d6a-8e25-5c3f0d2a7b19");
     private static readonly Guid HaloMatch = Guid.Parse("7d1f0a52-3b7e-4a43-9a6f-1c2d3e4f5a6b");
 
+    private static readonly string[] SeasonEntities = ["Season", "Team", "SeasonMatch", "PlayerSeasonStat", "RecordedGame"];
+    private static readonly string[] TeamEntities = ["Team", "TeamPlayer", "PlayerSeasonStat"];
+    private static readonly string[] SeasonMatchEntities = ["SeasonMatch", "RecordedGame", "RecordedGameParticipant", "Match"];
+    private static readonly string[] MatchEntities = ["Match"];
+    private static readonly string[] UserEntities = ["User", "TeamPlayer", "PlayerSeasonStat", "RecordedGameParticipant"];
+    private static readonly string[] HiddenUserEntities = ["User"];
+    private static readonly string[] MiddleEntities = ["Team", "SeasonMatch"];
+    private static readonly string[] MatchmakingEntities = ["MatchmakingSeason"];
+
     private HistoricalProvenanceService _service = null!;
 
     [SetUp]
@@ -86,11 +95,11 @@ internal sealed class HistoricalPageSourcesUnitTests : ApplicationDbContextTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(season, Is.EqualTo(new[] { "Season", "Team", "SeasonMatch", "PlayerSeasonStat", "RecordedGame" }));
-            Assert.That(team, Is.EqualTo(new[] { "Team", "TeamPlayer", "PlayerSeasonStat" }));
-            Assert.That(match, Is.EqualTo(new[] { "SeasonMatch", "RecordedGame", "RecordedGameParticipant", "Match" }));
-            Assert.That(halo, Is.EqualTo(new[] { "Match" }));
-            Assert.That(user, Is.EqualTo(new[] { "User", "TeamPlayer", "PlayerSeasonStat", "RecordedGameParticipant" }));
+            Assert.That(season, Is.EqualTo(SeasonEntities));
+            Assert.That(team, Is.EqualTo(TeamEntities));
+            Assert.That(match, Is.EqualTo(SeasonMatchEntities));
+            Assert.That(halo, Is.EqualTo(MatchEntities));
+            Assert.That(user, Is.EqualTo(UserEntities));
         }
     }
 
@@ -112,7 +121,7 @@ internal sealed class HistoricalPageSourcesUnitTests : ApplicationDbContextTests
             Assert.That(team, Is.Null);
             Assert.That(match, Is.Null);
             Assert.That(halo, Is.Null);
-            Assert.That(user, Is.EqualTo(new[] { "User" }), "nothing of the season on the player's page");
+            Assert.That(user, Is.EqualTo(HiddenUserEntities), "nothing of the season on the player's page");
             Assert.That(staff, Does.Contain("Season"));
         }
     }
@@ -130,7 +139,7 @@ internal sealed class HistoricalPageSourcesUnitTests : ApplicationDbContextTests
         {
             Assert.That((counted!.Total, counted.Rows.Count), Is.EqualTo((5, 0)));
             Assert.That(middle!.Total, Is.EqualTo(5));
-            Assert.That(middle.Rows.Select(r => r.Entity), Is.EqualTo(new[] { "Team", "SeasonMatch" }));
+            Assert.That(middle.Rows.Select(r => r.Entity), Is.EqualTo(MiddleEntities));
         }
     }
 
@@ -162,7 +171,7 @@ internal sealed class HistoricalPageSourcesUnitTests : ApplicationDbContextTests
         Row("MatchmakingSeason", season.MatchmakingSeasonID);
         await Context.SaveChangesAsync();
 
-        Assert.That(await Entities(SourcePage.MatchmakingSeason, season.MatchmakingSeasonID), Is.EqualTo(new[] { "MatchmakingSeason" }));
+        Assert.That(await Entities(SourcePage.MatchmakingSeason, season.MatchmakingSeasonID), Is.EqualTo(MatchmakingEntities));
     }
 
     [TestCase(SourcePage.Season, "999")]

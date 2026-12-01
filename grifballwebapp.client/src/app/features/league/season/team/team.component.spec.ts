@@ -16,6 +16,7 @@ import { StubVodListComponent } from '@shared/vodList/vodList.stub';
 import { AccountService } from '@core/auth/account.service';
 import { TeamAvailabilityComponent } from './teamAvailability/teamAvailability.component';
 import { CalendarSubscribeComponent } from '@shared/calendarSubscribe/calendarSubscribe.component';
+import { stubSourceButton } from '@shared/testing/stubSourceButton';
 
 /** The season's player stats table (tested on its own): here only what the team page gives it and reads back. */
 @Component({ selector: 'app-season-player-stats', template: '' })
@@ -64,6 +65,7 @@ describe('TeamComponent', () => {
 
   beforeEach(async () => {
     account.isLoggedIn.set(false);
+    stubSourceButton(TeamComponent);
     await TestBed.configureTestingModule({
       imports: [TeamComponent],
       providers: [

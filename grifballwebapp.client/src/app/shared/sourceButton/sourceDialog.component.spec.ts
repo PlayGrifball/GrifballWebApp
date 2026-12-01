@@ -46,7 +46,7 @@ describe('SourceDialogComponent', () => {
     request(2).flush({ total: 3, rows: [row(3, { sheet: null, cells: null })] });
     await fixture.whenStable();
 
-    expect(element().querySelectorAll('.src-item').length).toBe(3);
+    expect(element().querySelectorAll('.src-item')).toHaveSize(3);
     expect(text()).not.toContain('Show more');
   });
 

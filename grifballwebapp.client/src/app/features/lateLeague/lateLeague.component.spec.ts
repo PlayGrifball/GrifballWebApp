@@ -6,6 +6,7 @@ import { Component, input } from '@angular/core';
 import { LateLeagueComponent } from './lateLeague.component';
 import { LateLeagueQueueComponent } from './lateLeagueQueue/lateLeagueQueue.component';
 import type { MatchmakingLadderRankDto, MatchmakingPlayerStatDto, MatchmakingQueueDto, MatchmakingSeasonDto } from '@api/models';
+import { stubSourceButton } from '@shared/testing/stubSourceButton';
 
 /** The queue has its own specs: here it is left out, with its requests and hub connection. */
 @Component({ selector: 'app-late-league-queue', template: '' })
@@ -31,6 +32,7 @@ describe('LateLeagueComponent', () => {
   const rows = () => Array.from(el().querySelectorAll('tbody tr')).map(r => Array.from(r.querySelectorAll('td')).map(td => td.textContent!.trim()));
 
   beforeEach(() => {
+    stubSourceButton(LateLeagueComponent);
     TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([])] });
     TestBed.overrideComponent(LateLeagueComponent, { remove: { imports: [LateLeagueQueueComponent] }, add: { imports: [LateLeagueQueueStubComponent] } });
     http = TestBed.inject(HttpTestingController);
