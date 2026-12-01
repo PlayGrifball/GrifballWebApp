@@ -741,6 +741,12 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
         sourceUrl: 'https://docs.google.com/spreadsheets/d/example/edit', sheet: 'Regular Season Standings', cells: 'A4:K4',
         cellsUrl: 'https://docs.google.com/spreadsheets/d/example/edit#gid=0&range=A4:K4', value: 'Relentless | 12 | 2 | 0.857 | 70 | 31', detail: 'Standings, roster or draft of Relentless' },
     ] }),
+    // The other pages with a Source button, so their screenshots show it
+    ...Object.fromEntries(['Season/12', 'Season/13', 'Team/1', 'SeasonMatch/31', 'Match/0f8fad5b-d9cb-469f-a165-70867728950e', 'User/117', 'MatchmakingSeason/3']
+      .map(page => [`/api/sources/${page}`, answer('getPageSources', { total: 1, rows: [
+        { historicalProvenanceID: 1, entity: 'Season', entityKey: '12', kind: 'Created', sourceID: 'sample', sourceTitle: 'Sample stats sheet', sourceUrl: null,
+          sheet: 'Stats', cells: 'A1:H1', cellsUrl: null, value: null, detail: null },
+      ] })])),
     '/api/seasons/5/standings': answer('getTeamStandings', historicalTeams.map(([teamID, teamName, wins, losses]) => ({ teamID, teamName, wins, losses, recordFromSource: true, finish: null }))),
     '/api/seasons/5/matches/scheduled': answer('getScheduledMatches', []),
     '/api/seasons/5/matches/unscheduled': answer('getUnscheduledMatches', []),
