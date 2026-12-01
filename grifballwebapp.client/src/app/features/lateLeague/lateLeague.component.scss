@@ -6,6 +6,8 @@
 .facts {
   display: flex;
   flex-wrap: wrap;
+  // The links are taller than the text beside them (a tap target): one middle for all
+  align-items: center;
   gap: 4px 16px;
 }
 
