@@ -26,7 +26,7 @@
 </div>
 }
 
-<!-- Always here, with room for a line, so a drag doesn't move the board -->
+<!-- Always here, so screen readers hear what is added to it -->
 <ul class="remote-drags" aria-live="polite">
   @for (drag of remoteDrags(); track drag.connectionID) {
   <li><strong>{{ drag.name }}</strong> is dragging <strong>{{ drag.what }}</strong>@if (drag.over) { over <strong>{{ drag.over }}</strong>}</li>

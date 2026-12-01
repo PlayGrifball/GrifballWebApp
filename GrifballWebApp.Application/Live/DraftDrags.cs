@@ -1,6 +1,8 @@
 using GrifballWebApp.Application.Database;
 using GrifballWebApp.Application.Identity;
+using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Application.Teams;
+using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
 using Microsoft.EntityFrameworkCore;
 using Tapper;
@@ -23,7 +25,7 @@ public sealed record DraftDragSeen(int SeasonID, string ConnectionID, string Nam
 
 /// <summary>
 /// Whose drags the draft board shows the others: those who could make the move. A commissioner, any; the captain on deck,
-/// once the captains are locked, a player's (their pick).
+/// once the captains are locked, their pick: a player signed up and on no team, over their own team or none.
 /// </summary>
 public class DraftDragAccess(TeamService teams, IApplicationDbContext context)
 {
@@ -42,7 +44,10 @@ public class DraftDragAccess(TeamService teams, IApplicationDbContext context)
     private async Task<bool> IsPicking(int seasonID, int userID, IReadOnlyCollection<string> roles, DraftDrag drag, CancellationToken ct)
         => !drag.IsTeam
             && roles.Contains(SiteRoles.Player)
+            && (drag.OverCaptainID is null || drag.OverCaptainID == userID)
             && await teams.AreCaptainsLocked(seasonID, ct)
             && await teams.OnDeck(seasonID, ct) is { } onDeck
-            && onDeck.IsCaptainedBy(userID);
+            && onDeck.IsCaptainedBy(userID)
+            && await context.SeasonSignups.AnyAsync(SeasonSignup.Of(seasonID, drag.PersonID), ct)
+            && !await context.Teams.Rosters().AnyAsync(x => x.Team.SeasonID == seasonID && x.UserID == drag.PersonID, ct);
 }

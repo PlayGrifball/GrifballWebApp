@@ -16,8 +16,7 @@ export const DRAG_EXPIRES_MS = 10000;
 export class DraftPresenceStore {
   private readonly live = inject(LiveService);
 
-  /** The season as the route asks for it, and the one shown. */
-  private readonly routeSeasonID = signal(0);
+  /** The season shown. */
   private readonly seasonID = signal(0);
 
   /** Others' drags by connection. */
@@ -45,7 +44,7 @@ export class DraftPresenceStore {
    * season not announced yet, which the footer doesn't name).
    */
   readonly viewers = computed<PresencePage | null>(() => {
-    const path = `/season/${this.routeSeasonID()}/draft`;
+    const path = `/season/${this.seasonID()}/draft`;
     return this.live.presence()?.pages.find(p => p.path.toLowerCase() === path) ?? null;
   });
 
@@ -57,12 +56,16 @@ export class DraftPresenceStore {
     });
   }
 
-  /** The board shown: the route's season and the one it stands for. A drag of the viewer's on another is over. */
+  /**
+   * The board shown: the route's season and the one it stands for. A drag of the viewer's on another is over. A route
+   * that names no season (0: the current one) is said again as that season's, so its viewers are listed together.
+   */
   show(routeSeasonID: number, seasonID: number): void {
     if (seasonID !== this.seasonID())
       this.end();
-    this.routeSeasonID.set(routeSeasonID);
     this.seasonID.set(seasonID);
+    if (routeSeasonID === 0 && seasonID > 0)
+      this.live.viewing(`/season/${seasonID}/draft`);
   }
 
   /** The viewer started dragging a team (by its captain) or a player. */

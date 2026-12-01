@@ -60,7 +60,7 @@ public class LiveHub(LiveTopicAccess access, HubUser user, LiveWatchers watchers
             watchers.Watch(topic, Context.ConnectionId, SeasonVisibility.For(user.Roles));
             watched.Add(topic);
             if (IsDraft(topic))
-                await Groups.AddToGroupAsync(Context.ConnectionId, topic, Context.ConnectionAborted);
+                await BestEffort(() => Groups.AddToGroupAsync(Context.ConnectionId, topic, Context.ConnectionAborted), topic);
         }
         return refused;
     }
@@ -76,7 +76,7 @@ public class LiveHub(LiveTopicAccess access, HubUser user, LiveWatchers watchers
                 continue;
             if (DraggingSeason is int seasonID && topic == LiveTopics.Draft(seasonID))
                 await DragEnded();
-            await Groups.RemoveFromGroupAsync(Context.ConnectionId, topic, Context.ConnectionAborted);
+            await BestEffort(() => Groups.RemoveFromGroupAsync(Context.ConnectionId, topic, Context.ConnectionAborted), topic);
         }
     }
 
@@ -93,7 +93,7 @@ public class LiveHub(LiveTopicAccess access, HubUser user, LiveWatchers watchers
         if (name is null)
             return;
         Context.Items[DraggingKey] = seasonID;
-        await Clients.OthersInGroup(topic).DraftDragged(new DraftDragSeen(seasonID, Context.ConnectionId, name, drag));
+        await BestEffort(() => Clients.OthersInGroup(topic).DraftDragged(new DraftDragSeen(seasonID, Context.ConnectionId, name, drag)), topic);
     }
 
     public async Task DragEnded()
@@ -102,7 +102,24 @@ public class LiveHub(LiveTopicAccess access, HubUser user, LiveWatchers watchers
         if (DraggingSeason is not int seasonID)
             return;
         Context.Items.Remove(DraggingKey);
-        await Clients.OthersInGroup(LiveTopics.Draft(seasonID)).DraftDragEnded(Context.ConnectionId);
+        var topic = LiveTopics.Draft(seasonID);
+        await BestEffort(() => Clients.OthersInGroup(topic).DraftDragEnded(Context.ConnectionId), topic);
+    }
+
+    /// <summary>
+    /// The live drags go through the backplane, which can fail (Redis down); watching, which needs none, goes on. Logged,
+    /// not thrown.
+    /// </summary>
+    private async Task BestEffort(Func<Task> send, string topic)
+    {
+        try
+        {
+            await send();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Could not relay {Topic}'s live drags", topic);
+        }
     }
 
     private int? DraggingSeason => Context.Items.TryGetValue(DraggingKey, out var season) ? season as int? : null;

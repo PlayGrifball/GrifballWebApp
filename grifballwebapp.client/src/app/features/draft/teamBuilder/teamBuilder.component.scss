@@ -73,11 +73,24 @@
   background: var(--hud-panel-faint);
 }
 
+// Over the page, taking no room: nothing moves under the pointer as drags come and go
 .remote-drags {
-  min-height: 1.5em;
-  margin: 8px 0 0;
+  position: fixed;
+  bottom: 16px;
+  left: 16px;
+  z-index: 10;
+  max-width: calc(100% - 32px);
+  margin: 0;
   padding: 0;
   list-style: none;
+  pointer-events: none;
+
+  li {
+    margin-top: 4px;
+    padding: 6px 10px;
+    border: 1px solid var(--hud-accent);
+    background: var(--mat-sys-surface, #10161d);
+  }
 }
 
 // Outlines take no room: nothing moves as someone else drags
