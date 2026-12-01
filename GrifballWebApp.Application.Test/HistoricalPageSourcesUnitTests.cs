@@ -52,12 +52,12 @@ internal sealed class HistoricalPageSourcesUnitTests : ApplicationDbContextTests
         var team = Team.Seed(teamName: "Hammers", season: season);
         var player = TeamPlayer.Seed(team: team, user: user);
         var stat = PlayerSeasonStat.Seed(new StatSheetTotals { Gamertag = "Player" }, gameVersionID: 1, season: season, user: user, team: team);
-        var match = SeasonMatch.Seed(season, team, null);
         Context.AddRange(season, user, team, player, stat);
         await Context.SaveChangesAsync();
 
         var game = RecordedGame.Seed("wl23/2", seasonID: season.SeasonID);
         var line = game.SeedPlayer(new RecordedPlayerLine(user.Id, null, "Player", 1, 2, 3));
+        var match = SeasonMatch.Seed(season, team, null);
         match.AddGame(game, 1);
         match.AddGame(Domain.Halo.Match.Seed(HaloMatch), 2);
         Context.Add(match);

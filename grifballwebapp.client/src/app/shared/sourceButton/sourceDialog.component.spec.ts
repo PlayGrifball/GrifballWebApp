@@ -11,6 +11,14 @@ const row = (id: number, overrides: Partial<PageSourceDto> = {}): PageSourceDto 
   detail: 'Standings of Hammers', ...overrides,
 });
 
+describe('bySource', () => {
+  it('groups rows by source, in the order each first appears', () => {
+    const groups = bySource([row(1), row(2, { sourceID: 'b' }), row(3)]);
+
+    expect(groups.map(g => [g.sourceID, g.rows.map(r => r.historicalProvenanceID)])).toEqual([['wl23', [1, 3]], ['b', [2]]]);
+  });
+});
+
 describe('SourceDialogComponent', () => {
   let fixture: ComponentFixture<SourceDialogComponent>;
   let http: HttpTestingController;
@@ -59,11 +67,5 @@ describe('SourceDialogComponent', () => {
     request(0).flush({ total: 0, rows: [] });
     await fixture.whenStable();
     expect(text()).not.toContain('couldn\'t be loaded');
-  });
-
-  it('groups rows by source, in the order each first appears', () => {
-    const groups = bySource([row(1), row(2, { sourceID: 'b' }), row(3)]);
-
-    expect(groups.map(g => [g.sourceID, g.rows.map(r => r.historicalProvenanceID)])).toEqual([['wl23', [1, 3]], ['b', [2]]]);
   });
 });
