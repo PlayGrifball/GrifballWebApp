@@ -81,4 +81,14 @@ public class BlogAggregateTests
             Assert.That(() => BlogImage.Upload("<svg onload=alert(1)>"u8.ToArray(), At), Throws.TypeOf<BlogRuleException>().With.Message.Contains("PNG"));
         }
     }
+
+    [Test]
+    public void Upload_ReadsAnOlderGif_AndRefusesAnotherRiffFile()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(BlogImage.Upload([0x47, 0x49, 0x46, 0x38, 0x37, 0x61], At).ContentType, Is.EqualTo("image/gif"));
+            Assert.That(() => BlogImage.Upload([0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x57, 0x41, 0x56, 0x45], At), Throws.TypeOf<BlogRuleException>());
+        }
+    }
 }

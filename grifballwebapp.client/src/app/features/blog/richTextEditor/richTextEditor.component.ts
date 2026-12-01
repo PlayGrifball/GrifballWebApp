@@ -68,7 +68,7 @@ export class RichTextEditorComponent {
 
   private create(): void {
     const content = this.content();
-    this.editor = new Editor({
+    const editor = new Editor({
       element: this.host().nativeElement,
       extensions: richTextExtensions(),
       content: content ? parseDocument(content) : '',
@@ -83,15 +83,13 @@ export class RichTextEditorComponent {
           && this.takeFiles(event.dataTransfer?.files, view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos),
       },
       onUpdate: ({ editor }) => this.contentChange.emit(JSON.stringify(editor.getJSON())),
-      onTransaction: () => this.readSelection(),
+      onTransaction: ({ editor: changed }) => this.readSelection(changed),
     });
-    this.readSelection();
+    this.editor = editor;
+    this.readSelection(editor);
   }
 
-  private readSelection(): void {
-    const editor = this.editor;
-    if (!editor)
-      return;
+  private readSelection(editor: Editor): void {
     const style = editor.getAttributes('textStyle');
     this.selection.set({
       bold: editor.isActive('bold'),
@@ -99,7 +97,7 @@ export class RichTextEditorComponent {
       fontSize: (style['fontSize'] as string | undefined) ?? '',
       fontFamily: (style['fontFamily'] as string | undefined) ?? '',
       link: (editor.getAttributes('link')['href'] as string | undefined) ?? '',
-      imageAlt: editor.isActive('image') ? (editor.getAttributes('image')['alt'] as string | null) ?? '' : null,
+      imageAlt: editor.isActive('image') ? (editor.getAttributes('image')['alt'] as string) : null,
       canUndo: editor.can().undo(),
       canRedo: editor.can().redo(),
     });
@@ -136,9 +134,8 @@ export class RichTextEditorComponent {
   /** Links the selected text to `address`, or the whole link the cursor is in; an empty address removes the link. With
    * nothing selected and no link there, the address itself is added as a link. */
   link(address: string): void {
-    const editor = this.editor;
-    if (!editor)
-      return;
+    // Only the toolbar calls it, which is there once the editor is
+    const editor = this.editor!;
     const href = address.trim();
     if (href && !isLinkable(href)) {
       this.problem.set('A link starts with https://, http:// or / (a page of this site).');
@@ -191,9 +188,7 @@ export class RichTextEditorComponent {
   /** Uploads the images one after another, then puts them in together where they were added, wherever that has moved to
    * meanwhile: what is selected by then stays. */
   private add(images: File[], at: number | undefined): void {
-    const editor = this.editor;
-    if (!editor)
-      return;
+    const editor = this.editor!;
     let position = at ?? editor.state.selection.to;
     const follow = ({ transaction }: { transaction: Transaction }) => position = transaction.mapping.map(position);
     editor.on('transaction', follow);

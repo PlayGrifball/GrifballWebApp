@@ -87,4 +87,19 @@ describe('BlogContentComponent', () => {
 
       expect(element.textContent!.trim()).toBe('');
     });
+
+  it('draws a size or a font alone, and an image with no description', async () => {
+    await show(JSON.stringify({ type: 'doc', content: [
+      { type: 'paragraph', content: [
+        { type: 'text', text: 'a', marks: [{ type: 'textStyle', attrs: { fontSize: '2rem' } }] },
+        { type: 'text', text: 'b', marks: [{ type: 'textStyle', attrs: { fontFamily: 'Georgia, serif' } }] },
+      ] },
+      { type: 'image', attrs: { src: '/api/blog/images/x' } },
+    ] }));
+
+    const spans = element.querySelectorAll('span');
+    expect(spans[0].style.fontFamily).toBe('');
+    expect(spans[1].style.fontSize).toBe('');
+    expect(element.querySelector('img')!.alt).toBe('');
+  });
 });

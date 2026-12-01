@@ -20,7 +20,7 @@ const UploadedImage = Image.extend({
 function offeredOnly(extension: Extension, attribute: 'fontSize' | 'fontFamily', options: readonly RichTextOption[]): Extension {
   return extension.extend({
     addGlobalAttributes() {
-      return (this.parent?.() ?? []).map(group => ({
+      return this.parent!().map(group => ({
         ...group,
         attributes: {
           ...group.attributes,

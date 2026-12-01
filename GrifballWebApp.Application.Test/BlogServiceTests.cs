@@ -122,4 +122,12 @@ public class BlogServiceTests
             Assert.That(read.Content, Is.EqualTo(Png));
         }
     }
+
+    [Test]
+    public async Task TheClockDefaultsToTheSystems()
+    {
+        var created = await new BlogService(_db).CreateAsync(Request("News"));
+
+        Assert.That(created.PublishedAt, Is.Null);
+    }
 }

@@ -281,4 +281,15 @@ describe('RichTextEditorComponent', () => {
     expect(component.linking()).toBeFalse();
     expect(markTypes()).toEqual(['link']);
   });
+
+  it('uploads images dropped from outside the post', () => {
+    const transfer = new DataTransfer();
+    transfer.items.add(image());
+    const view = component['editor']!.view;
+    const drop = new DragEvent('drop', { dataTransfer: transfer, cancelable: true });
+
+    view.someProp('handleDrop', handle => handle(view, drop, view.state.doc.slice(0, 0), false));
+
+    expect(upload).toHaveBeenCalledTimes(1);
+  });
 });

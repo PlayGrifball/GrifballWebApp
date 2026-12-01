@@ -141,4 +141,37 @@ public class BlogContentUnitTests
             Assert.That(BlogContent.Excerpt(content, 18), Is.EqualTo("Bring the hammer…"));
         }
     }
+
+    [Test]
+    public void Clean_RefusesADocumentThatEscapingMakesTooLong()
+    {
+        // Each "<" is written as a six-character escape
+        var content = Doc($$"""{"type":"paragraph","content":[{"type":"text","text":"{{new string('<', 40_000)}}"}]}""");
+
+        Assert.That(() => BlogContent.Clean(content), Throws.TypeOf<BlogRuleException>().With.Message.Contains("too long"));
+    }
+
+    [Test]
+    public void Clean_DropsALinkWithoutAnAddress_AndAStyleWithNothingOffered_AndRefusesAnImageWithoutASource()
+    {
+        var content = Doc("""
+            {"type":"paragraph","content":[{"type":"text","text":"Hi","marks":[
+                {"type":"link"},{"type":"link","attrs":"x"},
+                {"type":"textStyle","attrs":{"fontFamily":"Comic Sans"}},{"type":"textStyle"}]}]}
+            """);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(BlogContent.Clean(content), Is.EqualTo("""{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Hi"}]}]}"""));
+            Assert.That(() => BlogContent.Clean(Doc("""{"type":"image"}""")), Throws.TypeOf<BlogRuleException>().With.Message.Contains("uploaded"));
+        }
+    }
+
+    [Test]
+    public void Excerpt_CutsBeforeHalfAnEmoji()
+    {
+        var content = Doc($$"""{"type":"paragraph","content":[{"type":"text","text":"{{new string('a', 199)}}🔨b"}]}""");
+
+        Assert.That(BlogContent.Excerpt(content), Is.EqualTo(new string('a', 199) + "…"));
+    }
 }

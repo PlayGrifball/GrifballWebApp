@@ -10,7 +10,7 @@ import { BlogEditorStore } from './blogEditor.store';
 
 /** The route's post ID; none on /blog/new. */
 function optionalID(value: string | number | undefined): number | undefined {
-  return value === undefined || value === '' ? undefined : Number(value);
+  return value === undefined ? undefined : Number(value);
 }
 
 /** Writing a post: its title and text, saved as a draft until it is published. */
@@ -43,7 +43,7 @@ export class BlogEditorComponent {
 
   private readonly editor = viewChild(RichTextEditorComponent);
   /** An image is on its way into the text: saving now would leave it out. */
-  readonly uploading = computed(() => (this.editor()?.uploading() ?? 0) > 0);
+  readonly uploading = computed(() => !!this.editor()?.uploading());
 
   readonly title = new FormControl('', { nonNullable: true });
   /** The editor's document, once it has changed it. */

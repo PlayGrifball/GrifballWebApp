@@ -132,7 +132,7 @@ public class BlogService
         var users = await _context.Users.AsNoTracking().Include(u => u.XboxUser).Include(u => u.DiscordUser)
             .Where(u => ids.Contains(u.Id)).ToListAsync(ct);
         return users
-            .Select(u => (u.Id, Name: u.XboxUser?.Gamertag ?? u.DiscordUser?.DiscordUsername ?? u.DisplayName))
+            .Select(u => (u.Id, Name: UserNames.Pick(u.XboxUser?.Gamertag, u.DiscordUser?.DiscordUsername, u.DisplayName, null)))
             .Where(u => !string.IsNullOrWhiteSpace(u.Name))
             .ToDictionary(u => u.Id, u => u.Name!);
     }

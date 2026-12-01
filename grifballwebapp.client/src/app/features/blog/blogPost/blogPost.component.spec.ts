@@ -67,4 +67,12 @@ describe('BlogPostComponent', () => {
 
     expect(element().textContent).toContain('Failed to load the post');
   });
+
+  it('describes a post without an excerpt by its title alone', async () => {
+    http.expectOne('/api/blog/posts/4').flush({ ...post, excerpt: '' });
+    await fixture.whenStable();
+
+    expect(TestBed.inject(Title).getTitle()).toBe('Interview · Play Grifball');
+    expect(document.head.querySelector('meta[name="description"]')?.getAttribute('content')).not.toBe('');
+  });
 });
