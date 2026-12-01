@@ -116,6 +116,8 @@ public class GamertagClaimDecisionMigrationTests
             claim.Ignore(c => c.DecidedByUserID);
             modelBuilder.Entity<User>().Ignore(u => u.ProfilePicture);
             modelBuilder.Entity<User>().Ignore(u => u.Theme);
+            modelBuilder.Entity<User>().Ignore(u => u.XboxVerification);
+            modelBuilder.Entity<User>().Ignore(u => u.XboxVerifiedAt);
         }
     }
 }
