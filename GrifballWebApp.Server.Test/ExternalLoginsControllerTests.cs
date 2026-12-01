@@ -28,6 +28,7 @@ public class ExternalLoginsControllerTests
 
     private static readonly AuthenticationScheme DiscordScheme = new("Discord", "Discord", typeof(IAuthenticationHandler));
     private static readonly string[] expected = new[] { "Discord" };
+    private static readonly string[] DiscordScopes = ["identify", "connections"];
 
     [SetUp]
     public void Setup()
@@ -213,18 +214,149 @@ public class ExternalLoginsControllerTests
         await _service.DidNotReceiveWithAnyArgs().Link(default, default!);
     }
 
+    // ---------- Proving with Discord ----------
+
+    [TestCase("Discord", "other")]
+    [TestCase("Xbox", "verify")]
+    public async Task StartLink_APurposeThatProviderHasNot_IsBadRequest(string provider, string purpose)
+    {
+        _signInManager.GetExternalAuthenticationSchemesAsync().Returns([DiscordScheme, new AuthenticationScheme("Xbox", "Xbox", typeof(IAuthenticationHandler))]);
+
+        var result = await AsUser(_controller, "5").StartLink(provider, purpose);
+
+        result.AssertProblem(StatusCodes.Status400BadRequest);
+    }
+
+    [Test]
+    public async Task StartLink_ToVerify_ThenLink_AsksDiscordForItsConnections_AndComesBackToTheVerifyPage()
+    {
+        var properties = new AuthenticationProperties();
+        _signInManager.ConfigureExternalAuthenticationProperties("Discord", "verify?discordCallback=true", "5").Returns(properties);
+
+        var start = await AsUser(_controller, "5").StartLink("Discord", ExternalLoginsController.VerifyPurpose);
+        var token = ((StartLinkResponseDto)((OkObjectResult)start).Value!).Token;
+        var result = await NewController(_service).WithAnonymousUser().Link("Discord", token);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(((ChallengeResult)result).Properties, Is.SameAs(properties));
+            Assert.That(properties.GetParameter<ICollection<string>>("scope"), Is.EquivalentTo(DiscordScopes));
+        }
+    }
+
+    [Test]
+    public async Task Link_APlainLink_AsksNoMoreOfDiscordThanWhoTheyAre()
+    {
+        var properties = new AuthenticationProperties();
+        _signInManager.ConfigureExternalAuthenticationProperties("Discord", "profile/5?linkCallback=true", "5").Returns(properties);
+
+        await NewController(_service).WithAnonymousUser().Link("Discord", Token("5:Discord", TimeSpan.FromMinutes(5)));
+
+        Assert.That(properties.GetParameter<ICollection<string>>("scope"), Is.Null);
+    }
+
+    [Test]
+    public async Task Link_ATokenForAnotherPurpose_IsBadRequest()
+    {
+        var result = await NewController(_service).WithAnonymousUser().Link("Discord", Token("5:Discord:other", TimeSpan.FromMinutes(5)));
+
+        result.AssertProblem(StatusCodes.Status400BadRequest);
+    }
+
+    private static ExternalLoginInfo DiscordInfo(string? accessToken = "discord-token")
+        => new(new ClaimsPrincipal(new ClaimsIdentity()), "Discord", "111", "Discord")
+        {
+            AuthenticationTokens = accessToken is null ? [] : [new AuthenticationToken { Name = "access_token", Value = accessToken }],
+        };
+
+    [Test]
+    public async Task VerifyWithDiscord_JoinsTheDiscordAccount_ThenProvesTheXboxConnection()
+    {
+        var info = DiscordInfo();
+        _signInManager.GetExternalLoginInfoAsync("5").Returns(info);
+        _service.Link(5, info).Returns(LinkLoginResult.Linked);
+        _xbox.VerifyWithDiscordAsync(5, "discord-token", Arg.Any<CancellationToken>()).Returns(new XboxLinkResult());
+
+        var result = await AsUser(_controller, "5").VerifyWithDiscord();
+
+        Assert.That(ControllerTestHelpers.StatusOf(result), Is.EqualTo(StatusCodes.Status204NoContent));
+        await _authenticationService.Received(1).SignOutAsync(Arg.Any<HttpContext>(), IdentityConstants.ExternalScheme, Arg.Any<AuthenticationProperties>());
+    }
+
+    [Test]
+    public async Task VerifyWithDiscord_WithoutTheRoundTrip_OrItsToken_IsBadRequest()
+    {
+        _signInManager.GetExternalLoginInfoAsync("5").Returns((ExternalLoginInfo?)null);
+        _signInManager.GetExternalLoginInfoAsync("6").Returns(DiscordInfo(accessToken: null));
+
+        var none = await AsUser(_controller, "5").VerifyWithDiscord();
+        var noToken = await AsUser(_controller, "6").VerifyWithDiscord();
+        var signedOut = await AsUser(_controller, null).VerifyWithDiscord();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ControllerTestHelpers.StatusOf(none), Is.EqualTo(StatusCodes.Status400BadRequest));
+            Assert.That(ControllerTestHelpers.StatusOf(noToken), Is.EqualTo(StatusCodes.Status400BadRequest));
+            Assert.That(signedOut, Is.TypeOf<UnauthorizedResult>());
+        }
+        await _xbox.DidNotReceiveWithAnyArgs().VerifyWithDiscordAsync(default, default!, default);
+    }
+
+    [Test]
+    public async Task VerifyWithDiscord_ADiscordAccountAnotherAccountHas_OffersTheMerge_ProvingNothing()
+    {
+        _signInManager.GetExternalLoginInfoAsync("5").Returns(DiscordInfo());
+        _selfMerge.Offer(5, "Discord", "111", Arg.Any<CancellationToken>()).Returns(new SelfMergeOffer(9, "Bob", null));
+
+        var result = (ObjectResult)await AsUser(_controller, "5").VerifyWithDiscord();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.StatusCode, Is.EqualTo(StatusCodes.Status409Conflict));
+            Assert.That(((ProblemDetails)result.Value!).Extensions, Does.ContainKey(ExternalLoginsController.MergeTokenMember));
+        }
+        await _xbox.DidNotReceiveWithAnyArgs().VerifyWithDiscordAsync(default, default!, default);
+    }
+
+    [Test]
+    public async Task VerifyWithDiscord_ADiscordAccountThatCantBeLinked_IsBadRequest()
+    {
+        var info = DiscordInfo();
+        _signInManager.GetExternalLoginInfoAsync("5").Returns(info);
+        _service.Link(5, info).Returns(LinkLoginResult.Failed);
+
+        var result = await AsUser(_controller, "5").VerifyWithDiscord();
+
+        Assert.That(ControllerTestHelpers.StatusOf(result), Is.EqualTo(StatusCodes.Status400BadRequest));
+        await _xbox.DidNotReceiveWithAnyArgs().VerifyWithDiscordAsync(default, default!, default);
+    }
+
+    [TestCase("no Xbox connection", false, StatusCodes.Status400BadRequest)]
+    [TestCase("held elsewhere", true, StatusCodes.Status409Conflict)]
+    public async Task VerifyWithDiscord_SaysWhyTheXboxAccountWasNotProven(string refusal, bool conflict, int expectedStatus)
+    {
+        var info = DiscordInfo();
+        _signInManager.GetExternalLoginInfoAsync("5").Returns(info);
+        _service.Link(5, info).Returns(LinkLoginResult.AlreadyLinked);
+        _xbox.VerifyWithDiscordAsync(5, "discord-token", Arg.Any<CancellationToken>()).Returns(new XboxLinkResult(refusal, conflict));
+
+        var result = await AsUser(_controller, "5").VerifyWithDiscord();
+
+        Assert.That(ControllerTestHelpers.StatusOf(result), Is.EqualTo(expectedStatus));
+    }
+
     // ---------- Xbox verification ----------
 
-    [TestCase("Xbox", true)]
-    [TestCase("Discord", false)]
-    public async Task XboxVerification_SaysWhetherItCanBeDoneHere(string configured, bool offered)
+    [TestCase("Xbox", true, false)]
+    [TestCase("Discord", false, true)]
+    public async Task XboxVerification_SaysWhetherItCanBeDoneHere(string configured, bool offered, bool discordOffered)
     {
         _signInManager.GetExternalAuthenticationSchemesAsync().Returns([new AuthenticationScheme(configured, configured, typeof(IAuthenticationHandler))]);
         _xbox.StatusAsync(5, Arg.Any<CancellationToken>()).Returns(new XboxVerificationDto { Gamertag = "Tag" });
 
         var result = await AsUser(_controller, "5").XboxVerification();
 
-        Assert.That((result.Value!.Gamertag, result.Value.Offered), Is.EqualTo(("Tag", offered)));
+        Assert.That((result.Value!.Gamertag, result.Value.Offered, result.Value.DiscordOffered), Is.EqualTo(("Tag", offered, discordOffered)));
     }
 
     [Test]

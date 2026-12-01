@@ -8,6 +8,17 @@
     Your gamertag is proven, not typed: it shows that the Xbox account is yours, and your games count towards your stats.
   </p>
 
+  @if (message(); as m) {
+    <p role="status" class="verify-message">{{ m }}</p>
+  }
+  @if (offer(); as o) {
+    <div class="verify-merge">
+      <p>Merging moves everything of <strong>{{ o.account }}</strong> (stats, teams, signups and sign-ins) into this account and removes the other one.</p>
+      <button mat-flat-button type="button" [disabled]="busy()" (click)="merge()">Merge accounts</button>
+      <button mat-stroked-button type="button" [disabled]="busy()" (click)="declineMerge()">Keep them separate</button>
+    </div>
+  }
+
   @if (personID(); as id) {
     <app-xbox-verification [userID]="id" />
     <a class="hud-btn" [routerLink]="['/profile', id]">Go to your profile</a>

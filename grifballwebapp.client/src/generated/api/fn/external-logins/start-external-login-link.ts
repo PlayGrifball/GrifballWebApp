@@ -11,12 +11,14 @@ import { StartLinkResponseDto } from '../../models/start-link-response-dto';
 
 export interface StartExternalLoginLink$Params {
   provider?: string;
+  purpose?: string;
 }
 
 export function startExternalLoginLink(http: HttpClient, rootUrl: string, params?: StartExternalLoginLink$Params, context?: HttpContext): Observable<StrictHttpResponse<StartLinkResponseDto>> {
   const rb = new RequestBuilder(rootUrl, startExternalLoginLink.PATH, 'post');
   if (params) {
     rb.query('provider', params.provider, {});
+    rb.query('purpose', params.purpose, {});
   }
 
   return http.request(

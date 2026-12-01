@@ -356,6 +356,7 @@ public class Program
         services.AddTransient<AdminCommandsHandler>();
         services.AddTransient<IExternalLoginService, ExternalLoginService>();
         services.AddTransient<IXboxSignInService, XboxSignInService>();
+        services.AddHttpClient<IDiscordConnectionsClient, DiscordConnectionsClient>();
     }
 
     /// <summary>
@@ -401,6 +402,9 @@ public class Program
                 options.ClientId = builder.Configuration.GetValue<string>("Discord:ClientId") ?? throw new Exception("Discord:ClientId is missing");
                 options.ClientSecret = builder.Configuration.GetValue<string>("Discord:ClientSecret") ?? throw new Exception("Discord:ClientSecret is missing");
                 options.SignInScheme = IdentityConstants.ExternalScheme;
+                // The connections of the account, for proving a gamertag from them (ExternalLoginsController.VerifyWithDiscord): only
+                // the external cookie holds them, until the round trip is finished
+                options.SaveTokens = true;
             });
         }
     }

@@ -261,4 +261,60 @@ internal sealed class XboxProofServiceUnitTests : ApplicationDbContextTests
             Assert.That(saved.XboxUserID, Is.Null);
         }
     }
+
+    [Test]
+    public async Task ProveDiscordConnection_AnIdThatIsTheXuidOfItsGamertag_Verifies()
+    {
+        var user = await Add(User.Seed(userName: "alice"));
+
+        var result = await _service.ProveDiscordConnection(user.Id, Xuid.ToString(), "PROVEN");
+
+        var saved = await Reload(user.Id);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Outcome, Is.EqualTo(XboxProofOutcome.Verified));
+            Assert.That((saved.XboxUserID, saved.XboxVerification), Is.EqualTo(((long?)Xuid, (XboxProof?)XboxProof.DiscordConnection)));
+        }
+        await _xboxUsers.DidNotReceiveWithAnyArgs().GetsertXboxUserByGamertag(default!, default);
+    }
+
+    [TestCase("100", "Somebody Else", Description = "The id is an Xbox account, but with another gamertag")]
+    [TestCase("not-a-number", "Proven")]
+    [TestCase("999", "Proven", Description = "An id no Xbox account answers to")]
+    public async Task ProveDiscordConnection_OtherwiseLooksUpTheGamertagDiscordVerified(string id, string gamertag)
+    {
+        var user = await Add(User.Seed(userName: "alice"));
+        _xboxUsers.GetsertXboxUserByXuid(999, Arg.Any<CancellationToken>()).ThrowsAsync(new Exception("Failed to find user"));
+        _xboxUsers.GetsertXboxUserByGamertag(gamertag, Arg.Any<CancellationToken>())
+            .Returns(async _ => ((XboxUser?)await Context.XboxUsers.FirstAsync(x => x.XboxUserID == Xuid), (string?)null));
+
+        var result = await _service.ProveDiscordConnection(user.Id, id, gamertag);
+
+        var verification = (await Reload(user.Id)).XboxVerification;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Outcome, Is.EqualTo(XboxProofOutcome.Verified));
+            Assert.That(verification, Is.EqualTo(XboxProof.DiscordConnection));
+        }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ProveDiscordConnection_AGamertagTheSiteCantFind_IsRefused(bool lookupThrows)
+    {
+        var user = await Add(User.Seed(userName: "alice"));
+        if (lookupThrows)
+            _xboxUsers.GetsertXboxUserByGamertag("Ghost", Arg.Any<CancellationToken>()).ThrowsAsync(new HttpRequestException("down"));
+        else
+            _xboxUsers.GetsertXboxUserByGamertag("Ghost", Arg.Any<CancellationToken>()).Returns(Task.FromResult<(XboxUser?, string?)>((null, "Did not find that gamertag")));
+
+        var result = await _service.ProveDiscordConnection(user.Id, "x", "Ghost");
+
+        var verification = (await Reload(user.Id)).XboxVerification;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.EqualTo(new XboxProofResult(XboxProofOutcome.Refused, XboxProofService.LookupFailed)));
+            Assert.That(verification, Is.Null);
+        }
+    }
 }

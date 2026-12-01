@@ -7,6 +7,11 @@ import { XboxProof } from '../models/xbox-proof';
  * Whether a user's Xbox account is verified.
  */
 export interface XboxVerificationDto {
+
+  /**
+   * This server can also prove it from the Xbox account connected to their Discord.
+   */
+  discordOffered: boolean;
   gamertag: string | null;
 
   /**

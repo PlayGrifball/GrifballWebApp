@@ -34,6 +34,8 @@ import { StartExternalLoginLink$Params } from '../fn/external-logins/start-exter
 import { StartLinkResponseDto } from '../models/start-link-response-dto';
 import { unlinkExternalLogin } from '../fn/external-logins/unlink-external-login';
 import { UnlinkExternalLogin$Params } from '../fn/external-logins/unlink-external-login';
+import { verifyMyXboxWithDiscord } from '../fn/external-logins/verify-my-xbox-with-discord';
+import { VerifyMyXboxWithDiscord$Params } from '../fn/external-logins/verify-my-xbox-with-discord';
 import { XboxVerificationDto } from '../models/xbox-verification-dto';
 
 @Injectable({ providedIn: 'root' })
@@ -179,6 +181,43 @@ export class ExternalLoginsService extends BaseService {
     const resp = this.getMyXboxVerification$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<XboxVerificationDto>): XboxVerificationDto => r.body)
+    );
+  }
+
+  /** Path part for operation `verifyMyXboxWithDiscord()` */
+  static readonly VerifyMyXboxWithDiscordPath = '/me/xbox-verification/discord';
+
+  /**
+   * Finishes proving a gamertag with Discord (the link started with the verify purpose): joins this account to the Discord
+   * account that signed in, as linking it does, then proves the Xbox account Discord has verified for it.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `verifyMyXboxWithDiscord()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  verifyMyXboxWithDiscord$Response(params?: VerifyMyXboxWithDiscord$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = verifyMyXboxWithDiscord(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Finishes proving a gamertag with Discord (the link started with the verify purpose): joins this account to the Discord
+   * account that signed in, as linking it does, then proves the Xbox account Discord has verified for it.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `verifyMyXboxWithDiscord$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  verifyMyXboxWithDiscord(params?: VerifyMyXboxWithDiscord$Params, context?: HttpContext): Observable<void> {
+    const resp = this.verifyMyXboxWithDiscord$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
     );
   }
 

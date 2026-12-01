@@ -19,6 +19,12 @@ public interface IXboxSignInService
     /// <summary>Links the Xbox sign-in to the signed-in user, verifying the account. Returns why not, or null.</summary>
     Task<XboxLinkResult> LinkAsync(int userId, UserLoginInfo info, CancellationToken ct = default);
 
+    /// <summary>
+    /// Proves the user's Xbox account from the Xbox connection Discord has verified on the Discord account that gave
+    /// <paramref name="accessToken"/>. Returns why not, or null.
+    /// </summary>
+    Task<XboxLinkResult> VerifyWithDiscordAsync(int userId, string accessToken, CancellationToken ct = default);
+
     /// <summary>The user's gamertag and whether its Xbox account is proven theirs; null when there is no such user.</summary>
     Task<XboxVerificationDto?> StatusAsync(int userId, CancellationToken ct = default);
 }
@@ -28,6 +34,8 @@ public class XboxVerificationDto
 {
     /// <summary>This server offers Sign in with Xbox, the way to verify.</summary>
     public bool Offered { get; set; }
+    /// <summary>This server can also prove it from the Xbox account connected to their Discord.</summary>
+    public bool DiscordOffered { get; set; }
     public string? Gamertag { get; set; }
     /// <summary>How it was proven; null while unverified.</summary>
     public XboxProof? Proof { get; set; }
@@ -46,9 +54,11 @@ public class XboxSignInService : IXboxSignInService
     private readonly IApplicationDbContext _context;
     private readonly IXboxProofService _proofs;
     private readonly ILogger<XboxSignInService> _logger;
+    private readonly IDiscordConnectionsClient _discord;
 
-    public XboxSignInService(UserManager<User> userManager, IApplicationDbContext context, IXboxProofService proofs, ILogger<XboxSignInService> logger)
+    public XboxSignInService(UserManager<User> userManager, IApplicationDbContext context, IXboxProofService proofs, ILogger<XboxSignInService> logger, IDiscordConnectionsClient discord)
     {
+        _discord = discord;
         _userManager = userManager;
         _context = context;
         _proofs = proofs;
@@ -103,6 +113,30 @@ public class XboxSignInService : IXboxSignInService
                 return new("Failed to link Xbox");
         }
         return new();
+    }
+
+    public const string NoXboxConnection = "Your Discord has no verified Xbox account connected. Connect one in Discord (Settings, Connections), or sign in with Xbox instead.";
+    public const string DiscordUnavailable = "Couldn't ask Discord for your connections just now. Try again in a few minutes.";
+
+    public async Task<XboxLinkResult> VerifyWithDiscordAsync(int userId, string accessToken, CancellationToken ct = default)
+    {
+        DiscordXboxConnection? connection;
+        try
+        {
+            connection = await _discord.VerifiedXboxAsync(accessToken, ct);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            _logger.LogWarning(e, "Could not list the Discord connections of user {UserId}", userId);
+            return new(DiscordUnavailable);
+        }
+        if (connection is null)
+            return new(NoXboxConnection);
+
+        var proof = await _proofs.ProveDiscordConnection(userId, connection.Id, connection.Name, ct);
+        return proof.Outcome is XboxProofOutcome.Verified
+            ? new()
+            : new(proof.Refusal, proof.Outcome is XboxProofOutcome.HeldByAccount or XboxProofOutcome.OtherAccountVerified);
     }
 
     public Task<XboxVerificationDto?> StatusAsync(int userId, CancellationToken ct = default)

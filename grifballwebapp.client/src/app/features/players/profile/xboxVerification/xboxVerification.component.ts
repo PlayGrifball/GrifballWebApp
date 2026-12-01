@@ -50,12 +50,21 @@ export class XboxVerificationComponent implements OnInit {
 
   /** Off to Xbox to link it, which verifies it. */
   verify(): void {
+    this.leaveFor('Xbox', undefined, 'Failed to start Xbox sign-in');
+  }
+
+  /** Off to Discord, which shares its Xbox connection with the site when asked; the verify page finishes it. */
+  verifyWithDiscord(): void {
+    this.leaveFor('Discord', 'verify', 'Failed to start Discord sign-in');
+  }
+
+  private leaveFor(provider: string, purpose: string | undefined, failure: string): void {
     this._busy.set(true);
-    this.externalLogins.startExternalLoginLink({ provider: 'Xbox' }).subscribe({
-      next: r => this.navigate('/api/external-logins/link?provider=Xbox&token=' + encodeURIComponent(r.token)),
+    this.externalLogins.startExternalLoginLink({ provider, purpose }).subscribe({
+      next: r => this.navigate('/api/external-logins/link?provider=' + provider + '&token=' + encodeURIComponent(r.token)),
       error: (e: HttpErrorResponse) => {
         this._busy.set(false);
-        this._message.set(errorText(e, 'Failed to start Xbox sign-in'));
+        this._message.set(errorText(e, failure));
       },
     });
   }

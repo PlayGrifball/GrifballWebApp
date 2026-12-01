@@ -83,6 +83,8 @@ Manage User Secrets; elsewhere `dotnet user-secrets --project GrifballWebApp.Ser
   "Discord:DisableGlobally": "False", // Feature flag for Discord; it may only disable the Late League queue.
   "Discord:ClientSecret": "", // Discord client secret (Discord sign-in)
   "Discord:ClientId": "", // Discord client ID (Discord sign-in)
+  "Xbox:ClientId": "", // Optional: Sign in with Xbox (see "Verifying gamertags" below)
+  "Xbox:ClientSecret": "",
   "BaseUrl": "https://localhost:4200",
   "HaloInfinite:Mode": "Direct", // Gateway (the default) or Direct, see "Halo Infinite" below.
   "ClientConfiguration:RedirectUrl": "https://localhost:4200/infiniteclient", // Direct mode only
@@ -98,6 +100,24 @@ With `Preview:Enabled=true` (the mode PR previews run in) the app skips the Disc
 Halo Infinite keys, and creates two smoke-test users, `admin` and `player`. It's the quickest way to try a change
 locally. On Windows, the `start-env` agent skill's scripts ([.agents/skills/start-env](../.agents/skills/start-env/SKILL.md))
 start the database, backend and client this way in one command.
+
+### Verifying gamertags
+Players don't type their gamertag: they prove it (only a sysadmin sets one for someone else). Two ways, both from the
+site's `/verify` page, which the Discord bot's `/verify` and Verify Gamertag button link to:
+
+- **Sign in with Xbox**, offered when `Xbox:ClientId` and `Xbox:ClientSecret` are set: a Microsoft app registration
+  (Azure portal, App registrations) for "Personal Microsoft accounts only", with the Web redirect URI
+  `<BaseUrl>/signin-xbox` (`https://localhost:4200/signin-xbox` locally). It asks for the `XboxLive.signin` scope and
+  exchanges the Microsoft token for an Xbox one, as
+  [Microsoft's guide](https://learn.microsoft.com/gaming/gdk/docs/services/fundamentals/s2s-auth-calls/service-authentication/live-website-authentication)
+  describes. It also signs in, and makes an account for, a player who has none.
+- **The Xbox account connected to their Discord**: Discord's `connections` scope on the existing Discord sign-in
+  (no new Discord setting; the redirect is `/signin-discord` as ever). Discord documents a connection's `id` only as
+  "id of the connection account", so the site checks whether it is the XUID of an account with the connection's
+  gamertag, and otherwise looks the verified gamertag up; the shape of the id (never its value) is logged.
+
+How each user was verified is on the user (`XboxVerification`, `XboxVerifiedAt`) and in the sysadmin user list's
+Verified column. A typed or imported tie is unverified; a proof replaces it.
 
 ### Halo Infinite
 The app reads match results from Halo Infinite with [Grunt](https://github.com/PlayGrifball/grunt), in one of two modes,

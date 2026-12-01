@@ -87,6 +87,8 @@ export type { ExternalLoginLinkCallback$Params as ExternalLoginLinkCallback$Para
 export { externalLoginLinkCallback as externalLoginLinkCallback } from './fn/external-logins/external-login-link-callback';
 export type { GetMyXboxVerification$Params as GetMyXboxVerification$Params } from './fn/external-logins/get-my-xbox-verification';
 export { getMyXboxVerification as getMyXboxVerification } from './fn/external-logins/get-my-xbox-verification';
+export type { VerifyMyXboxWithDiscord$Params as VerifyMyXboxWithDiscord$Params } from './fn/external-logins/verify-my-xbox-with-discord';
+export { verifyMyXboxWithDiscord as verifyMyXboxWithDiscord } from './fn/external-logins/verify-my-xbox-with-discord';
 export type { StartExternalLoginLink$Params as StartExternalLoginLink$Params } from './fn/external-logins/start-external-login-link';
 export { startExternalLoginLink as startExternalLoginLink } from './fn/external-logins/start-external-login-link';
 export type { ExternalLoginLink$Params as ExternalLoginLink$Params } from './fn/external-logins/external-login-link';

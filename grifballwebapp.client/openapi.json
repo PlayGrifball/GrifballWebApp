@@ -1861,6 +1861,40 @@
         }
       }
     },
+    "/me/xbox-verification/discord": {
+      "post": {
+        "tags": [
+          "ExternalLogins"
+        ],
+        "summary": "Finishes proving a gamertag with Discord (the link started with the verify purpose): joins this account to the Discord\naccount that signed in, as linking it does, then proves the Xbox account Discord has verified for it.",
+        "operationId": "VerifyMyXboxWithDiscord",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/me/external-logins/link-token": {
       "post": {
         "tags": [
@@ -1871,6 +1905,13 @@
         "parameters": [
           {
             "name": "provider",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "purpose",
             "in": "query",
             "schema": {
               "type": "string"
@@ -21117,6 +21158,7 @@
       },
       "XboxVerificationDto": {
         "required": [
+          "discordOffered",
           "gamertag",
           "offered",
           "proof"
@@ -21126,6 +21168,10 @@
           "offered": {
             "type": "boolean",
             "description": "This server offers Sign in with Xbox, the way to verify."
+          },
+          "discordOffered": {
+            "type": "boolean",
+            "description": "This server can also prove it from the Xbox account connected to their Discord."
           },
           "gamertag": {
             "type": "string",

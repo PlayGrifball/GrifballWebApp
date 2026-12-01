@@ -1,7 +1,7 @@
 @if (status(); as s) {
   @if (s.proof) {
     <p class="xbox-verified">✓ Verified Xbox account: <strong>{{ s.gamertag }}</strong></p>
-  } @else if (s.offered) {
+  } @else if (s.offered || s.discordOffered) {
     <section class="hud-section hud-panel hud-panel--soft xbox-prompt" aria-labelledby="xbox-verify-title">
       <h2 id="xbox-verify-title" class="hud-h2">Verify your gamertag</h2>
       @if (s.gamertag) {
@@ -9,7 +9,14 @@
       } @else {
         <p>Sign in with Xbox to add your gamertag, so your games count towards your stats.</p>
       }
-      <button mat-flat-button type="button" [disabled]="busy()" (click)="verify()">Sign in with Xbox</button>
+      <div class="xbox-ways">
+        @if (s.offered) {
+          <button mat-flat-button type="button" [disabled]="busy()" (click)="verify()">Sign in with Xbox</button>
+        }
+        @if (s.discordOffered) {
+          <button mat-stroked-button type="button" [disabled]="busy()" (click)="verifyWithDiscord()">Use the Xbox account connected to my Discord</button>
+        }
+      </div>
       @if (message(); as m) {
         <p role="status">{{ m }}</p>
       }

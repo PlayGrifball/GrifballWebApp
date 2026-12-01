@@ -7,3 +7,5 @@
 .xbox-prompt p, .xbox-verified { margin: 0; }
 
 .xbox-verified { color: var(--hud-muted); }
+
+.xbox-ways { display: flex; flex-wrap: wrap; gap: 12px; }

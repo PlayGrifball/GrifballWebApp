@@ -34,6 +34,13 @@ public interface IXboxProofService
     /// included (nested ones are one), so the caller neither commits nor rolls back after it.
     /// </summary>
     Task<XboxProofResult> Prove(int userId, long xuid, XboxProof proof, CancellationToken ct = default);
+
+    /// <summary>
+    /// The person has a verified Xbox connection on the Discord account they just signed in with: <paramref name="connectionId"/>
+    /// and <paramref name="gamertag"/> are what Discord says of it. Finds the Xbox account it is and proves it
+    /// (<see cref="XboxProof.DiscordConnection"/>), as <see cref="Prove"/> does.
+    /// </summary>
+    Task<XboxProofResult> ProveDiscordConnection(int userId, string connectionId, string gamertag, CancellationToken ct = default);
 }
 
 /// <inheritdoc/>
@@ -120,6 +127,44 @@ public class XboxProofService : IXboxProofService
         await _context.SaveChangesAsync(ct);
         await _context.CommitTransactionAsync(ct);
         return new(XboxProofOutcome.Verified);
+    }
+
+    public async Task<XboxProofResult> ProveDiscordConnection(int userId, string connectionId, string gamertag, CancellationToken ct = default)
+    {
+        var xuid = await XuidOfConnection(connectionId, gamertag, ct);
+        return xuid is null ? new(XboxProofOutcome.Refused, LookupFailed) : await Prove(userId, xuid.Value, XboxProof.DiscordConnection, ct);
+    }
+
+    /// <summary>
+    /// The Xbox account of a Discord connection. Discord documents the connection's id only as "id of the connection account": when
+    /// it is the XUID, the account it names has the connection's gamertag, which settles it; otherwise the gamertag Discord
+    /// verified is looked up. The shape of the id (never its value) is logged, to know which it is.
+    /// </summary>
+    private async Task<long?> XuidOfConnection(string connectionId, string gamertag, CancellationToken ct)
+    {
+        try
+        {
+            var numeric = long.TryParse(connectionId, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var asXuid);
+            if (_logger.IsEnabled(LogLevel.Information))
+                _logger.LogInformation("Discord Xbox connection: id numeric {Numeric}, {Length} characters", numeric, connectionId.Length);
+            if (numeric && (await _xboxUsers.GetsertXboxUserByXuid(asXuid, ct)).Gamertag.Equals(gamertag, StringComparison.OrdinalIgnoreCase))
+                return asXuid;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _logger.LogInformation(e, "Discord Xbox connection id is not an Xbox account the site can look up");
+        }
+
+        try
+        {
+            var (account, _) = await _xboxUsers.GetsertXboxUserByGamertag(gamertag, ct);
+            return account?.XboxUserID;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _logger.LogWarning(e, "Could not look up the gamertag of a Discord Xbox connection");
+            return null;
+        }
     }
 
     /// <summary>Why the holder can't be merged into the user, or null. Proving the Xbox account proves nothing about a holder

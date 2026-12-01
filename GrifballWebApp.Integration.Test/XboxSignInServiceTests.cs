@@ -39,7 +39,7 @@ public class XboxSignInServiceTests
             .Returns(_ => _context.XboxUsers.FirstAsync(x => x.XboxUserID == Xuid));
         var proofs = new XboxProofService(_context, xboxUsers, new UserMergeService(_context, Substitute.For<ICurrentUserService>()),
             new GamertagMatching(_context), TimeProvider.System, NullLogger<XboxProofService>.Instance);
-        _service = new XboxSignInService(_userManager, _context, proofs, NullLogger<XboxSignInService>.Instance);
+        _service = new XboxSignInService(_userManager, _context, proofs, NullLogger<XboxSignInService>.Instance, Substitute.For<IDiscordConnectionsClient>());
     }
 
     [TearDown]

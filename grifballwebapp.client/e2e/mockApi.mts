@@ -809,7 +809,7 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     '/api/users/999/spartan': answer('getUserSpartan', { choice: null, files: [], hasEquippedSet: false, renderError: null, renderState: null, renderedAt: null, weapon: null }),
     '/api/me/theme': answer('getMyTheme', null),
     '/api/me/external-logins': answer('getMyExternalLogins', { hasPassword: true, logins: [{ loginProvider: 'Discord', providerKey: '81234567890123456', providerDisplayName: 'Discord' }], providers: [{ name: 'Discord', displayName: 'Discord' }] }),
-    '/api/me/xbox-verification': answer('getMyXboxVerification', { offered: true, gamertag: 'Sgt Grif', proof: null }),
+    '/api/me/xbox-verification': answer('getMyXboxVerification', { offered: true, discordOffered: true, gamertag: 'Sgt Grif', proof: null }),
     '/api/seasons/13/signups/mine': answer('getSignup', null),
     '/api/seasons/13/signups/mine/timeslots': answer('getTimeslots', timeslots),
     '/api/seasons/12/signups': answer('getSignups', players.map((personName, i) => ({ seasonID: 12, userID: i, personName, timestamp: `2026-10-2${i}T18:0${i}:00Z`,

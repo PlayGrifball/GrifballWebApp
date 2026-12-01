@@ -1,6 +1,7 @@
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Server.Mcp;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.OAuth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
@@ -35,7 +36,10 @@ public class ExternalLoginsController : ControllerBase
     public const string MergeTokenPurpose = "GrifballWebApp.ExternalLogins.Merge";
     public static readonly TimeSpan MergeTokenLifetime = TimeSpan.FromMinutes(10);
     /// <summary>The members a link refused with an offer to merge adds to its problem.</summary>
+    /// <summary>The link token's purpose for proving a gamertag with the Xbox connection of the Discord account (it asks Discord for the `connections` scope).</summary>
+    public const string VerifyPurpose = "verify";
     public const string MergeTokenMember = "mergeToken";
+    private static readonly string[] DiscordVerificationScope = ["identify", "connections"];
     public const string MergeAccountMember = "mergeAccount";
 
     private readonly SignInManager<User> _signInManager;
@@ -100,7 +104,43 @@ public class ExternalLoginsController : ControllerBase
         if (status is null)
             return this.NotFoundProblem("User not found");
         status.Offered = await IsConfiguredProvider(XboxAuthentication.Scheme);
+        status.DiscordOffered = await IsConfiguredProvider(DiscordAccountLinkService.DiscordProvider);
         return status;
+    }
+
+    /// <summary>
+    /// Finishes proving a gamertag with Discord (the link started with the verify purpose): joins this account to the Discord
+    /// account that signed in, as linking it does, then proves the Xbox account Discord has verified for it.
+    /// </summary>
+    [DenyAccessToken]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
+    [HttpPost("me/xbox-verification/discord", Name = "VerifyMyXboxWithDiscord")]
+    public async Task<IActionResult> VerifyWithDiscord()
+    {
+        if (GetUserID() is not int userId)
+            return Unauthorized();
+
+        var info = await _signInManager.GetExternalLoginInfoAsync(userId.ToString());
+        if (info is null)
+            return this.BadRequestProblem("The Discord sign-in expired or was started by a different account. Try again.");
+        await HttpContext.SignOutAsync(IdentityConstants.ExternalScheme);
+
+        var token = info.AuthenticationTokens?.FirstOrDefault(t => t.Name == "access_token")?.Value;
+        if (token is null)
+            return this.BadRequestProblem("Discord did not share its connections. Try again, and allow it to.");
+
+        // The Discord account is this person's, so it is this account's: or it is another account's, which they may merge in
+        if (await _selfMerge.Offer(userId, info.LoginProvider, info.ProviderKey, HttpContext.RequestAborted) is { } offer)
+            return Offered(userId, info, info.ProviderDisplayName ?? info.LoginProvider, offer);
+        if (await _externalLoginService.Link(userId, info) is not (LinkLoginResult.Linked or LinkLoginResult.AlreadyLinked))
+            return this.BadRequestProblem("Failed to link your Discord account");
+
+        var proven = await _xbox.VerifyWithDiscordAsync(userId, token, HttpContext.RequestAborted);
+        if (proven.Refusal is null)
+            return NoContent();
+        return proven.Conflict ? this.ConflictProblem(proven.Refusal) : this.BadRequestProblem(proven.Refusal);
     }
 
     /// <summary>Starts linking a provider to the signed-in user. Returns the token for <see cref="Link"/>.</summary>
@@ -108,15 +148,17 @@ public class ExternalLoginsController : ControllerBase
     [ProducesResponseType(typeof(StartLinkResponseDto), StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     [HttpPost("me/external-logins/link-token", Name = "StartExternalLoginLink")]
-    public async Task<IActionResult> StartLink([FromQuery] string provider)
+    public async Task<IActionResult> StartLink([FromQuery] string provider, [FromQuery] string? purpose = null)
     {
         if (GetUserID() is not int userId)
             return Unauthorized();
 
         if (!await IsConfiguredProvider(provider))
             return this.BadRequestProblem($"Unknown login provider '{provider}'");
+        if (purpose is not null && (purpose != VerifyPurpose || provider != DiscordAccountLinkService.DiscordProvider))
+            return this.BadRequestProblem($"'{provider}' has no '{purpose}' to link for");
 
-        var token = _linkTokenProtector.Protect(userId + ":" + provider, LinkTokenLifetime);
+        var token = _linkTokenProtector.Protect(purpose is null ? $"{userId}:{provider}" : $"{userId}:{provider}:{purpose}", LinkTokenLifetime);
         return Ok(new StartLinkResponseDto { Token = token });
     }
 
@@ -138,16 +180,20 @@ public class ExternalLoginsController : ControllerBase
             return this.BadRequestProblem("This link request is invalid or has expired. Start again from your profile.");
         }
 
-        var parts = payload.Split(':', 2);
-        if (parts.Length != 2 || !int.TryParse(parts[0], out var userId) || parts[1] != provider)
+        var parts = payload.Split(':', 3);
+        if (parts.Length < 2 || !int.TryParse(parts[0], out var userId) || parts[1] != provider || (parts.Length == 3 && parts[2] != VerifyPurpose))
             return this.BadRequestProblem("This link request is invalid or has expired. Start again from your profile.");
 
         if (!await IsConfiguredProvider(provider))
             return this.BadRequestProblem($"Unknown login provider '{provider}'");
 
         // Relative like ExternalLogin's "login?callback=true": the provider callback (/signin-discord) redirects here.
-        var redirectUrl = $"profile/{userId}?linkCallback=true";
+        var verifying = parts.Length == 3 && parts[2] == VerifyPurpose;
+        var redirectUrl = verifying ? "verify?discordCallback=true" : $"profile/{userId}?linkCallback=true";
         var properties = _signInManager.ConfigureExternalAuthenticationProperties(provider, redirectUrl, userId.ToString());
+        // The connections are Discord's to share only with the scope asked for, and only for this: a plain link needs no more than who they are
+        if (verifying)
+            properties.SetParameter(OAuthChallengeProperties.ScopeKey, (ICollection<string>)DiscordVerificationScope);
         return Challenge(properties, provider);
     }
 
