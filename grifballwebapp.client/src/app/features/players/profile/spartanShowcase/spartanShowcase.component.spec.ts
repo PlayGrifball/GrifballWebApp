@@ -59,14 +59,28 @@ describe('SpartanShowcaseComponent', () => {
     expect(el().querySelector('canvas')!.getAttribute('aria-label')).toBe('IxGingy in 3D');
   });
 
-  it('poses the one 3D model as neutral, and as the stance when asked', async () => {
+  it('opens the one 3D model in the user\'s stance, and as neutral when asked', async () => {
     await show(profile({ files: ['glb', 'neutral-body', 'stance-body'], renderedAt: '2026-11-20T10:00:00Z' }));
-    await choose('In stance');
 
     expect(shown).toEqual(['/api/users/21/spartan/glb?v=2026-11-20T10%3A00%3A00Z']);
-    expect(played).toEqual(['neutral', 'stance']);
+    expect(played).toEqual(['stance']);
     expect(select()!.value).toBe('stance');
+    await choose('Neutral pose');
+    expect(played).toEqual(['stance', 'neutral']);
+    expect(select()!.value).toBe('neutral');
     expect(el().querySelector('label[for="spartan-pose-21"]')!.textContent!.trim()).toBe('Pose');
+  });
+
+  it('opens in neutral when no stance was rendered, or the model lacks it', async () => {
+    clips = ['neutral', 'stance', 'Ruthless War Club'];
+    await show(profile({ files: ['glb', 'neutral-body'] }));
+    expect(played).toEqual(['neutral']);
+    expect(select()!.value).toBe('neutral');
+
+    clips = ['neutral', 'Ruthless War Club'];
+    await show(profile({ files: ['glb', 'neutral-body', 'stance-body'], renderedAt: '2026-11-21T10:00:00Z' }));
+    expect(played.at(-1)).toBe('neutral');
+    expect(select()!.value).toBe('neutral');
   });
 
   it('offers every other pose the model carries, by its name, and poses the model in it', async () => {
@@ -91,12 +105,22 @@ describe('SpartanShowcaseComponent', () => {
     expect(shown).toEqual(['/api/users/21/spartan/glb']);
   });
 
-  it('goes back to neutral when a new model lacks the pose it was in', async () => {
+  it('goes back to the user\'s stance when a new model lacks the pose it was in', async () => {
     clips = ['neutral', 'stance', 'Ruthless War Club'];
     await show(profile({ files: ['glb', 'neutral-body', 'stance-body'], renderedAt: '2026-11-20T10:00:00Z' }));
     await choose('Ruthless War Club');
 
     clips = ['neutral', 'stance'];
+    await show(profile({ files: ['glb', 'neutral-body', 'stance-body'], renderedAt: '2026-11-21T10:00:00Z' }));
+
+    expect(select()!.value).toBe('stance');
+    expect(played.at(-1)).toBe('stance');
+  });
+
+  it('keeps the pose picked when a new model still has it', async () => {
+    await show(profile({ files: ['glb', 'neutral-body', 'stance-body'], renderedAt: '2026-11-20T10:00:00Z' }));
+    await choose('Neutral pose');
+
     await show(profile({ files: ['glb', 'neutral-body', 'stance-body'], renderedAt: '2026-11-21T10:00:00Z' }));
 
     expect(select()!.value).toBe('neutral');

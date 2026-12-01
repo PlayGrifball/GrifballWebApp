@@ -23,8 +23,15 @@ export class SpartanShowcaseComponent {
 
   /** The clips of the model shown. */
   private readonly clips = signal<readonly string[]>([]);
-  /** Which pose (clip) the one 3D model is in. */
-  readonly pose = signal('neutral');
+  /** The pose the visitor picked; null until they pick one. */
+  private readonly picked = signal<string | null>(null);
+  /** Which pose (clip) the one 3D model is in: the one picked, else the user's stance when one was rendered, else neutral. */
+  readonly pose = computed(() => {
+    const clips = this.clips();
+    // Before the model has said what it carries, the stance is taken to be there, so the model is first shown in it
+    const stance = this.hasFile('stance-body') && (clips.length === 0 || clips.includes('stance'));
+    return this.picked() ?? (stance ? 'stance' : 'neutral');
+  });
 
   /** Neutral, the user's stance when one was rendered, then each other pose the model carries (the hammer and sword ones) by its name. */
   readonly poses = computed<SpartanPose[]>(() => {
@@ -44,13 +51,13 @@ export class SpartanShowcaseComponent {
   };
   readonly hasFile = (name: string): boolean => !!this.profile()?.files?.includes(name);
 
-  /** A new model that lacks the pose it was in goes back to neutral. */
+  /** A new model that lacks the pose picked opens as if none had been. */
   shown(clips: readonly string[]): void {
     this.clips.set(clips);
-    if (!this.poses().some(p => p.clip === this.pose())) this.pose.set('neutral');
+    if (!this.poses().some(p => p.clip === this.picked())) this.picked.set(null);
   }
 
   choose(event: Event): void {
-    this.pose.set((event.target as HTMLSelectElement).value);
+    this.picked.set((event.target as HTMLSelectElement).value);
   }
 }

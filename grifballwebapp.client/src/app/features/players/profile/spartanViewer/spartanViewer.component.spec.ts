@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { AppLog } from '@core/telemetry/appLog';
+import { ENERGY_SWORD_EXTENSION } from './energySword';
 import { createSpartanScene, keepInView, releaseModel, SPARTAN_SCENE, SpartanScene, SpartanSceneFactory } from './spartanScene';
 import { SpartanViewerComponent } from './spartanViewer.component';
 
@@ -375,6 +376,44 @@ describe('createSpartanScene', () => {
 
     expect(dispose).toHaveBeenCalled();
   });
+
+  // The triangle drawn as an energy sword blade, every texture it needs the same one white dot
+  const bladeTriangle = (): string => {
+    const gltf = JSON.parse(atob(triangle.split(',')[1]));
+    const dot = document.createElement('canvas').toDataURL('image/png');
+    const slots = ['AlphaMap', 'EnergyLayer1', 'EnergyLayer2', 'Flowmap', 'FlowmapOffset', 'Palette', 'RevealGradient', 'UvDistort'];
+    gltf.images = [{ uri: dot }];
+    gltf.textures = [{ source: 0 }];
+    gltf.materials = [{ extensions: { [ENERGY_SWORD_EXTENSION]: { textures: Object.fromEntries(slots.map(slot => [slot, 0])), values: {} } } }];
+    gltf.extensionsUsed = [ENERGY_SWORD_EXTENSION];
+    gltf.meshes[0].primitives[0].material = 0;
+    return `data:model/gltf+json;base64,${btoa(JSON.stringify(gltf))}`;
+  };
+
+  for (const { motion, reduced, time } of [
+    { motion: 'moves an energy sword blade as frames are drawn', reduced: false, time: 2 },
+    { motion: 'holds an energy sword blade still for a visitor who asked for reduced motion', reduced: true, time: 0 },
+  ]) {
+    it(motion, async () => {
+      if (!webgl) { pending('This browser has no WebGL.'); return; }
+      const THREE = await import('three');
+      const add = spyOn(THREE.Scene.prototype, 'add').and.callThrough();
+      const matchMedia = window.matchMedia.bind(window);
+      spyOn(window, 'matchMedia').and.callFake(query => query.includes('reduced-motion') ? { matches: reduced } as MediaQueryList : matchMedia(query));
+      let now = 1000;
+      spyOn(performance, 'now').and.callFake(() => now);
+      const frames = window.requestAnimationFrame as jasmine.Spy<typeof window.requestAnimationFrame>;
+      const scene = await createSpartanScene(document.createElement('canvas'), jasmine.createSpyObj<AppLog>('AppLog', ['warn']));
+      await scene.show(bladeTriangle());
+      const mesh = add.calls.mostRecent().args[0].children[0] as unknown as { material: { uniforms: { time: { value: number } } } };
+
+      now = 3000;
+      frames.calls.mostRecent().args[0](now);
+
+      expect(mesh.material.uniforms.time.value).toBe(time);
+      scene.dispose();
+    }, 30000);
+  }
 
   it('refuses a model that is not one', async () => {
     if (!webgl) { pending('This browser has no WebGL.'); return; }

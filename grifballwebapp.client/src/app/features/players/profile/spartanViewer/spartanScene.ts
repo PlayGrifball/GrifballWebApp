@@ -62,7 +62,7 @@ export const createSpartanScene = async (canvas: HTMLCanvasElement, log: Pick<Ap
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.enablePan = false;
-  // A visitor who asked for reduced motion gets the first frame of each pose, and turns the model themselves
+  // A visitor who asked for reduced motion gets the first frame of each pose, a still sword blade, and turns the model themselves
   const moving = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   controls.autoRotate = moving;
   controls.autoRotateSpeed = 1.5;
@@ -99,7 +99,7 @@ export const createSpartanScene = async (canvas: HTMLCanvasElement, log: Pick<Ap
   resize();
   renderer.setAnimationLoop(() => {
     const now = performance.now();
-    for (const blade of blades) blade.uniforms['time'].value = (now - start) / 1000;
+    if (moving) for (const blade of blades) blade.uniforms['time'].value = (now - start) / 1000;
     // A stalled frame (a model being set up, a hidden tab) does not skip the clip ahead
     if (moving) mixer?.update(Math.min((now - drawn) / 1000, 0.1));
     drawn = now;
