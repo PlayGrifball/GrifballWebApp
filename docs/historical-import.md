@@ -10,7 +10,9 @@ The app downloads and imports it itself; the Node `archive-tools` scripts that u
   environment needs no setup). Each entry says what the import reads from it (season stats tabs, database tables of stats
   with a season column (`StatsTable`: the grifball.info backup, split by season, division and phase, its season IDs named
   in its entry since the workbook has no names), Waypoint game lists, per-game carnage tabs, the champions record, the
-  Late League players list, the team standings). Dead sources are listed, never downloaded.
+  Late League players list, the team standings). Dead sources are listed, never downloaded. A live source without a
+  config says why in its entry (`Unread`): what it holds, and where that comes from already or what keeps it from being
+  read (no layout for it, or a season it would need that is the owner's call).
 - **Snapshots** (`Event.HistoricalSourceSnapshots`): a refresh downloads each enabled source (Google Sheets as their
   xlsx export, a tab's CSV when the export is refused; pages at their URL; Wayback captures at their permanent URL)
   and keeps the content only when its SHA-256 changed. The import reads each source's latest snapshot, so a sheet that
