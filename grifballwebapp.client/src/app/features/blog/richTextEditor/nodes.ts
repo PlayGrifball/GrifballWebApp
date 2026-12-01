@@ -17,8 +17,7 @@ export const Embed = Node.create({
     return [{
       tag: 'div[data-embed]',
       getAttrs: element => {
-        const provider = element.getAttribute('data-embed') as EmbedProvider;
-        const id = element.getAttribute('data-id') ?? '';
+        const { embed: provider, id = '' } = (element as HTMLElement).dataset as { embed: EmbedProvider, id?: string };
         return provider in EMBED_LABELS && isEmbedId(provider, id) ? { provider, id } : false;
       },
     }];
@@ -42,8 +41,8 @@ export const SiteCard = Node.create({
     return [{
       tag: 'div[data-card]',
       getAttrs: element => {
-        const kind = element.getAttribute('data-card') as SiteCardKind;
-        const id = Number(element.getAttribute('data-id'));
+        const { card: kind, id: text } = (element as HTMLElement).dataset as { card: SiteCardKind, id?: string };
+        const id = Number(text);
         return kind in SITE_CARD_LABELS && Number.isSafeInteger(id) && id > 0 ? { kind, id } : false;
       },
     }];
