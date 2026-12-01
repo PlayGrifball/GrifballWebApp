@@ -23,7 +23,7 @@ import { SourceButtonStore, SourceQuery } from './sourceButton.store';
       display: inline-flex;
       align-items: center;
       min-height: 44px;
-      padding: 0;
+      padding: 0 8px;
       border: 0;
       background: none;
       color: var(--hud-accent);
