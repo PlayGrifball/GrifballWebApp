@@ -32,18 +32,18 @@ export interface SourceGroup {
   rows: PageSourceDto[];
 }
 
-/** The rows by source, in the order each source first appears. */
+/** The rows in their order, split where the source changes: rows loaded later are only ever added at the end. */
 export function bySource(rows: readonly PageSourceDto[]): SourceGroup[] {
-  const groups = new Map<string, SourceGroup>();
+  const groups: SourceGroup[] = [];
   for (const row of rows) {
-    let group = groups.get(row.sourceID);
-    if (!group) {
+    let group = groups.at(-1);
+    if (group?.sourceID !== row.sourceID) {
       group = { sourceID: row.sourceID, title: row.sourceTitle ?? row.sourceID, url: row.sourceUrl, rows: [] };
-      groups.set(row.sourceID, group);
+      groups.push(group);
     }
     group.rows.push(row);
   }
-  return [...groups.values()];
+  return groups;
 }
 
 /** Where what a page shows came from: each source with the tabs, cells and text read from it. */

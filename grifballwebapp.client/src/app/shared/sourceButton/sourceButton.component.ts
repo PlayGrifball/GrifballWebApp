@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import type { SourcePage } from '@api/models';
 import { SourceButtonStore, SourceQuery } from './sourceButton.store';
@@ -37,14 +37,26 @@ export class SourceButtonComponent {
 
   readonly total = this.store.total;
 
+  /** The dialog is on its way: further clicks open no second one. */
+  private opening = false;
+  private destroyed = false;
+
   constructor() {
     this.store.query.use(this.query);
+    inject(DestroyRef).onDestroy(() => this.destroyed = true);
   }
 
   async open(): Promise<void> {
     const data = this.query();
-    if (!data) return;
-    const { SourceDialogComponent } = await import('./sourceDialog.component');
-    this.dialog.open(SourceDialogComponent, { data, width: '720px', maxWidth: '95vw', maxHeight: '85vh' });
+    if (!data || this.opening) return;
+    this.opening = true;
+    try {
+      const { SourceDialogComponent } = await import('./sourceDialog.component');
+      // Not for a page left (or changed) meanwhile
+      if (!this.destroyed && this.query() === data)
+        this.dialog.open(SourceDialogComponent, { data, width: '720px', maxWidth: '95vw', maxHeight: '85vh' });
+    } finally {
+      this.opening = false;
+    }
   }
 }

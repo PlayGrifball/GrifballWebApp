@@ -12,10 +12,10 @@ const row = (id: number, overrides: Partial<PageSourceDto> = {}): PageSourceDto 
 });
 
 describe('bySource', () => {
-  it('groups rows by source, in the order each first appears', () => {
+  it('splits the rows where the source changes, keeping their order', () => {
     const groups = bySource([row(1), row(2, { sourceID: 'b' }), row(3)]);
 
-    expect(groups.map(g => [g.sourceID, g.rows.map(r => r.historicalProvenanceID)])).toEqual([['wl23', [1, 3]], ['b', [2]]]);
+    expect(groups.map(g => [g.sourceID, g.rows.map(r => r.historicalProvenanceID)])).toEqual([['wl23', [1]], ['b', [2]], ['wl23', [3]]]);
   });
 });
 

@@ -2,7 +2,7 @@
 
 <mat-dialog-content>
   <p class="src-note">The spreadsheets and cells of the historical archive behind this page.</p>
-  @for (group of groups(); track group.sourceID) {
+  @for (group of groups(); track group.rows[0].historicalProvenanceID) {
     <section class="src-group">
       <h3 class="src-title">
         @if (group.url) {

@@ -87,7 +87,7 @@ public class HistoricalProvenanceService(IApplicationDbContext context, SeasonVi
     /// <summary>
     /// Where what a page shows came from: the rows of its own entity first, then of what it lists (a season's teams and
     /// matches, a team's roster, a player's stats), a page at a time. Only of seasons <paramref name="viewer"/> may see; null
-    /// when there is no such page for them. A <paramref name="take"/> of 0 only counts.
+    /// when there is no such page for them (a player or Halo match nothing is recorded for just has no rows). A <paramref name="take"/> of 0 only counts.
     /// </summary>
     public async Task<PageSourcesDto?> ForPage(SourcePage page, string key, SeasonViewer viewer, int skip, int take, CancellationToken ct)
     {
@@ -164,6 +164,7 @@ public class HistoricalProvenanceService(IApplicationDbContext context, SeasonVi
             new(nameof(Domain.League.SeasonAward), await KeysOf(season.SelectMany(s => s.Awards).Select(a => a.SeasonAwardID), ct)),
             new(nameof(Domain.League.PlayerChampionship), await KeysOf(season.SelectMany(s => s.PlayerChampionships).Select(c => c.PlayerChampionshipID), ct)),
             new(nameof(Domain.League.Team), await KeysOf(context.Teams.Where(t => t.SeasonID == seasonID).Select(t => t.TeamID), ct)),
+            new(nameof(Domain.League.TeamPlayer), await KeysOf(context.Teams.Where(t => t.SeasonID == seasonID).SelectMany(t => t.TeamPlayers).Select(p => p.TeamPlayerID), ct)),
             new(nameof(Domain.League.SeasonMatch), await KeysOf(context.SeasonMatches.Where(m => m.SeasonID == seasonID).Select(m => m.SeasonMatchID), ct)),
             new(nameof(Domain.League.PlayerSeasonStat), await KeysOf(context.PlayerSeasonStats.Where(p => p.SeasonID == seasonID).Select(p => p.PlayerSeasonStatID), ct)),
             new(nameof(RecordedGame), await KeysOf(context.RecordedGames.Where(g => g.SeasonID == seasonID).Select(g => g.RecordedGameID), ct)),
@@ -194,6 +195,7 @@ public class HistoricalProvenanceService(IApplicationDbContext context, SeasonVi
         [
             new(nameof(Domain.League.Team), [Key(teamID)]),
             new(nameof(Domain.League.TeamPlayer), await KeysOf(team.SelectMany(t => t.TeamPlayers).Select(p => p.TeamPlayerID), ct)),
+            new(nameof(Domain.League.SeasonMatch), await KeysOf(context.SeasonMatches.Where(m => m.HomeTeamID == teamID || m.AwayTeamID == teamID).Select(m => m.SeasonMatchID), ct)),
             new(nameof(Domain.League.PlayerSeasonStat), await KeysOf(context.PlayerSeasonStats.Where(p => p.TeamID == teamID).Select(p => p.PlayerSeasonStatID), ct)),
             new(nameof(Domain.League.PlayerChampionship), await KeysOf(season.SelectMany(s => s.PlayerChampionships).Where(c => c.TeamID == teamID).Select(c => c.PlayerChampionshipID), ct)),
             new(nameof(Domain.League.SeasonAward), await KeysOf(season.SelectMany(s => s.Awards).Where(a => a.TeamID == teamID).Select(a => a.SeasonAwardID), ct)),
@@ -310,6 +312,9 @@ public class HistoricalProvenanceService(IApplicationDbContext context, SeasonVi
 
     private async Task<List<HistoricalProvenanceDto>> Dtos(List<HistoricalProvenance> rows, CancellationToken ct)
     {
+        // A count asks for no rows: no sources to read
+        if (rows.Count == 0)
+            return [];
         var sourceIDs = rows.Select(r => r.SourceID).Distinct().ToList();
         var found = await context.HistoricalSources.AsNoTracking().Where(s => sourceIDs.Contains(s.HistoricalSourceID))
             .Select(s => new { s.HistoricalSourceID, s.Title, s.Url, s.SheetKey, s.Gid, s.CsvSheetName, s.TabGids })

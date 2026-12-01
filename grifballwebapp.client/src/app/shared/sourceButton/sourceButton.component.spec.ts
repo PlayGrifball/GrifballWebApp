@@ -41,6 +41,24 @@ describe('SourceButtonComponent', () => {
     expect(dialog.open).toHaveBeenCalledOnceWith(SourceDialogComponent, jasmine.objectContaining({ data: { page: 'Team', key: '7' } }));
   });
 
+  it('opens one dialog however often it is clicked while that loads', async () => {
+    await counted(7, r => r.flush({ total: 3, rows: [] }));
+
+    await Promise.all([fixture.componentInstance.open(), fixture.componentInstance.open()]);
+
+    expect(dialog.open).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens nothing for a page left while the dialog loads', async () => {
+    await counted(7, r => r.flush({ total: 3, rows: [] }));
+
+    const opening = fixture.componentInstance.open();
+    fixture.destroy();
+    await opening;
+
+    expect(dialog.open).not.toHaveBeenCalled();
+  });
+
   it('stays away from a page with nothing recorded', async () => {
     await counted(7, r => r.flush({ total: 0, rows: [] }));
 

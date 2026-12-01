@@ -21,13 +21,13 @@ internal sealed class HistoricalPageSourcesUnitTests : ApplicationDbContextTests
     private static readonly Guid Run = Guid.Parse("0b4a7c1e-91f3-4d6a-8e25-5c3f0d2a7b19");
     private static readonly Guid HaloMatch = Guid.Parse("7d1f0a52-3b7e-4a43-9a6f-1c2d3e4f5a6b");
 
-    private static readonly string[] SeasonEntities = ["Season", "Team", "SeasonMatch", "PlayerSeasonStat", "RecordedGame"];
-    private static readonly string[] TeamEntities = ["Team", "TeamPlayer", "PlayerSeasonStat"];
+    private static readonly string[] SeasonEntities = ["Season", "Team", "TeamPlayer", "SeasonMatch", "PlayerSeasonStat", "RecordedGame"];
+    private static readonly string[] TeamEntities = ["Team", "TeamPlayer", "SeasonMatch", "PlayerSeasonStat"];
     private static readonly string[] SeasonMatchEntities = ["SeasonMatch", "RecordedGame", "RecordedGameParticipant", "Match"];
     private static readonly string[] MatchEntities = ["Match"];
     private static readonly string[] UserEntities = ["User", "TeamPlayer", "PlayerSeasonStat", "RecordedGameParticipant"];
     private static readonly string[] HiddenUserEntities = ["User"];
-    private static readonly string[] MiddleEntities = ["Team", "SeasonMatch"];
+    private static readonly string[] MiddleEntities = ["Team", "TeamPlayer"];
     private static readonly string[] MatchmakingEntities = ["MatchmakingSeason"];
 
     private HistoricalProvenanceService _service = null!;
@@ -137,8 +137,8 @@ internal sealed class HistoricalPageSourcesUnitTests : ApplicationDbContextTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That((counted!.Total, counted.Rows.Count), Is.EqualTo((5, 0)));
-            Assert.That(middle!.Total, Is.EqualTo(5));
+            Assert.That((counted!.Total, counted.Rows.Count), Is.EqualTo((6, 0)));
+            Assert.That(middle!.Total, Is.EqualTo(6));
             Assert.That(middle.Rows.Select(r => r.Entity), Is.EqualTo(MiddleEntities));
         }
     }
