@@ -20,6 +20,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Component, input } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { DraftHelperComponent } from '../draftHelper/draftHelper.component';
+import { stubSourceButton } from '@shared/testing/stubSourceButton';
 
 /** The draft helper (tested on its own): here only that the page gives it the season and the draft's state. */
 @Component({ selector: 'app-draft-helper', template: '' })
@@ -84,6 +85,7 @@ describe('TeamBuilderComponent', () => {
     mockAccountService.isEventOrganizer.and.returnValue(false);
     mockAccountService.personID.and.returnValue(0);
 
+    stubSourceButton(TeamBuilderComponent);
     await TestBed.configureTestingModule({
       imports: [TeamBuilderComponent],
       providers: [
@@ -1200,6 +1202,7 @@ describe('TeamBuilderComponent remove captain request (HttpTestingController)', 
     mockAccountService.isEventOrganizer.and.returnValue(true);
     mockAccountService.personID.and.returnValue(0);
 
+    stubSourceButton(TeamBuilderComponent);
     await TestBed.configureTestingModule({
       imports: [TeamBuilderComponent],
       providers: [

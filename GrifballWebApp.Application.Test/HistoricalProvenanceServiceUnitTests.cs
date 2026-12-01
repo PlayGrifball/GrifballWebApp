@@ -1,4 +1,5 @@
 using GrifballWebApp.Application.Historical;
+using GrifballWebApp.Application.Seasons;
 using GrifballWebApp.Application.Test.TestDoubles;
 using GrifballWebApp.Domain.Archive;
 using GrifballWebApp.Domain.Players;
@@ -18,7 +19,7 @@ internal sealed class HistoricalProvenanceServiceUnitTests : ApplicationDbContex
     private HistoricalProvenanceService _service = null!;
 
     [SetUp]
-    public void SetUp() => _service = new HistoricalProvenanceService(Context);
+    public void SetUp() => _service = new HistoricalProvenanceService(Context, new SeasonVisibility(Context));
 
     private void Row(string entity, string key, HistoricalProvenanceKind kind, string source = "wl23", string? sheet = "Stats", string? cells = "A5:K5", string? detail = null)
         => Context.HistoricalProvenance.Add(HistoricalProvenance.Record(entity, key, kind, Run, At, source, sheet, cells, "text", detail, 3, 4));

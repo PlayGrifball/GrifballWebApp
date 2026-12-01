@@ -23,6 +23,7 @@ import { ProfileCommendationsComponent } from './profileCommendations/profileCom
 import { StubProfileCommendationsComponent } from './profileCommendations/profileCommendations.stub';
 import { By } from '@angular/platform-browser';
 import { renderDeferBlocks } from '@shared/testing/renderDeferBlocks';
+import { stubSourceButton } from '@shared/testing/stubSourceButton';
 
 // The linked-accounts section loads its own data; its behaviour is covered by its own spec.
 @Component({ selector: 'app-linked-accounts', template: '<p>linked accounts</p>' })
@@ -66,6 +67,7 @@ describe('ProfileComponent', () => {
   beforeEach(async () => {
     personID = signal<number | null>(null);
     snackBar = jasmine.createSpyObj('MatSnackBar', ['open']);
+    stubSourceButton(ProfileComponent);
     await TestBed.configureTestingModule({
       imports: [ProfileComponent],
       providers: [
@@ -545,6 +547,7 @@ describe('ProfileComponent linked accounts', () => {
 
   beforeEach(async () => {
     personID = signal<number | null>(null);
+    stubSourceButton(ProfileComponent);
     await TestBed.configureTestingModule({
       imports: [ProfileComponent],
       providers: [
@@ -693,6 +696,7 @@ describe('ProfileComponent: region and identity', () => {
   beforeEach(async () => {
     personID = signal<number | null>(null);
     isSysAdmin = signal(false);
+    stubSourceButton(ProfileComponent);
     await TestBed.configureTestingModule({
       imports: [ProfileComponent],
       providers: [

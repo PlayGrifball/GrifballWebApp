@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 import { describeMatch, MatchDetailsComponent, teamName } from './matchDetails.component';
 import { formatSeconds, fromApiTimeSpan, MatchDetailsTeamDto, parseMatchDetails } from './matchDetailsDto';
 import type { MatchDetailsDto as ApiMatchDetailsDto, MatchDetailsPlayerDto as ApiMatchDetailsPlayerDto } from '@api/models';
+import { stubSourceButton } from '@shared/testing/stubSourceButton';
 
 const MATCH_ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
 const URL = '/api/matches/' + MATCH_ID;
@@ -101,6 +102,7 @@ describe('MatchDetailsComponent', () => {
   let el: HTMLElement;
 
   beforeEach(async () => {
+    stubSourceButton(MatchDetailsComponent);
     await TestBed.configureTestingModule({
       imports: [MatchDetailsComponent],
       providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([])],

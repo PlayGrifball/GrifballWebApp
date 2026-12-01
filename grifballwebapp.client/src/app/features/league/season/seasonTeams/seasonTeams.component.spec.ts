@@ -8,6 +8,7 @@ import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
 import { signal, WritableSignal } from '@angular/core';
 import type { SeasonSummaryDto } from '@api/models';
 import type { SeasonTeamDto } from '@api/models';
+import { stubSourceButton } from '@shared/testing/stubSourceButton';
 
 describe('SeasonTeamsComponent', () => {
   let fixture: ComponentFixture<SeasonTeamsComponent>;
@@ -85,6 +86,7 @@ describe('SeasonTeamsComponent', () => {
     api.getSeasonTeams.and.returnValue(of(mockTeams));
     summaries.get.and.returnValue(of(mockSummary));
 
+    stubSourceButton(SeasonTeamsComponent);
     await TestBed.configureTestingModule({
       imports: [SeasonTeamsComponent],
       providers: [

@@ -7,6 +7,7 @@ import { SeasonTabsComponent } from '../seasonTabs/seasonTabs.component';
 import { DataNoticeComponent } from '@shared/dataNotice/dataNotice.component';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { PlayerGradesStore } from './playerGrades.store';
+import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.component';
 
 @Component({
     selector: 'app-player-grades',
@@ -16,6 +17,7 @@ import { PlayerGradesStore } from './playerGrades.store';
         DataNoticeComponent,
         RouterLink,
         SkeletonComponent,
+        SourceButtonComponent,
     ],
     providers: [DecimalPipe, PlayerGradesStore],
     templateUrl: './playerGrades.component.html',

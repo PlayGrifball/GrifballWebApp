@@ -1,0 +1,51 @@
+<button type="button" class="src-x" aria-label="Close" mat-dialog-close><span aria-hidden="true">×</span></button>
+<h2 mat-dialog-title>Where this came from</h2>
+
+<mat-dialog-content>
+  <p class="src-note">The spreadsheets and cells of the historical archive behind this page.</p>
+  @for (group of groups(); track group.rows[0].historicalProvenanceID) {
+    <section class="src-group">
+      <h3 class="src-title">
+        @if (group.url) {
+          <a class="hud-text-link" [href]="group.url" target="_blank" rel="noopener noreferrer">{{group.title}}</a>
+        } @else {
+          {{group.title}}
+        }
+      </h3>
+      <ul class="src-list">
+        @for (row of group.rows; track row.historicalProvenanceID) {
+          <li class="src-item hud-panel hud-panel--soft">
+            <span class="src-kind">{{label(row)}}</span>
+            @if (where(row); as cells) {
+              @if (row.cellsUrl) {
+                <a class="hud-text-link src-where" [href]="row.cellsUrl" target="_blank" rel="noopener noreferrer">{{cells}}</a>
+              } @else {
+                <span class="src-where">{{cells}}</span>
+              }
+            }
+            @if (row.value) {
+              <pre class="src-value">{{row.value}}</pre>
+            }
+            @if (row.detail) {
+              <p class="src-detail">{{row.detail}}</p>
+            }
+          </li>
+        }
+      </ul>
+    </section>
+  }
+  @if (failed()) {
+    <p class="hud-empty hud-empty--error" role="alert">The sources couldn't be loaded.</p>
+  } @else if (loading()) {
+    <p class="src-note" aria-live="polite">Loading…</p>
+  }
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  @if (failed()) {
+    <button type="button" class="hud-btn" (click)="loadMore()">Try again</button>
+  } @else if (rows().length < total()) {
+    <button type="button" class="hud-btn" [disabled]="loading()" (click)="loadMore()">Show more ({{rows().length}} of {{total()}})</button>
+  }
+  <button type="button" class="hud-btn hud-btn--primary src-close" mat-dialog-close>Close</button>
+</mat-dialog-actions>

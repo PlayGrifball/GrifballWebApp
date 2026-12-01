@@ -4,7 +4,12 @@
         <a class="hud-kicker team-kicker" [routerLink]="['/season', seasonID()]">&gt; {{team()?.season?.seasonName ?? 'Season'}} · Team roster</a>
         <h1 class="hud-title">@if (team(); as t) {<ng-container>{{t.teamName}}</ng-container>} @else {&nbsp;}</h1>
         @if (team()) {
-            <a class="team-history-link hud-text-link" [routerLink]="['/history', 'team', teamID()]">Franchise history across seasons</a>
+            <div class="hud-source-line">
+              <a class="team-history-link hud-text-link" [routerLink]="['/history', 'team', teamID()]">Franchise history across seasons</a>
+              @if (!team()!.season.isHistorical) {
+                <app-source-button page="Team" [key]="teamID()" />
+              }
+            </div>
             @if (team()!.season.isPublic) {
                 <app-calendar-subscribe [path]="calendarPath()" description="This team's matches" />
             }
@@ -12,7 +17,9 @@
     </div>
 
     @if (team()?.season?.isHistorical) {
-        <app-backfilled-banner [sourceUrl]="team()?.season?.historicalSourceUrl" [sources]="team()?.season?.historicalSourceLinks" />
+        <app-backfilled-banner [sourceUrl]="team()?.season?.historicalSourceUrl" [sources]="team()?.season?.historicalSourceLinks">
+          <app-source-button page="Team" [key]="teamID()" [dot]="true" />
+        </app-backfilled-banner>
     }
 
     <app-season-tabs [seasonID]="seasonID()" active="teams" />

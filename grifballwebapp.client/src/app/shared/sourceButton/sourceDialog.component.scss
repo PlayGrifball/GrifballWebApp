@@ -1,0 +1,76 @@
+// A short screen's way out (styles/_hud.scss shows it there, in place of the button at the end)
+.src-x {
+  display: none;
+  position: sticky;
+  top: 4px;
+  z-index: 1;
+  float: right;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 4px 4px 0 0;
+  padding: 0 8px;
+  border: 1px solid var(--hud-control-outline);
+  background: var(--hud-input);
+  color: var(--hud-text);
+  font-size: 24px;
+  cursor: pointer;
+}
+
+.src-note {
+  margin: 0 0 12px;
+  color: var(--hud-muted);
+  font-size: 13px;
+}
+
+.src-title {
+  margin: 16px 0 8px;
+  font-size: 15px;
+  color: var(--hud-heading);
+  overflow-wrap: anywhere;
+}
+
+.src-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.src-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+}
+
+.src-kind {
+  font-weight: 600;
+  color: var(--hud-heading);
+}
+
+.src-where {
+  overflow-wrap: anywhere;
+}
+
+.src-value {
+  margin: 0;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.src-detail {
+  margin: 0;
+}
+
+// The cells' link is its own control: big enough to tap
+a.src-where {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-height: 44px;
+}
