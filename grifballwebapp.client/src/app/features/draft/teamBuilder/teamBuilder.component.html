@@ -14,6 +14,25 @@
 
 <p class="hud-label hud-label--accent" role="status">{{statusText()}}</p>
 
+@if (presence.viewers(); as viewers) {
+<div class="viewers">
+  <span class="hud-label">Watching</span>
+  @for (member of viewers.members; track member.userID) {
+  <a class="viewer" [routerLink]="['/profile', member.userID]">{{ member.name ?? 'Unnamed' }}</a>
+  }
+  @if (viewers.guests) {
+  <span class="viewer">+{{ viewers.guests }} {{ viewers.guests === 1 ? 'guest' : 'guests' }}</span>
+  }
+</div>
+}
+
+<!-- Always here, with room for a line, so a drag doesn't move the board -->
+<ul class="remote-drags" aria-live="polite">
+  @for (drag of remoteDrags(); track drag.connectionID) {
+  <li><strong>{{ drag.name }}</strong> is dragging <strong>{{ drag.what }}</strong>@if (drag.over) { over <strong>{{ drag.over }}</strong>}</li>
+  }
+</ul>
+
 <h2 class="hud-h2">Teams</h2>
 
 @if (!draftSettled()) {
@@ -25,7 +44,8 @@
      class="dndList flexList"
      dndDropzone
      [dndDisableIf]="DisableDraggingTeams()"
-     dndEffectAllowed="copyMove">
+     dndEffectAllowed="copyMove"
+     (dndDragover)="presence.over(null, false)">
 
   <mat-card class="dndPlaceholder item" dndPlaceholderRef>
     <mat-card-header>
@@ -37,6 +57,8 @@
 
   @for (item of teams(); track item.captain.personID) {
   <mat-card class="item"
+            [class.remote-drag]="presence.dragged().teams.has(item.captain.personID)"
+            [class.remote-over]="presence.targets().has(item.captain.personID)"
             [dndDisableIf]="DisableDraggingTeams()"
             [dndDraggable]="item"
             dndEffectAllowed="move"
@@ -52,9 +74,11 @@
     <mat-card-content class="players-area" (dndDrop)="onDropPickInTeam($event, item)"
                       [dndDropzone]="['availablePlayer', 'player']"
                       [dndDisableIf]="DisableDraggingPlayerToTeam(item)"
+                      (dndDragover)="presence.over(item.captain.personID, false)"
                       >
       @for (player of item.players; track player.personID) {
       <div
+           [class.remote-drag]="presence.dragged().players.has(player.personID)"
            [dndDisableIf]="DisableDraggingPlayerFromTeam()"
            [dndDraggable]="draggedPicks().get(player.personID)"
            dndEffectAllowed="move"
@@ -78,8 +102,10 @@
 
 <mat-list (dndDrop)="onDropInPool($event)"
           class="dndList flexList"
+          [class.remote-over]="presence.overPool()"
           dndDropzone
-          dndEffectAllowed="copyMove">
+          dndEffectAllowed="copyMove"
+          (dndDragover)="presence.over(null, true)">
 
   <mat-list-item class="player-pool-item" dndPlaceholderRef>
     <span matListItemTitle> *** </span>
@@ -88,6 +114,7 @@
   @for (item of playerPool(); track item.personID) {
   <mat-list-item
                  class="player-pool-item"
+                 [class.remote-drag]="presence.dragged().players.has(item.personID)"
                  [dndDisableIf]="DisableDraggingPlayerFromPool(item)"
                  [dndDraggable]="item"
                  dndEffectAllowed="move"

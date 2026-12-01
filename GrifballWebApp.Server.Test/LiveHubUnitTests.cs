@@ -3,6 +3,7 @@ using GrifballWebApp.Application.Database;
 using GrifballWebApp.Application.Identity;
 using GrifballWebApp.Application.Live;
 using GrifballWebApp.Application.Seasons;
+using GrifballWebApp.Application.Teams;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Infrastructure;
@@ -66,7 +67,7 @@ public class LiveHubUnitTests : SqliteGrifballContextFixture
         context.ConnectionId.Returns("conn");
         context.Items.Returns(new Dictionary<object, object?>());
         var visibility = new SeasonVisibility(Db);
-        return new LiveHub(new LiveTopicAccess(visibility, Db), user, _watchers, Tracker(), new PresencePages(visibility, Db), NullLogger<LiveHub>.Instance) { Context = context };
+        return new LiveHub(new LiveTopicAccess(visibility, Db), user, _watchers, Tracker(), new PresencePages(visibility, Db), new DraftDragAccess(new TeamService(Db, Substitute.For<IDatabaseLocks>()), Db), NullLogger<LiveHub>.Instance) { Context = context, Groups = Substitute.For<IGroupManager>() };
     }
 
     private string[] Watching(string topic) => [.. _watchers.Of(topic).Select(w => $"{w.ConnectionID}:{w.Viewer}")];
@@ -603,7 +604,7 @@ public class LiveHubUnitTests : SqliteGrifballContextFixture
         context.Items.Returns(new Dictionary<object, object?>());
         var log = new FakeLogger<LiveHub>();
         var tracker = Tracker();
-        var hub = new LiveHub(new LiveTopicAccess(visibility, Db), new HubUser(), _watchers, tracker, pages, log) { Context = context };
+        var hub = new LiveHub(new LiveTopicAccess(visibility, Db), new HubUser(), _watchers, tracker, pages, new DraftDragAccess(new TeamService(Db, Substitute.For<IDatabaseLocks>()), Db), log) { Context = context, Groups = Substitute.For<IGroupManager>() };
 
         await hub.Viewing("/profile/1");
         await tracker.SendAsync();

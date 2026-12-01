@@ -1,4 +1,4 @@
-import type { CaptainAddedResponseDto, DraftLiveDto } from '@api/models';
+import type { CaptainAddedResponseDto, DraftLiveDto, PresenceSnapshot } from '@api/models';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TeamBuilderComponent } from './teamBuilder.component';
 import { provideRouter } from '@angular/router';
@@ -6,7 +6,7 @@ import { SeasonService } from '@api/services/season.service';
 import { TeamsService } from '@api/services/teams.service';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { AccountService } from '@core/auth/account.service';
-import { LiveService, type LiveMessage } from '@core/live/live.service';
+import { LiveService, type DraftDragMessage, type LiveMessage } from '@core/live/live.service';
 import { LIVE_RELOAD_MS, LIVE_SPREAD_MS } from '@core/live/liveReload';
 import { config as rxjsConfig, of, Subject, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -17,7 +17,7 @@ import { GrabbedThing, GrabbedThingTypes } from './personStatus';
 import { DndDropEvent } from 'ngx-drag-drop';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Component, input } from '@angular/core';
+import { Component, input, signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { DraftHelperComponent } from '../draftHelper/draftHelper.component';
 
@@ -30,6 +30,11 @@ class StubDraftHelper {
 
 /** The live service as the page sees it: who watches what, and a message to send them. */
 class FakeLive {
+  readonly presence = signal<PresenceSnapshot | null>(null);
+  readonly draftDrags = new Subject<DraftDragMessage>();
+  readonly dragging = jasmine.createSpy('dragging');
+  readonly dragEnded = jasmine.createSpy('dragEnded');
+
   readonly watching: { topics: readonly string[], listener: (message: LiveMessage) => void, stopped: boolean }[] = [];
 
   watch(topics: readonly string[], listener: (message: LiveMessage) => void): () => void {
@@ -506,6 +511,69 @@ describe('TeamBuilderComponent', () => {
 
       // Can't access private members but test doesn't throw
       expect(component).toBeTruthy();
+    });
+  });
+
+  describe('with others on the board', () => {
+    const board = () => fixture.nativeElement as HTMLElement;
+    const marked = (selector: string) => Array.from(board().querySelectorAll(selector)).map(e => e.textContent!.replace(/\s+/g, ' ').trim());
+    const text = (selector: string) => marked(selector).join(' | ');
+    const player: TeamsPlayerDto = { name: 'Pooled', personID: 3, pick: null, round: null, region: null };
+    const team: TeamResponseDto = { teamID: 1, teamName: 'Alpha', captain: { name: 'Cap', personID: 101, order: 1, region: null }, players: [] };
+
+    beforeEach(() => {
+      mockDraft.getTeams.and.returnValue(of([team]));
+      mockDraft.getPlayerPool.and.returnValue(of([player]));
+    });
+
+    it('says who is watching, guests as a count', () => {
+      fixture.detectChanges();
+      expect(board().querySelector('.viewers')).toBeNull();
+
+      live.presence.set({ online: 2, members: 1, guests: 1, pages: [{ path: '/season/5/draft', subject: null, guests: 1, members: [{ userID: 4, name: 'Ada' }] }] });
+      fixture.detectChanges();
+
+      expect(text('.viewers .viewer')).toBe('Ada | +1 guest');
+      expect(board().querySelector('.viewers a')!.getAttribute('href')).toBe('/profile/4');
+    });
+
+    it("marks what someone else drags and where, and says so, until it ends", () => {
+      fixture.detectChanges();
+
+      live.draftDrags.next({ seen: { seasonID: 5, connectionID: 'a', name: 'Ada', drag: { isTeam: false, personID: 3, overCaptainID: 101, overPool: false } } });
+      fixture.detectChanges();
+
+      expect(text('.remote-drags li')).toBe('Ada is dragging Pooled over Alpha');
+      expect(marked('.player-pool-item.remote-drag')).toHaveSize(1);
+      expect(marked('mat-card.remote-over')).toHaveSize(1);
+
+      live.draftDrags.next({ ended: 'a' });
+      fixture.detectChanges();
+
+      expect(marked('.remote-drags li, .remote-drag, .remote-over')).toEqual([]);
+    });
+
+    it("says a commissioner's drag, and its end", () => {
+      mockAccountService.isEventOrganizer.and.returnValue(true);
+      fixture.detectChanges();
+
+      component.onDragStart(team, new DragEvent('dragstart'), GrabbedThing.Team);
+      component.onDragEnd();
+
+      expect(live.dragging).toHaveBeenCalledOnceWith(5, { isTeam: true, personID: 101, overCaptainID: null, overPool: false });
+      expect(live.dragEnded).toHaveBeenCalledTimes(1);
+    });
+
+    it("says the captain on deck's pick, and nobody else's drag", () => {
+      fixture.detectChanges();
+      component.onDragStart(player, new DragEvent('dragstart'), GrabbedThing.AvailablePlayer);
+      expect(live.dragging).not.toHaveBeenCalled();
+
+      mockAccountService.personID.and.returnValue(101);
+      component.onDragStart(player, new DragEvent('dragstart'), GrabbedThing.AvailablePlayer);
+
+      expect(live.dragging).toHaveBeenCalledOnceWith(5, { isTeam: false, personID: 3, overCaptainID: null, overPool: false });
+      component.onDragEnd();
     });
   });
 

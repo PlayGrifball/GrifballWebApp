@@ -11665,6 +11665,60 @@
         "additionalProperties": false,
         "description": "A player's career across every format: seasons, games, wins, goals and kills a game, and titles."
       },
+      "DraftDrag": {
+        "required": [
+          "isTeam",
+          "overCaptainID",
+          "overPool",
+          "personID"
+        ],
+        "type": "object",
+        "properties": {
+          "isTeam": {
+            "type": "boolean"
+          },
+          "personID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "overCaptainID": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "overPool": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "description": "What someone is dragging on a season's draft board right now: a whole team (the person is its captain) or one player,\nand what it is over, a team (by its captain) or the draft pool; neither: over nothing that would take it."
+      },
+      "DraftDragSeen": {
+        "required": [
+          "connectionID",
+          "drag",
+          "name",
+          "seasonID"
+        ],
+        "type": "object",
+        "properties": {
+          "seasonID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "connectionID": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "drag": {
+            "$ref": "#/components/schemas/DraftDrag"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Someone else's drag, as the others watching the draft see it: whose (the name the site shows, never a login name), from\nwhich of their tabs, and what. Shown only; nothing is saved."
+      },
       "DraftLiveDto": {
         "required": [
           "captainsLocked",

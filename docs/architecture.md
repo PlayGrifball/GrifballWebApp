@@ -180,6 +180,12 @@ and the pages to its own tabs when they change (the footer's "N online"); anothe
 for them (`User.Named`, never their login name); a staff page, or the page of a season not announced yet or of its
 match, is `/staff` for everyone (`PresencePages`).
 
+The draft board lists those on its page ("Watching") from the same snapshot, and shows live drags: while a commissioner, or
+the captain on deck, drags, their tab says so (`Dragging`, repeated while it lasts, then `DragEnded`), and `LiveHub`
+relays it to the others watching that draft through the topic's group, so across API pods by the backplane. The server
+checks the sender may make the move (`DraftDragAccess`) and names them itself. Nothing is saved; a drag not repeated for
+ten seconds expires on the page.
+
 ## The frontend
 
 The Angular client has its own boundaries (feature folders, `core`, `shared`), enforced by lint: see

@@ -42,6 +42,8 @@ export type { DayOfWeek } from './models/day-of-week';
 export type { DeploymentFinish } from './models/deployment-finish';
 export type { DeploymentHistoryDto } from './models/deployment-history-dto';
 export type { DraftCareer } from './models/draft-career';
+export type { DraftDrag } from './models/draft-drag';
+export type { DraftDragSeen } from './models/draft-drag-seen';
 export type { DraftLiveDto } from './models/draft-live-dto';
 export type { DraftPoolPlayer } from './models/draft-pool-player';
 export type { DraftSuggestion } from './models/draft-suggestion';
