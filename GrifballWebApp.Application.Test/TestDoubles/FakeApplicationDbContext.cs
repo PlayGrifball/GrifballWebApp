@@ -116,6 +116,7 @@ internal sealed class FakeApplicationDbContext :
     public DbSet<VoiceConsent> VoiceConsents { get; set; } = null!;
     public DbSet<BlogPost> BlogPosts { get; set; } = null!;
     public DbSet<BlogImage> BlogImages { get; set; } = null!;
+    public DbSet<BlogComment> BlogComments { get; set; } = null!;
     public DbSet<Vod> Vods { get; set; } = null!;
     public DbSet<SeasonMatch> SeasonMatches { get; set; } = null!;
     public DbSet<SeasonSignup> SeasonSignups { get; set; } = null!;
@@ -200,6 +201,7 @@ internal sealed class FakeApplicationDbContext :
         builder.ApplyConfiguration(new StatFlagConfiguration());
         builder.ApplyConfiguration(new BlogPostConfiguration());
         builder.ApplyConfiguration(new BlogImageConfiguration());
+        builder.ApplyConfiguration(new BlogCommentConfiguration());
         builder.ApplyConfiguration(new ChatMonthConfiguration());
         builder.ApplyConfiguration(new ChatChoiceConfiguration());
         builder.ApplyConfiguration(new SeasonSchedulingRulesConfiguration());

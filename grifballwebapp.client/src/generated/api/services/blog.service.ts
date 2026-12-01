@@ -10,15 +10,22 @@ import { BaseService } from '../base-service';
 import { ApiConfiguration } from '../api-configuration';
 import { StrictHttpResponse } from '../strict-http-response';
 
+import { BlogCommentDto } from '../models/blog-comment-dto';
 import { BlogImageDto } from '../models/blog-image-dto';
 import { BlogPostDto } from '../models/blog-post-dto';
 import { BlogPostSummaryDto } from '../models/blog-post-summary-dto';
 import { createBlogPost } from '../fn/blog/create-blog-post';
 import { CreateBlogPost$Params } from '../fn/blog/create-blog-post';
+import { deleteBlogComment } from '../fn/blog/delete-blog-comment';
+import { DeleteBlogComment$Params } from '../fn/blog/delete-blog-comment';
 import { deleteBlogPost } from '../fn/blog/delete-blog-post';
 import { DeleteBlogPost$Params } from '../fn/blog/delete-blog-post';
 import { editBlogPost } from '../fn/blog/edit-blog-post';
 import { EditBlogPost$Params } from '../fn/blog/edit-blog-post';
+import { getBlogComments } from '../fn/blog/get-blog-comments';
+import { GetBlogComments$Params } from '../fn/blog/get-blog-comments';
+import { getBlogFeed } from '../fn/blog/get-blog-feed';
+import { GetBlogFeed$Params } from '../fn/blog/get-blog-feed';
 import { getBlogImage } from '../fn/blog/get-blog-image';
 import { GetBlogImage$Params } from '../fn/blog/get-blog-image';
 import { getBlogPost } from '../fn/blog/get-blog-post';
@@ -31,6 +38,8 @@ import { unpublishBlogPost } from '../fn/blog/unpublish-blog-post';
 import { UnpublishBlogPost$Params } from '../fn/blog/unpublish-blog-post';
 import { uploadBlogImage } from '../fn/blog/upload-blog-image';
 import { UploadBlogImage$Params } from '../fn/blog/upload-blog-image';
+import { writeBlogComment } from '../fn/blog/write-blog-comment';
+import { WriteBlogComment$Params } from '../fn/blog/write-blog-comment';
 
 @Injectable({ providedIn: 'root' })
 export class BlogService extends BaseService {
@@ -42,7 +51,7 @@ export class BlogService extends BaseService {
   static readonly GetBlogPostsPath = '/blog/posts';
 
   /**
-   * The published posts, newest first; commissioners and sysadmins get the drafts too, ahead of them.
+   * The published posts, newest first; the blog's writers get the drafts too, ahead of them.
    *
    *
    *
@@ -57,7 +66,7 @@ export class BlogService extends BaseService {
   }
 
   /**
-   * The published posts, newest first; commissioners and sysadmins get the drafts too, ahead of them.
+   * The published posts, newest first; the blog's writers get the drafts too, ahead of them.
    *
    *
    *
@@ -77,7 +86,7 @@ export class BlogService extends BaseService {
   static readonly CreateBlogPostPath = '/blog/posts';
 
   /**
-   * Saves a new post as a draft. Commissioners and sysadmins only.
+   * Saves a new post as a draft. The blog's writers only.
    *
    *
    *
@@ -92,7 +101,7 @@ export class BlogService extends BaseService {
   }
 
   /**
-   * Saves a new post as a draft. Commissioners and sysadmins only.
+   * Saves a new post as a draft. The blog's writers only.
    *
    *
    *
@@ -112,7 +121,7 @@ export class BlogService extends BaseService {
   static readonly GetBlogPostPath = '/blog/posts/{blogPostID}';
 
   /**
-   * A post. 404 when it doesn't exist, or is a draft and the caller isn't a commissioner or sysadmin.
+   * A post. 404 when it doesn't exist, or is a draft and the caller doesn't write the blog.
    *
    *
    *
@@ -127,7 +136,7 @@ export class BlogService extends BaseService {
   }
 
   /**
-   * A post. 404 when it doesn't exist, or is a draft and the caller isn't a commissioner or sysadmin.
+   * A post. 404 when it doesn't exist, or is a draft and the caller doesn't write the blog.
    *
    *
    *
@@ -147,7 +156,7 @@ export class BlogService extends BaseService {
   static readonly EditBlogPostPath = '/blog/posts/{blogPostID}';
 
   /**
-   * Changes a post's title and content. Commissioners and sysadmins only.
+   * Changes a post's title and content. The blog's writers only.
    *
    *
    *
@@ -162,7 +171,7 @@ export class BlogService extends BaseService {
   }
 
   /**
-   * Changes a post's title and content. Commissioners and sysadmins only.
+   * Changes a post's title and content. The blog's writers only.
    *
    *
    *
@@ -182,7 +191,7 @@ export class BlogService extends BaseService {
   static readonly PublishBlogPostPath = '/blog/posts/{blogPostID}/publish';
 
   /**
-   * Shows a draft to everyone. Commissioners and sysadmins only.
+   * Shows a draft to everyone. The blog's writers only.
    *
    *
    *
@@ -197,7 +206,7 @@ export class BlogService extends BaseService {
   }
 
   /**
-   * Shows a draft to everyone. Commissioners and sysadmins only.
+   * Shows a draft to everyone. The blog's writers only.
    *
    *
    *
@@ -217,7 +226,7 @@ export class BlogService extends BaseService {
   static readonly UnpublishBlogPostPath = '/blog/posts/{blogPostID}/unpublish';
 
   /**
-   * Takes a post back to a draft. Commissioners and sysadmins only.
+   * Takes a post back to a draft. The blog's writers only.
    *
    *
    *
@@ -232,7 +241,7 @@ export class BlogService extends BaseService {
   }
 
   /**
-   * Takes a post back to a draft. Commissioners and sysadmins only.
+   * Takes a post back to a draft. The blog's writers only.
    *
    *
    *
@@ -252,7 +261,7 @@ export class BlogService extends BaseService {
   static readonly DeleteBlogPostPath = '/blog/posts/{blogPostID}/delete';
 
   /**
-   * Deletes a post. Commissioners and sysadmins only.
+   * Deletes a post. The blog's writers only.
    *
    *
    *
@@ -267,7 +276,7 @@ export class BlogService extends BaseService {
   }
 
   /**
-   * Deletes a post. Commissioners and sysadmins only.
+   * Deletes a post. The blog's writers only.
    *
    *
    *
@@ -287,7 +296,7 @@ export class BlogService extends BaseService {
   static readonly UploadBlogImagePath = '/blog/images';
 
   /**
-   * Uploads an image for a post (PNG, JPEG, GIF or WebP, 5 MB at most). Commissioners and sysadmins only.
+   * Uploads an image for a post (PNG, JPEG, GIF or WebP, 5 MB at most). The blog's writers only.
    *
    *
    *
@@ -302,7 +311,7 @@ export class BlogService extends BaseService {
   }
 
   /**
-   * Uploads an image for a post (PNG, JPEG, GIF or WebP, 5 MB at most). Commissioners and sysadmins only.
+   * Uploads an image for a post (PNG, JPEG, GIF or WebP, 5 MB at most). The blog's writers only.
    *
    *
    *
@@ -315,6 +324,146 @@ export class BlogService extends BaseService {
     const resp = this.uploadBlogImage$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<BlogImageDto>): BlogImageDto => r.body)
+    );
+  }
+
+  /** Path part for operation `getBlogFeed()` */
+  static readonly GetBlogFeedPath = '/blog/feed.xml';
+
+  /**
+   * The blog's latest published posts as an Atom feed, for readers that follow it.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getBlogFeed()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getBlogFeed$Response(params?: GetBlogFeed$Params, context?: HttpContext): Observable<StrictHttpResponse<string>> {
+    const obs = getBlogFeed(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * The blog's latest published posts as an Atom feed, for readers that follow it.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getBlogFeed$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getBlogFeed(params?: GetBlogFeed$Params, context?: HttpContext): Observable<string> {
+    const resp = this.getBlogFeed$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<string>): string => r.body)
+    );
+  }
+
+  /** Path part for operation `getBlogComments()` */
+  static readonly GetBlogCommentsPath = '/blog/posts/{blogPostID}/comments';
+
+  /**
+   * A post's comments, oldest first. 404 for a post that doesn't exist or is a draft the caller can't read.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getBlogComments()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getBlogComments$Response(params: GetBlogComments$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<BlogCommentDto>>> {
+    const obs = getBlogComments(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * A post's comments, oldest first. 404 for a post that doesn't exist or is a draft the caller can't read.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getBlogComments$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getBlogComments(params: GetBlogComments$Params, context?: HttpContext): Observable<Array<BlogCommentDto>> {
+    const resp = this.getBlogComments$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<Array<BlogCommentDto>>): Array<BlogCommentDto> => r.body)
+    );
+  }
+
+  /** Path part for operation `writeBlogComment()` */
+  static readonly WriteBlogCommentPath = '/blog/posts/{blogPostID}/comments';
+
+  /**
+   * Comments on a post, as the signed-in caller (ten in ten minutes at most).
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `writeBlogComment()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  writeBlogComment$Response(params: WriteBlogComment$Params, context?: HttpContext): Observable<StrictHttpResponse<BlogCommentDto>> {
+    const obs = writeBlogComment(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Comments on a post, as the signed-in caller (ten in ten minutes at most).
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `writeBlogComment$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  writeBlogComment(params: WriteBlogComment$Params, context?: HttpContext): Observable<BlogCommentDto> {
+    const resp = this.writeBlogComment$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<BlogCommentDto>): BlogCommentDto => r.body)
+    );
+  }
+
+  /** Path part for operation `deleteBlogComment()` */
+  static readonly DeleteBlogCommentPath = '/blog/comments/{blogCommentID}/delete';
+
+  /**
+   * Deletes a comment: the caller's own, or any if they write the blog.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `deleteBlogComment()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  deleteBlogComment$Response(params: DeleteBlogComment$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = deleteBlogComment(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Deletes a comment: the caller's own, or any if they write the blog.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `deleteBlogComment$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  deleteBlogComment(params: DeleteBlogComment$Params, context?: HttpContext): Observable<void> {
+    const resp = this.deleteBlogComment$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
     );
   }
 

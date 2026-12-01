@@ -9,7 +9,7 @@ import { AccountService } from '@core/auth/account.service';
 import { BlogPostComponent } from './blogPost.component';
 
 const post: BlogPostDto = {
-  blogPostID: 4, title: 'Interview', excerpt: 'We sat down', authorName: 'Spence', publishedAt: '2026-11-30T12:00:00Z',
+  blogPostID: 4, title: 'Interview', excerpt: 'We sat down', imageUrl: null, authorName: 'Spence', publishedAt: '2026-11-30T12:00:00Z',
   content: '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"We sat down"}]}]}',
 };
 
@@ -24,7 +24,7 @@ describe('BlogPostComponent', () => {
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
-        { provide: AccountService, useValue: { personID: signal(null), isEventOrganizer: signal(false), isSysAdmin: writer } },
+        { provide: AccountService, useValue: { personID: signal(null), isBlogWriter: writer } },
       ],
     });
     fixture = TestBed.createComponent(BlogPostComponent);

@@ -91,4 +91,40 @@ public class BlogAggregateTests
             Assert.That(() => BlogImage.Upload([0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x57, 0x41, 0x56, 0x45], At), Throws.TypeOf<BlogRuleException>());
         }
     }
+
+    [Test]
+    public void Announce_IsOnce_AndNeverForADraft()
+    {
+        var post = BlogPost.Draft("News", Content);
+
+        var draft = post.Announce(At);
+        post.Publish(At);
+        var first = post.Announce(At);
+        post.Unpublish();
+        post.Publish(At.AddDays(1));
+        var again = post.Announce(At.AddDays(1));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((draft, first, again), Is.EqualTo((false, true, false)));
+            Assert.That(post.AnnouncedAt, Is.EqualTo(At));
+        }
+    }
+
+    [TestCase("  Nice post  ", "Nice post")]
+    [TestCase("line\nbreak", "line\nbreak")]
+    public void ACommentIsTrimmed(string body, string kept)
+        => Assert.That(BlogComment.Write(4, body).Body, Is.EqualTo(kept));
+
+    [Test]
+    public void ACommentRefusesNothingAndTooMuch()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(() => BlogComment.Write(4, null), Throws.TypeOf<BlogRuleException>().With.Message.Contains("empty"));
+            Assert.That(() => BlogComment.Write(4, "   "), Throws.TypeOf<BlogRuleException>());
+            Assert.That(() => BlogComment.Write(4, new string('a', BlogComment.BodyMaxLength + 1)), Throws.TypeOf<BlogRuleException>().With.Message.Contains("2000"));
+            Assert.That(BlogComment.Write(4, new string('a', BlogComment.BodyMaxLength)).BlogPostID, Is.EqualTo(4));
+        }
+    }
 }

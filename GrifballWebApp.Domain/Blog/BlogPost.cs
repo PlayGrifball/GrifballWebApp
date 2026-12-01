@@ -46,8 +46,20 @@ public class BlogPost : AuditableEntity
         Content = cleaned;
     }
 
+    /// <summary>When it was announced on Discord (UTC); null before. A post is announced once, however often it is published.</summary>
+    public DateTime? AnnouncedAt { get; private set; }
+
     /// <summary>Shows the post to everyone. A published one keeps its date.</summary>
     public void Publish(DateTime at) => PublishedAt ??= at;
+
+    /// <summary>Takes note that the post is announced; false when it was already, or it is a draft.</summary>
+    public bool Announce(DateTime at)
+    {
+        if (PublishedAt is null || AnnouncedAt is not null)
+            return false;
+        AnnouncedAt = at;
+        return true;
+    }
 
     /// <summary>Back to a draft.</summary>
     public void Unpublish() => PublishedAt = null;

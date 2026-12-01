@@ -39,6 +39,7 @@ namespace GrifballWebApp.Migrations.SqlServer.Migrations
                     Title = table.Column<string>(type: "nvarchar(150)", maxLength: 150, nullable: false),
                     Content = table.Column<string>(type: "nvarchar(max)", nullable: false),
                     PublishedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    AnnouncedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
                     PeriodEnd = table.Column<DateTime>(type: "datetime2", nullable: false)
                         .Annotation("SqlServer:TemporalIsPeriodEndColumn", true),
                     PeriodStart = table.Column<DateTime>(type: "datetime2", nullable: false)
@@ -58,6 +59,53 @@ namespace GrifballWebApp.Migrations.SqlServer.Migrations
                 .Annotation("SqlServer:TemporalPeriodEndColumnName", "PeriodEnd")
                 .Annotation("SqlServer:TemporalPeriodStartColumnName", "PeriodStart");
 
+            migrationBuilder.CreateTable(
+                name: "BlogComments",
+                schema: "Blog",
+                columns: table => new
+                {
+                    BlogCommentID = table.Column<int>(type: "int", nullable: false)
+                        .Annotation("SqlServer:Identity", "1, 1"),
+                    BlogPostID = table.Column<int>(type: "int", nullable: false),
+                    Body = table.Column<string>(type: "nvarchar(2000)", maxLength: 2000, nullable: false),
+                    PeriodEnd = table.Column<DateTime>(type: "datetime2", nullable: false)
+                        .Annotation("SqlServer:TemporalIsPeriodEndColumn", true),
+                    PeriodStart = table.Column<DateTime>(type: "datetime2", nullable: false)
+                        .Annotation("SqlServer:TemporalIsPeriodStartColumn", true),
+                    CreatedByID = table.Column<int>(type: "int", nullable: true),
+                    ModifiedByID = table.Column<int>(type: "int", nullable: true),
+                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    ModifiedAt = table.Column<DateTime>(type: "datetime2", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_BlogComments", x => x.BlogCommentID);
+                    table.ForeignKey(
+                        name: "FK_BlogComments_BlogPosts_BlogPostID",
+                        column: x => x.BlogPostID,
+                        principalSchema: "Blog",
+                        principalTable: "BlogPosts",
+                        principalColumn: "BlogPostID",
+                        onDelete: ReferentialAction.Cascade);
+                })
+                .Annotation("SqlServer:IsTemporal", true)
+                .Annotation("SqlServer:TemporalHistoryTableName", "BlogCommentsHistory")
+                .Annotation("SqlServer:TemporalHistoryTableSchema", "Blog")
+                .Annotation("SqlServer:TemporalPeriodEndColumnName", "PeriodEnd")
+                .Annotation("SqlServer:TemporalPeriodStartColumnName", "PeriodStart");
+
+            migrationBuilder.InsertData(
+                schema: "Auth",
+                table: "Roles",
+                columns: new[] { "Id", "ConcurrencyStamp", "CreatedAt", "CreatedByID", "ModifiedAt", "ModifiedByID", "Name", "NormalizedName" },
+                values: new object[] { 4, "5d1c9d3e-6f0b-4a58-8a93-0d2f6f4e7b21", new DateTime(1, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), null, new DateTime(1, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), null, "Writer", "WRITER" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_BlogComments_BlogPostID_CreatedAt",
+                schema: "Blog",
+                table: "BlogComments",
+                columns: new[] { "BlogPostID", "CreatedAt" });
+
             migrationBuilder.CreateIndex(
                 name: "IX_BlogPosts_PublishedAt",
                 schema: "Blog",
@@ -68,6 +116,15 @@ namespace GrifballWebApp.Migrations.SqlServer.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.DropTable(
+                name: "BlogComments",
+                schema: "Blog")
+                .Annotation("SqlServer:IsTemporal", true)
+                .Annotation("SqlServer:TemporalHistoryTableName", "BlogCommentsHistory")
+                .Annotation("SqlServer:TemporalHistoryTableSchema", "Blog")
+                .Annotation("SqlServer:TemporalPeriodEndColumnName", "PeriodEnd")
+                .Annotation("SqlServer:TemporalPeriodStartColumnName", "PeriodStart");
+
             migrationBuilder.DropTable(
                 name: "BlogImages",
                 schema: "Blog");
@@ -80,6 +137,12 @@ namespace GrifballWebApp.Migrations.SqlServer.Migrations
                 .Annotation("SqlServer:TemporalHistoryTableSchema", "Blog")
                 .Annotation("SqlServer:TemporalPeriodEndColumnName", "PeriodEnd")
                 .Annotation("SqlServer:TemporalPeriodStartColumnName", "PeriodStart");
+
+            migrationBuilder.DeleteData(
+                schema: "Auth",
+                table: "Roles",
+                keyColumn: "Id",
+                keyValue: 4);
         }
     }
 }

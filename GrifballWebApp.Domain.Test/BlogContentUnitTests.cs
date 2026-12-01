@@ -243,4 +243,19 @@ public class BlogContentUnitTests
 
         Assert.That(BlogContent.Excerpt(content), Is.EqualTo("Head one two"));
     }
+
+    [Test]
+    public void FirstImage_IsTheFirstImagesAddress_OrNone()
+    {
+        var first = "/api/blog/images/0b6f3c1e-8a53-4a57-9d0d-2f4b7a1c9e10";
+        var second = "/api/blog/images/1b6f3c1e-8a53-4a57-9d0d-2f4b7a1c9e10";
+        var withImages = Doc($$$"""{"type":"paragraph","content":[{"type":"text","text":"Hi"}]},{"type":"image","attrs":{"src":"{{{first}}}"}},{"type":"image","attrs":{"src":"{{{second}}}"}}""");
+        var without = Doc("""{"type":"paragraph","content":[{"type":"text","text":"Hi"}]}""");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(BlogContent.FirstImage(withImages), Is.EqualTo(first));
+            Assert.That(BlogContent.FirstImage(without), Is.Null);
+        }
+    }
 }

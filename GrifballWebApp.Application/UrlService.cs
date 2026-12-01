@@ -32,6 +32,16 @@ public class UrlService
         return $"{_baseUrl}/season/{seasonId}/draft";
     }
 
+    public string BlogPost(int blogPostId)
+    {
+        return $"{_baseUrl}/blog/{blogPostId}";
+    }
+
+    public string BlogHome()
+    {
+        return $"{_baseUrl}/blog";
+    }
+
     public string Season(int seasonId)
     {
         return $"{_baseUrl}/season/{seasonId}";

@@ -19,7 +19,12 @@ export interface BlogPostSummaryDto {
   excerpt: string;
 
   /**
-   * Null for a draft, which only commissioners and sysadmins get.
+   * The address of its first image, which a link to the post shows as its preview; null when it has none.
+   */
+  imageUrl: string | null;
+
+  /**
+   * Null for a draft, which only the blog's writers get.
    */
   publishedAt: string | null;
   title: string;

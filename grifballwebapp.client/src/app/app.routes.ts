@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { isEventOrganizerGuard } from './core/auth/isEventOrganizer.guard';
+import { isBlogWriterGuard } from './core/auth/isBlogWriter.guard';
 import { isStaffGuard } from './core/auth/isStaff.guard';
 import { isSysAdminGuard } from './core/auth/isSysAdmin.guard';
 
@@ -224,7 +225,7 @@ export const APP_ROUTES: Routes = [
     path: 'blog/new',
     loadComponent: () => import('./features/blog/blogEditor/blogEditor.component').then(m => m.BlogEditorComponent),
     title: 'New Post',
-    canActivate: [isStaffGuard],
+    canActivate: [isBlogWriterGuard],
     canDeactivate: [(editor: { canLeave(): boolean }) => editor.canLeave()]
   },
   {
@@ -236,7 +237,7 @@ export const APP_ROUTES: Routes = [
     path: 'blog/:blogPostID/edit',
     loadComponent: () => import('./features/blog/blogEditor/blogEditor.component').then(m => m.BlogEditorComponent),
     title: 'Edit Post',
-    canActivate: [isStaffGuard],
+    canActivate: [isBlogWriterGuard],
     canDeactivate: [(editor: { canLeave(): boolean }) => editor.canLeave()]
   },
   {

@@ -8,8 +8,8 @@ import { AccountService } from '@core/auth/account.service';
 import { BlogListComponent } from './blogList.component';
 
 const posts: BlogPostSummaryDto[] = [
-  { blogPostID: 2, title: 'Coming soon', excerpt: '', authorName: null, publishedAt: null },
-  { blogPostID: 1, title: 'Interview', excerpt: 'We sat down', authorName: 'Spence', publishedAt: '2026-11-30T12:00:00Z' },
+  { blogPostID: 2, title: 'Coming soon', excerpt: '', imageUrl: null, authorName: null, publishedAt: null },
+  { blogPostID: 1, title: 'Interview', excerpt: 'We sat down', imageUrl: null, authorName: 'Spence', publishedAt: '2026-11-30T12:00:00Z' },
 ];
 
 describe('BlogListComponent', () => {
@@ -23,7 +23,7 @@ describe('BlogListComponent', () => {
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
-        { provide: AccountService, useValue: { personID: signal(null), isEventOrganizer: writer, isSysAdmin: signal(false) } },
+        { provide: AccountService, useValue: { personID: signal(null), isBlogWriter: writer } },
       ],
     });
     fixture = TestBed.createComponent(BlogListComponent);

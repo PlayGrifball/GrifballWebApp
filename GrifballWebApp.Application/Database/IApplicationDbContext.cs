@@ -67,6 +67,7 @@ public interface IApplicationDbContext
     DbSet<StatFlag> StatFlags { get; }
     DbSet<BlogPost> BlogPosts { get; }
     DbSet<BlogImage> BlogImages { get; }
+    DbSet<BlogComment> BlogComments { get; }
 
     // Identity's
     DbSet<User> Users { get; }

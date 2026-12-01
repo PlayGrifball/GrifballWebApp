@@ -325,9 +325,9 @@ public partial class EntityConfigurationUnitTests
             // Name and NormalizedName are Role's own (inherited from IdentityRole<int>): the full convention set
             // discovers them like any other scalar property, so the seeded rows' values are read here, not just their Ids.
             var seeded = entity.GetSeedData().ToList();
-            Assert.That(seeded.Select(r => r["Id"]), Is.EqualTo(new List<int> { 1, 2, 3 }));
-            Assert.That(seeded.Select(r => r["Name"]), Is.EqualTo(new List<string> { "Sysadmin", "Commissioner", "Player" }));
-            Assert.That(seeded.Select(r => r["NormalizedName"]), Is.EqualTo(new List<string> { "SYSADMIN", "COMMISSIONER", "PLAYER" }));
+            Assert.That(seeded.Select(r => r["Id"]), Is.EqualTo(new List<int> { 1, 2, 3, 4 }));
+            Assert.That(seeded.Select(r => r["Name"]), Is.EqualTo(new List<string> { "Sysadmin", "Commissioner", "Player", "Writer" }));
+            Assert.That(seeded.Select(r => r["NormalizedName"]), Is.EqualTo(new List<string> { "SYSADMIN", "COMMISSIONER", "PLAYER", "WRITER" }));
         }
     }
 

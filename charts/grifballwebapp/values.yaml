@@ -152,6 +152,8 @@ backend:
       # EventsChannel: "0"
       # ReschedulesChannel: "0"
       # LogChannel: "0"
+      # Optional: where a newly published blog post is announced (none: nothing is).
+      # BlogChannel: "0"
       # Matchmaking (defaults):
       # MatchPlayers: 8
       # KFactor: 32

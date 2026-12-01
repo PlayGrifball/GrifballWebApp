@@ -10,8 +10,8 @@ import { MetaInfoResponse } from './accessTokenResponse';
 import { ANTIFORGERY_URL, AuthSession } from './authSession.service';
 import { authInterceptor } from './auth.interceptor';
 
-const commish: MetaInfoResponse = { isSysAdmin: true, isCommissioner: true, isPlayer: false, userID: 42, displayName: 'Commish' };
-const player: MetaInfoResponse = { isSysAdmin: false, isCommissioner: false, isPlayer: true, userID: 7, displayName: 'Chief' };
+const commish: MetaInfoResponse = { isSysAdmin: true, isCommissioner: true, isWriter: false, isPlayer: false, userID: 42, displayName: 'Commish' };
+const player: MetaInfoResponse = { isSysAdmin: false, isCommissioner: false, isWriter: false, isPlayer: true, userID: 7, displayName: 'Chief' };
 
 describe('AccountService', () => {
   let http: HttpTestingController;

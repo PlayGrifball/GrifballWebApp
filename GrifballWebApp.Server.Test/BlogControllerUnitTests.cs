@@ -3,6 +3,7 @@ using GrifballWebApp.Domain.Blog;
 using GrifballWebApp.Server.Blog;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace GrifballWebApp.Server.Test;
 
@@ -29,7 +30,7 @@ public class BlogControllerUnitTests : SqliteGrifballContextFixture
     [TestCase(nameof(BlogController.Delete))]
     [TestCase(nameof(BlogController.UploadImage))]
     public void Writing_IsForCommissionersAndSysadmins(string action)
-        => Assert.That(ControllerTestHelpers.ActionAuthorize(typeof(BlogController), action)?.Roles, Is.EqualTo("Commissioner,Sysadmin"));
+        => Assert.That(ControllerTestHelpers.ActionAuthorize(typeof(BlogController), action)?.Roles, Is.EqualTo("Writer,Commissioner,Sysadmin"));
 
     [TestCase(nameof(BlogController.List))]
     [TestCase(nameof(BlogController.Get))]
@@ -39,6 +40,7 @@ public class BlogControllerUnitTests : SqliteGrifballContextFixture
 
     [TestCase("Commissioner", 1)]
     [TestCase("Sysadmin", 1)]
+    [TestCase("Writer", 1)]
     [TestCase("Player", 0)]
     public async Task List_GivesDraftsToWritersAlone(string role, int drafts)
     {
@@ -107,6 +109,67 @@ public class BlogControllerUnitTests : SqliteGrifballContextFixture
         {
             Assert.That(GlobalExceptionHandler.Expected(new BlogRuleException("A post needs a title."))?.Status, Is.EqualTo(StatusCodes.Status400BadRequest));
             Assert.That(GlobalExceptionHandler.Expected(new BlogPostNotFoundException(3))?.Status, Is.EqualTo(StatusCodes.Status404NotFound));
+        }
+    }
+
+    [Test]
+    public async Task Comments_AreWrittenListedAndDeleted_ByTheirWriterOrABlogWriter()
+    {
+        var staff = Controller("Commissioner");
+        var created = (CreatedAtRouteResult)await staff.Create(Request("News"), CancellationToken.None);
+        var id = ((BlogPostDto)created.Value!).BlogPostID;
+        await staff.Publish(id, CancellationToken.None);
+        var reader = new BlogController(new BlogService(Db)).WithUser("2", roles: "Player");
+
+        var comment = await reader.Comment(id, new WriteBlogCommentRequest { Body = "Nice" }, CancellationToken.None);
+        // The audit interceptor, which this test's database has none of, stamps who wrote it
+        await Db.BlogComments.ExecuteUpdateAsync(s => s.SetProperty(c => c.CreatedByID, 2));
+        var seenByReader = await reader.Comments(id, CancellationToken.None);
+        var seenByAnonymous = await new BlogController(new BlogService(Db)).WithAnonymousUser().Comments(id, CancellationToken.None);
+        var bystander = new BlogController(new BlogService(Db)).WithUser("3", roles: "Player");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(seenByReader.Single().CanDelete, Is.True, "their own");
+            Assert.That(seenByAnonymous.Single().CanDelete, Is.False);
+            Assert.That(async () => await bystander.DeleteComment(comment.BlogCommentID, CancellationToken.None), Throws.TypeOf<BlogForbiddenException>());
+        }
+
+        var removed = await staff.DeleteComment(comment.BlogCommentID, CancellationToken.None);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ControllerTestHelpers.StatusOf(removed), Is.EqualTo(StatusCodes.Status204NoContent));
+            Assert.That(await staff.Comments(id, CancellationToken.None), Is.Empty);
+        }
+    }
+
+    [Test]
+    public void Comments_AreForSignedInReaders_AndTheRefusalsAreProblems()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ControllerTestHelpers.ActionAuthorize(typeof(BlogController), nameof(BlogController.Comment))?.Roles, Is.EqualTo("Player,Writer,Commissioner,Sysadmin"));
+            Assert.That(ControllerTestHelpers.ActionAuthorize(typeof(BlogController), nameof(BlogController.DeleteComment))?.Roles, Is.EqualTo("Player,Writer,Commissioner,Sysadmin"));
+            Assert.That(ControllerTestHelpers.ActionAllowsAnonymous(typeof(BlogController), nameof(BlogController.Comments)), Is.True);
+            Assert.That(GlobalExceptionHandler.Expected(new BlogCommentNotFoundException(3))?.Status, Is.EqualTo(StatusCodes.Status404NotFound));
+            Assert.That(GlobalExceptionHandler.Expected(new BlogForbiddenException())?.Status, Is.EqualTo(StatusCodes.Status403Forbidden));
+        }
+    }
+
+    [Test]
+    public async Task TheFeed_IsAtom_ForEveryone()
+    {
+        var staff = Controller("Commissioner");
+        var created = (CreatedAtRouteResult)await staff.Create(Request("News & views"), CancellationToken.None);
+        await staff.Publish(((BlogPostDto)created.Value!).BlogPostID, CancellationToken.None);
+
+        var feed = (ContentResult)await new BlogController(new BlogService(Db)).WithAnonymousUser().Feed(CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ControllerTestHelpers.ActionAllowsAnonymous(typeof(BlogController), nameof(BlogController.Feed)), Is.True);
+            Assert.That(feed.ContentType, Does.StartWith("application/atom+xml"));
+            Assert.That(feed.Content, Does.Contain("<title>News &amp; views</title>"));
         }
     }
 }

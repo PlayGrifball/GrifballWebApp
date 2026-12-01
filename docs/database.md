@@ -95,16 +95,21 @@ erDiagram
 
 ### Blog
 
-The blog's posts and their uploaded images (2 tables).
+The blog's posts, their comments and uploaded images (3 tables).
 
 ```mermaid
 erDiagram
+    BlogComments {
+        int BlogCommentID PK
+        int BlogPostID FK
+    }
     BlogImages {
         Guid BlogImageID PK
     }
     BlogPosts {
         int BlogPostID PK
     }
+    BlogPosts ||--o{ BlogComments : "BlogPostID"
 ```
 
 ### Discord

@@ -36,4 +36,22 @@ public partial class EntityConfigurationUnitTests
             Assert.That((NullableOf(entity, nameof(BlogImage.ContentType)), NullableOf(entity, nameof(BlogImage.Content))), Is.EqualTo(((bool?)false, (bool?)false)));
         }
     }
+
+    [Test]
+    public void BlogCommentConfiguration_DeletedWithItsPost_InOrder()
+    {
+        var entity = Configured(new BlogCommentConfiguration());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(TableOf(entity), Is.EqualTo(("Blog", "BlogComments")));
+            Assert.That(entity.IsTemporal(), Is.True, "What a comment said, and who removed it");
+            Assert.That(KeyOf(entity), Is.EqualTo(new List<string> { nameof(BlogComment.BlogCommentID) }));
+            Assert.That((MaxLengthOf(entity, nameof(BlogComment.Body)), NullableOf(entity, nameof(BlogComment.Body))), Is.EqualTo(((int?)BlogComment.BodyMaxLength, (bool?)false)));
+            var post = entity.GetForeignKeys().Single();
+            Assert.That(post.DeleteBehavior, Is.EqualTo(DeleteBehavior.Cascade));
+            Assert.That(post.Properties.Select(p => p.Name), Is.EqualTo(new[] { nameof(BlogComment.BlogPostID) }));
+            Assert.That(entity.GetIndexes().Any(i => i.Properties.Select(p => p.Name).SequenceEqual(new[] { nameof(BlogComment.BlogPostID), nameof(BlogComment.CreatedAt) })), Is.True);
+        }
+    }
 }

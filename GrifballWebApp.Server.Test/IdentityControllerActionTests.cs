@@ -696,6 +696,7 @@ public class IdentityControllerActionTests
         {
             IsSysAdmin = true,
             IsCommissioner = false,
+            IsWriter = false,
             IsPlayer = true,
             DisplayName = "Bob",
             UserID = 17,
@@ -714,6 +715,21 @@ public class IdentityControllerActionTests
             Assert.That(meta.IsCommissioner, Is.True);
             Assert.That(meta.IsSysAdmin, Is.False);
             Assert.That(meta.IsPlayer, Is.False);
+        }
+    }
+
+    [Test]
+    public void MetaInfo_WriterOnly()
+    {
+        _controller.WithUser("4", "Scribe", "Writer");
+
+        var meta = _controller.MetaInfo();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(meta.IsWriter, Is.True);
+            Assert.That(meta.IsCommissioner, Is.False);
+            Assert.That(meta.IsSysAdmin, Is.False);
         }
     }
 
@@ -772,6 +788,7 @@ public class IdentityControllerActionTests
         {
             IsSysAdmin = false,
             IsCommissioner = true,
+            IsWriter = false,
             IsPlayer = false,
             DisplayName = "Bob",
             UserID = 17,

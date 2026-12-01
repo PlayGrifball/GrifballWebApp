@@ -53,6 +53,14 @@ export type { DeleteBlogPost$Params as DeleteBlogPost$Params } from './fn/blog/d
 export { deleteBlogPost as deleteBlogPost } from './fn/blog/delete-blog-post';
 export type { UploadBlogImage$Params as UploadBlogImage$Params } from './fn/blog/upload-blog-image';
 export { uploadBlogImage as uploadBlogImage } from './fn/blog/upload-blog-image';
+export type { GetBlogFeed$Params as GetBlogFeed$Params } from './fn/blog/get-blog-feed';
+export { getBlogFeed as getBlogFeed } from './fn/blog/get-blog-feed';
+export type { GetBlogComments$Params as GetBlogComments$Params } from './fn/blog/get-blog-comments';
+export { getBlogComments as getBlogComments } from './fn/blog/get-blog-comments';
+export type { WriteBlogComment$Params as WriteBlogComment$Params } from './fn/blog/write-blog-comment';
+export { writeBlogComment as writeBlogComment } from './fn/blog/write-blog-comment';
+export type { DeleteBlogComment$Params as DeleteBlogComment$Params } from './fn/blog/delete-blog-comment';
+export { deleteBlogComment as deleteBlogComment } from './fn/blog/delete-blog-comment';
 export type { GetBlogImage$Params as GetBlogImage$Params } from './fn/blog/get-blog-image';
 export { getBlogImage as getBlogImage } from './fn/blog/get-blog-image';
 export type { GetBracket$Params as GetBracket$Params } from './fn/brackets/get-bracket';

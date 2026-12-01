@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
 import { AccountService } from '@core/auth/account.service';
@@ -21,6 +21,6 @@ export class BlogListComponent {
   readonly posts = this.store.posts;
   readonly firstLoad = this.store.firstLoad;
   readonly failed = this.store.failed;
-  /** Commissioners and sysadmins write posts. */
-  readonly canWrite = computed(() => this.account.isEventOrganizer() || this.account.isSysAdmin());
+  /** The blog's writers: the Writer role, commissioners and sysadmins. */
+  readonly canWrite = this.account.isBlogWriter;
 }

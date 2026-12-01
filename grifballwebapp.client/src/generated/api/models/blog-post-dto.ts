@@ -14,7 +14,8 @@ export interface BlogPostDto {
   blogPostID: number;
 
   /**
-   * The rich text, a JSON document: paragraphs and images, text marked bold, italic, a link, a size or a font.
+   * The rich text, a JSON document: paragraphs, headings, lists, images, videos and cards of the site's pages, the text
+   *             marked bold, italic, a link, a size or a font.
    */
   content: string;
 
@@ -24,7 +25,12 @@ export interface BlogPostDto {
   excerpt: string;
 
   /**
-   * Null for a draft, which only commissioners and sysadmins get.
+   * The address of its first image, which a link to the post shows as its preview; null when it has none.
+   */
+  imageUrl: string | null;
+
+  /**
+   * Null for a draft, which only the blog's writers get.
    */
   publishedAt: string | null;
   title: string;

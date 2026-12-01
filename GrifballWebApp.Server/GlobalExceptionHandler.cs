@@ -83,6 +83,8 @@ internal sealed class GlobalExceptionHandler : IExceptionHandler
         StatFlagNotFoundException => Refusal(StatusCodes.Status404NotFound, "Not found", exception.Message),
         BlogRuleException => Refusal(StatusCodes.Status400BadRequest, "Request refused", exception.Message),
         BlogPostNotFoundException => Refusal(StatusCodes.Status404NotFound, "Not found", exception.Message),
+        BlogCommentNotFoundException => Refusal(StatusCodes.Status404NotFound, "Not found", exception.Message),
+        BlogForbiddenException => Refusal(StatusCodes.Status403Forbidden, ApiProblems.Title(StatusCodes.Status403Forbidden), exception.Message),
         _ => null,
     };
 

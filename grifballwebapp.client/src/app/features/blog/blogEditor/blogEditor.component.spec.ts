@@ -6,7 +6,7 @@ import type { BlogPostDto } from '@api/models';
 import { BlogEditorComponent } from './blogEditor.component';
 
 const content = '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Hi"}]}]}';
-const draft: BlogPostDto = { blogPostID: 4, title: 'News', excerpt: 'Hi', authorName: null, publishedAt: null, content };
+const draft: BlogPostDto = { blogPostID: 4, title: 'News', excerpt: 'Hi', imageUrl: null, authorName: null, publishedAt: null, content };
 const published: BlogPostDto = { ...draft, publishedAt: '2026-12-01T12:00:00Z' };
 
 describe('BlogEditorComponent', () => {

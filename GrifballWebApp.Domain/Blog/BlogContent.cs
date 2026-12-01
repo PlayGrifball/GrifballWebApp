@@ -171,6 +171,13 @@ public static partial class BlogContent
         return new JsonObject { ["type"] = "siteCard", ["attrs"] = new JsonObject { ["kind"] = kind, ["id"] = number } };
     }
 
+    /// <summary>The address of the first image of the document, for a link's preview; null when it has none.</summary>
+    public static string? FirstImage(string content)
+    {
+        using var parsed = JsonDocument.Parse(content);
+        return ChildrenOf(parsed.RootElement).Where(block => TypeOf(block) == "image").Select(block => Attribute(block, "src")).FirstOrDefault();
+    }
+
     /// <summary>The document's text on one line, cut to <paramref name="length"/>: a list's preview and a page's description.</summary>
     public static string Excerpt(string content, int length = 200)
     {
