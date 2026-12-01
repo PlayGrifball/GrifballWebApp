@@ -34,6 +34,7 @@ class FakeLive {
   readonly draftDrags = new Subject<DraftDragMessage>();
   readonly dragging = jasmine.createSpy('dragging');
   readonly dragEnded = jasmine.createSpy('dragEnded');
+  readonly viewing = jasmine.createSpy('viewing');
 
   readonly watching: { topics: readonly string[], listener: (message: LiveMessage) => void, stopped: boolean }[] = [];
 
@@ -562,6 +563,48 @@ describe('TeamBuilderComponent', () => {
 
       expect(live.dragging).toHaveBeenCalledOnceWith(5, { isTeam: true, personID: 101, overCaptainID: null, overPool: false });
       expect(live.dragEnded).toHaveBeenCalledTimes(1);
+    });
+
+    it('says the drag is over nothing once it leaves every place that would take it', () => {
+      mockAccountService.isEventOrganizer.and.returnValue(true);
+      fixture.detectChanges();
+      component.onDragStart(player, new DragEvent('dragstart'), GrabbedThing.AvailablePlayer);
+      component.presence.over(101, false);
+
+      // A zone that takes it prevents the default: still over it
+      const taken = new DragEvent('dragover', { bubbles: true, cancelable: true });
+      taken.preventDefault();
+      document.body.dispatchEvent(taken);
+      expect(live.dragging.calls.mostRecent().args[1].overCaptainID).toBe(101);
+
+      document.body.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true }));
+
+      expect(live.dragging.calls.mostRecent().args[1].overCaptainID).toBeNull();
+      component.onDragEnd();
+    });
+
+    it('ends the drag when what is dragged leaves its place, as its element goes without a dragend', () => {
+      mockAccountService.isEventOrganizer.and.returnValue(true);
+      fixture.detectChanges();
+      component.onDragStart(player, new DragEvent('dragstart'), GrabbedThing.AvailablePlayer);
+      fixture.detectChanges();
+      expect(live.dragEnded).not.toHaveBeenCalled();
+
+      component.store.playerPool.set([]);
+      fixture.detectChanges();
+
+      expect(live.dragEnded).toHaveBeenCalledTimes(1);
+    });
+
+    it("says it shows the current season's board by that season, and lists who is on it", () => {
+      fixture.componentRef.setInput('seasonID', '0');
+      mockSeason.getCurrentSeasonId.and.returnValue(of(5));
+      fixture.detectChanges();
+
+      expect(live.viewing).toHaveBeenCalledOnceWith('/season/5/draft');
+      live.presence.set({ online: 1, members: 0, guests: 1, pages: [{ path: '/season/5/draft', subject: null, guests: 1, members: [] }] });
+      fixture.detectChanges();
+      expect(text('.viewers .viewer')).toBe('+1 guest');
     });
 
     it("says the captain on deck's pick, and nobody else's drag", () => {

@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 
 namespace GrifballWebApp.Server.Test;
 
@@ -21,7 +22,7 @@ namespace GrifballWebApp.Server.Test;
 public class DraftDragUnitTests : SqliteGrifballContextFixture
 {
     private const string Connection = "conn";
-    private static readonly DraftDrag Player = new(IsTeam: false, PersonID: 7, OverCaptainID: 3, OverPool: false);
+    private static readonly DraftDrag Player = new(IsTeam: false, PersonID: 7, OverCaptainID: null, OverPool: false);
     private static readonly DraftDrag WholeTeam = new(IsTeam: true, PersonID: 3, OverCaptainID: null, OverPool: true);
 
     private readonly IHubCallerClients<ILiveHubClient> _clients = Substitute.For<IHubCallerClients<ILiveHubClient>>();
@@ -47,16 +48,19 @@ public class DraftDragUnitTests : SqliteGrifballContextFixture
     }
 
     /// <summary>A season with one captain, on deck, and whether the captains are locked.</summary>
-    private async Task<(Season Season, User Captain)> Draft(bool locked)
+    private async Task<(Season Season, User Captain, DraftDrag Pick)> Draft(bool locked)
     {
         var season = await AddSeason("Drafting");
         var captain = await AddUser(11, "On Deck");
         Db.Add(SeasonSignup.Seed(season.SeasonID, captain.Id, teamName: "Reds"));
         await Db.SaveChangesAsync();
         await Teams().AddCaptain(new CaptainPlacementDto { SeasonID = season.SeasonID, PersonID = captain.Id, OrderNumber = 1 }, resortOnly: false);
+        var pooled = await AddUser(13, "In The Pool");
+        Db.Add(SeasonSignup.Seed(season.SeasonID, pooled.Id));
+        await Db.SaveChangesAsync();
         if (locked)
             await Teams().LockCaptains(season.SeasonID, true);
-        return (season, captain);
+        return (season, captain, new DraftDrag(IsTeam: false, pooled.Id, captain.Id, OverPool: false));
     }
 
     private int Shown => _others.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(ILiveHubClient.DraftDragged));
@@ -82,29 +86,29 @@ public class DraftDragUnitTests : SqliteGrifballContextFixture
     [Test]
     public async Task TheCaptainOnDeck_ShowsAPlayerOnceLocked_NeverATeam()
     {
-        var (season, captain) = await Draft(locked: true);
+        var (season, captain, pick) = await Draft(locked: true);
         var hub = Hub(captain.Id, SiteRoles.Player);
         await hub.Watch([LiveTopics.Draft(season.SeasonID)]);
 
         await hub.Dragging(season.SeasonID, WholeTeam);
         var afterTeam = Shown;
-        await hub.Dragging(season.SeasonID, Player);
+        await hub.Dragging(season.SeasonID, pick);
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(afterTeam, Is.Zero);
-            await _others.Received(1).DraftDragged(new DraftDragSeen(season.SeasonID, Connection, "On Deck", Player));
+            await _others.Received(1).DraftDragged(new DraftDragSeen(season.SeasonID, Connection, "On Deck", pick));
         }
     }
 
     [Test]
     public async Task ACaptain_BeforeTheLock_ShowsNothing()
     {
-        var (season, captain) = await Draft(locked: false);
+        var (season, captain, pick) = await Draft(locked: false);
         var hub = Hub(captain.Id, SiteRoles.Player);
         await hub.Watch([LiveTopics.Draft(season.SeasonID)]);
 
-        await hub.Dragging(season.SeasonID, Player);
+        await hub.Dragging(season.SeasonID, pick);
 
         Assert.That(Shown, Is.Zero);
     }
@@ -112,7 +116,7 @@ public class DraftDragUnitTests : SqliteGrifballContextFixture
     [Test]
     public async Task APlayerNotOnDeck_AGuest_AndOneNotWatching_ShowNothing()
     {
-        var (season, _) = await Draft(locked: true);
+        var (season, _, _) = await Draft(locked: true);
         var other = await AddUser(12, "Bystander");
         var player = Hub(other.Id, SiteRoles.Player);
         await player.Watch([LiveTopics.Draft(season.SeasonID)]);
@@ -153,18 +157,59 @@ public class DraftDragUnitTests : SqliteGrifballContextFixture
     [Test]
     public async Task ADrag_NoLongerTheCallersToMake_IsEnded()
     {
-        var (season, captain) = await Draft(locked: true);
+        var (season, captain, pick) = await Draft(locked: true);
         var hub = Hub(captain.Id, SiteRoles.Player);
         await hub.Watch([LiveTopics.Draft(season.SeasonID)]);
-        await hub.Dragging(season.SeasonID, Player);
+        await hub.Dragging(season.SeasonID, pick);
         await Teams().LockCaptains(season.SeasonID, false);
 
-        await hub.Dragging(season.SeasonID, Player);
+        await hub.Dragging(season.SeasonID, pick);
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(Shown, Is.EqualTo(1));
             await _others.Received(1).DraftDragEnded(Connection);
+        }
+    }
+
+    [TestCase("a player already on a team")]
+    [TestCase("onto another team")]
+    [TestCase("someone not signed up")]
+    public async Task TheCaptainOnDeck_ShowsOnlyAPickTheyCouldMake(string move)
+    {
+        var (season, captain, pick) = await Draft(locked: true);
+        var hub = Hub(captain.Id, SiteRoles.Player);
+        await hub.Watch([LiveTopics.Draft(season.SeasonID)]);
+        var drag = move switch
+        {
+            "a player already on a team" => pick with { PersonID = captain.Id },
+            "onto another team" => pick with { OverCaptainID = pick.PersonID },
+            _ => pick with { PersonID = 9999 },
+        };
+
+        await hub.Dragging(season.SeasonID, drag);
+
+        Assert.That(Shown, Is.Zero);
+    }
+
+    [Test]
+    public async Task TheBackplaneDown_WatchingAndDraggingStillWork()
+    {
+        var season = await AddSeason("Drafting");
+        var commissioner = await AddUser(10, "The Boss");
+        var hub = Hub(commissioner.Id, SiteRoles.Commissioner);
+        var down = new InvalidOperationException("the backplane is down");
+        _groups.AddToGroupAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).ThrowsAsync(down);
+        _groups.RemoveFromGroupAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).ThrowsAsync(down);
+        _others.DraftDragged(Arg.Any<DraftDragSeen>()).ThrowsAsync(down);
+        _others.DraftDragEnded(Arg.Any<string>()).ThrowsAsync(down);
+        var topic = LiveTopics.Draft(season.SeasonID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await hub.Watch([topic, LiveTopics.Queue]), Is.Empty);
+            Assert.That(async () => await hub.Dragging(season.SeasonID, Player), Throws.Nothing);
+            Assert.That(async () => await hub.Unwatch([topic, LiveTopics.Queue]), Throws.Nothing);
         }
     }
 
