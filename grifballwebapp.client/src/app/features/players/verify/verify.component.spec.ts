@@ -101,7 +101,7 @@ describe('VerifyComponent', () => {
     it('says why it could not', () => {
       create();
 
-      http.expectOne(url).flush({ detail: 'Your Discord has no verified Xbox account connected.' }, { status: 400, statusText: 'Bad Request' });
+      http.expectOne(url).flush(JSON.stringify({ detail: 'Your Discord has no verified Xbox account connected.' }), { status: 400, statusText: 'Bad Request' });
       fixture.detectChanges();
 
       expect(status()).toBe('Your Discord has no verified Xbox account connected.');
@@ -110,7 +110,7 @@ describe('VerifyComponent', () => {
 
     it('offers to merge the account that has that Discord, and merges when asked', () => {
       create();
-      http.expectOne(url).flush({ detail: 'It is Bob\'s.', mergeToken: 't0k', mergeAccount: 'Bob' }, { status: 409, statusText: 'Conflict' });
+      http.expectOne(url).flush(JSON.stringify({ detail: 'It is Bob\'s.', mergeToken: 't0k', mergeAccount: 'Bob' }), { status: 409, statusText: 'Conflict' });
       fixture.detectChanges();
       expect(el().querySelector('.verify-merge')!.textContent).toContain('Bob');
 
@@ -126,10 +126,10 @@ describe('VerifyComponent', () => {
 
     it('says why a merge was refused', () => {
       create();
-      http.expectOne(url).flush({ detail: 'x', mergeToken: 't0k', mergeAccount: 'Bob' }, { status: 409, statusText: 'Conflict' });
+      http.expectOne(url).flush(JSON.stringify({ detail: 'x', mergeToken: 't0k', mergeAccount: 'Bob' }), { status: 409, statusText: 'Conflict' });
 
       fixture.componentInstance.merge();
-      http.expectOne('/api/me/account-merges').flush({ detail: 'One of the accounts is locked.' }, { status: 409, statusText: 'Conflict' });
+      http.expectOne('/api/me/account-merges').flush(JSON.stringify({ detail: 'One of the accounts is locked.' }), { status: 409, statusText: 'Conflict' });
       fixture.detectChanges();
 
       expect(status()).toBe('One of the accounts is locked.');
@@ -137,7 +137,7 @@ describe('VerifyComponent', () => {
 
     it('leaves both accounts when declined, merging nothing', () => {
       create();
-      http.expectOne(url).flush({ detail: 'x', mergeToken: 't0k', mergeAccount: 'Bob' }, { status: 409, statusText: 'Conflict' });
+      http.expectOne(url).flush(JSON.stringify({ detail: 'x', mergeToken: 't0k', mergeAccount: 'Bob' }), { status: 409, statusText: 'Conflict' });
 
       fixture.componentInstance.declineMerge();
       fixture.componentInstance.merge();

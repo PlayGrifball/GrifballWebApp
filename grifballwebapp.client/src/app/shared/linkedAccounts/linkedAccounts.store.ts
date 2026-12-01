@@ -95,7 +95,7 @@ export class LinkedAccountsStore {
       },
       error: (e: HttpErrorResponse) => {
         this._message.set(errorText(e, 'Failed to link the account'));
-        this._mergeOffer.set(offerOf(e));
+        this._mergeOffer.set(mergeOfferOf(e));
         this.load();
       },
     });
@@ -129,8 +129,19 @@ export class LinkedAccountsStore {
   }
 }
 
-/** The offer a refused link carries, if any. */
-function offerOf(e: HttpErrorResponse): MergeOffer | null {
-  const body = e.error as { mergeToken?: unknown, mergeAccount?: unknown } | null;
-  return typeof body?.mergeToken === 'string' && typeof body.mergeAccount === 'string' ? { token: body.mergeToken, account: body.mergeAccount } : null;
+/**
+ * The offer to merge that a refused link carries, if any: the problem's `mergeToken` and `mergeAccount`. A call that reads
+ * its answer as text (one with no body to read when it works) leaves the problem as its JSON text.
+ */
+export function mergeOfferOf(e: HttpErrorResponse): MergeOffer | null {
+  let body: unknown = e.error;
+  if (typeof body === 'string') {
+    try {
+      body = JSON.parse(body);
+    } catch {
+      return null;
+    }
+  }
+  const problem = body as { mergeToken?: unknown, mergeAccount?: unknown } | null;
+  return typeof problem?.mergeToken === 'string' && typeof problem.mergeAccount === 'string' ? { token: problem.mergeToken, account: problem.mergeAccount } : null;
 }

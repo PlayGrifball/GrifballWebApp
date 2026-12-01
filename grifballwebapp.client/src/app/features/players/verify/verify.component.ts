@@ -6,6 +6,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { ExternalLoginsService } from '@api/services/external-logins.service';
 import { errorText } from '@shared/errorText';
+import { mergeOfferOf } from '@shared/linkedAccounts/linkedAccounts.store';
 import { AccountService } from '@core/auth/account.service';
 import { XboxVerificationComponent } from '../profile/xboxVerification/xboxVerification.component';
 
@@ -55,9 +56,7 @@ export class VerifyComponent implements OnInit {
     this.externalLogins.verifyMyXboxWithDiscord().subscribe({
       next: () => this._message.set('Verified with the Xbox account connected to your Discord.'),
       error: (e: HttpErrorResponse) => {
-        const body = e.error as { mergeToken?: unknown, mergeAccount?: unknown } | null;
-        if (typeof body?.mergeToken === 'string' && typeof body.mergeAccount === 'string')
-          this._offer.set({ token: body.mergeToken, account: body.mergeAccount });
+        this._offer.set(mergeOfferOf(e));
         this._message.set(errorText(e, 'Failed to verify with Discord'));
       },
     });

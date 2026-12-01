@@ -5,7 +5,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Location } from '@angular/common';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { LinkedAccountsComponent, LinkedLogins } from './linkedAccounts.component';
-import { BROWSER_NAVIGATE } from './linkedAccounts.store';
+import { HttpErrorResponse } from '@angular/common/http';
+import { BROWSER_NAVIGATE, mergeOfferOf } from './linkedAccounts.store';
 
 describe('LinkedAccountsComponent', () => {
   let fixture: ComponentFixture<LinkedAccountsComponent>;
@@ -271,6 +272,21 @@ describe('LinkedAccountsComponent', () => {
 
       expect(status()).toBe('Unlinked Discord');
     });
+  });
+});
+
+describe('mergeOfferOf', () => {
+  const problem = { detail: 'It is Bob\'s.', mergeToken: 't0k', mergeAccount: 'Bob' };
+  const refused = (error: unknown) => new HttpErrorResponse({ status: 409, error });
+
+  it('reads the offer from a problem, or from its JSON text', () => {
+    expect(mergeOfferOf(refused(problem))).toEqual({ token: 't0k', account: 'Bob' });
+    expect(mergeOfferOf(refused(JSON.stringify(problem)))).toEqual({ token: 't0k', account: 'Bob' });
+  });
+
+  it('finds none in any other refusal', () => {
+    for (const error of [null, 'not json', '{"detail":"No."}', { detail: 'No.' }, { mergeToken: 5, mergeAccount: 'Bob' }])
+      expect(mergeOfferOf(refused(error))).withContext(JSON.stringify(error)).toBeNull();
   });
 });
 

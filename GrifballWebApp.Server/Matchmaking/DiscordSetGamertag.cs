@@ -161,7 +161,7 @@ public class DiscordSetGamertag : IDiscordGamertagSetter
     }
 
     /// <summary>Links <paramref name="user"/> to the Discord account (<see cref="Domain.Players.User.LinkDiscord(Domain.Players.DiscordUser)"/>); when it is
-    /// linked to another already, the refusal (<see cref="LinkedToOtherDiscord"/>).</summary>
+    /// linked to another already, the refusal (<see cref="TheirsLinkedToOtherDiscord"/>).</summary>
     private static string? LinkOrRefuse(Domain.Players.User user, Domain.Players.DiscordUser discordUser)
         => user.LinkDiscord(discordUser) is DiscordLinking.LinkedToOther ? TheirsLinkedToOtherDiscord : null;
 }

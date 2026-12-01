@@ -29,6 +29,7 @@ export const serverRoutes: ServerRoute[] = [
     'late-league/:matchmakingSeasonID',
     'chat',
     'login',
+    'verify',
     'register',
     'reset-password',
     'seasonManager',
