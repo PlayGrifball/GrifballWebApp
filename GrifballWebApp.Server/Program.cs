@@ -354,6 +354,7 @@ public class Program
         services.AddTransient<RescheduleSuggestions>();
         services.AddTransient<AdminCommandsHandler>();
         services.AddTransient<IExternalLoginService, ExternalLoginService>();
+        services.AddTransient<IXboxSignInService, XboxSignInService>();
     }
 
     /// <summary>
@@ -385,6 +386,9 @@ public class Program
                 return Task.CompletedTask;
             };
         });
+
+        // "Sign in with Xbox", when the server has a Microsoft app for it
+        authentication.AddXbox(builder.Configuration);
 
         // The MCP server, and the personal access tokens that sign its clients in (on its endpoint only)
         builder.Services.AddGrifMcp(authentication);

@@ -1,0 +1,140 @@
+using GrifballWebApp.Application.Database;
+using GrifballWebApp.Application.HaloInfinite;
+using GrifballWebApp.Application.Historical;
+using GrifballWebApp.Application.Identity;
+using GrifballWebApp.Application.Profile;
+using GrifballWebApp.Domain.Players;
+using GrifballWebApp.Domain.Shared;
+using GrifballWebApp.Infrastructure;
+using GrifballWebApp.Server.Identity;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
+using System.Security.Claims;
+
+namespace GrifballWebApp.Integration.Test;
+
+/// <summary>A first "Sign in with Xbox" against the real stores and database: which account it ends on.</summary>
+[TestFixture]
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
+[Parallelizable(ParallelScope.All)]
+public class XboxSignInServiceTests
+{
+    private const long Xuid = 100;
+
+    private GrifballContext _context;
+    private UserManager<User> _userManager;
+    private XboxSignInService _service;
+
+    [SetUp]
+    public async Task Setup()
+    {
+        _context = await TestDatabase.NewGrifballContext();
+        _userManager = IdentityTestHelpers.NewUserManager(_context);
+        _context.XboxUsers.Add(XboxUser.FromXbox(Xuid, "Some Tag"));
+        await _context.SaveChangesAsync();
+        var xboxUsers = Substitute.For<IGetsertXboxUserService>();
+        xboxUsers.GetsertXboxUserByXuid(Xuid, Arg.Any<CancellationToken>())
+            .Returns(_ => _context.XboxUsers.FirstAsync(x => x.XboxUserID == Xuid));
+        var proofs = new XboxProofService(_context, xboxUsers, new UserMergeService(_context, Substitute.For<ICurrentUserService>()),
+            new GamertagMatching(_context), TimeProvider.System, NullLogger<XboxProofService>.Instance);
+        _service = new XboxSignInService(_userManager, _context, proofs, NullLogger<XboxSignInService>.Instance);
+    }
+
+    [TearDown]
+    public async Task TearDown()
+    {
+        _userManager.Dispose();
+        await _context.DropDatabaseAndDispose();
+    }
+
+    private static ExternalLoginInfo Info(string gamertag = "Some Tag")
+        => new(new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, gamertag)])), "Xbox", Xuid.ToString(), "Xbox");
+
+    private async Task<User> SignedInAs()
+        => (await _userManager.FindByLoginAsync("Xbox", Xuid.ToString()))!;
+
+    [Test]
+    public async Task ANewPerson_GetsAVerifiedPlayerAccount()
+    {
+        var refusal = await _service.PrepareSignInAsync(Info());
+
+        var user = await SignedInAs();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refusal, Is.Null);
+            Assert.That(user.UserName, Is.EqualTo("SomeTag"));
+            Assert.That((user.XboxUserID, user.XboxVerification), Is.EqualTo(((long?)Xuid, (XboxProof?)XboxProof.XboxSignIn)));
+            Assert.That(await _userManager.IsInRoleAsync(user, SiteRoles.Player), Is.True);
+        }
+    }
+
+    [Test]
+    public async Task ATakenUserName_IsNumbered_NeverJoined()
+    {
+        var namesake = User.Register("SomeTag");
+        await _userManager.CreateAsync(namesake);
+
+        await _service.PrepareSignInAsync(Info());
+
+        var user = await SignedInAs();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(user.Id, Is.Not.EqualTo(namesake.Id));
+            Assert.That(user.UserName, Is.EqualTo("SomeTag2"));
+        }
+    }
+
+    [Test]
+    public async Task AnImportedPlaceholder_IsMergedIntoTheNewAccount()
+    {
+        var placeholder = User.ImportPlaceholder("historical:Some Tag", "Some Tag", Xuid);
+        _context.Users.Add(placeholder);
+        await _context.SaveChangesAsync();
+
+        var refusal = await _service.PrepareSignInAsync(Info());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refusal, Is.Null);
+            Assert.That((await SignedInAs()).XboxUserID, Is.EqualTo(Xuid));
+            Assert.That(await _context.Users.AnyAsync(u => u.Id == placeholder.Id), Is.False);
+        }
+    }
+
+    [Test]
+    public async Task AnAccountWithTheXboxAccountAndNoSignIn_IsUsed()
+    {
+        var existing = User.Seed(userName: "existing", normalizedUserName: "EXISTING", xboxUserID: Xuid);
+        _context.Users.Add(existing);
+        await _context.SaveChangesAsync();
+
+        var refusal = await _service.PrepareSignInAsync(Info());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refusal, Is.Null);
+            Assert.That((await SignedInAs()).Id, Is.EqualTo(existing.Id));
+            Assert.That(await _context.Users.CountAsync(u => u.XboxUserID == Xuid), Is.EqualTo(1));
+        }
+    }
+
+    [Test]
+    public async Task AnAccountSomebodySignsInTo_IsNeitherJoinedNorDuplicated()
+    {
+        var existing = User.Seed(userName: "existing", normalizedUserName: "EXISTING", xboxUserID: Xuid, passwordHash: "hash");
+        _context.Users.Add(existing);
+        await _context.SaveChangesAsync();
+        var users = await _context.Users.CountAsync();
+
+        var refusal = await _service.PrepareSignInAsync(Info());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refusal, Is.EqualTo(XboxProofService.HeldByAccount));
+            Assert.That(await _userManager.FindByLoginAsync("Xbox", Xuid.ToString()), Is.Null);
+            Assert.That(await _context.Users.CountAsync(), Is.EqualTo(users));
+        }
+    }
+}

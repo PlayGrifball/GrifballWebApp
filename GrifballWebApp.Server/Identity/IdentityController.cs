@@ -25,11 +25,13 @@ public class IdentityController : ControllerBase
     private readonly TimeProvider _timeProvider;
     private readonly IUserManagementService _userManagementService;
     private readonly IDiscordAccountLinkService _discordLinks;
+    private readonly IXboxSignInService _xbox;
 
     public IdentityController(ILogger<IdentityController> logger, UserManager<User> userManager, SignInManager<User> signInManager,
         IOptionsMonitor<BearerTokenOptions> optionsMonitor, TimeProvider timeProvider, IUserManagementService userManagementService,
-        IDiscordAccountLinkService discordLinks)
+        IDiscordAccountLinkService discordLinks, IXboxSignInService xbox)
     {
+        _xbox = xbox;
         _discordLinks = discordLinks;
         _userManager = userManager;
         _signInManager = signInManager;
@@ -113,17 +115,23 @@ public class IdentityController : ControllerBase
     }
 
     /// <summary>
-    /// Leaves for Discord's sign-in, which comes back to the login page (<c>/login?callback=true</c>), and that
-    /// page calls <see cref="ExternalLoginCallback"/>. <paramref name="followUp"/>, the page to go on to, is kept
-    /// only if it is a path on this site (<see cref="IsAppRelativePath"/>), escaped as one query value.
+    /// Leaves for the provider's sign-in (<paramref name="provider"/>: Discord, the default, or Xbox), which comes back to
+    /// the login page (<c>/login?callback=true</c>), and that page calls <see cref="ExternalLoginCallback"/>.
+    /// <paramref name="followUp"/>, the page to go on to, is kept only if it is a path on this site
+    /// (<see cref="IsAppRelativePath"/>), escaped as one query value.
     /// </summary>
     [AllowAnonymous]
     [AllowAccessToken]
     [HttpGet("identity/external-login", Name = "ExternalLogin")]
     [ProducesResponseType(StatusCodes.Status302Found)]
-    public IActionResult ExternalLogin([FromQuery] string? followUp)
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    public async Task<IActionResult> ExternalLogin([FromQuery] string? followUp, [FromQuery] string? provider = null)
     {
-        var provider = "Discord";
+        provider ??= DiscordAccountLinkService.DiscordProvider;
+        // Discord is the site's own; any other provider has to be one this server is configured for
+        if (provider != DiscordAccountLinkService.DiscordProvider
+            && !(await _signInManager.GetExternalAuthenticationSchemesAsync()).Any(s => s.Name == provider))
+            return this.BadRequestProblem($"Unknown login provider '{provider}'");
         var redirectUrl = "login?callback=true";
         if (IsAppRelativePath(followUp))
             redirectUrl += "&followUp=" + Uri.EscapeDataString(followUp!);
@@ -142,8 +150,8 @@ public class IdentityController : ControllerBase
             && !path.Any(char.IsControl);
 
     /// <summary>
-    /// Finishes a Discord sign-in: the session cookie, or with <paramref name="useCookies"/> false a bearer token.
-    /// Discord sign-in and the bot know a player by the same Discord id: a first sign-in joins the account the bot already
+    /// Finishes an external sign-in: the session cookie, or with <paramref name="useCookies"/> false a bearer token. An Xbox
+    /// sign-in finds or makes its account first (<see cref="IXboxSignInService.PrepareSignInAsync"/>). Discord sign-in and the bot know a player by the same Discord id: a first sign-in joins the account the bot already
     /// links to that id, and an account made or signed in here gets that link (<see cref="IDiscordAccountLinkService"/>).
     /// A POST, as it creates the user and signs in: the browser comes back from Discord to the login page (a page
     /// of the app, not this action), which then calls this with the antiforgery token like any other change.
@@ -163,6 +171,9 @@ public class IdentityController : ControllerBase
         }
         
         _signInManager.AuthenticationScheme = useCookies ? IdentityConstants.ApplicationScheme : IdentityConstants.BearerScheme;
+
+        if (info.LoginProvider == XboxAuthentication.Scheme)
+            return await SignInWithXboxAsync(info, ct);
 
         var existingUser = await _userManager.FindByLoginAsync(info.LoginProvider, info.ProviderKey);
         if (existingUser is null && await _discordLinks.FindBotLinkedUserAsync(info.LoginProvider, info.ProviderKey, ct) is { } botLinked)
@@ -202,6 +213,15 @@ public class IdentityController : ControllerBase
             return this.BadRequestProblem(refusal);
         }
         return await RegisterExternalAsync(info, ct);
+    }
+
+    /// <summary>An Xbox sign-in: its account made ready, then signed in like any other login.</summary>
+    private async Task<IActionResult> SignInWithXboxAsync(ExternalLoginInfo info, CancellationToken ct)
+    {
+        if (await _xbox.PrepareSignInAsync(info, ct) is { } refusal)
+            return this.BadRequestProblem(refusal);
+        var result = await _signInManager.ExternalLoginSignInAsync(info.LoginProvider, info.ProviderKey, isPersistent: true, bypassTwoFactor: true);
+        return result.Succeeded ? Empty : this.BadRequestProblem(SignInRefusal(result) ?? "Failed to sign in with Xbox");
     }
 
     /// <summary>The account named as this Discord user when no one can sign in to it yet: not a placeholder, and no login,

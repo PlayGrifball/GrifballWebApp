@@ -158,4 +158,6 @@ public enum MergeTrigger
     Import = 8,
     /// <summary>A sysadmin merged a possible duplicate the claims page suggested.</summary>
     DuplicateSuggestion = 9,
+    /// <summary>The user proved they own its Xbox account, or a gamertag that account had.</summary>
+    XboxProof = 10,
 }

@@ -1,0 +1,165 @@
+using GrifballWebApp.Application.HaloInfinite;
+using GrifballWebApp.Application.Historical;
+using GrifballWebApp.Application.Identity;
+using GrifballWebApp.Application.Profile;
+using GrifballWebApp.Domain.Shared;
+using GrifballWebApp.Application.Test.TestDoubles;
+using GrifballWebApp.Domain.Players;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
+using NSubstitute;
+using NSubstitute.ExceptionExtensions;
+
+namespace GrifballWebApp.Application.Test;
+
+/// <summary>
+/// XboxProofService: a proven Xbox account is tied to the user and verified, a holder nobody signs in to is merged in, and
+/// everything that is somebody else's or a sysadmin's call is refused, changing nothing.
+/// </summary>
+[TestFixture]
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
+[Parallelizable(ParallelScope.All)]
+internal sealed class XboxProofServiceUnitTests : ApplicationDbContextTests
+{
+    private const long Xuid = 100;
+    private static readonly DateTime Now = new(2026, 12, 1, 12, 0, 0, DateTimeKind.Utc);
+
+    private IGetsertXboxUserService _xboxUsers = null!;
+    private XboxProofService _service = null!;
+
+    [SetUp]
+    public async Task SetUp()
+    {
+        Context.XboxUsers.AddRange(XboxUser.FromXbox(Xuid, "Proven"), XboxUser.FromXbox(200, "Typed"));
+        await Context.SaveChangesAsync();
+        _xboxUsers = Substitute.For<IGetsertXboxUserService>();
+        _xboxUsers.GetsertXboxUserByXuid(Xuid, Arg.Any<CancellationToken>())
+            .Returns(_ => Context.XboxUsers.FirstAsync(x => x.XboxUserID == Xuid));
+        _service = new XboxProofService(Context, _xboxUsers, new UserMergeService(Context, Substitute.For<ICurrentUserService>()),
+            new GamertagMatching(Context), new FakeTimeProvider(Now), NullLogger<XboxProofService>.Instance);
+    }
+
+    private async Task<User> Add(User user)
+    {
+        Context.Users.Add(user);
+        await Context.SaveChangesAsync();
+        return user;
+    }
+
+    private Task<User> Reload(int id) => Context.Users.AsNoTracking().FirstAsync(u => u.Id == id);
+
+    [TestCase(null)]
+    [TestCase(Xuid)]
+    [TestCase(200L, Description = "A typed gamertag gives way to the proven one")]
+    public async Task Prove_TiesAndVerifies(long? typed)
+    {
+        var user = await Add(User.Seed(userName: "alice", xboxUserID: typed));
+
+        var result = await _service.Prove(user.Id, Xuid, XboxProof.XboxSignIn);
+
+        var saved = await Reload(user.Id);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.EqualTo(new XboxProofResult(XboxProofOutcome.Verified)));
+            Assert.That((saved.XboxUserID, saved.XboxVerification, saved.XboxVerifiedAt), Is.EqualTo(((long?)Xuid, (XboxProof?)XboxProof.XboxSignIn, (DateTime?)Now)));
+        }
+    }
+
+    [Test]
+    public async Task Prove_MergesAPlaceholderHoldingTheAccount()
+    {
+        var user = await Add(User.Seed(userName: "alice"));
+        var placeholder = await Add(User.ImportPlaceholder("historical:Proven", "Proven", Xuid));
+
+        var result = await _service.Prove(user.Id, Xuid, XboxProof.XboxSignIn);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Outcome, Is.EqualTo(XboxProofOutcome.Verified));
+            Assert.That(await Context.Users.AnyAsync(u => u.Id == placeholder.Id), Is.False);
+            Assert.That((await Reload(user.Id)).XboxVerification, Is.EqualTo(XboxProof.XboxSignIn));
+            Assert.That((await Context.UserMerges.SingleAsync()).Trigger, Is.EqualTo(MergeTrigger.XboxProof));
+        }
+    }
+
+    [TestCase("password")]
+    [TestCase("login")]
+    [TestCase("discord")]
+    public async Task Prove_RefusesAHolderSomebodySignsInTo(string signIn)
+    {
+        var user = await Add(User.Seed(userName: "alice", xboxUserID: 200));
+        if (signIn == "discord")
+            Context.DiscordUsers.Add(DiscordUser.FromDiscord(7, "bob"));
+        var holder = await Add(User.Seed(userName: "bob", xboxUserID: Xuid,
+            passwordHash: signIn == "password" ? "hash" : null, discordUserID: signIn == "discord" ? 7 : null));
+        if (signIn == "login")
+        {
+            Context.UserLogins.Add(new UserLogin { UserId = holder.Id, LoginProvider = "Discord", ProviderKey = "7" });
+            await Context.SaveChangesAsync();
+        }
+
+        var result = await _service.Prove(user.Id, Xuid, XboxProof.XboxSignIn);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.EqualTo(new XboxProofResult(XboxProofOutcome.HeldByAccount, XboxProofService.HeldByAccount)));
+            Assert.That((await Reload(user.Id)).XboxUserID, Is.EqualTo(200));
+            Assert.That((await Reload(holder.Id)).XboxUserID, Is.EqualTo(Xuid));
+        }
+    }
+
+    [Test]
+    public async Task Prove_RefusesToReplaceAVerifiedAccount()
+    {
+        var user = User.Seed(userName: "alice", xboxUserID: 200);
+        user.VerifyXbox(200, XboxProof.DiscordConnection, Now);
+        await Add(user);
+
+        var result = await _service.Prove(user.Id, Xuid, XboxProof.XboxSignIn);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Outcome, Is.EqualTo(XboxProofOutcome.OtherAccountVerified));
+            Assert.That((await Reload(user.Id)).XboxUserID, Is.EqualTo(200));
+        }
+    }
+
+    [Test]
+    public async Task Prove_LeavesALockedHolderToASysadmin()
+    {
+        var user = await Add(User.Seed(userName: "alice"));
+        var holder = User.Seed(userName: "banned", xboxUserID: Xuid);
+        holder.LockoutEnd = new DateTimeOffset(Now.AddYears(1));
+        await Add(holder);
+
+        var result = await _service.Prove(user.Id, Xuid, XboxProof.XboxSignIn);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.EqualTo(new XboxProofResult(XboxProofOutcome.Refused, XboxProofService.HolderNeedsSysadmin)));
+            Assert.That(await Context.Users.AnyAsync(u => u.Id == holder.Id), Is.True);
+        }
+    }
+
+    [Test]
+    public async Task Prove_RefusesAPlaceholderAsTheUser()
+    {
+        var placeholder = await Add(User.ImportPlaceholder("historical:Old", "Old", null));
+
+        var result = await _service.Prove(placeholder.Id, Xuid, XboxProof.XboxSignIn);
+
+        Assert.That(result.Outcome, Is.EqualTo(XboxProofOutcome.Refused));
+    }
+
+    [Test]
+    public async Task Prove_WhenTheLookupFails_SaysToTryAgain()
+    {
+        var user = await Add(User.Seed(userName: "alice"));
+        _xboxUsers.GetsertXboxUserByXuid(300, Arg.Any<CancellationToken>()).ThrowsAsync(new HttpRequestException("down"));
+
+        var result = await _service.Prove(user.Id, 300, XboxProof.XboxSignIn);
+
+        Assert.That(result, Is.EqualTo(new XboxProofResult(XboxProofOutcome.Refused, XboxProofService.LookupFailed)));
+    }
+}

@@ -53,7 +53,7 @@ public class IdentityControllerActionTests
             .Returns(ci => ci.Arg<Func<Task<bool>>>()());
 
         _controller = new IdentityController(Substitute.For<ILogger<IdentityController>>(), _userManager, _signInManager,
-            _optionsMonitor, new FixedTimeProvider(Now), _userManagementService, _discordLinks);
+            _optionsMonitor, new FixedTimeProvider(Now), _userManagementService, _discordLinks, Substitute.For<IXboxSignInService>());
     }
 
     // ---------- Login ----------
@@ -188,12 +188,12 @@ public class IdentityControllerActionTests
     // ---------- ExternalLogin ----------
 
     [Test]
-    public void ExternalLogin_NoFollowUp_ChallengesDiscordWithCallbackUrl()
+    public async Task ExternalLogin_NoFollowUp_ChallengesDiscordWithCallbackUrl()
     {
         var props = new AuthenticationProperties();
         _signInManager.ConfigureExternalAuthenticationProperties("Discord", "login?callback=true").Returns(props);
 
-        var result = _controller.ExternalLogin(null);
+        var result = await _controller.ExternalLogin(null);
 
         var challenge = (ChallengeResult)result;
         using (Assert.EnterMultipleScope())
@@ -208,12 +208,12 @@ public class IdentityControllerActionTests
     [TestCase("/season/3?tab=bracket&x=1", "%2Fseason%2F3%3Ftab%3Dbracket%26x%3D1")]
     [TestCase("/profile/5#linked", "%2Fprofile%2F5%23linked")]
     [TestCase("/a b", "%2Fa%20b")]
-    public void ExternalLogin_WithFollowUp_AppendsItEscaped(string followUp, string escaped)
+    public async Task ExternalLogin_WithFollowUp_AppendsItEscaped(string followUp, string escaped)
     {
         var props = new AuthenticationProperties();
         _signInManager.ConfigureExternalAuthenticationProperties("Discord", Arg.Any<string>()).Returns(props);
 
-        var result = _controller.ExternalLogin(followUp);
+        var result = await _controller.ExternalLogin(followUp);
 
         Assert.That(result, Is.TypeOf<ChallengeResult>());
         _signInManager.Received(1).ConfigureExternalAuthenticationProperties("Discord", "login?callback=true&followUp=" + escaped);
@@ -226,11 +226,11 @@ public class IdentityControllerActionTests
     [TestCase("season/3")]
     [TestCase("")]
     [TestCase("/a\nb")]
-    public void ExternalLogin_WithAFollowUpOffThisSite_DropsIt(string followUp)
+    public async Task ExternalLogin_WithAFollowUpOffThisSite_DropsIt(string followUp)
     {
         _signInManager.ConfigureExternalAuthenticationProperties("Discord", Arg.Any<string>()).Returns(new AuthenticationProperties());
 
-        _controller.ExternalLogin(followUp);
+        await _controller.ExternalLogin(followUp);
 
         _signInManager.Received(1).ConfigureExternalAuthenticationProperties("Discord", "login?callback=true");
     }

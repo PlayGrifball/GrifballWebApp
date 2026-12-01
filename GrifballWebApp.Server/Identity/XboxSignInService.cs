@@ -1,0 +1,144 @@
+using GrifballWebApp.Application.Database;
+using GrifballWebApp.Application.Identity;
+using GrifballWebApp.Domain.Players;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
+
+namespace GrifballWebApp.Server.Identity;
+
+public interface IXboxSignInService
+{
+    /// <summary>
+    /// Gets the account an Xbox sign-in signs in to ready, so the usual external sign-in finds it by the login: the one with
+    /// the login already; else the one tied to the XUID that has no way to sign in; else a new one. Returns why not, or
+    /// null. An account with the XUID that someone signs in to is not joined (<see cref="XboxProofService.HeldByAccount"/>).
+    /// </summary>
+    Task<string?> PrepareSignInAsync(ExternalLoginInfo info, CancellationToken ct = default);
+
+    /// <summary>Links the Xbox sign-in to the signed-in user, verifying the account. Returns why not, or null.</summary>
+    Task<XboxLinkResult> LinkAsync(int userId, ExternalLoginInfo info, CancellationToken ct = default);
+}
+
+/// <param name="Refusal">Why it wasn't linked; null when it was.</param>
+/// <param name="Conflict">Refused because another account has the login or the Xbox account.</param>
+public record XboxLinkResult(string? Refusal = null, bool Conflict = false);
+
+/// <inheritdoc/>
+public class XboxSignInService : IXboxSignInService
+{
+    public const string LinkedToAnotherUser = "This Xbox account is already linked to another Grifball account. Ask an admin to merge the two accounts.";
+
+    private readonly UserManager<User> _userManager;
+    private readonly IApplicationDbContext _context;
+    private readonly IXboxProofService _proofs;
+    private readonly ILogger<XboxSignInService> _logger;
+
+    public XboxSignInService(UserManager<User> userManager, IApplicationDbContext context, IXboxProofService proofs, ILogger<XboxSignInService> logger)
+    {
+        _userManager = userManager;
+        _context = context;
+        _proofs = proofs;
+        _logger = logger;
+    }
+
+    public async Task<string?> PrepareSignInAsync(ExternalLoginInfo info, CancellationToken ct = default)
+    {
+        if (!long.TryParse(info.ProviderKey, out var xuid))
+            return "That sign-in has no Xbox account";
+
+        if (await _userManager.FindByLoginAsync(info.LoginProvider, info.ProviderKey) is { } known)
+        {
+            // A locked account is left as it is: the sign-in refuses it
+            if (!await _userManager.IsLockedOutAsync(known))
+                await ProveAfterSignIn(known.Id, xuid, ct);
+            return null;
+        }
+
+        var holder = await _context.Users.FirstOrDefaultAsync(u => u.XboxUserID == xuid && !u.IsDummyUser, ct);
+        if (holder is not null)
+        {
+            if (holder.PasswordHash is not null || holder.DiscordUserID is not null || (await _userManager.GetLoginsAsync(holder)).Count > 0)
+                return XboxProofService.HeldByAccount;
+            if (await _userManager.IsLockedOutAsync(holder))
+                return "Locked";
+            if (!(await _userManager.AddLoginAsync(holder, info)).Succeeded)
+                return "Failed to add the Xbox login to your existing account";
+            await ProveAfterSignIn(holder.Id, xuid, ct);
+            return null;
+        }
+
+        return await RegisterAsync(info, xuid, ct);
+    }
+
+    public async Task<XboxLinkResult> LinkAsync(int userId, ExternalLoginInfo info, CancellationToken ct = default)
+    {
+        if (!long.TryParse(info.ProviderKey, out var xuid))
+            return new("That sign-in has no Xbox account");
+        var owner = await _userManager.FindByLoginAsync(info.LoginProvider, info.ProviderKey);
+        if (owner is not null && owner.Id != userId)
+            return new(LinkedToAnotherUser, Conflict: true);
+
+        var proof = await _proofs.Prove(userId, xuid, XboxProof.XboxSignIn, ct);
+        if (proof.Outcome is not XboxProofOutcome.Verified)
+            return new(proof.Refusal, proof.Outcome is XboxProofOutcome.HeldByAccount or XboxProofOutcome.OtherAccountVerified);
+
+        if (owner is null)
+        {
+            var user = await _userManager.FindByIdAsync(userId.ToString());
+            if (user is null || !(await _userManager.AddLoginAsync(user, info)).Succeeded)
+                return new("Failed to link Xbox");
+        }
+        return new();
+    }
+
+    /// <summary>The proof a sign-in brings. One that can't be recorded (a merge conflict) doesn't stop the sign-in.</summary>
+    private async Task ProveAfterSignIn(int userId, long xuid, CancellationToken ct)
+    {
+        var proof = await _proofs.Prove(userId, xuid, XboxProof.XboxSignIn, ct);
+        if (proof.Outcome is not XboxProofOutcome.Verified)
+            _logger.LogWarning("User {UserId} signed in with Xbox but was not verified: {Outcome} {Reason}", userId, proof.Outcome, proof.Refusal);
+    }
+
+    /// <summary>A first Xbox sign-in: a new player named after the gamertag, with the login, verified. All or nothing.</summary>
+    private async Task<string?> RegisterAsync(ExternalLoginInfo info, long xuid, CancellationToken ct)
+    {
+        var name = await FreeUserName(info.Principal.FindFirstValue(ClaimTypes.Name));
+        await _context.StartTransactionAsync(ct);
+        var user = User.Register(name);
+        var failure = await CreateAsync(user, info);
+        if (failure is null)
+        {
+            var proof = await _proofs.Prove(user.Id, xuid, XboxProof.XboxSignIn, ct);
+            failure = proof.Outcome is XboxProofOutcome.Verified ? null : proof.Refusal;
+        }
+
+        if (failure is null)
+            await _context.CommitTransactionAsync(ct);
+        else
+            await _context.RollbackTransactionAsync(ct);
+        return failure;
+    }
+
+    private async Task<string?> CreateAsync(User user, ExternalLoginInfo info)
+    {
+        if (!(await _userManager.CreateAsync(user)).Succeeded)
+            return "Failed to create user account";
+        if (!(await _userManager.AddToRoleAsync(user, SiteRoles.Player)).Succeeded)
+            return "Failed to add role";
+        return (await _userManager.AddLoginAsync(user, info)).Succeeded ? null : "Failed to add login";
+    }
+
+    /// <summary>The gamertag as a user name (the characters Identity allows), numbered when it is taken.</summary>
+    private async Task<string> FreeUserName(string? gamertag)
+    {
+        var allowed = _userManager.Options.User.AllowedUserNameCharacters;
+        var stem = new string((gamertag ?? "").Where(c => string.IsNullOrEmpty(allowed) || allowed.Contains(c)).ToArray());
+        if (stem.Length == 0)
+            stem = "player";
+        var name = stem;
+        for (var number = 2; await _userManager.FindByNameAsync(name) is not null; number++)
+            name = stem + number;
+        return name;
+    }
+}

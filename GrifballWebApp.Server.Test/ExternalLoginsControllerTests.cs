@@ -45,7 +45,7 @@ public class ExternalLoginsControllerTests
     public void TearDown() => _userManager.Dispose();
 
     private ExternalLoginsController NewController(IExternalLoginService service) =>
-        new(_signInManager, service, _dataProtection);
+        new(_signInManager, service, _dataProtection, Substitute.For<IXboxSignInService>());
 
     /// <summary>Signed in as the given user, with request services so HttpContext.SignOutAsync works.</summary>
     private ExternalLoginsController AsUser(ExternalLoginsController controller, string? userId, params string[] roles)

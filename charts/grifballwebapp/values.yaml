@@ -252,6 +252,10 @@ backend:
   # Discord:ClientId: DiscordClientId
   # Discord:ClientSecret: DiscordClientSecret
   # Discord:Token: DiscordToken
+  # "Sign in with Xbox" (offered only with a client id): a Microsoft app for personal accounts, whose redirect URI is
+  # https://<host>/signin-xbox.
+  # Xbox:ClientId: { secretName: grif-xbox, key: ClientId }
+  # Xbox:ClientSecret: { secretName: grif-xbox, key: ClientSecret }
   # ClientConfiguration:ClientId: InfiniteClientId
   # ClientConfiguration:ClientSecret: InfiniteClientSecret
   # ClientConfiguration:RedirectUrl: InfiniteRedirectUrl
@@ -797,7 +801,7 @@ ingressRoute:
     enabled: true
     # The sticky cookie: HttpOnly, Secure, SameSite=Lax
     cookie: grif-hub
-  # The API (/api/...) and the Discord sign-in's callback (/signin-discord) straight to the backend, one hop less than
+  # The API (/api/...) and the Discord sign-in's callback (/signin-discord, /signin-xbox) straight to the backend, one hop less than
   # through the frontend's proxy (which still serves them without the IngressRoute, and in development). The trace goes
   # browser, Traefik, backend.
   api:

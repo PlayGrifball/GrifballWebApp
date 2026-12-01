@@ -3410,11 +3410,18 @@
         "tags": [
           "Identity"
         ],
-        "summary": "Leaves for Discord's sign-in, which comes back to the login page (`/login?callback=true`), and that\npage calls M:GrifballWebApp.Server.Identity.IdentityController.ExternalLoginCallback(System.Boolean,System.Threading.CancellationToken). followUp, the page to go on to, is kept\nonly if it is a path on this site (M:GrifballWebApp.Server.Identity.IdentityController.IsAppRelativePath(System.String)), escaped as one query value.",
+        "summary": "Leaves for the provider's sign-in (provider: Discord, the default, or Xbox), which comes back to\nthe login page (`/login?callback=true`), and that page calls M:GrifballWebApp.Server.Identity.IdentityController.ExternalLoginCallback(System.Boolean,System.Threading.CancellationToken).\nfollowUp, the page to go on to, is kept only if it is a path on this site\n(M:GrifballWebApp.Server.Identity.IdentityController.IsAppRelativePath(System.String)), escaped as one query value.",
         "operationId": "ExternalLogin",
         "parameters": [
           {
             "name": "followUp",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "provider",
             "in": "query",
             "schema": {
               "type": "string"
@@ -3424,6 +3431,16 @@
         "responses": {
           "302": {
             "description": "Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -3433,7 +3450,7 @@
         "tags": [
           "Identity"
         ],
-        "summary": "Finishes a Discord sign-in: the session cookie, or with useCookies false a bearer token.\nDiscord sign-in and the bot know a player by the same Discord id: a first sign-in joins the account the bot already\nlinks to that id, and an account made or signed in here gets that link (GrifballWebApp.Application.Identity.IDiscordAccountLinkService).\nA POST, as it creates the user and signs in: the browser comes back from Discord to the login page (a page\nof the app, not this action), which then calls this with the antiforgery token like any other change.",
+        "summary": "Finishes an external sign-in: the session cookie, or with useCookies false a bearer token. An Xbox\nsign-in finds or makes its account first (M:GrifballWebApp.Server.Identity.IXboxSignInService.PrepareSignInAsync(Microsoft.AspNetCore.Identity.ExternalLoginInfo,System.Threading.CancellationToken)). Discord sign-in and the bot know a player by the same Discord id: a first sign-in joins the account the bot already\nlinks to that id, and an account made or signed in here gets that link (GrifballWebApp.Application.Identity.IDiscordAccountLinkService).\nA POST, as it creates the user and signs in: the browser comes back from Discord to the login page (a page\nof the app, not this action), which then calls this with the antiforgery token like any other change.",
         "operationId": "ExternalLoginCallback",
         "parameters": [
           {

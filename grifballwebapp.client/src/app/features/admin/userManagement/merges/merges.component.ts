@@ -16,6 +16,7 @@ const TRIGGER_LABELS: Record<string, string> = {
   DiscordMatch: 'Discord match',
   Import: 'Import',
   DuplicateSuggestion: 'Possible duplicate',
+  XboxProof: 'Xbox verification',
 };
 
 /**

@@ -35,9 +35,11 @@ public class ExternalLoginsController : ControllerBase
     private readonly SignInManager<User> _signInManager;
     private readonly IExternalLoginService _externalLoginService;
     private readonly ITimeLimitedDataProtector _linkTokenProtector;
+    private readonly IXboxSignInService _xbox;
 
-    public ExternalLoginsController(SignInManager<User> signInManager, IExternalLoginService externalLoginService, IDataProtectionProvider dataProtectionProvider)
+    public ExternalLoginsController(SignInManager<User> signInManager, IExternalLoginService externalLoginService, IDataProtectionProvider dataProtectionProvider, IXboxSignInService xbox)
     {
+        _xbox = xbox;
         _signInManager = signInManager;
         _externalLoginService = externalLoginService;
         _linkTokenProtector = dataProtectionProvider.CreateProtector(LinkTokenPurpose).ToTimeLimitedDataProtector();
@@ -144,14 +146,25 @@ public class ExternalLoginsController : ControllerBase
         await HttpContext.SignOutAsync(IdentityConstants.ExternalScheme);
 
         var displayName = info.ProviderDisplayName ?? info.LoginProvider;
+        var linked = new ExternalLoginDto
+        {
+            LoginProvider = info.LoginProvider,
+            ProviderKey = info.ProviderKey,
+            ProviderDisplayName = displayName,
+        };
+
+        // Linking Xbox also proves the account: it has rules of its own
+        if (info.LoginProvider == XboxAuthentication.Scheme)
+        {
+            var result = await _xbox.LinkAsync(userId, info, HttpContext.RequestAborted);
+            if (result.Refusal is null)
+                return Ok(linked);
+            return result.Conflict ? this.ConflictProblem(result.Refusal) : this.BadRequestProblem(result.Refusal);
+        }
+
         return await _externalLoginService.Link(userId, info) switch
         {
-            LinkLoginResult.Linked or LinkLoginResult.AlreadyLinked => Ok(new ExternalLoginDto
-            {
-                LoginProvider = info.LoginProvider,
-                ProviderKey = info.ProviderKey,
-                ProviderDisplayName = displayName,
-            }),
+            LinkLoginResult.Linked or LinkLoginResult.AlreadyLinked => Ok(linked),
             LinkLoginResult.LinkedToAnotherUser => this.ConflictProblem($"This {displayName} account is already linked to another Grifball account. Ask an admin to merge the two accounts."),
             LinkLoginResult.UserNotFound => this.NotFoundProblem("User not found"),
             _ => this.BadRequestProblem($"Failed to link {displayName}"),

@@ -1,10 +1,8 @@
 using GrifballWebApp.Application.Database;
-using GrifballWebApp.Domain.Archive;
 using GrifballWebApp.Domain.Players;
 using Microsoft.EntityFrameworkCore;
 using GrifballWebApp.Application.HaloInfinite;
 using GrifballWebApp.Application.Historical;
-using GrifballWebApp.Application.Queries;
 
 namespace GrifballWebApp.Application.Profile;
 
@@ -118,7 +116,7 @@ public class SetGamertagService : ISetGamertagService
         }
 
         // The user owns the XUID now, either way: the account's past gamertags' placeholders follow
-        var error = await ReconcilePastGamertags(userID, xboxUser, ct);
+        var error = await PastGamertagPlaceholders.Reconcile(_context, _matching, _userMergeService, userID, xboxUser, MergeTrigger.SetGamertag, ct);
         if (error is not null)
         {
             await _context.RollbackTransactionAsync(ct);
@@ -129,47 +127,5 @@ public class SetGamertagService : ISetGamertagService
         await _context.CommitTransactionAsync(ct);
 
         return null; // Success, no error message
-    }
-
-
-    /// <summary>
-    /// Placeholders (historical:&lt;gamertag&gt;) of gamertags the user's Xbox account is known to have had are merged
-    /// when the seasons of their rows fit the account's history (it hadn't let go of the gamertag yet) and no other
-    /// account's history claims the gamertag for that time. Any other placeholder only shares a name with the account
-    /// (someone else may have used it years ago): a sysadmin decides, through a pending claim. Runs once the user owns the
-    /// XUID, whether it was free or a placeholder of the import held it. All in the caller's transaction: one merge that
-    /// can't be made undoes them all. Returns an error for the user, or null.
-    /// </summary>
-    private async Task<string?> ReconcilePastGamertags(int userID, XboxUser xboxUser, CancellationToken ct)
-    {
-        var pastGamertags = await _context.XboxUsers.PastGamertags().Where(h => h.XboxUserID == xboxUser.XboxUserID).ToListAsync(ct);
-        foreach (var past in pastGamertags)
-        {
-            var placeholder = await _matching.PlaceholderAsync(past.Gamertag, untiedOnly: true, ct);
-            if (placeholder is null || placeholder.Id == userID)
-                continue;
-            if (!await _matching.FitsTheHistoryAsync(placeholder.Id, past, ct))
-            {
-                await _matching.ClaimAsync(GamertagClaimKind.SetGamertag, xboxUser.XboxUserID, past.Gamertag, placeholder.Id, null, null, evenIfRejected: true, ct);
-                continue;
-            }
-            try
-            {
-                await _userMergeService.Merge(userID, placeholder.Id, MergeOptions.For(MergeTrigger.SetGamertag, $"past gamertag {past.Gamertag}", userID), ct);
-            }
-            catch (MergeConflictException e)
-            {
-                return "That gamertag's placeholder account could not be merged into yours: " + e.Message + " Contact a commissioner.";
-            }
-            catch (MergeDeniedToAccessTokenException e)
-            {
-                return e.Message;
-            }
-        }
-
-        var namesake = await _matching.PlaceholderAsync(xboxUser.Gamertag, untiedOnly: true, ct);
-        if (namesake is not null && namesake.Id != userID)
-            await _matching.ClaimAsync(GamertagClaimKind.SetGamertag, xboxUser.XboxUserID, xboxUser.Gamertag, namesake.Id, null, null, evenIfRejected: true, ct);
-        return null;
     }
 }

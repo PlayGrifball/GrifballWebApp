@@ -1,4 +1,4 @@
-import { Component, input, OnInit, ChangeDetectionStrategy, PLATFORM_ID, computed, inject } from '@angular/core';
+import { Component, input, OnInit, ChangeDetectionStrategy, PLATFORM_ID, computed, inject, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { MatInputModule } from '@angular/material/input';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -6,6 +6,7 @@ import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import type { LoginDto } from '@api/models';
+import { ExternalLoginsService } from '@api/services/external-logins.service';
 import { RouterLink } from '@angular/router';
 import { ErrorMessageComponent } from '@shared/validation/errorMessage.component';
 import { AccountService, appRelativePath } from '@core/auth/account.service';
@@ -32,6 +33,10 @@ export class LoginComponent implements OnInit {
   private readonly log = inject(AppLog);
   accountService = inject(AccountService);
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+  private readonly externalLogins = inject(ExternalLoginsService);
+
+  /** The server offers "Sign in with Xbox" (it has a Microsoft app for it). */
+  readonly xboxOffered = signal(false);
 
   hide = true;
 
@@ -46,6 +51,12 @@ export class LoginComponent implements OnInit {
     return followUp === null ? '/api/identity/external-login' : '/api/identity/external-login?followUp=' + encodeURIComponent(followUp);
   });
 
+  /** Xbox's sign-in, the same way. */
+  readonly xboxUrl = computed(() => {
+    const url = this.discordUrl();
+    return url + (url.includes('?') ? '&' : '?') + 'provider=Xbox';
+  });
+
   ngOnInit(): void {
     // Signing in sets the browser's cookie, and leaving for Discord needs the window: the server only draws the form.
     if (!this.isBrowser)
@@ -55,6 +66,10 @@ export class LoginComponent implements OnInit {
       this.log.info('Sign-in: back from the external login');
       this.accountService.loginExternal(this.followUp());
     } else { // Just loading the page... still check for a follow-up
+      this.externalLogins.getExternalProviders().subscribe({
+        next: providers => this.xboxOffered.set(providers.some(p => p.name === 'Xbox')),
+        error: e => this.log.warn('Failed to load the sign-in providers', e),
+      });
       if (appRelativePath(this.followUp()) !== null) {
         // Once the API has said whether this browser is signed in
         this.accountService.whenKnown().subscribe(() => {
