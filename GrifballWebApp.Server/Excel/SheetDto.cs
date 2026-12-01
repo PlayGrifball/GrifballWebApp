@@ -11,6 +11,5 @@ public class SheetDto
 
     public static SheetDto From(SheetInfo sheet) => new() { Name = sheet.Name, SpreadsheetID = sheet.SpreadsheetID, SheetName = sheet.SheetName };
 
-    /// <summary>The sheet as the export runs it: <paramref name="requestedByUserID"/> is who asked, never the request's say.</summary>
-    public SheetInfo ToInfo(int? requestedByUserID) => new() { Name = Name, SpreadsheetID = SpreadsheetID, SheetName = SheetName, RequestedByUserID = requestedByUserID };
+    public SheetInfo ToInfo() => new() { Name = Name, SpreadsheetID = SpreadsheetID, SheetName = SheetName };
 }

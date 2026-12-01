@@ -15,10 +15,13 @@ public partial class HistoricalImportService
     /// season's removals, unless anything else points at it (stats, signups, VODs, recorded games, claims): then it stays
     /// and the report says why.
     /// </summary>
+    /// <returns>The groups a leftover stays for. On a dry run, the leftovers that would go are noted
+    /// (<see cref="DryRunState.Leftovers"/>), for each season's import to take away again.</returns>
     private async Task<List<string>> RetireSupersededSeasons(Dictionary<string, SeasonGroup> groups, HashSet<string> archiveKeys, HistoricalImportReport report, HistoricalImportRunOptions options, CancellationToken ct)
     {
         var blocked = new List<string>();
-        var retired = new HashSet<int>();
+        // Retired, or on a dry run would be
+        var gone = new Dictionary<int, Leftover>();
         var candidates = groups.Where(g => !g.Value.IsMatchmaking)
             .Select(g => (g.Key, Group: g.Value, Keys: AllKeys(g.Value)
                 .Where(k => !archiveKeys.Contains(k)).Distinct(StringComparer.OrdinalIgnoreCase).ToList()))
@@ -28,32 +31,75 @@ public partial class HistoricalImportService
         var allKeys = candidates.SelectMany(c => c.Keys).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var imported = await _context.Seasons.AsNoTracking()
             .Where(Season.ImportedFromArchive).Where(s => allKeys.Contains(s.HistoricalSourceID))
-            .Select(s => new { s.SeasonID, s.HistoricalSourceID, s.SeasonName })
+            .Select(s => new ImportedSheetSeason(s.SeasonID, s.HistoricalSourceID, s.SeasonName))
             .ToListAsync(ct);
         foreach (var (groupKey, group, keys) in candidates)
         {
-            var leftovers = imported.Where(s => keys.Contains(s.HistoricalSourceID, StringComparer.OrdinalIgnoreCase)).ToList();
+            var leftovers = imported.Where(s => keys.Contains(s.Key, StringComparer.OrdinalIgnoreCase)).ToList();
             var allGone = true;
-            foreach (var season in leftovers.Where(s => !retired.Contains(s.SeasonID)))
-                if (await RetireSupersededSeason(season.SeasonID, season.HistoricalSourceID, season.SeasonName, group, report, options, ct))
-                    retired.Add(season.SeasonID);
-                else
+            foreach (var season in leftovers)
+                if (!await RetireOnce(season, group, gone, report, options, ct))
                     allGone = false;
             if (!allGone)
                 blocked.Add(groupKey);
         }
+        if (options.DryRun)
+            _rolledBack.Leftovers.AddRange(gone.Values);
         return blocked;
     }
 
-    private async Task<bool> RetireSupersededSeason(int seasonID, string key, string name, SeasonGroup merged, HistoricalImportReport report, HistoricalImportRunOptions options, CancellationToken ct)
+    /// <summary>Retires the leftover unless <paramref name="gone"/> has it (another group lists it too).</summary>
+    /// <returns>False when it stays.</returns>
+    private async Task<bool> RetireOnce(ImportedSheetSeason season, SeasonGroup merged, Dictionary<int, Leftover> gone, HistoricalImportReport report, HistoricalImportRunOptions options, CancellationToken ct)
     {
-        var gamesComeBack = await RecordedGamesComeBack(seasonID, merged, ct);
-        return await RetireSeason(new SeasonRetirement(seasonID, key, name, $"it is part of {merged.SeasonName} now", gamesComeBack ? ["season matches", "recorded games"] : ["season matches"]), async removal =>
+        if (gone.ContainsKey(season.SeasonID))
+            return true;
+        var leftover = await RetireSupersededSeason(season, merged, report, options, ct);
+        if (leftover is null)
+            return false;
+        gone.Add(season.SeasonID, leftover);
+        return true;
+    }
+
+    /// <returns>The leftover, retired (on a dry run, one that would be); null when it stays.</returns>
+    private async Task<Leftover?> RetireSupersededSeason(ImportedSheetSeason season, SeasonGroup merged, HistoricalImportReport report, HistoricalImportRunOptions options, CancellationToken ct)
+    {
+        var leftover = new Leftover(season.SeasonID, await RecordedGamesComeBack(season.SeasonID, merged, ct));
+        string[] ignoredUses = leftover.GamesComeBack ? ["season matches", "recorded games"] : ["season matches"];
+        var outcome = await RetireSeason(new SeasonRetirement(season.SeasonID, season.Key, season.Name, $"it is part of {merged.SeasonName} now", ignoredUses),
+            removal => RemoveSupersededSeason(leftover, removal, ct), report, options, ct);
+        return outcome == RetireOutcome.Kept ? null : leftover;
+    }
+
+    private async Task<HistoricalImportReport> RemoveSupersededSeason(Leftover leftover, HistoricalSeasonRemoval removal, CancellationToken ct)
+    {
+        if (leftover.GamesComeBack)
+            await DetachRecordedGamesOf(leftover.SeasonID, ct);
+        return await RemoveSeasonWithItsSchedule(leftover.SeasonID, removal, ct);
+    }
+
+    /// <summary>
+    /// A dry run rolled each retirement back, so the leftovers still hold names and games a real run has freed by now:
+    /// every one is taken away again inside each season's own transaction, which the dry run rolls back too. A real run
+    /// has none here. What they remove is in the report already.
+    /// </summary>
+    private async Task TakeAwayRolledBackLeftovers(CancellationToken ct)
+    {
+        foreach (var leftover in _rolledBack.Leftovers)
         {
-            if (gamesComeBack)
-                await DetachRecordedGamesOf(seasonID, ct);
-            return await RemoveSeasonWithItsSchedule(seasonID, removal, ct);
-        }, report, options, ct);
+            // Its removal is measured again only to be dropped
+            await RemoveSupersededSeason(leftover, new HistoricalSeasonRemoval { SeasonKey = "" }, ct);
+            _context.ChangeTracker.Clear();
+        }
+    }
+
+    /// <summary>On a dry run, notes the season as its import leaves it, before it is rolled back: what a real run's later
+    /// retirements find.</summary>
+    private async Task NoteForDryRun(Season season, string key, HistoricalImportRunOptions options, CancellationToken ct)
+    {
+        if (options.DryRun)
+            _rolledBack.Seasons.Add(new ImportedLeagueSeason(season.SeasonID, key, season.SeasonName, season.LeagueID,
+                await _context.PlayerSeasonStats.AnyAsync(s => s.SeasonID == season.SeasonID, ct)));
     }
 
     /// <summary>The season with its teams, rosters, titles, awards, season matches and any stat rows left.</summary>
@@ -86,19 +132,26 @@ public partial class HistoricalImportService
     {
         var sheets = everyKey.Select(SheetOf).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var imported = await _context.Seasons.AsNoTracking().Where(Season.ImportedFromArchive)
-            .Select(s => new { s.SeasonID, s.HistoricalSourceID, s.SeasonName, s.LeagueID }).ToListAsync(ct);
-        var current = imported.Where(s => archiveKeys.Contains(s.HistoricalSourceID)).ToList();
-        foreach (var season in imported.Where(s => !everyKey.Contains(s.HistoricalSourceID) && (options.Seasons is not { } only || only.Contains(s.HistoricalSourceID)) && sheets.Contains(SheetOf(s.HistoricalSourceID))))
+            .Select(s => new ImportedLeagueSeason(s.SeasonID, s.HistoricalSourceID, s.SeasonName, s.LeagueID, null)).ToListAsync(ct);
+        // A dry run rolled its imports back: the seasons it noted stand for what a real run has in the DB by now (a new
+        // one, or one it renamed, adopted under another key or changed the stats of)
+        var noted = _rolledBack.Seasons;
+        imported.RemoveAll(s => noted.Exists(n => n.SeasonID == s.SeasonID));
+        var current = imported.Concat(noted).Where(s => archiveKeys.Contains(s.Key)).ToList();
+        foreach (var season in imported.Where(s => !everyKey.Contains(s.Key) && (options.Seasons is not { } only || only.Contains(s.Key)) && sheets.Contains(SheetOf(s.Key))))
         {
-            var successor = current.Find(c => c.LeagueID == season.LeagueID && c.SeasonName.StartsWith(season.SeasonName + " (", StringComparison.OrdinalIgnoreCase));
-            if (successor is null || !await _context.PlayerSeasonStats.AnyAsync(s => s.SeasonID == successor.SeasonID, ct))
+            var successor = current.Find(c => c.LeagueID == season.LeagueID && c.Name.StartsWith(season.Name + " (", StringComparison.OrdinalIgnoreCase));
+            if (successor is null || !(successor.HasStats ?? await _context.PlayerSeasonStats.AnyAsync(s => s.SeasonID == successor.SeasonID, ct)))
                 continue;
-            await RetireSeason(new SeasonRetirement(season.SeasonID, season.HistoricalSourceID, season.SeasonName, $"it is {successor.SeasonName} now", ["stats", "season matches", "recorded games"]),
+            var outcome = await RetireSeason(new SeasonRetirement(season.SeasonID, season.Key, season.Name, $"it is {successor.Name} now", ["stats", "season matches", "recorded games"]),
                 async removal =>
                 {
                     await DeleteRecordedGamesOf(season.SeasonID, ct);
                     return await RemoveSeasonWithItsSchedule(season.SeasonID, removal, ct);
                 }, report, options, ct);
+            // The review's counts leave the recorded games out, and list nothing of a season with no rows
+            if (outcome == RetireOutcome.WouldRetire)
+                Warn(report, $"{season.Key}: it is {successor.Name} now; applying this retires it, with its recorded games");
         }
     }
 
@@ -147,15 +200,15 @@ public partial class HistoricalImportService
     /// stays, and the report says why, when anything but <paramref name="retiring"/>.IgnoredUses points at it, when the guardrail
     /// stops it, or when it fails. <paramref name="remove"/> removes it (saving) and returns what to add to the report.
     /// </summary>
-    /// <returns>True when it is gone (never on a dry run: it is rolled back).</returns>
-    private async Task<bool> RetireSeason(SeasonRetirement retiring, Func<HistoricalSeasonRemoval, Task<HistoricalImportReport>> remove, HistoricalImportReport report, HistoricalImportRunOptions options, CancellationToken ct)
+    /// <returns>Whether it is gone, would go (a dry run: it is rolled back) or stays.</returns>
+    private async Task<RetireOutcome> RetireSeason(SeasonRetirement retiring, Func<HistoricalSeasonRemoval, Task<HistoricalImportReport>> remove, HistoricalImportReport report, HistoricalImportRunOptions options, CancellationToken ct)
     {
         var (seasonID, key, name, why, ignoredUses) = retiring;
         var used = (await UsesOf(seasonID, ct)).Except(ignoredUses).ToList();
         if (used.Count > 0)
         {
             Warn(report, $"{key}: {why}, but it has {string.Join(", ", used)}; left for a sysadmin");
-            return false;
+            return RetireOutcome.Kept;
         }
 
         var removal = new HistoricalSeasonRemoval { SeasonKey = key, SeasonName = name };
@@ -171,14 +224,16 @@ public partial class HistoricalImportService
                 _context.ChangeTracker.Clear();
                 if (removal.Stopped)
                     Warn(report, $"{key}: stopped for review, retiring it would remove {removal.Summary}");
-                return false;
+                if (removal.Stopped)
+                    return RetireOutcome.Kept;
+                // A dry run's totals say what it would do, as its season imports' do
+                CountRetirement(report, counts, removal);
+                return RetireOutcome.WouldRetire;
             }
             await transaction.CommitAsync(ct);
             _context.ChangeTracker.Clear();
-            Add(report, counts);
-            report.ChampionshipsRemoved += removal.TitlesRemoved;
-            report.SeasonsRetired++;
-            return true;
+            CountRetirement(report, counts, removal);
+            return RetireOutcome.Retired;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -186,10 +241,48 @@ public partial class HistoricalImportService
             _context.ChangeTracker.Clear();
             _logger.LogError(ex, "Retiring the season {Season} failed and was rolled back", key);
             report.Errors.Add($"{key}: {ex.GetBaseException().Message}");
-            return false;
+            return RetireOutcome.Kept;
         }
+    }
+
+    private static void CountRetirement(HistoricalImportReport report, HistoricalImportReport counts, HistoricalSeasonRemoval removal)
+    {
+        Add(report, counts);
+        report.ChampionshipsRemoved += removal.TitlesRemoved;
+        report.SeasonsRetired++;
     }
 
     /// <summary>The season to retire, and why: <paramref name="IgnoredUses"/> are the things pointing at it that do not keep it.</summary>
     private sealed record SeasonRetirement(int SeasonID, string Key, string? Name, string Why, string[] IgnoredUses);
+
+    /// <summary>An imported season that may be a leftover: its sheet key and name.</summary>
+    private sealed record ImportedSheetSeason(int SeasonID, string Key, string Name);
+
+    /// <summary>An imported season as the rename retirement sees it. <paramref name="HasStats"/> is null when the DB says
+    /// (a dry run notes it, its rows rolled back).</summary>
+    private sealed record ImportedLeagueSeason(int SeasonID, string Key, string Name, int LeagueID, bool? HasStats);
+
+    /// <summary>What a dry run rolled back that its later steps must see as done, as a real run has committed it by then.
+    /// Empty on a real run. Each <see cref="Run"/> starts its own.</summary>
+    private sealed class DryRunState
+    {
+        /// <summary>The merged seasons' leftovers that would go.</summary>
+        public List<Leftover> Leftovers { get; } = [];
+        /// <summary>The seasons imported, as their imports left them.</summary>
+        public List<ImportedLeagueSeason> Seasons { get; } = [];
+
+        /// <summary>The season would be gone, or be a season of the archive's, by the time of a real run's retirements.</summary>
+        public bool Took(int seasonID) => Leftovers.Exists(l => l.SeasonID == seasonID) || Seasons.Exists(s => s.SeasonID == seasonID);
+    }
+
+    /// <summary>A merged season's leftover that goes; its recorded games are detached first when the merged season brings
+    /// them back.</summary>
+    private sealed record Leftover(int SeasonID, bool GamesComeBack);
+
+    private enum RetireOutcome
+    {
+        Retired,
+        WouldRetire,
+        Kept,
+    }
 }

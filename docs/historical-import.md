@@ -10,7 +10,9 @@ The app downloads and imports it itself; the Node `archive-tools` scripts that u
   environment needs no setup). Each entry says what the import reads from it (season stats tabs, database tables of stats
   with a season column (`StatsTable`: the grifball.info backup, split by season, division and phase, its season IDs named
   in its entry since the workbook has no names), Waypoint game lists, per-game carnage tabs, the champions record, the
-  Late League players list, the team standings). Dead sources are listed, never downloaded.
+  Late League players list, the team standings). Dead sources are listed, never downloaded. A live source without a
+  config says why in its entry (`Unread`): what it holds, and where that comes from already or what keeps it from being
+  read (no layout for it, or a season it would need that is the owner's call).
 - **Snapshots** (`Event.HistoricalSourceSnapshots`): a refresh downloads each enabled source (Google Sheets as their
   xlsx export, a tab's CSV when the export is refused; pages at their URL; Wayback captures at their permanent URL)
   and keeps the content only when its SHA-256 changed. The import reads each source's latest snapshot, so a sheet that
@@ -64,7 +66,13 @@ The app downloads and imports it itself; the Node `archive-tools` scripts that u
   `DraftPick`), as the app's own draft keeps them. A board whose columns are no draft order (`Order` `None`: a bid draft's teams)
   gives captains and rounds but no order; bid prices wait for the bid draft (#19).
 - **Jobs**: everything runs in the worker role through the historical import job queue (one job at a time):
-  refresh, preview (a dry run: each season's transaction rolled back) and import.
+  refresh, preview (a dry run: each season's transaction rolled back) and import. A preview shows what applying it
+  retires too, a merged season's leftovers and a renamed season (with its recorded games, in a warning), imports the
+  seasons without those leftovers, and counts the retirements in its totals. A preview (also one queued again after a
+  restart) writes the catalog's source configs to the table first, as a refresh does, and reads each source's latest
+  snapshot. A job pinned to snapshots (an applied preview, an approved season, a scheduled refresh's import) doesn't
+  sync the configs itself: it reads with the stored ones, which a preview or the sources page may have synced
+  meanwhile.
 - **Schedule** (`HistoricalRefreshJob`, a Quartz job, daily by default): a scheduled refresh queues a guarded import of
   the seasons the changed sources make up, and nothing when nothing changed. A run that falls due while a job is queued
   or running tries again 5 minutes later. It can be paused on the page (or on the Jobs page, which also changes its

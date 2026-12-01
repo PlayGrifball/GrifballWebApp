@@ -77,10 +77,6 @@ export type { GetLeagues$Params as GetLeagues$Params } from './fn/event-organize
 export { getLeagues as getLeagues } from './fn/event-organizer/get-leagues';
 export type { DefaultSheetInfo$Params as DefaultSheetInfo$Params } from './fn/excel/default-sheet-info';
 export { defaultSheetInfo as defaultSheetInfo } from './fn/excel/default-sheet-info';
-export type { ExportAllStatus$Params as ExportAllStatus$Params } from './fn/excel/export-all-status';
-export { exportAllStatus as exportAllStatus } from './fn/excel/export-all-status';
-export type { ExportAll$Params as ExportAll$Params } from './fn/excel/export-all';
-export { exportAll as exportAll } from './fn/excel/export-all';
 export type { AppendMatch$Params as AppendMatch$Params } from './fn/excel/append-match';
 export { appendMatch as appendMatch } from './fn/excel/append-match';
 export type { GetExternalProviders$Params as GetExternalProviders$Params } from './fn/external-logins/get-external-providers';

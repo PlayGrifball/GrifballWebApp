@@ -1,7 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Google.Apis.Sheets.v4;
 using Google.Apis.Sheets.v4.Data;
-using System.Text.RegularExpressions;
 using GrifballWebApp.Domain.Halo;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Application.HaloInfinite;
@@ -61,38 +60,6 @@ public class ExcelService
     }
 
 
-    private async Task<List<Guid>> FetchMatchIDsFromExcel(CancellationToken ct)
-    {
-        var guids = new List<Guid>();
-
-        var spreadsheetID = _configuration.GetValue<string>("GoogleSheets:CopySpreadsheetID")
-            ?? throw new Exception("Missing GoogleSheets:CopySpreadsheetID");
-        var sheetName = _configuration.GetValue<string>("GoogleSheets:CopySheetNameRange")
-            ?? throw new Exception("Missing GoogleSheets:CopySheetNameRange");
-        var response = await _sheetsService.Spreadsheets.Values.Get(spreadsheetID, sheetName).ExecuteAsync(ct);
-
-        var rows = response.Values.Skip(1).SelectMany(x => x).Cast<string>().ToList();
-
-        string pattern = @"[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}";
-        foreach (var str in rows)
-        {
-            MatchCollection matches = Regex.Matches(str, pattern, RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
-            foreach (System.Text.RegularExpressions.Match match in matches)
-            {
-                guids.Add(Guid.Parse(match.Value));
-            }
-        }
-
-        // Once each, in the order first seen: a game can be in the sheet twice (a Waypoint URL and its ID pasted in upper case)
-        guids = guids.Distinct().ToList();
-        foreach (var guid in guids)
-        {
-            await _dataPullService.GetAndSaveMatch(guid);
-        }
-
-        return guids;
-    }
-
     public SheetInfo[] GetDefaultInfo()
     {
         var info = _configuration.GetRequiredSection("GoogleSheets:Sheets").Get<SheetInfo[]>();
@@ -108,20 +75,8 @@ public class ExcelService
         return info;
     }
 
-    public async Task ExportAll(SheetInfo sheetInfo, CancellationToken ct = default)
-    {
-        var guids = await FetchMatchIDsFromExcel(ct);
-
-        // Example tinker data
-        //var testRange = "A2:GO12";
-        //var response = await _sheetsService.Spreadsheets.Values.Get(spreadsheetID, sheetName + "!" + testRange).ExecuteAsync();
-        //response.Values[0][11] = "Test";
-        //await UpdateData(spreadsheetID, sheetName, response.Values);
-
-        await ExportToExcel(guids, sheetInfo, overwrite: true, ct);
-    }
-
-    public async Task AppendMatch(SheetInfo sheetInfo, Guid matchID)
+    /// <summary>Appends the match's rows to the sheet. False when there was nothing to write (the match isn't saved).</summary>
+    public async Task<bool> AppendMatch(SheetInfo sheetInfo, Guid matchID)
     {
         await _dataPullService.GetAndSaveMatch(matchID);
 
@@ -131,16 +86,11 @@ public class ExcelService
         //response.Values[0][11] = "Test";
         //await UpdateData(spreadsheetID, sheetName, response.Values);
 
-        await ExportToExcel([matchID], sheetInfo, overwrite: false, CancellationToken.None);
+        return await AppendRows(sheetInfo, matchID);
     }
 
-    /// <summary>
-    /// Exports match data to google sheet
-    /// </summary>
-    /// <param name="guids">MatchIDs to export</param>
-    /// <param name="sheetInfo">SpreadsheetID and SheetName to export to</param>
-    /// <param name="overwrite">If true all data in sheet is overriden. If false then perform append to end</param>
-    private async Task ExportToExcel(List<Guid> guids, SheetInfo sheetInfo, bool overwrite, CancellationToken ct)
+    /// <summary>Writes a saved match's rows, one a player, after the sheet's last filled row. Nothing for a match not saved.</summary>
+    private async Task<bool> AppendRows(SheetInfo sheetInfo, Guid matchID)
     {
         var matches = await _context.Matches
                     .AsNoTracking()
@@ -152,22 +102,16 @@ public class ExcelService
                     .Include(x => x.MatchTeams)
                         .ThenInclude(x => x.MatchParticipants)
                             .ThenInclude(x => x.XboxUser)
-                    .OrderBy(x => x.StartTime)
-                    .Where(x => guids.Contains(x.MatchID))
-                    .ToArrayAsync(ct);
+                    .Where(x => x.MatchID == matchID)
+                    .ToArrayAsync();
 
-        var startRow = 2;
+        // Find first empty row
+        var column = await _sheetsService.Spreadsheets.Values.Get(sheetInfo.SpreadsheetID, sheetInfo.SheetName + "!L:L").ExecuteAsync();
+        // An empty range comes back with no values at all
+        var startRow = (column.Values?.Count ?? 0) + 1;
 
-        if (overwrite is false)
-        {
-            // Find first empty row
-            var x = await _sheetsService.Spreadsheets.Values.Get(sheetInfo.SpreadsheetID, sheetInfo.SheetName + "!L:L").ExecuteAsync(ct);
-            startRow = x.Values.Count + 1;
-        }
-
-        var row = startRow;
         var data = new List<IList<object>>();
-        foreach (var match in matches.OrderBy(x => x.StartTime))
+        foreach (var match in matches)
         {
             foreach (var team in match.MatchTeams.OrderBy(x => x.Outcome)) // Winning team first
             {
@@ -384,18 +328,18 @@ public class ExcelService
                         //s.MatchTeam.Match.StartTime.ToString(),
                         //s.MatchTeam.Match.MatchID
                         );
-                    row++;
                     data.Add(rowData);
                 }
             }
         }
         if (data.Count == 0)
-            return;
+            return false;
 
-        var response = await UpdateData(sheetInfo.SpreadsheetID, sheetInfo.SheetName, data, startRow, ct);
+        await UpdateData(sheetInfo.SpreadsheetID, sheetInfo.SheetName, data, startRow);
+        return true;
     }
 
-    private async Task<BatchUpdateValuesResponse> UpdateData(string spreadsheetID, string sheet, IList<IList<object>> data, int startRow, CancellationToken ct)
+    private async Task<BatchUpdateValuesResponse> UpdateData(string spreadsheetID, string sheet, IList<IList<object>> data, int startRow)
     {
         var range = GetExcelRange(data, startRow);
         var full = $"{sheet}!{range}";
@@ -410,7 +354,7 @@ public class ExcelService
         requestBody.ValueInputOption = "USER_ENTERED";
         requestBody.Data = updateData;
         updateData.Add(dataValueRange);
-        var response = await _sheetsService.Spreadsheets.Values.BatchUpdate(requestBody, spreadsheetID).ExecuteAsync(ct);
+        var response = await _sheetsService.Spreadsheets.Values.BatchUpdate(requestBody, spreadsheetID).ExecuteAsync();
         return response;
     }
 }

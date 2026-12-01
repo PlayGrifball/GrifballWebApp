@@ -1,15 +1,15 @@
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import type { OnDemandJobStatusDto } from '@api/models';
-import { EXPORT_POLL_MS, ExcelFormStore } from './excelForm.store';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { ExcelFormStore } from './excelForm.store';
 
 const sheet = { name: 'League', spreadsheetID: 'abc', sheetName: 'Matches' };
-const idle: OnDemandJobStatusDto = { state: 'Idle', progress: null, progressMessage: null, startedAt: null, lastRun: null };
 
 describe('ExcelFormStore', () => {
   let store: ExcelFormStore;
   let http: HttpTestingController;
+  let open: jasmine.Spy;
 
   beforeEach(() => {
     spyOn(console, 'info');
@@ -17,6 +17,7 @@ describe('ExcelFormStore', () => {
     TestBed.configureTestingModule({ providers: [ExcelFormStore, provideHttpClient(withXhr()), provideHttpClientTesting()] });
     store = TestBed.inject(ExcelFormStore);
     http = TestBed.inject(HttpTestingController);
+    open = spyOn(TestBed.inject(MatSnackBar), 'open');
   });
 
   afterEach(() => http.verify());
@@ -34,63 +35,30 @@ describe('ExcelFormStore', () => {
     expect(store.submittingMatch()).toBeFalse();
   });
 
-  it('exports every match, following the export until it is done', () => {
-    jasmine.clock().install();
-    try {
-      store.exportAll(sheet);
-      const start = http.expectOne({ method: 'POST', url: '/api/sheets/export' });
-      expect(start.request.body).toEqual(sheet);
-      start.flush({ ...idle, state: 'Queued' });
-      expect(store.exporting()).toBeTrue();
-      jasmine.clock().tick(EXPORT_POLL_MS);
-      http.expectOne({ method: 'GET', url: '/api/sheets/export' }).flush(idle);
-      expect(store.exporting()).toBeFalse();
-      jasmine.clock().tick(EXPORT_POLL_MS);
-      http.expectNone('/api/sheets/export');
-    } finally {
-      jasmine.clock().uninstall();
-    }
+  it('says the match was appended', () => {
+    store.appendMatch('m-1', sheet);
+    expect(open).not.toHaveBeenCalled();
+    http.expectOne('/api/matches/m-1/append-to-sheet').flush(null, { status: 204, statusText: 'No Content' });
+    expect(open).toHaveBeenCalledOnceWith('Match appended to the sheet', 'Close', { duration: 4000 });
   });
 
-  it('stops at an export already done, and says when one cannot start or be followed', () => {
-    jasmine.clock().install();
-    try {
-      store.exportAll(sheet);
-      http.expectOne({ method: 'POST', url: '/api/sheets/export' }).flush(idle);
-      expect(store.exportRun()).toEqual(idle);
+  it('says why the match could not be appended', () => {
+    store.appendMatch('m-1', sheet);
+    http.expectOne('/api/matches/m-1/append-to-sheet').flush({ title: 'Forbidden' }, { status: 403, statusText: 'Forbidden' });
+    expect(open).toHaveBeenCalledOnceWith('Forbidden', 'Close');
 
-      store.exportAll(sheet);
-      http.expectOne({ method: 'POST', url: '/api/sheets/export' }).flush('x', { status: 500, statusText: 'Server Error' });
-      expect(store.exportError()).toBe("Couldn't start the export.");
-
-      store.exportAll(sheet);
-      expect(store.exportError()).toBeNull();
-      http.expectOne({ method: 'POST', url: '/api/sheets/export' }).flush({ ...idle, state: 'Running' });
-      jasmine.clock().tick(EXPORT_POLL_MS);
-      http.expectOne({ method: 'GET', url: '/api/sheets/export' }).flush('x', { status: 500, statusText: 'Server Error' });
-      expect(store.exportError()).toBe("Couldn't tell whether the export finished.");
-    } finally {
-      jasmine.clock().uninstall();
-    }
+    open.calls.reset();
+    store.appendMatch('m-2', sheet);
+    http.expectOne('/api/matches/m-2/append-to-sheet').flush(null, { status: 400, statusText: 'Bad Request' });
+    expect(open).toHaveBeenCalledOnceWith("Couldn't append the match to the sheet", 'Close');
   });
 
-  it('starts one export at a time, and follows only the latest', () => {
-    jasmine.clock().install();
-    try {
-      store.exportAll(sheet);
-      store.exportAll(sheet);
-      http.expectOne({ method: 'POST', url: '/api/sheets/export' }).flush({ ...idle, state: 'Running' });
+  it("leaves a server error, and no answer, to the app's error notice", () => {
+    store.appendMatch('m-1', sheet);
+    http.expectOne('/api/matches/m-1/append-to-sheet').flush(null, { status: 500, statusText: 'Server Error' });
+    store.appendMatch('m-2', sheet);
+    http.expectOne('/api/matches/m-2/append-to-sheet').error(new ProgressEvent('error'));
 
-      store.exportAll(sheet);
-      http.expectOne({ method: 'POST', url: '/api/sheets/export' }).flush({ ...idle, state: 'Running' });
-      jasmine.clock().tick(EXPORT_POLL_MS);
-      // One status read: the first export's watch was dropped for the second's
-      http.expectOne({ method: 'GET', url: '/api/sheets/export' }).flush(idle);
-      expect(store.exporting()).toBeFalse();
-      jasmine.clock().tick(EXPORT_POLL_MS);
-      http.expectNone('/api/sheets/export');
-    } finally {
-      jasmine.clock().uninstall();
-    }
+    expect(open).not.toHaveBeenCalled();
   });
 });

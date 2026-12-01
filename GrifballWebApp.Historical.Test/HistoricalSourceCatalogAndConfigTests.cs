@@ -46,6 +46,29 @@ internal sealed class HistoricalSourceCatalogAndConfigTests
     }
 
     [Test]
+    public void Sources_EveryLiveEntry_HasAConfigOrSaysWhyItIsUnread_AndADeadOneNeedsNoReason()
+    {
+        var wrong = HistoricalSourceCatalog.Sources
+            .Where(s => s.IsDead ? s.Unread is not null : (s.Config is null) == string.IsNullOrWhiteSpace(s.Unread))
+            .Select(s => s.HistoricalSourceID);
+
+        Assert.That(wrong, Is.Empty);
+    }
+
+    /// <summary>A reason that says where the import gets the same data names a source it does read.</summary>
+    [Test]
+    public void Sources_AnUnreadReason_NamesOnlyLiveSourcesWithAConfig()
+    {
+        var unread = HistoricalSourceCatalog.Sources.Where(s => s.Config is null || s.IsDead).ToList();
+
+        var wrong = HistoricalSourceCatalog.Sources.Where(s => s.Unread is not null)
+            .SelectMany(s => unread.Where(named => s.Unread!.Contains(named.HistoricalSourceID, StringComparison.Ordinal))
+                .Select(named => $"{s.HistoricalSourceID} names {named.HistoricalSourceID}"));
+
+        Assert.That(wrong, Is.Empty);
+    }
+
+    [Test]
     public void FromJson_Null_ReturnsNull()
     {
         Assert.That(HistoricalSourceConfig.FromJson(null), Is.Null);

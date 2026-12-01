@@ -205,6 +205,27 @@ describe('HistoricalImportComponent', () => {
     expect(button('Apply this import')).toBeUndefined();
   });
 
+  it("shows the matches a season's removal takes, from the job's report", async () => {
+    await load();
+    const review = (reviewID: number, seasonKey: string) => ({ reviewID, seasonKey, seasonName: null, status: 'Preview' as const,
+      statsBefore: 0, statsRemoved: 0, teamsBefore: 2, teamsRemoved: 2, titlesBefore: 0, titlesRemoved: 0, approvalJobID: null, decidedAt: null, seasonID: null });
+    const removal = (seasonKey: string, matchesBefore: number) => ({ seasonKey, seasonName: null, statsBefore: 0, statsRemoved: 0, teamsBefore: 2,
+      teamsRemoved: 2, titlesBefore: 0, titlesRemoved: 0, ladderBefore: 0, ladderRemoved: 0, awardsBefore: 0, awardsRemoved: 0, matchesBefore,
+      matchesRemoved: matchesBefore, removesAnything: true, stopped: false, summary: '' });
+
+    expect(fixture.componentInstance.matchRemovals().size).withContext('No job shown').toBe(0);
+    // Reviews are saved before the job's report is: until then, no matches show
+    await showJob(job(8, { status: 'Failed', reviews: [review(1, 'a/Fixtures')], report: null }));
+    expect(text(region('Season removals'))).not.toContain('matches');
+
+    await showJob(job(7, { reviews: [review(1, 'a/Fixtures'), review(2, 'b/Stats')], report: report({ seasonRemovals: [removal('a/Fixtures', 12), removal('b/Stats', 0)] }) }));
+
+    const rows = Array.from(region('Season removals').querySelectorAll('tbody tr'));
+    expect(text(rows[0])).toContain('0 of 0 titles, 12 of 12 matches');
+    expect(text(rows[1])).toContain('0 of 0 titles');
+    expect(text(rows[1])).not.toContain('matches');
+  });
+
   it('says when a preview removes nothing, and shows a failed job', async () => {
     await load();
     await showJob(job(7, { reviews: [] }));

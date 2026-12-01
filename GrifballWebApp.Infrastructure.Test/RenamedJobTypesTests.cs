@@ -45,7 +45,7 @@ public class RenamedJobTypesTests
         var loader = TypeLoader(provider);
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(RenamedJobTypes.FromServer, Has.Count.EqualTo(12));
+            Assert.That(RenamedJobTypes.FromServer, Has.Count.EqualTo(11));
             foreach (var (stored, moved) in RenamedJobTypes.FromServer)
             {
                 Assert.That(loader.LoadType(stored), Is.EqualTo(moved), stored);
