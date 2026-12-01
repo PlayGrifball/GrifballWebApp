@@ -100,7 +100,7 @@ The blog's posts and their uploaded images (2 tables).
 ```mermaid
 erDiagram
     BlogImages {
-        int BlogImageID PK
+        Guid BlogImageID PK
     }
     BlogPosts {
         int BlogPostID PK

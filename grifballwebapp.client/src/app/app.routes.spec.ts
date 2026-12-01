@@ -311,3 +311,13 @@ describe('APP_ROUTES lazy loading', () => {
   });
 });
 
+describe('APP_ROUTES blog editor', () => {
+  it('lets the editor say whether it may be left', () => {
+    for (const path of ['blog/new', 'blog/:blogPostID/edit']) {
+      const [guard] = APP_ROUTES.find(r => r.path === path)!.canDeactivate as ((editor: { canLeave(): boolean }) => boolean)[];
+
+      expect(guard({ canLeave: () => false })).toBeFalse();
+      expect(guard({ canLeave: () => true })).toBeTrue();
+    }
+  });
+});

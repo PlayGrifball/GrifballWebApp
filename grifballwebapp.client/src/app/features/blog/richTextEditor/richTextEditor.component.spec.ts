@@ -248,4 +248,37 @@ describe('RichTextEditorComponent', () => {
     expect(json).toContain('"fontSize":"2rem"');
     expect(json).toContain(JSON.stringify("'Times New Roman', Times, serif"));
   });
+
+  it("describes the selected image, and shows its description", async () => {
+    pick(image());
+    const view = component['editor']!.view;
+    let at = -1;
+    view.state.doc.descendants((node, pos) => { if (node.type.name === 'image') at = pos; });
+    component['editor']!.commands.setNodeSelection(at);
+    await fixture.whenStable();
+    expect(element.querySelector<HTMLInputElement>('input[maxlength="2000"]')).not.toBeNull();
+
+    component.describeImage('A hammer');
+
+    expect(changes.at(-1)).toContain('"alt":"A hammer"');
+  });
+
+  it('opens the link address field, and keeps it open while the address is refused', async () => {
+    selectAll();
+    button('Link').click();
+    await fixture.whenStable();
+    const field = element.querySelector<HTMLInputElement>('input[placeholder^="https"]')!;
+
+    field.value = 'nope';
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await fixture.whenStable();
+
+    expect(element.querySelector('.status')!.textContent).toContain('A link starts with');
+    expect(component.linking()).toBeTrue();
+    field.value = '/seasons';
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await fixture.whenStable();
+    expect(component.linking()).toBeFalse();
+    expect(markTypes()).toEqual(['link']);
+  });
 });

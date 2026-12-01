@@ -35,7 +35,7 @@
   <button mat-icon-button type="button" aria-label="Add an image" title="Add an image" (click)="file.click()">
     <mat-icon aria-hidden="true">image</mat-icon>
   </button>
-  <input #file class="file" type="file" [accept]="imageTypes" multiple tabindex="-1" aria-hidden="true" (change)="pick(file)">
+  <input #file class="file" type="file" [accept]="imageTypes" multiple tabindex="-1" aria-label="Image files" (change)="pick(file)">
 
   <button mat-icon-button type="button" aria-label="Undo" title="Undo (Ctrl+Z)" [disabled]="!selection().canUndo" (click)="undo()">
     <mat-icon aria-hidden="true">undo</mat-icon>
