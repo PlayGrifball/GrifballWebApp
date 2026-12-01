@@ -173,4 +173,79 @@ describe('RichTextEditorComponent', () => {
 
     expect(upload).toHaveBeenCalledTimes(1);
   });
+
+  function paste(fill: (transfer: DataTransfer) => void): void {
+    const transfer = new DataTransfer();
+    fill(transfer);
+    text().dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
+  }
+
+  it('pastes the text, not a picture of it, when the clipboard holds both', () => {
+    paste(transfer => {
+      transfer.setData('text/plain', 'From a document');
+      transfer.setData('text/html', '<p>From a document</p>');
+      transfer.items.add(image());
+    });
+
+    expect(upload).not.toHaveBeenCalled();
+    expect(text().textContent).toContain('From a document');
+  });
+
+  it('leaves an image dragged within the post to be moved, not uploaded again', () => {
+    const transfer = new DataTransfer();
+    transfer.items.add(image());
+    const view = component['editor']!.view;
+    const drop = new DragEvent('drop', { dataTransfer: transfer, cancelable: true });
+
+    view.someProp('handleDrop', handle => handle(view, drop, view.state.doc.slice(0, 0), true));
+
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it('puts an image where it was added, replacing nothing selected since', () => {
+    const answer = new Subject<string>();
+    upload.and.returnValue(answer);
+    pick(image());
+    selectAll();
+
+    answer.next('/api/blog/images/6');
+    answer.complete();
+
+    expect(text().textContent).toContain('Hello');
+    expect(text().querySelector('img')).not.toBeNull();
+  });
+
+  it('adds several images in the order picked', () => {
+    const answers = [new Subject<string>(), new Subject<string>()];
+    upload.and.returnValues(...answers);
+    const transfer = new DataTransfer();
+    transfer.items.add(image());
+    transfer.items.add(new File([new Uint8Array(8)], 'b', { type: 'image/png' }));
+    const input = element.querySelector<HTMLInputElement>('input[type="file"]')!;
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change'));
+    // One at a time: the second waits for the first
+    expect(upload).toHaveBeenCalledTimes(1);
+
+    answers[0].next('/api/blog/images/1');
+    answers[0].complete();
+    answers[1].next('/api/blog/images/2');
+    answers[1].complete();
+
+    expect(Array.from(text().querySelectorAll('img[src^="/api"]'), i => i.getAttribute('src')))
+      .toEqual(['/api/blog/images/1', '/api/blog/images/2']);
+  });
+
+  it('keeps only the sizes and fonts it offers from pasted text', () => {
+    selectAll();
+
+    paste(transfer => transfer.setData('text/html',
+      '<p><span style="font-size: 11pt; font-family: Calibri">Odd</span><span style="font-size: 2rem; font-family: \'Times New Roman\', Times, serif">Listed</span></p>'));
+
+    const json = changes.at(-1)!;
+    expect(json).not.toContain('11pt');
+    expect(json).not.toContain('Calibri');
+    expect(json).toContain('"fontSize":"2rem"');
+    expect(json).toContain(JSON.stringify("'Times New Roman', Times, serif"));
+  });
 });

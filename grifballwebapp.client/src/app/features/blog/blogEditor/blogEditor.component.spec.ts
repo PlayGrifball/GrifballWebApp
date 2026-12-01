@@ -165,4 +165,71 @@ describe('BlogEditorComponent', () => {
 
     expect(element().textContent).toContain('There is no such post.');
   });
+
+  it('stays busy until a new post is published, so a second click makes no second post', async () => {
+    create();
+    await fixture.whenStable();
+
+    component.publish();
+    http.expectOne('/api/blog/posts').flush(draft);
+
+    expect(component.busy()).toBeTrue();
+    http.expectOne('/api/blog/posts/4/publish').flush(published);
+    expect(component.busy()).toBeFalse();
+  });
+
+  it('saves to the post it made when publishing it failed, rather than making another', async () => {
+    create();
+    await fixture.whenStable();
+    component.title.setValue('News');
+    component.contentChanged(content);
+    component.publish();
+    http.expectOne('/api/blog/posts').flush(draft);
+    http.expectOne('/api/blog/posts/4/publish').flush(null, { status: 500, statusText: 'Server error' });
+    await fixture.whenStable();
+
+    component.publish();
+
+    http.expectOne('/api/blog/posts/4').flush(draft);
+    http.expectOne('/api/blog/posts/4/publish').flush(published);
+    expect(navigate).toHaveBeenCalledOnceWith(['/blog', 4]);
+  });
+
+  it("saves the post now shown after going from one post's editor to another's", async () => {
+    await load(draft);
+    component.title.setValue('Typed for 4');
+    component.contentChanged(content.replace('Hi', 'Written for 4'));
+
+    fixture.componentRef.setInput('blogPostID', '5');
+    fixture.detectChanges();
+    const other = { ...draft, blogPostID: 5, title: 'Other', content: content.replace('Hi', 'Five') };
+    http.expectOne('/api/blog/posts/5').flush(other);
+    await fixture.whenStable();
+
+    expect(component.unsaved()).toBeFalse();
+    component.save();
+    const request = http.expectOne('/api/blog/posts/5');
+    expect(request.request.body).toEqual({ title: 'Other', content: other.content });
+    request.flush(other);
+  });
+
+  it('waits for an image on its way: no saving, and leaving asks', async () => {
+    await load(draft);
+    const confirm = spyOn(window, 'confirm').and.returnValue(false);
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([new Uint8Array(8)], 'a.png', { type: 'image/png' }));
+    const input = element().querySelector<HTMLInputElement>('input[type="file"]')!;
+    input.files = transfer.files;
+
+    input.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+
+    const publish = Array.from(element().querySelectorAll<HTMLButtonElement>('.hud-actions button')).find(b => b.textContent!.trim() === 'Publish')!;
+    expect(publish.disabled).toBeTrue();
+    expect(component.canLeave()).toBeFalse();
+    expect(confirm).toHaveBeenCalledTimes(1);
+    http.expectOne('/api/blog/images').flush({ blogImageID: 'a', url: '/api/blog/images/0b6f3c1e-8a53-4a57-9d0d-2f4b7a1c9e10' });
+    await fixture.whenStable();
+    expect(publish.disabled).toBeFalse();
+  });
 });

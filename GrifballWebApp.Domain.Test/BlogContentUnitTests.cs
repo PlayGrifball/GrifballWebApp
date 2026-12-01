@@ -121,6 +121,11 @@ public class BlogContentUnitTests
         }
     }
 
+    [TestCase("""{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"\ud800"}]}]}""")]
+    [TestCase("""{"type":"\ud800"}""")]
+    public void Clean_RefusesHalfACharacter(string content)
+        => Assert.That(() => BlogContent.Clean(content), Throws.TypeOf<BlogRuleException>().With.Message.Contains("couldn't be read"));
+
     [Test]
     public void Excerpt_IsTheTextOnOneLine_CutToTheLength_NeverThroughAnEmoji()
     {
