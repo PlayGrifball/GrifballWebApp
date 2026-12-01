@@ -268,4 +268,21 @@ public class XboxSignInServiceTests
 
         Assert.That((await SignedInAs()).UserName, Is.EqualTo("player"));
     }
+
+    [Test]
+    public async Task Status_IsTheGamertag_AndHowItWasProven()
+    {
+        var user = User.Register("alice");
+        await _userManager.CreateAsync(user);
+        var before = await _service.StatusAsync(user.Id);
+        await _service.LinkAsync(user.Id, Info());
+        var after = await _service.StatusAsync(user.Id);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((before!.Gamertag, before.Proof), Is.EqualTo(((string?)null, (XboxProof?)null)));
+            Assert.That((after!.Gamertag, after.Proof), Is.EqualTo(("Some Tag", (XboxProof?)XboxProof.XboxSignIn)));
+            Assert.That(await _service.StatusAsync(999), Is.Null);
+        }
+    }
 }

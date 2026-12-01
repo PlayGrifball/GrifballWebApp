@@ -4,7 +4,7 @@ import { parseUser } from './userResponseDto';
 /** A user as GET /api/users/{id} sends it, with these fields. */
 const apiUser = (changes: Partial<UserResponseDto>): UserResponseDto => ({
   userID: 1, userName: 'u', lockoutEnd: null, lockoutEnabled: false, isDummyUser: false, accessFailedCount: 0, region: null, regionID: null,
-  displayName: null, gamertag: null, discord: null, externalAuthCount: 0, hasPassword: true, roles: [], ...changes,
+  displayName: null, gamertag: null, discord: null, externalAuthCount: 0, hasPassword: true, xboxVerification: null, roles: [], ...changes,
 });
 
 // What the server's DateTimeJsonConverter writes: UTC with a Z. DateTimeOffset keeps its offset.

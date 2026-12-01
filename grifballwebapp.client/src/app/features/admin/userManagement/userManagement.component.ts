@@ -12,6 +12,12 @@ import { Column, Filter, TableComponent } from '@shared/table/table.component';
 import { SearchBoxComponent } from '@shared/searchBox/searchBox.component';
 import { UserManagementStore } from './userManagement.store';
 
+/** How a player proved their Xbox account, as the list says it. */
+const XBOX_PROOFS: Record<NonNullable<UserResponseDto['xboxVerification']>, string> = {
+  DiscordConnection: 'Discord',
+  XboxSignIn: 'Xbox sign-in',
+};
+
 @Component({
     selector: 'app-user-management',
     imports: [
@@ -111,6 +117,11 @@ export class UserManagementComponent {
       columnDef: 'gamertag',
       header: 'Gamertag',
       cell: (element: UserResponseDto) => element.gamertag ?? '',
+    },
+    {
+      columnDef: 'xboxVerification',
+      header: 'Verified',
+      cell: (element: UserResponseDto) => element.xboxVerification ? XBOX_PROOFS[element.xboxVerification] : 'No',
     },
     {
       columnDef: 'discord',

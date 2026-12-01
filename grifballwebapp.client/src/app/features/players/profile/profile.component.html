@@ -68,6 +68,8 @@
 
       <!-- The owner's own settings: their code loads after the page's, so other visitors never download it; the server still renders them -->
       @defer (on immediate; hydrate on immediate) {
+        <app-xbox-verification [userID]="userID()" />
+
         <section class="hud-section hud-panel hud-panel--soft">
           <app-linked-accounts />
         </section>

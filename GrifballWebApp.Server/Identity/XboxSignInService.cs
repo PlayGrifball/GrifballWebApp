@@ -18,6 +18,19 @@ public interface IXboxSignInService
 
     /// <summary>Links the Xbox sign-in to the signed-in user, verifying the account. Returns why not, or null.</summary>
     Task<XboxLinkResult> LinkAsync(int userId, UserLoginInfo info, CancellationToken ct = default);
+
+    /// <summary>The user's gamertag and whether its Xbox account is proven theirs; null when there is no such user.</summary>
+    Task<XboxVerificationDto?> StatusAsync(int userId, CancellationToken ct = default);
+}
+
+/// <summary>Whether a user's Xbox account is verified.</summary>
+public class XboxVerificationDto
+{
+    /// <summary>This server offers Sign in with Xbox, the way to verify.</summary>
+    public bool Offered { get; set; }
+    public string? Gamertag { get; set; }
+    /// <summary>How it was proven; null while unverified.</summary>
+    public XboxProof? Proof { get; set; }
 }
 
 /// <param name="Refusal">Why it wasn't linked; null when it was.</param>
@@ -91,6 +104,11 @@ public class XboxSignInService : IXboxSignInService
         }
         return new();
     }
+
+    public Task<XboxVerificationDto?> StatusAsync(int userId, CancellationToken ct = default)
+        => _context.Users.Where(u => u.Id == userId)
+            .Select(u => new XboxVerificationDto { Gamertag = u.XboxUser != null ? u.XboxUser.Gamertag : null, Proof = u.XboxVerification })
+            .FirstOrDefaultAsync(ct);
 
     /// <summary>The proof a sign-in brings. One that can't be recorded (a merge conflict) doesn't stop the sign-in.</summary>
     private async Task ProveAfterSignIn(int userId, long xuid, CancellationToken ct)

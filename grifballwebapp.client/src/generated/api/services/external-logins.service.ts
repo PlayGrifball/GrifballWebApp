@@ -20,6 +20,8 @@ import { getExternalProviders } from '../fn/external-logins/get-external-provide
 import { GetExternalProviders$Params } from '../fn/external-logins/get-external-providers';
 import { getMyExternalLogins } from '../fn/external-logins/get-my-external-logins';
 import { GetMyExternalLogins$Params } from '../fn/external-logins/get-my-external-logins';
+import { getMyXboxVerification } from '../fn/external-logins/get-my-xbox-verification';
+import { GetMyXboxVerification$Params } from '../fn/external-logins/get-my-xbox-verification';
 import { getUserExternalLogins } from '../fn/external-logins/get-user-external-logins';
 import { GetUserExternalLogins$Params } from '../fn/external-logins/get-user-external-logins';
 import { LinkedLoginsDto } from '../models/linked-logins-dto';
@@ -32,6 +34,7 @@ import { StartExternalLoginLink$Params } from '../fn/external-logins/start-exter
 import { StartLinkResponseDto } from '../models/start-link-response-dto';
 import { unlinkExternalLogin } from '../fn/external-logins/unlink-external-login';
 import { UnlinkExternalLogin$Params } from '../fn/external-logins/unlink-external-login';
+import { XboxVerificationDto } from '../models/xbox-verification-dto';
 
 @Injectable({ providedIn: 'root' })
 export class ExternalLoginsService extends BaseService {
@@ -141,6 +144,41 @@ export class ExternalLoginsService extends BaseService {
     const resp = this.externalLoginLinkCallback$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<ExternalLoginDto>): ExternalLoginDto => r.body)
+    );
+  }
+
+  /** Path part for operation `getMyXboxVerification()` */
+  static readonly GetMyXboxVerificationPath = '/me/xbox-verification';
+
+  /**
+   * Whether the signed-in user's Xbox account is verified, and whether this server can verify it.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getMyXboxVerification()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getMyXboxVerification$Response(params?: GetMyXboxVerification$Params, context?: HttpContext): Observable<StrictHttpResponse<XboxVerificationDto>> {
+    const obs = getMyXboxVerification(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Whether the signed-in user's Xbox account is verified, and whether this server can verify it.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getMyXboxVerification$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getMyXboxVerification(params?: GetMyXboxVerification$Params, context?: HttpContext): Observable<XboxVerificationDto> {
+    const resp = this.getMyXboxVerification$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<XboxVerificationDto>): XboxVerificationDto => r.body)
     );
   }
 

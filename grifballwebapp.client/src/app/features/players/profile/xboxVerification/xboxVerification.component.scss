@@ -1,0 +1,9 @@
+:host { display: block; }
+
+:host:empty { display: none; }
+
+.xbox-prompt { align-items: flex-start; }
+
+.xbox-prompt p, .xbox-verified { margin: 0; }
+
+.xbox-verified { color: var(--hud-muted); }

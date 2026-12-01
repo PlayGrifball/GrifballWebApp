@@ -11,6 +11,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSnackBarModule } from '@angular/material/snack-bar';
 import { DeploymentHistoryComponent } from './deploymentHistory/deploymentHistory.component';
 import { LinkedAccountsComponent } from '@shared/linkedAccounts/linkedAccounts.component';
+import { XboxVerificationComponent } from './xboxVerification/xboxVerification.component';
 import { ProfileIdentityComponent } from './profileIdentity/profileIdentity.component';
 import { ProfileSpartanComponent } from './profileSpartan/profileSpartan.component';
 import { SpartanPublicComponent } from './spartanPublic/spartanPublic.component';
@@ -60,6 +61,7 @@ export function describeProfile(profile: ProfileStatsDto): PageDescription | nul
     MatSnackBarModule,
     DeploymentHistoryComponent,
     LinkedAccountsComponent,
+    XboxVerificationComponent,
     ProfileIdentityComponent,
     ProfileSpartanComponent,
     SpartanPublicComponent,

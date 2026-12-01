@@ -1830,6 +1830,37 @@
         }
       }
     },
+    "/me/xbox-verification": {
+      "get": {
+        "tags": [
+          "ExternalLogins"
+        ],
+        "summary": "Whether the signed-in user's Xbox account is verified, and whether this server can verify it.",
+        "operationId": "GetMyXboxVerification",
+        "responses": {
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/XboxVerificationDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/me/external-logins/link-token": {
       "post": {
         "tags": [
@@ -20450,7 +20481,8 @@
           "regionID",
           "roles",
           "userID",
-          "userName"
+          "userName",
+          "xboxVerification"
         ],
         "type": "object",
         "properties": {
@@ -20492,6 +20524,15 @@
           },
           "gamertag": {
             "type": "string",
+            "nullable": true
+          },
+          "xboxVerification": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/XboxProof"
+              }
+            ],
+            "description": "How the user proved the gamertag's Xbox account is theirs; null while unverified. Shown, never edited.",
             "nullable": true
           },
           "discord": {
@@ -20909,6 +20950,43 @@
         },
         "additionalProperties": false,
         "description": "One of an Xbox account's saved Halo games: its result for the account's team, and the account's own line."
+      },
+      "XboxProof": {
+        "enum": [
+          "DiscordConnection",
+          "XboxSignIn"
+        ],
+        "type": "string",
+        "description": "How a person proved an Xbox account is theirs (M:GrifballWebApp.Domain.Players.User.VerifyXbox(System.Int64,GrifballWebApp.Domain.Players.XboxProof,System.DateTime)), weakest first."
+      },
+      "XboxVerificationDto": {
+        "required": [
+          "gamertag",
+          "offered",
+          "proof"
+        ],
+        "type": "object",
+        "properties": {
+          "offered": {
+            "type": "boolean",
+            "description": "This server offers Sign in with Xbox, the way to verify."
+          },
+          "gamertag": {
+            "type": "string",
+            "nullable": true
+          },
+          "proof": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/XboxProof"
+              }
+            ],
+            "description": "How it was proven; null while unverified.",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "Whether a user's Xbox account is verified."
       },
       "XuidLookupStatusDto": {
         "required": [

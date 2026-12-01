@@ -10,6 +10,7 @@ import { seasonInfo } from '@shared/testing/seasonInfo.stub';
 import { AccountService } from '@core/auth/account.service';
 import { Component } from '@angular/core';
 import { LinkedAccountsComponent } from '@shared/linkedAccounts/linkedAccounts.component';
+import { XboxVerificationComponent } from './xboxVerification/xboxVerification.component';
 import { ProfileIdentityComponent } from './profileIdentity/profileIdentity.component';
 import { AccessTokensComponent } from './accessTokens/accessTokens.component';
 import { ProfileSpartanComponent } from './profileSpartan/profileSpartan.component';
@@ -23,6 +24,12 @@ import { ProfileCommendationsComponent } from './profileCommendations/profileCom
 import { StubProfileCommendationsComponent } from './profileCommendations/profileCommendations.stub';
 import { By } from '@angular/platform-browser';
 import { renderDeferBlocks } from '@shared/testing/renderDeferBlocks';
+
+// The verification prompt (xboxVerification.component.spec.ts).
+@Component({ selector: 'app-xbox-verification', template: '' })
+class XboxVerificationStubComponent {
+  readonly userID = input.required<number>();
+}
 
 // The linked-accounts section loads its own data; its behaviour is covered by its own spec.
 @Component({ selector: 'app-linked-accounts', template: '<p>linked accounts</p>' })
@@ -78,8 +85,8 @@ describe('ProfileComponent', () => {
       .overrideProvider(MatSnackBar, { useValue: snackBar })
       .overrideComponent(ProfileComponent, { remove: { imports: [DeploymentHistoryComponent] }, add: { imports: [StubDeploymentHistoryComponent] } })
       .overrideComponent(ProfileComponent, {
-        remove: { imports: [LinkedAccountsComponent, ProfileIdentityComponent, AccessTokensComponent, ProfileSpartanComponent, SpartanPublicComponent, VodListComponent, ProfileCommendationsComponent] },
-        add: { imports: [LinkedAccountsStubComponent, ProfileIdentityStubComponent, AccessTokensStubComponent, ProfileSpartanStubComponent, SpartanPublicStubComponent, StubVodListComponent, StubProfileCommendationsComponent] },
+        remove: { imports: [LinkedAccountsComponent, XboxVerificationComponent, ProfileIdentityComponent, AccessTokensComponent, ProfileSpartanComponent, SpartanPublicComponent, VodListComponent, ProfileCommendationsComponent] },
+        add: { imports: [LinkedAccountsStubComponent, XboxVerificationStubComponent, ProfileIdentityStubComponent, AccessTokensStubComponent, ProfileSpartanStubComponent, SpartanPublicStubComponent, StubVodListComponent, StubProfileCommendationsComponent] },
       })
       .compileComponents();
 
@@ -556,8 +563,8 @@ describe('ProfileComponent linked accounts', () => {
     })
       .overrideComponent(ProfileComponent, { remove: { imports: [DeploymentHistoryComponent] }, add: { imports: [StubDeploymentHistoryComponent] } })
       .overrideComponent(ProfileComponent, {
-        remove: { imports: [LinkedAccountsComponent, ProfileIdentityComponent, AccessTokensComponent, ProfileSpartanComponent, SpartanPublicComponent, VodListComponent, ProfileCommendationsComponent] },
-        add: { imports: [LinkedAccountsStubComponent, ProfileIdentityStubComponent, AccessTokensStubComponent, ProfileSpartanStubComponent, SpartanPublicStubComponent, StubVodListComponent, StubProfileCommendationsComponent] },
+        remove: { imports: [LinkedAccountsComponent, XboxVerificationComponent, ProfileIdentityComponent, AccessTokensComponent, ProfileSpartanComponent, SpartanPublicComponent, VodListComponent, ProfileCommendationsComponent] },
+        add: { imports: [LinkedAccountsStubComponent, XboxVerificationStubComponent, ProfileIdentityStubComponent, AccessTokensStubComponent, ProfileSpartanStubComponent, SpartanPublicStubComponent, StubVodListComponent, StubProfileCommendationsComponent] },
       })
       .compileComponents();
     http = TestBed.inject(HttpTestingController);
@@ -705,8 +712,8 @@ describe('ProfileComponent: region and identity', () => {
       .overrideProvider(MatSnackBar, { useValue: jasmine.createSpyObj('MatSnackBar', ['open']) })
       .overrideComponent(ProfileComponent, { remove: { imports: [DeploymentHistoryComponent] }, add: { imports: [StubDeploymentHistoryComponent] } })
       .overrideComponent(ProfileComponent, {
-        remove: { imports: [LinkedAccountsComponent, ProfileIdentityComponent, AccessTokensComponent, ProfileSpartanComponent, SpartanPublicComponent, VodListComponent, ProfileCommendationsComponent] },
-        add: { imports: [LinkedAccountsStubComponent, ProfileIdentityStubComponent, AccessTokensStubComponent, ProfileSpartanStubComponent, SpartanPublicStubComponent, StubVodListComponent, StubProfileCommendationsComponent] },
+        remove: { imports: [LinkedAccountsComponent, XboxVerificationComponent, ProfileIdentityComponent, AccessTokensComponent, ProfileSpartanComponent, SpartanPublicComponent, VodListComponent, ProfileCommendationsComponent] },
+        add: { imports: [LinkedAccountsStubComponent, XboxVerificationStubComponent, ProfileIdentityStubComponent, AccessTokensStubComponent, ProfileSpartanStubComponent, SpartanPublicStubComponent, StubVodListComponent, StubProfileCommendationsComponent] },
       })
       .compileComponents();
     http = TestBed.inject(HttpTestingController);

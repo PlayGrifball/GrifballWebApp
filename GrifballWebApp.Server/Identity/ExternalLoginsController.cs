@@ -86,6 +86,23 @@ public class ExternalLoginsController : ControllerBase
         return Ok(logins);
     }
 
+    /// <summary>Whether the signed-in user's Xbox account is verified, and whether this server can verify it.</summary>
+    [AllowAccessToken]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType<XboxVerificationDto>(StatusCodes.Status200OK)]
+    [HttpGet("me/xbox-verification", Name = "GetMyXboxVerification")]
+    public async Task<ActionResult<XboxVerificationDto>> XboxVerification()
+    {
+        if (GetUserID() is not int userId)
+            return Unauthorized();
+
+        var status = await _xbox.StatusAsync(userId, HttpContext.RequestAborted);
+        if (status is null)
+            return this.NotFoundProblem("User not found");
+        status.Offered = await IsConfiguredProvider(XboxAuthentication.Scheme);
+        return status;
+    }
+
     /// <summary>Starts linking a provider to the signed-in user. Returns the token for <see cref="Link"/>.</summary>
     [DenyAccessToken]
     [ProducesResponseType(typeof(StartLinkResponseDto), StatusCodes.Status200OK)]

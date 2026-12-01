@@ -213,6 +213,35 @@ public class ExternalLoginsControllerTests
         await _service.DidNotReceiveWithAnyArgs().Link(default, default!);
     }
 
+    // ---------- Xbox verification ----------
+
+    [TestCase("Xbox", true)]
+    [TestCase("Discord", false)]
+    public async Task XboxVerification_SaysWhetherItCanBeDoneHere(string configured, bool offered)
+    {
+        _signInManager.GetExternalAuthenticationSchemesAsync().Returns([new AuthenticationScheme(configured, configured, typeof(IAuthenticationHandler))]);
+        _xbox.StatusAsync(5, Arg.Any<CancellationToken>()).Returns(new XboxVerificationDto { Gamertag = "Tag" });
+
+        var result = await AsUser(_controller, "5").XboxVerification();
+
+        Assert.That((result.Value!.Gamertag, result.Value.Offered), Is.EqualTo(("Tag", offered)));
+    }
+
+    [Test]
+    public async Task XboxVerification_OfNobody_IsRefused()
+    {
+        _xbox.StatusAsync(5, Arg.Any<CancellationToken>()).Returns((XboxVerificationDto?)null);
+
+        var missing = await AsUser(_controller, "5").XboxVerification();
+        var signedOut = await AsUser(_controller, null).XboxVerification();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ControllerTestHelpers.StatusOf(missing.Result!), Is.EqualTo(StatusCodes.Status404NotFound));
+            Assert.That(signedOut.Result, Is.TypeOf<UnauthorizedResult>());
+        }
+    }
+
     // ---------- Merging ----------
 
     private async Task<ProblemDetails> RefusedLink(string provider, SelfMergeOffer offer)

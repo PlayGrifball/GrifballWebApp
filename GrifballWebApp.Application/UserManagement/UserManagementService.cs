@@ -24,6 +24,8 @@ public class UserResponseDto
     public int? RegionID { get; set; }
     public required string? DisplayName { get; set; }
     public required string? Gamertag { get; set; }
+    /// <summary>How the user proved the gamertag's Xbox account is theirs; null while unverified. Shown, never edited.</summary>
+    public XboxProof? XboxVerification { get; set; }
     public required string? Discord { get; set; }
     public required int ExternalAuthCount { get; set; }
     public required bool HasPassword { get; set; }
@@ -75,6 +77,7 @@ public class UserManagementService : IUserManagementService
                 RegionID = user.RegionID,
                 DisplayName = user.DisplayName,
                 Gamertag = user.XboxUser!.Gamertag,
+                XboxVerification = user.XboxVerification,
                 Discord = user.DiscordUser!.DiscordUsername,
                 ExternalAuthCount = user.UserLogins.Count,
                 HasPassword = !string.IsNullOrEmpty(user.PasswordHash),
@@ -119,6 +122,7 @@ public class UserManagementService : IUserManagementService
                 RegionID = user.RegionID,
                 DisplayName = user.DisplayName,
                 Gamertag = user.XboxUser!.Gamertag,
+                XboxVerification = user.XboxVerification,
                 Discord = user.DiscordUser!.DiscordUsername,
                 ExternalAuthCount = user.UserLogins.Count,
                 HasPassword = !string.IsNullOrEmpty(user.PasswordHash),
