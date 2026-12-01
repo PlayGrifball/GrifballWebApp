@@ -33,6 +33,7 @@ public class IdentityControllerActionTests
     private IUserManagementService _userManagementService;
     private IDiscordAccountLinkService _discordLinks;
     private IdentityController _controller;
+    private IXboxSignInService _xbox;
     private static readonly string[] expected = new[] { "Discord" };
     private static readonly string[] expectedArray = new[] { "POST" };
 
@@ -49,11 +50,12 @@ public class IdentityControllerActionTests
         _optionsMonitor.Get(IdentityConstants.BearerScheme).Returns(new BearerTokenOptions { RefreshTokenProtector = _refreshProtector });
         _userManagementService = Substitute.For<IUserManagementService>();
         _discordLinks = Substitute.For<IDiscordAccountLinkService>();
+        _xbox = Substitute.For<IXboxSignInService>();
         _discordLinks.InTransactionAsync(Arg.Any<Func<Task<bool>>>(), Arg.Any<CancellationToken>())
             .Returns(ci => ci.Arg<Func<Task<bool>>>()());
 
         _controller = new IdentityController(Substitute.For<ILogger<IdentityController>>(), _userManager, _signInManager,
-            _optionsMonitor, new FixedTimeProvider(Now), _userManagementService, _discordLinks, Substitute.For<IXboxSignInService>());
+            _optionsMonitor, new FixedTimeProvider(Now), _userManagementService, _discordLinks, _xbox);
     }
 
     // ---------- Login ----------
@@ -243,6 +245,55 @@ public class IdentityControllerActionTests
     [TestCase(null, false)]
     public void IsAppRelativePath_Cases(string? path, bool expected)
         => Assert.That(IdentityController.IsAppRelativePath(path), Is.EqualTo(expected));
+
+    // ---------- Xbox ----------
+
+    private static ExternalLoginInfo XboxInfo() => new(new ClaimsPrincipal(new ClaimsIdentity()), "Xbox", "100", "Xbox");
+
+    [TestCase("Xbox", true)]
+    [TestCase("Nope", false)]
+    public async Task ExternalLogin_AnotherProvider_HasToBeConfigured(string provider, bool challenged)
+    {
+        _signInManager.GetExternalAuthenticationSchemesAsync().Returns([new AuthenticationScheme("Xbox", "Xbox", typeof(IAuthenticationHandler))]);
+        _signInManager.ConfigureExternalAuthenticationProperties(provider, "login?callback=true").Returns(new AuthenticationProperties());
+
+        var result = await _controller.ExternalLogin(null, provider);
+
+        if (challenged)
+            Assert.That(((ChallengeResult)result).AuthenticationSchemes, Is.EqualTo(new[] { provider }));
+        else
+            result.AssertProblem(StatusCodes.Status400BadRequest);
+    }
+
+    [Test]
+    public async Task ExternalLoginCallback_Xbox_RefusedByItsService_SignsNobodyIn()
+    {
+        _signInManager.GetExternalLoginInfoAsync().Returns(XboxInfo());
+        _xbox.PrepareSignInAsync(Arg.Any<ExternalLoginInfo>(), Arg.Any<CancellationToken>()).Returns("no");
+
+        var result = await _controller.ExternalLoginCallback(true, CancellationToken.None);
+
+        Assert.That(result.AssertProblem(StatusCodes.Status400BadRequest).Detail, Is.EqualTo("no"));
+        await _signInManager.DidNotReceiveWithAnyArgs().ExternalLoginSignInAsync(default!, default!, default, default);
+    }
+
+    [TestCase(true, false, null)]
+    [TestCase(false, true, "Locked")]
+    [TestCase(false, false, "Failed to sign in with Xbox")]
+    public async Task ExternalLoginCallback_Xbox_SignsInTheAccountMadeReady(bool succeeds, bool locked, string? refusal)
+    {
+        _signInManager.GetExternalLoginInfoAsync().Returns(XboxInfo());
+        _xbox.PrepareSignInAsync(Arg.Any<ExternalLoginInfo>(), Arg.Any<CancellationToken>()).Returns((string?)null);
+        _signInManager.ExternalLoginSignInAsync("Xbox", "100", true, true).Returns(succeeds ? Microsoft.AspNetCore.Identity.SignInResult.Success
+            : locked ? Microsoft.AspNetCore.Identity.SignInResult.LockedOut : Microsoft.AspNetCore.Identity.SignInResult.Failed);
+
+        var result = await _controller.ExternalLoginCallback(true, CancellationToken.None);
+
+        if (refusal is null)
+            Assert.That(result, Is.TypeOf<EmptyResult>());
+        else
+            Assert.That(result.AssertProblem(StatusCodes.Status400BadRequest).Detail, Is.EqualTo(refusal));
+    }
 
     // ---------- ExternalLoginCallback ----------
 

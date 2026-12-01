@@ -30,7 +30,8 @@ public interface IXboxProofService
     /// The person signed in as <paramref name="userId"/> proved they own the Xbox account <paramref name="xuid"/>: the user is
     /// tied to it and verified. A typed (unverified) tie to another account is replaced. A holder with no way to sign in
     /// (the import's placeholder) is merged into the user, as are the account's past gamertags' placeholders. All or
-    /// nothing: anything but <see cref="XboxProofOutcome.Verified"/> changes nothing.
+    /// nothing: anything but <see cref="XboxProofOutcome.Verified"/> rolls back the whole transaction, a caller's
+    /// included (nested ones are one), so the caller neither commits nor rolls back after it.
     /// </summary>
     Task<XboxProofResult> Prove(int userId, long xuid, XboxProof proof, CancellationToken ct = default);
 }
@@ -73,7 +74,8 @@ public class XboxProofService : IXboxProofService
         catch (Exception e) when (e is not OperationCanceledException)
         {
             _logger.LogWarning(e, "Could not look up the Xbox account user {UserId} proved", userId);
-            return new(XboxProofOutcome.Refused, LookupFailed);
+            await _context.StartTransactionAsync(ct);
+            return await Rollback(XboxProofOutcome.Refused, LookupFailed, ct);
         }
 
         await _context.StartTransactionAsync(ct);
@@ -138,6 +140,8 @@ public class XboxProofService : IXboxProofService
     private async Task<XboxProofResult> Rollback(XboxProofOutcome outcome, string refusal, CancellationToken ct)
     {
         await _context.RollbackTransactionAsync(ct);
+        // What was changed is gone from the database: forgotten here too, so no later save of the request writes it
+        _context.ChangeTracker.Clear();
         return new(outcome, refusal);
     }
 }

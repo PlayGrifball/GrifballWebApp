@@ -137,4 +137,74 @@ public class XboxSignInServiceTests
             Assert.That(await _context.Users.CountAsync(), Is.EqualTo(users));
         }
     }
+
+    [Test]
+    public async Task AGamertagWithNoUsableCharacters_IsNamedPlayer()
+    {
+        await _service.PrepareSignInAsync(Info("★ ★"));
+
+        Assert.That((await SignedInAs()).UserName, Is.EqualTo("player"));
+    }
+
+    [Test]
+    public async Task ALockedAccountWithNoSignIn_IsRefused()
+    {
+        var existing = User.Seed(userName: "existing", normalizedUserName: "EXISTING", xboxUserID: Xuid);
+        existing.LockoutEnabled = true;
+        existing.LockoutEnd = DateTimeOffset.UtcNow.AddYears(1);
+        _context.Users.Add(existing);
+        await _context.SaveChangesAsync();
+
+        var refusal = await _service.PrepareSignInAsync(Info());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refusal, Is.EqualTo("Locked"));
+            Assert.That(await _userManager.FindByLoginAsync("Xbox", Xuid.ToString()), Is.Null);
+        }
+    }
+
+    [Test]
+    public async Task ARefusedProof_LeavesNoNewAccount()
+    {
+        var placeholder = User.ImportPlaceholder("historical:Some Tag", "Some Tag", Xuid);
+        placeholder.LockoutEnd = DateTimeOffset.UtcNow.AddYears(1);
+        _context.Users.Add(placeholder);
+        await _context.SaveChangesAsync();
+        var users = await _context.Users.CountAsync();
+
+        var refusal = await _service.PrepareSignInAsync(Info());
+
+        _context.ChangeTracker.Clear();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refusal, Is.EqualTo(XboxProofService.HolderNeedsSysadmin));
+            Assert.That(await _context.Users.CountAsync(), Is.EqualTo(users));
+        }
+    }
+
+    [Test]
+    public async Task AnAccountThatCantBeCreated_SaysSo()
+    {
+        _userManager.Options.User.RequireUniqueEmail = true;
+
+        Assert.That(await _service.PrepareSignInAsync(Info()), Is.EqualTo("Failed to create user account"));
+    }
+
+    [Test]
+    public async Task Linking_VerifiesTheUser_AndAgainChangesNothing()
+    {
+        var user = User.Register("alice");
+        await _userManager.CreateAsync(user);
+
+        var first = await _service.LinkAsync(user.Id, Info());
+        var again = await _service.LinkAsync(user.Id, Info());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((first, again), Is.EqualTo((new XboxLinkResult(), new XboxLinkResult())));
+            Assert.That((await SignedInAs()).Id, Is.EqualTo(user.Id));
+            Assert.That(await _context.UserLogins.CountAsync(l => l.UserId == user.Id), Is.EqualTo(1));
+        }
+    }
 }

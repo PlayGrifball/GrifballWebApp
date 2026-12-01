@@ -22,6 +22,7 @@ public class ExternalLoginsControllerTests
     private IAuthenticationService _authenticationService;
     private EphemeralDataProtectionProvider _dataProtection;
     private ExternalLoginsController _controller;
+    private IXboxSignInService _xbox;
 
     private static readonly AuthenticationScheme DiscordScheme = new("Discord", "Discord", typeof(IAuthenticationHandler));
     private static readonly string[] expected = new[] { "Discord" };
@@ -36,6 +37,7 @@ public class ExternalLoginsControllerTests
             Substitute.For<IUserClaimsPrincipalFactory<User>>(), null, null, null, null);
         _signInManager.GetExternalAuthenticationSchemesAsync().Returns([DiscordScheme]);
         _service = Substitute.For<IExternalLoginService>();
+        _xbox = Substitute.For<IXboxSignInService>();
         _authenticationService = Substitute.For<IAuthenticationService>();
         _dataProtection = new EphemeralDataProtectionProvider();
         _controller = NewController(_service);
@@ -45,7 +47,7 @@ public class ExternalLoginsControllerTests
     public void TearDown() => _userManager.Dispose();
 
     private ExternalLoginsController NewController(IExternalLoginService service) =>
-        new(_signInManager, service, _dataProtection, Substitute.For<IXboxSignInService>());
+        new(_signInManager, service, _dataProtection, _xbox);
 
     /// <summary>Signed in as the given user, with request services so HttpContext.SignOutAsync works.</summary>
     private ExternalLoginsController AsUser(ExternalLoginsController controller, string? userId, params string[] roles)
@@ -205,6 +207,23 @@ public class ExternalLoginsControllerTests
         var result = await AsUser(_controller, "6").LinkCallback();
 
         Assert.That(result.AssertProblem(StatusCodes.Status400BadRequest).Detail, Is.EqualTo("The link request expired or was started by a different account. Try again."));
+        await _service.DidNotReceiveWithAnyArgs().Link(default, default!);
+    }
+
+    // ---------- LinkCallback: Xbox ----------
+
+    [TestCase(null, false, StatusCodes.Status200OK)]
+    [TestCase("taken", true, StatusCodes.Status409Conflict)]
+    [TestCase("try again", false, StatusCodes.Status400BadRequest)]
+    public async Task LinkCallback_Xbox_GoesThroughTheXboxService(string? refusal, bool conflict, int expectedStatus)
+    {
+        var info = new ExternalLoginInfo(new ClaimsPrincipal(new ClaimsIdentity()), "Xbox", "100", "Xbox");
+        _signInManager.GetExternalLoginInfoAsync("5").Returns(info);
+        _xbox.LinkAsync(5, info, Arg.Any<CancellationToken>()).Returns(new XboxLinkResult(refusal, conflict));
+
+        var result = await AsUser(_controller, "5").LinkCallback();
+
+        Assert.That(ControllerTestHelpers.StatusOf(result), Is.EqualTo(expectedStatus));
         await _service.DidNotReceiveWithAnyArgs().Link(default, default!);
     }
 

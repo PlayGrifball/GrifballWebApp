@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication.OAuth;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using System.Net;
 using System.Security.Claims;
 using System.Text.Json;
@@ -88,5 +89,49 @@ public class XboxAuthenticationUnitTests
         var all = await provider.GetRequiredService<IAuthenticationSchemeProvider>().GetAllSchemesAsync();
 
         Assert.That(all.Count(s => s.Name == XboxAuthentication.Scheme), Is.EqualTo(schemes));
+    }
+
+    [TestCase("""{"Message":"secret"}""")]
+    [TestCase("not json")]
+    public async Task ARefusalWithoutAnXErr_GivesTheStatusAlone(string body)
+    {
+        var error = await Assert.ThrowsAsync<AuthenticationFailureException>(
+            () => XboxAuthentication.AddXboxClaims(Context(new Xbox(HttpStatusCode.BadGateway, body))));
+
+        Assert.That(error!.Message.TrimEnd(), Is.EqualTo("Xbox refused the sign-in: 502"));
+    }
+
+    [Test]
+    public async Task TheProvider_AsksForXboxSignIn_OnItsOwnCallback()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddDataProtection();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Xbox:ClientId"] = "client", ["Xbox:ClientSecret"] = "secret" }).Build();
+        services.AddAuthentication().AddXbox(configuration);
+        await using var provider = services.BuildServiceProvider();
+
+        var options = provider.GetRequiredService<IOptionsMonitor<OAuthOptions>>().Get(XboxAuthentication.Scheme);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(options.CallbackPath.Value, Is.EqualTo("/signin-xbox"));
+            Assert.That(string.Join(' ', options.Scope), Is.EqualTo("XboxLive.signin"));
+            Assert.That(options.AuthorizationEndpoint, Is.EqualTo(XboxAuthentication.AuthorizationEndpoint));
+            Assert.That(options.UsePkce, Is.True);
+        }
+    }
+
+    [Test]
+    public async Task AClientIdWithoutASecret_Fails()
+    {
+        var services = new ServiceCollection();
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Xbox:ClientId"] = "client" }).Build();
+        services.AddAuthentication().AddXbox(configuration);
+        await using var provider = services.BuildServiceProvider();
+
+        Assert.That(() => provider.GetRequiredService<IOptionsMonitor<OAuthOptions>>().Get(XboxAuthentication.Scheme),
+            Throws.Exception.With.Message.EqualTo("Xbox:ClientSecret is missing"));
     }
 }

@@ -88,4 +88,24 @@ public class XboxSignInServiceUnitTests
         Assert.That(await _service.PrepareSignInAsync(_info), Is.Null, "The usual sign-in refuses it");
         await _proofs.DidNotReceiveWithAnyArgs().Prove(default, default, default, default);
     }
+
+    [Test]
+    public async Task ASignInWithoutAXuid_IsRefused()
+    {
+        var info = new ExternalLoginInfo(new ClaimsPrincipal(new ClaimsIdentity()), "Xbox", "not-a-number", "Xbox");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await _service.PrepareSignInAsync(info), Is.EqualTo("That sign-in has no Xbox account"));
+            Assert.That(await _service.LinkAsync(5, info), Is.EqualTo(new XboxLinkResult("That sign-in has no Xbox account")));
+        }
+    }
+
+    [Test]
+    public async Task Link_AFailedLogin_SaysSo()
+    {
+        _userManager.AddLoginAsync(_user, _info).Returns(IdentityResult.Failed());
+
+        Assert.That(await _service.LinkAsync(5, _info), Is.EqualTo(new XboxLinkResult("Failed to link Xbox")));
+    }
 }

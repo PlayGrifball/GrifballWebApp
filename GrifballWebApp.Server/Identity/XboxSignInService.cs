@@ -106,18 +106,19 @@ public class XboxSignInService : IXboxSignInService
         var name = await FreeUserName(info.Principal.FindFirstValue(ClaimTypes.Name));
         await _context.StartTransactionAsync(ct);
         var user = User.Register(name);
-        var failure = await CreateAsync(user, info);
-        if (failure is null)
+        if (await CreateAsync(user, info) is { } failure)
         {
-            var proof = await _proofs.Prove(user.Id, xuid, XboxProof.XboxSignIn, ct);
-            failure = proof.Outcome is XboxProofOutcome.Verified ? null : proof.Refusal;
+            await _context.RollbackTransactionAsync(ct);
+            return failure;
         }
 
-        if (failure is null)
-            await _context.CommitTransactionAsync(ct);
-        else
-            await _context.RollbackTransactionAsync(ct);
-        return failure;
+        // A refused proof has rolled the account back already
+        var proof = await _proofs.Prove(user.Id, xuid, XboxProof.XboxSignIn, ct);
+        if (proof.Outcome is not XboxProofOutcome.Verified)
+            return proof.Refusal;
+
+        await _context.CommitTransactionAsync(ct);
+        return null;
     }
 
     private async Task<string?> CreateAsync(User user, ExternalLoginInfo info)
@@ -137,8 +138,9 @@ public class XboxSignInService : IXboxSignInService
         if (stem.Length == 0)
             stem = "player";
         var name = stem;
-        for (var number = 2; await _userManager.FindByNameAsync(name) is not null; number++)
-            name = stem + number;
+        var number = 1;
+        while (await _userManager.FindByNameAsync(name) is not null)
+            name = stem + ++number;
         return name;
     }
 }

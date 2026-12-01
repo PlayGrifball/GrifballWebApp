@@ -162,4 +162,72 @@ internal sealed class XboxProofServiceUnitTests : ApplicationDbContextTests
 
         Assert.That(result, Is.EqualTo(new XboxProofResult(XboxProofOutcome.Refused, XboxProofService.LookupFailed)));
     }
+
+    [Test]
+    public async Task Prove_LeavesAStaffHolderToASysadmin()
+    {
+        var user = await Add(User.Seed(userName: "alice"));
+        var holder = await Add(User.Seed(userName: "staff", xboxUserID: Xuid));
+        var role = new Role { Name = SiteRoles.Commissioner };
+        Context.Roles.Add(role);
+        await Context.SaveChangesAsync();
+        Context.UserRoles.Add(new UserRole { UserId = holder.Id, RoleId = role.Id });
+        await Context.SaveChangesAsync();
+
+        var result = await _service.Prove(user.Id, Xuid, XboxProof.XboxSignIn);
+
+        Assert.That(result.Refusal, Is.EqualTo(XboxProofService.HolderNeedsSysadmin));
+    }
+
+    [Test]
+    public async Task Prove_LeavesASecondDiscordAccountToASysadmin()
+    {
+        Context.DiscordUsers.AddRange(DiscordUser.FromDiscord(7, "alice"), DiscordUser.FromDiscord(8, "old"));
+        var user = await Add(User.Seed(userName: "alice", discordUserID: 7));
+        await Add(User.Seed(userName: "historical:Proven", isDummyUser: true, xboxUserID: Xuid, discordUserID: 8));
+
+        var result = await _service.Prove(user.Id, Xuid, XboxProof.XboxSignIn);
+
+        Assert.That(result.Refusal, Is.EqualTo(XboxProofService.HolderNeedsSysadmin));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task Prove_AMergeThatCantBeMade_IsRefused(bool accessToken)
+    {
+        var user = await Add(User.Seed(userName: "alice"));
+        await Add(User.ImportPlaceholder("historical:Proven", "Proven", Xuid));
+        var merges = Substitute.For<IUserMergeService>();
+        Exception failure = accessToken ? new MergeDeniedToAccessTokenException() : new MergeConflictException("two teams");
+        merges.Merge(default, default, default, default).ReturnsForAnyArgs(Task.FromException(failure));
+        var service = new XboxProofService(Context, _xboxUsers, merges, new GamertagMatching(Context), new FakeTimeProvider(Now), NullLogger<XboxProofService>.Instance);
+
+        var result = await service.Prove(user.Id, Xuid, XboxProof.XboxSignIn);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Outcome, Is.EqualTo(XboxProofOutcome.Refused));
+            Assert.That(result.Refusal, Does.Contain(accessToken ? "access token" : "two teams"));
+        }
+    }
+
+    [Test]
+    public async Task Prove_RefusedHalfWay_ForgetsWhatItChanged()
+    {
+        var user = await Add(User.Seed(userName: "alice", xboxUserID: 200));
+        await Add(User.ImportPlaceholder("historical:Proven", "Proven", Xuid));
+        var merges = Substitute.For<IUserMergeService>();
+        merges.Merge(default, default, default, default).ReturnsForAnyArgs(Task.FromException(new MergeConflictException("two teams")));
+        var service = new XboxProofService(Context, _xboxUsers, merges, new GamertagMatching(Context), new FakeTimeProvider(Now), NullLogger<XboxProofService>.Instance);
+
+        await service.Prove(user.Id, Xuid, XboxProof.XboxSignIn);
+
+        var tracked = Context.ChangeTracker.Entries().Count();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(tracked, Is.Zero, "A later save would write the untied user");
+            Assert.That((await Reload(user.Id)).XboxUserID, Is.EqualTo(200));
+        }
+    }
 }
