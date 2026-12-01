@@ -60,6 +60,51 @@
   > div { padding: 4px 0; }
 }
 
+.viewers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.viewer {
+  padding: 2px 8px;
+  border: 1px solid var(--hud-border);
+  background: var(--hud-panel-faint);
+}
+
+// Over the page, taking no room: nothing moves under the pointer as drags come and go
+.remote-drags {
+  position: fixed;
+  bottom: 16px;
+  left: 16px;
+  z-index: 10;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+
+  li {
+    margin-top: 4px;
+    padding: 6px 10px;
+    border: 1px solid var(--hud-accent);
+    background: var(--mat-sys-surface, #10161d);
+  }
+}
+
+// Outlines take no room: nothing moves as someone else drags
+.remote-drag {
+  outline: 2px dashed var(--hud-accent);
+  outline-offset: 2px;
+  background: var(--hud-accent-tint);
+}
+
+.remote-over {
+  outline: 2px solid var(--hud-accent);
+  outline-offset: 2px;
+}
+
 @media (max-width: 600px) {
   .item { width: 100%; }
 }

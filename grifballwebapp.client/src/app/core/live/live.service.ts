@@ -1,9 +1,10 @@
 import { DestroyRef, Injectable, Injector, inject, signal } from '@angular/core';
-import type { PresenceSnapshot } from '@api/models';
+import type { DraftDrag, DraftDragSeen, PresenceSnapshot } from '@api/models';
 import type { ILiveHubServer } from '@signalr/TypedSignalR.Client/GrifballWebApp.Server.Live';
 import type { LiveConnection } from './liveConnection';
 import { AppLog } from '../telemetry/appLog';
 import { LiveTopics } from './liveTopics';
+import { Subject } from 'rxjs';
 
 /**
  * What a watcher is told: `topic` changed, with its data when it is one of the topics many watch (`data`, the server's
@@ -16,6 +17,9 @@ export interface LiveMessage {
 }
 
 type Listener = (message: LiveMessage) => void;
+
+/** Someone else's drag on a watched draft board: what it is now, or that the connection's is over. */
+export type DraftDragMessage = { seen: DraftDragSeen } | { ended: string };
 
 /**
  * The site's live updates, one hub connection a tab (LiveHub). A page watches the topics of what it shows
@@ -51,6 +55,10 @@ export class LiveService {
   /** Who is on the site, as the hub last said (null until it has). */
   readonly presence = this._presence.asReadonly();
 
+  private readonly _draftDrags = new Subject<DraftDragMessage>();
+  /** Others' drags on the draft boards watched here, as they happen. */
+  readonly draftDrags = this._draftDrags.asObservable();
+
   /**
    * Starts the connection: once, in the browser's app (provideLive). The SignalR client comes in its own chunk
    * (liveConnection), loaded now: the first page's download doesn't carry it.
@@ -66,6 +74,8 @@ export class LiveService {
       changed: topic => Promise.resolve(this.changed({ topic })),
       snapshot: (topic, data) => Promise.resolve(this.snapshot(topic, data)),
       presence: snapshot => Promise.resolve(this._presence.set(snapshot)),
+      draftDragged: seen => Promise.resolve(this._draftDrags.next({ seen })),
+      draftDragEnded: ended => Promise.resolve(this._draftDrags.next({ ended })),
     }, () => void this.connected());
   }
 
@@ -107,6 +117,16 @@ export class LiveService {
   viewing(path: string): void {
     this.path = path.split(/[?#]/)[0] || '/';
     void this.send(hub => hub.viewing(this.path).then(snapshot => this._presence.set(snapshot)), true);
+  }
+
+  /** The viewer is dragging `drag` on the season's draft board: the server shows the others, if the move is theirs to make. */
+  dragging(seasonID: number, drag: DraftDrag): void {
+    void this.send(hub => hub.dragging(seasonID, drag), true);
+  }
+
+  /** The viewer's drag is over. */
+  dragEnded(): void {
+    void this.send(hub => hub.dragEnded(), true);
   }
 
   /** Watched again, and the page said again: a new connection has neither. Then, after a drop, every page reloads. */

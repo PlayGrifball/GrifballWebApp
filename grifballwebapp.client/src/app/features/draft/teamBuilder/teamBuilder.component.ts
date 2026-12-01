@@ -1,6 +1,6 @@
 import { MatIconModule } from '@angular/material/icon';
 import { MatListModule } from '@angular/material/list';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, numberAttribute, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, numberAttribute, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { TeamResponseDto } from '@api/models';
 import type { TeamsPlayerDto } from '@api/models';
@@ -12,6 +12,7 @@ import { MatCardModule } from '@angular/material/card';
 import { SeasonTabsComponent } from '../../league';
 import { DraftHelperComponent } from '../draftHelper/draftHelper.component';
 import { TeamBuilderStore } from './teamBuilder.store';
+import { DraftPresenceStore } from './draftPresence.store';
 import { AppLog } from '@core/telemetry/appLog';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.component';
@@ -33,17 +34,19 @@ import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.compone
     templateUrl: './teamBuilder.component.html',
     styleUrl: './teamBuilder.component.scss',
     changeDetection: ChangeDetectionStrategy.OnPush,
-    providers: [TeamBuilderStore],
+    providers: [TeamBuilderStore, DraftPresenceStore],
     // ngx-drag-drop takes its placeholders (dndPlaceholderRef) out of the DOM, so the browser's DOM
     // no longer matches what the server drew: the browser draws this page again instead of taking
     // the server's over (the rest of the page, the header with the user, still is).
-    host: { ngSkipHydration: 'true' },
+    host: { ngSkipHydration: 'true', '(document:dragover)': 'onDragOverElsewhere($event)' },
 })
 export class TeamBuilderComponent {
   private readonly log = inject(AppLog);
   /** The draft: loaded, kept up to date, and changed a move at a time. */
   readonly store = inject(TeamBuilderStore);
   accountService = inject(AccountService);
+  /** Who else is on the board, and what they are dragging. */
+  readonly presence = inject(DraftPresenceStore);
 
   /** The :seasonID of the route (0: the current season). Angular keeps this page when only it changes, so a new one
    * loads that season's draft in place of the one shown. */
@@ -82,12 +85,42 @@ export class TeamBuilderComponent {
   readonly draggedPicks = computed(() => new Map(this.teams().flatMap(team =>
     team.players.map(player => [player.personID, this.createDraggedPlayer(player, team)] as const))));
 
+  /** Others' drags, each with the names of what is dragged and where, as this board has them. */
+  readonly remoteDrags = computed(() => {
+    const teams = this.teams();
+    const people = new Map([
+      ...this.playerPool().map(p => [p.personID, p.name] as const),
+      ...teams.flatMap(t => [[t.captain.personID, t.captain.name] as const, ...t.players.map(p => [p.personID, p.name] as const)]),
+    ]);
+    const teamName = (captainID: number | null) => teams.find(t => t.captain.personID === captainID)?.teamName;
+    return this.presence.drags().map(({ connectionID, name, drag }) => ({
+      connectionID,
+      name,
+      what: (drag.isTeam ? teamName(drag.personID) : people.get(drag.personID)) ?? 'someone',
+      over: drag.overPool ? 'the draft pool' : teamName(drag.overCaptainID),
+    }));
+  });
+
   public GrabbedThing: typeof GrabbedThing = GrabbedThing;
+
+  /** The viewer's own drag under way: what it is, and where that was when it started. */
+  private readonly grabbed = signal<{ personID: number, place: string } | null>(null);
 
   constructor() {
     effect(() => {
       const seasonID = this.seasonID();
       untracked(() => this.store.show(seasonID));
+    });
+    effect(() => {
+      const route = this.seasonID();
+      const shown = this.shownSeasonID();
+      untracked(() => this.presence.show(route, shown));
+    });
+    // A reload or a refused save can take the dragged element away, and then no dragend comes: what moved is no longer dragged
+    effect(() => {
+      const grabbed = this.grabbed();
+      if (grabbed !== null && this.placeOf(grabbed.personID) !== grabbed.place)
+        untracked(() => this.stopShowingDrag());
     });
   }
 
@@ -103,10 +136,47 @@ export class TeamBuilderComponent {
   onDragStart(item: GrabbedThingTypes, event: DragEvent, kind: GrabbedThing) {
     this.grabbedThing = kind;
     this.store.dragStarted();
+    const isTeam = kind === GrabbedThing.Team;
+    // The others see only a move that could be made (the server checks again)
+    if (!this.accountService.isEventOrganizer() && (isTeam || !this.isMyPick()))
+      return;
+    const personID = isTeam ? (item as TeamResponseDto).captain.personID : (item as TeamsPlayerDto).personID;
+    this.presence.start(isTeam, personID);
+    this.grabbed.set({ personID, place: this.placeOf(personID) });
+  }
+
+  /** A drag over nothing that would take it (every zone that does prevents the default): over nothing, for the others too. */
+  onDragOverElsewhere(event: DragEvent): void {
+    if (!event.defaultPrevented)
+      this.presence.over(null, false);
+  }
+
+  /** Where a person is on the board: in the pool, captain of a team, on one, or gone. */
+  private placeOf(personID: number): string {
+    if (this.playerPool().some(p => p.personID === personID))
+      return 'pool';
+    for (const team of this.teams()) {
+      if (team.captain.personID === personID)
+        return 'captain';
+      if (team.players.some(p => p.personID === personID))
+        return `team ${team.captain.personID}`;
+    }
+    return 'gone';
+  }
+
+  private stopShowingDrag(): void {
+    this.grabbed.set(null);
+    this.presence.end();
+  }
+
+  private isMyPick(): boolean {
+    const onDeck = this.onDeck();
+    return onDeck !== null && onDeck.personID === this.accountService.personID();
   }
 
   /** A drag ended (dropped or not): a reload that waited for it goes ahead, after any save. */
   onDragEnd(): void {
+    this.stopShowingDrag();
     this.store.dragEnded();
   }
 

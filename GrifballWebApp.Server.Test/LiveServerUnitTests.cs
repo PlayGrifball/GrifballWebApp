@@ -2,6 +2,7 @@ using System.Diagnostics;
 using GrifballWebApp.Application.Database;
 using GrifballWebApp.Application.Live;
 using GrifballWebApp.Application.Seasons;
+using GrifballWebApp.Application.Teams;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Infrastructure;
 using GrifballWebApp.Infrastructure.Redis;
@@ -140,7 +141,7 @@ public class LiveServerUnitTests : SqliteGrifballContextFixture
         context.ConnectionId.Returns("conn");
         context.Items.Returns(new Dictionary<object, object?>());
         var visibility = new SeasonVisibility(Db);
-        var hub = new LiveHub(new LiveTopicAccess(visibility, Db), new HubUser(), _watchers, tracker, new PresencePages(visibility, Db), NullLogger<LiveHub>.Instance) { Context = context };
+        var hub = new LiveHub(new LiveTopicAccess(visibility, Db), new HubUser(), _watchers, tracker, new PresencePages(visibility, Db), new DraftDragAccess(new TeamService(Db, Substitute.For<IDatabaseLocks>()), Db), NullLogger<LiveHub>.Instance) { Context = context, Groups = Substitute.For<IGroupManager>() };
 
         var returned = await hub.Viewing("/seasonmanager?tab=2");
         await tracker.SendAsync();
