@@ -11713,7 +11713,12 @@
             "type": "string"
           },
           "drag": {
-            "$ref": "#/components/schemas/DraftDrag"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DraftDrag"
+              }
+            ],
+            "description": "What someone is dragging on a season's draft board right now: a whole team (the person is its captain) or one player,\nand what it is over, a team (by its captain) or the draft pool; neither: over nothing that would take it."
           }
         },
         "additionalProperties": false,
