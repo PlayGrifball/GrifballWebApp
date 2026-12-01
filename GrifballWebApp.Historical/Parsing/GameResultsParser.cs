@@ -42,6 +42,8 @@ public static partial class GameResultsParser
         }
         if (parse.OneSided > 0)
             warnings.Add($"{sourceId}/{tab.Sheet}: {parse.OneSided} results naming one team only left out");
+        if (parse.BelowAWeek.Count > 0)
+            warnings.Add($"{sourceId}/{tab.Sheet}: {parse.BelowAWeek.Count} row(s) of games below a week's row left undated");
         if (parse.Unread.Count > 0)
             warnings.Add($"{sourceId}/{tab.Sheet}: results not read: {string.Join("; ", parse.Unread)}");
         return parse.Games;
@@ -58,6 +60,8 @@ public static partial class GameResultsParser
         public List<RecordedGameInput> Games { get; } = [];
         public int OneSided { get; set; }
         public List<string> Unread { get; } = [];
+        /// <summary>The rows of a calendar whose games are below a week's row, so under no day.</summary>
+        public HashSet<int> BelowAWeek { get; } = [];
         public bool Playoffs { get; set; } = tab.IsPlayoffs;
 
         /// <summary>The last game's series and teams: a game of the same two teams right after it is of its series.</summary>
@@ -467,10 +471,15 @@ public static partial class GameResultsParser
     /// <summary>A calendar's games: each cell's, split at the times before them, a game each its two scores give.</summary>
     private static void CalendarCells(ResultsParse parse)
     {
-        var dayOf = parse.Tab.Year is not null && parse.Tab.Month is not null ? ScheduleParser.DayOfCell(parse.Sheet, parse.Tab.Year, parse.Tab.Month) : null;
+        var days = parse.Tab.Year is not null && parse.Tab.Month is not null ? ScheduleParser.DaysOfCells(parse.Sheet, parse.Tab.Year, parse.Tab.Month) : null;
         for (var r = 0; r < parse.Sheet.Rows.Count; r++)
             for (var c = 0; c < parse.Sheet.Rows[r].Length; c++)
-                CalendarCell(parse, r, c, dayOf?.Invoke(r, c));
+            {
+                var games = parse.Games.Count;
+                CalendarCell(parse, r, c, days?.Of(r, c));
+                if (parse.Games.Count > games && days?.BelowAWeek(r, c) == true)
+                    parse.BelowAWeek.Add(r);
+            }
     }
 
     /// <summary>A calendar cell's games, each dated by the cell's day (when the calendar gives one) at the time before it.</summary>

@@ -208,6 +208,130 @@ public class HistoricalPhaseCasesTests
         Assert.That(games.Single().Players.Select(p => p.Gamertag), Is.EqualTo(CarnageExpectedPlayers));
     }
 
+    private static readonly string[] VersusGames = ["Tuna:Won:5 Damage:Lost:2", "Fence:Lost:3 Hype:Won:5"];
+    private static readonly string[] UndecidedLeftOut = ["wl/Game Results: 1 games titled \"vs\" with no winner left out"];
+
+    [Test]
+    public void BlockGames_TitledVs_AreTheirOwnGames_WonByThePlayersWins_AndLeftOutWhenNobodyWon()
+    {
+        // SL19: "Week 6 - Hypest vs On the Fence 5-0" with stats, "... vs ... No Stats" without
+        var workbook = SheetWorkbook.Read(Workbook(("Game Results", [
+            Row("Week 6 - Tuna over Damage (5-2)"), BlockHeader,
+            Row("Tuna", "A", 1, 1), Row("Damage", "B", 1, 0),
+            Row("Week 6 - Fence vs Hype 5-3 https://example.org/vod"), BlockHeader,
+            Row("Fence", "C", 1, 0), Row("Hype", "D", 1, 1),
+            Row("Week 6 - Defiance vs Doc No Stats"), BlockHeader,
+            Row(null, null, 0, 0)])))!;
+        var warnings = new List<string>();
+
+        var games = RecordedGameParser.Parse("wl", new GamesTab { Sheet = "Game Results", Season = "wl/Stats", Game = "halo3", Layout = GamesLayout.Blocks }, workbook, warnings);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(games.Select(g => string.Join(" ", g.Teams.Select(t => $"{t.Name}:{t.Outcome}:{t.Score}"))), Is.EqualTo(VersusGames));
+            Assert.That(games.Select(g => g.Players.Count), Is.All.EqualTo(2));
+            Assert.That(warnings, Is.EqualTo(UndecidedLeftOut));
+        }
+    }
+
+    private static List<RecordedGameInput> Versus(List<string> warnings, params object?[][] rows)
+        => RecordedGameParser.Parse("wl", new GamesTab { Sheet = "G", Season = "wl/Stats", Game = "halo3", Layout = GamesLayout.Blocks },
+            SheetWorkbook.Read(Workbook(("G", rows)))!, warnings);
+
+    private static string Result(RecordedGameInput game) => string.Join(" ", game.Teams.Select(t => $"{t.Name}:{t.Outcome}:{t.Score}"));
+
+    private static readonly string[] HigherScoreTheWinners = ["Fence:Lost:0 Hype:Won:5"];
+
+    [Test]
+    public void BlockGame_TitledVsWithTheLowerScoreFirst_GivesTheWinnerTheHigher()
+    {
+        var games = Versus([], Row("Week 6 - Fence vs Hype 0-5"), BlockHeader, Row("Fence", "C", 1, 0), Row("Hype", "D", 1, 1));
+
+        Assert.That(games.Select(Result), Is.EqualTo(HigherScoreTheWinners));
+    }
+
+    [TestCase("Finals - Fence vs Hype 5-1", true)]
+    [TestCase("Semifinals - Fence vs. Hype 5-1", true)]
+    [TestCase("Semi Finals Game 2 - Fence vs Hype 5-1", true)]
+    [TestCase("Grand Final - Fence vs Hype 5-1", true)]
+    [TestCase("Quarterfinal - Fence vs Hype 5-1", true)]
+    [TestCase("Round 2 - Fence vs. Hype 5-1", false)]
+    public void BlockGames_TitledVsAfterAPlayoffRoundOrWithADot_AreTheirOwnGames(string title, bool playoffs)
+    {
+        var games = Versus([], Row("Week 1 - Tuna over Damage (5-2)"), BlockHeader, Row("Tuna", "A", 1, 1), Row("Damage", "B", 1, 0),
+            Row(title), BlockHeader, Row("Fence", "C", 1, 1), Row("Hype", "D", 1, 0));
+
+        Assert.That(games.Select(g => (g.Players.Count, g.IsPlayoffs)), Is.EqualTo(new[] { (2, false), (2, playoffs) }));
+    }
+
+    private static readonly string[] PartialVersusGame = ["Fence:Won:5 Hype:Lost:1"];
+
+    [Test]
+    public void BlockGame_TitledVsWithOneSidesStats_ThatWon_HasTheTitlesOtherTeamAsTheLoser()
+    {
+        var games = Versus([], Row("Week 6 - Hype vs Fence 1-5"), BlockHeader, Row("Fence", "C", 1, 1));
+
+        Assert.That(games.Select(Result), Is.EqualTo(PartialVersusGame));
+    }
+
+    private static readonly string[] OneVersusLeftOut = ["wl/G: 1 games titled \"vs\" with no winner left out"];
+
+    // One side's stats without a win, both sides' wins, and titles without a block: a forfeit that says no winner, or marks
+    // the second team
+    [TestCase("Week 6 - Fence vs Hype 5-1", "Fence:0")]
+    [TestCase("Week 6 - Fence vs Hype 5-1", "Fence:1,Hype:1")]
+    [TestCase("Week 6 - Fence vs Hype - Forfeit", "")]
+    [TestCase("Week 6 - Fence vs Hype (FF W)", "")]
+    [TestCase("Week 6 - Fence vs Hype No Stats", "")]
+    public void BlockGame_TitledVsWithNoSureWinner_IsLeftOut_AndReported(string title, string sides)
+    {
+        var warnings = new List<string>();
+        object?[][] block = sides.Length == 0 ? [] : [BlockHeader, .. sides.Split(',').Select(s => s.Split(':')).Select(s => Row(s[0], s[0] + " player", 1, int.Parse(s[1])))];
+
+        var games = Versus(warnings, [Row(title), .. block, Row("Totals:")]);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(games, Is.Empty);
+            Assert.That(warnings, Is.EqualTo(OneVersusLeftOut));
+        }
+    }
+
+    [TestCase("Week 7 - Fence (FF W) vs Hype")]
+    [TestCase("Week 7 - Fence FF Win vs. Hype")]
+    public void BlockForfeit_TitledVsMarkingTheFirstTeamTheWinner_IsItsWin(string title)
+    {
+        var game = Versus([], Row(title), Row("Totals:")).Single();
+
+        Assert.That((game.IsForfeit, Result(game)), Is.EqualTo((true, "Fence:Won: Hype:Lost:")));
+    }
+
+    private static readonly string[] OneSidedTieLeftOut = ["wl/G: 1 games with only one side left out"];
+
+    [Test]
+    public void BlockGame_ATieWithOneSidesStats_OfATeamTheTitleDoesntName_HasNoOtherSide()
+    {
+        var warnings = new List<string>();
+
+        var games = Versus(warnings, Row("Week 6 - Fence tied Hype 3-3"), BlockHeader, Row("Nobody", "C", 1, 0));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(games, Is.Empty);
+            Assert.That(warnings, Is.EqualTo(OneSidedTieLeftOut));
+        }
+    }
+
+    private static readonly string[] OverOfATeamNamedVs = ["Future Admins:Won:5 Red vs Brew:Lost:3"];
+
+    [Test]
+    public void BlockGame_OverATeamWithVsInItsName_NamesThatTeam()
+    {
+        var games = Versus([], Row("Future Admins over Red vs Brew 5-3"), BlockHeader, Row("Future Admins", "A", 1, 1));
+
+        Assert.That(games.Select(Result), Is.EqualTo(OverOfATeamNamedVs));
+    }
+
     [Test]
     public void BlockGame_TotalsRowsInSideOrPlayerColumn_AreNoPlayers()
     {
