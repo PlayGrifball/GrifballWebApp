@@ -207,4 +207,65 @@ public class XboxSignInServiceTests
             Assert.That(await _context.UserLogins.CountAsync(l => l.UserId == user.Id), Is.EqualTo(1));
         }
     }
+
+    /// <summary>Fails Identity's own validation from the given save on: how a store refuses an account part way.</summary>
+    private sealed class FailsFrom(int save) : IUserValidator<User>
+    {
+        private int _saves;
+        public Task<IdentityResult> ValidateAsync(UserManager<User> manager, User user)
+            => Task.FromResult(++_saves >= save ? IdentityResult.Failed(new IdentityError { Code = "Refused" }) : IdentityResult.Success);
+    }
+
+    [TestCase(2, "Failed to add role")]
+    [TestCase(3, "Failed to add login")]
+    public async Task AnAccountThatFailsPartWay_LeavesNothing(int save, string expected)
+    {
+        var users = await _context.Users.CountAsync();
+        _userManager.UserValidators.Add(new FailsFrom(save));
+
+        var refusal = await _service.PrepareSignInAsync(Info());
+
+        _context.ChangeTracker.Clear();
+        var left = await _context.Users.CountAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refusal, Is.EqualTo(expected));
+            Assert.That(left, Is.EqualTo(users));
+        }
+    }
+
+    [Test]
+    public async Task ALoginThatCantBeAddedToTheExistingAccount_SaysSo()
+    {
+        _context.Users.Add(User.Seed(userName: "existing", normalizedUserName: "EXISTING", xboxUserID: Xuid));
+        await _context.SaveChangesAsync();
+        _userManager.UserValidators.Add(new FailsFrom(1));
+
+        Assert.That(await _service.PrepareSignInAsync(Info()), Is.EqualTo("Failed to add the Xbox login to your existing account"));
+    }
+
+    [TestCase("discord")]
+    [TestCase("login")]
+    public async Task AnAccountWithAnExternalSignIn_IsNotJoined(string signIn)
+    {
+        if (signIn == "discord")
+            _context.DiscordUsers.Add(DiscordUser.FromDiscord(7, "existing"));
+        var existing = User.Seed(userName: "existing", normalizedUserName: "EXISTING", xboxUserID: Xuid, discordUserID: signIn == "discord" ? 7 : null);
+        _context.Users.Add(existing);
+        await _context.SaveChangesAsync();
+        if (signIn == "login")
+            await _userManager.AddLoginAsync(existing, new UserLoginInfo("Discord", "7", "Discord"));
+
+        Assert.That(await _service.PrepareSignInAsync(Info()), Is.EqualTo(XboxProofService.HeldByAccount));
+    }
+
+    [Test]
+    public async Task ASignInWithoutAName_UnderAnyUserNameRules_IsNamedPlayer()
+    {
+        _userManager.Options.User.AllowedUserNameCharacters = "";
+
+        await _service.PrepareSignInAsync(new(new ClaimsPrincipal(new ClaimsIdentity()), "Xbox", Xuid.ToString(), "Xbox"));
+
+        Assert.That((await SignedInAs()).UserName, Is.EqualTo("player"));
+    }
 }

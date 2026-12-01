@@ -2,6 +2,7 @@ using GrifballWebApp.Application.HaloInfinite;
 using GrifballWebApp.Application.Historical;
 using GrifballWebApp.Application.Identity;
 using GrifballWebApp.Application.Profile;
+using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Domain.Shared;
 using GrifballWebApp.Application.Test.TestDoubles;
 using GrifballWebApp.Domain.Players;
@@ -228,6 +229,36 @@ internal sealed class XboxProofServiceUnitTests : ApplicationDbContextTests
         {
             Assert.That(tracked, Is.Zero, "A later save would write the untied user");
             Assert.That((await Reload(user.Id)).XboxUserID, Is.EqualTo(200));
+        }
+    }
+
+    [Test]
+    public async Task Prove_RefusesAUserThatIsGone()
+    {
+        var result = await _service.Prove(999, Xuid, XboxProof.XboxSignIn);
+
+        Assert.That(result.Outcome, Is.EqualTo(XboxProofOutcome.Refused));
+    }
+
+    [Test]
+    public async Task Prove_APastGamertagsPlaceholderThatCantBeMerged_RefusesItAll()
+    {
+        var user = await Add(User.Seed(userName: "alice"));
+        var account = await Context.XboxUsers.WithPastGamertags().FirstAsync(x => x.XboxUserID == Xuid);
+        account.RecordPastGamertag("Old Name", null, null, GamertagHistorySource.Manual);
+        await Context.SaveChangesAsync();
+        await Add(User.ImportPlaceholder("historical:Old Name", "Old Name", null));
+        var merges = Substitute.For<IUserMergeService>();
+        merges.Merge(default, default, default, default).ReturnsForAnyArgs(Task.FromException(new MergeConflictException("two teams")));
+        var service = new XboxProofService(Context, _xboxUsers, merges, new GamertagMatching(Context), new FakeTimeProvider(Now), NullLogger<XboxProofService>.Instance);
+
+        var result = await service.Prove(user.Id, Xuid, XboxProof.XboxSignIn);
+
+        var saved = await Reload(user.Id);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Refusal, Does.Contain("two teams"));
+            Assert.That(saved.XboxUserID, Is.Null);
         }
     }
 }

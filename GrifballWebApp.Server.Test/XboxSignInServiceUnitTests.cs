@@ -108,4 +108,12 @@ public class XboxSignInServiceUnitTests
 
         Assert.That(await _service.LinkAsync(5, _info), Is.EqualTo(new XboxLinkResult("Failed to link Xbox")));
     }
+
+    [Test]
+    public async Task Link_AUserThatIsGone_SaysSo()
+    {
+        _userManager.FindByIdAsync("5").Returns((User?)null);
+
+        Assert.That(await _service.LinkAsync(5, _info), Is.EqualTo(new XboxLinkResult("Failed to link Xbox")));
+    }
 }
