@@ -5393,73 +5393,6 @@
             }
           }
         }
-      },
-      "post": {
-        "tags": [
-          "Profile"
-        ],
-        "summary": "Sets a player's gamertag. A player may only set their own.",
-        "operationId": "SetGamertag",
-        "parameters": [
-          {
-            "name": "userID",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/SetGamertagRequest"
-                  }
-                ],
-                "description": "A gamertag to set on one's own profile."
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
       }
     },
     "/users/{userID}/stats": {
@@ -18786,19 +18719,6 @@
           }
         },
         "additionalProperties": false
-      },
-      "SetGamertagRequest": {
-        "required": [
-          "gamertag"
-        ],
-        "type": "object",
-        "properties": {
-          "gamertag": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false,
-        "description": "A gamertag to set on one's own profile."
       },
       "SetPausedRequest": {
         "required": [

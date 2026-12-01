@@ -3,11 +3,7 @@ import { ProfilePictureComponent } from '@shared/profilePicture/profilePicture.c
 import { DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { AccountService } from '@core/auth/account.service';
-import { FormsModule } from '@angular/forms';
-import { ErrorMessageComponent } from '@shared/validation/errorMessage.component';
-import { MatInputModule } from '@angular/material/input';
 import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSnackBarModule } from '@angular/material/snack-bar';
 import { DeploymentHistoryComponent } from './deploymentHistory/deploymentHistory.component';
 import { LinkedAccountsComponent } from '@shared/linkedAccounts/linkedAccounts.component';
@@ -53,12 +49,8 @@ export function describeProfile(profile: ProfileStatsDto): PageDescription | nul
   imports: [
     ProfilePictureComponent,
     RouterLink,
-    FormsModule,
     DecimalPipe,
-    ErrorMessageComponent,
-    MatInputModule,
     MatButtonModule,
-    MatFormFieldModule,
     MatSnackBarModule,
     DeploymentHistoryComponent,
     LinkedAccountsComponent,
@@ -91,9 +83,8 @@ export class ProfileComponent {
   readonly userID = input.required({ transform: numberAttribute });
   /** The matches of the player's teams as a calendar feed, on the API. */
   readonly calendarPath = computed(() => `users/${this.userID()}/calendar.ics`);
-  /** The player's gamertag; on your own profile without one, what the prompt to set it holds. */
+  /** The player's gamertag. */
   readonly gamertag = this.store.gamertag;
-  readonly settingGamertag = this.store.settingGamertag;
 
   readonly profileStats = this.store.profileStats;
   readonly statsLoading = this.store.statsLoading;
@@ -157,7 +148,4 @@ export class ProfileComponent {
     this.selectedGame.set(slug);
   }
 
-  setGamertag(): void {
-    this.store.setGamertag();
-  }
 }

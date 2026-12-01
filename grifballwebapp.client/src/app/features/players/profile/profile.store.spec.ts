@@ -68,20 +68,6 @@ describe('ProfileStore', () => {
     expect(store.gamertag()).toBe('Grif');
     expect(store.profileStats()!.displayName).toBe('Pete');
     expect(store.statsLoading()).toBeFalse();
-    expect(store.settingGamertag()).toBeFalse();
-  });
-
-  it('asks you for your gamertag on your own profile without one, never on someone else\'s', () => {
-    me.set(21);
-    store.show(21);
-    http.expectOne('/api/users/21/gamertag').flush(null, { status: 404, statusText: 'Not Found' });
-    http.expectOne('/api/users/21/stats').flush(stats(21, null));
-    expect(store.settingGamertag()).toBeTrue();
-
-    store.show(22);
-    http.expectOne('/api/users/22/gamertag').flush(null, { status: 404, statusText: 'Not Found' });
-    http.expectOne('/api/users/22/stats').flush(stats(22, null));
-    expect(store.settingGamertag()).toBeFalse();
   });
 
   it('takes the gamertag from the stats when it has none of its own', () => {
@@ -89,27 +75,6 @@ describe('ProfileStore', () => {
     http.expectOne('/api/users/21/gamertag').flush(null, { status: 404, statusText: 'Not Found' });
     http.expectOne('/api/users/21/stats').flush(stats(21, 'Simmons'));
     expect(store.gamertag()).toBe('Simmons');
-  });
-
-  it('sets your gamertag, then loads the stats again (it can merge accounts); says why when refused', () => {
-    me.set(21);
-    store.show(21);
-    http.expectOne('/api/users/21/gamertag').flush(null, { status: 404, statusText: 'Not Found' });
-    http.expectOne('/api/users/21/stats').flush(stats(21, null));
-
-    store.gamertag.set('Grif');
-    store.setGamertag();
-    const refused = http.expectOne({ method: 'POST', url: '/api/users/21/gamertag' });
-    expect(refused.request.body).toEqual({ gamertag: 'Grif' });
-    // A ProblemDetails, as text (the call reads its answer as text)
-    refused.flush('{"title":"Request refused","detail":"Taken"}', { status: 400, statusText: 'Bad Request' });
-    expect(snackBar.open).toHaveBeenCalledWith('Taken', 'Close');
-    expect(store.settingGamertag()).toBeTrue();
-
-    store.setGamertag();
-    http.expectOne({ method: 'POST', url: '/api/users/21/gamertag' }).flush(null);
-    expect(store.settingGamertag()).toBeFalse();
-    http.expectOne('/api/users/21/stats').flush(stats(21, 'Grif'));
   });
 
   it('drops the previous player and a late answer for them', () => {
@@ -152,20 +117,5 @@ describe('ProfileStore', () => {
       expect(store.statsLoading()).toBeFalse();
     });
 
-    it('does not load the gamertag over one being typed into the prompt, only the stats', () => {
-      me.set(21);
-      store.show(21);
-      TestBed.tick();
-      http.expectOne('/api/users/21/gamertag').flush(null, { status: 404, statusText: 'Not Found' });
-      http.expectOne('/api/users/21/stats').flush(stats(21, null));
-      store.gamertag.set('Gr');
-
-      live.send({ topic: 'player:21' });
-      jasmine.clock().tick(LIVE_RELOAD_MS);
-      http.expectNone('/api/users/21/gamertag');
-      http.expectOne('/api/users/21/stats').flush(stats(21, null));
-      expect(store.gamertag()).toBe('Gr');
-      expect(store.settingGamertag()).toBeTrue();
-    });
   });
 });

@@ -1,4 +1,3 @@
-using DiscordInterface.Generated;
 using GrifballWebApp.Infrastructure;
 using GrifballWebApp.Server.Matchmaking;
 using GrifballWebApp.Domain.League;
@@ -33,7 +32,6 @@ public class DiscordSetGamertagPlaceholderTests
     private UserManager<User> _userManager;
     private ISetGamertagService _setGamertag;
     private DiscordSetGamertag _sut;
-    private IDiscordInteractionContext _interaction;
     private User _placeholder;
 
     [SetUp]
@@ -50,9 +48,6 @@ public class DiscordSetGamertagPlaceholderTests
         _setGamertag = Substitute.For<ISetGamertagService>();
         _setGamertag.SetGamertag(Arg.Any<int>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns((string?)null);
         _sut = new DiscordSetGamertag(_context, _userManager, _setGamertag, new UserMergeService(_context, Substitute.For<ICurrentUserService>()));
-        _interaction = Substitute.For<IDiscordInteractionContext>();
-        _interaction.Interaction.User.Id.Returns(DiscordId);
-        _interaction.Interaction.User.Username.Returns("activehate");
 
         _context.DiscordUsers.Add(DiscordUser.FromDiscord((long)DiscordId, "activehate"));
         _placeholder = User.Seed(userName: "historical:ActiveHate", normalizedUserName: "HISTORICAL:ACTIVEHATE", isDummyUser: true, discordUserID: (long)DiscordId);
@@ -72,7 +67,9 @@ public class DiscordSetGamertagPlaceholderTests
     [Test]
     public async Task APlaceholdersDiscord_GetsAnAccountOfItsOwn_AndThePlaceholderIsMergedIn()
     {
-        await _sut.SetGamertag(_interaction, "ActiveHate");
+        var refusal = await _sut.SetGamertagForDiscordUser(DiscordId, "activehate", "ActiveHate");
+
+        Assert.That(refusal, Is.Null);
 
         await using var fresh = _context.NewContextLike();
         var users = await fresh.Users.AsNoTracking().ToListAsync();
@@ -81,7 +78,7 @@ public class DiscordSetGamertagPlaceholderTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That((person.UserName, person.IsDummyUser, person.DiscordUserID), Is.EqualTo(("activehate", false, (long?)DiscordId)));
-            Assert.That((merge.Trigger, merge.Reason, merge.SourceUserID, merge.TargetUserID), Is.EqualTo((MergeTrigger.DiscordMatch, "Discord set gamertag", _placeholder.Id, person.Id)));
+            Assert.That((merge.Trigger, merge.Reason, merge.SourceUserID, merge.TargetUserID), Is.EqualTo((MergeTrigger.DiscordMatch, "Discord set gamertag by a sysadmin", _placeholder.Id, person.Id)));
         }
         await _setGamertag.Received(1).SetGamertag(person.Id, "ActiveHate", Arg.Any<CancellationToken>());
     }
@@ -93,7 +90,9 @@ public class DiscordSetGamertagPlaceholderTests
         await _userManager.CreateAsync(site);
         await _userManager.AddLoginAsync(site, new UserLoginInfo("Discord", DiscordId.ToString(), "Discord"));
 
-        await _sut.SetGamertag(_interaction, "ActiveHate");
+        var refusal = await _sut.SetGamertagForDiscordUser(DiscordId, "activehate", "ActiveHate");
+
+        Assert.That(refusal, Is.Null);
 
         await using var fresh = _context.NewContextLike();
         using (Assert.EnterMultipleScope())
@@ -120,7 +119,8 @@ public class DiscordSetGamertagPlaceholderTests
         _context.Set<TeamPlayer>().AddRange(TeamPlayer.Seed(teamID: a.TeamID, userID: site.Id), TeamPlayer.Seed(teamID: b.TeamID, userID: _placeholder.Id));
         await _context.SaveChangesAsync();
 
-        await _sut.SetGamertag(_interaction, "ActiveHate");
+        var refusal = await _sut.SetGamertagForDiscordUser(DiscordId, "activehate", "ActiveHate");
+        Assert.That(refusal, Does.Contain("could not be joined"));
 
         await using var fresh = _context.NewContextLike();
         Assert.That(await fresh.UserMerges.AnyAsync(), Is.False);

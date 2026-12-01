@@ -18,7 +18,7 @@ namespace GrifballWebApp.Server.Commands;
 public class PlayerCommandsHandler
 {
     public const string NoSuchPlayer = "I found no such player.";
-    public const string NoLinkedAccount = "That Discord user has no site account with a gamertag. They link one with /setgamertag.";
+    public const string NoLinkedAccount = "That Discord user has no site account with a gamertag. They verify one with /verify.";
 
     private readonly CommandLookups _lookups;
     private readonly DiscordCaller _caller;
@@ -44,7 +44,7 @@ public class PlayerCommandsHandler
 
     /// <summary>
     /// The reply deferred, then the player named, else the caller. Null when there is none, the caller told why (no such
-    /// player, or the Set Gamertag button for their own).
+    /// player, or the Verify Gamertag button for their own).
     /// </summary>
     private async Task<ProfileStatsDto?> PlayerFor(IDiscordInteractionContext context, string? player)
     {

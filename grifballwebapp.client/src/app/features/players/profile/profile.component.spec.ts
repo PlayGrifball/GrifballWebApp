@@ -200,9 +200,7 @@ describe('ProfileComponent', () => {
     load({ gamertag: 'Sgt Grif' });
 
     expect(component.userID()).toBe(21);
-    expect(component.settingGamertag()).toBeFalse();
     expect(name()).toBe('Sgt Grif');
-    expect((fixture.nativeElement as HTMLElement).querySelector('form')).toBeNull();
   });
 
   describe('when the route moves to another user (Profile in the header)', () => {
@@ -214,14 +212,12 @@ describe('ProfileComponent', () => {
       personID.set(21);
       load({ gamertag: null });
       component.selectGame('infinite');
-      expect(component.settingGamertag()).toBeTrue();
 
       fixture.componentRef.setInput('userID', 42);
       fixture.detectChanges();
       expect(component.gamertag()).toBeNull();
       expect(component.profileStats()).toBeNull();
       expect(component.selectedGame()).toBe('all');
-      expect(component.settingGamertag()).toBeFalse();
 
       http.expectOne('/api/users/42/gamertag').flush({ gamertag: 'Caboose' });
       http.expectOne('/api/users/42/stats').flush(stats(42, 'Caboose'));
@@ -229,8 +225,6 @@ describe('ProfileComponent', () => {
 
       expect(name()).toBe('Caboose');
       expect(text()).toContain('42');
-      // Someone else's profile: no gamertag prompt
-      expect((fixture.nativeElement as HTMLElement).querySelector('form')).toBeNull();
     });
 
     it('drops a slow answer for the previous user', () => {
@@ -265,32 +259,10 @@ describe('ProfileComponent', () => {
     });
   });
 
-  it('does not prompt the owner when the gamertag is already set', () => {
-    personID.set(21);
-    load({ gamertag: 'Sgt Grif' });
-    expect(component.settingGamertag()).toBeFalse();
-  });
-
-  it('prompts the owner to set a missing gamertag', () => {
-    personID.set(21);
-    load({ gamertag: null });
-
-    expect(component.settingGamertag()).toBeTrue();
-    expect(text()).toContain('Please set your gamertag');
-    expect((fixture.nativeElement as HTMLElement).querySelector('form')).not.toBeNull();
-  });
-
   it('treats a null profile as having no gamertag', () => {
     personID.set(21);
     load(null);
     expect(component.gamertag()).toBeNull();
-    expect(component.settingGamertag()).toBeTrue();
-  });
-
-  it('does not prompt other users when the gamertag is missing', () => {
-    personID.set(4);
-    load({ gamertag: null });
-    expect(component.settingGamertag()).toBeFalse();
   });
 
   it('reports a failure to load the gamertag', () => {
@@ -300,99 +272,12 @@ describe('ProfileComponent', () => {
     expect(snackBar.open).toHaveBeenCalledWith('Failed get gamertag', 'Close');
   });
 
-  it('saves the gamertag and leaves edit mode', () => {
-    personID.set(21);
-    load({ gamertag: null });
-    component.gamertag.set('NewTag');
-    component.setGamertag();
-
-    http.expectOne(r => r.method === 'POST' && r.url === '/api/users/21/gamertag' && r.body?.gamertag === 'NewTag').flush({});
-    fixture.detectChanges();
-    expect(component.settingGamertag()).toBeFalse();
-    expect(name()).toBe('NewTag');
-  });
-
-  it('reloads the stats after saving the gamertag (placeholder accounts may have been merged)', () => {
-    personID.set(21);
-    load({ gamertag: null });
-    component.gamertag.set('NewTag');
-    component.setGamertag();
-
-    http.expectOne(r => r.method === 'POST' && r.url === '/api/users/21/gamertag' && r.body?.gamertag === 'NewTag').flush({});
-    expect(http.match('/api/users/21/stats')).toHaveSize(1);
-  });
-
-  it('sends a gamertag with a space, &, and + as it is, in the body', () => {
-    personID.set(21);
-    load({ gamertag: null });
-    component.gamertag.set('Sgt Grif & Co+');
-    component.setGamertag();
-
-    const req = http.expectOne({ method: 'POST', url: '/api/users/21/gamertag' });
-    expect(req.request.body).toEqual({ gamertag: 'Sgt Grif & Co+' });
-    req.flush(null, { status: 204, statusText: 'No Content' });
-    fixture.detectChanges();
-    expect(component.settingGamertag()).toBeFalse();
-  });
-
-  it('sends an empty gamertag rather than the literal string "null"', () => {
-    personID.set(21);
-    load({ gamertag: null });
-    component.setGamertag();
-
-    const req = http.expectOne({ method: 'POST', url: '/api/users/21/gamertag' });
-    expect(req.request.body).toEqual({ gamertag: '' });
-    req.flush(null, { status: 204, statusText: 'No Content' });
-    expect(component.settingGamertag()).toBeFalse();
-  });
-
-  it('stays in edit mode when saving fails', () => {
-    spyOn(console, 'error');
-    personID.set(21);
-    load({ gamertag: null });
-    component.gamertag.set('NewTag');
-    component.setGamertag();
-
-    http.expectOne(r => r.method === 'POST' && r.url === '/api/users/21/gamertag' && r.body?.gamertag === 'NewTag').flush(null, { status: 400, statusText: 'Bad Request' });
-    expect(snackBar.open).toHaveBeenCalledWith('Failed set gamertag', 'Close');
-    expect(component.settingGamertag()).toBeTrue();
-  });
-
-  it("shows the server's error message when saving fails", () => {
-    spyOn(console, 'error');
-    personID.set(21);
-    load({ gamertag: null });
-    component.gamertag.set('NewTag');
-    component.setGamertag();
-
-    http.expectOne(r => r.method === 'POST' && r.url === '/api/users/21/gamertag' && r.body?.gamertag === 'NewTag')
-      .flush('Gamertag is already set for this user. Contact sysadmin if it needs to be changed', { status: 400, statusText: 'Bad Request' });
-    expect(snackBar.open).toHaveBeenCalledWith(
-      'Gamertag is already set for this user. Contact sysadmin if it needs to be changed', 'Close');
-    expect(component.settingGamertag()).toBeTrue();
-  });
-
   it('shows the gamertag once it arrives, without a manual detectChanges', async () => {
     await fixture.whenStable();
     http.expectOne('/api/users/21/gamertag').flush({ gamertag: 'Sgt Grif' });
     await fixture.whenStable();
 
     expect(name()).toBe('Sgt Grif');
-  });
-
-  it('leaves edit mode once the gamertag is saved, without a manual detectChanges', async () => {
-    personID.set(21);
-    await fixture.whenStable();
-    http.expectOne('/api/users/21/gamertag').flush({ gamertag: null });
-    await fixture.whenStable();
-    expect(text()).toContain('Please set your gamertag');
-
-    component.gamertag.set('NewTag');
-    component.setGamertag();
-    http.expectOne(r => r.method === 'POST' && r.url === '/api/users/21/gamertag' && r.body?.gamertag === 'NewTag').flush({});
-    await fixture.whenStable();
-
-    expect(name()).toBe('NewTag');
   });
 
   it('renders championship rings and multi-game career stats when available', () => {

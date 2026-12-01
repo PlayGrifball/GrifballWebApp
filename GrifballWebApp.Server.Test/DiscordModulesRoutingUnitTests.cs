@@ -101,7 +101,6 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
     private readonly FakeRestRequestHandler _rest = new();
     private readonly List<InteractionCallbackProperties> _callbacks = [];
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(Now));
-    private readonly ISetGamertagService _setGamertag = Substitute.For<ISetGamertagService>();
     private readonly IDiscordGamertagSetter _discordSetter = Substitute.For<IDiscordGamertagSetter>();
     private ServiceProvider? _services;
 
@@ -179,7 +178,6 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
         var vods = new VodService(Db, null!, MsOptions.Create(new YouTubeOptions()), null!);
         var leaderboards = new LeaderboardsService(Db, stats, new MatchmakingStatsService(Db), Substitute.For<IDistributedCache>(), new RecordingLogger<LeaderboardsService>());
         var recentMatches = new DiscordCommandsHandler(lookups, new GrifballWebApp.Application.Tools.HaloTools(Db, new GrifballWebApp.Application.XboxAccounts.XboxAccountService(Db)));
-        _setGamertag.SetGamertag(Arg.Any<int>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns((string?)null);
         _discordSetter.SetGamertagForDiscordUser(Arg.Any<ulong>(), Arg.Any<string?>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns((string?)null);
         var admin = new AdminCommandsHandler(caller, lookups, reschedules,
             new GrifballWebApp.Application.Commissioner.CommissionerDashboardService(reschedules, new GrifballWebApp.Application.EventOrganizer.EventOrganizerService(Db),
@@ -204,7 +202,7 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
             .AddSingleton(new MatchCommandsHandler(lookups, seasonMatches, new MatchDetailsService(Db), urls, null!, null!))
             .AddSingleton(recentMatches)
             .AddSingleton(new UserCommandsHandler(caller, _discordSetter))
-            .AddSingleton(new DiscordSetGamertag(Db, Substitute.For<UserManager<User>>(Substitute.For<IUserStore<User>>(), null, null, null, null, null, null, null, null), _setGamertag, Substitute.For<IUserMergeService>()))
+            .AddSingleton(new DiscordVerifyPrompt(urls))
             .AddSingleton(new MatchmakingButtonHandler(membership, Substitute.For<IServiceScopeFactory>(), Db, null!, null!, new RecordingLogger<MatchmakingButtonHandler>()))
             .AddSingleton(new SignupButtonHandler(Db, signups, urls))
             .AddSingleton(new MatchmakingStringMenuHandler(Db, null!, null!))
@@ -345,17 +343,26 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
         AssertReplied(result, expected);
     }
 
+    private static string VerifyPrompt => new DiscordVerifyPrompt(new GrifballWebApp.Application.UrlService("https://grif.test")).Message;
+
     [Test]
-    public async Task SetGamertag_SetsTheGamertagTyped_ForTheCaller()
+    public async Task Verify_PointsTheCallerToTheSite_WithoutTakingAGamertag()
     {
-        await Seed();
-        var services = Services();
-        var interaction = new SlashCommandInteraction(DiscordInteractionJson.SubCommand("setgamertag", CallerDiscordID, OptionsOf("gamertag=NewTag")), null, SendResponse, Rest());
+        var interaction = new SlashCommandInteraction(DiscordInteractionJson.SubCommand("verify", CallerDiscordID, OptionsOf("")), null, SendResponse, Rest());
 
-        var result = await SlashCommands.ExecuteAsync(new ApplicationCommandContext(interaction, null!), services);
+        var result = await SlashCommands.ExecuteAsync(new ApplicationCommandContext(interaction, null!), Services());
 
-        AssertReplied(result, "Gamertag has been set");
-        await _setGamertag.Received(1).SetGamertag(int.Parse(_seeded["{caller}"]), "NewTag", Arg.Any<CancellationToken>());
+        AssertReplied(result, VerifyPrompt);
+    }
+
+    [Test]
+    public async Task TheVerifyGamertagButton_PointsTheCallerToTheSite()
+    {
+        var interaction = new ButtonInteraction(DiscordInteractionJson.Button("set_gamertag", CallerDiscordID), null, SendResponse, Rest());
+
+        var result = await ButtonModules.ExecuteAsync(new ButtonInteractionContext(interaction, null!), Services());
+
+        AssertReplied(result, VerifyPrompt);
     }
 
     [TestCase("join_queue", "You are already in the Late League queue!")]
@@ -373,22 +380,6 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
         AssertReplied(result, expected);
     }
 
-    [Test]
-    public async Task TheSetGamertagButton_OpensItsModal()
-    {
-        await Seed();
-        var services = Services();
-        var interaction = new ButtonInteraction(DiscordInteractionJson.Button("set_gamertag", CallerDiscordID), null, SendResponse, Rest());
-
-        var result = await ButtonModules.ExecuteAsync(new ButtonInteractionContext(interaction, null!), services);
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(result, Is.Not.InstanceOf<IFailResult>(), (result as IFailResult)?.Message);
-            Assert.That(_callbacks.Single().Type, Is.EqualTo(InteractionCallbackType.Modal));
-        }
-    }
-
     [TestCase("votetokick:999", "This match does not exist")]
     [TestCase("draftpick:{season}:{caller}:0", "Hey <@909090>, This player has not signed up")]
     public async Task AStringMenu_ReachesItsHandlerMethod_WithItsArguments(string customId, string expected)
@@ -400,19 +391,6 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
         var result = await StringMenuModules.ExecuteAsync(new StringMenuInteractionContext(interaction, null!), services);
 
         AssertReplied(result, expected);
-    }
-
-    [Test]
-    public async Task TheSetGamertagModal_SetsTheGamertagInItsTextInput()
-    {
-        await Seed();
-        var services = Services();
-        var interaction = new ModalInteraction(DiscordInteractionJson.Modal("set_gamertag", "gamertag", "NewTag", CallerDiscordID), null, SendResponse, Rest());
-
-        var result = await ModalModules.ExecuteAsync(new ModalInteractionContext(interaction, null!), services);
-
-        AssertReplied(result, "Gamertag has been set");
-        await _setGamertag.Received(1).SetGamertag(int.Parse(_seeded["{caller}"]), "NewTag", Arg.Any<CancellationToken>());
     }
 
     [TestCase("Profile")]

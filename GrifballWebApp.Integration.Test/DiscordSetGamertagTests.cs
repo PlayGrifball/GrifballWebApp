@@ -1,11 +1,9 @@
-﻿using DiscordInterface.Generated;
-using GrifballWebApp.Infrastructure;
+﻿using GrifballWebApp.Infrastructure;
 using GrifballWebApp.Server.Matchmaking;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using NetCord.Rest;
 using NSubstitute;
 using System.Security.Claims;
 using Role = GrifballWebApp.Domain.Players.Role;
@@ -24,7 +22,6 @@ public class DiscordSetGamertagTests
     private UserManager<User> _userManager;
     private ISetGamertagService _profileService;
     private DiscordSetGamertag _discordSetGamertag;
-    private IDiscordInteractionContext _interactionContext;
 
     [SetUp]
     public async Task Setup()
@@ -56,8 +53,6 @@ public class DiscordSetGamertagTests
             _profileService,
             Substitute.For<IUserMergeService>()
         );
-
-        _interactionContext = Substitute.For<IDiscordInteractionContext>();
     }
 
     [TearDown]
@@ -74,11 +69,9 @@ public class DiscordSetGamertagTests
     public async Task EmptyDatabase()
     {
         // Arrange
-        _interactionContext.Interaction.User.Username.Returns("discorduser");
-        _interactionContext.Interaction.User.Id.Returns((ulong)1234567890);
 
         // Act
-        await _discordSetGamertag.SetGamertag(_interactionContext, "Grunt Padre");
+        await _discordSetGamertag.SetGamertagForDiscordUser(1234567890, "discorduser", "Grunt Padre");
         var user = await _context.Users
             .Include(x => x.XboxUser)
             .Include(x => x.DiscordUser)
@@ -96,16 +89,6 @@ public class DiscordSetGamertagTests
             Assert.That(user?.DiscordUser?.DiscordUserID, Is.EqualTo((long)1234567890), "DiscordUserID should match the interaction user ID");
             Assert.That(user?.DiscordUser?.DiscordUsername, Is.EqualTo("discorduser"), "DiscordUsername should match the interaction username");
             Assert.That(await _userManager.IsInRoleAsync(user!, "Player"), Is.True, "A new account is a Player, as with sign-up");
-            await Assert.DoesNotThrowAsync(async () =>
-            {
-                await _interactionContext.Interaction.Received(1)
-                    .ModifyResponseAsync(Arg.Any<Action<IDiscordMessageOptions>>(), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>());
-            }, "Message should be modified");
-            await Assert.DoesNotThrowAsync(async () =>
-            {
-                await _interactionContext.Interaction.Received(1)
-                .DeleteResponseAsync();
-            }, "Message should be deleted");
         }
         
     }
@@ -114,13 +97,11 @@ public class DiscordSetGamertagTests
     public async Task DiscordUserExists()
     {
         // Arrange
-        _interactionContext.Interaction.User.Username.Returns("discorduser");
-        _interactionContext.Interaction.User.Id.Returns((ulong)1234567890);
         _context.DiscordUsers.Add(Domain.Players.DiscordUser.FromDiscord(1234567890, "discorduser"));
         await _context.SaveChangesAsync();
 
         // Act
-        await _discordSetGamertag.SetGamertag(_interactionContext, "Grunt Padre");
+        await _discordSetGamertag.SetGamertagForDiscordUser(1234567890, "discorduser", "Grunt Padre");
         var user = await _context.Users
             .Include(x => x.XboxUser)
             .Include(x => x.DiscordUser)
@@ -137,16 +118,6 @@ public class DiscordSetGamertagTests
             Assert.That(user?.DiscordUser, Is.Not.Null, "DiscordUser should be created");
             Assert.That(user?.DiscordUser?.DiscordUserID, Is.EqualTo((long)1234567890), "DiscordUserID should match the interaction user ID");
             Assert.That(user?.DiscordUser?.DiscordUsername, Is.EqualTo("discorduser"), "DiscordUsername should match the interaction username");
-            await Assert.DoesNotThrowAsync(async () =>
-            {
-                await _interactionContext.Interaction.Received(1)
-                    .ModifyResponseAsync(Arg.Any<Action<IDiscordMessageOptions>>(), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>());
-            }, "Message should be modified");
-            await Assert.DoesNotThrowAsync(async () =>
-            {
-                await _interactionContext.Interaction.Received(1)
-                .DeleteResponseAsync();
-            }, "Message should be deleted");
         }
 
     }
@@ -155,8 +126,6 @@ public class DiscordSetGamertagTests
     public async Task DiscordUserExistsAndUserExists()
     {
         // Arrange
-        _interactionContext.Interaction.User.Username.Returns("discorduser");
-        _interactionContext.Interaction.User.Id.Returns((ulong)1234567890);
         var discordUser = Domain.Players.DiscordUser.FromDiscord(1234567890, "discorduser");
         _context.DiscordUsers.Add(discordUser);
         await _context.SaveChangesAsync();
@@ -172,7 +141,7 @@ public class DiscordSetGamertagTests
         });
 
         // Act
-        await _discordSetGamertag.SetGamertag(_interactionContext, "Grunt Padre");
+        await _discordSetGamertag.SetGamertagForDiscordUser(1234567890, "discorduser", "Grunt Padre");
         var user = await _context.Users
             .Include(x => x.XboxUser)
             .Include(x => x.DiscordUser)
@@ -189,16 +158,6 @@ public class DiscordSetGamertagTests
             Assert.That(user?.DiscordUser, Is.Not.Null, "DiscordUser should be created");
             Assert.That(user?.DiscordUser?.DiscordUserID, Is.EqualTo((long)1234567890), "DiscordUserID should match the interaction user ID");
             Assert.That(user?.DiscordUser?.DiscordUsername, Is.EqualTo("discorduser"), "DiscordUsername should match the interaction username");
-            await Assert.DoesNotThrowAsync(async () =>
-            {
-                await _interactionContext.Interaction.Received(1)
-                    .ModifyResponseAsync(Arg.Any<Action<IDiscordMessageOptions>>(), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>());
-            }, "Message should be modified");
-            await Assert.DoesNotThrowAsync(async () =>
-            {
-                await _interactionContext.Interaction.Received(1)
-                .DeleteResponseAsync();
-            }, "Message should be deleted");
         }
 
     }

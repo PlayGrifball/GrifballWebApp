@@ -4,7 +4,7 @@ namespace GrifballWebApp.Application.Signups;
 /// the site shows them by.</summary>
 public class SignupNeedsGamertagException : Exception
 {
-    public const string Reason = "Set your gamertag before signing up: on your profile, or with the Set Gamertag button on Discord";
+    public const string Reason = "Verify your gamertag before signing up: on your profile, or with /verify on Discord";
 
     public SignupNeedsGamertagException() : base(Reason) { }
 }

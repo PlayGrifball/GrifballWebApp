@@ -60,6 +60,11 @@ export const APP_ROUTES: Routes = [
     title: 'Login'
   },
   {
+    path: 'verify',
+    loadComponent: () => import('./features/players/verify/verify.component').then(m => m.VerifyComponent),
+    title: 'Verify your gamertag'
+  },
+  {
     path: 'register',
     loadComponent: () => import('./features/account/register/register.component').then(m => m.RegisterComponent),
     title: 'Register'

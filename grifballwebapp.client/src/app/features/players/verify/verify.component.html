@@ -1,0 +1,15 @@
+<div class="hud-page hud-page--narrow verify">
+  <div class="hud-page-head">
+    <span class="hud-kicker">&gt; Identify, Spartan</span>
+    <h1 class="hud-title hud-title--md">Verify your gamertag</h1>
+  </div>
+
+  <p>
+    Your gamertag is proven, not typed: it shows that the Xbox account is yours, and your games count towards your stats.
+  </p>
+
+  @if (personID(); as id) {
+    <app-xbox-verification [userID]="id" />
+    <a class="hud-btn" [routerLink]="['/profile', id]">Go to your profile</a>
+  }
+</div>

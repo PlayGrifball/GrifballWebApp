@@ -211,7 +211,6 @@ export type { SeedOrdering } from './models/seed-ordering';
 export type { ServiceRecordDto } from './models/service-record-dto';
 export type { ServiceRecordTotalsDto } from './models/service-record-totals-dto';
 export type { SetEnabledRequest } from './models/set-enabled-request';
-export type { SetGamertagRequest } from './models/set-gamertag-request';
 export type { SetPausedRequest } from './models/set-paused-request';
 export type { SetProfilePictureRequest } from './models/set-profile-picture-request';
 export type { SetRegionRequest } from './models/set-region-request';

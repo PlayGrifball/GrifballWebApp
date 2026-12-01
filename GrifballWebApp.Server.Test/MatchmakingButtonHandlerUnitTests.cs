@@ -48,16 +48,6 @@ public class MatchmakingButtonHandlerUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
-    public async Task SetGamertag_SendsAModal()
-    {
-        var context = ButtonContext(42);
-
-        await Handler().SetGamertag(context);
-
-        await context.Interaction.Received(1).SendResponseAsync(Arg.Any<InteractionCallbackProperties>());
-    }
-
-    [Test]
     public async Task VoteForWinner_RepliesToSetAGamertag_ForAnUnknownCaller()
     {
         var context = ButtonContext(909090);

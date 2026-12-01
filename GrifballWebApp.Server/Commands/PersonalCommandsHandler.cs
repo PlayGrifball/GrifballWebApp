@@ -26,7 +26,7 @@ namespace GrifballWebApp.Server.Commands;
 
 /// <summary>
 /// The caller's own things: /queue, /me, /signup, /availability and /reschedule request. Each needs what the site's
-/// endpoint needs: an account (with the Set Gamertag button when there is none) and the endpoint's role, then the shared
+/// endpoint needs: an account (with the Verify Gamertag button when there is none) and the endpoint's role, then the shared
 /// service's rules. Replies about the caller are ephemeral. /queue status and /availability show are open to everyone,
 /// as on the site. Their NetCord modules only wrap their context and call these.
 /// </summary>

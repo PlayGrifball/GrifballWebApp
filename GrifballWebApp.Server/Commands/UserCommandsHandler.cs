@@ -49,7 +49,7 @@ public class UserCommandsHandler
         await context.Interaction.SendResponseAsync(InteractionCallback.Modal(modal));
     }
 
-    /// <summary>The modal's submit: the sysadmin check again (the submit is a new interaction), then the same flow as /setgamertag.</summary>
+    /// <summary>The modal's submit: the sysadmin check again (the submit is a new interaction), then the same flow.</summary>
     public async Task SetGamertag(IDiscordInteractionContext context, ulong targetDiscordUserId, string targetUsername, string gamertag)
     {
         await context.Defer(ephemeral: true);

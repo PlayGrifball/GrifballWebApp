@@ -14,10 +14,7 @@ namespace GrifballWebApp.Server.Matchmaking;
 
 public class DiscordSetGamertag : IDiscordGamertagSetter
 {
-    /// <summary>The reply when the site account to link is linked to another Discord account already: nothing is made or saved.</summary>
-    public const string LinkedToOtherDiscord = "Your site account is linked to a different Discord account. Unlink it on the site, or ask a commissioner.";
-
-    /// <summary>What a sysadmin is told for the same, about someone else's account.</summary>
+    /// <summary>What a sysadmin is told when the user's site account is linked to another Discord account already: nothing is made or saved.</summary>
     public const string TheirsLinkedToOtherDiscord = "That user's site account is linked to a different Discord account. Unlink it on the site first.";
 
     /// <summary>What a sysadmin is told when the Discord user has no account yet and no Discord username was given to make one with.</summary>
@@ -39,32 +36,16 @@ public class DiscordSetGamertag : IDiscordGamertagSetter
         _merges = merges;
     }
 
-    /// <summary>The Set Gamertag modal (<see cref="ModalInteractions"/>): reads the gamertag text input, which arrives wrapped in a Label.</summary>
-    public async Task SetGamertag(IDiscordModalInteractionContext context)
-    {
-        var gamertag = ((TextInput)((Label)context.Components[0]).Component).Value;
-        await SetGamertag(context, gamertag);
-    }
-
-    public async Task SetGamertag(IDiscordInteractionContext Context, string gamertag)
-    {
-        await Context.Interaction.SendResponseAsync(InteractionCallback.DeferredMessage(MessageFlags.Ephemeral));
-
-        var msg = await SetFor(Context.Interaction.User.Id, Context.Interaction.User.Username, gamertag, own: true);
-
-        await Context.ModifyTempResponse(msg ?? "Gamertag has been set");
-    }
-
     /// <inheritdoc/>
     public Task<string?> SetGamertagForDiscordUser(ulong discordUserId, string? discordUsername, string gamertag, CancellationToken ct = default)
-        => SetFor(discordUserId, discordUsername, gamertag, own: false);
+        => SetFor(discordUserId, discordUsername, gamertag);
 
     /// <summary>
-    /// The whole flow for a Discord user, as /setgamertag does it for the one who types it and a sysadmin does it for another: their
+    /// The whole flow for a Discord user, as a sysadmin does it for another: their
     /// account, the one signed in on the site with their Discord, or a new one (a placeholder linked to them is merged into it), then the
-    /// player's rules for the gamertag. The refusal, null when set. <paramref name="own"/> says whose account the words are about.
+    /// player's rules for the gamertag. The refusal, null when set.
     /// </summary>
-    private async Task<string?> SetFor(ulong discordUserId, string? discordUsername, string gamertag, bool own)
+    private async Task<string?> SetFor(ulong discordUserId, string? discordUsername, string gamertag)
     {
         var discordUser = await GetsertDiscordUser(discordUserId, discordUsername);
         if (discordUser is null)
@@ -73,7 +54,7 @@ public class DiscordSetGamertag : IDiscordGamertagSetter
         // Create user account for discord user if they do not have one
 
         // First try to find a user setup already with a UserLogin for this account
-        if (discordUser.User is null && await LinkSignedInAccount(discordUser, own) is { } linkRefusal)
+        if (discordUser.User is null && await LinkSignedInAccount(discordUser) is { } linkRefusal)
             return linkRefusal;
 
         // A placeholder the archive's players lists linked to this Discord account is not one to play as: the person gets
@@ -81,7 +62,7 @@ public class DiscordSetGamertag : IDiscordGamertagSetter
         Domain.Players.User? placeholder = discordUser.User is { IsDummyUser: true } linked ? linked : null;
 
         // Now if still null then we truly need to create a new user account
-        if ((discordUser.User is null || placeholder is not null) && await MakeAccount(discordUser, placeholder, own) is { } accountRefusal)
+        if ((discordUser.User is null || placeholder is not null) && await MakeAccount(discordUser, placeholder) is { } accountRefusal)
             return accountRefusal;
 
         return await _setGamertagService.SetGamertag(placeholder is null ? discordUser.User!.Id : (await _context.Users.Where(u => u.DiscordUserID == discordUser.DiscordUserID).Select(u => u.Id).FirstAsync()), gamertag);
@@ -111,12 +92,12 @@ public class DiscordSetGamertag : IDiscordGamertagSetter
     }
 
     /// <summary>The account signed in on the site with this Discord account, linked to it. The refusal when it is linked to another.</summary>
-    private async Task<string?> LinkSignedInAccount(Domain.Players.DiscordUser discordUser, bool own)
+    private async Task<string?> LinkSignedInAccount(Domain.Players.DiscordUser discordUser)
     {
         var acct = await _userManager.FindByLoginAsync("Discord", discordUser.DiscordUserID.ToString());
         if (acct is not null)
         {
-            if (LinkOrRefuse(acct, discordUser, own) is { } refusal)
+            if (LinkOrRefuse(acct, discordUser) is { } refusal)
                 return refusal;
             await _context.SaveChangesAsync();
         }
@@ -127,7 +108,7 @@ public class DiscordSetGamertag : IDiscordGamertagSetter
     /// The Discord user's own account: the one signed in on the site with it, or a new one; a placeholder they were linked
     /// to is merged into it. The refusal when it can't be made or joined.
     /// </summary>
-    private async Task<string?> MakeAccount(Domain.Players.DiscordUser discordUser, Domain.Players.User? placeholder, bool own)
+    private async Task<string?> MakeAccount(Domain.Players.DiscordUser discordUser, Domain.Players.User? placeholder)
     {
         var newUser = Domain.Players.User.Register(discordUser.DiscordUsername); // Need to avoid conflicts
         if (placeholder is null)
@@ -140,21 +121,21 @@ public class DiscordSetGamertag : IDiscordGamertagSetter
             return failure;
 
         // TODO: We need visibility on external auth in admin panel
-        return placeholder is null ? null : await MergePlaceholder(newUser, placeholder, own);
+        return placeholder is null ? null : await MergePlaceholder(newUser, placeholder);
     }
 
     /// <summary>Joins the placeholder's records into the account. The refusal when they conflict.</summary>
-    private async Task<string?> MergePlaceholder(Domain.Players.User newUser, Domain.Players.User placeholder, bool own)
+    private async Task<string?> MergePlaceholder(Domain.Players.User newUser, Domain.Players.User placeholder)
     {
         try
         {
-            await _merges.Merge(newUser.Id, placeholder.Id, MergeOptions.For(MergeTrigger.DiscordMatch, own ? "Discord set gamertag" : "Discord set gamertag by a sysadmin", newUser.Id));
+            await _merges.Merge(newUser.Id, placeholder.Id, MergeOptions.For(MergeTrigger.DiscordMatch, "Discord set gamertag by a sysadmin", newUser.Id));
             return null;
         }
         catch (MergeConflictException e)
         {
-            return (own ? "Your account was made, but your past records could not be joined to it: " : "Their account was made, but their past records could not be joined to it: ")
-                + e.Message + (own ? " Contact a commissioner." : " Merge them on the site.");
+            return "Their account was made, but their past records could not be joined to it: "
+                + e.Message + " Merge them on the site.";
         }
     }
 
@@ -181,6 +162,6 @@ public class DiscordSetGamertag : IDiscordGamertagSetter
 
     /// <summary>Links <paramref name="user"/> to the Discord account (<see cref="Domain.Players.User.LinkDiscord(Domain.Players.DiscordUser)"/>); when it is
     /// linked to another already, the refusal (<see cref="LinkedToOtherDiscord"/>).</summary>
-    private static string? LinkOrRefuse(Domain.Players.User user, Domain.Players.DiscordUser discordUser, bool own)
-        => user.LinkDiscord(discordUser) is DiscordLinking.LinkedToOther ? (own ? LinkedToOtherDiscord : TheirsLinkedToOtherDiscord) : null;
+    private static string? LinkOrRefuse(Domain.Players.User user, Domain.Players.DiscordUser discordUser)
+        => user.LinkDiscord(discordUser) is DiscordLinking.LinkedToOther ? TheirsLinkedToOtherDiscord : null;
 }

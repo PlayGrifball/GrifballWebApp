@@ -331,6 +331,7 @@ public class Program
     private static void AddDiscordHandlers(IServiceCollection services)
     {
         services.AddTransient<DiscordSetGamertag>();
+        services.AddTransient<DiscordVerifyPrompt>();
         services.AddTransient<GrifballWebApp.Application.Profile.IDiscordGamertagSetter, DiscordSetGamertag>();
         services.AddTransient<MatchmakingButtonHandler>();
         services.AddTransient<MatchmakingStringMenuHandler>();

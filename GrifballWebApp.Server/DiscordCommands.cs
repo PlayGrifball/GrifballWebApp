@@ -6,16 +6,16 @@ namespace GrifballWebApp.Server;
 
 /// <summary>
 /// NetCord entry point for the slash commands: wraps the context and hands off to <see cref="DiscordCommandsHandler"/>
-/// and <see cref="DiscordSetGamertag"/>. Keep logic out of here, it is only tested end to end (DiscordTransportTests).
+/// and <see cref="DiscordVerifyPrompt"/>. Keep logic out of here, it is only tested end to end (DiscordTransportTests).
 /// </summary>
 public class DiscordCommands : ApplicationCommandModule<ApplicationCommandContext>
 {
     private readonly DiscordCommandsHandler _handler;
-    private readonly DiscordSetGamertag _discordSetGamertag;
-    public DiscordCommands(DiscordCommandsHandler handler, DiscordSetGamertag discordSetGamertag)
+    private readonly DiscordVerifyPrompt _verifyPrompt;
+    public DiscordCommands(DiscordCommandsHandler handler, DiscordVerifyPrompt verifyPrompt)
     {
         _handler = handler;
-        _discordSetGamertag = discordSetGamertag;
+        _verifyPrompt = verifyPrompt;
     }
 
     [SlashCommand("matches", "Get recent matches")]
@@ -24,9 +24,9 @@ public class DiscordCommands : ApplicationCommandModule<ApplicationCommandContex
         await _handler.RecentMatches(Context.ToDiscordContext(), gamertag);
     }
 
-    [SlashCommand("setgamertag", "Set your gamertag")]
-    public async Task SetGamertag(string gamertag)
+    [SlashCommand("verify", "Prove your gamertag: sign in with Xbox, or use the Xbox account connected to your Discord")]
+    public async Task Verify()
     {
-        await _discordSetGamertag.SetGamertag(Context.ToDiscordContext(), gamertag);
+        await _verifyPrompt.Reply(Context.ToDiscordContext());
     }
 }

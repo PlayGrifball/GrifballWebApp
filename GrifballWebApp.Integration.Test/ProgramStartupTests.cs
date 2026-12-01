@@ -102,7 +102,6 @@ public class ProgramStartupTests
         "GrifballWebApp.Server.DiscordCommands",
         "GrifballWebApp.Server.GamertagAutocomplete",
         "GrifballWebApp.Server.Matchmaking.ButtonInteractions",
-        "GrifballWebApp.Server.Matchmaking.ModalInteractions",
         "GrifballWebApp.Server.Matchmaking.StringMenuInteractions",
         "GrifballWebApp.Server.Signups.ButtonInteractions",
         "GrifballWebApp.Server.Signups.ModalInteractions",

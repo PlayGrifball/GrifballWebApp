@@ -12,7 +12,7 @@ public interface ISetGamertagService
 }
 
 /// <summary>
-/// Sets the gamertag of a Discord user a sysadmin names, as /setgamertag does for the one who types it: their site account, the one signed in
+/// Sets the gamertag of a Discord user a sysadmin names: their site account, the one signed in
 /// with their Discord, or a new one made for them (a placeholder linked to them is merged into it), then the player's rules. The Discord host
 /// has it; any other host refuses.
 /// </summary>
