@@ -147,8 +147,6 @@ export type { GetHistoricalProvenance$Params as GetHistoricalProvenance$Params }
 export { getHistoricalProvenance as getHistoricalProvenance } from './fn/historical-import/get-historical-provenance';
 export type { GetHistoricalSourceProvenance$Params as GetHistoricalSourceProvenance$Params } from './fn/historical-import/get-historical-source-provenance';
 export { getHistoricalSourceProvenance as getHistoricalSourceProvenance } from './fn/historical-import/get-historical-source-provenance';
-export type { GetPageSources$Params as GetPageSources$Params } from './fn/page-sources/get-page-sources';
-export { getPageSources as getPageSources } from './fn/page-sources/get-page-sources';
 export type { CurrentAndFutureEvents$Params as CurrentAndFutureEvents$Params } from './fn/home/current-and-future-events';
 export { currentAndFutureEvents as currentAndFutureEvents } from './fn/home/current-and-future-events';
 export type { Login$Params as Login$Params } from './fn/identity/login';
@@ -239,6 +237,8 @@ export type { GetMyTheme$Params as GetMyTheme$Params } from './fn/my-theme/get-m
 export { getMyTheme as getMyTheme } from './fn/my-theme/get-my-theme';
 export type { SetMyTheme$Params as SetMyTheme$Params } from './fn/my-theme/set-my-theme';
 export { setMyTheme as setMyTheme } from './fn/my-theme/set-my-theme';
+export type { GetPageSources$Params as GetPageSources$Params } from './fn/page-sources/get-page-sources';
+export { getPageSources as getPageSources } from './fn/page-sources/get-page-sources';
 export type { GetGamertag$Params as GetGamertag$Params } from './fn/profile/get-gamertag';
 export { getGamertag as getGamertag } from './fn/profile/get-gamertag';
 export type { SetGamertag$Params as SetGamertag$Params } from './fn/profile/set-gamertag';

@@ -161,12 +161,12 @@ public class HistoricalProvenanceService(IApplicationDbContext context, SeasonVi
         return
         [
             new(nameof(Domain.League.Season), [Key(seasonID)]),
-            new(nameof(Domain.League.SeasonAward), await Keys(season.SelectMany(s => s.Awards).Select(a => a.SeasonAwardID), ct)),
-            new(nameof(Domain.League.PlayerChampionship), await Keys(season.SelectMany(s => s.PlayerChampionships).Select(c => c.PlayerChampionshipID), ct)),
-            new(nameof(Domain.League.Team), await Keys(context.Teams.Where(t => t.SeasonID == seasonID).Select(t => t.TeamID), ct)),
-            new(nameof(Domain.League.SeasonMatch), await Keys(context.SeasonMatches.Where(m => m.SeasonID == seasonID).Select(m => m.SeasonMatchID), ct)),
-            new(nameof(Domain.League.PlayerSeasonStat), await Keys(context.PlayerSeasonStats.Where(p => p.SeasonID == seasonID).Select(p => p.PlayerSeasonStatID), ct)),
-            new(nameof(RecordedGame), await Keys(context.RecordedGames.Where(g => g.SeasonID == seasonID).Select(g => g.RecordedGameID), ct)),
+            new(nameof(Domain.League.SeasonAward), await KeysOf(season.SelectMany(s => s.Awards).Select(a => a.SeasonAwardID), ct)),
+            new(nameof(Domain.League.PlayerChampionship), await KeysOf(season.SelectMany(s => s.PlayerChampionships).Select(c => c.PlayerChampionshipID), ct)),
+            new(nameof(Domain.League.Team), await KeysOf(context.Teams.Where(t => t.SeasonID == seasonID).Select(t => t.TeamID), ct)),
+            new(nameof(Domain.League.SeasonMatch), await KeysOf(context.SeasonMatches.Where(m => m.SeasonID == seasonID).Select(m => m.SeasonMatchID), ct)),
+            new(nameof(Domain.League.PlayerSeasonStat), await KeysOf(context.PlayerSeasonStats.Where(p => p.SeasonID == seasonID).Select(p => p.PlayerSeasonStatID), ct)),
+            new(nameof(RecordedGame), await KeysOf(context.RecordedGames.Where(g => g.SeasonID == seasonID).Select(g => g.RecordedGameID), ct)),
         ];
     }
 
@@ -177,9 +177,9 @@ public class HistoricalProvenanceService(IApplicationDbContext context, SeasonVi
         return
         [
             new(nameof(Domain.LateLeague.MatchmakingSeason), [Key(id)]),
-            new(nameof(Domain.LateLeague.MatchmakingLadderRank), await Keys(context.MatchmakingLadderRanks.Where(r => r.MatchmakingSeasonID == id).Select(r => r.MatchmakingLadderRankID), ct)),
-            new(nameof(Domain.LateLeague.MatchmakingPlayerStat), await Keys(context.MatchmakingPlayerStats.Where(p => p.MatchmakingSeasonID == id).Select(p => p.MatchmakingPlayerStatID), ct)),
-            new(nameof(Domain.LateLeague.MatchedMatch), await Keys(context.MatchedMatches.Where(m => m.MatchmakingSeasonID == id).Select(m => m.Id), ct)),
+            new(nameof(Domain.LateLeague.MatchmakingLadderRank), await KeysOf(context.MatchmakingLadderRanks.Where(r => r.MatchmakingSeasonID == id).Select(r => r.MatchmakingLadderRankID), ct)),
+            new(nameof(Domain.LateLeague.MatchmakingPlayerStat), await KeysOf(context.MatchmakingPlayerStats.Where(p => p.MatchmakingSeasonID == id).Select(p => p.MatchmakingPlayerStatID), ct)),
+            new(nameof(Domain.LateLeague.MatchedMatch), await KeysOf(context.MatchedMatches.Where(m => m.MatchmakingSeasonID == id).Select(m => m.Id), ct)),
         ];
     }
 
@@ -193,10 +193,10 @@ public class HistoricalProvenanceService(IApplicationDbContext context, SeasonVi
         return
         [
             new(nameof(Domain.League.Team), [Key(teamID)]),
-            new(nameof(Domain.League.TeamPlayer), await Keys(team.SelectMany(t => t.TeamPlayers).Select(p => p.TeamPlayerID), ct)),
-            new(nameof(Domain.League.PlayerSeasonStat), await Keys(context.PlayerSeasonStats.Where(p => p.TeamID == teamID).Select(p => p.PlayerSeasonStatID), ct)),
-            new(nameof(Domain.League.PlayerChampionship), await Keys(season.SelectMany(s => s.PlayerChampionships).Where(c => c.TeamID == teamID).Select(c => c.PlayerChampionshipID), ct)),
-            new(nameof(Domain.League.SeasonAward), await Keys(season.SelectMany(s => s.Awards).Where(a => a.TeamID == teamID).Select(a => a.SeasonAwardID), ct)),
+            new(nameof(Domain.League.TeamPlayer), await KeysOf(team.SelectMany(t => t.TeamPlayers).Select(p => p.TeamPlayerID), ct)),
+            new(nameof(Domain.League.PlayerSeasonStat), await KeysOf(context.PlayerSeasonStats.Where(p => p.TeamID == teamID).Select(p => p.PlayerSeasonStatID), ct)),
+            new(nameof(Domain.League.PlayerChampionship), await KeysOf(season.SelectMany(s => s.PlayerChampionships).Where(c => c.TeamID == teamID).Select(c => c.PlayerChampionshipID), ct)),
+            new(nameof(Domain.League.SeasonAward), await KeysOf(season.SelectMany(s => s.Awards).Where(a => a.TeamID == teamID).Select(a => a.SeasonAwardID), ct)),
         ];
     }
 
@@ -212,8 +212,8 @@ public class HistoricalProvenanceService(IApplicationDbContext context, SeasonVi
         [
             new(nameof(Domain.League.SeasonMatch), [Key(seasonMatchID)]),
             new(nameof(RecordedGame), [.. recorded.Select(Key)]),
-            new(nameof(RecordedGameTeam), await Keys(games.SelectMany(g => g.Teams).Select(t => t.RecordedGameTeamID), ct)),
-            new(nameof(RecordedGameParticipant), await Keys(context.RecordedGameLines.Where(l => recorded.Contains(l.RecordedGameID)).Select(l => l.RecordedGameParticipantID), ct)),
+            new(nameof(RecordedGameTeam), await KeysOf(games.SelectMany(g => g.Teams).Select(t => t.RecordedGameTeamID), ct)),
+            new(nameof(RecordedGameParticipant), await KeysOf(context.RecordedGameLines.Where(l => recorded.Contains(l.RecordedGameID)).Select(l => l.RecordedGameParticipantID), ct)),
             new(nameof(Domain.Halo.Match), [.. series.Where(g => g.MatchID != null).Select(g => g.MatchID!.Value.ToString()).Distinct()]),
         ];
     }
@@ -238,15 +238,15 @@ public class HistoricalProvenanceService(IApplicationDbContext context, SeasonVi
         return
         [
             new(nameof(Domain.Players.User), users),
-            new(nameof(Domain.League.PlayerChampionship), await Keys(visible.SelectMany(s => s.PlayerChampionships).Where(c => c.UserID == userID).Select(c => c.PlayerChampionshipID), ct)),
-            new(nameof(Domain.League.SeasonAward), await Keys(visible.SelectMany(s => s.Awards).Where(a => a.UserID == userID).Select(a => a.SeasonAwardID), ct)),
-            new(nameof(Domain.League.TeamPlayer), await Keys(context.Teams.Where(t => seasons.Any(s => s.SeasonID == t.SeasonID))
+            new(nameof(Domain.League.PlayerChampionship), await KeysOf(visible.SelectMany(s => s.PlayerChampionships).Where(c => c.UserID == userID).Select(c => c.PlayerChampionshipID), ct)),
+            new(nameof(Domain.League.SeasonAward), await KeysOf(visible.SelectMany(s => s.Awards).Where(a => a.UserID == userID).Select(a => a.SeasonAwardID), ct)),
+            new(nameof(Domain.League.TeamPlayer), await KeysOf(context.Teams.Where(t => seasons.Any(s => s.SeasonID == t.SeasonID))
                 .SelectMany(t => t.TeamPlayers).Where(p => p.UserID == userID).Select(p => p.TeamPlayerID), ct)),
-            new(nameof(Domain.League.PlayerSeasonStat), await Keys(context.PlayerSeasonStats
+            new(nameof(Domain.League.PlayerSeasonStat), await KeysOf(context.PlayerSeasonStats
                 .Where(p => p.UserID == userID && seasons.Any(s => s.SeasonID == p.SeasonID)).Select(p => p.PlayerSeasonStatID), ct)),
-            new(nameof(Domain.LateLeague.MatchmakingLadderRank), await Keys(context.MatchmakingLadderRanks.Where(r => r.UserID == userID).Select(r => r.MatchmakingLadderRankID), ct)),
-            new(nameof(Domain.LateLeague.MatchmakingPlayerStat), await Keys(context.MatchmakingPlayerStats.Where(p => p.UserID == userID).Select(p => p.MatchmakingPlayerStatID), ct)),
-            new(nameof(RecordedGameParticipant), await Keys(context.RecordedGameLines
+            new(nameof(Domain.LateLeague.MatchmakingLadderRank), await KeysOf(context.MatchmakingLadderRanks.Where(r => r.UserID == userID).Select(r => r.MatchmakingLadderRankID), ct)),
+            new(nameof(Domain.LateLeague.MatchmakingPlayerStat), await KeysOf(context.MatchmakingPlayerStats.Where(p => p.UserID == userID).Select(p => p.MatchmakingPlayerStatID), ct)),
+            new(nameof(RecordedGameParticipant), await KeysOf(context.RecordedGameLines
                 .Where(l => l.UserID == userID && context.RecordedGames.Any(g => g.RecordedGameID == l.RecordedGameID
                     && (g.SeasonID == null || seasons.Any(s => s.SeasonID == g.SeasonID))))
                 .Select(l => l.RecordedGameParticipantID), ct)),
@@ -255,7 +255,7 @@ public class HistoricalProvenanceService(IApplicationDbContext context, SeasonVi
 
     private static string Key(int id) => id.ToString(CultureInfo.InvariantCulture);
 
-    private static async Task<List<string>> Keys(IQueryable<int> ids, CancellationToken ct)
+    private static async Task<List<string>> KeysOf(IQueryable<int> ids, CancellationToken ct)
         => [.. (await ids.ToListAsync(ct)).Order().Select(Key)];
 
     /// <summary>

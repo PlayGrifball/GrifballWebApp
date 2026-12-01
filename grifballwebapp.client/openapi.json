@@ -3290,73 +3290,6 @@
         }
       }
     },
-    "/sources/{page}/{key}": {
-      "get": {
-        "tags": [
-          "PageSources"
-        ],
-        "summary": "The sheets and cells behind a page: page is which kind and key its ID (a Halo\nmatch's GUID), a page of rows at a time (at most GrifballWebApp.Application.Historical.HistoricalProvenanceService.MaxRows; a\ntake of 0 only counts them). A season not announced yet is staff's alone.",
-        "operationId": "GetPageSources",
-        "parameters": [
-          {
-            "name": "page",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/SourcePage"
-            }
-          },
-          {
-            "name": "key",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "skip",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 0
-            }
-          },
-          {
-            "name": "take",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 100
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PageSourcesDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/events": {
       "get": {
         "tags": [
@@ -5235,6 +5168,79 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sources/{page}/{key}": {
+      "get": {
+        "tags": [
+          "PageSources"
+        ],
+        "summary": "The sheets and cells behind a page: page is which kind and key its ID (a Halo\nmatch's GUID), a page of rows at a time (at most GrifballWebApp.Application.Historical.HistoricalProvenanceService.MaxRows; a\ntake of 0 only counts them). A season not announced yet is staff's alone.",
+        "operationId": "GetPageSources",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "path",
+            "description": "The pages that say where what they show came from.",
+            "required": true,
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/SourcePage"
+                }
+              ],
+              "description": "The pages that say where what they show came from."
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "skip",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "name": "take",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageSourcesDto"
                 }
               }
             }
@@ -15328,7 +15334,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "A cell (or row of cells) of the archive behind something a page shows."
+        "description": "A cell (or row of cells) of the archive behind something a page shows: GrifballWebApp.Application.Historical.HistoricalProvenanceDto as\n            everyone may read it."
       },
       "PageSourcesDto": {
         "required": [
@@ -15339,8 +15345,8 @@
         "properties": {
           "total": {
             "type": "integer",
-            "format": "int32",
-            "description": "How many rows the page has in all."
+            "description": "How many rows the page has in all.",
+            "format": "int32"
           },
           "rows": {
             "type": "array",
@@ -21131,6 +21137,9 @@
     },
     {
       "name": "MyTheme"
+    },
+    {
+      "name": "PageSources"
     },
     {
       "name": "Profile"

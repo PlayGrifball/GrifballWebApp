@@ -4,7 +4,8 @@
 import { HistoricalProvenanceKind } from '../models/historical-provenance-kind';
 
 /**
- * A cell (or row of cells) of the archive behind something a page shows.
+ * A cell (or row of cells) of the archive behind something a page shows: GrifballWebApp.Application.Historical.HistoricalProvenanceDto as
+ *             everyone may read it.
  */
 export interface PageSourceDto {
   cells: string | null;
