@@ -103,10 +103,10 @@ public class BlogController : ControllerBase
 
     /// <summary>An uploaded image. 404 when there is none.</summary>
     [AllowAnonymous]
-    [HttpGet("blog/images/{blogImageID:int}", Name = "GetBlogImage")]
+    [HttpGet("blog/images/{blogImageID:guid}", Name = "GetBlogImage")]
     [ProducesResponseType<FileContentResult>(StatusCodes.Status200OK, "image/png", "image/jpeg", "image/gif", "image/webp")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
-    public async Task<IActionResult> GetImage([FromRoute] int blogImageID, CancellationToken ct)
+    public async Task<IActionResult> GetImage([FromRoute] Guid blogImageID, CancellationToken ct)
     {
         var image = await _blog.GetImageAsync(blogImageID, ct);
         if (image is null)

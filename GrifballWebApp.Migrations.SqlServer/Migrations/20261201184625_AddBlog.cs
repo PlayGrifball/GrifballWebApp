@@ -19,8 +19,7 @@ namespace GrifballWebApp.Migrations.SqlServer.Migrations
                 schema: "Blog",
                 columns: table => new
                 {
-                    BlogImageID = table.Column<int>(type: "int", nullable: false)
-                        .Annotation("SqlServer:Identity", "1, 1"),
+                    BlogImageID = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     ContentType = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
                     Content = table.Column<byte[]>(type: "varbinary(max)", nullable: false),
                     UploadedAt = table.Column<DateTime>(type: "datetime2", nullable: false)

@@ -97,7 +97,7 @@ public class BlogService
     }
 
     /// <summary>An image's bytes, or null when there is none.</summary>
-    public Task<BlogImageContent?> GetImageAsync(int blogImageID, CancellationToken ct = default)
+    public Task<BlogImageContent?> GetImageAsync(Guid blogImageID, CancellationToken ct = default)
         => _context.BlogImages.Where(i => i.BlogImageID == blogImageID)
             .Select(i => new BlogImageContent(i.Content, i.ContentType))
             .FirstOrDefaultAsync(ct);

@@ -45,11 +45,20 @@ export const FONT_FAMILIES: readonly RichTextOption[] = [
 export const IMAGE_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
+/** The longest a link's address can be (BlogContent.MaxAttributeLength). */
+const MAX_LINK_LENGTH = 2000;
+
 /** An absolute web address or a path on this site: what the server keeps as a link (BlogContent.IsLinkable). */
 export function isLinkable(href: string): boolean {
-  if (/[\s\\]/.test(href))
+  if (href.length > MAX_LINK_LENGTH || /[\s\\\p{Cc}]/u.test(href))
     return false;
-  return href.startsWith('/') ? !href.startsWith('//') : /^https?:\/\/[^/]/i.test(href);
+  return href.startsWith('/') ? !href.startsWith('//') : /^https?:\/\/[^/]/i.test(href) && URL.canParse(href);
+}
+
+/** The offered option a style's value is, however the browser quoted it; null for one not offered. */
+export function offered(options: readonly RichTextOption[], value: string): string | null {
+  const unquoted = (text: string) => text.replace(/["']/g, '');
+  return options.find(option => unquoted(option.value) === unquoted(value))?.value ?? null;
 }
 
 /** The document a post's content holds; an empty one for content that can't be read. */

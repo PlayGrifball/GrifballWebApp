@@ -1,8 +1,10 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { Editor } from '@tiptap/core';
-import { Observable } from 'rxjs';
+import type { Transaction } from '@tiptap/pm/state';
+import { catchError, concatMap, filter, finalize, from, Observable, of, take, tap, toArray } from 'rxjs';
 import { FONT_FAMILIES, FONT_SIZES, IMAGE_TYPES, isLinkable, MAX_IMAGE_BYTES, parseDocument } from '../richText';
 import { richTextExtensions } from './extensions';
 
@@ -54,10 +56,11 @@ export class RichTextEditorComponent {
 
   private readonly host = viewChild.required<ElementRef<HTMLElement>>('host');
   private editor: Editor | null = null;
+  private readonly destroyRef = inject(DestroyRef);
 
   constructor() {
     afterNextRender(() => this.create());
-    inject(DestroyRef).onDestroy(() => {
+    this.destroyRef.onDestroy(() => {
       this.editor?.destroy();
       this.editor = null;
     });
@@ -73,8 +76,11 @@ export class RichTextEditorComponent {
       injectCSS: false,
       editorProps: {
         attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Post text' },
-        handlePaste: (_view, event) => this.takeFiles(event.clipboardData?.files),
-        handleDrop: (_view, event) => this.takeFiles(event.dataTransfer?.files),
+        // A document's selection comes with a picture of itself: its text is what is pasted
+        handlePaste: (_view, event) => !event.clipboardData?.getData('text/plain') && this.takeFiles(event.clipboardData?.files),
+        // What is dragged within the text is moved by the editor, though a browser offers a dragged image as a file too
+        handleDrop: (view, event, _slice, moved) => !moved && !view.dragging
+          && this.takeFiles(event.dataTransfer?.files, view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos),
       },
       onUpdate: ({ editor }) => this.contentChange.emit(JSON.stringify(editor.getJSON())),
       onTransaction: () => this.readSelection(),
@@ -160,36 +166,54 @@ export class RichTextEditorComponent {
     input.value = '';
   }
 
-  /** Uploads and inserts the images among `files`; false when there is no file, so the paste or drop goes on as usual. */
-  private takeFiles(files: FileList | null | undefined): boolean {
+  /** Uploads and inserts the images among `files`, at `at` or where the cursor is; false when there is no file, so the
+   * paste or drop goes on as usual. */
+  private takeFiles(files: FileList | null | undefined, at?: number): boolean {
     if (!files?.length)
       return false;
     this.problem.set('');
-    for (const file of Array.from(files))
-      this.add(file);
+    const images = Array.from(files).filter(file => this.accepts(file));
+    if (images.length)
+      this.add(images, at);
     return true;
   }
 
-  private add(file: File): void {
-    if (!IMAGE_TYPES.includes(file.type)) {
+  private accepts(file: File): boolean {
+    if (!IMAGE_TYPES.includes(file.type))
       this.problem.set('Only PNG, JPEG, GIF and WebP images can be used.');
-      return;
-    }
-    if (file.size > MAX_IMAGE_BYTES) {
+    else if (file.size > MAX_IMAGE_BYTES)
       this.problem.set('An image is 5 MB at most.');
+    else
+      return true;
+    return false;
+  }
+
+  /** Uploads the images one after another, then puts them in together where they were added, wherever that has moved to
+   * meanwhile: what is selected by then stays. */
+  private add(images: File[], at: number | undefined): void {
+    const editor = this.editor;
+    if (!editor)
       return;
-    }
-    this.uploading.update(n => n + 1);
-    this.upload()(file).subscribe({
-      next: src => {
-        this.uploading.update(n => n - 1);
-        // A paragraph after it, to go on writing in
-        this.editor?.chain().focus().insertContent([{ type: 'image', attrs: { src, alt: '' } }, { type: 'paragraph' }]).run();
-      },
-      error: () => {
-        this.uploading.update(n => n - 1);
-        this.problem.set('The image failed to upload.');
-      },
+    let position = at ?? editor.state.selection.to;
+    const follow = ({ transaction }: { transaction: Transaction }) => position = transaction.mapping.map(position);
+    editor.on('transaction', follow);
+    this.uploading.update(n => n + images.length);
+    from(images).pipe(
+      concatMap(image => this.upload()(image).pipe(
+        take(1),
+        catchError(() => {
+          this.problem.set('The image failed to upload.');
+          return of(null);
+        }),
+        tap(() => this.uploading.update(n => n - 1)),
+      )),
+      filter(src => src !== null),
+      toArray(),
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => editor.off('transaction', follow)),
+    ).subscribe(sources => {
+      if (sources.length)
+        editor.commands.insertContentAt(position, sources.map(src => ({ type: 'image', attrs: { src, alt: '' } })), { updateSelection: false });
     });
   }
 }

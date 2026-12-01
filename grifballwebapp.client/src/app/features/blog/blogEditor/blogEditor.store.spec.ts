@@ -17,13 +17,29 @@ describe('BlogEditorStore', () => {
 
   afterEach(() => http.verify());
 
-  for (const [published, path, failure] of [[true, 'publish', 'Failed to publish the post'], [false, 'unpublish', 'Failed to unpublish the post']] as const)
-    it(`is busy while it asks to ${path}, and says when that failed`, () => {
-      store.setPublished(3, published);
-      expect(store.busy()).toBeTrue();
+  it('is busy while it unpublishes, and says when that failed', () => {
+    store.unpublish(3);
+    expect(store.busy()).toBeTrue();
 
-      http.expectOne(`/api/blog/posts/3/${path}`).flush(null, { status: 500, statusText: 'Server error' });
+    http.expectOne('/api/blog/posts/3/unpublish').flush(null, { status: 500, statusText: 'Server error' });
 
+    expect(store.busy()).toBeFalse();
+    expect(store.error()).toBe('Failed to unpublish the post');
+  });
+
+  for (const [step, failure] of [['save', 'Failed to save the post'], ['publish', 'Failed to publish the post']] as const)
+    it(`says when the ${step} of publishing failed`, () => {
+      const done = jasmine.createSpy('done');
+      store.save({ title: 'News', content: '{}' }, true, () => undefined, done);
+      const create = http.expectOne('/api/blog/posts');
+      if (step === 'save')
+        create.flush(null, { status: 500, statusText: 'Server error' });
+      else {
+        create.flush({ blogPostID: 3 });
+        http.expectOne('/api/blog/posts/3/publish').flush(null, { status: 500, statusText: 'Server error' });
+      }
+
+      expect(done).not.toHaveBeenCalled();
       expect(store.busy()).toBeFalse();
       expect(store.error()).toBe(failure);
     });

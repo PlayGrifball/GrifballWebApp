@@ -20,13 +20,13 @@ public class BlogContentUnitTests
                 {"type":"hardBreak"},
                 {"type":"text","text":"there"}]},
             {"type":"paragraph"},
-            {"type":"image","attrs":{"src":"/api/blog/images/7","alt":"A hammer"}}
+            {"type":"image","attrs":{"src":"/api/blog/images/0b6f3c1e-8a53-4a57-9d0d-2f4b7a1c9e10","alt":"A hammer"}}
             """);
 
         var cleaned = BlogContent.Clean(content);
 
         Assert.That(cleaned, Is.EqualTo("""
-            {"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Hi","marks":[{"type":"bold"},{"type":"italic"},{"type":"link","attrs":{"href":"/seasons"}},{"type":"textStyle","attrs":{"fontSize":"2rem","fontFamily":"Georgia, serif"}}]},{"type":"hardBreak"},{"type":"text","text":"there"}]},{"type":"paragraph"},{"type":"image","attrs":{"src":"/api/blog/images/7","alt":"A hammer"}}]}
+            {"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Hi","marks":[{"type":"bold"},{"type":"italic"},{"type":"link","attrs":{"href":"/seasons"}},{"type":"textStyle","attrs":{"fontSize":"2rem","fontFamily":"Georgia, serif"}}]},{"type":"hardBreak"},{"type":"text","text":"there"}]},{"type":"paragraph"},{"type":"image","attrs":{"src":"/api/blog/images/0b6f3c1e-8a53-4a57-9d0d-2f4b7a1c9e10","alt":"A hammer"}}]}
             """));
     }
 
@@ -37,13 +37,13 @@ public class BlogContentUnitTests
             {"type":"paragraph","attrs":{"onclick":"x"},"content":[{"type":"text","text":"Hi","extra":1,"marks":[
                 {"type":"link","attrs":{"href":"https://example.com","target":"_top","class":"x"}},
                 {"type":"textStyle","attrs":{"fontSize":"900px","fontFamily":"Georgia, serif","color":"red"}}]}]},
-            {"type":"image","attrs":{"src":"/api/blog/images/1","width":5000,"onerror":"x"}}
+            {"type":"image","attrs":{"src":"/api/blog/images/0b6f3c1e-8a53-4a57-9d0d-2f4b7a1c9e10","width":5000,"onerror":"x"}}
             """);
 
         var cleaned = BlogContent.Clean(content);
 
         Assert.That(cleaned, Is.EqualTo("""
-            {"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Hi","marks":[{"type":"link","attrs":{"href":"https://example.com"}},{"type":"textStyle","attrs":{"fontFamily":"Georgia, serif"}}]}]},{"type":"image","attrs":{"src":"/api/blog/images/1","alt":""}}]}
+            {"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Hi","marks":[{"type":"link","attrs":{"href":"https://example.com"}},{"type":"textStyle","attrs":{"fontFamily":"Georgia, serif"}}]}]},{"type":"image","attrs":{"src":"/api/blog/images/0b6f3c1e-8a53-4a57-9d0d-2f4b7a1c9e10","alt":""}}]}
             """));
     }
 
@@ -76,8 +76,8 @@ public class BlogContentUnitTests
         => Assert.That(BlogContent.IsLinkable(href), Is.True);
 
     [TestCase("https://example.com/x.png")]
-    [TestCase("/api/blog/images/1/../../identity")]
-    [TestCase("/api/blog/images/0")]
+    [TestCase("/api/blog/images/0b6f3c1e-8a53-4a57-9d0d-2f4b7a1c9e10/../../identity")]
+    [TestCase("/api/blog/images/7")]
     [TestCase("data:image/png;base64,AAAA")]
     public void Clean_RefusesAnImageThatWasNotUploaded(string source)
     {
@@ -112,7 +112,7 @@ public class BlogContentUnitTests
     public void Clean_RefusesATooLongDocument_OrImageDescription()
     {
         var longDocument = Doc($$"""{"type":"paragraph","content":[{"type":"text","text":"{{new string('a', BlogContent.MaxLength)}}"}]}""");
-        var longAlt = Doc($$$"""{"type":"image","attrs":{"src":"/api/blog/images/1","alt":"{{{new string('a', BlogContent.MaxAttributeLength + 1)}}}"}}""");
+        var longAlt = Doc($$$"""{"type":"image","attrs":{"src":"/api/blog/images/0b6f3c1e-8a53-4a57-9d0d-2f4b7a1c9e10","alt":"{{{new string('a', BlogContent.MaxAttributeLength + 1)}}}"}}""");
 
         using (Assert.EnterMultipleScope())
         {
@@ -131,7 +131,7 @@ public class BlogContentUnitTests
     {
         var content = Doc("""
             {"type":"paragraph","content":[{"type":"text","text":"Bring "},{"type":"text","text":"the"},{"type":"hardBreak"},{"type":"text","text":"hammer"}]},
-            {"type":"image","attrs":{"src":"/api/blog/images/1"}},
+            {"type":"image","attrs":{"src":"/api/blog/images/0b6f3c1e-8a53-4a57-9d0d-2f4b7a1c9e10"}},
             {"type":"paragraph","content":[{"type":"text","text":"🔨 now"}]}
             """);
 

@@ -9,7 +9,7 @@ import { RequestBuilder } from '../../request-builder';
 
 
 export interface GetBlogImage$Params {
-  blogImageID: number;
+  blogImageID: string;
 }
 
 export function getBlogImage(http: HttpClient, rootUrl: string, params: GetBlogImage$Params, context?: HttpContext): Observable<StrictHttpResponse<Blob>> {

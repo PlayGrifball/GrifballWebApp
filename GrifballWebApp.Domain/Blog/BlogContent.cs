@@ -34,7 +34,7 @@ public static partial class BlogContent
         "'Courier New', Courier, monospace",
     ];
 
-    [GeneratedRegex("^" + ImagePath + "[1-9][0-9]{0,8}$", RegexOptions.None, 1000)]
+    [GeneratedRegex("^" + ImagePath + "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", RegexOptions.None, 1000)]
     private static partial Regex ImageSource();
 
     /// <summary>
@@ -61,37 +61,49 @@ public static partial class BlogContent
 
         using (parsed)
         {
-            var root = parsed.RootElement;
-            if (TypeOf(root) != "doc")
-                throw Invalid();
-            var blocks = new JsonArray();
-            var shows = false;
-            foreach (var block in ChildrenOf(root))
+            try
             {
-                switch (TypeOf(block))
-                {
-                    case "paragraph":
-                        var inlines = Inlines(block, ref shows);
-                        var paragraph = new JsonObject { ["type"] = "paragraph" };
-                        if (inlines.Count > 0)
-                            paragraph["content"] = inlines;
-                        blocks.Add((JsonNode)paragraph);
-                        break;
-                    case "image":
-                        blocks.Add((JsonNode)Image(block));
-                        shows = true;
-                        break;
-                    default:
-                        throw Invalid();
-                }
+                return Cleaned(parsed.RootElement);
             }
-
-            if (!shows)
-                throw Empty();
-            var cleaned = new JsonObject { ["type"] = "doc", ["content"] = blocks }.ToJsonString();
-            // Escaping can make it longer than what came in
-            return cleaned.Length > MaxLength ? throw TooLong() : cleaned;
+            // Half a character (an unpaired surrogate escape) parses, and throws only when read
+            catch (InvalidOperationException)
+            {
+                throw Invalid();
+            }
         }
+    }
+
+    private static string Cleaned(JsonElement root)
+    {
+        if (TypeOf(root) != "doc")
+            throw Invalid();
+        var blocks = new JsonArray();
+        var shows = false;
+        foreach (var block in ChildrenOf(root))
+        {
+            switch (TypeOf(block))
+            {
+                case "paragraph":
+                    var inlines = Inlines(block, ref shows);
+                    var paragraph = new JsonObject { ["type"] = "paragraph" };
+                    if (inlines.Count > 0)
+                        paragraph["content"] = inlines;
+                    blocks.Add((JsonNode)paragraph);
+                    break;
+                case "image":
+                    blocks.Add((JsonNode)Image(block));
+                    shows = true;
+                    break;
+                default:
+                    throw Invalid();
+            }
+        }
+
+        if (!shows)
+            throw Empty();
+        var cleaned = new JsonObject { ["type"] = "doc", ["content"] = blocks }.ToJsonString();
+        // Escaping can make it longer than what came in
+        return cleaned.Length > MaxLength ? throw TooLong() : cleaned;
     }
 
     /// <summary>The document's text on one line, cut to <paramref name="length"/>: a list's preview and a page's description.</summary>

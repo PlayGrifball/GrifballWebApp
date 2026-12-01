@@ -23,10 +23,11 @@ public class BlogImage
         if (content.Length > MaxBytes)
             throw new BlogRuleException($"An image is {MaxBytes / (1024 * 1024)} MB at most.");
         var type = TypeOf(content) ?? throw new BlogRuleException("Only PNG, JPEG, GIF and WebP images can be used.");
-        return new() { Content = content, ContentType = type, UploadedAt = at };
+        // Random, not counted: a draft's images are read by whoever has their address, so it can't be guessed
+        return new() { BlogImageID = Guid.NewGuid(), Content = content, ContentType = type, UploadedAt = at };
     }
 
-    public int BlogImageID { get; private set; }
+    public Guid BlogImageID { get; private set; }
     public string ContentType { get; private set; } = null!;
     public byte[] Content { get; private set; } = null!;
     public DateTime UploadedAt { get; private set; }

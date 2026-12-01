@@ -11,6 +11,7 @@ public class BlogImageConfiguration : IEntityTypeConfiguration<BlogImage>
         entity.ToTable("BlogImages", "Blog");
 
         entity.HasKey(e => e.BlogImageID);
+        entity.Property(e => e.BlogImageID).ValueGeneratedNever();
 
         entity.Property(e => e.ContentType).HasMaxLength(100).IsRequired();
         entity.Property(e => e.Content).IsRequired();

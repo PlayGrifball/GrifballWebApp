@@ -6,7 +6,7 @@
  * An uploaded image.
  */
 export interface BlogImageDto {
-  blogImageID: number;
+  blogImageID: string;
 
   /**
    * Where it is read from: what an image in a post's content points at.

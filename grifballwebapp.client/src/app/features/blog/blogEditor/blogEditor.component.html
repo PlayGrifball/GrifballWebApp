@@ -24,12 +24,12 @@
 
     <div class="hud-actions">
       @if (post()?.publishedAt) {
-        <button mat-flat-button type="button" [disabled]="busy() || !unsaved()" (click)="save()">Save changes</button>
+        <button mat-flat-button type="button" [disabled]="busy() || uploading() || !unsaved()" (click)="save()">Save changes</button>
         <a mat-stroked-button [routerLink]="['/blog', post()!.blogPostID]">View</a>
         <button mat-stroked-button type="button" [disabled]="busy()" (click)="unpublish(post()!)">Unpublish</button>
       } @else {
-        <button mat-flat-button type="button" [disabled]="busy()" (click)="publish()">Publish</button>
-        <button mat-stroked-button type="button" [disabled]="busy() || !unsaved()" (click)="save()">Save draft</button>
+        <button mat-flat-button type="button" [disabled]="busy() || uploading()" (click)="publish()">Publish</button>
+        <button mat-stroked-button type="button" [disabled]="busy() || uploading() || !unsaved()" (click)="save()">Save draft</button>
       }
       @if (post(); as p) {
         <button mat-button type="button" [disabled]="busy()" (click)="delete(p)">Delete</button>

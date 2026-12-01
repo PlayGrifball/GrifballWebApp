@@ -31,6 +31,7 @@ public partial class EntityConfigurationUnitTests
             Assert.That(TableOf(entity), Is.EqualTo(("Blog", "BlogImages")));
             Assert.That(entity.IsTemporal(), Is.False, "An image never changes");
             Assert.That(KeyOf(entity), Is.EqualTo(new List<string> { nameof(BlogImage.BlogImageID) }));
+            Assert.That(ValueGeneratedOf(entity, nameof(BlogImage.BlogImageID)), Is.EqualTo(Microsoft.EntityFrameworkCore.Metadata.ValueGenerated.Never), "random, made with the image");
             Assert.That(MaxLengthOf(entity, nameof(BlogImage.ContentType)), Is.EqualTo(100));
             Assert.That((NullableOf(entity, nameof(BlogImage.ContentType)), NullableOf(entity, nameof(BlogImage.Content))), Is.EqualTo(((bool?)false, (bool?)false)));
         }

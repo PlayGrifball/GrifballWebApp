@@ -80,6 +80,7 @@ public class BlogControllerUnitTests : SqliteGrifballContextFixture
 
         var created = (CreatedAtRouteResult)await controller.UploadImage(new FormFile(stream, 0, Png.Length, "image", "a.png"), CancellationToken.None);
         var id = ((BlogImageDto)created.Value!).BlogImageID;
+        Assert.That(id, Is.Not.EqualTo(Guid.Empty));
         var image = (FileContentResult)await controller.GetImage(id, CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
@@ -94,9 +95,9 @@ public class BlogControllerUnitTests : SqliteGrifballContextFixture
     [Test]
     public async Task GetImage_RepliesNotFound_ForNone()
     {
-        var result = await Controller().GetImage(99, CancellationToken.None);
+        var result = await Controller().GetImage(Guid.Empty, CancellationToken.None);
 
-        result.AssertProblem(StatusCodes.Status404NotFound, "Blog image 99 does not exist");
+        result.AssertProblem(StatusCodes.Status404NotFound, $"Blog image {Guid.Empty} does not exist");
     }
 
     [Test]

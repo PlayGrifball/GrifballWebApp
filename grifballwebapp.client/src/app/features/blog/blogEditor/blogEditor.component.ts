@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -41,6 +41,10 @@ export class BlogEditorComponent {
   /** There is something to write in: a new post, or the one asked for has loaded. */
   readonly ready = computed(() => this.isNew() || this.post() !== null);
 
+  private readonly editor = viewChild(RichTextEditorComponent);
+  /** An image is on its way into the text: saving now would leave it out. */
+  readonly uploading = computed(() => (this.editor()?.uploading() ?? 0) > 0);
+
   readonly title = new FormControl('', { nonNullable: true });
   /** The editor's document, once it has changed it. */
   private content: string | null = null;
@@ -52,15 +56,33 @@ export class BlogEditorComponent {
   constructor() {
     this.store.blogPostID.use(this.blogPostID);
     this.title.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.changed());
-    // The title starts as the post's, and is the writer's from then on
+    // The title starts as the post's, and is the writer's from then on. Another post (from one edit page to another)
+    // starts over.
+    let shown: number | undefined | null = null;
     let filled = false;
     effect(() => {
+      const blogPostID = this.blogPostID();
       const post = this.post();
-      if (post && !filled) {
-        filled = true;
-        untracked(() => this.title.setValue(post.title, { emitEvent: false }));
-      }
+      untracked(() => {
+        if (blogPostID !== shown) {
+          if (shown !== null)
+            this.startOver();
+          shown = blogPostID;
+          filled = false;
+        }
+        if (!filled && blogPostID !== undefined && post?.blogPostID === blogPostID) {
+          filled = true;
+          this.title.setValue(post.title, { emitEvent: false });
+        }
+      });
     });
+  }
+
+  private startOver(): void {
+    this.title.setValue('', { emitEvent: false });
+    this.content = null;
+    this.changes.set(0);
+    this.saved.set(0);
   }
 
   contentChanged(content: string): void {
@@ -70,7 +92,7 @@ export class BlogEditorComponent {
 
   /** Saves the title and text. A new post's page becomes its edit page. */
   save(): void {
-    this.write(post => {
+    this.write(false, post => {
       if (this.isNew())
         void this.router.navigate(['/blog', post.blogPostID, 'edit'], { replaceUrl: true });
     });
@@ -78,11 +100,11 @@ export class BlogEditorComponent {
 
   /** Saves, publishes and shows the post. */
   publish(): void {
-    this.write(post => this.store.setPublished(post.blogPostID, true, () => void this.router.navigate(['/blog', post.blogPostID])));
+    this.write(true, post => void this.router.navigate(['/blog', post.blogPostID]));
   }
 
   unpublish(post: BlogPostDto): void {
-    this.store.setPublished(post.blogPostID, false);
+    this.store.unpublish(post.blogPostID);
   }
 
   delete(post: BlogPostDto): void {
@@ -94,13 +116,13 @@ export class BlogEditorComponent {
     });
   }
 
-  /** The route's guard: leaving with unsaved writing asks first. */
+  /** The route's guard: leaving with unsaved writing, or an image on its way, asks first. */
   canLeave(): boolean {
-    return !this.unsaved() || window.confirm('Leave without saving your changes?');
+    return !(this.unsaved() || this.uploading()) || window.confirm('Leave without saving your changes?');
   }
 
   beforeUnload(event: BeforeUnloadEvent): void {
-    if (this.unsaved())
+    if (this.unsaved() || this.uploading())
       event.preventDefault();
   }
 
@@ -108,12 +130,9 @@ export class BlogEditorComponent {
     this.changes.update(n => n + 1);
   }
 
-  private write(done: (post: BlogPostDto) => void): void {
+  private write(publish: boolean, done: (post: BlogPostDto) => void): void {
     const version = this.changes();
     const content = this.content ?? this.post()?.content ?? '';
-    this.store.save({ title: this.title.value, content }, post => {
-      this.saved.set(version);
-      done(post);
-    });
+    this.store.save({ title: this.title.value, content }, publish, () => this.saved.set(version), done);
   }
 }

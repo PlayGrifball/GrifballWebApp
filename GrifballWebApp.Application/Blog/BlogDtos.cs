@@ -31,7 +31,7 @@ public class SaveBlogPostRequest
 /// <summary>An uploaded image.</summary>
 public class BlogImageDto
 {
-    public int BlogImageID { get; set; }
+    public Guid BlogImageID { get; set; }
     /// <summary>Where it is read from: what an image in a post's content points at.</summary>
     public string Url { get; set; } = null!;
 }

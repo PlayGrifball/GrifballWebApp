@@ -19,8 +19,7 @@ namespace GrifballWebApp.Migrations.Sqlite.Migrations
                 schema: "Blog",
                 columns: table => new
                 {
-                    BlogImageID = table.Column<int>(type: "INTEGER", nullable: false)
-                        .Annotation("Sqlite:Autoincrement", true),
+                    BlogImageID = table.Column<Guid>(type: "TEXT", nullable: false),
                     ContentType = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false, collation: "NOCASE"),
                     Content = table.Column<byte[]>(type: "BLOB", nullable: false),
                     UploadedAt = table.Column<DateTime>(type: "TEXT", nullable: false)
