@@ -925,6 +925,11 @@ main > :not(router-outlet):not(:has(> .hud-page)) {
     display: inline-flex;
   }
 
+  // The title stops short of the × beside it
+  .source-dialog app-source-dialog .mat-mdc-dialog-title {
+    margin-right: 56px;
+  }
+
   .source-dialog app-source-dialog .src-close {
     display: none;
   }
