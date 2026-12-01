@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { AppLog } from '@core/telemetry/appLog';
-import { createSpartanScene, releaseModel, SPARTAN_SCENE, SpartanScene, SpartanSceneFactory } from './spartanScene';
+import { createSpartanScene, keepInView, releaseModel, SPARTAN_SCENE, SpartanScene, SpartanSceneFactory } from './spartanScene';
 import { SpartanViewerComponent } from './spartanViewer.component';
 
 /**
@@ -280,16 +280,19 @@ describe('createSpartanScene', () => {
     scene.play('stance');
     expect(await scene.show(triangleWith('stance'))).toEqual(['stance']);
     expect(stop).toHaveBeenCalledTimes(1);
+    // Asked for again, the clip that is playing goes on from where it is
     scene.play('stance');
-    expect(stop).toHaveBeenCalledTimes(2);
     scene.play('missing');
-    expect(stop).toHaveBeenCalledTimes(2);
+    expect(stop).toHaveBeenCalledTimes(1);
+    // Back from a clip the model lacks, it still is the one playing
+    scene.play('stance');
+    expect(stop).toHaveBeenCalledTimes(1);
     scene.dispose();
   }, 30000);
 
-  // The triangle with a clip that moves it one to the right over a second
+  // The triangle with a clip that moves it from 2 to 3 over a second
   const movingTriangle = (): string => {
-    const bytes = new Uint8Array(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0]).buffer);
+    const bytes = new Uint8Array(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 2, 0, 0, 3, 0, 0]).buffer);
     const gltf = {
       asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
       meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
@@ -305,9 +308,10 @@ describe('createSpartanScene', () => {
     return `data:model/gltf+json;base64,${btoa(JSON.stringify(gltf))}`;
   };
 
-  for (const { motion, reduced, x } of [
-    { motion: 'plays the clip on as frames are drawn', reduced: false, x: 0.5 },
-    { motion: 'holds the first frame for a visitor who asked for reduced motion', reduced: true, x: 0 },
+  for (const { motion, reduced, after, x } of [
+    { motion: 'plays the clip on as frames are drawn', reduced: false, after: 50, x: 2.05 },
+    { motion: 'moves a clip on by no more than a tenth of a second after a stalled frame', reduced: false, after: 500, x: 2.1 },
+    { motion: 'holds the first frame for a visitor who asked for reduced motion', reduced: true, after: 50, x: 2 },
   ]) {
     it(motion, async () => {
       if (!webgl) { pending('This browser has no WebGL.'); return; }
@@ -323,13 +327,54 @@ describe('createSpartanScene', () => {
       await scene.show(movingTriangle());
       const shown = add.calls.mostRecent().args[0];
 
-      now = 1500;
+      now += after;
       frames.calls.mostRecent().args[0](now);
 
       expect(shown.children[0].position.x).toBeCloseTo(x, 5);
       scene.dispose();
     }, 30000);
   }
+
+  it('leaves a model with a one-frame clip in its pose as frames are drawn', async () => {
+    if (!webgl) { pending('This browser has no WebGL.'); return; }
+    const THREE = await import('three');
+    const add = spyOn(THREE.Scene.prototype, 'add').and.callThrough();
+    let now = 1000;
+    spyOn(performance, 'now').and.callFake(() => now);
+    const frames = window.requestAnimationFrame as jasmine.Spy<typeof window.requestAnimationFrame>;
+    const scene = await createSpartanScene(document.createElement('canvas'), jasmine.createSpyObj<AppLog>('AppLog', ['warn']));
+    scene.play('stance');
+    await scene.show(triangleWith('stance'));
+    const shown = add.calls.mostRecent().args[0];
+
+    for (now of [1016, 1032]) frames.calls.mostRecent().args[0](now);
+
+    expect(shown.children[0].position.x).toBe(5);
+    scene.dispose();
+  }, 30000);
+
+  it('never leaves a skinned mesh out of a frame for where it was first posed', async () => {
+    const THREE = await import('three');
+    const skinned = new THREE.SkinnedMesh();
+    const plain = new THREE.Mesh();
+    const group = new THREE.Group().add(new THREE.Group().add(skinned), plain);
+
+    keepInView(THREE, group);
+
+    expect([skinned.frustumCulled, plain.frustumCulled]).toEqual([false, true]);
+  });
+
+  it('frees the skeleton of a skinned mesh it lets go of', async () => {
+    const THREE = await import('three');
+    const skinned = new THREE.SkinnedMesh();
+    skinned.bind(new THREE.Skeleton([new THREE.Bone()]));
+    const dispose = spyOn(skinned.skeleton, 'dispose');
+    const group = new THREE.Group().add(skinned);
+
+    releaseModel(THREE, new THREE.Scene(), group);
+
+    expect(dispose).toHaveBeenCalled();
+  });
 
   it('refuses a model that is not one', async () => {
     if (!webgl) { pending('This browser has no WebGL.'); return; }

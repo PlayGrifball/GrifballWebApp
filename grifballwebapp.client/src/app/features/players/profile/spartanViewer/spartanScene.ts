@@ -13,6 +13,13 @@ export interface SpartanScene {
 
 export type SpartanSceneFactory = (canvas: HTMLCanvasElement) => Promise<SpartanScene>;
 
+/** A mesh's bounds are worked out once, from the pose it is first drawn in, so a mesh its bones move is always drawn. */
+export const keepInView = (THREE: typeof import('three'), group: InstanceType<typeof import('three').Group>): void => {
+  group.traverse(object => {
+    if (object instanceof THREE.SkinnedMesh) object.frustumCulled = false;
+  });
+};
+
 /** Takes a model out of the scene and frees its geometry, materials and textures. */
 export const releaseModel = (
   THREE: typeof import('three'),
@@ -23,6 +30,7 @@ export const releaseModel = (
   group.traverse(object => {
     if (!(object instanceof THREE.Mesh)) return;
     object.geometry.dispose();
+    if (object instanceof THREE.SkinnedMesh) object.skeleton?.dispose();
     for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
       for (const value of Object.values(material)) if (value instanceof THREE.Texture) value.dispose();
       // A shader material (the energy sword blade) holds its textures in its uniforms
@@ -66,12 +74,15 @@ export const createSpartanScene = async (canvas: HTMLCanvasElement, log: Pick<Ap
   const start = performance.now();
   let drawn = start;
   let wanted: string | null = null;
+  let playing: InstanceType<typeof THREE.AnimationClip> | null = null;
   let latest = 0;
   let disposed = false;
 
   const pose = () => {
     const clip = mixer && clips.find(c => c.name === wanted);
-    if (!mixer || !clip) return;
+    // Asked for again, the clip that is playing goes on from where it is
+    if (!mixer || !clip || clip === playing) return;
+    playing = clip;
     mixer.stopAllAction();
     mixer.clipAction(clip).play();
     mixer.update(0);
@@ -89,7 +100,8 @@ export const createSpartanScene = async (canvas: HTMLCanvasElement, log: Pick<Ap
   renderer.setAnimationLoop(() => {
     const now = performance.now();
     for (const blade of blades) blade.uniforms['time'].value = (now - start) / 1000;
-    if (moving) mixer?.update((now - drawn) / 1000);
+    // A stalled frame (a model being set up, a hidden tab) does not skip the clip ahead
+    if (moving) mixer?.update(Math.min((now - drawn) / 1000, 0.1));
     drawn = now;
     controls.update();
     renderer.render(scene, camera);
@@ -109,6 +121,7 @@ export const createSpartanScene = async (canvas: HTMLCanvasElement, log: Pick<Ap
       blades = swords;
       mixer = new THREE.AnimationMixer(model);
       clips = gltf.animations;
+      keepInView(THREE, model);
       scene.add(model);
       pose();
       const box = new THREE.Box3().setFromObject(model);
