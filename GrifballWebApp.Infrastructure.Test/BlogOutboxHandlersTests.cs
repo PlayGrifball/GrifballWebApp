@@ -7,6 +7,7 @@ using GrifballWebApp.Domain.Blog;
 using GrifballWebApp.Domain.Shared;
 using GrifballWebApp.Infrastructure.Blog;
 using GrifballWebApp.Infrastructure.Outbox;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using NetCord.Rest;
@@ -39,7 +40,7 @@ public class BlogOutboxHandlersTests : SqliteContextFixture
     }
 
     private BlogAnnouncementHandler Handler(ulong channel = BlogChannel)
-        => new(_discord, Microsoft.Extensions.Options.Options.Create(new DiscordOptions { BlogChannel = channel }), new UrlService("https://grifball.example"));
+        => new(_discord, Microsoft.Extensions.Options.Options.Create(new DiscordOptions { BlogChannel = channel }), new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["BaseUrl"] = "https://grifball.example/" }).Build());
 
     private static OutboxMessage Message(int blogPostID, int attempts = 1) => new()
     {

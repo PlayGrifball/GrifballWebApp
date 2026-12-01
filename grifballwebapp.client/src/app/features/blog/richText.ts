@@ -69,7 +69,7 @@ const EMBED_ID: Record<EmbedProvider, RegExp> = {
 
 /** Whether `id` is one `provider` gives (BlogEmbeds.IsValid). */
 export function isEmbedId(provider: EmbedProvider, id: string): boolean {
-  return EMBED_ID[provider].test(id);
+  return provider in EMBED_ID && EMBED_ID[provider].test(id);
 }
 
 const TWITCH_PAGES = new Set(['videos', 'directory', 'downloads', 'jobs', 'turbo', 'settings', 'subscriptions', 'p', 'search']);

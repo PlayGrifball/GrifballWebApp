@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RichTextDocument } from '../richText';
 import { BlogContentComponent } from './blogContent.component';
@@ -120,13 +120,20 @@ describe('BlogContentComponent', () => {
     expect(element.querySelectorAll('ol li')).toHaveSize(1);
   });
 
-  it('draws a video and a card for their components', async () => {
-    await show(JSON.stringify({ type: 'doc', content: [
+  it('draws a video and a card for their components', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+    fixture = TestBed.createComponent(BlogContentComponent);
+    fixture.componentRef.setInput('content', JSON.stringify({ type: 'doc', content: [
       { type: 'embed', attrs: { provider: 'youtube', id: 'dQw4w9WgXcQ' } },
       { type: 'siteCard', attrs: { kind: 'season', id: 12 } },
     ] }));
+    (fixture.nativeElement as HTMLElement).style.display = 'none';
 
-    expect(element.querySelector('app-blog-embed')).not.toBeNull();
-    expect(element.querySelector('app-blog-card')).not.toBeNull();
+    fixture.detectChanges();
+
+    // The card asks for its season's name: it is named by its number until that comes
+    TestBed.inject(HttpTestingController).expectOne('/api/seasons/12/name').flush('Autumn Brawl');
+    expect(fixture.nativeElement.querySelector('app-blog-embed')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('app-blog-card')).not.toBeNull();
   });
 });

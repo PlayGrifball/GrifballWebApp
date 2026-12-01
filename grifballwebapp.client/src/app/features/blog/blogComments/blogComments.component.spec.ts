@@ -57,7 +57,7 @@ describe('BlogCommentsComponent', () => {
     expect(element().textContent).toContain('No comments yet.');
 
     personID.set(8);
-    await fixture.whenStable();
+    TestBed.tick();
     http.expectOne('/api/blog/posts/4/comments').flush(null, { status: 500, statusText: 'Server error' });
     await fixture.whenStable();
     expect(element().textContent).toContain('Failed to load the comments');
@@ -72,10 +72,10 @@ describe('BlogCommentsComponent', () => {
     expect(request.request.method).toBe('POST');
     expect(request.request.body).toEqual({ body: 'Nice one' });
     request.flush(mine);
-    await fixture.whenStable();
 
     expect(component.body.value).toBe('');
     http.expectOne('/api/blog/posts/4/comments').flush([mine]);
+    await fixture.whenStable();
   });
 
   it('posts nothing for a blank comment, and says why the server refused one', async () => {
@@ -101,10 +101,10 @@ describe('BlogCommentsComponent', () => {
     http.expectNone('/api/blog/comments/1/delete');
     component.remove(1);
     http.expectOne('/api/blog/comments/1/delete').flush(null);
-    await fixture.whenStable();
 
     expect(confirm).toHaveBeenCalledTimes(2);
     http.expectOne('/api/blog/posts/4/comments').flush([]);
+    await fixture.whenStable();
   });
 
   it('asks a visitor to sign in instead of showing the form', async () => {

@@ -34,7 +34,7 @@ public static partial class BlogEmbeds
     };
 
     /// <summary>The embed node as it is kept; refuses (<see cref="BlogRuleException"/>) a provider or ID not listed.</summary>
-    internal static JsonObject Clean(JsonElement node)
+    public static JsonObject Clean(JsonElement node)
     {
         string? provider = null, id = null;
         if (node.TryGetProperty("attrs", out var attrs) && attrs.ValueKind == JsonValueKind.Object)

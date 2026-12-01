@@ -6,6 +6,7 @@ using GrifballWebApp.Domain.Shared;
 using GrifballWebApp.Infrastructure.Discord;
 using GrifballWebApp.Infrastructure.Outbox;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using NetCord.Rest;
@@ -23,7 +24,7 @@ public static class BlogOutboxExtensions
 /// and its address, which Discord shows as the post's own preview (its title, text and first image). A post taken back to a draft
 /// meanwhile is not announced.
 /// </summary>
-public sealed class BlogAnnouncementHandler(IDiscordRestClient discord, IOptions<DiscordOptions> options, UrlService urls) : OutboxHandler<BlogAnnouncePayload>
+public sealed class BlogAnnouncementHandler(IDiscordRestClient discord, IOptions<DiscordOptions> options, IConfiguration configuration) : OutboxHandler<BlogAnnouncePayload>
 {
     public override string Kind => BlogOutbox.Announce;
 
@@ -37,6 +38,8 @@ public sealed class BlogAnnouncementHandler(IDiscordRestClient discord, IOptions
         if (post is null)
             return OutboxOutcome.Done;
 
+        // The site's home page, which the handler reads when it sends (a host with no Discord never needs it)
+        var urls = new UrlService((configuration["BaseUrl"] ?? throw new InvalidOperationException("Missing BaseUrl from configuration")).TrimEnd('/'));
         var content = $"New on the blog: **{post.Title}**\n{urls.BlogPost(payload.BlogPostID)}";
         // A retry finds the message an earlier try sent
         if (message.Attempts > 1)

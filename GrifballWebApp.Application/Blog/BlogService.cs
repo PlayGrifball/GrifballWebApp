@@ -24,14 +24,14 @@ public partial class BlogService
     private readonly IApplicationDbContext _context;
     private readonly TimeProvider _time;
     private readonly IOutbox? _outbox;
-    private readonly UrlService? _urls;
+    private readonly IConfiguration? _configuration;
 
-    public BlogService(IApplicationDbContext context, TimeProvider? time = null, IOutbox? outbox = null, UrlService? urls = null)
+    public BlogService(IApplicationDbContext context, TimeProvider? time = null, IOutbox? outbox = null, IConfiguration? configuration = null)
     {
         _context = context;
         _time = time ?? TimeProvider.System;
         _outbox = outbox;
-        _urls = urls;
+        _configuration = configuration;
     }
 
     /// <summary>The posts: the drafts first, newest first, when <paramref name="withDrafts"/>, then the published ones, last
@@ -179,7 +179,8 @@ public partial class BlogService
     /// <summary>The blog as an Atom feed of its latest published posts: their titles, links and the start of their text.</summary>
     public async Task<string> FeedAsync(CancellationToken ct = default)
     {
-        var urls = _urls ?? UrlService.Relative;
+        // The site's home page (BaseUrl), for links that leave it; relative ones without it
+        var urls = _configuration?["BaseUrl"] is { Length: > 0 } baseUrl ? new UrlService(baseUrl.TrimEnd('/')) : UrlService.Relative;
         var posts = (await _context.BlogPosts.AsNoTracking().Where(p => p.PublishedAt != null).ToListAsync(ct))
             .OrderByDescending(p => p.PublishedAt).ThenByDescending(p => p.BlogPostID).Take(FeedLength).ToList();
         var names = await AuthorNamesAsync(posts.Select(p => p.CreatedByID), ct);

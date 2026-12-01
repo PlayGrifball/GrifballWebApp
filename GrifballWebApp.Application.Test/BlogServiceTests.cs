@@ -4,6 +4,7 @@ using GrifballWebApp.Application.Outbox;
 using GrifballWebApp.Domain.Blog;
 using GrifballWebApp.Domain.Shared;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 
@@ -226,7 +227,9 @@ public class BlogServiceTests
     [Test]
     public async Task TheFeed_HoldsThePublishedPosts_NewestFirst_AsAbsoluteLinks()
     {
-        var blog = new BlogService(_db, _time, null, new UrlService("https://grifball.example"));
+        var configuration = Substitute.For<IConfiguration>();
+        configuration["BaseUrl"].Returns("https://grifball.example/");
+        var blog = new BlogService(_db, _time, null, configuration);
         var older = await blog.CreateAsync(Request("Older", "Old text"));
         await blog.PublishAsync(older.BlogPostID, true);
         _time.Advance(TimeSpan.FromDays(1));

@@ -24,7 +24,7 @@ describe('BlogPostComponent', () => {
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
-        { provide: AccountService, useValue: { personID: signal(null), isBlogWriter: writer } },
+        { provide: AccountService, useValue: { personID: signal(null), isBlogWriter: writer, isLoggedIn: signal(false) } },
       ],
     });
     fixture = TestBed.createComponent(BlogPostComponent);
@@ -33,7 +33,11 @@ describe('BlogPostComponent', () => {
     fixture.detectChanges();
   });
 
-  afterEach(() => http.verify());
+  // A published post asks for its comments too
+  afterEach(() => {
+    http.match(request => request.url.endsWith('/comments')).forEach(request => request.flush([]));
+    http.verify();
+  });
 
   it('shows the post and titles the page after it', async () => {
     http.expectOne('/api/blog/posts/4').flush(post);
