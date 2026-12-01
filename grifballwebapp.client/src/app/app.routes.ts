@@ -216,6 +216,30 @@ export const APP_ROUTES: Routes = [
     title: 'Late League'
   },
   {
+    path: 'blog',
+    loadComponent: () => import('./features/blog/blogList/blogList.component').then(m => m.BlogListComponent),
+    title: 'Blog'
+  },
+  {
+    path: 'blog/new',
+    loadComponent: () => import('./features/blog/blogEditor/blogEditor.component').then(m => m.BlogEditorComponent),
+    title: 'New Post',
+    canActivate: [isStaffGuard],
+    canDeactivate: [(editor: { canLeave(): boolean }) => editor.canLeave()]
+  },
+  {
+    path: 'blog/:blogPostID',
+    loadComponent: () => import('./features/blog/blogPost/blogPost.component').then(m => m.BlogPostComponent),
+    title: 'Blog Post'
+  },
+  {
+    path: 'blog/:blogPostID/edit',
+    loadComponent: () => import('./features/blog/blogEditor/blogEditor.component').then(m => m.BlogEditorComponent),
+    title: 'Edit Post',
+    canActivate: [isStaffGuard],
+    canDeactivate: [(editor: { canLeave(): boolean }) => editor.canLeave()]
+  },
+  {
     path: 'chat',
     loadComponent: () => import('./features/chat/chat.component').then(m => m.ChatComponent),
     title: 'Chat'

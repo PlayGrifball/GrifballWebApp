@@ -1381,6 +1381,137 @@ namespace GrifballWebApp.Migrations.Sqlite.Migrations
                     b.ToTable("XuidLookups", "Xbox");
                 });
 
+            modelBuilder.Entity("GrifballWebApp.Domain.Blog.BlogImage", b =>
+                {
+                    b.Property<int>("BlogImageID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("BLOB");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT")
+                        .UseCollation("NOCASE");
+
+                    b.Property<DateTime>("UploadedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("BlogImageID");
+
+                    b.ToTable("BlogImages", "Blog");
+                });
+
+            modelBuilder.Entity("GrifballWebApp.Domain.Blog.BlogPost", b =>
+                {
+                    b.Property<int>("BlogPostID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .UseCollation("NOCASE");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("CreatedByID")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("ModifiedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("ModifiedByID")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("PeriodEnd")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("TEXT")
+                        .HasComputedColumnSql("'9999-12-31 23:59:59.9999999'", false);
+
+                    b.Property<DateTime>("PeriodStart")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValueSql("rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.')");
+
+                    b.Property<DateTime?>("PublishedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("TEXT")
+                        .UseCollation("NOCASE");
+
+                    b.HasKey("BlogPostID");
+
+                    b.HasIndex("PublishedAt");
+
+                    b.ToTable("BlogPosts", "Blog", t =>
+                        {
+                            t.HasTrigger("BlogPosts_History_Delete");
+
+                            t.HasTrigger("BlogPosts_History_Update");
+                        });
+
+                    b.HasAnnotation("Sqlite:UseSqlReturningClause", false);
+                });
+
+            modelBuilder.Entity("GrifballWebApp.Domain.Blog.BlogPost.History", b =>
+                {
+                    b.Property<int?>("BlogPostID")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("BlogPostID");
+
+                    b.Property<string>("Content")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("Content")
+                        .UseCollation("NOCASE");
+
+                    b.Property<DateTime?>("CreatedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("CreatedAt");
+
+                    b.Property<int?>("CreatedByID")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("CreatedByID");
+
+                    b.Property<DateTime?>("ModifiedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("ModifiedAt");
+
+                    b.Property<int?>("ModifiedByID")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("ModifiedByID");
+
+                    b.Property<DateTime>("PeriodEnd")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("PeriodStart")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("PeriodStart");
+
+                    b.Property<DateTime?>("PublishedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("PublishedAt");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(150)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("Title")
+                        .UseCollation("NOCASE");
+
+                    b.HasIndex("BlogPostID", "PeriodEnd");
+
+                    b.ToTable("BlogPostsHistory", "Blog");
+
+                    b.HasAnnotation("Grif:HistoryOf", "BlogPosts");
+                });
+
             modelBuilder.Entity("GrifballWebApp.Domain.Halo.Match", b =>
                 {
                     b.Property<Guid>("MatchID")

@@ -1,0 +1,22 @@
+:host {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 1.125rem;
+  line-height: 1.5;
+}
+
+p {
+  margin: 0 0 0.6em;
+  // The writer's own spaces, as the editor shows them
+  white-space: pre-wrap;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 0 1em;
+}
+
+.bold { font-weight: 700; }
+.italic { font-style: italic; }

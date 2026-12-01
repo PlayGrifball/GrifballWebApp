@@ -1,0 +1,84 @@
+using GrifballWebApp.Domain.Blog;
+
+namespace GrifballWebApp.Domain.Test;
+
+/// <summary>A blog post's and image's rules.</summary>
+[TestFixture]
+[Parallelizable(ParallelScope.All)]
+public class BlogAggregateTests
+{
+    private const string Content = """{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Hi"}]}]}""";
+    private static readonly DateTime At = new(2026, 12, 1, 12, 0, 0, DateTimeKind.Utc);
+
+    [Test]
+    public void Draft_TrimsTheTitle_AndIsNotPublished()
+    {
+        var post = BlogPost.Draft("  News  ", Content);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((post.Title, post.Content), Is.EqualTo(("News", Content)));
+            Assert.That(post.PublishedAt, Is.Null);
+        }
+    }
+
+    [Test]
+    public void Publish_KeepsTheFirstDate_UntilUnpublished()
+    {
+        var post = BlogPost.Draft("News", Content);
+
+        post.Publish(At);
+        post.Publish(At.AddDays(1));
+        var published = post.PublishedAt;
+        post.Unpublish();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(published, Is.EqualTo(At));
+            Assert.That(post.PublishedAt, Is.Null);
+        }
+    }
+
+    [Test]
+    public void Edit_RefusesABadTitleOrContent_AndChangesNothing()
+    {
+        var post = BlogPost.Draft("News", Content);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(() => post.Edit(" ", Content), Throws.TypeOf<BlogRuleException>());
+            Assert.That(() => post.Edit(null, Content), Throws.TypeOf<BlogRuleException>());
+            Assert.That(() => post.Edit(new string('a', BlogPost.TitleMaxLength + 1), Content), Throws.TypeOf<BlogRuleException>());
+            Assert.That(() => post.Edit("Other", "nonsense"), Throws.TypeOf<BlogRuleException>());
+            Assert.That(post.Title, Is.EqualTo("News"));
+        }
+    }
+
+    [TestCase(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }, "image/png")]
+    [TestCase(new byte[] { 0xFF, 0xD8, 0xFF, 0xE0 }, "image/jpeg")]
+    [TestCase(new byte[] { 0x47, 0x49, 0x46, 0x38, 0x39, 0x61 }, "image/gif")]
+    [TestCase(new byte[] { 0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x57, 0x45, 0x42, 0x50 }, "image/webp")]
+    public void Upload_ReadsTheTypeFromTheBytes(byte[] content, string type)
+    {
+        var image = BlogImage.Upload(content, At);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((image.ContentType, image.UploadedAt), Is.EqualTo((type, At)));
+            Assert.That(image.Content, Is.EqualTo(content));
+        }
+    }
+
+    [Test]
+    public void Upload_RefusesAnEmptyATooLargeAndAnotherKindOfFile()
+    {
+        var tooLarge = new byte[BlogImage.MaxBytes + 1];
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(() => BlogImage.Upload([], At), Throws.TypeOf<BlogRuleException>().With.Message.Contains("empty"));
+            Assert.That(() => BlogImage.Upload(tooLarge, At), Throws.TypeOf<BlogRuleException>().With.Message.Contains("5 MB"));
+            Assert.That(() => BlogImage.Upload("<svg onload=alert(1)>"u8.ToArray(), At), Throws.TypeOf<BlogRuleException>().With.Message.Contains("PNG"));
+        }
+    }
+}

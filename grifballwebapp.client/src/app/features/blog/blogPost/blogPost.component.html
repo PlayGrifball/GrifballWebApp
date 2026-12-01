@@ -1,0 +1,33 @@
+<div class="hud-page hud-page--narrow">
+  <div class="hud-page-head">
+    <a class="hud-kicker" routerLink="/blog">&gt; Blog</a>
+    <h1 class="hud-title hud-title--md">@if (post(); as p) {<ng-container>{{ p.title }}</ng-container>} @else {&nbsp;}</h1>
+  </div>
+
+  @if (firstLoad()) {
+    <app-skeleton label="the post" [count]="8" />
+  } @else if (failed()) {
+    <div class="hud-empty hud-empty--error" role="alert">Failed to load the post</div>
+  } @else if (missing()) {
+    <p class="hud-empty">There is no such post.</p>
+  } @else if (post(); as p) {
+    <p class="hud-label">
+      @if (p.publishedAt) {
+        <time [attr.datetime]="p.publishedAt">{{ p.publishedAt | date:'longDate' }}</time>
+      } @else {
+        <span class="hud-label--accent">Draft: only commissioners and sysadmins see it</span>
+      }
+      @if (p.authorName) {
+        · {{ p.authorName }}
+      }
+    </p>
+    @if (canWrite()) {
+      <div class="hud-actions">
+        <a mat-stroked-button [routerLink]="['/blog', p.blogPostID, 'edit']">Edit</a>
+      </div>
+    }
+    <article>
+      <app-blog-content [content]="p.content" />
+    </article>
+  }
+</div>

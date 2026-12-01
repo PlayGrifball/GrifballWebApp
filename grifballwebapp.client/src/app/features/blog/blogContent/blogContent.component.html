@@ -1,0 +1,22 @@
+@for (block of blocks(); track $index) {
+  @if (block.image) {
+    <img [src]="block.src" [alt]="block.alt" loading="lazy" decoding="async"> <!-- //NOSONAR: an upload of unknown size, not a static asset -->
+  } @else {
+    <p>
+      @for (run of block.runs; track $index) {
+        @if (run.lineBreak) {
+          <br>
+        } @else if (run.href) {
+          <a class="hud-text-link" [href]="run.href" rel="noopener noreferrer" (click)="open($event, run.href)"><ng-container *ngTemplateOutlet="text; context: { $implicit: run }" /></a>
+        } @else {
+          <ng-container *ngTemplateOutlet="text; context: { $implicit: run }" />
+        }
+      } @empty {
+        <br>
+      }
+    </p>
+  }
+}
+
+<!-- On one line: a line break between these tags would show as a space in the middle of a word -->
+<ng-template #text let-run><span [class.bold]="run.bold" [class.italic]="run.italic" [style.font-size]="run.fontSize" [style.font-family]="run.fontFamily">{{ run.text }}</span></ng-template>

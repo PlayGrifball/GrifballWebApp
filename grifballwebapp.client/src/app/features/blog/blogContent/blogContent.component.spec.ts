@@ -1,0 +1,90 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { RichTextDocument } from '../richText';
+import { BlogContentComponent } from './blogContent.component';
+
+const document_: RichTextDocument = {
+  type: 'doc',
+  content: [
+    {
+      type: 'paragraph',
+      content: [
+        { type: 'text', text: 'Ham', marks: [{ type: 'bold' }, { type: 'italic' }] },
+        { type: 'text', text: 'mer', marks: [{ type: 'textStyle', attrs: { fontSize: '2rem', fontFamily: 'Georgia, serif' } }] },
+        { type: 'hardBreak' },
+        { type: 'text', text: 'Seasons', marks: [{ type: 'link', attrs: { href: '/seasons' } }] },
+        { type: 'text', text: '<img src=x onerror=alert(1)>' },
+      ],
+    },
+    { type: 'paragraph' },
+    { type: 'image', attrs: { src: '/api/blog/images/3', alt: 'A hammer' } },
+  ],
+};
+
+describe('BlogContentComponent', () => {
+  let fixture: ComponentFixture<BlogContentComponent>;
+  let element: HTMLElement;
+
+  async function show(content: string): Promise<void> {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    fixture = TestBed.createComponent(BlogContentComponent);
+    fixture.componentRef.setInput('content', content);
+    await fixture.whenStable();
+    element = fixture.nativeElement as HTMLElement;
+  }
+
+  it('draws the text with its marks, no space added between runs', async () => {
+    await show(JSON.stringify(document_));
+
+    const spans = element.querySelectorAll('span');
+    expect(element.querySelector('p')!.textContent).toContain('Hammer');
+    expect(spans[0].classList).toContain('bold');
+    expect(spans[0].classList).toContain('italic');
+    expect(spans[1].style.fontSize).toBe('2rem');
+    expect(spans[1].style.fontFamily).toContain('Georgia');
+    expect(element.querySelectorAll('p')).toHaveSize(2);
+  });
+
+  it('shows markup in the text as text, and the image with its description', async () => {
+    await show(JSON.stringify(document_));
+
+    expect(element.textContent).toContain('<img src=x onerror=alert(1)>');
+    expect(element.querySelectorAll('img')).toHaveSize(1);
+    expect(element.querySelector('img')!.getAttribute('src')).toBe('/api/blog/images/3');
+    expect(element.querySelector('img')!.alt).toBe('A hammer');
+  });
+
+  it("opens a link to one of the site's pages in the app", async () => {
+    await show(JSON.stringify(document_));
+    const navigate = spyOn(TestBed.inject(Router), 'navigateByUrl').and.resolveTo(true);
+    const link = element.querySelector('a')!;
+    const click = new MouseEvent('click', { button: 0, cancelable: true });
+
+    link.dispatchEvent(click);
+
+    expect(click.defaultPrevented).toBeTrue();
+    expect(navigate).toHaveBeenCalledOnceWith('/seasons');
+  });
+
+  it('leaves other clicks to the browser', async () => {
+    await show(JSON.stringify(document_));
+    const navigate = spyOn(TestBed.inject(Router), 'navigateByUrl');
+    const component = fixture.componentInstance;
+    const newTab = new MouseEvent('click', { button: 0, ctrlKey: true, cancelable: true });
+    const elsewhere = new MouseEvent('click', { button: 0, cancelable: true });
+
+    component.open(newTab, '/seasons');
+    component.open(elsewhere, 'https://example.com');
+
+    expect(newTab.defaultPrevented).toBeFalse();
+    expect(elsewhere.defaultPrevented).toBeFalse();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  for (const content of ['not json', '{"type":"other"}', 'null'])
+    it(`shows nothing for content it can't read (${content})`, async () => {
+      await show(content);
+
+      expect(element.textContent!.trim()).toBe('');
+    });
+});

@@ -691,6 +691,392 @@
         }
       }
     },
+    "/blog/posts": {
+      "get": {
+        "tags": [
+          "Blog"
+        ],
+        "summary": "The published posts, newest first; commissioners and sysadmins get the drafts too, ahead of them.",
+        "operationId": "GetBlogPosts",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BlogPostSummaryDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Blog"
+        ],
+        "summary": "Saves a new post as a draft. Commissioners and sysadmins only.",
+        "operationId": "CreateBlogPost",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SaveBlogPostRequest"
+                  }
+                ],
+                "description": "What a writer saves of a post."
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogPostDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/blog/posts/{blogPostID}": {
+      "get": {
+        "tags": [
+          "Blog"
+        ],
+        "summary": "A post. 404 when it doesn't exist, or is a draft and the caller isn't a commissioner or sysadmin.",
+        "operationId": "GetBlogPost",
+        "parameters": [
+          {
+            "name": "blogPostID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogPostDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Blog"
+        ],
+        "summary": "Changes a post's title and content. Commissioners and sysadmins only.",
+        "operationId": "EditBlogPost",
+        "parameters": [
+          {
+            "name": "blogPostID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SaveBlogPostRequest"
+                  }
+                ],
+                "description": "What a writer saves of a post."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogPostDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/blog/posts/{blogPostID}/publish": {
+      "post": {
+        "tags": [
+          "Blog"
+        ],
+        "summary": "Shows a draft to everyone. Commissioners and sysadmins only.",
+        "operationId": "PublishBlogPost",
+        "parameters": [
+          {
+            "name": "blogPostID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogPostDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/blog/posts/{blogPostID}/unpublish": {
+      "post": {
+        "tags": [
+          "Blog"
+        ],
+        "summary": "Takes a post back to a draft. Commissioners and sysadmins only.",
+        "operationId": "UnpublishBlogPost",
+        "parameters": [
+          {
+            "name": "blogPostID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogPostDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/blog/posts/{blogPostID}/delete": {
+      "post": {
+        "tags": [
+          "Blog"
+        ],
+        "summary": "Deletes a post. Commissioners and sysadmins only.",
+        "operationId": "DeleteBlogPost",
+        "parameters": [
+          {
+            "name": "blogPostID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/blog/images": {
+      "post": {
+        "tags": [
+          "Blog"
+        ],
+        "summary": "Uploads an image for a post (PNG, JPEG, GIF or WebP, 5 MB at most). Commissioners and sysadmins only.",
+        "operationId": "UploadBlogImage",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "image": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              },
+              "encoding": {
+                "image": {
+                  "style": "form"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogImageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/blog/images/{blogImageID}": {
+      "get": {
+        "tags": [
+          "Blog"
+        ],
+        "summary": "An uploaded image. 404 when there is none.",
+        "operationId": "GetBlogImage",
+        "parameters": [
+          {
+            "name": "blogImageID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/seasons/{seasonID}/bracket": {
       "post": {
         "tags": [
@@ -10721,6 +11107,102 @@
         "additionalProperties": false,
         "description": "What the Database Backup page shows: the server the app is on, the migration a backup is at, and the formats it can download."
       },
+      "BlogImageDto": {
+        "required": [
+          "blogImageID",
+          "url"
+        ],
+        "type": "object",
+        "properties": {
+          "blogImageID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "url": {
+            "type": "string",
+            "description": "Where it is read from: what an image in a post's content points at."
+          }
+        },
+        "additionalProperties": false,
+        "description": "An uploaded image."
+      },
+      "BlogPostDto": {
+        "required": [
+          "authorName",
+          "blogPostID",
+          "content",
+          "excerpt",
+          "publishedAt",
+          "title"
+        ],
+        "type": "object",
+        "properties": {
+          "blogPostID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "The start of its text."
+          },
+          "authorName": {
+            "type": "string",
+            "description": "Who wrote it, when they still have an account.",
+            "nullable": true
+          },
+          "publishedAt": {
+            "type": "string",
+            "description": "Null for a draft, which only commissioners and sysadmins get.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "content": {
+            "type": "string",
+            "description": "The rich text, a JSON document: paragraphs and images, text marked bold, italic, a link, a size or a font."
+          }
+        },
+        "additionalProperties": false,
+        "description": "A post with its content."
+      },
+      "BlogPostSummaryDto": {
+        "required": [
+          "authorName",
+          "blogPostID",
+          "excerpt",
+          "publishedAt",
+          "title"
+        ],
+        "type": "object",
+        "properties": {
+          "blogPostID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "The start of its text."
+          },
+          "authorName": {
+            "type": "string",
+            "description": "Who wrote it, when they still have an account.",
+            "nullable": true
+          },
+          "publishedAt": {
+            "type": "string",
+            "description": "Null for a draft, which only commissioners and sysadmins get.",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "A post in the blog's list."
+      },
       "BracketDto": {
         "required": [
           "grandFinal",
@@ -17055,6 +17537,26 @@
         },
         "additionalProperties": false
       },
+      "SaveBlogPostRequest": {
+        "required": [
+          "content",
+          "title"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "content": {
+            "type": "string",
+            "description": "The rich text, a JSON document as GrifballWebApp.Application.Blog.BlogPostDto.Content.",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "What a writer saves of a post."
+      },
       "ScheduleConflict": {
         "required": [
           "kind",
@@ -21133,6 +21635,9 @@
     },
     {
       "name": "Backup"
+    },
+    {
+      "name": "Blog"
     },
     {
       "name": "Brackets"

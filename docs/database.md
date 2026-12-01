@@ -93,6 +93,20 @@ erDiagram
     XboxUsers |o--o| Users : "XboxUserID"
 ```
 
+### Blog
+
+The blog's posts and their uploaded images (2 tables).
+
+```mermaid
+erDiagram
+    BlogImages {
+        int BlogImageID PK
+    }
+    BlogPosts {
+        int BlogPostID PK
+    }
+```
+
 ### Discord
 
 Discord messages and the outbox (2 tables).

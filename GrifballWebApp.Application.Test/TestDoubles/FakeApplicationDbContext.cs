@@ -1,5 +1,6 @@
 using GrifballWebApp.Application.Database;
 using GrifballWebApp.Domain.Archive;
+using GrifballWebApp.Domain.Blog;
 using GrifballWebApp.Domain.Halo;
 using GrifballWebApp.Domain.LateLeague;
 using GrifballWebApp.Domain.League;
@@ -113,6 +114,8 @@ internal sealed class FakeApplicationDbContext :
     public DbSet<ChatChoice> ChatChoices { get; set; } = null!;
     public DbSet<SeasonSchedulingRules> SeasonSchedulingRules { get; set; } = null!;
     public DbSet<VoiceConsent> VoiceConsents { get; set; } = null!;
+    public DbSet<BlogPost> BlogPosts { get; set; } = null!;
+    public DbSet<BlogImage> BlogImages { get; set; } = null!;
     public DbSet<Vod> Vods { get; set; } = null!;
     public DbSet<SeasonMatch> SeasonMatches { get; set; } = null!;
     public DbSet<SeasonSignup> SeasonSignups { get; set; } = null!;
@@ -195,6 +198,8 @@ internal sealed class FakeApplicationDbContext :
         builder.ApplyConfiguration(new UserMergeConfiguration());
         builder.ApplyConfiguration(new DuplicateDismissalConfiguration());
         builder.ApplyConfiguration(new StatFlagConfiguration());
+        builder.ApplyConfiguration(new BlogPostConfiguration());
+        builder.ApplyConfiguration(new BlogImageConfiguration());
         builder.ApplyConfiguration(new ChatMonthConfiguration());
         builder.ApplyConfiguration(new ChatChoiceConfiguration());
         builder.ApplyConfiguration(new SeasonSchedulingRulesConfiguration());

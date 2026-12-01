@@ -12,6 +12,9 @@ export type { AvailabilityTimeslotDto } from './models/availability-timeslot-dto
 export type { BackupDownloadStatus } from './models/backup-download-status';
 export type { BackupExportStatus } from './models/backup-export-status';
 export type { BackupInfoDto } from './models/backup-info-dto';
+export type { BlogImageDto } from './models/blog-image-dto';
+export type { BlogPostDto } from './models/blog-post-dto';
+export type { BlogPostSummaryDto } from './models/blog-post-summary-dto';
 export type { BracketDto } from './models/bracket-dto';
 export type { BracketInfoDto } from './models/bracket-info-dto';
 export type { BracketLiveDto } from './models/bracket-live-dto';
@@ -176,6 +179,7 @@ export type { RoleDto } from './models/role-dto';
 export type { RoundDto } from './models/round-dto';
 export type { RoundRobinMode } from './models/round-robin-mode';
 export type { RouteStatsDto } from './models/route-stats-dto';
+export type { SaveBlogPostRequest } from './models/save-blog-post-request';
 export type { ScheduleConflict } from './models/schedule-conflict';
 export type { ScheduleConflictKind } from './models/schedule-conflict-kind';
 export type { ScheduledMatchDto } from './models/scheduled-match-dto';

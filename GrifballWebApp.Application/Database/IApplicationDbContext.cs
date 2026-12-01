@@ -1,4 +1,5 @@
 using GrifballWebApp.Domain.Archive;
+using GrifballWebApp.Domain.Blog;
 using GrifballWebApp.Domain.Halo;
 using GrifballWebApp.Domain.LateLeague;
 using GrifballWebApp.Domain.League;
@@ -64,6 +65,8 @@ public interface IApplicationDbContext
     DbSet<ScheduleRecommendation> ScheduleRecommendations { get; }
     DbSet<OutboxMessage> Outbox { get; }
     DbSet<StatFlag> StatFlags { get; }
+    DbSet<BlogPost> BlogPosts { get; }
+    DbSet<BlogImage> BlogImages { get; }
 
     // Identity's
     DbSet<User> Users { get; }
