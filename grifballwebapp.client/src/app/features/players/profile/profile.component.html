@@ -34,6 +34,7 @@
     @if (accountService.isSysAdmin() && profileStats()) {
       <a mat-stroked-button class="profile-edit" [routerLink]="['/usermanagement/edituser', userID()]">Edit user</a>
     }
+    <app-source-button page="User" [key]="userID()" />
     <app-calendar-subscribe [path]="calendarPath()" description="The matches of this player's teams" />
   </aside>
 

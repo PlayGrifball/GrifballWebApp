@@ -14,6 +14,7 @@ import { DraftHelperComponent } from '../draftHelper/draftHelper.component';
 import { TeamBuilderStore } from './teamBuilder.store';
 import { AppLog } from '@core/telemetry/appLog';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
+import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.component';
 
 @Component({
     selector: 'app-team-builder',
@@ -27,6 +28,7 @@ import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
         RouterLink,
         DraftHelperComponent,
         SkeletonComponent,
+        SourceButtonComponent,
     ],
     templateUrl: './teamBuilder.component.html',
     styleUrl: './teamBuilder.component.scss',

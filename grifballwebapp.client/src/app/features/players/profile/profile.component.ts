@@ -26,6 +26,7 @@ import { DataNoticeComponent } from '@shared/dataNotice/dataNotice.component';
 import { ProfileStore } from './profile.store';
 import { describePage, PageDescription, plural } from '@shared/pageMeta';
 import { activeYearSpan } from '@shared/eras';
+import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.component';
 
 /** The player as search results and link previews show them: their gamertag, seasons and championships. */
 export function describeProfile(profile: ProfileStatsDto): PageDescription | null {
@@ -71,6 +72,7 @@ export function describeProfile(profile: ProfileStatsDto): PageDescription | nul
     CalendarSubscribeComponent,
     SkeletonComponent,
     DataNoticeComponent,
+    SourceButtonComponent,
   ],
   templateUrl: './profile.component.html',
   styleUrl: './profile.component.scss',

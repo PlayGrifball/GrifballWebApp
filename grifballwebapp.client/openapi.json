@@ -3290,6 +3290,73 @@
         }
       }
     },
+    "/sources/{page}/{key}": {
+      "get": {
+        "tags": [
+          "PageSources"
+        ],
+        "summary": "The sheets and cells behind a page: page is which kind and key its ID (a Halo\nmatch's GUID), a page of rows at a time (at most GrifballWebApp.Application.Historical.HistoricalProvenanceService.MaxRows; a\ntake of 0 only counts them). A season not announced yet is staff's alone.",
+        "operationId": "GetPageSources",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SourcePage"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "skip",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "name": "take",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageSourcesDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/events": {
       "get": {
         "tags": [
@@ -15193,6 +15260,98 @@
         },
         "additionalProperties": false
       },
+      "PageSourceDto": {
+        "required": [
+          "cells",
+          "cellsUrl",
+          "detail",
+          "entity",
+          "entityKey",
+          "historicalProvenanceID",
+          "kind",
+          "sheet",
+          "sourceID",
+          "sourceTitle",
+          "sourceUrl",
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "historicalProvenanceID": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "entity": {
+            "type": "string"
+          },
+          "entityKey": {
+            "type": "string"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HistoricalProvenanceKind"
+              }
+            ]
+          },
+          "sourceID": {
+            "type": "string"
+          },
+          "sourceTitle": {
+            "type": "string",
+            "nullable": true
+          },
+          "sourceUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "sheet": {
+            "type": "string",
+            "nullable": true
+          },
+          "cells": {
+            "type": "string",
+            "nullable": true
+          },
+          "cellsUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "value": {
+            "type": "string",
+            "nullable": true
+          },
+          "detail": {
+            "type": "string",
+            "description": "Why the import did what it did. Never given for a change: a merge's names the accounts' login names.",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "A cell (or row of cells) of the archive behind something a page shows."
+      },
+      "PageSourcesDto": {
+        "required": [
+          "rows",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many rows the page has in all."
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PageSourceDto"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "A page's sources, a page of them at a time."
+      },
       "PaginationResultOfSeasonListItemDto": {
         "required": [
           "results",
@@ -18653,6 +18812,18 @@
           "None"
         ],
         "type": "string"
+      },
+      "SourcePage": {
+        "enum": [
+          "Season",
+          "MatchmakingSeason",
+          "Team",
+          "SeasonMatch",
+          "Match",
+          "User"
+        ],
+        "type": "string",
+        "description": "The pages that say where what they show came from."
       },
       "SpanDto": {
         "required": [

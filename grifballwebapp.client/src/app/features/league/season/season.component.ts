@@ -21,6 +21,7 @@ import { VodListComponent } from '@shared/vodList/vodList.component';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { SeasonStore } from './season.store';
 import { describePage, pageDate, PageDescription, plural } from '@shared/pageMeta';
+import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.component';
 
 /** The sections shown on the season page itself (the other tabs are their own pages). */
 export type SeasonView = 'overview' | 'schedule' | 'bracket';
@@ -76,6 +77,7 @@ function describeChampions(champions: SeasonSummaryDto['champions']): string | n
         SeasonPlayerStatsComponent,
         VodListComponent,
         SkeletonComponent,
+        SourceButtonComponent,
     ],
     changeDetection: ChangeDetectionStrategy.OnPush,
     providers: [SeasonStore],

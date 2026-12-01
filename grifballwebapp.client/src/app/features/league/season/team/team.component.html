@@ -9,6 +9,7 @@
                 <app-calendar-subscribe [path]="calendarPath()" description="This team's matches" />
             }
         }
+        <app-source-button page="Team" [key]="teamID()" />
     </div>
 
     @if (team()?.season?.isHistorical) {

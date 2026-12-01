@@ -42,6 +42,7 @@
       <div class="hud-page-head">
         <span class="hud-kicker">&gt; Late League archive</span>
         <h1 class="hud-title">{{d.season.name}}</h1>
+        <app-source-button page="MatchmakingSeason" [key]="matchmakingSeasonID()" />
       </div>
       <p class="hud-muted facts">
         @if (d.season.gameVersionName) {<span>{{d.season.gameVersionName}}</span>}

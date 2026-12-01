@@ -147,6 +147,8 @@ export type { GetHistoricalProvenance$Params as GetHistoricalProvenance$Params }
 export { getHistoricalProvenance as getHistoricalProvenance } from './fn/historical-import/get-historical-provenance';
 export type { GetHistoricalSourceProvenance$Params as GetHistoricalSourceProvenance$Params } from './fn/historical-import/get-historical-source-provenance';
 export { getHistoricalSourceProvenance as getHistoricalSourceProvenance } from './fn/historical-import/get-historical-source-provenance';
+export type { GetPageSources$Params as GetPageSources$Params } from './fn/page-sources/get-page-sources';
+export { getPageSources as getPageSources } from './fn/page-sources/get-page-sources';
 export type { CurrentAndFutureEvents$Params as CurrentAndFutureEvents$Params } from './fn/home/current-and-future-events';
 export { currentAndFutureEvents as currentAndFutureEvents } from './fn/home/current-and-future-events';
 export type { Login$Params as Login$Params } from './fn/identity/login';

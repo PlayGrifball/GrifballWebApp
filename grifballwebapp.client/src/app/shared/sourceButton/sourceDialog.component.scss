@@ -1,0 +1,48 @@
+.src-note {
+  margin: 0 0 12px;
+  color: var(--hud-muted);
+  font-size: 13px;
+}
+
+.src-title {
+  margin: 16px 0 8px;
+  font-size: 15px;
+  color: var(--hud-heading);
+  overflow-wrap: anywhere;
+}
+
+.src-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.src-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+}
+
+.src-kind {
+  font-weight: 600;
+  color: var(--hud-heading);
+}
+
+.src-where {
+  overflow-wrap: anywhere;
+}
+
+.src-value {
+  margin: 0;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.src-detail {
+  margin: 0;
+}

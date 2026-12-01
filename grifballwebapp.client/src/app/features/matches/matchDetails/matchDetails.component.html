@@ -9,6 +9,7 @@
     }
     <h1 class="hud-title hud-title--md">Match details</h1>
     <span class="md-id">{{matchID()}}</span>
+    <app-source-button page="Match" [key]="matchID()" />
   </div>
 
   @switch (state()) {

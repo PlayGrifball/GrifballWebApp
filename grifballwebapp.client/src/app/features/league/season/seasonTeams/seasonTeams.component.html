@@ -2,6 +2,7 @@
   <div class="hud-page-head">
     <a class="hud-kicker teams-kicker" [routerLink]="['/season', seasonID()]">&gt; {{ summary()?.seasonName ?? 'Season' }} · Teams &amp; Rosters</a>
     <h1 class="hud-title">Teams &amp; Rosters</h1>
+    <app-source-button page="Season" [key]="seasonID()" />
   </div>
 
   @if (isHistorical()) {

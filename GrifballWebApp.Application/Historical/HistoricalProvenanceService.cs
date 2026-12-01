@@ -1,5 +1,6 @@
 using System.Globalization;
 using GrifballWebApp.Application.Database;
+using GrifballWebApp.Application.Seasons;
 using GrifballWebApp.Domain.Archive;
 using Microsoft.EntityFrameworkCore;
 
@@ -28,17 +29,234 @@ public sealed record HistoricalProvenanceDto
     public string? Detail { get; init; }
 }
 
+/// <summary>The pages that say where what they show came from.</summary>
+public enum SourcePage
+{
+    Season,
+    MatchmakingSeason,
+    Team,
+    SeasonMatch,
+    Match,
+    User,
+}
+
+/// <summary>A cell (or row of cells) of the archive behind something a page shows: <see cref="HistoricalProvenanceDto"/> as
+/// everyone may read it.</summary>
+public sealed record PageSourceDto
+{
+    public required long HistoricalProvenanceID { get; init; }
+    public required string Entity { get; init; }
+    public required string EntityKey { get; init; }
+    public required HistoricalProvenanceKind Kind { get; init; }
+    public required string SourceID { get; init; }
+    public string? SourceTitle { get; init; }
+    public string? SourceUrl { get; init; }
+    public string? Sheet { get; init; }
+    public string? Cells { get; init; }
+    public string? CellsUrl { get; init; }
+    public string? Value { get; init; }
+    /// <summary>Why the import did what it did. Never given for a change: a merge's names the accounts' login names.</summary>
+    public string? Detail { get; init; }
+}
+
+/// <summary>A page's sources, a page of them at a time.</summary>
+public sealed record PageSourcesDto
+{
+    /// <summary>How many rows the page has in all.</summary>
+    public required int Total { get; init; }
+    public required List<PageSourceDto> Rows { get; init; }
+}
+
 /// <summary>
-/// Reads where the historical import got its rows from (<see cref="HistoricalProvenance"/>), for sysadmins tracking bad data
-/// back to its sheet: an entity's rows (a user's with those of the placeholders merged into them), and what one source or
-/// tab made.
+/// Reads where the historical import got its rows from (<see cref="HistoricalProvenance"/>): for the site's pages, what each
+/// shows (<see cref="ForPage"/>, everyone's); for sysadmins tracking bad data back to its sheet, an entity's rows (a user's
+/// with those of the placeholders merged into them) and what one source or tab made.
 /// </summary>
-public class HistoricalProvenanceService(IApplicationDbContext context)
+public class HistoricalProvenanceService(IApplicationDbContext context, SeasonVisibility visibility)
 {
     /// <summary>The most rows one lookup returns.</summary>
     public const int MaxRows = 500;
     /// <summary>The longest merge chain followed back from a user (a placeholder merged into one merged into another).</summary>
     private const int MaxMergeDepth = 10;
+    /// <summary>The most entity keys one statement asks for.</summary>
+    private const int KeyBatch = 500;
+
+    /// <summary>The entities of one type that a page shows.</summary>
+    private sealed record Scope(string Entity, List<string> Keys);
+
+    /// <summary>
+    /// Where what a page shows came from: the rows of its own entity first, then of what it lists (a season's teams and
+    /// matches, a team's roster, a player's stats), a page at a time. Only of seasons <paramref name="viewer"/> may see; null
+    /// when there is no such page for them. A <paramref name="take"/> of 0 only counts.
+    /// </summary>
+    public async Task<PageSourcesDto?> ForPage(SourcePage page, string key, SeasonViewer viewer, int skip, int take, CancellationToken ct)
+    {
+        if (await Scopes(page, key.Trim(), viewer, ct) is not { } scopes)
+            return null;
+        skip = Math.Max(0, skip);
+        take = Math.Clamp(take, 0, MaxRows);
+        var total = 0;
+        var rows = new List<HistoricalProvenance>();
+        foreach (var scope in scopes)
+        {
+            foreach (var batch in scope.Keys.Chunk(KeyBatch))
+            {
+                var query = context.HistoricalProvenance.AsNoTracking().Where(p => p.Entity == scope.Entity && batch.Contains(p.EntityKey));
+                var count = await query.CountAsync(ct);
+                total += count;
+                if (rows.Count < take && skip < count)
+                    rows.AddRange(await query
+                        .OrderBy(p => p.EntityKey).ThenBy(p => p.Kind).ThenBy(p => p.SourceID).ThenBy(p => p.Sheet).ThenBy(p => p.Cells)
+                        .ThenBy(p => p.HistoricalProvenanceID)
+                        .Skip(skip).Take(take - rows.Count)
+                        .ToListAsync(ct));
+                skip = Math.Max(0, skip - count);
+            }
+        }
+        var found = await Dtos(rows, ct);
+        return new PageSourcesDto
+        {
+            Total = total,
+            Rows = [.. found.Select(d => new PageSourceDto
+            {
+                HistoricalProvenanceID = d.HistoricalProvenanceID,
+                Entity = d.Entity,
+                EntityKey = d.EntityKey,
+                Kind = d.Kind,
+                SourceID = d.SourceID,
+                SourceTitle = d.SourceTitle,
+                SourceUrl = d.SourceUrl,
+                Sheet = d.Sheet,
+                Cells = d.Cells,
+                CellsUrl = d.CellsUrl,
+                Value = d.Value,
+                Detail = d.Kind == HistoricalProvenanceKind.Changed ? null : d.Detail,
+            })],
+        };
+    }
+
+    /// <summary>What a page shows, its own entity first; null when there is no such page for the viewer.</summary>
+    private async Task<List<Scope>?> Scopes(SourcePage page, string key, SeasonViewer viewer, CancellationToken ct)
+    {
+        if (page == SourcePage.Match)
+            return Guid.TryParse(key, out var matchID) ? await MatchScopes(matchID, viewer, ct) : null;
+        if (!int.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out var id))
+            return null;
+        return page switch
+        {
+            SourcePage.Season => await SeasonScopes(id, viewer, ct),
+            SourcePage.MatchmakingSeason => await MatchmakingSeasonScopes(id, ct),
+            SourcePage.Team => await TeamScopes(id, viewer, ct),
+            SourcePage.SeasonMatch => await SeasonMatchScopes(id, viewer, ct),
+            SourcePage.User => await UserScopes(id, viewer, ct),
+            _ => null,
+        };
+    }
+
+    private async Task<List<Scope>?> SeasonScopes(int seasonID, SeasonViewer viewer, CancellationToken ct)
+    {
+        if (!await visibility.CanSeeSeason(seasonID, viewer, ct))
+            return null;
+        var season = context.Seasons.Where(s => s.SeasonID == seasonID);
+        return
+        [
+            new(nameof(Domain.League.Season), [Key(seasonID)]),
+            new(nameof(Domain.League.SeasonAward), await Keys(season.SelectMany(s => s.Awards).Select(a => a.SeasonAwardID), ct)),
+            new(nameof(Domain.League.PlayerChampionship), await Keys(season.SelectMany(s => s.PlayerChampionships).Select(c => c.PlayerChampionshipID), ct)),
+            new(nameof(Domain.League.Team), await Keys(context.Teams.Where(t => t.SeasonID == seasonID).Select(t => t.TeamID), ct)),
+            new(nameof(Domain.League.SeasonMatch), await Keys(context.SeasonMatches.Where(m => m.SeasonID == seasonID).Select(m => m.SeasonMatchID), ct)),
+            new(nameof(Domain.League.PlayerSeasonStat), await Keys(context.PlayerSeasonStats.Where(p => p.SeasonID == seasonID).Select(p => p.PlayerSeasonStatID), ct)),
+            new(nameof(RecordedGame), await Keys(context.RecordedGames.Where(g => g.SeasonID == seasonID).Select(g => g.RecordedGameID), ct)),
+        ];
+    }
+
+    private async Task<List<Scope>?> MatchmakingSeasonScopes(int id, CancellationToken ct)
+    {
+        if (!await context.MatchmakingSeasons.AnyAsync(s => s.MatchmakingSeasonID == id, ct))
+            return null;
+        return
+        [
+            new(nameof(Domain.LateLeague.MatchmakingSeason), [Key(id)]),
+            new(nameof(Domain.LateLeague.MatchmakingLadderRank), await Keys(context.MatchmakingLadderRanks.Where(r => r.MatchmakingSeasonID == id).Select(r => r.MatchmakingLadderRankID), ct)),
+            new(nameof(Domain.LateLeague.MatchmakingPlayerStat), await Keys(context.MatchmakingPlayerStats.Where(p => p.MatchmakingSeasonID == id).Select(p => p.MatchmakingPlayerStatID), ct)),
+            new(nameof(Domain.LateLeague.MatchedMatch), await Keys(context.MatchedMatches.Where(m => m.MatchmakingSeasonID == id).Select(m => m.Id), ct)),
+        ];
+    }
+
+    private async Task<List<Scope>?> TeamScopes(int teamID, SeasonViewer viewer, CancellationToken ct)
+    {
+        if (!await visibility.CanSeeTeam(teamID, viewer, ct))
+            return null;
+        var team = context.Teams.Where(t => t.TeamID == teamID);
+        var seasonID = await team.Select(t => t.SeasonID).FirstAsync(ct);
+        var season = context.Seasons.Where(s => s.SeasonID == seasonID);
+        return
+        [
+            new(nameof(Domain.League.Team), [Key(teamID)]),
+            new(nameof(Domain.League.TeamPlayer), await Keys(team.SelectMany(t => t.TeamPlayers).Select(p => p.TeamPlayerID), ct)),
+            new(nameof(Domain.League.PlayerSeasonStat), await Keys(context.PlayerSeasonStats.Where(p => p.TeamID == teamID).Select(p => p.PlayerSeasonStatID), ct)),
+            new(nameof(Domain.League.PlayerChampionship), await Keys(season.SelectMany(s => s.PlayerChampionships).Where(c => c.TeamID == teamID).Select(c => c.PlayerChampionshipID), ct)),
+            new(nameof(Domain.League.SeasonAward), await Keys(season.SelectMany(s => s.Awards).Where(a => a.TeamID == teamID).Select(a => a.SeasonAwardID), ct)),
+        ];
+    }
+
+    private async Task<List<Scope>?> SeasonMatchScopes(int seasonMatchID, SeasonViewer viewer, CancellationToken ct)
+    {
+        if (!await visibility.CanSeeSeasonMatch(seasonMatchID, viewer, ct))
+            return null;
+        var series = await context.SeasonSeriesGames.Where(g => g.SeasonMatchID == seasonMatchID)
+            .Select(g => new { g.MatchID, g.RecordedGameID }).ToListAsync(ct);
+        var recorded = series.Where(g => g.RecordedGameID != null).Select(g => g.RecordedGameID!.Value).Distinct().Order().ToList();
+        var games = context.RecordedGames.Where(g => recorded.Contains(g.RecordedGameID));
+        return
+        [
+            new(nameof(Domain.League.SeasonMatch), [Key(seasonMatchID)]),
+            new(nameof(RecordedGame), [.. recorded.Select(Key)]),
+            new(nameof(RecordedGameTeam), await Keys(games.SelectMany(g => g.Teams).Select(t => t.RecordedGameTeamID), ct)),
+            new(nameof(RecordedGameParticipant), await Keys(context.RecordedGameLines.Where(l => recorded.Contains(l.RecordedGameID)).Select(l => l.RecordedGameParticipantID), ct)),
+            new(nameof(Domain.Halo.Match), [.. series.Where(g => g.MatchID != null).Select(g => g.MatchID!.Value.ToString()).Distinct()]),
+        ];
+    }
+
+    /// <summary>A Halo match's: none of one a season the viewer may not see plays.</summary>
+    private async Task<List<Scope>?> MatchScopes(Guid matchID, SeasonViewer viewer, CancellationToken ct)
+    {
+        var seasonMatches = await context.SeasonSeriesGames.Where(g => g.MatchID == matchID).Select(g => g.SeasonMatchID).ToListAsync(ct);
+        foreach (var seasonMatchID in seasonMatches)
+        {
+            if (!await visibility.CanSeeSeasonMatch(seasonMatchID, viewer, ct))
+                return null;
+        }
+        return [new(nameof(Domain.Halo.Match), [matchID.ToString()])];
+    }
+
+    private async Task<List<Scope>> UserScopes(int userID, SeasonViewer viewer, CancellationToken ct)
+    {
+        var seasons = visibility.Visible(viewer);
+        var visible = context.Seasons.Where(s => seasons.Any(v => v.SeasonID == s.SeasonID));
+        List<string> users = [Key(userID), .. (await MergedInto(userID, ct)).Order().Select(Key)];
+        return
+        [
+            new(nameof(Domain.Players.User), users),
+            new(nameof(Domain.League.PlayerChampionship), await Keys(visible.SelectMany(s => s.PlayerChampionships).Where(c => c.UserID == userID).Select(c => c.PlayerChampionshipID), ct)),
+            new(nameof(Domain.League.SeasonAward), await Keys(visible.SelectMany(s => s.Awards).Where(a => a.UserID == userID).Select(a => a.SeasonAwardID), ct)),
+            new(nameof(Domain.League.TeamPlayer), await Keys(context.Teams.Where(t => seasons.Any(s => s.SeasonID == t.SeasonID))
+                .SelectMany(t => t.TeamPlayers).Where(p => p.UserID == userID).Select(p => p.TeamPlayerID), ct)),
+            new(nameof(Domain.League.PlayerSeasonStat), await Keys(context.PlayerSeasonStats
+                .Where(p => p.UserID == userID && seasons.Any(s => s.SeasonID == p.SeasonID)).Select(p => p.PlayerSeasonStatID), ct)),
+            new(nameof(Domain.LateLeague.MatchmakingLadderRank), await Keys(context.MatchmakingLadderRanks.Where(r => r.UserID == userID).Select(r => r.MatchmakingLadderRankID), ct)),
+            new(nameof(Domain.LateLeague.MatchmakingPlayerStat), await Keys(context.MatchmakingPlayerStats.Where(p => p.UserID == userID).Select(p => p.MatchmakingPlayerStatID), ct)),
+            new(nameof(RecordedGameParticipant), await Keys(context.RecordedGameLines
+                .Where(l => l.UserID == userID && context.RecordedGames.Any(g => g.RecordedGameID == l.RecordedGameID
+                    && (g.SeasonID == null || seasons.Any(s => s.SeasonID == g.SeasonID))))
+                .Select(l => l.RecordedGameParticipantID), ct)),
+        ];
+    }
+
+    private static string Key(int id) => id.ToString(CultureInfo.InvariantCulture);
+
+    private static async Task<List<string>> Keys(IQueryable<int> ids, CancellationToken ct)
+        => [.. (await ids.ToListAsync(ct)).Order().Select(Key)];
 
     /// <summary>
     /// <paramref name="entity"/> <paramref name="key"/>'s rows, the cells that made it first, then the ones the latest run read
