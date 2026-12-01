@@ -4050,6 +4050,12 @@ namespace GrifballWebApp.Migrations.SqlServer.Migrations
                     b.Property<long?>("XboxUserID")
                         .HasColumnType("bigint");
 
+                    b.Property<int?>("XboxVerification")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("XboxVerifiedAt")
+                        .HasColumnType("datetime2");
+
                     b.HasKey("Id");
 
                     b.HasIndex("DiscordUserID")
@@ -4079,6 +4085,8 @@ namespace GrifballWebApp.Migrations.SqlServer.Migrations
                             t.HasCheckConstraint("CK_Auth_Users_LateLeagueRecord", "MMR >= 0 AND Wins >= 0 AND Losses >= 0 AND WinStreak >= 0 AND LossStreak >= 0 AND (WinStreak = 0 OR LossStreak = 0) AND WinStreak <= Wins AND LossStreak <= Losses");
 
                             t.HasCheckConstraint("CK_Auth_Users_RegionHasSource", "(RegionID IS NULL AND RegionSource IS NULL) OR (RegionID IS NOT NULL AND RegionSource IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_Auth_Users_XboxVerificationOfATie", "(XboxVerification IS NULL AND XboxVerifiedAt IS NULL) OR (XboxVerification IN (1, 2) AND XboxVerifiedAt IS NOT NULL AND XboxUserID IS NOT NULL)");
                         });
 
                     b.ToTable(tb => tb.IsTemporal(ttb =>

@@ -7036,6 +7036,12 @@ namespace GrifballWebApp.Migrations.Sqlite.Migrations
                     b.Property<long?>("XboxUserID")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("XboxVerification")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("XboxVerifiedAt")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.HasIndex("DiscordUserID")
@@ -7066,6 +7072,8 @@ namespace GrifballWebApp.Migrations.Sqlite.Migrations
                             t.HasCheckConstraint("CK_Auth_Users_LateLeagueRecord", "MMR >= 0 AND Wins >= 0 AND Losses >= 0 AND WinStreak >= 0 AND LossStreak >= 0 AND (WinStreak = 0 OR LossStreak = 0) AND WinStreak <= Wins AND LossStreak <= Losses");
 
                             t.HasCheckConstraint("CK_Auth_Users_RegionHasSource", "(RegionID IS NULL AND RegionSource IS NULL) OR (RegionID IS NOT NULL AND RegionSource IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_Auth_Users_XboxVerificationOfATie", "(XboxVerification IS NULL AND XboxVerifiedAt IS NULL) OR (XboxVerification IN (1, 2) AND XboxVerifiedAt IS NOT NULL AND XboxUserID IS NOT NULL)");
                         });
 
                     b.HasAnnotation("Sqlite:UseSqlReturningClause", false);
@@ -7223,6 +7231,14 @@ namespace GrifballWebApp.Migrations.Sqlite.Migrations
                     b.Property<long?>("XboxUserID")
                         .HasColumnType("INTEGER")
                         .HasColumnName("XboxUserID");
+
+                    b.Property<int?>("XboxVerification")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("XboxVerification");
+
+                    b.Property<DateTime?>("XboxVerifiedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("XboxVerifiedAt");
 
                     b.HasIndex("DiscordUserID", "PeriodEnd");
 

@@ -40,6 +40,54 @@ public class UserAggregateTests
     }
 
     [Test]
+    public void VerifyXbox_IsOfTheTiedAccountOnly_AndKeepsTheStrongerProof()
+    {
+        var first = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var later = first.AddDays(1);
+        var user = User.Register("alice");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(user.VerifyXbox(10, XboxProof.XboxSignIn, first), Is.False, "Tied to nothing");
+            user.TieToXbox(10);
+            Assert.That(user.XboxVerification, Is.Null, "A tie alone proves nothing");
+            Assert.That(user.VerifyXbox(20, XboxProof.XboxSignIn, first), Is.False, "Another account");
+            Assert.That(user.XboxVerification, Is.Null);
+            Assert.That(user.VerifyXbox(10, XboxProof.DiscordConnection, first), Is.True);
+            Assert.That((user.XboxVerification, user.XboxVerifiedAt), Is.EqualTo(((XboxProof?)XboxProof.DiscordConnection, (DateTime?)first)));
+            Assert.That(user.VerifyXbox(10, XboxProof.XboxSignIn, later), Is.True);
+            Assert.That(user.VerifyXbox(10, XboxProof.DiscordConnection, later.AddDays(1)), Is.True);
+            Assert.That((user.XboxVerification, user.XboxVerifiedAt), Is.EqualTo(((XboxProof?)XboxProof.XboxSignIn, (DateTime?)later)), "Never weakened");
+            Assert.Throws<ArgumentOutOfRangeException>(() => user.VerifyXbox(10, (XboxProof)0, later));
+        }
+    }
+
+    [Test]
+    public void XboxVerification_EndsWithTheTie_AndMovesWithTheAccountInAMerge()
+    {
+        var at = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var untied = User.Register("alice");
+        untied.TieToXbox(10);
+        untied.VerifyXbox(10, XboxProof.XboxSignIn, at);
+        untied.UntieXbox();
+        var source = User.Register("bob");
+        source.TieToXbox(20);
+        source.VerifyXbox(20, XboxProof.DiscordConnection, at);
+        var target = User.Register("carol");
+        target.TieToXbox(30);
+        target.VerifyXbox(30, XboxProof.XboxSignIn, at);
+
+        target.TakeXboxFrom(source);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((untied.XboxVerification, untied.XboxVerifiedAt), Is.EqualTo(((XboxProof?)null, (DateTime?)null)));
+            Assert.That((target.XboxUserID, target.XboxVerification), Is.EqualTo(((long?)20, (XboxProof?)XboxProof.DiscordConnection)));
+            Assert.That((source.XboxVerification, source.XboxVerifiedAt), Is.EqualTo(((XboxProof?)null, (DateTime?)null)));
+        }
+    }
+
+    [Test]
     public void ImportPlaceholder_IsADummyUser_ShownByItsGamertag()
     {
         var placeholder = User.ImportPlaceholder("historical:Old Tag", "Old Tag", null);

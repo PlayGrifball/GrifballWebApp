@@ -14,6 +14,7 @@ namespace GrifballWebApp.Domain.Players;
 /// <item>made by <see cref="Register"/> (a person) or <see cref="ImportPlaceholder"/> (a dummy user for a gamertag);</item>
 /// <item>tied to an Xbox account and untied (<see cref="TieToXbox(XboxUser)"/>, <see cref="UntieXbox"/>), and a dummy user
 /// made a real one or back (<see cref="BecomeRealUser"/>, <see cref="BecomeDummy"/>): the placeholder's lifecycle;</item>
+/// <item>the Xbox account proven theirs (<see cref="VerifyXbox"/>);</item>
 /// <item>linked to a Discord account (<see cref="LinkDiscord(long)"/>), a region chosen (<see cref="ChooseRegion"/>), a
 /// display name given (<see cref="Rename"/>);</item>
 /// <item>a Late League result recorded (<see cref="RecordLateLeagueWin"/>, <see cref="RecordLateLeagueLoss"/>);</item>
@@ -173,6 +174,11 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
 
     public long? XboxUserID { get; private set; }
     public XboxUser? XboxUser { get; private set; }
+    /// <summary>How the user proved the Xbox account is theirs (<see cref="VerifyXbox"/>); null while nobody has: a typed
+    /// gamertag, the import's tie, a sysadmin's.</summary>
+    public XboxProof? XboxVerification { get; private set; }
+    /// <summary>When it was proven, set with <see cref="XboxVerification"/>.</summary>
+    public DateTime? XboxVerifiedAt { get; private set; }
     public long? DiscordUserID { get; private set; }
     public DiscordUser? DiscordUser { get; private set; }
     // Read-only: other aggregates (a team, a season's signups) and Identity add these rows, never through the user (EF uses
@@ -258,7 +264,28 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
     {
         XboxUserID = null;
         XboxUser = null;
+        XboxVerification = null;
+        XboxVerifiedAt = null;
         Changed();
+    }
+
+    /// <summary>
+    /// The person proved they own the Xbox account the user is tied to. Refused (false), changing nothing, for any other
+    /// account: tie it first (<see cref="TieToXbox(XboxUser)"/>). Proven again, the stronger proof stays
+    /// (<see cref="XboxProof"/>'s order); the same or a weaker one changes nothing. Untying ends it.
+    /// </summary>
+    public bool VerifyXbox(long xboxUserID, XboxProof proof, DateTime at)
+    {
+        if (!Enum.IsDefined(proof))
+            throw new ArgumentOutOfRangeException(nameof(proof));
+        if (XboxUserID != xboxUserID)
+            return false;
+        if (XboxVerification >= proof)
+            return true;
+        XboxVerification = proof;
+        XboxVerifiedAt = at;
+        Changed();
+        return true;
     }
 
     /// <summary>A dummy user made a real one (a sysadmin's call): no longer a placeholder a sign-up takes over.</summary>
@@ -411,6 +438,11 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         // The keys alone, as EF fixes the navigations up from them (either user's may be loaded)
         from.XboxUserID = null;
         XboxUserID = xboxUserID;
+        // The proof is of the account, so it goes with it
+        XboxVerification = from.XboxVerification;
+        XboxVerifiedAt = from.XboxVerifiedAt;
+        from.XboxVerification = null;
+        from.XboxVerifiedAt = null;
         Changed();
         from.Changed();
     }
