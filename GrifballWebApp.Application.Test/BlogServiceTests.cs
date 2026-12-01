@@ -112,11 +112,11 @@ public class BlogServiceTests
         var second = await _blog.UploadImageAsync(Png);
         // A draft's images are read by anyone who has their address, so it can't be guessed from another's
         var address = uploaded.Url[BlogContent.ImagePath.Length..];
-        Assert.That(Guid.TryParseExact(address, "D", out _), Is.True, address);
-        Assert.That(second.Url, Is.Not.EqualTo(uploaded.Url));
 
         using (Assert.EnterMultipleScope())
         {
+            Assert.That(Guid.TryParseExact(address, "D", out _), Is.True, address);
+            Assert.That(second.Url, Is.Not.EqualTo(uploaded.Url));
             Assert.That(uploaded.Url, Is.EqualTo(BlogContent.ImagePath + uploaded.BlogImageID));
             Assert.That(read!.ContentType, Is.EqualTo("image/png"));
             Assert.That(read.Content, Is.EqualTo(Png));

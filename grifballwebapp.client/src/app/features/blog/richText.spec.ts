@@ -5,5 +5,5 @@ describe('isLinkable', () => {
     it(`takes ${href}`, () => expect(isLinkable(href)).toBeTrue());
 
   for (const href of ['javascript:alert(1)', '//example.com', 'seasons', 'https://', 'https://a b', '/\\example.com', 'https://[', '/a\u0001', `/${'a'.repeat(2000)}`])
-    it(`refuses ${href}`, () => expect(isLinkable(href)).toBeFalse());
+    it(`refuses ${JSON.stringify(href)}`, () => expect(isLinkable(href)).toBeFalse());
 });

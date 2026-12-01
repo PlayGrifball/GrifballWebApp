@@ -130,6 +130,9 @@ describe('BlogEditorComponent', () => {
   });
 
   it('asks before leaving unsaved writing', async () => {
+    // Karma takes a beforeunload for a reload of its own page: its handler is set aside while this dispatches one
+    const karma = window.onbeforeunload;
+    window.onbeforeunload = null;
     await load(draft);
     const confirm = spyOn(window, 'confirm').and.returnValue(false);
     const clean = new Event('beforeunload', { cancelable: true });
@@ -139,6 +142,7 @@ describe('BlogEditorComponent', () => {
     component.title.setValue('Changed');
     const dirty = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(dirty);
+    window.onbeforeunload = karma;
 
     expect(clean.defaultPrevented).toBeFalse();
     expect(dirty.defaultPrevented).toBeTrue();

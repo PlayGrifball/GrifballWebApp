@@ -41,6 +41,9 @@ import { CommissionerDashboardComponent } from './features/league/commissionerDa
 import { StatFlagsComponent } from './features/league/statFlags/statFlags.component';
 import { RescheduleRequestComponent } from './features/league/rescheduleRequest/rescheduleRequest.component';
 import { NotFoundComponent } from './core/layout/notFound/notFound.component';
+import { BlogListComponent } from './features/blog/blogList/blogList.component';
+import { BlogPostComponent } from './features/blog/blogPost/blogPost.component';
+import { BlogEditorComponent } from './features/blog/blogEditor/blogEditor.component';
 
 // Walks `children` recursively so a redirect nested under a parent route isn't missed.
 function flattenRoutes(routes: Route[]): Route[] {
@@ -268,6 +271,10 @@ describe('APP_ROUTES lazy loading', () => {
     'leaderboards': LeaderboardsComponent,
     'late-league': LateLeagueComponent,
     'late-league/:matchmakingSeasonID': LateLeagueComponent,
+    'blog': BlogListComponent,
+    'blog/new': BlogEditorComponent,
+    'blog/:blogPostID': BlogPostComponent,
+    'blog/:blogPostID/edit': BlogEditorComponent,
     'chat': ChatComponent,
     'excel': ExcelComponent,
     'excel/:inputSpreadsheetId/:inputSheetName': ExcelComponent,
@@ -299,7 +306,7 @@ describe('APP_ROUTES lazy loading', () => {
       'usermanagement/edituser/:userID', 'usermanagement/mergeuser',
       'usermanagement/mergeuser/:fromInput', 'usermanagement/mergeuser/:fromInput/:toInput', 'usermanagement/claims',
       'usermanagement/merges', 'usermanagement/pastgamertags', 'excel', 'excel/:inputSpreadsheetId/:inputSheetName', 'commissioner-dashboard',
-      'stat-flags',
+      'stat-flags', 'blog/new', 'blog/:blogPostID/edit',
     ]));
   });
 });
