@@ -39,13 +39,13 @@ export class XboxVerificationComponent implements OnInit {
 
   constructor() {
     // Verified by the link the page just finished, or in another tab
-    liveReload(() => [LiveTopics.player(this.userID())], () => this.load());
+    liveReload(() => [LiveTopics.player(this.userID())], () => this.reload());
   }
 
   ngOnInit(): void {
     // The browser's cookie says who you are: the server draws nothing
     if (this.isBrowser)
-      this.load();
+      this.reload();
   }
 
   /** Off to Xbox to link it, which verifies it. */
@@ -69,7 +69,8 @@ export class XboxVerificationComponent implements OnInit {
     });
   }
 
-  private load(): void {
+  /** Asks the server again: a proof made on this page (the Discord one) is shown without waiting for a live change. */
+  reload(): void {
     this.externalLogins.getMyXboxVerification().subscribe({
       next: r => this._status.set(r),
       error: e => this.log.warn('Failed to load the Xbox verification', e),

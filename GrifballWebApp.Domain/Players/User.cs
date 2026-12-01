@@ -429,11 +429,14 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
     }
 
     /// <summary>A merge: the source's Xbox account becomes this user's, in place of any it had, and the source is untied.
-    /// Nothing changes when the source has none.</summary>
+    /// Nothing changes when the source has none. Except that an account this user has proven theirs (<see cref="VerifyXbox"/>) is never
+    /// replaced by another: it is the one fact about them the merge may not lose, and the source's tie goes with the source.</summary>
     public void TakeXboxFrom(User from)
     {
         ArgumentNullException.ThrowIfNull(from);
         if (from == this || from.XboxUserID is not long xboxUserID)
+            return;
+        if (XboxVerification is not null && XboxUserID != xboxUserID)
             return;
         // The keys alone, as EF fixes the navigations up from them (either user's may be loaded)
         from.XboxUserID = null;

@@ -1,7 +1,7 @@
 import { isPlatformBrowser } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Location } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit, PLATFORM_ID, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, PLATFORM_ID, computed, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { ExternalLoginsService } from '@api/services/external-logins.service';
@@ -30,6 +30,7 @@ export class VerifyComponent implements OnInit {
   private readonly externalLogins = inject(ExternalLoginsService);
 
   readonly personID = computed(() => this.account.personID());
+  private readonly prompt = viewChild(XboxVerificationComponent);
   private readonly _message = signal<string | null>(null);
   readonly message = this._message.asReadonly();
   /** The Discord account was another account's: the offer to merge it into this one. */
@@ -54,7 +55,11 @@ export class VerifyComponent implements OnInit {
   private finishDiscord(): void {
     this.location.replaceState('/verify');
     this.externalLogins.verifyMyXboxWithDiscord().subscribe({
-      next: () => this._message.set('Verified with the Xbox account connected to your Discord.'),
+      next: () => {
+        this._message.set('Verified with the Xbox account connected to your Discord.');
+        // Its status was asked for as the page opened, before this proof: ask again
+        this.prompt()?.reload();
+      },
       error: (e: HttpErrorResponse) => {
         this._offer.set(mergeOfferOf(e));
         this._message.set(errorText(e, 'Failed to verify with Discord'));

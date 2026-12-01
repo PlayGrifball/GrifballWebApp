@@ -35,11 +35,12 @@ public class ExternalLoginsController : ControllerBase
     public static readonly TimeSpan LinkTokenLifetime = TimeSpan.FromMinutes(5);
     public const string MergeTokenPurpose = "GrifballWebApp.ExternalLogins.Merge";
     public static readonly TimeSpan MergeTokenLifetime = TimeSpan.FromMinutes(10);
-    /// <summary>The members a link refused with an offer to merge adds to its problem.</summary>
     /// <summary>The link token's purpose for proving a gamertag with the Xbox connection of the Discord account (it asks Discord for the `connections` scope).</summary>
     public const string VerifyPurpose = "verify";
-    public const string MergeTokenMember = "mergeToken";
     private static readonly string[] DiscordVerificationScope = ["identify", "connections"];
+    /// <summary>The member of a link's refusal that carries the token to merge the other account in.</summary>
+    public const string MergeTokenMember = "mergeToken";
+    /// <summary>The member of a link's refusal that names the other account.</summary>
     public const string MergeAccountMember = "mergeAccount";
 
     private readonly SignInManager<User> _signInManager;

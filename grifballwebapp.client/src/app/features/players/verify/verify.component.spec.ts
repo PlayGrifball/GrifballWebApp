@@ -10,9 +10,13 @@ import { XboxVerificationComponent } from '../profile/xboxVerification/xboxVerif
 import { VerifyComponent } from './verify.component';
 
 // Its own spec covers the prompt.
+let reloads = 0;
 @Component({ selector: 'app-xbox-verification', template: '<p>prompt</p>' })
 class XboxVerificationStubComponent {
   readonly userID = input.required<number>();
+  reload(): void {
+    reloads++;
+  }
 }
 
 describe('VerifyComponent', () => {
@@ -47,6 +51,7 @@ describe('VerifyComponent', () => {
   }
 
   beforeEach(() => {
+    reloads = 0;
     query = {};
     location = jasmine.createSpyObj('Location', ['replaceState']);
   });
@@ -96,6 +101,7 @@ describe('VerifyComponent', () => {
       fixture.detectChanges();
 
       expect(status()).toBe('Verified with the Xbox account connected to your Discord.');
+      expect(reloads).withContext('the prompt asks again, or it stays on screen over the news').toBe(1);
     });
 
     it('says why it could not', () => {
@@ -106,6 +112,7 @@ describe('VerifyComponent', () => {
 
       expect(status()).toBe('Your Discord has no verified Xbox account connected.');
       expect(el().querySelector('.verify-merge')).toBeNull();
+      expect(reloads).toBe(0);
     });
 
     it('offers to merge the account that has that Discord, and merges when asked', () => {

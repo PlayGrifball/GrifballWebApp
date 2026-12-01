@@ -50,6 +50,8 @@ public class XboxProofService : IXboxProofService
         + "(Discord or password), then link Xbox on its profile to confirm it. If that account isn't yours, ask a sysadmin.";
     public const string OtherAccountVerified = "You have verified a different Xbox account already. Ask a sysadmin to change it.";
     public const string HolderNeedsSysadmin = "That Xbox account is on an account only a sysadmin can change. Ask a sysadmin.";
+    public const string StaleConnection = "The Xbox account connected to your Discord is out of date (it shows a gamertag the account no longer has). Reconnect it in Discord (Settings, Connections), or sign in with Xbox instead.";
+    public const string ChangedMeanwhile = "That Xbox account was changed just now by another sign-in. Try again.";
     public const string LookupFailed = "Couldn't look up your gamertag just now. Try again in a few minutes.";
 
     private readonly IApplicationDbContext _context;
@@ -86,6 +88,26 @@ public class XboxProofService : IXboxProofService
         }
 
         await _context.StartTransactionAsync(ct);
+        try
+        {
+            return await ProveInTransaction(userId, xuid, proof, xboxUser, ct);
+        }
+        catch (DbUpdateException e)
+        {
+            // Two sign-ins proving the same Xbox account at once: the unique index lets one
+            _logger.LogWarning(e, "A proof of Xbox account {Xuid} for user {UserId} lost a race", xuid, userId);
+            return await Rollback(XboxProofOutcome.Refused, ChangedMeanwhile, ct);
+        }
+        catch
+        {
+            // Anything else is a failure: the transaction and what it changed don't outlive it
+            await RollbackQuietly(ct);
+            throw;
+        }
+    }
+
+    private async Task<XboxProofResult> ProveInTransaction(int userId, long xuid, XboxProof proof, XboxUser xboxUser, CancellationToken ct)
+    {
         var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
         if (user is null || user.IsDummyUser)
             return await Rollback(XboxProofOutcome.Refused, "Only a signed-up user can verify an Xbox account", ct);
@@ -131,24 +153,36 @@ public class XboxProofService : IXboxProofService
 
     public async Task<XboxProofResult> ProveDiscordConnection(int userId, string connectionId, string gamertag, CancellationToken ct = default)
     {
-        var xuid = await XuidOfConnection(connectionId, gamertag, ct);
-        return xuid is null ? new(XboxProofOutcome.Refused, LookupFailed) : await Prove(userId, xuid.Value, XboxProof.DiscordConnection, ct);
+        var (xuid, refusal) = await XuidOfConnection(connectionId, gamertag, ct);
+        return xuid is null ? await RefusedWithoutATransaction(refusal ?? LookupFailed, ct) : await Prove(userId, xuid.Value, XboxProof.DiscordConnection, ct);
+    }
+
+    /// <summary>A refusal that has no transaction of its own to roll back: the caller's, when it has one, goes with it, as with every refusal.</summary>
+    private async Task<XboxProofResult> RefusedWithoutATransaction(string refusal, CancellationToken ct)
+    {
+        await _context.StartTransactionAsync(ct);
+        return await Rollback(XboxProofOutcome.Refused, refusal, ct);
     }
 
     /// <summary>
-    /// The Xbox account of a Discord connection. Discord documents the connection's id only as "id of the connection account": when
-    /// it is the XUID, the account it names has the connection's gamertag, which settles it; otherwise the gamertag Discord
-    /// verified is looked up. The shape of the id (never its value) is logged, to know which it is.
+    /// The Xbox account of a Discord connection. Discord documents the connection's id only as "id of the connection account". When
+    /// it is the XUID of an account the site can find, that account has to have the connection's gamertag: a connection whose
+    /// name is not its account's gamertag is out of date (renamed) or not of that account, and is refused, never proven by
+    /// the name, which may be someone else's now. When it is not an account, the gamertag Discord verified is looked up. The shape
+    /// of the id (never its value) is logged, to know which it is.
     /// </summary>
-    private async Task<long?> XuidOfConnection(string connectionId, string gamertag, CancellationToken ct)
+    private async Task<(long? Xuid, string? Refusal)> XuidOfConnection(string connectionId, string gamertag, CancellationToken ct)
     {
         try
         {
             var numeric = long.TryParse(connectionId, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var asXuid);
             if (_logger.IsEnabled(LogLevel.Information))
                 _logger.LogInformation("Discord Xbox connection: id numeric {Numeric}, {Length} characters", numeric, connectionId.Length);
-            if (numeric && (await _xboxUsers.GetsertXboxUserByXuid(asXuid, ct)).Gamertag.Equals(gamertag, StringComparison.OrdinalIgnoreCase))
-                return asXuid;
+            if (numeric)
+            {
+                var account = await _xboxUsers.GetsertXboxUserByXuid(asXuid, ct);
+                return account.Gamertag.Equals(gamertag, StringComparison.OrdinalIgnoreCase) ? (asXuid, null) : (null, StaleConnection);
+            }
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -158,12 +192,12 @@ public class XboxProofService : IXboxProofService
         try
         {
             var (account, _) = await _xboxUsers.GetsertXboxUserByGamertag(gamertag, ct);
-            return account?.XboxUserID;
+            return (account?.XboxUserID, null);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             _logger.LogWarning(e, "Could not look up the gamertag of a Discord Xbox connection");
-            return null;
+            return (null, null);
         }
     }
 
@@ -184,9 +218,22 @@ public class XboxProofService : IXboxProofService
 
     private async Task<XboxProofResult> Rollback(XboxProofOutcome outcome, string refusal, CancellationToken ct)
     {
-        await _context.RollbackTransactionAsync(ct);
-        // What was changed is gone from the database: forgotten here too, so no later save of the request writes it
-        _context.ChangeTracker.Clear();
+        await RollbackQuietly(ct);
         return new(outcome, refusal);
+    }
+
+    /// <summary>Rolls back, and forgets what was changed (it is gone from the database, so no later save of the request may write it).
+    /// A merge that failed has rolled back already: then there is nothing to do.</summary>
+    private async Task RollbackQuietly(CancellationToken ct)
+    {
+        try
+        {
+            await _context.RollbackTransactionAsync(ct);
+        }
+        catch (InvalidOperationException)
+        {
+            // No transaction left to roll back
+        }
+        _context.ChangeTracker.Clear();
     }
 }

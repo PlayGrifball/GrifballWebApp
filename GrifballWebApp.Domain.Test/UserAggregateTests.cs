@@ -75,16 +75,51 @@ public class UserAggregateTests
         source.VerifyXbox(20, XboxProof.DiscordConnection, at);
         var target = User.Register("carol");
         target.TieToXbox(30);
-        target.VerifyXbox(30, XboxProof.XboxSignIn, at);
 
         target.TakeXboxFrom(source);
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That((untied.XboxVerification, untied.XboxVerifiedAt), Is.EqualTo(((XboxProof?)null, (DateTime?)null)));
-            Assert.That((target.XboxUserID, target.XboxVerification), Is.EqualTo(((long?)20, (XboxProof?)XboxProof.DiscordConnection)));
-            Assert.That((source.XboxVerification, source.XboxVerifiedAt), Is.EqualTo(((XboxProof?)null, (DateTime?)null)));
+            Assert.That((target.XboxUserID, target.XboxVerification, target.XboxVerifiedAt), Is.EqualTo(((long?)20, (XboxProof?)XboxProof.DiscordConnection, (DateTime?)at)));
+            Assert.That((source.XboxUserID, source.XboxVerification, source.XboxVerifiedAt), Is.EqualTo(((long?)null, (XboxProof?)null, (DateTime?)null)));
         }
+    }
+
+    [TestCase(false, TestName = "TakeXboxFrom_KeepsAVerifiedAccount_OverAnUnverifiedOne")]
+    [TestCase(true, TestName = "TakeXboxFrom_KeepsAVerifiedAccount_OverAnotherVerifiedOne")]
+    public void TakeXboxFrom_KeepsTheTargetsVerifiedAccount_NeverReplacedByTheSources(bool sourceVerified)
+    {
+        var at = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var target = User.Register("carol");
+        target.TieToXbox(30);
+        target.VerifyXbox(30, XboxProof.XboxSignIn, at);
+        var source = User.Register("bob");
+        source.TieToXbox(20);
+        if (sourceVerified)
+            source.VerifyXbox(20, XboxProof.DiscordConnection, at.AddDays(1));
+
+        target.TakeXboxFrom(source);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((target.XboxUserID, target.XboxVerification, target.XboxVerifiedAt), Is.EqualTo(((long?)30, (XboxProof?)XboxProof.XboxSignIn, (DateTime?)at)));
+            Assert.That(source.XboxUserID, Is.EqualTo(20L), "The source goes with its merge: its account is nobody's after it");
+        }
+    }
+
+    [Test]
+    public void TakeXboxFrom_TheSameAccountVerifiedOnTheSource_KeepsTheStrongerProof()
+    {
+        var at = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var target = User.Register("carol");
+        var source = User.Register("bob");
+        source.TieToXbox(20);
+        source.VerifyXbox(20, XboxProof.XboxSignIn, at);
+
+        target.TakeXboxFrom(source);
+
+        Assert.That((target.XboxUserID, target.XboxVerification), Is.EqualTo(((long?)20, (XboxProof?)XboxProof.XboxSignIn)));
     }
 
     [Test]

@@ -75,6 +75,18 @@ describe('XboxVerificationComponent', () => {
     expect(el().textContent).toContain('add your gamertag');
   });
 
+  it('shows a proof made meanwhile once asked again', () => {
+    create();
+    answer({ offered: true, discordOffered: true, gamertag: 'Sgt Grif', proof: null });
+    expect(el().querySelector('button')).not.toBeNull();
+
+    fixture.componentInstance.reload();
+    answer({ offered: true, discordOffered: true, gamertag: 'Sgt Grif', proof: 'DiscordConnection' });
+
+    expect(el().querySelector('button')).toBeNull();
+    expect(el().textContent).toContain('Verified Xbox account');
+  });
+
   it('says why Xbox sign-in could not be started', () => {
     create();
     answer({ offered: true, discordOffered: false, gamertag: null, proof: null });

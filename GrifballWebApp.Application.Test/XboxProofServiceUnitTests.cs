@@ -278,7 +278,6 @@ internal sealed class XboxProofServiceUnitTests : ApplicationDbContextTests
         await _xboxUsers.DidNotReceiveWithAnyArgs().GetsertXboxUserByGamertag(default!, default);
     }
 
-    [TestCase("100", "Somebody Else", Description = "The id is an Xbox account, but with another gamertag")]
     [TestCase("not-a-number", "Proven")]
     [TestCase("999", "Proven", Description = "An id no Xbox account answers to")]
     public async Task ProveDiscordConnection_OtherwiseLooksUpTheGamertagDiscordVerified(string id, string gamertag)
@@ -298,6 +297,26 @@ internal sealed class XboxProofServiceUnitTests : ApplicationDbContextTests
         }
     }
 
+    [Test]
+    public async Task ProveDiscordConnection_AnIdThatIsAnotherAccountsXuid_IsRefused_NeverFallingBackToTheName()
+    {
+        // The connection's name is stale (it was renamed, or the id is not an Xbox account of theirs): trusting the name
+        // would prove whoever holds it now
+        var user = await Add(User.Seed(userName: "alice"));
+        _xboxUsers.GetsertXboxUserByGamertag("Somebody Else", Arg.Any<CancellationToken>())
+            .Returns(async _ => ((XboxUser?)await Context.XboxUsers.FirstAsync(x => x.XboxUserID == 200), (string?)null));
+
+        var result = await _service.ProveDiscordConnection(user.Id, Xuid.ToString(), "Somebody Else");
+
+        var saved = await Reload(user.Id);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.EqualTo(new XboxProofResult(XboxProofOutcome.Refused, XboxProofService.StaleConnection)));
+            Assert.That((saved.XboxUserID, saved.XboxVerification), Is.EqualTo(((long?)null, (XboxProof?)null)));
+        }
+        await _xboxUsers.DidNotReceiveWithAnyArgs().GetsertXboxUserByGamertag(default!, default);
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public async Task ProveDiscordConnection_AGamertagTheSiteCantFind_IsRefused(bool lookupThrows)
@@ -315,6 +334,48 @@ internal sealed class XboxProofServiceUnitTests : ApplicationDbContextTests
         {
             Assert.That(result, Is.EqualTo(new XboxProofResult(XboxProofOutcome.Refused, XboxProofService.LookupFailed)));
             Assert.That(verification, Is.Null);
+        }
+    }
+}
+
+/// <summary>XboxProofService when the database refuses a save part way.</summary>
+[TestFixture]
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
+[Parallelizable(ParallelScope.All)]
+internal sealed class XboxProofServiceSaveFailureUnitTests : ApplicationDbContextTests
+{
+    private bool _refusing;
+
+    protected override IReadOnlyList<Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor> Interceptors => [new RefusingSaves(_ => _refusing)];
+
+    private async Task<(XboxProofService Service, User User)> Arrange()
+    {
+        var xbox = XboxUser.FromXbox(100, "Proven");
+        var user = User.Seed(userName: "alice");
+        Context.XboxUsers.Add(xbox);
+        Context.Users.Add(user);
+        await Context.SaveChangesAsync();
+        var xboxUsers = Substitute.For<IGetsertXboxUserService>();
+        xboxUsers.GetsertXboxUserByXuid(100, Arg.Any<CancellationToken>()).Returns(xbox);
+        _refusing = true;
+        return (new XboxProofService(Context, xboxUsers, Substitute.For<IUserMergeService>(), new GamertagMatching(Context),
+            new FakeTimeProvider(), NullLogger<XboxProofService>.Instance), user);
+    }
+
+    [Test]
+    public async Task Prove_ASaveTheDatabaseRefuses_IsARefusal_WithNothingTrackedOrSaved()
+    {
+        var (service, user) = await Arrange();
+
+        var result = await service.Prove(user.Id, 100, XboxProof.XboxSignIn);
+
+        var tracked = Context.ChangeTracker.Entries().Count();
+        _refusing = false;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.EqualTo(new XboxProofResult(XboxProofOutcome.Refused, XboxProofService.ChangedMeanwhile)));
+            Assert.That(tracked, Is.Zero);
+            Assert.That((await Context.Users.AsNoTracking().SingleAsync(u => u.Id == user.Id)).XboxVerification, Is.Null);
         }
     }
 }
