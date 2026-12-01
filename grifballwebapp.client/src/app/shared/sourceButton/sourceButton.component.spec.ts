@@ -36,7 +36,8 @@ describe('SourceButtonComponent', () => {
   it('shows when the page has sources, and opens them', async () => {
     await counted(7, r => r.flush({ total: 3, rows: [] }));
 
-    expect(button()!.textContent!.trim()).toBe('Source');
+    expect(button()!.textContent!.trim()).toBe('View sources');
+    expect(fixture.nativeElement.textContent).not.toContain('·');
     await fixture.componentInstance.open();
     expect(dialog.open).toHaveBeenCalledOnceWith(SourceDialogComponent, jasmine.objectContaining({ data: { page: 'Team', key: '7' } }));
   });
@@ -63,6 +64,15 @@ describe('SourceButtonComponent', () => {
     await counted(7, r => r.flush({ total: 0, rows: [] }));
 
     expect(button()).toBeNull();
+  });
+
+  it('puts a dot before the link when asked to, and only with the link', async () => {
+    fixture.componentRef.setInput('dot', true);
+    await counted(7, r => r.flush({ total: 1, rows: [] }));
+    expect(fixture.nativeElement.textContent).toContain('·');
+
+    await counted(8, r => r.flush({ total: 0, rows: [] }));
+    expect(fixture.nativeElement.textContent).not.toContain('·');
   });
 
   it('stays away when counting fails', async () => {

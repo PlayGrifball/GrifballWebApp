@@ -1,12 +1,18 @@
 <div class="hud-page">
   <div class="hud-page-head">
-    <a class="hud-kicker teams-kicker" [routerLink]="['/season', seasonID()]">&gt; {{ summary()?.seasonName ?? 'Season' }} · Teams &amp; Rosters</a>
+    <div class="hud-source-line">
+      <a class="hud-kicker teams-kicker" [routerLink]="['/season', seasonID()]">&gt; {{ summary()?.seasonName ?? 'Season' }} · Teams &amp; Rosters</a>
+      @if (summary() && !isHistorical()) {
+        <app-source-button page="Season" [key]="seasonID()" [dot]="true" />
+      }
+    </div>
     <h1 class="hud-title">Teams &amp; Rosters</h1>
-    <app-source-button page="Season" [key]="seasonID()" />
   </div>
 
   @if (isHistorical()) {
-    <app-backfilled-banner [sourceUrl]="summary()?.historicalSourceUrl" [sources]="summary()?.historicalSourceLinks" />
+    <app-backfilled-banner [sourceUrl]="summary()?.historicalSourceUrl" [sources]="summary()?.historicalSourceLinks">
+      <app-source-button page="Season" [key]="seasonID()" [dot]="true" />
+    </app-backfilled-banner>
   }
 
   <app-season-tabs [seasonID]="seasonID()" active="teams" />

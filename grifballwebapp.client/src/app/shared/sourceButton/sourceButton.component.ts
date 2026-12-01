@@ -4,19 +4,35 @@ import type { SourcePage } from '@api/models';
 import { SourceButtonStore, SourceQuery } from './sourceButton.store';
 
 /**
- * A page's "Source" button: where what the page shows came from (the archive's sheets and cells). Shown only when
+ * A page's "View sources" link: where what the page shows came from (the archive's sheets and cells). Shown only when
  * something is recorded for the page; the dialog is loaded when first opened.
  */
 @Component({
   selector: 'app-source-button',
   template: `
     @if (total() > 0) {
-      <button type="button" class="hud-btn source-btn" aria-haspopup="dialog" (click)="open()">Source</button>
+      @if (dot()) {
+        <span aria-hidden="true">·</span>
+      }
+      <button type="button" class="source-link" aria-haspopup="dialog" (click)="open()">View sources</button>
     }
   `,
   styles: `
     :host { display: contents; }
-    .source-btn { align-self: flex-start; }
+    .source-link {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: var(--hud-accent);
+      font: 13px var(--hud-font-mono);
+      letter-spacing: 0.04em;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      cursor: pointer;
+    }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [SourceButtonStore],
@@ -29,6 +45,8 @@ export class SourceButtonComponent {
   readonly page = input.required<SourcePage>();
   /** The page's ID; nothing is asked while there is none (or it is 0). */
   readonly key = input.required<string | number | null | undefined>();
+  /** A dot before the link, where it follows other items of a line. Shown only with the link. */
+  readonly dot = input(false);
 
   private readonly query = computed<SourceQuery | null>(() => {
     const key = this.key();
@@ -54,7 +72,7 @@ export class SourceButtonComponent {
       const { SourceDialogComponent } = await import('./sourceDialog.component');
       // Not for a page left (or changed) meanwhile
       if (!this.destroyed && this.query() === data)
-        this.dialog.open(SourceDialogComponent, { data, width: '720px', maxWidth: '95vw', maxHeight: '85vh' });
+        this.dialog.open(SourceDialogComponent, { data, width: '720px', maxWidth: '95vw', maxHeight: '85vh', panelClass: 'source-dialog' });
     } finally {
       this.opening = false;
     }

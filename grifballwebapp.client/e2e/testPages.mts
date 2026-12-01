@@ -456,9 +456,14 @@ export const OVERLAYS: Overlay[] = [
   {
     name: 'season source', role: 'anon', path: '/season/5', sheet: 'season-archive',
     setup: async page => {
-      await page.getByRole('button', { name: 'Source', exact: true }).click();
+      await page.getByRole('button', { name: 'View sources' }).click();
       const dialog = page.getByRole('dialog', { name: 'Where this came from' });
       await expect(dialog.locator('.src-item')).toHaveCount(2);
+      // A whole entry can be read at every size, a phone on its side too
+      const first = dialog.locator('.src-item').first();
+      await first.scrollIntoViewIfNeeded();
+      await expect(first).toBeInViewport({ ratio: 0.9 });
+      await dialog.getByRole('heading', { name: 'Where this came from' }).scrollIntoViewIfNeeded();
       return dialog;
     },
     close: page => page.getByRole('dialog').getByRole('button', { name: 'Close' }).click(),

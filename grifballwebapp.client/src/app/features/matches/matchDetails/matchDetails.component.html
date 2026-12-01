@@ -8,8 +8,10 @@
       <span class="hud-kicker">&gt; Halo Infinite match</span>
     }
     <h1 class="hud-title hud-title--md">Match details</h1>
-    <span class="md-id">{{matchID()}}</span>
-    <app-source-button page="Match" [key]="matchID()" />
+    <div class="hud-source-line">
+      <span class="md-id">{{matchID()}}</span>
+      <app-source-button page="Match" [key]="matchID()" [dot]="true" />
+    </div>
   </div>
 
   @switch (state()) {

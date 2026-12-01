@@ -42,7 +42,6 @@
       <div class="hud-page-head">
         <span class="hud-kicker">&gt; Late League archive</span>
         <h1 class="hud-title">{{d.season.name}}</h1>
-        <app-source-button page="MatchmakingSeason" [key]="matchmakingSeasonID()" />
       </div>
       <p class="hud-muted facts">
         @if (d.season.gameVersionName) {<span>{{d.season.gameVersionName}}</span>}
@@ -50,6 +49,7 @@
         <span>{{d.season.gameCount}} games</span>
         <span>{{d.season.playerCount}} players</span>
         @if (d.season.historicalSourceUrl) {<a [href]="d.season.historicalSourceUrl" target="_blank" rel="noopener" class="hud-text-link">Source spreadsheet</a>}
+        <app-source-button page="MatchmakingSeason" [key]="matchmakingSeasonID()" />
       </p>
       @if (d.players.length) {
         <ng-container *ngTemplateOutlet="playersTable; context: { $implicit: d.players, label: 'Player stats' }" />

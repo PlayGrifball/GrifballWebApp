@@ -878,3 +878,38 @@ main > :not(router-outlet):not(:has(> .hud-page)) {
   font-size: var(--hud-text-sm);
   color: var(--hud-muted);
 }
+
+// A line of a page's small details that ends in its "View sources" link
+.hud-source-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+}
+
+// A short screen (a phone on its side): the source dialog takes all of it and scrolls as one, its buttons staying put
+@media (max-height: 500px) {
+  .cdk-overlay-pane.source-dialog {
+    width: 100vw !important;
+    height: 100%;
+    max-width: 100vw !important;
+    max-height: 100% !important;
+  }
+
+  .source-dialog app-source-dialog {
+    display: block;
+    height: 100%;
+    overflow: auto;
+  }
+
+  .source-dialog app-source-dialog .mat-mdc-dialog-content {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .source-dialog app-source-dialog .mat-mdc-dialog-actions {
+    position: sticky;
+    bottom: 0;
+    background: var(--hud-input);
+  }
+}

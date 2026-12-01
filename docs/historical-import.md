@@ -108,7 +108,7 @@ Rayzyr: no account, earlier row, gamertag history or placeholder of the season h
   `Changed` rows (a players list linking a Discord ID, setting a region, merging a placeholder) stay. Keyed by name, not by
   foreign key: a row of any table, and a deleted one still says where it came from.
 - **Everyone's view**: the season, teams, draft board, player grades, team, season match, match, player and Late League
-  season pages have a Source button (`app-source-button`, shown when something is recorded) reading
+  season pages have a View sources link (`app-source-button`, shown when something is recorded) reading
   `GET /api/sources/{page}/{key}`: the page's entity and what it lists. Unannounced seasons stay staff's, and a `Changed`
   row is given without its why (a merge's names login names).
 - **Reading it**: `GET /api/historical-provenance?entity=User&key=4182` (a user's include the placeholders merged into them)

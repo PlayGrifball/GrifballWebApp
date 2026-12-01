@@ -61,6 +61,7 @@ export interface SourceLink {
         <span aria-hidden="true">·</span>
         <a class="backfilled__link" [href]="link.url" target="_blank" rel="noopener noreferrer">{{link.label}}</a>
       }
+      <ng-content />
     </p>
   `,
   styles: `

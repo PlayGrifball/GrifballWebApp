@@ -23,6 +23,9 @@
           @if (isCurrentSeason()) {
             <span class="hud-pill hud-pill--live">Current Season</span>
           }
+          @if (!s.isHistorical) {
+            <app-source-button page="Season" [key]="shownSeasonID()" />
+          }
         </div>
         @if (isCurrentSeason()) {
           <p class="season-counts hud-muted">
@@ -30,7 +33,6 @@
           </p>
         }
       }
-      <app-source-button page="Season" [key]="shownSeasonID()" />
     </div>
     @if (canSignUp()) {
     <div class="hud-actions">
@@ -43,7 +45,9 @@
     <app-season-phase-bar [steps]="phases()" />
   }
   @if (summary()?.isHistorical) {
-    <app-backfilled-banner [sourceUrl]="summary()?.historicalSourceUrl" [sources]="summary()?.historicalSourceLinks" [eraLabel]="eraLabel()" />
+    <app-backfilled-banner [sourceUrl]="summary()?.historicalSourceUrl" [sources]="summary()?.historicalSourceLinks" [eraLabel]="eraLabel()">
+      <app-source-button page="Season" [key]="shownSeasonID()" [dot]="true" />
+    </app-backfilled-banner>
   }
   }
 

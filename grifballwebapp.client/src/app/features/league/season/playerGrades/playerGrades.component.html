@@ -1,8 +1,10 @@
 <div class="hud-page">
 <div class="hud-page-head">
-  <span class="hud-kicker">&gt; Season stats</span>
+  <div class="hud-source-line">
+    <span class="hud-kicker">&gt; Season stats</span>
+    <app-source-button page="Season" [key]="seasonID()" [dot]="true" />
+  </div>
   <h1 class="hud-title">Player Grades</h1>
-  <app-source-button page="Season" [key]="seasonID()" />
 </div>
 
 <app-season-tabs [seasonID]="seasonID()" active="grades" />

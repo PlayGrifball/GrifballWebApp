@@ -8,6 +8,7 @@ import { SourceButtonComponent } from '../sourceButton/sourceButton.component';
 export class StubSourceButtonComponent {
   readonly page = input.required<SourcePage>();
   readonly key = input.required<string | number | null | undefined>();
+  readonly dot = input(false);
 }
 
 /** Stubs the Source button of `page` (it asks for its own count, tested with it); call before creating the component. */

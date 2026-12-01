@@ -6,11 +6,13 @@
   } @else {
   <div class="lobby-head">
     <div class="hud-page-head">
-      <a class="hud-kicker lobby-head__season" [routerLink]="['/season', match?.seasonID]">&gt; {{match?.seasonName ?? 'Season'}} · {{match?.isPlayoff ? 'Playoffs' : 'Regular season'}}</a>
+      <div class="hud-source-line">
+        <a class="hud-kicker lobby-head__season" [routerLink]="['/season', match?.seasonID]">&gt; {{match?.seasonName ?? 'Season'}} · {{match?.isPlayoff ? 'Playoffs' : 'Regular season'}}</a>
+        <app-source-button page="SeasonMatch" [key]="seasonMatchID()" [dot]="true" />
+      </div>
       <h1 class="hud-title hud-title--md">{{isDecided() ? 'Match report' : 'Pre-game lobby'}}</h1>
     </div>
     <div class="hud-actions">
-      <app-source-button page="SeasonMatch" [key]="seasonMatchID()" />
       <!-- Only where the server would take the request (RescheduleRules): undecided, both teams, no request active,
         and the user on either roster or a commissioner -->
       @if (match?.canRequestReschedule) {
