@@ -64,6 +64,16 @@ describe('LoginComponent', () => {
     });
   }
 
+  it('offers no Xbox sign-in when the providers fail to load', async () => {
+    fixture.componentRef.setInput('followUp', undefined);
+    component.ngOnInit();
+    TestBed.inject(HttpTestingController).expectOne('/api/external-logins/providers').flush('no', { status: 500, statusText: 'Server Error' });
+    await fixture.whenStable();
+
+    expect(component.xboxOffered()).toBeFalse();
+    expect(fixture.nativeElement.querySelector('.login-xbox')).toBeNull();
+  });
+
   it('sends the follow-up to Xbox sign-in too', () => {
     fixture.componentRef.setInput('followUp', '/dashboard');
     expect(component.xboxUrl()).toBe('/api/identity/external-login?followUp=%2Fdashboard&provider=Xbox');
