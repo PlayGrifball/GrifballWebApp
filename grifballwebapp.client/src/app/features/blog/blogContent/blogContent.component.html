@@ -1,22 +1,54 @@
 @for (block of blocks(); track $index) {
-  @if (block.image) {
-    <img [src]="block.src" [alt]="block.alt" loading="lazy" decoding="async"> <!-- //NOSONAR: an upload of unknown size, not a static asset -->
-  } @else {
-    <p>
-      @for (run of block.runs; track $index) {
-        @if (run.lineBreak) {
-          <br>
-        } @else if (run.href) {
-          <a class="hud-text-link" [href]="run.href" rel="noopener noreferrer" (click)="open($event, run.href)"><ng-container *ngTemplateOutlet="text; context: { $implicit: run }" /></a>
-        } @else {
-          <ng-container *ngTemplateOutlet="text; context: { $implicit: run }" />
-        }
-      } @empty {
-        <br>
+  @switch (block.kind) {
+    @case ('image') {
+      <img [src]="block.src" [alt]="block.alt" loading="lazy" decoding="async"> <!-- //NOSONAR: an upload of unknown size, not a static asset -->
+    }
+    @case ('embed') {
+      <app-blog-embed [provider]="block.provider" [id]="block.id" />
+    }
+    @case ('card') {
+      <app-blog-card [kind]="block.card" [id]="block.id" />
+    }
+    @case ('list') {
+      @if (block.ordered) {
+        <ol>
+          @for (item of block.items; track $index) {
+            <li>@for (paragraph of item; track $index) {<p><ng-container *ngTemplateOutlet="runs; context: { $implicit: paragraph }" /></p>}</li>
+          }
+        </ol>
+      } @else {
+        <ul>
+          @for (item of block.items; track $index) {
+            <li>@for (paragraph of item; track $index) {<p><ng-container *ngTemplateOutlet="runs; context: { $implicit: paragraph }" /></p>}</li>
+          }
+        </ul>
       }
-    </p>
+    }
+    @default {
+      @switch (block.tag) {
+        @case ('h2') { <h2><ng-container *ngTemplateOutlet="runs; context: { $implicit: block.runs }" /></h2> }
+        @case ('h3') { <h3><ng-container *ngTemplateOutlet="runs; context: { $implicit: block.runs }" /></h3> }
+        @case ('h4') { <h4><ng-container *ngTemplateOutlet="runs; context: { $implicit: block.runs }" /></h4> }
+        @default { <p><ng-container *ngTemplateOutlet="runs; context: { $implicit: block.runs }" /></p> }
+      }
+    }
   }
 }
+
+<!-- The runs of a block; an empty one is a blank line -->
+<ng-template #runs let-runs>
+  @for (run of runs; track $index) {
+    @if (run.lineBreak) {
+      <br>
+    } @else if (run.href) {
+      <a class="hud-text-link" [href]="run.href" rel="noopener noreferrer" (click)="open($event, run.href)"><ng-container *ngTemplateOutlet="text; context: { $implicit: run }" /></a>
+    } @else {
+      <ng-container *ngTemplateOutlet="text; context: { $implicit: run }" />
+    }
+  } @empty {
+    <br>
+  }
+</ng-template>
 
 <!-- On one line: a line break between these tags would show as a space in the middle of a word -->
 <ng-template #text let-run><span [class.bold]="run.bold" [class.italic]="run.italic" [style.font-size]="run.fontSize" [style.font-family]="run.fontFamily">{{ run.text }}</span></ng-template>

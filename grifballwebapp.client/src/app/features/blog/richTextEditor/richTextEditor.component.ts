@@ -5,7 +5,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { Editor } from '@tiptap/core';
 import type { Transaction } from '@tiptap/pm/state';
 import { catchError, concatMap, filter, finalize, from, Observable, of, take, tap, toArray } from 'rxjs';
-import { FONT_FAMILIES, FONT_SIZES, IMAGE_TYPES, isLinkable, MAX_IMAGE_BYTES, parseDocument } from '../richText';
+import { FONT_FAMILIES, FONT_SIZES, HEADING_LEVELS, IMAGE_TYPES, isLinkable, MAX_IMAGE_BYTES, parseDocument, parseSiteUrl, parseVideoUrl } from '../richText';
 import { richTextExtensions } from './extensions';
 
 /** What is set where the cursor is: the toolbar's pressed buttons and picked options. */
@@ -15,13 +15,17 @@ export interface Selection {
   fontSize: string;
   fontFamily: string;
   link: string;
+  /** What the block with the cursor is: 'paragraph', or 'h1' to 'h3'. */
+  block: string;
+  bulletList: boolean;
+  orderedList: boolean;
   /** The selected image's description; null when no image is selected. */
   imageAlt: string | null;
   canUndo: boolean;
   canRedo: boolean;
 }
 
-const NOTHING: Selection = { bold: false, italic: false, fontSize: '', fontFamily: '', link: '', imageAlt: null, canUndo: false, canRedo: false };
+const NOTHING: Selection = { bold: false, italic: false, fontSize: '', fontFamily: '', link: '', block: 'paragraph', bulletList: false, orderedList: false, imageAlt: null, canUndo: false, canRedo: false };
 
 /**
  * A "what you see is what you get" editor (TipTap) for a post: text, bold, italics, links, sizes, fonts and images, the
@@ -46,6 +50,7 @@ export class RichTextEditorComponent {
   readonly sizes = FONT_SIZES;
   readonly fonts = FONT_FAMILIES;
   readonly imageTypes = IMAGE_TYPES.join(',');
+  readonly headings = HEADING_LEVELS;
 
   readonly selection = signal(NOTHING);
   readonly uploading = signal(0);
@@ -53,6 +58,8 @@ export class RichTextEditorComponent {
   readonly problem = signal('');
   /** The link's address field is open. */
   readonly linking = signal(false);
+  /** The field for a video's or a page's address is open, for which. */
+  readonly adding = signal<'video' | 'card' | null>(null);
 
   private readonly host = viewChild.required<ElementRef<HTMLElement>>('host');
   private editor: Editor | null = null;
@@ -97,6 +104,9 @@ export class RichTextEditorComponent {
       fontSize: (style['fontSize'] as string | undefined) ?? '',
       fontFamily: (style['fontFamily'] as string | undefined) ?? '',
       link: (editor.getAttributes('link')['href'] as string | undefined) ?? '',
+      block: editor.isActive('heading') ? `h${editor.getAttributes('heading')['level'] as number}` : 'paragraph',
+      bulletList: editor.isActive('bulletList'),
+      orderedList: editor.isActive('orderedList'),
       imageAlt: editor.isActive('image') ? (editor.getAttributes('image')['alt'] as string) : null,
       canUndo: editor.can().undo(),
       canRedo: editor.can().redo(),
@@ -109,6 +119,37 @@ export class RichTextEditorComponent {
 
   italic(): void {
     this.editor?.chain().focus().toggleItalic().run();
+  }
+
+  /** The cursor's block as a paragraph, or a heading of `level` ('h1' to 'h3'). */
+  block(value: string): void {
+    const chain = this.editor?.chain().focus();
+    (value === 'paragraph' ? chain?.setParagraph() : chain?.setHeading({ level: Number(value.slice(1)) as 1 | 2 | 3 }))?.run();
+  }
+
+  bulletList(): void {
+    this.editor?.chain().focus().toggleBulletList().run();
+  }
+
+  orderedList(): void {
+    this.editor?.chain().focus().toggleOrderedList().run();
+  }
+
+  /** Puts a video (a YouTube or Twitch address) or a card (an address of one of the site's pages) in the text after the
+   * block with the cursor; says what is accepted when the address is neither. */
+  addBlock(address: string): void {
+    const editor = this.editor!;
+    const video = this.adding() === 'video';
+    const found = video ? parseVideoUrl(address) : parseSiteUrl(address);
+    if (!found) {
+      this.problem.set(video
+        ? 'Paste the address of a YouTube video, or of a Twitch video or channel.'
+        : 'Paste the address of a season, a team, a player or a match of this site (like /season/12).');
+      return;
+    }
+    this.problem.set('');
+    this.adding.set(null);
+    editor.chain().focus().insertContent({ type: video ? 'embed' : 'siteCard', attrs: found }).run();
   }
 
   undo(): void {

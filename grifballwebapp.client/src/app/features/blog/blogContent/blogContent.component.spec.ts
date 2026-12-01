@@ -1,4 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RichTextDocument } from '../richText';
 import { BlogContentComponent } from './blogContent.component';
@@ -26,7 +28,7 @@ describe('BlogContentComponent', () => {
   let element: HTMLElement;
 
   async function show(content: string): Promise<void> {
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
     fixture = TestBed.createComponent(BlogContentComponent);
     fixture.componentRef.setInput('content', content);
     await fixture.whenStable();
@@ -101,5 +103,30 @@ describe('BlogContentComponent', () => {
     expect(spans[0].style.fontFamily).toBe('');
     expect(spans[1].style.fontSize).toBe('');
     expect(element.querySelector('img')!.alt).toBe('');
+  });
+
+  it('draws headings below the page title, and lists with their items', async () => {
+    const paragraph = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+    await show(JSON.stringify({ type: 'doc', content: [
+      { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'One' }] },
+      { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Two' }] },
+      { type: 'heading', attrs: { level: 3 }, content: [{ type: 'text', text: 'Three' }] },
+      { type: 'bulletList', content: [{ type: 'listItem', content: [paragraph('a')] }, { type: 'listItem', content: [paragraph('b')] }] },
+      { type: 'orderedList', content: [{ type: 'listItem', content: [paragraph('c')] }] },
+    ] }));
+
+    expect(Array.from(element.querySelectorAll('h2, h3, h4'), h => h.tagName + h.textContent)).toEqual(['H2One', 'H3Two', 'H4Three']);
+    expect(Array.from(element.querySelectorAll('ul li'), li => li.textContent)).toEqual(['a', 'b']);
+    expect(element.querySelectorAll('ol li')).toHaveSize(1);
+  });
+
+  it('draws a video and a card for their components', async () => {
+    await show(JSON.stringify({ type: 'doc', content: [
+      { type: 'embed', attrs: { provider: 'youtube', id: 'dQw4w9WgXcQ' } },
+      { type: 'siteCard', attrs: { kind: 'season', id: 12 } },
+    ] }));
+
+    expect(element.querySelector('app-blog-embed')).not.toBeNull();
+    expect(element.querySelector('app-blog-card')).not.toBeNull();
   });
 });

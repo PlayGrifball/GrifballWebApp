@@ -292,4 +292,81 @@ describe('RichTextEditorComponent', () => {
 
     expect(upload).toHaveBeenCalledTimes(1);
   });
+
+  it("turns the cursor's block into a heading and back, and shows which it is", async () => {
+    component.block('h2');
+    await fixture.whenStable();
+
+    expect(JSON.stringify(latest())).toContain('"type":"heading","attrs":{"level":2}');
+    expect(component.selection().block).toBe('h2');
+
+    component.block('paragraph');
+    expect(latest().content[0].type).toBe('paragraph');
+    expect(component.selection().block).toBe('paragraph');
+  });
+
+  it('makes bulleted and numbered lists, and shows them pressed', async () => {
+    button('Bulleted list').click();
+    await fixture.whenStable();
+    expect(latest().content[0].type).toBe('bulletList');
+    expect(button('Bulleted list').getAttribute('aria-pressed')).toBe('true');
+
+    button('Bulleted list').click();
+    button('Numbered list').click();
+    await fixture.whenStable();
+    expect(latest().content[0].type).toBe('orderedList');
+    expect(button('Numbered list').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('adds a video from its address, and a card from a page of the site', async () => {
+    button('Add a video').click();
+    await fixture.whenStable();
+    const field = () => element.querySelector<HTMLInputElement>('input[placeholder^="https://youtu"]')!;
+    field().value = 'https://youtu.be/dQw4w9WgXcQ';
+    field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await fixture.whenStable();
+
+    expect(JSON.stringify(latest())).toContain('{"type":"embed","attrs":{"provider":"youtube","id":"dQw4w9WgXcQ"}}');
+    expect(text().querySelector('[data-embed="youtube"]')!.textContent).toContain('YouTube video: dQw4w9WgXcQ');
+    expect(component.adding()).toBeNull();
+
+    button('Add a card of a page').click();
+    await fixture.whenStable();
+    const card = element.querySelector<HTMLInputElement>('input[placeholder^="/season"]')!;
+    card.value = 'https://grifball.xyz/season/12/team/5';
+    element.querySelector<HTMLButtonElement>('.row button')!.click();
+    await fixture.whenStable();
+
+    expect(JSON.stringify(latest())).toContain('{"type":"siteCard","attrs":{"kind":"team","id":5}}');
+    expect(text().querySelector('[data-card="team"]')!.textContent).toContain('Team card: #5');
+  });
+
+  it('says what a video or a card accepts when the address is neither', async () => {
+    button('Add a video').click();
+    await fixture.whenStable();
+    element.querySelector<HTMLInputElement>('.row input')!.value = 'https://vimeo.com/1';
+    element.querySelector<HTMLButtonElement>('.row button')!.click();
+    await fixture.whenStable();
+    expect(element.querySelector('.status')!.textContent).toContain('YouTube');
+
+    button('Add a card of a page').click();
+    await fixture.whenStable();
+    element.querySelector<HTMLInputElement>('.row input')!.value = '/chat';
+    element.querySelector<HTMLButtonElement>('.row button')!.click();
+    await fixture.whenStable();
+
+    expect(element.querySelector('.status')!.textContent).toContain('season, a team, a player or a match');
+    expect(changes).toEqual([]);
+  });
+
+  it('puts the video field away again from its button', async () => {
+    button('Add a video').click();
+    await fixture.whenStable();
+    expect(component.adding()).toBe('video');
+
+    button('Add a video').click();
+    await fixture.whenStable();
+
+    expect(component.adding()).toBeNull();
+  });
 });

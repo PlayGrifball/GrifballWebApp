@@ -7,8 +7,9 @@ using System.Text.RegularExpressions;
 namespace GrifballWebApp.Domain.Blog;
 
 /// <summary>
-/// A post's rich text, as the editor (TipTap) writes it: a JSON document of paragraphs and images, a paragraph of text and
-/// line breaks, text marked bold, italic, a link, a size or a font. Never HTML: the pages draw it element by element, and
+/// A post's rich text, as the editor (TipTap) writes it: a JSON document of paragraphs, headings, lists, images, video embeds
+/// (<see cref="BlogEmbeds"/>) and cards of the site's pages (<see cref="SiteCardKinds"/>), the text of them with line breaks
+/// and marked bold, italic, a link, a size or a font. Never HTML: the pages draw it element by element, and
 /// <see cref="Clean"/> keeps only what is listed here.
 /// </summary>
 public static partial class BlogContent
@@ -33,6 +34,12 @@ public static partial class BlogContent
         "'Times New Roman', Times, serif",
         "'Courier New', Courier, monospace",
     ];
+
+    /// <summary>The pages a card can show: a season, a team, a player (a user) or a season match.</summary>
+    public static readonly IReadOnlyList<string> SiteCardKinds = ["season", "team", "player", "match"];
+
+    /// <summary>The heading levels a writer can pick.</summary>
+    public const int MaxHeadingLevel = 3;
 
     [GeneratedRegex("^" + ImagePath + "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", RegexOptions.None, 1000)]
     private static partial Regex ImageSource();
@@ -80,24 +87,7 @@ public static partial class BlogContent
         var blocks = new JsonArray();
         var shows = false;
         foreach (var block in ChildrenOf(root))
-        {
-            switch (TypeOf(block))
-            {
-                case "paragraph":
-                    var inlines = Inlines(block, ref shows);
-                    var paragraph = new JsonObject { ["type"] = "paragraph" };
-                    if (inlines.Count > 0)
-                        paragraph["content"] = inlines;
-                    blocks.Add((JsonNode)paragraph);
-                    break;
-                case "image":
-                    blocks.Add((JsonNode)Image(block));
-                    shows = true;
-                    break;
-                default:
-                    throw Invalid();
-            }
-        }
+            blocks.Add((JsonNode)Block(block, ref shows));
 
         if (!shows)
             throw Empty();
@@ -106,19 +96,87 @@ public static partial class BlogContent
         return cleaned.Length > MaxLength ? throw TooLong() : cleaned;
     }
 
+    private static JsonObject Block(JsonElement block, ref bool shows)
+    {
+        switch (TypeOf(block))
+        {
+            case "paragraph":
+                return Textblock("paragraph", block, ref shows);
+            case "heading":
+                var level = block.TryGetProperty("attrs", out var attrs) && attrs.ValueKind == JsonValueKind.Object
+                    && attrs.TryGetProperty("level", out var asked) && asked.ValueKind == JsonValueKind.Number && asked.TryGetInt32(out var number)
+                    ? number
+                    : 0;
+                if (level is < 1 or > MaxHeadingLevel)
+                    throw Invalid();
+                var heading = Textblock("heading", block, ref shows);
+                heading["attrs"] = new JsonObject { ["level"] = level };
+                return heading;
+            case "bulletList" or "orderedList":
+                return List(block, ref shows);
+            case "image":
+                shows = true;
+                return Image(block);
+            case "embed":
+                shows = true;
+                return BlogEmbeds.Clean(block);
+            case "siteCard":
+                shows = true;
+                return SiteCard(block);
+            default:
+                throw Invalid();
+        }
+    }
+
+    private static JsonObject Textblock(string type, JsonElement block, ref bool shows)
+    {
+        var inlines = Inlines(block, ref shows);
+        var cleaned = new JsonObject { ["type"] = type };
+        if (inlines.Count > 0)
+            cleaned["content"] = inlines;
+        return cleaned;
+    }
+
+    /// <summary>A list of items of paragraphs (no list inside a list item): at least one item.</summary>
+    private static JsonObject List(JsonElement list, ref bool shows)
+    {
+        var items = new JsonArray();
+        foreach (var item in ChildrenOf(list))
+        {
+            if (TypeOf(item) != "listItem")
+                throw Invalid();
+            var paragraphs = new JsonArray();
+            foreach (var paragraph in ChildrenOf(item))
+            {
+                if (TypeOf(paragraph) != "paragraph")
+                    throw Invalid();
+                paragraphs.Add((JsonNode)Textblock("paragraph", paragraph, ref shows));
+            }
+
+            if (paragraphs.Count == 0)
+                throw Invalid();
+            items.Add((JsonNode)new JsonObject { ["type"] = "listItem", ["content"] = paragraphs });
+        }
+
+        return items.Count == 0 ? throw Invalid() : new JsonObject { ["type"] = TypeOf(list), ["content"] = items };
+    }
+
+    private static JsonObject SiteCard(JsonElement card)
+    {
+        var kind = Attribute(card, "kind");
+        if (kind is null || !SiteCardKinds.Contains(kind)
+            || !card.TryGetProperty("attrs", out var attrs) || !attrs.TryGetProperty("id", out var id)
+            || id.ValueKind != JsonValueKind.Number || !id.TryGetInt32(out var number) || number < 1)
+            throw Invalid();
+        return new JsonObject { ["type"] = "siteCard", ["attrs"] = new JsonObject { ["kind"] = kind, ["id"] = number } };
+    }
+
     /// <summary>The document's text on one line, cut to <paramref name="length"/>: a list's preview and a page's description.</summary>
     public static string Excerpt(string content, int length = 200)
     {
         using var parsed = JsonDocument.Parse(content);
         var text = new StringBuilder();
-        foreach (var block in ChildrenOf(parsed.RootElement))
-        {
-            foreach (var inline in ChildrenOf(block))
-                text.Append(TypeOf(inline) == "text" ? String(inline, "text") : " ");
-            text.Append(' ');
-            if (text.Length > length * 4)
-                break;
-        }
+        AppendText(parsed.RootElement, text, length * 4);
 
         var line = string.Join(' ', text.ToString().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         if (line.Length <= length)
@@ -126,6 +184,30 @@ public static partial class BlogContent
         // Never half of a surrogate pair (an emoji)
         var cut = char.IsHighSurrogate(line[length - 1]) ? length - 1 : length;
         return line[..cut].TrimEnd() + "…";
+    }
+
+    /// <summary>Appends the text under <paramref name="node"/>, a space after each paragraph, heading and list item, until there is
+    /// `enough` of it.</summary>
+    private static void AppendText(JsonElement node, StringBuilder text, int enough)
+    {
+        switch (TypeOf(node))
+        {
+            case "text":
+                text.Append(String(node, "text"));
+                return;
+            case "hardBreak":
+                text.Append(' ');
+                return;
+        }
+
+        foreach (var child in ChildrenOf(node))
+        {
+            if (text.Length > enough)
+                return;
+            AppendText(child, text, enough);
+        }
+
+        text.Append(' ');
     }
 
     private static JsonArray Inlines(JsonElement paragraph, ref bool shows)

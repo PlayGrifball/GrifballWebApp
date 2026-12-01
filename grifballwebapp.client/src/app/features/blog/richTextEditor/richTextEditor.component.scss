@@ -67,4 +67,18 @@ option {
   img { display: block; max-width: 100%; height: auto; margin: 0 0 1em; }
   img.ProseMirror-selectednode { outline: 3px solid var(--hud-accent); }
   a { text-decoration: underline; }
+  h1, h2, h3 { margin: 0 0 0.4em; line-height: 1.2; }
+  h1 { font-size: 2em; }
+  h2 { font-size: 1.6em; }
+  h3 { font-size: 1.3em; }
+  ul, ol { margin: 0 0 0.6em; padding-left: 1.6em; }
+  li p { margin: 0; }
+  .block-box {
+    margin: 0 0 1em;
+    padding: 18px;
+    text-align: center;
+    color: var(--hud-muted);
+    border: 1px dashed var(--hud-muted);
+  }
+  .block-box.ProseMirror-selectednode { outline: 3px solid var(--hud-accent); }
 }

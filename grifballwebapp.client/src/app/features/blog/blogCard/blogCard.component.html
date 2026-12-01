@@ -1,0 +1,7 @@
+<a class="hud-panel card" [routerLink]="link()">
+  <span class="hud-label hud-label--accent">{{ label() }}</span>
+  <span class="title">{{ title() }}</span>
+  @if (detail(); as text) {
+    <span class="hud-muted">{{ text }}</span>
+  }
+</a>

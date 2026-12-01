@@ -174,4 +174,73 @@ public class BlogContentUnitTests
 
         Assert.That(BlogContent.Excerpt(content), Is.EqualTo(new string('a', 199) + "…"));
     }
+
+    [Test]
+    public void Clean_KeepsHeadingsListsVideosAndCards()
+    {
+        var content = Doc("""
+            {"type":"heading","attrs":{"level":2,"extra":1},"content":[{"type":"text","text":"Title","marks":[{"type":"bold"}]}]},
+            {"type":"bulletList","attrs":{"x":1},"content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"One"}]}]},{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"Two"}]}]}]},
+            {"type":"orderedList","content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"First"}]}]}]},
+            {"type":"embed","attrs":{"provider":"youtube","id":"dQw4w9WgXcQ","src":"https://evil.example"}},
+            {"type":"embed","attrs":{"provider":"twitchVideo","id":"123456789"}},
+            {"type":"embed","attrs":{"provider":"twitchChannel","id":"grifball"}},
+            {"type":"siteCard","attrs":{"kind":"season","id":12,"href":"x"}}
+            """);
+
+        var cleaned = BlogContent.Clean(content);
+
+        Assert.That(cleaned, Is.EqualTo("""
+            {"type":"doc","content":[{"type":"heading","content":[{"type":"text","text":"Title","marks":[{"type":"bold"}]}],"attrs":{"level":2}},{"type":"bulletList","content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"One"}]}]},{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"Two"}]}]}]},{"type":"orderedList","content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"First"}]}]}]},{"type":"embed","attrs":{"provider":"youtube","id":"dQw4w9WgXcQ"}},{"type":"embed","attrs":{"provider":"twitchVideo","id":"123456789"}},{"type":"embed","attrs":{"provider":"twitchChannel","id":"grifball"}},{"type":"siteCard","attrs":{"kind":"season","id":12}}]}
+            """));
+    }
+
+    [TestCase("""{"type":"heading","attrs":{"level":4},"content":[{"type":"text","text":"x"}]}""")]
+    [TestCase("""{"type":"heading","attrs":{"level":0},"content":[{"type":"text","text":"x"}]}""")]
+    [TestCase("""{"type":"heading","content":[{"type":"text","text":"x"}]}""")]
+    [TestCase("""{"type":"heading","attrs":{"level":"2"},"content":[{"type":"text","text":"x"}]}""")]
+    [TestCase("""{"type":"bulletList"}""")]
+    [TestCase("""{"type":"bulletList","content":[{"type":"paragraph"}]}""")]
+    [TestCase("""{"type":"bulletList","content":[{"type":"listItem"}]}""")]
+    [TestCase("""{"type":"bulletList","content":[{"type":"listItem","content":[{"type":"bulletList"}]}]}""")]
+    [TestCase("""{"type":"siteCard","attrs":{"kind":"other","id":1}}""")]
+    [TestCase("""{"type":"siteCard","attrs":{"kind":"season","id":0}}""")]
+    [TestCase("""{"type":"siteCard","attrs":{"kind":"season","id":"1"}}""")]
+    [TestCase("""{"type":"siteCard","attrs":{"kind":"season"}}""")]
+    [TestCase("""{"type":"siteCard"}""")]
+    public void Clean_RefusesAMalformedHeadingListOrCard(string block)
+        => Assert.That(() => BlogContent.Clean(Doc(block)), Throws.TypeOf<BlogRuleException>());
+
+    [TestCase("youtube", "dQw4w9WgXcQ", true)]
+    [TestCase("youtube", "short", false)]
+    [TestCase("youtube", "dQw4w9WgXc?", false)]
+    [TestCase("twitchVideo", "123456789", true)]
+    [TestCase("twitchVideo", "v123", false)]
+    [TestCase("twitchChannel", "grif_ball", true)]
+    [TestCase("twitchChannel", "no", false)]
+    [TestCase("twitchChannel", "bad name", false)]
+    [TestCase("vimeo", "123", false)]
+    public void IsValid_TakesOnlyTheIdsEachProviderGives(string provider, string id, bool valid)
+        => Assert.That(BlogEmbeds.IsValid(provider, id), Is.EqualTo(valid));
+
+    [TestCase("""{"type":"embed","attrs":{"provider":"vimeo","id":"1"}}""")]
+    [TestCase("""{"type":"embed","attrs":{"provider":"youtube","id":"https://youtu.be/dQw4w9WgXcQ"}}""")]
+    [TestCase("""{"type":"embed","attrs":{"provider":"youtube"}}""")]
+    [TestCase("""{"type":"embed","attrs":5}""")]
+    [TestCase("""{"type":"embed"}""")]
+    public void Clean_RefusesAVideoThatIsNotOneOfTheListed(string block)
+        => Assert.That(() => BlogContent.Clean(Doc(block)), Throws.TypeOf<BlogRuleException>().With.Message.Contains("YouTube"));
+
+    [Test]
+    public void Excerpt_ReadsHeadingsAndListItems_AndSkipsVideosAndCards()
+    {
+        var content = Doc("""
+            {"type":"heading","attrs":{"level":1},"content":[{"type":"text","text":"Head"}]},
+            {"type":"embed","attrs":{"provider":"youtube","id":"dQw4w9WgXcQ"}},
+            {"type":"bulletList","content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"one"}]}]},{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"two"}]}]}]},
+            {"type":"siteCard","attrs":{"kind":"team","id":3}}
+            """);
+
+        Assert.That(BlogContent.Excerpt(content), Is.EqualTo("Head one two"));
+    }
 }
