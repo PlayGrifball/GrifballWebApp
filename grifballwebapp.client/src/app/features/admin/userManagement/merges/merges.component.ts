@@ -17,6 +17,7 @@ const TRIGGER_LABELS: Record<string, string> = {
   Import: 'Import',
   DuplicateSuggestion: 'Possible duplicate',
   XboxProof: 'Xbox verification',
+  SelfService: 'Merged by the player',
 };
 
 /**

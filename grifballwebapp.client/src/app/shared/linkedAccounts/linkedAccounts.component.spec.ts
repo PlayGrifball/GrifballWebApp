@@ -195,6 +195,54 @@ describe('LinkedAccountsComponent', () => {
     expect(status()).toContain('Ask an admin to merge');
   });
 
+  describe('a link another account has', () => {
+    const refused = { detail: 'This Discord account belongs to another Grifball account, Bob.', mergeToken: 't0k', mergeAccount: 'Bob' };
+
+    function refuse(): void {
+      queryParams = { linkCallback: 'true' };
+      create();
+      http.expectOne('/api/me/external-logins').flush(refused, { status: 409, statusText: 'Conflict' });
+      flushMine(mine());
+    }
+
+    it('offers to merge it, and merges when asked', () => {
+      refuse();
+      expect(el().querySelector('.linked-merge')!.textContent).toContain('Bob');
+
+      button('Merge accounts')!.click();
+      const req = http.expectOne('/api/me/account-merges');
+      expect(req.request.body).toEqual({ token: 't0k' });
+      req.flush(null, { status: 204, statusText: 'No Content' });
+      flushMine(mine());
+
+      expect(status()).toBe('Merged Bob into this account');
+      expect(el().querySelector('.linked-merge')).toBeNull();
+    });
+
+    it('says why a merge was refused', () => {
+      refuse();
+
+      component.merge();
+      http.expectOne('/api/me/account-merges').flush({ detail: 'One of the accounts is locked.' }, { status: 409, statusText: 'Conflict' });
+      flushMine(mine());
+
+      expect(status()).toBe('One of the accounts is locked.');
+      expect(el().querySelector('.linked-merge')).toBeNull();
+    });
+
+    it('leaves both accounts when declined, merging nothing', () => {
+      refuse();
+
+      button('Keep them separate')!.click();
+      fixture.detectChanges();
+      component.merge();
+
+      // http.verify (afterEach): no merge was asked for
+      expect(status()).toBe('The accounts were left as they are');
+      expect(el().querySelector('.linked-merge')).toBeNull();
+    });
+  });
+
   describe('for a sysadmin', () => {
     it("lists the user's logins with remove and no link buttons", () => {
       create(15);

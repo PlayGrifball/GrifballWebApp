@@ -49,3 +49,11 @@ h2 {
   flex-wrap: wrap;
   gap: 12px;
 }
+
+.linked-merge {
+  padding: 12px 16px;
+  border: 1px solid var(--hud-accent);
+  background: var(--hud-well);
+
+  p { margin: 0 0 12px; }
+}

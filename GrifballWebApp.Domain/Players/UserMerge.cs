@@ -160,4 +160,6 @@ public enum MergeTrigger
     DuplicateSuggestion = 9,
     /// <summary>The user proved they own its Xbox account, or a gamertag that account had.</summary>
     XboxProof = 10,
+    /// <summary>A person signed in to two accounts merged them.</summary>
+    SelfService = 11,
 }

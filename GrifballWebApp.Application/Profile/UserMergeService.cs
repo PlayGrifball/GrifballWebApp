@@ -24,6 +24,9 @@ public interface IUserMergeService
     /// <param name="ct"></param>
     /// <returns></returns>
     Task Merge(int mergeToId, int mergeFromId, MergeOptions? options = null, CancellationToken ct = default);
+
+    /// <summary>Why a merge with the default options would be refused for what the two users have, or null.</summary>
+    Task<string?> ConflictAsync(int mergeToId, int mergeFromId, CancellationToken ct = default);
 }
 
 /// <inheritdoc/>

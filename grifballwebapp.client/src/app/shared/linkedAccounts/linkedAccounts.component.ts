@@ -36,6 +36,7 @@ export class LinkedAccountsComponent implements OnInit {
   readonly answered = this.store.answered;
   readonly message = this.store.message;
   readonly busy = this.store.busy;
+  readonly mergeOffer = this.store.mergeOffer;
   readonly canUnlink = computed(() => {
     const d = this.data();
     return !!d && (d.hasPassword || d.logins.length > 1);
@@ -65,5 +66,13 @@ export class LinkedAccountsComponent implements OnInit {
 
   unlink(login: ExternalLogin): void {
     this.store.unlink(login);
+  }
+
+  merge(): void {
+    this.store.merge();
+  }
+
+  declineMerge(): void {
+    this.store.declineMerge();
   }
 }

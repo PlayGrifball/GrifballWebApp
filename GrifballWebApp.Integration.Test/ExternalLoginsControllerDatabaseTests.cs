@@ -35,7 +35,7 @@ public class ExternalLoginsControllerDatabaseTests
         _signInManager = Substitute.For<SignInManager<User>>(
             _userManager, Substitute.For<IHttpContextAccessor>(),
             Substitute.For<IUserClaimsPrincipalFactory<User>>(), null, null, null, null);
-        _controller = new ExternalLoginsController(_signInManager, new ExternalLoginService(_userManager, new DiscordAccountLinkService(_context, Substitute.For<ILogger<DiscordAccountLinkService>>(), Substitute.For<IUserMergeService>())), new EphemeralDataProtectionProvider(), Substitute.For<IXboxSignInService>());
+        _controller = new ExternalLoginsController(_signInManager, new ExternalLoginService(_userManager, new DiscordAccountLinkService(_context, Substitute.For<ILogger<DiscordAccountLinkService>>(), Substitute.For<IUserMergeService>())), new EphemeralDataProtectionProvider(), Substitute.For<IXboxSignInService>(), Substitute.For<ISelfMergeService>());
     }
 
     [TearDown]

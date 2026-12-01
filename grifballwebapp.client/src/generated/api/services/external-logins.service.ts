@@ -23,6 +23,8 @@ import { GetMyExternalLogins$Params } from '../fn/external-logins/get-my-externa
 import { getUserExternalLogins } from '../fn/external-logins/get-user-external-logins';
 import { GetUserExternalLogins$Params } from '../fn/external-logins/get-user-external-logins';
 import { LinkedLoginsDto } from '../models/linked-logins-dto';
+import { mergeMyAccounts } from '../fn/external-logins/merge-my-accounts';
+import { MergeMyAccounts$Params } from '../fn/external-logins/merge-my-accounts';
 import { removeUserExternalLogin } from '../fn/external-logins/remove-user-external-login';
 import { RemoveUserExternalLogin$Params } from '../fn/external-logins/remove-user-external-login';
 import { startExternalLoginLink } from '../fn/external-logins/start-external-login-link';
@@ -207,6 +209,43 @@ export class ExternalLoginsService extends BaseService {
    */
   externalLoginLink(params?: ExternalLoginLink$Params, context?: HttpContext): Observable<void> {
     const resp = this.externalLoginLink$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
+  /** Path part for operation `mergeMyAccounts()` */
+  static readonly MergeMyAccountsPath = '/me/account-merges';
+
+  /**
+   * Merges the account a link was refused for into the signed-in one (the link's `mergeToken` says both sign-ins
+   * were proven just now), then links that sign-in. Audited, and a sysadmin can undo it.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `mergeMyAccounts()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  mergeMyAccounts$Response(params?: MergeMyAccounts$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = mergeMyAccounts(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Merges the account a link was refused for into the signed-in one (the link's `mergeToken` says both sign-ins
+   * were proven just now), then links that sign-in. Audited, and a sysadmin can undo it.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `mergeMyAccounts$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  mergeMyAccounts(params?: MergeMyAccounts$Params, context?: HttpContext): Observable<void> {
+    const resp = this.mergeMyAccounts$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
     );

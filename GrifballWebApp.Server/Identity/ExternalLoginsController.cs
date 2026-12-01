@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
 using System.Security.Cryptography;
+using GrifballWebApp.Application.Identity;
 
 namespace GrifballWebApp.Server.Identity;
 
@@ -31,15 +32,24 @@ public class ExternalLoginsController : ControllerBase
 {
     public const string LinkTokenPurpose = "GrifballWebApp.ExternalLogins.Link";
     public static readonly TimeSpan LinkTokenLifetime = TimeSpan.FromMinutes(5);
+    public const string MergeTokenPurpose = "GrifballWebApp.ExternalLogins.Merge";
+    public static readonly TimeSpan MergeTokenLifetime = TimeSpan.FromMinutes(10);
+    /// <summary>The members a link refused with an offer to merge adds to its problem.</summary>
+    public const string MergeTokenMember = "mergeToken";
+    public const string MergeAccountMember = "mergeAccount";
 
     private readonly SignInManager<User> _signInManager;
     private readonly IExternalLoginService _externalLoginService;
     private readonly ITimeLimitedDataProtector _linkTokenProtector;
     private readonly IXboxSignInService _xbox;
+    private readonly ISelfMergeService _selfMerge;
+    private readonly ITimeLimitedDataProtector _mergeTokenProtector;
 
-    public ExternalLoginsController(SignInManager<User> signInManager, IExternalLoginService externalLoginService, IDataProtectionProvider dataProtectionProvider, IXboxSignInService xbox)
+    public ExternalLoginsController(SignInManager<User> signInManager, IExternalLoginService externalLoginService, IDataProtectionProvider dataProtectionProvider, IXboxSignInService xbox, ISelfMergeService selfMerge)
     {
         _xbox = xbox;
+        _selfMerge = selfMerge;
+        _mergeTokenProtector = dataProtectionProvider.CreateProtector(MergeTokenPurpose).ToTimeLimitedDataProtector();
         _signInManager = signInManager;
         _externalLoginService = externalLoginService;
         _linkTokenProtector = dataProtectionProvider.CreateProtector(LinkTokenPurpose).ToTimeLimitedDataProtector();
@@ -153,6 +163,10 @@ public class ExternalLoginsController : ControllerBase
             ProviderDisplayName = displayName,
         };
 
+        // A sign-in another account has: the person proved both, so they may merge the two
+        if (await _selfMerge.Offer(userId, info.LoginProvider, info.ProviderKey, HttpContext.RequestAborted) is { } offer)
+            return Offered(userId, info, displayName, offer);
+
         // Linking Xbox also proves the account: it has rules of its own
         if (info.LoginProvider == XboxAuthentication.Scheme)
         {
@@ -169,6 +183,63 @@ public class ExternalLoginsController : ControllerBase
             LinkLoginResult.UserNotFound => this.NotFoundProblem("User not found"),
             _ => this.BadRequestProblem($"Failed to link {displayName}"),
         };
+    }
+
+    /// <summary>
+    /// Merges the account a link was refused for into the signed-in one (the link's <c>mergeToken</c> says both sign-ins
+    /// were proven just now), then links that sign-in. Audited, and a sysadmin can undo it.
+    /// </summary>
+    [DenyAccessToken]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
+    [HttpPost("me/account-merges", Name = "MergeMyAccounts")]
+    public async Task<IActionResult> Merge([FromBody] MergeAccountsDto merge)
+    {
+        if (GetUserID() is not int userId)
+            return Unauthorized();
+
+        string[] parts;
+        try
+        {
+            // userId, the other account, the provider, its key (which alone may hold the separator)
+            parts = _mergeTokenProtector.Unprotect(merge.Token).Split(':', 4);
+        }
+        catch (CryptographicException)
+        {
+            parts = [];
+        }
+        if (parts.Length != 4 || parts[0] != userId.ToString() || !int.TryParse(parts[1], out var otherId))
+            return this.BadRequestProblem("This merge request is invalid or has expired. Link the account again.");
+
+        if (await _selfMerge.Merge(userId, otherId, HttpContext.RequestAborted) is { } refusal)
+            return this.ConflictProblem(refusal + " Ask a sysadmin to merge the two accounts.");
+
+        // Its logins came with it; this adds one it only had the bot's link for, and verifies an Xbox account
+        var login = new UserLoginInfo(parts[2], parts[3], parts[2]);
+        if (login.LoginProvider == XboxAuthentication.Scheme)
+        {
+            var linked = await _xbox.LinkAsync(userId, login, HttpContext.RequestAborted);
+            return linked.Refusal is null ? NoContent() : this.BadRequestProblem("The accounts were merged, but: " + linked.Refusal);
+        }
+        return await _externalLoginService.Link(userId, login) is LinkLoginResult.Linked or LinkLoginResult.AlreadyLinked
+            ? NoContent()
+            : this.BadRequestProblem("The accounts were merged, but the sign-in could not be linked. Link it again.");
+    }
+
+    /// <summary>The refusal of a link another account has: with the token to merge the two, unless only a sysadmin may.</summary>
+    private ObjectResult Offered(int userId, UserLoginInfo info, string displayName, SelfMergeOffer offer)
+    {
+        var detail = $"This {displayName} account belongs to another Grifball account, {offer.Name}.";
+        if (offer.Refusal is not null)
+            return this.ConflictProblem($"{detail} {offer.Refusal} Ask a sysadmin to merge the two accounts.");
+
+        var result = this.ConflictProblem(detail + " You can merge it into this one.");
+        var problem = (ProblemDetails)result.Value!;
+        problem.Extensions[MergeTokenMember] = _mergeTokenProtector.Protect(
+            $"{userId}:{offer.OtherUserID}:{info.LoginProvider}:{info.ProviderKey}", MergeTokenLifetime);
+        problem.Extensions[MergeAccountMember] = offer.Name;
+        return result;
     }
 
     /// <summary>Removes one of the signed-in user's external logins. Refuses the last way to sign in.</summary>
@@ -234,6 +305,12 @@ public class ExternalLoginsController : ControllerBase
         var parsed = int.TryParse(stringName, out var id);
         return parsed ? id : null;
     }
+}
+
+public class MergeAccountsDto
+{
+    /// <summary>The refused link's <c>mergeToken</c>.</summary>
+    public required string Token { get; set; }
 }
 
 public class StartLinkResponseDto

@@ -110,6 +110,7 @@ export type { MatchmakingPlayerStatDto } from './models/matchmaking-player-stat-
 export type { MatchmakingQueueDto } from './models/matchmaking-queue-dto';
 export type { MatchmakingSeasonDetailDto } from './models/matchmaking-season-detail-dto';
 export type { MatchmakingSeasonDto } from './models/matchmaking-season-dto';
+export type { MergeAccountsDto } from './models/merge-accounts-dto';
 export type { MergeRequest } from './models/merge-request';
 export type { MergeTableSummaryDto } from './models/merge-table-summary-dto';
 export type { MergeTransfers } from './models/merge-transfers';

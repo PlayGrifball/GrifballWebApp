@@ -6,6 +6,12 @@ import { finalize } from 'rxjs';
 import { errorText } from '../errorText';
 import { StoreInput } from '../storeInput';
 
+/** The server's offer to merge the account a link was refused for into this one. */
+export interface MergeOffer {
+  token: string;
+  account: string;
+}
+
 /** Full-page navigation, swapped out in tests. */
 export const BROWSER_NAVIGATE = new InjectionToken<(url: string) => void>('BROWSER_NAVIGATE', {
   providedIn: 'root',
@@ -31,6 +37,8 @@ export class LinkedAccountsStore {
   readonly answered = this._answered.asReadonly();
   private readonly _message = signal<string | null>(null);
   readonly message = this._message.asReadonly();
+  private readonly _mergeOffer = signal<MergeOffer | null>(null);
+  readonly mergeOffer = this._mergeOffer.asReadonly();
   private readonly _busy = signal(false);
   readonly busy = this._busy.asReadonly();
 
@@ -87,8 +95,42 @@ export class LinkedAccountsStore {
       },
       error: (e: HttpErrorResponse) => {
         this._message.set(errorText(e, 'Failed to link the account'));
+        this._mergeOffer.set(offerOf(e));
         this.load();
       },
     });
   }
+
+  /** Merges the offered account into this one, then loads the list. */
+  merge(): void {
+    const offer = this._mergeOffer();
+    if (!offer)
+      return;
+    this._busy.set(true);
+    this.externalLogins.mergeMyAccounts({ body: { token: offer.token } }).subscribe({
+      next: () => {
+        this._busy.set(false);
+        this._mergeOffer.set(null);
+        this._message.set('Merged ' + offer.account + ' into this account');
+        this.load();
+      },
+      error: (e: HttpErrorResponse) => {
+        this._busy.set(false);
+        this._mergeOffer.set(null);
+        this._message.set(errorText(e, 'Failed to merge the accounts'));
+        this.load();
+      },
+    });
+  }
+
+  declineMerge(): void {
+    this._mergeOffer.set(null);
+    this._message.set('The accounts were left as they are');
+  }
+}
+
+/** The offer a refused link carries, if any. */
+function offerOf(e: HttpErrorResponse): MergeOffer | null {
+  const body = e.error as { mergeToken?: unknown, mergeAccount?: unknown } | null;
+  return typeof body?.mergeToken === 'string' && typeof body.mergeAccount === 'string' ? { token: body.mergeToken, account: body.mergeAccount } : null;
 }

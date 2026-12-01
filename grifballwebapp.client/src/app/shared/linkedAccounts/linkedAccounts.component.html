@@ -4,6 +4,16 @@
   <p class="linked-message" role="status">{{ m }}</p>
 }
 
+@if (mergeOffer(); as offer) {
+  <div class="linked-merge">
+    <p>Merging moves everything of <strong>{{ offer.account }}</strong> (stats, teams, signups and sign-ins) into this account and removes the other one. Its password stops working.</p>
+    <div class="linked-providers">
+      <button mat-flat-button type="button" [disabled]="busy()" (click)="merge()">Merge accounts</button>
+      <button mat-stroked-button type="button" [disabled]="busy()" (click)="declineMerge()">Keep them separate</button>
+    </div>
+  </div>
+}
+
 @if (data(); as d) {
   @if (d.logins.length === 0) {
     <p>No linked accounts.</p>

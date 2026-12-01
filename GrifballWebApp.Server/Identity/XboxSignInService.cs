@@ -17,7 +17,7 @@ public interface IXboxSignInService
     Task<string?> PrepareSignInAsync(ExternalLoginInfo info, CancellationToken ct = default);
 
     /// <summary>Links the Xbox sign-in to the signed-in user, verifying the account. Returns why not, or null.</summary>
-    Task<XboxLinkResult> LinkAsync(int userId, ExternalLoginInfo info, CancellationToken ct = default);
+    Task<XboxLinkResult> LinkAsync(int userId, UserLoginInfo info, CancellationToken ct = default);
 }
 
 /// <param name="Refusal">Why it wasn't linked; null when it was.</param>
@@ -71,7 +71,7 @@ public class XboxSignInService : IXboxSignInService
         return await RegisterAsync(info, xuid, ct);
     }
 
-    public async Task<XboxLinkResult> LinkAsync(int userId, ExternalLoginInfo info, CancellationToken ct = default)
+    public async Task<XboxLinkResult> LinkAsync(int userId, UserLoginInfo info, CancellationToken ct = default)
     {
         if (!long.TryParse(info.ProviderKey, out var xuid))
             return new("That sign-in has no Xbox account");

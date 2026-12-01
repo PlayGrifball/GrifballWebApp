@@ -89,6 +89,8 @@ export type { StartExternalLoginLink$Params as StartExternalLoginLink$Params } f
 export { startExternalLoginLink as startExternalLoginLink } from './fn/external-logins/start-external-login-link';
 export type { ExternalLoginLink$Params as ExternalLoginLink$Params } from './fn/external-logins/external-login-link';
 export { externalLoginLink as externalLoginLink } from './fn/external-logins/external-login-link';
+export type { MergeMyAccounts$Params as MergeMyAccounts$Params } from './fn/external-logins/merge-my-accounts';
+export { mergeMyAccounts as mergeMyAccounts } from './fn/external-logins/merge-my-accounts';
 export type { UnlinkExternalLogin$Params as UnlinkExternalLogin$Params } from './fn/external-logins/unlink-external-login';
 export { unlinkExternalLogin as unlinkExternalLogin } from './fn/external-logins/unlink-external-login';
 export type { GetUserExternalLogins$Params as GetUserExternalLogins$Params } from './fn/external-logins/get-user-external-logins';

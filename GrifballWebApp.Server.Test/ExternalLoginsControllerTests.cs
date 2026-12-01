@@ -1,3 +1,4 @@
+using GrifballWebApp.Application.Identity;
 using System.Security.Claims;
 using GrifballWebApp.Server.Identity;
 using GrifballWebApp.Domain.Players;
@@ -23,6 +24,7 @@ public class ExternalLoginsControllerTests
     private EphemeralDataProtectionProvider _dataProtection;
     private ExternalLoginsController _controller;
     private IXboxSignInService _xbox;
+    private ISelfMergeService _selfMerge;
 
     private static readonly AuthenticationScheme DiscordScheme = new("Discord", "Discord", typeof(IAuthenticationHandler));
     private static readonly string[] expected = new[] { "Discord" };
@@ -38,6 +40,7 @@ public class ExternalLoginsControllerTests
         _signInManager.GetExternalAuthenticationSchemesAsync().Returns([DiscordScheme]);
         _service = Substitute.For<IExternalLoginService>();
         _xbox = Substitute.For<IXboxSignInService>();
+        _selfMerge = Substitute.For<ISelfMergeService>();
         _authenticationService = Substitute.For<IAuthenticationService>();
         _dataProtection = new EphemeralDataProtectionProvider();
         _controller = NewController(_service);
@@ -47,7 +50,7 @@ public class ExternalLoginsControllerTests
     public void TearDown() => _userManager.Dispose();
 
     private ExternalLoginsController NewController(IExternalLoginService service) =>
-        new(_signInManager, service, _dataProtection, _xbox);
+        new(_signInManager, service, _dataProtection, _xbox, _selfMerge);
 
     /// <summary>Signed in as the given user, with request services so HttpContext.SignOutAsync works.</summary>
     private ExternalLoginsController AsUser(ExternalLoginsController controller, string? userId, params string[] roles)
@@ -209,6 +212,91 @@ public class ExternalLoginsControllerTests
         Assert.That(result.AssertProblem(StatusCodes.Status400BadRequest).Detail, Is.EqualTo("The link request expired or was started by a different account. Try again."));
         await _service.DidNotReceiveWithAnyArgs().Link(default, default!);
     }
+
+    // ---------- Merging ----------
+
+    private async Task<ProblemDetails> RefusedLink(string provider, SelfMergeOffer offer)
+    {
+        var info = new ExternalLoginInfo(new ClaimsPrincipal(new ClaimsIdentity()), provider, "100", provider);
+        _signInManager.GetExternalLoginInfoAsync("5").Returns(info);
+        _selfMerge.Offer(5, provider, "100", Arg.Any<CancellationToken>()).Returns(offer);
+
+        var result = (ObjectResult)await AsUser(_controller, "5").LinkCallback();
+
+        Assert.That(result.StatusCode, Is.EqualTo(StatusCodes.Status409Conflict));
+        return (ProblemDetails)result.Value!;
+    }
+
+    [Test]
+    public async Task LinkCallback_AnotherAccountsSignIn_OffersTheMerge_LinkingNothing()
+    {
+        var problem = await RefusedLink("Discord", new(9, "Bob", null));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(problem.Detail, Is.EqualTo("This Discord account belongs to another Grifball account, Bob. You can merge it into this one."));
+            Assert.That(problem.Extensions[ExternalLoginsController.MergeAccountMember], Is.EqualTo("Bob"));
+            Assert.That(problem.Extensions[ExternalLoginsController.MergeTokenMember], Is.Not.Null);
+        }
+        await _service.DidNotReceiveWithAnyArgs().Link(default, default!);
+    }
+
+    [Test]
+    public async Task LinkCallback_AMergeOnlyASysadminMayMake_OffersNone()
+    {
+        var problem = await RefusedLink("Discord", new(9, "Bob", SelfMergeService.TwoDiscords));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(problem.Detail, Does.Contain(SelfMergeService.TwoDiscords).And.Contain("sysadmin"));
+            Assert.That(problem.Extensions, Does.Not.ContainKey(ExternalLoginsController.MergeTokenMember));
+        }
+    }
+
+    [TestCase("Discord", LinkLoginResult.Linked, null, StatusCodes.Status204NoContent)]
+    [TestCase("Discord", LinkLoginResult.Failed, null, StatusCodes.Status400BadRequest)]
+    [TestCase("Xbox", LinkLoginResult.Linked, null, StatusCodes.Status204NoContent)]
+    [TestCase("Xbox", LinkLoginResult.Linked, "no", StatusCodes.Status400BadRequest)]
+    public async Task Merge_WithTheOffersToken_Merges_ThenLinks(string provider, LinkLoginResult linked, string? xboxRefusal, int expectedStatus)
+    {
+        var token = (string)(await RefusedLink(provider, new(9, "Bob", null))).Extensions[ExternalLoginsController.MergeTokenMember]!;
+        _selfMerge.Merge(5, 9, Arg.Any<CancellationToken>()).Returns((string?)null);
+        _service.Link(5, Arg.Any<UserLoginInfo>()).Returns(linked);
+        _xbox.LinkAsync(5, Arg.Any<UserLoginInfo>(), Arg.Any<CancellationToken>()).Returns(new XboxLinkResult(xboxRefusal));
+
+        var result = await _controller.Merge(new() { Token = token });
+
+        Assert.That(ControllerTestHelpers.StatusOf(result), Is.EqualTo(expectedStatus));
+        await _selfMerge.Received(1).Merge(5, 9, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task Merge_RefusedByTheRules_IsAConflict_LinkingNothing()
+    {
+        var token = (string)(await RefusedLink("Discord", new(9, "Bob", null))).Extensions[ExternalLoginsController.MergeTokenMember]!;
+        _selfMerge.Merge(5, 9, Arg.Any<CancellationToken>()).Returns(SelfMergeService.Locked);
+
+        var result = await _controller.Merge(new() { Token = token });
+
+        Assert.That(ControllerTestHelpers.StatusOf(result), Is.EqualTo(StatusCodes.Status409Conflict));
+        await _service.DidNotReceiveWithAnyArgs().Link(default, default!);
+    }
+
+    [TestCase("6", Description = "Another user's token")]
+    [TestCase("5", true, Description = "Not a token")]
+    public async Task Merge_WithATokenThatIsNotTheirs_MergesNothing(string userId, bool garbage = false)
+    {
+        var token = (string)(await RefusedLink("Discord", new(9, "Bob", null))).Extensions[ExternalLoginsController.MergeTokenMember]!;
+
+        var result = await AsUser(_controller, userId).Merge(new() { Token = garbage ? "garbage" : token });
+
+        Assert.That(ControllerTestHelpers.StatusOf(result), Is.EqualTo(StatusCodes.Status400BadRequest));
+        await _selfMerge.DidNotReceiveWithAnyArgs().Merge(default, default, default);
+    }
+
+    [Test]
+    public async Task Merge_SignedOut_IsUnauthorized()
+        => Assert.That(await AsUser(_controller, null).Merge(new() { Token = "t" }), Is.TypeOf<UnauthorizedResult>());
 
     // ---------- LinkCallback: Xbox ----------
 
