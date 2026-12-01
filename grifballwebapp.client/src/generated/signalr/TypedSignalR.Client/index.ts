@@ -6,7 +6,7 @@ import type { HubConnection, IStreamResult, Subject } from '@microsoft/signalr';
 import type { IChatHubServer, IChatHubClient } from './GrifballWebApp.Server.Chat';
 import type { ILiveHubServer, ILiveHubClient } from './GrifballWebApp.Server.Live';
 import type { ChatRequestDto, ChatModelsDto, ChatConfirmDto, ChatActionDto } from '../GrifballWebApp.Application.Chat';
-import type { PresenceSnapshot } from '../GrifballWebApp.Application.Live';
+import type { PresenceSnapshot, DraftDrag, DraftDragSeen } from '../GrifballWebApp.Application.Live';
 
 
 // components
@@ -146,6 +146,14 @@ class ILiveHubServer_HubProxy implements ILiveHubServer {
     public readonly viewing = async (path: string): Promise<PresenceSnapshot> => {
         return await this.connection.invoke("Viewing", path);
     }
+
+    public readonly dragging = async (seasonID: number, drag: DraftDrag): Promise<void> => {
+        return await this.connection.invoke("Dragging", seasonID, drag);
+    }
+
+    public readonly dragEnded = async (): Promise<void> => {
+        return await this.connection.invoke("DragEnded");
+    }
 }
 
 
@@ -181,15 +189,21 @@ class ILiveHubClient_Binder implements ReceiverRegister<ILiveHubClient> {
         const __changed = (...args: [string]) => receiver.changed(...args);
         const __snapshot = (...args: [string, string]) => receiver.snapshot(...args);
         const __presence = (...args: [PresenceSnapshot]) => receiver.presence(...args);
+        const __draftDragged = (...args: [DraftDragSeen]) => receiver.draftDragged(...args);
+        const __draftDragEnded = (...args: [string]) => receiver.draftDragEnded(...args);
 
         connection.on("Changed", __changed);
         connection.on("Snapshot", __snapshot);
         connection.on("Presence", __presence);
+        connection.on("DraftDragged", __draftDragged);
+        connection.on("DraftDragEnded", __draftDragEnded);
 
         const methodList: ReceiverMethod[] = [
             { methodName: "Changed", method: __changed },
             { methodName: "Snapshot", method: __snapshot },
-            { methodName: "Presence", method: __presence }
+            { methodName: "Presence", method: __presence },
+            { methodName: "DraftDragged", method: __draftDragged },
+            { methodName: "DraftDragEnded", method: __draftDragEnded }
         ]
 
         return new ReceiverMethodSubscription(connection, methodList);
