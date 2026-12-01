@@ -20,6 +20,7 @@ import { seasonInfo } from '@shared/testing/seasonInfo.stub';
 import { SeasonPlayerStatsComponent } from './seasonPlayerStats/seasonPlayerStats.component';
 import { VodListComponent } from '@shared/vodList/vodList.component';
 import { StubVodListComponent } from '@shared/vodList/vodList.stub';
+import { stubSourceButton } from '@shared/testing/stubSourceButton';
 
 /** A season as GetSeasonSummary answers: one played in the app unless changed. */
 function seasonSummary(id: number, changes: Partial<SeasonSummaryDto> = {}): SeasonSummaryDto {
@@ -59,6 +60,7 @@ describe('SeasonComponent', () => {
     api.getCurrentSeasonId.and.returnValue(of(8));
     home.currentAndFutureEvents.and.returnValue(of([]));
 
+    stubSourceButton(SeasonComponent);
     await TestBed.configureTestingModule({
       imports: [SeasonComponent],
       providers: [
@@ -494,6 +496,7 @@ describe('SeasonComponent links', () => {
     const day = 24 * 3600 * 1000;
     home.currentAndFutureEvents.and.returnValue(of([{ seasonID: 5, name: 'Season 5', eventType: 'Signup',
       start: new Date(Date.now() - day).toISOString(), end: new Date(Date.now() + day).toISOString() }]));
+    stubSourceButton(SeasonComponent);
     TestBed.configureTestingModule({
       providers: [
         provideRouter([{ path: 'season/:seasonID', component: SeasonComponent }], withComponentInputBinding()),
@@ -520,6 +523,7 @@ describe('SeasonComponent links', () => {
     const summaries = jasmine.createSpyObj('SeasonSummaryService', ['get']);
     summaries.get.and.callFake((id: number) => of(seasonSummary(id)));
     home.currentAndFutureEvents.and.returnValue(of([]));
+    stubSourceButton(SeasonComponent);
     TestBed.configureTestingModule({
       providers: [
         provideRouter([{ path: 'season/:seasonID', component: SeasonComponent }], withComponentInputBinding()),

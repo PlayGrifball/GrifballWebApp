@@ -2,16 +2,23 @@ import { inject, InjectionToken } from '@angular/core';
 import { AppLog } from '@core/telemetry/appLog';
 import { applyEnergySwords } from './energySword';
 
-/** A 3D view of one model in a canvas: show a model by its address, pose it with one of its clips, and let go of everything the view holds. */
+/** A 3D view of one model in a canvas: show a model by its address, play one of its clips, and let go of everything the view holds. */
 export interface SpartanScene {
   /** Shows the model and gives the names of its clips (none when a newer model, or disposing, overtook it). */
   show(url: string): Promise<readonly string[]>;
-  /** Poses the model with the clip of that name, now or once the model has loaded; a model without the clip stays as it is. */
+  /** Plays the clip of that name from its start, over and over, now or once the model has loaded; a model without the clip stays as it is. */
   play(clip: string): void;
   dispose(): void;
 }
 
 export type SpartanSceneFactory = (canvas: HTMLCanvasElement) => Promise<SpartanScene>;
+
+/** A mesh's bounds are worked out once, from the pose it is first drawn in, so a mesh its bones move is always drawn. */
+export const keepInView = (THREE: typeof import('three'), group: InstanceType<typeof import('three').Group>): void => {
+  group.traverse(object => {
+    if (object instanceof THREE.SkinnedMesh) object.frustumCulled = false;
+  });
+};
 
 /** Takes a model out of the scene and frees its geometry, materials and textures. */
 export const releaseModel = (
@@ -23,6 +30,7 @@ export const releaseModel = (
   group.traverse(object => {
     if (!(object instanceof THREE.Mesh)) return;
     object.geometry.dispose();
+    if (object instanceof THREE.SkinnedMesh) object.skeleton?.dispose();
     for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
       for (const value of Object.values(material)) if (value instanceof THREE.Texture) value.dispose();
       // A shader material (the energy sword blade) holds its textures in its uniforms
@@ -54,7 +62,9 @@ export const createSpartanScene = async (canvas: HTMLCanvasElement, log: Pick<Ap
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.enablePan = false;
-  controls.autoRotate = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // A visitor who asked for reduced motion gets the first frame of each pose, a still sword blade, and turns the model themselves
+  const moving = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  controls.autoRotate = moving;
   controls.autoRotateSpeed = 1.5;
   const loader = new GLTFLoader();
   let model: InstanceType<typeof THREE.Group> | null = null;
@@ -62,13 +72,17 @@ export const createSpartanScene = async (canvas: HTMLCanvasElement, log: Pick<Ap
   let clips: InstanceType<typeof THREE.AnimationClip>[] = [];
   let blades: InstanceType<typeof THREE.ShaderMaterial>[] = [];
   const start = performance.now();
+  let drawn = start;
   let wanted: string | null = null;
+  let playing: InstanceType<typeof THREE.AnimationClip> | null = null;
   let latest = 0;
   let disposed = false;
 
   const pose = () => {
     const clip = mixer && clips.find(c => c.name === wanted);
-    if (!mixer || !clip) return;
+    // Asked for again, the clip that is playing goes on from where it is
+    if (!mixer || !clip || clip === playing) return;
+    playing = clip;
     mixer.stopAllAction();
     mixer.clipAction(clip).play();
     mixer.update(0);
@@ -84,8 +98,11 @@ export const createSpartanScene = async (canvas: HTMLCanvasElement, log: Pick<Ap
   observer.observe(canvas);
   resize();
   renderer.setAnimationLoop(() => {
-    const time = (performance.now() - start) / 1000;
-    for (const blade of blades) blade.uniforms['time'].value = time;
+    const now = performance.now();
+    if (moving) for (const blade of blades) blade.uniforms['time'].value = (now - start) / 1000;
+    // A stalled frame (a model being set up, a hidden tab) does not skip the clip ahead
+    if (moving) mixer?.update(Math.min((now - drawn) / 1000, 0.1));
+    drawn = now;
     controls.update();
     renderer.render(scene, camera);
   });
@@ -104,6 +121,7 @@ export const createSpartanScene = async (canvas: HTMLCanvasElement, log: Pick<Ap
       blades = swords;
       mixer = new THREE.AnimationMixer(model);
       clips = gltf.animations;
+      keepInView(THREE, model);
       scene.add(model);
       pose();
       const box = new THREE.Box3().setFromObject(model);

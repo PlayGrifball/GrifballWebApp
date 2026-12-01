@@ -17,6 +17,7 @@ import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { TeamStore } from './team.store';
 import { AccountService } from '@core/auth/account.service';
 import { TeamAvailabilityComponent } from './teamAvailability/teamAvailability.component';
+import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.component';
 
 /** The team as search results and link previews show it: its name and season, record, titles and roster. */
 export function describeTeam(team: TeamDto): PageDescription {
@@ -51,6 +52,7 @@ export function describeTeam(team: TeamDto): PageDescription {
         TeamAvailabilityComponent,
         CalendarSubscribeComponent,
         SkeletonComponent,
+        SourceButtonComponent,
     ],
     templateUrl: './team.component.html',
     styleUrl: './team.component.scss',

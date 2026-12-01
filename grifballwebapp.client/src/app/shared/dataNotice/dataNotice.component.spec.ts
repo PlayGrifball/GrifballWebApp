@@ -1,3 +1,4 @@
+import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { BackfilledBannerComponent, DataNoticeComponent } from './dataNotice.component';
 
@@ -37,6 +38,15 @@ describe('BackfilledBannerComponent', () => {
   });
 
   const el = () => fixture.nativeElement as HTMLElement;
+
+  it('keeps what its page adds to it on its line', () => {
+    @Component({ imports: [BackfilledBannerComponent], template: '<app-backfilled-banner><span class="extra">More</span></app-backfilled-banner>' })
+    class HostComponent {}
+    const host = TestBed.createComponent(HostComponent);
+    host.detectChanges();
+
+    expect((host.nativeElement as HTMLElement).querySelector('.backfilled .extra')?.textContent).toBe('More');
+  });
 
   it('says the season was archived and links its spreadsheet', () => {
     fixture.componentRef.setInput('sourceUrl', 'https://docs.google.com/spreadsheets/d/y');

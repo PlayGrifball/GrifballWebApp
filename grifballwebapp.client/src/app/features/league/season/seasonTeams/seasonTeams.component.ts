@@ -8,6 +8,7 @@ import { SeasonTabsComponent } from '../seasonTabs/seasonTabs.component';
 import { BackfilledBannerComponent } from '@shared/dataNotice/dataNotice.component';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { SeasonTeamsStore } from './seasonTeams.store';
+import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.component';
 
 @Component({
   selector: 'app-season-teams',
@@ -20,6 +21,7 @@ import { SeasonTeamsStore } from './seasonTeams.store';
     SeasonTabsComponent,
     BackfilledBannerComponent,
     SkeletonComponent,
+    SourceButtonComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [SeasonTeamsStore],

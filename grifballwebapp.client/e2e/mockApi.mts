@@ -732,6 +732,21 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
                 { teamPlayerID: teamID * 10 + 1, userID: teamID * 100 + 1, gamertag: `${name} Captain`, isCaptain: true, draftCaptainOrder: i + 1, draftPick: null, draftRound: null, region: null },
               ],
             }))),
+    // Where the archive's season came from (its Source button); every other page has nothing recorded (NO_SOURCES)
+    '/api/sources/Season/5': answer('getPageSources', { total: 2, rows: [
+      { historicalProvenanceID: 1, entity: 'Season', entityKey: '5', kind: 'Created', sourceID: '2010-sl10-stats', sourceTitle: 'Summer League 2010 stats and standings',
+        sourceUrl: 'https://docs.google.com/spreadsheets/d/example/edit', sheet: 'Regular Season Standings', cells: 'A1:H1',
+        cellsUrl: 'https://docs.google.com/spreadsheets/d/example/edit#gid=0&range=A1:H1', value: 'Summer League 2010 | Pro | 8 teams | 14 weeks', detail: 'Regular season of Summer League 2010' },
+      { historicalProvenanceID: 2, entity: 'Team', entityKey: '5', kind: 'Created', sourceID: '2010-sl10-stats', sourceTitle: 'Summer League 2010 stats and standings',
+        sourceUrl: 'https://docs.google.com/spreadsheets/d/example/edit', sheet: 'Regular Season Standings', cells: 'A4:K4',
+        cellsUrl: 'https://docs.google.com/spreadsheets/d/example/edit#gid=0&range=A4:K4', value: 'Relentless | 12 | 2 | 0.857 | 70 | 31', detail: 'Standings, roster or draft of Relentless' },
+    ] }),
+    // The other pages with a Source button, so their screenshots show it
+    ...Object.fromEntries(['Season/12', 'Season/13', 'Team/1', 'SeasonMatch/31', 'Match/0f8fad5b-d9cb-469f-a165-70867728950e', 'User/117', 'MatchmakingSeason/3']
+      .map(page => [`/api/sources/${page}`, answer('getPageSources', { total: 1, rows: [
+        { historicalProvenanceID: 1, entity: 'Season', entityKey: '12', kind: 'Created', sourceID: 'sample', sourceTitle: 'Sample stats sheet', sourceUrl: null,
+          sheet: 'Stats', cells: 'A1:H1', cellsUrl: null, value: null, detail: null },
+      ] })])),
     '/api/seasons/5/standings': answer('getTeamStandings', historicalTeams.map(([teamID, teamName, wins, losses]) => ({ teamID, teamName, wins, losses, recordFromSource: true, finish: null }))),
     '/api/seasons/5/matches/scheduled': answer('getScheduledMatches', []),
     '/api/seasons/5/matches/unscheduled': answer('getUnscheduledMatches', []),
@@ -1032,6 +1047,10 @@ const vodReview = [
 const PICTURE = /^\/api\/(users|xbox-accounts)\/\d+\/profile-picture$/;
 const PICTURE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="#a01826"/><circle cx="4" cy="3" r="2" fill="#1847a3"/></svg>';
 
+/** A page's Source button asking for a page the mock records nothing for: the button then stays away. */
+const SOURCES = /^\/api\/sources\/\w+\/[\w-]+$/;
+const NO_SOURCES = JSON.stringify({ total: 0, rows: [] });
+
 /**
  * How to answer one request: status, content type and body; undefined for an unknown path (404). `query`: the request's
  * query string ("?status=Approved"); an endpoint mocked for that exact query answers it, any other query its path's.
@@ -1039,6 +1058,8 @@ const PICTURE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><
 export function mockResponse(role: Role, path: string, query = ''): { status: number, contentType: string, body: string } | undefined {
   const routes = mockRoutes(role);
   const key = query && path + query in routes ? path + query : path;
+  if (!(key in routes) && SOURCES.test(path))
+    return { status: 200, contentType: 'application/json', body: NO_SOURCES };
   if (!(key in routes))
     return PICTURE.test(path) ? { status: 200, contentType: 'image/svg+xml', body: PICTURE_SVG } : undefined;
   const { body } = routes[key];

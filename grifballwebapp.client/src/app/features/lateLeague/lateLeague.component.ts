@@ -5,6 +5,7 @@ import { LateLeagueQueueComponent } from './lateLeagueQueue/lateLeagueQueue.comp
 import type { MatchmakingLadderRankDto, MatchmakingPlayerStatDto } from '@api/models';
 import { LateLeagueStore } from './lateLeague.store';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
+import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.component';
 
 /**
  * Late League: the Discord queue's matchmaking, random skill-matched sides every game, so no teams, standings or
@@ -13,7 +14,7 @@ import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
  */
 @Component({
   selector: 'app-late-league',
-  imports: [RouterLink, DatePipe, NgTemplateOutlet, LateLeagueQueueComponent, SkeletonComponent],
+  imports: [RouterLink, DatePipe, NgTemplateOutlet, LateLeagueQueueComponent, SkeletonComponent, SourceButtonComponent],
   templateUrl: './lateLeague.component.html',
   styleUrl: './lateLeague.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

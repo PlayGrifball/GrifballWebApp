@@ -452,6 +452,24 @@ export const OVERLAYS: Overlay[] = [
     setup: page => search(page.getByRole('searchbox', { name: 'Filter players by gamertag or team' }), 'zzzz', page.getByText('No players match.')),
     close: null,
   },
+  // Where an archived season came from
+  {
+    name: 'season source', role: 'anon', path: '/season/5', sheet: 'season-archive',
+    setup: async page => {
+      await page.getByRole('button', { name: 'View sources' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Where this came from' });
+      await expect(dialog.locator('.src-item')).toHaveCount(2);
+      // A whole entry can be read at every size, a phone on its side too
+      const first = dialog.locator('.src-item').first();
+      await first.scrollIntoViewIfNeeded();
+      await expect(first).toBeInViewport({ ratio: 0.9 });
+      // One way out is on screen: the × on a short screen, else the button at the end
+      await expect(dialog.getByRole('button', { name: 'Close' })).toBeInViewport();
+      await dialog.getByRole('heading', { name: 'Where this came from' }).scrollIntoViewIfNeeded();
+      return dialog;
+    },
+    close: page => page.getByRole('dialog').getByRole('button', { name: 'Close' }).click(),
+  },
   // A season's teams, searched: some found, and none
   {
     name: 'season teams, searched', role: 'player', path: '/season/12/teams', sheet: 'season-teams',

@@ -24,6 +24,7 @@ import { ProfileCommendationsComponent } from './profileCommendations/profileCom
 import { StubProfileCommendationsComponent } from './profileCommendations/profileCommendations.stub';
 import { By } from '@angular/platform-browser';
 import { renderDeferBlocks } from '@shared/testing/renderDeferBlocks';
+import { stubSourceButton } from '@shared/testing/stubSourceButton';
 
 // The verification prompt (xboxVerification.component.spec.ts).
 @Component({ selector: 'app-xbox-verification', template: '' })
@@ -73,6 +74,7 @@ describe('ProfileComponent', () => {
   beforeEach(async () => {
     personID = signal<number | null>(null);
     snackBar = jasmine.createSpyObj('MatSnackBar', ['open']);
+    stubSourceButton(ProfileComponent);
     await TestBed.configureTestingModule({
       imports: [ProfileComponent],
       providers: [
@@ -552,6 +554,7 @@ describe('ProfileComponent linked accounts', () => {
 
   beforeEach(async () => {
     personID = signal<number | null>(null);
+    stubSourceButton(ProfileComponent);
     await TestBed.configureTestingModule({
       imports: [ProfileComponent],
       providers: [
@@ -700,6 +703,7 @@ describe('ProfileComponent: region and identity', () => {
   beforeEach(async () => {
     personID = signal<number | null>(null);
     isSysAdmin = signal(false);
+    stubSourceButton(ProfileComponent);
     await TestBed.configureTestingModule({
       imports: [ProfileComponent],
       providers: [

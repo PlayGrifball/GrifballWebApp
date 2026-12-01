@@ -315,6 +315,24 @@ describe('LiveService over the SignalR wire protocol', () => {
     expect(service.presence()?.online).toBe(3);
   });
 
+  it("says the viewer's drag and its end, and passes on others'", async () => {
+    const got: unknown[] = [];
+    service.draftDrags.subscribe(message => got.push(message));
+    void service.connect();
+    await waitFor(() => service.presence() !== null, 'the connection');
+    const drag = { isTeam: false, personID: 3, overCaptainID: null, overPool: true };
+    const seen = { seasonID: 5, connectionID: 'a', name: 'Ada', drag };
+
+    service.dragging(5, drag);
+    service.dragEnded();
+    hub.invoke('DraftDragged', seen);
+    hub.invoke('DraftDragEnded', 'a');
+    await waitFor(() => got.length === 2 && called(hub).some(([target]) => target === 'DragEnded'), 'the drags');
+
+    expect(called(hub).filter(([target]) => target === 'Dragging' || target === 'DragEnded')).toEqual([['Dragging', 5, drag], ['DragEnded']]);
+    expect(got).toEqual([{ seen }, { ended: 'a' }]);
+  });
+
   it('calls nobody for a change with no topic', async () => {
     const changed: (string | null)[] = [];
     service.watch(['season:5'], message => changed.push(message.topic));

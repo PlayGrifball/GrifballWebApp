@@ -8,6 +8,7 @@ import { DecimalPipe } from '@angular/common';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { SeasonSummaryService } from '../seasonSummary';
 import type { SeasonSummaryDto } from '@api/models';
+import { stubSourceButton } from '@shared/testing/stubSourceButton';
 
 describe('PlayerGradesComponent', () => {
   let component: PlayerGradesComponent;
@@ -18,6 +19,7 @@ describe('PlayerGradesComponent', () => {
   beforeEach(async () => {
     summary = of({ isHistorical: false, hasEnded: false, matchCount: 0, bracketMatchCount: 0 });
 
+    stubSourceButton(PlayerGradesComponent);
     await TestBed.configureTestingModule({
       imports: [PlayerGradesComponent],
       providers: [
@@ -410,6 +412,7 @@ describe('PlayerGradesComponent rendering', () => {
   };
 
   beforeEach(async () => {
+    stubSourceButton(PlayerGradesComponent);
     await TestBed.configureTestingModule({
       imports: [PlayerGradesComponent],
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]), { provide: SeasonSummaryService, useValue: { get: () => of({ isHistorical: false, hasEnded: false, matchCount: 1, bracketMatchCount: 0 }) } }]

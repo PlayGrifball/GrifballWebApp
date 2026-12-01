@@ -5280,6 +5280,79 @@
         }
       }
     },
+    "/sources/{page}/{key}": {
+      "get": {
+        "tags": [
+          "PageSources"
+        ],
+        "summary": "The sheets and cells behind a page: page is which kind and key its ID (a Halo\nmatch's GUID), a page of rows at a time (at most GrifballWebApp.Application.Historical.HistoricalProvenanceService.MaxRows; a\ntake of 0 only counts them). A season not announced yet is staff's alone.",
+        "operationId": "GetPageSources",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "path",
+            "description": "The pages that say where what they show came from.",
+            "required": true,
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/SourcePage"
+                }
+              ],
+              "description": "The pages that say where what they show came from."
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "skip",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "name": "take",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageSourcesDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/users/{userID}/gamertag": {
       "get": {
         "tags": [
@@ -11760,6 +11833,65 @@
         "additionalProperties": false,
         "description": "A player's career across every format: seasons, games, wins, goals and kills a game, and titles."
       },
+      "DraftDrag": {
+        "required": [
+          "isTeam",
+          "overCaptainID",
+          "overPool",
+          "personID"
+        ],
+        "type": "object",
+        "properties": {
+          "isTeam": {
+            "type": "boolean"
+          },
+          "personID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "overCaptainID": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "overPool": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "description": "What someone is dragging on a season's draft board right now: a whole team (the person is its captain) or one player,\nand what it is over, a team (by its captain) or the draft pool; neither: over nothing that would take it."
+      },
+      "DraftDragSeen": {
+        "required": [
+          "connectionID",
+          "drag",
+          "name",
+          "seasonID"
+        ],
+        "type": "object",
+        "properties": {
+          "seasonID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "connectionID": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "drag": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DraftDrag"
+              }
+            ],
+            "description": "What someone is dragging on a season's draft board right now: a whole team (the person is its captain) or one player,\nand what it is over, a team (by its captain) or the draft pool; neither: over nothing that would take it."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Someone else's drag, as the others watching the draft see it: whose (the name the site shows, never a login name), from\nwhich of their tabs, and what. Shown only; nothing is saved."
+      },
       "DraftLiveDto": {
         "required": [
           "captainsLocked",
@@ -15301,6 +15433,98 @@
         },
         "additionalProperties": false
       },
+      "PageSourceDto": {
+        "required": [
+          "cells",
+          "cellsUrl",
+          "detail",
+          "entity",
+          "entityKey",
+          "historicalProvenanceID",
+          "kind",
+          "sheet",
+          "sourceID",
+          "sourceTitle",
+          "sourceUrl",
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "historicalProvenanceID": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "entity": {
+            "type": "string"
+          },
+          "entityKey": {
+            "type": "string"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HistoricalProvenanceKind"
+              }
+            ]
+          },
+          "sourceID": {
+            "type": "string"
+          },
+          "sourceTitle": {
+            "type": "string",
+            "nullable": true
+          },
+          "sourceUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "sheet": {
+            "type": "string",
+            "nullable": true
+          },
+          "cells": {
+            "type": "string",
+            "nullable": true
+          },
+          "cellsUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "value": {
+            "type": "string",
+            "nullable": true
+          },
+          "detail": {
+            "type": "string",
+            "description": "Why the import did what it did. Never given for a change: a merge's names the accounts' login names.",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "A cell (or row of cells) of the archive behind something a page shows: GrifballWebApp.Application.Historical.HistoricalProvenanceDto as\n            everyone may read it."
+      },
+      "PageSourcesDto": {
+        "required": [
+          "rows",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "description": "How many rows the page has in all.",
+            "format": "int32"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PageSourceDto"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "A page's sources, a page of them at a time."
+      },
       "PaginationResultOfSeasonListItemDto": {
         "required": [
           "results",
@@ -18762,6 +18986,18 @@
         ],
         "type": "string"
       },
+      "SourcePage": {
+        "enum": [
+          "Season",
+          "MatchmakingSeason",
+          "Team",
+          "SeasonMatch",
+          "Match",
+          "User"
+        ],
+        "type": "string",
+        "description": "The pages that say where what they show came from."
+      },
       "SpanDto": {
         "required": [
           "attributes",
@@ -21115,6 +21351,9 @@
     },
     {
       "name": "MyTheme"
+    },
+    {
+      "name": "PageSources"
     },
     {
       "name": "Profile"

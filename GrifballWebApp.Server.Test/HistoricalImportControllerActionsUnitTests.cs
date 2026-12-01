@@ -171,7 +171,7 @@ public class HistoricalImportControllerActionsUnitTests : SqliteGrifballContextF
             HistoricalProvenance.Record("User", "5", HistoricalProvenanceKind.Created, run, at, "wl23", "Stats", "A5:K5"),
             HistoricalProvenance.Record("Team", "2", HistoricalProvenanceKind.Created, run, at, "wl23", "Standings", "A3:C3"));
         await Db.SaveChangesAsync();
-        var provenance = new HistoricalProvenanceService(Db);
+        var provenance = new HistoricalProvenanceService(Db, new GrifballWebApp.Application.Seasons.SeasonVisibility(Db));
 
         var user = await Controller().Provenance("User", "5", provenance, CancellationToken.None);
         var tab = await Controller().SourceProvenance("wl23", "Standings", provenance, CancellationToken.None);
