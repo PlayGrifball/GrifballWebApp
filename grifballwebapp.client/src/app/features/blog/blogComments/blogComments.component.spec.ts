@@ -74,6 +74,7 @@ describe('BlogCommentsComponent', () => {
     request.flush(mine);
 
     expect(component.body.value).toBe('');
+    TestBed.tick();
     http.expectOne('/api/blog/posts/4/comments').flush([mine]);
     await fixture.whenStable();
   });
@@ -103,6 +104,7 @@ describe('BlogCommentsComponent', () => {
     http.expectOne('/api/blog/comments/1/delete').flush(null);
 
     expect(confirm).toHaveBeenCalledTimes(2);
+    TestBed.tick();
     http.expectOne('/api/blog/posts/4/comments').flush([]);
     await fixture.whenStable();
   });
