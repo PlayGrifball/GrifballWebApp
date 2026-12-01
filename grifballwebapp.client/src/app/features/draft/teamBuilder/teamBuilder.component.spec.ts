@@ -607,6 +607,50 @@ describe('TeamBuilderComponent', () => {
       expect(text('.viewers .viewer')).toBe('+1 guest');
     });
 
+    it("names a team dragged over the pool, and what this board doesn't have as someone", () => {
+      fixture.detectChanges();
+      const seen = (connectionID: string, isTeam: boolean, personID: number) =>
+        ({ seen: { seasonID: 5, connectionID, name: 'Ada', drag: { isTeam, personID, overCaptainID: null, overPool: isTeam } } });
+
+      live.draftDrags.next(seen('a', true, 101));
+      live.draftDrags.next(seen('b', false, 999));
+      live.draftDrags.next(seen('c', true, 999));
+      fixture.detectChanges();
+
+      expect(marked('.remote-drags li')).toEqual(
+        ['Ada is dragging Alpha over the draft pool', 'Ada is dragging someone', 'Ada is dragging someone over the draft pool']);
+    });
+
+    it("follows a dragged pick and captain where they are, ending the drag once they move or go", () => {
+      mockAccountService.isEventOrganizer.and.returnValue(true);
+      const pick: TeamsPlayerDto = { ...player, personID: 8, round: 1, pick: 1 };
+      mockDraft.getTeams.and.returnValue(of([{ ...team, players: [pick] }]));
+      fixture.detectChanges();
+
+      component.onDragStart(pick, new DragEvent('dragstart'), GrabbedThing.Player);
+      fixture.detectChanges();
+      expect(live.dragEnded).not.toHaveBeenCalled();
+      component.store.teams.set([team]);
+      fixture.detectChanges();
+      expect(live.dragEnded).toHaveBeenCalledTimes(1);
+
+      component.onDragStart(team, new DragEvent('dragstart'), GrabbedThing.Team);
+      fixture.detectChanges();
+      expect(live.dragEnded).toHaveBeenCalledTimes(1);
+      component.store.teams.set([]);
+      fixture.detectChanges();
+      expect(live.dragEnded).toHaveBeenCalledTimes(2);
+    });
+
+    it("says nothing of a player's drag while no one is on deck", () => {
+      mockDraft.areCaptainsLocked.and.returnValue(of(false));
+      fixture.detectChanges();
+
+      component.onDragStart(player, new DragEvent('dragstart'), GrabbedThing.AvailablePlayer);
+
+      expect(live.dragging).not.toHaveBeenCalled();
+    });
+
     it("says the captain on deck's pick, and nobody else's drag", () => {
       fixture.detectChanges();
       component.onDragStart(player, new DragEvent('dragstart'), GrabbedThing.AvailablePlayer);

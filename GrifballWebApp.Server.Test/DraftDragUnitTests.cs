@@ -172,6 +172,25 @@ public class DraftDragUnitTests : SqliteGrifballContextFixture
         }
     }
 
+    [Test]
+    public async Task ADragOnAnotherDraft_EndsTheOneBefore()
+    {
+        var first = await AddSeason("First");
+        var second = await AddSeason("Second");
+        var commissioner = await AddUser(10, "The Boss");
+        var hub = Hub(commissioner.Id, SiteRoles.Commissioner);
+        await hub.Watch([LiveTopics.Draft(first.SeasonID), LiveTopics.Draft(second.SeasonID)]);
+        await hub.Dragging(first.SeasonID, Player);
+
+        await hub.Dragging(second.SeasonID, Player);
+
+        using (Assert.EnterMultipleScope())
+        {
+            await _others.Received(1).DraftDragEnded(Connection);
+            Assert.That(Shown, Is.EqualTo(2));
+        }
+    }
+
     [TestCase("a player already on a team")]
     [TestCase("onto another team")]
     [TestCase("someone not signed up")]
