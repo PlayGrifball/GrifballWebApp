@@ -3,7 +3,7 @@
   <aside class="profile-card hud-panel hud-panel--chamfer" aria-labelledby="profile-name">
     <div class="hud-source-line">
       <span class="hud-kicker">&gt; Service record</span>
-      <app-source-button page="User" [key]="userID()" [dot]="true" />
+      <app-source-button page="User" [key]="userID()" />
     </div>
     <div class="profile-emblem"><app-profile-picture [userID]="userID()" [name]="gamertag() || profileStats()?.displayName" /></div>
     <h1 id="profile-name" class="profile-name">@if (gamertag() || profileStats()?.displayName; as name) {<ng-container>{{name}}</ng-container>} @else if (statsLoading()) {&nbsp;} @else {<ng-container>Unknown Spartan</ng-container>}</h1>

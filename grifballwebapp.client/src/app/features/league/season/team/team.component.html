@@ -7,7 +7,7 @@
             <div class="hud-source-line">
               <a class="team-history-link hud-text-link" [routerLink]="['/history', 'team', teamID()]">Franchise history across seasons</a>
               @if (!team()!.season.isHistorical) {
-                <app-source-button page="Team" [key]="teamID()" [dot]="true" />
+                <app-source-button page="Team" [key]="teamID()" />
               }
             </div>
             @if (team()!.season.isPublic) {

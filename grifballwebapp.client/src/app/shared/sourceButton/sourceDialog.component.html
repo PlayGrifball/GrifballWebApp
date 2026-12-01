@@ -1,3 +1,4 @@
+<button type="button" class="src-x" aria-label="Close" mat-dialog-close><span aria-hidden="true">×</span></button>
 <h2 mat-dialog-title>Where this came from</h2>
 
 <mat-dialog-content>
@@ -46,5 +47,5 @@
   } @else if (rows().length < total()) {
     <button type="button" class="hud-btn" [disabled]="loading()" (click)="loadMore()">Show more ({{rows().length}} of {{total()}})</button>
   }
-  <button type="button" class="hud-btn hud-btn--primary" mat-dialog-close>Close</button>
+  <button type="button" class="hud-btn hud-btn--primary src-close" mat-dialog-close>Close</button>
 </mat-dialog-actions>

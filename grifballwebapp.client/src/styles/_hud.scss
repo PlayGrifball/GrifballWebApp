@@ -887,7 +887,21 @@ main > :not(router-outlet):not(:has(> .hud-page)) {
   gap: 0 12px;
 }
 
-// A short screen (a phone on its side): the source dialog takes all of it and scrolls as one, its buttons staying put
+// The link's inset taken back, so on a line of its own it starts where the lines above it do
+.hud-source-line .source-link,
+.hud-source-facts .source-link {
+  margin-left: -8px;
+}
+
+// Beside another link among a page's facts: the same size
+.hud-source-facts app-source-button .source-link {
+  font: inherit;
+  font-weight: 600;
+  letter-spacing: normal;
+}
+
+// A short screen (a phone on its side): the source dialog takes all of it and scrolls as one, closed by an × that stays
+// in its corner
 @media (max-height: 500px) {
   .cdk-overlay-pane.source-dialog {
     width: 100vw !important;
@@ -907,9 +921,11 @@ main > :not(router-outlet):not(:has(> .hud-page)) {
     overflow: visible;
   }
 
-  .source-dialog app-source-dialog .mat-mdc-dialog-actions {
-    position: sticky;
-    bottom: 0;
-    background: var(--hud-input);
+  .source-dialog app-source-dialog .src-x {
+    display: inline-flex;
+  }
+
+  .source-dialog app-source-dialog .src-close {
+    display: none;
   }
 }

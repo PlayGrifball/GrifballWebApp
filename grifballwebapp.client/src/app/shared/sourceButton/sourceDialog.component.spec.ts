@@ -58,6 +58,14 @@ describe('SourceDialogComponent', () => {
     expect(text()).not.toContain('Show more');
   });
 
+  it('has an × named Close for a short screen, beside the button at the end', async () => {
+    request(0).flush({ total: 0, rows: [] });
+    await fixture.whenStable();
+
+    expect(element().querySelector('.src-x')!.getAttribute('aria-label')).toBe('Close');
+    expect(element().querySelector('.src-close')!.textContent!.trim()).toBe('Close');
+  });
+
   it('says when the sources cannot be loaded, and tries again', async () => {
     request(0).flush('no', { status: 500, statusText: 'Error' });
     await fixture.whenStable();

@@ -43,7 +43,7 @@
         <span class="hud-kicker">&gt; Late League archive</span>
         <h1 class="hud-title">{{d.season.name}}</h1>
       </div>
-      <p class="hud-muted facts">
+      <p class="hud-muted facts hud-source-facts">
         @if (d.season.gameVersionName) {<span>{{d.season.gameVersionName}}</span>}
         <span>{{d.season.startsAt | date:'mediumDate':'UTC'}} – {{d.season.endsAt | date:'mediumDate':'UTC'}}</span>
         <span>{{d.season.gameCount}} games</span>

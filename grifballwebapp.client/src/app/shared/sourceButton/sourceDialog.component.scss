@@ -1,3 +1,23 @@
+// A short screen's way out (styles/_hud.scss shows it there, in place of the button at the end)
+.src-x {
+  display: none;
+  position: sticky;
+  top: 4px;
+  z-index: 1;
+  float: right;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 4px 4px 0 0;
+  padding: 0 8px;
+  border: 1px solid var(--hud-control-outline);
+  background: var(--hud-input);
+  color: var(--hud-text);
+  font-size: 24px;
+  cursor: pointer;
+}
+
 .src-note {
   margin: 0 0 12px;
   color: var(--hud-muted);

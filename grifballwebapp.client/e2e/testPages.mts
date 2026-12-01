@@ -463,6 +463,8 @@ export const OVERLAYS: Overlay[] = [
       const first = dialog.locator('.src-item').first();
       await first.scrollIntoViewIfNeeded();
       await expect(first).toBeInViewport({ ratio: 0.9 });
+      // One way out is on screen: the × on a short screen, else the button at the end
+      await expect(dialog.getByRole('button', { name: 'Close' })).toBeInViewport();
       await dialog.getByRole('heading', { name: 'Where this came from' }).scrollIntoViewIfNeeded();
       return dialog;
     },
