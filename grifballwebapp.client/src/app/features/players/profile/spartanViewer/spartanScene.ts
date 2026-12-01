@@ -2,11 +2,11 @@ import { inject, InjectionToken } from '@angular/core';
 import { AppLog } from '@core/telemetry/appLog';
 import { applyEnergySwords } from './energySword';
 
-/** A 3D view of one model in a canvas: show a model by its address, pose it with one of its clips, and let go of everything the view holds. */
+/** A 3D view of one model in a canvas: show a model by its address, play one of its clips, and let go of everything the view holds. */
 export interface SpartanScene {
   /** Shows the model and gives the names of its clips (none when a newer model, or disposing, overtook it). */
   show(url: string): Promise<readonly string[]>;
-  /** Poses the model with the clip of that name, now or once the model has loaded; a model without the clip stays as it is. */
+  /** Plays the clip of that name from its start, over and over, now or once the model has loaded; a model without the clip stays as it is. */
   play(clip: string): void;
   dispose(): void;
 }
@@ -54,7 +54,9 @@ export const createSpartanScene = async (canvas: HTMLCanvasElement, log: Pick<Ap
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.enablePan = false;
-  controls.autoRotate = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // A visitor who asked for reduced motion gets the first frame of each pose, and turns the model themselves
+  const moving = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  controls.autoRotate = moving;
   controls.autoRotateSpeed = 1.5;
   const loader = new GLTFLoader();
   let model: InstanceType<typeof THREE.Group> | null = null;
@@ -62,6 +64,7 @@ export const createSpartanScene = async (canvas: HTMLCanvasElement, log: Pick<Ap
   let clips: InstanceType<typeof THREE.AnimationClip>[] = [];
   let blades: InstanceType<typeof THREE.ShaderMaterial>[] = [];
   const start = performance.now();
+  let drawn = start;
   let wanted: string | null = null;
   let latest = 0;
   let disposed = false;
@@ -84,8 +87,10 @@ export const createSpartanScene = async (canvas: HTMLCanvasElement, log: Pick<Ap
   observer.observe(canvas);
   resize();
   renderer.setAnimationLoop(() => {
-    const time = (performance.now() - start) / 1000;
-    for (const blade of blades) blade.uniforms['time'].value = time;
+    const now = performance.now();
+    for (const blade of blades) blade.uniforms['time'].value = (now - start) / 1000;
+    if (moving) mixer?.update((now - drawn) / 1000);
+    drawn = now;
     controls.update();
     renderer.render(scene, camera);
   });

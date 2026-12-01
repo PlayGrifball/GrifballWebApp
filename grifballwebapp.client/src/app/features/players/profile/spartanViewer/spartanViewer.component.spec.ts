@@ -287,6 +287,50 @@ describe('createSpartanScene', () => {
     scene.dispose();
   }, 30000);
 
+  // The triangle with a clip that moves it one to the right over a second
+  const movingTriangle = (): string => {
+    const bytes = new Uint8Array(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0]).buffer);
+    const gltf = {
+      asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+      accessors: [
+        { bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 0] },
+        { bufferView: 0, byteOffset: 36, componentType: 5126, count: 2, type: 'SCALAR', min: [0], max: [1] },
+        { bufferView: 0, byteOffset: 44, componentType: 5126, count: 2, type: 'VEC3' },
+      ],
+      animations: [{ name: 'stance', samplers: [{ input: 1, output: 2 }], channels: [{ sampler: 0, target: { node: 0, path: 'translation' } }] }],
+      bufferViews: [{ buffer: 0, byteLength: 68 }],
+      buffers: [{ byteLength: 68, uri: `data:application/octet-stream;base64,${btoa(String.fromCharCode(...bytes))}` }],
+    };
+    return `data:model/gltf+json;base64,${btoa(JSON.stringify(gltf))}`;
+  };
+
+  for (const { motion, reduced, x } of [
+    { motion: 'plays the clip on as frames are drawn', reduced: false, x: 0.5 },
+    { motion: 'holds the first frame for a visitor who asked for reduced motion', reduced: true, x: 0 },
+  ]) {
+    it(motion, async () => {
+      if (!webgl) { pending('This browser has no WebGL.'); return; }
+      const THREE = await import('three');
+      const add = spyOn(THREE.Scene.prototype, 'add').and.callThrough();
+      const matchMedia = window.matchMedia.bind(window);
+      spyOn(window, 'matchMedia').and.callFake(query => query.includes('reduced-motion') ? { matches: reduced } as MediaQueryList : matchMedia(query));
+      let now = 1000;
+      spyOn(performance, 'now').and.callFake(() => now);
+      const frames = window.requestAnimationFrame as jasmine.Spy<typeof window.requestAnimationFrame>;
+      const scene = await createSpartanScene(document.createElement('canvas'), jasmine.createSpyObj<AppLog>('AppLog', ['warn']));
+      scene.play('stance');
+      await scene.show(movingTriangle());
+      const shown = add.calls.mostRecent().args[0];
+
+      now = 1500;
+      frames.calls.mostRecent().args[0](now);
+
+      expect(shown.children[0].position.x).toBeCloseTo(x, 5);
+      scene.dispose();
+    }, 30000);
+  }
+
   it('refuses a model that is not one', async () => {
     if (!webgl) { pending('This browser has no WebGL.'); return; }
     const canvas = document.createElement('canvas');
