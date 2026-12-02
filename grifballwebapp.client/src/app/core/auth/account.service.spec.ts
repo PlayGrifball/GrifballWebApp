@@ -230,16 +230,29 @@ describe('AccountService', () => {
       });
     }
 
-    it('says so when the Discord sign-in fails', () => {
+    it('says why when an external sign-in is refused (an Xbox account that is on an account with other ways in)', () => {
       const service = signedInAs(null);
 
       service.loginExternal('/somewhere');
       http.expectOne(ANTIFORGERY_URL).flush({ token: 't' });
-      http.expectOne('/api/identity/external-login/callback').flush('no', { status: 400, statusText: 'Bad Request' });
+      http.expectOne('/api/identity/external-login/callback').flush(
+        JSON.stringify({ title: 'Request refused', detail: 'That Xbox account is on another Grifball account. Sign in to that one the way you usually do.' }),
+        { status: 400, statusText: 'Bad Request' });
+
+      expect(notifier.open).toHaveBeenCalledWith('That Xbox account is on another Grifball account. Sign in to that one the way you usually do.', 'Close');
+      expect(service.isLoggedIn()).toBeFalse();
+      expect(router.navigateByUrl).not.toHaveBeenCalled();
+    });
+
+    it('says only that it failed when the sign-in is refused without a reason', () => {
+      const service = signedInAs(null);
+
+      service.loginExternal('/somewhere');
+      http.expectOne(ANTIFORGERY_URL).flush({ token: 't' });
+      http.expectOne('/api/identity/external-login/callback').flush(null, { status: 500, statusText: 'Server Error' });
 
       expect(notifier.open).toHaveBeenCalledWith('Login failed', 'Close');
       expect(service.isLoggedIn()).toBeFalse();
-      expect(router.navigateByUrl).not.toHaveBeenCalled();
     });
 
     it('signs out on the API (which clears the cookie), then is a visitor', () => {
