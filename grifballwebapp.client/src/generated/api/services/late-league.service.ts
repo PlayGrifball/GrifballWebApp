@@ -141,7 +141,7 @@ export class LateLeagueService extends BaseService {
   static readonly GetLowPriorityPlayersPath = '/late-league/low-priority';
 
   /**
-   * The players on low priority, most games left first (staff).
+   * The players on low priority, most games left first (staff). A read: a token may call it.
    *
    *
    *
@@ -156,7 +156,7 @@ export class LateLeagueService extends BaseService {
   }
 
   /**
-   * The players on low priority, most games left first (staff).
+   * The players on low priority, most games left first (staff). A read: a token may call it.
    *
    *
    *
@@ -177,7 +177,7 @@ export class LateLeagueService extends BaseService {
 
   /**
    * Puts a player on low priority for some games (going on it from none forfeits a game, a loss), changes how many are
-   * left, or takes them off it (0). Staff.
+   * left, or takes them off it (0). Staff. It changes a player's MMR and record (the forfeit): browser only.
    *
    *
    *
@@ -193,7 +193,7 @@ export class LateLeagueService extends BaseService {
 
   /**
    * Puts a player on low priority for some games (going on it from none forfeits a game, a loss), changes how many are
-   * left, or takes them off it (0). Staff.
+   * left, or takes them off it (0). Staff. It changes a player's MMR and record (the forfeit): browser only.
    *
    *
    *

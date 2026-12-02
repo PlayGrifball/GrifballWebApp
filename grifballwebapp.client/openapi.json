@@ -4653,7 +4653,7 @@
         "tags": [
           "LateLeague"
         ],
-        "summary": "The players on low priority, most games left first (staff).",
+        "summary": "The players on low priority, most games left first (staff). A read: a token may call it.",
         "operationId": "GetLowPriorityPlayers",
         "responses": {
           "200": {
@@ -4677,7 +4677,7 @@
         "tags": [
           "LateLeague"
         ],
-        "summary": "Puts a player on low priority for some games (going on it from none forfeits a game, a loss), changes how many are\nleft, or takes them off it (0). Staff.",
+        "summary": "Puts a player on low priority for some games (going on it from none forfeits a game, a loss), changes how many are\nleft, or takes them off it (0). Staff. It changes a player's MMR and record (the forfeit): browser only.",
         "operationId": "SetLowPriority",
         "parameters": [
           {
