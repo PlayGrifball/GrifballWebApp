@@ -350,6 +350,7 @@ public class Program
         services.AddTransient<UserCommandsHandler>();
         services.AddTransient<MatchCommandsHandler>();
         services.AddTransient<BrowseCommandsHandler>();
+        services.AddTransient<LateLeagueEventCommandsHandler>();
         services.AddTransient<PersonalCommandsHandler>();
         services.AddTransient<RescheduleSuggestions>();
         services.AddTransient<AdminCommandsHandler>();

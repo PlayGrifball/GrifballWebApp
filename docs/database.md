@@ -394,7 +394,7 @@ erDiagram
 
 ### Matchmaking
 
-Late League: the queue, matched matches, votes and ladder (10 tables).
+Late League: the queue, matched matches, votes, ladder and events (11 tables).
 
 ```mermaid
 erDiagram
@@ -402,6 +402,9 @@ erDiagram
         int MatchmakingLadderRankID PK
         int MatchmakingSeasonID FK
         int UserID FK
+    }
+    LateLeagueEvents {
+        int LateLeagueEventID PK
     }
     MatchedKickVotes {
         int MatchId PK, FK

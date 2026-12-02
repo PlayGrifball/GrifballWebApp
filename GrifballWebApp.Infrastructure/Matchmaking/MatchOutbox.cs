@@ -74,7 +74,8 @@ public static class MatchOutbox
             .AddOutboxHandler<MatchVotePostHandler>()
             .AddOutboxHandler<MatchEndedPostHandler>()
             .AddOutboxHandler<MatchCanceledPostHandler>()
-            .AddOutboxHandler<MatchThreadCloseHandler>();
+            .AddOutboxHandler<MatchThreadCloseHandler>()
+            .AddLateLeagueEventOutboxHandlers();
     }
 
     internal static async Task<MatchedMatch> LoadMatchAsync(GrifballContext context, int matchId, CancellationToken ct)

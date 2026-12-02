@@ -359,6 +359,7 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
         var player = User.Seed(userName: "player7", id: 7);
         var spot = QueuedPlayer.Seed(7, Now);
         var lateLeague = MatchedMatch.Start([7], [8], Now);
+        var lateLeagueEvent = LateLeagueEvent.Create("Winter wins", null, Now, Now.AddDays(7), LateLeagueEventMetric.Wins, 0, null);
         var totals = new StatSheetTotals { Gamertag = "Seven" };
 
         TestCaseData Case(IDomainEvent domainEvent, string topics, string? name = null)
@@ -415,12 +416,15 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
         yield return Case(new PlayerQueued(spot), "queue queue:me@7");
         yield return Case(new PlayerLeftQueue(spot), "queue queue:me@7");
         yield return Case(new LateLeagueMatchStarted(lateLeague, [7, 8]), "queue lateleague queue:me@7 queue:me@8");
-        yield return Case(new LateLeagueMatchDecided(lateLeague, [7, 8]), "queue lateleague queue:me@7 queue:me@8");
+        yield return Case(new LateLeagueMatchDecided(lateLeague, [7, 8]), "queue lateleague lateleagueevents queue:me@7 queue:me@8");
         yield return Case(new LateLeagueMatchCanceled(lateLeague, [7], Unannounced: true), "queue lateleague queue:me@7");
         yield return Case(new LateLeagueGameRecorded(player, Won: true, MmrBefore: 1000), "player:7");
         yield return Case(new LateLeaguePlayerKicked(lateLeague, 7), "lateleague queue:me@7");
         yield return Case(new LateLeagueMatchChanged(lateLeague), "lateleague");
         yield return Case(new MatchmakingSeasonChanged(MatchmakingSeason.Seed("Late League 1")), "lateleague");
+        yield return Case(new LateLeagueEventCreated(lateLeagueEvent), "lateleagueevents");
+        yield return Case(new LateLeagueEventChanged(lateLeagueEvent), "lateleagueevents");
+        yield return Case(new LateLeagueEventDeleted(lateLeagueEvent), "lateleagueevents");
         yield return Case(new MatchmakingPlayerStatsChanged(MatchmakingPlayerStat.Seed(totals, userID: 7)), "lateleague player:7");
         yield return Case(new LadderRankChanged(MatchmakingLadderRank.Seed(new LadderStanding { Gamertag = "Seven" }, userID: 7)), "lateleague player:7");
 
