@@ -1,6 +1,7 @@
 using GrifballWebApp.Application.Discord;
 using GrifballWebApp.Infrastructure.Matchmaking;
 using GrifballWebApp.Server.Commands;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace GrifballWebApp.Server.Test;
@@ -62,5 +63,25 @@ public class LowPriorityCommandsHandlerActionsUnitTests : SqliteGrifballContextF
         await Handler().List(list.Context);
 
         Assert.That(list.Content(), Is.EqualTo(LowPriorityCommandsHandler.NoneOnIt));
+    }
+
+    [Test]
+    public async Task SetAndList_ByAPlayerWhoIsNotStaff_AreRefused_AndChangeNothing()
+    {
+        await AddUser(discordUserId: 42, gamertag: "Player", roles: DiscordCaller.Roles.Player);
+        await AddUser(discordUserId: 77, gamertag: "Leaver");
+        var set = Staff();
+        var list = Staff();
+
+        await Handler().Set(set.Context, "Leaver", 3);
+        await Handler().List(list.Context);
+
+        var leaver = await Db.Users.AsNoTracking().SingleAsync(u => u.XboxUser!.Gamertag == "Leaver");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(leaver.LowPriorityGames, Is.Zero);
+            Assert.That(set.Content(), Is.Not.Null.And.Not.StartWith("On low priority"));
+            Assert.That(list.Content(), Is.Not.Null.And.Not.EqualTo(LowPriorityCommandsHandler.NoneOnIt));
+        }
     }
 }

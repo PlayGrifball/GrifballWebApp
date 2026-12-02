@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { PLATFORM_ID } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
@@ -148,5 +149,21 @@ describe('LateLeagueLowPriorityComponent', () => {
     expect(said('Bob', 0, 0)).toBe('Bob is off low priority.');
     expect(said('Bob', 1, 0)).toBe('Bob is on low priority for 1 game.');
     expect(said('Bob', 2, 15)).toBe('Bob is on low priority for 2 games. The game forfeited going on it cost 15 MMR.');
+  });
+});
+
+describe('LateLeagueLowPriorityComponent on the server', () => {
+  it('loads and watches nothing: staff only, and live', () => {
+    TestBed.configureTestingModule({
+      imports: [LateLeagueLowPriorityComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]), { provide: PLATFORM_ID, useValue: 'server' },
+        { provide: LiveService, useValue: { watch: () => () => undefined } }],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(LateLeagueLowPriorityComponent);
+    fixture.detectChanges();
+    http.expectNone('/api/late-league/low-priority');
+    expect(fixture.componentInstance.players()).toBeNull();
+    http.verify();
   });
 });
