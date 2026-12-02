@@ -4,6 +4,6 @@
 export interface StaffMatchPlayerDto {
   kicked: boolean;
   mmr: number;
-  name?: string | null;
+  name: string | null;
   userID: number;
 }

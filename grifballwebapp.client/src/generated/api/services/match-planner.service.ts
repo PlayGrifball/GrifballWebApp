@@ -28,41 +28,6 @@ export class MatchPlannerService extends BaseService {
     super(config, http);
   }
 
-  /** Path part for operation `updateMatchTime()` */
-  static readonly UpdateMatchTimePath = '/season-matches/{seasonMatchID}/time';
-
-  /**
-   * Sets a match's time (null: unscheduled again).
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `updateMatchTime()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  updateMatchTime$Response(params: UpdateMatchTime$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<ScheduleConflict>>> {
-    const obs = updateMatchTime(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Sets a match's time (null: unscheduled again).
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `updateMatchTime$Response()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  updateMatchTime(params: UpdateMatchTime$Params, context?: HttpContext): Observable<Array<ScheduleConflict>> {
-    const resp = this.updateMatchTime$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<Array<ScheduleConflict>>): Array<ScheduleConflict> => r.body)
-    );
-  }
-
   /** Path part for operation `createSeasonMatches()` */
   static readonly CreateSeasonMatchesPath = '/seasons/{seasonID}/matches/generate';
 
@@ -95,6 +60,41 @@ export class MatchPlannerService extends BaseService {
     const resp = this.createSeasonMatches$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
+  /** Path part for operation `getUnscheduledMatches()` */
+  static readonly GetUnscheduledMatchesPath = '/seasons/{seasonID}/matches/unscheduled';
+
+  /**
+   * A season's regular matches that have no time yet.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getUnscheduledMatches()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getUnscheduledMatches$Response(params: GetUnscheduledMatches$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<UnscheduledMatchDto>>> {
+    const obs = getUnscheduledMatches(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * A season's regular matches that have no time yet.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getUnscheduledMatches$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getUnscheduledMatches(params: GetUnscheduledMatches$Params, context?: HttpContext): Observable<Array<UnscheduledMatchDto>> {
+    const resp = this.getUnscheduledMatches$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<Array<UnscheduledMatchDto>>): Array<UnscheduledMatchDto> => r.body)
     );
   }
 
@@ -133,38 +133,38 @@ export class MatchPlannerService extends BaseService {
     );
   }
 
-  /** Path part for operation `getUnscheduledMatches()` */
-  static readonly GetUnscheduledMatchesPath = '/seasons/{seasonID}/matches/unscheduled';
+  /** Path part for operation `updateMatchTime()` */
+  static readonly UpdateMatchTimePath = '/season-matches/{seasonMatchID}/time';
 
   /**
-   * A season's regular matches that have no time yet.
+   * Sets a match's time (null: unscheduled again).
    *
    *
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getUnscheduledMatches()` instead.
+   * To access only the response body, use `updateMatchTime()` instead.
    *
-   * This method doesn't expect any request body.
+   * This method sends `application/json` and handles request body of type `application/json`.
    */
-  getUnscheduledMatches$Response(params: GetUnscheduledMatches$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<UnscheduledMatchDto>>> {
-    const obs = getUnscheduledMatches(this.http, this.rootUrl, params, context);
+  updateMatchTime$Response(params: UpdateMatchTime$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<ScheduleConflict>>> {
+    const obs = updateMatchTime(this.http, this.rootUrl, params, context);
     return obs;
   }
 
   /**
-   * A season's regular matches that have no time yet.
+   * Sets a match's time (null: unscheduled again).
    *
    *
    *
    * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getUnscheduledMatches$Response()` instead.
+   * To access the full response (for headers, for example), `updateMatchTime$Response()` instead.
    *
-   * This method doesn't expect any request body.
+   * This method sends `application/json` and handles request body of type `application/json`.
    */
-  getUnscheduledMatches(params: GetUnscheduledMatches$Params, context?: HttpContext): Observable<Array<UnscheduledMatchDto>> {
-    const resp = this.getUnscheduledMatches$Response(params, context);
+  updateMatchTime(params: UpdateMatchTime$Params, context?: HttpContext): Observable<Array<ScheduleConflict>> {
+    const resp = this.updateMatchTime$Response(params, context);
     return resp.pipe(
-      map((r: StrictHttpResponse<Array<UnscheduledMatchDto>>): Array<UnscheduledMatchDto> => r.body)
+      map((r: StrictHttpResponse<Array<ScheduleConflict>>): Array<ScheduleConflict> => r.body)
     );
   }
 

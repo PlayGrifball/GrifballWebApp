@@ -62,6 +62,41 @@ export class SignupsService extends BaseService {
     );
   }
 
+  /** Path part for operation `getTimeslots()` */
+  static readonly GetTimeslotsPath = '/seasons/{seasonID}/signups/mine/timeslots';
+
+  /**
+   * The season's timeslots, checked where the signed-in player's signup has them, in their time zone (offset in minutes).
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getTimeslots()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getTimeslots$Response(params: GetTimeslots$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<SignupsTimeslotDto>>> {
+    const obs = getTimeslots(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * The season's timeslots, checked where the signed-in player's signup has them, in their time zone (offset in minutes).
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getTimeslots$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getTimeslots(params: GetTimeslots$Params, context?: HttpContext): Observable<Array<SignupsTimeslotDto>> {
+    const resp = this.getTimeslots$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<Array<SignupsTimeslotDto>>): Array<SignupsTimeslotDto> => r.body)
+    );
+  }
+
   /** Path part for operation `getSignup()` */
   static readonly GetSignupPath = '/seasons/{seasonID}/signups/mine';
 
@@ -129,41 +164,6 @@ export class SignupsService extends BaseService {
     const resp = this.upsertSignup$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
-    );
-  }
-
-  /** Path part for operation `getTimeslots()` */
-  static readonly GetTimeslotsPath = '/seasons/{seasonID}/signups/mine/timeslots';
-
-  /**
-   * The season's timeslots, checked where the signed-in player's signup has them, in their time zone (offset in minutes).
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getTimeslots()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getTimeslots$Response(params: GetTimeslots$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<SignupsTimeslotDto>>> {
-    const obs = getTimeslots(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * The season's timeslots, checked where the signed-in player's signup has them, in their time zone (offset in minutes).
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getTimeslots$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getTimeslots(params: GetTimeslots$Params, context?: HttpContext): Observable<Array<SignupsTimeslotDto>> {
-    const resp = this.getTimeslots$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<Array<SignupsTimeslotDto>>): Array<SignupsTimeslotDto> => r.body)
     );
   }
 

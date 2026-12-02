@@ -33,41 +33,6 @@ export class SeasonService extends BaseService {
     super(config, http);
   }
 
-  /** Path part for operation `getSeasonList()` */
-  static readonly GetSeasonListPath = '/seasons';
-
-  /**
-   * The season list (home page's past seasons, the seasons page): filtered, sorted and paged.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getSeasonList()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getSeasonList$Response(params?: GetSeasonList$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginationResultOfSeasonListItemDto>> {
-    const obs = getSeasonList(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * The season list (home page's past seasons, the seasons page): filtered, sorted and paged.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getSeasonList$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getSeasonList(params?: GetSeasonList$Params, context?: HttpContext): Observable<PaginationResultOfSeasonListItemDto> {
-    const resp = this.getSeasonList$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<PaginationResultOfSeasonListItemDto>): PaginationResultOfSeasonListItemDto => r.body)
-    );
-  }
-
   /** Path part for operation `getCurrentSeasonId()` */
   static readonly GetCurrentSeasonIdPath = '/seasons/current';
 
@@ -138,41 +103,6 @@ export class SeasonService extends BaseService {
     );
   }
 
-  /** Path part for operation `getSeasonPlayerStats()` */
-  static readonly GetSeasonPlayerStatsPath = '/seasons/{seasonID}/player-stats';
-
-  /**
-   * A season's player stats; with a team, that team's players only.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getSeasonPlayerStats()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getSeasonPlayerStats$Response(params: GetSeasonPlayerStats$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<SeasonPlayerStatDto>>> {
-    const obs = getSeasonPlayerStats(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * A season's player stats; with a team, that team's players only.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getSeasonPlayerStats$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getSeasonPlayerStats(params: GetSeasonPlayerStats$Params, context?: HttpContext): Observable<Array<SeasonPlayerStatDto>> {
-    const resp = this.getSeasonPlayerStats$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<Array<SeasonPlayerStatDto>>): Array<SeasonPlayerStatDto> => r.body)
-    );
-  }
-
   /** Path part for operation `getSeasonSummary()` */
   static readonly GetSeasonSummaryPath = '/seasons/{seasonID}/summary';
 
@@ -240,6 +170,76 @@ export class SeasonService extends BaseService {
     const resp = this.getSeasonTeams$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<Array<SeasonTeamDto>>): Array<SeasonTeamDto> => r.body)
+    );
+  }
+
+  /** Path part for operation `getSeasonPlayerStats()` */
+  static readonly GetSeasonPlayerStatsPath = '/seasons/{seasonID}/player-stats';
+
+  /**
+   * A season's player stats; with a team, that team's players only.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getSeasonPlayerStats()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getSeasonPlayerStats$Response(params: GetSeasonPlayerStats$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<SeasonPlayerStatDto>>> {
+    const obs = getSeasonPlayerStats(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * A season's player stats; with a team, that team's players only.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getSeasonPlayerStats$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getSeasonPlayerStats(params: GetSeasonPlayerStats$Params, context?: HttpContext): Observable<Array<SeasonPlayerStatDto>> {
+    const resp = this.getSeasonPlayerStats$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<Array<SeasonPlayerStatDto>>): Array<SeasonPlayerStatDto> => r.body)
+    );
+  }
+
+  /** Path part for operation `getSeasonList()` */
+  static readonly GetSeasonListPath = '/seasons';
+
+  /**
+   * The season list (home page's past seasons, the seasons page): filtered, sorted and paged.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getSeasonList()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getSeasonList$Response(params?: GetSeasonList$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginationResultOfSeasonListItemDto>> {
+    const obs = getSeasonList(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * The season list (home page's past seasons, the seasons page): filtered, sorted and paged.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getSeasonList$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getSeasonList(params?: GetSeasonList$Params, context?: HttpContext): Observable<PaginationResultOfSeasonListItemDto> {
+    const resp = this.getSeasonList$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<PaginationResultOfSeasonListItemDto>): PaginationResultOfSeasonListItemDto => r.body)
     );
   }
 

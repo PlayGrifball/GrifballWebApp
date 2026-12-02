@@ -24,6 +24,41 @@ export class StaffStatFlagsService extends BaseService {
     super(config, http);
   }
 
+  /** Path part for operation `getOpenStatFlags()` */
+  static readonly GetOpenStatFlagsPath = '/stat-flags';
+
+  /**
+   * Every open flag, newest first. Commissioners and sysadmins only.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getOpenStatFlags()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getOpenStatFlags$Response(params?: GetOpenStatFlags$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<StatFlagDto>>> {
+    const obs = getOpenStatFlags(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Every open flag, newest first. Commissioners and sysadmins only.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getOpenStatFlags$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getOpenStatFlags(params?: GetOpenStatFlags$Params, context?: HttpContext): Observable<Array<StatFlagDto>> {
+    const resp = this.getOpenStatFlags$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<Array<StatFlagDto>>): Array<StatFlagDto> => r.body)
+    );
+  }
+
   /** Path part for operation `getSeasonMatchStatFlags()` */
   static readonly GetSeasonMatchStatFlagsPath = '/season-matches/{seasonMatchID}/stat-flags';
 
@@ -56,41 +91,6 @@ export class StaffStatFlagsService extends BaseService {
    */
   getSeasonMatchStatFlags(params: GetSeasonMatchStatFlags$Params, context?: HttpContext): Observable<Array<StatFlagDto>> {
     const resp = this.getSeasonMatchStatFlags$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<Array<StatFlagDto>>): Array<StatFlagDto> => r.body)
-    );
-  }
-
-  /** Path part for operation `getOpenStatFlags()` */
-  static readonly GetOpenStatFlagsPath = '/stat-flags';
-
-  /**
-   * Every open flag, newest first. Commissioners and sysadmins only.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getOpenStatFlags()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getOpenStatFlags$Response(params?: GetOpenStatFlags$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<StatFlagDto>>> {
-    const obs = getOpenStatFlags(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Every open flag, newest first. Commissioners and sysadmins only.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getOpenStatFlags$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getOpenStatFlags(params?: GetOpenStatFlags$Params, context?: HttpContext): Observable<Array<StatFlagDto>> {
-    const resp = this.getOpenStatFlags$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<Array<StatFlagDto>>): Array<StatFlagDto> => r.body)
     );

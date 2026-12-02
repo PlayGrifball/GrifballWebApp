@@ -39,146 +39,6 @@ export class XboxAccountsService extends BaseService {
     super(config, http);
   }
 
-  /** Path part for operation `getUserGamerPicture()` */
-  static readonly GetUserGamerPicturePath = '/users/{userID}/gamer-picture';
-
-  /**
-   * The gamer picture of the Xbox account a site user is tied to, as the site stored it; 404 when the user has no account or none is stored yet.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getUserGamerPicture()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getUserGamerPicture$Response(params: GetUserGamerPicture$Params, context?: HttpContext): Observable<StrictHttpResponse<Blob>> {
-    const obs = getUserGamerPicture(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * The gamer picture of the Xbox account a site user is tied to, as the site stored it; 404 when the user has no account or none is stored yet.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getUserGamerPicture$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getUserGamerPicture(params: GetUserGamerPicture$Params, context?: HttpContext): Observable<Blob> {
-    const resp = this.getUserGamerPicture$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<Blob>): Blob => r.body)
-    );
-  }
-
-  /** Path part for operation `getUserHaloEmblem()` */
-  static readonly GetUserHaloEmblemPath = '/users/{userID}/halo-emblem';
-
-  /**
-   * The Halo Infinite emblem of the Xbox account a site user is tied to, as the site stored it; 404 when the user has no account or none is stored yet.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getUserHaloEmblem()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getUserHaloEmblem$Response(params: GetUserHaloEmblem$Params, context?: HttpContext): Observable<StrictHttpResponse<Blob>> {
-    const obs = getUserHaloEmblem(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * The Halo Infinite emblem of the Xbox account a site user is tied to, as the site stored it; 404 when the user has no account or none is stored yet.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getUserHaloEmblem$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getUserHaloEmblem(params: GetUserHaloEmblem$Params, context?: HttpContext): Observable<Blob> {
-    const resp = this.getUserHaloEmblem$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<Blob>): Blob => r.body)
-    );
-  }
-
-  /** Path part for operation `getUserProfilePicture()` */
-  static readonly GetUserProfilePicturePath = '/users/{userID}/profile-picture';
-
-  /**
-   * The picture that stands for a site user: their Spartan headshot (unless they chose another image), else the emblem, then the gamer picture; 404 when none is stored or the user has no account.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getUserProfilePicture()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getUserProfilePicture$Response(params: GetUserProfilePicture$Params, context?: HttpContext): Observable<StrictHttpResponse<Blob>> {
-    const obs = getUserProfilePicture(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * The picture that stands for a site user: their Spartan headshot (unless they chose another image), else the emblem, then the gamer picture; 404 when none is stored or the user has no account.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getUserProfilePicture$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getUserProfilePicture(params: GetUserProfilePicture$Params, context?: HttpContext): Observable<Blob> {
-    const resp = this.getUserProfilePicture$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<Blob>): Blob => r.body)
-    );
-  }
-
-  /** Path part for operation `getUserSpartanHeadshot()` */
-  static readonly GetUserSpartanHeadshotPath = '/users/{userID}/spartan-headshot';
-
-  /**
-   * The headshot of the Spartan rendered for a site user (the neutral stance, the helmet framed); 404 until one is rendered.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getUserSpartanHeadshot()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getUserSpartanHeadshot$Response(params: GetUserSpartanHeadshot$Params, context?: HttpContext): Observable<StrictHttpResponse<Blob>> {
-    const obs = getUserSpartanHeadshot(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * The headshot of the Spartan rendered for a site user (the neutral stance, the helmet framed); 404 until one is rendered.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getUserSpartanHeadshot$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getUserSpartanHeadshot(params: GetUserSpartanHeadshot$Params, context?: HttpContext): Observable<Blob> {
-    const resp = this.getUserSpartanHeadshot$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<Blob>): Blob => r.body)
-    );
-  }
-
   /** Path part for operation `getXboxAccount()` */
   static readonly GetXboxAccountPath = '/xbox-accounts/{xboxUserID}';
 
@@ -211,6 +71,76 @@ export class XboxAccountsService extends BaseService {
     const resp = this.getXboxAccount$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<XboxAccountDto>): XboxAccountDto => r.body)
+    );
+  }
+
+  /** Path part for operation `getXboxAccountPullStatus()` */
+  static readonly GetXboxAccountPullStatusPath = '/xbox-accounts/{xboxUserID}/pull';
+
+  /**
+   * Where the pull of the account's recent games is: queued, running with its progress, or idle with its last run.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getXboxAccountPullStatus()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getXboxAccountPullStatus$Response(params: GetXboxAccountPullStatus$Params, context?: HttpContext): Observable<StrictHttpResponse<OnDemandJobStatusDto>> {
+    const obs = getXboxAccountPullStatus(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Where the pull of the account's recent games is: queued, running with its progress, or idle with its last run.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getXboxAccountPullStatus$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getXboxAccountPullStatus(params: GetXboxAccountPullStatus$Params, context?: HttpContext): Observable<OnDemandJobStatusDto> {
+    const resp = this.getXboxAccountPullStatus$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<OnDemandJobStatusDto>): OnDemandJobStatusDto => r.body)
+    );
+  }
+
+  /** Path part for operation `pullXboxAccount()` */
+  static readonly PullXboxAccountPath = '/xbox-accounts/{xboxUserID}/pull';
+
+  /**
+   * Queues a pull of the account's recent games from Halo Infinite: a 202 with where it is.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `pullXboxAccount()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  pullXboxAccount$Response(params: PullXboxAccount$Params, context?: HttpContext): Observable<StrictHttpResponse<OnDemandJobStatusDto>> {
+    const obs = pullXboxAccount(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Queues a pull of the account's recent games from Halo Infinite: a 202 with where it is.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `pullXboxAccount$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  pullXboxAccount(params: PullXboxAccount$Params, context?: HttpContext): Observable<OnDemandJobStatusDto> {
+    const resp = this.pullXboxAccount$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<OnDemandJobStatusDto>): OnDemandJobStatusDto => r.body)
     );
   }
 
@@ -284,6 +214,76 @@ export class XboxAccountsService extends BaseService {
     );
   }
 
+  /** Path part for operation `getUserGamerPicture()` */
+  static readonly GetUserGamerPicturePath = '/users/{userID}/gamer-picture';
+
+  /**
+   * The gamer picture of the Xbox account a site user is tied to, as the site stored it; 404 when the user has no account or none is stored yet.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getUserGamerPicture()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getUserGamerPicture$Response(params: GetUserGamerPicture$Params, context?: HttpContext): Observable<StrictHttpResponse<Blob>> {
+    const obs = getUserGamerPicture(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * The gamer picture of the Xbox account a site user is tied to, as the site stored it; 404 when the user has no account or none is stored yet.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getUserGamerPicture$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getUserGamerPicture(params: GetUserGamerPicture$Params, context?: HttpContext): Observable<Blob> {
+    const resp = this.getUserGamerPicture$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<Blob>): Blob => r.body)
+    );
+  }
+
+  /** Path part for operation `getUserHaloEmblem()` */
+  static readonly GetUserHaloEmblemPath = '/users/{userID}/halo-emblem';
+
+  /**
+   * The Halo Infinite emblem of the Xbox account a site user is tied to, as the site stored it; 404 when the user has no account or none is stored yet.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getUserHaloEmblem()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getUserHaloEmblem$Response(params: GetUserHaloEmblem$Params, context?: HttpContext): Observable<StrictHttpResponse<Blob>> {
+    const obs = getUserHaloEmblem(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * The Halo Infinite emblem of the Xbox account a site user is tied to, as the site stored it; 404 when the user has no account or none is stored yet.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getUserHaloEmblem$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getUserHaloEmblem(params: GetUserHaloEmblem$Params, context?: HttpContext): Observable<Blob> {
+    const resp = this.getUserHaloEmblem$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<Blob>): Blob => r.body)
+    );
+  }
+
   /** Path part for operation `getXboxAccountProfilePicture()` */
   static readonly GetXboxAccountProfilePicturePath = '/xbox-accounts/{xboxUserID}/profile-picture';
 
@@ -319,73 +319,73 @@ export class XboxAccountsService extends BaseService {
     );
   }
 
-  /** Path part for operation `getXboxAccountPullStatus()` */
-  static readonly GetXboxAccountPullStatusPath = '/xbox-accounts/{xboxUserID}/pull';
+  /** Path part for operation `getUserProfilePicture()` */
+  static readonly GetUserProfilePicturePath = '/users/{userID}/profile-picture';
 
   /**
-   * Where the pull of the account's recent games is: queued, running with its progress, or idle with its last run.
+   * The picture that stands for a site user: their Spartan headshot (unless they chose another image), else the emblem, then the gamer picture; 404 when none is stored or the user has no account.
    *
    *
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getXboxAccountPullStatus()` instead.
+   * To access only the response body, use `getUserProfilePicture()` instead.
    *
    * This method doesn't expect any request body.
    */
-  getXboxAccountPullStatus$Response(params: GetXboxAccountPullStatus$Params, context?: HttpContext): Observable<StrictHttpResponse<OnDemandJobStatusDto>> {
-    const obs = getXboxAccountPullStatus(this.http, this.rootUrl, params, context);
+  getUserProfilePicture$Response(params: GetUserProfilePicture$Params, context?: HttpContext): Observable<StrictHttpResponse<Blob>> {
+    const obs = getUserProfilePicture(this.http, this.rootUrl, params, context);
     return obs;
   }
 
   /**
-   * Where the pull of the account's recent games is: queued, running with its progress, or idle with its last run.
+   * The picture that stands for a site user: their Spartan headshot (unless they chose another image), else the emblem, then the gamer picture; 404 when none is stored or the user has no account.
    *
    *
    *
    * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getXboxAccountPullStatus$Response()` instead.
+   * To access the full response (for headers, for example), `getUserProfilePicture$Response()` instead.
    *
    * This method doesn't expect any request body.
    */
-  getXboxAccountPullStatus(params: GetXboxAccountPullStatus$Params, context?: HttpContext): Observable<OnDemandJobStatusDto> {
-    const resp = this.getXboxAccountPullStatus$Response(params, context);
+  getUserProfilePicture(params: GetUserProfilePicture$Params, context?: HttpContext): Observable<Blob> {
+    const resp = this.getUserProfilePicture$Response(params, context);
     return resp.pipe(
-      map((r: StrictHttpResponse<OnDemandJobStatusDto>): OnDemandJobStatusDto => r.body)
+      map((r: StrictHttpResponse<Blob>): Blob => r.body)
     );
   }
 
-  /** Path part for operation `pullXboxAccount()` */
-  static readonly PullXboxAccountPath = '/xbox-accounts/{xboxUserID}/pull';
+  /** Path part for operation `getUserSpartanHeadshot()` */
+  static readonly GetUserSpartanHeadshotPath = '/users/{userID}/spartan-headshot';
 
   /**
-   * Queues a pull of the account's recent games from Halo Infinite: a 202 with where it is.
+   * The headshot of the Spartan rendered for a site user (the neutral stance, the helmet framed); 404 until one is rendered.
    *
    *
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `pullXboxAccount()` instead.
+   * To access only the response body, use `getUserSpartanHeadshot()` instead.
    *
    * This method doesn't expect any request body.
    */
-  pullXboxAccount$Response(params: PullXboxAccount$Params, context?: HttpContext): Observable<StrictHttpResponse<OnDemandJobStatusDto>> {
-    const obs = pullXboxAccount(this.http, this.rootUrl, params, context);
+  getUserSpartanHeadshot$Response(params: GetUserSpartanHeadshot$Params, context?: HttpContext): Observable<StrictHttpResponse<Blob>> {
+    const obs = getUserSpartanHeadshot(this.http, this.rootUrl, params, context);
     return obs;
   }
 
   /**
-   * Queues a pull of the account's recent games from Halo Infinite: a 202 with where it is.
+   * The headshot of the Spartan rendered for a site user (the neutral stance, the helmet framed); 404 until one is rendered.
    *
    *
    *
    * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `pullXboxAccount$Response()` instead.
+   * To access the full response (for headers, for example), `getUserSpartanHeadshot$Response()` instead.
    *
    * This method doesn't expect any request body.
    */
-  pullXboxAccount(params: PullXboxAccount$Params, context?: HttpContext): Observable<OnDemandJobStatusDto> {
-    const resp = this.pullXboxAccount$Response(params, context);
+  getUserSpartanHeadshot(params: GetUserSpartanHeadshot$Params, context?: HttpContext): Observable<Blob> {
+    const resp = this.getUserSpartanHeadshot$Response(params, context);
     return resp.pipe(
-      map((r: StrictHttpResponse<OnDemandJobStatusDto>): OnDemandJobStatusDto => r.body)
+      map((r: StrictHttpResponse<Blob>): Blob => r.body)
     );
   }
 

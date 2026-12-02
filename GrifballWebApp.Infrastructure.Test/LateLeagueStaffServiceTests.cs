@@ -228,7 +228,7 @@ public class LateLeagueStaffServiceTests : SqliteContextFixture
         {
             Assert.That((swapped, same, another, strange, missing), Is.EqualTo(((SwapResult?)SwapResult.Swapped, (SwapResult?)SwapResult.Swapped, (SwapResult?)SwapResult.Swapped, (SwapResult?)SwapResult.NotAPlayer, (SwapResult?)null)),
                 "Swapping back is a swap again; the other two are on opposite sides too");
-            Assert.That(saved.MatchedWinnerVotes.Single().MatchedPlayer.UserID, Is.EqualTo(home[0].Id), "The vote stayed the player's");
+            Assert.That(saved.Players.Single(p => p.Id == saved.MatchedWinnerVotes.Single().MatchedPlayerId).UserID, Is.EqualTo(home[0].Id), "The vote stayed the player's");
         }
     }
 

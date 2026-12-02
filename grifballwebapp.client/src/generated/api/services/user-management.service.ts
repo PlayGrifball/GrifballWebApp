@@ -29,41 +29,6 @@ export class UserManagementService extends BaseService {
     super(config, http);
   }
 
-  /** Path part for operation `mergeUser()` */
-  static readonly MergeUserPath = '/user-merges';
-
-  /**
-   * Merges one user into another, moving the source user's data onto the target and deleting it. Sysadmins only.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `mergeUser()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  mergeUser$Response(params?: MergeUser$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-    const obs = mergeUser(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Merges one user into another, moving the source user's data onto the target and deleting it. Sysadmins only.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `mergeUser$Response()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  mergeUser(params?: MergeUser$Params, context?: HttpContext): Observable<void> {
-    const resp = this.mergeUser$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
-    );
-  }
-
   /** Path part for operation `getUsers()` */
   static readonly GetUsersPath = '/users';
 
@@ -199,6 +164,41 @@ export class UserManagementService extends BaseService {
    */
   editUser(params: EditUser$Params, context?: HttpContext): Observable<void> {
     const resp = this.editUser$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
+  /** Path part for operation `mergeUser()` */
+  static readonly MergeUserPath = '/user-merges';
+
+  /**
+   * Merges one user into another, moving the source user's data onto the target and deleting it. Sysadmins only.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `mergeUser()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  mergeUser$Response(params?: MergeUser$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = mergeUser(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Merges one user into another, moving the source user's data onto the target and deleting it. Sysadmins only.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `mergeUser$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  mergeUser(params?: MergeUser$Params, context?: HttpContext): Observable<void> {
+    const resp = this.mergeUser$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
     );

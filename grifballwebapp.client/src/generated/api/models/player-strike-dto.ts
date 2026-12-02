@@ -3,14 +3,18 @@
 
 import { StrikeBanKind } from '../models/strike-ban-kind';
 export interface PlayerStrikeDto {
-  banEndsAt?: string | null;
+  banEndsAt: string | null;
   banInForce: boolean;
+
+  /**
+   * What kind of ban a strike carries.
+   */
   banKind: StrikeBanKind;
   givenAt: string;
-  givenByName?: string | null;
+  givenByName: string | null;
   givenByUserID: number;
-  liftedAt?: string | null;
-  liftedByName?: string | null;
+  liftedAt: string | null;
+  liftedByName: string | null;
   reason: string;
   strikeID: number;
   userID: number;

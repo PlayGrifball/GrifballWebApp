@@ -14,8 +14,8 @@ namespace GrifballWebApp.Domain.Test;
 public class LateLeagueStaffToolsAggregateTests
 {
     private static readonly DateTime Now = new(2026, 12, 2, 12, 0, 0, DateTimeKind.Utc);
-    private static readonly int[] HomeAfterTheSwap = [2, 3];
-    private static readonly int[] AwayAfterTheSwap = [4, 1];
+    private static readonly int[] HomeAfterTheSwap = [2, 4];
+    private static readonly int[] AwayAfterTheSwap = [3, 1];
     private static readonly int[] StillInHome = [1, 2];
     private static readonly int[] StillInAway = [3];
     private static readonly int[] AwayWon = [3, 4];
@@ -244,7 +244,7 @@ public class LateLeagueStaffToolsAggregateTests
     [Test]
     public void AdjustMmr_MovesTheRating_RecordsIt_AndTouchesNoRecord()
     {
-        var user = User.Register("alice");
+        var user = User.Seed(userName: "alice", id: 7);
         user.SeedLateLeagueRecord(wins: 3, losses: 2, winStreak: 2);
         ((IHasDomainEvents)user).ClearDomainEvents();
 
@@ -263,7 +263,7 @@ public class LateLeagueStaffToolsAggregateTests
     [Test]
     public void AdjustMmr_NeverGoesBelowZero_AndKeepsTheChangeAsked()
     {
-        var user = User.Register("alice");
+        var user = User.Seed(userName: "alice", id: 7);
 
         var adjustment = user.AdjustMmr(-500, "Reset", 9, Now);
         user.AdjustMmr(-500, "Reset again", 9, Now);
@@ -281,7 +281,7 @@ public class LateLeagueStaffToolsAggregateTests
     [Test]
     public void AdjustMmr_RefusesWhatIsNotAnAdjustment_AndRaisesNothing()
     {
-        var user = User.Register("alice");
+        var user = User.Seed(userName: "alice", id: 7);
         ((IHasDomainEvents)user).ClearDomainEvents();
 
         using (Assert.EnterMultipleScope())

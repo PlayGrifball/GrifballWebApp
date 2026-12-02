@@ -35,41 +35,6 @@ export class SchedulingService extends BaseService {
     super(config, http);
   }
 
-  /** Path part for operation `checkMatchTime()` */
-  static readonly CheckMatchTimePath = '/season-matches/{seasonMatchID}/time-check';
-
-  /**
-   * What is wrong with a match at at (UTC): empty when nothing is.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `checkMatchTime()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  checkMatchTime$Response(params: CheckMatchTime$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<ScheduleConflict>>> {
-    const obs = checkMatchTime(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * What is wrong with a match at at (UTC): empty when nothing is.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `checkMatchTime$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  checkMatchTime(params: CheckMatchTime$Params, context?: HttpContext): Observable<Array<ScheduleConflict>> {
-    const resp = this.checkMatchTime$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<Array<ScheduleConflict>>): Array<ScheduleConflict> => r.body)
-    );
-  }
-
   /** Path part for operation `getTimeSuggestions()` */
   static readonly GetTimeSuggestionsPath = '/season-matches/{seasonMatchID}/time-suggestions';
 
@@ -109,73 +74,38 @@ export class SchedulingService extends BaseService {
     );
   }
 
-  /** Path part for operation `getSchedulingRules()` */
-  static readonly GetSchedulingRulesPath = '/seasons/{seasonID}/scheduling-rules';
+  /** Path part for operation `checkMatchTime()` */
+  static readonly CheckMatchTimePath = '/season-matches/{seasonMatchID}/time-check';
 
   /**
-   * A season's scheduling rules: the league's defaults until staff change them.
+   * What is wrong with a match at at (UTC): empty when nothing is.
    *
    *
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getSchedulingRules()` instead.
+   * To access only the response body, use `checkMatchTime()` instead.
    *
    * This method doesn't expect any request body.
    */
-  getSchedulingRules$Response(params: GetSchedulingRules$Params, context?: HttpContext): Observable<StrictHttpResponse<SeasonSchedulingRulesDto>> {
-    const obs = getSchedulingRules(this.http, this.rootUrl, params, context);
+  checkMatchTime$Response(params: CheckMatchTime$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<ScheduleConflict>>> {
+    const obs = checkMatchTime(this.http, this.rootUrl, params, context);
     return obs;
   }
 
   /**
-   * A season's scheduling rules: the league's defaults until staff change them.
+   * What is wrong with a match at at (UTC): empty when nothing is.
    *
    *
    *
    * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getSchedulingRules$Response()` instead.
+   * To access the full response (for headers, for example), `checkMatchTime$Response()` instead.
    *
    * This method doesn't expect any request body.
    */
-  getSchedulingRules(params: GetSchedulingRules$Params, context?: HttpContext): Observable<SeasonSchedulingRulesDto> {
-    const resp = this.getSchedulingRules$Response(params, context);
+  checkMatchTime(params: CheckMatchTime$Params, context?: HttpContext): Observable<Array<ScheduleConflict>> {
+    const resp = this.checkMatchTime$Response(params, context);
     return resp.pipe(
-      map((r: StrictHttpResponse<SeasonSchedulingRulesDto>): SeasonSchedulingRulesDto => r.body)
-    );
-  }
-
-  /** Path part for operation `changeSchedulingRules()` */
-  static readonly ChangeSchedulingRulesPath = '/seasons/{seasonID}/scheduling-rules';
-
-  /**
-   * Staff change a season's scheduling rules.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `changeSchedulingRules()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  changeSchedulingRules$Response(params: ChangeSchedulingRules$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-    const obs = changeSchedulingRules(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Staff change a season's scheduling rules.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `changeSchedulingRules$Response()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  changeSchedulingRules(params: ChangeSchedulingRules$Params, context?: HttpContext): Observable<void> {
-    const resp = this.changeSchedulingRules$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
+      map((r: StrictHttpResponse<Array<ScheduleConflict>>): Array<ScheduleConflict> => r.body)
     );
   }
 
@@ -281,6 +211,76 @@ export class SchedulingService extends BaseService {
    */
   resetTeamAvailability(params: ResetTeamAvailability$Params, context?: HttpContext): Observable<void> {
     const resp = this.resetTeamAvailability$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
+  /** Path part for operation `getSchedulingRules()` */
+  static readonly GetSchedulingRulesPath = '/seasons/{seasonID}/scheduling-rules';
+
+  /**
+   * A season's scheduling rules: the league's defaults until staff change them.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getSchedulingRules()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getSchedulingRules$Response(params: GetSchedulingRules$Params, context?: HttpContext): Observable<StrictHttpResponse<SeasonSchedulingRulesDto>> {
+    const obs = getSchedulingRules(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * A season's scheduling rules: the league's defaults until staff change them.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getSchedulingRules$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getSchedulingRules(params: GetSchedulingRules$Params, context?: HttpContext): Observable<SeasonSchedulingRulesDto> {
+    const resp = this.getSchedulingRules$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<SeasonSchedulingRulesDto>): SeasonSchedulingRulesDto => r.body)
+    );
+  }
+
+  /** Path part for operation `changeSchedulingRules()` */
+  static readonly ChangeSchedulingRulesPath = '/seasons/{seasonID}/scheduling-rules';
+
+  /**
+   * Staff change a season's scheduling rules.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `changeSchedulingRules()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  changeSchedulingRules$Response(params: ChangeSchedulingRules$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = changeSchedulingRules(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Staff change a season's scheduling rules.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `changeSchedulingRules$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  changeSchedulingRules(params: ChangeSchedulingRules$Params, context?: HttpContext): Observable<void> {
+    const resp = this.changeSchedulingRules$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
     );

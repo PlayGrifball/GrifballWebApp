@@ -4,6 +4,6 @@
 export interface StaffQueuedPlayerDto {
   joinedAt: string;
   mmr: number;
-  name?: string | null;
+  name: string | null;
   userID: number;
 }

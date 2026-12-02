@@ -4,7 +4,7 @@
 export interface MmrAdjustmentDto {
   adjustmentID: number;
   at: string;
-  byName?: string | null;
+  byName: string | null;
   byUserID: number;
   change: number;
   mmrAfter: number;

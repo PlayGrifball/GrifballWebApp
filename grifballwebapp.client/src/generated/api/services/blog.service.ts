@@ -47,146 +47,6 @@ export class BlogService extends BaseService {
     super(config, http);
   }
 
-  /** Path part for operation `deleteBlogComment()` */
-  static readonly DeleteBlogCommentPath = '/blog/comments/{blogCommentID}/delete';
-
-  /**
-   * Deletes a comment: the caller's own, or any if they write the blog.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `deleteBlogComment()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  deleteBlogComment$Response(params: DeleteBlogComment$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-    const obs = deleteBlogComment(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Deletes a comment: the caller's own, or any if they write the blog.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `deleteBlogComment$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  deleteBlogComment(params: DeleteBlogComment$Params, context?: HttpContext): Observable<void> {
-    const resp = this.deleteBlogComment$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
-    );
-  }
-
-  /** Path part for operation `getBlogFeed()` */
-  static readonly GetBlogFeedPath = '/blog/feed.xml';
-
-  /**
-   * The blog's latest published posts as an Atom feed, for readers that follow it.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getBlogFeed()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getBlogFeed$Response(params?: GetBlogFeed$Params, context?: HttpContext): Observable<StrictHttpResponse<string>> {
-    const obs = getBlogFeed(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * The blog's latest published posts as an Atom feed, for readers that follow it.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getBlogFeed$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getBlogFeed(params?: GetBlogFeed$Params, context?: HttpContext): Observable<string> {
-    const resp = this.getBlogFeed$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<string>): string => r.body)
-    );
-  }
-
-  /** Path part for operation `uploadBlogImage()` */
-  static readonly UploadBlogImagePath = '/blog/images';
-
-  /**
-   * Uploads an image for a post (PNG, JPEG, GIF or WebP, 5 MB at most). The blog's writers only.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `uploadBlogImage()` instead.
-   *
-   * This method sends `multipart/form-data` and handles request body of type `multipart/form-data`.
-   */
-  uploadBlogImage$Response(params?: UploadBlogImage$Params, context?: HttpContext): Observable<StrictHttpResponse<BlogImageDto>> {
-    const obs = uploadBlogImage(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Uploads an image for a post (PNG, JPEG, GIF or WebP, 5 MB at most). The blog's writers only.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `uploadBlogImage$Response()` instead.
-   *
-   * This method sends `multipart/form-data` and handles request body of type `multipart/form-data`.
-   */
-  uploadBlogImage(params?: UploadBlogImage$Params, context?: HttpContext): Observable<BlogImageDto> {
-    const resp = this.uploadBlogImage$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<BlogImageDto>): BlogImageDto => r.body)
-    );
-  }
-
-  /** Path part for operation `getBlogImage()` */
-  static readonly GetBlogImagePath = '/blog/images/{blogImageID}';
-
-  /**
-   * An uploaded image. 404 when there is none.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getBlogImage()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getBlogImage$Response(params: GetBlogImage$Params, context?: HttpContext): Observable<StrictHttpResponse<Blob>> {
-    const obs = getBlogImage(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * An uploaded image. 404 when there is none.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getBlogImage$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getBlogImage(params: GetBlogImage$Params, context?: HttpContext): Observable<Blob> {
-    const resp = this.getBlogImage$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<Blob>): Blob => r.body)
-    );
-  }
-
   /** Path part for operation `getBlogPosts()` */
   static readonly GetBlogPostsPath = '/blog/posts';
 
@@ -327,6 +187,181 @@ export class BlogService extends BaseService {
     );
   }
 
+  /** Path part for operation `publishBlogPost()` */
+  static readonly PublishBlogPostPath = '/blog/posts/{blogPostID}/publish';
+
+  /**
+   * Shows a draft to everyone. The blog's writers only.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `publishBlogPost()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  publishBlogPost$Response(params: PublishBlogPost$Params, context?: HttpContext): Observable<StrictHttpResponse<BlogPostDto>> {
+    const obs = publishBlogPost(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Shows a draft to everyone. The blog's writers only.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `publishBlogPost$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  publishBlogPost(params: PublishBlogPost$Params, context?: HttpContext): Observable<BlogPostDto> {
+    const resp = this.publishBlogPost$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<BlogPostDto>): BlogPostDto => r.body)
+    );
+  }
+
+  /** Path part for operation `unpublishBlogPost()` */
+  static readonly UnpublishBlogPostPath = '/blog/posts/{blogPostID}/unpublish';
+
+  /**
+   * Takes a post back to a draft. The blog's writers only.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `unpublishBlogPost()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  unpublishBlogPost$Response(params: UnpublishBlogPost$Params, context?: HttpContext): Observable<StrictHttpResponse<BlogPostDto>> {
+    const obs = unpublishBlogPost(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Takes a post back to a draft. The blog's writers only.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `unpublishBlogPost$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  unpublishBlogPost(params: UnpublishBlogPost$Params, context?: HttpContext): Observable<BlogPostDto> {
+    const resp = this.unpublishBlogPost$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<BlogPostDto>): BlogPostDto => r.body)
+    );
+  }
+
+  /** Path part for operation `deleteBlogPost()` */
+  static readonly DeleteBlogPostPath = '/blog/posts/{blogPostID}/delete';
+
+  /**
+   * Deletes a post. The blog's writers only.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `deleteBlogPost()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  deleteBlogPost$Response(params: DeleteBlogPost$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = deleteBlogPost(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Deletes a post. The blog's writers only.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `deleteBlogPost$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  deleteBlogPost(params: DeleteBlogPost$Params, context?: HttpContext): Observable<void> {
+    const resp = this.deleteBlogPost$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
+  /** Path part for operation `uploadBlogImage()` */
+  static readonly UploadBlogImagePath = '/blog/images';
+
+  /**
+   * Uploads an image for a post (PNG, JPEG, GIF or WebP, 5 MB at most). The blog's writers only.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `uploadBlogImage()` instead.
+   *
+   * This method sends `multipart/form-data` and handles request body of type `multipart/form-data`.
+   */
+  uploadBlogImage$Response(params?: UploadBlogImage$Params, context?: HttpContext): Observable<StrictHttpResponse<BlogImageDto>> {
+    const obs = uploadBlogImage(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Uploads an image for a post (PNG, JPEG, GIF or WebP, 5 MB at most). The blog's writers only.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `uploadBlogImage$Response()` instead.
+   *
+   * This method sends `multipart/form-data` and handles request body of type `multipart/form-data`.
+   */
+  uploadBlogImage(params?: UploadBlogImage$Params, context?: HttpContext): Observable<BlogImageDto> {
+    const resp = this.uploadBlogImage$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<BlogImageDto>): BlogImageDto => r.body)
+    );
+  }
+
+  /** Path part for operation `getBlogFeed()` */
+  static readonly GetBlogFeedPath = '/blog/feed.xml';
+
+  /**
+   * The blog's latest published posts as an Atom feed, for readers that follow it.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getBlogFeed()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getBlogFeed$Response(params?: GetBlogFeed$Params, context?: HttpContext): Observable<StrictHttpResponse<string>> {
+    const obs = getBlogFeed(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * The blog's latest published posts as an Atom feed, for readers that follow it.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getBlogFeed$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getBlogFeed(params?: GetBlogFeed$Params, context?: HttpContext): Observable<string> {
+    const resp = this.getBlogFeed$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<string>): string => r.body)
+    );
+  }
+
   /** Path part for operation `getBlogComments()` */
   static readonly GetBlogCommentsPath = '/blog/posts/{blogPostID}/comments';
 
@@ -397,108 +432,73 @@ export class BlogService extends BaseService {
     );
   }
 
-  /** Path part for operation `deleteBlogPost()` */
-  static readonly DeleteBlogPostPath = '/blog/posts/{blogPostID}/delete';
+  /** Path part for operation `deleteBlogComment()` */
+  static readonly DeleteBlogCommentPath = '/blog/comments/{blogCommentID}/delete';
 
   /**
-   * Deletes a post. The blog's writers only.
+   * Deletes a comment: the caller's own, or any if they write the blog.
    *
    *
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `deleteBlogPost()` instead.
+   * To access only the response body, use `deleteBlogComment()` instead.
    *
    * This method doesn't expect any request body.
    */
-  deleteBlogPost$Response(params: DeleteBlogPost$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-    const obs = deleteBlogPost(this.http, this.rootUrl, params, context);
+  deleteBlogComment$Response(params: DeleteBlogComment$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = deleteBlogComment(this.http, this.rootUrl, params, context);
     return obs;
   }
 
   /**
-   * Deletes a post. The blog's writers only.
+   * Deletes a comment: the caller's own, or any if they write the blog.
    *
    *
    *
    * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `deleteBlogPost$Response()` instead.
+   * To access the full response (for headers, for example), `deleteBlogComment$Response()` instead.
    *
    * This method doesn't expect any request body.
    */
-  deleteBlogPost(params: DeleteBlogPost$Params, context?: HttpContext): Observable<void> {
-    const resp = this.deleteBlogPost$Response(params, context);
+  deleteBlogComment(params: DeleteBlogComment$Params, context?: HttpContext): Observable<void> {
+    const resp = this.deleteBlogComment$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
     );
   }
 
-  /** Path part for operation `publishBlogPost()` */
-  static readonly PublishBlogPostPath = '/blog/posts/{blogPostID}/publish';
+  /** Path part for operation `getBlogImage()` */
+  static readonly GetBlogImagePath = '/blog/images/{blogImageID}';
 
   /**
-   * Shows a draft to everyone. The blog's writers only.
+   * An uploaded image. 404 when there is none.
    *
    *
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `publishBlogPost()` instead.
+   * To access only the response body, use `getBlogImage()` instead.
    *
    * This method doesn't expect any request body.
    */
-  publishBlogPost$Response(params: PublishBlogPost$Params, context?: HttpContext): Observable<StrictHttpResponse<BlogPostDto>> {
-    const obs = publishBlogPost(this.http, this.rootUrl, params, context);
+  getBlogImage$Response(params: GetBlogImage$Params, context?: HttpContext): Observable<StrictHttpResponse<Blob>> {
+    const obs = getBlogImage(this.http, this.rootUrl, params, context);
     return obs;
   }
 
   /**
-   * Shows a draft to everyone. The blog's writers only.
+   * An uploaded image. 404 when there is none.
    *
    *
    *
    * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `publishBlogPost$Response()` instead.
+   * To access the full response (for headers, for example), `getBlogImage$Response()` instead.
    *
    * This method doesn't expect any request body.
    */
-  publishBlogPost(params: PublishBlogPost$Params, context?: HttpContext): Observable<BlogPostDto> {
-    const resp = this.publishBlogPost$Response(params, context);
+  getBlogImage(params: GetBlogImage$Params, context?: HttpContext): Observable<Blob> {
+    const resp = this.getBlogImage$Response(params, context);
     return resp.pipe(
-      map((r: StrictHttpResponse<BlogPostDto>): BlogPostDto => r.body)
-    );
-  }
-
-  /** Path part for operation `unpublishBlogPost()` */
-  static readonly UnpublishBlogPostPath = '/blog/posts/{blogPostID}/unpublish';
-
-  /**
-   * Takes a post back to a draft. The blog's writers only.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `unpublishBlogPost()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  unpublishBlogPost$Response(params: UnpublishBlogPost$Params, context?: HttpContext): Observable<StrictHttpResponse<BlogPostDto>> {
-    const obs = unpublishBlogPost(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Takes a post back to a draft. The blog's writers only.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `unpublishBlogPost$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  unpublishBlogPost(params: UnpublishBlogPost$Params, context?: HttpContext): Observable<BlogPostDto> {
-    const resp = this.unpublishBlogPost$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<BlogPostDto>): BlogPostDto => r.body)
+      map((r: StrictHttpResponse<Blob>): Blob => r.body)
     );
   }
 

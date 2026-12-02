@@ -27,38 +27,40 @@ export class RescheduleService extends BaseService {
     super(config, http);
   }
 
-  /** Path part for operation `getPendingReschedules()` */
-  static readonly GetPendingReschedulesPath = '/reschedules/pending';
+  /** Path part for operation `requestReschedule()` */
+  static readonly RequestReschedulePath = '/season-matches/{seasonMatchID}/reschedules';
 
   /**
-   * The reschedule requests still awaiting a decision.
+   * Asks to move a match to a new time: a 201 with the request's ID, at the match's page. GlobalExceptionHandler
+   *             answers the service's refusals (not allowed, forbidden, one already active).
    *
    *
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getPendingReschedules()` instead.
+   * To access only the response body, use `requestReschedule()` instead.
    *
-   * This method doesn't expect any request body.
+   * This method sends `application/json` and handles request body of type `application/json`.
    */
-  getPendingReschedules$Response(params?: GetPendingReschedules$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<RescheduleDto>>> {
-    const obs = getPendingReschedules(this.http, this.rootUrl, params, context);
+  requestReschedule$Response(params: RequestReschedule$Params, context?: HttpContext): Observable<StrictHttpResponse<RescheduleRequestedDto>> {
+    const obs = requestReschedule(this.http, this.rootUrl, params, context);
     return obs;
   }
 
   /**
-   * The reschedule requests still awaiting a decision.
+   * Asks to move a match to a new time: a 201 with the request's ID, at the match's page. GlobalExceptionHandler
+   *             answers the service's refusals (not allowed, forbidden, one already active).
    *
    *
    *
    * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getPendingReschedules$Response()` instead.
+   * To access the full response (for headers, for example), `requestReschedule$Response()` instead.
    *
-   * This method doesn't expect any request body.
+   * This method sends `application/json` and handles request body of type `application/json`.
    */
-  getPendingReschedules(params?: GetPendingReschedules$Params, context?: HttpContext): Observable<Array<RescheduleDto>> {
-    const resp = this.getPendingReschedules$Response(params, context);
+  requestReschedule(params: RequestReschedule$Params, context?: HttpContext): Observable<RescheduleRequestedDto> {
+    const resp = this.requestReschedule$Response(params, context);
     return resp.pipe(
-      map((r: StrictHttpResponse<Array<RescheduleDto>>): Array<RescheduleDto> => r.body)
+      map((r: StrictHttpResponse<RescheduleRequestedDto>): RescheduleRequestedDto => r.body)
     );
   }
 
@@ -97,6 +99,41 @@ export class RescheduleService extends BaseService {
     );
   }
 
+  /** Path part for operation `getPendingReschedules()` */
+  static readonly GetPendingReschedulesPath = '/reschedules/pending';
+
+  /**
+   * The reschedule requests still awaiting a decision.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getPendingReschedules()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getPendingReschedules$Response(params?: GetPendingReschedules$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<RescheduleDto>>> {
+    const obs = getPendingReschedules(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * The reschedule requests still awaiting a decision.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getPendingReschedules$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getPendingReschedules(params?: GetPendingReschedules$Params, context?: HttpContext): Observable<Array<RescheduleDto>> {
+    const resp = this.getPendingReschedules$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<Array<RescheduleDto>>): Array<RescheduleDto> => r.body)
+    );
+  }
+
   /** Path part for operation `createDiscordThread()` */
   static readonly CreateDiscordThreadPath = '/reschedules/{rescheduleID}/discord-thread';
 
@@ -129,43 +166,6 @@ export class RescheduleService extends BaseService {
     const resp = this.createDiscordThread$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
-    );
-  }
-
-  /** Path part for operation `requestReschedule()` */
-  static readonly RequestReschedulePath = '/season-matches/{seasonMatchID}/reschedules';
-
-  /**
-   * Asks to move a match to a new time: a 201 with the request's ID, at the match's page. GlobalExceptionHandler
-   *             answers the service's refusals (not allowed, forbidden, one already active).
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `requestReschedule()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  requestReschedule$Response(params: RequestReschedule$Params, context?: HttpContext): Observable<StrictHttpResponse<RescheduleRequestedDto>> {
-    const obs = requestReschedule(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Asks to move a match to a new time: a 201 with the request's ID, at the match's page. GlobalExceptionHandler
-   *             answers the service's refusals (not allowed, forbidden, one already active).
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `requestReschedule$Response()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  requestReschedule(params: RequestReschedule$Params, context?: HttpContext): Observable<RescheduleRequestedDto> {
-    const resp = this.requestReschedule$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<RescheduleRequestedDto>): RescheduleRequestedDto => r.body)
     );
   }
 

@@ -158,6 +158,8 @@ internal sealed class FakeApplicationDbContext :
         builder.ApplyConfiguration(new AvailabilityOptionConfiguration());
         builder.ApplyConfiguration(new GameVersionConfiguration());
         builder.ApplyConfiguration(new MatchConfiguration());
+        builder.ApplyConfiguration(new PlayerStrikeConfiguration());
+        builder.ApplyConfiguration(new MmrAdjustmentConfiguration());
         builder.ApplyConfiguration(new MatchBracketInfoConfiguration());
         builder.ApplyConfiguration(new SeriesGameConfiguration());
         builder.Entity<SeriesGame>().HasIndex(e => e.MatchID).HasFilter("[MatchID] IS NOT NULL");

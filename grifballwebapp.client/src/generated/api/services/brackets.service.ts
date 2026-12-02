@@ -99,38 +99,38 @@ export class BracketsService extends BaseService {
     );
   }
 
-  /** Path part for operation `setCustomSeeds()` */
-  static readonly SetCustomSeedsPath = '/seasons/{seasonID}/bracket/seeds';
+  /** Path part for operation `getViewerData()` */
+  static readonly GetViewerDataPath = '/seasons/{seasonID}/bracket/viewer-data';
 
   /**
-   * Seeds the bracket in the organizer's order.
+   * The bracket as brackets-viewer draws it.
    *
    *
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `setCustomSeeds()` instead.
+   * To access only the response body, use `getViewerData()` instead.
    *
-   * This method sends `application/json` and handles request body of type `application/json`.
+   * This method doesn't expect any request body.
    */
-  setCustomSeeds$Response(params: SetCustomSeeds$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-    const obs = setCustomSeeds(this.http, this.rootUrl, params, context);
+  getViewerData$Response(params: GetViewerData$Params, context?: HttpContext): Observable<StrictHttpResponse<ViewerDataDto>> {
+    const obs = getViewerData(this.http, this.rootUrl, params, context);
     return obs;
   }
 
   /**
-   * Seeds the bracket in the organizer's order.
+   * The bracket as brackets-viewer draws it.
    *
    *
    *
    * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `setCustomSeeds$Response()` instead.
+   * To access the full response (for headers, for example), `getViewerData$Response()` instead.
    *
-   * This method sends `application/json` and handles request body of type `application/json`.
+   * This method doesn't expect any request body.
    */
-  setCustomSeeds(params: SetCustomSeeds$Params, context?: HttpContext): Observable<void> {
-    const resp = this.setCustomSeeds$Response(params, context);
+  getViewerData(params: GetViewerData$Params, context?: HttpContext): Observable<ViewerDataDto> {
+    const resp = this.getViewerData$Response(params, context);
     return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
+      map((r: StrictHttpResponse<ViewerDataDto>): ViewerDataDto => r.body)
     );
   }
 
@@ -169,38 +169,38 @@ export class BracketsService extends BaseService {
     );
   }
 
-  /** Path part for operation `getViewerData()` */
-  static readonly GetViewerDataPath = '/seasons/{seasonID}/bracket/viewer-data';
+  /** Path part for operation `setCustomSeeds()` */
+  static readonly SetCustomSeedsPath = '/seasons/{seasonID}/bracket/seeds';
 
   /**
-   * The bracket as brackets-viewer draws it.
+   * Seeds the bracket in the organizer's order.
    *
    *
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getViewerData()` instead.
+   * To access only the response body, use `setCustomSeeds()` instead.
    *
-   * This method doesn't expect any request body.
+   * This method sends `application/json` and handles request body of type `application/json`.
    */
-  getViewerData$Response(params: GetViewerData$Params, context?: HttpContext): Observable<StrictHttpResponse<ViewerDataDto>> {
-    const obs = getViewerData(this.http, this.rootUrl, params, context);
+  setCustomSeeds$Response(params: SetCustomSeeds$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = setCustomSeeds(this.http, this.rootUrl, params, context);
     return obs;
   }
 
   /**
-   * The bracket as brackets-viewer draws it.
+   * Seeds the bracket in the organizer's order.
    *
    *
    *
    * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getViewerData$Response()` instead.
+   * To access the full response (for headers, for example), `setCustomSeeds$Response()` instead.
    *
-   * This method doesn't expect any request body.
+   * This method sends `application/json` and handles request body of type `application/json`.
    */
-  getViewerData(params: GetViewerData$Params, context?: HttpContext): Observable<ViewerDataDto> {
-    const resp = this.getViewerData$Response(params, context);
+  setCustomSeeds(params: SetCustomSeeds$Params, context?: HttpContext): Observable<void> {
+    const resp = this.setCustomSeeds$Response(params, context);
     return resp.pipe(
-      map((r: StrictHttpResponse<ViewerDataDto>): ViewerDataDto => r.body)
+      map((r: StrictHttpResponse<void>): void => r.body)
     );
   }
 

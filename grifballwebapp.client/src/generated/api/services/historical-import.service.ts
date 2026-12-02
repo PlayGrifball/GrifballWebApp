@@ -121,6 +121,148 @@ export class HistoricalImportService extends BaseService {
     );
   }
 
+  /** Path part for operation `getHistoricalImportJob()` */
+  static readonly GetHistoricalImportJobPath = '/historical-imports/{jobID}';
+
+  /**
+   * A historical import job's progress and result. Sysadmins only.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getHistoricalImportJob()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getHistoricalImportJob$Response(params: GetHistoricalImportJob$Params, context?: HttpContext): Observable<StrictHttpResponse<HistoricalImportJobDto>> {
+    const obs = getHistoricalImportJob(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * A historical import job's progress and result. Sysadmins only.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getHistoricalImportJob$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getHistoricalImportJob(params: GetHistoricalImportJob$Params, context?: HttpContext): Observable<HistoricalImportJobDto> {
+    const resp = this.getHistoricalImportJob$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<HistoricalImportJobDto>): HistoricalImportJobDto => r.body)
+    );
+  }
+
+  /** Path part for operation `getHistoricalSources()` */
+  static readonly GetHistoricalSourcesPath = '/historical-sources';
+
+  /**
+   * The archive's sources, with their enabled/dead state. Sysadmins only.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getHistoricalSources()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getHistoricalSources$Response(params?: GetHistoricalSources$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<HistoricalSourceDto>>> {
+    const obs = getHistoricalSources(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * The archive's sources, with their enabled/dead state. Sysadmins only.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getHistoricalSources$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getHistoricalSources(params?: GetHistoricalSources$Params, context?: HttpContext): Observable<Array<HistoricalSourceDto>> {
+    const resp = this.getHistoricalSources$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<Array<HistoricalSourceDto>>): Array<HistoricalSourceDto> => r.body)
+    );
+  }
+
+  /** Path part for operation `setHistoricalSourceEnabled()` */
+  static readonly SetHistoricalSourceEnabledPath = '/historical-sources/{sourceID}/enabled';
+
+  /**
+   * A disabled source is no longer downloaded; the import keeps reading its last snapshot. A dead source can't
+   *             be enabled (409).
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `setHistoricalSourceEnabled()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  setHistoricalSourceEnabled$Response(params: SetHistoricalSourceEnabled$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = setHistoricalSourceEnabled(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * A disabled source is no longer downloaded; the import keeps reading its last snapshot. A dead source can't
+   *             be enabled (409).
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `setHistoricalSourceEnabled$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  setHistoricalSourceEnabled(params: SetHistoricalSourceEnabled$Params, context?: HttpContext): Observable<void> {
+    const resp = this.setHistoricalSourceEnabled$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
+  /** Path part for operation `refreshHistoricalSources()` */
+  static readonly RefreshHistoricalSourcesPath = '/historical-sources/refresh';
+
+  /**
+   * Downloads every enabled source, keeping each content that changed (no import).
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `refreshHistoricalSources()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  refreshHistoricalSources$Response(params?: RefreshHistoricalSources$Params, context?: HttpContext): Observable<StrictHttpResponse<HistoricalImportQueued>> {
+    const obs = refreshHistoricalSources(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Downloads every enabled source, keeping each content that changed (no import).
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `refreshHistoricalSources$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  refreshHistoricalSources(params?: RefreshHistoricalSources$Params, context?: HttpContext): Observable<HistoricalImportQueued> {
+    const resp = this.refreshHistoricalSources$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<HistoricalImportQueued>): HistoricalImportQueued => r.body)
+    );
+  }
+
   /** Path part for operation `previewHistoricalImport()` */
   static readonly PreviewHistoricalImportPath = '/historical-imports/preview';
 
@@ -153,6 +295,111 @@ export class HistoricalImportService extends BaseService {
     const resp = this.previewHistoricalImport$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<HistoricalImportQueued>): HistoricalImportQueued => r.body)
+    );
+  }
+
+  /** Path part for operation `applyHistoricalImportPreview()` */
+  static readonly ApplyHistoricalImportPreviewPath = '/historical-imports/{jobID}/apply';
+
+  /**
+   * Imports what a finished preview read.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `applyHistoricalImportPreview()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  applyHistoricalImportPreview$Response(params: ApplyHistoricalImportPreview$Params, context?: HttpContext): Observable<StrictHttpResponse<HistoricalImportQueued>> {
+    const obs = applyHistoricalImportPreview(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Imports what a finished preview read.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `applyHistoricalImportPreview$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  applyHistoricalImportPreview(params: ApplyHistoricalImportPreview$Params, context?: HttpContext): Observable<HistoricalImportQueued> {
+    const resp = this.applyHistoricalImportPreview$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<HistoricalImportQueued>): HistoricalImportQueued => r.body)
+    );
+  }
+
+  /** Path part for operation `approveHistoricalSeasonReview()` */
+  static readonly ApproveHistoricalSeasonReviewPath = '/historical-reviews/{reviewID}/approve';
+
+  /**
+   * Imports a season the guardrail stopped (queues its import).
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `approveHistoricalSeasonReview()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  approveHistoricalSeasonReview$Response(params: ApproveHistoricalSeasonReview$Params, context?: HttpContext): Observable<StrictHttpResponse<HistoricalImportQueued>> {
+    const obs = approveHistoricalSeasonReview(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Imports a season the guardrail stopped (queues its import).
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `approveHistoricalSeasonReview$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  approveHistoricalSeasonReview(params: ApproveHistoricalSeasonReview$Params, context?: HttpContext): Observable<HistoricalImportQueued> {
+    const resp = this.approveHistoricalSeasonReview$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<HistoricalImportQueued>): HistoricalImportQueued => r.body)
+    );
+  }
+
+  /** Path part for operation `skipHistoricalSeasonReview()` */
+  static readonly SkipHistoricalSeasonReviewPath = '/historical-reviews/{reviewID}/skip';
+
+  /**
+   * Leaves a season the guardrail stopped as it is.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `skipHistoricalSeasonReview()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  skipHistoricalSeasonReview$Response(params: SkipHistoricalSeasonReview$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = skipHistoricalSeasonReview(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Leaves a season the guardrail stopped as it is.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `skipHistoricalSeasonReview$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  skipHistoricalSeasonReview(params: SkipHistoricalSeasonReview$Params, context?: HttpContext): Observable<void> {
+    const resp = this.skipHistoricalSeasonReview$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
     );
   }
 
@@ -228,76 +475,6 @@ export class HistoricalImportService extends BaseService {
     );
   }
 
-  /** Path part for operation `getHistoricalImportJob()` */
-  static readonly GetHistoricalImportJobPath = '/historical-imports/{jobID}';
-
-  /**
-   * A historical import job's progress and result. Sysadmins only.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getHistoricalImportJob()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getHistoricalImportJob$Response(params: GetHistoricalImportJob$Params, context?: HttpContext): Observable<StrictHttpResponse<HistoricalImportJobDto>> {
-    const obs = getHistoricalImportJob(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * A historical import job's progress and result. Sysadmins only.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getHistoricalImportJob$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getHistoricalImportJob(params: GetHistoricalImportJob$Params, context?: HttpContext): Observable<HistoricalImportJobDto> {
-    const resp = this.getHistoricalImportJob$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<HistoricalImportJobDto>): HistoricalImportJobDto => r.body)
-    );
-  }
-
-  /** Path part for operation `applyHistoricalImportPreview()` */
-  static readonly ApplyHistoricalImportPreviewPath = '/historical-imports/{jobID}/apply';
-
-  /**
-   * Imports what a finished preview read.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `applyHistoricalImportPreview()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  applyHistoricalImportPreview$Response(params: ApplyHistoricalImportPreview$Params, context?: HttpContext): Observable<StrictHttpResponse<HistoricalImportQueued>> {
-    const obs = applyHistoricalImportPreview(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Imports what a finished preview read.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `applyHistoricalImportPreview$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  applyHistoricalImportPreview(params: ApplyHistoricalImportPreview$Params, context?: HttpContext): Observable<HistoricalImportQueued> {
-    const resp = this.applyHistoricalImportPreview$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<HistoricalImportQueued>): HistoricalImportQueued => r.body)
-    );
-  }
-
   /** Path part for operation `getHistoricalProvenance()` */
   static readonly GetHistoricalProvenancePath = '/historical-provenance';
 
@@ -336,183 +513,6 @@ export class HistoricalImportService extends BaseService {
     const resp = this.getHistoricalProvenance$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<Array<HistoricalProvenanceDto>>): Array<HistoricalProvenanceDto> => r.body)
-    );
-  }
-
-  /** Path part for operation `approveHistoricalSeasonReview()` */
-  static readonly ApproveHistoricalSeasonReviewPath = '/historical-reviews/{reviewID}/approve';
-
-  /**
-   * Imports a season the guardrail stopped (queues its import).
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `approveHistoricalSeasonReview()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  approveHistoricalSeasonReview$Response(params: ApproveHistoricalSeasonReview$Params, context?: HttpContext): Observable<StrictHttpResponse<HistoricalImportQueued>> {
-    const obs = approveHistoricalSeasonReview(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Imports a season the guardrail stopped (queues its import).
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `approveHistoricalSeasonReview$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  approveHistoricalSeasonReview(params: ApproveHistoricalSeasonReview$Params, context?: HttpContext): Observable<HistoricalImportQueued> {
-    const resp = this.approveHistoricalSeasonReview$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<HistoricalImportQueued>): HistoricalImportQueued => r.body)
-    );
-  }
-
-  /** Path part for operation `skipHistoricalSeasonReview()` */
-  static readonly SkipHistoricalSeasonReviewPath = '/historical-reviews/{reviewID}/skip';
-
-  /**
-   * Leaves a season the guardrail stopped as it is.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `skipHistoricalSeasonReview()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  skipHistoricalSeasonReview$Response(params: SkipHistoricalSeasonReview$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-    const obs = skipHistoricalSeasonReview(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Leaves a season the guardrail stopped as it is.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `skipHistoricalSeasonReview$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  skipHistoricalSeasonReview(params: SkipHistoricalSeasonReview$Params, context?: HttpContext): Observable<void> {
-    const resp = this.skipHistoricalSeasonReview$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
-    );
-  }
-
-  /** Path part for operation `getHistoricalSources()` */
-  static readonly GetHistoricalSourcesPath = '/historical-sources';
-
-  /**
-   * The archive's sources, with their enabled/dead state. Sysadmins only.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getHistoricalSources()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getHistoricalSources$Response(params?: GetHistoricalSources$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<HistoricalSourceDto>>> {
-    const obs = getHistoricalSources(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * The archive's sources, with their enabled/dead state. Sysadmins only.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getHistoricalSources$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getHistoricalSources(params?: GetHistoricalSources$Params, context?: HttpContext): Observable<Array<HistoricalSourceDto>> {
-    const resp = this.getHistoricalSources$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<Array<HistoricalSourceDto>>): Array<HistoricalSourceDto> => r.body)
-    );
-  }
-
-  /** Path part for operation `refreshHistoricalSources()` */
-  static readonly RefreshHistoricalSourcesPath = '/historical-sources/refresh';
-
-  /**
-   * Downloads every enabled source, keeping each content that changed (no import).
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `refreshHistoricalSources()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  refreshHistoricalSources$Response(params?: RefreshHistoricalSources$Params, context?: HttpContext): Observable<StrictHttpResponse<HistoricalImportQueued>> {
-    const obs = refreshHistoricalSources(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Downloads every enabled source, keeping each content that changed (no import).
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `refreshHistoricalSources$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  refreshHistoricalSources(params?: RefreshHistoricalSources$Params, context?: HttpContext): Observable<HistoricalImportQueued> {
-    const resp = this.refreshHistoricalSources$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<HistoricalImportQueued>): HistoricalImportQueued => r.body)
-    );
-  }
-
-  /** Path part for operation `setHistoricalSourceEnabled()` */
-  static readonly SetHistoricalSourceEnabledPath = '/historical-sources/{sourceID}/enabled';
-
-  /**
-   * A disabled source is no longer downloaded; the import keeps reading its last snapshot. A dead source can't
-   *             be enabled (409).
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `setHistoricalSourceEnabled()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  setHistoricalSourceEnabled$Response(params: SetHistoricalSourceEnabled$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-    const obs = setHistoricalSourceEnabled(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * A disabled source is no longer downloaded; the import keeps reading its last snapshot. A dead source can't
-   *             be enabled (409).
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `setHistoricalSourceEnabled$Response()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  setHistoricalSourceEnabled(params: SetHistoricalSourceEnabled$Params, context?: HttpContext): Observable<void> {
-    const resp = this.setHistoricalSourceEnabled$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
     );
   }
 

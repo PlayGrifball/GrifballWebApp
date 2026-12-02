@@ -30,76 +30,6 @@ export class EventOrganizerService extends BaseService {
     super(config, http);
   }
 
-  /** Path part for operation `getGameVersions()` */
-  static readonly GetGameVersionsPath = '/game-versions';
-
-  /**
-   * The game versions a season can be set to. Commissioners and sysadmins only.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getGameVersions()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getGameVersions$Response(params?: GetGameVersions$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<GameVersionOptionDto>>> {
-    const obs = getGameVersions(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * The game versions a season can be set to. Commissioners and sysadmins only.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getGameVersions$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getGameVersions(params?: GetGameVersions$Params, context?: HttpContext): Observable<Array<GameVersionOptionDto>> {
-    const resp = this.getGameVersions$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<Array<GameVersionOptionDto>>): Array<GameVersionOptionDto> => r.body)
-    );
-  }
-
-  /** Path part for operation `getLeagues()` */
-  static readonly GetLeaguesPath = '/leagues';
-
-  /**
-   * The leagues a season can be set to. Commissioners and sysadmins only.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getLeagues()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getLeagues$Response(params?: GetLeagues$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<LeagueOptionDto>>> {
-    const obs = getLeagues(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * The leagues a season can be set to. Commissioners and sysadmins only.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getLeagues$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getLeagues(params?: GetLeagues$Params, context?: HttpContext): Observable<Array<LeagueOptionDto>> {
-    const resp = this.getLeagues$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<Array<LeagueOptionDto>>): Array<LeagueOptionDto> => r.body)
-    );
-  }
-
   /** Path part for operation `getSeasons()` */
   static readonly GetSeasonsPath = '/seasons/settings';
 
@@ -204,6 +134,76 @@ export class EventOrganizerService extends BaseService {
     const resp = this.getSeason$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<SeasonDto>): SeasonDto => r.body)
+    );
+  }
+
+  /** Path part for operation `getGameVersions()` */
+  static readonly GetGameVersionsPath = '/game-versions';
+
+  /**
+   * The game versions a season can be set to. Commissioners and sysadmins only.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getGameVersions()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getGameVersions$Response(params?: GetGameVersions$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<GameVersionOptionDto>>> {
+    const obs = getGameVersions(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * The game versions a season can be set to. Commissioners and sysadmins only.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getGameVersions$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getGameVersions(params?: GetGameVersions$Params, context?: HttpContext): Observable<Array<GameVersionOptionDto>> {
+    const resp = this.getGameVersions$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<Array<GameVersionOptionDto>>): Array<GameVersionOptionDto> => r.body)
+    );
+  }
+
+  /** Path part for operation `getLeagues()` */
+  static readonly GetLeaguesPath = '/leagues';
+
+  /**
+   * The leagues a season can be set to. Commissioners and sysadmins only.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getLeagues()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getLeagues$Response(params?: GetLeagues$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<LeagueOptionDto>>> {
+    const obs = getLeagues(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * The leagues a season can be set to. Commissioners and sysadmins only.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getLeagues$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getLeagues(params?: GetLeagues$Params, context?: HttpContext): Observable<Array<LeagueOptionDto>> {
+    const resp = this.getLeagues$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<Array<LeagueOptionDto>>): Array<LeagueOptionDto> => r.body)
     );
   }
 

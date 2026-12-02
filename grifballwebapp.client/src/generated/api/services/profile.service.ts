@@ -28,41 +28,6 @@ export class ProfileService extends BaseService {
     super(config, http);
   }
 
-  /** Path part for operation `getCommendations()` */
-  static readonly GetCommendationsPath = '/users/{userID}/commendations';
-
-  /**
-   * The player's most earned Halo Infinite medals; empty for an unknown user or one with no Xbox account.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getCommendations()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getCommendations$Response(params: GetCommendations$Params, context?: HttpContext): Observable<StrictHttpResponse<ProfileCommendationsDto>> {
-    const obs = getCommendations(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * The player's most earned Halo Infinite medals; empty for an unknown user or one with no Xbox account.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getCommendations$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getCommendations(params: GetCommendations$Params, context?: HttpContext): Observable<ProfileCommendationsDto> {
-    const resp = this.getCommendations$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<ProfileCommendationsDto>): ProfileCommendationsDto => r.body)
-    );
-  }
-
   /** Path part for operation `getGamertag()` */
   static readonly GetGamertagPath = '/users/{userID}/gamertag';
 
@@ -165,6 +130,41 @@ export class ProfileService extends BaseService {
     const resp = this.getProfileStats$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<ProfileStatsDto>): ProfileStatsDto => r.body)
+    );
+  }
+
+  /** Path part for operation `getCommendations()` */
+  static readonly GetCommendationsPath = '/users/{userID}/commendations';
+
+  /**
+   * The player's most earned Halo Infinite medals; empty for an unknown user or one with no Xbox account.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getCommendations()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getCommendations$Response(params: GetCommendations$Params, context?: HttpContext): Observable<StrictHttpResponse<ProfileCommendationsDto>> {
+    const obs = getCommendations(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * The player's most earned Halo Infinite medals; empty for an unknown user or one with no Xbox account.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getCommendations$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getCommendations(params: GetCommendations$Params, context?: HttpContext): Observable<ProfileCommendationsDto> {
+    const resp = this.getCommendations$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<ProfileCommendationsDto>): ProfileCommendationsDto => r.body)
     );
   }
 

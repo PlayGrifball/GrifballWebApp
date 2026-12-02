@@ -22,41 +22,6 @@ export class ExcelService extends BaseService {
     super(config, http);
   }
 
-  /** Path part for operation `appendMatch()` */
-  static readonly AppendMatchPath = '/matches/{matchID}/append-to-sheet';
-
-  /**
-   * Appends one match to the given sheet. Commissioners and sysadmins only.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `appendMatch()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  appendMatch$Response(params: AppendMatch$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-    const obs = appendMatch(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Appends one match to the given sheet. Commissioners and sysadmins only.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `appendMatch$Response()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  appendMatch(params: AppendMatch$Params, context?: HttpContext): Observable<void> {
-    const resp = this.appendMatch$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
-    );
-  }
-
   /** Path part for operation `defaultSheetInfo()` */
   static readonly DefaultSheetInfoPath = '/sheets/default';
 
@@ -89,6 +54,41 @@ export class ExcelService extends BaseService {
     const resp = this.defaultSheetInfo$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<Array<SheetDto>>): Array<SheetDto> => r.body)
+    );
+  }
+
+  /** Path part for operation `appendMatch()` */
+  static readonly AppendMatchPath = '/matches/{matchID}/append-to-sheet';
+
+  /**
+   * Appends one match to the given sheet. Commissioners and sysadmins only.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `appendMatch()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  appendMatch$Response(params: AppendMatch$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = appendMatch(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Appends one match to the given sheet. Commissioners and sysadmins only.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `appendMatch$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  appendMatch(params: AppendMatch$Params, context?: HttpContext): Observable<void> {
+    const resp = this.appendMatch$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
     );
   }
 

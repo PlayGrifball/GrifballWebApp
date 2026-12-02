@@ -96,6 +96,7 @@ public class ProgramStartupTests
         "GrifballWebApp.Server.Commands.SignupCommands",
         "GrifballWebApp.Server.Commands.StaffSeasonAutocomplete",
         "GrifballWebApp.Server.Commands.StaffSeasonMatchAutocomplete",
+        "GrifballWebApp.Server.Commands.StaffLateLeagueMatchAutocomplete",
         "GrifballWebApp.Server.Commands.TeamAutocomplete",
         "GrifballWebApp.Server.Commands.TeamCommands",
         "GrifballWebApp.Server.Commands.UserCommandModals",

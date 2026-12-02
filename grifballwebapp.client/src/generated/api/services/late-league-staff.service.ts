@@ -84,6 +84,76 @@ export class LateLeagueStaffService extends BaseService {
     );
   }
 
+  /** Path part for operation `getStaffLateLeagueQueue()` */
+  static readonly GetStaffLateLeagueQueuePath = '/late-league/staff/queue';
+
+  /**
+   * The players in the queue, longest queued first (staff).
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getStaffLateLeagueQueue()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getStaffLateLeagueQueue$Response(params?: GetStaffLateLeagueQueue$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<StaffQueuedPlayerDto>>> {
+    const obs = getStaffLateLeagueQueue(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * The players in the queue, longest queued first (staff).
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getStaffLateLeagueQueue$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getStaffLateLeagueQueue(params?: GetStaffLateLeagueQueue$Params, context?: HttpContext): Observable<Array<StaffQueuedPlayerDto>> {
+    const resp = this.getStaffLateLeagueQueue$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<Array<StaffQueuedPlayerDto>>): Array<StaffQueuedPlayerDto> => r.body)
+    );
+  }
+
+  /** Path part for operation `endStaffLateLeagueMatch()` */
+  static readonly EndStaffLateLeagueMatchPath = '/late-league/staff/matches/{matchID}/end';
+
+  /**
+   * Ends the active match with a winner, decided by staff: counted as a game played, won and lost, with no box score.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `endStaffLateLeagueMatch()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  endStaffLateLeagueMatch$Response(params: EndStaffLateLeagueMatch$Params, context?: HttpContext): Observable<StrictHttpResponse<MatchEndedDto>> {
+    const obs = endStaffLateLeagueMatch(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Ends the active match with a winner, decided by staff: counted as a game played, won and lost, with no box score.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `endStaffLateLeagueMatch$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  endStaffLateLeagueMatch(params: EndStaffLateLeagueMatch$Params, context?: HttpContext): Observable<MatchEndedDto> {
+    const resp = this.endStaffLateLeagueMatch$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<MatchEndedDto>): MatchEndedDto => r.body)
+    );
+  }
+
   /** Path part for operation `cancelStaffLateLeagueMatch()` */
   static readonly CancelStaffLateLeagueMatchPath = '/late-league/staff/matches/{matchID}/cancel';
 
@@ -114,41 +184,6 @@ export class LateLeagueStaffService extends BaseService {
    */
   cancelStaffLateLeagueMatch(params: CancelStaffLateLeagueMatch$Params, context?: HttpContext): Observable<MatchEndedDto> {
     const resp = this.cancelStaffLateLeagueMatch$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<MatchEndedDto>): MatchEndedDto => r.body)
-    );
-  }
-
-  /** Path part for operation `endStaffLateLeagueMatch()` */
-  static readonly EndStaffLateLeagueMatchPath = '/late-league/staff/matches/{matchID}/end';
-
-  /**
-   * Ends the active match with a winner, decided by staff.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `endStaffLateLeagueMatch()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  endStaffLateLeagueMatch$Response(params: EndStaffLateLeagueMatch$Params, context?: HttpContext): Observable<StrictHttpResponse<MatchEndedDto>> {
-    const obs = endStaffLateLeagueMatch(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Ends the active match with a winner, decided by staff.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `endStaffLateLeagueMatch$Response()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  endStaffLateLeagueMatch(params: EndStaffLateLeagueMatch$Params, context?: HttpContext): Observable<MatchEndedDto> {
-    const resp = this.endStaffLateLeagueMatch$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<MatchEndedDto>): MatchEndedDto => r.body)
     );
@@ -189,221 +224,11 @@ export class LateLeagueStaffService extends BaseService {
     );
   }
 
-  /** Path part for operation `getStaffLateLeaguePlayerMmrAdjustments()` */
-  static readonly GetStaffLateLeaguePlayerMmrAdjustmentsPath = '/late-league/staff/players/{userID}/mmr-adjustments';
-
-  /**
-   * A player's MMR adjustments, newest first.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getStaffLateLeaguePlayerMmrAdjustments()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getStaffLateLeaguePlayerMmrAdjustments$Response(params: GetStaffLateLeaguePlayerMmrAdjustments$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<MmrAdjustmentDto>>> {
-    const obs = getStaffLateLeaguePlayerMmrAdjustments(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * A player's MMR adjustments, newest first.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getStaffLateLeaguePlayerMmrAdjustments$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getStaffLateLeaguePlayerMmrAdjustments(params: GetStaffLateLeaguePlayerMmrAdjustments$Params, context?: HttpContext): Observable<Array<MmrAdjustmentDto>> {
-    const resp = this.getStaffLateLeaguePlayerMmrAdjustments$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<Array<MmrAdjustmentDto>>): Array<MmrAdjustmentDto> => r.body)
-    );
-  }
-
-  /** Path part for operation `adjustStaffLateLeaguePlayerMmr()` */
-  static readonly AdjustStaffLateLeaguePlayerMmrPath = '/late-league/staff/players/{userID}/mmr-adjustments';
-
-  /**
-   * Moves a player's MMR up or down for a reason.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `adjustStaffLateLeaguePlayerMmr()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  adjustStaffLateLeaguePlayerMmr$Response(params: AdjustStaffLateLeaguePlayerMmr$Params, context?: HttpContext): Observable<StrictHttpResponse<MmrAdjustmentDto>> {
-    const obs = adjustStaffLateLeaguePlayerMmr(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Moves a player's MMR up or down for a reason.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `adjustStaffLateLeaguePlayerMmr$Response()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  adjustStaffLateLeaguePlayerMmr(params: AdjustStaffLateLeaguePlayerMmr$Params, context?: HttpContext): Observable<MmrAdjustmentDto> {
-    const resp = this.adjustStaffLateLeaguePlayerMmr$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<MmrAdjustmentDto>): MmrAdjustmentDto => r.body)
-    );
-  }
-
-  /** Path part for operation `getStaffLateLeaguePlayerStrikes()` */
-  static readonly GetStaffLateLeaguePlayerStrikesPath = '/late-league/staff/players/{userID}/strikes';
-
-  /**
-   * A player's strikes, newest first.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getStaffLateLeaguePlayerStrikes()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getStaffLateLeaguePlayerStrikes$Response(params: GetStaffLateLeaguePlayerStrikes$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<PlayerStrikeDto>>> {
-    const obs = getStaffLateLeaguePlayerStrikes(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * A player's strikes, newest first.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getStaffLateLeaguePlayerStrikes$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getStaffLateLeaguePlayerStrikes(params: GetStaffLateLeaguePlayerStrikes$Params, context?: HttpContext): Observable<Array<PlayerStrikeDto>> {
-    const resp = this.getStaffLateLeaguePlayerStrikes$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<Array<PlayerStrikeDto>>): Array<PlayerStrikeDto> => r.body)
-    );
-  }
-
-  /** Path part for operation `giveStaffLateLeaguePlayerStrike()` */
-  static readonly GiveStaffLateLeaguePlayerStrikePath = '/late-league/staff/players/{userID}/strikes';
-
-  /**
-   * Gives a player a strike, with a ban from the queue or without.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `giveStaffLateLeaguePlayerStrike()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  giveStaffLateLeaguePlayerStrike$Response(params: GiveStaffLateLeaguePlayerStrike$Params, context?: HttpContext): Observable<StrictHttpResponse<PlayerStrikeDto>> {
-    const obs = giveStaffLateLeaguePlayerStrike(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Gives a player a strike, with a ban from the queue or without.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `giveStaffLateLeaguePlayerStrike$Response()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  giveStaffLateLeaguePlayerStrike(params: GiveStaffLateLeaguePlayerStrike$Params, context?: HttpContext): Observable<PlayerStrikeDto> {
-    const resp = this.giveStaffLateLeaguePlayerStrike$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<PlayerStrikeDto>): PlayerStrikeDto => r.body)
-    );
-  }
-
-  /** Path part for operation `getStaffLateLeagueQueue()` */
-  static readonly GetStaffLateLeagueQueuePath = '/late-league/staff/queue';
-
-  /**
-   * The players in the queue, longest queued first (staff).
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getStaffLateLeagueQueue()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getStaffLateLeagueQueue$Response(params?: GetStaffLateLeagueQueue$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<StaffQueuedPlayerDto>>> {
-    const obs = getStaffLateLeagueQueue(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * The players in the queue, longest queued first (staff).
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getStaffLateLeagueQueue$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getStaffLateLeagueQueue(params?: GetStaffLateLeagueQueue$Params, context?: HttpContext): Observable<Array<StaffQueuedPlayerDto>> {
-    const resp = this.getStaffLateLeagueQueue$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<Array<StaffQueuedPlayerDto>>): Array<StaffQueuedPlayerDto> => r.body)
-    );
-  }
-
-  /** Path part for operation `clearStaffLateLeagueQueue()` */
-  static readonly ClearStaffLateLeagueQueuePath = '/late-league/staff/queue/clear';
-
-  /**
-   * Takes everyone off the queue.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `clearStaffLateLeagueQueue()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  clearStaffLateLeagueQueue$Response(params?: ClearStaffLateLeagueQueue$Params, context?: HttpContext): Observable<StrictHttpResponse<QueueClearedDto>> {
-    const obs = clearStaffLateLeagueQueue(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Takes everyone off the queue.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `clearStaffLateLeagueQueue$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  clearStaffLateLeagueQueue(params?: ClearStaffLateLeagueQueue$Params, context?: HttpContext): Observable<QueueClearedDto> {
-    const resp = this.clearStaffLateLeagueQueue$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<QueueClearedDto>): QueueClearedDto => r.body)
-    );
-  }
-
   /** Path part for operation `addStaffLateLeagueQueuePlayer()` */
   static readonly AddStaffLateLeagueQueuePlayerPath = '/late-league/staff/queue/{userID}/add';
 
   /**
-   * Adds the player to the queue, by the rules of joining it.
+   * Adds the player to the queue, by the rules of joining it: a gamertag, not in a match, not queued, not banned.
    *
    *
    *
@@ -418,7 +243,7 @@ export class LateLeagueStaffService extends BaseService {
   }
 
   /**
-   * Adds the player to the queue, by the rules of joining it.
+   * Adds the player to the queue, by the rules of joining it: a gamertag, not in a match, not queued, not banned.
    *
    *
    *
@@ -469,6 +294,111 @@ export class LateLeagueStaffService extends BaseService {
     );
   }
 
+  /** Path part for operation `clearStaffLateLeagueQueue()` */
+  static readonly ClearStaffLateLeagueQueuePath = '/late-league/staff/queue/clear';
+
+  /**
+   * Takes everyone off the queue.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `clearStaffLateLeagueQueue()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  clearStaffLateLeagueQueue$Response(params?: ClearStaffLateLeagueQueue$Params, context?: HttpContext): Observable<StrictHttpResponse<QueueClearedDto>> {
+    const obs = clearStaffLateLeagueQueue(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Takes everyone off the queue.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `clearStaffLateLeagueQueue$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  clearStaffLateLeagueQueue(params?: ClearStaffLateLeagueQueue$Params, context?: HttpContext): Observable<QueueClearedDto> {
+    const resp = this.clearStaffLateLeagueQueue$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<QueueClearedDto>): QueueClearedDto => r.body)
+    );
+  }
+
+  /** Path part for operation `getStaffLateLeaguePlayerStrikes()` */
+  static readonly GetStaffLateLeaguePlayerStrikesPath = '/late-league/staff/players/{userID}/strikes';
+
+  /**
+   * A player's strikes, newest first.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getStaffLateLeaguePlayerStrikes()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getStaffLateLeaguePlayerStrikes$Response(params: GetStaffLateLeaguePlayerStrikes$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<PlayerStrikeDto>>> {
+    const obs = getStaffLateLeaguePlayerStrikes(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * A player's strikes, newest first.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getStaffLateLeaguePlayerStrikes$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getStaffLateLeaguePlayerStrikes(params: GetStaffLateLeaguePlayerStrikes$Params, context?: HttpContext): Observable<Array<PlayerStrikeDto>> {
+    const resp = this.getStaffLateLeaguePlayerStrikes$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<Array<PlayerStrikeDto>>): Array<PlayerStrikeDto> => r.body)
+    );
+  }
+
+  /** Path part for operation `giveStaffLateLeaguePlayerStrike()` */
+  static readonly GiveStaffLateLeaguePlayerStrikePath = '/late-league/staff/players/{userID}/strikes';
+
+  /**
+   * Gives a player a strike, with a ban from the queue (for some hours, or until lifted) or without; a ban takes them off the queue.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `giveStaffLateLeaguePlayerStrike()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  giveStaffLateLeaguePlayerStrike$Response(params: GiveStaffLateLeaguePlayerStrike$Params, context?: HttpContext): Observable<StrictHttpResponse<PlayerStrikeDto>> {
+    const obs = giveStaffLateLeaguePlayerStrike(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Gives a player a strike, with a ban from the queue (for some hours, or until lifted) or without; a ban takes them off the queue.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `giveStaffLateLeaguePlayerStrike$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  giveStaffLateLeaguePlayerStrike(params: GiveStaffLateLeaguePlayerStrike$Params, context?: HttpContext): Observable<PlayerStrikeDto> {
+    const resp = this.giveStaffLateLeaguePlayerStrike$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<PlayerStrikeDto>): PlayerStrikeDto => r.body)
+    );
+  }
+
   /** Path part for operation `liftStaffLateLeagueStrikeBan()` */
   static readonly LiftStaffLateLeagueStrikeBanPath = '/late-league/staff/strikes/{strikeID}/lift';
 
@@ -501,6 +431,76 @@ export class LateLeagueStaffService extends BaseService {
     const resp = this.liftStaffLateLeagueStrikeBan$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
+  /** Path part for operation `getStaffLateLeaguePlayerMmrAdjustments()` */
+  static readonly GetStaffLateLeaguePlayerMmrAdjustmentsPath = '/late-league/staff/players/{userID}/mmr-adjustments';
+
+  /**
+   * A player's MMR adjustments, newest first.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getStaffLateLeaguePlayerMmrAdjustments()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getStaffLateLeaguePlayerMmrAdjustments$Response(params: GetStaffLateLeaguePlayerMmrAdjustments$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<MmrAdjustmentDto>>> {
+    const obs = getStaffLateLeaguePlayerMmrAdjustments(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * A player's MMR adjustments, newest first.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getStaffLateLeaguePlayerMmrAdjustments$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getStaffLateLeaguePlayerMmrAdjustments(params: GetStaffLateLeaguePlayerMmrAdjustments$Params, context?: HttpContext): Observable<Array<MmrAdjustmentDto>> {
+    const resp = this.getStaffLateLeaguePlayerMmrAdjustments$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<Array<MmrAdjustmentDto>>): Array<MmrAdjustmentDto> => r.body)
+    );
+  }
+
+  /** Path part for operation `adjustStaffLateLeaguePlayerMmr()` */
+  static readonly AdjustStaffLateLeaguePlayerMmrPath = '/late-league/staff/players/{userID}/mmr-adjustments';
+
+  /**
+   * Moves a player's MMR up or down for a reason, never below 0; their wins, losses and streaks stay.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `adjustStaffLateLeaguePlayerMmr()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  adjustStaffLateLeaguePlayerMmr$Response(params: AdjustStaffLateLeaguePlayerMmr$Params, context?: HttpContext): Observable<StrictHttpResponse<MmrAdjustmentDto>> {
+    const obs = adjustStaffLateLeaguePlayerMmr(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Moves a player's MMR up or down for a reason, never below 0; their wins, losses and streaks stay.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `adjustStaffLateLeaguePlayerMmr$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  adjustStaffLateLeaguePlayerMmr(params: AdjustStaffLateLeaguePlayerMmr$Params, context?: HttpContext): Observable<MmrAdjustmentDto> {
+    const resp = this.adjustStaffLateLeaguePlayerMmr$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<MmrAdjustmentDto>): MmrAdjustmentDto => r.body)
     );
   }
 

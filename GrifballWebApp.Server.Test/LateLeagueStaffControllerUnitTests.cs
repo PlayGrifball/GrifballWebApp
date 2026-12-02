@@ -118,7 +118,8 @@ public class LateLeagueStaffControllerUnitTests : SqliteGrifballContextFixture
         var controller = Controller("1");
 
         var swapped = await controller.SwapPlayers(match.Id, new SwapPlayersRequest { UserID = players[0].Id, OtherUserID = players[2].Id }, CancellationToken.None);
-        var sameSide = await controller.SwapPlayers(match.Id, new SwapPlayersRequest { UserID = players[0].Id, OtherUserID = players[1].Id }, CancellationToken.None);
+        // players[0] is away now, with players[3]
+        var sameSide = await controller.SwapPlayers(match.Id, new SwapPlayersRequest { UserID = players[0].Id, OtherUserID = players[3].Id }, CancellationToken.None);
         var twice = await controller.SwapPlayers(match.Id, new SwapPlayersRequest { UserID = players[0].Id, OtherUserID = players[0].Id }, CancellationToken.None);
         var stranger = await controller.SwapPlayers(match.Id, new SwapPlayersRequest { UserID = players[0].Id, OtherUserID = 99_999 }, CancellationToken.None);
         var missing = await controller.SwapPlayers(99_999, new SwapPlayersRequest { UserID = 1, OtherUserID = 2 }, CancellationToken.None);

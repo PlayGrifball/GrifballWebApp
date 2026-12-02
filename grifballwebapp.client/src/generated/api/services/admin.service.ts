@@ -33,6 +33,76 @@ export class AdminService extends BaseService {
     super(config, http);
   }
 
+  /** Path part for operation `matchStats()` */
+  static readonly MatchStatsPath = '/matches/{matchID}/pull';
+
+  /**
+   * Pulls a Halo Infinite match's stats and saves them (a bad match ID is no route: 404). Sysadmins only.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `matchStats()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  matchStats$Response(params: MatchStats$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = matchStats(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Pulls a Halo Infinite match's stats and saves them (a bad match ID is no route: 404). Sysadmins only.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `matchStats$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  matchStats(params: MatchStats$Params, context?: HttpContext): Observable<void> {
+    const resp = this.matchStats$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
+  /** Path part for operation `haloStatus()` */
+  static readonly HaloStatusPath = '/halo/status';
+
+  /**
+   * Which Halo mode is active and, in Gateway mode, the gateway's status from a fresh probe (the Infinite Client page).
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `haloStatus()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  haloStatus$Response(params?: HaloStatus$Params, context?: HttpContext): Observable<StrictHttpResponse<HaloStatusDto>> {
+    const obs = haloStatus(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Which Halo mode is active and, in Gateway mode, the gateway's status from a fresh probe (the Infinite Client page).
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `haloStatus$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  haloStatus(params?: HaloStatus$Params, context?: HttpContext): Observable<HaloStatusDto> {
+    const resp = this.haloStatus$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<HaloStatusDto>): HaloStatusDto => r.body)
+    );
+  }
+
   /** Path part for operation `setCode()` */
   static readonly SetCodePath = '/halo/auth-code';
 
@@ -72,78 +142,6 @@ export class AdminService extends BaseService {
     );
   }
 
-  /** Path part for operation `checkStatus()` */
-  static readonly CheckStatusPath = '/halo/check';
-
-  /**
-   * "Good" when a test call to Halo works. Otherwise, Direct mode: the Microsoft sign-in URL to authorize the account
-   * with; Gateway mode: what is wrong (the gateway is where the account is signed in, so there is no URL here).
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `checkStatus()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  checkStatus$Response(params?: CheckStatus$Params, context?: HttpContext): Observable<StrictHttpResponse<string>> {
-    const obs = checkStatus(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * "Good" when a test call to Halo works. Otherwise, Direct mode: the Microsoft sign-in URL to authorize the account
-   * with; Gateway mode: what is wrong (the gateway is where the account is signed in, so there is no URL here).
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `checkStatus$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  checkStatus(params?: CheckStatus$Params, context?: HttpContext): Observable<string> {
-    const resp = this.checkStatus$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<string>): string => r.body)
-    );
-  }
-
-  /** Path part for operation `haloStatus()` */
-  static readonly HaloStatusPath = '/halo/status';
-
-  /**
-   * Which Halo mode is active and, in Gateway mode, the gateway's status from a fresh probe (the Infinite Client page).
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `haloStatus()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  haloStatus$Response(params?: HaloStatus$Params, context?: HttpContext): Observable<StrictHttpResponse<HaloStatusDto>> {
-    const obs = haloStatus(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Which Halo mode is active and, in Gateway mode, the gateway's status from a fresh probe (the Infinite Client page).
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `haloStatus$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  haloStatus(params?: HaloStatus$Params, context?: HttpContext): Observable<HaloStatusDto> {
-    const resp = this.haloStatus$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<HaloStatusDto>): HaloStatusDto => r.body)
-    );
-  }
-
   /** Path part for operation `deleteTokens()` */
   static readonly DeleteTokensPath = '/halo/tokens/delete';
 
@@ -179,38 +177,40 @@ export class AdminService extends BaseService {
     );
   }
 
-  /** Path part for operation `matchStats()` */
-  static readonly MatchStatsPath = '/matches/{matchID}/pull';
+  /** Path part for operation `checkStatus()` */
+  static readonly CheckStatusPath = '/halo/check';
 
   /**
-   * Pulls a Halo Infinite match's stats and saves them (a bad match ID is no route: 404). Sysadmins only.
+   * "Good" when a test call to Halo works. Otherwise, Direct mode: the Microsoft sign-in URL to authorize the account
+   * with; Gateway mode: what is wrong (the gateway is where the account is signed in, so there is no URL here).
    *
    *
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `matchStats()` instead.
+   * To access only the response body, use `checkStatus()` instead.
    *
    * This method doesn't expect any request body.
    */
-  matchStats$Response(params: MatchStats$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-    const obs = matchStats(this.http, this.rootUrl, params, context);
+  checkStatus$Response(params?: CheckStatus$Params, context?: HttpContext): Observable<StrictHttpResponse<string>> {
+    const obs = checkStatus(this.http, this.rootUrl, params, context);
     return obs;
   }
 
   /**
-   * Pulls a Halo Infinite match's stats and saves them (a bad match ID is no route: 404). Sysadmins only.
+   * "Good" when a test call to Halo works. Otherwise, Direct mode: the Microsoft sign-in URL to authorize the account
+   * with; Gateway mode: what is wrong (the gateway is where the account is signed in, so there is no URL here).
    *
    *
    *
    * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `matchStats$Response()` instead.
+   * To access the full response (for headers, for example), `checkStatus$Response()` instead.
    *
    * This method doesn't expect any request body.
    */
-  matchStats(params: MatchStats$Params, context?: HttpContext): Observable<void> {
-    const resp = this.matchStats$Response(params, context);
+  checkStatus(params?: CheckStatus$Params, context?: HttpContext): Observable<string> {
+    const resp = this.checkStatus$Response(params, context);
     return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
+      map((r: StrictHttpResponse<string>): string => r.body)
     );
   }
 
