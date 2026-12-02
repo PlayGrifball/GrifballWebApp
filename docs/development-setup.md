@@ -117,7 +117,9 @@ site's `/verify` page, which the Discord bot's `/verify` and Verify Gamertag but
   gamertag, and otherwise looks the verified gamertag up; the shape of the id (never its value) is logged.
 
 How each user was verified is on the user (`XboxVerification`, `XboxVerifiedAt`) and in the sysadmin user list's
-Verified column. A typed or imported tie is unverified; a proof replaces it.
+Verified column. A typed or imported tie is unverified; a proof replaces it. Signing in with Xbox takes the account that has that XUID tied,
+typed or proven, whatever other ways in it has (as a Discord sign-in takes the account the bot linked to that Discord user);
+linking Xbox from another signed-in account does not take it from the account that has it: that one is signed in to first.
 
 ### Halo Infinite
 The app reads match results from Halo Infinite with [Grunt](https://github.com/PlayGrifball/grunt), in one of two modes,

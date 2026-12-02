@@ -121,24 +121,6 @@ public class XboxSignInServiceTests
     }
 
     [Test]
-    public async Task AnAccountSomebodySignsInTo_IsNeitherJoinedNorDuplicated()
-    {
-        var existing = User.Seed(userName: "existing", normalizedUserName: "EXISTING", xboxUserID: Xuid, passwordHash: "hash");
-        _context.Users.Add(existing);
-        await _context.SaveChangesAsync();
-        var users = await _context.Users.CountAsync();
-
-        var refusal = await _service.PrepareSignInAsync(Info());
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(refusal, Is.EqualTo(XboxProofService.HeldByAccount));
-            Assert.That(await _userManager.FindByLoginAsync("Xbox", Xuid.ToString()), Is.Null);
-            Assert.That(await _context.Users.CountAsync(), Is.EqualTo(users));
-        }
-    }
-
-    [Test]
     public async Task AGamertagWithNoUsableCharacters_IsNamedPlayer()
     {
         await _service.PrepareSignInAsync(Info("★ ★"));
@@ -244,19 +226,34 @@ public class XboxSignInServiceTests
         Assert.That(await _service.PrepareSignInAsync(Info()), Is.EqualTo("Failed to add the Xbox login to your existing account"));
     }
 
+    /// <summary>A gamertag typed onto an account is as good as a tie: whoever signs in with that Xbox account takes the account, as a Discord
+    /// sign-in takes the account the bot linked to that Discord user (owner, 2026-12-02). Typing one is no longer possible; the ones there are stay.</summary>
+    [TestCase("password")]
     [TestCase("discord")]
     [TestCase("login")]
-    public async Task AnAccountWithAnExternalSignIn_IsNotJoined(string signIn)
+    public async Task AnAccountWithTheXboxAccountTied_IsJoinedAndSignedIn_WhateverOtherWaysInItHas(string signIn)
     {
         if (signIn == "discord")
             _context.DiscordUsers.Add(DiscordUser.FromDiscord(7, "existing"));
-        var existing = User.Seed(userName: "existing", normalizedUserName: "EXISTING", xboxUserID: Xuid, discordUserID: signIn == "discord" ? 7 : null);
+        var existing = User.Seed(userName: "existing", normalizedUserName: "EXISTING", xboxUserID: Xuid,
+            discordUserID: signIn == "discord" ? 7 : null, passwordHash: signIn == "password" ? "hash" : null);
         _context.Users.Add(existing);
         await _context.SaveChangesAsync();
         if (signIn == "login")
             await _userManager.AddLoginAsync(existing, new UserLoginInfo("Discord", "7", "Discord"));
+        var users = await _context.Users.CountAsync();
 
-        Assert.That(await _service.PrepareSignInAsync(Info()), Is.EqualTo(XboxProofService.HeldByAccount));
+        var refusal = await _service.PrepareSignInAsync(Info());
+
+        _context.ChangeTracker.Clear();
+        var joined = await SignedInAs();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refusal, Is.Null);
+            Assert.That(joined.Id, Is.EqualTo(existing.Id));
+            Assert.That(joined.XboxVerification, Is.EqualTo(XboxProof.XboxSignIn), "Signing in with it proves it");
+            Assert.That(await _context.Users.CountAsync(), Is.EqualTo(users), "No second account");
+        }
     }
 
     [Test]

@@ -11,8 +11,8 @@ public interface IXboxSignInService
 {
     /// <summary>
     /// Gets the account an Xbox sign-in signs in to ready, so the usual external sign-in finds it by the login: the one with
-    /// the login already; else the one tied to the XUID that has no way to sign in; else a new one. Returns why not, or
-    /// null. An account with the XUID that someone signs in to is not joined (<see cref="XboxProofService.HeldByAccount"/>).
+    /// the login already; else the one tied to the XUID, typed or proven, whatever other ways in it has; else a new one. Returns
+    /// why not, or null.
     /// </summary>
     Task<string?> PrepareSignInAsync(ExternalLoginInfo info, CancellationToken ct = default);
 
@@ -81,8 +81,7 @@ public class XboxSignInService : IXboxSignInService
         var holder = await _context.Users.FirstOrDefaultAsync(u => u.XboxUserID == xuid && !u.IsDummyUser, ct);
         if (holder is not null)
         {
-            if (holder.PasswordHash is not null || holder.DiscordUserID is not null || (await _userManager.GetLoginsAsync(holder)).Count > 0)
-                return XboxProofService.HeldByAccount;
+            // Whatever other ways in it has: a gamertag typed onto it counts, as the Discord account the bot linked does (owner, 2026-12-02)
             if (await _userManager.IsLockedOutAsync(holder))
                 return "Locked";
             if (!(await _userManager.AddLoginAsync(holder, info)).Succeeded)
