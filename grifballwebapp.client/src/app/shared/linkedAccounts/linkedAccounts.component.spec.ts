@@ -16,7 +16,7 @@ describe('LinkedAccountsComponent', () => {
   let location: jasmine.SpyObj<Location>;
   let queryParams: Record<string, string>;
 
-  const discord = { loginProvider: 'Discord', providerKey: '111', providerDisplayName: 'Discord' };
+  const discord = { loginProvider: 'Discord', providerKey: '111', providerDisplayName: 'Discord', isMain: false, canBeMain: false };
   const providers = [{ name: 'Discord', displayName: 'Discord' }];
   const mine = (over: Partial<LinkedLogins> = {}): LinkedLogins => ({ hasPassword: true, logins: [discord], providers, ...over });
 
@@ -194,6 +194,78 @@ describe('LinkedAccountsComponent', () => {
     flushMine(mine());
 
     expect(status()).toContain('Ask an admin to merge');
+  });
+
+  describe('main accounts', () => {
+    const xbox = (key: string, isMain: boolean) => ({ loginProvider: 'Xbox', providerKey: key, providerDisplayName: 'Xbox', isMain, canBeMain: !isMain });
+
+    it('marks the main login, and makes another one the main when asked', () => {
+      create();
+      flushMine(mine({ logins: [xbox('100', true), xbox('200', false)] }));
+      expect(el().querySelectorAll('.linked-main')).toHaveSize(1);
+
+      button('Make main')!.click();
+      const req = http.expectOne('/api/me/external-logins/main');
+      expect(req.request.body).toEqual({ loginProvider: 'Xbox', providerKey: '200' });
+      req.flush(null, { status: 204, statusText: 'No Content' });
+      flushMine(mine({ logins: [xbox('100', false), xbox('200', true)] }));
+
+      expect(status()).toBe('Xbox 200 is now the main Xbox account');
+    });
+
+    it('says why a main could not be changed', () => {
+      create();
+      flushMine(mine({ logins: [xbox('100', true), xbox('200', false)] }));
+
+      button('Make main')!.click();
+      http.expectOne('/api/me/external-logins/main').flush({ detail: 'No.' }, { status: 400, statusText: 'Bad Request' });
+      fixture.detectChanges();
+
+      expect(status()).toBe('No.');
+    });
+
+    it('offers no main for a login that cannot be one, and no add form to the player', () => {
+      create();
+      flushMine(mine({ logins: [{ loginProvider: 'Google', providerKey: 'g', providerDisplayName: 'Google', isMain: false, canBeMain: false }] }));
+
+      expect(button('Make main')).toBeUndefined();
+      expect(el().querySelector('.linked-add')).toBeNull();
+    });
+
+    it('lets a sysadmin make a login the main for the user, and add one by its ID', () => {
+      create(15);
+      http.expectOne('/api/users/15/external-logins').flush({ hasPassword: true, logins: [xbox('100', true), xbox('200', false)] });
+      fixture.detectChanges();
+
+      button('Make main')!.click();
+      http.expectOne('/api/users/15/external-logins/main').flush(null, { status: 204, statusText: 'No Content' });
+      http.expectOne('/api/users/15/external-logins').flush({ hasPassword: true, logins: [xbox('100', false), xbox('200', true)] });
+      fixture.detectChanges();
+
+      component.addProvider.set('Discord');
+      component.addKey.set(' 777 ');
+      component.addMain.set(false);
+      component.add();
+      const req = http.expectOne({ method: 'POST', url: '/api/users/15/external-logins' });
+      expect(req.request.body).toEqual({ loginProvider: 'Discord', providerKey: '777', main: false });
+      req.flush(null, { status: 204, statusText: 'No Content' });
+      http.expectOne('/api/users/15/external-logins').flush({ hasPassword: true, logins: [] });
+      fixture.detectChanges();
+
+      expect(status()).toBe('Added the Discord login');
+      expect(component.addKey()).toBe('');
+    });
+
+    it('adds nothing without an ID', () => {
+      create(15);
+      http.expectOne('/api/users/15/external-logins').flush({ hasPassword: true, logins: [] });
+
+      component.addKey.set('   ');
+      component.add();
+
+      // http.verify (afterEach): nothing was asked for
+      expect(component.addKey()).toBe('   ');
+    });
   });
 
   describe('a link another account has', () => {

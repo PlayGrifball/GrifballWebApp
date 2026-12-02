@@ -122,6 +122,96 @@ public class UserAggregateTests
         Assert.That((target.XboxUserID, target.XboxVerification), Is.EqualTo(((long?)20, (XboxProof?)XboxProof.XboxSignIn)));
     }
 
+    private static readonly (string, string)[] BothMains = [("Xbox", "10"), ("Discord", "7")];
+    private static readonly (string, string)[] XboxMainOnly = [("Xbox", "10")];
+
+    [Test]
+    public void MainAccounts_AreOnesTheUserSignsInWith_TheRule()
+    {
+        // The columns only say which of a user's logins is the main one: each needs its login
+        var user = User.Register("alice");
+        user.TieToXbox(10);
+        user.LinkDiscord(7);
+        var placeholder = User.ImportPlaceholder("historical:Tag:20", "Tag", 20);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(user.MainAccountLogins(), Is.EquivalentTo(BothMains));
+            Assert.That(user.MainAccountsWithoutALogin(), Is.EquivalentTo(BothMains), "Not yet theirs to sign in with");
+            Assert.That(placeholder.MainAccountLogins(), Is.Empty, "Nobody signs in as a placeholder");
+            Assert.That(User.Register("bob").MainAccountLogins(), Is.Empty);
+        }
+    }
+
+    [Test]
+    public void SignInWithMain_AddsTheLoginNobodyHas_AndTakesOneAnotherUserHad()
+    {
+        var user = User.Register("alice");
+        user.TieToXbox(10);
+        user.LinkDiscord(7);
+        var other = User.Register("bob");
+        var theirs = new UserLogin { LoginProvider = "Discord", ProviderKey = "7", ProviderDisplayName = "Discord", User = other };
+
+        user.SignInWithMain("Xbox", "10", existing: null);
+        user.SignInWithMain("Discord", "7", existing: theirs);
+        user.SignInWithMain("Discord", "7", existing: theirs);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(user.MainAccountsWithoutALogin(), Is.Empty);
+            Assert.That(user.UserLogins.Select(l => (l.LoginProvider, l.ProviderKey)), Is.EquivalentTo(BothMains), "Each once");
+            Assert.That(theirs.User, Is.SameAs(user), "The account is this user's now: so is its sign-in");
+            Assert.That(user.UserLogins.Single(l => l.LoginProvider == "Xbox").ProviderDisplayName, Is.EqualTo("Xbox"));
+        }
+    }
+
+    [Test]
+    public void SignInWithMain_IsOnlyForAMainAccount()
+    {
+        var user = User.Register("alice");
+        user.TieToXbox(10);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.Throws<InvalidOperationException>(() => user.SignInWithMain("Xbox", "99", null), "Not their main");
+            Assert.Throws<InvalidOperationException>(() => user.SignInWithMain("Google", "10", null));
+            Assert.That(user.UserLogins, Is.Empty);
+        }
+    }
+
+    [Test]
+    public void AMainThatChanges_NeedsItsOwnLogin_AndTheOldLoginStays()
+    {
+        var user = User.Register("alice");
+        user.TieToXbox(10);
+        user.SignInWithMain("Xbox", "10", null);
+
+        user.UntieXbox();
+        var untied = user.MainAccountsWithoutALogin();
+        user.TieToXbox(30);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(untied, Is.Empty, "No main, nothing needed");
+            Assert.That(user.MainAccountsWithoutALogin(), Is.EqualTo(new[] { ("Xbox", "30") }));
+            Assert.That(user.UserLogins.Select(l => (l.LoginProvider, l.ProviderKey)), Is.EquivalentTo(XboxMainOnly), "They still sign in with the old one");
+        }
+    }
+
+    [Test]
+    public void ALoginThatIsAMain_CantBeLetGo()
+    {
+        var user = User.Register("alice");
+        user.TieToXbox(10);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(user.IsMainAccountLogin("Xbox", "10"), Is.True);
+            Assert.That(user.IsMainAccountLogin("Xbox", "11"), Is.False);
+            Assert.That(user.IsMainAccountLogin("Discord", "10"), Is.False);
+        }
+    }
+
     [Test]
     public void ImportPlaceholder_IsADummyUser_ShownByItsGamertag()
     {

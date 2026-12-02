@@ -48,10 +48,12 @@ public class ExternalLoginsController : ControllerBase
     private readonly ITimeLimitedDataProtector _linkTokenProtector;
     private readonly IXboxSignInService _xbox;
     private readonly ISelfMergeService _selfMerge;
+    private readonly IMainAccountService _mains;
     private readonly ITimeLimitedDataProtector _mergeTokenProtector;
 
-    public ExternalLoginsController(SignInManager<User> signInManager, IExternalLoginService externalLoginService, IDataProtectionProvider dataProtectionProvider, IXboxSignInService xbox, ISelfMergeService selfMerge)
+    public ExternalLoginsController(SignInManager<User> signInManager, IExternalLoginService externalLoginService, IDataProtectionProvider dataProtectionProvider, IXboxSignInService xbox, ISelfMergeService selfMerge, IMainAccountService mains)
     {
+        _mains = mains;
         _xbox = xbox;
         _selfMerge = selfMerge;
         _mergeTokenProtector = dataProtectionProvider.CreateProtector(MergeTokenPurpose).ToTimeLimitedDataProtector();
@@ -342,14 +344,48 @@ public class ExternalLoginsController : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
     public async Task<IActionResult> RemoveUserLogin([FromRoute] int userID, [FromBody] ExternalLoginKeyDto login)
     {
-        return ToResult(await _externalLoginService.Unlink(userID, login.LoginProvider, login.ProviderKey),
+        return ToResult(await _externalLoginService.Unlink(userID, login.LoginProvider, login.ProviderKey, clearsMain: true),
             "This is the user's only way to sign in. Give them a password reset link first, or merge the account instead.");
     }
+
+    /// <summary>Makes one of the signed-in user's logins their main Xbox or Discord account: the one the site plays, shows and matches them by.</summary>
+    [DenyAccessToken]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [HttpPost("me/external-logins/main", Name = "SetMyMainLogin")]
+    public async Task<IActionResult> SetMain([FromBody] ExternalLoginKeyDto login)
+    {
+        if (GetUserID() is not int userId)
+            return Unauthorized();
+        return await _mains.SetMain(userId, login.LoginProvider, login.ProviderKey, HttpContext.RequestAborted) is { } refusal
+            ? this.BadRequestProblem(refusal) : NoContent();
+    }
+
+    /// <summary>Sysadmin: makes one of a user's logins their main Xbox or Discord account.</summary>
+    [Authorize(Roles = "Sysadmin")]
+    [DenyAccessToken]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [HttpPost("users/{userID:int}/external-logins/main", Name = "SetUserMainLogin")]
+    public async Task<IActionResult> SetUserMain([FromRoute] int userID, [FromBody] ExternalLoginKeyDto login)
+        => await _mains.SetMain(userID, login.LoginProvider, login.ProviderKey, HttpContext.RequestAborted) is { } refusal
+            ? this.BadRequestProblem(refusal) : NoContent();
+
+    /// <summary>Sysadmin: gives a user a login by its Xbox XUID or Discord user ID, so they can sign in with it, and makes it their main one when asked.</summary>
+    [Authorize(Roles = "Sysadmin")]
+    [DenyAccessToken]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [HttpPost("users/{userID:int}/external-logins", Name = "AddUserExternalLogin")]
+    public async Task<IActionResult> AddUserLogin([FromRoute] int userID, [FromBody] AddExternalLoginDto login)
+        => await _mains.AddLogin(userID, login.LoginProvider, login.ProviderKey, login.Main, HttpContext.RequestAborted) is { } refusal
+            ? this.BadRequestProblem(refusal) : NoContent();
 
     private IActionResult ToResult(UnlinkLoginResult result, string lastMethodMessage) => result switch
     {
         UnlinkLoginResult.Removed => NoContent(),
         UnlinkLoginResult.LastSignInMethod => this.BadRequestProblem(lastMethodMessage),
+        UnlinkLoginResult.IsMain => this.BadRequestProblem("This is your main account for it. Make another one main first, or ask a sysadmin."),
         UnlinkLoginResult.LoginNotFound => this.NotFoundProblem("Login not found"),
         UnlinkLoginResult.UserNotFound => this.NotFoundProblem("User not found"),
         _ => this.BadRequestProblem("Failed to remove the login"),
@@ -369,6 +405,15 @@ public class ExternalLoginsController : ControllerBase
         var parsed = int.TryParse(stringName, out var id);
         return parsed ? id : null;
     }
+}
+
+/// <summary>A login a sysadmin gives a user: Xbox by its XUID, Discord by its user ID.</summary>
+public class AddExternalLoginDto
+{
+    public required string LoginProvider { get; set; }
+    public required string ProviderKey { get; set; }
+    /// <summary>Also make it the user's main account of that provider.</summary>
+    public required bool Main { get; set; }
 }
 
 public class MergeAccountsDto

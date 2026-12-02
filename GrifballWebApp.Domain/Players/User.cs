@@ -288,6 +288,54 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         return true;
     }
 
+    /// <summary>The login provider of an Xbox account, whose key is its XUID.</summary>
+    public const string XboxLoginProvider = "Xbox";
+    /// <summary>The login provider of a Discord account, whose key is its user ID.</summary>
+    public const string DiscordLoginProvider = "Discord";
+
+    /// <summary>
+    /// The rule of a user's accounts: <see cref="XboxUserID"/> and <see cref="DiscordUserID"/> only say which of the user's logins
+    /// (<see cref="UserLogins"/>) is their main Xbox and Discord account, the one the site plays, shows and matches them by. The
+    /// logins are what they sign in with, and there may be several of a provider. So a main account is always one of their
+    /// logins: these are the logins the mains need. A dummy user needs none (nobody signs in as a placeholder) until it is
+    /// made a real one.
+    /// </summary>
+    public IReadOnlyList<(string Provider, string Key)> MainAccountLogins()
+    {
+        var logins = new List<(string, string)>(2);
+        if (IsDummyUser)
+            return logins;
+        if (XboxUserID is long xuid)
+            logins.Add((XboxLoginProvider, xuid.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        if (DiscordUserID is long discordUserID)
+            logins.Add((DiscordLoginProvider, discordUserID.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        return logins;
+    }
+
+    /// <summary>Whether the login is one a main account needs (<see cref="MainAccountLogins"/>): it can't be let go while it is.</summary>
+    public bool IsMainAccountLogin(string loginProvider, string providerKey) => MainAccountLogins().Contains((loginProvider, providerKey));
+
+    /// <summary>The main accounts the user can't sign in with: the rule broken, among the logins loaded. Empty when it holds.</summary>
+    public IReadOnlyList<(string Provider, string Key)> MainAccountsWithoutALogin()
+        => MainAccountLogins().Where(m => !_userLogins.Any(l => l.LoginProvider == m.Provider && l.ProviderKey == m.Key)).ToList();
+
+    /// <summary>
+    /// The user signs in with a main account of theirs, as the rule wants (<see cref="MainAccountLogins"/>). <paramref name="existing"/>
+    /// is that login as it stands: nobody's (null), so it is added; theirs already; or another user's, from whom it is taken, as
+    /// the account was. Refused for a login that is no main account of theirs.
+    /// </summary>
+    public void SignInWithMain(string loginProvider, string providerKey, UserLogin? existing)
+    {
+        if (!IsMainAccountLogin(loginProvider, providerKey))
+            throw new InvalidOperationException($"{loginProvider} {providerKey} is not a main account of user {Id}");
+        if (existing is not null && (existing.LoginProvider != loginProvider || existing.ProviderKey != providerKey))
+            throw new ArgumentException("Not that account's login", nameof(existing));
+        var login = existing ?? new UserLogin { LoginProvider = loginProvider, ProviderKey = providerKey, ProviderDisplayName = loginProvider };
+        if (login.User != this)
+            login.User = this;
+        _userLogins.Add(login);
+    }
+
     /// <summary>A dummy user made a real one (a sysadmin's call): no longer a placeholder a sign-up takes over.</summary>
     public void BecomeRealUser()
     {

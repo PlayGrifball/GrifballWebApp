@@ -126,6 +126,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddTransient<ISetGamertagService, SetGamertagService>();
         services.AddTransient<IXboxProofService, XboxProofService>();
         services.AddTransient<ISelfMergeService, SelfMergeService>();
+        services.AddTransient<IMainAccountService, MainAccountService>();
         // The defaults of a host with no Discord bot: TryAdd, so the Discord host's own (added before this, in AddDiscord) stands
         Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddTransient<GrifballWebApp.Application.Tools.ISlashCommandCatalog, GrifballWebApp.Application.Tools.NoSlashCommands>(services);
         Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddTransient<IDiscordGamertagSetter, NoDiscordGamertagSetter>(services);

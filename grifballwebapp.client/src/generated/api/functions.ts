@@ -125,8 +125,14 @@ export type { UnlinkExternalLogin$Params as UnlinkExternalLogin$Params } from '.
 export { unlinkExternalLogin as unlinkExternalLogin } from './fn/external-logins/unlink-external-login';
 export type { GetUserExternalLogins$Params as GetUserExternalLogins$Params } from './fn/external-logins/get-user-external-logins';
 export { getUserExternalLogins as getUserExternalLogins } from './fn/external-logins/get-user-external-logins';
+export type { AddUserExternalLogin$Params as AddUserExternalLogin$Params } from './fn/external-logins/add-user-external-login';
+export { addUserExternalLogin as addUserExternalLogin } from './fn/external-logins/add-user-external-login';
 export type { RemoveUserExternalLogin$Params as RemoveUserExternalLogin$Params } from './fn/external-logins/remove-user-external-login';
 export { removeUserExternalLogin as removeUserExternalLogin } from './fn/external-logins/remove-user-external-login';
+export type { SetMyMainLogin$Params as SetMyMainLogin$Params } from './fn/external-logins/set-my-main-login';
+export { setMyMainLogin as setMyMainLogin } from './fn/external-logins/set-my-main-login';
+export type { SetUserMainLogin$Params as SetUserMainLogin$Params } from './fn/external-logins/set-user-main-login';
+export { setUserMainLogin as setUserMainLogin } from './fn/external-logins/set-user-main-login';
 export type { GetDuplicateSuggestions$Params as GetDuplicateSuggestions$Params } from './fn/gamertag-claims/get-duplicate-suggestions';
 export { getDuplicateSuggestions as getDuplicateSuggestions } from './fn/gamertag-claims/get-duplicate-suggestions';
 export type { MergeDuplicate$Params as MergeDuplicate$Params } from './fn/gamertag-claims/merge-duplicate';

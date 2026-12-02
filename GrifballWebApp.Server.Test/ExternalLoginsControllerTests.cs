@@ -25,6 +25,7 @@ public class ExternalLoginsControllerTests
     private ExternalLoginsController _controller;
     private IXboxSignInService _xbox;
     private ISelfMergeService _selfMerge;
+    private IMainAccountService _mains;
 
     private static readonly AuthenticationScheme DiscordScheme = new("Discord", "Discord", typeof(IAuthenticationHandler));
     private static readonly string[] expected = new[] { "Discord" };
@@ -42,6 +43,7 @@ public class ExternalLoginsControllerTests
         _service = Substitute.For<IExternalLoginService>();
         _xbox = Substitute.For<IXboxSignInService>();
         _selfMerge = Substitute.For<ISelfMergeService>();
+        _mains = Substitute.For<IMainAccountService>();
         _authenticationService = Substitute.For<IAuthenticationService>();
         _dataProtection = new EphemeralDataProtectionProvider();
         _controller = NewController(_service);
@@ -51,7 +53,7 @@ public class ExternalLoginsControllerTests
     public void TearDown() => _userManager.Dispose();
 
     private ExternalLoginsController NewController(IExternalLoginService service) =>
-        new(_signInManager, service, _dataProtection, _xbox, _selfMerge);
+        new(_signInManager, service, _dataProtection, _xbox, _selfMerge, _mains);
 
     /// <summary>Signed in as the given user, with request services so HttpContext.SignOutAsync works.</summary>
     private ExternalLoginsController AsUser(ExternalLoginsController controller, string? userId, params string[] roles)
@@ -212,6 +214,67 @@ public class ExternalLoginsControllerTests
 
         Assert.That(result.AssertProblem(StatusCodes.Status400BadRequest).Detail, Is.EqualTo("The link request expired or was started by a different account. Try again."));
         await _service.DidNotReceiveWithAnyArgs().Link(default, default!);
+    }
+
+    // ---------- Main accounts ----------
+
+    [TestCase(null, StatusCodes.Status204NoContent)]
+    [TestCase("no", StatusCodes.Status400BadRequest)]
+    public async Task SetMain_MakesOneOfTheirOwnLoginsTheMain(string? refusal, int expectedStatus)
+    {
+        _mains.SetMain(5, "Xbox", "200", Arg.Any<CancellationToken>()).Returns(refusal);
+
+        var result = await AsUser(_controller, "5").SetMain(new ExternalLoginKeyDto { LoginProvider = "Xbox", ProviderKey = "200" });
+
+        Assert.That(ControllerTestHelpers.StatusOf(result), Is.EqualTo(expectedStatus));
+    }
+
+    [Test]
+    public async Task SetMain_SignedOut_IsUnauthorized()
+        => Assert.That(await AsUser(_controller, null).SetMain(new ExternalLoginKeyDto { LoginProvider = "Xbox", ProviderKey = "200" }), Is.TypeOf<UnauthorizedResult>());
+
+    [TestCase(null, StatusCodes.Status204NoContent)]
+    [TestCase("no", StatusCodes.Status400BadRequest)]
+    public async Task ASysadmin_SetsAUsersMain_AndGivesThemALogin(string? refusal, int expectedStatus)
+    {
+        _mains.SetMain(9, "Discord", "7", Arg.Any<CancellationToken>()).Returns(refusal);
+        _mains.AddLogin(9, "Xbox", "200", true, Arg.Any<CancellationToken>()).Returns(refusal);
+
+        var main = await AsUser(_controller, "5", "Sysadmin").SetUserMain(9, new ExternalLoginKeyDto { LoginProvider = "Discord", ProviderKey = "7" });
+        var added = await _controller.AddUserLogin(9, new AddExternalLoginDto { LoginProvider = "Xbox", ProviderKey = "200", Main = true });
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ControllerTestHelpers.StatusOf(main), Is.EqualTo(expectedStatus));
+            Assert.That(ControllerTestHelpers.StatusOf(added), Is.EqualTo(expectedStatus));
+        }
+    }
+
+    [Test]
+    public void TheSysadminsMainAccountActions_AreSysadminOnly()
+    {
+        var type = typeof(ExternalLoginsController);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ControllerTestHelpers.ActionAuthorize(type, nameof(ExternalLoginsController.SetUserMain))?.Roles, Is.EqualTo("Sysadmin"));
+            Assert.That(ControllerTestHelpers.ActionAuthorize(type, nameof(ExternalLoginsController.AddUserLogin))?.Roles, Is.EqualTo("Sysadmin"));
+        }
+    }
+
+    [Test]
+    public async Task Unlink_OfTheirMain_IsRefused_AndASysadminsRemovalClearsIt()
+    {
+        _service.Unlink(5, "Xbox", "100", false).Returns(UnlinkLoginResult.IsMain);
+        _service.Unlink(9, "Xbox", "100", true).Returns(UnlinkLoginResult.Removed);
+
+        var own = await AsUser(_controller, "5", "Sysadmin").Unlink(new ExternalLoginKeyDto { LoginProvider = "Xbox", ProviderKey = "100" });
+        var theirs = await _controller.RemoveUserLogin(9, new ExternalLoginKeyDto { LoginProvider = "Xbox", ProviderKey = "100" });
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(own.AssertProblem(StatusCodes.Status400BadRequest).Detail, Does.Contain("main"));
+            Assert.That(ControllerTestHelpers.StatusOf(theirs), Is.EqualTo(StatusCodes.Status204NoContent));
+        }
     }
 
     // ---------- Proving with Discord ----------
@@ -563,8 +626,8 @@ public class ExternalLoginsControllerTests
     [Test]
     public async Task RemoveUserLogin_RemovesFromTheGivenUser_AndRefusesTheirLastMethod()
     {
-        _service.Unlink(7, "Discord", "111").Returns(UnlinkLoginResult.Removed);
-        _service.Unlink(8, "Discord", "222").Returns(UnlinkLoginResult.LastSignInMethod);
+        _service.Unlink(7, "Discord", "111", true).Returns(UnlinkLoginResult.Removed);
+        _service.Unlink(8, "Discord", "222", true).Returns(UnlinkLoginResult.LastSignInMethod);
         AsUser(_controller, "1", "Sysadmin");
 
         Assert.That(await _controller.RemoveUserLogin(7, new ExternalLoginKeyDto { LoginProvider = "Discord", ProviderKey = "111" }), Is.TypeOf<NoContentResult>());

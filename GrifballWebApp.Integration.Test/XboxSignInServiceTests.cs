@@ -129,7 +129,7 @@ public class XboxSignInServiceTests
     }
 
     [Test]
-    public async Task ALockedAccountWithNoSignIn_IsRefused()
+    public async Task ALockedAccount_IsLeftAsItIs_ForTheSignInToRefuse()
     {
         var existing = User.Seed(userName: "existing", normalizedUserName: "EXISTING", xboxUserID: Xuid);
         existing.LockoutEnabled = true;
@@ -139,10 +139,12 @@ public class XboxSignInServiceTests
 
         var refusal = await _service.PrepareSignInAsync(Info());
 
+        _context.ChangeTracker.Clear();
+        var saved = await SignedInAs();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(refusal, Is.EqualTo("Locked"));
-            Assert.That(await _userManager.FindByLoginAsync("Xbox", Xuid.ToString()), Is.Null);
+            Assert.That(refusal, Is.Null, "Nothing to make ready: Identity's sign-in refuses a locked account");
+            Assert.That((saved.Id, saved.XboxVerification), Is.EqualTo((existing.Id, (XboxProof?)null)));
         }
     }
 
@@ -214,16 +216,6 @@ public class XboxSignInServiceTests
             Assert.That(refusal, Is.EqualTo(expected));
             Assert.That(left, Is.EqualTo(users));
         }
-    }
-
-    [Test]
-    public async Task ALoginThatCantBeAddedToTheExistingAccount_SaysSo()
-    {
-        _context.Users.Add(User.Seed(userName: "existing", normalizedUserName: "EXISTING", xboxUserID: Xuid));
-        await _context.SaveChangesAsync();
-        _userManager.UserValidators.Add(new FailsFrom(1));
-
-        Assert.That(await _service.PrepareSignInAsync(Info()), Is.EqualTo("Failed to add the Xbox login to your existing account"));
     }
 
     /// <summary>A gamertag typed onto an account is as good as a tie: whoever signs in with that Xbox account takes the account, as a Discord

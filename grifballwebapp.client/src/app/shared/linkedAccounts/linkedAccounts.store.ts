@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable, InjectionToken, signal } from '@angular/core';
 import type { ExternalLoginDto, ExternalProviderDto, LinkedLoginsDto } from '@api/models';
 import { ExternalLoginsService } from '@api/services/external-logins.service';
-import { finalize } from 'rxjs';
+import { finalize, Observable } from 'rxjs';
 import { errorText } from '../errorText';
 import { StoreInput } from '../storeInput';
 
@@ -97,6 +97,40 @@ export class LinkedAccountsStore {
         this._message.set(errorText(e, 'Failed to link the account'));
         this._mergeOffer.set(mergeOfferOf(e));
         this.load();
+      },
+    });
+  }
+
+  /** Makes one of the logins the main Xbox or Discord account (your own, or the user's for a sysadmin), then loads the list. */
+  makeMain(login: ExternalLoginDto): void {
+    const id = this.userID.value();
+    if (id === undefined)
+      return;
+    const body = { loginProvider: login.loginProvider, providerKey: login.providerKey };
+    const call = id === null ? this.externalLogins.setMyMainLogin({ body }) : this.externalLogins.setUserMainLogin({ userID: id, body });
+    this.change(call, login.providerDisplayName + ' ' + login.providerKey + ' is now the main ' + login.providerDisplayName + ' account', 'Failed to change the main account');
+  }
+
+  /** A sysadmin gives the user a login by its Xbox XUID or Discord user ID, the main one when asked, then loads the list. */
+  add(loginProvider: string, providerKey: string, main: boolean): void {
+    const id = this.userID.value();
+    if (id === undefined || id === null)
+      return;
+    this.change(this.externalLogins.addUserExternalLogin({ userID: id, body: { loginProvider, providerKey, main } }),
+      'Added the ' + loginProvider + ' login', 'Failed to add the login');
+  }
+
+  private change(call: Observable<unknown>, done: string, failed: string): void {
+    this._busy.set(true);
+    call.subscribe({
+      next: () => {
+        this._busy.set(false);
+        this._message.set(done);
+        this.load();
+      },
+      error: (e: HttpErrorResponse) => {
+        this._busy.set(false);
+        this._message.set(errorText(e, failed));
       },
     });
   }

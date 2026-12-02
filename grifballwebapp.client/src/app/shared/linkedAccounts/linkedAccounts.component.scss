@@ -57,3 +57,22 @@ h2 {
 
   p { margin: 0 0 12px; }
 }
+
+.linked-main {
+  padding: 2px 8px;
+  border: 1px solid var(--hud-accent);
+  color: var(--hud-heading);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.linked-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+
+  label { display: flex; align-items: center; gap: 8px; }
+  input[type="text"], select { min-height: 36px; padding: 0 8px; background: var(--hud-well); color: inherit; border: 1px solid var(--hud-hairline); }
+}

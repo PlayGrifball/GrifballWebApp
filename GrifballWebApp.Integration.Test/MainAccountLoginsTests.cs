@@ -1,0 +1,154 @@
+using GrifballWebApp.Application.Profile;
+using GrifballWebApp.Domain.Players;
+using GrifballWebApp.Domain.Shared;
+using GrifballWebApp.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using NSubstitute;
+
+namespace GrifballWebApp.Integration.Test;
+
+/// <summary>
+/// A user's main Xbox and Discord accounts are always ones they can sign in with (<see cref="MainAccountLogins"/>): whatever
+/// sets one, the login is there after the save.
+/// </summary>
+[TestFixture]
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
+[Parallelizable(ParallelScope.All)]
+public class MainAccountLoginsTests
+{
+    private GrifballContext _context;
+
+    [SetUp]
+    public async Task Setup()
+    {
+        _context = await TestDatabase.NewGrifballContext();
+        _context.XboxUsers.AddRange(XboxUser.FromXbox(100, "One"), XboxUser.FromXbox(200, "Two"));
+        _context.DiscordUsers.AddRange(DiscordUser.FromDiscord(7, "seven"), DiscordUser.FromDiscord(8, "eight"));
+        await _context.SaveChangesAsync();
+    }
+
+    [TearDown]
+    public async Task TearDown() => await _context.DropDatabaseAndDispose();
+
+    private async Task<List<(string Provider, string Key)>> LoginsOf(User user)
+    {
+        await using var fresh = _context.NewContextLike();
+        return (await fresh.UserLogins.AsNoTracking().Where(l => l.UserId == user.Id).OrderBy(l => l.LoginProvider).ThenBy(l => l.ProviderKey).ToListAsync())
+            .Select(l => (l.LoginProvider, l.ProviderKey)).ToList();
+    }
+
+    [Test]
+    public async Task ANewAccountWithItsMainAccounts_CanSignInWithBoth()
+    {
+        var user = User.Seed(userName: "alice", xboxUserID: 100, discordUserID: 7);
+        _context.Users.Add(user);
+        await _context.SaveChangesAsync();
+
+        Assert.That(await LoginsOf(user), Is.EqualTo(new[] { ("Discord", "7"), ("Xbox", "100") }));
+    }
+
+    [Test]
+    public async Task TyingAndLinkingLater_AddsEachLogin_Once()
+    {
+        var user = User.Seed(userName: "alice");
+        _context.Users.Add(user);
+        await _context.SaveChangesAsync();
+        Assert.That(await LoginsOf(user), Is.Empty);
+
+        user.TieToXbox(100);
+        user.LinkDiscord(7);
+        await _context.SaveChangesAsync();
+        user.Rename("Alice");
+        await _context.SaveChangesAsync();
+
+        Assert.That(await LoginsOf(user), Is.EqualTo(new[] { ("Discord", "7"), ("Xbox", "100") }));
+    }
+
+    [Test]
+    public async Task ChangingTheMain_KeepsTheOldLogin_SoTheyHaveTwo()
+    {
+        var user = User.Seed(userName: "alice", xboxUserID: 100);
+        _context.Users.Add(user);
+        await _context.SaveChangesAsync();
+
+        user.UntieXbox();
+        user.TieToXbox(200);
+        await _context.SaveChangesAsync();
+
+        Assert.That(await LoginsOf(user), Is.EqualTo(new[] { ("Xbox", "100"), ("Xbox", "200") }));
+    }
+
+    [Test]
+    public async Task AnAccountTakenFromAnother_TakesItsLoginToo()
+    {
+        var first = User.Seed(userName: "first", xboxUserID: 100);
+        var second = User.Seed(userName: "second");
+        _context.Users.AddRange(first, second);
+        await _context.SaveChangesAsync();
+
+        first.UntieXbox();
+        second.TieToXbox(100);
+        await _context.SaveChangesAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await LoginsOf(first), Is.Empty);
+            Assert.That(await LoginsOf(second), Is.EqualTo(new[] { ("Xbox", "100") }));
+        }
+    }
+
+    [Test]
+    public async Task APlaceholder_HasNoLogin_UntilItIsMadeARealAccount()
+    {
+        var placeholder = User.ImportPlaceholder("historical:One", "One", 100);
+        _context.Users.Add(placeholder);
+        await _context.SaveChangesAsync();
+        Assert.That(await LoginsOf(placeholder), Is.Empty, "Nobody signs in as a placeholder");
+
+        placeholder.BecomeRealUser();
+        await _context.SaveChangesAsync();
+
+        Assert.That(await LoginsOf(placeholder), Is.EqualTo(new[] { ("Xbox", "100") }));
+    }
+
+    [Test]
+    public async Task AMerge_LeavesTheKeptAccountWithTheLoginOfItsMain()
+    {
+        var kept = User.Seed(userName: "kept");
+        var placeholder = User.ImportPlaceholder("historical:One", "One", 100);
+        _context.Users.AddRange(kept, placeholder);
+        await _context.SaveChangesAsync();
+
+        await new UserMergeService(_context, Substitute.For<ICurrentUserService>()).Merge(kept.Id, placeholder.Id);
+
+        Assert.That(await LoginsOf(kept), Is.EqualTo(new[] { ("Xbox", "100") }));
+    }
+
+    [Test]
+    public async Task TheMigration_GivesExistingRealAccountsTheirLogins_AndPlaceholdersNone()
+    {
+        var real = User.Seed(userName: "real", xboxUserID: 100, discordUserID: 7);
+        var placeholder = User.ImportPlaceholder("historical:Two", "Two", 200);
+        _context.Users.AddRange(real, placeholder);
+        await _context.SaveChangesAsync();
+        // As the accounts were before: the columns alone, and one login somebody already had
+        await _context.Database.ExecuteSqlRawAsync(TestDatabase.Provider == DatabaseProvider.Sqlite
+            ? "DELETE FROM \"UserLogins\" WHERE \"LoginProvider\" = 'Xbox'"
+            : TestDatabase.Provider == DatabaseProvider.Postgres ? "DELETE FROM \"Auth\".\"UserLogins\" WHERE \"LoginProvider\" = 'Xbox'"
+            : "DELETE FROM [Auth].[UserLogins] WHERE [LoginProvider] = 'Xbox'");
+        var migrator = _context.GetService<IMigrator>();
+        var migrations = _context.Database.GetMigrations().ToList();
+        var mine = migrations.Single(m => m.EndsWith("_XboxVerification"));
+
+        await migrator.MigrateAsync(migrations[migrations.IndexOf(mine) - 1]);
+        await migrator.MigrateAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await LoginsOf(real), Is.EqualTo(new[] { ("Discord", "7"), ("Xbox", "100") }));
+            Assert.That(await LoginsOf(placeholder), Is.Empty);
+        }
+    }
+}

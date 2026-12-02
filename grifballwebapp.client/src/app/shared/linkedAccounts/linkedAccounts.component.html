@@ -23,6 +23,11 @@
         <li class="linked-login">
           <span class="linked-provider">{{ login.providerDisplayName }}</span>
           <span class="linked-key">{{ login.providerKey }}</span>
+          @if (login.isMain) {
+            <span class="linked-main" title="The account the site plays, shows and matches by">Main</span>
+          } @else if (login.canBeMain) {
+            <button mat-stroked-button type="button" [disabled]="busy()" (click)="makeMain(login)">Make main</button>
+          }
           @if (canUnlink()) {
             <button mat-stroked-button type="button" [disabled]="busy()" (click)="unlink(login)">{{ userID() === undefined ? 'Unlink' : 'Remove' }}</button>
           }
@@ -40,6 +45,24 @@
         <button mat-flat-button type="button" [disabled]="busy()" (click)="link(provider)">Link {{ provider.displayName }}</button>
       }
     </div>
+  }
+
+  @if (userID() !== undefined) {
+    <form class="linked-add" (submit)="$event.preventDefault(); add()">
+      <label>
+        <span>Add a login</span>
+        <select [value]="addProvider()" (change)="addProvider.set($any($event.target).value)" aria-label="Provider">
+          <option value="Xbox">Xbox (XUID)</option>
+          <option value="Discord">Discord (user ID)</option>
+        </select>
+      </label>
+      <input type="text" inputmode="numeric" maxlength="20" autocomplete="off" aria-label="The account's ID" placeholder="ID"
+             [value]="addKey()" (input)="addKey.set($any($event.target).value)">
+      <label class="linked-add-main">
+        <input type="checkbox" [checked]="addMain()" (change)="addMain.set($any($event.target).checked)"> Make it the main one
+      </label>
+      <button mat-flat-button type="submit" [disabled]="busy() || !addKey().trim()">Add</button>
+    </form>
   }
 } @else if (!answered()) {
   <app-skeleton label="linked accounts" [count]="2" />

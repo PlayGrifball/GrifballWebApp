@@ -59,6 +59,20 @@ namespace GrifballWebApp.Migrations.Sqlite.Migrations
                     INSERT INTO "UsersHistory" ("AccessFailedCount", "ConcurrencyStamp", "CreatedAt", "CreatedByID", "DiscordUserID", "DisplayName", "Email", "EmailConfirmed", "Id", "IsDummyUser", "LockoutEnabled", "LockoutEnd", "LossStreak", "Losses", "MMR", "ModifiedAt", "ModifiedByID", "NormalizedEmail", "NormalizedUserName", "PasswordHash", "PeriodStart", "PhoneNumber", "PhoneNumberConfirmed", "ProfilePicture", "RegionID", "RegionSource", "SecurityStamp", "Theme", "TwoFactorEnabled", "UserName", "WinStreak", "Wins", "XboxUserID", "XboxVerification", "XboxVerifiedAt", "PeriodEnd") VALUES (OLD."AccessFailedCount", OLD."ConcurrencyStamp", OLD."CreatedAt", OLD."CreatedByID", OLD."DiscordUserID", OLD."DisplayName", OLD."Email", OLD."EmailConfirmed", OLD."Id", OLD."IsDummyUser", OLD."LockoutEnabled", OLD."LockoutEnd", OLD."LossStreak", OLD."Losses", OLD."MMR", OLD."ModifiedAt", OLD."ModifiedByID", OLD."NormalizedEmail", OLD."NormalizedUserName", OLD."PasswordHash", OLD."PeriodStart", OLD."PhoneNumber", OLD."PhoneNumberConfirmed", OLD."ProfilePicture", OLD."RegionID", OLD."RegionSource", OLD."SecurityStamp", OLD."Theme", OLD."TwoFactorEnabled", OLD."UserName", OLD."WinStreak", OLD."Wins", OLD."XboxUserID", OLD."XboxVerification", OLD."XboxVerifiedAt", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
                 END;
                 """);
+            // A user's main Xbox and Discord accounts are always ones they can sign in with (MainAccountLogins keeps it so from here
+            // on): the logins of the real accounts that have one already. A typed gamertag counts (owner, 2026-12-02).
+            migrationBuilder.Sql("""
+                INSERT INTO "UserLogins" ("LoginProvider", "ProviderKey", "ProviderDisplayName", "UserId", "CreatedAt", "ModifiedAt")
+                SELECT 'Xbox', CAST(u."XboxUserID" AS TEXT), 'Xbox', u."Id", strftime('%Y-%m-%d %H:%M:%f', 'now'), strftime('%Y-%m-%d %H:%M:%f', 'now')
+                FROM "Users" u
+                WHERE u."XboxUserID" IS NOT NULL AND u."IsDummyUser" = 0
+                  AND NOT EXISTS (SELECT 1 FROM "UserLogins" l WHERE l."LoginProvider" = 'Xbox' AND l."ProviderKey" = CAST(u."XboxUserID" AS TEXT));
+                INSERT INTO "UserLogins" ("LoginProvider", "ProviderKey", "ProviderDisplayName", "UserId", "CreatedAt", "ModifiedAt")
+                SELECT 'Discord', CAST(u."DiscordUserID" AS TEXT), 'Discord', u."Id", strftime('%Y-%m-%d %H:%M:%f', 'now'), strftime('%Y-%m-%d %H:%M:%f', 'now')
+                FROM "Users" u
+                WHERE u."DiscordUserID" IS NOT NULL AND u."IsDummyUser" = 0
+                  AND NOT EXISTS (SELECT 1 FROM "UserLogins" l WHERE l."LoginProvider" = 'Discord' AND l."ProviderKey" = CAST(u."DiscordUserID" AS TEXT));
+                """);
         }
 
         /// <inheritdoc />

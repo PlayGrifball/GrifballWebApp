@@ -81,7 +81,7 @@ describe('XboxVerificationComponent', () => {
     expect(el().querySelector('button')).not.toBeNull();
 
     fixture.componentInstance.reload();
-    answer({ offered: true, discordOffered: true, gamertag: 'Sgt Grif', proof: 'DiscordConnection' });
+    answer({ offered: true, discordOffered: true, gamertag: 'Sgt Grif', proof: 'XboxSignIn' });
 
     expect(el().querySelector('button')).toBeNull();
     expect(el().textContent).toContain('Verified Xbox account');

@@ -30,6 +30,20 @@ namespace GrifballWebApp.Migrations.SqlServer.Migrations
                 schema: "Auth",
                 table: "Users",
                 sql: "(XboxVerification IS NULL AND XboxVerifiedAt IS NULL) OR (XboxVerification IN (1, 2) AND XboxVerifiedAt IS NOT NULL AND XboxUserID IS NOT NULL)");
+            // A user's main Xbox and Discord accounts are always ones they can sign in with (MainAccountLogins keeps it so from here
+            // on): the logins of the real accounts that have one already. A typed gamertag counts (owner, 2026-12-02).
+            migrationBuilder.Sql("""
+                INSERT INTO [Auth].[UserLogins] ([LoginProvider], [ProviderKey], [ProviderDisplayName], [UserId], [CreatedAt], [ModifiedAt])
+                SELECT 'Xbox', CAST(u.[XboxUserID] AS nvarchar(450)), 'Xbox', u.[Id], SYSUTCDATETIME(), SYSUTCDATETIME()
+                FROM [Auth].[Users] u
+                WHERE u.[XboxUserID] IS NOT NULL AND u.[IsDummyUser] = 0
+                  AND NOT EXISTS (SELECT 1 FROM [Auth].[UserLogins] l WHERE l.[LoginProvider] = 'Xbox' AND l.[ProviderKey] = CAST(u.[XboxUserID] AS nvarchar(450)));
+                INSERT INTO [Auth].[UserLogins] ([LoginProvider], [ProviderKey], [ProviderDisplayName], [UserId], [CreatedAt], [ModifiedAt])
+                SELECT 'Discord', CAST(u.[DiscordUserID] AS nvarchar(450)), 'Discord', u.[Id], SYSUTCDATETIME(), SYSUTCDATETIME()
+                FROM [Auth].[Users] u
+                WHERE u.[DiscordUserID] IS NOT NULL AND u.[IsDummyUser] = 0
+                  AND NOT EXISTS (SELECT 1 FROM [Auth].[UserLogins] l WHERE l.[LoginProvider] = 'Discord' AND l.[ProviderKey] = CAST(u.[DiscordUserID] AS nvarchar(450)));
+                """);
         }
 
         /// <inheritdoc />

@@ -15,7 +15,12 @@ public interface IExternalLoginService
     Task<LinkLoginResult> Link(int userId, UserLoginInfo info);
 
     /// <summary>Removes one of the user's external logins, unless it is their last way to sign in.</summary>
-    Task<UnlinkLoginResult> Unlink(int userId, string loginProvider, string providerKey);
+    /// <param name="userId">Whose login.</param>
+    /// <param name="loginProvider">The login's provider.</param>
+    /// <param name="providerKey">The login's key.</param>
+    /// <param name="clearsMain">A sysadmin's removal: a login that is the user's main Xbox or Discord account is removed and the main cleared
+    /// with it. The user's own is refused (<see cref="UnlinkLoginResult.IsMain"/>): they make another one main first.</param>
+    Task<UnlinkLoginResult> Unlink(int userId, string loginProvider, string providerKey, bool clearsMain = false);
 }
 
 public enum LinkLoginResult
@@ -32,6 +37,8 @@ public enum UnlinkLoginResult
     Removed,
     LoginNotFound,
     LastSignInMethod,
+    /// <summary>It is the user's main Xbox or Discord account.</summary>
+    IsMain,
     UserNotFound,
     Failed,
 }
@@ -41,6 +48,10 @@ public class ExternalLoginDto
     public required string LoginProvider { get; set; }
     public required string ProviderKey { get; set; }
     public required string ProviderDisplayName { get; set; }
+    /// <summary>The user's main Xbox or Discord account: the one the site plays, shows and matches them by.</summary>
+    public bool IsMain { get; set; }
+    /// <summary>It can be made the main one (an Xbox or Discord login that isn't).</summary>
+    public bool CanBeMain { get; set; }
 }
 
 public class ExternalLoginKeyDto
@@ -92,6 +103,8 @@ public class ExternalLoginService : IExternalLoginService
                     LoginProvider = l.LoginProvider,
                     ProviderKey = l.ProviderKey,
                     ProviderDisplayName = l.ProviderDisplayName ?? l.LoginProvider,
+                    IsMain = IsMain(user, l.LoginProvider, l.ProviderKey),
+                    CanBeMain = l.LoginProvider is MainAccountService.Xbox or MainAccountService.Discord && !IsMain(user, l.LoginProvider, l.ProviderKey),
                 })
                 .ToList(),
         };
@@ -116,7 +129,10 @@ public class ExternalLoginService : IExternalLoginService
         return owner is null ? LinkLoginResult.Linked : LinkLoginResult.AlreadyLinked;
     }
 
-    public async Task<UnlinkLoginResult> Unlink(int userId, string loginProvider, string providerKey)
+    /// <summary>Whether the login is the user's main Xbox or Discord account (the user's own rule).</summary>
+    public static bool IsMain(User user, string loginProvider, string providerKey) => user.IsMainAccountLogin(loginProvider, providerKey);
+
+    public async Task<UnlinkLoginResult> Unlink(int userId, string loginProvider, string providerKey, bool clearsMain = false)
     {
         var user = await _userManager.FindByIdAsync(userId.ToString());
         if (user is null)
@@ -129,6 +145,17 @@ public class ExternalLoginService : IExternalLoginService
         // Never remove the last way to sign in: without a password, at least one other login must remain.
         if (logins.Count <= 1 && !await _userManager.HasPasswordAsync(user))
             return UnlinkLoginResult.LastSignInMethod;
+
+        // A main account is always one they can sign in with: it goes with its login (a sysadmin's call), or the login stays
+        if (IsMain(user, loginProvider, providerKey))
+        {
+            if (!clearsMain)
+                return UnlinkLoginResult.IsMain;
+            if (loginProvider == MainAccountService.Xbox)
+                user.UntieXbox();
+            else
+                user.UnlinkDiscord();
+        }
 
         var result = await _userManager.RemoveLoginAsync(user, loginProvider, providerKey);
         return result.Succeeded ? UnlinkLoginResult.Removed : UnlinkLoginResult.Failed;

@@ -2677,6 +2677,53 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "ExternalLogins"
+        ],
+        "summary": "Sysadmin: gives a user a login by its Xbox XUID or Discord user ID, so they can sign in with it, and makes it their main one when asked.",
+        "operationId": "AddUserExternalLogin",
+        "parameters": [
+          {
+            "name": "userID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AddExternalLoginDto"
+                  }
+                ],
+                "description": "A login a sysadmin gives a user: Xbox by its XUID, Discord by its user ID."
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/users/{userID}/external-logins/remove": {
@@ -2726,6 +2773,91 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/external-logins/main": {
+      "post": {
+        "tags": [
+          "ExternalLogins"
+        ],
+        "summary": "Makes one of the signed-in user's logins their main Xbox or Discord account: the one the site plays, shows and matches them by.",
+        "operationId": "SetMyMainLogin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ExternalLoginKeyDto"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/{userID}/external-logins/main": {
+      "post": {
+        "tags": [
+          "ExternalLogins"
+        ],
+        "summary": "Sysadmin: makes one of a user's logins their main Xbox or Discord account.",
+        "operationId": "SetUserMainLogin",
+        "parameters": [
+          {
+            "name": "userID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ExternalLoginKeyDto"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11083,6 +11215,28 @@
         "type": "string",
         "description": "Where a personal access token works, chosen when it is made and never changed after (a new token instead of\nchanging one's). A token made before this existed has none stored, which deserializes as GrifballWebApp.Server.Mcp.AccessTokenScope.Mcp: what\nevery token did before scopes existed."
       },
+      "AddExternalLoginDto": {
+        "required": [
+          "loginProvider",
+          "main",
+          "providerKey"
+        ],
+        "type": "object",
+        "properties": {
+          "loginProvider": {
+            "type": "string"
+          },
+          "providerKey": {
+            "type": "string"
+          },
+          "main": {
+            "type": "boolean",
+            "description": "Also make it the user's main account of that provider."
+          }
+        },
+        "additionalProperties": false,
+        "description": "A login a sysadmin gives a user: Xbox by its XUID, Discord by its user ID."
+      },
       "AddGamertagHistoryRequest": {
         "required": [
           "firstSeen",
@@ -12967,6 +13121,8 @@
       },
       "ExternalLoginDto": {
         "required": [
+          "canBeMain",
+          "isMain",
           "loginProvider",
           "providerDisplayName",
           "providerKey"
@@ -12981,6 +13137,14 @@
           },
           "providerDisplayName": {
             "type": "string"
+          },
+          "isMain": {
+            "type": "boolean",
+            "description": "The user's main Xbox or Discord account: the one the site plays, shows and matches them by."
+          },
+          "canBeMain": {
+            "type": "boolean",
+            "description": "It can be made the main one (an Xbox or Discord login that isn't)."
           }
         },
         "additionalProperties": false

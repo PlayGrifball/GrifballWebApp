@@ -11,8 +11,8 @@ public interface IXboxSignInService
 {
     /// <summary>
     /// Gets the account an Xbox sign-in signs in to ready, so the usual external sign-in finds it by the login: the one with
-    /// the login already; else the one tied to the XUID, typed or proven, whatever other ways in it has; else a new one. Returns
-    /// why not, or null.
+    /// the login already, which the account whose main Xbox account it is always has (typed or proven: User.MainAccountLogins);
+    /// else a new one. Returns why not, or null.
     /// </summary>
     Task<string?> PrepareSignInAsync(ExternalLoginInfo info, CancellationToken ct = default);
 
@@ -79,18 +79,7 @@ public class XboxSignInService : IXboxSignInService
             return null;
         }
 
-        var holder = await _context.Users.FirstOrDefaultAsync(u => u.XboxUserID == xuid && !u.IsDummyUser, ct);
-        if (holder is not null)
-        {
-            // Whatever other ways in it has: a gamertag typed onto it counts, as the Discord account the bot linked does (owner, 2026-12-02)
-            if (await _userManager.IsLockedOutAsync(holder))
-                return "Locked";
-            if (!(await _userManager.AddLoginAsync(holder, info)).Succeeded)
-                return "Failed to add the Xbox login to your existing account";
-            await ProveAfterSignIn(holder.Id, xuid, ct);
-            return null;
-        }
-
+        // No account has it as its main either: a main account is always one of its user's logins (User.MainAccountLogins)
         return await RegisterAsync(info, xuid, ct);
     }
 
@@ -106,7 +95,8 @@ public class XboxSignInService : IXboxSignInService
         if (proof.Outcome is not XboxProofOutcome.Verified)
             return new(proof.Refusal, proof.Outcome is XboxProofOutcome.HeldByAccount or XboxProofOutcome.OtherAccountVerified);
 
-        if (owner is null)
+        // Proving it made it their main account, and so their login already (User.MainAccountLogins): added here only when it didn't
+        if (owner is null && await _userManager.FindByLoginAsync(info.LoginProvider, info.ProviderKey) is null)
         {
             var user = await _userManager.FindByIdAsync(userId.ToString());
             if (user is null || !(await _userManager.AddLoginAsync(user, info)).Succeeded)

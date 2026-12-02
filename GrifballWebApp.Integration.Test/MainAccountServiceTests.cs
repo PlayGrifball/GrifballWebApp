@@ -1,0 +1,209 @@
+using GrifballWebApp.Application.HaloInfinite;
+using GrifballWebApp.Application.Identity;
+using GrifballWebApp.Application.Profile;
+using GrifballWebApp.Domain.Players;
+using GrifballWebApp.Infrastructure;
+using GrifballWebApp.Server.Identity;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using NSubstitute;
+using NSubstitute.ExceptionExtensions;
+
+namespace GrifballWebApp.Integration.Test;
+
+/// <summary>
+/// A user's logins are what signs them in, and one of each provider is their main (the column on the user): the user picks which,
+/// and a sysadmin gives someone a login by its ID.
+/// </summary>
+[TestFixture]
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
+[Parallelizable(ParallelScope.All)]
+public class MainAccountServiceTests
+{
+    private GrifballContext _context;
+    private UserManager<User> _userManager;
+    private IGetsertXboxUserService _xboxUsers;
+    private MainAccountService _service;
+    private User _user;
+
+    [SetUp]
+    public async Task Setup()
+    {
+        _context = await TestDatabase.NewGrifballContext();
+        _userManager = IdentityTestHelpers.NewUserManager(_context);
+        _context.XboxUsers.AddRange(XboxUser.FromXbox(100, "One"), XboxUser.FromXbox(200, "Two"));
+        _context.DiscordUsers.Add(DiscordUser.FromDiscord(7, "seven"));
+        _user = User.Seed(userName: "alice", normalizedUserName: "ALICE", xboxUserID: 100, discordUserID: 7, passwordHash: "hash");
+        _context.Users.Add(_user);
+        await _context.SaveChangesAsync();
+        _xboxUsers = Substitute.For<IGetsertXboxUserService>();
+        _xboxUsers.GetsertXboxUserByXuid(Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(ci => _context.XboxUsers.FirstAsync(x => x.XboxUserID == ci.ArgAt<long>(0)));
+        _service = new MainAccountService(_context, _xboxUsers);
+    }
+
+    [TearDown]
+    public async Task TearDown()
+    {
+        _userManager.Dispose();
+        await _context.DropDatabaseAndDispose();
+    }
+
+    private async Task<User> Reload(User user)
+    {
+        await using var fresh = _context.NewContextLike();
+        return await fresh.Users.AsNoTracking().SingleAsync(u => u.Id == user.Id);
+    }
+
+    private async Task<string> LoginsOf(User user)
+    {
+        await using var fresh = _context.NewContextLike();
+        return string.Join(' ', (await fresh.UserLogins.AsNoTracking().Where(l => l.UserId == user.Id).ToListAsync())
+            .Select(l => l.LoginProvider + ":" + l.ProviderKey).Order());
+    }
+
+    private ExternalLoginService Logins()
+        => new(_userManager, new DiscordAccountLinkService(_context, Substitute.For<ILogger<DiscordAccountLinkService>>(), Substitute.For<IUserMergeService>()));
+
+    [Test]
+    public async Task ASysadmin_GivesAUserASecondXboxLogin_WithoutChangingTheirMain()
+    {
+        var refusal = await _service.AddLogin(_user.Id, "Xbox", " 200 ", main: false);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refusal, Is.Null);
+            Assert.That(await LoginsOf(_user), Is.EqualTo("Discord:7 Xbox:100 Xbox:200"));
+            Assert.That((await Reload(_user)).XboxUserID, Is.EqualTo(100));
+        }
+    }
+
+    [Test]
+    public async Task ASysadmin_GivesALoginAndMakesItTheMain_UnverifiedUntilTheySignInWithIt()
+    {
+        var tracked = await _context.Users.SingleAsync(u => u.Id == _user.Id);
+        tracked.VerifyXbox(100, XboxProof.XboxSignIn, DateTime.UtcNow);
+        await _context.SaveChangesAsync();
+
+        var refusal = await _service.AddLogin(_user.Id, "Xbox", "200", main: true);
+
+        var saved = await Reload(_user);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refusal, Is.Null);
+            Assert.That((saved.XboxUserID, saved.XboxVerification), Is.EqualTo(((long?)200, (XboxProof?)null)));
+            Assert.That(await LoginsOf(_user), Is.EqualTo("Discord:7 Xbox:100 Xbox:200"), "The old main still signs them in");
+        }
+    }
+
+    [Test]
+    public async Task ASysadmin_GivesADiscordLoginTheBotHasNeverSeen_AsTheMain()
+    {
+        var refusal = await _service.AddLogin(_user.Id, "Discord", "8", main: true);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refusal, Is.Null);
+            Assert.That((await Reload(_user)).DiscordUserID, Is.EqualTo(8));
+            Assert.That(await LoginsOf(_user), Is.EqualTo("Discord:7 Discord:8 Xbox:100"));
+        }
+    }
+
+    [TestCase("Google", "1", MainAccountService.NoMainForProvider)]
+    [TestCase("Xbox", "Some Tag", MainAccountService.NotAnId)]
+    [TestCase("Xbox", "999", MainAccountService.NoSuchXbox)]
+    public async Task ALoginThatCantBeGiven_IsRefused_AddingNothing(string provider, string key, string expected)
+    {
+        _xboxUsers.GetsertXboxUserByXuid(999, Arg.Any<CancellationToken>()).ThrowsAsync(new Exception("Failed to find user"));
+
+        var refusal = await _service.AddLogin(_user.Id, provider, key, main: true);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refusal, Is.EqualTo(expected));
+            Assert.That(await LoginsOf(_user), Is.EqualTo("Discord:7 Xbox:100"));
+        }
+    }
+
+    [Test]
+    public async Task ALoginOfAnotherUser_OrForNobody_IsRefused()
+    {
+        var other = User.Seed(userName: "bob", normalizedUserName: "BOB", xboxUserID: 200);
+        _context.Users.Add(other);
+        await _context.SaveChangesAsync();
+
+        var taken = await _service.AddLogin(_user.Id, "Xbox", "200", main: true);
+        var nobody = await _service.AddLogin(99999, "Xbox", "100", main: false);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(taken, Does.Contain("another user"));
+            Assert.That(nobody, Is.EqualTo("User not found"));
+            Assert.That((await Reload(other)).XboxUserID, Is.EqualTo(200));
+        }
+    }
+
+    [Test]
+    public async Task AUser_MakesAnotherOfTheirLoginsTheMain_AndBackAgain()
+    {
+        await _service.AddLogin(_user.Id, "Xbox", "200", main: false);
+
+        var first = await _service.SetMain(_user.Id, "Xbox", "200");
+        var same = await _service.SetMain(_user.Id, "Xbox", "200");
+        var after = (await Reload(_user)).XboxUserID;
+        var back = await _service.SetMain(_user.Id, "Xbox", "100");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((first, same, back), Is.EqualTo(((string?)null, (string?)null, (string?)null)));
+            Assert.That(after, Is.EqualTo(200));
+            Assert.That((await Reload(_user)).XboxUserID, Is.EqualTo(100));
+        }
+    }
+
+    [TestCase("Xbox", "200", MainAccountService.NotTheirs)]
+    [TestCase("Xbox", "x", MainAccountService.NotAnId)]
+    [TestCase("Google", "1", MainAccountService.NoMainForProvider)]
+    public async Task AMainThatIsNotOneOfTheirLogins_IsRefused(string provider, string key, string expected)
+    {
+        var refusal = await _service.SetMain(_user.Id, provider, key);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refusal, Is.EqualTo(expected));
+            Assert.That((await Reload(_user)).XboxUserID, Is.EqualTo(100));
+        }
+    }
+
+    [Test]
+    public async Task TheLogins_SayWhichIsTheMain_AndWhichCouldBe()
+    {
+        await _service.AddLogin(_user.Id, "Xbox", "200", main: false);
+        _context.UserLogins.Add(new UserLogin { UserId = _user.Id, LoginProvider = "Google", ProviderKey = "g", ProviderDisplayName = "Google" });
+        await _context.SaveChangesAsync();
+
+        var logins = (await Logins().GetLogins(_user.Id))!.Logins.Select(l => (l.LoginProvider + ":" + l.ProviderKey, l.IsMain, l.CanBeMain));
+
+        Assert.That(logins, Is.EquivalentTo(new[] { ("Discord:7", true, false), ("Xbox:100", true, false), ("Xbox:200", false, true), ("Google:g", false, false) }));
+    }
+
+    [Test]
+    public async Task AUser_CantUnlinkTheirMain_ButCanAnother_AndASysadminRemovesTheMainWithItsLogin()
+    {
+        await _service.AddLogin(_user.Id, "Xbox", "200", main: false);
+        var logins = Logins();
+
+        var main = await logins.Unlink(_user.Id, "Xbox", "100");
+        var other = await logins.Unlink(_user.Id, "Xbox", "200");
+        var bySysadmin = await logins.Unlink(_user.Id, "Xbox", "100", clearsMain: true);
+
+        var saved = await Reload(_user);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((main, other, bySysadmin), Is.EqualTo((UnlinkLoginResult.IsMain, UnlinkLoginResult.Removed, UnlinkLoginResult.Removed)));
+            Assert.That(saved.XboxUserID, Is.Null, "A main account is always one they can sign in with: it went with its login");
+            Assert.That(await LoginsOf(_user), Is.EqualTo("Discord:7"));
+        }
+    }
+}

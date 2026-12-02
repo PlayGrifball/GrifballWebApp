@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, PLATFORM_ID, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, PLATFORM_ID, computed, inject, input, signal } from '@angular/core';
 import { Location, isPlatformBrowser } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -66,6 +66,23 @@ export class LinkedAccountsComponent implements OnInit {
 
   unlink(login: ExternalLogin): void {
     this.store.unlink(login);
+  }
+
+  makeMain(login: ExternalLogin): void {
+    this.store.makeMain(login);
+  }
+
+  /** The sysadmin's form: which provider, the account's ID, and whether it becomes the main one. */
+  readonly addProvider = signal('Xbox');
+  readonly addKey = signal('');
+  readonly addMain = signal(true);
+
+  add(): void {
+    const key = this.addKey().trim();
+    if (!key)
+      return;
+    this.store.add(this.addProvider(), key, this.addMain());
+    this.addKey.set('');
   }
 
   merge(): void {
