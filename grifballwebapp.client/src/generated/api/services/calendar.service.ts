@@ -23,6 +23,41 @@ export class CalendarService extends BaseService {
     super(config, http);
   }
 
+  /** Path part for operation `seasonCalendar()` */
+  static readonly SeasonCalendarPath = '/seasons/{seasonID}/calendar.ics';
+
+  /**
+   * The season's scheduled matches, as a calendar to subscribe to. 404 when there is no such season.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `seasonCalendar()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  seasonCalendar$Response(params: SeasonCalendar$Params, context?: HttpContext): Observable<StrictHttpResponse<string>> {
+    const obs = seasonCalendar(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * The season's scheduled matches, as a calendar to subscribe to. 404 when there is no such season.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `seasonCalendar$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  seasonCalendar(params: SeasonCalendar$Params, context?: HttpContext): Observable<string> {
+    const resp = this.seasonCalendar$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<string>): string => r.body)
+    );
+  }
+
   /** Path part for operation `teamCalendar()` */
   static readonly TeamCalendarPath = '/teams/{teamID}/calendar.ics';
 
@@ -88,41 +123,6 @@ export class CalendarService extends BaseService {
    */
   playerCalendar(params: PlayerCalendar$Params, context?: HttpContext): Observable<string> {
     const resp = this.playerCalendar$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<string>): string => r.body)
-    );
-  }
-
-  /** Path part for operation `seasonCalendar()` */
-  static readonly SeasonCalendarPath = '/seasons/{seasonID}/calendar.ics';
-
-  /**
-   * The season's scheduled matches, as a calendar to subscribe to. 404 when there is no such season.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `seasonCalendar()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  seasonCalendar$Response(params: SeasonCalendar$Params, context?: HttpContext): Observable<StrictHttpResponse<string>> {
-    const obs = seasonCalendar(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * The season's scheduled matches, as a calendar to subscribe to. 404 when there is no such season.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `seasonCalendar$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  seasonCalendar(params: SeasonCalendar$Params, context?: HttpContext): Observable<string> {
-    const resp = this.seasonCalendar$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<string>): string => r.body)
     );

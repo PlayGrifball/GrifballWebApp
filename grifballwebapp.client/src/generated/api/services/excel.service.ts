@@ -22,41 +22,6 @@ export class ExcelService extends BaseService {
     super(config, http);
   }
 
-  /** Path part for operation `defaultSheetInfo()` */
-  static readonly DefaultSheetInfoPath = '/sheets/default';
-
-  /**
-   * The default Excel sheet to export matches to. Commissioners and sysadmins only.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `defaultSheetInfo()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  defaultSheetInfo$Response(params?: DefaultSheetInfo$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<SheetDto>>> {
-    const obs = defaultSheetInfo(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * The default Excel sheet to export matches to. Commissioners and sysadmins only.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `defaultSheetInfo$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  defaultSheetInfo(params?: DefaultSheetInfo$Params, context?: HttpContext): Observable<Array<SheetDto>> {
-    const resp = this.defaultSheetInfo$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<Array<SheetDto>>): Array<SheetDto> => r.body)
-    );
-  }
-
   /** Path part for operation `appendMatch()` */
   static readonly AppendMatchPath = '/matches/{matchID}/append-to-sheet';
 
@@ -89,6 +54,41 @@ export class ExcelService extends BaseService {
     const resp = this.appendMatch$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
+  /** Path part for operation `defaultSheetInfo()` */
+  static readonly DefaultSheetInfoPath = '/sheets/default';
+
+  /**
+   * The default Excel sheet to export matches to. Commissioners and sysadmins only.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `defaultSheetInfo()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  defaultSheetInfo$Response(params?: DefaultSheetInfo$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<SheetDto>>> {
+    const obs = defaultSheetInfo(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * The default Excel sheet to export matches to. Commissioners and sysadmins only.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `defaultSheetInfo$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  defaultSheetInfo(params?: DefaultSheetInfo$Params, context?: HttpContext): Observable<Array<SheetDto>> {
+    const resp = this.defaultSheetInfo$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<Array<SheetDto>>): Array<SheetDto> => r.body)
     );
   }
 

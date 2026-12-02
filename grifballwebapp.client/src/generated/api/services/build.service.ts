@@ -21,33 +21,6 @@ export class BuildService extends BaseService {
     super(config, http);
   }
 
-  /** Path part for operation `getCommitHash()` */
-  static readonly GetCommitHashPath = '/CommitHash';
-
-  /**
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getCommitHash()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getCommitHash$Response(params?: GetCommitHash$Params, context?: HttpContext): Observable<StrictHttpResponse<string>> {
-    const obs = getCommitHash(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getCommitHash$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getCommitHash(params?: GetCommitHash$Params, context?: HttpContext): Observable<string> {
-    const resp = this.getCommitHash$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<string>): string => r.body)
-    );
-  }
-
   /** Path part for operation `getCommitDate()` */
   static readonly GetCommitDatePath = '/CommitDate';
 
@@ -70,6 +43,33 @@ export class BuildService extends BaseService {
    */
   getCommitDate(params?: GetCommitDate$Params, context?: HttpContext): Observable<string> {
     const resp = this.getCommitDate$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<string>): string => r.body)
+    );
+  }
+
+  /** Path part for operation `getCommitHash()` */
+  static readonly GetCommitHashPath = '/CommitHash';
+
+  /**
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getCommitHash()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getCommitHash$Response(params?: GetCommitHash$Params, context?: HttpContext): Observable<StrictHttpResponse<string>> {
+    const obs = getCommitHash(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getCommitHash$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getCommitHash(params?: GetCommitHash$Params, context?: HttpContext): Observable<string> {
+    const resp = this.getCommitHash$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<string>): string => r.body)
     );

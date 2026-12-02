@@ -1,0 +1,113 @@
+<section class="player-tools hud-panel" aria-labelledby="late-league-player-tools">
+  <span class="hud-kicker">&gt; Staff</span>
+  <h2 id="late-league-player-tools" class="hud-h2">Player tools</h2>
+  <p class="hud-muted">Strikes, bans from the queue and MMR adjustments. A player under a ban can't join the queue, and staff can't add them.</p>
+
+  @if (player(); as p) {
+    <p class="player-tools__picked">
+      <a [routerLink]="['/profile', p.userID]">{{p.name}}</a>
+      <button type="button" class="hud-btn" (click)="unpick()">Change player</button>
+    </p>
+
+    <h3 class="player-tools__heading">Strikes</h3>
+    @if (strikes(); as list) {
+      @if (list.length === 0) {
+        <p class="hud-empty">No strikes.</p>
+      } @else {
+        <table class="board player-tools__table">
+          <thead>
+            <tr><th scope="col">Given</th><th scope="col">By</th><th scope="col">Reason</th><th scope="col">Ban</th><th scope="col"><span class="cdk-visually-hidden">Lift</span></th></tr>
+          </thead>
+          <tbody>
+            @for (s of list; track s.strikeID) {
+              <tr>
+                <td>{{s.givenAt | date:'MMM d, y':'UTC'}}</td>
+                <td>{{s.givenByName ?? 'Staff'}}</td>
+                <td>{{s.reason}}</td>
+                <td>
+                  {{banOf(s)}}@if (s.banKind === 'ForATime' && s.banEndsAt) { <span class="hud-muted">until {{s.banEndsAt | date:'MMM d, HH:mm':'UTC'}} UTC</span>}
+                </td>
+                <td>
+                  @if (s.banInForce) {
+                    <button type="button" class="hud-btn" [disabled]="busy()" (click)="lift(s)">Lift ban</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    } @else if (failed()) {
+      <p class="hud-empty hud-empty--error">The player's history could not be loaded.</p>
+    } @else {
+      <app-skeleton label="strikes" [count]="2" />
+    }
+
+    <form class="player-tools__form" (submit)="give($event)">
+      <label class="player-tools__reason">Reason
+        <textarea rows="2" [attr.maxlength]="maxReason" [value]="strikeReason()" (input)="onText(strikeReason, $event)"></textarea>
+      </label>
+      <label>Ban from the queue
+        <select [value]="banChoice()" (change)="onBan($event)">
+          <option value="none">No ban</option>
+          <option value="hours">For some hours</option>
+          <option value="days">For some days</option>
+          <option value="untilLifted">Until lifted</option>
+        </select>
+      </label>
+      @if (banChoice() === 'hours' || banChoice() === 'days') {
+        <label>{{banChoice() === 'hours' ? 'Hours' : 'Days'}}
+          <input type="number" min="1" [value]="banAmount()" (input)="onAmount($event)" />
+        </label>
+      }
+      <button type="submit" class="hud-btn hud-btn--primary" [disabled]="busy() || !canGive()">Give strike</button>
+    </form>
+
+    <h3 class="player-tools__heading">MMR adjustments</h3>
+    @if (adjustments(); as list) {
+      @if (list.length === 0) {
+        <p class="hud-empty">No adjustments.</p>
+      } @else {
+        <table class="board player-tools__table">
+          <thead>
+            <tr><th scope="col">When</th><th scope="col" class="hud-num">Change</th><th scope="col" class="hud-num">MMR</th><th scope="col">Reason</th><th scope="col">By</th></tr>
+          </thead>
+          <tbody>
+            @for (a of list; track a.adjustmentID) {
+              <tr>
+                <td>{{a.at | date:'MMM d, y':'UTC'}}</td>
+                <td class="hud-num">{{a.change > 0 ? '+' : ''}}{{a.change}}</td>
+                <td class="hud-num">{{a.mmrBefore}} → {{a.mmrAfter}}</td>
+                <td>{{a.reason}}</td>
+                <td>{{a.byName ?? 'Staff'}}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    }
+
+    <form class="player-tools__form" (submit)="adjust($event)">
+      <label>MMR change
+        <input type="number" [min]="-maxAdjustment" [max]="maxAdjustment" [value]="change()" (input)="onChange($event)" />
+      </label>
+      <label class="player-tools__reason">Reason
+        <textarea rows="2" [attr.maxlength]="maxReason" [value]="adjustReason()" (input)="onText(adjustReason, $event)"></textarea>
+      </label>
+      <button type="submit" class="hud-btn hud-btn--primary" [disabled]="busy() || !canAdjust()">Adjust MMR</button>
+    </form>
+  } @else {
+    <app-search-box [(value)]="query" label="Find a player" />
+    @if (candidates().length) {
+      <ul class="player-tools__candidates" aria-label="Players found">
+        @for (c of candidates(); track c.userID) {
+          <li><button type="button" class="hud-btn" (click)="pick(c)">{{c.name}}@if (c.years) {<span class="hud-muted"> ({{c.years}})</span>}</button></li>
+        }
+      </ul>
+    }
+  }
+
+  @if (message(); as m) {
+    <p class="hud-muted" role="status">{{m}}</p>
+  }
+</section>

@@ -79,76 +79,6 @@ export class SeasonMatchService extends BaseService {
     );
   }
 
-  /** Path part for operation `reportMatch()` */
-  static readonly ReportMatchPath = '/season-matches/{seasonMatchID}/games/{matchID}/report';
-
-  /**
-   * Reports a Halo Infinite match as a game of the series (replacing one, when given).
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `reportMatch()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  reportMatch$Response(params: ReportMatch$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-    const obs = reportMatch(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Reports a Halo Infinite match as a game of the series (replacing one, when given).
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `reportMatch$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  reportMatch(params: ReportMatch$Params, context?: HttpContext): Observable<void> {
-    const resp = this.reportMatch$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
-    );
-  }
-
-  /** Path part for operation `homeForfeit()` */
-  static readonly HomeForfeitPath = '/season-matches/{seasonMatchID}/forfeit/home';
-
-  /**
-   * Forfeits the match for the home team. Commissioners only.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `homeForfeit()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  homeForfeit$Response(params: HomeForfeit$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-    const obs = homeForfeit(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Forfeits the match for the home team. Commissioners only.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `homeForfeit$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  homeForfeit(params: HomeForfeit$Params, context?: HttpContext): Observable<void> {
-    const resp = this.homeForfeit$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
-    );
-  }
-
   /** Path part for operation `awayForfeit()` */
   static readonly AwayForfeitPath = '/season-matches/{seasonMatchID}/forfeit/away';
 
@@ -219,36 +149,106 @@ export class SeasonMatchService extends BaseService {
     );
   }
 
-  /** Path part for operation `undoResult()` */
-  static readonly UndoResultPath = '/season-matches/{seasonMatchID}/result/undo';
+  /** Path part for operation `homeForfeit()` */
+  static readonly HomeForfeitPath = '/season-matches/{seasonMatchID}/forfeit/home';
 
   /**
-   * Undoes a match's recorded result (a forfeit or a finished series), leaving it to be decided again. Commissioners only.
+   * Forfeits the match for the home team. Commissioners only.
    *
    *
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `undoResult()` instead.
+   * To access only the response body, use `homeForfeit()` instead.
    *
    * This method doesn't expect any request body.
    */
-  undoResult$Response(params: UndoResult$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-    const obs = undoResult(this.http, this.rootUrl, params, context);
+  homeForfeit$Response(params: HomeForfeit$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = homeForfeit(this.http, this.rootUrl, params, context);
     return obs;
   }
 
   /**
-   * Undoes a match's recorded result (a forfeit or a finished series), leaving it to be decided again. Commissioners only.
+   * Forfeits the match for the home team. Commissioners only.
    *
    *
    *
    * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `undoResult$Response()` instead.
+   * To access the full response (for headers, for example), `homeForfeit$Response()` instead.
    *
    * This method doesn't expect any request body.
    */
-  undoResult(params: UndoResult$Params, context?: HttpContext): Observable<void> {
-    const resp = this.undoResult$Response(params, context);
+  homeForfeit(params: HomeForfeit$Params, context?: HttpContext): Observable<void> {
+    const resp = this.homeForfeit$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
+  /** Path part for operation `reportMatch()` */
+  static readonly ReportMatchPath = '/season-matches/{seasonMatchID}/games/{matchID}/report';
+
+  /**
+   * Reports a Halo Infinite match as a game of the series (replacing one, when given).
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `reportMatch()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  reportMatch$Response(params: ReportMatch$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = reportMatch(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Reports a Halo Infinite match as a game of the series (replacing one, when given).
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `reportMatch$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  reportMatch(params: ReportMatch$Params, context?: HttpContext): Observable<void> {
+    const resp = this.reportMatch$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
+  /** Path part for operation `removeGame()` */
+  static readonly RemoveGamePath = '/season-matches/{seasonMatchID}/games/{seriesGameID}/remove';
+
+  /**
+   * Removes a game from the series. Commissioners only.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `removeGame()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  removeGame$Response(params: RemoveGame$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = removeGame(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Removes a game from the series. Commissioners only.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `removeGame$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  removeGame(params: RemoveGame$Params, context?: HttpContext): Observable<void> {
+    const resp = this.removeGame$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
     );
@@ -324,76 +324,6 @@ export class SeasonMatchService extends BaseService {
     );
   }
 
-  /** Path part for operation `removeGame()` */
-  static readonly RemoveGamePath = '/season-matches/{seasonMatchID}/games/{seriesGameID}/remove';
-
-  /**
-   * Removes a game from the series. Commissioners only.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `removeGame()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  removeGame$Response(params: RemoveGame$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-    const obs = removeGame(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Removes a game from the series. Commissioners only.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `removeGame$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  removeGame(params: RemoveGame$Params, context?: HttpContext): Observable<void> {
-    const resp = this.removeGame$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
-    );
-  }
-
-  /** Path part for operation `getPossibleMatches()` */
-  static readonly GetPossibleMatchesPath = '/season-matches/{seasonMatchID}/possible-matches';
-
-  /**
-   * The players' recent Halo Infinite games that could be this match's (from the last pull).
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getPossibleMatches()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getPossibleMatches$Response(params: GetPossibleMatches$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<PossibleMatchDto>>> {
-    const obs = getPossibleMatches(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * The players' recent Halo Infinite games that could be this match's (from the last pull).
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getPossibleMatches$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getPossibleMatches(params: GetPossibleMatches$Params, context?: HttpContext): Observable<Array<PossibleMatchDto>> {
-    const resp = this.getPossibleMatches$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<Array<PossibleMatchDto>>): Array<PossibleMatchDto> => r.body)
-    );
-  }
-
   /** Path part for operation `getMatchPullStatus()` */
   static readonly GetMatchPullStatusPath = '/season-matches/{seasonMatchID}/match-pull';
 
@@ -461,6 +391,76 @@ export class SeasonMatchService extends BaseService {
     const resp = this.pullMatches$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<OnDemandJobStatusDto>): OnDemandJobStatusDto => r.body)
+    );
+  }
+
+  /** Path part for operation `getPossibleMatches()` */
+  static readonly GetPossibleMatchesPath = '/season-matches/{seasonMatchID}/possible-matches';
+
+  /**
+   * The players' recent Halo Infinite games that could be this match's (from the last pull).
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getPossibleMatches()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getPossibleMatches$Response(params: GetPossibleMatches$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<PossibleMatchDto>>> {
+    const obs = getPossibleMatches(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * The players' recent Halo Infinite games that could be this match's (from the last pull).
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getPossibleMatches$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getPossibleMatches(params: GetPossibleMatches$Params, context?: HttpContext): Observable<Array<PossibleMatchDto>> {
+    const resp = this.getPossibleMatches$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<Array<PossibleMatchDto>>): Array<PossibleMatchDto> => r.body)
+    );
+  }
+
+  /** Path part for operation `undoResult()` */
+  static readonly UndoResultPath = '/season-matches/{seasonMatchID}/result/undo';
+
+  /**
+   * Undoes a match's recorded result (a forfeit or a finished series), leaving it to be decided again. Commissioners only.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `undoResult()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  undoResult$Response(params: UndoResult$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = undoResult(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Undoes a match's recorded result (a forfeit or a finished series), leaving it to be decided again. Commissioners only.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `undoResult$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  undoResult(params: UndoResult$Params, context?: HttpContext): Observable<void> {
+    const resp = this.undoResult$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
     );
   }
 

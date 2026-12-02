@@ -6,6 +6,9 @@
  * The matchmaking queue as the signed-in user (if any) sees it.
  */
 export interface QueueStatusDto {
+  banEndsAt?: string | null;
+  banReason?: string | null;
+  banned: boolean;
 
   /**
    * How many players are in the queue.

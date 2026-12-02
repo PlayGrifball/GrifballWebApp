@@ -40,77 +40,42 @@ export class IdentityService extends BaseService {
     super(config, http);
   }
 
-  /** Path part for operation `login()` */
-  static readonly LoginPath = '/identity/login';
+  /** Path part for operation `antiforgery()` */
+  static readonly AntiforgeryPath = '/identity/antiforgery-token';
 
   /**
-   * Signs in with a password. A browser gets the session cookie (GrifballWebApp.Server.Identity.BrowserAuth.CookieName) and an
-   * empty 200. With useCookies false the answer is a bearer token instead
-   * (Microsoft.AspNetCore.Authentication.BearerToken.AccessTokenResponse), for clients that are not browsers.
+   * The antiforgery request token, which the browser sends in GrifballWebApp.Server.Identity.BrowserAuth.AntiforgeryHeader with
+   * every change (GrifballWebApp.Server.Identity.CookieAntiforgeryFilter). Also sets the antiforgery cookie it pairs with. The
+   * token belongs to the user signed in when it was made, so the client asks again after signing in or out.
    *
    *
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `login()` instead.
+   * To access only the response body, use `antiforgery()` instead.
    *
-   * This method sends `application/json` and handles request body of type `application/json`.
+   * This method doesn't expect any request body.
    */
-  login$Response(params?: Login$Params, context?: HttpContext): Observable<StrictHttpResponse<AccessTokenResponse>> {
-    const obs = login(this.http, this.rootUrl, params, context);
+  antiforgery$Response(params?: Antiforgery$Params, context?: HttpContext): Observable<StrictHttpResponse<AntiforgeryTokenResponse>> {
+    const obs = antiforgery(this.http, this.rootUrl, params, context);
     return obs;
   }
 
   /**
-   * Signs in with a password. A browser gets the session cookie (GrifballWebApp.Server.Identity.BrowserAuth.CookieName) and an
-   * empty 200. With useCookies false the answer is a bearer token instead
-   * (Microsoft.AspNetCore.Authentication.BearerToken.AccessTokenResponse), for clients that are not browsers.
+   * The antiforgery request token, which the browser sends in GrifballWebApp.Server.Identity.BrowserAuth.AntiforgeryHeader with
+   * every change (GrifballWebApp.Server.Identity.CookieAntiforgeryFilter). Also sets the antiforgery cookie it pairs with. The
+   * token belongs to the user signed in when it was made, so the client asks again after signing in or out.
    *
    *
    *
    * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `login$Response()` instead.
+   * To access the full response (for headers, for example), `antiforgery$Response()` instead.
    *
-   * This method sends `application/json` and handles request body of type `application/json`.
+   * This method doesn't expect any request body.
    */
-  login(params?: Login$Params, context?: HttpContext): Observable<AccessTokenResponse> {
-    const resp = this.login$Response(params, context);
+  antiforgery(params?: Antiforgery$Params, context?: HttpContext): Observable<AntiforgeryTokenResponse> {
+    const resp = this.antiforgery$Response(params, context);
     return resp.pipe(
-      map((r: StrictHttpResponse<AccessTokenResponse>): AccessTokenResponse => r.body)
-    );
-  }
-
-  /** Path part for operation `register()` */
-  static readonly RegisterPath = '/identity/register';
-
-  /**
-   * Creates a new account with a username and password, in the Player role.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `register()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  register$Response(params?: Register$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-    const obs = register(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Creates a new account with a username and password, in the Player role.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `register$Response()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  register(params?: Register$Params, context?: HttpContext): Observable<void> {
-    const resp = this.register$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
+      map((r: StrictHttpResponse<AntiforgeryTokenResponse>): AntiforgeryTokenResponse => r.body)
     );
   }
 
@@ -196,151 +161,42 @@ export class IdentityService extends BaseService {
     );
   }
 
-  /** Path part for operation `refresh()` */
-  static readonly RefreshPath = '/identity/refresh';
+  /** Path part for operation `login()` */
+  static readonly LoginPath = '/identity/login';
 
   /**
-   * A new bearer token for a refresh token (bearer clients only; browsers have the cookie).
+   * Signs in with a password. A browser gets the session cookie (GrifballWebApp.Server.Identity.BrowserAuth.CookieName) and an
+   * empty 200. With useCookies false the answer is a bearer token instead
+   * (Microsoft.AspNetCore.Authentication.BearerToken.AccessTokenResponse), for clients that are not browsers.
    *
    *
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `refresh()` instead.
+   * To access only the response body, use `login()` instead.
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  refresh$Response(params?: Refresh$Params, context?: HttpContext): Observable<StrictHttpResponse<AccessTokenResponse>> {
-    const obs = refresh(this.http, this.rootUrl, params, context);
+  login$Response(params?: Login$Params, context?: HttpContext): Observable<StrictHttpResponse<AccessTokenResponse>> {
+    const obs = login(this.http, this.rootUrl, params, context);
     return obs;
   }
 
   /**
-   * A new bearer token for a refresh token (bearer clients only; browsers have the cookie).
+   * Signs in with a password. A browser gets the session cookie (GrifballWebApp.Server.Identity.BrowserAuth.CookieName) and an
+   * empty 200. With useCookies false the answer is a bearer token instead
+   * (Microsoft.AspNetCore.Authentication.BearerToken.AccessTokenResponse), for clients that are not browsers.
    *
    *
    *
    * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `refresh$Response()` instead.
+   * To access the full response (for headers, for example), `login$Response()` instead.
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  refresh(params?: Refresh$Params, context?: HttpContext): Observable<AccessTokenResponse> {
-    const resp = this.refresh$Response(params, context);
+  login(params?: Login$Params, context?: HttpContext): Observable<AccessTokenResponse> {
+    const resp = this.login$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<AccessTokenResponse>): AccessTokenResponse => r.body)
-    );
-  }
-
-  /** Path part for operation `metaInfo()` */
-  static readonly MetaInfoPath = '/identity/meta-info';
-
-  /**
-   * Who is signed in: their display name, user ID and roles.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `metaInfo()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  metaInfo$Response(params?: MetaInfo$Params, context?: HttpContext): Observable<StrictHttpResponse<MetaInfoResponse>> {
-    const obs = metaInfo(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Who is signed in: their display name, user ID and roles.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `metaInfo$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  metaInfo(params?: MetaInfo$Params, context?: HttpContext): Observable<MetaInfoResponse> {
-    const resp = this.metaInfo$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<MetaInfoResponse>): MetaInfoResponse => r.body)
-    );
-  }
-
-  /** Path part for operation `me()` */
-  static readonly MePath = '/identity/me';
-
-  /**
-   * Who is signed in, for the client (in the browser, and on the server while it renders a page with the
-   * visitor's cookie): M:GrifballWebApp.Server.Identity.IdentityController.MetaInfo, or 204 No Content for a visitor. Unlike MetaInfo, a visitor is
-   * not an error, so the client asks on every first load without logging a failed request.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `me()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  me$Response(params?: Me$Params, context?: HttpContext): Observable<StrictHttpResponse<MetaInfoResponse>> {
-    const obs = me(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Who is signed in, for the client (in the browser, and on the server while it renders a page with the
-   * visitor's cookie): M:GrifballWebApp.Server.Identity.IdentityController.MetaInfo, or 204 No Content for a visitor. Unlike MetaInfo, a visitor is
-   * not an error, so the client asks on every first load without logging a failed request.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `me$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  me(params?: Me$Params, context?: HttpContext): Observable<MetaInfoResponse> {
-    const resp = this.me$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<MetaInfoResponse>): MetaInfoResponse => r.body)
-    );
-  }
-
-  /** Path part for operation `antiforgery()` */
-  static readonly AntiforgeryPath = '/identity/antiforgery-token';
-
-  /**
-   * The antiforgery request token, which the browser sends in GrifballWebApp.Server.Identity.BrowserAuth.AntiforgeryHeader with
-   * every change (GrifballWebApp.Server.Identity.CookieAntiforgeryFilter). Also sets the antiforgery cookie it pairs with. The
-   * token belongs to the user signed in when it was made, so the client asks again after signing in or out.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `antiforgery()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  antiforgery$Response(params?: Antiforgery$Params, context?: HttpContext): Observable<StrictHttpResponse<AntiforgeryTokenResponse>> {
-    const obs = antiforgery(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * The antiforgery request token, which the browser sends in GrifballWebApp.Server.Identity.BrowserAuth.AntiforgeryHeader with
-   * every change (GrifballWebApp.Server.Identity.CookieAntiforgeryFilter). Also sets the antiforgery cookie it pairs with. The
-   * token belongs to the user signed in when it was made, so the client asks again after signing in or out.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `antiforgery$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  antiforgery(params?: Antiforgery$Params, context?: HttpContext): Observable<AntiforgeryTokenResponse> {
-    const resp = this.antiforgery$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<AntiforgeryTokenResponse>): AntiforgeryTokenResponse => r.body)
     );
   }
 
@@ -385,6 +241,80 @@ export class IdentityService extends BaseService {
     );
   }
 
+  /** Path part for operation `me()` */
+  static readonly MePath = '/identity/me';
+
+  /**
+   * Who is signed in, for the client (in the browser, and on the server while it renders a page with the
+   * visitor's cookie): M:GrifballWebApp.Server.Identity.IdentityController.MetaInfo, or 204 No Content for a visitor. Unlike MetaInfo, a visitor is
+   * not an error, so the client asks on every first load without logging a failed request.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `me()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  me$Response(params?: Me$Params, context?: HttpContext): Observable<StrictHttpResponse<MetaInfoResponse>> {
+    const obs = me(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Who is signed in, for the client (in the browser, and on the server while it renders a page with the
+   * visitor's cookie): M:GrifballWebApp.Server.Identity.IdentityController.MetaInfo, or 204 No Content for a visitor. Unlike MetaInfo, a visitor is
+   * not an error, so the client asks on every first load without logging a failed request.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `me$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  me(params?: Me$Params, context?: HttpContext): Observable<MetaInfoResponse> {
+    const resp = this.me$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<MetaInfoResponse>): MetaInfoResponse => r.body)
+    );
+  }
+
+  /** Path part for operation `metaInfo()` */
+  static readonly MetaInfoPath = '/identity/meta-info';
+
+  /**
+   * Who is signed in: their display name, user ID and roles.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `metaInfo()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  metaInfo$Response(params?: MetaInfo$Params, context?: HttpContext): Observable<StrictHttpResponse<MetaInfoResponse>> {
+    const obs = metaInfo(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Who is signed in: their display name, user ID and roles.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `metaInfo$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  metaInfo(params?: MetaInfo$Params, context?: HttpContext): Observable<MetaInfoResponse> {
+    const resp = this.metaInfo$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<MetaInfoResponse>): MetaInfoResponse => r.body)
+    );
+  }
+
   /** Path part for operation `resetPassword()` */
   static readonly ResetPasswordPath = '/identity/password-reset';
 
@@ -421,6 +351,76 @@ export class IdentityService extends BaseService {
     const resp = this.resetPassword$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<string>): string => r.body)
+    );
+  }
+
+  /** Path part for operation `refresh()` */
+  static readonly RefreshPath = '/identity/refresh';
+
+  /**
+   * A new bearer token for a refresh token (bearer clients only; browsers have the cookie).
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `refresh()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  refresh$Response(params?: Refresh$Params, context?: HttpContext): Observable<StrictHttpResponse<AccessTokenResponse>> {
+    const obs = refresh(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * A new bearer token for a refresh token (bearer clients only; browsers have the cookie).
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `refresh$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  refresh(params?: Refresh$Params, context?: HttpContext): Observable<AccessTokenResponse> {
+    const resp = this.refresh$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<AccessTokenResponse>): AccessTokenResponse => r.body)
+    );
+  }
+
+  /** Path part for operation `register()` */
+  static readonly RegisterPath = '/identity/register';
+
+  /**
+   * Creates a new account with a username and password, in the Player role.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `register()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  register$Response(params?: Register$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = register(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Creates a new account with a username and password, in the Player role.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `register$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  register(params?: Register$Params, context?: HttpContext): Observable<void> {
+    const resp = this.register$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
     );
   }
 

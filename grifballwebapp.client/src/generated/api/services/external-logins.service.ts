@@ -37,6 +37,41 @@ export class ExternalLoginsService extends BaseService {
     super(config, http);
   }
 
+  /** Path part for operation `externalLoginLink()` */
+  static readonly ExternalLoginLinkPath = '/external-logins/link';
+
+  /**
+   * Full-page navigation target: sends the browser to the provider to link it to the user named in the token.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `externalLoginLink()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  externalLoginLink$Response(params?: ExternalLoginLink$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = externalLoginLink(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Full-page navigation target: sends the browser to the provider to link it to the user named in the token.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `externalLoginLink$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  externalLoginLink(params?: ExternalLoginLink$Params, context?: HttpContext): Observable<void> {
+    const resp = this.externalLoginLink$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
   /** Path part for operation `getExternalProviders()` */
   static readonly GetExternalProvidersPath = '/external-logins/providers';
 
@@ -174,41 +209,6 @@ export class ExternalLoginsService extends BaseService {
     const resp = this.startExternalLoginLink$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<StartLinkResponseDto>): StartLinkResponseDto => r.body)
-    );
-  }
-
-  /** Path part for operation `externalLoginLink()` */
-  static readonly ExternalLoginLinkPath = '/external-logins/link';
-
-  /**
-   * Full-page navigation target: sends the browser to the provider to link it to the user named in the token.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `externalLoginLink()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  externalLoginLink$Response(params?: ExternalLoginLink$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-    const obs = externalLoginLink(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Full-page navigation target: sends the browser to the provider to link it to the user named in the token.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `externalLoginLink$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  externalLoginLink(params?: ExternalLoginLink$Params, context?: HttpContext): Observable<void> {
-    const resp = this.externalLoginLink$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
     );
   }
 

@@ -50,146 +50,6 @@ export class MyProfileService extends BaseService {
     super(config, http);
   }
 
-  /** Path part for operation `getRegions()` */
-  static readonly GetRegionsPath = '/regions';
-
-  /**
-   * The regions a player can be in.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getRegions()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getRegions$Response(params?: GetRegions$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<RegionDto>>> {
-    const obs = getRegions(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * The regions a player can be in.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getRegions$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getRegions(params?: GetRegions$Params, context?: HttpContext): Observable<Array<RegionDto>> {
-    const resp = this.getRegions$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<Array<RegionDto>>): Array<RegionDto> => r.body)
-    );
-  }
-
-  /** Path part for operation `setMyRegion()` */
-  static readonly SetMyRegionPath = '/me/region';
-
-  /**
-   * Sets the signed-in user's region (the import never overwrites it).
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `setMyRegion()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  setMyRegion$Response(params?: SetMyRegion$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-    const obs = setMyRegion(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Sets the signed-in user's region (the import never overwrites it).
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `setMyRegion$Response()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  setMyRegion(params?: SetMyRegion$Params, context?: HttpContext): Observable<void> {
-    const resp = this.setMyRegion$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
-    );
-  }
-
-  /** Path part for operation `setMyProfilePicture()` */
-  static readonly SetMyProfilePicturePath = '/me/profile-picture';
-
-  /**
-   * Sets which of the signed-in user's Xbox images (Halo emblem or gamer picture) shows for them.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `setMyProfilePicture()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  setMyProfilePicture$Response(params?: SetMyProfilePicture$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-    const obs = setMyProfilePicture(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Sets which of the signed-in user's Xbox images (Halo emblem or gamer picture) shows for them.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `setMyProfilePicture$Response()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  setMyProfilePicture(params?: SetMyProfilePicture$Params, context?: HttpContext): Observable<void> {
-    const resp = this.setMyProfilePicture$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
-    );
-  }
-
-  /** Path part for operation `previewGamertagClaim()` */
-  static readonly PreviewGamertagClaimPath = '/me/gamertag-claims/preview';
-
-  /**
-   * The placeholder claiming a gamertag would merge, its seasons, and why it can't be claimed if it can't.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `previewGamertagClaim()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  previewGamertagClaim$Response(params?: PreviewGamertagClaim$Params, context?: HttpContext): Observable<StrictHttpResponse<ClaimPreviewDto>> {
-    const obs = previewGamertagClaim(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * The placeholder claiming a gamertag would merge, its seasons, and why it can't be claimed if it can't.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `previewGamertagClaim$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  previewGamertagClaim(params?: PreviewGamertagClaim$Params, context?: HttpContext): Observable<ClaimPreviewDto> {
-    const resp = this.previewGamertagClaim$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<ClaimPreviewDto>): ClaimPreviewDto => r.body)
-    );
-  }
-
   /** Path part for operation `getMyGamertagClaims()` */
   static readonly GetMyGamertagClaimsPath = '/me/gamertag-claims';
 
@@ -257,6 +117,111 @@ export class MyProfileService extends BaseService {
     const resp = this.claimGamertag$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<GamertagClaimDto>): GamertagClaimDto => r.body)
+    );
+  }
+
+  /** Path part for operation `previewGamertagClaim()` */
+  static readonly PreviewGamertagClaimPath = '/me/gamertag-claims/preview';
+
+  /**
+   * The placeholder claiming a gamertag would merge, its seasons, and why it can't be claimed if it can't.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `previewGamertagClaim()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  previewGamertagClaim$Response(params?: PreviewGamertagClaim$Params, context?: HttpContext): Observable<StrictHttpResponse<ClaimPreviewDto>> {
+    const obs = previewGamertagClaim(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * The placeholder claiming a gamertag would merge, its seasons, and why it can't be claimed if it can't.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `previewGamertagClaim$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  previewGamertagClaim(params?: PreviewGamertagClaim$Params, context?: HttpContext): Observable<ClaimPreviewDto> {
+    const resp = this.previewGamertagClaim$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<ClaimPreviewDto>): ClaimPreviewDto => r.body)
+    );
+  }
+
+  /** Path part for operation `setMyProfilePicture()` */
+  static readonly SetMyProfilePicturePath = '/me/profile-picture';
+
+  /**
+   * Sets which of the signed-in user's Xbox images (Halo emblem or gamer picture) shows for them.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `setMyProfilePicture()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  setMyProfilePicture$Response(params?: SetMyProfilePicture$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = setMyProfilePicture(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Sets which of the signed-in user's Xbox images (Halo emblem or gamer picture) shows for them.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `setMyProfilePicture$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  setMyProfilePicture(params?: SetMyProfilePicture$Params, context?: HttpContext): Observable<void> {
+    const resp = this.setMyProfilePicture$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
+  /** Path part for operation `setMyRegion()` */
+  static readonly SetMyRegionPath = '/me/region';
+
+  /**
+   * Sets the signed-in user's region (the import never overwrites it).
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `setMyRegion()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  setMyRegion$Response(params?: SetMyRegion$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = setMyRegion(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Sets the signed-in user's region (the import never overwrites it).
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `setMyRegion$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  setMyRegion(params?: SetMyRegion$Params, context?: HttpContext): Observable<void> {
+    const resp = this.setMyRegion$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
     );
   }
 
@@ -330,41 +295,6 @@ export class MyProfileService extends BaseService {
     );
   }
 
-  /** Path part for operation `getSpartanCatalog()` */
-  static readonly GetSpartanCatalogPath = '/spartan/catalog';
-
-  /**
-   * What the render service can render: the cores, their pieces by region, the coatings and the visors.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getSpartanCatalog()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getSpartanCatalog$Response(params?: GetSpartanCatalog$Params, context?: HttpContext): Observable<StrictHttpResponse<SpartanCatalog>> {
-    const obs = getSpartanCatalog(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * What the render service can render: the cores, their pieces by region, the coatings and the visors.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getSpartanCatalog$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getSpartanCatalog(params?: GetSpartanCatalog$Params, context?: HttpContext): Observable<SpartanCatalog> {
-    const resp = this.getSpartanCatalog$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<SpartanCatalog>): SpartanCatalog => r.body)
-    );
-  }
-
   /** Path part for operation `clearMySpartan()` */
   static readonly ClearMySpartanPath = '/me/spartan/clear';
 
@@ -432,6 +362,76 @@ export class MyProfileService extends BaseService {
     const resp = this.renderMySpartan$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
+  /** Path part for operation `getRegions()` */
+  static readonly GetRegionsPath = '/regions';
+
+  /**
+   * The regions a player can be in.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getRegions()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getRegions$Response(params?: GetRegions$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<RegionDto>>> {
+    const obs = getRegions(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * The regions a player can be in.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getRegions$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getRegions(params?: GetRegions$Params, context?: HttpContext): Observable<Array<RegionDto>> {
+    const resp = this.getRegions$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<Array<RegionDto>>): Array<RegionDto> => r.body)
+    );
+  }
+
+  /** Path part for operation `getSpartanCatalog()` */
+  static readonly GetSpartanCatalogPath = '/spartan/catalog';
+
+  /**
+   * What the render service can render: the cores, their pieces by region, the coatings and the visors.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getSpartanCatalog()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getSpartanCatalog$Response(params?: GetSpartanCatalog$Params, context?: HttpContext): Observable<StrictHttpResponse<SpartanCatalog>> {
+    const obs = getSpartanCatalog(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * What the render service can render: the cores, their pieces by region, the coatings and the visors.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getSpartanCatalog$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getSpartanCatalog(params?: GetSpartanCatalog$Params, context?: HttpContext): Observable<SpartanCatalog> {
+    const resp = this.getSpartanCatalog$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<SpartanCatalog>): SpartanCatalog => r.body)
     );
   }
 

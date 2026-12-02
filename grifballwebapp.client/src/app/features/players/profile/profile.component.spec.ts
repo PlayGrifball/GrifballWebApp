@@ -516,7 +516,7 @@ describe('ProfileComponent', () => {
     // Games Played says how many were decided by vote: the figures per game leave them out
     const gamesPlayed = () => Array.from(el.querySelectorAll('.stat-card')).find(c => c.querySelector('.hud-label')!.textContent!.trim() === 'Games Played')!
       .querySelector('.stat-val')!.textContent!.trim();
-    expect(gamesPlayed()).toBe('14 (2 by vote)');
+    expect(gamesPlayed()).toBe('14 (2 by vote or staff)');
 
     // A historical season and its team are linked like any other: their own season and team pages
     const seasonLink = el.querySelector('.trophy-season a');
@@ -633,7 +633,7 @@ describe('ProfileComponent linked accounts', () => {
 
     const el = fixture.nativeElement as HTMLElement;
     const section = () => el.querySelector('[aria-labelledby="late-league-heading"]')!;
-    expect(Array.from(section().querySelectorAll('tbody tr')).map(r => r.querySelectorAll('td')[2].textContent!.trim())).toEqual(['10', '10 (3 by vote)']);
+    expect(Array.from(section().querySelectorAll('tbody tr')).map(r => r.querySelectorAll('td')[2].textContent!.trim())).toEqual(['10', '10 (3 by vote or staff)']);
     expect(section().querySelector('.vote-note')!.textContent).toContain('no box score');
 
     fixture.componentInstance.selectedGame.set('halo3');

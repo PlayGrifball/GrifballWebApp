@@ -26,6 +26,43 @@ export class SchedulerService extends BaseService {
     super(config, http);
   }
 
+  /** Path part for operation `applyScheduleRecommendation()` */
+  static readonly ApplyScheduleRecommendationPath = '/schedule-recommendations/{recommendationID}/apply';
+
+  /**
+   * Gives each undecided match of the recommendation its proposed time. 404 for one that isn't there, 409 when it was
+   * applied already.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `applyScheduleRecommendation()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  applyScheduleRecommendation$Response(params: ApplyScheduleRecommendation$Params, context?: HttpContext): Observable<StrictHttpResponse<ApplyScheduleRecommendationResponse>> {
+    const obs = applyScheduleRecommendation(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Gives each undecided match of the recommendation its proposed time. 404 for one that isn't there, 409 when it was
+   * applied already.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `applyScheduleRecommendation$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  applyScheduleRecommendation(params: ApplyScheduleRecommendation$Params, context?: HttpContext): Observable<ApplyScheduleRecommendationResponse> {
+    const resp = this.applyScheduleRecommendation$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<ApplyScheduleRecommendationResponse>): ApplyScheduleRecommendationResponse => r.body)
+    );
+  }
+
   /** Path part for operation `getScheduleRecommendation()` */
   static readonly GetScheduleRecommendationPath = '/seasons/{seasonID}/schedule-recommendation';
 
@@ -93,43 +130,6 @@ export class SchedulerService extends BaseService {
     const resp = this.recommendSchedule$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<OnDemandJobStatusDto>): OnDemandJobStatusDto => r.body)
-    );
-  }
-
-  /** Path part for operation `applyScheduleRecommendation()` */
-  static readonly ApplyScheduleRecommendationPath = '/schedule-recommendations/{recommendationID}/apply';
-
-  /**
-   * Gives each undecided match of the recommendation its proposed time. 404 for one that isn't there, 409 when it was
-   * applied already.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `applyScheduleRecommendation()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  applyScheduleRecommendation$Response(params: ApplyScheduleRecommendation$Params, context?: HttpContext): Observable<StrictHttpResponse<ApplyScheduleRecommendationResponse>> {
-    const obs = applyScheduleRecommendation(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Gives each undecided match of the recommendation its proposed time. 404 for one that isn't there, 409 when it was
-   * applied already.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `applyScheduleRecommendation$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  applyScheduleRecommendation(params: ApplyScheduleRecommendation$Params, context?: HttpContext): Observable<ApplyScheduleRecommendationResponse> {
-    const resp = this.applyScheduleRecommendation$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<ApplyScheduleRecommendationResponse>): ApplyScheduleRecommendationResponse => r.body)
     );
   }
 

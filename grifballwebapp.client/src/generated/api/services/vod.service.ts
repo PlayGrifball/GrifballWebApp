@@ -74,6 +74,41 @@ export class VodService extends BaseService {
     );
   }
 
+  /** Path part for operation `getVodLinkOptions()` */
+  static readonly GetVodLinkOptionsPath = '/seasons/{seasonID}/vod-link-options';
+
+  /**
+   * What a season's unresolved VOD can be linked to (its matches, teams and players). Sysadmins only.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getVodLinkOptions()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getVodLinkOptions$Response(params: GetVodLinkOptions$Params, context?: HttpContext): Observable<StrictHttpResponse<VodLinkOptionsDto>> {
+    const obs = getVodLinkOptions(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * What a season's unresolved VOD can be linked to (its matches, teams and players). Sysadmins only.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getVodLinkOptions$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getVodLinkOptions(params: GetVodLinkOptions$Params, context?: HttpContext): Observable<VodLinkOptionsDto> {
+    const resp = this.getVodLinkOptions$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<VodLinkOptionsDto>): VodLinkOptionsDto => r.body)
+    );
+  }
+
   /** Path part for operation `getSeasonVods()` */
   static readonly GetSeasonVodsPath = '/seasons/{seasonID}/vods';
 
@@ -179,41 +214,6 @@ export class VodService extends BaseService {
     );
   }
 
-  /** Path part for operation `getVodReview()` */
-  static readonly GetVodReviewPath = '/vods/review';
-
-  /**
-   * The VODs waiting for a decision, with the matcher's suggestion.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getVodReview()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getVodReview$Response(params?: GetVodReview$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<VodReviewDto>>> {
-    const obs = getVodReview(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * The VODs waiting for a decision, with the matcher's suggestion.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getVodReview$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getVodReview(params?: GetVodReview$Params, context?: HttpContext): Observable<Array<VodReviewDto>> {
-    const resp = this.getVodReview$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<Array<VodReviewDto>>): Array<VodReviewDto> => r.body)
-    );
-  }
-
   /** Path part for operation `getVodLinkSeasons()` */
   static readonly GetVodLinkSeasonsPath = '/vods/link-seasons';
 
@@ -249,73 +249,38 @@ export class VodService extends BaseService {
     );
   }
 
-  /** Path part for operation `getVodLinkOptions()` */
-  static readonly GetVodLinkOptionsPath = '/seasons/{seasonID}/vod-link-options';
+  /** Path part for operation `getVodReview()` */
+  static readonly GetVodReviewPath = '/vods/review';
 
   /**
-   * What a season's unresolved VOD can be linked to (its matches, teams and players). Sysadmins only.
+   * The VODs waiting for a decision, with the matcher's suggestion.
    *
    *
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getVodLinkOptions()` instead.
+   * To access only the response body, use `getVodReview()` instead.
    *
    * This method doesn't expect any request body.
    */
-  getVodLinkOptions$Response(params: GetVodLinkOptions$Params, context?: HttpContext): Observable<StrictHttpResponse<VodLinkOptionsDto>> {
-    const obs = getVodLinkOptions(this.http, this.rootUrl, params, context);
+  getVodReview$Response(params?: GetVodReview$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<VodReviewDto>>> {
+    const obs = getVodReview(this.http, this.rootUrl, params, context);
     return obs;
   }
 
   /**
-   * What a season's unresolved VOD can be linked to (its matches, teams and players). Sysadmins only.
+   * The VODs waiting for a decision, with the matcher's suggestion.
    *
    *
    *
    * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getVodLinkOptions$Response()` instead.
+   * To access the full response (for headers, for example), `getVodReview$Response()` instead.
    *
    * This method doesn't expect any request body.
    */
-  getVodLinkOptions(params: GetVodLinkOptions$Params, context?: HttpContext): Observable<VodLinkOptionsDto> {
-    const resp = this.getVodLinkOptions$Response(params, context);
+  getVodReview(params?: GetVodReview$Params, context?: HttpContext): Observable<Array<VodReviewDto>> {
+    const resp = this.getVodReview$Response(params, context);
     return resp.pipe(
-      map((r: StrictHttpResponse<VodLinkOptionsDto>): VodLinkOptionsDto => r.body)
-    );
-  }
-
-  /** Path part for operation `linkVod()` */
-  static readonly LinkVodPath = '/vods/{vodID}/link';
-
-  /**
-   * Links a VOD to a match, season, team or player. Sysadmins only.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `linkVod()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  linkVod$Response(params: LinkVod$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-    const obs = linkVod(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Links a VOD to a match, season, team or player. Sysadmins only.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `linkVod$Response()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  linkVod(params: LinkVod$Params, context?: HttpContext): Observable<void> {
-    const resp = this.linkVod$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
+      map((r: StrictHttpResponse<Array<VodReviewDto>>): Array<VodReviewDto> => r.body)
     );
   }
 
@@ -349,6 +314,41 @@ export class VodService extends BaseService {
    */
   dismissVod(params: DismissVod$Params, context?: HttpContext): Observable<void> {
     const resp = this.dismissVod$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
+  /** Path part for operation `linkVod()` */
+  static readonly LinkVodPath = '/vods/{vodID}/link';
+
+  /**
+   * Links a VOD to a match, season, team or player. Sysadmins only.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `linkVod()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  linkVod$Response(params: LinkVod$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = linkVod(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Links a VOD to a match, season, team or player. Sysadmins only.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `linkVod$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  linkVod(params: LinkVod$Params, context?: HttpContext): Observable<void> {
+    const resp = this.linkVod$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
     );

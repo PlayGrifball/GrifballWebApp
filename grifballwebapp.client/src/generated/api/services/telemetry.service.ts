@@ -32,38 +32,38 @@ export class TelemetryService extends BaseService {
     super(config, http);
   }
 
-  /** Path part for operation `getTelemetryStatus()` */
-  static readonly GetTelemetryStatusPath = '/telemetry/status';
+  /** Path part for operation `getTelemetryLogs()` */
+  static readonly GetTelemetryLogsPath = '/telemetry/logs';
 
   /**
-   * Which telemetry backends (Loki, Prometheus, Tempo) are configured.
+   * Log lines, newest first, from the minutes before end (default now).
    *
    *
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getTelemetryStatus()` instead.
+   * To access only the response body, use `getTelemetryLogs()` instead.
    *
    * This method doesn't expect any request body.
    */
-  getTelemetryStatus$Response(params?: GetTelemetryStatus$Params, context?: HttpContext): Observable<StrictHttpResponse<TelemetryStatusDto>> {
-    const obs = getTelemetryStatus(this.http, this.rootUrl, params, context);
+  getTelemetryLogs$Response(params?: GetTelemetryLogs$Params, context?: HttpContext): Observable<StrictHttpResponse<LogsDto>> {
+    const obs = getTelemetryLogs(this.http, this.rootUrl, params, context);
     return obs;
   }
 
   /**
-   * Which telemetry backends (Loki, Prometheus, Tempo) are configured.
+   * Log lines, newest first, from the minutes before end (default now).
    *
    *
    *
    * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getTelemetryStatus$Response()` instead.
+   * To access the full response (for headers, for example), `getTelemetryLogs$Response()` instead.
    *
    * This method doesn't expect any request body.
    */
-  getTelemetryStatus(params?: GetTelemetryStatus$Params, context?: HttpContext): Observable<TelemetryStatusDto> {
-    const resp = this.getTelemetryStatus$Response(params, context);
+  getTelemetryLogs(params?: GetTelemetryLogs$Params, context?: HttpContext): Observable<LogsDto> {
+    const resp = this.getTelemetryLogs$Response(params, context);
     return resp.pipe(
-      map((r: StrictHttpResponse<TelemetryStatusDto>): TelemetryStatusDto => r.body)
+      map((r: StrictHttpResponse<LogsDto>): LogsDto => r.body)
     );
   }
 
@@ -102,38 +102,38 @@ export class TelemetryService extends BaseService {
     );
   }
 
-  /** Path part for operation `getTelemetryLogs()` */
-  static readonly GetTelemetryLogsPath = '/telemetry/logs';
+  /** Path part for operation `getTelemetryStatus()` */
+  static readonly GetTelemetryStatusPath = '/telemetry/status';
 
   /**
-   * Log lines, newest first, from the minutes before end (default now).
+   * Which telemetry backends (Loki, Prometheus, Tempo) are configured.
    *
    *
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getTelemetryLogs()` instead.
+   * To access only the response body, use `getTelemetryStatus()` instead.
    *
    * This method doesn't expect any request body.
    */
-  getTelemetryLogs$Response(params?: GetTelemetryLogs$Params, context?: HttpContext): Observable<StrictHttpResponse<LogsDto>> {
-    const obs = getTelemetryLogs(this.http, this.rootUrl, params, context);
+  getTelemetryStatus$Response(params?: GetTelemetryStatus$Params, context?: HttpContext): Observable<StrictHttpResponse<TelemetryStatusDto>> {
+    const obs = getTelemetryStatus(this.http, this.rootUrl, params, context);
     return obs;
   }
 
   /**
-   * Log lines, newest first, from the minutes before end (default now).
+   * Which telemetry backends (Loki, Prometheus, Tempo) are configured.
    *
    *
    *
    * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getTelemetryLogs$Response()` instead.
+   * To access the full response (for headers, for example), `getTelemetryStatus$Response()` instead.
    *
    * This method doesn't expect any request body.
    */
-  getTelemetryLogs(params?: GetTelemetryLogs$Params, context?: HttpContext): Observable<LogsDto> {
-    const resp = this.getTelemetryLogs$Response(params, context);
+  getTelemetryStatus(params?: GetTelemetryStatus$Params, context?: HttpContext): Observable<TelemetryStatusDto> {
+    const resp = this.getTelemetryStatus$Response(params, context);
     return resp.pipe(
-      map((r: StrictHttpResponse<LogsDto>): LogsDto => r.body)
+      map((r: StrictHttpResponse<TelemetryStatusDto>): TelemetryStatusDto => r.body)
     );
   }
 

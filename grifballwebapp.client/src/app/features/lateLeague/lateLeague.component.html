@@ -15,7 +15,7 @@
             <td class="hud-num">{{i + 1}}</td>
             <td><a [routerLink]="['/profile', p.userID]">{{p.gamertag}}</a></td>
             <td>{{p.gameVersionName ?? '-'}}</td>
-            <td class="hud-num">{{p.gamesPlayed}}@if (p.gamesDecidedByVote) {<span class="by-vote hud-muted"> ({{p.gamesDecidedByVote}} by vote)</span>}</td>
+            <td class="hud-num">{{p.gamesPlayed}}@if (p.gamesDecidedByVote) {<span class="by-vote hud-muted"> ({{p.gamesDecidedByVote}} by vote or staff)</span>}</td>
             <td class="hud-num">{{p.wins}}-{{p.losses}}</td>
             <td class="hud-num">{{p.winPercent != null ? p.winPercent + '%' : '-'}}</td>
             <td class="hud-num">{{p.goals}}</td>
@@ -31,7 +31,7 @@
     </table>
   </div>
   @if (anyByVote(players)) {
-    <p class="hud-muted vote-note">A game decided by its players' vote counts in GP and W-L only: it has no box score, so no goals, kills or stops.</p>
+    <p class="hud-muted vote-note">A game decided by its players' vote or by staff counts in GP and W-L only: it has no box score, so no goals, kills or stops.</p>
   }
 </ng-template>
 
@@ -100,6 +100,9 @@
 
     <app-late-league-queue [showLink]="false" />
     @if (isStaff()) {
+      <app-late-league-staff-matches />
+      <app-late-league-staff-queue />
+      <app-late-league-player-tools />
       <app-late-league-low-priority />
     }
 
@@ -108,7 +111,7 @@
       @if (queue(); as q) {
         <p class="hud-muted facts">
           <span>{{q.gameCount}} games played</span>
-          @if (q.voteDecidedGameCount) {<span>{{q.voteDecidedGameCount}} decided by vote</span>}
+          @if (q.voteDecidedGameCount) {<span>{{q.voteDecidedGameCount}} decided by vote or staff</span>}
           <span>{{q.players.length}} players</span>
         </p>
         @if (q.players.length) {

@@ -78,41 +78,6 @@ export class GamertagClaimsService extends BaseService {
     );
   }
 
-  /** Path part for operation `mergeDuplicate()` */
-  static readonly MergeDuplicatePath = '/duplicate-suggestions/merge';
-
-  /**
-   * Merges a suggested placeholder into the other user (audited).
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `mergeDuplicate()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  mergeDuplicate$Response(params?: MergeDuplicate$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-    const obs = mergeDuplicate(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Merges a suggested placeholder into the other user (audited).
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `mergeDuplicate$Response()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  mergeDuplicate(params?: MergeDuplicate$Params, context?: HttpContext): Observable<void> {
-    const resp = this.mergeDuplicate$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
-    );
-  }
-
   /** Path part for operation `dismissDuplicate()` */
   static readonly DismissDuplicatePath = '/duplicate-suggestions/dismiss';
 
@@ -148,75 +113,143 @@ export class GamertagClaimsService extends BaseService {
     );
   }
 
-  /** Path part for operation `lookUpXuids()` */
-  static readonly LookUpXuidsPath = '/xuid-lookups/run';
+  /** Path part for operation `mergeDuplicate()` */
+  static readonly MergeDuplicatePath = '/duplicate-suggestions/merge';
 
   /**
-   * Looks up the XUIDs of import placeholders again (those not found or failed), in the background: the
-   *             worker role runs them, throttled.
+   * Merges a suggested placeholder into the other user (audited).
    *
    *
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `lookUpXuids()` instead.
+   * To access only the response body, use `mergeDuplicate()` instead.
    *
-   * This method doesn't expect any request body.
+   * This method sends `application/json` and handles request body of type `application/json`.
    */
-  lookUpXuids$Response(params?: LookUpXuids$Params, context?: HttpContext): Observable<StrictHttpResponse<XuidLookupStatusDto>> {
-    const obs = lookUpXuids(this.http, this.rootUrl, params, context);
+  mergeDuplicate$Response(params?: MergeDuplicate$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = mergeDuplicate(this.http, this.rootUrl, params, context);
     return obs;
   }
 
   /**
-   * Looks up the XUIDs of import placeholders again (those not found or failed), in the background: the
-   *             worker role runs them, throttled.
+   * Merges a suggested placeholder into the other user (audited).
    *
    *
    *
    * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `lookUpXuids$Response()` instead.
+   * To access the full response (for headers, for example), `mergeDuplicate$Response()` instead.
    *
-   * This method doesn't expect any request body.
+   * This method sends `application/json` and handles request body of type `application/json`.
    */
-  lookUpXuids(params?: LookUpXuids$Params, context?: HttpContext): Observable<XuidLookupStatusDto> {
-    const resp = this.lookUpXuids$Response(params, context);
+  mergeDuplicate(params?: MergeDuplicate$Params, context?: HttpContext): Observable<void> {
+    const resp = this.mergeDuplicate$Response(params, context);
     return resp.pipe(
-      map((r: StrictHttpResponse<XuidLookupStatusDto>): XuidLookupStatusDto => r.body)
+      map((r: StrictHttpResponse<void>): void => r.body)
     );
   }
 
-  /** Path part for operation `getXuidLookupStatus()` */
-  static readonly GetXuidLookupStatusPath = '/xuid-lookups/status';
+  /** Path part for operation `getGamertagClaims()` */
+  static readonly GetGamertagClaimsPath = '/gamertag-claims';
 
   /**
-   * The background XUID lookup's status.
+   * Gamertag claims, pending by default.
    *
    *
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getXuidLookupStatus()` instead.
+   * To access only the response body, use `getGamertagClaims()` instead.
    *
    * This method doesn't expect any request body.
    */
-  getXuidLookupStatus$Response(params?: GetXuidLookupStatus$Params, context?: HttpContext): Observable<StrictHttpResponse<XuidLookupStatusDto>> {
-    const obs = getXuidLookupStatus(this.http, this.rootUrl, params, context);
+  getGamertagClaims$Response(params?: GetGamertagClaims$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<GamertagClaimDto>>> {
+    const obs = getGamertagClaims(this.http, this.rootUrl, params, context);
     return obs;
   }
 
   /**
-   * The background XUID lookup's status.
+   * Gamertag claims, pending by default.
    *
    *
    *
    * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getXuidLookupStatus$Response()` instead.
+   * To access the full response (for headers, for example), `getGamertagClaims$Response()` instead.
    *
    * This method doesn't expect any request body.
    */
-  getXuidLookupStatus(params?: GetXuidLookupStatus$Params, context?: HttpContext): Observable<XuidLookupStatusDto> {
-    const resp = this.getXuidLookupStatus$Response(params, context);
+  getGamertagClaims(params?: GetGamertagClaims$Params, context?: HttpContext): Observable<Array<GamertagClaimDto>> {
+    const resp = this.getGamertagClaims$Response(params, context);
     return resp.pipe(
-      map((r: StrictHttpResponse<XuidLookupStatusDto>): XuidLookupStatusDto => r.body)
+      map((r: StrictHttpResponse<Array<GamertagClaimDto>>): Array<GamertagClaimDto> => r.body)
+    );
+  }
+
+  /** Path part for operation `approveGamertagClaim()` */
+  static readonly ApproveGamertagClaimPath = '/gamertag-claims/{claimID}/approve';
+
+  /**
+   * Records the gamertag as the Xbox account's and merges the placeholder into the account's user.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `approveGamertagClaim()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  approveGamertagClaim$Response(params: ApproveGamertagClaim$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = approveGamertagClaim(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Records the gamertag as the Xbox account's and merges the placeholder into the account's user.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `approveGamertagClaim$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  approveGamertagClaim(params: ApproveGamertagClaim$Params, context?: HttpContext): Observable<void> {
+    const resp = this.approveGamertagClaim$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
+  /** Path part for operation `rejectGamertagClaim()` */
+  static readonly RejectGamertagClaimPath = '/gamertag-claims/{claimID}/reject';
+
+  /**
+   * Rejects a gamertag claim, with an optional reason shown to the claimant.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `rejectGamertagClaim()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  rejectGamertagClaim$Response(params: RejectGamertagClaim$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = rejectGamertagClaim(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Rejects a gamertag claim, with an optional reason shown to the claimant.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `rejectGamertagClaim$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  rejectGamertagClaim(params: RejectGamertagClaim$Params, context?: HttpContext): Observable<void> {
+    const resp = this.rejectGamertagClaim$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
     );
   }
 
@@ -325,108 +358,75 @@ export class GamertagClaimsService extends BaseService {
     );
   }
 
-  /** Path part for operation `getGamertagClaims()` */
-  static readonly GetGamertagClaimsPath = '/gamertag-claims';
+  /** Path part for operation `lookUpXuids()` */
+  static readonly LookUpXuidsPath = '/xuid-lookups/run';
 
   /**
-   * Gamertag claims, pending by default.
+   * Looks up the XUIDs of import placeholders again (those not found or failed), in the background: the
+   *             worker role runs them, throttled.
    *
    *
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getGamertagClaims()` instead.
+   * To access only the response body, use `lookUpXuids()` instead.
    *
    * This method doesn't expect any request body.
    */
-  getGamertagClaims$Response(params?: GetGamertagClaims$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<GamertagClaimDto>>> {
-    const obs = getGamertagClaims(this.http, this.rootUrl, params, context);
+  lookUpXuids$Response(params?: LookUpXuids$Params, context?: HttpContext): Observable<StrictHttpResponse<XuidLookupStatusDto>> {
+    const obs = lookUpXuids(this.http, this.rootUrl, params, context);
     return obs;
   }
 
   /**
-   * Gamertag claims, pending by default.
+   * Looks up the XUIDs of import placeholders again (those not found or failed), in the background: the
+   *             worker role runs them, throttled.
    *
    *
    *
    * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getGamertagClaims$Response()` instead.
+   * To access the full response (for headers, for example), `lookUpXuids$Response()` instead.
    *
    * This method doesn't expect any request body.
    */
-  getGamertagClaims(params?: GetGamertagClaims$Params, context?: HttpContext): Observable<Array<GamertagClaimDto>> {
-    const resp = this.getGamertagClaims$Response(params, context);
+  lookUpXuids(params?: LookUpXuids$Params, context?: HttpContext): Observable<XuidLookupStatusDto> {
+    const resp = this.lookUpXuids$Response(params, context);
     return resp.pipe(
-      map((r: StrictHttpResponse<Array<GamertagClaimDto>>): Array<GamertagClaimDto> => r.body)
+      map((r: StrictHttpResponse<XuidLookupStatusDto>): XuidLookupStatusDto => r.body)
     );
   }
 
-  /** Path part for operation `approveGamertagClaim()` */
-  static readonly ApproveGamertagClaimPath = '/gamertag-claims/{claimID}/approve';
+  /** Path part for operation `getXuidLookupStatus()` */
+  static readonly GetXuidLookupStatusPath = '/xuid-lookups/status';
 
   /**
-   * Records the gamertag as the Xbox account's and merges the placeholder into the account's user.
+   * The background XUID lookup's status.
    *
    *
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `approveGamertagClaim()` instead.
+   * To access only the response body, use `getXuidLookupStatus()` instead.
    *
    * This method doesn't expect any request body.
    */
-  approveGamertagClaim$Response(params: ApproveGamertagClaim$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-    const obs = approveGamertagClaim(this.http, this.rootUrl, params, context);
+  getXuidLookupStatus$Response(params?: GetXuidLookupStatus$Params, context?: HttpContext): Observable<StrictHttpResponse<XuidLookupStatusDto>> {
+    const obs = getXuidLookupStatus(this.http, this.rootUrl, params, context);
     return obs;
   }
 
   /**
-   * Records the gamertag as the Xbox account's and merges the placeholder into the account's user.
+   * The background XUID lookup's status.
    *
    *
    *
    * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `approveGamertagClaim$Response()` instead.
+   * To access the full response (for headers, for example), `getXuidLookupStatus$Response()` instead.
    *
    * This method doesn't expect any request body.
    */
-  approveGamertagClaim(params: ApproveGamertagClaim$Params, context?: HttpContext): Observable<void> {
-    const resp = this.approveGamertagClaim$Response(params, context);
+  getXuidLookupStatus(params?: GetXuidLookupStatus$Params, context?: HttpContext): Observable<XuidLookupStatusDto> {
+    const resp = this.getXuidLookupStatus$Response(params, context);
     return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
-    );
-  }
-
-  /** Path part for operation `rejectGamertagClaim()` */
-  static readonly RejectGamertagClaimPath = '/gamertag-claims/{claimID}/reject';
-
-  /**
-   * Rejects a gamertag claim, with an optional reason shown to the claimant.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `rejectGamertagClaim()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  rejectGamertagClaim$Response(params: RejectGamertagClaim$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-    const obs = rejectGamertagClaim(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Rejects a gamertag claim, with an optional reason shown to the claimant.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `rejectGamertagClaim$Response()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  rejectGamertagClaim(params: RejectGamertagClaim$Params, context?: HttpContext): Observable<void> {
-    const resp = this.rejectGamertagClaim$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
+      map((r: StrictHttpResponse<XuidLookupStatusDto>): XuidLookupStatusDto => r.body)
     );
   }
 

@@ -661,7 +661,7 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
               { seasonID: 13, name: 'Winter Campaign', start: '2026-11-20T00:00:00Z', end: '2027-02-15T00:00:00Z', eventType: 'Season' },
             ]),
     // The home page's matchmaking queue panel (its live updates come over hub/LiveHub, which hubMock.mts answers)
-    '/api/queue': answer('getQueueStatus', { count: 6, open: true, signedIn: role !== 'anon', hasGamertag: role !== 'anon', inQueue: false, inMatch: false, lowPriorityGames: 0 }),
+    '/api/queue': answer('getQueueStatus', { count: 6, open: true, signedIn: role !== 'anon', hasGamertag: role !== 'anon', inQueue: false, inMatch: false, lowPriorityGames: 0, banned: false }),
     // The season list: the home page's past seasons and the seasons page (the backfilled season 5 among them)
     '/api/seasons': answer('getSeasonList', {
               totalCount: 7,

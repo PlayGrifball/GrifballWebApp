@@ -108,41 +108,6 @@ export class BackupService extends BaseService {
     );
   }
 
-  /** Path part for operation `backupDownloadStatus()` */
-  static readonly BackupDownloadStatusPath = '/backups/{format}/status';
-
-  /**
-   * The format's backup (one kept a format): being made, made, or failed; and the format being made now, whichever. 400 for another format.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `backupDownloadStatus()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  backupDownloadStatus$Response(params: BackupDownloadStatus$Params, context?: HttpContext): Observable<StrictHttpResponse<BackupDownloadStatus>> {
-    const obs = backupDownloadStatus(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * The format's backup (one kept a format): being made, made, or failed; and the format being made now, whichever. 400 for another format.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `backupDownloadStatus$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  backupDownloadStatus(params: BackupDownloadStatus$Params, context?: HttpContext): Observable<BackupDownloadStatus> {
-    const resp = this.backupDownloadStatus$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<BackupDownloadStatus>): BackupDownloadStatus => r.body)
-    );
-  }
-
   /** Path part for operation `backupDownload()` */
   static readonly BackupDownloadPath = '/backups/{format}/file';
 
@@ -175,6 +140,41 @@ export class BackupService extends BaseService {
     const resp = this.backupDownload$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<Blob>): Blob => r.body)
+    );
+  }
+
+  /** Path part for operation `backupDownloadStatus()` */
+  static readonly BackupDownloadStatusPath = '/backups/{format}/status';
+
+  /**
+   * The format's backup (one kept a format): being made, made, or failed; and the format being made now, whichever. 400 for another format.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `backupDownloadStatus()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  backupDownloadStatus$Response(params: BackupDownloadStatus$Params, context?: HttpContext): Observable<StrictHttpResponse<BackupDownloadStatus>> {
+    const obs = backupDownloadStatus(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * The format's backup (one kept a format): being made, made, or failed; and the format being made now, whichever. 400 for another format.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `backupDownloadStatus$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  backupDownloadStatus(params: BackupDownloadStatus$Params, context?: HttpContext): Observable<BackupDownloadStatus> {
+    const resp = this.backupDownloadStatus$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<BackupDownloadStatus>): BackupDownloadStatus => r.body)
     );
   }
 

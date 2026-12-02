@@ -33,6 +33,41 @@ export class JobsService extends BaseService {
     super(config, http);
   }
 
+  /** Path part for operation `interruptJob()` */
+  static readonly InterruptJobPath = '/job-runs/{fireInstanceID}/interrupt';
+
+  /**
+   * Asks a running job to stop. 404 when it isn't running any more.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `interruptJob()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  interruptJob$Response(params: InterruptJob$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = interruptJob(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Asks a running job to stop. 404 when it isn't running any more.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `interruptJob$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  interruptJob(params: InterruptJob$Params, context?: HttpContext): Observable<void> {
+    const resp = this.interruptJob$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
   /** Path part for operation `getJobs()` */
   static readonly GetJobsPath = '/jobs';
 
@@ -68,38 +103,73 @@ export class JobsService extends BaseService {
     );
   }
 
-  /** Path part for operation `getJobHistory()` */
-  static readonly GetJobHistoryPath = '/jobs/{group}/{name}/runs';
+  /** Path part for operation `setJobInterval()` */
+  static readonly SetJobIntervalPath = '/jobs/{group}/{name}/interval';
 
   /**
-   * A job's latest runs, newest first (a week of them at most, and 200 per job: JobsServiceCollectionExtensions).
+   * Changes how often a job's schedule fires. Sysadmins only.
    *
    *
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getJobHistory()` instead.
+   * To access only the response body, use `setJobInterval()` instead.
    *
-   * This method doesn't expect any request body.
+   * This method sends `application/json` and handles request body of type `application/json`.
    */
-  getJobHistory$Response(params: GetJobHistory$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<JobRunDto>>> {
-    const obs = getJobHistory(this.http, this.rootUrl, params, context);
+  setJobInterval$Response(params: SetJobInterval$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = setJobInterval(this.http, this.rootUrl, params, context);
     return obs;
   }
 
   /**
-   * A job's latest runs, newest first (a week of them at most, and 200 per job: JobsServiceCollectionExtensions).
+   * Changes how often a job's schedule fires. Sysadmins only.
    *
    *
    *
    * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getJobHistory$Response()` instead.
+   * To access the full response (for headers, for example), `setJobInterval$Response()` instead.
    *
-   * This method doesn't expect any request body.
+   * This method sends `application/json` and handles request body of type `application/json`.
    */
-  getJobHistory(params: GetJobHistory$Params, context?: HttpContext): Observable<Array<JobRunDto>> {
-    const resp = this.getJobHistory$Response(params, context);
+  setJobInterval(params: SetJobInterval$Params, context?: HttpContext): Observable<void> {
+    const resp = this.setJobInterval$Response(params, context);
     return resp.pipe(
-      map((r: StrictHttpResponse<Array<JobRunDto>>): Array<JobRunDto> => r.body)
+      map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
+  /** Path part for operation `setJobPaused()` */
+  static readonly SetJobPausedPath = '/jobs/{group}/{name}/paused';
+
+  /**
+   * Pauses or resumes a job's schedule. Sysadmins only.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `setJobPaused()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  setJobPaused$Response(params: SetJobPaused$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = setJobPaused(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Pauses or resumes a job's schedule. Sysadmins only.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `setJobPaused$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  setJobPaused(params: SetJobPaused$Params, context?: HttpContext): Observable<void> {
+    const resp = this.setJobPaused$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
     );
   }
 
@@ -142,73 +212,38 @@ export class JobsService extends BaseService {
     );
   }
 
-  /** Path part for operation `setJobPaused()` */
-  static readonly SetJobPausedPath = '/jobs/{group}/{name}/paused';
+  /** Path part for operation `getJobHistory()` */
+  static readonly GetJobHistoryPath = '/jobs/{group}/{name}/runs';
 
   /**
-   * Pauses or resumes a job's schedule. Sysadmins only.
+   * A job's latest runs, newest first (a week of them at most, and 200 per job: JobsServiceCollectionExtensions).
    *
    *
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `setJobPaused()` instead.
+   * To access only the response body, use `getJobHistory()` instead.
    *
-   * This method sends `application/json` and handles request body of type `application/json`.
+   * This method doesn't expect any request body.
    */
-  setJobPaused$Response(params: SetJobPaused$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-    const obs = setJobPaused(this.http, this.rootUrl, params, context);
+  getJobHistory$Response(params: GetJobHistory$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<JobRunDto>>> {
+    const obs = getJobHistory(this.http, this.rootUrl, params, context);
     return obs;
   }
 
   /**
-   * Pauses or resumes a job's schedule. Sysadmins only.
+   * A job's latest runs, newest first (a week of them at most, and 200 per job: JobsServiceCollectionExtensions).
    *
    *
    *
    * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `setJobPaused$Response()` instead.
+   * To access the full response (for headers, for example), `getJobHistory$Response()` instead.
    *
-   * This method sends `application/json` and handles request body of type `application/json`.
+   * This method doesn't expect any request body.
    */
-  setJobPaused(params: SetJobPaused$Params, context?: HttpContext): Observable<void> {
-    const resp = this.setJobPaused$Response(params, context);
+  getJobHistory(params: GetJobHistory$Params, context?: HttpContext): Observable<Array<JobRunDto>> {
+    const resp = this.getJobHistory$Response(params, context);
     return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
-    );
-  }
-
-  /** Path part for operation `setJobInterval()` */
-  static readonly SetJobIntervalPath = '/jobs/{group}/{name}/interval';
-
-  /**
-   * Changes how often a job's schedule fires. Sysadmins only.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `setJobInterval()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  setJobInterval$Response(params: SetJobInterval$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-    const obs = setJobInterval(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Changes how often a job's schedule fires. Sysadmins only.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `setJobInterval$Response()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  setJobInterval(params: SetJobInterval$Params, context?: HttpContext): Observable<void> {
-    const resp = this.setJobInterval$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
+      map((r: StrictHttpResponse<Array<JobRunDto>>): Array<JobRunDto> => r.body)
     );
   }
 
@@ -242,41 +277,6 @@ export class JobsService extends BaseService {
    */
   resetJobSchedule(params: ResetJobSchedule$Params, context?: HttpContext): Observable<void> {
     const resp = this.resetJobSchedule$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
-    );
-  }
-
-  /** Path part for operation `interruptJob()` */
-  static readonly InterruptJobPath = '/job-runs/{fireInstanceID}/interrupt';
-
-  /**
-   * Asks a running job to stop. 404 when it isn't running any more.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `interruptJob()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  interruptJob$Response(params: InterruptJob$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-    const obs = interruptJob(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Asks a running job to stop. 404 when it isn't running any more.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `interruptJob$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  interruptJob(params: InterruptJob$Params, context?: HttpContext): Observable<void> {
-    const resp = this.interruptJob$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
     );
