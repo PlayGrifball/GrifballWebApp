@@ -78,11 +78,12 @@ public class LateLeagueStaffControllerUnitTests : SqliteGrifballContextFixture
         var ended = await controller.EndMatch(match.Id, new EndMatchRequest { Winner = MatchedSide.Home }, CancellationToken.None);
         var again = await controller.EndMatch(match.Id, new EndMatchRequest { Winner = MatchedSide.Home }, CancellationToken.None);
         var missing = await controller.EndMatch(99_999, new EndMatchRequest { Winner = MatchedSide.Home }, CancellationToken.None);
+        var status = (await Db.MatchedMatches.SingleAsync(m => m.Id == match.Id)).Status;
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(ended.Value!.Requeued, Is.Zero);
-            Assert.That(Db.MatchedMatches.Single(m => m.Id == match.Id).Status, Is.EqualTo(MatchedMatchStatus.StaffDecided));
+            Assert.That(status, Is.EqualTo(MatchedMatchStatus.StaffDecided));
             again.AssertProblem(StatusCodes.Status409Conflict, "That match is over already");
             missing.AssertProblem(StatusCodes.Status404NotFound, "There is no such Late League match");
         }
