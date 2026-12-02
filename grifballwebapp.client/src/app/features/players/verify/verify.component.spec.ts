@@ -1,4 +1,4 @@
-import { Component, PLATFORM_ID, input, signal } from '@angular/core';
+import { PLATFORM_ID, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { Location } from '@angular/common';
@@ -6,18 +6,7 @@ import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { of } from 'rxjs';
 import { AccountService } from '@core/auth/account.service';
-import { XboxVerificationComponent } from '../profile/xboxVerification/xboxVerification.component';
 import { VerifyComponent } from './verify.component';
-
-// Its own spec covers the prompt.
-let reloads = 0;
-@Component({ selector: 'app-xbox-verification', template: '<p>prompt</p>' })
-class XboxVerificationStubComponent {
-  readonly userID = input.required<number>();
-  reload(): void {
-    reloads++;
-  }
-}
 
 describe('VerifyComponent', () => {
   let fixture: ComponentFixture<VerifyComponent>;
@@ -39,9 +28,6 @@ describe('VerifyComponent', () => {
         { provide: PLATFORM_ID, useValue: platform },
         { provide: AccountService, useValue: { personID, isLoggedIn: () => personID() !== null, whenKnown: () => of(null) } },
       ],
-    }).overrideComponent(VerifyComponent, {
-      remove: { imports: [XboxVerificationComponent] },
-      add: { imports: [XboxVerificationStubComponent] },
     });
     router = TestBed.inject(Router);
     http = TestBed.inject(HttpTestingController);
@@ -51,12 +37,18 @@ describe('VerifyComponent', () => {
   }
 
   beforeEach(() => {
-    reloads = 0;
     query = {};
     location = jasmine.createSpyObj('Location', ['replaceState']);
   });
 
-  afterEach(() => http.verify());
+  // The prompt (its own spec covers it) asks for the player's status as the page opens
+  const statusUrl = '/api/me/xbox-verification';
+  const answerStatus = () => http.match(statusUrl).forEach(r => r.flush({ offered: true, discordOffered: true, gamertag: null, proof: null }));
+
+  afterEach(() => {
+    answerStatus();
+    http.verify();
+  });
 
   const el = () => fixture.nativeElement as HTMLElement;
   const status = () => el().querySelector('[role="status"]')?.textContent?.trim();
@@ -66,6 +58,7 @@ describe('VerifyComponent', () => {
     create();
 
     expect(el().querySelector('app-xbox-verification')).not.toBeNull();
+    expect(http.match(statusUrl)).toHaveSize(1);
     expect(el().querySelector('a')!.getAttribute('href')).toBe('/profile/21');
     expect(router.navigate).not.toHaveBeenCalled();
   });
@@ -96,23 +89,28 @@ describe('VerifyComponent', () => {
     it('finishes the proof, clearing the query parameter', () => {
       create();
       expect(location.replaceState).toHaveBeenCalledWith('/verify');
+      answerStatus();
 
       http.expectOne(url).flush(null, { status: 204, statusText: 'No Content' });
       fixture.detectChanges();
 
       expect(status()).toBe('Verified with the Xbox account connected to your Discord.');
-      expect(reloads).withContext('the prompt asks again, or it stays on screen over the news').toBe(1);
+      // The prompt asked as the page opened, before this proof: it asks again, or it stays on screen over the news
+      http.expectOne(statusUrl).flush({ offered: true, discordOffered: true, gamertag: 'Sgt Grif', proof: 'DiscordConnection' });
+      fixture.detectChanges();
+      expect(el().textContent).toContain('Verified Xbox account');
     });
 
     it('says why it could not', () => {
       create();
+      answerStatus();
 
       http.expectOne(url).flush(JSON.stringify({ detail: 'Your Discord has no verified Xbox account connected.' }), { status: 400, statusText: 'Bad Request' });
       fixture.detectChanges();
 
       expect(status()).toBe('Your Discord has no verified Xbox account connected.');
       expect(el().querySelector('.verify-merge')).toBeNull();
-      expect(reloads).toBe(0);
+      expect(http.match(statusUrl)).withContext('nothing was proven: nothing to ask again').toHaveSize(0);
     });
 
     it('offers to merge the account that has that Discord, and merges when asked', () => {
