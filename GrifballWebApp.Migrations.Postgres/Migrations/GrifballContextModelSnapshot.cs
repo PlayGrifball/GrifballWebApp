@@ -6975,7 +6975,9 @@ namespace GrifballWebApp.Migrations.Postgres.Migrations
                         .HasColumnType("integer");
 
                     b.Property<int>("LowPriorityGames")
-                        .HasColumnType("integer");
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
 
                     b.Property<int>("MMR")
                         .HasColumnType("integer");

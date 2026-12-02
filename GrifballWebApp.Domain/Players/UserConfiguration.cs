@@ -44,6 +44,8 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         entity.Property(e => e.DisplayName).HasMaxLength(User.DisplayNameMaxLength);
         entity.Property(e => e.ProfilePicture).HasDefaultValue(ProfilePictureChoice.Spartan).HasSentinel(ProfilePictureChoice.Spartan);
         entity.Property(e => e.Theme).HasMaxLength(User.ThemeMaxLength);
+        // None by default, in the database too: a row written by a model from before low priority leaves it out
+        entity.Property(e => e.LowPriorityGames).HasDefaultValue(0);
 
         // Worked out from the user name, not stored
         entity.Ignore(e => e.IsImportPlaceholder);
