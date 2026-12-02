@@ -1,0 +1,112 @@
+<div class="toolbar" role="toolbar" aria-label="Text formatting">
+  <!-- mousedown is kept from the buttons so the text stays selected -->
+  <button mat-icon-button type="button" aria-label="Bold" title="Bold (Ctrl+B)" [attr.aria-pressed]="selection().bold"
+          (mousedown)="$event.preventDefault()" (click)="bold()">
+    <mat-icon aria-hidden="true">format_bold</mat-icon>
+  </button>
+  <button mat-icon-button type="button" aria-label="Italic" title="Italic (Ctrl+I)" [attr.aria-pressed]="selection().italic"
+          (mousedown)="$event.preventDefault()" (click)="italic()">
+    <mat-icon aria-hidden="true">format_italic</mat-icon>
+  </button>
+
+  <label class="pick">
+    <span class="hud-label">Style</span>
+    <select #block (change)="this.block(block.value)">
+      <option value="paragraph" [selected]="selection().block === 'paragraph'">Text</option>
+      @for (level of headings; track level) {
+        <option [value]="'h' + level" [selected]="selection().block === 'h' + level">Heading {{ level }}</option>
+      }
+    </select>
+  </label>
+  <button mat-icon-button type="button" aria-label="Bulleted list" title="Bulleted list" [attr.aria-pressed]="selection().bulletList"
+          (mousedown)="$event.preventDefault()" (click)="bulletList()">
+    <mat-icon aria-hidden="true">format_list_bulleted</mat-icon>
+  </button>
+  <button mat-icon-button type="button" aria-label="Numbered list" title="Numbered list" [attr.aria-pressed]="selection().orderedList"
+          (mousedown)="$event.preventDefault()" (click)="orderedList()">
+    <mat-icon aria-hidden="true">format_list_numbered</mat-icon>
+  </button>
+
+  <label class="pick">
+    <span class="hud-label">Size</span>
+    <select #size (change)="this.size(size.value)">
+      <option value="" [selected]="!selection().fontSize">Normal</option>
+      @for (option of sizes; track option.value) {
+        <option [value]="option.value" [selected]="selection().fontSize === option.value">{{ option.label }}</option>
+      }
+    </select>
+  </label>
+  <label class="pick">
+    <span class="hud-label">Font</span>
+    <select #font (change)="this.font(font.value)">
+      <option value="" [selected]="!selection().fontFamily">Site font</option>
+      @for (option of fonts; track option.value) {
+        <option [value]="option.value" [selected]="selection().fontFamily === option.value">{{ option.label }}</option>
+      }
+    </select>
+  </label>
+
+  <button mat-icon-button type="button" aria-label="Link" title="Link" [attr.aria-pressed]="!!selection().link"
+          [attr.aria-expanded]="linking()" (mousedown)="$event.preventDefault()" (click)="linking.set(!linking())">
+    <mat-icon aria-hidden="true">link</mat-icon>
+  </button>
+  <button mat-icon-button type="button" aria-label="Add an image" title="Add an image" (click)="file.click()">
+    <mat-icon aria-hidden="true">image</mat-icon>
+  </button>
+  <button mat-icon-button type="button" aria-label="Add a video" title="Add a YouTube or Twitch video" [attr.aria-expanded]="adding() === 'video'"
+          (mousedown)="$event.preventDefault()" (click)="adding.set(adding() === 'video' ? null : 'video')">
+    <mat-icon aria-hidden="true">smart_display</mat-icon>
+  </button>
+  <button mat-icon-button type="button" aria-label="Add a card of a page" title="Add a card of a season, team, player or match" [attr.aria-expanded]="adding() === 'card'"
+          (mousedown)="$event.preventDefault()" (click)="adding.set(adding() === 'card' ? null : 'card')">
+    <mat-icon aria-hidden="true">style</mat-icon>
+  </button>
+  <input #file class="file" type="file" [accept]="imageTypes" multiple tabindex="-1" aria-label="Image files" (change)="pick(file)">
+
+  <button mat-icon-button type="button" aria-label="Undo" title="Undo (Ctrl+Z)" [disabled]="!selection().canUndo" (click)="undo()">
+    <mat-icon aria-hidden="true">undo</mat-icon>
+  </button>
+  <button mat-icon-button type="button" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" [disabled]="!selection().canRedo" (click)="redo()">
+    <mat-icon aria-hidden="true">redo</mat-icon>
+  </button>
+</div>
+
+@if (linking()) {
+  <div class="row">
+    <label class="grow">
+      <span class="hud-label">Link address (empty removes the link)</span>
+      <input #address type="text" [value]="selection().link" placeholder="https://… or /seasons"
+             (keydown.enter)="$event.preventDefault(); link(address.value)">
+    </label>
+    <button mat-stroked-button type="button" (click)="link(address.value)">Apply link</button>
+  </div>
+}
+
+@if (adding(); as kind) {
+  <div class="row">
+    <label class="grow">
+      <span class="hud-label">{{ kind === 'video' ? 'Address of a YouTube video, or a Twitch video or channel' : 'Address of a season, team, player or match of this site' }}</span>
+      <input #media type="text" [placeholder]="kind === 'video' ? 'https://youtu.be/…' : '/season/12 or /profile/7'"
+             (keydown.enter)="$event.preventDefault(); addBlock(media.value)">
+    </label>
+    <button mat-stroked-button type="button" (click)="addBlock(media.value)">{{ kind === 'video' ? 'Add video' : 'Add card' }}</button>
+  </div>
+}
+
+@if (selection().imageAlt !== null) {
+  <div class="row">
+    <label class="grow">
+      <span class="hud-label">Image description (for screen readers)</span>
+      <input #alt type="text" maxlength="2000" [value]="selection().imageAlt" (input)="describeImage(alt.value)">
+    </label>
+  </div>
+}
+
+<p class="status" role="status">
+  @if (uploading()) {
+    Uploading…
+  }
+  {{ problem() }}
+</p>
+
+<div #host class="text"></div>

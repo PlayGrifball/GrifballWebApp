@@ -691,6 +691,567 @@
         }
       }
     },
+    "/blog/posts": {
+      "get": {
+        "tags": [
+          "Blog"
+        ],
+        "summary": "The published posts, newest first; the blog's writers get the drafts too, ahead of them.",
+        "operationId": "GetBlogPosts",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BlogPostSummaryDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Blog"
+        ],
+        "summary": "Saves a new post as a draft. The blog's writers only.",
+        "operationId": "CreateBlogPost",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SaveBlogPostRequest"
+                  }
+                ],
+                "description": "What a writer saves of a post."
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogPostDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/blog/posts/{blogPostID}": {
+      "get": {
+        "tags": [
+          "Blog"
+        ],
+        "summary": "A post. 404 when it doesn't exist, or is a draft and the caller doesn't write the blog.",
+        "operationId": "GetBlogPost",
+        "parameters": [
+          {
+            "name": "blogPostID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogPostDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Blog"
+        ],
+        "summary": "Changes a post's title and content. The blog's writers only.",
+        "operationId": "EditBlogPost",
+        "parameters": [
+          {
+            "name": "blogPostID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SaveBlogPostRequest"
+                  }
+                ],
+                "description": "What a writer saves of a post."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogPostDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/blog/posts/{blogPostID}/publish": {
+      "post": {
+        "tags": [
+          "Blog"
+        ],
+        "summary": "Shows a draft to everyone. The blog's writers only.",
+        "operationId": "PublishBlogPost",
+        "parameters": [
+          {
+            "name": "blogPostID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogPostDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/blog/posts/{blogPostID}/unpublish": {
+      "post": {
+        "tags": [
+          "Blog"
+        ],
+        "summary": "Takes a post back to a draft. The blog's writers only.",
+        "operationId": "UnpublishBlogPost",
+        "parameters": [
+          {
+            "name": "blogPostID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogPostDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/blog/posts/{blogPostID}/delete": {
+      "post": {
+        "tags": [
+          "Blog"
+        ],
+        "summary": "Deletes a post. The blog's writers only.",
+        "operationId": "DeleteBlogPost",
+        "parameters": [
+          {
+            "name": "blogPostID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/blog/images": {
+      "post": {
+        "tags": [
+          "Blog"
+        ],
+        "summary": "Uploads an image for a post (PNG, JPEG, GIF or WebP, 5 MB at most). The blog's writers only.",
+        "operationId": "UploadBlogImage",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "image": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              },
+              "encoding": {
+                "image": {
+                  "style": "form"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogImageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/blog/feed.xml": {
+      "get": {
+        "tags": [
+          "Blog"
+        ],
+        "summary": "The blog's latest published posts as an Atom feed, for readers that follow it.",
+        "operationId": "GetBlogFeed",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/atom+xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/blog/posts/{blogPostID}/comments": {
+      "get": {
+        "tags": [
+          "Blog"
+        ],
+        "summary": "A post's comments, oldest first. 404 for a post that doesn't exist or is a draft the caller can't read.",
+        "operationId": "GetBlogComments",
+        "parameters": [
+          {
+            "name": "blogPostID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BlogCommentDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Blog"
+        ],
+        "summary": "Comments on a post, as the signed-in caller (ten in ten minutes at most).",
+        "operationId": "WriteBlogComment",
+        "parameters": [
+          {
+            "name": "blogPostID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WriteBlogCommentRequest"
+                  }
+                ],
+                "description": "What a reader writes of a comment."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogCommentDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/blog/comments/{blogCommentID}/delete": {
+      "post": {
+        "tags": [
+          "Blog"
+        ],
+        "summary": "Deletes a comment: the caller's own, or any if they write the blog.",
+        "operationId": "DeleteBlogComment",
+        "parameters": [
+          {
+            "name": "blogCommentID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/blog/images/{blogImageID}": {
+      "get": {
+        "tags": [
+          "Blog"
+        ],
+        "summary": "An uploaded image. 404 when there is none.",
+        "operationId": "GetBlogImage",
+        "parameters": [
+          {
+            "name": "blogImageID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/seasons/{seasonID}/bracket": {
       "post": {
         "tags": [
@@ -10790,6 +11351,155 @@
         "additionalProperties": false,
         "description": "What the Database Backup page shows: the server the app is on, the migration a backup is at, and the formats it can download."
       },
+      "BlogCommentDto": {
+        "required": [
+          "authorName",
+          "authorUserID",
+          "blogCommentID",
+          "body",
+          "canDelete",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "blogCommentID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "body": {
+            "type": "string"
+          },
+          "authorName": {
+            "type": "string",
+            "description": "The commenter's public name; null once they have no account.",
+            "nullable": true
+          },
+          "authorUserID": {
+            "type": "integer",
+            "description": "Their profile; null once they have no account.",
+            "format": "int32",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "canDelete": {
+            "type": "boolean",
+            "description": "Whether the caller may delete it: its writer, or one of the blog's writers."
+          }
+        },
+        "additionalProperties": false,
+        "description": "A comment on a post."
+      },
+      "BlogImageDto": {
+        "required": [
+          "blogImageID",
+          "url"
+        ],
+        "type": "object",
+        "properties": {
+          "blogImageID": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "url": {
+            "type": "string",
+            "description": "Where it is read from: what an image in a post's content points at."
+          }
+        },
+        "additionalProperties": false,
+        "description": "An uploaded image."
+      },
+      "BlogPostDto": {
+        "required": [
+          "authorName",
+          "blogPostID",
+          "content",
+          "excerpt",
+          "imageUrl",
+          "publishedAt",
+          "title"
+        ],
+        "type": "object",
+        "properties": {
+          "blogPostID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "The start of its text."
+          },
+          "imageUrl": {
+            "type": "string",
+            "description": "The address of its first image, which a link to the post shows as its preview; null when it has none.",
+            "nullable": true
+          },
+          "authorName": {
+            "type": "string",
+            "description": "Who wrote it, when they still have an account.",
+            "nullable": true
+          },
+          "publishedAt": {
+            "type": "string",
+            "description": "Null for a draft, which only the blog's writers get.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "content": {
+            "type": "string",
+            "description": "The rich text, a JSON document: paragraphs, headings, lists, images, videos and cards of the site's pages, the text\n            marked bold, italic, a link, a size or a font."
+          }
+        },
+        "additionalProperties": false,
+        "description": "A post with its content."
+      },
+      "BlogPostSummaryDto": {
+        "required": [
+          "authorName",
+          "blogPostID",
+          "excerpt",
+          "imageUrl",
+          "publishedAt",
+          "title"
+        ],
+        "type": "object",
+        "properties": {
+          "blogPostID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "The start of its text."
+          },
+          "imageUrl": {
+            "type": "string",
+            "description": "The address of its first image, which a link to the post shows as its preview; null when it has none.",
+            "nullable": true
+          },
+          "authorName": {
+            "type": "string",
+            "description": "Who wrote it, when they still have an account.",
+            "nullable": true
+          },
+          "publishedAt": {
+            "type": "string",
+            "description": "Null for a draft, which only the blog's writers get.",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "A post in the blog's list."
+      },
       "BracketDto": {
         "required": [
           "grandFinal",
@@ -15050,6 +15760,7 @@
           "isCommissioner",
           "isPlayer",
           "isSysAdmin",
+          "isWriter",
           "userID"
         ],
         "type": "object",
@@ -15062,6 +15773,10 @@
           },
           "isCommissioner": {
             "type": "boolean"
+          },
+          "isWriter": {
+            "type": "boolean",
+            "description": "Writes the blog without being league staff: the Writer role."
           },
           "displayName": {
             "type": "string"
@@ -17136,6 +17851,26 @@
           }
         },
         "additionalProperties": false
+      },
+      "SaveBlogPostRequest": {
+        "required": [
+          "content",
+          "title"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "content": {
+            "type": "string",
+            "description": "The rich text, a JSON document as GrifballWebApp.Application.Blog.BlogPostDto.Content.",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "What a writer saves of a post."
       },
       "ScheduleConflict": {
         "required": [
@@ -21044,6 +21779,20 @@
         },
         "additionalProperties": false
       },
+      "WriteBlogCommentRequest": {
+        "required": [
+          "body"
+        ],
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "What a reader writes of a comment."
+      },
       "XboxAccountDto": {
         "required": [
           "gameCount",
@@ -21254,6 +22003,9 @@
     },
     {
       "name": "Backup"
+    },
+    {
+      "name": "Blog"
     },
     {
       "name": "Brackets"

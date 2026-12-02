@@ -80,6 +80,7 @@ Manage User Secrets; elsewhere `dotnet user-secrets --project GrifballWebApp.Ser
   "Discord:LogChannel": "1368717929499197550", // Channel where the bot will log messages like match created.
   "Discord:EventsChannel": "1387623047124619459", // Channel where the bot will post events like season signups.
   "Discord:DraftChannel": "886634393333022754", // Channel where the bot will post draft messages.
+  "Discord:BlogChannel": "886634393333022755", // Optional: channel where the bot announces a newly published blog post.
   "Discord:DisableGlobally": "False", // Feature flag for Discord; it may only disable the Late League queue.
   "Discord:ClientSecret": "", // Discord client secret (Discord sign-in)
   "Discord:ClientId": "", // Discord client ID (Discord sign-in)

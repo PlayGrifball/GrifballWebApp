@@ -11,6 +11,8 @@ public class DiscordOptions
     public ulong QueueChannel { get; set; }
     public ulong EventsChannel { get; set; }
     public ulong ReschedulesChannel { get; set; }
+    /// <summary>Where a newly published blog post is announced; none (0) announces nothing.</summary>
+    public ulong BlogChannel { get; set; }
     public ulong LogChannel { get; set; }
     public int MatchPlayers { get; set; } = 8; // Default to 8 players per match
     public int KFactor { get; set; } = 32;

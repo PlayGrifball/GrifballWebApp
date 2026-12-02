@@ -8,7 +8,7 @@ namespace GrifballWebApp.Architecture.Test;
 internal static class ContextCrossings
 {
     /// <summary>The Domain's namespaces under GrifballWebApp.Domain, one per bounded context (Shared: the shared kernel).</summary>
-    public static readonly string[] Contexts = ["Archive", "Halo", "LateLeague", "League", "Players", "Shared"];
+    public static readonly string[] Contexts = ["Archive", "Blog", "Halo", "LateLeague", "League", "Players", "Shared"];
 
     /// <summary>
     /// Which types of another context a context's types may name: from-context -> to-context -> the types' names.
@@ -29,6 +29,10 @@ internal static class ContextCrossings
             ["League"] = ["Season", "SeasonMatch", "SeriesGame", "Team"],
             ["Players"] = ["User", "XboxUser"],
             ["Shared"] = ["AggregatePartAttribute", "AggregateRootAttribute", "AuditableEntity", "GameVersion", "IDomainEvent", "RaisesDomainEvents"],
+        },
+        ["Blog"] = new()
+        {
+            ["Shared"] = ["AggregateRootAttribute", "AuditableEntity"],
         },
         ["Halo"] = new()
         {

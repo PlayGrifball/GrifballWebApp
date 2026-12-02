@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { isEventOrganizerGuard } from './core/auth/isEventOrganizer.guard';
+import { isBlogWriterGuard } from './core/auth/isBlogWriter.guard';
 import { isStaffGuard } from './core/auth/isStaff.guard';
 import { isSysAdminGuard } from './core/auth/isSysAdmin.guard';
 
@@ -219,6 +220,30 @@ export const APP_ROUTES: Routes = [
     path: 'late-league/:matchmakingSeasonID',
     loadComponent: () => import('./features/lateLeague/lateLeague.component').then(m => m.LateLeagueComponent),
     title: 'Late League'
+  },
+  {
+    path: 'blog',
+    loadComponent: () => import('./features/blog/blogList/blogList.component').then(m => m.BlogListComponent),
+    title: 'Blog'
+  },
+  {
+    path: 'blog/new',
+    loadComponent: () => import('./features/blog/blogEditor/blogEditor.component').then(m => m.BlogEditorComponent),
+    title: 'New Post',
+    canActivate: [isBlogWriterGuard],
+    canDeactivate: [(editor: { canLeave(): boolean }) => editor.canLeave()]
+  },
+  {
+    path: 'blog/:blogPostID',
+    loadComponent: () => import('./features/blog/blogPost/blogPost.component').then(m => m.BlogPostComponent),
+    title: 'Blog Post'
+  },
+  {
+    path: 'blog/:blogPostID/edit',
+    loadComponent: () => import('./features/blog/blogEditor/blogEditor.component').then(m => m.BlogEditorComponent),
+    title: 'Edit Post',
+    canActivate: [isBlogWriterGuard],
+    canDeactivate: [(editor: { canLeave(): boolean }) => editor.canLeave()]
   },
   {
     path: 'chat',

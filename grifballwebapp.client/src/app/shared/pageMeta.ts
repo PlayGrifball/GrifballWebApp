@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, effect, inject, Injectable } from '@angular/core';
-import { Meta, Title } from '@angular/platform-browser';
+import { Meta, MetaDefinition, Title } from '@angular/platform-browser';
 import { RouterStateSnapshot, TitleStrategy } from '@angular/router';
 import { DateTime } from 'luxon';
 import { LEAGUE_TIME_ZONE } from './leagueTimeZone';
@@ -13,12 +13,24 @@ export const DEFAULT_DESCRIPTION = 'Grifball league seasons, teams, schedules, b
  */
 export const PUBLIC_ORIGIN = 'https://grifball.xyz';
 
+/** The site's own picture for link previews (index.html), and what is said of it. */
+const DEFAULT_IMAGE = PUBLIC_ORIGIN + '/assets/og-image.png';
+const DEFAULT_IMAGE_DETAILS: [string, MetaDefinition][] = [
+  ['property="og:image:type"', { property: 'og:image:type', content: 'image/png' }],
+  ['property="og:image:width"', { property: 'og:image:width', content: '1200' }],
+  ['property="og:image:height"', { property: 'og:image:height', content: '630' }],
+  ['property="og:image:alt"', { property: 'og:image:alt', content: 'Play Grifball logo with the text: Halo Infinite Grifball seasons, teams, schedules and match stats' }],
+  ['name="twitter:image:alt"', { name: 'twitter:image:alt', content: 'Play Grifball logo with the text: Halo Infinite Grifball seasons, teams, schedules and match stats' }],
+];
+
 /** What a page says about itself in search results and link previews. */
 export interface PageDescription {
   title: string;
   description?: string;
   /** The page's canonical path when it isn't the one it was reached by (/season/0 is the current season's). */
   path?: string;
+  /** The page's own image for link previews, as a path on the site (the site's own picture when it has none). */
+  image?: string;
 }
 
 /** The tab's title: the page's, then the site's; the site's alone for a page without one (the home page). */
@@ -96,6 +108,20 @@ export class PageMeta {
     this.meta.updateTag({ name: 'twitter:title', content: title });
     this.meta.updateTag({ name: 'twitter:description', content: description });
     this.canonicalLink().setAttribute('href', url);
+    this.applyImage(page?.image);
+  }
+
+  /** The page's image, or the site's own (index.html's) when it has none: its size and description go with the site's picture alone. */
+  private applyImage(image: string | undefined): void {
+    const content = image ? PUBLIC_ORIGIN + image : DEFAULT_IMAGE;
+    this.meta.updateTag({ property: 'og:image', content });
+    this.meta.updateTag({ name: 'twitter:image', content });
+    for (const [selector, tag] of DEFAULT_IMAGE_DETAILS) {
+      if (image)
+        this.meta.removeTag(selector);
+      else
+        this.meta.updateTag(tag);
+    }
   }
 
   private canonicalLink(): HTMLLinkElement {
@@ -110,7 +136,7 @@ export class PageMeta {
 }
 
 function sameDescription(a: PageDescription, b: PageDescription): boolean {
-  return a.title === b.title && a.description === b.description && a.path === b.path;
+  return a.title === b.title && a.description === b.description && a.path === b.path && a.image === b.image;
 }
 
 /** The route's title and address for PageMeta on every navigation, in place of Angular's (title only). */

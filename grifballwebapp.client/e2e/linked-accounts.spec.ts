@@ -28,7 +28,7 @@ async function openProfile(page: Page, start: { hasPassword: boolean; logins: Lo
 
     // Signed in (the session cookie the browser would have)
     if (path === '/api/identity/me')
-      return json(typed('me', { isSysAdmin: false, isCommissioner: false, isPlayer: true, displayName: 'E2E Player', userID: USER_ID }));
+      return json(typed('me', { isSysAdmin: false, isCommissioner: false, isWriter: false, isPlayer: true, displayName: 'E2E Player', userID: USER_ID }));
     if (path === '/api/identity/antiforgery-token') return json(typed('antiforgery', { token: 'e2e-xsrf' }));
     // As the API: every change from a cookie session carries the antiforgery token
     if (request.method() !== 'GET' && request.headers()['x-xsrf-token'] !== 'e2e-xsrf')

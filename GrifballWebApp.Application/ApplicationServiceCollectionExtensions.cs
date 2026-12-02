@@ -116,6 +116,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddValidatedStatFlagOptions(configuration);
         services.AddTransient<StatFlagService>();
         services.AddTransient<StaffStatFlagService>();
+        services.AddTransient<Blog.BlogService>();
         services.AddTransient<MatchDetailsService>();
         services.AddTransient<XboxAccounts.XboxAccountService>();
         services.AddTransient<XboxAccounts.XboxImageService>();

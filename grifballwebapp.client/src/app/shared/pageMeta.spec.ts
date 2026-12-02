@@ -146,6 +146,28 @@ describe('pageMeta', () => {
       expect(canonical()).toBe('https://grifball.xyz/seasons');
     });
 
+    it('shows a page\'s own image in link previews, and the site\'s picture again without one', async () => {
+      await router.navigateByUrl('/match/abc');
+      described.set({ title: 'A post' });
+      TestBed.tick();
+      expect(meta('property="og:image"')).toBe(PUBLIC_ORIGIN + '/assets/og-image.png');
+      expect(meta('property="og:image:width"')).toBe('1200');
+
+      described.set({ title: 'A post', image: '/api/blog/images/0b6f3c1e-8a53-4a57-9d0d-2f4b7a1c9e10' });
+      TestBed.tick();
+      expect(meta('property="og:image"')).toBe(PUBLIC_ORIGIN + '/api/blog/images/0b6f3c1e-8a53-4a57-9d0d-2f4b7a1c9e10');
+      expect(meta('name="twitter:image"')).toBe(PUBLIC_ORIGIN + '/api/blog/images/0b6f3c1e-8a53-4a57-9d0d-2f4b7a1c9e10');
+      // The site's picture's size and description are not this one's
+      expect(meta('property="og:image:width"')).toBeUndefined();
+      expect(meta('property="og:image:alt"')).toBeUndefined();
+      expect(meta('name="twitter:image:alt"')).toBeUndefined();
+
+      described.set({ title: 'A post' });
+      TestBed.tick();
+      expect(meta('property="og:image"')).toBe(PUBLIC_ORIGIN + '/assets/og-image.png');
+      expect(meta('property="og:image:height"')).toBe('630');
+    });
+
     it('keeps a page\'s description when the route\'s comes after it', async () => {
       described.set({ title: 'Red 5–3 Blue' });
       await router.navigateByUrl('/match/abc');

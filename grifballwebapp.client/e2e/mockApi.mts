@@ -69,8 +69,8 @@ export async function signIn(context: Pick<BrowserContext, 'addCookies'>, role: 
 }
 
 export const META = {
-  player: { isSysAdmin: false, isCommissioner: false, isPlayer: true, displayName: 'MasterChief117', userID: 117 },
-  admin: { isSysAdmin: true, isCommissioner: true, isPlayer: true, displayName: 'Commander Grif', userID: 999 },
+  player: { isSysAdmin: false, isCommissioner: false, isWriter: false, isPlayer: true, displayName: 'MasterChief117', userID: 117 },
+  admin: { isSysAdmin: true, isCommissioner: true, isWriter: false, isPlayer: true, displayName: 'Commander Grif', userID: 999 },
 } as const;
 
 const teams: [number, string, string][] = [
@@ -446,6 +446,16 @@ const title = (seasonID: number, seasonName: string, tier: string, teamID: numbe
 const leader = (rank: number, userID: number, gamertag: string, statValue: number, perGame: number | null): MetricLeaderDto =>
   ({ rank, userID, gamertag, statValue, gamesPlayed: 30, gamesDecidedByVote: 0, perGame, seasonsCount: 3, gameVersionName: null, secondaryStat: null });
 
+/** The blog's one post. */
+const blogPost = {
+  blogPostID: 1, title: 'Interview: the Hammer Bros', excerpt: 'We sat down with the Hammer Bros.', imageUrl: null, authorName: 'Legendary',
+  publishedAt: '2026-11-30T12:00:00Z',
+  content: JSON.stringify({ type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: 'We sat down with the Hammer Bros.', marks: [{ type: 'bold' }, { type: 'textStyle', attrs: { fontSize: '1.5rem' } }] }] },
+    { type: 'paragraph', content: [{ type: 'text', text: 'Every season', marks: [{ type: 'link', attrs: { href: '/seasons' } }] }] },
+  ] }),
+};
+
 // The seasons a long-time archive player played: a list long enough that, on one line, it once widened the claims
 // table's Gamertag column until every other column was off to the side (#308)
 const seasonRef = (seasonID: number, seasonName: string, year: number) => ({ seasonID, seasonName, year });
@@ -665,6 +675,9 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
                   teamCount: 3, playerCount: 12, teamNames: historicalTeams.map(t => t[1]), champions: [{ tier: 'Pro', teamID: 41, teamName: 'Relentless', roster: [] }] }),
               ],
             }),
+    '/api/blog/posts': answer('getBlogPosts', [blogPost]),
+    '/api/blog/posts/1': answer('getBlogPost', blogPost),
+    '/api/blog/posts/1/comments': answer('getBlogComments', []),
     '/api/leaderboards': answer('getLeaderboards', {
               ringLeaders: [{ rank: 1, userID: 501, gamertag: 'Legendary', ringsCount: 3, titles: [title(5, 'Summer League 2010', 'Pro', 41), title(11, 'Summer Smash', 'Open', 1), title(9, 'Frostbite Cup', 'Open', 2)] },
                 { rank: 2, userID: 117, gamertag: 'MasterChief117', ringsCount: 1, titles: [title(12, 'Autumn Brawl', 'Open', 2)] },

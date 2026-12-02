@@ -403,6 +403,7 @@ public class IdentityController : ControllerBase
         {
             IsSysAdmin = User.IsInRole("Sysadmin"),
             IsCommissioner = User.IsInRole("Commissioner"),
+            IsWriter = User.IsInRole("Writer"),
             IsPlayer = User.IsInRole("Player"),
             DisplayName = User?.Identity?.Name ?? "Friend",
             UserID = GetUserID() ?? 0,

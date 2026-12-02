@@ -8,6 +8,8 @@ using GrifballWebApp.Application.EventOrganizer;
 using GrifballWebApp.Application.Historical;
 using GrifballWebApp.Application.Reschedule;
 using GrifballWebApp.Application.StatFlags;
+using GrifballWebApp.Application.Blog;
+using GrifballWebApp.Domain.Blog;
 
 namespace GrifballWebApp.Server;
 
@@ -79,6 +81,10 @@ internal sealed class GlobalExceptionHandler : IExceptionHandler
         GrifballWebApp.Application.SeasonMatchPage.SeasonMatchActionNotAllowedException => Refusal(StatusCodes.Status400BadRequest, "Request refused", exception.Message),
         GrifballWebApp.Application.HaloInfinite.HaloPullRefusedException => Refusal(StatusCodes.Status409Conflict, "Conflict", exception.Message),
         StatFlagNotFoundException => Refusal(StatusCodes.Status404NotFound, "Not found", exception.Message),
+        BlogRuleException => Refusal(StatusCodes.Status400BadRequest, "Request refused", exception.Message),
+        BlogPostNotFoundException => Refusal(StatusCodes.Status404NotFound, "Not found", exception.Message),
+        BlogCommentNotFoundException => Refusal(StatusCodes.Status404NotFound, "Not found", exception.Message),
+        BlogForbiddenException => Refusal(StatusCodes.Status403Forbidden, ApiProblems.Title(StatusCodes.Status403Forbidden), exception.Message),
         _ => null,
     };
 

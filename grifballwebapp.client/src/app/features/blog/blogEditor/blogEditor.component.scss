@@ -1,0 +1,22 @@
+:host {
+  display: block;
+}
+
+.title {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 12px;
+
+  input {
+    padding: 8px 12px;
+    font: inherit;
+    font-size: 1.5rem;
+    color: inherit;
+    background: var(--hud-panel-soft);
+    border: 1px solid var(--hud-muted);
+  }
+}
+
+app-rich-text-editor {
+  margin-bottom: 12px;
+}
