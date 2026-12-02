@@ -365,6 +365,22 @@ internal sealed class XboxProofServiceUnitTests : ApplicationDbContextTests
         await _xboxUsers.DidNotReceiveWithAnyArgs().GetsertXboxUserByGamertag(default!, default);
     }
 
+    [TestCase(null, XboxProofOutcome.Verified, TestName = "ProveDiscordConnection_WhenItMayNotReplace_StillTiesAFreeUser")]
+    [TestCase(Xuid, XboxProofOutcome.Verified, TestName = "ProveDiscordConnection_WhenItMayNotReplace_ConfirmsTheSameTiedAccount")]
+    [TestCase(200L, XboxProofOutcome.Refused, TestName = "ProveDiscordConnection_WhenItMayNotReplace_LeavesAnotherTiedAccountAlone")]
+    public async Task ProveDiscordConnection_WhenItMayNotReplace_NeverSwapsATiedAccount(long? tied, XboxProofOutcome expected)
+    {
+        var user = await Add(User.Seed(userName: "alice", xboxUserID: tied));
+
+        var result = await _service.ProveDiscordConnection(user.Id, Xuid.ToString(), "Proven", replacesATiedAccount: false);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Outcome, Is.EqualTo(expected));
+            Assert.That((await Reload(user.Id)).XboxUserID, Is.EqualTo(expected == XboxProofOutcome.Verified ? Xuid : tied));
+        }
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public async Task ProveDiscordConnection_AGamertagTheSiteCantFind_IsRefused(bool lookupThrows)

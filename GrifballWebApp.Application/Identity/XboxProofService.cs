@@ -40,7 +40,9 @@ public interface IXboxProofService
     /// and <paramref name="gamertag"/> are what Discord says of it. Finds the Xbox account it is and proves it
     /// (<see cref="XboxProof.DiscordConnection"/>), as <see cref="Prove"/> does.
     /// </summary>
-    Task<XboxProofResult> ProveDiscordConnection(int userId, string connectionId, string gamertag, CancellationToken ct = default);
+    /// <param name="replacesATiedAccount">False for a proof made without the person asking (as they sign in): it then only confirms the Xbox
+    /// account they have tied already, or ties one to a player with none; another tied account is left alone for them to change themselves.</param>
+    Task<XboxProofResult> ProveDiscordConnection(int userId, string connectionId, string gamertag, bool replacesATiedAccount = true, CancellationToken ct = default);
 }
 
 /// <inheritdoc/>
@@ -51,6 +53,7 @@ public class XboxProofService : IXboxProofService
     public const string OtherAccountVerified = "You have verified a different Xbox account already. Ask a sysadmin to change it.";
     public const string HolderNeedsSysadmin = "That Xbox account is on an account only a sysadmin can change. Ask a sysadmin.";
     public const string StaleConnection = "The Xbox account connected to your Discord is out of date (it shows a gamertag the account no longer has). Reconnect it in Discord (Settings, Connections), or sign in with Xbox instead.";
+    public const string NotReplacedUnasked = "Your Xbox account connected to Discord isn't the gamertag you have. Verify it yourself to change it.";
     public const string ChangedMeanwhile = "That Xbox account was changed just now by another sign-in. Try again.";
     public const string LookupFailed = "Couldn't look up your gamertag just now. Try again in a few minutes.";
 
@@ -72,7 +75,10 @@ public class XboxProofService : IXboxProofService
         _logger = logger;
     }
 
-    public async Task<XboxProofResult> Prove(int userId, long xuid, XboxProof proof, CancellationToken ct = default)
+    public Task<XboxProofResult> Prove(int userId, long xuid, XboxProof proof, CancellationToken ct = default)
+        => Prove(userId, xuid, proof, replacesATiedAccount: true, ct);
+
+    private async Task<XboxProofResult> Prove(int userId, long xuid, XboxProof proof, bool replacesATiedAccount, CancellationToken ct)
     {
         // Looked up before the transaction: it may call Halo, and what it adds is true whatever happens next
         XboxUser xboxUser;
@@ -90,7 +96,7 @@ public class XboxProofService : IXboxProofService
         await _context.StartTransactionAsync(ct);
         try
         {
-            return await ProveInTransaction(userId, xuid, proof, xboxUser, ct);
+            return await ProveInTransaction(userId, xuid, proof, xboxUser, replacesATiedAccount, ct);
         }
         catch (DbUpdateException e)
         {
@@ -106,13 +112,13 @@ public class XboxProofService : IXboxProofService
         }
     }
 
-    private async Task<XboxProofResult> ProveInTransaction(int userId, long xuid, XboxProof proof, XboxUser xboxUser, CancellationToken ct)
+    private async Task<XboxProofResult> ProveInTransaction(int userId, long xuid, XboxProof proof, XboxUser xboxUser, bool replacesATiedAccount, CancellationToken ct)
     {
         var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
         if (user is null || user.IsDummyUser)
             return await Rollback(XboxProofOutcome.Refused, "Only a signed-up user can verify an Xbox account", ct);
-        if (user.XboxUserID is not null && user.XboxUserID != xuid && user.XboxVerification is not null)
-            return await Rollback(XboxProofOutcome.OtherAccountVerified, OtherAccountVerified, ct);
+        if (TiedElsewhereRefusal(user, xuid, replacesATiedAccount) is { } tied)
+            return await Rollback(tied.Outcome, tied.Refusal!, ct);
 
         var holder = await _context.Users.FirstOrDefaultAsync(u => u.XboxUserID == xuid && u.Id != userId, ct);
         if (holder is not null && await HolderRefusal(user, holder, ct) is { } refusal)
@@ -151,10 +157,10 @@ public class XboxProofService : IXboxProofService
         return new(XboxProofOutcome.Verified);
     }
 
-    public async Task<XboxProofResult> ProveDiscordConnection(int userId, string connectionId, string gamertag, CancellationToken ct = default)
+    public async Task<XboxProofResult> ProveDiscordConnection(int userId, string connectionId, string gamertag, bool replacesATiedAccount = true, CancellationToken ct = default)
     {
         var (xuid, refusal) = await XuidOfConnection(connectionId, gamertag, ct);
-        return xuid is null ? await RefusedWithoutATransaction(refusal ?? LookupFailed, ct) : await Prove(userId, xuid.Value, XboxProof.DiscordConnection, ct);
+        return xuid is null ? await RefusedWithoutATransaction(refusal ?? LookupFailed, ct) : await Prove(userId, xuid.Value, XboxProof.DiscordConnection, replacesATiedAccount, ct);
     }
 
     /// <summary>A refusal that has no transaction of its own to roll back: the caller's, when it has one, goes with it, as with every refusal.</summary>
@@ -199,6 +205,17 @@ public class XboxProofService : IXboxProofService
             _logger.LogWarning(e, "Could not look up the gamertag of a Discord Xbox connection");
             return (null, null);
         }
+    }
+
+    /// <summary>Why a user tied to another Xbox account can't be proven this one: it is proven theirs already, or the proof wasn't asked for and
+    /// so may not change it. Null when it is free, the same account, or may be replaced.</summary>
+    private static XboxProofResult? TiedElsewhereRefusal(User user, long xuid, bool replacesATiedAccount)
+    {
+        if (user.XboxUserID is null || user.XboxUserID == xuid)
+            return null;
+        if (user.XboxVerification is not null)
+            return new(XboxProofOutcome.OtherAccountVerified, OtherAccountVerified);
+        return replacesATiedAccount ? null : new(XboxProofOutcome.Refused, NotReplacedUnasked);
     }
 
     /// <summary>Why the holder can't be merged into the user, or null. Proving the Xbox account proves nothing about a holder

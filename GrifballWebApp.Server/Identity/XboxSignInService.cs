@@ -23,7 +23,8 @@ public interface IXboxSignInService
     /// Proves the user's Xbox account from the Xbox connection Discord has verified on the Discord account that gave
     /// <paramref name="accessToken"/>. Returns why not, or null.
     /// </summary>
-    Task<XboxLinkResult> VerifyWithDiscordAsync(int userId, string accessToken, CancellationToken ct = default);
+    /// <param name="replacesATiedAccount">False for a proof made as they sign in, unasked: it never swaps the gamertag they have for another.</param>
+    Task<XboxLinkResult> VerifyWithDiscordAsync(int userId, string accessToken, bool replacesATiedAccount = true, CancellationToken ct = default);
 
     /// <summary>The user's gamertag and whether its Xbox account is proven theirs; null when there is no such user.</summary>
     Task<XboxVerificationDto?> StatusAsync(int userId, CancellationToken ct = default);
@@ -117,7 +118,7 @@ public class XboxSignInService : IXboxSignInService
     public const string NoXboxConnection = "Your Discord has no verified Xbox account connected. Connect one in Discord (Settings, Connections), or sign in with Xbox instead.";
     public const string DiscordUnavailable = "Couldn't ask Discord for your connections just now. Try again in a few minutes.";
 
-    public async Task<XboxLinkResult> VerifyWithDiscordAsync(int userId, string accessToken, CancellationToken ct = default)
+    public async Task<XboxLinkResult> VerifyWithDiscordAsync(int userId, string accessToken, bool replacesATiedAccount = true, CancellationToken ct = default)
     {
         DiscordXboxConnection? connection;
         try
@@ -132,7 +133,7 @@ public class XboxSignInService : IXboxSignInService
         if (connection is null)
             return new(NoXboxConnection);
 
-        var proof = await _proofs.ProveDiscordConnection(userId, connection.Id, connection.Name, ct);
+        var proof = await _proofs.ProveDiscordConnection(userId, connection.Id, connection.Name, replacesATiedAccount, ct);
         return proof.Outcome is XboxProofOutcome.Verified
             ? new()
             : new(proof.Refusal, proof.Outcome is XboxProofOutcome.HeldByAccount or XboxProofOutcome.OtherAccountVerified);

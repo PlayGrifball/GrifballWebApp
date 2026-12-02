@@ -122,10 +122,21 @@ public class XboxSignInServiceUnitTests
     {
         var discord = Substitute.For<IDiscordConnectionsClient>();
         discord.VerifiedXboxAsync("token", Arg.Any<CancellationToken>()).Returns(new DiscordXboxConnection("2535", "Sgt Grif"));
-        _proofs.ProveDiscordConnection(5, "2535", "Sgt Grif", Arg.Any<CancellationToken>()).Returns(new XboxProofResult(XboxProofOutcome.Verified));
+        _proofs.ProveDiscordConnection(5, "2535", "Sgt Grif", true, Arg.Any<CancellationToken>()).Returns(new XboxProofResult(XboxProofOutcome.Verified));
         var service = new XboxSignInService(_userManager, Substitute.For<IApplicationDbContext>(), _proofs, NullLogger<XboxSignInService>.Instance, discord);
 
         Assert.That(await service.VerifyWithDiscordAsync(5, "token"), Is.EqualTo(new XboxLinkResult()));
+    }
+
+    [Test]
+    public async Task VerifyWithDiscord_PassesOnWhetherItMayReplaceATiedAccount()
+    {
+        var discord = Substitute.For<IDiscordConnectionsClient>();
+        discord.VerifiedXboxAsync("token", Arg.Any<CancellationToken>()).Returns(new DiscordXboxConnection("2535", "Sgt Grif"));
+        _proofs.ProveDiscordConnection(5, "2535", "Sgt Grif", false, Arg.Any<CancellationToken>()).Returns(new XboxProofResult(XboxProofOutcome.Verified));
+        var service = new XboxSignInService(_userManager, Substitute.For<IApplicationDbContext>(), _proofs, NullLogger<XboxSignInService>.Instance, discord);
+
+        Assert.That(await service.VerifyWithDiscordAsync(5, "token", replacesATiedAccount: false), Is.EqualTo(new XboxLinkResult()));
     }
 
     [TestCase(XboxProofOutcome.HeldByAccount, true)]
@@ -135,7 +146,7 @@ public class XboxSignInServiceUnitTests
     {
         var discord = Substitute.For<IDiscordConnectionsClient>();
         discord.VerifiedXboxAsync("token", Arg.Any<CancellationToken>()).Returns(new DiscordXboxConnection("2535", "Sgt Grif"));
-        _proofs.ProveDiscordConnection(5, "2535", "Sgt Grif", Arg.Any<CancellationToken>()).Returns(new XboxProofResult(outcome, "no"));
+        _proofs.ProveDiscordConnection(5, "2535", "Sgt Grif", true, Arg.Any<CancellationToken>()).Returns(new XboxProofResult(outcome, "no"));
         var service = new XboxSignInService(_userManager, Substitute.For<IApplicationDbContext>(), _proofs, NullLogger<XboxSignInService>.Instance, discord);
 
         Assert.That(await service.VerifyWithDiscordAsync(5, "token"), Is.EqualTo(new XboxLinkResult("no", conflict)));
@@ -149,7 +160,7 @@ public class XboxSignInServiceUnitTests
         var service = new XboxSignInService(_userManager, Substitute.For<IApplicationDbContext>(), _proofs, NullLogger<XboxSignInService>.Instance, discord);
 
         Assert.That(await service.VerifyWithDiscordAsync(5, "token"), Is.EqualTo(new XboxLinkResult(XboxSignInService.NoXboxConnection)));
-        await _proofs.DidNotReceiveWithAnyArgs().ProveDiscordConnection(default, default!, default!, default);
+        await _proofs.DidNotReceiveWithAnyArgs().ProveDiscordConnection(default, default!, default!, default, default);
     }
 
     [Test]

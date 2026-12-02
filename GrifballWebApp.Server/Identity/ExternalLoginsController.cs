@@ -138,7 +138,7 @@ public class ExternalLoginsController : ControllerBase
         if (await _externalLoginService.Link(userId, info) is not (LinkLoginResult.Linked or LinkLoginResult.AlreadyLinked))
             return this.BadRequestProblem("Failed to link your Discord account");
 
-        var proven = await _xbox.VerifyWithDiscordAsync(userId, token, HttpContext.RequestAborted);
+        var proven = await _xbox.VerifyWithDiscordAsync(userId, token, ct: HttpContext.RequestAborted);
         if (proven.Refusal is null)
             return NoContent();
         return proven.Conflict ? this.ConflictProblem(proven.Refusal) : this.BadRequestProblem(proven.Refusal);

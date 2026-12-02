@@ -275,7 +275,7 @@ public class ExternalLoginsControllerTests
         var info = DiscordInfo();
         _signInManager.GetExternalLoginInfoAsync("5").Returns(info);
         _service.Link(5, info).Returns(LinkLoginResult.Linked);
-        _xbox.VerifyWithDiscordAsync(5, "discord-token", Arg.Any<CancellationToken>()).Returns(new XboxLinkResult());
+        _xbox.VerifyWithDiscordAsync(5, "discord-token", true, Arg.Any<CancellationToken>()).Returns(new XboxLinkResult());
 
         var result = await AsUser(_controller, "5").VerifyWithDiscord();
 
@@ -299,7 +299,7 @@ public class ExternalLoginsControllerTests
             Assert.That(ControllerTestHelpers.StatusOf(noToken), Is.EqualTo(StatusCodes.Status400BadRequest));
             Assert.That(signedOut, Is.TypeOf<UnauthorizedResult>());
         }
-        await _xbox.DidNotReceiveWithAnyArgs().VerifyWithDiscordAsync(default, default!, default);
+        await _xbox.DidNotReceiveWithAnyArgs().VerifyWithDiscordAsync(default, default!, default, default);
     }
 
     [Test]
@@ -315,7 +315,7 @@ public class ExternalLoginsControllerTests
             Assert.That(result.StatusCode, Is.EqualTo(StatusCodes.Status409Conflict));
             Assert.That(((ProblemDetails)result.Value!).Extensions, Does.ContainKey(ExternalLoginsController.MergeTokenMember));
         }
-        await _xbox.DidNotReceiveWithAnyArgs().VerifyWithDiscordAsync(default, default!, default);
+        await _xbox.DidNotReceiveWithAnyArgs().VerifyWithDiscordAsync(default, default!, default, default);
     }
 
     [Test]
@@ -328,7 +328,7 @@ public class ExternalLoginsControllerTests
         var result = await AsUser(_controller, "5").VerifyWithDiscord();
 
         Assert.That(ControllerTestHelpers.StatusOf(result), Is.EqualTo(StatusCodes.Status400BadRequest));
-        await _xbox.DidNotReceiveWithAnyArgs().VerifyWithDiscordAsync(default, default!, default);
+        await _xbox.DidNotReceiveWithAnyArgs().VerifyWithDiscordAsync(default, default!, default, default);
     }
 
     [TestCase("no Xbox connection", false, StatusCodes.Status400BadRequest)]
@@ -338,7 +338,7 @@ public class ExternalLoginsControllerTests
         var info = DiscordInfo();
         _signInManager.GetExternalLoginInfoAsync("5").Returns(info);
         _service.Link(5, info).Returns(LinkLoginResult.AlreadyLinked);
-        _xbox.VerifyWithDiscordAsync(5, "discord-token", Arg.Any<CancellationToken>()).Returns(new XboxLinkResult(refusal, conflict));
+        _xbox.VerifyWithDiscordAsync(5, "discord-token", true, Arg.Any<CancellationToken>()).Returns(new XboxLinkResult(refusal, conflict));
 
         var result = await AsUser(_controller, "5").VerifyWithDiscord();
 

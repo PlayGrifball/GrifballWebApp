@@ -252,36 +252,35 @@ public class IdentityControllerActionTests
 
     private static readonly string[] DiscordScopesWithConnections = ["identify", "email", "connections"];
 
-    [Test]
-    public async Task ExternalLogin_FromTheVerifyPage_AsksDiscordForItsConnectionsToo()
+    [TestCase(null)]
+    [TestCase("/verify")]
+    [TestCase("/season/3")]
+    public async Task ExternalLogin_WithDiscord_AlwaysAsksForItsConnectionsToo(string? followUp)
     {
         var properties = new AuthenticationProperties();
-        _signInManager.ConfigureExternalAuthenticationProperties("Discord", "login?callback=true&followUp=%2Fverify").Returns(properties);
+        _signInManager.ConfigureExternalAuthenticationProperties("Discord", Arg.Any<string>()).Returns(properties);
 
-        await _controller.ExternalLogin("/verify");
+        await _controller.ExternalLogin(followUp);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(properties.Items[IdentityController.VerifyConnectionsItem], Is.EqualTo("true"));
+            Assert.That(properties.Items[IdentityController.AskedForConnectionsItem], Is.EqualTo("true"));
             Assert.That(properties.GetParameter<ICollection<string>>("scope"), Is.EquivalentTo(DiscordScopesWithConnections));
         }
     }
 
-    [TestCase("/season/3", "Discord")]
-    [TestCase("/verify?x=1", "Discord")]
-    [TestCase(null, "Discord")]
-    [TestCase("/verify", "Xbox")]
-    public async Task ExternalLogin_Otherwise_AsksForNoMoreThanWhoTheyAre(string? followUp, string provider)
+    [Test]
+    public async Task ExternalLogin_WithXbox_AsksForNothingOfDiscord()
     {
         var properties = new AuthenticationProperties();
         _signInManager.GetExternalAuthenticationSchemesAsync().Returns([new AuthenticationScheme("Xbox", "Xbox", typeof(IAuthenticationHandler))]);
-        _signInManager.ConfigureExternalAuthenticationProperties(provider, Arg.Any<string>()).Returns(properties);
+        _signInManager.ConfigureExternalAuthenticationProperties("Xbox", Arg.Any<string>()).Returns(properties);
 
-        await _controller.ExternalLogin(followUp, provider);
+        await _controller.ExternalLogin("/verify", "Xbox");
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(properties.Items, Does.Not.ContainKey(IdentityController.VerifyConnectionsItem));
+            Assert.That(properties.Items, Does.Not.ContainKey(IdentityController.AskedForConnectionsItem));
             Assert.That(properties.GetParameter<ICollection<string>>("scope"), Is.Null);
         }
     }

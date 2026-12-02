@@ -20,10 +20,9 @@ namespace GrifballWebApp.Server.Identity;
 [ApiController]
 public class IdentityController : ControllerBase
 {
-    /// <summary>The authentication property of a Discord sign-in that began at the verify page and asked for the person's connections too, so
-    /// that the proof of their Xbox account can be tried as they sign in.</summary>
-    public const string VerifyConnectionsItem = "grif.verifyConnections";
-    private const string VerifyPagePath = "/verify";
+    /// <summary>The authentication property of a Discord sign-in that asked for the person's connections too (every Discord sign-in does),
+    /// so that the proof of their Xbox account can be tried as they come back.</summary>
+    public const string AskedForConnectionsItem = "grif.askedForConnections";
     private static readonly string[] DiscordScopesWithConnections = ["identify", "email", "connections"];
 
     private readonly UserManager<User> _userManager;
@@ -145,10 +144,10 @@ public class IdentityController : ControllerBase
         if (IsAppRelativePath(followUp))
             redirectUrl += "&followUp=" + Uri.EscapeDataString(followUp!);
         var properties = _signInManager.ConfigureExternalAuthenticationProperties(provider, redirectUrl);
-        // From the verify page: Discord's connections too, in this one trip, to prove the Xbox account as they come back
-        if (provider == DiscordAccountLinkService.DiscordProvider && followUp == VerifyPagePath)
+        // Discord's connections too, in this one trip, to prove the Xbox account of an unverified player as they come back
+        if (provider == DiscordAccountLinkService.DiscordProvider)
         {
-            properties.Items[VerifyConnectionsItem] = "true";
+            properties.Items[AskedForConnectionsItem] = "true";
             properties.SetParameter(OAuthChallengeProperties.ScopeKey, (ICollection<string>)DiscordScopesWithConnections);
         }
         return Challenge(properties, provider);
@@ -241,20 +240,21 @@ public class IdentityController : ControllerBase
     }
 
     /// <summary>
-    /// A Discord sign-in that began at the verify page (<see cref="VerifyConnectionsItem"/>) holds the token for the person's connections:
-    /// the proof of their Xbox account from the connection Discord has verified is tried as they sign in. It never stops the sign-in
-    /// (they land on the verify page with its choices when it isn't made), and a locked account is left as it is.
+    /// A Discord sign-in asked for the person's connections (<see cref="AskedForConnectionsItem"/>) and holds the token for them: for a
+    /// player whose Xbox account isn't verified, the proof from the connection Discord has verified is tried as they sign in. It never
+    /// stops the sign-in (they are told on the verify page, with its choices, when it isn't made), and a locked account is left as it is.
     /// </summary>
     private async Task TryProveFromConnectionsAsync(User user, ExternalLoginInfo info, CancellationToken ct)
     {
-        if (info.AuthenticationProperties is not { } properties || !properties.Items.TryGetValue(VerifyConnectionsItem, out var asked) || asked != "true")
+        if (user.XboxVerification is not null
+            || info.AuthenticationProperties is not { } properties || !properties.Items.TryGetValue(AskedForConnectionsItem, out var asked) || asked != "true")
             return;
         var token = info.AuthenticationTokens?.FirstOrDefault(t => t.Name == "access_token")?.Value;
         if (token is null || await _userManager.IsLockedOutAsync(user))
             return;
         try
         {
-            await _xbox.VerifyWithDiscordAsync(user.Id, token, ct);
+            await _xbox.VerifyWithDiscordAsync(user.Id, token, replacesATiedAccount: false, ct: ct);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
