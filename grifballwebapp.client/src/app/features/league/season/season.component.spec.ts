@@ -44,7 +44,12 @@ class StubTeamStandings { readonly seasonID = input<number>(); readonly loaded =
 @Component({ selector: 'app-season-this-week', template: '' })
 class StubThisWeek { readonly seasonID = input<number>(); }
 @Component({ selector: 'app-season-player-stats', template: '' })
-class StubPlayerStats { readonly seasonID = input<number>(); }
+class StubPlayerStats {
+  readonly seasonID = input<number>();
+  readonly leaderboard = input(false);
+  readonly hidePhases = input(false);
+  readonly initialMetric = input<string | null>(null);
+}
 
 describe('SeasonComponent', () => {
   let fixture: ComponentFixture<SeasonComponent>;
@@ -366,7 +371,14 @@ describe('SeasonComponent', () => {
       expect(Array.from(el().querySelectorAll('.season-meta__pill')).map(p => p.textContent!.trim())).toEqual(['2010', 'AGLA', 'Halo 3', 'Pro']);
       expect(el().querySelector('app-season-champions')!.textContent).toContain('Relentless');
       expect(el().querySelector('app-season-awards')!.textContent).toContain('Captain R');
-      expect(el().querySelector('app-season-player-stats')).not.toBeNull();
+      const stats = fixture.debugElement.query(By.directive(StubPlayerStats)).componentInstance as StubPlayerStats;
+      expect(stats.leaderboard()).toBeTrue();
+      expect(stats.hidePhases()).toBeFalse();
+      expect(Array.from(el().querySelectorAll('app-season-tabs a')).map(a => a.textContent!.trim())).toContain('Leaderboards');
+
+      fixture.componentRef.setInput('rankBy', 'kills');
+      fixture.detectChanges();
+      expect(stats.initialMetric()).toBe('kills');
     });
 
     it('says the results were not recorded in place of this week', () => {

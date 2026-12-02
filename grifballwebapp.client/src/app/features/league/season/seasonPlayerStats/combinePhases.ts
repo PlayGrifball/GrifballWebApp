@@ -1,7 +1,7 @@
 import type { SeasonPlayerStatDto } from '@api/models';
 
 /** num / den to the given places, halves to even as the server's decimal Math.Round does (exact, on integers). */
-function ratio(num: number, den: number, places: number): number {
+export function ratio(num: number, den: number, places: number): number {
   const scale = 10 ** places;
   const scaled = num * scale;
   let whole = Math.floor(scaled / den);

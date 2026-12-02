@@ -17,6 +17,7 @@ import { fromRequiredApiDate } from '@shared/apiDates';
 import { SeasonChampionsComponent } from './seasonChampions/seasonChampions.component';
 import { SeasonAwardsComponent } from './seasonAwards/seasonAwards.component';
 import { SeasonPlayerStatsComponent } from './seasonPlayerStats/seasonPlayerStats.component';
+import { type LeaderboardMetric, METRIC_MAP } from './seasonPlayerStats/seasonLeaderboard';
 import { VodListComponent } from '@shared/vodList/vodList.component';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { SeasonStore } from './season.store';
@@ -87,6 +88,12 @@ export class SeasonComponent implements OnInit {
 
   /** The ?tab= query parameter. */
   readonly tab = input<string | null | undefined>();
+  /** Optional ?rankBy= query parameter passed from a Season Leaderboard card. */
+  readonly rankBy = input<string | null | undefined>();
+  readonly rankByMetric = computed<LeaderboardMetric | null>(() => {
+    const m = this.rankBy() as LeaderboardMetric | null | undefined;
+    return m && METRIC_MAP.has(m) ? m : null;
+  });
   readonly view = computed<SeasonView>(() => {
     const tab = this.tab();
     return tab === 'schedule' || tab === 'bracket' ? tab : 'overview';

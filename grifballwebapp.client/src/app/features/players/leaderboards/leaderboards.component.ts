@@ -3,7 +3,14 @@ import { ChangeDetectionStrategy, Component, computed, inject, LOCALE_ID, OnInit
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
-import type { LeaderboardFilter, LeaderboardsDto, MetricLeaderDto, QuickSearchPlayerDto } from '@api/models';
+import type {
+  LeaderboardFilter,
+  LeaderboardsDto,
+  MetricLeaderDto,
+  MetricRankDetail,
+  PlayerAllTimeRankDto,
+  QuickSearchPlayerDto,
+} from '@api/models';
 import { leaderboardFormats } from '@shared/seasonFormats';
 import type { Board } from './board';
 import { ALL_FORMATS, LeaderboardsStore } from './leaderboards.store';
@@ -11,18 +18,37 @@ import { PlayerSearchComponent } from './playerSearch/playerSearch.component';
 import { PlayerSpotlightComponent } from './playerSpotlight/playerSpotlight.component';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 
+export const ALL_TIME_CARD_LIMIT = 50;
+
 type MetricBoard = Exclude<Board, 'rings' | 'dynasties'>;
 
-const METRICS: Record<MetricBoard, { title: string, list: (l: LeaderboardsDto) => MetricLeaderDto[] }> = {
-  goals: { title: 'Goals', list: l => l.goalLeaders },
-  kills: { title: 'Kills', list: l => l.killLeaders },
-  games: { title: 'Games played', list: l => l.gamesPlayedLeaders },
-  stops: { title: 'Carrier stops', list: l => l.carrierStopLeaders },
-};
+const METRICS: {
+  id: MetricBoard;
+  title: string;
+  showPerGame: boolean;
+  list: (l: LeaderboardsDto) => MetricLeaderDto[];
+  rankOf: (s: PlayerAllTimeRankDto) => MetricRankDetail;
+}[] = [
+  { id: 'goals', title: 'Goals', showPerGame: true, list: l => l.goalLeaders, rankOf: s => s.goals },
+  { id: 'kills', title: 'Kills', showPerGame: true, list: l => l.killLeaders, rankOf: s => s.kills },
+  { id: 'games', title: 'Games played', showPerGame: false, list: l => l.gamesPlayedLeaders, rankOf: s => s.gamesPlayed },
+  { id: 'stops', title: 'Carrier stops', showPerGame: true, list: l => l.carrierStopLeaders, rankOf: s => s.carrierStops },
+];
 
-const isMetric = (board: Board): board is MetricBoard => board in METRICS;
+export interface FormattedMetricLeader extends MetricLeaderDto {
+  perGameText: string;
+}
 
-/** The all-time leaderboards over every season: titles, dynasties and career totals, and a player's standing on each. */
+export interface MetricCardModel {
+  id: MetricBoard;
+  title: string;
+  showPerGame: boolean;
+  leaders: FormattedMetricLeader[];
+  spotlightDetail: MetricRankDetail | null;
+  spotlightOutsideTop: boolean;
+}
+
+/** The all-time leaderboards over every season: a single-page card grid of Top-50 leaders across all 6 boards. */
 @Component({
   selector: 'app-leaderboards',
   imports: [MatFormFieldModule, MatSelectModule, RouterLink, PlayerSearchComponent, PlayerSpotlightComponent, SkeletonComponent],
@@ -33,7 +59,7 @@ const isMetric = (board: Board): board is MetricBoard => board in METRICS;
 })
 export class LeaderboardsComponent implements OnInit {
   private readonly store = inject(LeaderboardsStore);
-  private locale = inject(LOCALE_ID);
+  private readonly locale = inject(LOCALE_ID);
 
   readonly boards = this.store.boards;
   readonly loaded = this.store.loaded;
@@ -55,32 +81,33 @@ export class LeaderboardsComponent implements OnInit {
 
   private readonly search = viewChild.required(PlayerSearchComponent);
 
-  readonly tabs: { id: Board, title: string }[] = [
-    { id: 'rings', title: 'Championships' },
-    { id: 'dynasties', title: 'Dynasties' },
-    { id: 'goals', title: 'Goals' },
-    { id: 'kills', title: 'Kills' },
-    { id: 'games', title: 'Games played' },
-    { id: 'stops', title: 'Carrier stops' },
-  ];
+  readonly ringLeaders = computed(() => (this.boards()?.ringLeaders ?? []).slice(0, ALL_TIME_CARD_LIMIT));
+  readonly dynasties = computed(() => (this.boards()?.dynasties ?? []).slice(0, ALL_TIME_CARD_LIMIT));
+  readonly ringsSpotlightOutsideTop = computed(() => {
+    const s = this.spotlight();
+    return !!s && !this.ringLeaders().some(r => r.userID === s.userID);
+  });
 
-  /** The table's accessible name: the chosen board's. */
-  readonly tableLabel = computed(() => `${this.tabs.find(t => t.id === this.board())!.title} leaderboard`);
-
-  /** The chosen career-total board, its per-game figures ready to show; null for the titles boards. */
-  readonly metric = computed(() => {
-    const board = this.board();
+  readonly metricCards = computed<MetricCardModel[]>(() => {
     const boards = this.boards();
-    if (!boards || !isMetric(board))
-      return null;
-    return {
-      title: METRICS[board].title,
-      showPerGame: board !== 'games',
-      leaders: METRICS[board].list(boards).map(leader => ({
+    if (!boards)
+      return [];
+    const s = this.spotlight();
+    return METRICS.map(m => {
+      const leaders = m.list(boards).slice(0, ALL_TIME_CARD_LIMIT).map(leader => ({
         ...leader,
         perGameText: leader.perGame == null ? '-' : formatNumber(leader.perGame, this.locale, '1.2-2'),
-      })),
-    };
+      }));
+      const spotlightDetail = s ? m.rankOf(s) : null;
+      return {
+        id: m.id,
+        title: m.title,
+        showPerGame: m.showPerGame,
+        leaders,
+        spotlightDetail,
+        spotlightOutsideTop: !!s && !leaders.some(l => l.userID === s.userID),
+      };
+    });
   });
 
   ngOnInit(): void {
@@ -104,5 +131,11 @@ export class LeaderboardsComponent implements OnInit {
   clearSpotlight(): void {
     this.search().reset();
     this.store.lookUp(null);
+  }
+
+  focusBoard(board: Board): void {
+    this.board.set(board);
+    const el = document.getElementById(`alltime-${board}`);
+    el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 }

@@ -18,12 +18,13 @@ describe('SeasonTabsComponent', () => {
 
   const links = () => Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('a'));
 
-  it('links every section of the season', () => {
+  it('links every section of the season, with Leaderboards to the left of Player grades', () => {
     expect(links().map(a => [a.textContent!.trim(), a.getAttribute('href')])).toEqual([
       ['Overview', '/season/7'],
       ['Schedule', '/season/7?tab=schedule'],
       ['Bracket', '/season/7?tab=bracket'],
       ['Teams', '/season/7/teams'],
+      ['Leaderboards', '/season/7/leaderboards'],
       ['Player grades', '/season/7/playergrades'],
       ['Signups', '/season/7/signups'],
     ]);
@@ -39,8 +40,20 @@ describe('SeasonTabsComponent', () => {
     fixture.componentRef.setInput('seasonID', 9);
     fixture.detectChanges();
     expect(links().map(a => a.getAttribute('href'))).toEqual([
-      '/season/9', '/season/9?tab=schedule', '/season/9?tab=bracket', '/season/9/teams', '/season/9/playergrades', '/season/9/signups',
+      '/season/9', '/season/9?tab=schedule', '/season/9?tab=bracket', '/season/9/teams', '/season/9/leaderboards', '/season/9/playergrades', '/season/9/signups',
     ]);
+  });
+
+  it('hides Leaderboards when showLeaderboards is false unless Leaderboards is active', () => {
+    fixture.componentRef.setInput('showLeaderboards', false);
+    fixture.detectChanges();
+    expect(links().map(a => a.textContent!.trim())).toEqual([
+      'Overview', 'Schedule', 'Bracket', 'Teams', 'Player grades', 'Signups',
+    ]);
+
+    fixture.componentRef.setInput('active', 'leaderboards');
+    fixture.detectChanges();
+    expect(links().map(a => a.textContent!.trim())).toContain('Leaderboards');
   });
 });
 

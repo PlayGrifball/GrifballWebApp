@@ -11,6 +11,18 @@
   margin-bottom: 12px;
 }
 
+.stats-dropdowns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.stats-select {
+  width: 210px;
+  max-width: 100%;
+}
+
 .stats-search {
   min-width: 260px;
   min-height: var(--hud-input-height);
@@ -46,14 +58,29 @@
   text-align: right;
 }
 
+.stats-col--active {
+  color: var(--hud-accent);
+  background: var(--hud-accent-tint);
+}
+
+.stats-table th.stats-col--active {
+  color: var(--hud-accent);
+}
+
+.stats-row--unranked {
+  opacity: 0.72;
+}
+
 .stats-note {
   display: block;
   color: var(--hud-muted);
   font-size: var(--hud-text-xs);
 }
 
-.stats-empty {
-  margin: 12px 0;
+.stats-empty,
+.stats-rate-note {
+  margin: 12px 0 0;
+  font-size: var(--hud-text-sm);
 }
 
 // A sortable header: the button fills the cell's text and is a 44px tap target (.hud-cell-btn)
@@ -70,4 +97,12 @@
   display: inline-block;
   min-width: 1ch;
   margin-left: 4px;
+}
+
+@media (max-width: 600px) {
+  .stats-dropdowns,
+  .stats-select,
+  .stats-search {
+    width: 100%;
+  }
 }

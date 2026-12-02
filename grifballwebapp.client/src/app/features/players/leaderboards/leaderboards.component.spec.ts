@@ -34,15 +34,9 @@ describe('LeaderboardsComponent', () => {
   afterEach(() => http.verify());
 
   const el = () => fixture.nativeElement as HTMLElement;
-  const rows = () => Array.from(el().querySelectorAll('tbody tr')).map(r => Array.from(r.querySelectorAll('td')).map(td => td.textContent!.trim()));
-  const choose = (title: string) => {
-    Array.from(el().querySelectorAll<HTMLButtonElement>('.hud-tab')).find(b => b.textContent!.trim() === title)!.click();
-    fixture.detectChanges();
-  };
-  /** The formats a request asks for (null: none named, every format). */
+  const card = (id: string) => el().querySelector(`#alltime-${id}`)!;
   const asks = (formats: string[] | null) => (r: HttpRequest<unknown>) => JSON.stringify(r.params.getAll('formats')) === JSON.stringify(formats);
   const expectBoards = (formats: string[] | null = null) => http.expectOne(r => r.url === '/api/leaderboards' && asks(formats)(r));
-  /** Opens the format select, its options in the overlay. */
   const openFormats = () => {
     el().querySelector<HTMLElement>('mat-select .mat-mdc-select-trigger')!.click();
     fixture.detectChanges();
@@ -54,72 +48,50 @@ describe('LeaderboardsComponent', () => {
   };
   const formatsText = () => el().querySelector('mat-select .mat-mdc-select-value')!.textContent!.trim();
 
-  it('shows each board, linking players to their profiles and dynasties to their franchise history', () => {
+  it('shows all 6 boards as cards on one page, linking players, dynasties, and titles', () => {
     expectBoards().flush(boards);
     fixture.detectChanges();
 
-    expect(rows()).toEqual([['1', 'Legendary', '5', 'Summer League 2011 (Pro), Winter League 2012 (Pro)']]);
-    expect(el().querySelector('tbody a')!.getAttribute('href')).toBe('/profile/1');
-    expect(el().querySelector('.board__entity')!.getAttribute('title')).toBe('Legendary');
-    expect([...el().querySelectorAll('.board__titles a')].map(a => a.getAttribute('href'))).toEqual(['/season/11', '/season/12']);
+    expect(Array.from(el().querySelectorAll('.alltime-card__title')).map(h => h.textContent!.trim())).toEqual([
+      'Championships', 'Dynasties', 'Goals', 'Kills', 'Games played', 'Carrier stops',
+    ]);
 
-    choose('Dynasties');
-    expect(rows()[0].slice(0, 4)).toEqual(['1', 'Relentless', '4', '6']);
-    expect(el().querySelector('.board__titles a')!.getAttribute('href')).toBe('/season/11/team/40');
-    expect(el().querySelector('tbody a')!.getAttribute('href')).toBe('/history/team/40');
-    expect(el().querySelector('.board__entity')!.getAttribute('title')).toBe('Relentless');
+    const rings = card('rings');
+    expect(rings.querySelector('.alltime-row')!.textContent).toContain('Legendary');
+    expect(rings.querySelector('.board__entity')!.getAttribute('href')).toBe('/profile/1');
+    expect(rings.querySelector('.board__entity')!.getAttribute('title')).toBe('Legendary');
+    expect([...rings.querySelectorAll('.board__titles a')].map(a => a.getAttribute('href'))).toEqual(['/season/11', '/season/12']);
 
-    choose('Kills');
-    expect(rows()).toEqual([['1', 'Killer', '500', '30', '1.50', '3']]);
-    choose('Goals');
-    expect(rows()[0][1]).toBe('Legendary');
-    choose('Carrier stops');
-    expect(rows()[0][1]).toBe('Wall');
-    choose('Games played');
-    expect(rows()).toEqual([['1', 'Ironman', '300', '30', '3']]);
-    expect(Array.from(el().querySelectorAll('th')).map(th => th.textContent!.trim())).toEqual(['#', 'Player', 'Games played', 'Games', 'Seasons']);
-    expect(el().querySelector('[aria-pressed="true"]')!.textContent!.trim()).toBe('Games played');
+    const dynasties = card('dynasties');
+    expect(dynasties.querySelector('.board__entity')!.getAttribute('href')).toBe('/history/team/40');
+    expect(dynasties.querySelector('.board__entity')!.getAttribute('title')).toBe('Relentless');
+    expect(dynasties.querySelector('.board__titles a')!.getAttribute('href')).toBe('/season/11/team/40');
+    expect(dynasties.textContent).toContain('6 seasons');
+
+    expect(card('kills').textContent).toContain('500');
+    expect(card('kills').textContent).toContain('1.50 / G');
+    expect(card('goals').textContent).toContain('120');
+    expect(card('stops').textContent).toContain('45');
+    expect(card('games').textContent).toContain('300');
+    expect(card('games').textContent).not.toContain('/ G');
   });
 
-  it('marks the chosen board pressed, names the table after it and scopes every header to its column', () => {
-    expectBoards().flush(boards);
+  it('caps each all-time card at Top 50', () => {
+    const many = Array.from({ length: 65 }, (_, i) => leader(i + 1, `Player${i + 1}`, 200 - i));
+    expectBoards().flush({ ...boards, goalLeaders: many });
     fixture.detectChanges();
-    const pressed = () => Array.from(el().querySelectorAll('.hud-tab')).map(b => b.getAttribute('aria-pressed'));
-    expect(pressed()).toEqual(['true', 'false', 'false', 'false', 'false', 'false']);
-    expect(el().querySelector('.hud-table-wrap')!.getAttribute('aria-label')).toBe('Championships leaderboard');
 
-    for (const title of ['Championships', 'Dynasties', 'Goals']) {
-      choose(title);
-      const headers = Array.from(el().querySelectorAll('th'));
-      expect(headers.length).toBeGreaterThan(0);
-      expect(headers.every(th => th.getAttribute('scope') === 'col')).withContext(title).toBeTrue();
-    }
-    expect(pressed()).toEqual(['false', 'false', 'true', 'false', 'false', 'false']);
-    expect(el().querySelector('.hud-table-wrap')!.getAttribute('aria-label')).toBe('Goals leaderboard');
-    expect(fixture.componentInstance.metric()!.leaders[0].perGameText).toBe('1.50');
+    expect(card('goals').querySelectorAll('.alltime-row')).toHaveSize(50);
+    expect(card('goals').querySelector('.alltime-card__head')!.textContent).toContain('Top 50');
   });
 
-  it('has no career-total board before the boards load, or on the titles boards', () => {
-    expect(fixture.componentInstance.metric()).toBeNull();
+  it('offers the formats on the page, all chosen to start, and counts any chosen', async () => {
     expectBoards().flush(boards);
     fixture.detectChanges();
-    expect(fixture.componentInstance.metric()).toBeNull();
-    choose('Dynasties');
-    expect(fixture.componentInstance.metric()).toBeNull();
-    choose('Kills');
-    expect(fixture.componentInstance.metric()!.title).toBe('Kills');
-  });
-
-  it('offers the formats on every board, all of them chosen to start, and counts any of them chosen', async () => {
-    expectBoards().flush(boards);
-    fixture.detectChanges();
-    // The select takes its first value once its options are there
     await fixture.whenStable();
     fixture.detectChanges();
     expect(el().querySelector('mat-form-field mat-label')!.textContent!.trim()).toBe('Format');
     expect(formatsText()).toBe('All formats');
-    choose('Dynasties');
-    expect(el().querySelector('mat-select')).withContext('Titles follow the formats too').not.toBeNull();
 
     openFormats();
     expect(Array.from(document.querySelectorAll('mat-option')).map(o => o.textContent!.trim())).toEqual(['League season', 'Tournament', 'Late League']);
@@ -130,8 +102,8 @@ describe('LeaderboardsComponent', () => {
     expect(formatsText()).toBe('Tournament, Late League');
     toggleFormat('Late League');
     expectBoards(['Tournament']).flush({ ...boards, goalLeaders: [leader(9, 'Bracket King', 42)] });
-    choose('Goals');
-    expect(rows().map(r => r[1])).toEqual(['Bracket King']);
+    fixture.detectChanges();
+    expect(card('goals').textContent).toContain('Bracket King');
     expect(formatsText()).toBe('Tournament');
   });
 
@@ -140,7 +112,7 @@ describe('LeaderboardsComponent', () => {
     fixture.componentInstance.setFormats(['Tournament']);
     const older = expectBoards(['Tournament']);
     fixture.componentInstance.setFormats([]);
-    expect(older.cancelled).withContext('the older boards never replace the newer').toBeTrue();
+    expect(older.cancelled).toBeTrue();
     expectBoards().flush(boards);
     fixture.detectChanges();
     await fixture.whenStable();
@@ -164,10 +136,8 @@ describe('LeaderboardsComponent', () => {
       gamesPlayedLeaders: [{ ...leader(3, 'Ironman', 30, null), gamesDecidedByVote: 1 }],
     });
     fixture.detectChanges();
-    choose('Kills');
-    expect(rows().map(r => r[3])).toEqual(['30 (1 by vote)', '30']);
-    choose('Games played');
-    expect(rows()[0][3]).withContext('No figure per game on this board').toBe('30');
+    expect(card('kills').textContent).toContain('30 GP (1 by vote)');
+    expect(card('games').textContent).not.toContain('(1 by vote)');
   });
 
   it('holds the board with a skeleton until the boards arrive', () => {
@@ -206,7 +176,7 @@ describe('LeaderboardsComponent', () => {
   };
   const message = () => el().querySelector('.hud-empty')?.textContent!.trim();
 
-  it('shows the standing of a player picked from the suggestions, by their user ID, and highlights their row', () => {
+  it('shows the standing of a player, highlights them across cards, and pins their rank on cards where they are outside Top 50', () => {
     showBoards();
     search().pick({ userID: 1, name: 'Legendary', pastGamertag: null, matchedName: null, kind: null, years: null });
     fixture.detectChanges();
@@ -216,15 +186,19 @@ describe('LeaderboardsComponent', () => {
     fixture.detectChanges();
     expect(el().querySelector('app-player-spotlight a')!.textContent!.trim()).toBe('Legendary');
     expect(el().querySelector('.hud-empty')).toBeNull();
-    expect(el().querySelector('.board__row--highlighted')!.textContent).toContain('Legendary');
+    // Highlighted in Rings and Goals cards, pinned at bottom of Kills/Games/Stops where userID 1 isn't in the list
+    expect(card('rings').querySelector('.board__row--highlighted')!.textContent).toContain('Legendary');
+    expect(card('goals').querySelector('.board__row--highlighted')!.textContent).toContain('Legendary');
+    expect(card('kills').querySelector('.alltime-card__pinned')!.textContent).toContain('10');
+    expect(card('kills').querySelector('.alltime-card__head')!.textContent).toContain('#10 of 250');
+    expect(card('stops').querySelector('.alltime-card__head')!.textContent).toContain('Unranked');
     expect(el().querySelector<HTMLInputElement>('#playerSearchInput')!.value).toBe('Legendary');
 
-    // A tile opens its board
+    // A spotlight tile focuses its card
     el().querySelectorAll<HTMLButtonElement>('app-player-spotlight .hud-grid button')[1].click();
     fixture.detectChanges();
     expect(fixture.componentInstance.board()).toBe('goals');
-    expect(el().querySelector('.hud-tab--active')!.textContent!.trim()).toBe('Goals');
-    expect(el().querySelector('.board__row--highlighted')).not.toBeNull();
+    expect(card('goals').classList).toContain('alltime-card--focused');
 
     // Closing it empties the search and drops the highlight
     el().querySelector<HTMLButtonElement>('[aria-label="Clear player standing"]')!.click();
@@ -278,6 +252,11 @@ describe('LeaderboardsComponent', () => {
     expect(el().querySelector('.hud-empty')).toBeNull();
   });
 
+  const chooseFormats = (...formats: LeaderboardFilter[]) => {
+    fixture.componentInstance.setFormats(formats);
+    expectBoards(formats.length === 3 ? null : formats).flush(boards);
+  };
+
   it('looks the standing up again for the formats chosen, and not with none shown', () => {
     showBoards();
     chooseFormats('Tournament');
@@ -291,15 +270,8 @@ describe('LeaderboardsComponent', () => {
     expect(el().querySelector('app-player-spotlight .hud-grid button')!.textContent).toContain('#3');
   });
 
-  /** Chooses these formats, and answers the boards asked for. */
-  const chooseFormats = (...formats: LeaderboardFilter[]) => {
-    fixture.componentInstance.setFormats(formats);
-    expectBoards(formats.length === 3 ? null : formats).flush(boards);
-  };
-
   it('looks up the player last asked for on a new format, not the one still shown', () => {
     showBoards();
-    choose('Goals');
     search().pick({ userID: 1, name: 'Legendary', pastGamertag: null, matchedName: null, kind: null, years: null });
     ranked({ query: 'Legendary', userId: '1' }).flush(standing(1, 'Legendary'));
     search().pick({ userID: 2, name: 'Killer', pastGamertag: null, matchedName: null, kind: null, years: null });
@@ -314,7 +286,6 @@ describe('LeaderboardsComponent', () => {
 
   it('looks the first player up again for a new format chosen while their standing loads', () => {
     showBoards();
-    choose('Goals');
     search().query.set('Silva');
     search().submit();
     const pending = ranked({ query: 'Silva' });
@@ -328,7 +299,6 @@ describe('LeaderboardsComponent', () => {
 
   it('looks nobody up on a new format once the standing is closed', () => {
     showBoards();
-    choose('Goals');
     search().pick({ userID: 1, name: 'Legendary', pastGamertag: null, matchedName: null, kind: null, years: null });
     ranked({ query: 'Legendary', userId: '1' }).flush(standing(1, 'Legendary'));
     fixture.componentInstance.clearSpotlight();

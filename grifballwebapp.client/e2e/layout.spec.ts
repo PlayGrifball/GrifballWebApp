@@ -83,8 +83,8 @@ const PAGES: PageCase[] = [
   // The season list and the all-time leaderboards
   { name: 'seasons', path: '/seasons', role: 'player', ready: '.season-card',
     parts: ['text:app-seasons h1', '.season-card'] },
-  { name: 'leaderboards', path: '/leaderboards', role: 'player', ready: 'app-leaderboards table.board tbody tr',
-    parts: ['text:app-leaderboards h1', ...TABS, 'app-leaderboards .hud-table-wrap'] },
+  { name: 'leaderboards', path: '/leaderboards', role: 'player', ready: 'app-leaderboards .alltime-card .alltime-row',
+    parts: ['text:app-leaderboards h1', 'app-leaderboards .alltime-grid'] },
   // A season's rosters, played in the app and backfilled from the archive
   { name: 'season-teams', path: '/season/12/teams', role: 'player', ready: '.team-card',
     parts: ['text:app-season-teams h1', '.teams-toolbar', '.team-card'] },
@@ -118,6 +118,8 @@ const PAGES: PageCase[] = [
     parts: ['text:app-team-builder h1'] },
   { name: 'season-archive', path: '/season/5', role: 'player', ready: 'app-season-player-stats tbody tr',
     parts: ['text:.season-head h1', ...TABS, 'app-season-player-stats .hud-table-wrap'] },
+  { name: 'season-archive-leaderboards', sheet: 'season-archive', path: '/season/5/leaderboards', role: 'player', ready: 'app-season-leaderboards .lb-card .lb-row',
+    parts: ['text:app-season-leaderboards h1', ...TABS, 'app-season-leaderboards .lb-grid'] },
   { name: 'season-archive-schedule', sheet: 'season-archive', path: '/season/5?tab=schedule', role: 'player', ready: 'app-data-notice',
     parts: ['text:.season-head h1', ...TABS, 'app-data-notice'] },
   { name: 'season-archive-bracket', sheet: 'season-archive', path: '/season/5?tab=bracket', role: 'player', ready: 'app-data-notice',

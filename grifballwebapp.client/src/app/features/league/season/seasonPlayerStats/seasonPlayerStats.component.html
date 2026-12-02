@@ -1,10 +1,33 @@
 @if (visible()) {
 <div class="stats-controls">
-  <div class="hud-tabs" role="group" aria-label="Phase">
-    @for (p of phases; track p.id) {
-      <button type="button" class="hud-tab" [class.hud-tab--active]="phase() === p.id" [attr.aria-pressed]="phase() === p.id" (click)="phase.set(p.id)">{{p.title}}</button>
-    }
-  </div>
+  @if (showPhaseButtons()) {
+    <div class="hud-tabs" role="group" aria-label="Phase">
+      @for (p of phases; track p.id) {
+        <button type="button" class="hud-tab" [class.hud-tab--active]="phase() === p.id" [attr.aria-pressed]="phase() === p.id" (click)="phase.set(p.id)">{{p.title}}</button>
+      }
+    </div>
+  }
+  @if (leaderboard()) {
+    <div class="stats-dropdowns">
+      <mat-form-field appearance="outline" class="stats-select" subscriptSizing="dynamic">
+        <mat-label>Rank by</mat-label>
+        <mat-select [value]="activeMetric()" (selectionChange)="setMetric($event.value)" aria-label="Rank by">
+          @for (m of availableMetrics(); track m.id) {
+            <mat-option [value]="m.id">{{m.label}}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" class="stats-select" subscriptSizing="dynamic">
+        <mat-label>Columns</mat-label>
+        <mat-select [value]="selectedPreset()" (selectionChange)="selectedPreset.set($event.value)" aria-label="Columns">
+          @for (preset of columnPresets; track preset.id) {
+            <mat-option [value]="preset.id">{{preset.label}}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    </div>
+  }
   <input type="search" class="stats-search" placeholder="Filter by gamertag or team" aria-label="Filter players by gamertag or team" [value]="query()" (input)="search($event)">
 </div>
 
@@ -13,6 +36,9 @@
   <table class="stats-table">
     <thead>
       <tr>
+        @if (showRank()) {
+          <th scope="col" class="hud-num">#</th>
+        }
         <th scope="col">Player</th>
         @if (showTeam()) {
           <th scope="col">Team</th>
@@ -20,38 +46,169 @@
         @if (showPhase()) {
           <th scope="col">Phase</th>
         }
-        <th scope="col" class="hud-num" [attr.aria-sort]="headers().gamesPlayed.ariaSort">
+        <th scope="col" class="hud-num" [class.stats-col--active]="isRankedMetric('gamesPlayed')" [attr.aria-sort]="headers().gamesPlayed.ariaSort">
           <button type="button" class="hud-cell-btn stats-sort" (click)="sortBy('gamesPlayed')">GP<span class="stats-sort__dir" aria-hidden="true">{{headers().gamesPlayed.arrow}}</span></button>
         </th>
-        <th scope="col" class="hud-num">W-L</th>
-        <th scope="col" class="hud-num" [attr.aria-sort]="headers().goals.ariaSort">
+        @if (leaderboard()) {
+          <th scope="col" class="hud-num" [class.stats-col--active]="isRankedMetric('wins') || isRankedMetric('losses')" [attr.aria-sort]="isRankedMetric('losses') ? metricHeader('losses').ariaSort : metricHeader('wins').ariaSort">
+            <button type="button" class="hud-cell-btn stats-sort" (click)="sortByMetric(isRankedMetric('losses') ? 'losses' : 'wins')">W-L<span class="stats-sort__dir" aria-hidden="true">{{isRankedMetric('losses') ? metricHeader('losses').arrow : metricHeader('wins').arrow}}</span></button>
+          </th>
+        } @else {
+          <th scope="col" class="hud-num">W-L</th>
+        }
+        @if (hasCol('winPercent')) {
+          <th scope="col" class="hud-num" [class.stats-col--active]="isRankedMetric('winPercent')" [attr.aria-sort]="metricHeader('winPercent').ariaSort">
+            <button type="button" class="hud-cell-btn stats-sort" (click)="sortByMetric('winPercent')">Win %<span class="stats-sort__dir" aria-hidden="true">{{metricHeader('winPercent').arrow}}</span></button>
+          </th>
+        }
+        <th scope="col" class="hud-num" [class.stats-col--active]="isRankedMetric('goals')" [attr.aria-sort]="headers().goals.ariaSort">
           <button type="button" class="hud-cell-btn stats-sort" (click)="sortBy('goals')">Goals<span class="stats-sort__dir" aria-hidden="true">{{headers().goals.arrow}}</span></button>
         </th>
-        <th scope="col" class="hud-num" [attr.aria-sort]="headers().kills.ariaSort">
+        @if (hasCol('goalsPerGame')) {
+          <th scope="col" class="hud-num" [class.stats-col--active]="isRankedMetric('goalsPerGame')" [attr.aria-sort]="metricHeader('goalsPerGame').ariaSort">
+            <button type="button" class="hud-cell-btn stats-sort" (click)="sortByMetric('goalsPerGame')">Goals/G<span class="stats-sort__dir" aria-hidden="true">{{metricHeader('goalsPerGame').arrow}}</span></button>
+          </th>
+        }
+        <th scope="col" class="hud-num" [class.stats-col--active]="isRankedMetric('kills')" [attr.aria-sort]="headers().kills.ariaSort">
           <button type="button" class="hud-cell-btn stats-sort" (click)="sortBy('kills')">K<span class="stats-sort__dir" aria-hidden="true">{{headers().kills.arrow}}</span></button>
         </th>
-        <th scope="col" class="hud-num">D</th>
-        <th scope="col" class="hud-num">K/D</th>
-        <th scope="col" class="hud-num">Stops</th>
-        @if (showBall()) {
-          <th scope="col" class="hud-num">Punches</th>
-          <th scope="col" class="hud-num">Sword</th>
+        @if (hasCol('killsPerGame')) {
+          <th scope="col" class="hud-num" [class.stats-col--active]="isRankedMetric('killsPerGame')" [attr.aria-sort]="metricHeader('killsPerGame').ariaSort">
+            <button type="button" class="hud-cell-btn stats-sort" (click)="sortByMetric('killsPerGame')">Kills/G<span class="stats-sort__dir" aria-hidden="true">{{metricHeader('killsPerGame').arrow}}</span></button>
+          </th>
         }
-        @if (showGrabs()) {
-          <th scope="col" class="hud-num">Grabs</th>
-          <th scope="col" class="hud-num">Bat Avg</th>
-          <th scope="col" class="hud-num">Score Avg</th>
-          <th scope="col" class="hud-num">Comb Avg</th>
+        @if (hasCol('deaths')) {
+          @if (leaderboard()) {
+            <th scope="col" class="hud-num" [class.stats-col--active]="isRankedMetric('deaths')" [attr.aria-sort]="metricHeader('deaths').ariaSort">
+              <button type="button" class="hud-cell-btn stats-sort" (click)="sortByMetric('deaths')">D<span class="stats-sort__dir" aria-hidden="true">{{metricHeader('deaths').arrow}}</span></button>
+            </th>
+          } @else {
+            <th scope="col" class="hud-num">D</th>
+          }
+        }
+        @if (hasCol('assists')) {
+          <th scope="col" class="hud-num" [class.stats-col--active]="isRankedMetric('assists')" [attr.aria-sort]="metricHeader('assists').ariaSort">
+            <button type="button" class="hud-cell-btn stats-sort" (click)="sortByMetric('assists')">A<span class="stats-sort__dir" aria-hidden="true">{{metricHeader('assists').arrow}}</span></button>
+          </th>
+        }
+        @if (hasCol('assistsPerGame')) {
+          <th scope="col" class="hud-num" [class.stats-col--active]="isRankedMetric('assistsPerGame')" [attr.aria-sort]="metricHeader('assistsPerGame').ariaSort">
+            <button type="button" class="hud-cell-btn stats-sort" (click)="sortByMetric('assistsPerGame')">A/G<span class="stats-sort__dir" aria-hidden="true">{{metricHeader('assistsPerGame').arrow}}</span></button>
+          </th>
+        }
+        @if (hasCol('kdRatio')) {
+          @if (leaderboard()) {
+            <th scope="col" class="hud-num" [class.stats-col--active]="isRankedMetric('kdRatio')" [attr.aria-sort]="metricHeader('kdRatio').ariaSort">
+              <button type="button" class="hud-cell-btn stats-sort" (click)="sortByMetric('kdRatio')">K/D<span class="stats-sort__dir" aria-hidden="true">{{metricHeader('kdRatio').arrow}}</span></button>
+            </th>
+          } @else {
+            <th scope="col" class="hud-num">K/D</th>
+          }
+        }
+        @if (hasCol('kdSpread')) {
+          <th scope="col" class="hud-num" [class.stats-col--active]="isRankedMetric('kdSpread')" [attr.aria-sort]="metricHeader('kdSpread').ariaSort">
+            <button type="button" class="hud-cell-btn stats-sort" (click)="sortByMetric('kdSpread')">+/-<span class="stats-sort__dir" aria-hidden="true">{{metricHeader('kdSpread').arrow}}</span></button>
+          </th>
+        }
+        @if (hasCol('carrierKills')) {
+          @if (leaderboard()) {
+            <th scope="col" class="hud-num" [class.stats-col--active]="isRankedMetric('carrierKills')" [attr.aria-sort]="metricHeader('carrierKills').ariaSort">
+              <button type="button" class="hud-cell-btn stats-sort" (click)="sortByMetric('carrierKills')">Stops<span class="stats-sort__dir" aria-hidden="true">{{metricHeader('carrierKills').arrow}}</span></button>
+            </th>
+          } @else {
+            <th scope="col" class="hud-num">Stops</th>
+          }
+        }
+        @if (hasCol('stopsPerGame')) {
+          <th scope="col" class="hud-num" [class.stats-col--active]="isRankedMetric('stopsPerGame')" [attr.aria-sort]="metricHeader('stopsPerGame').ariaSort">
+            <button type="button" class="hud-cell-btn stats-sort" (click)="sortByMetric('stopsPerGame')">Stops/G<span class="stats-sort__dir" aria-hidden="true">{{metricHeader('stopsPerGame').arrow}}</span></button>
+          </th>
+        }
+        @if (hasCol('sprees')) {
+          <th scope="col" class="hud-num" [class.stats-col--active]="isRankedMetric('sprees')" [attr.aria-sort]="metricHeader('sprees').ariaSort">
+            <button type="button" class="hud-cell-btn stats-sort" (click)="sortByMetric('sprees')">Sprees<span class="stats-sort__dir" aria-hidden="true">{{metricHeader('sprees').arrow}}</span></button>
+          </th>
+        }
+        @if (hasCol('multiKills')) {
+          <th scope="col" class="hud-num" [class.stats-col--active]="isRankedMetric('multiKills')" [attr.aria-sort]="metricHeader('multiKills').ariaSort">
+            <button type="button" class="hud-cell-btn stats-sort" (click)="sortByMetric('multiKills')">Multi<span class="stats-sort__dir" aria-hidden="true">{{metricHeader('multiKills').arrow}}</span></button>
+          </th>
+        }
+        @if (hasCol('exterminations')) {
+          <th scope="col" class="hud-num" [class.stats-col--active]="isRankedMetric('exterminations')" [attr.aria-sort]="metricHeader('exterminations').ariaSort">
+            <button type="button" class="hud-cell-btn stats-sort" (click)="sortByMetric('exterminations')">Exterms<span class="stats-sort__dir" aria-hidden="true">{{metricHeader('exterminations').arrow}}</span></button>
+          </th>
+        }
+        @if (hasCol('punches')) {
+          @if (leaderboard()) {
+            <th scope="col" class="hud-num" [class.stats-col--active]="isRankedMetric('punches')" [attr.aria-sort]="metricHeader('punches').ariaSort">
+              <button type="button" class="hud-cell-btn stats-sort" (click)="sortByMetric('punches')">Punches<span class="stats-sort__dir" aria-hidden="true">{{metricHeader('punches').arrow}}</span></button>
+            </th>
+          } @else {
+            <th scope="col" class="hud-num">Punches</th>
+          }
+        }
+        @if (hasCol('swordKills')) {
+          @if (leaderboard()) {
+            <th scope="col" class="hud-num" [class.stats-col--active]="isRankedMetric('swordKills')" [attr.aria-sort]="metricHeader('swordKills').ariaSort">
+              <button type="button" class="hud-cell-btn stats-sort" (click)="sortByMetric('swordKills')">Sword<span class="stats-sort__dir" aria-hidden="true">{{metricHeader('swordKills').arrow}}</span></button>
+            </th>
+          } @else {
+            <th scope="col" class="hud-num">Sword</th>
+          }
+        }
+        @if (hasCol('grabs')) {
+          @if (leaderboard()) {
+            <th scope="col" class="hud-num" [class.stats-col--active]="isRankedMetric('grabs')" [attr.aria-sort]="metricHeader('grabs').ariaSort">
+              <button type="button" class="hud-cell-btn stats-sort" (click)="sortByMetric('grabs')">Grabs<span class="stats-sort__dir" aria-hidden="true">{{metricHeader('grabs').arrow}}</span></button>
+            </th>
+          } @else {
+            <th scope="col" class="hud-num">Grabs</th>
+          }
+        }
+        @if (hasCol('battingAverage')) {
+          @if (leaderboard()) {
+            <th scope="col" class="hud-num" [class.stats-col--active]="isRankedMetric('battingAverage')" [attr.aria-sort]="metricHeader('battingAverage').ariaSort">
+              <button type="button" class="hud-cell-btn stats-sort" (click)="sortByMetric('battingAverage')">Bat Avg<span class="stats-sort__dir" aria-hidden="true">{{metricHeader('battingAverage').arrow}}</span></button>
+            </th>
+          } @else {
+            <th scope="col" class="hud-num">Bat Avg</th>
+          }
+        }
+        @if (hasCol('scoringAverage')) {
+          @if (leaderboard()) {
+            <th scope="col" class="hud-num" [class.stats-col--active]="isRankedMetric('scoringAverage')" [attr.aria-sort]="metricHeader('scoringAverage').ariaSort">
+              <button type="button" class="hud-cell-btn stats-sort" (click)="sortByMetric('scoringAverage')">Score Avg<span class="stats-sort__dir" aria-hidden="true">{{metricHeader('scoringAverage').arrow}}</span></button>
+            </th>
+          } @else {
+            <th scope="col" class="hud-num">Score Avg</th>
+          }
+        }
+        @if (hasCol('combinedAverage')) {
+          @if (leaderboard()) {
+            <th scope="col" class="hud-num" [class.stats-col--active]="isRankedMetric('combinedAverage')" [attr.aria-sort]="metricHeader('combinedAverage').ariaSort">
+              <button type="button" class="hud-cell-btn stats-sort" (click)="sortByMetric('combinedAverage')">Comb Avg<span class="stats-sort__dir" aria-hidden="true">{{metricHeader('combinedAverage').arrow}}</span></button>
+            </th>
+          } @else {
+            <th scope="col" class="hud-num">Comb Avg</th>
+          }
         }
       </tr>
     </thead>
     <tbody>
-      @for (p of shown(); track p.userID + '-' + p.isPlayoffs + '-' + p.stintIndex + '-' + p.teamID) {
-        <tr>
+      @for (entry of rankedRows(); track entry.row.userID + '-' + entry.row.isPlayoffs + '-' + entry.row.stintIndex + '-' + entry.row.teamID) {
+        @let p = entry.row;
+        <tr [class.stats-row--unranked]="showRank() && entry.rank == null">
+          @if (showRank()) {
+            <td class="hud-num">{{entry.rank ?? '-'}}</td>
+          }
           <td>
             <a [routerLink]="['/profile', p.userID]">{{p.gamertag}}</a>
             @if (!showTeam() && p.tradeNote) {
               <span class="stats-note">{{p.tradeNote}}</span>
+            }
+            @if (!showTeam() && p.roleNote) {
+              <span class="stats-note">{{p.roleNote}}</span>
             }
           </td>
           @if (showTeam()) {
@@ -64,27 +221,74 @@
               @if (p.tradeNote) {
                 <span class="stats-note">{{p.tradeNote}}</span>
               }
+              @if (entry.subLabel) {
+                <span class="stats-note">{{entry.subLabel}}</span>
+              }
             </td>
           }
           @if (showPhase()) {
             <td>{{p.isPlayoffs ? 'Playoffs' : 'Regular'}}</td>
           }
-          <td class="hud-num">{{p.gamesPlayed}}</td>
-          <td class="hud-num">{{p.wins}}-{{p.losses}}</td>
-          <td class="hud-num">{{p.goals}}</td>
-          <td class="hud-num">{{p.kills}}</td>
-          <td class="hud-num">{{p.deaths}}</td>
-          <td class="hud-num">{{p.kdRatio ?? '-'}}</td>
-          <td class="hud-num">{{p.carrierKills}}</td>
-          @if (showBall()) {
-            <td class="hud-num">{{p.punches ?? '-'}}</td>
-            <td class="hud-num">{{p.swordKills ?? '-'}}</td>
+          <td class="hud-num" [class.stats-col--active]="isRankedMetric('gamesPlayed')">{{p.gamesPlayed}}</td>
+          <td class="hud-num" [class.stats-col--active]="isRankedMetric('wins') || isRankedMetric('losses')">{{p.wins}}-{{p.losses}}</td>
+          @if (hasCol('winPercent')) {
+            <td class="hud-num" [class.stats-col--active]="isRankedMetric('winPercent')">{{entry.winPercent != null ? entry.winPercent + '%' : '-'}}</td>
           }
-          @if (showGrabs()) {
-            <td class="hud-num">{{p.grabs ?? '-'}}</td>
-            <td class="hud-num">{{p.battingAverage ?? '-'}}</td>
-            <td class="hud-num">{{p.scoringAverage ?? '-'}}</td>
-            <td class="hud-num">{{p.combinedAverage ?? '-'}}</td>
+          <td class="hud-num" [class.stats-col--active]="isRankedMetric('goals')">{{p.goals}}</td>
+          @if (hasCol('goalsPerGame')) {
+            <td class="hud-num" [class.stats-col--active]="isRankedMetric('goalsPerGame')">{{formatRate(entry.goalsPerGame)}}</td>
+          }
+          <td class="hud-num" [class.stats-col--active]="isRankedMetric('kills')">{{p.kills}}</td>
+          @if (hasCol('killsPerGame')) {
+            <td class="hud-num" [class.stats-col--active]="isRankedMetric('killsPerGame')">{{formatRate(entry.killsPerGame)}}</td>
+          }
+          @if (hasCol('deaths')) {
+            <td class="hud-num" [class.stats-col--active]="isRankedMetric('deaths')">{{p.deaths}}</td>
+          }
+          @if (hasCol('assists')) {
+            <td class="hud-num" [class.stats-col--active]="isRankedMetric('assists')">{{p.assists}}</td>
+          }
+          @if (hasCol('assistsPerGame')) {
+            <td class="hud-num" [class.stats-col--active]="isRankedMetric('assistsPerGame')">{{formatRate(entry.assistsPerGame)}}</td>
+          }
+          @if (hasCol('kdRatio')) {
+            <td class="hud-num" [class.stats-col--active]="isRankedMetric('kdRatio')">{{entry.kdRatio ?? '-'}}</td>
+          }
+          @if (hasCol('kdSpread')) {
+            <td class="hud-num" [class.stats-col--active]="isRankedMetric('kdSpread')">{{entry.kdSpread > 0 ? '+' : ''}}{{entry.kdSpread}}</td>
+          }
+          @if (hasCol('carrierKills')) {
+            <td class="hud-num" [class.stats-col--active]="isRankedMetric('carrierKills')">{{p.carrierKills}}</td>
+          }
+          @if (hasCol('stopsPerGame')) {
+            <td class="hud-num" [class.stats-col--active]="isRankedMetric('stopsPerGame')">{{formatRate(entry.stopsPerGame)}}</td>
+          }
+          @if (hasCol('sprees')) {
+            <td class="hud-num" [class.stats-col--active]="isRankedMetric('sprees')">{{p.sprees}}</td>
+          }
+          @if (hasCol('multiKills')) {
+            <td class="hud-num" [class.stats-col--active]="isRankedMetric('multiKills')">{{p.multiKills}}</td>
+          }
+          @if (hasCol('exterminations')) {
+            <td class="hud-num" [class.stats-col--active]="isRankedMetric('exterminations')">{{p.exterminations}}</td>
+          }
+          @if (hasCol('punches')) {
+            <td class="hud-num" [class.stats-col--active]="isRankedMetric('punches')">{{p.punches ?? '-'}}</td>
+          }
+          @if (hasCol('swordKills')) {
+            <td class="hud-num" [class.stats-col--active]="isRankedMetric('swordKills')">{{p.swordKills ?? '-'}}</td>
+          }
+          @if (hasCol('grabs')) {
+            <td class="hud-num" [class.stats-col--active]="isRankedMetric('grabs')">{{p.grabs ?? '-'}}</td>
+          }
+          @if (hasCol('battingAverage')) {
+            <td class="hud-num" [class.stats-col--active]="isRankedMetric('battingAverage')">{{p.battingAverage ?? '-'}}</td>
+          }
+          @if (hasCol('scoringAverage')) {
+            <td class="hud-num" [class.stats-col--active]="isRankedMetric('scoringAverage')">{{p.scoringAverage ?? '-'}}</td>
+          }
+          @if (hasCol('combinedAverage')) {
+            <td class="hud-num" [class.stats-col--active]="isRankedMetric('combinedAverage')">{{p.combinedAverage ?? '-'}}</td>
           }
         </tr>
       }
@@ -93,8 +297,11 @@
   @if (!loaded()) {
     <app-skeleton label="player stats" shape="table" [header]="false" [count]="10" [columns]="6" />
   }
-  @if (loaded() && shown().length === 0) {
+  @if (loaded() && rankedRows().length === 0) {
     <p class="hud-muted stats-empty">No players match.</p>
   }
 </div>
+@if (hasUnrankedRateRows()) {
+  <p class="hud-muted stats-rate-note">Minimum 5 games played to rank on rate stats. Players under 5 GP are listed unranked at the bottom.</p>
+}
 }

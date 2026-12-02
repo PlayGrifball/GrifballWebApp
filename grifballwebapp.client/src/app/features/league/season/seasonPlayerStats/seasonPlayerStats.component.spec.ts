@@ -226,6 +226,80 @@ describe('SeasonPlayerStatsComponent', () => {
       expect(headers()).not.toContain('Bat Avg');
     });
   });
+
+  describe('leaderboard mode', () => {
+    async function loadLeaderboard(rows: SeasonPlayerStatDto[], hidePhases = false): Promise<void> {
+      fixture.componentRef.setInput('leaderboard', true);
+      fixture.componentRef.setInput('hidePhases', hidePhases);
+      await load(40, rows);
+    }
+
+    it('shows the # rank column, Rank by and Columns dropdowns side by side, all stats, and sub labels', async () => {
+      await loadLeaderboard([
+        stat(1, 'Alpha', { goals: 10, kills: 80, assists: 12, sprees: 4, multiKills: 3, exterminations: 1, gamesPlayed: 10 }),
+        stat(2, 'Bravo', { teamID: null, teamName: null, goals: 10, kills: 60, gamesPlayed: 6 }),
+        stat(3, 'Charlie', { goals: 4, kills: 20, gamesPlayed: 3, roleNote: 'Sub' }),
+      ]);
+
+      expect(headers().slice(0, 4)).toEqual(['#', 'Player', 'Team', 'GP']);
+      expect(headers()).toContain('Goals/G');
+      expect(headers()).toContain('Win %');
+      expect(headers()).toContain('Exterms');
+      expect(el().querySelectorAll('.stats-dropdowns mat-select')).toHaveSize(2);
+
+      const ranks = Array.from(el().querySelectorAll('tbody tr')).map(r => r.querySelector('td')!.textContent!.trim());
+      expect(ranks).toEqual(['1', '1', '3']);
+      expect(el().querySelectorAll('tbody tr')[1].textContent).toContain('Sub');
+      expect(el().querySelectorAll('tbody tr')[2].textContent).toContain('Sub');
+    });
+
+    it('puts under-5-GP players at the bottom unranked when ranking by a rate stat and shows the rate note', async () => {
+      await loadLeaderboard([
+        stat(1, 'SubStar', { gamesPlayed: 2, goals: 8, kills: 50, deaths: 5, kdRatio: 10 }),
+        stat(2, 'Starter', { gamesPlayed: 8, goals: 16, kills: 80, deaths: 40, kdRatio: 2 }),
+      ]);
+
+      fixture.componentInstance.setMetric('kdRatio');
+      fixture.detectChanges();
+
+      expect(players()).toEqual(['Starter', 'SubStar']);
+      const ranks = Array.from(el().querySelectorAll('tbody tr')).map(r => r.querySelector('td')!.textContent!.trim());
+      expect(ranks).toEqual(['1', '-']);
+      expect(el().querySelector('.stats-rate-note')!.textContent).toContain('Minimum 5 games played');
+    });
+
+    it('filters columns via the preset dropdown while keeping the ranked metric column visible', async () => {
+      await loadLeaderboard([stat(1, 'Alpha', { sprees: 5, exterminations: 2 })]);
+
+      fixture.componentInstance.selectedPreset.set('scoring');
+      fixture.detectChanges();
+      expect(headers()).toContain('Goals/G');
+      expect(headers()).not.toContain('Exterms');
+
+      fixture.componentInstance.setMetric('exterminations');
+      fixture.detectChanges();
+      expect(headers().some(h => h.startsWith('Exterms'))).toBeTrue();
+    });
+
+    it('hides phase tabs when hidePhases is true', async () => {
+      await loadLeaderboard([stat(1, 'Alpha')], true);
+      expect(el().querySelector('[aria-label="Phase"]')).toBeNull();
+    });
+  });
+
+  describe('initialMetric input', () => {
+    it('starts ranked by initialMetric when provided', async () => {
+      fixture.componentRef.setInput('leaderboard', true);
+      fixture.componentRef.setInput('initialMetric', 'kills');
+      await load(41, [
+        stat(1, 'GoalLeader', { goals: 12, kills: 20 }),
+        stat(2, 'KillLeader', { goals: 3, kills: 90 }),
+      ]);
+
+      expect(fixture.componentInstance.activeMetric()).toBe('kills');
+      expect(players()).toEqual(['KillLeader', 'GoalLeader']);
+    });
+  });
 });
 
 describe('SeasonPlayerStatsComponent failing', () => {

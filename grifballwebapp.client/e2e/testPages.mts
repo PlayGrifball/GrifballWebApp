@@ -18,7 +18,7 @@ export const PUBLIC = [
   '/match/00000000-0000-0000-0000-000000000000',
   '/reschedule-request/31', '/no-such-page',
   // A season backfilled from the historical archive: its banner, champions, stats and what-is-missing notices
-  '/season/5', '/season/5?tab=schedule', '/season/5?tab=bracket', '/season/5/teams', '/season/5/team/41',
+  '/season/5', '/season/5?tab=schedule', '/season/5?tab=bracket', '/season/5/teams', '/season/5/leaderboards', '/season/5/team/41',
   '/seasons', '/leaderboards',
   // A franchise across seasons (the team page's history link), and Late League: the queue and an archived season
   '/history/team/1', '/late-league', '/late-league/3',
@@ -216,14 +216,6 @@ async function closeQuickSearch(page: Page): Promise<void> {
   await expect(page.locator('header').getByRole('button', { name: 'Search', exact: true })).toBeFocused();
 }
 
-/** Picks one of the leaderboards' boards: its table is the one shown, headed by `column`. */
-async function showBoard(page: Page, board: string, column: string): Promise<Locator> {
-  await pickTab(page.getByRole('group', { name: 'Leaderboard' }), board);
-  const table = page.locator('app-leaderboards .hud-table-wrap');
-  await expect(table.locator('thead')).toContainText(column);
-  return table;
-}
-
 /** Opens one of the Telemetry page's tabs (the page is on Overview). */
 async function telemetryTab(page: Page, tab: 'Logs' | 'Traces'): Promise<void> {
   await pickTab(page.getByRole('group', { name: 'Telemetry' }), tab);
@@ -330,29 +322,21 @@ export const OVERLAYS: Overlay[] = [
     },
     close: closeQuickSearch,
   },
-  // The leaderboards: each board (Championships is the page as it opens), one format's goals, the player search's
-  // suggestions (two players of one name, labelled Current gamertag and Archive), the standing of the player picked,
+  // The all-time leaderboards cards: one format filter, the player search's suggestions, the player spotlight,
   // and a search that finds nobody
-  ...([['Dynasties', 'Team'], ['Goals', 'Goals'], ['Kills', 'Kills'], ['Games played', 'Games played'], ['Carrier stops', 'Carrier stops']] as const)
-    .map(([board, column]): Overlay => ({
-      name: `leaderboards, ${board}`, role: 'anon', path: '/leaderboards', sheet: 'leaderboards',
-      parts: [HEADING, TABS, 'app-leaderboards .hud-table-wrap'],
-      setup: page => showBoard(page, board, column),
-      close: null,
-    })),
   {
-    name: 'leaderboards, tournament goals', role: 'anon', path: '/leaderboards', sheet: 'leaderboards',
-    parts: [HEADING, TABS, 'app-leaderboards .hud-table-wrap'],
+    name: 'leaderboards, tournament format', role: 'anon', path: '/leaderboards', sheet: 'leaderboards',
+    parts: [HEADING, 'app-leaderboards .alltime-grid'],
     setup: async page => {
-      const table = await showBoard(page, 'Goals', 'Goals');
       // Every format is chosen to start: leave Tournament alone
       await page.getByRole('combobox', { name: 'Format' }).click();
       await page.getByRole('option', { name: 'League season' }).click();
       await page.getByRole('option', { name: 'Late League' }).click();
       await page.keyboard.press('Escape');
       await expect(page.getByRole('option')).toHaveCount(0);
-      await expect(table).toContainText('Banshee Bri');
-      return table;
+      const goals = page.locator('#alltime-goals');
+      await expect(goals).toContainText('Banshee Bri');
+      return goals;
     },
     close: null,
   },
@@ -365,9 +349,9 @@ export const OVERLAYS: Overlay[] = [
     },
   },
   {
-    // Not a dialog: the standing shown above the boards
+    // Not a dialog: the standing shown above the cards
     name: 'leaderboards, player spotlight', role: 'admin', path: '/leaderboards', sheet: 'leaderboards',
-    parts: [HEADING, TABS, 'app-player-spotlight'],
+    parts: [HEADING, 'app-player-spotlight'],
     setup: async page => {
       const list = await openPlayerSearch(page, 'legend');
       await list.getByRole('option', { name: /Legendary/ }).click();
@@ -379,7 +363,7 @@ export const OVERLAYS: Overlay[] = [
   },
   {
     name: 'leaderboards, no player found', role: 'anon', path: '/leaderboards', sheet: 'leaderboards',
-    parts: [HEADING, TABS],
+    parts: [HEADING],
     setup: async page => {
       await page.route('**/api/leaderboards/player-rank**', route => route.fulfill({ status: 204, body: '' }));
       await page.getByRole('combobox', { name: 'Find player standing' }).fill('nobody at all');
@@ -422,7 +406,7 @@ export const OVERLAYS: Overlay[] = [
     setup: page => search(page.locator('.seasons-filter--search input'), 'zzzz', page.getByText('No seasons match.')),
     close: null,
   },
-  // A season's player stats (the archive's season 5, which has them): a phase, sorted by goals, and none matching
+  // A season's player stats (the archive's season 5, on Overview): a phase, sorted by goals, and none matching
   {
     name: 'season stats, playoffs', role: 'player', path: '/season/5', sheet: 'season-archive',
     parts: [HEADING, TABS, `${SEASON_STATS} .hud-table-wrap`],
@@ -441,7 +425,7 @@ export const OVERLAYS: Overlay[] = [
       await pickTab(page.getByRole('group', { name: 'Phase' }), 'Regular season');
       await page.locator(SEASON_STATS).getByRole('button', { name: 'Goals', exact: true }).click();
       const table = page.locator(`${SEASON_STATS} .hud-table-wrap`);
-      await expect(table.locator('th[aria-sort]').filter({ hasText: 'Goals' })).not.toHaveAttribute('aria-sort', 'none');
+      await expect(table.getByRole('columnheader', { name: 'Goals', exact: true })).not.toHaveAttribute('aria-sort', 'none');
       return table;
     },
     close: null,
