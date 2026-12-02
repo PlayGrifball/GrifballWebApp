@@ -236,7 +236,7 @@ public class MainAccountLoginsTests
         await _context.SaveChangesAsync();
 
         user.UntieXbox();
-        user.TieToXbox(100);
+        user.TieToXbox((await _context.XboxUsers.FindAsync(100L))!);
         // The sync path of the rule, on purpose
 #pragma warning disable VSTHRD103, S6966
         _context.SaveChanges();
