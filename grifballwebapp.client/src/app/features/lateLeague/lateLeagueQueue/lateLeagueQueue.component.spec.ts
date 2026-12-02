@@ -35,8 +35,8 @@ describe('LateLeagueQueueComponent', () => {
   let fixture: ComponentFixture<LateLeagueQueueComponent>;
   let http: HttpTestingController;
 
-  const anonymous: QueueStatusDto = { count: 3, open: true, signedIn: false, hasGamertag: false, inQueue: false, inMatch: false };
-  const player: QueueStatusDto = { count: 3, open: true, signedIn: true, hasGamertag: true, inQueue: false, inMatch: false };
+  const anonymous: QueueStatusDto = { count: 3, open: true, signedIn: false, hasGamertag: false, inQueue: false, inMatch: false, lowPriorityGames: 0 };
+  const player: QueueStatusDto = { count: 3, open: true, signedIn: true, hasGamertag: true, inQueue: false, inMatch: false, lowPriorityGames: 0 };
 
   const el = () => fixture.nativeElement as HTMLElement;
   const text = () => el().textContent!.replace(/\s+/g, ' ');
@@ -123,6 +123,24 @@ describe('LateLeagueQueueComponent', () => {
     show({ ...player, hasGamertag: false });
     expect(text()).toContain('Set your gamertag');
     expect(button()).toBeNull();
+  });
+
+  it('says nothing of low priority to a player not on it', () => {
+    create();
+    show(player);
+    expect(text()).not.toContain('low priority');
+  });
+
+  it('tells a player on low priority for how many more games', () => {
+    create();
+    show({ ...player, lowPriorityGames: 3 });
+    expect(text()).toContain("You are on low priority for 3 more games: players who aren't are matched first.");
+  });
+
+  it('says one game of low priority in the singular, queued or not', () => {
+    create();
+    show({ ...player, inQueue: true, lowPriorityGames: 1 });
+    expect(text()).toContain('You are on low priority for 1 more game:');
   });
 
   it('offers nothing to a player in a match', () => {

@@ -36,6 +36,12 @@ public sealed record MatchmakingSeasonChanged(MatchmakingSeason Season) : IDomai
 /// <summary>A Late League game was recorded for the user: a win or a loss, and their MMR from <paramref name="MmrBefore"/> to theirs now.</summary>
 public sealed record LateLeagueGameRecorded(User User, bool Won, int MmrBefore) : IDomainEvent;
 
+/// <summary>
+/// Staff put the user on low priority for <paramref name="Games"/> games, changed how many are left, or took them off it
+/// (0); <paramref name="MmrForfeited"/> is what the forfeit going on it took (0 for none).
+/// </summary>
+public sealed record LowPriorityChanged(User User, int Games, int MmrForfeited) : IDomainEvent;
+
 /// <summary>A player's Late League season stats from a sheet were recorded or restated.</summary>
 public sealed record MatchmakingPlayerStatsChanged(MatchmakingPlayerStat Stat) : IDomainEvent;
 

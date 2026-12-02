@@ -7204,6 +7204,9 @@ namespace GrifballWebApp.Migrations.Sqlite.Migrations
                     b.Property<int>("Losses")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("LowPriorityGames")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("MMR")
                         .HasColumnType("INTEGER");
 
@@ -7310,6 +7313,8 @@ namespace GrifballWebApp.Migrations.Sqlite.Migrations
 
                             t.HasCheckConstraint("CK_Auth_Users_LateLeagueRecord", "MMR >= 0 AND Wins >= 0 AND Losses >= 0 AND WinStreak >= 0 AND LossStreak >= 0 AND (WinStreak = 0 OR LossStreak = 0) AND WinStreak <= Wins AND LossStreak <= Losses");
 
+                            t.HasCheckConstraint("CK_Auth_Users_LowPriorityGames", "LowPriorityGames >= 0 AND LowPriorityGames <= 50");
+
                             t.HasCheckConstraint("CK_Auth_Users_RegionHasSource", "(RegionID IS NULL AND RegionSource IS NULL) OR (RegionID IS NOT NULL AND RegionSource IS NOT NULL)");
                         });
 
@@ -7378,6 +7383,10 @@ namespace GrifballWebApp.Migrations.Sqlite.Migrations
                     b.Property<int?>("Losses")
                         .HasColumnType("INTEGER")
                         .HasColumnName("Losses");
+
+                    b.Property<int?>("LowPriorityGames")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("LowPriorityGames");
 
                     b.Property<int?>("MMR")
                         .HasColumnType("INTEGER")

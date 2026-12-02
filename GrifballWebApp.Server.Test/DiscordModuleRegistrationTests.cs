@@ -161,6 +161,10 @@ public class DiscordModuleRegistrationTests
                 + " [paused: Nullable`1 = null \"Pause it (false resumes it; default: asked in a form)\" autocomplete: none, preconditions: 0]",
             "/admin jobs run \"Run a job now\" permissions: default, preconditions: 0"
                 + " [job: String \"The job, as group/name\" autocomplete: none, preconditions: 0]",
+            "/admin lowpriority list \"Who is on low priority\" permissions: default, preconditions: 0",
+            "/admin lowpriority set \"Put a player on low priority for some games (going on it forfeits a game), or take them off it\" permissions: default, preconditions: 0"
+                + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
+                + " [games: Int32 \"Games to play on it (0 takes them off)\" autocomplete: none, preconditions: 0]",
             "/admin match forfeit \"Forfeit the match\" permissions: default, preconditions: 0"
                 + " [match: String \"The match (search by team)\" autocomplete: StaffSeasonMatchAutocomplete, preconditions: 0]"
                 + " [side: ForfeitSide \"Who forfeits\" autocomplete: none, preconditions: 0]",

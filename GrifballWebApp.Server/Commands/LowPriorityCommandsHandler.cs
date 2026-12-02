@@ -1,0 +1,74 @@
+using DiscordInterfaces;
+using GrifballWebApp.Domain.Players;
+using GrifballWebApp.Infrastructure.Matchmaking;
+using System.Text;
+
+namespace GrifballWebApp.Server.Commands;
+
+/// <summary>
+/// /admin lowpriority: the staff putting a player on Late League low priority, taking them off it, and listing who is on it
+/// (<see cref="LowPriorityService"/>). Commissioner or Sysadmin, as on the site; every reply ephemeral.
+/// </summary>
+public class LowPriorityCommandsHandler
+{
+    public const string NoneOnIt = "Nobody is on low priority.";
+
+    private readonly DiscordCaller _caller;
+    private readonly CommandLookups _lookups;
+    private readonly LowPriorityService _lowPriority;
+
+    public LowPriorityCommandsHandler(DiscordCaller caller, CommandLookups lookups, LowPriorityService lowPriority)
+    {
+        _caller = caller;
+        _lookups = lookups;
+        _lowPriority = lowPriority;
+    }
+
+    /// <summary>The player on low priority for <paramref name="games"/> games, or off it (0).</summary>
+    public async Task Set(IDiscordInteractionContext context, string player, int games)
+    {
+        await context.Defer(ephemeral: true);
+        if (await _caller.Require(context, DiscordCaller.Roles.Staff) is null)
+            return;
+        if (games is < 0 or > User.MaxLowPriorityGames)
+        {
+            await context.Reply($"Give 0 to {User.MaxLowPriorityGames} games (0 takes them off low priority).");
+            return;
+        }
+        if (await _lookups.Player(player) is not int userID || await _lowPriority.SetAsync(userID, games) is not { } change)
+        {
+            await context.Reply(PlayerCommandsHandler.NoSuchPlayer);
+            return;
+        }
+        await context.Reply(Said(change, games));
+    }
+
+    /// <summary>Who is on low priority, and the games each has left.</summary>
+    public async Task List(IDiscordInteractionContext context)
+    {
+        await context.Defer(ephemeral: true);
+        if (await _caller.Require(context, DiscordCaller.Roles.Staff) is null)
+            return;
+        var players = await _lowPriority.ListAsync();
+        if (players.Count == 0)
+        {
+            await context.Reply(NoneOnIt);
+            return;
+        }
+        var sb = new StringBuilder("On low priority:");
+        foreach (var p in players)
+            sb.Append('\n').Append("- ").Append(p.Name ?? $"User {p.UserID}").Append(": ").Append(Games(p.GamesLeft)).Append(" left");
+        await context.Reply(sb.ToString());
+    }
+
+    /// <summary>What the staff member is told a change did.</summary>
+    internal static string Said(LowPriorityChange change, int games) => change.Result switch
+    {
+        LowPriorityResult.Given => $"On low priority for {Games(games)}. The game forfeited going on it cost {change.MmrForfeited} MMR.",
+        LowPriorityResult.Changed => $"Now on low priority for {Games(games)} (no further forfeit).",
+        LowPriorityResult.Lifted => "Taken off low priority.",
+        _ => games == 0 ? "Not on low priority." : $"Already on low priority for {Games(games)}.",
+    };
+
+    private static string Games(int games) => games == 1 ? "1 game" : $"{games} games";
+}

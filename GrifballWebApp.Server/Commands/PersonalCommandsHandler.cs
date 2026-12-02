@@ -100,10 +100,10 @@ public class PersonalCommandsHandler
         await context.Defer(ephemeral: true);
         if (await _caller.Require(context, DiscordCaller.Roles.Anyone) is not { } caller)
             return;
-        var (result, _) = await _membership.Join(caller.UserID);
-        if (result is QueueJoinResult.Joined)
+        var joined = await _membership.Join(caller.UserID);
+        if (joined.Result is QueueJoinResult.Joined)
             _ = _queueButtons.RefreshQueueDisplay();
-        await context.Reply(QueueMessages.For(result));
+        await context.Reply(QueueMessages.For(joined));
     }
 
     /// <summary>Leaves the queue on <see cref="QueueMembership"/>'s rules, as the button and the site do.</summary>

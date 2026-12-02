@@ -97,6 +97,28 @@ public class QueuedPlayerAggregateTests
         Assert.That(matches.Select(m => m.Select(x => x.UserID)), Is.EqualTo(new[] { expected, expectedArray }), "7 waits for two more");
     }
 
+    [Test]
+    public void MatchUp_LowPriority_WaitsBehindEveryoneElse()
+    {
+        var rules = new LateLeagueRules(KFactor: 32, WinThreshold: 3, BonusPerWin: 10, MaxBonus: 20, LossThreshold: 3, PenaltyPerLoss: 10, MaxPenalty: 20);
+        // 1 and 2 joined first, on low priority; 3 to 6 after
+        var users = Enumerable.Range(1, 6).Select(id => User.Seed(id: id)).ToList();
+        users[0].SetLowPriority(2, rules);
+        users[1].SetLowPriority(1, rules);
+        var queue = users.Select(u => QueuedPlayer.Seed(u, Now.AddMinutes(u.Id))).ToList();
+
+        var two = QueuedPlayer.MatchUp(queue, 2);
+        var four = QueuedPlayer.MatchUp(queue, 4);
+        var five = QueuedPlayer.MatchUp(queue, 5);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(two.Select(m => m.Select(x => x.UserID)), Is.EqualTo(new int[][] { [3, 4], [5, 6], [1, 2] }), "Room for all: they play, last");
+            Assert.That(four.Select(m => m.Select(x => x.UserID)), Is.EqualTo(new int[][] { [3, 4, 5, 6] }), "No room: they wait");
+            Assert.That(five.Select(m => m.Select(x => x.UserID)), Is.EqualTo(new int[][] { [3, 4, 5, 6, 1] }), "A spot short: the longest queued of them fills it");
+        }
+    }
+
     [TestCase(0)]
     [TestCase(-2)]
     [TestCase(5)]

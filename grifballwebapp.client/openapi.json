@@ -4648,6 +4648,135 @@
         }
       }
     },
+    "/late-league/low-priority": {
+      "get": {
+        "tags": [
+          "LateLeague"
+        ],
+        "summary": "The players on low priority, most games left first (staff).",
+        "operationId": "GetLowPriorityPlayers",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LowPriorityPlayerDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/late-league/low-priority/{userID}": {
+      "post": {
+        "tags": [
+          "LateLeague"
+        ],
+        "summary": "Puts a player on low priority for some games (going on it from none forfeits a game, a loss), changes how many are\nleft, or takes them off it (0). Staff.",
+        "operationId": "SetLowPriority",
+        "parameters": [
+          {
+            "name": "userID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SetLowPriorityRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LowPriorityResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/leaderboards": {
       "get": {
         "tags": [
@@ -14778,6 +14907,50 @@
         "additionalProperties": false,
         "description": "Newest first. Truncated: the limit was reached, older lines were left out."
       },
+      "LowPriorityPlayerDto": {
+        "required": [
+          "gamesLeft",
+          "name",
+          "userID"
+        ],
+        "type": "object",
+        "properties": {
+          "userID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string",
+            "description": "The name the site shows for them (GrifballWebApp.Domain.Players.User.Named); null when they have none.",
+            "nullable": true
+          },
+          "gamesLeft": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "A player on Late League low priority, and the games they have left to play on it."
+      },
+      "LowPriorityResultDto": {
+        "required": [
+          "gamesLeft",
+          "mmrForfeited"
+        ],
+        "type": "object",
+        "properties": {
+          "gamesLeft": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "mmrForfeited": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "A low priority set: the games left on it, and the MMR the forfeit going on it took (0 for none)."
+      },
       "ManualGamePlayerRequestDto": {
         "required": [
           "assists",
@@ -17156,6 +17329,7 @@
           "hasGamertag",
           "inMatch",
           "inQueue",
+          "lowPriorityGames",
           "open",
           "signedIn"
         ],
@@ -17182,6 +17356,11 @@
           },
           "inMatch": {
             "type": "boolean"
+          },
+          "lowPriorityGames": {
+            "type": "integer",
+            "description": "Late League games the signed-in player still has to play on low priority (matched after everyone else); 0 when not on it.",
+            "format": "int32"
           }
         },
         "additionalProperties": false,
@@ -19426,6 +19605,22 @@
         },
         "additionalProperties": false,
         "description": "A gamertag to set on one's own profile."
+      },
+      "SetLowPriorityRequest": {
+        "required": [
+          "games"
+        ],
+        "type": "object",
+        "properties": {
+          "games": {
+            "maximum": 50,
+            "minimum": 0,
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "The games a player is to play on low priority: 0 takes them off it."
       },
       "SetPausedRequest": {
         "required": [

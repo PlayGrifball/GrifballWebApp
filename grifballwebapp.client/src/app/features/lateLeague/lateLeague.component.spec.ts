@@ -2,9 +2,11 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { Component, input } from '@angular/core';
+import { Component, input, signal } from '@angular/core';
 import { LateLeagueComponent } from './lateLeague.component';
 import { LateLeagueQueueComponent } from './lateLeagueQueue/lateLeagueQueue.component';
+import { LateLeagueLowPriorityComponent } from './lateLeagueLowPriority/lateLeagueLowPriority.component';
+import { AccountService } from '@core/auth/account.service';
 import type { MatchmakingLadderRankDto, MatchmakingPlayerStatDto, MatchmakingQueueDto, MatchmakingSeasonDto } from '@api/models';
 import { stubSourceButton } from '@shared/testing/stubSourceButton';
 
@@ -14,7 +16,12 @@ class LateLeagueQueueStubComponent {
   readonly showLink = input(true);
 }
 
+/** Low priority has its own specs: here only whether the page shows it. */
+@Component({ selector: 'app-late-league-low-priority', template: '<p class="low-priority-stub">Low priority</p>' })
+class LateLeagueLowPriorityStubComponent {}
+
 describe('LateLeagueComponent', () => {
+  const staff = signal(false);
   let fixture: ComponentFixture<LateLeagueComponent>;
   let http: HttpTestingController;
   const season = (id: number, overrides: Partial<MatchmakingSeasonDto> = {}): MatchmakingSeasonDto => ({
@@ -33,8 +40,13 @@ describe('LateLeagueComponent', () => {
 
   beforeEach(() => {
     stubSourceButton(LateLeagueComponent);
-    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([])] });
-    TestBed.overrideComponent(LateLeagueComponent, { remove: { imports: [LateLeagueQueueComponent] }, add: { imports: [LateLeagueQueueStubComponent] } });
+    staff.set(false);
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([]),
+      { provide: AccountService, useValue: { isEventOrganizer: staff, isSysAdmin: signal(false) } }] });
+    TestBed.overrideComponent(LateLeagueComponent, {
+      remove: { imports: [LateLeagueQueueComponent, LateLeagueLowPriorityComponent] },
+      add: { imports: [LateLeagueQueueStubComponent, LateLeagueLowPriorityStubComponent] },
+    });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(LateLeagueComponent);
   });
@@ -205,5 +217,14 @@ describe('LateLeagueComponent', () => {
     http.expectOne('/api/late-league/seasons/9').flush('gone', { status: 404, statusText: 'Not Found' });
     await fixture.whenStable();
     expect(el().textContent).toContain('That Late League season couldn\'t be loaded.');
+  });
+
+  it('shows low priority to the staff alone', async () => {
+    fixture.detectChanges();
+    await lists({ gameCount: 0, voteDecidedGameCount: 0, players: [] }, []);
+    expect(el().querySelector('.low-priority-stub')).toBeNull();
+    staff.set(true);
+    fixture.detectChanges();
+    expect(el().querySelector('.low-priority-stub')).not.toBeNull();
   });
 });

@@ -22,25 +22,25 @@ public class QueueMembership
     }
 
     /// <summary>Joins the queue. <c>Count</c> is the queue's size once joined, 0 when refused.</summary>
-    public async Task<(QueueJoinResult Result, int Count)> Join(int userId, CancellationToken ct = default)
+    public async Task<QueueJoinOutcome> Join(int userId, CancellationToken ct = default)
         => await Join(await _queue.PlayerState(userId, ct), ct);
 
     /// <summary>Joins the queue as the user with this Discord account: the user, gamertag and match are one query.</summary>
-    public async Task<(QueueJoinResult Result, int Count)> JoinByDiscord(long discordUserId, CancellationToken ct = default)
+    public async Task<QueueJoinOutcome> JoinByDiscord(long discordUserId, CancellationToken ct = default)
         => await Join(await _queue.PlayerStateByDiscord(discordUserId, ct), ct);
 
-    private async Task<(QueueJoinResult Result, int Count)> Join(QueuePlayerState? player, CancellationToken ct)
+    private async Task<QueueJoinOutcome> Join(QueuePlayerState? player, CancellationToken ct)
     {
         if (player is null)
-            return (QueueJoinResult.NoGamertag, 0);
+            return new(QueueJoinResult.NoGamertag, 0);
         var join = QueuedPlayer.Join(player.UserId, player.HasGamertag, player.InMatch, player.InQueue, DateTime.UtcNow);
         if (join.Spot is null)
-            return (join.Result, 0);
+            return new(join.Result, 0);
         // Joined by another request since the check (the Discord button and the site at once)
         if (await _queue.AddPlayerToQueue(join.Spot, ct) is false)
-            return (QueueJoinResult.AlreadyInQueue, 0);
+            return new(QueueJoinResult.AlreadyInQueue, 0);
 
-        return (QueueJoinResult.Joined, await _queue.Count(ct));
+        return new(QueueJoinResult.Joined, await _queue.Count(ct), player.LowPriorityGames);
     }
 
     /// <summary>Leaves the queue. <c>Count</c> is the queue's size once left, 0 when refused.</summary>
@@ -63,6 +63,20 @@ public class QueueMembership
     }
 }
 
+/// <summary>
+/// A join's outcome (<see cref="QueueMembership"/>): <c>Count</c> is the queue's size once joined (0 when refused), and
+/// <c>LowPriorityGames</c> the games the player still has to play on low priority (0 when refused or not on it).
+/// </summary>
+public sealed record QueueJoinOutcome(QueueJoinResult Result, int Count, int LowPriorityGames = 0)
+{
+    /// <summary>The result and the queue's size, as a join gave them before low priority.</summary>
+    public void Deconstruct(out QueueJoinResult result, out int count)
+    {
+        result = Result;
+        count = Count;
+    }
+}
+
 /// <summary>What a player is told about joining or leaving, on Discord and on the site alike.</summary>
 public static class QueueMessages
 {
@@ -78,6 +92,16 @@ public static class QueueMessages
         QueueJoinResult.InMatch => "You are already in a Late League match!",
         _ => "You have joined the Late League queue! 🎉",
     };
+
+    /// <summary>A join's message, with the player's low priority when they joined on it.</summary>
+    public static string For(QueueJoinOutcome outcome)
+        => outcome is { Result: QueueJoinResult.Joined, LowPriorityGames: > 0 and var games }
+            ? $"{For(outcome.Result)}\n{LowPriority(games)}"
+            : For(outcome.Result);
+
+    /// <summary>What a player on low priority is told: why they may wait, and for how long it lasts.</summary>
+    public static string LowPriority(int games)
+        => $"You are on low priority for {(games == 1 ? "1 more game" : $"{games} more games")}: players who aren't are matched first.";
 
     public static string For(QueueLeaveResult result) => result switch
     {

@@ -212,4 +212,24 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
             [SlashCommandParameter(Description = "Why, for the claimant (default: asked in a form)")] string? reason = null)
             => _handler.DecideClaim(Context.ToDiscordContext(), claim, approve: false, reason);
     }
+
+    [SubSlashCommand("lowpriority", "Late League low priority")]
+    public class LowPriority : ApplicationCommandModule<ApplicationCommandContext>
+    {
+        private readonly LowPriorityCommandsHandler _handler;
+
+        public LowPriority(LowPriorityCommandsHandler handler)
+        {
+            _handler = handler;
+        }
+
+        [SubSlashCommand("set", "Put a player on low priority for some games (going on it forfeits a game), or take them off it")]
+        public Task Set(
+            [SlashCommandParameter(Description = "The player", AutocompleteProviderType = typeof(PlayerAutocomplete))] string player,
+            [SlashCommandParameter(Description = "Games to play on it (0 takes them off)", MinValue = 0, MaxValue = Domain.Players.User.MaxLowPriorityGames)] int games)
+            => _handler.Set(Context.ToDiscordContext(), player, games);
+
+        [SubSlashCommand("list", "Who is on low priority")]
+        public Task List() => _handler.List(Context.ToDiscordContext());
+    }
 }

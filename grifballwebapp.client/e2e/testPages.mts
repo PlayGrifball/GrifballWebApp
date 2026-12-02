@@ -187,7 +187,7 @@ async function queueAs(page: Page, changes: Partial<QueueStatusDto>): Promise<Lo
 }
 
 /** The queue as a signed-in player with a gamertag sees it (mockApi.mts's /api/queue). */
-const QUEUE_STATUS: QueueStatusDto = { count: 6, open: true, signedIn: true, hasGamertag: true, inQueue: false, inMatch: false };
+const QUEUE_STATUS: QueueStatusDto = { count: 6, open: true, signedIn: true, hasGamertag: true, inQueue: false, inMatch: false, lowPriorityGames: 0 };
 /** The queue panel's count of players, shown in every state but a failed load. */
 const QUEUE_COUNT = '.late-league-queue__count';
 

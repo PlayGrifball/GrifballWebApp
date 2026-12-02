@@ -285,6 +285,66 @@ public class UserAggregateTests
     }
 
     [Test]
+    public void SetLowPriority_FromNone_ForfeitsALoss_AndChangingItForfeitsNoMore()
+    {
+        var user = User.Register("alice");
+        user.SeedLateLeagueRecord(wins: 1, winStreak: 1);
+
+        var given = user.SetLowPriority(3, Rules);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(given, Is.EqualTo(new LowPriorityChange(LowPriorityResult.Given, MmrForfeited: 20)), "A loss, as one played");
+            Assert.That(user.LowPriorityGames, Is.EqualTo(3));
+            Assert.That((user.Wins, user.Losses, user.WinStreak, user.LossStreak), Is.EqualTo((1, 1, 0, 1)));
+            Assert.That(user.MMR, Is.EqualTo(User.StartingMMR - 20));
+        }
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(user.SetLowPriority(5, Rules), Is.EqualTo(new LowPriorityChange(LowPriorityResult.Changed, 0)), "Already on it: no second forfeit");
+            Assert.That(user.SetLowPriority(5, Rules), Is.EqualTo(new LowPriorityChange(LowPriorityResult.Unchanged, 0)));
+            Assert.That(user.Losses, Is.EqualTo(1));
+            Assert.That(user.SetLowPriority(0, Rules), Is.EqualTo(new LowPriorityChange(LowPriorityResult.Lifted, 0)));
+            Assert.That(user.LowPriorityGames, Is.Zero);
+            Assert.That(user.SetLowPriority(0, Rules), Is.EqualTo(new LowPriorityChange(LowPriorityResult.Unchanged, 0)), "Nothing to lift");
+        }
+
+        Assert.That(user.SetLowPriority(2, Rules).Result, Is.EqualTo(LowPriorityResult.Given), "Lifted, then given again: a new penalty");
+        Assert.That(user.Losses, Is.EqualTo(2));
+        Assert.Throws<ArgumentOutOfRangeException>(() => user.SetLowPriority(-1, Rules));
+        Assert.Throws<ArgumentOutOfRangeException>(() => user.SetLowPriority(User.MaxLowPriorityGames + 1, Rules));
+        Assert.Throws<ArgumentNullException>(() => user.SetLowPriority(1, null!));
+    }
+
+    [Test]
+    public void LateLeagueGames_ServeTheLowPriority_DownToNone()
+    {
+        var user = User.Register("alice");
+        user.SetLowPriority(2, Rules);
+
+        user.RecordLateLeagueWin(Rules);
+        Assert.That(user.LowPriorityGames, Is.EqualTo(1), "A game played, won or lost, is one served");
+        user.RecordLateLeagueLoss(Rules);
+        Assert.That(user.LowPriorityGames, Is.Zero);
+        user.RecordLateLeagueWin(Rules);
+        Assert.That(user.LowPriorityGames, Is.Zero, "Never below none");
+    }
+
+    [Test]
+    public void TakeLateLeagueRecordFrom_KeepsTheLongerLowPriority()
+    {
+        var to = User.Register("to");
+        to.SetLowPriority(2, Rules);
+        var from = User.Register("from");
+        from.SetLowPriority(4, Rules);
+
+        to.TakeLateLeagueRecordFrom(from);
+
+        Assert.That((to.LowPriorityGames, from.LowPriorityGames), Is.EqualTo((4, 0)), "One person: the penalty they still owe");
+    }
+
+    [Test]
     public void TakeLateLeagueRecordFrom_WeighsTheMmrByGames_AndLeavesTheSourceWithNone()
     {
         var to = User.Register("to");

@@ -20,6 +20,11 @@ export interface QueueStatusDto {
   inQueue: boolean;
 
   /**
+   * Late League games the signed-in player still has to play on low priority (matched after everyone else); 0 when not on it.
+   */
+  lowPriorityGames: number;
+
+  /**
    * Matchmaking runs here, so joining is allowed: not in a preview without Discord, where the matchmaking tick is off
    * and nobody who joined would ever be matched.
    */

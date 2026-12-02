@@ -215,6 +215,10 @@ export type { GetLateLeagueSeasons$Params as GetLateLeagueSeasons$Params } from 
 export { getLateLeagueSeasons as getLateLeagueSeasons } from './fn/late-league/get-late-league-seasons';
 export type { GetLateLeagueSeason$Params as GetLateLeagueSeason$Params } from './fn/late-league/get-late-league-season';
 export { getLateLeagueSeason as getLateLeagueSeason } from './fn/late-league/get-late-league-season';
+export type { GetLowPriorityPlayers$Params as GetLowPriorityPlayers$Params } from './fn/late-league/get-low-priority-players';
+export { getLowPriorityPlayers as getLowPriorityPlayers } from './fn/late-league/get-low-priority-players';
+export type { SetLowPriority$Params as SetLowPriority$Params } from './fn/late-league/set-low-priority';
+export { setLowPriority as setLowPriority } from './fn/late-league/set-low-priority';
 export type { GetLeaderboards$Params as GetLeaderboards$Params } from './fn/leaderboards/get-leaderboards';
 export { getLeaderboards as getLeaderboards } from './fn/leaderboards/get-leaderboards';
 export type { GetPlayerRank$Params as GetPlayerRank$Params } from './fn/leaderboards/get-player-rank';
