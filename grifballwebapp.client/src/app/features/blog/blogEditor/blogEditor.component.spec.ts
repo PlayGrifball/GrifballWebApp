@@ -236,4 +236,12 @@ describe('BlogEditorComponent', () => {
     await fixture.whenStable();
     expect(publish.disabled).toBeFalse();
   });
+
+  it('starts a new post when no post is asked for', async () => {
+    create();
+    fixture.componentRef.setInput('blogPostID', undefined);
+    await fixture.whenStable();
+
+    expect(component.isNew()).toBeTrue();
+  });
 });

@@ -302,4 +302,28 @@ public class BlogServiceTests
             Assert.That(await _blog.GetImageAsync(orphan.BlogImageID), Is.Null);
         }
     }
+
+    [Test]
+    public async Task AWriters_AndACommenters_NamesAreTheirPublicOnes_NeverTheLoginName()
+    {
+        var writer = Domain.Players.User.Register("login-writer", displayName: "Spence");
+        var reader = Domain.Players.User.Register("login-reader", displayName: "Sarge");
+        _db.Users.AddRange(writer, reader);
+        await _db.SaveChangesAsync();
+        _currentUser.GetCurrentUserId().Returns(writer.Id);
+        var created = await _blog.CreateAsync(Request("News"));
+        await _blog.PublishAsync(created.BlogPostID, true);
+        _currentUser.GetCurrentUserId().Returns(reader.Id);
+        await _blog.CommentAsync(created.BlogPostID, "Hello", new BlogViewer(reader.Id, false));
+
+        var comments = await _blog.CommentsAsync(created.BlogPostID, BlogViewer.Anonymous);
+        var feed = await _blog.FeedAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((comments[0].AuthorName, comments[0].AuthorUserID), Is.EqualTo(("Sarge", (int?)reader.Id)));
+            Assert.That((await _blog.GetAsync(created.BlogPostID, false)).AuthorName, Is.EqualTo("Spence"));
+            Assert.That(feed, Does.Contain("<name>Spence</name>").And.Not.Contain("login-writer"));
+        }
+    }
 }

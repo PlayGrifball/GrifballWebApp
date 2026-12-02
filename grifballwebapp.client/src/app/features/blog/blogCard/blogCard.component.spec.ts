@@ -72,4 +72,25 @@ describe('BlogCardComponent', () => {
 
     expect(element().textContent).toContain('Season #12');
   });
+
+  it('prefers a player\'s gamertag, and names a match with an open side', async () => {
+    show('player', 7);
+    http.expectOne('/api/users/7/stats').flush({ gamertag: 'Sarge Prime', displayName: 'Sarge' });
+    await fixture.whenStable();
+    expect(element().textContent).toContain('Sarge Prime');
+  });
+
+  it('names a match with no home team yet', async () => {
+    show('match', 31);
+    http.expectOne(request => request.url.startsWith('/api/season-matches/31')).flush({ homeTeamName: null, awayTeamName: 'Blue' });
+    await fixture.whenStable();
+    expect(element().textContent).toContain('TBD vs Blue');
+  });
+
+  it('names a player with neither a gamertag nor a display name by number', async () => {
+    show('player', 7);
+    http.expectOne('/api/users/7/stats').flush({ gamertag: null, displayName: null });
+    await fixture.whenStable();
+    expect(element().textContent).toContain('Player 7');
+  });
 });

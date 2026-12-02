@@ -369,4 +369,18 @@ describe('RichTextEditorComponent', () => {
 
     expect(component.adding()).toBeNull();
   });
+
+  it('keeps a pasted video and card, and leaves out one that is neither', () => {
+    paste(transfer => transfer.setData('text/html',
+      '<div data-embed="youtube" data-id="dQw4w9WgXcQ"></div><div data-embed="vimeo" data-id="1"></div><div data-embed="youtube" data-id="short"></div>'
+      + '<div data-card="season" data-id="12"></div><div data-card="other" data-id="1"></div><div data-card="team" data-id="0"></div>'));
+
+    const json = changes.at(-1)!;
+    expect(json).toContain('{"type":"embed","attrs":{"provider":"youtube","id":"dQw4w9WgXcQ"}}');
+    expect(json).toContain('{"type":"siteCard","attrs":{"kind":"season","id":12}}');
+    expect(json).not.toContain('vimeo');
+    expect(json).not.toContain('"short"');
+    expect(json).not.toContain('"kind":"other"');
+    expect(json).not.toContain('"id":0');
+  });
 });

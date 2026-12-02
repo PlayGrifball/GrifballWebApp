@@ -49,4 +49,12 @@ describe('isEmbedId', () => {
     expect(isEmbedId('twitchChannel', 'abc')).toBeTrue();
     expect(isEmbedId('twitchChannel', 'a b')).toBeFalse();
   });
+
+describe('parseVideoUrl without an ID', () => {
+  it('finds none in a short address or an embed path with nothing after it', () => {
+    expect(parseVideoUrl('https://youtu.be/')).toBeNull();
+    expect(parseVideoUrl('https://www.youtube.com/embed')).toBeNull();
+    expect(parseVideoUrl('https://www.youtube.com/embed/')).toBeNull();
+  });
+});
 });

@@ -258,4 +258,35 @@ public class BlogContentUnitTests
             Assert.That(BlogContent.FirstImage(without), Is.Null);
         }
     }
+
+    [TestCase("""{"type":"heading","attrs":5,"content":[{"type":"text","text":"x"}]}""")]
+    [TestCase("""{"type":"heading","attrs":{"level":1.5},"content":[{"type":"text","text":"x"}]}""")]
+    [TestCase("""{"type":"heading","attrs":{"level":99999999999},"content":[{"type":"text","text":"x"}]}""")]
+    [TestCase("""{"type":"siteCard","attrs":{"kind":"season","id":1.5}}""")]
+    [TestCase("""{"type":"siteCard","attrs":{"kind":"season","id":99999999999}}""")]
+    [TestCase("""{"type":5}""")]
+    [TestCase("""{"type":"paragraph","content":[{"type":"text","text":5}]}""")]
+    [TestCase("""{"type":"paragraph","content":[{"type":"text","text":"a","marks":[5]}]}""")]
+    public void Clean_RefusesAnOddHeadingCardOrNode(string block)
+        => Assert.That(() => BlogContent.Clean(Doc(block)), Throws.TypeOf<BlogRuleException>());
+
+    [Test]
+    public void Excerpt_OfALongDocument_StopsReadingAfterEnough_AndCutsPlainText()
+    {
+        var paragraph = $$"""{"type":"paragraph","content":[{"type":"text","text":"{{new string('a', 150)}}"}]}""";
+        var content = Doc(string.Join(",", Enumerable.Repeat(paragraph, 12)));
+
+        var excerpt = BlogContent.Excerpt(content);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(excerpt, Has.Length.EqualTo(201));
+            Assert.That(excerpt, Does.EndWith("…"));
+        }
+    }
+
+    [TestCase("""{"type":"embed","attrs":{"provider":5,"id":"dQw4w9WgXcQ"}}""")]
+    [TestCase("""{"type":"embed","attrs":{"provider":"youtube","id":5}}""")]
+    public void Clean_RefusesAVideoWhoseFieldsAreNotText(string block)
+        => Assert.That(() => BlogContent.Clean(Doc(block)), Throws.TypeOf<BlogRuleException>());
 }

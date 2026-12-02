@@ -385,4 +385,19 @@ describe('AccountService', () => {
       http.expectNone(ME_URL);
     });
   });
+
+  describe('isBlogWriter', () => {
+    for (const [name, user, expected] of [
+      ['a writer', { ...player, isWriter: true }, true],
+      ['a commissioner', { ...player, isCommissioner: true }, true],
+      ['a sysadmin', { ...player, isSysAdmin: true }, true],
+      ['a player', player, false],
+      ['a visitor', null, false],
+    ] as const)
+      it(`is ${expected} for ${name}`, () => {
+        configure();
+
+        expect(signedInAs(user).isBlogWriter()).toBe(expected);
+      });
+  });
 });

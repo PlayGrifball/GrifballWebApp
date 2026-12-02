@@ -136,4 +136,14 @@ describe('BlogContentComponent', () => {
     expect(fixture.nativeElement.querySelector('app-blog-embed')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('app-blog-card')).not.toBeNull();
   });
+
+  it('draws a heading deeper than the offered ones as the deepest, and a list item with no text', async () => {
+    await show(JSON.stringify({ type: 'doc', content: [
+      { type: 'heading', attrs: { level: 9 } },
+      { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph' }] }] },
+    ] }));
+
+    expect(element.querySelectorAll('h4')).toHaveSize(1);
+    expect(element.querySelectorAll('li p br')).toHaveSize(1);
+  });
 });

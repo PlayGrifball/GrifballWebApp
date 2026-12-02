@@ -131,4 +131,25 @@ public class BlogOutboxHandlersTests : SqliteContextFixture
         _discord.GetMessagesAsync(BlogChannel, Arg.Any<PaginationProperties<ulong>>(), Arg.Any<RestRequestProperties>())
             .Returns(_ => new[] { message }.ToAsyncEnumerable());
     }
+
+    [Test]
+    public async Task WithoutABaseUrl_ItCannotMakeTheAddress()
+    {
+        var id = await AddPost(published: true);
+        var handler = new BlogAnnouncementHandler(_discord, Microsoft.Extensions.Options.Options.Create(new DiscordOptions { BlogChannel = BlogChannel }), new ConfigurationBuilder().Build());
+
+        Assert.That(async () => await handler.HandleAsync(Message(id), Context, CancellationToken.None), Throws.TypeOf<InvalidOperationException>());
+    }
+
+    [Test]
+    public async Task ARetry_FindingTheSameTextFromBeforeItWasQueued_SendsItAgain()
+    {
+        var id = await AddPost(published: true);
+        // The same words, posted by an earlier announcement of a post of the same title: not this message's
+        BotPosted(Announcement(id), new DateTimeOffset(QueuedAt).AddMinutes(-10));
+
+        await Handler().HandleAsync(Message(id, attempts: 2), Context, CancellationToken.None);
+
+        await _discord.Received(1).SendMessageAsync(BlogChannel, Arg.Any<MessageProperties>(), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>());
+    }
 }
