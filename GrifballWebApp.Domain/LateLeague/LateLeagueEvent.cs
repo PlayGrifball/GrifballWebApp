@@ -1,8 +1,4 @@
-        // A form sends the start to the minute: the same minute is the same start, which stays as it is
-        if (HasStarted(now) && Utc(startsAt) is var given && given.Ticks / TimeSpan.TicksPerMinute == StartsAt.Ticks / TimeSpan.TicksPerMinute)
-            startsAt = StartsAt;
-        if (HasStarted(now) && (metric != Metric || medalID != MedalID || Utc(startsAt) != StartsAt))
-            throwusing GrifballWebApp.Domain.Shared;
+using GrifballWebApp.Domain.Shared;
 
 namespace GrifballWebApp.Domain.LateLeague;
 
@@ -85,6 +81,9 @@ public class LateLeagueEvent : AuditableEntity
     public void Edit(string? name, string? description, DateTime startsAt, DateTime endsAt, LateLeagueEventMetric metric,
         int minGames, long? medalID, DateTime now)
     {
+        // A form sends the start to the minute: the same minute is the same start, which stays as it is
+        if (HasStarted(now) && Utc(startsAt) is var given && given.Ticks / TimeSpan.TicksPerMinute == StartsAt.Ticks / TimeSpan.TicksPerMinute)
+            startsAt = StartsAt;
         if (HasStarted(now) && (metric != Metric || medalID != MedalID || Utc(startsAt) != StartsAt))
             throw new LateLeagueEventRuleException("An event that has started keeps its metric, its medal and its start.");
         Apply(name, description, startsAt, endsAt, metric, minGames, medalID);
