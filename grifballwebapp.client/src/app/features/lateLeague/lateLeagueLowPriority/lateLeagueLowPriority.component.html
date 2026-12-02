@@ -36,9 +36,9 @@
       </p>
       <label class="low-priority__games">
         Games
-        <input type="number" min="1" [max]="maxGames" [value]="games()" (input)="onGames($event)" />
+        <input type="number" min="1" [max]="maxGames" [formControl]="games" />
       </label>
-      <button type="submit" class="hud-btn hud-btn--primary" [disabled]="busy() || games() < 1">Set low priority</button>
+      <button type="submit" class="hud-btn hud-btn--primary" [disabled]="busy() || games.invalid">Set low priority</button>
     } @else {
       <app-search-box [(value)]="query" label="Find a player" />
       @if (candidates().length) {

@@ -55,6 +55,24 @@ public class LowPriorityServiceTests : SqliteContextFixture
     }
 
     [Test]
+    public async Task SetAsync_AUserWithNoXboxAccount_IsNoPlayer_AndKeepsTheirRecord()
+    {
+        var placeholder = User.Seed(userName: "historical:Old Tag", isDummyUser: true);
+        Context.Users.Add(placeholder);
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+
+        var change = await Service().SetAsync(placeholder.Id, 3);
+
+        var saved = await Context.Users.AsNoTracking().SingleAsync(u => u.Id == placeholder.Id);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(change, Is.Null, "It can never queue: no penalty, no forfeit");
+            Assert.That((saved.LowPriorityGames, saved.Losses, saved.MMR), Is.EqualTo((0, 0, User.StartingMMR)));
+        }
+    }
+
+    [Test]
     public async Task ListAsync_OnlyThoseOnIt_MostGamesLeftFirst_ThenByName()
     {
         var bob = await SeedUser("bob", 1);

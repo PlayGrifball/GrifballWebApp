@@ -49,7 +49,8 @@ export class LateLeagueLowPriorityStore {
     // Each new term cancels the search before it: only the latest one's players are offered
     this.terms.pipe(
       switchMap(term => term.length < MIN_SEARCH ? of([]) : this.search.quickSearch({ q: term }).pipe(
-        map(found => found.players),
+        // Only those who can queue: an archive player with no Xbox account can't be put on it
+        map(found => found.players.filter(p => p.kind === 'Xbox')),
         catchError(() => of([])),
       )),
     ).subscribe(players => this._candidates.set(players.slice(0, MAX_CANDIDATES)));
@@ -79,14 +80,15 @@ export class LateLeagueLowPriorityStore {
     this.terms.next('');
   }
 
-  /** The player on low priority for <games> games, or off it (0), then the list again. */
-  set(userID: number, name: string, games: number): void {
+  /** The player on low priority for <games> games, or off it (0), then the list again; <saved> once it is. */
+  set(userID: number, name: string, games: number, saved?: () => void): void {
     this._busy.set(true);
     this._message.set(null);
     this.api.setLowPriority({ userID, body: { games } }).subscribe({
       next: result => {
         this._message.set(said(name, result.gamesLeft, result.mmrForfeited));
         this._busy.set(false);
+        saved?.();
         this.load();
       },
       error: (err: HttpErrorResponse) => {

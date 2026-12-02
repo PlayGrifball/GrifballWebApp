@@ -29,7 +29,8 @@ public class LowPriorityService
 
     /// <summary>
     /// The user <paramref name="userID"/> on low priority for <paramref name="games"/> games (0 takes them off it): what
-    /// changed, or null for no such user. Games out of 0 to <see cref="User.MaxLowPriorityGames"/> are refused.
+    /// changed, or null for no such player: a user with no Xbox account can't queue (an archive placeholder), so is none.
+    /// Games out of 0 to <see cref="User.MaxLowPriorityGames"/> are refused.
     /// </summary>
     public async Task<LowPriorityChange?> SetAsync(int userID, int games, CancellationToken ct = default)
     {
@@ -37,7 +38,7 @@ public class LowPriorityService
         ArgumentOutOfRangeException.ThrowIfGreaterThan(games, User.MaxLowPriorityGames);
         await using (await _context.Database.AcquireLockAsync(QueueService.LockName, _time, ct))
         {
-            var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userID, ct);
+            var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userID && u.XboxUserID != null, ct);
             if (user is null)
                 return null;
             var change = user.SetLowPriority(games, _options.Value.LateLeagueRules());

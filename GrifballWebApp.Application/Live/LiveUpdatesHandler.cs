@@ -82,7 +82,7 @@ public static class LiveChanges
         LateLeagueMatchDecided e => All(T.Queue, T.LateLeague).Concat(e.UserIDs.Select(u => new LiveChange(T.MyQueue, u))),
         LateLeagueMatchCanceled e => All(T.Queue, T.LateLeague).Concat(e.UserIDs.Select(u => new LiveChange(T.MyQueue, u))),
         LateLeagueGameRecorded e => All(T.Player(e.User.Id)),
-        LowPriorityChanged e => All(T.Queue, T.Player(e.User.Id)).Append(new LiveChange(T.MyQueue, e.User.Id)),
+        LowPriorityChanged e => All(T.Queue, T.Player(e.User.Id), T.StaffUsers).Append(new LiveChange(T.MyQueue, e.User.Id)),
         // A strike: the player's own queue panel (the ban says so), their profile; an MMR adjustment: their profile and the Late League's tables
         PlayerStruck e => All(T.Player(e.Strike.UserID)).Append(new LiveChange(T.MyQueue, e.Strike.UserID)),
         PlayerBanLifted e => All(T.Player(e.Strike.UserID)).Append(new LiveChange(T.MyQueue, e.Strike.UserID)),
