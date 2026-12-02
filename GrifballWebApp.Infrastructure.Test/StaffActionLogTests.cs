@@ -373,6 +373,8 @@ public class StaffActionLogTests : SqliteContextFixture
         var ownRequest = MatchReschedule.Request(55, null, Now, "mine", staff.Id, Now);
         var othersRequest = MatchReschedule.Request(56, null, Now, "theirs", other, Now);
         var decided = MatchReschedule.Request(57, null, Now, "decided", staff.Id, Now);
+        othersRequest.MatchRescheduleID = 2;
+        decided.MatchRescheduleID = 3;
         decided.Decide(false, staff.Id, null, Now);
         IDomainEvent[] commit = [];
         var accounts = new AccountStaffActions(log);
