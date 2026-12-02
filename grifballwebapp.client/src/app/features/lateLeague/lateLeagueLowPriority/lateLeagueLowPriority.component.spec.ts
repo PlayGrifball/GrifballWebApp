@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { PLATFORM_ID } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
@@ -90,6 +91,51 @@ describe('LateLeagueLowPriorityComponent', () => {
     expect(text()).toContain('Alice is on low priority for 5 games. The game forfeited going on it cost 20 MMR.');
   });
 
+  it('lets the staff change the player picked, and sets nothing for no games', () => {
+    list().flush([]);
+    fixture.componentInstance.query.set('Ali');
+    fixture.detectChanges();
+    http.expectOne(r => r.url === '/api/search').flush(found);
+    fixture.detectChanges();
+    buttonNamed('Alice').click();
+    fixture.detectChanges();
+
+    const games = el().querySelector<HTMLInputElement>('input[type="number"]')!;
+    games.value = '';
+    games.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.games()).toBe(0);
+    fixture.componentInstance.set(new Event('submit'));
+    http.expectNone(r => r.url.startsWith('/api/late-league/low-priority/'));
+
+    buttonNamed('Change player').click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.picked()).toBeNull();
+    expect(el().querySelector('input[type="number"]')).toBeNull();
+  });
+
+  it('says why a change was refused, and keeps the list', () => {
+    list().flush(onIt);
+    fixture.detectChanges();
+    buttonNamed('Take off').click();
+    http.expectOne('/api/late-league/low-priority/7').flush(
+      { title: 'Refused', detail: 'There is no such user' },
+      { status: 404, statusText: 'Not Found', headers: { 'Content-Type': 'application/problem+json' } });
+    fixture.detectChanges();
+    expect(text()).toContain('There is no such user');
+    expect(fixture.componentInstance.busy()).toBeFalse();
+    expect(rows()).toHaveSize(2);
+  });
+
+  it('offers nobody when the search fails', () => {
+    list().flush([]);
+    fixture.componentInstance.query.set('Ali');
+    fixture.detectChanges();
+    http.expectOne(r => r.url === '/api/search').flush('no', { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.candidates()).toEqual([]);
+  });
+
   it('searches nothing for a term too short', () => {
     list().flush([]);
     fixture.componentInstance.query.set('A');
@@ -103,5 +149,21 @@ describe('LateLeagueLowPriorityComponent', () => {
     expect(said('Bob', 0, 0)).toBe('Bob is off low priority.');
     expect(said('Bob', 1, 0)).toBe('Bob is on low priority for 1 game.');
     expect(said('Bob', 2, 15)).toBe('Bob is on low priority for 2 games. The game forfeited going on it cost 15 MMR.');
+  });
+});
+
+describe('LateLeagueLowPriorityComponent on the server', () => {
+  it('loads and watches nothing: staff only, and live', () => {
+    TestBed.configureTestingModule({
+      imports: [LateLeagueLowPriorityComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]), { provide: PLATFORM_ID, useValue: 'server' },
+        { provide: LiveService, useValue: { watch: () => () => undefined } }],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(LateLeagueLowPriorityComponent);
+    fixture.detectChanges();
+    http.expectNone('/api/late-league/low-priority');
+    expect(fixture.componentInstance.players()).toBeNull();
+    http.verify();
   });
 });
