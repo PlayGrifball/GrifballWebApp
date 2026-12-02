@@ -1,0 +1,72 @@
+using GrifballWebApp.Application.DomainEvents;
+using GrifballWebApp.Domain.Archive;
+using GrifballWebApp.Domain.League;
+using GrifballWebApp.Domain.Players;
+using GrifballWebApp.Domain.Shared;
+
+namespace GrifballWebApp.Infrastructure.Audit;
+
+// The staff audit log's writers: a before-commit handler for each domain event the log keeps, by what it is about. Each hands
+// its event's description (StaffActionDescriptions) to the StaffActionLog, which writes it when a staff member made the change.
+
+/// <summary>The log's seasons: made, edited, announced, scheduled, their awards, champions, timeslots, captains' lock and copies.</summary>
+public sealed class SeasonStaffActions(StaffActionLog log)
+    : IBeforeCommitHandler<SeasonCreated>, IBeforeCommitHandler<SeasonEdited>, IBeforeCommitHandler<SeasonAnnounced>,
+        IBeforeCommitHandler<SeasonScheduled>, IBeforeCommitHandler<SeasonAwardsChanged>, IBeforeCommitHandler<SeasonChampionsChanged>,
+        IBeforeCommitHandler<SeasonTimeslotsChanged>, IBeforeCommitHandler<CaptainsLockChanged>, IBeforeCommitHandler<SeasonCopiedFrom>
+{
+    public Task Handle(SeasonCreated domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(SeasonEdited domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(SeasonAnnounced domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(SeasonScheduled domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(SeasonAwardsChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(SeasonChampionsChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(SeasonTimeslotsChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(CaptainsLockChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(SeasonCopiedFrom domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+}
+
+/// <summary>The log's season matches: made, scheduled, given teams, decided, reopened, their result changed, canceled, and their reschedules.</summary>
+public sealed class MatchStaffActions(StaffActionLog log)
+    : IBeforeCommitHandler<SeasonMatchCreated>, IBeforeCommitHandler<SeasonMatchCanceled>, IBeforeCommitHandler<SeasonMatchScheduled>,
+        IBeforeCommitHandler<SeasonMatchTeamsChanged>, IBeforeCommitHandler<SeasonMatchDecided>, IBeforeCommitHandler<SeasonMatchReopened>,
+        IBeforeCommitHandler<SeasonMatchResultChanged>, IBeforeCommitHandler<RescheduleChanged>
+{
+    public Task Handle(SeasonMatchCreated domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(SeasonMatchCanceled domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(SeasonMatchScheduled domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(SeasonMatchTeamsChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(SeasonMatchDecided domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(SeasonMatchReopened domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(SeasonMatchResultChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(RescheduleChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+}
+
+/// <summary>The log's teams and the draft: formed, renamed, their captain and roster, disbanded, players drafted, undrafted and picks moved.</summary>
+public sealed class TeamStaffActions(StaffActionLog log)
+    : IBeforeCommitHandler<TeamFormed>, IBeforeCommitHandler<TeamRenamed>, IBeforeCommitHandler<TeamCaptainChanged>,
+        IBeforeCommitHandler<TeamRosterChanged>, IBeforeCommitHandler<TeamDisbanded>, IBeforeCommitHandler<PlayerDrafted>,
+        IBeforeCommitHandler<PlayerUndrafted>, IBeforeCommitHandler<PickMoved>
+{
+    public Task Handle(TeamFormed domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(TeamRenamed domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(TeamCaptainChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(TeamRosterChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(TeamDisbanded domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(PlayerDrafted domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(PlayerUndrafted domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(PickMoved domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+}
+
+/// <summary>The log's accounts: user merges, gamertag claims, stat flags, and a user changed by someone else.</summary>
+public sealed class AccountStaffActions(StaffActionLog log)
+    : IBeforeCommitHandler<UserMergeChanged>, IBeforeCommitHandler<GamertagClaimChanged>, IBeforeCommitHandler<StatFlagCleared>,
+        IBeforeCommitHandler<StatFlagDismissed>, IBeforeCommitHandler<StatFlagReopened>, IBeforeCommitHandler<UserChanged>
+{
+    public Task Handle(UserMergeChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(GamertagClaimChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(StatFlagCleared domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(StatFlagDismissed domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(StatFlagReopened domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(UserChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.RecordUserChange(commit, domainEvent, cancellationToken);
+}

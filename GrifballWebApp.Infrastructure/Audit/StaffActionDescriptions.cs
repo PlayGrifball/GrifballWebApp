@@ -1,0 +1,146 @@
+using System.Globalization;
+using GrifballWebApp.Domain.Archive;
+using GrifballWebApp.Domain.League;
+using GrifballWebApp.Domain.Players;
+using GrifballWebApp.Domain.Shared;
+
+namespace GrifballWebApp.Infrastructure.Audit;
+
+/// <summary>
+/// One entry of the staff audit log, before it is written: what happened (<paramref name="Action"/>), to what
+/// (<paramref name="Subject"/>: with the action, what one commit writes once), said in a line, and the site page of it.
+/// </summary>
+internal sealed record StaffActionEntry(string Action, string Subject, string Summary, string? Link);
+
+/// <summary>
+/// What each domain event the staff audit log keeps says: its action name, the subject, a one-line summary and the site link.
+/// A name is what the event's aggregate already carries (a season's, a team's, a match's teams when they are loaded), else
+/// the ID ("Match 123"): describing an event never reads the database. A user's login name is never written (it is private),
+/// so a user with no name carried is "User 7".
+/// </summary>
+internal static class StaffActionDescriptions
+{
+    // The League's events
+
+    public static StaffActionEntry Of(SeasonCreated e) => ForSeason("Season created", e.Season, SeasonName(e.Season));
+    public static StaffActionEntry Of(SeasonEdited e) => ForSeason("Season edited", e.Season, SeasonName(e.Season));
+    public static StaffActionEntry Of(SeasonAnnounced e) => ForSeason("Season announced", e.Season,
+        e.Season.PublicAt is { } publicAt ? $"{SeasonName(e.Season)}: public from {Time(publicAt)}" : $"{SeasonName(e.Season)}: not public");
+    public static StaffActionEntry Of(SeasonScheduled e) => ForSeason("Season scheduled", e.Season,
+        $"{SeasonName(e.Season)}: {Time(e.Season.SeasonStart)} to {Time(e.Season.SeasonEnd)}");
+    public static StaffActionEntry Of(SeasonAwardsChanged e) => ForSeason("Season awards changed", e.Season, SeasonName(e.Season));
+    public static StaffActionEntry Of(SeasonChampionsChanged e) => ForSeason("Season champions changed", e.Season, SeasonName(e.Season));
+    public static StaffActionEntry Of(SeasonTimeslotsChanged e) => ForSeason("Season timeslots changed", e.Season, SeasonName(e.Season));
+    public static StaffActionEntry Of(CaptainsLockChanged e) => ForSeason("Captains lock changed", e.Season,
+        $"{SeasonName(e.Season)}: captains {(e.Season.CaptainsLocked ? "locked" : "unlocked")}");
+    public static StaffActionEntry Of(SeasonCopiedFrom e) => ForSeason("Season copied from", e.Season, SeasonName(e.Season));
+
+    public static StaffActionEntry Of(TeamFormed e) => ForTeam("Team formed", e.Team, TeamName(e.Team));
+    public static StaffActionEntry Of(TeamRenamed e) => ForTeam("Team renamed", e.Team, $"Now {TeamName(e.Team)}");
+    public static StaffActionEntry Of(TeamCaptainChanged e) => ForTeam("Team captain changed", e.Team,
+        e.Team.Captain is { } captain ? $"{TeamName(e.Team)}: captain is {UserLabel(captain.UserID)}" : $"{TeamName(e.Team)}: no captain");
+    public static StaffActionEntry Of(TeamRosterChanged e) => ForTeam("Team roster changed", e.Team,
+        $"{TeamName(e.Team)}: {Count(e.UserIDs.Count, "player")} changed");
+    public static StaffActionEntry Of(TeamDisbanded e) => ForTeam("Team disbanded", e.Team,
+        $"{TeamName(e.Team)} with {Count(e.UserIDs.Count, "player")}");
+    public static StaffActionEntry Of(PlayerDrafted e) => ForTeam("Player drafted", e.Team,
+        $"{UserLabel(e.UserID)} to {TeamName(e.Team)} in round {e.Round}", e.UserID);
+    public static StaffActionEntry Of(PlayerUndrafted e) => ForTeam("Player undrafted", e.Team,
+        $"{UserLabel(e.UserID)} off {TeamName(e.Team)}", e.UserID);
+    public static StaffActionEntry Of(PickMoved e) => ForTeam("Pick moved", e.To, e.From.TeamID == e.To.TeamID
+        ? $"{UserLabel(e.UserID)} to round {e.Round} of {TeamName(e.To)}"
+        : $"{UserLabel(e.UserID)} from {TeamName(e.From)} to {TeamName(e.To)}, round {e.Round}", e.UserID);
+
+    public static StaffActionEntry Of(SeasonMatchCreated e) => ForMatch("Match created", e.Match, MatchName(e.Match));
+    public static StaffActionEntry Of(SeasonMatchCanceled e) => ForMatch("Match canceled", e.Match, MatchName(e.Match));
+    public static StaffActionEntry Of(SeasonMatchScheduled e) => ForMatch("Match scheduled", e.Match,
+        e.Match.ScheduledTime is { } at ? $"{MatchName(e.Match)} at {Time(at)}" : $"{MatchName(e.Match)} unscheduled");
+    public static StaffActionEntry Of(SeasonMatchTeamsChanged e) => ForMatch("Match teams changed", e.Match, MatchName(e.Match));
+    public static StaffActionEntry Of(SeasonMatchDecided e) => ForMatch("Match decided", e.Match,
+        $"{MatchName(e.Match)} by {e.DecidedBy.ToString().ToLowerInvariant()}");
+    public static StaffActionEntry Of(SeasonMatchReopened e) => ForMatch("Match reopened", e.Match, MatchName(e.Match));
+    public static StaffActionEntry Of(SeasonMatchResultChanged e) => ForMatch("Match result changed", e.Match, MatchName(e.Match));
+    public static StaffActionEntry Of(RescheduleChanged e) => new("Reschedule changed", $"reschedule:{e.Reschedule.MatchRescheduleID}",
+        $"Reschedule of match {e.Reschedule.SeasonMatchID} is {e.Reschedule.Status.ToString().ToLowerInvariant()}", MatchLink(e.Reschedule.SeasonMatchID));
+
+    // The Archive's and the Players'
+
+    public static StaffActionEntry Of(UserMergeChanged e) => new(e.Merge.UndoneAt is null ? "Users merged" : "Merge undone", $"merge:{e.Merge.UserMergeID}",
+        e.Merge.UndoneAt is null ? $"{UserLabel(e.Merge.SourceUserID)} merged into {UserLabel(e.Merge.TargetUserID)}"
+            : $"Merge of {UserLabel(e.Merge.SourceUserID)} into {UserLabel(e.Merge.TargetUserID)} undone",
+        "/usermanagement/merges");
+    public static StaffActionEntry Of(GamertagClaimChanged e) => new($"Gamertag claim {e.Claim.Status.ToString().ToLowerInvariant()}", $"claim:{e.Claim.GamertagClaimID}",
+        $"Claim of {e.Claim.Gamertag} is {e.Claim.Status.ToString().ToLowerInvariant()}", "/usermanagement/claims");
+    public static StaffActionEntry Of(StatFlagCleared e) => ForFlag("Stat flag cleared", e.Flag);
+    public static StaffActionEntry Of(StatFlagDismissed e) => ForFlag("Stat flag dismissed", e.Flag);
+    public static StaffActionEntry Of(StatFlagReopened e) => ForFlag("Stat flag reopened", e.Flag);
+    public static StaffActionEntry Of(UserChanged e) => new("User changed", $"user:{e.User.Id}",
+        string.IsNullOrWhiteSpace(e.User.DisplayName) ? UserLabel(e.User.Id) : e.User.DisplayName, $"/profile/{e.User.Id}");
+
+    /// <summary>
+    /// The users the commit's more specific events name, so the commit's <see cref="UserChanged"/> for them says nothing more:
+    /// drafted, undrafted and moved players, rosters, a captain, a merge's two users, a claim's, a stat flag's player.
+    /// </summary>
+    public static HashSet<int> UsersNamed(IEnumerable<IDomainEvent> commit)
+    {
+        var named = new HashSet<int>();
+        foreach (var domainEvent in commit)
+        {
+            switch (domainEvent)
+            {
+                case PlayerDrafted e: named.Add(e.UserID); break;
+                case PlayerUndrafted e: named.Add(e.UserID); break;
+                case PickMoved e: named.Add(e.UserID); break;
+                case TeamRosterChanged e: named.UnionWith(e.UserIDs); break;
+                case TeamDisbanded e: named.UnionWith(e.UserIDs); break;
+                case TeamCaptainChanged { Team.Captain: { } captain }: named.Add(captain.UserID); break;
+                case UserMergeChanged e: named.Add(e.Merge.SourceUserID); named.Add(e.Merge.TargetUserID); break;
+                case GamertagClaimChanged e:
+                    AddIfSet(named, e.Claim.ClaimantUserID);
+                    AddIfSet(named, e.Claim.PlaceholderUserID);
+                    break;
+                case StatFlagCleared e: AddIfSet(named, e.Flag.PlayerUserID); break;
+                case StatFlagDismissed e: AddIfSet(named, e.Flag.PlayerUserID); break;
+                case StatFlagReopened e: AddIfSet(named, e.Flag.PlayerUserID); break;
+            }
+        }
+        return named;
+    }
+
+    private static void AddIfSet(HashSet<int> users, int? userID)
+    {
+        if (userID is { } id)
+            users.Add(id);
+    }
+
+    private static StaffActionEntry ForSeason(string action, Season season, string summary)
+        => new(action, $"season:{season.SeasonID}", summary, SeasonLink(season.SeasonID));
+
+    /// <param name="userID">The player the change is about, where it is one of several in a commit (a draft's pick).</param>
+    private static StaffActionEntry ForTeam(string action, Team team, string summary, int? userID = null)
+        => new(action, userID is { } id ? $"team:{team.TeamID}:user:{id}" : $"team:{team.TeamID}", summary, $"/season/{team.SeasonID}/team/{team.TeamID}");
+
+    private static StaffActionEntry ForMatch(string action, SeasonMatch match, string summary)
+        => new(action, $"match:{match.SeasonMatchID}", summary, MatchLink(match.SeasonMatchID));
+
+    private static StaffActionEntry ForFlag(string action, StatFlag flag)
+        => new(action, $"flag:{flag.StatFlagID}", $"Flag {flag.StatFlagID}: {flag.Reason}", "/stat-flags");
+
+    private static string SeasonLink(int seasonID) => $"/season/{seasonID}";
+
+    private static string MatchLink(int seasonMatchID) => $"/seasonmatch/{seasonMatchID}";
+
+    private static string SeasonName(Season season) => string.IsNullOrWhiteSpace(season.SeasonName) ? $"Season {season.SeasonID}" : season.SeasonName;
+
+    private static string TeamName(Team team) => string.IsNullOrWhiteSpace(team.TeamName) ? $"Team {team.TeamID}" : team.TeamName;
+
+    /// <summary>"Match 123", and its teams when both are loaded: "Match 123: Alpha vs Beta".</summary>
+    private static string MatchName(SeasonMatch match)
+        => match.HomeTeam is { } home && match.AwayTeam is { } away ? $"Match {match.SeasonMatchID}: {TeamName(home)} vs {TeamName(away)}" : $"Match {match.SeasonMatchID}";
+
+    private static string UserLabel(int userID) => $"User {userID}";
+
+    private static string Count(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
+
+    private static string Time(DateTime time) => time.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
+}

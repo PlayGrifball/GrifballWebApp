@@ -44,6 +44,7 @@ public interface IApplicationDbContext
     DbSet<HistoricalImportSettings> HistoricalImportSettings { get; }
     DbSet<HistoricalProvenance> HistoricalProvenance { get; }
     DbSet<UserMerge> UserMerges { get; }
+    DbSet<StaffAction> StaffActions { get; }
     DbSet<DuplicateDismissal> DuplicateDismissals { get; }
     DbSet<ChatMonth> ChatMonths { get; }
     DbSet<ChatChoice> ChatChoices { get; }
