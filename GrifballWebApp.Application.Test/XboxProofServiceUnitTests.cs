@@ -212,6 +212,54 @@ internal sealed class XboxProofServiceUnitTests : ApplicationDbContextTests
         }
     }
 
+    private XboxProofService With(IUserMergeService merges, Microsoft.Extensions.Logging.ILogger<XboxProofService>? logger = null)
+        => new(Context, _xboxUsers, merges, new GamertagMatching(Context), new FakeTimeProvider(Now), logger ?? NullLogger<XboxProofService>.Instance);
+
+    [TestCase(false, TestName = "Prove_AFailureItDoesNotKnow_RollsBackWhatItChanged_ThenFails")]
+    [TestCase(true, TestName = "Prove_AFailureAfterTheMergeRolledBackItself_StillFailsWithTheOriginal")]
+    public async Task Prove_AFailureItDoesNotKnow_ForgetsWhatItChanged_ThenFails(bool mergeRolledBack)
+    {
+        var user = await Add(User.Seed(userName: "alice", xboxUserID: 200));
+        await Add(User.ImportPlaceholder("historical:Proven", "Proven", Xuid));
+        var merges = Substitute.For<IUserMergeService>();
+        merges.Merge(default, default, default, default).ReturnsForAnyArgs(async _ =>
+        {
+            if (mergeRolledBack)
+                await Context.RollbackTransactionAsync();
+            throw new InvalidOperationException("boom");
+        });
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => With(merges).Prove(user.Id, Xuid, XboxProof.XboxSignIn));
+
+        var tracked = Context.ChangeTracker.Entries().Count();
+        var tied = (await Reload(user.Id)).XboxUserID;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(error!.Message, Is.EqualTo("boom"));
+            Assert.That(tracked, Is.Zero);
+            Assert.That(tied, Is.EqualTo(200));
+        }
+    }
+
+    /// <summary>A logger that is listening, as production's is: its log calls run.</summary>
+    private sealed class ListeningLogger<T> : Microsoft.Extensions.Logging.ILogger<T>
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) => formatter(state, exception);
+    }
+
+    [Test]
+    public async Task ProveDiscordConnection_LogsTheShapeOfTheId_WhenListenedTo()
+    {
+        var user = await Add(User.Seed(userName: "alice"));
+
+        var result = await With(Substitute.For<IUserMergeService>(), new ListeningLogger<XboxProofService>()).ProveDiscordConnection(user.Id, Xuid.ToString(), "Proven");
+
+        Assert.That(result.Outcome, Is.EqualTo(XboxProofOutcome.Verified));
+    }
+
     [Test]
     public async Task Prove_RefusedHalfWay_ForgetsWhatItChanged()
     {
