@@ -36,6 +36,12 @@ public sealed record MatchmakingSeasonChanged(MatchmakingSeason Season) : IDomai
 /// <summary>A Late League game was recorded for the user: a win or a loss, and their MMR from <paramref name="MmrBefore"/> to theirs now.</summary>
 public sealed record LateLeagueGameRecorded(User User, bool Won, int MmrBefore) : IDomainEvent;
 
+/// <summary>Staff gave the player a strike (<see cref="PlayerStrike.Give"/>), with a ban from the queue or without.</summary>
+public sealed record PlayerStruck(PlayerStrike Strike) : IDomainEvent;
+
+/// <summary>Staff lifted a strike's ban early (<see cref="PlayerStrike.Lift"/>).</summary>
+public sealed record PlayerBanLifted(PlayerStrike Strike) : IDomainEvent;
+
 /// <summary>A player's Late League season stats from a sheet were recorded or restated.</summary>
 public sealed record MatchmakingPlayerStatsChanged(MatchmakingPlayerStat Stat) : IDomainEvent;
 

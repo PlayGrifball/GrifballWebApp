@@ -85,6 +85,9 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddTransient<DiscordOnDeckMessages>();
         services.AddTransient<QueueService>();
         services.AddScoped<LowPriorityService>();
+        services.AddScoped<LateLeagueStaffService>();
+        services.AddScoped<PlayerStrikeService>();
+        services.AddScoped<MmrAdjustmentService>();
         services.AddDiscordOutbox(configuration);
         services.AddMatchmakingOutboxHandlers();
         services.AddTransient<EventsService>();

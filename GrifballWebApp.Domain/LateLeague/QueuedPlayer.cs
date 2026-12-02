@@ -22,12 +22,15 @@ public class QueuedPlayer : AuditableEntity
     /// <summary>
     /// Whether a player may join the queue, or why not: matches are played on Halo, so a player needs a gamertag; one
     /// already in a match can't queue for another; and a player is queued once. Leaving needs none of that: a player whose
-    /// gamertag was unlinked while queued must not be stuck.
+    /// gamertag was unlinked while queued must not be stuck. A player under a ban (<see cref="PlayerStrike"/>) can't join
+    /// until it ends or is lifted.
     /// </summary>
-    public static QueueJoinResult CheckJoin(bool hasGamertag, bool inMatch, bool inQueue)
+    public static QueueJoinResult CheckJoin(bool hasGamertag, bool inMatch, bool inQueue, bool banned = false)
     {
         if (hasGamertag is false)
             return QueueJoinResult.NoGamertag;
+        if (banned)
+            return QueueJoinResult.Banned;
         if (inMatch)
             return QueueJoinResult.InMatch;
         if (inQueue)
@@ -40,9 +43,9 @@ public class QueuedPlayer : AuditableEntity
     /// <see cref="CheckJoin"/> lets them, otherwise why not, and no spot. The only way into the queue but
     /// <see cref="PutBackAtFront"/>.
     /// </summary>
-    public static QueueJoin Join(int userId, bool hasGamertag, bool inMatch, bool inQueue, DateTime joinedAt)
+    public static QueueJoin Join(int userId, bool hasGamertag, bool inMatch, bool inQueue, DateTime joinedAt, bool banned = false)
     {
-        var result = CheckJoin(hasGamertag, inMatch, inQueue);
+        var result = CheckJoin(hasGamertag, inMatch, inQueue, banned);
         return new(result, result is QueueJoinResult.Joined ? Spot(userId, joinedAt) : null);
     }
 
@@ -127,6 +130,8 @@ public enum QueueJoinResult
     NoGamertag,
     AlreadyInQueue,
     InMatch,
+    /// <summary>Under a ban from the queue (<see cref="PlayerStrike"/>): until it ends, or staff lift it.</summary>
+    Banned,
     Joined,
 }
 

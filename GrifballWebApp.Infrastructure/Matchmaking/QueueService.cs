@@ -219,10 +219,7 @@ public class QueueService
         {
             // No Match Id since manually ended: the winner the players voted for is kept
             match.DecideByVote(voteResult == WinnerVote.Home ? MatchedSide.Home : MatchedSide.Away);
-            // Kicked players didn't play the match out: they neither win nor lose it (as the stats count it)
-            var winners = match.VoteWinners().Select(x => x.User);
-            var losers = match.VoteLosers().Select(x => x.User);
-            await HandleWinnersAndLosers(_discordOptions, _context, winners, losers, ct);
+            await RecordDecidedAsync(_discordOptions, _context, match, ct);
         }
         else if (voteResult is WinnerVote.Cancel || _time.GetUtcNow().UtcDateTime - match.StartedAt > TimeSpan.FromHours(2))
         {
@@ -316,6 +313,13 @@ public class QueueService
             }, null, ct);
         }
     }
+
+    /// <summary>
+    /// The MMR of a match decided with no match on record (by vote or by staff), saved with it. Kicked players didn't play the
+    /// match out: they neither win nor lose it (as the stats count it).
+    /// </summary>
+    internal static Task RecordDecidedAsync(IOptions<DiscordOptions> discordOptions, GrifballContext context, MatchedMatch match, CancellationToken ct)
+        => HandleWinnersAndLosers(discordOptions, context, match.VoteWinners().Select(x => x.User), match.VoteLosers().Select(x => x.User), ct);
 
     /// <summary>
     /// The players' MMR, by the result, saved with it: the end post and its thread close are LateLeagueMatchDecided's (with each

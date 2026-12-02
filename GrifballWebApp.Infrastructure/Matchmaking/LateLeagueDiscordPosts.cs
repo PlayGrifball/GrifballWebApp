@@ -40,7 +40,7 @@ public sealed class LateLeagueDiscordPosts(GrifballContext context, IOutbox outb
         }
         else
         {
-            // Decided by vote: the side the players voted for
+            // Decided by vote or by staff: the side chosen
             winnerID = match.WinnerSide is MatchedSide.Home ? 0 : 1;
         }
 
@@ -50,7 +50,7 @@ public sealed class LateLeagueDiscordPosts(GrifballContext context, IOutbox outb
             before.TryAdd(game.User.Id, game.MmrBefore);
 
         await outbox.EnqueueEndedAsync(new MatchEndedPayload(match.Id, winnerID, duration?.ToString() ?? "Unknown",
-            MmrChanges(before, match, MatchedSide.Home), MmrChanges(before, match, MatchedSide.Away)), cancellationToken);
+            MmrChanges(before, match, MatchedSide.Home), MmrChanges(before, match, MatchedSide.Away), ByStaff: match.Status is MatchedMatchStatus.StaffDecided), cancellationToken);
     }
 
     /// <summary>A side's players still in the match (kicked ones neither win nor lose), each "name: before -> after (change)".</summary>

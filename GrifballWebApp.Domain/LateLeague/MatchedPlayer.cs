@@ -38,6 +38,14 @@ public class MatchedPlayer : AuditableEntity
     /// <summary>The player becomes another user's (a user merge, <see cref="MatchedMatch.ReassignPlayer"/>).</summary>
     internal void ReassignTo(int userID) => UserID = userID;
 
+    /// <summary>The player moves to the other side of the match (<see cref="MatchedMatch.SwapPlayers"/>).</summary>
+    internal void MoveTo(MatchedTeam team)
+    {
+        MatchedTeam = team;
+        if (team.MatchedTeamId != 0)
+            MatchedTeamID = team.MatchedTeamId;
+    }
+
     /// <summary>Out of the match: a majority of its players voted so (<see cref="MatchedMatch.DecideKick"/>). Once.</summary>
     internal void Kick()
     {
@@ -60,7 +68,8 @@ public class MatchedPlayer : AuditableEntity
 }
 
 /// <summary>
-/// A player's result in a match decided by its players' vote (<see cref="MatchedMatchStatus.VoteDecided"/>): a game played,
+/// A player's result in a match decided by its players' vote (<see cref="MatchedMatchStatus.VoteDecided"/>) or by staff
+/// (<see cref="MatchedMatchStatus.StaffDecided"/>): a game played,
 /// won or lost, with no Halo match on record, so no box score (kills, goals and the rest). Read through
 /// <c>MatchedMatchQueries.VoteResults</c>.
 /// </summary>

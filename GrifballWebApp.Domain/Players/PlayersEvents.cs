@@ -17,6 +17,9 @@ public sealed record UserChanged(User User) : IDomainEvent;
 /// </summary>
 public sealed record LowPriorityChanged(User User, int Games, int MmrForfeited) : IDomainEvent;
 
+/// <summary>Staff adjusted the user's Late League MMR (<see cref="User.AdjustMmr"/>); the record of it is <paramref name="Adjustment"/>.</summary>
+public sealed record MmrAdjusted(User User, MmrAdjustment Adjustment) : IDomainEvent;
+
 /// <summary>The Xbox account was found, renamed, or its past gamertags changed.</summary>
 public sealed record XboxUserChanged(XboxUser XboxUser) : IDomainEvent;
 

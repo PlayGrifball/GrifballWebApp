@@ -161,6 +161,21 @@ public class DiscordModuleRegistrationTests
                 + " [paused: Nullable`1 = null \"Pause it (false resumes it; default: asked in a form)\" autocomplete: none, preconditions: 0]",
             "/admin jobs run \"Run a job now\" permissions: default, preconditions: 0"
                 + " [job: String \"The job, as group/name\" autocomplete: none, preconditions: 0]",
+            "/admin lateleague cancel \"Call an active match off (nobody wins)\" permissions: default, preconditions: 0"
+                + " [match: String \"The active match (search by player)\" autocomplete: StaffLateLeagueMatchAutocomplete, preconditions: 0]"
+                + " [requeue: Boolean = False \"Put its players back at the front of the queue (default: no)\" autocomplete: none, preconditions: 0]",
+            "/admin lateleague end \"End an active match with a winner (counts as a game played, with no box score)\" permissions: default, preconditions: 0"
+                + " [match: String \"The active match (search by player)\" autocomplete: StaffLateLeagueMatchAutocomplete, preconditions: 0]"
+                + " [winner: MatchedSide \"The side that won\" autocomplete: none, preconditions: 0]",
+            "/admin lateleague queue-add \"Add a player to the queue (as joining: a gamertag, no match, not banned)\" permissions: default, preconditions: 0"
+                + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]",
+            "/admin lateleague queue-clear \"Take everyone off the queue\" permissions: default, preconditions: 0",
+            "/admin lateleague queue-remove \"Take a player off the queue\" permissions: default, preconditions: 0"
+                + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]",
+            "/admin lateleague swap \"Swap two players of an active match between its sides\" permissions: default, preconditions: 0"
+                + " [match: String \"The active match (search by player)\" autocomplete: StaffLateLeagueMatchAutocomplete, preconditions: 0]"
+                + " [player: String \"A player of the match\" autocomplete: PlayerAutocomplete, preconditions: 0]"
+                + " [other: String \"A player on the other side\" autocomplete: PlayerAutocomplete, preconditions: 0]",
             "/admin lowpriority list \"Who is on low priority\" permissions: default, preconditions: 0",
             "/admin lowpriority set \"Put a player on low priority for some games (going on it forfeits a game), or take them off it\" permissions: default, preconditions: 0"
                 + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
@@ -179,6 +194,10 @@ public class DiscordModuleRegistrationTests
                 + " [match: String \"The match (search by team)\" autocomplete: StaffSeasonMatchAutocomplete, preconditions: 0]",
             "/admin medals \"Refresh the Halo medals\" permissions: default, preconditions: 0",
             "/admin overdue \"Matches overdue to be played\" permissions: default, preconditions: 0",
+            "/admin rating adjust \"Move a player's MMR up or down (wins, losses and streaks stay)\" permissions: default, preconditions: 0"
+                + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
+                + " [change: Int32 \"MMR to add (negative takes away)\" autocomplete: none, preconditions: 0]"
+                + " [reason: String \"Why (kept in their history)\" autocomplete: none, preconditions: 0]",
             "/admin schedule apply \"Schedule the matches as recommended\" permissions: default, preconditions: 0"
                 + " [recommendation: Int32 \"The recommendation's number\" autocomplete: none, preconditions: 0]",
             "/admin schedule run \"Work out a new recommendation\" permissions: default, preconditions: 0"
@@ -189,6 +208,16 @@ public class DiscordModuleRegistrationTests
                 + " [season: String \"The season (its matches not played yet are replaced)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]"
                 + " [home_matches: Int32 \"Home matches per team\" autocomplete: none, preconditions: 0]"
                 + " [best_of: Int32 \"Games per match\" autocomplete: none, preconditions: 0]",
+            "/admin strike give \"Give a player a strike, with a ban from the queue or without\" permissions: default, preconditions: 0"
+                + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
+                + " [reason: String \"Why (they see it when they try to queue)\" autocomplete: none, preconditions: 0]"
+                + " [hours: Int32 = 0 \"Ban from the queue for this many hours (default: none)\" autocomplete: none, preconditions: 0]"
+                + " [days: Int32 = 0 \"Ban from the queue for this many days (default: none)\" autocomplete: none, preconditions: 0]"
+                + " [until_lifted: Boolean = False \"Ban from the queue until staff lift it (default: no)\" autocomplete: none, preconditions: 0]",
+            "/admin strike lift \"Lift the bans in force on a player\" permissions: default, preconditions: 0"
+                + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]",
+            "/admin strike list \"A player's strikes\" permissions: default, preconditions: 0"
+                + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]",
             "/availability show \"A season's match times\" permissions: default, preconditions: 0"
                 + " [season: String = null \"The season (default: the next to start)\" autocomplete: SeasonAutocomplete, preconditions: 0]",
             "/events \"Upcoming signups, drafts and seasons\" permissions: default, preconditions: 0",

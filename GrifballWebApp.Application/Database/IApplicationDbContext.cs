@@ -56,6 +56,8 @@ public interface IApplicationDbContext
     DbSet<XboxUser> XboxUsers { get; }
     DbSet<Rank> Ranks { get; }
     DbSet<QueuedPlayer> QueuedPlayer { get; }
+    DbSet<PlayerStrike> PlayerStrikes { get; }
+    DbSet<MmrAdjustment> MmrAdjustments { get; }
     DbSet<MatchedMatch> MatchedMatches { get; }
     DbSet<MatchmakingSeason> MatchmakingSeasons { get; }
     DbSet<MatchmakingPlayerStat> MatchmakingPlayerStats { get; }

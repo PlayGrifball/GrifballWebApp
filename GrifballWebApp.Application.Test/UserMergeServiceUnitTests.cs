@@ -592,6 +592,26 @@ internal sealed class UserMergeServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task Merge_StrikesAndMmrAdjustmentsOfTheSource_BecomeTheTargets_ABanStillHolding()
+    {
+        var (to, from) = await TwoUsers();
+        var now = new DateTime(2026, 12, 2, 12, 0, 0, DateTimeKind.Utc);
+        Context.PlayerStrikes.Add(PlayerStrike.Give(from.Id, "Trolling", now, to.Id, StrikeBan.UntilLifted));
+        Context.MmrAdjustments.AddRange(from.AdjustMmr(100, "Missed a result", to.Id, now), from.AdjustMmr(-30, "Smurf", to.Id, now));
+        await Context.SaveChangesAsync();
+
+        await _service.Merge(to.Id, from.Id);
+
+        Context.ChangeTracker.Clear();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await Context.PlayerStrikes.Select(s => s.UserID).ToListAsync(), Is.EqualTo(new[] { to.Id }), "Their ban follows the person");
+            Assert.That(await Context.MmrAdjustments.Select(a => a.UserID).ToListAsync(), Is.EqualTo(new[] { to.Id, to.Id }));
+            Assert.That(await Context.Users.AnyAsync(u => u.Id == from.Id), Is.False);
+        }
+    }
+
+    [Test]
     public async Task Matchmaking_TargetWithoutGames_TakesTheSourcesRecord()
     {
         var (to, from) = await TwoUsers();
