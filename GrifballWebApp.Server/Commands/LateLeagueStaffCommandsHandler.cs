@@ -170,14 +170,9 @@ public class LateLeagueStaffCommandsHandler
         await context.Defer(ephemeral: true);
         if (await _caller.Require(context, DiscordCaller.Roles.Staff) is not { } staff)
             return;
-        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > PlayerStrike.ReasonMaxLength)
+        if (StrikeInputProblem(reason, hours, days, untilLifted) is { } problem)
         {
-            await context.Reply($"Give a reason of 1 to {PlayerStrike.ReasonMaxLength} characters.");
-            return;
-        }
-        if ((hours > 0 ? 1 : 0) + (days > 0 ? 1 : 0) + (untilLifted ? 1 : 0) > 1 || hours < 0 || days < 0)
-        {
-            await context.Reply(OneBanOnly);
+            await context.Reply(problem);
             return;
         }
         var ban = BanOf(hours, days, untilLifted);
@@ -191,16 +186,31 @@ public class LateLeagueStaffCommandsHandler
             await context.Reply(NoSuchPlayer);
             return;
         }
+        await context.Reply(StrikeGiven(given.Strike, given.RemovedFromQueue));
+    }
+
+    /// <summary>Why a strike's reason or ban options are refused; null when they are fine.</summary>
+    internal static string? StrikeInputProblem(string reason, int hours, int days, bool untilLifted)
+    {
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > PlayerStrike.ReasonMaxLength)
+            return $"Give a reason of 1 to {PlayerStrike.ReasonMaxLength} characters.";
+        var bans = (hours > 0 ? 1 : 0) + (days > 0 ? 1 : 0) + (untilLifted ? 1 : 0);
+        return bans > 1 || hours < 0 || days < 0 ? OneBanOnly : null;
+    }
+
+    /// <summary>What the staff member is told a strike did.</summary>
+    internal static string StrikeGiven(PlayerStrike strike, bool removedFromQueue)
+    {
         var sb = new StringBuilder("Strike given");
-        sb.Append(given.Strike.BanKind switch
+        sb.Append(strike.BanKind switch
         {
-            StrikeBanKind.ForATime => $", banned from the queue until {Timestamp(given.Strike.BanEndsAt!.Value, "R")}.",
+            StrikeBanKind.ForATime => $", banned from the queue until {Timestamp(strike.BanEndsAt!.Value, "R")}.",
             StrikeBanKind.UntilLifted => ", banned from the queue until lifted.",
             _ => " (no ban).",
         });
-        if (given.RemovedFromQueue)
+        if (removedFromQueue)
             sb.Append(" They were taken off the queue.");
-        await context.Reply(sb.ToString());
+        return sb.ToString();
     }
 
     /// <summary>Lifts the bans in force on a player.</summary>

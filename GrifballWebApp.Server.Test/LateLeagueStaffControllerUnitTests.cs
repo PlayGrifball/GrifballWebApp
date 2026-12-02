@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using GrifballWebApp.Application.Discord;
 using GrifballWebApp.Application.Matchmaking;
 using GrifballWebApp.Domain.LateLeague;
@@ -98,11 +99,12 @@ public class LateLeagueStaffControllerUnitTests : SqliteGrifballContextFixture
         var plain = await controller.CancelMatch(other.Id, new CancelMatchRequest { Requeue = false }, CancellationToken.None);
         var again = await controller.CancelMatch(match.Id, new CancelMatchRequest { Requeue = true }, CancellationToken.None);
         var missing = await controller.CancelMatch(99_999, new CancelMatchRequest { Requeue = true }, CancellationToken.None);
+        var queued = await Db.QueuedPlayer.Select(q => q.UserID).ToListAsync();
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That((requeued.Value!.Requeued, plain.Value!.Requeued), Is.EqualTo((4, 0)));
-            Assert.That(Db.QueuedPlayer.Select(q => q.UserID).ToList(), Is.EquivalentTo(players.Select(p => p.Id)));
+            Assert.That(queued, Is.EquivalentTo(players.Select(p => p.Id)));
             again.AssertProblem(StatusCodes.Status409Conflict);
             missing.AssertProblem(StatusCodes.Status404NotFound);
         }
