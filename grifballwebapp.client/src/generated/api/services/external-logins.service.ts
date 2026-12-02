@@ -159,7 +159,7 @@ export class ExternalLoginsService extends BaseService {
   static readonly GetMyXboxVerificationPath = '/me/xbox-verification';
 
   /**
-   * Whether the signed-in user's Xbox account is verified, and whether this server can verify it.
+   * The signed-in user's gamertag, and the ways this server offers to get one.
    *
    *
    *
@@ -174,7 +174,7 @@ export class ExternalLoginsService extends BaseService {
   }
 
   /**
-   * Whether the signed-in user's Xbox account is verified, and whether this server can verify it.
+   * The signed-in user's gamertag, and the ways this server offers to get one.
    *
    *
    *
