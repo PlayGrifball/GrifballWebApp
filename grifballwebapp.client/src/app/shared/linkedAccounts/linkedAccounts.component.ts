@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, PLATFORM_ID, computed, inje
 import { Location, isPlatformBrowser } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import type { ExternalLoginDto, ExternalProviderDto, LinkedLoginsDto } from '@api/models';
 import { LinkedAccountsStore } from './linkedAccounts.store';
 import { SkeletonComponent } from '../skeleton/skeleton.component';
@@ -17,7 +18,7 @@ export type LinkedLogins = LinkedLoginsDto;
  */
 @Component({
   selector: 'app-linked-accounts',
-  imports: [MatButtonModule, SkeletonComponent],
+  imports: [MatButtonModule, MatCheckboxModule, SkeletonComponent],
   templateUrl: './linkedAccounts.component.html',
   styleUrl: './linkedAccounts.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

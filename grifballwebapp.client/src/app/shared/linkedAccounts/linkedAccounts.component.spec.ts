@@ -322,7 +322,8 @@ describe('LinkedAccountsComponent', () => {
       http.expectOne('/api/users/15/external-logins').flush({ hasPassword: false, logins: [discord, { ...discord, providerKey: '222' }] });
       fixture.detectChanges();
 
-      expect(buttons().map(b => b.textContent!.trim())).toEqual(['Remove', 'Remove']);
+      // And the form to add one by its ID
+      expect(buttons().map(b => b.textContent!.trim())).toEqual(['Remove', 'Remove', 'Add']);
       expect(el().querySelector('.linked-providers')).toBeNull();
     });
 

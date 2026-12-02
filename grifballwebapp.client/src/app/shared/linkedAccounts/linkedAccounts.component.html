@@ -58,9 +58,7 @@
       </label>
       <input type="text" inputmode="numeric" maxlength="20" autocomplete="off" aria-label="The account's ID" placeholder="ID"
              [value]="addKey()" (input)="addKey.set($any($event.target).value)">
-      <label class="linked-add-main">
-        <input type="checkbox" [checked]="addMain()" (change)="addMain.set($any($event.target).checked)"> Make it the main one
-      </label>
+      <mat-checkbox [checked]="addMain()" (change)="addMain.set($event.checked)">Make it the main one</mat-checkbox>
       <button mat-flat-button type="submit" [disabled]="busy() || !addKey().trim()">Add</button>
     </form>
   }
