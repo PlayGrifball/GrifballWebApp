@@ -56,7 +56,7 @@ export class LeaderboardsComponent implements OnInit {
 
   readonly boards = this.store.boards;
   readonly loaded = this.store.loaded;
-  readonly board = signal<Board>('rings');
+  readonly board = signal<Board>('cards');
   readonly formatOptions = leaderboardFormats;
   /** The formats every board counts, titles and stats alike: any of them, all of them to start with. */
   readonly formats = this.store.formats;
@@ -77,13 +77,13 @@ export class LeaderboardsComponent implements OnInit {
   private readonly search = viewChild.required(PlayerSearchComponent);
 
   readonly tabs: { id: Board, title: string }[] = [
+    { id: 'cards', title: 'Leaderboard Cards' },
     { id: 'rings', title: 'Championships' },
     { id: 'dynasties', title: 'Dynasties' },
     { id: 'goals', title: 'Goals' },
     { id: 'kills', title: 'Kills' },
     { id: 'games', title: 'Games played' },
     { id: 'stops', title: 'Carrier stops' },
-    { id: 'cards', title: 'Cards' },
   ];
 
   /** The table's accessible name: the chosen board's. */
@@ -103,18 +103,6 @@ export class LeaderboardsComponent implements OnInit {
         perGameText: leader.perGame == null ? '-' : formatNumber(leader.perGame, this.locale, '1.2-2'),
       })),
     };
-  });
-
-  readonly filteredRingLeaders = computed(() => {
-    const leaders = this.boards()?.ringLeaders ?? [];
-    const q = this.cardsQuery().trim().toLowerCase();
-    return q ? leaders.filter(p => p.gamertag.toLowerCase().includes(q)) : leaders;
-  });
-
-  readonly filteredDynasties = computed(() => {
-    const dynasties = this.boards()?.dynasties ?? [];
-    const q = this.cardsQuery().trim().toLowerCase();
-    return q ? dynasties.filter(t => t.teamName.toLowerCase().includes(q)) : dynasties;
   });
 
   readonly statCards = computed<StatCardModel[]>(() => {

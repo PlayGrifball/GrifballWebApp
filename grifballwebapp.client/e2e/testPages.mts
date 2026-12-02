@@ -330,26 +330,15 @@ export const OVERLAYS: Overlay[] = [
     },
     close: closeQuickSearch,
   },
-  // The leaderboards: each board (Championships is the page as it opens), the Cards grid, one format's goals,
+  // The leaderboards: Leaderboard Cards is the page as it opens, plus each full table board, one format's goals,
   // the player search's suggestions, the player spotlight, and a search that finds nobody
-  ...([['Dynasties', 'Team'], ['Goals', 'Goals'], ['Kills', 'Kills'], ['Games played', 'Games played'], ['Carrier stops', 'Carrier stops']] as const)
+  ...([['Championships', 'Titles'], ['Dynasties', 'Team'], ['Goals', 'Goals'], ['Kills', 'Kills'], ['Games played', 'Games played'], ['Carrier stops', 'Carrier stops']] as const)
     .map(([board, column]): Overlay => ({
       name: `leaderboards, ${board}`, role: 'anon', path: '/leaderboards', sheet: 'leaderboards',
       parts: [HEADING, TABS, 'app-leaderboards .hud-table-wrap'],
       setup: page => showBoard(page, board, column),
       close: null,
     })),
-  {
-    name: 'leaderboards, cards tab', role: 'anon', path: '/leaderboards', sheet: 'leaderboards',
-    parts: [HEADING, TABS, 'app-leaderboards .hud-lb-grid'],
-    setup: async page => {
-      await pickTab(page.getByRole('group', { name: 'Leaderboard' }), 'Cards');
-      const grid = page.locator('app-leaderboards .hud-lb-grid');
-      await expect(grid.locator('.hud-lb-card')).toHaveCount(8);
-      return grid;
-    },
-    close: null,
-  },
   {
     name: 'leaderboards, tournament goals', role: 'anon', path: '/leaderboards', sheet: 'leaderboards',
     parts: [HEADING, TABS, 'app-leaderboards .hud-table-wrap'],

@@ -15,7 +15,7 @@ public class LeaderboardsDto
     public List<MetricLeaderDto> KillLeaders { get; set; } = [];
     public List<MetricLeaderDto> GamesPlayedLeaders { get; set; } = [];
     public List<MetricLeaderDto> CarrierStopLeaders { get; set; } = [];
-    /// <summary>Career stat leaderboards matching the Season Leaderboards cards (Top 50 each, 5 GP minimum on rate stats).</summary>
+    /// <summary>Career stat leaderboards matching the Season Leaderboards cards (Top 50 each, 50 GP minimum on rate stats).</summary>
     public List<StatLeaderboardDto> StatBoards { get; set; } = [];
 }
 

@@ -83,8 +83,8 @@ const PAGES: PageCase[] = [
   // The season list and the all-time leaderboards
   { name: 'seasons', path: '/seasons', role: 'player', ready: '.season-card',
     parts: ['text:app-seasons h1', '.season-card'] },
-  { name: 'leaderboards', path: '/leaderboards', role: 'player', ready: 'app-leaderboards table.board tbody tr',
-    parts: ['text:app-leaderboards h1', ...TABS, 'app-leaderboards .hud-table-wrap'] },
+  { name: 'leaderboards', path: '/leaderboards', role: 'player', ready: 'app-leaderboards .hud-lb-card .hud-lb-row',
+    parts: ['text:app-leaderboards h1', ...TABS, 'app-leaderboards .hud-lb-grid'] },
   // A season's rosters, played in the app and backfilled from the archive
   { name: 'season-teams', path: '/season/12/teams', role: 'player', ready: '.team-card',
     parts: ['text:app-season-teams h1', '.teams-toolbar', '.team-card'] },

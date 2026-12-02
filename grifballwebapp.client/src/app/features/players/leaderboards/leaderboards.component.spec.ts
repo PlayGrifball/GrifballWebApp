@@ -61,16 +61,18 @@ describe('LeaderboardsComponent', () => {
   };
   const formatsText = () => el().querySelector('mat-select .mat-mdc-select-value')!.textContent!.trim();
 
-  it('shows each board table by tab, linking players to profiles and dynasties to franchise history', () => {
+  it('defaults to Leaderboard Cards and switches cleanly to every full table tab', () => {
     expectBoards().flush(boards);
     fixture.detectChanges();
 
     expect(Array.from(el().querySelectorAll('.hud-tab')).map(b => b.textContent!.trim())).toEqual([
-      'Championships', 'Dynasties', 'Goals', 'Kills', 'Games played', 'Carrier stops', 'Cards',
+      'Leaderboard Cards', 'Championships', 'Dynasties', 'Goals', 'Kills', 'Games played', 'Carrier stops',
     ]);
+    expect(tab('Leaderboard Cards').getAttribute('aria-pressed')).toBe('true');
+
+    showTab('Championships');
     expect(el().querySelector('.hud-table-wrap')!.getAttribute('aria-label')).toBe('Championships leaderboard');
     expect(tab('Championships').getAttribute('aria-pressed')).toBe('true');
-
     expect(el().querySelector('tbody td .board__entity')!.getAttribute('href')).toBe('/profile/1');
     expect(el().querySelector('tbody td .board__entity')!.getAttribute('title')).toBe('Legendary');
     expect([...el().querySelectorAll('.board__titles a')].map(a => a.getAttribute('href'))).toEqual(['/season/11', '/season/12']);
@@ -95,17 +97,18 @@ describe('LeaderboardsComponent', () => {
     expect(el().querySelector('thead')!.textContent).not.toContain('Per game');
   });
 
-  it('shows the Cards tab with Championships, Dynasties, all stat cards, search filter, and Full table links', () => {
+  it('shows all career stat cards without Championships/Dynasties, filters by gamertag, and links to Full table', () => {
     expectBoards().flush(boards);
     fixture.detectChanges();
-    showTab('Cards');
 
     expect(Array.from(el().querySelectorAll('.hud-lb-card__title')).map(h => h.textContent!.trim())).toEqual([
-      'Championships', 'Dynasties', 'Goals', 'Goals / Game', 'Kills', 'Games played', 'Carrier stops', 'Win %',
+      'Goals', 'Goals / Game', 'Kills', 'Games played', 'Carrier stops', 'Win %',
     ]);
-    expect(card('goalsPerGame').textContent).toContain('Min 5 GP');
+    expect(card('rings')).toBeNull();
+    expect(card('dynasties')).toBeNull();
+    expect(card('goalsPerGame').textContent).toContain('Min 50 GP');
     expect(card('winPercent').textContent).toContain('80%');
-    expect(el().querySelector('.lb-rate-note')!.textContent).toContain('at least 5 games played');
+    expect(el().querySelector('.lb-rate-note')!.textContent).toContain('at least 50 games played');
 
     const input = el().querySelector<HTMLInputElement>('.lb-search')!;
     input.value = 'kill';
@@ -114,7 +117,6 @@ describe('LeaderboardsComponent', () => {
 
     expect(card('kills').textContent).toContain('Killer');
     expect(card('goals').textContent).toContain('No players match.');
-    expect(card('dynasties').textContent).toContain('No teams match.');
 
     input.value = '';
     input.dispatchEvent(new Event('input'));
@@ -220,7 +222,7 @@ describe('LeaderboardsComponent', () => {
   };
   const message = () => el().querySelector('.hud-empty')?.textContent!.trim();
 
-  it('shows the standing of a player, highlights them across table and Cards tabs, and switches board on tile click', () => {
+  it('shows the standing of a player, highlights them on Leaderboard Cards and table tabs, and switches board on tile click', () => {
     showBoards();
     search().pick({ userID: 1, name: 'Legendary', pastGamertag: null, matchedName: null, kind: null, years: null });
     fixture.detectChanges();
@@ -230,14 +232,13 @@ describe('LeaderboardsComponent', () => {
     fixture.detectChanges();
     expect(el().querySelector('app-player-spotlight a')!.textContent!.trim()).toBe('Legendary');
     expect(el().querySelector('.hud-empty')).toBeNull();
-    expect(el().querySelector('tr.board__row--highlighted')!.textContent).toContain('Legendary');
+    expect(card('goals').querySelector('.board__row--highlighted')!.textContent).toContain('Legendary');
     expect(el().querySelector<HTMLInputElement>('#playerSearchInput')!.value).toBe('Legendary');
 
-    showTab('Cards');
-    expect(card('rings').querySelector('.board__row--highlighted')!.textContent).toContain('Legendary');
-    expect(card('goals').querySelector('.board__row--highlighted')!.textContent).toContain('Legendary');
+    showTab('Championships');
+    expect(el().querySelector('tr.board__row--highlighted')!.textContent).toContain('Legendary');
 
-    // A spotlight tile switches back to that board's table tab
+    // A spotlight tile switches to that board's table tab
     el().querySelectorAll<HTMLButtonElement>('app-player-spotlight .hud-grid button')[1].click();
     fixture.detectChanges();
     expect(fixture.componentInstance.board()).toBe('goals');
@@ -373,23 +374,22 @@ describe('LeaderboardsComponent', () => {
     }
   });
 
-  it('shows empty messages on the Cards tab when filtered lists are empty and formats singular Season', () => {
+  it('shows empty messages on Leaderboard Cards when lists are empty and formats singular Season', () => {
     expectBoards().flush({
       ringLeaders: [],
-      dynasties: [{ rank: 1, teamName: 'Solo', latestTeamID: 40, latestSeasonID: 10, championshipsCount: 1, seasonsActive: 1, titles: [] }],
+      dynasties: [],
       goalLeaders: [],
       killLeaders: [],
       gamesPlayedLeaders: [],
       carrierStopLeaders: [],
       statBoards: [
         { id: 'goals', title: 'Goals', isRate: false, leaders: [{ rank: 1, userID: 9, gamertag: 'OneSeason', value: 10, valueText: '10', gamesPlayed: 5, gamesDecidedByVote: 0, seasonsCount: 1 }] },
+        { id: 'kills', title: 'Kills', isRate: false, leaders: [] },
       ],
     });
     fixture.detectChanges();
-    showTab('Cards');
 
-    expect(card('rings').textContent).toContain('No players match.');
-    expect(card('dynasties').textContent).toContain('1 Season');
     expect(card('goals').textContent).toContain('5 GP · 1 Season');
+    expect(card('kills').textContent).toContain('No players match.');
   });
 });

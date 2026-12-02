@@ -33,7 +33,7 @@ public class LeaderboardsService
 {
     private const int PlayersShown = 100;
     private const int CardPlayersShown = 50;
-    private const int MinRateGames = 5;
+    private const int MinRateGames = 50;
     private const int TeamsShown = 100;
     private const string CacheKey = "leaderboards";
     private static readonly TimeSpan CacheFor = TimeSpan.FromMinutes(5);

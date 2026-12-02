@@ -22,8 +22,6 @@
 .lb-card__badge { color: var(--hud-muted); }
 .lb-card__more { align-self: center; white-space: nowrap; min-width: 44px; min-height: 44px; padding: 0 12px; background: none; border: 0; cursor: pointer; font: inherit; }
 .lb-card__scroll { max-height: 440px; }
-.lb-card__titles { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; font-weight: 400; color: inherit; &:hover .lb-card__title-name { color: var(--hud-accent-hover); } } }
-.lb-card__title-name { color: var(--hud-gold); font-weight: 600; margin-right: 4px; }
 .lb-rate-note { margin: 14px 0 0; font-size: var(--hud-text-sm); }
 
 @media (max-width: 600px) {

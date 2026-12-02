@@ -18,7 +18,7 @@ export interface LeaderboardsDto {
   ringLeaders: Array<RingLeaderDto>;
 
   /**
-   * Career stat leaderboards matching the Season Leaderboards cards (Top 50 each, 5 GP minimum on rate stats).
+   * Career stat leaderboards matching the Season Leaderboards cards (Top 50 each, 50 GP minimum on rate stats).
    */
   statBoards: Array<StatLeaderboardDto>;
 }

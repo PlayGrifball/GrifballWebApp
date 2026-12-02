@@ -16,7 +16,7 @@ const PAGES = [
   { path: '/seasonmatch/31', title: 'Red Rampage vs Blue Bombers · Play Grifball', content: '.lobby-player', text: 'Blue Bombers', data: ['/api/season-matches/31'] },
   { path: '/match/0f8fad5b-d9cb-469f-a165-70867728950e', title: 'Red Rampage 5–3 Blue Bombers · Play Grifball', content: '.md-player', text: 'Red Rampage', data: ['/api/matches/0f8fad5b-d9cb-469f-a165-70867728950e'] },
   { path: '/profile/117', title: 'MasterChief117 · Play Grifball', content: '.profile-card', text: 'MasterChief117', data: ['/api/users/117/gamertag', '/api/users/117/stats', '/api/users/117/commendations', '/api/users/117/deployment-history'] },
-  { path: '/leaderboards', title: 'Leaderboards · Play Grifball', content: 'app-leaderboards table.board', text: 'Legendary', data: ['/api/leaderboards'] },
+  { path: '/leaderboards', title: 'Leaderboards · Play Grifball', content: 'app-leaderboards .hud-lb-card', text: 'Legendary', data: ['/api/leaderboards'] },
   { path: '/history/team/1', title: 'Red Rampage · Team History · Play Grifball', content: '.history-season', text: 'Summer Smash', data: ['/api/teams/1/history'] },
   { path: '/late-league', title: 'Late League · Play Grifball', content: 'app-late-league table.board', text: 'Late League Season 3', data: ['/api/late-league/queue', '/api/late-league/seasons'] },
   { path: '/late-league/3', title: 'Late League · Play Grifball', content: 'app-late-league table.board', text: 'MasterChief117', data: ['/api/late-league/seasons/3'] },

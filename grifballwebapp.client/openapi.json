@@ -14551,7 +14551,7 @@
             "items": {
               "$ref": "#/components/schemas/StatLeaderboardDto"
             },
-            "description": "Career stat leaderboards matching the Season Leaderboards cards (Top 50 each, 5 GP minimum on rate stats)."
+            "description": "Career stat leaderboards matching the Season Leaderboards cards (Top 50 each, 50 GP minimum on rate stats)."
           }
         },
         "additionalProperties": false,
