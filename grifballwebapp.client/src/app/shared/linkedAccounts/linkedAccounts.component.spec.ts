@@ -256,6 +256,29 @@ describe('LinkedAccountsComponent', () => {
       expect(component.addKey()).toBe('');
     });
 
+    it('adds no login for yourself: that is a sysadmin\'s, for someone else', () => {
+      create();
+      flushMine(mine());
+
+      component.addKey.set('777');
+      component.add();
+
+      // http.verify (afterEach): nothing was asked for
+      expect(status()).toBeUndefined();
+    });
+
+    it('says why a login could not be added', () => {
+      create(15);
+      http.expectOne('/api/users/15/external-logins').flush({ hasPassword: true, logins: [] });
+
+      component.addKey.set('777');
+      component.add();
+      http.expectOne({ method: 'POST', url: '/api/users/15/external-logins' }).flush({ detail: 'No Xbox account has that XUID.' }, { status: 400, statusText: 'Bad Request' });
+      fixture.detectChanges();
+
+      expect(status()).toBe('No Xbox account has that XUID.');
+    });
+
     it('adds nothing without an ID', () => {
       create(15);
       http.expectOne('/api/users/15/external-logins').flush({ hasPassword: true, logins: [] });

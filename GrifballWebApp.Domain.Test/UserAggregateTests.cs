@@ -175,6 +175,7 @@ public class UserAggregateTests
         {
             Assert.Throws<InvalidOperationException>(() => user.SignInWithMain("Xbox", "99", null), "Not their main");
             Assert.Throws<InvalidOperationException>(() => user.SignInWithMain("Google", "10", null));
+            Assert.Throws<ArgumentException>(() => user.SignInWithMain("Xbox", "10", new UserLogin { LoginProvider = "Xbox", ProviderKey = "11" }), "Another account's login");
             Assert.That(user.UserLogins, Is.Empty);
         }
     }

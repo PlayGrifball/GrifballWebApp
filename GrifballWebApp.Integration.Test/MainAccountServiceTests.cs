@@ -177,6 +177,52 @@ public class MainAccountServiceTests
     }
 
     [Test]
+    public async Task AMainWhoseXboxAccountCantBeLookedUp_IsRefused()
+    {
+        _context.UserLogins.Add(new UserLogin { UserId = _user.Id, LoginProvider = "Xbox", ProviderKey = "999", ProviderDisplayName = "Xbox" });
+        await _context.SaveChangesAsync();
+        _xboxUsers.GetsertXboxUserByXuid(999, Arg.Any<CancellationToken>()).ThrowsAsync(new HttpRequestException("down"));
+
+        var refusal = await _service.SetMain(_user.Id, "Xbox", "999");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refusal, Is.EqualTo(MainAccountService.NoSuchXbox));
+            Assert.That((await Reload(_user)).XboxUserID, Is.EqualTo(100));
+        }
+    }
+
+    [Test]
+    public async Task AUser_MakesAnotherDiscordLoginTheMain_OneTheBotKnows_AndTheSameAgain()
+    {
+        _context.DiscordUsers.Add(DiscordUser.FromDiscord(8, "eight"));
+        await _context.SaveChangesAsync();
+        await _service.AddLogin(_user.Id, "Discord", "8", main: false);
+
+        var first = await _service.SetMain(_user.Id, "Discord", "8");
+        var same = await _service.SetMain(_user.Id, "Discord", "8");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((first, same), Is.EqualTo(((string?)null, (string?)null)));
+            Assert.That((await Reload(_user)).DiscordUserID, Is.EqualTo(8));
+            Assert.That(await _context.DiscordUsers.CountAsync(d => d.DiscordUserID == 8), Is.EqualTo(1));
+        }
+    }
+
+    [Test]
+    public async Task ASysadminsRemovalOfTheMainDiscordLogin_ClearsThatMain()
+    {
+        var removed = await Logins().Unlink(_user.Id, "Discord", "7", clearsMain: true);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(removed, Is.EqualTo(UnlinkLoginResult.Removed));
+            Assert.That((await Reload(_user)).DiscordUserID, Is.Null);
+        }
+    }
+
+    [Test]
     public async Task TheLogins_SayWhichIsTheMain_AndWhichCouldBe()
     {
         await _service.AddLogin(_user.Id, "Xbox", "200", main: false);

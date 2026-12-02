@@ -9,8 +9,8 @@ namespace GrifballWebApp.Infrastructure;
 /// Keeps the users' rule at every save, on every context (<see cref="DatabaseProviderExtensions"/>): a user's main Xbox and Discord
 /// accounts are always ones they sign in with (<see cref="User.MainAccountLogins"/>). The rule is the user's own; a user can't
 /// see the logins table, so this hands each user that a save changes the logins its mains need as the database has them
-/// (<see cref="User.SignInWithMain"/> adds or takes them), then refuses the save if a user is left with a main it can't sign in
-/// with, or a login that is someone's main is being deleted from under it (<see cref="MainAccountRuleException"/>).
+/// (<see cref="User.SignInWithMain"/> adds or takes them), and refuses a save that deletes a login from under the main account it
+/// signs in (<see cref="MainAccountRuleException"/>): so no save leaves a user with a main they can't sign in with.
 /// </summary>
 public sealed class MainAccountLogins : SaveChangesInterceptor
 {
@@ -24,7 +24,6 @@ public sealed class MainAccountLogins : SaveChangesInterceptor
                 user.SignInWithMain(provider, key, context.Set<UserLogin>().Find(provider, key));
             foreach (var login in DeletedLogins(context))
                 ThrowIfMainOf(context.Set<User>().Find(login.UserId), context, login);
-            Validate(context);
         }
         return base.SavingChanges(eventData, result);
     }
@@ -38,7 +37,6 @@ public sealed class MainAccountLogins : SaveChangesInterceptor
                 user.SignInWithMain(provider, key, await context.Set<UserLogin>().FindAsync([provider, key], cancellationToken));
             foreach (var login in DeletedLogins(context))
                 ThrowIfMainOf(await context.Set<User>().FindAsync([login.UserId], cancellationToken), context, login);
-            Validate(context);
         }
         return await base.SavingChangesAsync(eventData, result, cancellationToken);
     }
@@ -65,20 +63,6 @@ public sealed class MainAccountLogins : SaveChangesInterceptor
     {
         if (owner is not null && context.Entry(owner).State is not EntityState.Deleted && owner.IsMainAccountLogin(login.LoginProvider, login.ProviderKey))
             throw new MainAccountRuleException($"{login.LoginProvider} {login.ProviderKey} is the main {login.LoginProvider} account of user {owner.Id}: change or clear the main before removing its login.");
-    }
-
-    /// <summary>Every user the save changed still signs in with its mains.</summary>
-    private static void Validate(DbContext context)
-    {
-        foreach (var user in Touched(context).Select(e => e.Entity))
-        {
-            var deleted = DeletedLogins(context);
-            var missing = user.MainAccountsWithoutALogin()
-                .Concat(user.MainAccountLogins().Where(m => deleted.Any(l => l.LoginProvider == m.Provider && l.ProviderKey == m.Key)))
-                .Distinct().ToList();
-            if (missing.Count > 0)
-                throw new MainAccountRuleException($"User {user.Id} can't sign in with their main account ({string.Join(", ", missing.Select(m => m.Provider + " " + m.Key))}).");
-        }
     }
 }
 

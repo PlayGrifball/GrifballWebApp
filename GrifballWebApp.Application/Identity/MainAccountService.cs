@@ -29,7 +29,6 @@ public class MainAccountService : IMainAccountService
     public const string NoMainForProvider = "Only an Xbox or a Discord account can be a main account.";
     public const string NotAnId = "Give the account's numeric ID: an Xbox XUID or a Discord user ID.";
     public const string NoSuchXbox = "No Xbox account has that XUID, or it couldn't be looked up just now.";
-    public const string MainOfAnother = "That account is the main account of another user. Merge the two, or change it there first.";
 
     private readonly IApplicationDbContext _context;
     private readonly IGetsertXboxUserService _xboxUsers;
@@ -79,14 +78,13 @@ public class MainAccountService : IMainAccountService
         return main ? await SetMain(userId, loginProvider, providerKey, ct) : null;
     }
 
+    // The login is the user's, so the account is nobody else's main: a main account is always one of its own user's logins
     private async Task<string?> MakeXboxMain(User user, long xuid, CancellationToken ct)
     {
         if (user.XboxUserID == xuid)
             return null;
         if (await XboxAccount(xuid, ct) is not { } account)
             return NoSuchXbox;
-        if (await _context.Users.AnyAsync(u => u.XboxUserID == xuid && u.Id != user.Id, ct))
-            return MainOfAnother;
         // Their choice of which account they play as: nothing was proven by choosing, so the old proof goes with the old account
         user.UntieXbox();
         user.TieToXbox(account);
@@ -97,8 +95,6 @@ public class MainAccountService : IMainAccountService
     {
         if (user.DiscordUserID == discordId)
             return null;
-        if (await _context.Users.AnyAsync(u => u.DiscordUserID == discordId && u.Id != user.Id, ct))
-            return MainOfAnother;
         if (!await _context.DiscordUsers.AnyAsync(d => d.DiscordUserID == discordId, ct))
             _context.DiscordUsers.Add(DiscordUser.FromDiscord(discordId, null));
         user.UnlinkDiscord();

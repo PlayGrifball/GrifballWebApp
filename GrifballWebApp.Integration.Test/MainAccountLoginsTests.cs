@@ -100,6 +100,57 @@ public class MainAccountLoginsTests
     }
 
     [Test]
+    public async Task ASaveThatIsNotAsync_KeepsTheRuleToo()
+    {
+        var user = User.Seed(userName: "alice", discordUserID: 7);
+        _context.Users.Add(user);
+        // The sync path of the rule, on purpose
+#pragma warning disable VSTHRD103, S6966
+        _context.SaveChanges();
+        user.TieToXbox(100);
+        _context.SaveChanges();
+#pragma warning restore VSTHRD103, S6966
+
+        Assert.That(await LoginsOf(user), Is.EqualTo(new[] { ("Discord", "7"), ("Xbox", "100") }));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ALoginIsNeverDeletedFromUnderItsMain_ButIsOnceTheMainIsCleared(bool async)
+    {
+        var user = User.Seed(userName: "alice", xboxUserID: 100);
+        _context.Users.Add(user);
+        await _context.SaveChangesAsync();
+        var login = await _context.UserLogins.SingleAsync(l => l.UserId == user.Id);
+
+        _context.UserLogins.Remove(login);
+#pragma warning disable VSTHRD103, S6966
+        if (async)
+            await Assert.ThrowsAsync<MainAccountRuleException>(() => _context.SaveChangesAsync());
+        else
+            Assert.Throws<MainAccountRuleException>(() => _context.SaveChanges());
+#pragma warning restore VSTHRD103, S6966
+        user.UntieXbox();
+        await _context.SaveChangesAsync();
+
+        Assert.That(await LoginsOf(user), Is.Empty);
+    }
+
+    [Test]
+    public async Task AUserDeletedWithItsLogins_IsNoBreachOfTheRule()
+    {
+        var user = User.Seed(userName: "alice", xboxUserID: 100);
+        _context.Users.Add(user);
+        await _context.SaveChangesAsync();
+
+        _context.UserLogins.RemoveRange(await _context.UserLogins.Where(l => l.UserId == user.Id).ToListAsync());
+        _context.Users.Remove(user);
+        await _context.SaveChangesAsync();
+
+        Assert.That(await _context.Users.AnyAsync(u => u.Id == user.Id), Is.False);
+    }
+
+    [Test]
     public async Task APlaceholder_HasNoLogin_UntilItIsMadeARealAccount()
     {
         var placeholder = User.ImportPlaceholder("historical:One", "One", 100);
