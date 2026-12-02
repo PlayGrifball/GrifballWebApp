@@ -340,6 +340,29 @@ public class UserAggregateTests
     }
 
     [Test]
+    public void ServingAGame_AndAMergeBringingALongerOne_TellThePages()
+    {
+        var player = User.Seed(userName: "alice", id: 7);
+        player.SetLowPriority(2, Rules);
+        ((IHasDomainEvents)player).ClearDomainEvents();
+        player.RecordLateLeagueWin(Rules);
+        var served = ((IHasDomainEvents)player).DomainEvents.OfType<LowPriorityChanged>().ToList();
+
+        var to = User.Seed(userName: "to", id: 8);
+        var from = User.Seed(userName: "from", id: 9);
+        from.SetLowPriority(4, Rules);
+        ((IHasDomainEvents)to).ClearDomainEvents();
+        to.TakeLateLeagueRecordFrom(from);
+        var merged = ((IHasDomainEvents)to).DomainEvents.OfType<LowPriorityChanged>().ToList();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(served.Select(e => (e.Games, e.MmrForfeited)), Is.EqualTo(new[] { (1, 0) }), "A game served: one fewer left");
+            Assert.That(merged.Select(e => (e.Games, e.MmrForfeited)), Is.EqualTo(new[] { (4, 0) }), "The merge brought the longer one");
+        }
+    }
+
+    [Test]
     public void TakeLateLeagueRecordFrom_KeepsTheLongerLowPriority()
     {
         var to = User.Register("to");

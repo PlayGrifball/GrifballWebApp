@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
+import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import type { LowPriorityPlayerDto, QuickSearchPlayerDto } from '@api/models';
 import { SearchBoxComponent } from '@shared/searchBox/searchBox.component';
@@ -17,7 +18,7 @@ export const MAX_GAMES = 50;
   selector: 'app-late-league-low-priority',
   templateUrl: 'lateLeagueLowPriority.component.html',
   styleUrl: 'lateLeagueLowPriority.component.scss',
-  imports: [RouterLink, SearchBoxComponent, SkeletonComponent],
+  imports: [ReactiveFormsModule, RouterLink, SearchBoxComponent, SkeletonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [LateLeagueLowPriorityStore],
 })
@@ -35,8 +36,8 @@ export class LateLeagueLowPriorityComponent {
   readonly query = signal('');
   /** The player picked to set. */
   readonly picked = signal<QuickSearchPlayerDto | null>(null);
-  /** The games to set for the picked player. */
-  readonly games = signal(3);
+  /** The games to set for the picked player: 1 to the most a low priority lasts. */
+  readonly games = new FormControl<number | null>(3, [Validators.required, Validators.min(1), Validators.max(MAX_GAMES)]);
 
   constructor() {
     effect(() => this.store.find(this.query()));
@@ -47,24 +48,20 @@ export class LateLeagueLowPriorityComponent {
     this.store.clearCandidates();
   }
 
+  /** Back to the search, afresh. */
   unpick(): void {
     this.picked.set(null);
+    this.query.set('');
   }
 
-  onGames(event: Event): void {
-    const value = Number.parseInt((event.target as HTMLInputElement).value, 10);
-    this.games.set(Number.isNaN(value) ? 0 : Math.min(MAX_GAMES, Math.max(0, value)));
-  }
-
-  /** The picked player on low priority for the games given. */
+  /** The picked player on low priority for the games given; the pick is kept until it is saved, so a refusal can be tried again. */
   set(event: Event): void {
     event.preventDefault();
     const player = this.picked();
-    if (!player || this.games() < 1)
+    const games = this.games.value;
+    if (!player || this.games.invalid || games === null)
       return;
-    this.store.set(player.userID, player.name, this.games());
-    this.picked.set(null);
-    this.query.set('');
+    this.store.set(player.userID, player.name, games, () => this.unpick());
   }
 
   lift(player: LowPriorityPlayerDto): void {

@@ -82,7 +82,7 @@ public static class LiveChanges
         LateLeagueMatchDecided e => All(T.Queue, T.LateLeague).Concat(e.UserIDs.Select(u => new LiveChange(T.MyQueue, u))),
         LateLeagueMatchCanceled e => All(T.Queue, T.LateLeague).Concat(e.UserIDs.Select(u => new LiveChange(T.MyQueue, u))),
         LateLeagueGameRecorded e => All(T.Player(e.User.Id)),
-        LowPriorityChanged e => All(T.Queue, T.Player(e.User.Id)).Append(new LiveChange(T.MyQueue, e.User.Id)),
+        LowPriorityChanged e => All(T.Queue, T.Player(e.User.Id), T.StaffUsers).Append(new LiveChange(T.MyQueue, e.User.Id)),
         LateLeaguePlayerKicked e => All(T.LateLeague).Append(new LiveChange(T.MyQueue, e.UserID)),
         LateLeagueMatchChanged => All(T.LateLeague),
         MatchmakingSeasonChanged => All(T.LateLeague),

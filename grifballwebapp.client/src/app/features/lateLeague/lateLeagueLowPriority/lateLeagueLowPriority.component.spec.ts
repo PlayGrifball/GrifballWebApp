@@ -104,14 +104,45 @@ describe('LateLeagueLowPriorityComponent', () => {
     games.value = '';
     games.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    expect(fixture.componentInstance.games()).toBe(0);
+    expect(fixture.componentInstance.games.invalid).toBeTrue();
     fixture.componentInstance.set(new Event('submit'));
     http.expectNone(r => r.url.startsWith('/api/late-league/low-priority/'));
 
     buttonNamed('Change player').click();
     fixture.detectChanges();
     expect(fixture.componentInstance.picked()).toBeNull();
+    // A fresh search, not the old text with nothing under it
+    expect(fixture.componentInstance.query()).toBe('');
     expect(el().querySelector('input[type="number"]')).toBeNull();
+  });
+
+  it('keeps the player and games picked when setting them is refused, to try again', () => {
+    list().flush([]);
+    fixture.componentInstance.query.set('Ali');
+    fixture.detectChanges();
+    http.expectOne(r => r.url === '/api/search').flush(found);
+    fixture.detectChanges();
+    buttonNamed('Alice').click();
+    fixture.detectChanges();
+    fixture.componentInstance.games.setValue(5);
+    fixture.detectChanges();
+    buttonNamed('Set low priority').click();
+    http.expectOne('/api/late-league/low-priority/9').flush('down', { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.picked()?.userID).toBe(9);
+    expect(fixture.componentInstance.games.value).toBe(5);
+    expect(text()).toContain('Something went wrong, try again');
+  });
+
+  it('offers only players who can queue: none from the archive alone', () => {
+    list().flush([]);
+    fixture.componentInstance.query.set('Ali');
+    fixture.detectChanges();
+    http.expectOne(r => r.url === '/api/search').flush({
+      ...found, players: [...found.players, { userID: 10, name: 'Alicia', kind: 'Archive', matchedName: null, pastGamertag: null, years: '2010' }],
+    });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.candidates().map(c => c.userID)).toEqual([9]);
   });
 
   it('says why a change was refused, and keeps the list', () => {

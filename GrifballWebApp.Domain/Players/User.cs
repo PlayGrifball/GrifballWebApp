@@ -440,8 +440,10 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
     /// <summary>A Late League game played while on low priority: one fewer left to serve.</summary>
     private void ServeLowPriorityGame()
     {
-        if (LowPriorityGames > 0)
-            LowPriorityGames--;
+        if (LowPriorityGames == 0)
+            return;
+        LowPriorityGames--;
+        _raised.Add(new LowPriorityChanged(this, LowPriorityGames, 0));
     }
 
     /// <summary>A merge: the source's Xbox account becomes this user's, in place of any it had, and the source is untied.
@@ -486,7 +488,10 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         // One person: the longer penalty they still owe
         if (from.LowPriorityGames > 0)
         {
-            LowPriorityGames = Math.Max(LowPriorityGames, from.LowPriorityGames);
+            var kept = Math.Max(LowPriorityGames, from.LowPriorityGames);
+            if (kept != LowPriorityGames)
+                _raised.Add(new LowPriorityChanged(this, kept, 0));
+            LowPriorityGames = kept;
             from.LowPriorityGames = 0;
             Changed();
             from.Changed();

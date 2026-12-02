@@ -12,8 +12,9 @@ namespace GrifballWebApp.Domain.Players;
 public sealed record UserChanged(User User) : IDomainEvent;
 
 /// <summary>
-/// Staff put the user on Late League low priority for <paramref name="Games"/> games, changed how many are left, or took
-/// them off it (0); <paramref name="MmrForfeited"/> is what the forfeit going on it took (0 for none).
+/// The user's Late League low priority changed: staff put them on it for <paramref name="Games"/> games, changed how many
+/// are left or took them off it (0), they served a game, or a merge brought one over. <paramref name="MmrForfeited"/> is
+/// what the forfeit going on it took (0 for none).
 /// </summary>
 public sealed record LowPriorityChanged(User User, int Games, int MmrForfeited) : IDomainEvent;
 

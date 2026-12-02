@@ -4,7 +4,6 @@ using GrifballWebApp.Infrastructure.Discord;
 using GrifballWebApp.Server.Extensions;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Infrastructure.Matchmaking;
-using System.Text;
 
 namespace GrifballWebApp.Server.Commands;
 
@@ -58,11 +57,15 @@ public class LowPriorityCommandsHandler
             await context.Reply(NoneOnIt);
             return;
         }
-        var sb = new StringBuilder("On low priority:");
-        foreach (var p in players)
-            sb.Append('\n').Append("- ").Append(p.Name ?? $"User {p.UserID}").Append(": ").Append(Games(p.GamesLeft)).Append(" left");
-        await context.Reply(sb.ToString());
+        await context.Reply(ListText(players));
     }
+
+    /// <summary>Discord's limit on a message's content.</summary>
+    private const int ContentLimit = 2000;
+
+    /// <summary>Who is on low priority, as many as a message holds, then how many more there are on the site.</summary>
+    internal static string ListText(IReadOnlyCollection<LowPriorityPlayerDto> players)
+        => CommandReplies.Lines([.. players.Select(p => $"- {p.Name ?? $"User {p.UserID}"}: {Games(p.GamesLeft)} left")], NoneOnIt, ContentLimit, head: "On low priority:\n");
 
     /// <summary>What the staff member is told a change did.</summary>
     internal static string Said(LowPriorityChange change, int games) => change.Result switch
