@@ -33,7 +33,7 @@ public class SelfMergeService : ISelfMergeService
 {
     public const string Gone = "That account no longer exists.";
     public const string Locked = "One of the accounts is locked.";
-    public const string Staff = "The other account has staff roles, which a merge would remove. Sign in to that one and link this one's sign-in instead.";
+    public const string RolesLost = "The other account has roles this one doesn't, which a merge would remove. Sign in to that one and link this one's sign-in instead.";
     public const string TwoDiscords = "The two accounts have different Discord accounts.";
     public const string TwoXboxes = "The two accounts have different Xbox accounts.";
 
@@ -91,8 +91,9 @@ public class SelfMergeService : ISelfMergeService
         var now = _time.GetUtcNow();
         if (mine.LockoutEnd > now || other.LockoutEnd > now)
             return Locked;
-        if (await _context.UserRoles.AnyAsync(r => r.UserId == otherUserId && SiteRoles.Staff.Contains(r.Role.Name!), ct))
-            return Staff;
+        // A merge deletes the roles of the account merged away: any that this one lacks (staff, the blog's Writer) would be lost
+        if (await _context.UserRoles.AnyAsync(r => r.UserId == otherUserId && !_context.UserRoles.Any(m => m.UserId == userId && m.RoleId == r.RoleId), ct))
+            return RolesLost;
 
         var logins = await _context.UserLogins.AsNoTracking().Where(l => l.UserId == userId || l.UserId == otherUserId).ToListAsync(ct);
         // Every account of a provider either side knows: its link and its logins. More than one would be dropped or muddled

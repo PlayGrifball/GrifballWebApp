@@ -21,9 +21,9 @@ public interface IXboxSignInService
 
     /// <summary>
     /// Proves the user's Xbox account from the Xbox connection Discord has verified on the Discord account that gave
-    /// <paramref name="accessToken"/>. Returns why not, or null.
+    /// <paramref name="accessToken"/>. Returns why not, or null. With replacesATiedAccount false (a proof made as they sign in,
+    /// unasked) it never swaps the gamertag they have for another.
     /// </summary>
-    /// <param name="replacesATiedAccount">False for a proof made as they sign in, unasked: it never swaps the gamertag they have for another.</param>
     Task<XboxLinkResult> VerifyWithDiscordAsync(int userId, string accessToken, bool replacesATiedAccount = true, CancellationToken ct = default);
 
     /// <summary>The user's gamertag and whether its Xbox account is proven theirs; null when there is no such user.</summary>
@@ -102,7 +102,7 @@ public class XboxSignInService : IXboxSignInService
         if (owner is not null && owner.Id != userId)
             return new(LinkedToAnotherUser, Conflict: true);
 
-        var proof = await _proofs.Prove(userId, xuid, XboxProof.XboxSignIn, ct);
+        var proof = await _proofs.Prove(userId, xuid, XboxProof.XboxSignIn, replacesATiedAccount: true, ct);
         if (proof.Outcome is not XboxProofOutcome.Verified)
             return new(proof.Refusal, proof.Outcome is XboxProofOutcome.HeldByAccount or XboxProofOutcome.OtherAccountVerified);
 
@@ -147,7 +147,8 @@ public class XboxSignInService : IXboxSignInService
     /// <summary>The proof a sign-in brings. One that can't be recorded (a merge conflict) doesn't stop the sign-in.</summary>
     private async Task ProveAfterSignIn(int userId, long xuid, CancellationToken ct)
     {
-        var proof = await _proofs.Prove(userId, xuid, XboxProof.XboxSignIn, ct);
+        // Unasked: it never swaps a gamertag they have (a sysadmin's change, say) for the login's
+        var proof = await _proofs.Prove(userId, xuid, XboxProof.XboxSignIn, replacesATiedAccount: false, ct);
         if (proof.Outcome is not XboxProofOutcome.Verified)
             _logger.LogWarning("User {UserId} signed in with Xbox but was not verified: {Outcome} {Reason}", userId, proof.Outcome, proof.Refusal);
     }
@@ -165,7 +166,7 @@ public class XboxSignInService : IXboxSignInService
         }
 
         // A refused proof has rolled the account back already
-        var proof = await _proofs.Prove(user.Id, xuid, XboxProof.XboxSignIn, ct);
+        var proof = await _proofs.Prove(user.Id, xuid, XboxProof.XboxSignIn, replacesATiedAccount: true, ct);
         if (proof.Outcome is not XboxProofOutcome.Verified)
             return proof.Refusal;
 

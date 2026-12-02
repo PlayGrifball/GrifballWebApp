@@ -17,7 +17,7 @@ public class DiscordVerifyPrompt
     public DiscordVerifyPrompt(UrlService urls) => _urls = urls;
 
     /// <summary>The words, with the page to verify on.</summary>
-    public string Message => $"Your gamertag is proven, not typed: sign in with Xbox, or use the Xbox account connected to your Discord. {_urls.Verify()}";
+    public string Message => $"Your gamertag is proven, not typed. Verify it here: {_urls.Verify()}";
 
     /// <summary>Answers an interaction with it, for only the person who asked. Kept, not a temporary reply: the link must outlast five seconds.</summary>
     public async Task Reply(IDiscordInteractionContext context)

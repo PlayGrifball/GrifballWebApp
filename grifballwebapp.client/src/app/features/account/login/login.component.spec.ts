@@ -74,6 +74,21 @@ describe('LoginComponent', () => {
     expect(fixture.nativeElement.querySelector('.login-xbox')).toBeNull();
   });
 
+  for (const [code, words] of [['noProfile', 'no Xbox profile'], ['child', 'child account'], ['failed', 'Try again'], ['somethingNew', 'Try again']]) {
+    it(`says why an Xbox sign-in failed (${code})`, async () => {
+      fixture.componentRef.setInput('xboxError', code);
+      await fixture.whenStable();
+
+      expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain(words);
+    });
+  }
+
+  it('says nothing of Xbox when no sign-in failed', async () => {
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeNull();
+  });
+
   it('sends the follow-up to Xbox sign-in too', () => {
     fixture.componentRef.setInput('followUp', '/dashboard');
     expect(component.xboxUrl()).toBe('/api/identity/external-login?followUp=%2Fdashboard&provider=Xbox');

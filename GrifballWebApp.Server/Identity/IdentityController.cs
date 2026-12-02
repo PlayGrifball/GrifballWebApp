@@ -23,7 +23,8 @@ public class IdentityController : ControllerBase
     /// <summary>The authentication property of a Discord sign-in that asked for the person's connections too (every Discord sign-in does),
     /// so that the proof of their Xbox account can be tried as they come back.</summary>
     public const string AskedForConnectionsItem = "grif.askedForConnections";
-    private static readonly string[] DiscordScopesWithConnections = ["identify", "email", "connections"];
+    // What the Discord provider asks for by itself (identify), and the connections. No email: the site never asked for one
+    private static readonly string[] DiscordScopesWithConnections = ["identify", "connections"];
 
     private readonly UserManager<User> _userManager;
     private readonly SignInManager<User> _signInManager;

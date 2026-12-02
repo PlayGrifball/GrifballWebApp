@@ -67,7 +67,7 @@ test sends every registered command and fails one whose first answer isn't a def
 
 | Command | Same as on the site |
 |---|---|
-| `/verify` | Prove your gamertag: sign in with Xbox, or use the Xbox account connected to your Discord (a link to the site; typing a gamertag is for sysadmins) |
+| `/verify` | Prove your gamertag is yours (a link to the site, which offers Sign in with Xbox and the Xbox account connected to your Discord; typing a gamertag is for sysadmins) |
 | `/queue join\|leave` | The queue page's Join and Leave (also the queue message's buttons) |
 | `/me region` | Profile: region. With no region given, a modal to pick it from (a radio group of the regions and None) |
 | `/me claim\|claims` | Profile: claim a past gamertag, your claims |

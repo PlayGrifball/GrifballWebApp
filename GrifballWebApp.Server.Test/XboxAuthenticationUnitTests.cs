@@ -134,4 +134,23 @@ public class XboxAuthenticationUnitTests
         Assert.That(() => provider.GetRequiredService<IOptionsMonitor<OAuthOptions>>().Get(XboxAuthentication.Scheme),
             Throws.Exception.With.Message.EqualTo("Xbox:ClientSecret is missing"));
     }
+
+    [TestCase("Xbox refused the sign-in: 401 XErr 2148916233", "noProfile")]
+    [TestCase("Xbox refused the sign-in: 401 XErr 2148916238", "child")]
+    [TestCase("Xbox refused the sign-in: 502 ", "failed")]
+    [TestCase("Access was denied by the resource owner or by the remote server.", "failed")]
+    public async Task AFailedSignIn_GoesBackToTheLoginPage_SayingWhich_NeverABareError(string failure, string expected)
+    {
+        var http = new DefaultHttpContext();
+        var context = new RemoteFailureContext(http, new AuthenticationScheme("Xbox", "Xbox", typeof(OAuthHandler<OAuthOptions>)), new OAuthOptions(),
+            new AuthenticationFailureException(failure));
+
+        await XboxAuthentication.BackToTheLoginPage(context);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(http.Response.Headers.Location.ToString(), Is.EqualTo("/login?xboxError=" + expected));
+            Assert.That(context.Result?.Handled, Is.True);
+        }
+    }
 }

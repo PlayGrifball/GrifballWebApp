@@ -48,3 +48,5 @@
   background: #107C10;
   color: #fff;
 }
+
+.login-error { margin: 0; color: var(--hud-heading); }

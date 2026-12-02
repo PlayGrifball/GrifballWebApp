@@ -44,6 +44,18 @@ export class LoginComponent implements OnInit {
 
   callback = input<string>();
   followUp = input<string>();
+  /** Why an Xbox sign-in failed, as the server's code for it (the browser comes back here from Microsoft). */
+  xboxError = input<string>();
+
+  /** What that code means to the person. */
+  readonly xboxErrorText = computed(() => {
+    switch (this.xboxError()) {
+      case undefined: case '': return null;
+      case 'noProfile': return 'That Microsoft account has no Xbox profile. Sign in with the account you play on.';
+      case 'child': return 'That Xbox account is a child account, which needs an adult\'s consent in its Microsoft family settings.';
+      default: return 'Xbox sign-in didn\'t finish. Try again.';
+    }
+  });
 
   /** Discord's sign-in, through the API, coming back to the follow-up if it is a path on this site. */
   readonly discordUrl = computed(() => {

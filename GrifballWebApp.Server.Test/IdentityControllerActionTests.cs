@@ -250,7 +250,8 @@ public class IdentityControllerActionTests
 
     private static ExternalLoginInfo XboxInfo() => new(new ClaimsPrincipal(new ClaimsIdentity()), "Xbox", "100", "Xbox");
 
-    private static readonly string[] DiscordScopesWithConnections = ["identify", "email", "connections"];
+    // No email: the site never asked Discord for it, and a sign-up must not start failing on one that matches another account
+    private static readonly string[] DiscordScopesWithConnections = ["identify", "connections"];
 
     [TestCase(null)]
     [TestCase("/verify")]

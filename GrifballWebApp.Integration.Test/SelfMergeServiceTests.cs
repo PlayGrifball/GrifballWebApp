@@ -118,7 +118,23 @@ public class SelfMergeServiceTests
         _context.UserRoles.Add(new UserRole { UserId = _other.Id, RoleId = role.Id });
         await _context.SaveChangesAsync();
 
-        await AssertSysadmins(SelfMergeService.Staff);
+        await AssertSysadmins(SelfMergeService.RolesLost);
+    }
+
+    [TestCase(false, TestName = "ARoleOnlyTheOtherAccountHas_IsASysadmins")]
+    [TestCase(true, TestName = "ARoleBothAccountsHave_MergesFreely")]
+    public async Task ARoleTheMergeWouldDrop_IsASysadmins(bool mineHasItToo)
+    {
+        // A merge deletes the roles of the account merged away: the blog's Writer as much as staff
+        var role = await _context.Roles.FirstAsync(r => r.Name == SiteRoles.Writer);
+        _context.UserRoles.Add(new UserRole { UserId = _other.Id, RoleId = role.Id });
+        if (mineHasItToo)
+            _context.UserRoles.Add(new UserRole { UserId = _mine.Id, RoleId = role.Id });
+        await _context.SaveChangesAsync();
+
+        var refusal = await _service.Merge(_mine.Id, _other.Id);
+
+        Assert.That(refusal, Is.EqualTo(mineHasItToo ? null : SelfMergeService.RolesLost));
     }
 
     [TestCase("Discord", SelfMergeService.TwoDiscords)]

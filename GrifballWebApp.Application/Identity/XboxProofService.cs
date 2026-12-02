@@ -31,17 +31,18 @@ public interface IXboxProofService
     /// tied to it and verified. A typed (unverified) tie to another account is replaced. A holder with no way to sign in
     /// (the import's placeholder) is merged into the user, as are the account's past gamertags' placeholders. All or
     /// nothing: anything but <see cref="XboxProofOutcome.Verified"/> rolls back the whole transaction, a caller's
-    /// included (nested ones are one), so the caller neither commits nor rolls back after it.
+    /// included (nested ones are one), so the caller neither commits nor rolls back after it. An account already proven theirs as
+    /// strongly is left as it is. With replacesATiedAccount false (a proof made without the person asking, as they sign in) it
+    /// only confirms the Xbox account they have tied or ties one to a player with none: another tied account is theirs to change.
+    /// A stronger proof they ask for replaces a weaker one of another account (<see cref="XboxProof"/>'s order).
     /// </summary>
-    Task<XboxProofResult> Prove(int userId, long xuid, XboxProof proof, CancellationToken ct = default);
+    Task<XboxProofResult> Prove(int userId, long xuid, XboxProof proof, bool replacesATiedAccount = true, CancellationToken ct = default);
 
     /// <summary>
     /// The person has a verified Xbox connection on the Discord account they just signed in with: <paramref name="connectionId"/>
     /// and <paramref name="gamertag"/> are what Discord says of it. Finds the Xbox account it is and proves it
-    /// (<see cref="XboxProof.DiscordConnection"/>), as <see cref="Prove"/> does.
+    /// (<see cref="XboxProof.DiscordConnection"/>), as <see cref="Prove"/> does, replacesATiedAccount meaning the same.
     /// </summary>
-    /// <param name="replacesATiedAccount">False for a proof made without the person asking (as they sign in): it then only confirms the Xbox
-    /// account they have tied already, or ties one to a player with none; another tied account is left alone for them to change themselves.</param>
     Task<XboxProofResult> ProveDiscordConnection(int userId, string connectionId, string gamertag, bool replacesATiedAccount = true, CancellationToken ct = default);
 }
 
@@ -75,10 +76,7 @@ public class XboxProofService : IXboxProofService
         _logger = logger;
     }
 
-    public Task<XboxProofResult> Prove(int userId, long xuid, XboxProof proof, CancellationToken ct = default)
-        => Prove(userId, xuid, proof, replacesATiedAccount: true, ct);
-
-    private async Task<XboxProofResult> Prove(int userId, long xuid, XboxProof proof, bool replacesATiedAccount, CancellationToken ct)
+    public async Task<XboxProofResult> Prove(int userId, long xuid, XboxProof proof, bool replacesATiedAccount = true, CancellationToken ct = default)
     {
         // Looked up before the transaction: it may call Halo, and what it adds is true whatever happens next
         XboxUser xboxUser;
@@ -117,7 +115,13 @@ public class XboxProofService : IXboxProofService
         var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
         if (user is null || user.IsDummyUser)
             return await Rollback(XboxProofOutcome.Refused, "Only a signed-up user can verify an Xbox account", ct);
-        if (TiedElsewhereRefusal(user, xuid, replacesATiedAccount) is { } tied)
+        // Proven theirs already, as strongly: nothing to do (every Xbox sign-in proves, and must not raise the same claims again)
+        if (user.XboxUserID == xuid && user.XboxVerification >= proof)
+        {
+            await _context.CommitTransactionAsync(ct);
+            return new(XboxProofOutcome.Verified);
+        }
+        if (TiedElsewhereRefusal(user, xuid, proof, replacesATiedAccount) is { } tied)
             return await Rollback(tied.Outcome, tied.Refusal!, ct);
 
         var holder = await _context.Users.FirstOrDefaultAsync(u => u.XboxUserID == xuid && u.Id != userId, ct);
@@ -171,51 +175,60 @@ public class XboxProofService : IXboxProofService
     }
 
     /// <summary>
-    /// The Xbox account of a Discord connection. Discord documents the connection's id only as "id of the connection account". When
-    /// it is the XUID of an account the site can find, that account has to have the connection's gamertag: a connection whose
-    /// name is not its account's gamertag is out of date (renamed) or not of that account, and is refused, never proven by
-    /// the name, which may be someone else's now. When it is not an account, the gamertag Discord verified is looked up. The shape
-    /// of the id (never its value) is logged, to know which it is.
+    /// The Xbox account of a Discord connection. Discord documents the connection's id only as "id of the connection account". When it
+    /// is a number it is taken for the XUID, and the name alone never settles it (it may be out of date, and someone else's now): the
+    /// account of that XUID has the connection's gamertag, or (renamed since the site last saw it) the gamertag looked up is that same
+    /// XUID; anything else is refused. Only an id that is no number at all is settled by the gamertag Discord verified. The shape of
+    /// the id (never its value) is logged, to know which it is.
     /// </summary>
     private async Task<(long? Xuid, string? Refusal)> XuidOfConnection(string connectionId, string gamertag, CancellationToken ct)
     {
-        try
-        {
-            var numeric = long.TryParse(connectionId, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var asXuid);
-            if (_logger.IsEnabled(LogLevel.Information))
-                _logger.LogInformation("Discord Xbox connection: id numeric {Numeric}, {Length} characters", numeric, connectionId.Length);
-            if (numeric)
-            {
-                var account = await _xboxUsers.GetsertXboxUserByXuid(asXuid, ct);
-                return account.Gamertag.Equals(gamertag, StringComparison.OrdinalIgnoreCase) ? (asXuid, null) : (null, StaleConnection);
-            }
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            _logger.LogInformation(e, "Discord Xbox connection id is not an Xbox account the site can look up");
-        }
+        var numeric = long.TryParse(connectionId, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var asXuid);
+        if (_logger.IsEnabled(LogLevel.Information))
+            _logger.LogInformation("Discord Xbox connection: id numeric {Numeric}, {Length} characters", numeric, connectionId.Length);
 
+        if (numeric && await GamertagOf(asXuid, ct) is { } known && known.Equals(gamertag, StringComparison.OrdinalIgnoreCase))
+            return (asXuid, null);
+
+        long? byName;
         try
         {
-            var (account, _) = await _xboxUsers.GetsertXboxUserByGamertag(gamertag, ct);
-            return (account?.XboxUserID, null);
+            byName = (await _xboxUsers.GetsertXboxUserByGamertag(gamertag, ct)).Item1?.XboxUserID;
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             _logger.LogWarning(e, "Could not look up the gamertag of a Discord Xbox connection");
             return (null, null);
         }
+        if (!numeric)
+            return (byName, null);
+        return byName == asXuid ? (asXuid, null) : (null, StaleConnection);
+    }
+
+    /// <summary>The gamertag the site has (or Halo gives) for the XUID; null when it can't be looked up.</summary>
+    private async Task<string?> GamertagOf(long xuid, CancellationToken ct)
+    {
+        try
+        {
+            return (await _xboxUsers.GetsertXboxUserByXuid(xuid, ct)).Gamertag;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _logger.LogInformation(e, "Discord Xbox connection id is not an Xbox account the site can look up");
+            return null;
+        }
     }
 
     /// <summary>Why a user tied to another Xbox account can't be proven this one: it is proven theirs already, or the proof wasn't asked for and
-    /// so may not change it. Null when it is free, the same account, or may be replaced.</summary>
-    private static XboxProofResult? TiedElsewhereRefusal(User user, long xuid, bool replacesATiedAccount)
+    /// so may not change it. Null when it is free, the same account, or may be replaced (untied, or proven only by a weaker proof).</summary>
+    private static XboxProofResult? TiedElsewhereRefusal(User user, long xuid, XboxProof proof, bool replacesATiedAccount)
     {
         if (user.XboxUserID is null || user.XboxUserID == xuid)
             return null;
-        if (user.XboxVerification is not null)
-            return new(XboxProofOutcome.OtherAccountVerified, OtherAccountVerified);
-        return replacesATiedAccount ? null : new(XboxProofOutcome.Refused, NotReplacedUnasked);
+        if (!replacesATiedAccount)
+            return new(XboxProofOutcome.Refused, NotReplacedUnasked);
+        // A stronger proof replaces a weaker one: signing in with Xbox outranks whatever account their Discord had connected
+        return user.XboxVerification is null || proof > user.XboxVerification ? null : new(XboxProofOutcome.OtherAccountVerified, OtherAccountVerified);
     }
 
     /// <summary>Why the holder can't be merged into the user, or null. Proving the Xbox account proves nothing about a holder

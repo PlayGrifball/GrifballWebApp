@@ -24,7 +24,7 @@ public class DiscordCommands : ApplicationCommandModule<ApplicationCommandContex
         await _handler.RecentMatches(Context.ToDiscordContext(), gamertag);
     }
 
-    [SlashCommand("verify", "Prove your gamertag: sign in with Xbox, or use the Xbox account connected to your Discord")]
+    [SlashCommand("verify", "Prove your gamertag is yours (a link to the site)")]
     public async Task Verify()
     {
         await _verifyPrompt.Reply(Context.ToDiscordContext());

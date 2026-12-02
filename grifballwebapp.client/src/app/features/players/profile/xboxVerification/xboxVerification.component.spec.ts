@@ -72,7 +72,7 @@ describe('XboxVerificationComponent', () => {
     create();
     answer({ offered: true, discordOffered: false, gamertag: null, proof: null });
 
-    expect(el().textContent).toContain('add your gamertag');
+    expect(el().textContent).toContain('Add your gamertag');
   });
 
   it('shows a proof made meanwhile once asked again', () => {
@@ -97,6 +97,30 @@ describe('XboxVerificationComponent', () => {
 
     expect(el().querySelector('[role="status"]')!.textContent).toContain('Unknown login provider');
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('never tells the player to sign in with Xbox where only Discord is offered', () => {
+    create();
+    answer({ offered: false, discordOffered: true, gamertag: null, proof: null });
+
+    expect(el().querySelector('p')!.textContent).not.toContain('Sign in with Xbox');
+  });
+
+  it('lets a player verified only through Discord sign in with Xbox instead, where it is offered', () => {
+    create();
+    answer({ offered: true, discordOffered: true, gamertag: 'Alt Account', proof: 'DiscordConnection' });
+    expect(el().querySelector('button')!.textContent).toContain('Sign in with Xbox');
+
+    el().querySelector('button')!.click();
+    http.expectOne('/api/me/external-logins/link-token?provider=Xbox').flush({ token: 't' });
+    expect(navigate).toHaveBeenCalledOnceWith('/api/external-logins/link?provider=Xbox&token=t');
+  });
+
+  it('offers a Discord-verified player nothing where Xbox sign-in is not offered', () => {
+    create();
+    answer({ offered: false, discordOffered: true, gamertag: 'Alt Account', proof: 'DiscordConnection' });
+
+    expect(el().querySelector('button')).toBeNull();
   });
 
   it('says a verified account is verified, with nothing to press', () => {
