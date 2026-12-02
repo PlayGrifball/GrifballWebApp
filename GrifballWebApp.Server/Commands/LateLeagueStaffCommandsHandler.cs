@@ -246,9 +246,9 @@ public class LateLeagueStaffCommandsHandler
         await context.Defer(ephemeral: true);
         if (await _caller.Require(context, DiscordCaller.Roles.Staff) is not { } staff)
             return;
-        if (change == 0 || Math.Abs(change) > User.MaxMmrAdjustment)
+        if (change == 0 || Math.Abs(change) > Domain.Players.User.MaxMmrAdjustment)
         {
-            await context.Reply($"Give a change of 1 to {User.MaxMmrAdjustment} MMR, up or down.");
+            await context.Reply($"Give a change of 1 to {Domain.Players.User.MaxMmrAdjustment} MMR, up or down.");
             return;
         }
         if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > MmrAdjustment.ReasonMaxLength)

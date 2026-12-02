@@ -15,7 +15,7 @@
               <h4 class="staff-match__side">Home</h4>
               <ul class="staff-match__players">
                 @for (p of m.home; track p.userID) {
-                  <li [class.staff-match__kicked]="p.kicked"><a [routerLink]="['/profile', p.userID]">{{nameOf(p)}}</a> <span class="hud-muted">({{p.mmr}} MMR)</span>@if (p.kicked) {<span class="hud-muted"> kicked</span>}</li>
+                  <li [class.staff-match__kicked]="p.kicked"><a [routerLink]="['/profile', p.userID]">{{nameOf(p)}}</a><span class="hud-muted"> ({{p.mmr}} MMR)</span>@if (p.kicked) {<span class="hud-muted"> kicked</span>}</li>
                 }
               </ul>
             </div>
@@ -23,7 +23,7 @@
               <h4 class="staff-match__side">Away</h4>
               <ul class="staff-match__players">
                 @for (p of m.away; track p.userID) {
-                  <li [class.staff-match__kicked]="p.kicked"><a [routerLink]="['/profile', p.userID]">{{nameOf(p)}}</a> <span class="hud-muted">({{p.mmr}} MMR)</span>@if (p.kicked) {<span class="hud-muted"> kicked</span>}</li>
+                  <li [class.staff-match__kicked]="p.kicked"><a [routerLink]="['/profile', p.userID]">{{nameOf(p)}}</a><span class="hud-muted"> ({{p.mmr}} MMR)</span>@if (p.kicked) {<span class="hud-muted"> kicked</span>}</li>
                 }
               </ul>
             </div>

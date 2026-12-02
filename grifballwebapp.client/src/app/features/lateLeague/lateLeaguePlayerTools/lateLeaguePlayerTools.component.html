@@ -25,7 +25,7 @@
                 <td>{{s.givenByName ?? 'Staff'}}</td>
                 <td>{{s.reason}}</td>
                 <td>
-                  {{banOf(s)}}@if (s.banKind === 'ForATime' && s.banEndsAt) { <span class="hud-muted">until {{s.banEndsAt | date:'MMM d, HH:mm':'UTC'}} UTC</span>}
+                  {{banOf(s)}}@if (s.banKind === 'ForATime' && s.banEndsAt) {<span class="hud-muted"> until {{s.banEndsAt | date:'MMM d, HH:mm':'UTC'}} UTC</span>}
                 </td>
                 <td>
                   @if (s.banInForce) {

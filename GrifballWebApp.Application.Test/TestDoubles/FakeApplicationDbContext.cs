@@ -89,6 +89,8 @@ internal sealed class FakeApplicationDbContext :
     public DbSet<AvailabilityOption> Availability { get; set; } = null!;
     public DbSet<GameVersion> GameVersions { get; set; } = null!;
     public DbSet<Match> Matches { get; set; } = null!;
+    public DbSet<PlayerStrike> PlayerStrikes { get; set; } = null!;
+    public DbSet<MmrAdjustment> MmrAdjustments { get; set; } = null!;
     public DbSet<RecordedGame> RecordedGames { get; set; } = null!;
     public DbSet<Medal> Medals { get; set; } = null!;
     public DbSet<MedalDifficulty> MedalDifficulties { get; set; } = null!;

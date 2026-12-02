@@ -235,6 +235,7 @@ describe('LateLeaguePlayerToolsComponent', () => {
     http.expectOne(r => r.url === '/api/search').flush(found);
     fixture.detectChanges();
     buttonNamed('Alice').click();
+    fixture.detectChanges();
     const first = [strikes(), adjustments()];
     buttonNamed('Change player').click();
     first[0].flush([strike(1)]);

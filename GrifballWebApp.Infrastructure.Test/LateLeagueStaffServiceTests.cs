@@ -315,7 +315,7 @@ public class LateLeagueStaffServiceTests : SqliteContextFixture
         }
     }
 
-    public static IEnumerable<TestCaseData> Actions()
+    private static IEnumerable<TestCaseData> Actions()
     {
         yield return new TestCaseData((Func<LateLeagueStaffService, Task>)(s => s.DecideAsync(1, MatchedSide.Home))).SetName("DecideAsync");
         yield return new TestCaseData((Func<LateLeagueStaffService, Task>)(s => s.CancelAsync(1, false))).SetName("CancelAsync");
