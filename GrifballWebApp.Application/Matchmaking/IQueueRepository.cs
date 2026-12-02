@@ -41,6 +41,7 @@ public class QueueRepository : IQueueRepository
     private readonly IApplicationDbContext _context;
     private readonly TimeProvider _time;
 
+    /// <param name="context">The database.</param>
     /// <param name="time">The clock a ban is in force by; the system's unless given.</param>
     public QueueRepository(IApplicationDbContext context, TimeProvider? time = null)
     {
