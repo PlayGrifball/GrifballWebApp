@@ -730,10 +730,10 @@ public class SeasonStatsParserTests
         Assert.That(records.Counts.Values.Single(), Is.EqualTo((1, 1, 0)), "Only Ace's game is counted");
     }
 
-    [TestCase("Total")] [TestCase("Totals:")] [TestCase("Average")] [TestCase("Averages")] [TestCase("Subtotal")] [TestCase("Subtotals")] [TestCase("Team Stats")] [TestCase("Team Total")] [TestCase("Grand Total")] [TestCase("Subtotal (Week 1)")] [TestCase("Total Kills")] [TestCase("Total Stats Regular Season")]
+    [TestCase("Total")] [TestCase("Totals:")] [TestCase("Average")] [TestCase("Averages")] [TestCase("Subtotal")] [TestCase("Subtotals")] [TestCase("Team Stats")] [TestCase("Team Total")] [TestCase("Grand Total")] [TestCase("League Totals")] [TestCase("League Totals per minute")] [TestCase("League Average:")] [TestCase("Subtotal (Week 1)")] [TestCase("Total Kills")] [TestCase("Total Stats Regular Season")]
     public void IsTotalsLabel_AnExactSummaryLabel_IsTrue(string label) => Assert.That(SeasonStatsParser.IsTotalsLabel(label), Is.True);
 
-    [TestCase("Totalitarian")] [TestCase("Total Eclipse")] [TestCase("Team Totally")] [TestCase("Average Joe")] [TestCase("")] [TestCase(null)]
+    [TestCase("Totalitarian")] [TestCase("Total Eclipse")] [TestCase("Team Totally")] [TestCase("Average Joe")] [TestCase("NOT average Joe")] [TestCase("Mr Ab0veAverage")] [TestCase("totally batty")] [TestCase("")] [TestCase(null)]
     public void IsTotalsLabel_APlayerOrBlank_IsFalse(string? label) => Assert.That(SeasonStatsParser.IsTotalsLabel(label), Is.False);
 
     private static readonly string[] OnlyRegresser = ["Regresser"];

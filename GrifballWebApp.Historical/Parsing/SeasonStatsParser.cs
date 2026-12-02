@@ -750,7 +750,7 @@ public static partial class SeasonStatsParser
         return at.Year is >= 2007 and <= 2100 ? DateTime.SpecifyKind(at, DateTimeKind.Utc) : null;
     }
 
-    /// <summary>Whether a cell is a summary label ("Total", "Totals:", "Team Total", "Grand Total", "Average", "Subtotal", "Team Stats", "Total Kills", or a "Total Stats ..." banner) rather than a player whose gamertag merely contains one of those words.</summary>
+    /// <summary>Whether a cell is a summary label ("Total", "Totals:", "Team Total", "Grand Total", "League Totals", "League Totals per minute", "League Average:", "Average", "Subtotal", "Team Stats", "Total Kills", or a "Total Stats ..." banner) rather than a player whose gamertag merely contains one of those words.</summary>
     public static bool IsTotalsLabel(string? value)
         => !string.IsNullOrWhiteSpace(value)
         && (SummaryKey().IsMatch(ArchiveCells.HeaderKey(value).TrimEnd(':')) || TotalStatsBanner().IsMatch(value));
@@ -758,7 +758,7 @@ public static partial class SeasonStatsParser
     /// <summary>Whether a cell names a player: not blank and not a summary label.</summary>
     public static bool IsPlayerTag(string? value) => !string.IsNullOrWhiteSpace(value) && !IsTotalsLabel(value);
 
-    [GeneratedRegex(@"^(?:(?:grand|sub|team)?(?:total|average)s?(?:kills|deaths|games|stats)?|teamstats)(?:\([^)]*\))?$")]
+    [GeneratedRegex(@"^(?:(?:grand|sub|team|league)?(?:total|average)s?(?:kills|deaths|games|stats|perminute|pergame)?|teamstats)(?:\([^)]*\))?$")]
     private static partial Regex SummaryKey();
 
     [GeneratedRegex(@"^\s*total\s+stats\b", RegexOptions.IgnoreCase)]
