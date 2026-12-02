@@ -14,6 +14,10 @@ export interface SaveLateLeagueEventRequest {
    * Halo's ID of the medal, for the medal metric only.
    */
   medalID: number | null;
+
+  /**
+   * What a Late League event ranks its players by, over the queue's games in its window.
+   */
   metric: LateLeagueEventMetric;
   minGames: number;
   name: string | null;

@@ -8,6 +8,10 @@ import { LateLeagueEventStandingDto } from '../models/late-league-event-standing
  * A Late League event with its standings.
  */
 export interface LateLeagueEventDetailDto {
+
+  /**
+   * A Late League event, as the list and its page show it.
+   */
   event: LateLeagueEventDto;
 
   /**

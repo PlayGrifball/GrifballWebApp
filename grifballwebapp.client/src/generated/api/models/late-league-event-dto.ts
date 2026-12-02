@@ -22,6 +22,10 @@ export interface LateLeagueEventDto {
    */
   medalID: number | null;
   medalName: string | null;
+
+  /**
+   * What a Late League event ranks its players by, over the queue's games in its window.
+   */
   metric: LateLeagueEventMetric;
 
   /**
@@ -29,6 +33,10 @@ export interface LateLeagueEventDto {
    */
   minGames: number;
   name: string;
+
+  /**
+   * Where a Late League event is in its time.
+   */
   phase: LateLeagueEventPhase;
 
   /**

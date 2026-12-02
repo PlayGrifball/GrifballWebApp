@@ -14740,7 +14740,8 @@
               {
                 "$ref": "#/components/schemas/LateLeagueEventDto"
               }
-            ]
+            ],
+            "description": "A Late League event, as the list and its page show it."
           },
           "standings": {
             "type": "array",
@@ -14794,7 +14795,8 @@
               {
                 "$ref": "#/components/schemas/LateLeagueEventMetric"
               }
-            ]
+            ],
+            "description": "What a Late League event ranks its players by, over the queue's games in its window."
           },
           "minGames": {
             "type": "integer",
@@ -14816,7 +14818,8 @@
               {
                 "$ref": "#/components/schemas/LateLeagueEventPhase"
               }
-            ]
+            ],
+            "description": "Where a Late League event is in its time."
           },
           "canDelete": {
             "type": "boolean",
@@ -18279,7 +18282,8 @@
               {
                 "$ref": "#/components/schemas/LateLeagueEventMetric"
               }
-            ]
+            ],
+            "description": "What a Late League event ranks its players by, over the queue's games in its window."
           },
           "minGames": {
             "type": "integer",
@@ -22438,6 +22442,9 @@
     },
     {
       "name": "LateLeague"
+    },
+    {
+      "name": "LateLeagueEvents"
     },
     {
       "name": "Leaderboards"
