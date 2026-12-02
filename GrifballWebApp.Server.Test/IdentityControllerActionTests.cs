@@ -250,6 +250,42 @@ public class IdentityControllerActionTests
 
     private static ExternalLoginInfo XboxInfo() => new(new ClaimsPrincipal(new ClaimsIdentity()), "Xbox", "100", "Xbox");
 
+    private static readonly string[] DiscordScopesWithConnections = ["identify", "email", "connections"];
+
+    [Test]
+    public async Task ExternalLogin_FromTheVerifyPage_AsksDiscordForItsConnectionsToo()
+    {
+        var properties = new AuthenticationProperties();
+        _signInManager.ConfigureExternalAuthenticationProperties("Discord", "login?callback=true&followUp=%2Fverify").Returns(properties);
+
+        await _controller.ExternalLogin("/verify");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(properties.Items[IdentityController.VerifyConnectionsItem], Is.EqualTo("true"));
+            Assert.That(properties.GetParameter<ICollection<string>>("scope"), Is.EquivalentTo(DiscordScopesWithConnections));
+        }
+    }
+
+    [TestCase("/season/3", "Discord")]
+    [TestCase("/verify?x=1", "Discord")]
+    [TestCase(null, "Discord")]
+    [TestCase("/verify", "Xbox")]
+    public async Task ExternalLogin_Otherwise_AsksForNoMoreThanWhoTheyAre(string? followUp, string provider)
+    {
+        var properties = new AuthenticationProperties();
+        _signInManager.GetExternalAuthenticationSchemesAsync().Returns([new AuthenticationScheme("Xbox", "Xbox", typeof(IAuthenticationHandler))]);
+        _signInManager.ConfigureExternalAuthenticationProperties(provider, Arg.Any<string>()).Returns(properties);
+
+        await _controller.ExternalLogin(followUp, provider);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(properties.Items, Does.Not.ContainKey(IdentityController.VerifyConnectionsItem));
+            Assert.That(properties.GetParameter<ICollection<string>>("scope"), Is.Null);
+        }
+    }
+
     [TestCase("Xbox", true)]
     [TestCase("Nope", false)]
     public async Task ExternalLogin_AnotherProvider_HasToBeConfigured(string provider, bool challenged)

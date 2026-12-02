@@ -4,6 +4,7 @@ using GrifballWebApp.Domain.Players;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.BearerToken;
+using Microsoft.AspNetCore.Authentication.OAuth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.Data;
@@ -19,6 +20,12 @@ namespace GrifballWebApp.Server.Identity;
 [ApiController]
 public class IdentityController : ControllerBase
 {
+    /// <summary>The authentication property of a Discord sign-in that began at the verify page and asked for the person's connections too, so
+    /// that the proof of their Xbox account can be tried as they sign in.</summary>
+    public const string VerifyConnectionsItem = "grif.verifyConnections";
+    private const string VerifyPagePath = "/verify";
+    private static readonly string[] DiscordScopesWithConnections = ["identify", "email", "connections"];
+
     private readonly UserManager<User> _userManager;
     private readonly SignInManager<User> _signInManager;
     private readonly IOptionsMonitor<BearerTokenOptions> _optionsMonitor;
@@ -26,12 +33,14 @@ public class IdentityController : ControllerBase
     private readonly IUserManagementService _userManagementService;
     private readonly IDiscordAccountLinkService _discordLinks;
     private readonly IXboxSignInService _xbox;
+    private readonly ILogger<IdentityController> _logger;
 
     public IdentityController(ILogger<IdentityController> logger, UserManager<User> userManager, SignInManager<User> signInManager,
         IOptionsMonitor<BearerTokenOptions> optionsMonitor, TimeProvider timeProvider, IUserManagementService userManagementService,
         IDiscordAccountLinkService discordLinks, IXboxSignInService xbox)
     {
         _xbox = xbox;
+        _logger = logger;
         _discordLinks = discordLinks;
         _userManager = userManager;
         _signInManager = signInManager;
@@ -136,6 +145,12 @@ public class IdentityController : ControllerBase
         if (IsAppRelativePath(followUp))
             redirectUrl += "&followUp=" + Uri.EscapeDataString(followUp!);
         var properties = _signInManager.ConfigureExternalAuthenticationProperties(provider, redirectUrl);
+        // From the verify page: Discord's connections too, in this one trip, to prove the Xbox account as they come back
+        if (provider == DiscordAccountLinkService.DiscordProvider && followUp == VerifyPagePath)
+        {
+            properties.Items[VerifyConnectionsItem] = "true";
+            properties.SetParameter(OAuthChallengeProperties.ScopeKey, (ICollection<string>)DiscordScopesWithConnections);
+        }
         return Challenge(properties, provider);
     }
 
@@ -201,6 +216,7 @@ public class IdentityController : ControllerBase
         if (existingUser is not null)
         {
             await _discordLinks.TryLinkAsync(existingUser, info.LoginProvider, info.ProviderKey, info.Principal.FindFirstValue(ClaimTypes.Name), ct);
+            await TryProveFromConnectionsAsync(existingUser, info, ct);
         }
 
         var signInResult = await _signInManager.ExternalLoginSignInAsync(info.LoginProvider, info.ProviderKey, isPersistent: true, bypassTwoFactor: true);
@@ -222,6 +238,28 @@ public class IdentityController : ControllerBase
             return this.BadRequestProblem(refusal);
         var result = await _signInManager.ExternalLoginSignInAsync(info.LoginProvider, info.ProviderKey, isPersistent: true, bypassTwoFactor: true);
         return result.Succeeded ? Empty : this.BadRequestProblem(SignInRefusal(result) ?? "Failed to sign in with Xbox");
+    }
+
+    /// <summary>
+    /// A Discord sign-in that began at the verify page (<see cref="VerifyConnectionsItem"/>) holds the token for the person's connections:
+    /// the proof of their Xbox account from the connection Discord has verified is tried as they sign in. It never stops the sign-in
+    /// (they land on the verify page with its choices when it isn't made), and a locked account is left as it is.
+    /// </summary>
+    private async Task TryProveFromConnectionsAsync(User user, ExternalLoginInfo info, CancellationToken ct)
+    {
+        if (info.AuthenticationProperties is not { } properties || !properties.Items.TryGetValue(VerifyConnectionsItem, out var asked) || asked != "true")
+            return;
+        var token = info.AuthenticationTokens?.FirstOrDefault(t => t.Name == "access_token")?.Value;
+        if (token is null || await _userManager.IsLockedOutAsync(user))
+            return;
+        try
+        {
+            await _xbox.VerifyWithDiscordAsync(user.Id, token, ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _logger.LogWarning(e, "Could not prove the Xbox account of user {UserId} from their Discord connections as they signed in", user.Id);
+        }
     }
 
     /// <summary>The account named as this Discord user when no one can sign in to it yet: not a placeholder, and no login,
@@ -281,6 +319,8 @@ public class IdentityController : ControllerBase
         {
             return failure!;
         }
+
+        await TryProveFromConnectionsAsync(user, info, ct);
 
         // Done with Discord's half-finished sign-in (ExternalLoginSignInAsync drops it on the other branch).
         // Before signing in: a bearer sign-in writes the response, after which no cookie can be cleared.

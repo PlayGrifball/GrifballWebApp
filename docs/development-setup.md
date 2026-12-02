@@ -112,7 +112,9 @@ site's `/verify` page, which the Discord bot's `/verify` and Verify Gamertag but
   [Microsoft's guide](https://learn.microsoft.com/gaming/gdk/docs/services/fundamentals/s2s-auth-calls/service-authentication/live-website-authentication)
   describes. It also signs in, and makes an account for, a player who has none.
 - **The Xbox account connected to their Discord**: Discord's `connections` scope on the existing Discord sign-in
-  (no new Discord setting; the redirect is `/signin-discord` as ever). Discord documents a connection's `id` only as
+  (no new Discord setting; the redirect is `/signin-discord` as ever). The sign-in that the bot's link starts (`/login?followUp=/verify`)
+  asks for it in the same trip and tries the proof as the player comes back, so they land on `/verify` already verified when Discord has a
+  verified Xbox connection; from `/verify` itself the button does the same trip. Discord documents a connection's `id` only as
   "id of the connection account", so the site checks whether it is the XUID of an account with the connection's
   gamertag, and otherwise looks the verified gamertag up; the shape of the id (never its value) is logged.
 
