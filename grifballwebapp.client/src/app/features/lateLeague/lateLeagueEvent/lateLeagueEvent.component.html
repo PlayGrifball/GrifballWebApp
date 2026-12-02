@@ -1,0 +1,69 @@
+<div class="hud-page">
+  <a routerLink="/late-league" class="hud-text-link back">&lt; Late League</a>
+
+  @if (firstLoad()) {
+    <app-skeleton label="the event" shape="table" [count]="10" [columns]="6" />
+  } @else if (failed()) {
+    <div class="hud-empty hud-empty--error" role="alert">Failed to load the event</div>
+  } @else if (missing()) {
+    <p class="hud-empty">There is no such event.</p>
+  } @else if (detail(); as d) {
+    <div class="hud-page-head">
+      <span class="hud-kicker">&gt; Late League event</span>
+      <h1 class="hud-title">{{d.event.name}}</h1>
+    </div>
+    @if (d.event.description) {
+      <p class="intro">{{d.event.description}}</p>
+    }
+    <p class="hud-muted facts">
+      <span>Ranked by {{ranksBy(d.event)}}</span>
+      <span>
+        <time [attr.datetime]="d.event.startsAt">{{d.event.startsAt | date:'medium':'UTC'}}</time> –
+        <time [attr.datetime]="d.event.endsAt">{{d.event.endsAt | date:'medium':'UTC'}}</time> UTC
+      </span>
+      <span>{{minGamesText(d.event.minGames)}}</span>
+      <span class="phase">{{d.event.phase}}</span>
+    </p>
+
+    @if (isStaff()) {
+      <div class="hud-actions">
+        <a mat-stroked-button [routerLink]="['/late-league/events', d.event.lateLeagueEventID, 'edit']">Edit</a>
+        @if (d.event.canDelete) {
+          <button mat-button type="button" [disabled]="busy()" (click)="delete(d.event.lateLeagueEventID, d.event.name)">Delete</button>
+        }
+      </div>
+      @if (error()) {
+        <div class="hud-empty hud-empty--error" role="alert">{{error()}}</div>
+      }
+    }
+
+    @if (d.standings.length) {
+      <div class="hud-table-wrap" tabindex="0" role="region" aria-label="Standings"> <!-- //NOSONAR(S6845): a scrollable region, focusable so a keyboard can scroll it -->
+        <table class="board">
+          <thead>
+            <tr>
+              <th scope="col" class="hud-num">Rank</th><th scope="col">Player</th><th scope="col" class="hud-num">Games</th>
+              <th scope="col" class="hud-num">W-L</th><th scope="col" class="hud-num">{{metricLabel(d.event.metric)}}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (s of d.standings; track s.userID) {
+              <tr [class.unranked]="s.rank === null">
+                <td class="hud-num">{{s.rank ?? '-'}}</td>
+                <td><a [routerLink]="['/profile', s.userID]">{{s.gamertag}}</a></td>
+                <td class="hud-num">{{s.games}}</td>
+                <td class="hud-num">{{s.wins}}-{{s.losses}}</td>
+                <td class="hud-num">{{formatValue(d.event.metric, s.value)}}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      @if (anyUnranked()) {
+        <p class="hud-muted note">Players with fewer than {{d.event.minGames}} games are listed after the ranked ones, unranked.</p>
+      }
+    } @else {
+      <p class="hud-muted">No games have counted for this event yet.</p>
+    }
+  }
+</div>

@@ -1,0 +1,187 @@
+import { provideHttpClient, withXhr } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import type { LateLeagueEventDto } from '@api/models';
+import { LateLeagueEventFormComponent } from './lateLeagueEventForm.component';
+
+const event = (overrides: Partial<LateLeagueEventDto> = {}): LateLeagueEventDto => ({
+  lateLeagueEventID: 4, name: 'Winter wins', description: 'Most wins', startsAt: '2026-12-01T20:00:00Z', endsAt: '2026-12-08T20:00:00Z',
+  metric: 'Wins', minGames: 3, medalID: null, medalName: null, phase: 'Upcoming', canDelete: true, ...overrides,
+});
+const medals = [{ medalID: 7, medalName: 'Killing Spree' }, { medalID: 8, medalName: 'Pancake' }];
+
+describe('LateLeagueEventFormComponent', () => {
+  let fixture: ComponentFixture<LateLeagueEventFormComponent>;
+  let http: HttpTestingController;
+  let navigate: jasmine.Spy;
+  const el = () => fixture.nativeElement as HTMLElement;
+  const input = (formControlName: string) => el().querySelector(`[formcontrolname="${formControlName}"]`) as HTMLInputElement & HTMLSelectElement;
+  const type = (formControlName: string, value: string) => {
+    const control = input(formControlName);
+    control.value = value;
+    control.dispatchEvent(new Event(control.tagName === 'SELECT' ? 'change' : 'input'));
+  };
+
+  function create(eventID?: string): void {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([])] });
+    navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+    fixture = TestBed.createComponent(LateLeagueEventFormComponent);
+    if (eventID !== undefined)
+      fixture.componentRef.setInput('eventID', eventID);
+    http = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+  }
+
+  afterEach(() => http.verify());
+
+  async function loaded(existing?: LateLeagueEventDto): Promise<void> {
+    http.expectOne('/api/late-league/events/medals').flush(medals);
+    if (existing)
+      http.expectOne('/api/late-league/events/4').flush({ event: existing, standings: [] });
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  describe('a new event', () => {
+    beforeEach(async () => {
+      create();
+      await loaded();
+    });
+
+    it('starts empty, as a new event', () => {
+      expect(el().querySelector('h1')!.textContent!.trim()).toBe('New event');
+      expect(input('name').value).toBe('');
+      expect(input('metric').value).toBe('Wins');
+      expect(el().querySelector('button[type="submit"]')!.textContent).toContain('Make event');
+      expect(el().querySelector('select[formcontrolname="medalID"]')).toBeNull();
+    });
+
+    it('makes the event with its window as UTC instants, and shows its page', async () => {
+      type('name', 'Winter wins');
+      type('description', 'Most wins');
+      type('startsAt', '2026-12-01T20:00');
+      type('endsAt', '2026-12-08T20:00');
+      type('minGames', '5');
+      fixture.detectChanges();
+
+      (el().querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+      const made = http.expectOne({ method: 'POST', url: '/api/late-league/events' });
+      expect(made.request.body).toEqual({
+        name: 'Winter wins', description: 'Most wins', startsAt: '2026-12-01T20:00:00.000Z', endsAt: '2026-12-08T20:00:00.000Z', metric: 'Wins', minGames: 5, medalID: null,
+      });
+      made.flush(event());
+      await fixture.whenStable();
+
+      expect(navigate).toHaveBeenCalledWith(['/late-league/events', 4]);
+    });
+
+    it('asks for the medal of a medal event, from the list, and drops it when the metric changes', async () => {
+      type('metric', 'Medal');
+      fixture.detectChanges();
+      const options = Array.from(el().querySelectorAll('select[formcontrolname="medalID"] option')).map(o => o.textContent!.trim());
+      expect(options).toEqual(['Pick a medal', 'Killing Spree', 'Pancake']);
+
+      type('name', 'Medals');
+      type('startsAt', '2026-12-01T20:00');
+      type('endsAt', '2026-12-08T20:00');
+      (el().querySelector('select[formcontrolname="medalID"]') as HTMLSelectElement).selectedIndex = 2;
+      el().querySelector('select[formcontrolname="medalID"]')!.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      (el().querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+      const made = http.expectOne('/api/late-league/events');
+      expect(made.request.body).toEqual(jasmine.objectContaining({ metric: 'Medal', medalID: 8, description: null }));
+      made.flush(event());
+      await fixture.whenStable();
+
+      type('metric', 'Kills');
+      fixture.detectChanges();
+      expect(el().querySelector('select[formcontrolname="medalID"]')).toBeNull();
+    });
+
+    it('says why a save was refused, and stays', async () => {
+      type('name', 'Winter wins');
+      type('startsAt', '2026-12-08T20:00');
+      type('endsAt', '2026-12-01T20:00');
+      fixture.detectChanges();
+
+      (el().querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+      http.expectOne('/api/late-league/events').flush({ detail: 'An event ends after it starts.' }, { status: 400, statusText: 'Bad Request' });
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(el().querySelector('[role="alert"]')!.textContent).toContain('An event ends after it starts.');
+      expect(navigate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('an event being changed', () => {
+    it('starts as the event is, and saves to it', async () => {
+      create('4');
+      await loaded(event());
+
+      expect(el().querySelector('h1')!.textContent!.trim()).toBe('Edit event');
+      expect(input('name').value).toBe('Winter wins');
+      expect(input('description').value).toBe('Most wins');
+      expect(input('startsAt').value).toBe('2026-12-01T20:00');
+      expect(input('endsAt').value).toBe('2026-12-08T20:00');
+      expect(input('minGames').value).toBe('3');
+      expect(input('metric').disabled).toBeFalse();
+      expect(el().querySelector('.hud-muted')).toBeNull();
+
+      type('name', 'Renamed');
+      (el().querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+      const saved = http.expectOne({ method: 'POST', url: '/api/late-league/events/4' });
+      expect(saved.request.body).toEqual(jasmine.objectContaining({ name: 'Renamed', startsAt: '2026-12-01T20:00:00.000Z' }));
+      saved.flush(event({ name: 'Renamed' }));
+      await fixture.whenStable();
+
+      expect(navigate).toHaveBeenCalledWith(['/late-league/events', 4]);
+    });
+
+    it('fills a medal event with its medal', async () => {
+      create('4');
+      await loaded(event({ metric: 'Medal', medalID: 8, medalName: 'Pancake' }));
+
+      expect(input('metric').value).toBe('Medal');
+      expect(input('medalID').selectedOptions[0].textContent!.trim()).toBe('Pancake');
+    });
+
+    it('keeps the metric, the medal and the start of an event that has started', async () => {
+      create('4');
+      await loaded(event({ phase: 'Current', canDelete: false, metric: 'Medal', medalID: 7, medalName: 'Killing Spree' }));
+
+      expect(input('metric').disabled).toBeTrue();
+      expect(input('medalID').disabled).toBeTrue();
+      expect(input('startsAt').disabled).toBeTrue();
+      expect(input('endsAt').disabled).toBeFalse();
+      expect(el().textContent).toContain('This event has started');
+
+      (el().querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+      const saved = http.expectOne('/api/late-league/events/4');
+      expect(saved.request.body).toEqual(jasmine.objectContaining({ metric: 'Medal', medalID: 7, startsAt: '2026-12-01T20:00:00.000Z' }));
+      saved.flush(event());
+    });
+
+    it('says when there is no such event', async () => {
+      create('4');
+      http.expectOne('/api/late-league/events/medals').flush([]);
+      http.expectOne('/api/late-league/events/4').flush({ title: 'Not found' }, { status: 404, statusText: 'Not Found' });
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(el().textContent).toContain('There is no such event.');
+      expect(el().querySelector('form')).toBeNull();
+    });
+
+    it('says when it failed to load', async () => {
+      create('4');
+      http.expectOne('/api/late-league/events/medals').flush([]);
+      http.expectOne('/api/late-league/events/4').flush('x', { status: 500, statusText: 'Server Error' });
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(el().querySelector('[role="alert"]')!.textContent).toContain('Failed to load the event');
+    });
+  });
+});

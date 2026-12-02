@@ -1,0 +1,75 @@
+<div class="hud-page hud-page--narrow">
+  <div class="hud-page-head">
+    <a class="hud-kicker" routerLink="/late-league">&gt; Late League</a>
+    <h1 class="hud-title hud-title--md">{{ isNew() ? 'New event' : 'Edit event' }}</h1>
+  </div>
+
+  @if (firstLoad()) {
+    <app-skeleton label="the event" shape="block" />
+  } @else if (failed()) {
+    <div class="hud-empty hud-empty--error" role="alert">Failed to load the event</div>
+  } @else if (missing()) {
+    <p class="hud-empty">There is no such event.</p>
+  } @else if (ready()) {
+    <form class="form" [formGroup]="form" (ngSubmit)="save()">
+      <label>
+        <span class="hud-label">Name</span>
+        <input type="text" maxlength="100" required formControlName="name">
+      </label>
+      <label>
+        <span class="hud-label">Description (optional)</span>
+        <textarea rows="3" maxlength="500" formControlName="description"></textarea>
+      </label>
+      <label>
+        <span class="hud-label">Starts (UTC)</span>
+        <input type="datetime-local" required formControlName="startsAt">
+      </label>
+      <label>
+        <span class="hud-label">Ends (UTC)</span>
+        <input type="datetime-local" required formControlName="endsAt">
+      </label>
+      <label>
+        <span class="hud-label">Ranked by</span>
+        <select formControlName="metric">
+          @for (option of metrics; track option.value) {
+            <option [value]="option.value">{{option.label}}</option>
+          }
+        </select>
+      </label>
+      @if (isMedal()) {
+        <label>
+          <span class="hud-label">Medal</span>
+          <select formControlName="medalID">
+            <option [ngValue]="null">Pick a medal</option>
+            @for (medal of medals(); track medal.medalID) {
+              <option [ngValue]="medal.medalID">{{medal.medalName}}</option>
+            }
+          </select>
+        </label>
+        @if (medalsFailed()) {
+          <div class="hud-empty hud-empty--error" role="alert">Failed to load the medals</div>
+        }
+      }
+      <label>
+        <span class="hud-label">Minimum games to be ranked (0 to 100)</span>
+        <input type="number" min="0" max="100" step="1" formControlName="minGames">
+      </label>
+      @if (locked()) {
+        <p class="hud-muted">This event has started: its metric, medal and start stay as they were.</p>
+      }
+
+      @if (error()) {
+        <div class="hud-empty hud-empty--error" role="alert">{{ error() }}</div>
+      }
+
+      <div class="hud-actions">
+        <button mat-flat-button type="submit" [disabled]="busy() || form.invalid">{{ isNew() ? 'Make event' : 'Save changes' }}</button>
+        @if (event(); as e) {
+          <a mat-stroked-button [routerLink]="['/late-league/events', e.lateLeagueEventID]">Cancel</a>
+        } @else {
+          <a mat-stroked-button routerLink="/late-league">Cancel</a>
+        }
+      </div>
+    </form>
+  }
+</div>

@@ -215,6 +215,18 @@ export type { GetLateLeagueSeasons$Params as GetLateLeagueSeasons$Params } from 
 export { getLateLeagueSeasons as getLateLeagueSeasons } from './fn/late-league/get-late-league-seasons';
 export type { GetLateLeagueSeason$Params as GetLateLeagueSeason$Params } from './fn/late-league/get-late-league-season';
 export { getLateLeagueSeason as getLateLeagueSeason } from './fn/late-league/get-late-league-season';
+export type { GetLateLeagueEvents$Params as GetLateLeagueEvents$Params } from './fn/late-league-events/get-late-league-events';
+export { getLateLeagueEvents as getLateLeagueEvents } from './fn/late-league-events/get-late-league-events';
+export type { CreateLateLeagueEvent$Params as CreateLateLeagueEvent$Params } from './fn/late-league-events/create-late-league-event';
+export { createLateLeagueEvent as createLateLeagueEvent } from './fn/late-league-events/create-late-league-event';
+export type { GetLateLeagueEvent$Params as GetLateLeagueEvent$Params } from './fn/late-league-events/get-late-league-event';
+export { getLateLeagueEvent as getLateLeagueEvent } from './fn/late-league-events/get-late-league-event';
+export type { EditLateLeagueEvent$Params as EditLateLeagueEvent$Params } from './fn/late-league-events/edit-late-league-event';
+export { editLateLeagueEvent as editLateLeagueEvent } from './fn/late-league-events/edit-late-league-event';
+export type { DeleteLateLeagueEvent$Params as DeleteLateLeagueEvent$Params } from './fn/late-league-events/delete-late-league-event';
+export { deleteLateLeagueEvent as deleteLateLeagueEvent } from './fn/late-league-events/delete-late-league-event';
+export type { GetLateLeagueEventMedals$Params as GetLateLeagueEventMedals$Params } from './fn/late-league-events/get-late-league-event-medals';
+export { getLateLeagueEventMedals as getLateLeagueEventMedals } from './fn/late-league-events/get-late-league-event-medals';
 export type { GetLeaderboards$Params as GetLeaderboards$Params } from './fn/leaderboards/get-leaderboards';
 export { getLeaderboards as getLeaderboards } from './fn/leaderboards/get-leaderboards';
 export type { GetPlayerRank$Params as GetPlayerRank$Params } from './fn/leaderboards/get-player-rank';
