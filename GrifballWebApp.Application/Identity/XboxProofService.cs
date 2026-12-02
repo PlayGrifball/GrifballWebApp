@@ -237,10 +237,12 @@ public class XboxProofService : IXboxProofService
     /// that someone signs in to.</summary>
     private async Task<XboxProofResult?> HolderRefusal(User user, User holder, long xuid, CancellationToken ct)
     {
-        // The login of the account itself is no sign-in of the holder's: the rule gave it to a typed gamertag, and the person proving owns it
+        // The login of an account never proven the holder's is no sign-in of theirs: the rule gave it to a typed gamertag, and the
+        // person proving owns it. One the holder proved is how they sign in
+        var unproven = holder.XboxVerification is null;
         var key = xuid.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (holder.PasswordHash is not null
-            || await _context.UserLogins.AnyAsync(l => l.UserId == holder.Id && !(l.LoginProvider == User.XboxLoginProvider && l.ProviderKey == key), ct)
+            || await _context.UserLogins.AnyAsync(l => l.UserId == holder.Id && !(unproven && l.LoginProvider == User.XboxLoginProvider && l.ProviderKey == key), ct)
             || (!holder.IsDummyUser && holder.DiscordUserID is not null))
             return new(XboxProofOutcome.HeldByAccount, HeldByAccount);
         var locked = holder.LockoutEnd > _time.GetUtcNow();
@@ -259,12 +261,11 @@ public class XboxProofService : IXboxProofService
         await _context.SaveChangesAsync(ct);
     }
 
-    /// <summary>Whether another user has the Xbox account now, as their main or a login: what a proof that lost a race finds.</summary>
+    /// <summary>Whether another user has the Xbox account as their main now (what the unique index allows one of): what a proof that
+    /// lost a race finds.</summary>
     private async Task<bool> TakenByAnother(int userId, long xuid, CancellationToken ct)
     {
-        var key = xuid.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        return await _context.Users.AnyAsync(u => u.XboxUserID == xuid && u.Id != userId, ct)
-            || await _context.UserLogins.AnyAsync(l => l.LoginProvider == User.XboxLoginProvider && l.ProviderKey == key && l.UserId != userId, ct);
+        return await _context.Users.AnyAsync(u => u.XboxUserID == xuid && u.Id != userId, ct);
     }
 
     private async Task<XboxProofResult> Rollback(XboxProofOutcome outcome, string refusal, CancellationToken ct)

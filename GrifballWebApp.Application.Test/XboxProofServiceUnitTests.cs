@@ -296,12 +296,16 @@ internal sealed class XboxProofServiceUnitTests : ApplicationDbContextTests
         }
     }
 
-    [Test]
-    public async Task Prove_MergesAHolderWhoseOnlyLoginIsTheAccountItself()
+    [TestCase(false, XboxProofOutcome.Verified)]
+    [TestCase(true, XboxProofOutcome.HeldByAccount, Description = "The holder proved it: that login is how they sign in")]
+    public async Task Prove_MergesAHolderWhoseOnlyLoginIsTheAccountItself_UnlessTheHolderProvedIt(bool holderProved, XboxProofOutcome expected)
     {
         // The rule gave the typed gamertag's account that login: it is the prover's sign-in, not somebody's way in to the holder
         var user = await Add(User.Seed(userName: "alice"));
-        var holder = await Add(User.Seed(userName: "bob", xboxUserID: Xuid));
+        var bob = User.Seed(userName: "bob", xboxUserID: Xuid);
+        if (holderProved)
+            bob.VerifyXbox(Xuid, XboxProof.XboxSignIn, Now.AddDays(-1));
+        var holder = await Add(bob);
         Context.UserLogins.Add(new UserLogin { UserId = holder.Id, LoginProvider = "Xbox", ProviderKey = "100" });
         await Context.SaveChangesAsync();
 
@@ -309,9 +313,8 @@ internal sealed class XboxProofServiceUnitTests : ApplicationDbContextTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(result.Outcome, Is.EqualTo(XboxProofOutcome.Verified));
-            Assert.That((await Reload(user.Id)).XboxUserID, Is.EqualTo(Xuid));
-            Assert.That(await Context.Users.AnyAsync(u => u.Id == holder.Id), Is.False);
+            Assert.That(result.Outcome, Is.EqualTo(expected));
+            Assert.That(await Context.Users.AnyAsync(u => u.Id == holder.Id), Is.EqualTo(holderProved));
         }
     }
 
@@ -568,10 +571,7 @@ internal sealed class XboxProofServiceSaveFailureUnitTests : ApplicationDbContex
         var (service, user) = await Arrange();
         // What the other sign-in left: the account is somebody else's now
         _refusing = false;
-        var winner = User.Seed(userName: "bob");
-        Context.Users.Add(winner);
-        await Context.SaveChangesAsync();
-        Context.UserLogins.Add(new UserLogin { UserId = winner.Id, LoginProvider = "Xbox", ProviderKey = "100" });
+        Context.Users.Add(User.Seed(userName: "bob", xboxUserID: 100));
         await Context.SaveChangesAsync();
         _refusing = true;
 

@@ -328,4 +328,45 @@ public class MainAccountServiceTests
 
         Assert.That((typedOnlyLeft, provenLeft), Is.EqualTo((UnlinkLoginResult.LastSignInMethod, UnlinkLoginResult.Removed)));
     }
+
+    [TestCase("Xbox", "200")]
+    [TestCase("Discord", "9")]
+    public async Task AMainHeldByAPlaceholderWithAnotherAccountOfTheOtherKind_IsLeftToTheMergePage(string provider, string key)
+    {
+        // Merging would swap alice's Discord (or Xbox) for the placeholder's, and add a sign-in for it: nobody asked for that
+        _context.DiscordUsers.AddRange(DiscordUser.FromDiscord(8, "eight"), DiscordUser.FromDiscord(9, "nine"));
+        _context.XboxUsers.Add(XboxUser.FromXbox(300, "Three"));
+        _context.Users.AddRange(
+            User.Seed(userName: "historical:Two", isDummyUser: true, xboxUserID: 200, discordUserID: 8),
+            User.Seed(userName: "historical:Three", isDummyUser: true, xboxUserID: 300, discordUserID: 9));
+        await _context.SaveChangesAsync();
+
+        var refusal = await _service.AddLogin(_user.Id, provider, key, main: true);
+
+        var saved = await Reload(_user);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refusal, Is.EqualTo(MainAccountService.PlaceholderHasAnother));
+            Assert.That((saved.XboxUserID, saved.DiscordUserID), Is.EqualTo(((long?)100, (long?)7)));
+            Assert.That(await LoginsOf(_user), Is.EqualTo("Discord:7 Xbox:100"));
+        }
+    }
+
+    [Test]
+    public async Task AFailure_RollsBack_AndForgetsWhatItChanged()
+    {
+        _context.Users.Add(User.ImportPlaceholder("historical:Two", "Two", 200));
+        await _context.SaveChangesAsync();
+        var merges = Substitute.For<IUserMergeService>();
+        merges.Merge(default, default, default, default).ThrowsAsyncForAnyArgs(new InvalidOperationException("boom"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new MainAccountService(_context, _xboxUsers, merges).AddLogin(_user.Id, "Xbox", "200", main: true));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_context.ChangeTracker.Entries().Count(), Is.Zero);
+            Assert.That(_context.Database.CurrentTransaction, Is.Null, "No transaction was left open");
+            Assert.That(await LoginsOf(_user), Is.EqualTo("Discord:7 Xbox:100"));
+        }
+    }
 }

@@ -559,4 +559,31 @@ public class UserMergeAuditTests
             Assert.That(await Rows(), Is.EqualTo(before));
         }
     }
+
+    [Test]
+    public async Task Undo_BringsBackTheLoginOfATypedAccountTheMergeLetGo()
+    {
+        // The target proved its own account, so the source's typed one isn't taken: its login goes, and is in the manifest
+        _real.VerifyXbox(10, XboxProof.XboxSignIn, _time.GetUtcNow().UtcDateTime);
+        var source = User.Seed(userName: "typed", xboxUser: XboxUser.FromXbox(20, "Typed Tag"));
+        _context.Users.Add(source);
+        await _context.SaveChangesAsync();
+
+        await _merges.Merge(_real.Id, source.Id);
+        _context.ChangeTracker.Clear();
+        var record = await _context.UserMerges.SingleAsync();
+        var dropped = MergeManifest.Parse(record.Manifest).Entries.Count(e => e.Op == MergeManifestOp.Deleted && e.Table.EndsWith("UserLogins", StringComparison.Ordinal));
+        var merged = await _context.UserLogins.Where(l => l.LoginProvider == "Xbox").Select(l => l.ProviderKey).ToListAsync();
+
+        await _audit.Undo(record.UserMergeID, "wrong person");
+
+        _context.ChangeTracker.Clear();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(string.Join(",", merged), Is.EqualTo("10"));
+            Assert.That(dropped, Is.EqualTo(1));
+            Assert.That(string.Join(",", await _context.UserLogins.Where(l => l.UserId == source.Id).Select(l => l.ProviderKey).ToListAsync()), Is.EqualTo("20"));
+            Assert.That((await _context.Users.SingleAsync(u => u.Id == source.Id)).XboxUserID, Is.EqualTo(20));
+        }
+    }
 }

@@ -34,6 +34,7 @@ public class MainAccountService : IMainAccountService
     public const string NotAnId = "Give the account's numeric ID: an Xbox XUID or a Discord user ID.";
     public const string NoSuchXbox = "No Xbox account has that XUID, or it couldn't be looked up just now.";
     public const string MainOfAnother = "That account is the main one of another user. Merge the two, or change it there first.";
+    public const string PlaceholderHasAnother = "A placeholder account of past seasons holds that account, with another Xbox or Discord account than this user's. Merge the two on the merge page to choose.";
 
     private readonly IApplicationDbContext _context;
     private readonly IGetsertXboxUserService _xboxUsers;
@@ -52,8 +53,7 @@ public class MainAccountService : IMainAccountService
             return NoMainForProvider;
         if (!TryParseId(providerKey, out var id))
             return NotAnId;
-        await _context.StartTransactionAsync(ct);
-        return await Finish(await SetMainInTransaction(userId, loginProvider, id, ct), ct);
+        return await InTransaction(() => SetMainInTransaction(userId, loginProvider, id, ct), ct);
     }
 
     public async Task<string?> AddLogin(int userId, string loginProvider, string providerKey, bool main, CancellationToken ct = default)
@@ -62,39 +62,59 @@ public class MainAccountService : IMainAccountService
             return NoMainForProvider;
         if (!TryParseId(providerKey.Trim(), out var id))
             return NotAnId;
-        // The key as the sign-in gives it: a number written any other way (leading zeros) would never be found
-        var key = Key(id);
         if (!await _context.Users.AnyAsync(u => u.Id == userId, ct))
             return "User not found";
         // A typo would be a sign-in for a stranger: the Xbox account has to exist
         if (loginProvider == Xbox && await XboxAccount(id, ct) is null)
             return NoSuchXbox;
 
-        await _context.StartTransactionAsync(ct);
+        return await InTransaction(() => AddLoginInTransaction(userId, loginProvider, id, main, ct), ct);
+    }
+
+    private async Task<string?> AddLoginInTransaction(int userId, string loginProvider, long id, bool main, CancellationToken ct)
+    {
+        // The key as the sign-in gives it: a number written any other way (leading zeros) would never be found
+        var key = Key(id);
         var login = await _context.UserLogins.FirstOrDefaultAsync(l => l.LoginProvider == loginProvider && l.ProviderKey == key, ct);
         if (login is not null && login.UserId != userId)
-            return await Finish($"That {loginProvider} account is a sign-in of another user ({login.UserId}). Merge the two, or remove it there first.", ct);
+            return $"That {loginProvider} account is a sign-in of another user ({login.UserId}). Merge the two, or remove it there first.";
         if (login is null)
         {
             _context.UserLogins.Add(new UserLogin { UserId = userId, LoginProvider = loginProvider, ProviderKey = key, ProviderDisplayName = loginProvider });
             await _context.SaveChangesAsync(ct);
         }
-        return await Finish(main ? await SetMainInTransaction(userId, loginProvider, id, ct) : null, ct);
+        return main ? await SetMainInTransaction(userId, loginProvider, id, ct) : null;
     }
 
     private static bool TryParseId(string text, out long id) => long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out id);
 
     private static string Key(long id) => id.ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>Done: saved and committed, or (refused) rolled back with what was changed forgotten, so no later save writes it.</summary>
-    private async Task<string?> Finish(string? refusal, CancellationToken ct)
+    /// <summary>All or nothing: saved and committed, or (refused, or failed) rolled back with what was changed forgotten, so no
+    /// later save of the request writes it.</summary>
+    private async Task<string?> InTransaction(Func<Task<string?>> change, CancellationToken ct)
     {
-        if (refusal is null)
+        await _context.StartTransactionAsync(ct);
+        try
         {
+            if (await change() is { } refusal)
+            {
+                await Rollback(ct);
+                return refusal;
+            }
             await _context.SaveChangesAsync(ct);
             await _context.CommitTransactionAsync(ct);
             return null;
         }
+        catch
+        {
+            await Rollback(ct);
+            throw;
+        }
+    }
+
+    private async Task Rollback(CancellationToken ct)
+    {
         try
         {
             await _context.RollbackTransactionAsync(ct);
@@ -104,7 +124,6 @@ public class MainAccountService : IMainAccountService
             // A merge that failed rolled back already
         }
         _context.ChangeTracker.Clear();
-        return refusal;
     }
 
     private async Task<string?> SetMainInTransaction(int userId, string loginProvider, long id, CancellationToken ct)
@@ -128,6 +147,9 @@ public class MainAccountService : IMainAccountService
         // Their choice of which account they play as: nothing was proven by choosing, so the old proof goes with the old account,
         // which stays one they sign in with
         user.UntieXbox(staysALogin: true);
+        // The merge would bring the placeholder's Discord account in place of theirs: not what was asked
+        if (placeholder?.DiscordUserID is not null && user.DiscordUserID is not null && placeholder.DiscordUserID != user.DiscordUserID)
+            return PlaceholderHasAnother;
         if (placeholder is not null)
             return await TakeFromPlaceholder(user, placeholder, MergeTrigger.XboxPlaceholder, $"main Xbox account {account.Gamertag}", ct);
         return user.TieToXbox(account) is XboxTie.Tied ? null : MainOfAnother;
@@ -138,6 +160,9 @@ public class MainAccountService : IMainAccountService
         if (user.DiscordUserID == discordId)
             return null;
         var placeholder = await _context.Users.FirstOrDefaultAsync(u => u.DiscordUserID == discordId && u.IsDummyUser, ct);
+        // The merge would bring the placeholder's Xbox account in place of theirs: not what was asked
+        if (placeholder?.XboxUserID is not null && user.XboxUserID is not null && placeholder.XboxUserID != user.XboxUserID)
+            return PlaceholderHasAnother;
         if (!await _context.DiscordUsers.AnyAsync(d => d.DiscordUserID == discordId, ct))
             _context.DiscordUsers.Add(DiscordUser.FromDiscord(discordId, null));
         user.UnlinkDiscord();
