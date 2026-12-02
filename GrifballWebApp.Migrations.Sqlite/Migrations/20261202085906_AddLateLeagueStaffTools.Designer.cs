@@ -7489,7 +7489,9 @@ namespace GrifballWebApp.Migrations.Sqlite.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("LowPriorityGames")
-                        .HasColumnType("INTEGER");
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(0);
 
                     b.Property<int>("MMR")
                         .HasColumnType("INTEGER");
