@@ -463,7 +463,7 @@ public class LeaderboardsService
             })
             .ToList();
 
-        if (spec.Conditional && rows.Count == 0)
+        if (rows.Count == 0 || rows.All(r => r.Value == 0))
             return null;
 
         AssignRanks(rows, r => r.Value);

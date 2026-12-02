@@ -109,7 +109,10 @@ export class SeasonLeaderboardsComponent {
       (!m.requiresBall || this.showBall()) && (!m.requiresGrabs || this.showGrabs()));
 
     return metrics
-      .filter(m => rows.some(r => m.value(r) != null))
+      .filter(m => rows.some(r => {
+        const v = m.value(r);
+        return v != null && v !== 0;
+      }))
       .map(metric => {
         const ranked = rankSeasonStats(rows, metric.id, 'desc');
         const filtered = query ? ranked.filter(r => matchesStatQuery(r.row, query)) : ranked;

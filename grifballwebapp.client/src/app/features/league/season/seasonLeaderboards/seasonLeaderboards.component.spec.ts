@@ -40,7 +40,7 @@ describe('SeasonLeaderboardsComponent', () => {
     summaries = jasmine.createSpyObj<SeasonSummaryService>('SeasonSummaryService', ['get']);
     seasons.getCurrentSeasonId.and.returnValue(of(9));
     seasons.getSeasonPlayerStats.and.returnValue(of([
-      stat(1, 'Alpha', { goals: 12, kills: 70, gamesPlayed: 10, tradeNote: 'From Red' }),
+      stat(1, 'Alpha', { goals: 12, kills: 70, gamesPlayed: 10, exterminations: 1, tradeNote: 'From Red' }),
       stat(2, 'Bravo', { teamID: null, teamName: null, goals: 12, kills: 90, gamesPlayed: 6 }),
       stat(3, 'SubShort', { goals: 4, kills: 40, deaths: 2, kdRatio: 20, gamesPlayed: 2, roleNote: 'Sub' }),
     ]));
@@ -70,7 +70,7 @@ describe('SeasonLeaderboardsComponent', () => {
     expect(el().querySelector('.lb-grid')).toBeNull();
 
     pendingStats.next([
-      stat(1, 'Alpha', { goals: 12, kills: 70, gamesPlayed: 10, tradeNote: 'From Red' }),
+      stat(1, 'Alpha', { goals: 12, kills: 70, gamesPlayed: 10, exterminations: 1, tradeNote: 'From Red' }),
       stat(2, 'Bravo', { teamID: null, teamName: null, goals: 12, kills: 90, gamesPlayed: 6 }),
       stat(3, 'SubShort', { goals: 4, kills: 40, deaths: 2, kdRatio: 20, gamesPlayed: 2, roleNote: 'Sub' }),
     ]);
@@ -200,5 +200,33 @@ describe('SeasonLeaderboardsComponent', () => {
       description: 'Top players and stat leaders for Autumn Brawl (Grifball).',
       path: '/season/12/leaderboards',
     });
+  });
+
+  it('hides cards whose values are all 0s, and shows the empty notice when every metric is 0', () => {
+    seasons.getSeasonPlayerStats.and.returnValue(of([
+      stat(1, 'Alpha', { sprees: 0, multiKills: 0, exterminations: 0, punches: 0 }),
+      stat(2, 'Bravo', { sprees: 0, multiKills: 0, exterminations: 0, punches: 0 }),
+    ]));
+    fixture.detectChanges();
+
+    const titles = cardTitles();
+    expect(titles).toContain('Goals');
+    expect(titles).not.toContain('Sprees');
+    expect(titles).not.toContain('MultiKills');
+    expect(titles).not.toContain('Exterminations');
+    expect(titles).not.toContain('Punches');
+
+    seasons.getSeasonPlayerStats.and.returnValue(of([
+      stat(1, 'ZeroOnly', {
+        gamesPlayed: 0, wins: 0, losses: 0, winPercent: 0,
+        goals: 0, kills: 0, deaths: 0, assists: 0, kdRatio: 0, kdSpread: 0,
+        carrierKills: 0, sprees: 0, multiKills: 0, exterminations: 0,
+      }),
+    ]));
+    fixture.componentRef.setInput('seasonID', '10');
+    fixture.detectChanges();
+
+    expect(cardTitles()).toEqual([]);
+    expect(el().textContent).toContain('No player stats recorded for this phase yet.');
   });
 });
