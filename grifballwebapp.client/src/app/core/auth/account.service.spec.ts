@@ -10,8 +10,8 @@ import { MetaInfoResponse } from './accessTokenResponse';
 import { ANTIFORGERY_URL, AuthSession } from './authSession.service';
 import { authInterceptor } from './auth.interceptor';
 
-const commish: MetaInfoResponse = { isSysAdmin: true, isCommissioner: true, isPlayer: false, userID: 42, displayName: 'Commish' };
-const player: MetaInfoResponse = { isSysAdmin: false, isCommissioner: false, isPlayer: true, userID: 7, displayName: 'Chief' };
+const commish: MetaInfoResponse = { isSysAdmin: true, isCommissioner: true, isWriter: false, isPlayer: false, userID: 42, displayName: 'Commish' };
+const player: MetaInfoResponse = { isSysAdmin: false, isCommissioner: false, isWriter: false, isPlayer: true, userID: 7, displayName: 'Chief' };
 
 describe('AccountService', () => {
   let http: HttpTestingController;
@@ -384,5 +384,20 @@ describe('AccountService', () => {
       expect(await firstValueFrom(service.whenKnown())).toBeNull();
       http.expectNone(ME_URL);
     });
+  });
+
+  describe('isBlogWriter', () => {
+    for (const [name, user, expected] of [
+      ['a writer', { ...player, isWriter: true }, true],
+      ['a commissioner', { ...player, isCommissioner: true }, true],
+      ['a sysadmin', { ...player, isSysAdmin: true }, true],
+      ['a player', player, false],
+      ['a visitor', null, false],
+    ] as const)
+      it(`is ${expected} for ${name}`, () => {
+        configure();
+
+        expect(signedInAs(user).isBlogWriter()).toBe(expected);
+      });
   });
 });

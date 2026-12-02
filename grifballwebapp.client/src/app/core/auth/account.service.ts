@@ -50,6 +50,8 @@ export class AccountService {
   readonly isLoggedIn = computed(() => !!this.user());
   readonly isSysAdmin = computed(() => this.user()?.isSysAdmin ?? false);
   readonly isEventOrganizer = computed(() => this.user()?.isCommissioner ?? false);
+  /** Writes the blog: the Writer role, and the league's staff. */
+  readonly isBlogWriter = computed(() => (this.user()?.isWriter ?? false) || this.isEventOrganizer() || this.isSysAdmin());
   readonly isPlayer = computed(() => this.user()?.isPlayer ?? false);
   readonly personID = computed(() => this.user()?.userID ?? null);
   readonly displayName = computed(() => this.user()?.displayName ?? null);

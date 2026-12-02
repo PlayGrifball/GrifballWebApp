@@ -68,7 +68,7 @@ async function mockBackend(page: Page, handlers: Record<string, Handler>): Promi
     requests.push(`${route.request().method()} ${url.pathname}${url.search}`);
     // Signed in (the session cookie the browser would have)
     if (url.pathname === '/api/identity/me') {
-      return json(route, typed('me', { isSysAdmin: true, isCommissioner: true, isPlayer: false, displayName: 'E2E Admin', userID: 999 }));
+      return json(route, typed('me', { isSysAdmin: true, isCommissioner: true, isWriter: false, isPlayer: false, displayName: 'E2E Admin', userID: 999 }));
     }
     if (url.pathname === '/api/identity/antiforgery-token') return json(route, typed('antiforgery', { token: 'e2e-xsrf' }));
     // As the API: every change from a cookie session carries the antiforgery token

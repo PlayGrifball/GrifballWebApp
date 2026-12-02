@@ -16,6 +16,7 @@ public static class TableDiagrams
     private static readonly Dictionary<string, string> Descriptions = new()
     {
         ["Auth"] = "Identity (users, roles, claims, logins, tokens), password resets, user merges, the chat's choices and spend, data protection keys",
+        ["Blog"] = "The blog's posts, their comments and uploaded images",
         ["Discord"] = "Discord messages and the outbox",
         ["Event"] = "Leagues, seasons, teams, matches and brackets, signups and availability, reschedules, VODs, and the historical archive and gamertag claims",
         ["Infinite"] = "Halo Infinite matches, participants and medals",

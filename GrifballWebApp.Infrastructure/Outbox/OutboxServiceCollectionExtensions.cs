@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using GrifballWebApp.Application.Outbox;
 using GrifballWebApp.Infrastructure.Events;
 using GrifballWebApp.Infrastructure.Reschedule;
+using GrifballWebApp.Infrastructure.Blog;
 using GrifballWebApp.Infrastructure.Teams;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,6 +29,7 @@ public static class OutboxServiceCollectionExtensions
         services.AddRescheduleOutboxHandlers();
         services.AddEventsOutboxHandlers();
         services.AddDraftOutboxHandlers();
+        services.AddBlogOutboxHandlers();
         return services;
     }
 

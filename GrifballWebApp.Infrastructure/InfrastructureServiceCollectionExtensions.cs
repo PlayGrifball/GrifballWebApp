@@ -174,6 +174,7 @@ public static class InfrastructureServiceCollectionExtensions
             jobs.Add<ActiveSeasonPullJob>(ActiveSeasonPullJob.Definition);
             jobs.Add<MatchVariantBackfillJob>(MatchVariantBackfillJob.Definition);
             jobs.Add<PasswordResetLinkCleanupJob>(PasswordResetLinkCleanupJob.Definition);
+            jobs.Add<GrifballWebApp.Infrastructure.Blog.BlogImageCleanupJob>(GrifballWebApp.Infrastructure.Blog.BlogImageCleanupJob.Definition);
             // Discord's: off while Discord is (a preview without a bot)
             jobs.Add<MatchmakingQueueJob>(MatchmakingQueueJob.Definition(enabled: !discordOff));
             jobs.Add<SeasonEventsJob>(SeasonEventsJob.Definition(enabled: !discordOff));

@@ -1,5 +1,6 @@
 using GrifballWebApp.Application.Database;
 using GrifballWebApp.Domain.Archive;
+using GrifballWebApp.Domain.Blog;
 using GrifballWebApp.Domain.Halo;
 using GrifballWebApp.Domain.LateLeague;
 using GrifballWebApp.Domain.League;
@@ -76,6 +77,9 @@ public class GrifballContext :
     public virtual DbSet<DataProtectionKey> DataProtectionKeys { get; set; }
     public virtual DbSet<OutboxMessage> Outbox { get; set; }
     public virtual DbSet<StatFlag> StatFlags { get; set; }
+    public virtual DbSet<BlogPost> BlogPosts { get; set; }
+    public virtual DbSet<BlogImage> BlogImages { get; set; }
+    public virtual DbSet<BlogComment> BlogComments { get; set; }
 
     public const string CaseInsensitiveCollation = "case_insensitive";
 
@@ -177,6 +181,9 @@ public class GrifballContext :
         builder.ApplyConfiguration(new UserMergeConfiguration());
         builder.ApplyConfiguration(new DuplicateDismissalConfiguration());
         builder.ApplyConfiguration(new StatFlagConfiguration());
+        builder.ApplyConfiguration(new BlogPostConfiguration());
+        builder.ApplyConfiguration(new BlogImageConfiguration());
+        builder.ApplyConfiguration(new BlogCommentConfiguration());
         builder.ApplyConfiguration(new ChatMonthConfiguration());
         builder.ApplyConfiguration(new ChatChoiceConfiguration());
         builder.ApplyConfiguration(new SeasonSchedulingRulesConfiguration());

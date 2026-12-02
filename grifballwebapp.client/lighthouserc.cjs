@@ -67,6 +67,9 @@ const publicPages = [
   // Late League: the Discord queue and the archive's seasons, and one of those
   '/late-league',
   '/late-league/3',
+  // The blog and a post
+  '/blog',
+  '/blog/1',
   // The chat (its hub answered by e2e/hubMock.mts)
   '/chat',
   // The page for any other address (answered with a 404)

@@ -33,6 +33,13 @@ public partial class RoleConfiguration : IEntityTypeConfiguration<Role>
                     NormalizedName = "PLAYER",
                     ConcurrencyStamp = "0be992c7-f824-40c7-8975-964068c7fbfe"
                 },
+                new Role()
+                {
+                    Id = 4,
+                    Name = "Writer",
+                    NormalizedName = "WRITER",
+                    ConcurrencyStamp = "5d1c9d3e-6f0b-4a58-8a93-0d2f6f4e7b21"
+                },
             });
 
         OnConfigurePartial(entity);

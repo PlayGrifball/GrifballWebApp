@@ -1,0 +1,43 @@
+<section class="comments" aria-labelledby="comments-heading">
+  <h2 id="comments-heading" class="hud-h2">Comments</h2>
+
+  @if (firstLoad()) {
+    <app-skeleton label="the comments" [count]="3" />
+  } @else if (failed()) {
+    <div class="hud-empty hud-empty--error" role="alert">Failed to load the comments</div>
+  } @else {
+    @for (comment of comments(); track comment.blogCommentID) {
+      <article class="hud-panel comment">
+        <p class="hud-label">
+          @if (comment.authorUserID) {
+            <a class="hud-text-link" [routerLink]="['/profile', comment.authorUserID]">{{ comment.authorName }}</a>
+          } @else {
+            Former player
+          }
+          · <time [attr.datetime]="comment.createdAt">{{ comment.createdAt | date:'medium' }}</time>
+        </p>
+        <p class="body">{{ comment.body }}</p>
+        @if (comment.canDelete) {
+          <button mat-button type="button" [disabled]="busy()" (click)="remove(comment.blogCommentID)">Delete</button>
+        }
+      </article>
+    } @empty {
+      <p class="hud-muted">No comments yet.</p>
+    }
+  }
+
+  @if (signedIn()) {
+    <form class="write" (submit)="$event.preventDefault(); post()">
+      <label>
+        <span class="hud-label">Add a comment</span>
+        <textarea rows="3" [attr.maxlength]="maxLength" [formControl]="body"></textarea>
+      </label>
+      @if (error()) {
+        <div class="hud-empty hud-empty--error" role="alert">{{ error() }}</div>
+      }
+      <button mat-flat-button type="submit" [disabled]="busy() || !body.value.trim()">Post comment</button>
+    </form>
+  } @else {
+    <p class="hud-muted"><a class="hud-text-link" routerLink="/login">Sign in</a> to comment.</p>
+  }
+</section>

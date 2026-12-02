@@ -1,0 +1,4 @@
+<div #frame class="frame" [attr.data-label]="label()"></div>
+@if (link(); as href) {
+  <p class="open"><a class="hud-text-link" [href]="href" target="_blank" rel="noopener noreferrer">{{ label() }} (opens in a new tab)</a></p>
+}
