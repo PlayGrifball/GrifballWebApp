@@ -237,7 +237,10 @@ public class MainAccountLoginsTests
 
         user.UntieXbox();
         user.TieToXbox(100);
+        // The sync path of the rule, on purpose
+#pragma warning disable VSTHRD103, S6966
         _context.SaveChanges();
+#pragma warning restore VSTHRD103, S6966
 
         Assert.That(await LoginsOf(user), Is.EqualTo(new[] { ("Xbox", "100") }));
     }
