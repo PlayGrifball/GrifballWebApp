@@ -24,12 +24,18 @@ public sealed class LateLeagueEventAnnouncementJob : IJob
     };
 
     private readonly LateLeagueEventAnnouncements _announcements;
+    private readonly RepeatedFailures _failures;
 
-    public LateLeagueEventAnnouncementJob(LateLeagueEventAnnouncements announcements)
+    public LateLeagueEventAnnouncementJob(LateLeagueEventAnnouncements announcements, RepeatedFailures failures)
     {
         _announcements = announcements;
+        _failures = failures;
     }
 
-    public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
-        => await _announcements.AnnounceStartedAsync(cancellationToken);
+    public ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
+    {
+        // Every minute: not traced
+        JobTracing.DontRecordThisRun();
+        return _failures.RunAsync(context, ct => _announcements.AnnounceStartedAsync(ct), cancellationToken);
+    }
 }

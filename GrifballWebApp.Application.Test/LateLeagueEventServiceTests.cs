@@ -361,16 +361,16 @@ internal sealed class LateLeagueEventServiceTests : ApplicationDbContextTests
     }
 
     [Test]
-    public async Task GetDefaultEventID_IsTheCurrentOneThatStartedLast_ElseTheLatestPast_ElseTheNextUpcoming_ElseNone()
+    public async Task GetDefaultEventID_IsTheCurrentOneThatStartedLast_ElseTheLatestPast_ElseNone()
     {
         Assert.That(await _service.GetDefaultEventIDAsync(), Is.Null);
 
-        var soon = await _service.CreateAsync(Request(name: "Soon", start: Start.AddDays(5), end: Start.AddDays(6)));
-        Assert.That(await _service.GetDefaultEventIDAsync(), Is.EqualTo(soon.LateLeagueEventID), "Only an upcoming one");
+        await _service.CreateAsync(Request(name: "Soon", start: Start.AddDays(5), end: Start.AddDays(6)));
+        Assert.That(await _service.GetDefaultEventIDAsync(), Is.Null, "Only an upcoming one: none has started");
 
         await _service.CreateAsync(Request(name: "Older", start: Start.AddDays(-20), end: Start.AddDays(-19)));
         var old = await _service.CreateAsync(Request(name: "Old", start: Start.AddDays(-10), end: Start.AddDays(-9)));
-        Assert.That(await _service.GetDefaultEventIDAsync(), Is.EqualTo(old.LateLeagueEventID), "Past beats upcoming: the latest to have ended");
+        Assert.That(await _service.GetDefaultEventIDAsync(), Is.EqualTo(old.LateLeagueEventID), "The latest to have ended");
 
         await _service.CreateAsync(Request(name: "First", start: Start, end: End));
         var second = await _service.CreateAsync(Request(name: "Second", start: Start.AddDays(1), end: End));

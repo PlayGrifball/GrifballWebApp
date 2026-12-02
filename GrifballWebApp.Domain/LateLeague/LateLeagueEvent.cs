@@ -1,4 +1,8 @@
-using GrifballWebApp.Domain.Shared;
+        // A form sends the start to the minute: the same minute is the same start, which stays as it is
+        if (HasStarted(now) && Utc(startsAt) is var given && given.Ticks / TimeSpan.TicksPerMinute == StartsAt.Ticks / TimeSpan.TicksPerMinute)
+            startsAt = StartsAt;
+        if (HasStarted(now) && (metric != Metric || medalID != MedalID || Utc(startsAt) != StartsAt))
+            throwusing GrifballWebApp.Domain.Shared;
 
 namespace GrifballWebApp.Domain.LateLeague;
 
@@ -87,12 +91,13 @@ public class LateLeagueEvent : AuditableEntity
         Raise(new LateLeagueEventChanged(this));
     }
 
-    /// <summary>Takes note that the start was announced; false when it already was.</summary>
+    /// <summary>Takes note that the start was announced (raising the change, so pages show it); false when it already was.</summary>
     public bool MarkAnnounced(DateTime at)
     {
         if (AnnouncedAt is not null)
             return false;
         AnnouncedAt = Utc(at);
+        Raise(new LateLeagueEventChanged(this));
         return true;
     }
 

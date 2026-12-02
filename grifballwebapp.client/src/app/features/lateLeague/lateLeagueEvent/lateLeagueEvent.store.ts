@@ -6,6 +6,7 @@ import { LateLeagueEventsService } from '@api/services/late-league-events.servic
 import { nullWhenNotFound } from '@core/http/nullWhenNotFound';
 import { liveReload } from '@core/live/liveReload';
 import { LiveTopics } from '@core/live/liveTopics';
+import { reloadAtBoundaries } from '../reloadAtBoundaries';
 import { AppLog } from '@core/telemetry/appLog';
 import { errorText } from '@shared/errorText';
 import { resourceView } from '@shared/resourceView';
@@ -42,6 +43,8 @@ export class LateLeagueEventStore {
   constructor() {
     // Its own changes, and every game decided: shown again, in place
     liveReload(() => [LiveTopics.lateLeagueEvents], () => this.loaded.reload());
+    // Its start and end change what it is without a change to push
+    reloadAtBoundaries(() => { const e = this.detail()?.event; return e ? [e.startsAt, e.endsAt] : []; }, () => this.loaded.reload());
   }
 
   /** Deletes the event (before it starts); `done` runs once it is gone. */

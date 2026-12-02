@@ -6,6 +6,7 @@ namespace GrifballWebApp.Application.Test;
 /// <summary>How a Late League event orders its players: by its metric, ties sharing a rank, ordered by games then name, and the
 /// players below the minimum games after the ranked ones.</summary>
 [TestFixture]
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 [Parallelizable(ParallelScope.All)]
 public class LateLeagueEventStandingsTests
 {

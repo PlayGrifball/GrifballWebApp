@@ -83,7 +83,7 @@ public static class LiveChanges
         LateLeagueMatchCanceled e => All(T.Queue, T.LateLeague).Concat(e.UserIDs.Select(u => new LiveChange(T.MyQueue, u))),
         LateLeagueGameRecorded e => All(T.Player(e.User.Id)),
         LateLeaguePlayerKicked e => All(T.LateLeague).Append(new LiveChange(T.MyQueue, e.UserID)),
-        LateLeagueMatchChanged => All(T.LateLeague),
+        LateLeagueMatchChanged => All(T.LateLeague, T.LateLeagueEvents),
         // Its events: the list, and a page's standings (which each game decided changes, above)
         LateLeagueEventCreated or LateLeagueEventChanged or LateLeagueEventDeleted => All(T.LateLeagueEvents),
         MatchmakingSeasonChanged => All(T.LateLeague),

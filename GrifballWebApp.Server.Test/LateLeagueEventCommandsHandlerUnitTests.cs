@@ -62,6 +62,17 @@ public class LateLeagueEventCommandsHandlerUnitTests : SqliteGrifballContextFixt
     }
 
     [Test]
+    public async Task Event_WithOnlyAnEventNotStartedYet_SaysThereAreNone()
+    {
+        await AddEvent("Spring wins", Now.AddDays(30), Now.AddDays(40));
+        var discord = new CommandContextRecorder();
+
+        await Handler().Event(discord.Context, null);
+
+        Assert.That(discord.Content(), Is.EqualTo(LateLeagueEventCommandsHandler.NoEventsYet));
+    }
+
+    [Test]
     public async Task Event_ShowsTheCurrentEventsTopPlayers_AsRankedWithTheirValueAndRecord()
     {
         var id = await AddEvent("Winter wins", Now.AddDays(-1), Now.AddDays(6));

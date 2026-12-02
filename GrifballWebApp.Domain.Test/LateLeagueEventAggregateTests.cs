@@ -6,6 +6,7 @@ namespace GrifballWebApp.Domain.Test;
 /// <summary>A Late League event is an aggregate: its rules are checked as it is made and changed, and once it has started its
 /// metric and start stay.</summary>
 [TestFixture]
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 [Parallelizable(ParallelScope.All)]
 public class LateLeagueEventAggregateTests
 {
@@ -196,6 +197,28 @@ public class LateLeagueEventAggregateTests
             Assert.That((e.HasStarted(End), e.HasEnded(End)), Is.EqualTo((true, true)), "It ends at its end");
             Assert.That(e.HasEnded(AfterEnd), Is.True);
         }
+    }
+
+    [Test]
+    public void MarkAnnounced_RaisesTheChange_OnceSoPagesShowIt()
+    {
+        var e = Wins();
+        ((IHasDomainEvents)e).ClearDomainEvents();
+
+        e.MarkAnnounced(DuringEvent);
+        e.MarkAnnounced(DuringEvent.AddHours(1));
+
+        Assert.That(Events(e), Is.EqualTo(new IDomainEvent[] { new LateLeagueEventChanged(e) }));
+    }
+
+    [Test]
+    public void Edit_OnceStarted_AStartOfTheSameMinute_IsTheSameStart_SoTheRestStillChanges()
+    {
+        var e = Wins();
+
+        e.Edit("Renamed", null, Start.AddSeconds(30), End.AddDays(1), LateLeagueEventMetric.Wins, 7, null, DuringEvent);
+
+        Assert.That((e.Name, e.StartsAt, e.EndsAt, e.MinGames), Is.EqualTo(("Renamed", Start, End.AddDays(1), 7)));
     }
 
     [Test]

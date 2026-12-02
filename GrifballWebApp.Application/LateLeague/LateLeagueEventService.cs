@@ -54,14 +54,13 @@ public class LateLeagueEventService
 
     /// <summary>
     /// The event a command means when none is named: the current one (the one that started last, when several run), else the
-    /// latest to have ended, else the next to start; null when there are none.
+    /// latest to have ended; null when none has started.
     /// </summary>
     public async Task<int?> GetDefaultEventIDAsync(CancellationToken ct = default)
     {
         var list = await ListAsync(ct);
         return (list.Current.OrderByDescending(e => e.StartsAt).FirstOrDefault()
-            ?? list.Past.FirstOrDefault()
-            ?? list.Upcoming.FirstOrDefault())?.LateLeagueEventID;
+            ?? list.Past.FirstOrDefault())?.LateLeagueEventID;
     }
 
     /// <summary>The events a command's autocomplete offers: those that have started, current ones then past ones latest first,

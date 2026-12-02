@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using NetCord;
 using NetCord.Rest;
 
 namespace GrifballWebApp.Infrastructure.Matchmaking;
@@ -43,20 +44,21 @@ public sealed class LateLeagueEventAnnouncementHandler(IDiscordRestClient discor
         var dto = LateLeagueEventDto.From(e, medalName, e.StartsAt);
 
         var urls = new UrlService((configuration["BaseUrl"] ?? throw new InvalidOperationException("Missing BaseUrl from configuration")).TrimEnd('/'));
+        var url = urls.LateLeagueEvent(dto.LateLeagueEventID);
         var content = $"Late League event **{dto.Name}** has started!\n"
             + (dto.Description is { } description ? $"{description}\n" : "")
             + $"Ranked by: {LateLeagueEventText.Ranks(dto)}, with {LateLeagueEventText.MinimumGames(dto.MinGames)}\n"
             + $"Games from {dto.StartsAt.DiscordTimeEmbed()} to {dto.EndsAt.DiscordTimeEmbed()} count.\n"
-            + urls.LateLeagueEvent(dto.LateLeagueEventID);
+            + url;
         // A retry finds the message an earlier try sent
         if (message.Attempts > 1)
         {
             var since = new DateTimeOffset(message.CreatedAt, TimeSpan.Zero).AddSeconds(-5);
-            if (await discord.FindBotPostAsync(channel, x => x.Content == content && x.CreatedAt >= since, ct, count: 20) is not null)
+            if (await discord.FindBotPostAsync(channel, x => x.Content.Contains(url, StringComparison.Ordinal) && x.CreatedAt >= since, ct, count: 20) is not null)
                 return OutboxOutcome.Done;
         }
 
-        await discord.SendMessageAsync(channel, new MessageProperties().WithContent(content), cancellationToken: ct);
+        await discord.SendMessageAsync(channel, new MessageProperties().WithContent(content).WithAllowedMentions(AllowedMentionsProperties.None), cancellationToken: ct);
         return OutboxOutcome.Done;
     }
 }

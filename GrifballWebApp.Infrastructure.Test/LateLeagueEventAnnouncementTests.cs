@@ -12,6 +12,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
+using NetCord;
 using NetCord.Rest;
 using NSubstitute;
 using Quartz;
@@ -129,7 +130,7 @@ public class LateLeagueEventAnnouncementTests : SqliteContextFixture
     {
         await AddEvent("Winter wins", Start, End);
 
-        await new LateLeagueEventAnnouncementJob(Announcements()).Execute(Substitute.For<IJobExecutionContext>());
+        await new LateLeagueEventAnnouncementJob(Announcements(), new GrifballWebApp.Infrastructure.Jobs.RepeatedFailures(TimeProvider.System, Microsoft.Extensions.Logging.Abstractions.NullLogger<GrifballWebApp.Infrastructure.Jobs.RepeatedFailures>.Instance)).Execute(Substitute.For<IJobExecutionContext>());
 
         Assert.That(await Context.Outbox.CountAsync(), Is.EqualTo(1));
     }
@@ -227,6 +228,35 @@ public class LateLeagueEventAnnouncementTests : SqliteContextFixture
             .Returns(_ => AsyncEnumerable.Empty<IDiscordRestMessage>());
         await Handler().HandleAsync(Message(id, attempts: 2), Context, CancellationToken.None);
         await _discord.Received(1).SendMessageAsync(EventsChannel, Arg.Any<MessageProperties>(), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task TheHandler_ARetry_FindsTheEarlierPostByTheEventsAddress_NotByAllItsText()
+    {
+        var id = await AddEvent("Winter wins", Start, End);
+        var posted = Substitute.For<IDiscordRestMessage>();
+        posted.Id.Returns(55UL);
+        posted.Author.Id.Returns(BotId);
+        posted.Content.Returns($"An earlier wording\nhttps://grifball.example/late-league/events/{id}");
+        posted.CreatedAt.Returns(new DateTimeOffset(Start).AddSeconds(2));
+        _discord.GetMessagesAsync(EventsChannel, Arg.Any<PaginationProperties<ulong>>(), Arg.Any<RestRequestProperties>())
+            .Returns(_ => new[] { posted }.ToAsyncEnumerable());
+
+        await Handler().HandleAsync(Message(id, attempts: 2), Context, CancellationToken.None);
+
+        await _discord.DidNotReceiveWithAnyArgs().SendMessageAsync(default, default!, default, default);
+    }
+
+    [Test]
+    public async Task TheHandler_NeverPingsAnyone_WhateverStaffWroteInTheDescription()
+    {
+        var id = await AddEvent("Winter wins", Start, End, description: "@everyone come play");
+
+        await Handler().HandleAsync(Message(id), Context, CancellationToken.None);
+
+        await _discord.Received(1).SendMessageAsync(EventsChannel,
+            Arg.Is<MessageProperties>(m => m.AllowedMentions != null && JsonSerializer.Serialize(m.AllowedMentions, (JsonSerializerOptions?)null) == JsonSerializer.Serialize(AllowedMentionsProperties.None, (JsonSerializerOptions?)null)),
+            Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>());
     }
 
     [Test]

@@ -5,6 +5,7 @@ namespace GrifballWebApp.Application.Test;
 
 /// <summary>How a Late League event's metric and values are written for the Discord posts and replies.</summary>
 [TestFixture]
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 [Parallelizable(ParallelScope.All)]
 public class LateLeagueEventTextTests
 {

@@ -5,6 +5,7 @@ namespace GrifballWebApp.Domain.Test;
 
 /// <summary>A match keeps what it did to each player's MMR (gained positive, lost negative), for the Late League events.</summary>
 [TestFixture]
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 public class MatchedMmrChangeUnitTests
 {
     [Test]
