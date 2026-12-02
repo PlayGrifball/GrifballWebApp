@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 import type { MetricRankDetail, PlayerAllTimeRankDto } from '@api/models';
 import type { Board } from '../board';
 
-type SpotlightBoard = Exclude<Board, 'dynasties'>;
+type SpotlightBoard = Exclude<Board, 'dynasties' | 'cards'>;
 
 const TILES: { board: SpotlightBoard, label: string, unit: [one: string, many: string], detail: (p: PlayerAllTimeRankDto) => MetricRankDetail }[] = [
   { board: 'rings', label: 'Championships', unit: ['Title', 'Titles'], detail: p => p.rings },

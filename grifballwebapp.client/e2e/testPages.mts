@@ -141,6 +141,14 @@ export async function openPlayerSearch(page: Page, query = 'old'): Promise<Locat
   return list;
 }
 
+/** Picks one of the leaderboards' table boards: its table is the one shown, headed by `column`. */
+async function showBoard(page: Page, board: string, column: string): Promise<Locator> {
+  await pickTab(page.getByRole('group', { name: 'Leaderboard' }), board);
+  const table = page.locator('app-leaderboards .hud-table-wrap');
+  await expect(table.locator('thead')).toContainText(column);
+  return table;
+}
+
 /** The match page's box score on one game (its tab), as a commissioner sees it: the game's Edit and Unreport. */
 async function showGame(page: Page, game: number): Promise<void> {
   await page.getByRole('button', { name: `Game ${game}`, exact: true }).click();
@@ -322,21 +330,39 @@ export const OVERLAYS: Overlay[] = [
     },
     close: closeQuickSearch,
   },
-  // The all-time leaderboards cards: one format filter, the player search's suggestions, the player spotlight,
-  // and a search that finds nobody
+  // The leaderboards: each board (Championships is the page as it opens), the Cards grid, one format's goals,
+  // the player search's suggestions, the player spotlight, and a search that finds nobody
+  ...([['Dynasties', 'Team'], ['Goals', 'Goals'], ['Kills', 'Kills'], ['Games played', 'Games played'], ['Carrier stops', 'Carrier stops']] as const)
+    .map(([board, column]): Overlay => ({
+      name: `leaderboards, ${board}`, role: 'anon', path: '/leaderboards', sheet: 'leaderboards',
+      parts: [HEADING, TABS, 'app-leaderboards .hud-table-wrap'],
+      setup: page => showBoard(page, board, column),
+      close: null,
+    })),
   {
-    name: 'leaderboards, tournament format', role: 'anon', path: '/leaderboards', sheet: 'leaderboards',
-    parts: [HEADING, 'app-leaderboards .alltime-grid'],
+    name: 'leaderboards, cards tab', role: 'anon', path: '/leaderboards', sheet: 'leaderboards',
+    parts: [HEADING, TABS, 'app-leaderboards .hud-lb-grid'],
     setup: async page => {
+      await pickTab(page.getByRole('group', { name: 'Leaderboard' }), 'Cards');
+      const grid = page.locator('app-leaderboards .hud-lb-grid');
+      await expect(grid.locator('.hud-lb-card')).toHaveCount(8);
+      return grid;
+    },
+    close: null,
+  },
+  {
+    name: 'leaderboards, tournament goals', role: 'anon', path: '/leaderboards', sheet: 'leaderboards',
+    parts: [HEADING, TABS, 'app-leaderboards .hud-table-wrap'],
+    setup: async page => {
+      const table = await showBoard(page, 'Goals', 'Goals');
       // Every format is chosen to start: leave Tournament alone
       await page.getByRole('combobox', { name: 'Format' }).click();
       await page.getByRole('option', { name: 'League season' }).click();
       await page.getByRole('option', { name: 'Late League' }).click();
       await page.keyboard.press('Escape');
       await expect(page.getByRole('option')).toHaveCount(0);
-      const goals = page.locator('#alltime-goals');
-      await expect(goals).toContainText('Banshee Bri');
-      return goals;
+      await expect(table).toContainText('Banshee Bri');
+      return table;
     },
     close: null,
   },
@@ -349,9 +375,9 @@ export const OVERLAYS: Overlay[] = [
     },
   },
   {
-    // Not a dialog: the standing shown above the cards
+    // Not a dialog: the standing shown above the boards
     name: 'leaderboards, player spotlight', role: 'admin', path: '/leaderboards', sheet: 'leaderboards',
-    parts: [HEADING, 'app-player-spotlight'],
+    parts: [HEADING, TABS, 'app-player-spotlight'],
     setup: async page => {
       const list = await openPlayerSearch(page, 'legend');
       await list.getByRole('option', { name: /Legendary/ }).click();
@@ -363,7 +389,7 @@ export const OVERLAYS: Overlay[] = [
   },
   {
     name: 'leaderboards, no player found', role: 'anon', path: '/leaderboards', sheet: 'leaderboards',
-    parts: [HEADING],
+    parts: [HEADING, TABS],
     setup: async page => {
       await page.route('**/api/leaderboards/player-rank**', route => route.fulfill({ status: 204, body: '' }));
       await page.getByRole('combobox', { name: 'Find player standing' }).fill('nobody at all');

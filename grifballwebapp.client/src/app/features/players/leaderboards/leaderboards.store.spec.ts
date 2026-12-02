@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import type { LeaderboardsDto, PlayerAllTimeRankDto } from '@api/models';
 import { LeaderboardsStore } from './leaderboards.store';
 
-const boards = { ringLeaders: [], dynasties: [], goalLeaders: [], killLeaders: [], gamesPlayedLeaders: [], carrierStopLeaders: [] } as LeaderboardsDto;
+const boards: LeaderboardsDto = { ringLeaders: [], dynasties: [], goalLeaders: [], killLeaders: [], gamesPlayedLeaders: [], carrierStopLeaders: [], statBoards: [] };
 const rank = (gamertag: string) => ({ gamertag }) as PlayerAllTimeRankDto;
 
 describe('LeaderboardsStore', () => {

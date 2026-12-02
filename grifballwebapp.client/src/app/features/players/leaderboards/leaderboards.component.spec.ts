@@ -22,6 +22,14 @@ describe('LeaderboardsComponent', () => {
     killLeaders: [leader(2, 'Killer', 500)],
     gamesPlayedLeaders: [leader(3, 'Ironman', 300, null)],
     carrierStopLeaders: [leader(4, 'Wall', 45)],
+    statBoards: [
+      { id: 'goals', title: 'Goals', isRate: false, leaders: [{ rank: 1, userID: 1, gamertag: 'Legendary', value: 120, valueText: '120', gamesPlayed: 30, gamesDecidedByVote: 0, seasonsCount: 3 }] },
+      { id: 'goalsPerGame', title: 'Goals / Game', isRate: true, leaders: [{ rank: 1, userID: 1, gamertag: 'Legendary', value: 4, valueText: '4.00', gamesPlayed: 30, gamesDecidedByVote: 0, seasonsCount: 3 }] },
+      { id: 'kills', title: 'Kills', isRate: false, leaders: [{ rank: 1, userID: 2, gamertag: 'Killer', value: 500, valueText: '500', gamesPlayed: 30, gamesDecidedByVote: 0, seasonsCount: 3 }] },
+      { id: 'gamesPlayed', title: 'Games played', isRate: false, leaders: [{ rank: 1, userID: 3, gamertag: 'Ironman', value: 300, valueText: '300', gamesPlayed: 300, gamesDecidedByVote: 0, seasonsCount: 5 }] },
+      { id: 'carrierKills', title: 'Carrier stops', isRate: false, leaders: [{ rank: 1, userID: 4, gamertag: 'Wall', value: 45, valueText: '45', gamesPlayed: 30, gamesDecidedByVote: 0, seasonsCount: 2 }] },
+      { id: 'winPercent', title: 'Win %', isRate: true, leaders: [{ rank: 1, userID: 1, gamertag: 'Legendary', value: 80, valueText: '80%', gamesPlayed: 30, gamesDecidedByVote: 0, seasonsCount: 3 }] },
+    ],
   };
 
   beforeEach(() => {
@@ -34,7 +42,12 @@ describe('LeaderboardsComponent', () => {
   afterEach(() => http.verify());
 
   const el = () => fixture.nativeElement as HTMLElement;
-  const card = (id: string) => el().querySelector(`#alltime-${id}`)!;
+  const tab = (title: string) => Array.from(el().querySelectorAll<HTMLButtonElement>('.hud-tab')).find(b => b.textContent!.trim() === title)!;
+  const showTab = (title: string) => {
+    tab(title).click();
+    fixture.detectChanges();
+  };
+  const card = (id: string) => el().querySelector(`#alltime-card-${id}`)!;
   const asks = (formats: string[] | null) => (r: HttpRequest<unknown>) => JSON.stringify(r.params.getAll('formats')) === JSON.stringify(formats);
   const expectBoards = (formats: string[] | null = null) => http.expectOne(r => r.url === '/api/leaderboards' && asks(formats)(r));
   const openFormats = () => {
@@ -48,41 +61,69 @@ describe('LeaderboardsComponent', () => {
   };
   const formatsText = () => el().querySelector('mat-select .mat-mdc-select-value')!.textContent!.trim();
 
-  it('shows all 6 boards as cards on one page, linking players, dynasties, and titles', () => {
+  it('shows each board table by tab, linking players to profiles and dynasties to franchise history', () => {
     expectBoards().flush(boards);
     fixture.detectChanges();
 
-    expect(Array.from(el().querySelectorAll('.alltime-card__title')).map(h => h.textContent!.trim())).toEqual([
-      'Championships', 'Dynasties', 'Goals', 'Kills', 'Games played', 'Carrier stops',
+    expect(Array.from(el().querySelectorAll('.hud-tab')).map(b => b.textContent!.trim())).toEqual([
+      'Championships', 'Dynasties', 'Goals', 'Kills', 'Games played', 'Carrier stops', 'Cards',
     ]);
+    expect(el().querySelector('.hud-table-wrap')!.getAttribute('aria-label')).toBe('Championships leaderboard');
+    expect(tab('Championships').getAttribute('aria-pressed')).toBe('true');
 
-    const rings = card('rings');
-    expect(rings.querySelector('.alltime-row')!.textContent).toContain('Legendary');
-    expect(rings.querySelector('.board__entity')!.getAttribute('href')).toBe('/profile/1');
-    expect(rings.querySelector('.board__entity')!.getAttribute('title')).toBe('Legendary');
-    expect([...rings.querySelectorAll('.board__titles a')].map(a => a.getAttribute('href'))).toEqual(['/season/11', '/season/12']);
+    expect(el().querySelector('tbody td .board__entity')!.getAttribute('href')).toBe('/profile/1');
+    expect(el().querySelector('tbody td .board__entity')!.getAttribute('title')).toBe('Legendary');
+    expect([...el().querySelectorAll('.board__titles a')].map(a => a.getAttribute('href'))).toEqual(['/season/11', '/season/12']);
 
-    const dynasties = card('dynasties');
-    expect(dynasties.querySelector('.board__entity')!.getAttribute('href')).toBe('/history/team/40');
-    expect(dynasties.querySelector('.board__entity')!.getAttribute('title')).toBe('Relentless');
-    expect(dynasties.querySelector('.board__titles a')!.getAttribute('href')).toBe('/season/11/team/40');
-    expect(dynasties.textContent).toContain('6 seasons');
+    showTab('Dynasties');
+    expect(el().querySelector('tbody td .board__entity')!.getAttribute('href')).toBe('/history/team/40');
+    expect(el().querySelector('tbody td .board__entity')!.getAttribute('title')).toBe('Relentless');
+    expect(el().querySelector('.board__titles a')!.getAttribute('href')).toBe('/season/11/team/40');
 
-    expect(card('kills').textContent).toContain('500');
-    expect(card('kills').textContent).toContain('1.50 / G');
-    expect(card('goals').textContent).toContain('120');
-    expect(card('stops').textContent).toContain('45');
-    expect(card('games').textContent).toContain('300');
-    expect(card('games').textContent).not.toContain('/ G');
+    showTab('Kills');
+    expect(el().querySelector('table')!.textContent).toContain('500');
+    expect(el().querySelector('table')!.textContent).toContain('1.50');
+
+    showTab('Goals');
+    expect(el().querySelector('table')!.textContent).toContain('120');
+
+    showTab('Carrier stops');
+    expect(el().querySelector('table')!.textContent).toContain('45');
+
+    showTab('Games played');
+    expect(el().querySelector('table')!.textContent).toContain('300');
+    expect(el().querySelector('thead')!.textContent).not.toContain('Per game');
   });
 
-  it('caps each all-time card at Top 50', () => {
-    const many = Array.from({ length: 65 }, (_, i) => leader(i + 1, `Player${i + 1}`, 200 - i));
-    expectBoards().flush({ ...boards, goalLeaders: many });
+  it('shows the Cards tab with Championships, Dynasties, all stat cards, search filter, and Full table links', () => {
+    expectBoards().flush(boards);
+    fixture.detectChanges();
+    showTab('Cards');
+
+    expect(Array.from(el().querySelectorAll('.hud-lb-card__title')).map(h => h.textContent!.trim())).toEqual([
+      'Championships', 'Dynasties', 'Goals', 'Goals / Game', 'Kills', 'Games played', 'Carrier stops', 'Win %',
+    ]);
+    expect(card('goalsPerGame').textContent).toContain('Min 5 GP');
+    expect(card('winPercent').textContent).toContain('80%');
+    expect(el().querySelector('.lb-rate-note')!.textContent).toContain('at least 5 games played');
+
+    const input = el().querySelector<HTMLInputElement>('.lb-search')!;
+    input.value = 'kill';
+    input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
 
-    expect(card('goals').querySelectorAll('.alltime-row')).toHaveSize(50);
-    expect(card('goals').querySelector('.alltime-card__head')!.textContent).toContain('Top 50');
+    expect(card('kills').textContent).toContain('Killer');
+    expect(card('goals').textContent).toContain('No players match.');
+    expect(card('dynasties').textContent).toContain('No teams match.');
+
+    input.value = '';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    card('goals').querySelector<HTMLButtonElement>('.lb-card__more')!.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.board()).toBe('goals');
+    expect(el().querySelector('.hud-table-wrap')!.getAttribute('aria-label')).toBe('Goals leaderboard');
   });
 
   it('offers the formats on the page, all chosen to start, and counts any chosen', async () => {
@@ -103,7 +144,8 @@ describe('LeaderboardsComponent', () => {
     toggleFormat('Late League');
     expectBoards(['Tournament']).flush({ ...boards, goalLeaders: [leader(9, 'Bracket King', 42)] });
     fixture.detectChanges();
-    expect(card('goals').textContent).toContain('Bracket King');
+    showTab('Goals');
+    expect(el().querySelector('table')!.textContent).toContain('Bracket King');
     expect(formatsText()).toBe('Tournament');
   });
 
@@ -136,8 +178,10 @@ describe('LeaderboardsComponent', () => {
       gamesPlayedLeaders: [{ ...leader(3, 'Ironman', 30, null), gamesDecidedByVote: 1 }],
     });
     fixture.detectChanges();
-    expect(card('kills').textContent).toContain('30 GP (1 by vote)');
-    expect(card('games').textContent).not.toContain('(1 by vote)');
+    showTab('Kills');
+    expect(el().querySelector('tbody td:nth-child(4)')!.textContent!.trim()).toBe('30 (1 by vote)');
+    showTab('Games played');
+    expect(el().querySelector('tbody td:nth-child(4)')!.textContent!.trim()).toBe('30');
   });
 
   it('holds the board with a skeleton until the boards arrive', () => {
@@ -176,7 +220,7 @@ describe('LeaderboardsComponent', () => {
   };
   const message = () => el().querySelector('.hud-empty')?.textContent!.trim();
 
-  it('shows the standing of a player, highlights them across cards, and pins their rank on cards where they are outside Top 50', () => {
+  it('shows the standing of a player, highlights them across table and Cards tabs, and switches board on tile click', () => {
     showBoards();
     search().pick({ userID: 1, name: 'Legendary', pastGamertag: null, matchedName: null, kind: null, years: null });
     fixture.detectChanges();
@@ -186,20 +230,18 @@ describe('LeaderboardsComponent', () => {
     fixture.detectChanges();
     expect(el().querySelector('app-player-spotlight a')!.textContent!.trim()).toBe('Legendary');
     expect(el().querySelector('.hud-empty')).toBeNull();
-    // Highlighted in Rings and Goals cards, pinned at bottom of Kills/Games/Stops where userID 1 isn't in the list
-    expect(card('rings').querySelector('.board__row--highlighted')!.textContent).toContain('Legendary');
-    expect(card('goals').querySelector('.board__row--highlighted')!.textContent).toContain('Legendary');
-    expect(card('kills').querySelector('.alltime-card__pinned')!.textContent).toContain('10');
-    expect(card('kills').querySelector('.alltime-card__head')!.textContent).toContain('#10 of 250');
-    expect(card('stops').querySelector('.alltime-card__head')!.textContent).toContain('Unranked');
-    expect(card('stops').querySelector('.alltime-card__pinned .alltime-row__sub')).toBeNull();
+    expect(el().querySelector('tr.board__row--highlighted')!.textContent).toContain('Legendary');
     expect(el().querySelector<HTMLInputElement>('#playerSearchInput')!.value).toBe('Legendary');
 
-    // A spotlight tile focuses its card
+    showTab('Cards');
+    expect(card('rings').querySelector('.board__row--highlighted')!.textContent).toContain('Legendary');
+    expect(card('goals').querySelector('.board__row--highlighted')!.textContent).toContain('Legendary');
+
+    // A spotlight tile switches back to that board's table tab
     el().querySelectorAll<HTMLButtonElement>('app-player-spotlight .hud-grid button')[1].click();
     fixture.detectChanges();
     expect(fixture.componentInstance.board()).toBe('goals');
-    expect(card('goals').classList).toContain('alltime-card--focused');
+    expect(el().querySelector('tr.board__row--highlighted')!.textContent).toContain('Legendary');
 
     // Closing it empties the search and drops the highlight
     el().querySelector<HTMLButtonElement>('[aria-label="Clear player standing"]')!.click();
@@ -331,30 +373,23 @@ describe('LeaderboardsComponent', () => {
     }
   });
 
-  it('pins an unranked rings spotlight below the rings card and shows empty messages when filtered lists are empty', () => {
+  it('shows empty messages on the Cards tab when filtered lists are empty and formats singular Season', () => {
     expectBoards().flush({
       ringLeaders: [],
-      dynasties: [],
+      dynasties: [{ rank: 1, teamName: 'Solo', latestTeamID: 40, latestSeasonID: 10, championshipsCount: 1, seasonsActive: 1, titles: [] }],
       goalLeaders: [],
       killLeaders: [],
       gamesPlayedLeaders: [],
       carrierStopLeaders: [],
+      statBoards: [
+        { id: 'goals', title: 'Goals', isRate: false, leaders: [{ rank: 1, userID: 9, gamertag: 'OneSeason', value: 10, valueText: '10', gamesPlayed: 5, gamesDecidedByVote: 0, seasonsCount: 1 }] },
+      ],
     });
     fixture.detectChanges();
+    showTab('Cards');
 
-    expect(card('rings').textContent).toContain('No leaders for this filter.');
-    expect(card('dynasties').textContent).toContain('No leaders for this filter.');
-    expect(card('goals').textContent).toContain('No leaders for this filter.');
-
-    search().pick({ userID: 99, name: 'Rookie', pastGamertag: null, matchedName: null, kind: null, years: null });
-    ranked({ query: 'Rookie', userId: '99' }).flush(standing(99, 'Rookie', {
-      rings: { rank: null, totalRanked: 40, statValue: 0, secondaryText: null },
-    }));
-    fixture.detectChanges();
-
-    expect(card('rings').querySelector('.alltime-card__head')!.textContent).toContain('Unranked');
-    const pinnedRank = card('rings').querySelector('.alltime-card__pinned .alltime-row__rank')!;
-    expect(pinnedRank.textContent!.trim()).toBe('-');
-    expect(pinnedRank.getAttribute('aria-label')).toBe('Unranked');
+    expect(card('rings').textContent).toContain('No players match.');
+    expect(card('dynasties').textContent).toContain('1 Season');
+    expect(card('goals').textContent).toContain('5 GP · 1 Season');
   });
 });

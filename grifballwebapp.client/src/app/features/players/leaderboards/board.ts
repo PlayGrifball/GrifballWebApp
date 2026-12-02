@@ -1,2 +1,2 @@
-/** A leaderboard: the titles boards, and the career-total boards. */
-export type Board = 'rings' | 'dynasties' | 'goals' | 'kills' | 'games' | 'stops';
+/** A leaderboard: the titles boards, the career-total table boards, and the all-stat cards grid. */
+export type Board = 'rings' | 'dynasties' | 'goals' | 'kills' | 'games' | 'stops' | 'cards';
