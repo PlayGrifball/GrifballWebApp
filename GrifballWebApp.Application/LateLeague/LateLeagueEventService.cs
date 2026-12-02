@@ -174,7 +174,9 @@ public class LateLeagueEventService
         // Through the participants (their XboxUserID index finds the games), as the commendations are read
         var earned = await _context.HaloMatchParticipants.AsNoTracking()
             .Where(p => p.XboxUser.User != null && p.MatchTeam.Match.MatchedMatch != null && matchIDs.Contains(p.MatchTeam.Match.MatchedMatch.Id))
-            .SelectMany(p => p.MedalEarned.Where(m => m.MedalID == medalID).Select(m => new { UserID = p.XboxUser.User!.Id, m.Count }))
+            .SelectMany(p => p.MedalEarned)
+            .Where(m => m.MedalID == medalID)
+            .Select(m => new { UserID = m.MatchParticipant.XboxUser.User!.Id, m.Count })
             .ToListAsync(ct);
         return earned.GroupBy(x => x.UserID).ToDictionary(g => g.Key, g => g.Sum(x => x.Count));
     }

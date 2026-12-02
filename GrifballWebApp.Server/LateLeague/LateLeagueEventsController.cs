@@ -1,5 +1,6 @@
 using GrifballWebApp.Application.Identity;
 using GrifballWebApp.Application.LateLeague;
+using GrifballWebApp.Server.Mcp;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -36,6 +37,7 @@ public class LateLeagueEventsController : ControllerBase
 
     /// <summary>Makes an event. Commissioners and sysadmins.</summary>
     [Authorize(Roles = Staff)]
+    [DenyAccessToken]
     [HttpPost("late-league/events", Name = "CreateLateLeagueEvent")]
     [ProducesResponseType<LateLeagueEventDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
@@ -47,6 +49,7 @@ public class LateLeagueEventsController : ControllerBase
 
     /// <summary>Changes an event; once it has started its metric, medal and start stay. Commissioners and sysadmins.</summary>
     [Authorize(Roles = Staff)]
+    [DenyAccessToken]
     [HttpPost("late-league/events/{lateLeagueEventID:int}", Name = "EditLateLeagueEvent")]
     [ProducesResponseType<LateLeagueEventDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
@@ -56,6 +59,7 @@ public class LateLeagueEventsController : ControllerBase
 
     /// <summary>Deletes an event that has not started. Commissioners and sysadmins.</summary>
     [Authorize(Roles = Staff)]
+    [DenyAccessToken]
     [HttpPost("late-league/events/{lateLeagueEventID:int}/delete", Name = "DeleteLateLeagueEvent")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
@@ -65,6 +69,7 @@ public class LateLeagueEventsController : ControllerBase
 
     /// <summary>The Halo medals a medal event may count. Commissioners and sysadmins.</summary>
     [Authorize(Roles = Staff)]
+    [AllowAccessToken]
     [HttpGet("late-league/events/medals", Name = "GetLateLeagueEventMedals")]
     [ProducesResponseType<List<LateLeagueEventMedalDto>>(StatusCodes.Status200OK)]
     public Task<List<LateLeagueEventMedalDto>> Medals(CancellationToken ct) => _events.MedalsAsync(ct);

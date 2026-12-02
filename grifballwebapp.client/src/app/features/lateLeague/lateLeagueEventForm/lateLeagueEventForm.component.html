@@ -11,49 +11,52 @@
   } @else if (missing()) {
     <p class="hud-empty">There is no such event.</p>
   } @else if (ready()) {
-    <form class="form" [formGroup]="form" (ngSubmit)="save()">
-      <label>
-        <span class="hud-label">Name</span>
-        <input type="text" maxlength="100" required formControlName="name">
-      </label>
-      <label>
-        <span class="hud-label">Description (optional)</span>
-        <textarea rows="3" maxlength="500" formControlName="description"></textarea>
-      </label>
-      <label>
-        <span class="hud-label">Starts (UTC)</span>
-        <input type="datetime-local" required formControlName="startsAt">
-      </label>
-      <label>
-        <span class="hud-label">Ends (UTC)</span>
-        <input type="datetime-local" required formControlName="endsAt">
-      </label>
-      <label>
-        <span class="hud-label">Ranked by</span>
-        <select formControlName="metric">
-          @for (option of metrics; track option.value) {
-            <option [value]="option.value">{{option.label}}</option>
-          }
-        </select>
-      </label>
+    <form class="hud-form-group" [formGroup]="form" (ngSubmit)="save()">
+      <mat-form-field appearance="outline">
+        <mat-label>Name</mat-label>
+        <input matInput type="text" maxlength="100" required formControlName="name">
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Description (optional)</mat-label>
+        <textarea matInput rows="3" maxlength="500" formControlName="description"></textarea>
+      </mat-form-field>
+      <div class="hud-field-grid">
+        <mat-form-field appearance="outline">
+          <mat-label>Starts (UTC)</mat-label>
+          <input matInput type="datetime-local" required formControlName="startsAt">
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Ends (UTC)</mat-label>
+          <input matInput type="datetime-local" required formControlName="endsAt">
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Ranked by</mat-label>
+          <select matNativeControl formControlName="metric">
+            @for (option of metrics; track option.value) {
+              <option [value]="option.value">{{option.label}}</option>
+            }
+          </select>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Minimum games to be ranked</mat-label>
+          <input matInput type="number" min="0" max="100" step="1" formControlName="minGames">
+          <mat-hint>0 to 100</mat-hint>
+        </mat-form-field>
+      </div>
       @if (isMedal()) {
-        <label>
-          <span class="hud-label">Medal</span>
-          <select formControlName="medalID">
+        <mat-form-field appearance="outline">
+          <mat-label>Medal</mat-label>
+          <select matNativeControl formControlName="medalID">
             <option [ngValue]="null">Pick a medal</option>
             @for (medal of medals(); track medal.medalID) {
               <option [ngValue]="medal.medalID">{{medal.medalName}}</option>
             }
           </select>
-        </label>
+        </mat-form-field>
         @if (medalsFailed()) {
           <div class="hud-empty hud-empty--error" role="alert">Failed to load the medals</div>
         }
       }
-      <label>
-        <span class="hud-label">Minimum games to be ranked (0 to 100)</span>
-        <input type="number" min="0" max="100" step="1" formControlName="minGames">
-      </label>
       @if (locked()) {
         <p class="hud-muted">This event has started: its metric, medal and start stay as they were.</p>
       }

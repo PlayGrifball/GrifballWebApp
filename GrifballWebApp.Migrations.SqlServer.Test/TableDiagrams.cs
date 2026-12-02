@@ -20,7 +20,7 @@ public static class TableDiagrams
         ["Discord"] = "Discord messages and the outbox",
         ["Event"] = "Leagues, seasons, teams, matches and brackets, signups and availability, reschedules, VODs, and the historical archive and gamertag claims",
         ["Infinite"] = "Halo Infinite matches, participants and medals",
-        ["Matchmaking"] = "Late League: the queue, matched matches, votes and ladder",
+        ["Matchmaking"] = "Late League: the queue, matched matches, votes, ladder and events",
         ["Other"] = "Game versions, regions and user experiences",
         ["Recorded"] = "Recorded games, their teams and participants",
         ["User"] = "Discord users and voice consents",

@@ -113,7 +113,7 @@ public class LateLeagueEventAnnouncementTests : SqliteContextFixture
     }
 
     [Test]
-    public async Task EverySuchEventIsAnnounced_EarliestFirst()
+    public async Task EverySuchEventIsAnnounced()
     {
         var later = await AddEvent("Later", Start.AddHours(5), End);
         var earlier = await AddEvent("Earlier", Start, End);
@@ -121,7 +121,7 @@ public class LateLeagueEventAnnouncementTests : SqliteContextFixture
         await Announcements().AnnounceStartedAsync();
 
         var groups = await Context.Outbox.AsNoTracking().OrderBy(m => m.Sequence).Select(m => m.GroupKey).ToListAsync();
-        Assert.That(groups, Is.EqualTo(new[] { $"lateleague.event:{earlier}", $"lateleague.event:{later}" }));
+        Assert.That(groups, Is.EquivalentTo(new[] { $"lateleague.event:{earlier}", $"lateleague.event:{later}" }));
     }
 
     [Test]

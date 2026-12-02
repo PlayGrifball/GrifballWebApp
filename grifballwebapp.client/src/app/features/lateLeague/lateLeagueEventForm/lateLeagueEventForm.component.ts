@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, un
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
 import { Router, RouterLink } from '@angular/router';
 import type { LateLeagueEventDto, LateLeagueEventMetric } from '@api/models';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
@@ -26,7 +28,7 @@ function fromInput(text: string): string {
 /** Making a Late League event, or changing one: its name, description, window (UTC), metric, minimum games and, for a medal event, its medal. */
 @Component({
   selector: 'app-late-league-event-form',
-  imports: [ReactiveFormsModule, RouterLink, MatButtonModule, SkeletonComponent],
+  imports: [ReactiveFormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, SkeletonComponent],
   templateUrl: './lateLeagueEventForm.component.html',
   styleUrl: './lateLeagueEventForm.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

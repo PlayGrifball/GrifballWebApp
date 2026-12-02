@@ -17,10 +17,7 @@
     }
     <p class="hud-muted facts">
       <span>Ranked by {{ranksBy(d.event)}}</span>
-      <span>
-        <time [attr.datetime]="d.event.startsAt">{{d.event.startsAt | date:'medium':'UTC'}}</time> –
-        <time [attr.datetime]="d.event.endsAt">{{d.event.endsAt | date:'medium':'UTC'}}</time> UTC
-      </span>
+      <span>{{d.event.startsAt | date:'medium':'UTC'}} – {{d.event.endsAt | date:'medium':'UTC'}} UTC</span>
       <span>{{minGamesText(d.event.minGames)}}</span>
       <span class="phase">{{d.event.phase}}</span>
     </p>
