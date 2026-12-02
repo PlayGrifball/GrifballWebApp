@@ -1,3 +1,4 @@
+using DiscordInterface.Generated;
 using DiscordInterfaces;
 using GrifballWebApp.Application.Matchmaking;
 using GrifballWebApp.Application.Queries;
