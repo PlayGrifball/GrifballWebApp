@@ -69,6 +69,15 @@ describe('AuditLogComponent', () => {
     expect(rows()[0].querySelector('td')!.textContent).toMatch(/\d{1,2}\/\d{1,2}\/26/);
   });
 
+  it('reads each column of an entry as plain text too (the cell a template replaces)', async () => {
+    await answer([]);
+    const [entry, nameless] = entries;
+    const cells = (row: StaffActionDto) => fixture.componentInstance.columns.map(column => column.cell(row));
+
+    expect(cells(entry)).toEqual(['2026-12-02T18:30:00Z', 'Commish', 'Season edited', 'Winter']);
+    expect(cells(nameless)[1]).toBe('User 8');
+  });
+
   it('says so when the log is empty', async () => {
     await answer([]);
 

@@ -156,7 +156,7 @@ public class StaffActionLogTests : SqliteContextFixture
             {
                 ("Season edited", $"/season/{winter.SeasonID}"), ("Season edited", $"/season/{spring.SeasonID}"), ("Season announced", $"/season/{winter.SeasonID}"),
             }), "The winter edit once, though made twice");
-            Assert.That(entries.Single(a => a.Link == $"/season/{winter.SeasonID}" && a.Action == "Season edited").Summary, Is.EqualTo("Winter A"), "As the first said it");
+            Assert.That(entries.Single(a => a.Link == $"/season/{winter.SeasonID}" && a.Action == "Season edited").Summary, Is.EqualTo("Winter B"), "The season as it was committed");
         }
     }
 
@@ -325,7 +325,7 @@ public class StaffActionLogTests : SqliteContextFixture
         var entries = await Logged();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(entries, Has.Count.EqualTo(29));
+            Assert.That(entries, Has.Count.EqualTo(30));
             Assert.That(entries.Select(a => a.ActorUserID), Is.All.EqualTo(staff.Id));
             Assert.That(entries.Select(a => a.Action).Distinct().Count(), Is.GreaterThanOrEqualTo(25), "Each event its own action name");
             Assert.That(entries.Select(a => a.Link), Is.All.Not.Null.And.Matches<string>(link => link!.StartsWith('/')));
