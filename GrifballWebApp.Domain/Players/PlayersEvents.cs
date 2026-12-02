@@ -11,6 +11,12 @@ namespace GrifballWebApp.Domain.Players;
 /// </summary>
 public sealed record UserChanged(User User) : IDomainEvent;
 
+/// <summary>
+/// Staff put the user on Late League low priority for <paramref name="Games"/> games, changed how many are left, or took
+/// them off it (0); <paramref name="MmrForfeited"/> is what the forfeit going on it took (0 for none).
+/// </summary>
+public sealed record LowPriorityChanged(User User, int Games, int MmrForfeited) : IDomainEvent;
+
 /// <summary>The Xbox account was found, renamed, or its past gamertags changed.</summary>
 public sealed record XboxUserChanged(XboxUser XboxUser) : IDomainEvent;
 

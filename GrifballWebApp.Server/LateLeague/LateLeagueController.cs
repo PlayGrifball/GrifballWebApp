@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using GrifballWebApp.Application.LateLeague;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Infrastructure.Matchmaking;
+using GrifballWebApp.Server.Mcp;
 using System.ComponentModel.DataAnnotations;
 
 namespace GrifballWebApp.Server.LateLeague;
@@ -41,17 +42,19 @@ public class LateLeagueController : ControllerBase
     public async Task<ActionResult<MatchmakingSeasonDetailDto>> GetSeason([FromRoute] int matchmakingSeasonID, CancellationToken ct)
         => await _stats.GetSeasonAsync(matchmakingSeasonID, ct) is { } season ? season : this.NotFoundProblem("There is no such Late League season");
 
-    /// <summary>The players on low priority, most games left first (staff).</summary>
+    /// <summary>The players on low priority, most games left first (staff). A read: a token may call it.</summary>
     [Authorize(Roles = "Commissioner,Sysadmin")]
+    [AllowAccessToken]
     [HttpGet("late-league/low-priority", Name = "GetLowPriorityPlayers")]
     [ProducesResponseType<List<LowPriorityPlayerDto>>(StatusCodes.Status200OK)]
     public Task<List<LowPriorityPlayerDto>> GetLowPriority(CancellationToken ct) => _lowPriority.ListAsync(ct);
 
     /// <summary>
     /// Puts a player on low priority for some games (going on it from none forfeits a game, a loss), changes how many are
-    /// left, or takes them off it (0). Staff.
+    /// left, or takes them off it (0). Staff. It changes a player's MMR and record (the forfeit): browser only.
     /// </summary>
     [Authorize(Roles = "Commissioner,Sysadmin")]
+    [DenyAccessToken]
     [HttpPost("late-league/low-priority/{userID:int}", Name = "SetLowPriority")]
     [ProducesResponseType<LowPriorityResultDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]

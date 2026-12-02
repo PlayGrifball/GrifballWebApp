@@ -4668,26 +4668,6 @@
                 }
               }
             }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
           }
         }
       }
@@ -4718,7 +4698,8 @@
                   {
                     "$ref": "#/components/schemas/SetLowPriorityRequest"
                   }
-                ]
+                ],
+                "description": "The games a player is to play on low priority: 0 takes them off it."
               }
             }
           }
@@ -4736,26 +4717,6 @@
           },
           "400": {
             "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -14921,7 +14882,6 @@
           },
           "name": {
             "type": "string",
-            "description": "The name the site shows for them (GrifballWebApp.Domain.Players.User.Named); null when they have none.",
             "nullable": true
           },
           "gamesLeft": {
@@ -14929,8 +14889,7 @@
             "format": "int32"
           }
         },
-        "additionalProperties": false,
-        "description": "A player on Late League low priority, and the games they have left to play on it."
+        "additionalProperties": false
       },
       "LowPriorityResultDto": {
         "required": [

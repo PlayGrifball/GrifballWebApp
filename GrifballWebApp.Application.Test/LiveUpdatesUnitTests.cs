@@ -418,6 +418,7 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
         yield return Case(new LateLeagueMatchDecided(lateLeague, [7, 8]), "queue lateleague queue:me@7 queue:me@8");
         yield return Case(new LateLeagueMatchCanceled(lateLeague, [7], Unannounced: true), "queue lateleague queue:me@7");
         yield return Case(new LateLeagueGameRecorded(player, Won: true, MmrBefore: 1000), "player:7");
+        yield return Case(new LowPriorityChanged(player, Games: 3, MmrForfeited: 20), "queue player:7 queue:me@7");
         yield return Case(new LateLeaguePlayerKicked(lateLeague, 7), "lateleague queue:me@7");
         yield return Case(new LateLeagueMatchChanged(lateLeague), "lateleague");
         yield return Case(new MatchmakingSeasonChanged(MatchmakingSeason.Seed("Late League 1")), "lateleague");
