@@ -85,7 +85,8 @@ describe('EditUserComponent', () => {
 
     expect(el().querySelector('h1')!.textContent).toBe('Edit User 15');
     expect(component.model().userName).toBe('grif');
-    const labels = Array.from(el().querySelectorAll('mat-checkbox')).map(c => c.textContent!.trim());
+    // The user's own form: the linked accounts panel below has a checkbox of its own (its spec covers it)
+    const labels = Array.from(el().querySelectorAll('.hud-options mat-checkbox')).map(c => c.textContent!.trim());
     expect(labels).toEqual(['Lockout Enabled', 'Is Dummy User', 'Sysadmin', 'Commissioner']);
   });
 
