@@ -99,6 +99,7 @@ describe('LateLeagueLowPriorityComponent', () => {
   });
 
   it('says a change in words: off it, changed, or on it with its forfeit, one game in the singular', () => {
+    list().flush([]);
     expect(said('Bob', 0, 0)).toBe('Bob is off low priority.');
     expect(said('Bob', 1, 0)).toBe('Bob is on low priority for 1 game.');
     expect(said('Bob', 2, 15)).toBe('Bob is on low priority for 2 games. The game forfeited going on it cost 15 MMR.');

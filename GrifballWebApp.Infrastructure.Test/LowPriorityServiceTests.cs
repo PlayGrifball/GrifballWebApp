@@ -44,9 +44,14 @@ public class LowPriorityServiceTests : SqliteContextFixture
     [Test]
     public async Task SetAsync_NoSuchUser_IsNull_AndGamesOutOfRangeAreRefused()
     {
-        Assert.That(await Service().SetAsync(12345, 2), Is.Null);
-        Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => Service().SetAsync(1, -1));
-        Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => Service().SetAsync(1, User.MaxLowPriorityGames + 1));
+        var missing = await Service().SetAsync(12345, 2);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(missing, Is.Null);
+            Assert.That(() => Service().SetAsync(1, -1), Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(() => Service().SetAsync(1, User.MaxLowPriorityGames + 1), Throws.InstanceOf<ArgumentOutOfRangeException>());
+        }
     }
 
     [Test]

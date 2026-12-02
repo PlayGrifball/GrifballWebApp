@@ -310,11 +310,15 @@ public class UserAggregateTests
             Assert.That(user.SetLowPriority(0, Rules), Is.EqualTo(new LowPriorityChange(LowPriorityResult.Unchanged, 0)), "Nothing to lift");
         }
 
-        Assert.That(user.SetLowPriority(2, Rules).Result, Is.EqualTo(LowPriorityResult.Given), "Lifted, then given again: a new penalty");
-        Assert.That(user.Losses, Is.EqualTo(2));
-        Assert.Throws<ArgumentOutOfRangeException>(() => user.SetLowPriority(-1, Rules));
-        Assert.Throws<ArgumentOutOfRangeException>(() => user.SetLowPriority(User.MaxLowPriorityGames + 1, Rules));
-        Assert.Throws<ArgumentNullException>(() => user.SetLowPriority(1, null!));
+        var again = user.SetLowPriority(2, Rules);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(again.Result, Is.EqualTo(LowPriorityResult.Given), "Lifted, then given again: a new penalty");
+            Assert.That(user.Losses, Is.EqualTo(2));
+            Assert.That(() => user.SetLowPriority(-1, Rules), Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(() => user.SetLowPriority(User.MaxLowPriorityGames + 1, Rules), Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(() => user.SetLowPriority(1, null!), Throws.ArgumentNullException);
+        }
     }
 
     [Test]
@@ -323,12 +327,15 @@ public class UserAggregateTests
         var user = User.Register("alice");
         user.SetLowPriority(2, Rules);
 
+        var left = new List<int>();
         user.RecordLateLeagueWin(Rules);
-        Assert.That(user.LowPriorityGames, Is.EqualTo(1), "A game played, won or lost, is one served");
+        left.Add(user.LowPriorityGames);
         user.RecordLateLeagueLoss(Rules);
-        Assert.That(user.LowPriorityGames, Is.Zero);
+        left.Add(user.LowPriorityGames);
         user.RecordLateLeagueWin(Rules);
-        Assert.That(user.LowPriorityGames, Is.Zero, "Never below none");
+        left.Add(user.LowPriorityGames);
+
+        Assert.That(left, Is.EqualTo(new[] { 1, 0, 0 }), "A game played, won or lost, is one served; never below none");
     }
 
     [Test]
