@@ -1,7 +1,7 @@
 import { provideHttpClient, withInterceptors, withXhr } from '@angular/common/http';
 import { ApplicationConfig, ErrorHandler, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideClientHydration, withEventReplay } from '@angular/platform-browser';
-import { provideRouter, TitleStrategy, withComponentInputBinding } from '@angular/router';
+import { provideRouter, TitleStrategy, withComponentInputBinding, withInMemoryScrolling } from '@angular/router';
 //import { PreloadAllModules, withDebugTracing, withPreloading } from '@angular/router';
 import { APP_ROUTES } from './app.routes';
 import { authInterceptor } from './core/auth/auth.interceptor';
@@ -31,6 +31,7 @@ export const appConfig: ApplicationConfig = {
     provideBrowserTelemetry(),
     provideRouter(APP_ROUTES
       , withComponentInputBinding()
+      , withInMemoryScrolling({ anchorScrolling: 'enabled' })
       //,withPreloading(PreloadAllModules)
       //,withDebugTracing()
     ),

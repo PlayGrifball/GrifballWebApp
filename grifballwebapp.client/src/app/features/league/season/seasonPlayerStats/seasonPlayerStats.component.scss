@@ -67,8 +67,8 @@
   color: var(--hud-accent);
 }
 
-.stats-row--unranked {
-  opacity: 0.72;
+.stats-row--unranked td:first-child {
+  color: var(--hud-muted-2);
 }
 
 .stats-note {
@@ -103,6 +103,7 @@
   .stats-dropdowns,
   .stats-select,
   .stats-search {
+    min-width: 0;
     width: 100%;
   }
 }

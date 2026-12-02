@@ -431,6 +431,30 @@ export const OVERLAYS: Overlay[] = [
     close: null,
   },
   {
+    name: 'season stats, columns preset', role: 'player', path: '/season/5', sheet: 'season-archive',
+    parts: [HEADING, TABS, `${SEASON_STATS} .hud-table-wrap`],
+    setup: async page => {
+      await page.locator(SEASON_STATS).getByRole('combobox', { name: 'Columns' }).click();
+      await page.getByRole('option', { name: 'Scoring & Ball' }).click();
+      const table = page.locator(`${SEASON_STATS} .hud-table-wrap`);
+      await expect(table.getByRole('columnheader', { name: 'Goals/G', exact: true })).toBeVisible();
+      await expect(table.getByRole('columnheader', { name: 'W-L', exact: true })).toHaveCount(0);
+      return table;
+    },
+    close: null,
+  },
+  {
+    name: 'season leaderboards, regular season', role: 'player', path: '/season/5/leaderboards', sheet: 'season-archive',
+    parts: [HEADING, TABS, 'app-season-leaderboards .lb-grid'],
+    setup: async page => {
+      await pickTab(page.getByRole('group', { name: 'Phase' }), 'Regular season');
+      const grid = page.locator('app-season-leaderboards .lb-grid');
+      await expect(grid).toContainText('Legendary');
+      return grid;
+    },
+    close: null,
+  },
+  {
     name: 'season stats, no player matches', role: 'player', path: '/season/5', sheet: 'season-archive',
     parts: [HEADING, TABS],
     setup: page => search(page.getByRole('searchbox', { name: 'Filter players by gamertag or team' }), 'zzzz', page.getByText('No players match.')),

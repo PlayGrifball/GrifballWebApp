@@ -192,6 +192,7 @@ describe('LeaderboardsComponent', () => {
     expect(card('kills').querySelector('.alltime-card__pinned')!.textContent).toContain('10');
     expect(card('kills').querySelector('.alltime-card__head')!.textContent).toContain('#10 of 250');
     expect(card('stops').querySelector('.alltime-card__head')!.textContent).toContain('Unranked');
+    expect(card('stops').querySelector('.alltime-card__pinned .alltime-row__sub')).toBeNull();
     expect(el().querySelector<HTMLInputElement>('#playerSearchInput')!.value).toBe('Legendary');
 
     // A spotlight tile focuses its card
@@ -328,5 +329,32 @@ describe('LeaderboardsComponent', () => {
     } finally {
       jasmine.clock().uninstall();
     }
+  });
+
+  it('pins an unranked rings spotlight below the rings card and shows empty messages when filtered lists are empty', () => {
+    expectBoards().flush({
+      ringLeaders: [],
+      dynasties: [],
+      goalLeaders: [],
+      killLeaders: [],
+      gamesPlayedLeaders: [],
+      carrierStopLeaders: [],
+    });
+    fixture.detectChanges();
+
+    expect(card('rings').textContent).toContain('No leaders for this filter.');
+    expect(card('dynasties').textContent).toContain('No leaders for this filter.');
+    expect(card('goals').textContent).toContain('No leaders for this filter.');
+
+    search().pick({ userID: 99, name: 'Rookie', pastGamertag: null, matchedName: null, kind: null, years: null });
+    ranked({ query: 'Rookie', userId: '99' }).flush(standing(99, 'Rookie', {
+      rings: { rank: null, totalRanked: 40, statValue: 0, secondaryText: null },
+    }));
+    fixture.detectChanges();
+
+    expect(card('rings').querySelector('.alltime-card__head')!.textContent).toContain('Unranked');
+    const pinnedRank = card('rings').querySelector('.alltime-card__pinned .alltime-row__rank')!;
+    expect(pinnedRank.textContent!.trim()).toBe('-');
+    expect(pinnedRank.getAttribute('aria-label')).toBe('Unranked');
   });
 });

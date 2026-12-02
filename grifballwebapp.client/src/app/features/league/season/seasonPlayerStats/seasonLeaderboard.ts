@@ -5,6 +5,31 @@ import { ratio } from './combinePhases';
 export const MIN_RATE_GAMES = 5;
 
 export type SortDirection = 'asc' | 'desc';
+export type StatPhase = 'all' | 'regular' | 'playoffs';
+
+export const STAT_PHASES: { id: StatPhase; title: string }[] = [
+  { id: 'all', title: 'All' },
+  { id: 'regular', title: 'Regular season' },
+  { id: 'playoffs', title: 'Playoffs' },
+];
+
+export const hasBallStats = (rows: SeasonPlayerStatDto[]): boolean =>
+  rows.some(p => p.punches != null || p.swordKills != null);
+
+export const hasGrabStats = (rows: SeasonPlayerStatDto[]): boolean =>
+  rows.some(p => p.grabs != null || p.battingAverage != null || p.scoringAverage != null || p.combinedAverage != null);
+
+export const filterStatsByPhase = (
+  rows: SeasonPlayerStatDto[],
+  combined: SeasonPlayerStatDto[],
+  phase: StatPhase,
+): SeasonPlayerStatDto[] =>
+  phase === 'all' ? combined : rows.filter(p => p.isPlayoffs === (phase === 'playoffs'));
+
+export const matchesStatQuery = (row: SeasonPlayerStatDto, normalizedQuery: string): boolean =>
+  !normalizedQuery
+  || row.gamertag.toLowerCase().includes(normalizedQuery)
+  || (row.teamName?.toLowerCase().includes(normalizedQuery) ?? false);
 
 export type LeaderboardMetric =
   | 'goals' | 'goalsPerGame'

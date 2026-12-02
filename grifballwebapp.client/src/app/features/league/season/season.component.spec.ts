@@ -49,6 +49,7 @@ class StubPlayerStats {
   readonly leaderboard = input(false);
   readonly hidePhases = input(false);
   readonly initialMetric = input<string | null>(null);
+  readonly initialPhase = input<string | null>(null);
 }
 
 describe('SeasonComponent', () => {
@@ -377,8 +378,16 @@ describe('SeasonComponent', () => {
       expect(Array.from(el().querySelectorAll('app-season-tabs a')).map(a => a.textContent!.trim())).toContain('Leaderboards');
 
       fixture.componentRef.setInput('rankBy', 'kills');
+      fixture.componentRef.setInput('phase', 'playoffs');
       fixture.detectChanges();
       expect(stats.initialMetric()).toBe('kills');
+      expect(stats.initialPhase()).toBe('playoffs');
+
+      fixture.componentRef.setInput('rankBy', 'not-a-metric');
+      fixture.componentRef.setInput('phase', 'bogus');
+      fixture.detectChanges();
+      expect(stats.initialMetric()).toBeNull();
+      expect(stats.initialPhase()).toBeNull();
     });
 
     it('says the results were not recorded in place of this week', () => {

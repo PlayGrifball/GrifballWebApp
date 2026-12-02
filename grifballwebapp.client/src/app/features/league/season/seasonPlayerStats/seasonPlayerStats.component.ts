@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal } from '@angular/core';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
@@ -8,10 +8,15 @@ import { combinePhases } from './combinePhases';
 import {
   COLUMN_PRESETS,
   type ColumnPreset,
+  filterStatsByPhase,
+  formatMetricValue,
+  hasBallStats,
+  hasGrabStats,
   kdRatioOf,
   kdSpreadOf,
   type LeaderboardColumnId,
   type LeaderboardMetric,
+  matchesStatQuery,
   METRICS,
   METRIC_MAP,
   MIN_RATE_GAMES,
@@ -19,13 +24,49 @@ import {
   type RankedStatRow,
   rankSeasonStats,
   type SortDirection,
+  STAT_PHASES,
+  type StatPhase,
   subLabelOf,
   winPercentOf,
 } from './seasonLeaderboard';
 
-export type StatPhase = 'all' | 'regular' | 'playoffs';
+export type { StatPhase } from './seasonLeaderboard';
 /** The columns the basic stats table sorts by. */
 export type StatSortColumn = 'goals' | 'kills' | 'gamesPlayed';
+
+interface TableColumn {
+  id: LeaderboardColumnId;
+  label: string;
+  metric: LeaderboardMetric;
+  basicSort?: StatSortColumn;
+  value: (entry: RankedStatRow) => string;
+}
+
+const TABLE_COLUMNS: TableColumn[] = [
+  { id: 'gamesPlayed', label: 'GP', metric: 'gamesPlayed', basicSort: 'gamesPlayed', value: e => String(e.row.gamesPlayed) },
+  { id: 'record', label: 'W-L', metric: 'wins', value: e => `${e.row.wins}-${e.row.losses}` },
+  { id: 'winPercent', label: 'Win %', metric: 'winPercent', value: e => formatMetricValue(e, 'winPercent') },
+  { id: 'goals', label: 'Goals', metric: 'goals', basicSort: 'goals', value: e => String(e.row.goals) },
+  { id: 'goalsPerGame', label: 'Goals/G', metric: 'goalsPerGame', value: e => formatMetricValue(e, 'goalsPerGame') },
+  { id: 'kills', label: 'K', metric: 'kills', basicSort: 'kills', value: e => String(e.row.kills) },
+  { id: 'killsPerGame', label: 'Kills/G', metric: 'killsPerGame', value: e => formatMetricValue(e, 'killsPerGame') },
+  { id: 'deaths', label: 'D', metric: 'deaths', value: e => String(e.row.deaths) },
+  { id: 'assists', label: 'A', metric: 'assists', value: e => String(e.row.assists) },
+  { id: 'assistsPerGame', label: 'A/G', metric: 'assistsPerGame', value: e => formatMetricValue(e, 'assistsPerGame') },
+  { id: 'kdRatio', label: 'K/D', metric: 'kdRatio', value: e => formatMetricValue(e, 'kdRatio') },
+  { id: 'kdSpread', label: '+/-', metric: 'kdSpread', value: e => formatMetricValue(e, 'kdSpread') },
+  { id: 'carrierKills', label: 'Stops', metric: 'carrierKills', value: e => String(e.row.carrierKills) },
+  { id: 'stopsPerGame', label: 'Stops/G', metric: 'stopsPerGame', value: e => formatMetricValue(e, 'stopsPerGame') },
+  { id: 'sprees', label: 'Sprees', metric: 'sprees', value: e => String(e.row.sprees) },
+  { id: 'multiKills', label: 'Multi', metric: 'multiKills', value: e => String(e.row.multiKills) },
+  { id: 'exterminations', label: 'Exterms', metric: 'exterminations', value: e => String(e.row.exterminations) },
+  { id: 'punches', label: 'Punches', metric: 'punches', value: e => formatMetricValue(e, 'punches') },
+  { id: 'swordKills', label: 'Sword', metric: 'swordKills', value: e => formatMetricValue(e, 'swordKills') },
+  { id: 'grabs', label: 'Grabs', metric: 'grabs', value: e => formatMetricValue(e, 'grabs') },
+  { id: 'battingAverage', label: 'Bat Avg', metric: 'battingAverage', value: e => formatMetricValue(e, 'battingAverage') },
+  { id: 'scoringAverage', label: 'Score Avg', metric: 'scoringAverage', value: e => formatMetricValue(e, 'scoringAverage') },
+  { id: 'combinedAverage', label: 'Comb Avg', metric: 'combinedAverage', value: e => formatMetricValue(e, 'combinedAverage') },
+];
 
 const SORTED: Record<SortDirection, { ariaSort: string, arrow: string }> = {
   asc: { ariaSort: 'ascending', arrow: '\u25B2' },
@@ -55,7 +96,9 @@ export class SeasonPlayerStatsComponent {
   readonly leaderboard = input(false);
   /** Optional initial metric to rank by (e.g. from ?rankBy= query param). */
   readonly initialMetric = input<LeaderboardMetric | null>(null);
-  /** Hides the Regular season / Playoffs phase toggle (for Tournaments). */
+  /** Optional initial phase to show (e.g. from ?phase= query param). */
+  readonly initialPhase = input<StatPhase | null>(null);
+  /** Hides the Regular season / Playoffs toggle (e.g. for single-bracket tournaments). */
   readonly hidePhases = input(false);
 
   /** The rows as the server sent them (none while loading, or if they could not be loaded). */
@@ -67,26 +110,51 @@ export class SeasonPlayerStatsComponent {
   /** The team column, for the season's table: a team's own page does not need it. */
   readonly showTeam = computed(() => this.teamID() == null);
   /** Punches and sword kills, for a season whose games record them (Infinite modes decoded from their score): no empty columns otherwise. */
-  readonly showBall = computed(() => this.stats().some(p => p.punches != null || p.swordKills != null));
+  readonly showBall = computed(() => hasBallStats(this.stats()));
   /** Grabs and grifball.com averages, for Halo 3 seasons whose source records them: no empty columns otherwise. */
-  readonly showGrabs = computed(() => this.stats().some(p => p.grabs != null || p.battingAverage != null || p.scoringAverage != null || p.combinedAverage != null));
+  readonly showGrabs = computed(() => hasGrabStats(this.stats()));
 
   readonly showRank = computed(() => this.leaderboard());
   readonly showPhaseButtons = computed(() => !this.hidePhases());
 
-  readonly phase = signal<StatPhase>('all');
+  readonly phase = linkedSignal<StatPhase>(() => {
+    this.seasonID();
+    this.teamID();
+    return this.initialPhase() ?? 'all';
+  });
   /** The phase column, for one phase's rows: All adds the phases together. */
   readonly showPhase = computed(() => this.phase() !== 'all');
   /** Once per load: a keystroke in the filter does not regroup the rows. */
   private readonly combined = computed(() => combinePhases(this.stats()));
-  readonly query = signal('');
+  readonly query = linkedSignal(() => {
+    this.seasonID();
+    this.teamID();
+    return '';
+  });
 
   /** Basic/team sort state (null: the server/combined order). */
-  readonly sort = signal<{ column: StatSortColumn, direction: SortDirection } | null>(null);
+  readonly sort = linkedSignal<{ column: StatSortColumn, direction: SortDirection } | null>(() => {
+    this.seasonID();
+    this.teamID();
+    return null;
+  });
   /** Leaderboard mode sort & preset state. */
-  readonly selectedMetric = linkedSignal<LeaderboardMetric>(() => this.initialMetric() ?? 'goals');
-  readonly sortDirection = signal<SortDirection>('desc');
-  readonly selectedPreset = signal<ColumnPreset>('all');
+  readonly selectedMetric = linkedSignal<LeaderboardMetric>(() => {
+    this.seasonID();
+    this.teamID();
+    return this.initialMetric() ?? 'goals';
+  });
+  readonly sortDirection = linkedSignal<SortDirection>(() => {
+    this.seasonID();
+    this.teamID();
+    this.initialMetric();
+    return 'desc';
+  });
+  readonly selectedPreset = linkedSignal<ColumnPreset>(() => {
+    this.seasonID();
+    this.teamID();
+    return 'all';
+  });
 
   readonly columnPresets = COLUMN_PRESETS;
   readonly availableMetrics = computed(() => METRICS.filter(m =>
@@ -122,25 +190,19 @@ export class SeasonPlayerStatsComponent {
     return cols;
   });
 
-  readonly phases: { id: StatPhase; title: string }[] = [
-    { id: 'all', title: 'All' },
-    { id: 'regular', title: 'Regular season' },
-    { id: 'playoffs', title: 'Playoffs' },
-  ];
-
-  private readonly inPhase = computed(() => {
-    const phase = this.hidePhases() ? 'all' : this.phase();
-    return phase === 'all' ? this.combined() : this.stats().filter(p => p.isPlayoffs === (phase === 'playoffs'));
+  readonly visibleTableColumns = computed(() => {
+    const visible = this.visibleColumns();
+    return TABLE_COLUMNS.filter(c => visible.has(c.id));
   });
 
-  readonly hasUnrankedRateRows = computed(() =>
-    this.leaderboard() && this.activeMetricDef().isRate && this.inPhase().some(r => r.gamesPlayed < MIN_RATE_GAMES));
+  readonly phases = STAT_PHASES;
+
+  private readonly inPhase = computed(() =>
+    filterStatsByPhase(this.stats(), this.combined(), this.hidePhases() ? 'all' : this.phase()));
 
   readonly rankedRows = computed<RankedStatRow[]>(() => {
     const inPhase = this.inPhase();
     const query = this.query().trim().toLowerCase();
-    const matchesQuery = (r: RankedStatRow) =>
-      !query || r.row.gamertag.toLowerCase().includes(query) || (r.row.teamName?.toLowerCase().includes(query) ?? false);
 
     let ordered: RankedStatRow[];
     if (this.leaderboard()) {
@@ -164,8 +226,11 @@ export class SeasonPlayerStatsComponent {
       }));
     }
 
-    return query ? ordered.filter(matchesQuery) : ordered;
+    return query ? ordered.filter(r => matchesStatQuery(r.row, query)) : ordered;
   });
+
+  readonly hasUnrankedRateRows = computed(() =>
+    this.leaderboard() && this.activeMetricDef().isRate && this.rankedRows().some(r => r.row.gamesPlayed < MIN_RATE_GAMES));
 
   /** The rows currently displayed (kept as SeasonPlayerStatDto[] for existing callers/tests). */
   readonly shown = computed(() => this.rankedRows().map(r => r.row));
@@ -192,8 +257,38 @@ export class SeasonPlayerStatsComponent {
     this.store.teamID.use(this.teamID);
   }
 
-  hasCol(col: LeaderboardColumnId): boolean {
-    return this.visibleColumns().has(col);
+  colMetric(col: TableColumn): LeaderboardMetric {
+    return col.id === 'record' && this.isRankedMetric('losses') ? 'losses' : col.metric;
+  }
+
+  colActive(col: TableColumn): boolean {
+    return col.id === 'record'
+      ? this.isRankedMetric('wins') || this.isRankedMetric('losses')
+      : this.isRankedMetric(col.metric);
+  }
+
+  colSortable(col: TableColumn): boolean {
+    return this.leaderboard() || col.basicSort != null;
+  }
+
+  colSortHeader(col: TableColumn): { ariaSort: string; arrow: string } {
+    if (this.leaderboard())
+      return this.metricHeader(this.colMetric(col));
+    return col.basicSort ? this.headers()[col.basicSort] : UNSORTED;
+  }
+
+  colSortLabel(col: TableColumn): string | null {
+    if (col.id !== 'record' || !this.leaderboard())
+      return null;
+    return this.isRankedMetric('losses') ? 'W-L, ranked by Losses' : 'W-L, ranked by Wins';
+  }
+
+  onColumnSort(col: TableColumn): void {
+    if (this.leaderboard()) {
+      this.sortByMetric(this.colMetric(col));
+    } else if (col.basicSort) {
+      this.sortBy(col.basicSort);
+    }
   }
 
   metricHeader(metric: LeaderboardMetric): { ariaSort: string; arrow: string } {
@@ -233,9 +328,5 @@ export class SeasonPlayerStatsComponent {
 
   search(event: Event): void {
     this.query.set((event.target as HTMLInputElement).value);
-  }
-
-  formatRate(value: number | null): string {
-    return value == null ? '-' : value.toFixed(2);
   }
 }

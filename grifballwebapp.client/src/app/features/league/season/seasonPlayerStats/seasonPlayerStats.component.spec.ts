@@ -124,6 +124,10 @@ describe('SeasonPlayerStatsComponent', () => {
 
       click('GP');
       expect(fixture.componentInstance.shown().map(p => p.gamesPlayed)).toEqual([12, 10]);
+
+      click('GP');
+      click('GP');
+      expect(header('GP').getAttribute('aria-sort')).toBe('descending');
     });
 
     it('sorts the combined rows under All', () => {
@@ -274,11 +278,87 @@ describe('SeasonPlayerStatsComponent', () => {
       fixture.componentInstance.selectedPreset.set('scoring');
       fixture.detectChanges();
       expect(headers()).toContain('Goals/G');
+      expect(headers()).not.toContain('W-L');
+      expect(headers()).not.toContain('K');
       expect(headers()).not.toContain('Exterms');
+
+      fixture.componentInstance.selectedPreset.set('combat');
+      fixture.detectChanges();
+      expect(headers()).toContain('K');
+      expect(headers()).not.toContain('Goals');
+      expect(headers()).not.toContain('W-L');
+
+      fixture.componentInstance.selectedPreset.set('rates');
+      fixture.detectChanges();
+      expect(headers()).toContain('Win %');
+      expect(headers()).not.toContain('Goals');
+      expect(headers()).not.toContain('K');
 
       fixture.componentInstance.setMetric('exterminations');
       fixture.detectChanges();
       expect(headers().some(h => h.startsWith('Exterms'))).toBeTrue();
+    });
+
+    it('supports interactive Rank by and Columns dropdowns and clicking metric headers to sort and flip direction', async () => {
+      await loadLeaderboard([
+        stat(1, 'Alpha', { goals: 10, kills: 30, wins: 5, losses: 5, gamesPlayed: 10 }),
+        stat(2, 'Bravo', { goals: 4, kills: 90, wins: 2, losses: 8, gamesPlayed: 10 }),
+      ]);
+
+      const selects = el().querySelectorAll<HTMLElement>('mat-select .mat-mdc-select-trigger');
+      // Open Rank by dropdown and pick Kills
+      selects[0].click();
+      fixture.detectChanges();
+      const killOpt = Array.from(document.querySelectorAll<HTMLElement>('mat-option')).find(o => o.textContent!.trim() === 'Kills')!;
+      killOpt.click();
+      fixture.detectChanges();
+      expect(players()).toEqual(['Bravo', 'Alpha']);
+
+      // Click Kills header to flip ascending, then W-L header to rank by Wins
+      const headerBtn = (prefix: string) => Array.from(el().querySelectorAll('thead th button')).find(b => b.textContent!.trim().startsWith(prefix)) as HTMLButtonElement;
+      headerBtn('K').click();
+      fixture.detectChanges();
+      expect(players()).toEqual(['Alpha', 'Bravo']);
+      expect(fixture.componentInstance.sortDirection()).toBe('asc');
+
+      headerBtn('W-L').click();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.activeMetric()).toBe('wins');
+      expect(players()).toEqual(['Alpha', 'Bravo']);
+
+      // Ranking by losses keeps W-L aria-label clear
+      fixture.componentInstance.setMetric('losses');
+      fixture.detectChanges();
+      expect(headerBtn('W-L').getAttribute('aria-label')).toBe('W-L, ranked by Losses');
+      headerBtn('W-L').click();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.sortDirection()).toBe('asc');
+
+      // Open Columns dropdown and choose Core
+      selects[1].click();
+      fixture.detectChanges();
+      const coreOpt = Array.from(document.querySelectorAll<HTMLElement>('mat-option')).find(o => o.textContent!.trim() === 'Core')!;
+      coreOpt.click();
+      fixture.detectChanges();
+      expect(headers()).not.toContain('Exterms');
+    });
+
+    it('hides the rate note when filtering hides all under-5-GP players and formats 0 GP rates as -', async () => {
+      await loadLeaderboard([
+        stat(1, 'SubStar', { gamesPlayed: 0, goals: 0, kills: 0, deaths: 0, kdRatio: null }),
+        stat(2, 'Starter', { gamesPlayed: 8, goals: 16, kills: 80, deaths: 40, kdRatio: 2 }),
+      ]);
+
+      fixture.componentInstance.setMetric('goalsPerGame');
+      fixture.detectChanges();
+      expect(el().querySelector('.stats-rate-note')).not.toBeNull();
+      expect(el().querySelectorAll('tbody tr')[1].textContent).toContain('-');
+
+      const input = el().querySelector<HTMLInputElement>('.stats-search')!;
+      input.value = 'Starter';
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(el().querySelector('.stats-rate-note')).toBeNull();
     });
 
     it('hides phase tabs when hidePhases is true', async () => {
@@ -287,16 +367,29 @@ describe('SeasonPlayerStatsComponent', () => {
     });
   });
 
-  describe('initialMetric input', () => {
-    it('starts ranked by initialMetric when provided', async () => {
+  describe('initialMetric, initialPhase, and reset on route changes', () => {
+    it('starts ranked by initialMetric and initialPhase, falls back when unavailable, and resets sortDirection when metric changes', async () => {
       fixture.componentRef.setInput('leaderboard', true);
-      fixture.componentRef.setInput('initialMetric', 'kills');
+      fixture.componentRef.setInput('initialMetric', 'punches');
+      fixture.componentRef.setInput('initialPhase', 'playoffs');
       await load(41, [
-        stat(1, 'GoalLeader', { goals: 12, kills: 20 }),
-        stat(2, 'KillLeader', { goals: 3, kills: 90 }),
+        stat(1, 'GoalLeader', { goals: 12, kills: 20, isPlayoffs: true }),
+        stat(2, 'KillLeader', { goals: 3, kills: 90, isPlayoffs: true }),
+        stat(3, 'RegOnly', { goals: 99, kills: 99, isPlayoffs: false }),
       ]);
 
+      // punches is unavailable on this season -> falls back to goals
+      expect(fixture.componentInstance.activeMetric()).toBe('goals');
+      expect(players()).toEqual(['GoalLeader', 'KillLeader']);
+
+      // Flip sort direction, then change initialMetric -> direction resets to desc
+      fixture.componentInstance.sortBy('goals');
+      expect(fixture.componentInstance.sortDirection()).toBe('asc');
+
+      fixture.componentRef.setInput('initialMetric', 'kills');
+      fixture.detectChanges();
       expect(fixture.componentInstance.activeMetric()).toBe('kills');
+      expect(fixture.componentInstance.sortDirection()).toBe('desc');
       expect(players()).toEqual(['KillLeader', 'GoalLeader']);
     });
   });

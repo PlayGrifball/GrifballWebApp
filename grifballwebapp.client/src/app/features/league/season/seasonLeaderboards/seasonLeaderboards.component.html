@@ -1,6 +1,6 @@
-<div class="hud-page" [class.hud-waiting]="!summaryDone()">
+<div class="hud-page">
   <div class="hud-page-head">
-    <a class="hud-kicker leaderboards-kicker" [routerLink]="['/season', shownSeasonID()]">&gt; {{summary()?.seasonName ?? 'Season'}} · Season stats</a>
+    <a class="hud-kicker leaderboards-kicker" [routerLink]="['/season', shownSeasonID()]">&gt; @if (summary(); as s) {{{s.seasonName}}} @else {&nbsp;} · Season stats</a>
     <h1 class="hud-title">Leaderboards</h1>
   </div>
 
@@ -12,6 +12,10 @@
 
   @if (noStats()) {
     <app-data-notice message="Player stats weren't recorded for this season." [sourceUrl]="summary()?.historicalSourceUrl" />
+  } @else if (loadFailed()) {
+    <p class="hud-empty hud-empty--error" role="alert">The leaderboards couldn't be loaded.</p>
+  } @else if (loading()) {
+    <app-skeleton label="leaderboards" shape="cards" [count]="6" height="320px" cardWidth="360px" />
   } @else if (showCards()) {
     <div class="lb-controls">
       @if (!isTournament()) {
@@ -25,38 +29,40 @@
     </div>
 
     @if (cards().length > 0) {
-      <div class="lb-grid">
+      <div class="lb-grid hud-lb-grid">
         @for (card of cards(); track card.metric.id) {
-          <section class="lb-card hud-panel hud-panel--chamfer" [attr.aria-labelledby]="'lb-card-' + card.metric.id">
-            <header class="lb-card__head">
+          <section class="lb-card hud-lb-card hud-panel hud-panel--chamfer" [attr.aria-labelledby]="'lb-card-' + card.metric.id">
+            <header class="lb-card__head hud-lb-card__head">
               <div class="lb-card__title-wrap">
-                <h2 [id]="'lb-card-' + card.metric.id" class="lb-card__title">{{card.metric.label}}</h2>
+                <h2 [id]="'lb-card-' + card.metric.id" class="lb-card__title hud-lb-card__title">{{card.metric.label}}</h2>
                 @if (card.metric.isRate) {
                   <span class="hud-label lb-card__badge">Min 5 GP</span>
                 }
               </div>
-              <a class="hud-more lb-card__more" [routerLink]="['/season', shownSeasonID()]" [queryParams]="{ rankBy: card.metric.id }" fragment="season-players">Full table &gt;</a>
+              <a class="hud-more lb-card__more" [routerLink]="['/season', shownSeasonID()]" [queryParams]="{ rankBy: card.metric.id, phase: activePhaseQueryParam() }" fragment="season-players">Full table &gt;</a>
             </header>
 
-            <div class="lb-card__scroll" tabindex="0" role="region" [attr.aria-label]="card.metric.label + ' top 15'"> <!-- //NOSONAR(S6845): a scrollable region, focusable so a keyboard can scroll it -->
+            <div class="lb-card__scroll hud-lb-card__scroll" tabindex="0" role="region" [attr.aria-label]="card.metric.label + ' leaderboard'"> <!-- //NOSONAR(S6845): a scrollable region, focusable so a keyboard can scroll it -->
               @if (card.rows.length > 0) {
-                <ol class="lb-list">
+                <ol class="lb-list hud-lb-list">
                   @for (item of card.rows; track item.entry.row.userID + '-' + item.entry.row.isPlayoffs + '-' + item.entry.row.stintIndex + '-' + item.entry.row.teamID) {
                     @let p = item.entry.row;
-                    <li class="lb-row" [class.lb-row--unranked]="item.entry.rank == null">
-                      <span class="lb-row__rank">{{item.entry.rank ?? '-'}}</span>
-                      <div class="lb-row__who">
-                        <a class="lb-row__player" [routerLink]="['/profile', p.userID]" [title]="p.gamertag">{{p.gamertag}}</a>
-                        <div class="lb-row__meta hud-muted">
-                          @if (p.teamID) {<a class="lb-row__team" [routerLink]="['/season', shownSeasonID(), 'team', p.teamID]" [title]="p.teamName ?? ''">{{p.teamName}}</a>} @else {No team}@if (item.entry.subLabel) { · {{item.entry.subLabel}}}@if (p.tradeNote) { · {{p.tradeNote}}} · {{p.gamesPlayed}} GP
+                    <li class="lb-row hud-lb-row" [class.lb-row--unranked]="item.entry.rank == null">
+                      <span class="lb-row__rank hud-lb-row__rank">
+                        @if (item.entry.rank != null) {{{item.entry.rank}}} @else {<span aria-hidden="true">-</span><span class="visually-hidden">Unranked</span>}
+                      </span>
+                      <div class="lb-row__who hud-lb-row__who">
+                        <a class="lb-row__player hud-lb-row__entity hud-text-link" [routerLink]="['/profile', p.userID]" [title]="p.gamertag">{{p.gamertag}}</a>
+                        <div class="lb-row__meta hud-lb-row__meta hud-muted">
+                          @if (p.teamID) {<a class="lb-row__team hud-text-link" [routerLink]="['/season', shownSeasonID(), 'team', p.teamID]" [title]="p.teamName ?? ''">{{p.teamName}}</a>} @else {No team}@if (item.entry.subLabel) { · {{item.entry.subLabel}}}@if (p.tradeNote) { · {{p.tradeNote}}} · {{p.gamesPlayed}} GP
                         </div>
                       </div>
-                      <span class="lb-row__val">{{item.valueText}}</span>
+                      <span class="lb-row__val hud-lb-row__val">{{item.valueText}}</span>
                     </li>
                   }
                 </ol>
               } @else {
-                <p class="hud-muted lb-card__empty">No players match.</p>
+                <p class="hud-muted lb-card__empty hud-lb-empty">No players match.</p>
               }
             </div>
           </section>
@@ -66,7 +72,7 @@
       @if (hasRateCard()) {
         <p class="hud-muted lb-rate-note">Rate cards (per-game, K/D, Win %, averages) require at least 5 games played to rank. Players under 5 GP are listed unranked at the bottom.</p>
       }
-    } @else if (statsLoaded()) {
+    } @else {
       <p class="hud-empty">No player stats recorded for this phase yet.</p>
     }
   }

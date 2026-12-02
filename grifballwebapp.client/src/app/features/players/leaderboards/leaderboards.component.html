@@ -21,17 +21,17 @@
   @if (spotlight(); as s) {
     <app-player-spotlight [player]="s" [board]="board()" (boardChange)="focusBoard($event)" (closed)="clearSpotlight()" />
   } @else if (spotlightLoading()) {
-    <app-skeleton label="all-time records" shape="block" height="200px" />
+    <app-skeleton label="all-time records" [count]="3" />
   } @else if (spotlightError(); as err) {
     <p class="hud-empty hud-empty--error" role="alert">{{ err }}</p>
   }
 
   @if (boards()) {
-    <div class="alltime-grid">
+    <div class="alltime-grid hud-lb-grid">
       <!-- Championships -->
-      <section id="alltime-rings" class="alltime-card hud-panel hud-panel--chamfer" [class.alltime-card--focused]="spotlight() && board() === 'rings'" aria-labelledby="alltime-title-rings">
-        <header class="alltime-card__head">
-          <h2 id="alltime-title-rings" class="alltime-card__title">Championships</h2>
+      <section id="alltime-rings" class="alltime-card hud-lb-card hud-panel hud-panel--chamfer" [class.alltime-card--focused]="spotlight() && board() === 'rings'" aria-labelledby="alltime-title-rings">
+        <header class="alltime-card__head hud-lb-card__head">
+          <h2 id="alltime-title-rings" class="alltime-card__title hud-lb-card__title">Championships</h2>
           @if (spotlight(); as s) {
             <span class="hud-label" [class.hud-label--accent]="s.rings.rank != null">{{s.rings.rank != null ? '#' + s.rings.rank + ' of ' + s.rings.totalRanked : 'Unranked'}}</span>
           } @else {
@@ -39,67 +39,75 @@
           }
         </header>
 
-        <div class="alltime-card__scroll" tabindex="0" role="region" aria-label="Championships leaderboard"> <!-- //NOSONAR(S6845): a scrollable region, focusable so a keyboard can scroll it -->
-          <ol class="alltime-list">
-            @for (p of ringLeaders(); track p.userID) {
-              <li class="alltime-row" [class.board__row--highlighted]="spotlight()?.userID === p.userID">
-                <span class="alltime-row__rank">{{p.rank}}</span>
-                <div class="alltime-row__who">
-                  <a class="board__entity" [routerLink]="['/profile', p.userID]" [title]="p.gamertag">{{p.gamertag}}</a>
-                  <div class="board__titles">
-                    @for (title of p.titles; track title.seasonID + title.tier; let last = $last) {
-                      <a [routerLink]="['/season', title.seasonID]"><span class="board__title-name">{{title.seasonName}}</span> ({{title.tier}})@if (!last) {,}</a>
-                    }
+        <div class="alltime-card__scroll hud-lb-card__scroll" tabindex="0" role="region" aria-label="Championships leaderboard"> <!-- //NOSONAR(S6845): a scrollable region, focusable so a keyboard can scroll it -->
+          @if (ringLeaders().length > 0) {
+            <ol class="alltime-list hud-lb-list">
+              @for (p of ringLeaders(); track p.userID) {
+                <li class="alltime-row hud-lb-row" [class.board__row--highlighted]="spotlight()?.userID === p.userID">
+                  <span class="alltime-row__rank hud-lb-row__rank">{{p.rank}}</span>
+                  <div class="alltime-row__who hud-lb-row__who">
+                    <a class="board__entity hud-lb-row__entity hud-text-link" [routerLink]="['/profile', p.userID]" [title]="p.gamertag">{{p.gamertag}}</a>
+                    <div class="board__titles">
+                      @for (title of p.titles; track title.seasonID + '-' + title.tier + '-' + title.teamID; let last = $last) {
+                        <span class="board__title-item"><a class="hud-text-link" [routerLink]="['/season', title.seasonID]"><span><span class="board__title-name">{{title.seasonName}}</span> ({{title.tier}})</span></a>@if (!last) {,}</span>
+                      }
+                    </div>
                   </div>
-                </div>
-                <span class="alltime-row__val">{{p.ringsCount}}</span>
-              </li>
-            }
-          </ol>
+                  <span class="alltime-row__val hud-lb-row__val">{{p.ringsCount}}</span>
+                </li>
+              }
+            </ol>
+          } @else {
+            <p class="hud-muted hud-lb-empty">No leaders for this filter.</p>
+          }
         </div>
 
         @if (ringsSpotlightOutsideTop() && spotlight(); as s) {
           <div class="alltime-card__pinned board__row--highlighted">
-            <span class="alltime-row__rank">{{s.rings.rank ?? '-'}}</span>
-            <a class="board__entity" [routerLink]="['/profile', s.userID]" [title]="s.gamertag">{{s.gamertag}}</a>
-            <span class="alltime-row__val">{{s.rings.statValue}}</span>
+            <span class="alltime-row__rank hud-lb-row__rank" [attr.role]="s.rings.rank == null ? 'img' : null" [attr.aria-label]="s.rings.rank == null ? 'Unranked' : null">{{s.rings.rank ?? '-'}}</span>
+            <a class="board__entity hud-lb-row__entity hud-text-link" [routerLink]="['/profile', s.userID]" [title]="s.gamertag">{{s.gamertag}}</a>
+            <span class="alltime-row__val hud-lb-row__val">{{s.rings.statValue}}</span>
           </div>
         }
       </section>
 
       <!-- Dynasties -->
-      <section id="alltime-dynasties" class="alltime-card hud-panel hud-panel--chamfer" [class.alltime-card--focused]="spotlight() && board() === 'dynasties'" aria-labelledby="alltime-title-dynasties">
-        <header class="alltime-card__head">
-          <h2 id="alltime-title-dynasties" class="alltime-card__title">Dynasties</h2>
+      <section id="alltime-dynasties" class="alltime-card hud-lb-card hud-panel hud-panel--chamfer" [class.alltime-card--focused]="spotlight() && board() === 'dynasties'" aria-labelledby="alltime-title-dynasties">
+        <header class="alltime-card__head hud-lb-card__head">
+          <h2 id="alltime-title-dynasties" class="alltime-card__title hud-lb-card__title">Dynasties</h2>
           <span class="hud-label">Top {{dynasties().length}}</span>
         </header>
 
-        <div class="alltime-card__scroll" tabindex="0" role="region" aria-label="Dynasties leaderboard"> <!-- //NOSONAR(S6845): a scrollable region, focusable so a keyboard can scroll it -->
-          <ol class="alltime-list">
-            @for (t of dynasties(); track t.latestTeamID) {
-              <li class="alltime-row">
-                <span class="alltime-row__rank">{{t.rank}}</span>
-                <div class="alltime-row__who">
-                  <a class="board__entity" [routerLink]="['/history', 'team', t.latestTeamID]" [title]="t.teamName">{{t.teamName}}</a>
-                  <div class="board__titles">
-                    <span class="hud-muted">{{t.seasonsActive}} seasons:</span>
-                    @for (title of t.titles; track title.seasonID + title.tier; let last = $last) {
-                      <a [routerLink]="['/season', title.seasonID, 'team', title.teamID]"><span class="board__title-name">{{title.seasonName}}</span> ({{title.tier}})@if (!last) {,}</a>
-                    }
+        <div class="alltime-card__scroll hud-lb-card__scroll" tabindex="0" role="region" aria-label="Dynasties leaderboard"> <!-- //NOSONAR(S6845): a scrollable region, focusable so a keyboard can scroll it -->
+          @if (dynasties().length > 0) {
+            <ol class="alltime-list hud-lb-list">
+              @for (t of dynasties(); track t.latestTeamID) {
+                <li class="alltime-row hud-lb-row">
+                  <span class="alltime-row__rank hud-lb-row__rank">{{t.rank}}</span>
+                  <div class="alltime-row__who hud-lb-row__who">
+                    <a class="board__entity hud-lb-row__entity hud-text-link" [routerLink]="['/history', 'team', t.latestTeamID]" [title]="t.teamName">{{t.teamName}}</a>
+                    <div class="board__titles">
+                      <span class="hud-muted">{{t.seasonsActive}} seasons:</span>
+                      @for (title of t.titles; track title.seasonID + '-' + title.tier + '-' + title.teamID; let last = $last) {
+                        <span class="board__title-item"><a class="hud-text-link" [routerLink]="['/season', title.seasonID, 'team', title.teamID]"><span><span class="board__title-name">{{title.seasonName}}</span> ({{title.tier}})</span></a>@if (!last) {,}</span>
+                      }
+                    </div>
                   </div>
-                </div>
-                <span class="alltime-row__val">{{t.championshipsCount}}</span>
-              </li>
-            }
-          </ol>
+                  <span class="alltime-row__val hud-lb-row__val">{{t.championshipsCount}}</span>
+                </li>
+              }
+            </ol>
+          } @else {
+            <p class="hud-muted hud-lb-empty">No leaders for this filter.</p>
+          }
         </div>
       </section>
 
       <!-- Metric cards: Goals, Kills, Games played, Carrier stops -->
       @for (card of metricCards(); track card.id) {
-        <section [id]="'alltime-' + card.id" class="alltime-card hud-panel hud-panel--chamfer" [class.alltime-card--focused]="spotlight() && board() === card.id" [attr.aria-labelledby]="'alltime-title-' + card.id">
-          <header class="alltime-card__head">
-            <h2 [id]="'alltime-title-' + card.id" class="alltime-card__title">{{card.title}}</h2>
+        <section [id]="'alltime-' + card.id" class="alltime-card hud-lb-card hud-panel hud-panel--chamfer" [class.alltime-card--focused]="spotlight() && board() === card.id" [attr.aria-labelledby]="'alltime-title-' + card.id">
+          <header class="alltime-card__head hud-lb-card__head">
+            <h2 [id]="'alltime-title-' + card.id" class="alltime-card__title hud-lb-card__title">{{card.title}}</h2>
             @if (card.spotlightDetail; as d) {
               <span class="hud-label" [class.hud-label--accent]="d.rank != null">{{d.rank != null ? '#' + d.rank + ' of ' + d.totalRanked : 'Unranked'}}</span>
             } @else {
@@ -107,35 +115,39 @@
             }
           </header>
 
-          <div class="alltime-card__scroll" tabindex="0" role="region" [attr.aria-label]="card.title + ' leaderboard'"> <!-- //NOSONAR(S6845): a scrollable region, focusable so a keyboard can scroll it -->
-            <ol class="alltime-list">
-              @for (p of card.leaders; track p.userID) {
-                <li class="alltime-row" [class.board__row--highlighted]="spotlight()?.userID === p.userID">
-                  <span class="alltime-row__rank">{{p.rank}}</span>
-                  <div class="alltime-row__who">
-                    <a class="board__entity" [routerLink]="['/profile', p.userID]" [title]="p.gamertag">{{p.gamertag}}</a>
-                    <div class="alltime-row__meta hud-muted">
-                      <span>{{p.gamesPlayed}} GP</span>@if (p.perGame != null && p.gamesDecidedByVote) {<span> ({{p.gamesDecidedByVote}} by vote)</span>}
-                      <span>· {{p.seasonsCount}} {{p.seasonsCount === 1 ? 'season' : 'seasons'}}</span>
+          <div class="alltime-card__scroll hud-lb-card__scroll" tabindex="0" role="region" [attr.aria-label]="card.title + ' leaderboard'"> <!-- //NOSONAR(S6845): a scrollable region, focusable so a keyboard can scroll it -->
+            @if (card.leaders.length > 0) {
+              <ol class="alltime-list hud-lb-list">
+                @for (p of card.leaders; track p.userID) {
+                  <li class="alltime-row hud-lb-row" [class.board__row--highlighted]="spotlight()?.userID === p.userID">
+                    <span class="alltime-row__rank hud-lb-row__rank">{{p.rank}}</span>
+                    <div class="alltime-row__who hud-lb-row__who">
+                      <a class="board__entity hud-lb-row__entity hud-text-link" [routerLink]="['/profile', p.userID]" [title]="p.gamertag">{{p.gamertag}}</a>
+                      <div class="alltime-row__meta hud-lb-row__meta hud-muted">
+                        <span>{{p.gamesPlayed}} GP</span>@if (p.perGame != null && p.gamesDecidedByVote) {<span> ({{p.gamesDecidedByVote}} by vote)</span>}
+                        <span>· {{p.seasonsCount}} {{p.seasonsCount === 1 ? 'season' : 'seasons'}}</span>
+                      </div>
                     </div>
-                  </div>
-                  <div class="alltime-row__stat">
-                    <span class="alltime-row__val">{{p.statValue}}</span>
-                    @if (card.showPerGame) {
-                      <span class="alltime-row__sub hud-muted">{{p.perGameText}} / G</span>
-                    }
-                  </div>
-                </li>
-              }
-            </ol>
+                    <div class="alltime-row__stat">
+                      <span class="alltime-row__val hud-lb-row__val">{{p.statValue}}</span>
+                      @if (card.showPerGame) {
+                        <span class="alltime-row__sub hud-muted">{{p.perGameText}} / G</span>
+                      }
+                    </div>
+                  </li>
+                }
+              </ol>
+            } @else {
+              <p class="hud-muted hud-lb-empty">No leaders for this filter.</p>
+            }
           </div>
 
           @if (card.spotlightOutsideTop && card.spotlightDetail && spotlight(); as s) {
             <div class="alltime-card__pinned board__row--highlighted">
-              <span class="alltime-row__rank">{{card.spotlightDetail.rank ?? '-'}}</span>
-              <a class="board__entity" [routerLink]="['/profile', s.userID]" [title]="s.gamertag">{{s.gamertag}}</a>
+              <span class="alltime-row__rank hud-lb-row__rank" [attr.role]="card.spotlightDetail.rank == null ? 'img' : null" [attr.aria-label]="card.spotlightDetail.rank == null ? 'Unranked' : null">{{card.spotlightDetail.rank ?? '-'}}</span>
+              <a class="board__entity hud-lb-row__entity hud-text-link" [routerLink]="['/profile', s.userID]" [title]="s.gamertag">{{s.gamertag}}</a>
               <div class="alltime-row__stat">
-                <span class="alltime-row__val">{{card.spotlightDetail.statValue}}</span>
+                <span class="alltime-row__val hud-lb-row__val">{{card.spotlightDetail.statValue}}</span>
                 @if (card.spotlightDetail.secondaryText) {
                   <span class="alltime-row__sub hud-muted">{{card.spotlightDetail.secondaryText}}</span>
                 }
@@ -148,6 +160,6 @@
   } @else if (loaded()) {
     <p class="hud-muted">The leaderboards couldn't be loaded.</p>
   } @else {
-    <app-skeleton label="the leaderboards" shape="table" [count]="10" [columns]="4" />
+    <app-skeleton label="the leaderboards" shape="cards" [count]="6" height="320px" cardWidth="360px" />
   }
 </div>

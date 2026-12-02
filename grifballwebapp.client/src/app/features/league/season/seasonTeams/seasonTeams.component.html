@@ -15,7 +15,7 @@
     </app-backfilled-banner>
   }
 
-  <app-season-tabs [seasonID]="seasonID()" active="teams" [showLeaderboards]="(summary()?.playerStatCount ?? 0) > 0" />
+  <app-season-tabs [seasonID]="seasonID()" active="teams" [showLeaderboards]="summary() == null || summary()!.playerStatCount > 0" />
 
   <!-- Toolbar: Search filter, summary count, and Draft board shortcut -->
   <div class="teams-toolbar hud-panel hud-panel--soft">

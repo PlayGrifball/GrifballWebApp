@@ -25,10 +25,14 @@ export class SeasonLeaderboardsStore {
   readonly summary = this._summary.asReadonly();
   private readonly _summaryDone = signal(false);
   readonly summaryDone = this._summaryDone.asReadonly();
+  private readonly _summaryFailed = signal(false);
+  readonly summaryFailed = this._summaryFailed.asReadonly();
   private readonly _stats = signal<SeasonPlayerStatDto[]>([]);
   readonly stats = this._stats.asReadonly();
   private readonly _statsLoaded = signal(false);
   readonly statsLoaded = this._statsLoaded.asReadonly();
+  private readonly _statsFailed = signal(false);
+  readonly statsFailed = this._statsFailed.asReadonly();
 
   /** A backfilled or ended season without any player stats says so instead of empty cards. */
   readonly noStats = computed(() => missing(this.summary(), s => s.playerStatCount));
@@ -36,23 +40,28 @@ export class SeasonLeaderboardsStore {
   constructor() {
     effect(() => {
       const routeSeasonID = this.seasonID.value();
-      if (routeSeasonID === undefined)
-        return;
-      untracked(() => this.show(routeSeasonID));
+      if (routeSeasonID !== undefined)
+        untracked(() => this.show(routeSeasonID));
     });
     liveData<SeasonLiveDto>(
       () => this.shownSeasonID() ? seasonTopics(this.shownSeasonID()) : [],
       page => {
-        if (page.seasonID === this.shownSeasonID()) {
-          this._stats.set(page.playerStats);
-          this._statsLoaded.set(true);
-        }
+        if (page.seasonID !== this.shownSeasonID())
+          return true;
+        this._stats.set(page.playerStats);
+        this._statsLoaded.set(true);
+        this._statsFailed.set(false);
+        if (!page.summary)
+          return false;
+        this._summary.set(page.summary);
+        this._summaryDone.set(true);
+        this._summaryFailed.set(false);
         return true;
       },
       () => {
         const id = this.shownSeasonID();
         if (id)
-          this.loadStats(id);
+          this.load(id);
       },
     );
   }
@@ -60,8 +69,10 @@ export class SeasonLeaderboardsStore {
   private show(routeSeasonID: number): void {
     this._summary.set(null);
     this._summaryDone.set(false);
+    this._summaryFailed.set(false);
     this._stats.set([]);
     this._statsLoaded.set(false);
+    this._statsFailed.set(false);
     this._shownSeasonID.set(routeSeasonID);
     if (routeSeasonID !== 0) {
       this.load(routeSeasonID);
@@ -76,7 +87,9 @@ export class SeasonLeaderboardsStore {
         },
         error: () => {
           this._summaryDone.set(true);
+          this._summaryFailed.set(true);
           this._statsLoaded.set(true);
+          this._statsFailed.set(true);
         },
       });
   }
@@ -88,21 +101,25 @@ export class SeasonLeaderboardsStore {
         next: s => {
           this._summary.set(s);
           this._summaryDone.set(true);
+          this._summaryFailed.set(false);
         },
-        error: () => this._summaryDone.set(true),
+        error: () => {
+          this._summaryDone.set(true);
+          this._summaryFailed.set(true);
+        },
       });
-    this.loadStats(seasonID);
-  }
-
-  private loadStats(seasonID: number): void {
     this.seasons.getSeasonPlayerStats({ seasonID })
       .pipe(whileCurrent(seasonID, this.shownSeasonID))
       .subscribe({
         next: rows => {
           this._stats.set(rows);
           this._statsLoaded.set(true);
+          this._statsFailed.set(false);
         },
-        error: () => this._statsLoaded.set(true),
+        error: () => {
+          this._statsLoaded.set(true);
+          this._statsFailed.set(true);
+        },
       });
   }
 }

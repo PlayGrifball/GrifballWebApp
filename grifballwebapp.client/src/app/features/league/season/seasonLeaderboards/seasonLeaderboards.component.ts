@@ -1,15 +1,23 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, numberAttribute, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, numberAttribute } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import type { SeasonSummaryDto } from '@api/models';
 import { BackfilledBannerComponent, DataNoticeComponent } from '@shared/dataNotice/dataNotice.component';
+import { describePage, PageDescription } from '@shared/pageMeta';
+import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { combinePhases } from '../seasonPlayerStats/combinePhases';
 import {
   CARD_METRICS,
+  filterStatsByPhase,
   formatMetricValue,
+  hasBallStats,
+  hasGrabStats,
+  matchesStatQuery,
   type MetricDefinition,
   type RankedStatRow,
   rankSeasonStats,
+  STAT_PHASES,
+  type StatPhase,
 } from '../seasonPlayerStats/seasonLeaderboard';
-import type { StatPhase } from '../seasonPlayerStats/seasonPlayerStats.component';
 import { SeasonTabsComponent } from '../seasonTabs/seasonTabs.component';
 import { SeasonLeaderboardsStore } from './seasonLeaderboards.store';
 
@@ -25,6 +33,16 @@ export interface SeasonLeaderboardCard {
   rows: SeasonLeaderboardCardRow[];
 }
 
+/** A season's leaderboards page metadata for search engines and link previews. */
+export function describeSeasonLeaderboards(summary: SeasonSummaryDto): PageDescription {
+  const season = summary.division ? `${summary.seasonName} – ${summary.division}` : summary.seasonName;
+  return {
+    title: `${season} · Leaderboards`,
+    description: `Top players and stat leaders for ${season} (${summary.leagueName}).`,
+    path: `/season/${summary.seasonID}/leaderboards`,
+  };
+}
+
 /** The season's dedicated Leaderboards tab: a single-page card grid of Top-15 leaders across ~15 primary stats. */
 @Component({
   selector: 'app-season-leaderboards',
@@ -33,6 +51,7 @@ export interface SeasonLeaderboardCard {
     SeasonTabsComponent,
     BackfilledBannerComponent,
     DataNoticeComponent,
+    SkeletonComponent,
   ],
   templateUrl: './seasonLeaderboards.component.html',
   styleUrl: './seasonLeaderboards.component.scss',
@@ -48,29 +67,37 @@ export class SeasonLeaderboardsComponent {
   readonly shownSeasonID = this.store.shownSeasonID;
   readonly summary = this.store.summary;
   readonly summaryDone = this.store.summaryDone;
+  readonly summaryFailed = this.store.summaryFailed;
   readonly stats = this.store.stats;
   readonly statsLoaded = this.store.statsLoaded;
+  readonly statsFailed = this.store.statsFailed;
   readonly noStats = this.store.noStats;
   readonly isTournament = computed(() => this.summary()?.format === 'Tournament');
-  readonly showCards = computed(() => this.shownSeasonID() > 0 && this.summaryDone() && !this.noStats());
+  readonly loadFailed = computed(() => this.statsFailed() || (this.summaryFailed() && this.shownSeasonID() === 0));
+  readonly loading = computed(() => !this.noStats() && !this.loadFailed() && (!this.summaryDone() || !this.statsLoaded()));
+  readonly showCards = computed(() => this.shownSeasonID() > 0 && this.summaryDone() && this.statsLoaded() && !this.noStats() && !this.loadFailed());
 
-  readonly phase = signal<StatPhase>('all');
-  readonly query = signal('');
+  readonly phase = linkedSignal<number, StatPhase>({
+    source: this.seasonID,
+    computation: () => 'all',
+  });
+  readonly query = linkedSignal<number, string>({
+    source: this.seasonID,
+    computation: () => '',
+  });
 
-  readonly phases: { id: StatPhase; title: string }[] = [
-    { id: 'all', title: 'All' },
-    { id: 'regular', title: 'Regular season' },
-    { id: 'playoffs', title: 'Playoffs' },
-  ];
+  readonly phases = STAT_PHASES;
 
   private readonly combined = computed(() => combinePhases(this.stats()));
-  private readonly showBall = computed(() => this.stats().some(p => p.punches != null || p.swordKills != null));
-  private readonly showGrabs = computed(() => this.stats().some(p =>
-    p.grabs != null || p.battingAverage != null || p.scoringAverage != null || p.combinedAverage != null));
+  private readonly showBall = computed(() => hasBallStats(this.stats()));
+  private readonly showGrabs = computed(() => hasGrabStats(this.stats()));
 
-  private readonly inPhase = computed(() => {
-    const phase = this.isTournament() ? 'all' : this.phase();
-    return phase === 'all' ? this.combined() : this.stats().filter(p => p.isPlayoffs === (phase === 'playoffs'));
+  private readonly inPhase = computed(() =>
+    filterStatsByPhase(this.stats(), this.combined(), this.isTournament() ? 'all' : this.phase()));
+
+  readonly activePhaseQueryParam = computed<StatPhase | undefined>(() => {
+    const p = this.isTournament() ? 'all' : this.phase();
+    return p !== 'all' ? p : undefined;
   });
 
   readonly cards = computed<SeasonLeaderboardCard[]>(() => {
@@ -85,9 +112,7 @@ export class SeasonLeaderboardsComponent {
       .filter(m => rows.some(r => m.value(r) != null))
       .map(metric => {
         const ranked = rankSeasonStats(rows, metric.id, 'desc');
-        const filtered = query
-          ? ranked.filter(r => r.row.gamertag.toLowerCase().includes(query) || (r.row.teamName?.toLowerCase().includes(query) ?? false))
-          : ranked;
+        const filtered = query ? ranked.filter(r => matchesStatQuery(r.row, query)) : ranked;
         return {
           metric,
           rows: filtered.slice(0, SEASON_CARD_LIMIT).map(entry => ({
@@ -102,6 +127,10 @@ export class SeasonLeaderboardsComponent {
 
   constructor() {
     this.store.seasonID.use(this.seasonID);
+    describePage(() => {
+      const summary = this.summary();
+      return summary ? describeSeasonLeaderboards(summary) : null;
+    });
   }
 
   search(event: Event): void {

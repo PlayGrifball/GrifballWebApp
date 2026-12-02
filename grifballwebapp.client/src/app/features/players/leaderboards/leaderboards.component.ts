@@ -1,4 +1,4 @@
-import { formatNumber } from '@angular/common';
+import { DOCUMENT, formatNumber } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, LOCALE_ID, OnInit, signal, viewChild } from '@angular/core';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
@@ -60,6 +60,7 @@ export interface MetricCardModel {
 export class LeaderboardsComponent implements OnInit {
   private readonly store = inject(LeaderboardsStore);
   private readonly locale = inject(LOCALE_ID);
+  private readonly document = inject(DOCUMENT);
 
   readonly boards = this.store.boards;
   readonly loaded = this.store.loaded;
@@ -135,7 +136,7 @@ export class LeaderboardsComponent implements OnInit {
 
   focusBoard(board: Board): void {
     this.board.set(board);
-    const el = document.getElementById(`alltime-${board}`);
+    const el = this.document.getElementById(`alltime-${board}`);
     el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 }

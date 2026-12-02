@@ -1,11 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import type { SeasonPlayerStatDto, SeasonSummaryDto } from '@api/models';
 import { SeasonService } from '@api/services/season.service';
 import { seasonInfo } from '@shared/testing/seasonInfo.stub';
 import { SeasonSummaryService } from '../seasonSummary';
-import { SeasonLeaderboardsComponent } from './seasonLeaderboards.component';
+import { describeSeasonLeaderboards, SeasonLeaderboardsComponent } from './seasonLeaderboards.component';
 
 function summaryDto(id: number, changes: Partial<SeasonSummaryDto> = {}): SeasonSummaryDto {
   return {
@@ -40,7 +40,7 @@ describe('SeasonLeaderboardsComponent', () => {
     summaries = jasmine.createSpyObj<SeasonSummaryService>('SeasonSummaryService', ['get']);
     seasons.getCurrentSeasonId.and.returnValue(of(9));
     seasons.getSeasonPlayerStats.and.returnValue(of([
-      stat(1, 'Alpha', { goals: 12, kills: 70, gamesPlayed: 10 }),
+      stat(1, 'Alpha', { goals: 12, kills: 70, gamesPlayed: 10, tradeNote: 'From Red' }),
       stat(2, 'Bravo', { teamID: null, teamName: null, goals: 12, kills: 90, gamesPlayed: 6 }),
       stat(3, 'SubShort', { goals: 4, kills: 40, deaths: 2, kdRatio: 20, gamesPlayed: 2, roleNote: 'Sub' }),
     ]));
@@ -62,8 +62,20 @@ describe('SeasonLeaderboardsComponent', () => {
   const el = () => fixture.nativeElement as HTMLElement;
   const cardTitles = () => Array.from(el().querySelectorAll('.lb-card__title')).map(h => h.textContent!.trim());
 
-  it('renders the ~15 primary stat cards, omitting Deaths and Losses, with Full table links and Sub labels', () => {
+  it('shows a skeleton while loading summary or stats, then renders the ~15 primary stat cards', () => {
+    const pendingStats = new Subject<SeasonPlayerStatDto[]>();
+    seasons.getSeasonPlayerStats.and.returnValue(pendingStats);
     fixture.detectChanges();
+    expect(el().querySelector('app-skeleton')).not.toBeNull();
+    expect(el().querySelector('.lb-grid')).toBeNull();
+
+    pendingStats.next([
+      stat(1, 'Alpha', { goals: 12, kills: 70, gamesPlayed: 10, tradeNote: 'From Red' }),
+      stat(2, 'Bravo', { teamID: null, teamName: null, goals: 12, kills: 90, gamesPlayed: 6 }),
+      stat(3, 'SubShort', { goals: 4, kills: 40, deaths: 2, kdRatio: 20, gamesPlayed: 2, roleNote: 'Sub' }),
+    ]);
+    fixture.detectChanges();
+    expect(el().querySelector('app-skeleton')).toBeNull();
 
     expect(el().querySelector('h1')!.textContent).toBe('Leaderboards');
     const activeTab = el().querySelector('app-season-tabs .hud-tab--active')!;
@@ -82,27 +94,69 @@ describe('SeasonLeaderboardsComponent', () => {
     const ranks = Array.from(goalsCard.querySelectorAll('.lb-row__rank')).map(r => r.textContent!.trim());
     expect(ranks).toEqual(['1', '1', '3']);
     expect(goalsCard.textContent).toContain('Sub');
+    expect(goalsCard.textContent).toContain('From Red');
 
-    // Rate card puts < 5 GP at bottom unranked
+    // Rate card puts < 5 GP at bottom unranked with accessible Unranked text
     const kdCard = el().querySelector('section[aria-labelledby="lb-card-kdRatio"]')!;
     const kdRows = Array.from(kdCard.querySelectorAll('.lb-row')).map(r => [
       r.querySelector('.lb-row__rank')!.textContent!.trim(),
       r.querySelector('.lb-row__player')!.textContent!.trim(),
     ]);
-    expect(kdRows[2]).toEqual(['-', 'SubShort']);
+    expect(kdRows[2]).toEqual(['-Unranked', 'SubShort']);
   });
 
-  it('caps each card at Top 15 and includes conditional ball/grabs cards when recorded', () => {
-    const many = Array.from({ length: 20 }, (_, i) => stat(i + 1, `Player${i + 1}`, { goals: 30 - i, punches: 10 + i }));
+  it('caps each card at Top 15 and includes conditional ball and grab cards when recorded', () => {
+    const many = Array.from({ length: 20 }, (_, i) => stat(i + 1, `Player${i + 1}`, {
+      goals: 30 - i, punches: 10 + i, grabs: 15 + i, battingAverage: 55, scoringAverage: 70, combinedAverage: 62,
+    }));
     seasons.getSeasonPlayerStats.and.returnValue(of(many));
     fixture.detectChanges();
 
     expect(cardTitles()).toContain('Punches');
+    expect(cardTitles()).toContain('Grabs');
+    expect(cardTitles()).toContain('Batting avg');
     const goalsCard = el().querySelector('section[aria-labelledby="lb-card-goals"]')!;
     expect(goalsCard.querySelectorAll('.lb-row')).toHaveSize(15);
   });
 
-  it('filters cards by gamertag/team while preserving season rank, and hides phases for Tournaments', () => {
+  it('filters by phase while preserving phase on Full table links, resets on season change, and shows empty states', () => {
+    seasons.getSeasonPlayerStats.and.returnValue(of([
+      stat(1, 'Alpha', { isPlayoffs: false, goals: 10 }),
+      stat(2, 'PlayoffStar', { isPlayoffs: true, goals: 8 }),
+    ]));
+    fixture.detectChanges();
+
+    const phaseButtons = Array.from(el().querySelectorAll<HTMLButtonElement>('[aria-label="Phase"] button'));
+    phaseButtons[2].click();
+    fixture.detectChanges();
+
+    const goalsCard = el().querySelector('section[aria-labelledby="lb-card-goals"]')!;
+    expect(goalsCard.textContent).toContain('PlayoffStar');
+    expect(goalsCard.textContent).not.toContain('Alpha');
+    expect(goalsCard.querySelector('.lb-card__more')!.getAttribute('href')).toBe('/season/5?rankBy=goals&phase=playoffs#season-players');
+
+    // Non-matching search shows "No players match."
+    const input = el().querySelector<HTMLInputElement>('.lb-search')!;
+    input.value = 'nobody';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(goalsCard.textContent).toContain('No players match.');
+
+    // Switching season resets phase & search
+    fixture.componentRef.setInput('seasonID', '0');
+    fixture.detectChanges();
+    expect(fixture.componentInstance.shownSeasonID()).toBe(9);
+    expect(fixture.componentInstance.phase()).toBe('all');
+    expect(fixture.componentInstance.query()).toBe('');
+
+    // Empty phase message when stats array is empty
+    seasons.getSeasonPlayerStats.and.returnValue(of([]));
+    fixture.componentRef.setInput('seasonID', '6');
+    fixture.detectChanges();
+    expect(el().textContent).toContain('No player stats recorded for this phase yet.');
+  });
+
+  it('hides phases for Tournaments and keeps season rank when filtering', () => {
     summaries.get.and.returnValue(of(summaryDto(5, { format: 'Tournament' })));
     fixture.detectChanges();
 
@@ -125,5 +179,26 @@ describe('SeasonLeaderboardsComponent', () => {
     expect(el().querySelector('.lb-grid')).toBeNull();
     expect(el().querySelector('app-data-notice')!.textContent).toContain("Player stats weren't recorded for this season.");
     expect(el().querySelector('app-data-notice a')!.getAttribute('href')).toBe(url);
+  });
+
+  it('shows an error alert when loading stats fails', () => {
+    seasons.getSeasonPlayerStats.and.returnValue(throwError(() => new Error('down')));
+    fixture.detectChanges();
+
+    const alert = el().querySelector('[role="alert"]')!;
+    expect(alert.textContent).toContain("couldn't be loaded");
+  });
+
+  it('describes the season leaderboards page metadata with and without division', () => {
+    expect(describeSeasonLeaderboards(summaryDto(5, { seasonName: 'Summer League 2010', division: 'Pro', leagueName: 'AGLA' }))).toEqual({
+      title: 'Summer League 2010 – Pro · Leaderboards',
+      description: 'Top players and stat leaders for Summer League 2010 – Pro (AGLA).',
+      path: '/season/5/leaderboards',
+    });
+    expect(describeSeasonLeaderboards(summaryDto(12, { seasonName: 'Autumn Brawl', division: null, leagueName: 'Grifball' }))).toEqual({
+      title: 'Autumn Brawl · Leaderboards',
+      description: 'Top players and stat leaders for Autumn Brawl (Grifball).',
+      path: '/season/12/leaderboards',
+    });
   });
 });
