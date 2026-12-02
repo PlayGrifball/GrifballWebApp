@@ -26,10 +26,6 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
     public const string LateLeagueRecord = "MMR >= 0 AND Wins >= 0 AND Losses >= 0 AND WinStreak >= 0 AND LossStreak >= 0"
         + " AND (WinStreak = 0 OR LossStreak = 0) AND WinStreak <= Wins AND LossStreak <= Losses";
 
-    /// <summary>A proof the model knows, with when it was made, and only of an account the user is tied to (User.VerifyXbox).</summary>
-    public static readonly string XboxVerificationOfATie = "(XboxVerification IS NULL AND XboxVerifiedAt IS NULL)"
-        + $" OR (XboxVerification IN ({(int)XboxProof.DiscordConnection}, {(int)XboxProof.XboxSignIn}) AND XboxVerifiedAt IS NOT NULL AND XboxUserID IS NOT NULL)";
-
     public void Configure(EntityTypeBuilder<User> entity)
     {
         entity.ToTable("Users", "Auth", tb =>
@@ -39,7 +35,6 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
             tb.HasCheckConstraint("CK_Auth_Users_RegionHasSource", RegionHasSource);
             tb.HasCheckConstraint("CK_Auth_Users_KnownProfilePicture", KnownProfilePicture);
             tb.HasCheckConstraint("CK_Auth_Users_LateLeagueRecord", LateLeagueRecord);
-            tb.HasCheckConstraint("CK_Auth_Users_XboxVerificationOfATie", XboxVerificationOfATie);
         });
 
         entity.Property(e => e.DisplayName).HasMaxLength(User.DisplayNameMaxLength);

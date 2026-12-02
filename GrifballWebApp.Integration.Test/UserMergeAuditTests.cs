@@ -561,29 +561,27 @@ public class UserMergeAuditTests
     }
 
     [Test]
-    public async Task Undo_BringsBackTheLoginOfATypedAccountTheMergeLetGo()
+    public async Task Undo_OfAMergeOfTwoPlayersWithXboxAccounts_GivesEachTheirMainAndItsLoginBack()
     {
-        // The target proved its own account, so the source's typed one isn't taken: its login goes, and is in the manifest
-        _real.VerifyXbox(10, XboxProof.XboxSignIn, _time.GetUtcNow().UtcDateTime);
-        var source = User.Seed(userName: "typed", xboxUser: XboxUser.FromXbox(20, "Typed Tag"));
+        var source = User.Seed(userName: "other", xboxUser: XboxUser.FromXbox(20, "Other Tag"));
         _context.Users.Add(source);
         await _context.SaveChangesAsync();
 
         await _merges.Merge(_real.Id, source.Id);
         _context.ChangeTracker.Clear();
-        var record = await _context.UserMerges.SingleAsync();
-        var dropped = MergeManifest.Parse(record.Manifest).Entries.Count(e => e.Op == MergeManifestOp.Deleted && e.Table.EndsWith("UserLogins", StringComparison.Ordinal));
-        var merged = await _context.UserLogins.Where(l => l.LoginProvider == "Xbox").Select(l => l.ProviderKey).ToListAsync();
+        var merged = string.Join(",", await _context.UserLogins.Where(l => l.UserId == _real.Id).OrderBy(l => l.ProviderKey).Select(l => l.ProviderKey).ToListAsync());
+        var mergedMain = (await _context.Users.SingleAsync(u => u.Id == _real.Id)).XboxUserID;
 
-        await _audit.Undo(record.UserMergeID, "wrong person");
+        await _audit.Undo((await _context.UserMerges.SingleAsync()).UserMergeID, "wrong person");
 
         _context.ChangeTracker.Clear();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(string.Join(",", merged), Is.EqualTo("10"));
-            Assert.That(dropped, Is.EqualTo(1));
+            Assert.That((merged, mergedMain), Is.EqualTo(("10,20", (long?)20)), "Merged: the source's account is the main, and the old one still signs them in");
             Assert.That(string.Join(",", await _context.UserLogins.Where(l => l.UserId == source.Id).Select(l => l.ProviderKey).ToListAsync()), Is.EqualTo("20"));
+            Assert.That(string.Join(",", await _context.UserLogins.Where(l => l.UserId == _real.Id).Select(l => l.ProviderKey).ToListAsync()), Is.EqualTo("10"));
             Assert.That((await _context.Users.SingleAsync(u => u.Id == source.Id)).XboxUserID, Is.EqualTo(20));
+            Assert.That((await _context.Users.SingleAsync(u => u.Id == _real.Id)).XboxUserID, Is.EqualTo(10));
         }
     }
 }

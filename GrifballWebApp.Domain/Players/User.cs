@@ -14,7 +14,6 @@ namespace GrifballWebApp.Domain.Players;
 /// <item>made by <see cref="Register"/> (a person) or <see cref="ImportPlaceholder"/> (a dummy user for a gamertag);</item>
 /// <item>tied to an Xbox account and untied (<see cref="TieToXbox(XboxUser)"/>, <see cref="UntieXbox"/>), and a dummy user
 /// made a real one or back (<see cref="BecomeRealUser"/>, <see cref="BecomeDummy"/>): the placeholder's lifecycle;</item>
-/// <item>the Xbox account proven theirs (<see cref="VerifyXbox"/>);</item>
 /// <item>linked to a Discord account (<see cref="LinkDiscord(long)"/>), a region chosen (<see cref="ChooseRegion"/>), a
 /// display name given (<see cref="Rename"/>);</item>
 /// <item>a Late League result recorded (<see cref="RecordLateLeagueWin"/>, <see cref="RecordLateLeagueLoss"/>);</item>
@@ -174,11 +173,6 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
 
     public long? XboxUserID { get; private set; }
     public XboxUser? XboxUser { get; private set; }
-    /// <summary>How the user proved the Xbox account is theirs (<see cref="VerifyXbox"/>); null while nobody has: a typed
-    /// gamertag, the import's tie, a sysadmin's.</summary>
-    public XboxProof? XboxVerification { get; private set; }
-    /// <summary>When it was proven, set with <see cref="XboxVerification"/>.</summary>
-    public DateTime? XboxVerifiedAt { get; private set; }
     public long? DiscordUserID { get; private set; }
     public DiscordUser? DiscordUser { get; private set; }
     // Read-only: other aggregates (a team, a season's signups) and Identity add these rows, never through the user (EF uses
@@ -258,38 +252,13 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         return XboxTie.Tied;
     }
 
-    /// <summary>No longer tied to an Xbox account: a sysadmin's change, another user taking it, or the proof of another account.
-    /// Untied already, nothing changes. An account never proven theirs (a typed gamertag) stops signing them in too
-    /// (<see cref="LoginsLetGo"/>): whoever does own it has no way in to an account that let it go. Unless it
-    /// <paramref name="staysALogin"/>: the user choosing another of their logins as the main one keeps them all.</summary>
-    public void UntieXbox(bool staysALogin = false)
+    /// <summary>No longer tied to an Xbox account: a sysadmin's change, another user taking it, or the user choosing another of
+    /// their logins as the main one. Untied already, nothing changes. Its login stays: it still signs them in.</summary>
+    public void UntieXbox()
     {
-        if (!staysALogin)
-            LetGoOfAnUnprovenXbox();
         XboxUserID = null;
         XboxUser = null;
-        XboxVerification = null;
-        XboxVerifiedAt = null;
         Changed();
-    }
-
-    /// <summary>
-    /// The person proved they own the Xbox account the user is tied to. Refused (false), changing nothing, for any other
-    /// account: tie it first (<see cref="TieToXbox(XboxUser)"/>). Proven again, the stronger proof stays
-    /// (<see cref="XboxProof"/>'s order); the same or a weaker one changes nothing. Untying ends it.
-    /// </summary>
-    public bool VerifyXbox(long xboxUserID, XboxProof proof, DateTime at)
-    {
-        if (!Enum.IsDefined(proof))
-            throw new ArgumentOutOfRangeException(nameof(proof));
-        if (XboxUserID != xboxUserID)
-            return false;
-        if (XboxVerification >= proof)
-            return true;
-        XboxVerification = proof;
-        XboxVerifiedAt = at;
-        Changed();
-        return true;
     }
 
     /// <summary>The login provider of an Xbox account, whose key is its XUID.</summary>
@@ -315,31 +284,6 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
             logins.Add((DiscordLoginProvider, discordUserID.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         return logins;
     }
-
-    /// <summary>
-    /// The logins of accounts the user was tied to on someone's word alone and no longer is (<see cref="UntieXbox"/>, a merge's
-    /// <see cref="TakeXboxFrom"/>): they go with the tie at the next save, unless the account is a main one again by then, theirs
-    /// or the user's who took it.
-    /// </summary>
-    public IReadOnlyList<(string Provider, string Key)> LoginsLetGo => _loginsLetGo;
-    private readonly List<(string Provider, string Key)> _loginsLetGo = [];
-
-    /// <summary>The logins let go are dealt with (the save that removes them): nothing is left to remove.</summary>
-    public void ForgetLoginsLetGo() => _loginsLetGo.Clear();
-
-    private void LetGoOfAnUnprovenXbox()
-    {
-        if (XboxUserID is long xuid && XboxVerification is null)
-            _loginsLetGo.Add((XboxLoginProvider, xuid.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-    }
-
-    /// <summary>
-    /// Whether the login is of an account nobody proved is the user's: their main Xbox account while it is unverified (a typed
-    /// gamertag's login, which the rule made). It lets the account's owner in, but it is no sign-in the user is known to have:
-    /// it doesn't count as one where a way to sign in must be left, or where an account is taken to be someone's.
-    /// </summary>
-    public bool IsUnprovenLogin(string loginProvider, string providerKey)
-        => loginProvider == XboxLoginProvider && XboxVerification is null && IsMainAccountLogin(loginProvider, providerKey);
 
     /// <summary>Whether the login is one a main account needs (<see cref="MainAccountLogins"/>): it can't be let go while it is.</summary>
     public bool IsMainAccountLogin(string loginProvider, string providerKey) => MainAccountLogins().Contains((loginProvider, providerKey));
@@ -506,26 +450,15 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
     }
 
     /// <summary>A merge: the source's Xbox account becomes this user's, in place of any it had, and the source is untied.
-    /// Nothing changes when the source has none. Except that an account this user has proven theirs (<see cref="VerifyXbox"/>) is never
-    /// replaced by another: it is the one fact about them the merge may not lose, and the source's tie goes with the source.</summary>
+    /// Nothing changes when the source has none. The account it had stays one it signs in with.</summary>
     public void TakeXboxFrom(User from)
     {
         ArgumentNullException.ThrowIfNull(from);
         if (from == this || from.XboxUserID is not long xboxUserID)
             return;
-        if (XboxVerification is not null && XboxUserID != xboxUserID)
-            return;
-        // The account it replaces was never proven theirs: its login goes with it
-        if (XboxUserID != xboxUserID)
-            LetGoOfAnUnprovenXbox();
         // The keys alone, as EF fixes the navigations up from them (either user's may be loaded)
         from.XboxUserID = null;
         XboxUserID = xboxUserID;
-        // The proof is of the account, so it goes with it
-        XboxVerification = from.XboxVerification;
-        XboxVerifiedAt = from.XboxVerifiedAt;
-        from.XboxVerification = null;
-        from.XboxVerifiedAt = null;
         Changed();
         from.Changed();
     }

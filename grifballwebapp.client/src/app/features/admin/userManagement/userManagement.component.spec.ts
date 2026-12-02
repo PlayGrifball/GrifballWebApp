@@ -64,20 +64,13 @@ describe('UserManagementComponent', () => {
     expect(component.displayedColumns).toContain('actions');
   });
 
-  it('says how each player is verified, if they are', () => {
-    const column = component.columns.find(c => c.columnDef === 'xboxVerification')!;
-    const cell = (xboxVerification: UserResponseDto['xboxVerification']) => column.cell({ xboxVerification } as UserResponseDto);
-
-    expect([cell(null), cell('DiscordConnection'), cell('XboxSignIn')]).toEqual(['No', 'Discord', 'Xbox sign-in']);
-  });
-
   describe('generatePasswordResetLink', () => {
     it('should call generatePasswordResetLink for any user', () => {
       const user: UserResponseDto = {
         userID: 1,
         userName: 'oauthuser',
         externalAuthCount: 1,
-        hasPassword: false, xboxVerification: null,
+        hasPassword: false,
         lockoutEnd: null,
         lockoutEnabled: false,
         isDummyUser: false,
@@ -108,7 +101,7 @@ describe('UserManagementComponent', () => {
         userID: 1,
         userName: 'internaluser',
         externalAuthCount: 0,
-        hasPassword: true, xboxVerification: null,
+        hasPassword: true,
         lockoutEnd: null,
         lockoutEnabled: false,
         isDummyUser: false,
@@ -139,7 +132,7 @@ describe('UserManagementComponent', () => {
         userID: 1,
         userName: 'testuser',
         externalAuthCount: 0,
-        hasPassword: true, xboxVerification: null,
+        hasPassword: true,
         lockoutEnd: null,
         lockoutEnabled: false,
         isDummyUser: false,
@@ -174,7 +167,7 @@ describe('UserManagementComponent', () => {
         userID: 1,
         userName: 'testuser',
         externalAuthCount: 0,
-        hasPassword: true, xboxVerification: null,
+        hasPassword: true,
         lockoutEnd: null,
         lockoutEnabled: false,
         isDummyUser: false,
@@ -210,7 +203,7 @@ describe('UserManagementComponent', () => {
         userID: 1,
         userName: 'testuser',
         externalAuthCount: 0,
-        hasPassword: true, xboxVerification: null,
+        hasPassword: true,
         lockoutEnd: null,
         lockoutEnabled: false,
         isDummyUser: false,
@@ -246,7 +239,7 @@ describe('UserManagementComponent', () => {
         userID: 1,
         userName: 'testuser',
         externalAuthCount: 0,
-        hasPassword: true, xboxVerification: null,
+        hasPassword: true,
         lockoutEnd: null,
         lockoutEnabled: false,
         isDummyUser: false,
@@ -276,7 +269,7 @@ describe('UserManagementComponent', () => {
         userID: 1,
         userName: 'testuser',
         externalAuthCount: 0,
-        hasPassword: true, xboxVerification: null,
+        hasPassword: true,
         lockoutEnd: null,
         lockoutEnabled: false,
         isDummyUser: false,
@@ -306,7 +299,7 @@ describe('UserManagementComponent', () => {
         userID: 1,
         userName: 'multiauth',
         externalAuthCount: 3,
-        hasPassword: false, xboxVerification: null,
+        hasPassword: false,
         lockoutEnd: null,
         lockoutEnabled: false,
         isDummyUser: false,
@@ -381,7 +374,7 @@ describe('UserManagementComponent user table', () => {
       results: [{
         userID: 1, userName: 'grif', lockoutEnd: '2026-03-04T05:06:00+00:00', lockoutEnabled: true, isDummyUser: false,
         accessFailedCount: 0, region: null, displayName: 'Grif', gamertag: 'SgtGrif', discord: null,
-        externalAuthCount: 0, hasPassword: true, xboxVerification: null, roles: [],
+        externalAuthCount: 0, hasPassword: true, roles: [],
       }],
     });
     await fixture.whenStable();
@@ -395,7 +388,7 @@ describe('UserManagementComponent user table', () => {
     expect(cells).not.toContain('null');
     expect(cells).not.toContain('true');
     const headers = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('th')).map(th => th.textContent!.trim());
-    expect(headers).toEqual(['User ID', 'Username', 'Lockout ends', 'Lockout enabled', 'Failed sign-ins', 'Region', 'Display name', 'Gamertag', 'Verified', 'Discord', 'Linked logins', 'Actions']);
+    expect(headers).toEqual(['User ID', 'Username', 'Lockout ends', 'Lockout enabled', 'Failed sign-ins', 'Region', 'Display name', 'Gamertag', 'Discord', 'Linked logins', 'Actions']);
     // The actions stay in sight at the right edge, however far the table scrolls: past it, EDIT looked gone
     const actions = (fixture.nativeElement as HTMLElement).querySelector('tr.mat-mdc-row td:last-child')!;
     expect(actions.classList).toContain('mat-mdc-table-sticky');

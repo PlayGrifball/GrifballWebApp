@@ -11,35 +11,34 @@ public interface IXboxSignInService
 {
     /// <summary>
     /// Gets the account an Xbox sign-in signs in to ready, so the usual external sign-in finds it by the login: the one with
-    /// the login already, which the account whose main Xbox account it is always has (typed or proven: User.MainAccountLogins);
+    /// the login already, which the account whose main Xbox account it is always has (User.MainAccountLogins);
     /// else a new one. Returns why not, or null.
     /// </summary>
     Task<string?> PrepareSignInAsync(ExternalLoginInfo info, CancellationToken ct = default);
 
-    /// <summary>Links the Xbox sign-in to the signed-in user, verifying the account. Returns why not, or null.</summary>
+    /// <summary>Links the Xbox sign-in to the signed-in user, as one more account they sign in with: their main one when they had
+    /// none. Returns why not, or null.</summary>
     Task<XboxLinkResult> LinkAsync(int userId, UserLoginInfo info, CancellationToken ct = default);
 
     /// <summary>
-    /// Proves the user's Xbox account from the Xbox connection Discord has verified on the Discord account that gave
-    /// <paramref name="accessToken"/>. Returns why not, or null. With replacesATiedAccount false (a proof made as they sign in,
-    /// unasked) it never swaps the gamertag they have for another.
+    /// Gives a user with no Xbox account the one Discord has verified as connected to the Discord account that gave
+    /// <paramref name="accessToken"/>. Returns why not, or null. It never changes the gamertag of a user who has one.
+    /// <paramref name="asked"/> is false as they sign in: then claims a sysadmin rejected aren't made again.
     /// </summary>
-    Task<XboxLinkResult> VerifyWithDiscordAsync(int userId, string accessToken, bool replacesATiedAccount = true, CancellationToken ct = default);
+    Task<XboxLinkResult> VerifyWithDiscordAsync(int userId, string accessToken, bool asked = true, CancellationToken ct = default);
 
-    /// <summary>The user's gamertag and whether its Xbox account is proven theirs; null when there is no such user.</summary>
+    /// <summary>The user's gamertag, and how they can get one; null when there is no such user.</summary>
     Task<XboxVerificationDto?> StatusAsync(int userId, CancellationToken ct = default);
 }
 
-/// <summary>Whether a user's Xbox account is verified.</summary>
+/// <summary>A user's gamertag, and the ways this server offers to get one.</summary>
 public class XboxVerificationDto
 {
-    /// <summary>This server offers Sign in with Xbox, the way to verify.</summary>
+    /// <summary>This server offers Sign in with Xbox.</summary>
     public bool Offered { get; set; }
-    /// <summary>This server can also prove it from the Xbox account connected to their Discord.</summary>
+    /// <summary>This server can also take it from the Xbox account connected to their Discord.</summary>
     public bool DiscordOffered { get; set; }
     public string? Gamertag { get; set; }
-    /// <summary>How it was proven; null while unverified.</summary>
-    public XboxProof? Proof { get; set; }
 }
 
 /// <param name="Refusal">Why it wasn't linked; null when it was.</param>
@@ -91,11 +90,11 @@ public class XboxSignInService : IXboxSignInService
         if (owner is not null && owner.Id != userId)
             return new(LinkedToAnotherUser, Conflict: true);
 
-        var proof = await _proofs.Prove(userId, xuid, XboxProof.XboxSignIn, replacesATiedAccount: true, ct);
-        if (proof.Outcome is not XboxProofOutcome.Verified)
-            return new(proof.Refusal, proof.Outcome is XboxProofOutcome.HeldByAccount or XboxProofOutcome.OtherAccountVerified);
+        var proof = await _proofs.Prove(userId, xuid, asked: true, ct);
+        if (proof.Outcome is XboxProofOutcome.HeldByAccount or XboxProofOutcome.Refused)
+            return new(proof.Refusal, proof.Outcome is XboxProofOutcome.HeldByAccount);
 
-        // Proving it made it their main account, and so their login already (User.MainAccountLogins): added here only when it didn't
+        // Their main account is their login already (User.MainAccountLogins): added here for one more beside the main they have
         if (owner is null && await _userManager.FindByLoginAsync(info.LoginProvider, info.ProviderKey) is null)
         {
             var user = await _userManager.FindByIdAsync(userId.ToString());
@@ -108,7 +107,7 @@ public class XboxSignInService : IXboxSignInService
     public const string NoXboxConnection = "Your Discord has no verified Xbox account connected. Connect one in Discord (Settings, Connections), or sign in with Xbox instead.";
     public const string DiscordUnavailable = "Couldn't ask Discord for your connections just now. Try again in a few minutes.";
 
-    public async Task<XboxLinkResult> VerifyWithDiscordAsync(int userId, string accessToken, bool replacesATiedAccount = true, CancellationToken ct = default)
+    public async Task<XboxLinkResult> VerifyWithDiscordAsync(int userId, string accessToken, bool asked = true, CancellationToken ct = default)
     {
         DiscordXboxConnection? connection;
         try
@@ -123,27 +122,25 @@ public class XboxSignInService : IXboxSignInService
         if (connection is null)
             return new(NoXboxConnection);
 
-        var proof = await _proofs.ProveDiscordConnection(userId, connection.Id, connection.Name, replacesATiedAccount, ct);
-        return proof.Outcome is XboxProofOutcome.Verified
-            ? new()
-            : new(proof.Refusal, proof.Outcome is XboxProofOutcome.HeldByAccount or XboxProofOutcome.OtherAccountVerified);
+        var proof = await _proofs.ProveDiscordConnection(userId, connection.Id, connection.Name, asked, ct);
+        return proof.Outcome is XboxProofOutcome.Verified ? new() : new(proof.Refusal, proof.Outcome is XboxProofOutcome.HeldByAccount);
     }
 
     public Task<XboxVerificationDto?> StatusAsync(int userId, CancellationToken ct = default)
         => _context.Users.Where(u => u.Id == userId)
-            .Select(u => new XboxVerificationDto { Gamertag = u.XboxUser != null ? u.XboxUser.Gamertag : null, Proof = u.XboxVerification })
+            .Select(u => new XboxVerificationDto { Gamertag = u.XboxUser != null ? u.XboxUser.Gamertag : null })
             .FirstOrDefaultAsync(ct);
 
-    /// <summary>The proof a sign-in brings. One that can't be recorded (a merge conflict) doesn't stop the sign-in.</summary>
+    /// <summary>A user with no main Xbox account gets the one they signed in with. One that can't be given (a merge conflict) doesn't
+    /// stop the sign-in.</summary>
     private async Task ProveAfterSignIn(int userId, long xuid, CancellationToken ct)
     {
-        // Unasked: it never swaps a gamertag they have (a sysadmin's change, say) for the login's
-        var proof = await _proofs.Prove(userId, xuid, XboxProof.XboxSignIn, replacesATiedAccount: false, ct);
-        if (proof.Outcome is not XboxProofOutcome.Verified)
-            _logger.LogWarning("User {UserId} signed in with Xbox but was not verified: {Outcome} {Reason}", userId, proof.Outcome, proof.Refusal);
+        var proof = await _proofs.Prove(userId, xuid, asked: false, ct);
+        if (proof.Outcome is XboxProofOutcome.HeldByAccount or XboxProofOutcome.Refused)
+            _logger.LogWarning("User {UserId} signed in with Xbox but it is not their main account: {Outcome} {Reason}", userId, proof.Outcome, proof.Refusal);
     }
 
-    /// <summary>A first Xbox sign-in: a new player named after the gamertag, with the login, verified. All or nothing.</summary>
+    /// <summary>A first Xbox sign-in: a new player named after the gamertag, with the login, and the account as their main. All or nothing.</summary>
     private async Task<string?> RegisterAsync(ExternalLoginInfo info, long xuid, CancellationToken ct)
     {
         var name = await FreeUserName(info.Principal.FindFirstValue(ClaimTypes.Name));
@@ -156,7 +153,7 @@ public class XboxSignInService : IXboxSignInService
         }
 
         // A refused proof has rolled the account back already
-        var proof = await _proofs.Prove(user.Id, xuid, XboxProof.XboxSignIn, replacesATiedAccount: true, ct);
+        var proof = await _proofs.Prove(user.Id, xuid, asked: true, ct);
         if (proof.Outcome is not XboxProofOutcome.Verified)
             return proof.Refusal;
 

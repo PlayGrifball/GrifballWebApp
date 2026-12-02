@@ -21,7 +21,7 @@ namespace GrifballWebApp.Server.Identity;
 public class IdentityController : ControllerBase
 {
     /// <summary>The authentication property of a Discord sign-in that asked for the person's connections too (every Discord sign-in does),
-    /// so that the proof of their Xbox account can be tried as they come back.</summary>
+    /// so that a player with no gamertag can be given their Xbox account as they come back.</summary>
     public const string AskedForConnectionsItem = "grif.askedForConnections";
     // What the Discord provider asks for by itself (identify), and the connections. No email: the site never asked for one
     private static readonly string[] DiscordScopesWithConnections = ["identify", "connections"];
@@ -145,7 +145,7 @@ public class IdentityController : ControllerBase
         if (IsAppRelativePath(followUp))
             redirectUrl += "&followUp=" + Uri.EscapeDataString(followUp!);
         var properties = _signInManager.ConfigureExternalAuthenticationProperties(provider, redirectUrl);
-        // Discord's connections too, in this one trip, to prove the Xbox account of an unverified player as they come back
+        // Discord's connections too, in this one trip, to give a player with no gamertag their Xbox account as they come back
         if (provider == DiscordAccountLinkService.DiscordProvider)
         {
             properties.Items[AskedForConnectionsItem] = "true";
@@ -242,12 +242,12 @@ public class IdentityController : ControllerBase
 
     /// <summary>
     /// A Discord sign-in asked for the person's connections (<see cref="AskedForConnectionsItem"/>) and holds the token for them: for a
-    /// player whose Xbox account isn't verified, the proof from the connection Discord has verified is tried as they sign in. It never
+    /// player with no gamertag, the Xbox account Discord has verified as connected is given to them as they sign in. It never
     /// stops the sign-in (they are told on the verify page, with its choices, when it isn't made), and a locked account is left as it is.
     /// </summary>
     private async Task TryProveFromConnectionsAsync(User user, ExternalLoginInfo info, CancellationToken ct)
     {
-        if (user.XboxVerification is not null
+        if (user.XboxUserID is not null
             || info.AuthenticationProperties is not { } properties || !properties.Items.TryGetValue(AskedForConnectionsItem, out var asked) || asked != "true")
             return;
         var token = info.AuthenticationTokens?.FirstOrDefault(t => t.Name == "access_token")?.Value;
@@ -255,7 +255,7 @@ public class IdentityController : ControllerBase
             return;
         try
         {
-            await _xbox.VerifyWithDiscordAsync(user.Id, token, replacesATiedAccount: false, ct: ct);
+            await _xbox.VerifyWithDiscordAsync(user.Id, token, asked: false, ct: ct);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -276,8 +276,7 @@ public class IdentityController : ControllerBase
         {
             return null;
         }
-        // The login of a gamertag someone typed for it is no sign-in of anyone's yet
-        return (await _userManager.GetLoginsAsync(user)).All(l => user.IsUnprovenLogin(l.LoginProvider, l.ProviderKey)) ? user : null;
+        return (await _userManager.GetLoginsAsync(user)).Count == 0 ? user : null;
     }
 
     /// <summary>Why an external sign-in was refused, or null when it found no account.</summary>

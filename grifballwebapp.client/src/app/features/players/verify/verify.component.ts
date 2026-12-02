@@ -56,8 +56,8 @@ export class VerifyComponent implements OnInit {
     this.location.replaceState('/verify');
     this.externalLogins.verifyMyXboxWithDiscord().subscribe({
       next: () => {
-        this._message.set('Verified with the Xbox account connected to your Discord.');
-        // Its status was asked for as the page opened, before this proof: ask again
+        this._message.set('Your gamertag is set from the Xbox account connected to your Discord.');
+        // Its status was asked for as the page opened, before this: ask again
         this.prompt()?.reload();
       },
       error: (e: HttpErrorResponse) => {

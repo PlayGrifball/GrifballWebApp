@@ -21577,8 +21577,7 @@
           "regionID",
           "roles",
           "userID",
-          "userName",
-          "xboxVerification"
+          "userName"
         ],
         "type": "object",
         "properties": {
@@ -21620,15 +21619,6 @@
           },
           "gamertag": {
             "type": "string",
-            "nullable": true
-          },
-          "xboxVerification": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/XboxProof"
-              }
-            ],
-            "description": "How the user proved the gamertag's Xbox account is theirs; null while unverified. Shown, never edited.",
             "nullable": true
           },
           "discord": {
@@ -22061,47 +22051,29 @@
         "additionalProperties": false,
         "description": "One of an Xbox account's saved Halo games: its result for the account's team, and the account's own line."
       },
-      "XboxProof": {
-        "enum": [
-          "DiscordConnection",
-          "XboxSignIn"
-        ],
-        "type": "string",
-        "description": "How a person proved an Xbox account is theirs (M:GrifballWebApp.Domain.Players.User.VerifyXbox(System.Int64,GrifballWebApp.Domain.Players.XboxProof,System.DateTime)), weakest first."
-      },
       "XboxVerificationDto": {
         "required": [
           "discordOffered",
           "gamertag",
-          "offered",
-          "proof"
+          "offered"
         ],
         "type": "object",
         "properties": {
           "offered": {
             "type": "boolean",
-            "description": "This server offers Sign in with Xbox, the way to verify."
+            "description": "This server offers Sign in with Xbox."
           },
           "discordOffered": {
             "type": "boolean",
-            "description": "This server can also prove it from the Xbox account connected to their Discord."
+            "description": "This server can also take it from the Xbox account connected to their Discord."
           },
           "gamertag": {
             "type": "string",
             "nullable": true
-          },
-          "proof": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/XboxProof"
-              }
-            ],
-            "description": "How it was proven; null while unverified.",
-            "nullable": true
           }
         },
         "additionalProperties": false,
-        "description": "Whether a user's Xbox account is verified."
+        "description": "A user's gamertag, and the ways this server offers to get one."
       },
       "XuidLookupStatusDto": {
         "required": [

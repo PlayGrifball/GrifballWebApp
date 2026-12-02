@@ -114,15 +114,15 @@ site's `/verify` page, which the Discord bot's `/verify` and Verify Gamertag but
   describes. It also signs in, and makes an account for, a player who has none.
 - **The Xbox account connected to their Discord**: Discord's `connections` scope on the existing Discord sign-in
   (no new Discord setting; the redirect is `/signin-discord` as ever). Every Discord sign-in asks for it in the same trip and,
-  for a player whose Xbox account isn't verified, tries the proof as they come back (so existing players are verified the next time they sign
-  in, and the bot's link lands on `/verify` already verified). Done unasked, it never swaps a gamertag the player has for another: it
-  confirms the one they have, or ties one to a player with none. From `/verify` the button does the same trip and may change it. Discord documents a connection's `id` only as
+  for a player with no gamertag, gives them that Xbox account as they come back (so the bot's link lands on `/verify` with the
+  gamertag already set). It never changes a gamertag a player has. From `/verify` the button does the same trip. Discord documents a connection's `id` only as
   "id of the connection account", so the site checks whether it is the XUID of an account with the connection's
   gamertag, and otherwise looks the verified gamertag up; the shape of the id (never its value) is logged.
 
-How each user was verified is on the user (`XboxVerification`, `XboxVerifiedAt`) and in the sysadmin user list's
-Verified column. A typed or imported tie is unverified; a proof replaces it. Signing in with Xbox takes the account that has that XUID tied,
-typed or proven, whatever other ways in it has (as a Discord sign-in takes the account the bot linked to that Discord user);
+Nothing records how a gamertag was set: a typed one (from before, or a sysadmin's) is as good as any. A player's Xbox accounts are
+logins, like their Discord ones: the first is their main (their gamertag), signing in with another adds it as one more login, and
+they choose which is the main on their profile. Signing in with Xbox takes the account that has that XUID as its main or a login,
+whatever other ways in it has (as a Discord sign-in takes the account the bot linked to that Discord user);
 linking Xbox from another signed-in account does not take it from the account that has it: that one is signed in to first.
 
 ### Halo Infinite

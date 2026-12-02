@@ -270,7 +270,7 @@ test('the user search box debounces typing and the table shows the filtered user
   // GrifballWebApp.Server UserResponseDto, as the API sends it.
   const user = (userID: number, userName: string, displayName: string, gamertag: string): UserResponseDto => ({
     userID, userName, lockoutEnd: null, lockoutEnabled: true, isDummyUser: false, accessFailedCount: 0, region: null, regionID: null,
-    displayName, gamertag, discord: null, externalAuthCount: 0, hasPassword: true, xboxVerification: null, roles: [],
+    displayName, gamertag, discord: null, externalAuthCount: 0, hasPassword: true, roles: [],
   });
   const users = [user(1, 'grif', 'Grif', 'SgtGrif'), user(2, 'simmons', 'Simmons', 'Simmons')];
   const requests = await mockBackend(page, {

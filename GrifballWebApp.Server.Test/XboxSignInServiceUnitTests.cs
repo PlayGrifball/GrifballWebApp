@@ -29,7 +29,7 @@ public class XboxSignInServiceUnitTests
         _userManager.FindByIdAsync("5").Returns(_user);
         _userManager.AddLoginAsync(_user, _info).Returns(IdentityResult.Success);
         _proofs = Substitute.For<IXboxProofService>();
-        _proofs.Prove(5, 100, XboxProof.XboxSignIn, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(new XboxProofResult(XboxProofOutcome.Verified));
+        _proofs.Prove(5, 100, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(new XboxProofResult(XboxProofOutcome.Verified));
         _service = new XboxSignInService(_userManager, Substitute.For<IApplicationDbContext>(), _proofs, NullLogger<XboxSignInService>.Instance, Substitute.For<IDiscordConnectionsClient>());
     }
 
@@ -43,8 +43,18 @@ public class XboxSignInServiceUnitTests
 
         Assert.That(result, Is.EqualTo(new XboxLinkResult()));
         await _userManager.Received(1).AddLoginAsync(_user, _info);
-        // Asked for: linking may replace a typed gamertag
-        await _proofs.Received(1).Prove(5, 100, XboxProof.XboxSignIn, true, Arg.Any<CancellationToken>());
+        await _proofs.Received(1).Prove(5, 100, true, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task Link_ASecondXboxAccount_IsAddedAsALogin_BesideTheMainTheyHave()
+    {
+        _proofs.Prove(5, 100, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(new XboxProofResult(XboxProofOutcome.HasAnother, "kept"));
+
+        var result = await _service.LinkAsync(5, _info);
+
+        Assert.That(result, Is.EqualTo(new XboxLinkResult()));
+        await _userManager.Received(1).AddLoginAsync(_user, _info);
     }
 
     [Test]
@@ -55,15 +65,14 @@ public class XboxSignInServiceUnitTests
         var result = await _service.LinkAsync(5, _info);
 
         Assert.That(result, Is.EqualTo(new XboxLinkResult(XboxSignInService.LinkedToAnotherUser, Conflict: true)));
-        await _proofs.DidNotReceiveWithAnyArgs().Prove(default, default, default, default, default);
+        await _proofs.DidNotReceiveWithAnyArgs().Prove(default, default, default, default);
     }
 
     [TestCase(XboxProofOutcome.HeldByAccount, true)]
-    [TestCase(XboxProofOutcome.OtherAccountVerified, true)]
     [TestCase(XboxProofOutcome.Refused, false)]
     public async Task Link_ARefusedProof_AddsNoLogin(XboxProofOutcome outcome, bool conflict)
     {
-        _proofs.Prove(5, 100, XboxProof.XboxSignIn, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(new XboxProofResult(outcome, "no"));
+        _proofs.Prove(5, 100, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(new XboxProofResult(outcome, "no"));
 
         var result = await _service.LinkAsync(5, _info);
 
@@ -75,11 +84,10 @@ public class XboxSignInServiceUnitTests
     public async Task SignIn_WithAKnownLogin_ProvesIt_EvenWhenRefused()
     {
         _userManager.FindByLoginAsync("Xbox", "100").Returns(_user);
-        _proofs.Prove(5, 100, XboxProof.XboxSignIn, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(new XboxProofResult(XboxProofOutcome.Refused, "no"));
+        _proofs.Prove(5, 100, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(new XboxProofResult(XboxProofOutcome.Refused, "no"));
 
         Assert.That(await _service.PrepareSignInAsync(_info), Is.Null, "The proof doesn't stop the sign-in");
-        // Unasked: a sign-in never swaps the gamertag they have (a sysadmin's change) for the login's
-        await _proofs.Received(1).Prove(5, 100, XboxProof.XboxSignIn, false, Arg.Any<CancellationToken>());
+        await _proofs.Received(1).Prove(5, 100, false, Arg.Any<CancellationToken>());
     }
 
     [Test]
@@ -89,7 +97,7 @@ public class XboxSignInServiceUnitTests
         _userManager.IsLockedOutAsync(_user).Returns(true);
 
         Assert.That(await _service.PrepareSignInAsync(_info), Is.Null, "The usual sign-in refuses it");
-        await _proofs.DidNotReceiveWithAnyArgs().Prove(default, default, default, default, default);
+        await _proofs.DidNotReceiveWithAnyArgs().Prove(default, default, default, default);
     }
 
     [Test]
@@ -139,11 +147,11 @@ public class XboxSignInServiceUnitTests
         _proofs.ProveDiscordConnection(5, "2535", "Sgt Grif", false, Arg.Any<CancellationToken>()).Returns(new XboxProofResult(XboxProofOutcome.Verified));
         var service = new XboxSignInService(_userManager, Substitute.For<IApplicationDbContext>(), _proofs, NullLogger<XboxSignInService>.Instance, discord);
 
-        Assert.That(await service.VerifyWithDiscordAsync(5, "token", replacesATiedAccount: false), Is.EqualTo(new XboxLinkResult()));
+        Assert.That(await service.VerifyWithDiscordAsync(5, "token", asked: false), Is.EqualTo(new XboxLinkResult()));
     }
 
     [TestCase(XboxProofOutcome.HeldByAccount, true)]
-    [TestCase(XboxProofOutcome.OtherAccountVerified, true)]
+    [TestCase(XboxProofOutcome.HasAnother, false)]
     [TestCase(XboxProofOutcome.Refused, false)]
     public async Task VerifyWithDiscord_ARefusedProof_SaysWhy(XboxProofOutcome outcome, bool conflict)
     {

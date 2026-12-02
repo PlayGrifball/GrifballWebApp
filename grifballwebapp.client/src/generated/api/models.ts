@@ -282,6 +282,5 @@ export type { VodTeamDto } from './models/vod-team-dto';
 export type { WriteBlogCommentRequest } from './models/write-blog-comment-request';
 export type { XboxAccountDto } from './models/xbox-account-dto';
 export type { XboxAccountGameDto } from './models/xbox-account-game-dto';
-export type { XboxProof } from './models/xbox-proof';
 export type { XboxVerificationDto } from './models/xbox-verification-dto';
 export type { XuidLookupStatusDto } from './models/xuid-lookup-status-dto';

@@ -81,19 +81,15 @@ public class MainAccountServiceTests
     }
 
     [Test]
-    public async Task ASysadmin_GivesALoginAndMakesItTheMain_UnverifiedUntilTheySignInWithIt()
+    public async Task ASysadmin_GivesALoginAndMakesItTheMain_AndTheOldMainStillSignsThemIn()
     {
-        var tracked = await _context.Users.SingleAsync(u => u.Id == _user.Id);
-        tracked.VerifyXbox(100, XboxProof.XboxSignIn, DateTime.UtcNow);
-        await _context.SaveChangesAsync();
-
         var refusal = await _service.AddLogin(_user.Id, "Xbox", "200", main: true);
 
         var saved = await Reload(_user);
         using (Assert.EnterMultipleScope())
         {
             Assert.That(refusal, Is.Null);
-            Assert.That((saved.XboxUserID, saved.XboxVerification), Is.EqualTo(((long?)200, (XboxProof?)null)));
+            Assert.That(saved.XboxUserID, Is.EqualTo(200));
             Assert.That(await LoginsOf(_user), Is.EqualTo("Discord:7 Xbox:100 Xbox:200"), "The old main still signs them in");
         }
     }
@@ -309,24 +305,6 @@ public class MainAccountServiceTests
             Assert.That((await Reload(_user)).XboxUserID, Is.EqualTo(100));
             Assert.That(_context.ChangeTracker.Entries().Count(), Is.Zero);
         }
-    }
-
-    [Test]
-    public async Task TheLoginOfATypedGamertag_IsNoSignInTheyAreKnownToHave_SoTheirLastRealOneStays()
-    {
-        // No password: the Discord login is the only way in they are known to have (nobody proved the Xbox account is theirs)
-        _context.DiscordUsers.Add(DiscordUser.FromDiscord(8, "eight"));
-        var bob = User.Seed(userName: "bob", normalizedUserName: "BOB", xboxUserID: 200, discordUserID: 8);
-        _context.Users.Add(bob);
-        await _context.SaveChangesAsync();
-        var logins = Logins();
-
-        var typedOnlyLeft = await logins.Unlink(bob.Id, "Discord", "8", clearsMain: true);
-        bob.VerifyXbox(200, XboxProof.XboxSignIn, DateTime.UtcNow);
-        await _context.SaveChangesAsync();
-        var provenLeft = await logins.Unlink(bob.Id, "Discord", "8", clearsMain: true);
-
-        Assert.That((typedOnlyLeft, provenLeft), Is.EqualTo((UnlinkLoginResult.LastSignInMethod, UnlinkLoginResult.Removed)));
     }
 
     [TestCase("Xbox", "200")]

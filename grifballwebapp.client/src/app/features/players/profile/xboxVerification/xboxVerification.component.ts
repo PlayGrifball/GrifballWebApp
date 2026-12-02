@@ -11,8 +11,8 @@ import { errorText } from '@shared/errorText';
 import { BROWSER_NAVIGATE } from '@shared/linkedAccounts/linkedAccounts.store';
 
 /**
- * On your own profile: the prompt to verify your gamertag by signing in with Xbox, while it isn't verified and this
- * server can do it; once verified, that it is.
+ * On your own profile: the prompt to add your gamertag from your Xbox account (signing in with Xbox, or the one connected to
+ * your Discord), while you have none and this server offers a way.
  */
 @Component({
   selector: 'app-xbox-verification',
@@ -38,7 +38,7 @@ export class XboxVerificationComponent implements OnInit {
   readonly message = this._message.asReadonly();
 
   constructor() {
-    // Verified by the link the page just finished, or in another tab
+    // Given a gamertag by the link the page just finished, or in another tab
     liveReload(() => [LiveTopics.player(this.userID())], () => this.reload());
   }
 
@@ -48,7 +48,7 @@ export class XboxVerificationComponent implements OnInit {
       this.reload();
   }
 
-  /** Off to Xbox to link it, which verifies it. */
+  /** Off to Xbox to link it: the account becomes yours. */
   verify(): void {
     this.leaveFor('Xbox', undefined, 'Failed to start Xbox sign-in');
   }
@@ -69,7 +69,7 @@ export class XboxVerificationComponent implements OnInit {
     });
   }
 
-  /** Asks the server again: a proof made on this page (the Discord one) is shown without waiting for a live change. */
+  /** Asks the server again: a gamertag given on this page (the Discord way) is shown without waiting for a live change. */
   reload(): void {
     this.externalLogins.getMyXboxVerification().subscribe({
       next: r => this._status.set(r),

@@ -107,7 +107,7 @@ public class UserMergeService : IUserMergeService
         }
 
         if (options.TransferXbox)
-            await TransferXbox(mergeTo, mergeFrom, options, ct);
+            mergeTo.TakeXboxFrom(mergeFrom);
 
         if (options.TransferTeamPlayers)
             await TransferTeamPlayers(mergeToId, mergeFromId, ct);
@@ -178,24 +178,6 @@ public class UserMergeService : IUserMergeService
         await _context.SaveChangesAsync(ct);
 
         await _context.CommitTransactionAsync(ct);
-    }
-
-    /// <summary>The source's Xbox account becomes the target's. Not taken (the target has proven another account), a source that is going
-    /// away lets it go: so its login stays where the merge put it, as one more the target signs in with (a proven one), or goes (one
-    /// that never was).</summary>
-    private async Task TransferXbox(User mergeTo, User mergeFrom, MergeOptions options, CancellationToken ct)
-    {
-        mergeTo.TakeXboxFrom(mergeFrom);
-        if (options.DeleteMergeFrom && mergeFrom.XboxUserID is not null)
-            mergeFrom.UntieXbox();
-        // The logins that go with an account never proven (User.LoginsLetGo) are removed here, not left to the save: so the
-        // manifest has them, and an undo brings them back
-        foreach (var (provider, key) in mergeTo.LoginsLetGo.Concat(mergeFrom.LoginsLetGo).ToList())
-        {
-            var login = await _context.UserLogins.FirstOrDefaultAsync(l => l.LoginProvider == provider && l.ProviderKey == key, ct);
-            if (login is not null)
-                _context.UserLogins.Remove(login);
-        }
     }
 
     /// <summary>The conflicts no merge rule can settle, for what the options transfer: thrown.</summary>

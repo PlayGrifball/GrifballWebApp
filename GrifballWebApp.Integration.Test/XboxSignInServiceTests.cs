@@ -56,7 +56,7 @@ public class XboxSignInServiceTests
         => (await _userManager.FindByLoginAsync("Xbox", Xuid.ToString()))!;
 
     [Test]
-    public async Task ANewPerson_GetsAVerifiedPlayerAccount()
+    public async Task ANewPerson_GetsAPlayerAccount_WithTheXboxAccountAsTheirMain()
     {
         var refusal = await _service.PrepareSignInAsync(Info());
 
@@ -65,7 +65,7 @@ public class XboxSignInServiceTests
         {
             Assert.That(refusal, Is.Null);
             Assert.That(user.UserName, Is.EqualTo("SomeTag"));
-            Assert.That((user.XboxUserID, user.XboxVerification), Is.EqualTo(((long?)Xuid, (XboxProof?)XboxProof.XboxSignIn)));
+            Assert.That(user.XboxUserID, Is.EqualTo(Xuid));
             Assert.That(await _userManager.IsInRoleAsync(user, SiteRoles.Player), Is.True);
         }
     }
@@ -144,7 +144,7 @@ public class XboxSignInServiceTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(refusal, Is.Null, "Nothing to make ready: Identity's sign-in refuses a locked account");
-            Assert.That((saved.Id, saved.XboxVerification), Is.EqualTo((existing.Id, (XboxProof?)null)));
+            Assert.That(saved.Id, Is.EqualTo(existing.Id));
         }
     }
 
@@ -176,7 +176,7 @@ public class XboxSignInServiceTests
     }
 
     [Test]
-    public async Task Linking_VerifiesTheUser_AndAgainChangesNothing()
+    public async Task Linking_GivesAUserWithNoneTheAccount_AndAgainChangesNothing()
     {
         var user = User.Register("alice");
         await _userManager.CreateAsync(user);
@@ -189,6 +189,28 @@ public class XboxSignInServiceTests
             Assert.That((first, again), Is.EqualTo((new XboxLinkResult(), new XboxLinkResult())));
             Assert.That((await SignedInAs()).Id, Is.EqualTo(user.Id));
             Assert.That(await _context.UserLogins.CountAsync(l => l.UserId == user.Id), Is.EqualTo(1));
+        }
+    }
+
+    [Test]
+    public async Task LinkingASecondXboxAccount_AddsItAsALogin_AndTheirMainStays()
+    {
+        // Like a second Discord: one more account they sign in with. Which is the main is theirs to choose
+        _context.XboxUsers.Add(XboxUser.FromXbox(200, "First Tag"));
+        var user = User.Seed(userName: "alice", normalizedUserName: "ALICE", xboxUserID: 200);
+        _context.Users.Add(user);
+        await _context.SaveChangesAsync();
+
+        var linked = await _service.LinkAsync(user.Id, Info());
+
+        _context.ChangeTracker.Clear();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(linked, Is.EqualTo(new XboxLinkResult()));
+            Assert.That((await _context.Users.SingleAsync(u => u.Id == user.Id)).XboxUserID, Is.EqualTo(200));
+            Assert.That(string.Join(",", await _context.UserLogins.Where(l => l.UserId == user.Id).OrderBy(l => l.ProviderKey).Select(l => l.ProviderKey).ToListAsync()),
+                Is.EqualTo("100,200"));
+            Assert.That((await SignedInAs()).Id, Is.EqualTo(user.Id), "Signing in with the second one signs them in");
         }
     }
 
@@ -243,7 +265,6 @@ public class XboxSignInServiceTests
         {
             Assert.That(refusal, Is.Null);
             Assert.That(joined.Id, Is.EqualTo(existing.Id));
-            Assert.That(joined.XboxVerification, Is.EqualTo(XboxProof.XboxSignIn), "Signing in with it proves it");
             Assert.That(await _context.Users.CountAsync(), Is.EqualTo(users), "No second account");
         }
     }
@@ -259,7 +280,7 @@ public class XboxSignInServiceTests
     }
 
     [Test]
-    public async Task Status_IsTheGamertag_AndHowItWasProven()
+    public async Task Status_IsTheGamertag()
     {
         var user = User.Register("alice");
         await _userManager.CreateAsync(user);
@@ -269,8 +290,8 @@ public class XboxSignInServiceTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That((before!.Gamertag, before.Proof), Is.EqualTo(((string?)null, (XboxProof?)null)));
-            Assert.That((after!.Gamertag, after.Proof), Is.EqualTo(("Some Tag", (XboxProof?)XboxProof.XboxSignIn)));
+            Assert.That(before!.Gamertag, Is.Null);
+            Assert.That(after!.Gamertag, Is.EqualTo("Some Tag"));
             Assert.That(await _service.StatusAsync(999), Is.Null);
         }
     }

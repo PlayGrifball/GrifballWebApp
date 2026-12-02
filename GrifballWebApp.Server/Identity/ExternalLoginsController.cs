@@ -93,7 +93,7 @@ public class ExternalLoginsController : ControllerBase
         return Ok(logins);
     }
 
-    /// <summary>Whether the signed-in user's Xbox account is verified, and whether this server can verify it.</summary>
+    /// <summary>The signed-in user's gamertag, and the ways this server offers to get one.</summary>
     [AllowAccessToken]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
     [ProducesResponseType<XboxVerificationDto>(StatusCodes.Status200OK)]

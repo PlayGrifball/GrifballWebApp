@@ -280,10 +280,7 @@ internal sealed class MergeManifestPlayer
         {
             foreach (var item in group.Items)
             {
-                var (type, existing) = await Find(item, ct);
-                // Back already, as it was (the login of a main account, which the users' rule gave back in step 2): nothing to restore
-                if (existing is not null && IsAsRecorded(type, existing, item))
-                    continue;
+                var (_, existing) = await Find(item, ct);
                 if (existing is not null)
                     throw Refused(item, "the key of a row it removed is taken now");
                 Restore(group.Type, item);
@@ -291,11 +288,6 @@ internal sealed class MergeManifestPlayer
             await SaveWithExplicitKeys(group.Type, ct);
         }
     }
-
-    /// <summary>Whether the row has the values the manifest recorded for it (its audit stamps aside).</summary>
-    private static bool IsAsRecorded(IEntityType type, EntityEntry row, MergeManifestEntry item)
-        => (item.Values ?? []).All(v => type.FindProperty(v.Key) is not { } property || MergeManifestRecorder.IsAudit(property)
-            || MergeValues.Same(row.Property(v.Key).CurrentValue, MergeValues.FromJson(v.Value, property.ClrType)));
 
     private IEntityType TypeOf(MergeManifestEntry item)
         => _context.Model.FindEntityType(item.Entity) ?? throw Refused(item, $"the table {item.Table} no longer exists");

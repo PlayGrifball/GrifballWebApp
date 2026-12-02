@@ -22,8 +22,6 @@ internal sealed class BeforeSeasonSourceLinksContext(DbContextOptions<GrifballCo
         // Every database this is for is older than the users' picture choice and theme, which the model would insert and read back
         modelBuilder.Entity<User>().Ignore(u => u.ProfilePicture);
         modelBuilder.Entity<User>().Ignore(u => u.Theme);
-        modelBuilder.Entity<User>().Ignore(u => u.XboxVerification);
-        modelBuilder.Entity<User>().Ignore(u => u.XboxVerifiedAt);
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

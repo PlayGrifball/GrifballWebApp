@@ -353,13 +353,12 @@ public class IdentityControllerDiscordLinkTests
     }
 
     [Test]
-    public async Task AnAccountThatIsVerifiedAlready_IsNotAskedAboutAgain()
+    public async Task AnAccountThatHasAGamertag_IsNotAskedAbout()
     {
         var bob = await NewUser("bob", 111);
         var tracked = await _context.Users.SingleAsync(u => u.Id == bob.Id);
         _context.XboxUsers.Add(XboxUser.FromXbox(100, "Bob"));
         tracked.TieToXbox(100);
-        tracked.VerifyXbox(100, XboxProof.XboxSignIn, DateTime.UtcNow);
         await _context.SaveChangesAsync();
         SignInFromDiscordAskingForConnections("111", "bob_discord");
 

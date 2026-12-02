@@ -43,7 +43,7 @@ describe('VerifyComponent', () => {
 
   // The prompt (its own spec covers it) asks for the player's status as the page opens
   const statusUrl = '/api/me/xbox-verification';
-  const answerStatus = () => http.match(statusUrl).forEach(r => r.flush({ offered: true, discordOffered: true, gamertag: null, proof: null }));
+  const answerStatus = () => http.match(statusUrl).forEach(r => r.flush({ offered: true, discordOffered: true, gamertag: null }));
 
   afterEach(() => {
     answerStatus();
@@ -86,7 +86,7 @@ describe('VerifyComponent', () => {
       query = { discordCallback: 'true' };
     });
 
-    it('finishes the proof, clearing the query parameter', () => {
+    it('finishes it, clearing the query parameter', () => {
       create();
       expect(location.replaceState).toHaveBeenCalledWith('/verify');
       answerStatus();
@@ -94,11 +94,11 @@ describe('VerifyComponent', () => {
       http.expectOne(url).flush(null, { status: 204, statusText: 'No Content' });
       fixture.detectChanges();
 
-      expect(status()).toBe('Verified with the Xbox account connected to your Discord.');
-      // The prompt asked as the page opened, before this proof: it asks again, or it stays on screen over the news
-      http.expectOne(statusUrl).flush({ offered: true, discordOffered: true, gamertag: 'Sgt Grif', proof: 'DiscordConnection' });
+      expect(status()).toBe('Your gamertag is set from the Xbox account connected to your Discord.');
+      // The prompt asked as the page opened, before this: it asks again, or it stays on screen over the news
+      http.expectOne(statusUrl).flush({ offered: true, discordOffered: true, gamertag: 'Sgt Grif' });
       fixture.detectChanges();
-      expect(el().textContent).toContain('Verified Xbox account');
+      expect(el().textContent).not.toContain('Add your gamertag');
     });
 
     it('says why it could not', () => {

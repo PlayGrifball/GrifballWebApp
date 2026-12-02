@@ -144,9 +144,8 @@ public class MainAccountService : IMainAccountService
         if (await XboxAccount(xuid, ct) is not { } account)
             return NoSuchXbox;
         var placeholder = await _context.Users.FirstOrDefaultAsync(u => u.XboxUserID == xuid && u.IsDummyUser, ct);
-        // Their choice of which account they play as: nothing was proven by choosing, so the old proof goes with the old account,
-        // which stays one they sign in with
-        user.UntieXbox(staysALogin: true);
+        // Their choice of which account they play as: the old one stays one they sign in with
+        user.UntieXbox();
         // The merge would bring the placeholder's Discord account in place of theirs: not what was asked
         if (placeholder?.DiscordUserID is not null && user.DiscordUserID is not null && placeholder.DiscordUserID != user.DiscordUserID)
             return PlaceholderHasAnother;

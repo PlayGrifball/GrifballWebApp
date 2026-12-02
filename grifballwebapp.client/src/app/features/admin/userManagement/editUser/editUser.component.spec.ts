@@ -24,7 +24,7 @@ describe('EditUserComponent', () => {
     gamertag: 'SgtGrif',
     discord: null,
     externalAuthCount: 1,
-    hasPassword: true, xboxVerification: null,
+    hasPassword: true,
     roles: [{ roleName: 'Sysadmin', hasRole: false }, { roleName: 'Commissioner', hasRole: true }], regionID: null
   };
 
@@ -47,7 +47,7 @@ describe('EditUserComponent', () => {
 
   afterEach(() => {
     // The linked-accounts section loads its own data once the user arrives; specs that don't look at it leave it unanswered.
-    http.match('/api/users/15/external-logins').forEach(req => req.flush({ hasPassword: true, xboxVerification: null, logins: [] }));
+    http.match('/api/users/15/external-logins').forEach(req => req.flush({ hasPassword: true, logins: [] }));
     http.verify();
   });
 
@@ -56,7 +56,7 @@ describe('EditUserComponent', () => {
     http.expectOne('/api/users/15').flush(structuredClone(user));
     await fixture.whenStable();
     fixture.detectChanges();
-    http.expectOne('/api/users/15/external-logins').flush({ hasPassword: true, xboxVerification: null, logins: [{ loginProvider: 'Discord', providerKey: '111', providerDisplayName: 'Discord' }] });
+    http.expectOne('/api/users/15/external-logins').flush({ hasPassword: true, logins: [{ loginProvider: 'Discord', providerKey: '111', providerDisplayName: 'Discord' }] });
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -145,7 +145,7 @@ describe('EditUserComponent', () => {
     const req = http.expectOne('/api/users/15/external-logins/remove');
     expect(req.request.body).toEqual({ loginProvider: 'Discord', providerKey: '111' });
     req.flush(null);
-    http.expectOne('/api/users/15/external-logins').flush({ hasPassword: true, xboxVerification: null, logins: [] });
+    http.expectOne('/api/users/15/external-logins').flush({ hasPassword: true, logins: [] });
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -166,7 +166,7 @@ describe('EditUserComponent', () => {
     http.expectOne('/api/users/16').flush({ ...structuredClone(user), userID: 16, userName: 'simmons', lockoutEnd: '2026-03-04T05:06:00+00:00' });
     await fixture.whenStable();
     fixture.detectChanges();
-    http.expectOne('/api/users/16/external-logins').flush({ hasPassword: true, xboxVerification: null, logins: [] });
+    http.expectOne('/api/users/16/external-logins').flush({ hasPassword: true, logins: [] });
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -192,7 +192,7 @@ describe('EditUserComponent', () => {
 
     expect(component.model().userName).toBe('simmons');
     fixture.detectChanges();
-    http.expectOne('/api/users/16/external-logins').flush({ hasPassword: true, xboxVerification: null, logins: [] });
+    http.expectOne('/api/users/16/external-logins').flush({ hasPassword: true, logins: [] });
   });
 
   it('fills the form once the user arrives, without a manual detectChanges after it', async () => {

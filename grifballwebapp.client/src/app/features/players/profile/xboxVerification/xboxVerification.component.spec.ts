@@ -38,10 +38,9 @@ describe('XboxVerificationComponent', () => {
 
   afterEach(() => http.verify());
 
-  it('asks an unverified player to prove their gamertag, and leaves for Xbox', () => {
+  it('sends a player without a gamertag to Xbox for it', () => {
     create();
-    answer({ offered: true, discordOffered: false, gamertag: 'Sgt Grif', proof: null });
-    expect(el().textContent).toContain('Sgt Grif');
+    answer({ offered: true, discordOffered: false, gamertag: null });
 
     el().querySelector('button')!.click();
     http.expectOne('/api/me/external-logins/link-token?provider=Xbox').flush({ token: 'a+b' });
@@ -51,7 +50,7 @@ describe('XboxVerificationComponent', () => {
 
   it('offers Discord\'s connected Xbox account as the other way, where the server has it', () => {
     create();
-    answer({ offered: false, discordOffered: true, gamertag: 'Sgt Grif', proof: null });
+    answer({ offered: false, discordOffered: true, gamertag: null });
     const buttons = Array.from(el().querySelectorAll('button')).map(b => b.textContent!.trim());
     expect(buttons).toEqual(['Use the Xbox account connected to my Discord']);
 
@@ -63,33 +62,32 @@ describe('XboxVerificationComponent', () => {
 
   it('offers both ways when the server has both', () => {
     create();
-    answer({ offered: true, discordOffered: true, gamertag: null, proof: null });
+    answer({ offered: true, discordOffered: true, gamertag: null });
 
     expect(Array.from(el().querySelectorAll('button')).map(b => b.textContent!.trim())).toEqual(['Sign in with Xbox', 'Use the Xbox account connected to my Discord']);
   });
 
   it('asks a player without a gamertag to add it', () => {
     create();
-    answer({ offered: true, discordOffered: false, gamertag: null, proof: null });
+    answer({ offered: true, discordOffered: false, gamertag: null });
 
     expect(el().textContent).toContain('Add your gamertag');
   });
 
-  it('shows a proof made meanwhile once asked again', () => {
+  it('asks nothing more once they have a gamertag', () => {
     create();
-    answer({ offered: true, discordOffered: true, gamertag: 'Sgt Grif', proof: null });
+    answer({ offered: true, discordOffered: true, gamertag: null });
     expect(el().querySelector('button')).not.toBeNull();
 
     fixture.componentInstance.reload();
-    answer({ offered: true, discordOffered: true, gamertag: 'Sgt Grif', proof: 'XboxSignIn' });
+    answer({ offered: true, discordOffered: true, gamertag: 'Sgt Grif' });
 
-    expect(el().querySelector('button')).toBeNull();
-    expect(el().textContent).toContain('Verified Xbox account');
+    expect(el().textContent!.trim()).toBe('');
   });
 
   it('says why Xbox sign-in could not be started', () => {
     create();
-    answer({ offered: true, discordOffered: false, gamertag: null, proof: null });
+    answer({ offered: true, discordOffered: false, gamertag: null });
 
     el().querySelector('button')!.click();
     http.expectOne('/api/me/external-logins/link-token?provider=Xbox').flush({ detail: 'Unknown login provider' }, { status: 400, statusText: 'Bad Request' });
@@ -101,39 +99,14 @@ describe('XboxVerificationComponent', () => {
 
   it('never tells the player to sign in with Xbox where only Discord is offered', () => {
     create();
-    answer({ offered: false, discordOffered: true, gamertag: null, proof: null });
+    answer({ offered: false, discordOffered: true, gamertag: null });
 
     expect(el().querySelector('p')!.textContent).not.toContain('Sign in with Xbox');
   });
 
-  it('lets a player verified only through Discord sign in with Xbox instead, where it is offered', () => {
+  it('asks nothing where the server offers neither way', () => {
     create();
-    answer({ offered: true, discordOffered: true, gamertag: 'Alt Account', proof: 'DiscordConnection' });
-    expect(el().querySelector('button')!.textContent).toContain('Sign in with Xbox');
-
-    el().querySelector('button')!.click();
-    http.expectOne('/api/me/external-logins/link-token?provider=Xbox').flush({ token: 't' });
-    expect(navigate).toHaveBeenCalledOnceWith('/api/external-logins/link?provider=Xbox&token=t');
-  });
-
-  it('offers a Discord-verified player nothing where Xbox sign-in is not offered', () => {
-    create();
-    answer({ offered: false, discordOffered: true, gamertag: 'Alt Account', proof: 'DiscordConnection' });
-
-    expect(el().querySelector('button')).toBeNull();
-  });
-
-  it('says a verified account is verified, with nothing to press', () => {
-    create();
-    answer({ offered: true, discordOffered: false, gamertag: 'Sgt Grif', proof: 'XboxSignIn' });
-
-    expect(el().textContent).toContain('Verified Xbox account');
-    expect(el().querySelector('button')).toBeNull();
-  });
-
-  it('asks nothing where the server cannot verify', () => {
-    create();
-    answer({ offered: false, discordOffered: false, gamertag: 'Sgt Grif', proof: null });
+    answer({ offered: false, discordOffered: false, gamertag: null });
 
     expect(el().textContent!.trim()).toBe('');
   });
