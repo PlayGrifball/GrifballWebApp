@@ -1,3 +1,4 @@
+using GrifballWebApp.Application.Queries;
 using Microsoft.EntityFrameworkCore;
 using GrifballWebApp.Application.Discord;
 using GrifballWebApp.Application.Matchmaking;
@@ -166,6 +167,29 @@ public class LateLeagueStaffControllerUnitTests : SqliteGrifballContextFixture
             Assert.That(removed, Is.InstanceOf<NoContentResult>());
             removedAgain.AssertProblem(StatusCodes.Status404NotFound, "They are not in the queue");
             Assert.That(cleared.Removed, Is.EqualTo(1));
+        }
+    }
+
+    [Test]
+    public async Task SwapPlayers_AKickedPlayer_IsRefused_AndAddToQueue_APlayerInAMatch_IsRefused()
+    {
+        var (match, players) = await SeedMatch();
+        var loaded = await Db.MatchedMatches.WithPlayersAndVotes().SingleAsync(m => m.Id == match.Id);
+        loaded.VoteToKick(players[0].Id, players[3].Id);
+        loaded.VoteToKick(players[1].Id, players[3].Id);
+        loaded.VoteToKick(players[2].Id, players[3].Id);
+        await Db.SaveChangesAsync();
+        var controller = Controller("1");
+
+        var kickedSecond = await controller.SwapPlayers(match.Id, new SwapPlayersRequest { UserID = players[0].Id, OtherUserID = players[3].Id }, CancellationToken.None);
+        var kickedFirst = await controller.SwapPlayers(match.Id, new SwapPlayersRequest { UserID = players[3].Id, OtherUserID = players[0].Id }, CancellationToken.None);
+        var inMatch = await controller.AddToQueue(players[1].Id, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            kickedSecond.AssertProblem(StatusCodes.Status409Conflict, "A player who was kicked out of the match can't be swapped");
+            kickedFirst.AssertProblem(StatusCodes.Status409Conflict, "A player who was kicked out of the match can't be swapped");
+            inMatch.AssertProblem(StatusCodes.Status409Conflict, "They are in a match");
         }
     }
 

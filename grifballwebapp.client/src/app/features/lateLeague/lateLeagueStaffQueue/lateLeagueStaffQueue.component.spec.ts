@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { PLATFORM_ID } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
@@ -143,5 +144,23 @@ describe('LateLeagueStaffQueueComponent', () => {
     list().flush([]);
     fixture.detectChanges();
     expect(text()).toContain('1 player taken off it.');
+  });
+});
+
+describe('LateLeagueStaffQueueComponent on the server', () => {
+  it('loads and watches nothing: staff only, and live', () => {
+    TestBed.configureTestingModule({
+      imports: [LateLeagueStaffQueueComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]), { provide: PLATFORM_ID, useValue: 'server' },
+        { provide: LiveService, useValue: { watch: () => () => undefined } }],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(LateLeagueStaffQueueComponent);
+    fixture.componentInstance.query.set('Ali');
+    fixture.detectChanges();
+    http.expectNone('/api/late-league/staff/queue');
+    http.expectNone(r => r.url === '/api/search');
+    expect(fixture.componentInstance.players()).toBeNull();
+    http.verify();
   });
 });

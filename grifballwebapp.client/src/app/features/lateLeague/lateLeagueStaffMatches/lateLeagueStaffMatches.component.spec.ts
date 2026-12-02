@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { PLATFORM_ID } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
@@ -144,5 +145,21 @@ describe('LateLeagueStaffMatchesComponent', () => {
     list().flush([]);
     fixture.detectChanges();
     expect(text()).toContain('That match is over already');
+  });
+});
+
+describe('LateLeagueStaffMatchesComponent on the server', () => {
+  it('loads and watches nothing: staff only, and live', () => {
+    TestBed.configureTestingModule({
+      imports: [LateLeagueStaffMatchesComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]), { provide: PLATFORM_ID, useValue: 'server' },
+        { provide: LiveService, useValue: { watch: () => () => undefined } }],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(LateLeagueStaffMatchesComponent);
+    fixture.detectChanges();
+    http.expectNone('/api/late-league/staff/matches');
+    expect(fixture.componentInstance.matches()).toBeNull();
+    http.verify();
   });
 });

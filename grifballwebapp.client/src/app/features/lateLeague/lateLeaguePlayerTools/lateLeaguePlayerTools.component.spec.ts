@@ -1,9 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { PLATFORM_ID } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import type { MmrAdjustmentDto, PlayerStrikeDto, QuickSearchDto } from '@api/models';
 import { LateLeaguePlayerToolsComponent } from './lateLeaguePlayerTools.component';
+import { LateLeaguePlayerToolsStore } from './lateLeaguePlayerTools.store';
 
 describe('LateLeaguePlayerToolsComponent', () => {
   let fixture: ComponentFixture<LateLeaguePlayerToolsComponent>;
@@ -242,5 +244,53 @@ describe('LateLeaguePlayerToolsComponent', () => {
     first[1].flush([adjustment]);
     fixture.detectChanges();
     expect(fixture.componentInstance.strikes()).toBeNull();
+  });
+});
+
+describe('LateLeaguePlayerToolsComponent without a player, with a failing search, or on the server', () => {
+  const player = { userID: 9, name: 'Alice', kind: 'Xbox' as const, matchedName: null, pastGamertag: null, years: '2024' };
+
+  const setUp = (providers: object[] = []) => {
+    TestBed.configureTestingModule({
+      imports: [LateLeaguePlayerToolsComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]), ...providers],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(LateLeaguePlayerToolsComponent);
+    fixture.detectChanges();
+    return { http, fixture, store: fixture.debugElement.injector.get(LateLeaguePlayerToolsStore) };
+  };
+
+  it('offers nobody when the search fails', () => {
+    const { http, fixture } = setUp();
+    fixture.componentInstance.query.set('Ali');
+    fixture.detectChanges();
+    http.expectOne(r => r.url === '/api/search').flush('no', { status: 500, statusText: 'Server Error' });
+    expect(fixture.componentInstance.candidates()).toEqual([]);
+    http.verify();
+  });
+
+  it('gives, adjusts and loads nothing with no player picked, and lifts a ban saying "the player"', () => {
+    const { http, store } = setUp();
+    store.give('Late', 'None', null);
+    store.adjust(10, 'Fixed');
+    store.load();
+    http.expectNone(() => true);
+
+    store.lift({ strikeID: 3 } as PlayerStrikeDto);
+    http.expectOne('/api/late-league/staff/strikes/3/lift').flush(null, { status: 204, statusText: 'No Content' });
+    expect(store.message()).toBe("The player's ban is lifted.");
+    http.verify();
+  });
+
+  it('looks nothing up on the server, not even for a picked player', () => {
+    const { http, fixture, store } = setUp([{ provide: PLATFORM_ID, useValue: 'server' }]);
+    fixture.componentInstance.query.set('Ali');
+    fixture.detectChanges();
+    store.pick(player);
+    http.expectNone(() => true);
+    expect(store.player()).toBe(player);
+    expect(store.strikes()).toBeNull();
+    http.verify();
   });
 });
