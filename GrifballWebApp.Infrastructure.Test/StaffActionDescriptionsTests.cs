@@ -48,7 +48,7 @@ public class StaffActionDescriptionsTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(entries.Select(e => e.Action), Is.EqualTo(new[]
+            Assert.That(entries.Select(e => e.Action), Is.EqualTo(new List<string>
             {
                 "Season created", "Season edited", "Season announced", "Season announced", "Season scheduled", "Season awards changed",
                 "Season champions changed", "Season timeslots changed", "Captains lock changed", "Captains lock changed", "Season copied from",
@@ -90,19 +90,19 @@ public class StaffActionDescriptionsTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(entries.Select(e => e.Action), Is.EqualTo(new[]
+            Assert.That(entries.Select(e => e.Action), Is.EqualTo(new List<string>
             {
                 "Team formed", "Team renamed", "Team captain changed", "Team roster changed", "Team roster changed", "Team disbanded",
                 "Player drafted", "Player undrafted", "Pick moved", "Pick moved",
             }));
             Assert.That(entries[..9].Select(e => e.Link), Is.All.EqualTo("/season/12/team/40"));
             Assert.That(entries[9].Link, Is.EqualTo("/season/12/team/41"), "A pick traded away is on the page of the team it went to");
-            Assert.That(entries.Select(e => e.Summary), Is.EqualTo(new[]
+            Assert.That(entries.Select(e => e.Summary), Is.EqualTo(new List<string>
             {
                 "Alpha", "Now Alpha", "Alpha: no captain", "Alpha: 3 players changed", "Alpha: 1 player changed", "Alpha with 2 players",
                 "User 5 to Alpha in round 2", "User 5 off Alpha", "User 5 to round 3 of Alpha", "User 5 from Alpha to Beta, round 3",
             }));
-            Assert.That(entries.Select(e => e.Subject), Is.EqualTo(new[]
+            Assert.That(entries.Select(e => e.Subject), Is.EqualTo(new List<string>
             {
                 "team:40", "team:40", "team:40", "team:40", "team:40", "team:40",
                 "team:40:user:5", "team:40:user:5", "team:40:user:5", "team:41:user:5",
@@ -139,20 +139,20 @@ public class StaffActionDescriptionsTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(entries.Select(e => e.Action), Is.EqualTo(new[]
+            Assert.That(entries.Select(e => e.Action), Is.EqualTo(new List<string>
             {
                 "Match created", "Match canceled", "Match scheduled", "Match scheduled", "Match teams changed", "Match decided", "Match reopened", "Match result changed",
             }));
-            Assert.That(entries.Select(e => e.Summary), Is.EqualTo(new[]
+            Assert.That(entries.Select(e => e.Summary), Is.EqualTo(new List<string>
             {
                 "Match 55: Alpha vs Beta", "Match 55: Alpha vs Beta", "Match 55: Alpha vs Beta at 2026-12-02 18:30 UTC", "Match 56 unscheduled",
                 "Match 55: Alpha vs Beta", "Match 55: Alpha vs Beta by forfeit", "Match 55: Alpha vs Beta", "Match 56",
             }));
-            Assert.That(entries.Select(e => e.Link), Is.EqualTo(new[]
+            Assert.That(entries.Select(e => e.Link), Is.EqualTo(new List<string>
             {
                 "/seasonmatch/55", "/seasonmatch/55", "/seasonmatch/55", "/seasonmatch/56", "/seasonmatch/55", "/seasonmatch/55", "/seasonmatch/55", "/seasonmatch/56",
             }));
-            Assert.That(entries.Select(e => e.Subject), Is.EqualTo(new[] { "match:55", "match:55", "match:55", "match:56", "match:55", "match:55", "match:55", "match:56" }));
+            Assert.That(entries.Select(e => e.Subject), Is.EqualTo(new List<string> { "match:55", "match:55", "match:55", "match:56", "match:55", "match:55", "match:55", "match:56" }));
         }
     }
 
@@ -211,7 +211,7 @@ public class StaffActionDescriptionsTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(entries.Select(e => e.Action), Is.EqualTo(new[] { "Stat flag cleared", "Stat flag dismissed", "Stat flag reopened" }));
+            Assert.That(entries.Select(e => e.Action), Is.EqualTo(new List<string> { "Stat flag cleared", "Stat flag dismissed", "Stat flag reopened" }));
             Assert.That(entries.Select(e => e.Link), Is.All.EqualTo("/stat-flags"));
             Assert.That(entries.Select(e => e.Summary), Is.All.EqualTo("Flag 0: The score is off"));
         }
@@ -250,6 +250,6 @@ public class StaffActionDescriptionsTests
 
         var named = StaffActionDescriptions.UsersNamed(commit);
 
-        Assert.That(named, Is.EquivalentTo(new[] { 20, 21, 22, 23, 24, 25, 1, 2, 10, 11, 12 }));
+        Assert.That(named, Is.EquivalentTo(new List<int> { 20, 21, 22, 23, 24, 25, 1, 2, 10, 11, 12 }));
     }
 }

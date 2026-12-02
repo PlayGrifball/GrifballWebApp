@@ -35,7 +35,7 @@ internal sealed class StaffActionServiceUnitTests : ApplicationDbContextTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(page.TotalCount, Is.EqualTo(2));
-            Assert.That(page.Results.Select(a => a.Action), Is.EqualTo(new[] { "Match decided", "Season created" }));
+            Assert.That(page.Results.Select(a => a.Action), Is.EqualTo(new List<string> { "Match decided", "Season created" }));
             Assert.That(page.Results.Select(a => a.ActorName), Is.All.EqualTo("Commish"), "Never the login name");
             Assert.That(page.Results.Select(a => a.Link), Is.EqualTo(new[] { null, "/season/1" }));
             Assert.That(page.Results[1], Has.Property(nameof(StaffActionDto.OccurredAt)).EqualTo(Start).And.Property(nameof(StaffActionDto.Summary)).EqualTo("Winter"));
@@ -56,8 +56,8 @@ internal sealed class StaffActionServiceUnitTests : ApplicationDbContextTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(second.TotalCount, Is.EqualTo(5));
-            Assert.That(second.Results.Select(a => a.Summary), Is.EqualTo(new[] { "Edit 2", "Edit 1" }));
-            Assert.That(last.Results.Select(a => a.Summary), Is.EqualTo(new[] { "Edit 0" }));
+            Assert.That(second.Results.Select(a => a.Summary), Is.EqualTo(new List<string> { "Edit 2", "Edit 1" }));
+            Assert.That(last.Results.Select(a => a.Summary), Is.EqualTo(new List<string> { "Edit 0" }));
         }
     }
 
@@ -78,6 +78,6 @@ internal sealed class StaffActionServiceUnitTests : ApplicationDbContextTests
 
         var page = await new StaffActionService(Context).List(new PaginationFilter());
 
-        Assert.That(page.Results.Select(a => a.Summary), Is.EqualTo(new[] { "second", "first" }));
+        Assert.That(page.Results.Select(a => a.Summary), Is.EqualTo(new List<string> { "second", "first" }));
     }
 }

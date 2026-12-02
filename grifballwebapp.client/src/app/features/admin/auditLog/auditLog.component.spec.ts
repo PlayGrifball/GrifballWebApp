@@ -30,19 +30,20 @@ describe('AuditLogComponent', () => {
 
   afterEach(() => http.verify());
 
-  function answer(results: StaffActionDto[]): void {
+  async function answer(results: StaffActionDto[]): Promise<void> {
     http.expectOne(r => r.url === '/api/staff-actions').flush({ totalCount: results.length, results });
+    await fixture.whenStable();
     fixture.detectChanges();
   }
 
-  it('has the columns When, Who, Action and Summary', () => {
-    answer([]);
+  it('has the columns When, Who, Action and Summary', async () => {
+    await answer([]);
 
     expect(Array.from(el().querySelectorAll('th')).map(th => th.textContent!.trim())).toEqual(['When', 'Who', 'Action', 'Summary']);
   });
 
-  it('lists each entry, who linking to their profile', () => {
-    answer(entries);
+  it('lists each entry, who linking to their profile', async () => {
+    await answer(entries);
 
     const cells = rows().map(row => Array.from(row.querySelectorAll('td')));
     expect(cells).toHaveSize(2);
@@ -52,8 +53,8 @@ describe('AuditLogComponent', () => {
     expect(cells[1][1].textContent!.trim()).toBe('User 8');
   });
 
-  it('links the summary to the page of what changed, when it has one', () => {
-    answer(entries);
+  it('links the summary to the page of what changed, when it has one', async () => {
+    await answer(entries);
 
     const [withLink, withoutLink] = rows().map(row => Array.from(row.querySelectorAll('td'))[3]);
     expect(withLink.querySelector('a')!.getAttribute('href')).toBe('/season/12');
@@ -62,14 +63,14 @@ describe('AuditLogComponent', () => {
     expect(withoutLink.textContent!.trim()).toBe('Match 4');
   });
 
-  it('shows the time of each entry', () => {
-    answer(entries);
+  it('shows the time of each entry', async () => {
+    await answer(entries);
 
     expect(rows()[0].querySelector('td')!.textContent).toMatch(/\d{1,2}\/\d{1,2}\/26/);
   });
 
-  it('says so when the log is empty', () => {
-    answer([]);
+  it('says so when the log is empty', async () => {
+    await answer([]);
 
     expect(el().textContent).toContain('No results found.');
   });

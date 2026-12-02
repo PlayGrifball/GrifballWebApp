@@ -172,7 +172,7 @@ public class StaffActionLogTests : SqliteContextFixture
         Edit(season, "Winter B");
         await Context.SaveChangesAsync();
 
-        Assert.That((await Logged()).Select(a => a.Summary), Is.EqualTo(new[] { "Winter A", "Winter B" }));
+        Assert.That((await Logged()).Select(a => a.Summary), Is.EqualTo(new List<string> { "Winter A", "Winter B" }));
     }
 
     [Test]
@@ -316,7 +316,7 @@ public class StaffActionLogTests : SqliteContextFixture
         await teams.Handle(new PlayerUndrafted(team, 5, null), commit, ct);
         await teams.Handle(new PickMoved(team, team, 5, 2, null, null), commit, ct);
         await accounts.Handle(new UserMergeChanged(merge), commit, ct);
-        await accounts.Handle(new GamertagClaimChanged(claim), commit, ct);
+        await accounts.Handle(new Domain.Archive.GamertagClaimChanged(claim), commit, ct);
         await accounts.Handle(new Domain.Archive.StatFlagCleared(flag), commit, ct);
         await accounts.Handle(new Domain.Archive.StatFlagDismissed(flag), commit, ct);
         await accounts.Handle(new Domain.Archive.StatFlagReopened(flag), commit, ct);
@@ -328,7 +328,7 @@ public class StaffActionLogTests : SqliteContextFixture
             Assert.That(entries, Has.Count.EqualTo(29));
             Assert.That(entries.Select(a => a.ActorUserID), Is.All.EqualTo(staff.Id));
             Assert.That(entries.Select(a => a.Action).Distinct().Count(), Is.GreaterThanOrEqualTo(25), "Each event its own action name");
-            Assert.That(entries.Select(a => a.Link), Is.All.Not.Null.And.Matches<string>(link => link.StartsWith('/')));
+            Assert.That(entries.Select(a => a.Link), Is.All.Not.Null.And.Matches<string>(link => link!.StartsWith('/')));
         }
     }
 
