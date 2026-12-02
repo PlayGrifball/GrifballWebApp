@@ -199,7 +199,7 @@ public class LateLeagueStaffCommandsHandler
     }
 
     /// <summary>What the staff member is told a strike did.</summary>
-    internal static string StrikeGiven(PlayerStrike strike, bool removedFromQueue)
+    internal static string StrikeGiven(PlayerStrikeDto strike, bool removedFromQueue)
     {
         var sb = new StringBuilder("Strike given");
         sb.Append(strike.BanKind switch
