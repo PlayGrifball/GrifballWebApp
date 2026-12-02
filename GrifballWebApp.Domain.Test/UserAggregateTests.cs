@@ -17,6 +17,7 @@ public class UserAggregateTests
 
     private static readonly LateLeagueRules Rules = new(KFactor: 32, WinThreshold: 3, BonusPerWin: 10, MaxBonus: 20, LossThreshold: 3, PenaltyPerLoss: 10, MaxPenalty: 20);
     private static readonly int[] expected = new[] { 24, 24, 34, 44, 44 };
+    private static readonly int[] ServedDownToNone = [1, 0, 0];
     private static readonly int[] expectedArray = new[] { 20, 20, 30, 40 };
     private static readonly int[] expectedArray0 = new[] { 1, 2 };
 
@@ -335,7 +336,7 @@ public class UserAggregateTests
         user.RecordLateLeagueWin(Rules);
         left.Add(user.LowPriorityGames);
 
-        Assert.That(left, Is.EqualTo(new[] { 1, 0, 0 }), "A game played, won or lost, is one served; never below none");
+        Assert.That(left, Is.EqualTo(ServedDownToNone), "A game played, won or lost, is one served; never below none");
     }
 
     [Test]

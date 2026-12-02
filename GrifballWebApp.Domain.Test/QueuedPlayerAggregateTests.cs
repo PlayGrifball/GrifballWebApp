@@ -20,6 +20,9 @@ public class QueuedPlayerAggregateTests
     private static readonly int[] expectedArray = new[] { 4, 5, 6 };
     private static readonly int[] expectedArray0 = new[] { 3, 1, 2 };
     private static readonly int[] expectedArray1 = new[] { 3, 2 };
+    private static readonly int[][] RoomForAll = [[3, 4], [5, 6], [1, 2]];
+    private static readonly int[][] NoRoom = [[3, 4, 5, 6]];
+    private static readonly int[][] OneSpotShort = [[3, 4, 5, 6, 1]];
 
     [TestCase(false, false, false, QueueJoinResult.NoGamertag)]
     [TestCase(false, true, true, QueueJoinResult.NoGamertag)]
@@ -113,9 +116,9 @@ public class QueuedPlayerAggregateTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(two.Select(m => m.Select(x => x.UserID)), Is.EqualTo(new int[][] { [3, 4], [5, 6], [1, 2] }), "Room for all: they play, last");
-            Assert.That(four.Select(m => m.Select(x => x.UserID)), Is.EqualTo(new int[][] { [3, 4, 5, 6] }), "No room: they wait");
-            Assert.That(five.Select(m => m.Select(x => x.UserID)), Is.EqualTo(new int[][] { [3, 4, 5, 6, 1] }), "A spot short: the longest queued of them fills it");
+            Assert.That(two.Select(m => m.Select(x => x.UserID)), Is.EqualTo(RoomForAll), "Room for all: they play, last");
+            Assert.That(four.Select(m => m.Select(x => x.UserID)), Is.EqualTo(NoRoom), "No room: they wait");
+            Assert.That(five.Select(m => m.Select(x => x.UserID)), Is.EqualTo(OneSpotShort), "A spot short: the longest queued of them fills it");
         }
     }
 
