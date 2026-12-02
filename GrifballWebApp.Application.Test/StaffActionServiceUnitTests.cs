@@ -62,6 +62,18 @@ internal sealed class StaffActionServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task List_AnAbsurdPageNumber_IsAnEmptyPage_NotAnError()
+    {
+        var staff = await StaffMember("Commish");
+        Context.StaffActions.Add(StaffAction.Record(staff.Id, Start, "Season edited", "Edit"));
+        await Context.SaveChangesAsync();
+
+        var page = await new StaffActionService(Context).List(new PaginationFilter(int.MaxValue, 250));
+
+        Assert.That((page.TotalCount, page.Results), Is.EqualTo((1, Array.Empty<StaffActionDto>())));
+    }
+
+    [Test]
     public async Task List_OfAnEmptyLog_IsAnEmptyPage()
     {
         var page = await new StaffActionService(Context).List(new PaginationFilter());

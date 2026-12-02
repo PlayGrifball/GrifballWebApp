@@ -39,7 +39,9 @@ public sealed class MatchStaffActions(StaffActionLog log)
     public Task Handle(SeasonMatchDecided domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
     public Task Handle(SeasonMatchReopened domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
     public Task Handle(SeasonMatchResultChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
-    public Task Handle(RescheduleChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    // Their own request is a player's; their decision (it is no longer pending) is staff's
+    public Task Handle(RescheduleChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
+        => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken, actor => domainEvent.Reschedule.Status == RescheduleStatus.Pending && domainEvent.Reschedule.RequestedByUserID == actor);
 }
 
 /// <summary>The log's teams and the draft: formed, renamed, their captain and roster, disbanded, players drafted, undrafted and picks moved.</summary>
@@ -53,9 +55,13 @@ public sealed class TeamStaffActions(StaffActionLog log)
     public Task Handle(TeamCaptainChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
     public Task Handle(TeamRosterChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
     public Task Handle(TeamDisbanded domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
-    public Task Handle(PlayerDrafted domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
-    public Task Handle(PlayerUndrafted domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
-    public Task Handle(PickMoved domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    // A captain's own pick is a player's action, not a staff one
+    public Task Handle(PlayerDrafted domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
+        => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken, actor => domainEvent.CaptainUserID == actor);
+    public Task Handle(PlayerUndrafted domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
+        => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken, actor => domainEvent.CaptainUserID == actor);
+    public Task Handle(PickMoved domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
+        => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken, actor => domainEvent.FromCaptainUserID == actor || domainEvent.ToCaptainUserID == actor);
 }
 
 /// <summary>The log's accounts: user merges, gamertag claims, stat flags, and a user changed by someone else.</summary>
@@ -64,7 +70,9 @@ public sealed class AccountStaffActions(StaffActionLog log)
         IBeforeCommitHandler<StatFlagDismissed>, IBeforeCommitHandler<StatFlagReopened>, IBeforeCommitHandler<UserChanged>
 {
     public Task Handle(UserMergeChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
-    public Task Handle(GamertagClaimChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    // Their own claim is a player's; their decision on another's is staff's
+    public Task Handle(GamertagClaimChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
+        => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken, actor => domainEvent.Claim.ClaimantUserID == actor);
     public Task Handle(StatFlagCleared domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
     public Task Handle(StatFlagDismissed domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
     public Task Handle(StatFlagReopened domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);

@@ -95,7 +95,8 @@ public class StaffActionDescriptionsTests
                 "Team formed", "Team renamed", "Team captain changed", "Team roster changed", "Team roster changed", "Team disbanded",
                 "Player drafted", "Player undrafted", "Pick moved", "Pick moved",
             }));
-            Assert.That(entries[..9].Select(e => e.Link), Is.All.EqualTo("/season/12/team/40"));
+            Assert.That(entries[..9].Where((_, i) => i != 5).Select(e => e.Link), Is.All.EqualTo("/season/12/team/40"));
+            Assert.That(entries[5].Link, Is.EqualTo("/season/12"), "A disbanded team has no page left: the season's");
             Assert.That(entries[9].Link, Is.EqualTo("/season/12/team/41"), "A pick traded away is on the page of the team it went to");
             Assert.That(entries.Select(e => e.Summary), Is.EqualTo(new List<string>
             {
@@ -150,7 +151,7 @@ public class StaffActionDescriptionsTests
             }));
             Assert.That(entries.Select(e => e.Link), Is.EqualTo(new List<string>
             {
-                "/seasonmatch/55", "/seasonmatch/55", "/seasonmatch/55", "/seasonmatch/56", "/seasonmatch/55", "/seasonmatch/55", "/seasonmatch/55", "/seasonmatch/56",
+                "/seasonmatch/55", "/season/12", "/seasonmatch/55", "/seasonmatch/56", "/seasonmatch/55", "/seasonmatch/55", "/seasonmatch/55", "/seasonmatch/56",
             }));
             Assert.That(entries.Select(e => e.Subject), Is.EqualTo(new List<string> { "match:55", "match:55", "match:55", "match:56", "match:55", "match:55", "match:55", "match:56" }));
         }

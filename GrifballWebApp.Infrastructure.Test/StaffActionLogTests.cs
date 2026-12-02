@@ -282,7 +282,7 @@ public class StaffActionLogTests : SqliteContextFixture
         var flag = Domain.Archive.StatFlag.Found(Domain.Archive.StatFlagRule.ScoreDoesNotMatchGoals, null, 8, null, null, "The score is off", Now);
         var merge = UserMerge.Record(Now, MergeTrigger.Manual, staff.Id, null, 1, null, 2, null, "{}", 0, 0, 0);
         var claim = Domain.Archive.GamertagClaim.Suggest(Domain.Archive.GamertagClaimKind.SetGamertag, 1234, "Tag", "tag", 9);
-        var reschedule = MatchReschedule.Request(55, null, Now, "reason", staff.Id, Now);
+        var reschedule = MatchReschedule.Request(55, null, Now, "reason", staff.Id + 1, Now);
         IDomainEvent[] commit = [];
         var seasons = new SeasonStaffActions(log);
         var matches = new MatchStaffActions(log);
@@ -347,6 +347,63 @@ public class StaffActionLogTests : SqliteContextFixture
         await Context.SaveChangesAsync();
 
         Assert.That(await Logged(), Is.Empty);
+    }
+
+    [Test]
+    public async Task APlaceholderAStaffMembersPullMakes_IsNotAUserChange()
+    {
+        var staff = await AddUser("staffer", "Commissioner");
+        _who.Id = staff.Id;
+
+        Context.Users.Add(User.ImportPlaceholder("historical:Some Tag", "Some Tag", null));
+        await Context.SaveChangesAsync();
+
+        Assert.That(await Logged(), Is.Empty, "A side effect of the pull, not a change the staff member made to a user");
+    }
+
+    [Test]
+    public async Task AStaffMembersOwnPlayerActions_AreNotStaffActions_ButTheirDecisionsOnOthersAre()
+    {
+        var staff = await AddUser("staffer", "Commissioner");
+        var log = Log(staff.Id);
+        var other = staff.Id + 100;
+        var team = Team.Seed(teamName: "Alpha", seasonID: 12, teamID: 40);
+        var ownClaim = Domain.Archive.GamertagClaim.FromDiscordMatch(staff.Id, null, "Mine", "mine", 9);
+        var othersClaim = Domain.Archive.GamertagClaim.FromDiscordMatch(other, null, "Theirs", "theirs", 9);
+        var ownRequest = MatchReschedule.Request(55, null, Now, "mine", staff.Id, Now);
+        var othersRequest = MatchReschedule.Request(56, null, Now, "theirs", other, Now);
+        var decided = MatchReschedule.Request(57, null, Now, "decided", staff.Id, Now);
+        decided.Decide(false, staff.Id, null, Now);
+        IDomainEvent[] commit = [];
+        var accounts = new AccountStaffActions(log);
+        var teams = new TeamStaffActions(log);
+        var matches = new MatchStaffActions(log);
+        var ct = CancellationToken.None;
+
+        await accounts.Handle(new Domain.Archive.GamertagClaimChanged(ownClaim), commit, ct);
+        await teams.Handle(new PlayerDrafted(team, 5, 1, staff.Id), commit, ct);
+        await teams.Handle(new PlayerUndrafted(team, 5, staff.Id), commit, ct);
+        await teams.Handle(new PickMoved(team, team, 5, 2, staff.Id, staff.Id), commit, ct);
+        await matches.Handle(new RescheduleChanged(ownRequest), commit, ct);
+        await Context.SaveChangesAsync();
+        var own = await Logged();
+
+        await accounts.Handle(new Domain.Archive.GamertagClaimChanged(othersClaim), commit, ct);
+        await teams.Handle(new PlayerDrafted(team, 5, 1, other), commit, ct);
+        await teams.Handle(new PlayerUndrafted(team, 6, other), commit, ct);
+        await teams.Handle(new PickMoved(team, team, 7, 2, other, other), commit, ct);
+        await matches.Handle(new RescheduleChanged(othersRequest), commit, ct);
+        await matches.Handle(new RescheduleChanged(decided), commit, ct);
+        await Context.SaveChangesAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(own, Is.Empty);
+            Assert.That((await Logged()).Select(a => a.Action), Is.EqualTo(new List<string>
+            {
+                "Gamertag claim pending", "Player drafted", "Player undrafted", "Pick moved", "Reschedule changed", "Reschedule changed",
+            }));
+        }
     }
 
     [Test]

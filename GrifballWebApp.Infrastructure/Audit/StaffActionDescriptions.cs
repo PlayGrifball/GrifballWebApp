@@ -42,7 +42,7 @@ internal static class StaffActionDescriptions
     public static StaffActionEntry Of(TeamRosterChanged e) => ForTeam("Team roster changed", e.Team,
         $"{TeamName(e.Team)}: {Count(e.UserIDs.Count, "player")} changed");
     public static StaffActionEntry Of(TeamDisbanded e) => ForTeam("Team disbanded", e.Team,
-        $"{TeamName(e.Team)} with {Count(e.UserIDs.Count, "player")}");
+        $"{TeamName(e.Team)} with {Count(e.UserIDs.Count, "player")}", link: SeasonLink(e.Team.SeasonID));
     public static StaffActionEntry Of(PlayerDrafted e) => ForTeam("Player drafted", e.Team,
         $"{UserLabel(e.UserID)} to {TeamName(e.Team)} in round {e.Round}", e.UserID);
     public static StaffActionEntry Of(PlayerUndrafted e) => ForTeam("Player undrafted", e.Team,
@@ -52,7 +52,7 @@ internal static class StaffActionDescriptions
         : $"{UserLabel(e.UserID)} from {TeamName(e.From)} to {TeamName(e.To)}, round {e.Round}", e.UserID);
 
     public static StaffActionEntry Of(SeasonMatchCreated e) => ForMatch("Match created", e.Match, MatchName(e.Match));
-    public static StaffActionEntry Of(SeasonMatchCanceled e) => ForMatch("Match canceled", e.Match, MatchName(e.Match));
+    public static StaffActionEntry Of(SeasonMatchCanceled e) => ForMatch("Match canceled", e.Match, MatchName(e.Match), SeasonLink(e.Match.SeasonID));
     public static StaffActionEntry Of(SeasonMatchScheduled e) => ForMatch("Match scheduled", e.Match,
         e.Match.ScheduledTime is { } at ? $"{MatchName(e.Match)} at {Time(at)}" : $"{MatchName(e.Match)} unscheduled");
     public static StaffActionEntry Of(SeasonMatchTeamsChanged e) => ForMatch("Match teams changed", e.Match, MatchName(e.Match));
@@ -117,11 +117,13 @@ internal static class StaffActionDescriptions
         => new(action, $"season:{season.SeasonID}", summary, SeasonLink(season.SeasonID));
 
     /// <param name="userID">The player the change is about, where it is one of several in a commit (a draft's pick).</param>
-    private static StaffActionEntry ForTeam(string action, Team team, string summary, int? userID = null)
-        => new(action, userID is { } id ? $"team:{team.TeamID}:user:{id}" : $"team:{team.TeamID}", summary, $"/season/{team.SeasonID}/team/{team.TeamID}");
+    // A removed team has no page left: the caller gives the season's link instead
+    private static StaffActionEntry ForTeam(string action, Team team, string summary, int? userID = null, string? link = null)
+        => new(action, userID is { } id ? $"team:{team.TeamID}:user:{id}" : $"team:{team.TeamID}", summary, link ?? $"/season/{team.SeasonID}/team/{team.TeamID}");
 
-    private static StaffActionEntry ForMatch(string action, SeasonMatch match, string summary)
-        => new(action, $"match:{match.SeasonMatchID}", summary, MatchLink(match.SeasonMatchID));
+    // A canceled match has no page left: the caller gives the season's link instead
+    private static StaffActionEntry ForMatch(string action, SeasonMatch match, string summary, string? link = null)
+        => new(action, $"match:{match.SeasonMatchID}", summary, link ?? MatchLink(match.SeasonMatchID));
 
     private static StaffActionEntry ForFlag(string action, StatFlag flag)
         => new(action, $"flag:{flag.StatFlagID}", $"Flag {flag.StatFlagID}: {flag.Reason}", "/stat-flags");

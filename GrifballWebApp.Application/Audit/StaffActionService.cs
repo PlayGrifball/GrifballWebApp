@@ -25,13 +25,16 @@ public class StaffActionDto
 /// <summary>Reads the staff audit log (<see cref="StaffAction"/>): commissioners and sysadmins only (the controller's role check).</summary>
 public class StaffActionService(IApplicationDbContext context)
 {
+    /// <summary>Rows before the page, as a long so a huge page number is past the end (an empty page), not an overflow.</summary>
+    private static int Offset(PaginationFilter filter) => (int)Math.Min((long)(filter.PageNumber - 1) * filter.PageSize, int.MaxValue);
+
     /// <summary>A page of the log, newest first.</summary>
     public async Task<PaginationResult<StaffActionDto>> List(PaginationFilter filter, CancellationToken ct = default)
     {
         var query = context.StaffActions.AsNoTracking();
         var total = await query.CountAsync(ct);
         var page = await query.OrderByDescending(a => a.OccurredAt).ThenByDescending(a => a.StaffActionID)
-            .Skip((filter.PageNumber - 1) * filter.PageSize).Take(filter.PageSize)
+            .Skip(Offset(filter)).Take(filter.PageSize)
             .Select(a => new StaffActionDto
             {
                 StaffActionID = a.StaffActionID,

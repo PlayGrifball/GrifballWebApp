@@ -68,5 +68,11 @@ public class StaffAction : RaisesDomainEvents
             ActorUserID = toUserID;
     }
 
-    private static string Cut(string text, int max) => text.Length > max ? text[..max] : text;
+    /// <summary>The text cut to <paramref name="max"/> characters, never through a surrogate pair: half of one is not valid text.</summary>
+    private static string Cut(string text, int max)
+    {
+        if (text.Length <= max)
+            return text;
+        return text[..(char.IsHighSurrogate(text[max - 1]) ? max - 1 : max)];
+    }
 }

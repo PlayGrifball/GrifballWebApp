@@ -5,6 +5,7 @@ namespace GrifballWebApp.Domain.Test;
 /// <summary>An entry of the staff audit log as an aggregate: made by <see cref="StaffAction.Record"/>, which refuses what no
 /// change makes, and moved to another user only by a merge (<see cref="StaffAction.ReassignActor"/>).</summary>
 [TestFixture]
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 [Parallelizable(ParallelScope.All)]
 public class StaffActionAggregateTests
 {
@@ -32,6 +33,21 @@ public class StaffActionAggregateTests
             Assert.That((entry.Action, entry.Summary), Is.EqualTo(("Season edited", "Winter 2026")));
             Assert.That(entry.Link, Is.Null);
             Assert.That(StaffAction.Record(7, At, "a", "b", "   ").Link, Is.Null, "A blank link is none");
+        }
+    }
+
+    [Test]
+    public void Record_NeverSplitsASurrogatePair_WhenCuttingText()
+    {
+        var emojiAcrossTheLimit = new string('s', StaffAction.SummaryMaxLength - 1) + "\U0001F600";
+
+        var entry = StaffAction.Record(7, At, "action", emojiAcrossTheLimit);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(entry.Summary, Has.Length.EqualTo(StaffAction.SummaryMaxLength - 1), "The half emoji is dropped");
+            Assert.That(char.IsHighSurrogate(entry.Summary[^1]), Is.False);
+            Assert.That(StaffAction.Record(7, At, "action", new string('s', StaffAction.SummaryMaxLength - 2) + "\U0001F600").Summary, Has.Length.EqualTo(StaffAction.SummaryMaxLength), "A pair that fits is kept");
         }
     }
 
