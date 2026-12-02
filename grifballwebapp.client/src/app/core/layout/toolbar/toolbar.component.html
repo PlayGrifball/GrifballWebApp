@@ -22,6 +22,7 @@
       </a>
       @if (accountService.isLoggedIn()) {
         <!-- The user's chip opens their menu: their profile, and logging out -->
+        <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -- not a control: it catches the arrow and Escape keys bubbling up from the chip and the menu items, which are the focusable parts -->
         <div class="hud-user-menu" (keydown)="onMenuKeydown($event)" (focusout)="onMenuFocusOut($event)">
           <button #chip type="button" class="hud-user" aria-haspopup="menu" aria-controls="hud-user-menu"
                   [attr.aria-expanded]="menuOpen()" (click)="toggleMenu()">
