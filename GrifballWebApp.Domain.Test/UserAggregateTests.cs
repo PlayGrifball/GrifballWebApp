@@ -524,4 +524,39 @@ public class UserAggregateTests
             Assert.That(from.PersonExperiences, Is.Empty);
         }
     }
+
+    [Test]
+    public void AnAccountNeverProven_IsLetGoWithItsLogin_UnlessItStaysOne()
+    {
+        var typed = User.Register("alice");
+        typed.TieToXbox(10);
+        var proven = User.Register("bob");
+        proven.TieToXbox(20);
+        proven.VerifyXbox(20, XboxProof.DiscordConnection, DateTime.UtcNow);
+        var choosing = User.Register("carol");
+        choosing.TieToXbox(30);
+        var merged = User.Register("dave");
+        merged.TieToXbox(40);
+        var source = User.Register("erin");
+        source.TieToXbox(50);
+
+        var unprovenWhileTied = (typed.IsUnprovenLogin("Xbox", "10"), proven.IsUnprovenLogin("Xbox", "20"), typed.IsUnprovenLogin("Discord", "10"), typed.IsUnprovenLogin("Xbox", "11"));
+        typed.UntieXbox();
+        proven.UntieXbox();
+        choosing.UntieXbox(staysALogin: true);
+        merged.TakeXboxFrom(source);
+        User.Register("frank").UntieXbox();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(unprovenWhileTied, Is.EqualTo((true, false, false, false)));
+            Assert.That(typed.LoginsLetGo, Is.EqualTo(new[] { ("Xbox", "10") }), "Whoever owns it has no way in to an account that let it go");
+            Assert.That(proven.LoginsLetGo, Is.Empty, "Theirs: it still signs them in");
+            Assert.That(choosing.LoginsLetGo, Is.Empty);
+            Assert.That(merged.LoginsLetGo, Is.EqualTo(new[] { ("Xbox", "40") }), "Replaced by the source's");
+            Assert.That(source.LoginsLetGo, Is.Empty, "Taken, not let go");
+        }
+        typed.ForgetLoginsLetGo();
+        Assert.That(typed.LoginsLetGo, Is.Empty);
+    }
 }

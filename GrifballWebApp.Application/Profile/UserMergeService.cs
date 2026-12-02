@@ -107,7 +107,7 @@ public class UserMergeService : IUserMergeService
         }
 
         if (options.TransferXbox)
-            mergeTo.TakeXboxFrom(mergeFrom);
+            TransferXbox(mergeTo, mergeFrom, options);
 
         if (options.TransferTeamPlayers)
             await TransferTeamPlayers(mergeToId, mergeFromId, ct);
@@ -178,6 +178,16 @@ public class UserMergeService : IUserMergeService
         await _context.SaveChangesAsync(ct);
 
         await _context.CommitTransactionAsync(ct);
+    }
+
+    /// <summary>The source's Xbox account becomes the target's. Not taken (the target has proven another account), a source that is going
+    /// away lets it go: so its login stays where the merge put it, as one more the target signs in with (a proven one), or goes (one
+    /// that never was).</summary>
+    private static void TransferXbox(User mergeTo, User mergeFrom, MergeOptions options)
+    {
+        mergeTo.TakeXboxFrom(mergeFrom);
+        if (options.DeleteMergeFrom && mergeFrom.XboxUserID is not null)
+            mergeFrom.UntieXbox();
     }
 
     /// <summary>The conflicts no merge rule can settle, for what the options transfer: thrown.</summary>

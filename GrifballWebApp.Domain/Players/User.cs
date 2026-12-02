@@ -258,10 +258,14 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         return XboxTie.Tied;
     }
 
-    /// <summary>No longer tied to an Xbox account: a sysadmin's change, or another user taking it. Untied already, nothing
-    /// changes.</summary>
-    public void UntieXbox()
+    /// <summary>No longer tied to an Xbox account: a sysadmin's change, another user taking it, or the proof of another account.
+    /// Untied already, nothing changes. An account never proven theirs (a typed gamertag) stops signing them in too
+    /// (<see cref="LoginsLetGo"/>): whoever does own it has no way in to an account that let it go. Unless it
+    /// <paramref name="staysALogin"/>: the user choosing another of their logins as the main one keeps them all.</summary>
+    public void UntieXbox(bool staysALogin = false)
     {
+        if (!staysALogin)
+            LetGoOfAnUnprovenXbox();
         XboxUserID = null;
         XboxUser = null;
         XboxVerification = null;
@@ -311,6 +315,31 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
             logins.Add((DiscordLoginProvider, discordUserID.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         return logins;
     }
+
+    /// <summary>
+    /// The logins of accounts the user was tied to on someone's word alone and no longer is (<see cref="UntieXbox"/>, a merge's
+    /// <see cref="TakeXboxFrom"/>): they go with the tie at the next save, unless the account is a main one again by then, theirs
+    /// or the user's who took it.
+    /// </summary>
+    public IReadOnlyList<(string Provider, string Key)> LoginsLetGo => _loginsLetGo;
+    private readonly List<(string Provider, string Key)> _loginsLetGo = [];
+
+    /// <summary>The logins let go are dealt with (the save that removes them): nothing is left to remove.</summary>
+    public void ForgetLoginsLetGo() => _loginsLetGo.Clear();
+
+    private void LetGoOfAnUnprovenXbox()
+    {
+        if (XboxUserID is long xuid && XboxVerification is null)
+            _loginsLetGo.Add((XboxLoginProvider, xuid.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+    }
+
+    /// <summary>
+    /// Whether the login is of an account nobody proved is the user's: their main Xbox account while it is unverified (a typed
+    /// gamertag's login, which the rule made). It lets the account's owner in, but it is no sign-in the user is known to have:
+    /// it doesn't count as one where a way to sign in must be left, or where an account is taken to be someone's.
+    /// </summary>
+    public bool IsUnprovenLogin(string loginProvider, string providerKey)
+        => loginProvider == XboxLoginProvider && XboxVerification is null && IsMainAccountLogin(loginProvider, providerKey);
 
     /// <summary>Whether the login is one a main account needs (<see cref="MainAccountLogins"/>): it can't be let go while it is.</summary>
     public bool IsMainAccountLogin(string loginProvider, string providerKey) => MainAccountLogins().Contains((loginProvider, providerKey));
@@ -486,6 +515,9 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
             return;
         if (XboxVerification is not null && XboxUserID != xboxUserID)
             return;
+        // The account it replaces was never proven theirs: its login goes with it
+        if (XboxUserID != xboxUserID)
+            LetGoOfAnUnprovenXbox();
         // The keys alone, as EF fixes the navigations up from them (either user's may be loaded)
         from.XboxUserID = null;
         XboxUserID = xboxUserID;

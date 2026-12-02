@@ -2,6 +2,7 @@ using GrifballWebApp.Application.HaloInfinite;
 using GrifballWebApp.Application.Identity;
 using GrifballWebApp.Application.Profile;
 using GrifballWebApp.Domain.Players;
+using GrifballWebApp.Domain.Shared;
 using GrifballWebApp.Infrastructure;
 using GrifballWebApp.Server.Identity;
 using Microsoft.AspNetCore.Identity;
@@ -40,7 +41,7 @@ public class MainAccountServiceTests
         _xboxUsers = Substitute.For<IGetsertXboxUserService>();
         _xboxUsers.GetsertXboxUserByXuid(Arg.Any<long>(), Arg.Any<CancellationToken>())
             .Returns(ci => _context.XboxUsers.FirstAsync(x => x.XboxUserID == ci.ArgAt<long>(0)));
-        _service = new MainAccountService(_context, _xboxUsers);
+        _service = new MainAccountService(_context, _xboxUsers, new UserMergeService(_context, Substitute.For<ICurrentUserService>()));
     }
 
     [TearDown]
@@ -251,5 +252,80 @@ public class MainAccountServiceTests
             Assert.That(saved.XboxUserID, Is.Null, "A main account is always one they can sign in with: it went with its login");
             Assert.That(await LoginsOf(_user), Is.EqualTo("Discord:7"));
         }
+    }
+
+    [Test]
+    public async Task AKeyWrittenAnotherWay_IsStoredAsTheSignInGivesIt()
+    {
+        var refusal = await _service.AddLogin(_user.Id, "Xbox", "000200", main: true);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refusal, Is.Null);
+            Assert.That(await LoginsOf(_user), Is.EqualTo("Discord:7 Xbox:100 Xbox:200"));
+            Assert.That((await Reload(_user)).XboxUserID, Is.EqualTo(200));
+        }
+    }
+
+    [Test]
+    public async Task AMainHeldByAPlaceholderOfPastSeasons_MergesThePlaceholderIn()
+    {
+        _context.DiscordUsers.Add(DiscordUser.FromDiscord(8, "eight"));
+        var xbox = User.ImportPlaceholder("historical:Two", "Two", 200);
+        var discord = User.Seed(userName: "historical:Eight", isDummyUser: true, discordUserID: 8);
+        _context.Users.AddRange(xbox, discord);
+        await _context.SaveChangesAsync();
+
+        var asXbox = await _service.AddLogin(_user.Id, "Xbox", "200", main: true);
+        var asDiscord = await _service.AddLogin(_user.Id, "Discord", "8", main: true);
+
+        var saved = await Reload(_user);
+        await using var fresh = _context.NewContextLike();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((asXbox, asDiscord), Is.EqualTo(((string?)null, (string?)null)));
+            Assert.That((saved.XboxUserID, saved.DiscordUserID), Is.EqualTo(((long?)200, (long?)8)));
+            Assert.That(await fresh.Users.CountAsync(u => u.IsDummyUser), Is.Zero, "Their past is theirs now");
+            Assert.That(await LoginsOf(_user), Is.EqualTo("Discord:7 Discord:8 Xbox:100 Xbox:200"));
+        }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task AMainThatIsRefused_AddsNoLoginEither(bool accessToken)
+    {
+        _context.Users.Add(User.ImportPlaceholder("historical:Two", "Two", 200));
+        await _context.SaveChangesAsync();
+        var merges = Substitute.For<IUserMergeService>();
+        merges.Merge(default, default, default, default).ThrowsAsyncForAnyArgs(accessToken ? new MergeDeniedToAccessTokenException() : new MergeConflictException("two teams"));
+        var service = new MainAccountService(_context, _xboxUsers, merges);
+
+        var refusal = await service.AddLogin(_user.Id, "Xbox", "200", main: true);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refusal, accessToken ? Is.Not.Empty : Does.Contain("two teams"));
+            Assert.That(await LoginsOf(_user), Is.EqualTo("Discord:7 Xbox:100"), "All or nothing");
+            Assert.That((await Reload(_user)).XboxUserID, Is.EqualTo(100));
+            Assert.That(_context.ChangeTracker.Entries().Count(), Is.Zero);
+        }
+    }
+
+    [Test]
+    public async Task TheLoginOfATypedGamertag_IsNoSignInTheyAreKnownToHave_SoTheirLastRealOneStays()
+    {
+        // No password: the Discord login is the only way in they are known to have (nobody proved the Xbox account is theirs)
+        _context.DiscordUsers.Add(DiscordUser.FromDiscord(8, "eight"));
+        var bob = User.Seed(userName: "bob", normalizedUserName: "BOB", xboxUserID: 200, discordUserID: 8);
+        _context.Users.Add(bob);
+        await _context.SaveChangesAsync();
+        var logins = Logins();
+
+        var typedOnlyLeft = await logins.Unlink(bob.Id, "Discord", "8", clearsMain: true);
+        bob.VerifyXbox(200, XboxProof.XboxSignIn, DateTime.UtcNow);
+        await _context.SaveChangesAsync();
+        var provenLeft = await logins.Unlink(bob.Id, "Discord", "8", clearsMain: true);
+
+        Assert.That((typedOnlyLeft, provenLeft), Is.EqualTo((UnlinkLoginResult.LastSignInMethod, UnlinkLoginResult.Removed)));
     }
 }

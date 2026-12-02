@@ -276,7 +276,8 @@ public class IdentityController : ControllerBase
         {
             return null;
         }
-        return (await _userManager.GetLoginsAsync(user)).Count == 0 ? user : null;
+        // The login of a gamertag someone typed for it is no sign-in of anyone's yet
+        return (await _userManager.GetLoginsAsync(user)).All(l => user.IsUnprovenLogin(l.LoginProvider, l.ProviderKey)) ? user : null;
     }
 
     /// <summary>Why an external sign-in was refused, or null when it found no account.</summary>

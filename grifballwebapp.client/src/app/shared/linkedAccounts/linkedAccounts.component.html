@@ -48,18 +48,18 @@
   }
 
   @if (userID() !== undefined) {
-    <form class="linked-add" (submit)="$event.preventDefault(); add()">
+    <form class="linked-add" [formGroup]="addForm" (ngSubmit)="add()">
       <label>
         <span>Add a login</span>
-        <select [value]="addProvider()" (change)="addProvider.set($any($event.target).value)" aria-label="Provider">
+        <select formControlName="provider" aria-label="Provider">
           <option value="Xbox">Xbox (XUID)</option>
           <option value="Discord">Discord (user ID)</option>
         </select>
       </label>
       <input type="text" inputmode="numeric" maxlength="20" autocomplete="off" aria-label="The account's ID" placeholder="ID"
-             [value]="addKey()" (input)="addKey.set($any($event.target).value)">
-      <mat-checkbox [checked]="addMain()" (change)="addMain.set($event.checked)">Make it the main one</mat-checkbox>
-      <button mat-flat-button type="submit" [disabled]="busy() || !addKey().trim()">Add</button>
+             formControlName="key">
+      <mat-checkbox formControlName="main">Make it the main one</mat-checkbox>
+      <button mat-flat-button type="submit" [disabled]="busy() || !addHasKey()">Add</button>
     </form>
   }
 } @else if (!answered()) {

@@ -242,9 +242,7 @@ describe('LinkedAccountsComponent', () => {
       http.expectOne('/api/users/15/external-logins').flush({ hasPassword: true, logins: [xbox('100', false), xbox('200', true)] });
       fixture.detectChanges();
 
-      component.addProvider.set('Discord');
-      component.addKey.set(' 777 ');
-      component.addMain.set(false);
+      component.addForm.setValue({ provider: 'Discord', key: ' 777 ', main: false });
       component.add();
       const req = http.expectOne({ method: 'POST', url: '/api/users/15/external-logins' });
       expect(req.request.body).toEqual({ loginProvider: 'Discord', providerKey: '777', main: false });
@@ -253,14 +251,14 @@ describe('LinkedAccountsComponent', () => {
       fixture.detectChanges();
 
       expect(status()).toBe('Added the Discord login');
-      expect(component.addKey()).toBe('');
+      expect(component.addForm.controls.key.value).toBe('');
     });
 
     it('adds no login for yourself: that is a sysadmin\'s, for someone else', () => {
       create();
       flushMine(mine());
 
-      component.addKey.set('777');
+      component.addForm.patchValue({ key: '777' });
       component.add();
 
       // http.verify (afterEach): nothing was asked for
@@ -271,7 +269,7 @@ describe('LinkedAccountsComponent', () => {
       create(15);
       http.expectOne('/api/users/15/external-logins').flush({ hasPassword: true, logins: [] });
 
-      component.addKey.set('777');
+      component.addForm.patchValue({ key: '777' });
       component.add();
       http.expectOne({ method: 'POST', url: '/api/users/15/external-logins' }).flush({ detail: 'No Xbox account has that XUID.' }, { status: 400, statusText: 'Bad Request' });
       fixture.detectChanges();
@@ -283,11 +281,11 @@ describe('LinkedAccountsComponent', () => {
       create(15);
       http.expectOne('/api/users/15/external-logins').flush({ hasPassword: true, logins: [] });
 
-      component.addKey.set('   ');
+      component.addForm.patchValue({ key: '   ' });
       component.add();
 
       // http.verify (afterEach): nothing was asked for
-      expect(component.addKey()).toBe('   ');
+      expect(component.addForm.controls.key.value).toBe('   ');
     });
   });
 

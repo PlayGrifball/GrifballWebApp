@@ -142,8 +142,10 @@ public class ExternalLoginService : IExternalLoginService
         if (!logins.Any(l => l.LoginProvider == loginProvider && l.ProviderKey == providerKey))
             return UnlinkLoginResult.LoginNotFound;
 
-        // Never remove the last way to sign in: without a password, at least one other login must remain.
-        if (logins.Count <= 1 && !await _userManager.HasPasswordAsync(user))
+        // Never remove the last way to sign in: without a password, at least one other login must remain. One of an account
+        // never proven theirs (a typed gamertag's) is no sign-in they are known to have
+        var others = logins.Count(l => !(l.LoginProvider == loginProvider && l.ProviderKey == providerKey) && !user.IsUnprovenLogin(l.LoginProvider, l.ProviderKey));
+        if (others == 0 && !await _userManager.HasPasswordAsync(user))
             return UnlinkLoginResult.LastSignInMethod;
 
         // A main account is always one they can sign in with: it goes with its login (a sysadmin's call), or the login stays

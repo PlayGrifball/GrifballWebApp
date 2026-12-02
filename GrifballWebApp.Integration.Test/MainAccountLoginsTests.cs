@@ -67,13 +67,13 @@ public class MainAccountLoginsTests
     }
 
     [Test]
-    public async Task ChangingTheMain_KeepsTheOldLogin_SoTheyHaveTwo()
+    public async Task ChoosingAnotherMain_KeepsTheOldLogin_SoTheyHaveTwo()
     {
         var user = User.Seed(userName: "alice", xboxUserID: 100);
         _context.Users.Add(user);
         await _context.SaveChangesAsync();
 
-        user.UntieXbox();
+        user.UntieXbox(staysALogin: true);
         user.TieToXbox(200);
         await _context.SaveChangesAsync();
 
@@ -200,6 +200,69 @@ public class MainAccountLoginsTests
         {
             Assert.That(await LoginsOf(real), Is.EqualTo(new[] { ("Discord", "7"), ("Xbox", "100") }));
             Assert.That(await LoginsOf(placeholder), Is.Empty);
+        }
+    }
+
+    [Test]
+    public async Task ATypedAccountLetGo_StopsSigningThemIn_AProvenOneStillDoes()
+    {
+        // Nobody proved 100 is alice's: once she is tied to another, its owner has no way in to her account
+        var typed = User.Seed(userName: "alice", xboxUserID: 100);
+        var proven = User.Seed(userName: "bob", xboxUserID: 200);
+        proven.VerifyXbox(200, XboxProof.DiscordConnection, DateTime.UtcNow);
+        _context.XboxUsers.AddRange(XboxUser.FromXbox(300, "Three"), XboxUser.FromXbox(400, "Four"));
+        _context.Users.AddRange(typed, proven);
+        await _context.SaveChangesAsync();
+
+        typed.UntieXbox();
+        typed.TieToXbox(300);
+        proven.UntieXbox();
+        proven.TieToXbox(400);
+        await _context.SaveChangesAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await LoginsOf(typed), Is.EqualTo(new[] { ("Xbox", "300") }));
+            Assert.That(await LoginsOf(proven), Is.EqualTo(new[] { ("Xbox", "200"), ("Xbox", "400") }));
+            Assert.That(typed.LoginsLetGo, Is.Empty, "Dealt with");
+        }
+    }
+
+    [Test]
+    public async Task ATypedAccountLetGoAndTiedAgain_KeepsItsLogin()
+    {
+        var user = User.Seed(userName: "alice", xboxUserID: 100);
+        _context.Users.Add(user);
+        await _context.SaveChangesAsync();
+
+        user.UntieXbox();
+        user.TieToXbox(100);
+        _context.SaveChanges();
+
+        Assert.That(await LoginsOf(user), Is.EqualTo(new[] { ("Xbox", "100") }));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task AMergeIntoAUserProvenOnAnotherAccount_KeepsTheSourcesLogin_OnlyWhenItWasProven(bool sourceProven)
+    {
+        var kept = User.Seed(userName: "kept", xboxUserID: 100);
+        kept.VerifyXbox(100, XboxProof.XboxSignIn, DateTime.UtcNow);
+        var source = User.Seed(userName: "source", xboxUserID: 200);
+        if (sourceProven)
+            source.VerifyXbox(200, XboxProof.XboxSignIn, DateTime.UtcNow);
+        _context.Users.AddRange(kept, source);
+        await _context.SaveChangesAsync();
+
+        await new UserMergeService(_context, Substitute.For<ICurrentUserService>()).Merge(kept.Id, source.Id);
+
+        await using var fresh = _context.NewContextLike();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await fresh.Users.AsNoTracking().SingleAsync(u => u.Id == kept.Id)).XboxUserID, Is.EqualTo(100), "The account they proved stays");
+            Assert.That(await LoginsOf(kept), sourceProven
+                ? Is.EqualTo(new[] { ("Xbox", "100"), ("Xbox", "200") })
+                : Is.EqualTo(new[] { ("Xbox", "100") }));
         }
     }
 }

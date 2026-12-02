@@ -1,8 +1,10 @@
-import { ChangeDetectionStrategy, Component, OnInit, PLATFORM_ID, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, PLATFORM_ID, computed, inject, input } from '@angular/core';
 import { Location, isPlatformBrowser } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
+import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { toSignal } from '@angular/core/rxjs-interop';
 import type { ExternalLoginDto, ExternalProviderDto, LinkedLoginsDto } from '@api/models';
 import { LinkedAccountsStore } from './linkedAccounts.store';
 import { SkeletonComponent } from '../skeleton/skeleton.component';
@@ -18,7 +20,7 @@ export type LinkedLogins = LinkedLoginsDto;
  */
 @Component({
   selector: 'app-linked-accounts',
-  imports: [MatButtonModule, MatCheckboxModule, SkeletonComponent],
+  imports: [MatButtonModule, MatCheckboxModule, ReactiveFormsModule, SkeletonComponent],
   templateUrl: './linkedAccounts.component.html',
   styleUrl: './linkedAccounts.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -74,16 +76,16 @@ export class LinkedAccountsComponent implements OnInit {
   }
 
   /** The sysadmin's form: which provider, the account's ID, and whether it becomes the main one. */
-  readonly addProvider = signal('Xbox');
-  readonly addKey = signal('');
-  readonly addMain = signal(true);
+  readonly addForm = inject(NonNullableFormBuilder).group({ provider: 'Xbox', key: '', main: true });
+  private readonly addKey = toSignal(this.addForm.controls.key.valueChanges, { initialValue: '' });
+  readonly addHasKey = computed(() => this.addKey().trim() !== '');
 
   add(): void {
-    const key = this.addKey().trim();
-    if (!key)
+    const { provider, key, main } = this.addForm.getRawValue();
+    if (!key.trim())
       return;
-    this.store.add(this.addProvider(), key, this.addMain());
-    this.addKey.set('');
+    this.store.add(provider, key.trim(), main);
+    this.addForm.controls.key.reset();
   }
 
   merge(): void {

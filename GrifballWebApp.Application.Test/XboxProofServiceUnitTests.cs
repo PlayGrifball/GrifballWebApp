@@ -3,6 +3,7 @@ using GrifballWebApp.Application.Historical;
 using GrifballWebApp.Application.Identity;
 using GrifballWebApp.Application.Profile;
 using GrifballWebApp.Application.Queries;
+using GrifballWebApp.Domain.Archive;
 using GrifballWebApp.Domain.Shared;
 using GrifballWebApp.Application.Test.TestDoubles;
 using GrifballWebApp.Domain.Players;
@@ -295,6 +296,49 @@ internal sealed class XboxProofServiceUnitTests : ApplicationDbContextTests
         }
     }
 
+    [Test]
+    public async Task Prove_MergesAHolderWhoseOnlyLoginIsTheAccountItself()
+    {
+        // The rule gave the typed gamertag's account that login: it is the prover's sign-in, not somebody's way in to the holder
+        var user = await Add(User.Seed(userName: "alice"));
+        var holder = await Add(User.Seed(userName: "bob", xboxUserID: Xuid));
+        Context.UserLogins.Add(new UserLogin { UserId = holder.Id, LoginProvider = "Xbox", ProviderKey = "100" });
+        await Context.SaveChangesAsync();
+
+        var result = await _service.Prove(user.Id, Xuid, XboxProof.XboxSignIn);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Outcome, Is.EqualTo(XboxProofOutcome.Verified));
+            Assert.That((await Reload(user.Id)).XboxUserID, Is.EqualTo(Xuid));
+            Assert.That(await Context.Users.AnyAsync(u => u.Id == holder.Id), Is.False);
+        }
+    }
+
+    [TestCase(true, false, 1, Description = "They asked for an account that wasn't theirs: as setting a gamertag again, the claim is made again")]
+    [TestCase(false, false, 0, Description = "A sign-in that found the account: what a sysadmin turned down stays turned down")]
+    [TestCase(true, true, 0, Description = "A stronger proof of the account they had: the claim was made when it became theirs")]
+    public async Task Prove_MakesARejectedClaimAgain_OnlyWhenThePersonAskedForAnAccountNewToThem(bool asked, bool theirsAlready, int claimsMade)
+    {
+        var user = User.Seed(userName: "alice", xboxUserID: theirsAlready ? Xuid : null);
+        if (theirsAlready)
+            user.VerifyXbox(Xuid, XboxProof.DiscordConnection, Now.AddDays(-1));
+        await Add(user);
+        var namesake = await Add(User.ImportPlaceholder("historical:Proven", "Proven", null));
+        var rejected = GamertagClaim.Suggest(GamertagClaimKind.SetGamertag, Xuid, "Proven", HistoricalKeys.Normalize("Proven"), namesake.Id);
+        rejected.Reject("someone else", null, Now.AddDays(-1));
+        Context.GamertagClaims.Add(rejected);
+        await Context.SaveChangesAsync();
+
+        var result = await _service.Prove(user.Id, Xuid, XboxProof.XboxSignIn, replacesATiedAccount: asked);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Outcome, Is.EqualTo(XboxProofOutcome.Verified));
+            Assert.That(await Context.GamertagClaims.CountAsync(c => c.GamertagClaimID != rejected.GamertagClaimID), Is.EqualTo(claimsMade));
+        }
+    }
+
     /// <summary>A logger that is listening, as production's is: its log calls run.</summary>
     private sealed class ListeningLogger<T> : Microsoft.Extensions.Logging.ILogger<T>
     {
@@ -519,9 +563,17 @@ internal sealed class XboxProofServiceSaveFailureUnitTests : ApplicationDbContex
     }
 
     [Test]
-    public async Task Prove_ASaveTheDatabaseRefuses_IsARefusal_WithNothingTrackedOrSaved()
+    public async Task Prove_ASaveRefusedBecauseAnotherSignInTookTheAccount_IsARefusal_WithNothingTrackedOrSaved()
     {
         var (service, user) = await Arrange();
+        // What the other sign-in left: the account is somebody else's now
+        _refusing = false;
+        var winner = User.Seed(userName: "bob");
+        Context.Users.Add(winner);
+        await Context.SaveChangesAsync();
+        Context.UserLogins.Add(new UserLogin { UserId = winner.Id, LoginProvider = "Xbox", ProviderKey = "100" });
+        await Context.SaveChangesAsync();
+        _refusing = true;
 
         var result = await service.Prove(user.Id, 100, XboxProof.XboxSignIn);
 
@@ -530,6 +582,23 @@ internal sealed class XboxProofServiceSaveFailureUnitTests : ApplicationDbContex
         using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.EqualTo(new XboxProofResult(XboxProofOutcome.Refused, XboxProofService.ChangedMeanwhile)));
+            Assert.That(tracked, Is.Zero);
+            Assert.That((await Context.Users.AsNoTracking().SingleAsync(u => u.Id == user.Id)).XboxVerification, Is.Null);
+        }
+    }
+
+    [Test]
+    public async Task Prove_ASaveTheDatabaseRefusesForAnotherReason_Fails_WithNothingTrackedOrSaved()
+    {
+        // Nobody else has the account: it lost no race, so it isn't told to try again
+        var (service, user) = await Arrange();
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => service.Prove(user.Id, 100, XboxProof.XboxSignIn));
+
+        var tracked = Context.ChangeTracker.Entries().Count();
+        _refusing = false;
+        using (Assert.EnterMultipleScope())
+        {
             Assert.That(tracked, Is.Zero);
             Assert.That((await Context.Users.AsNoTracking().SingleAsync(u => u.Id == user.Id)).XboxVerification, Is.Null);
         }

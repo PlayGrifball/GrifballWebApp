@@ -477,6 +477,24 @@ public class IdentityControllerActionTests
         await _signInManager.DidNotReceiveWithAnyArgs().ExternalLoginSignInAsync(default!, default!, default, default);
     }
 
+    [Test]
+    public async Task ExternalLoginCallback_ANamesakeWithOnlyATypedGamertagsLogin_IsStillUnclaimed()
+    {
+        // The rule gave the typed gamertag a login: nobody has signed in to the account yet
+        var info = Info();
+        var namesake = User.Seed(id: 1042, userName: "discordName", xboxUserID: 100);
+        _signInManager.GetExternalLoginInfoAsync().Returns(info);
+        _userManager.FindByNameAsync("discordName").Returns(namesake);
+        _userManager.GetLoginsAsync(namesake).Returns(new List<UserLoginInfo> { new("Xbox", "100", "Xbox") });
+        _userManager.AddLoginAsync(namesake, info).Returns(IdentityResult.Success);
+        ExternalResult(IdentitySignInResult.Success);
+
+        var result = await _controller.ExternalLoginCallback(true, CancellationToken.None);
+
+        Assert.That(result, Is.TypeOf<EmptyResult>());
+        await _userManager.Received(1).AddLoginAsync(namesake, info);
+    }
+
     private static IEnumerable<TestCaseData> ClaimedNamesakes()
     {
         yield return new TestCaseData(User.Seed(userName: "discordName", isDummyUser: true)).SetName("{m}(placeholder)");

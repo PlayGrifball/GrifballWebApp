@@ -98,9 +98,13 @@ public class XboxProofService : IXboxProofService
         }
         catch (DbUpdateException e)
         {
-            // Two sign-ins proving the same Xbox account at once: the unique index lets one
+            await RollbackQuietly(ct);
+            // Two sign-ins proving the same Xbox account at once: the unique index lets one, and the other finds the account taken.
+            // Any other failure of the database is a failure
+            if (!await TakenByAnother(userId, xuid, ct))
+                throw;
             _logger.LogWarning(e, "A proof of Xbox account {Xuid} for user {UserId} lost a race", xuid, userId);
-            return await Rollback(XboxProofOutcome.Refused, ChangedMeanwhile, ct);
+            return new(XboxProofOutcome.Refused, ChangedMeanwhile);
         }
         catch
         {
@@ -121,19 +125,16 @@ public class XboxProofService : IXboxProofService
             await _context.CommitTransactionAsync(ct);
             return new(XboxProofOutcome.Verified);
         }
+        // Theirs already (a stronger proof of it): the claims were made when it became theirs
+        var theirsAlready = user.XboxUserID == xuid;
         if (TiedElsewhereRefusal(user, xuid, proof, replacesATiedAccount) is { } tied)
             return await Rollback(tied.Outcome, tied.Refusal!, ct);
 
         var holder = await _context.Users.FirstOrDefaultAsync(u => u.XboxUserID == xuid && u.Id != userId, ct);
-        if (holder is not null && await HolderRefusal(user, holder, ct) is { } refusal)
+        if (holder is not null && await HolderRefusal(user, holder, xuid, ct) is { } refusal)
             return await Rollback(refusal.Outcome, refusal.Refusal!, ct);
 
-        // A typed gamertag that wasn't theirs gives way to the one they proved
-        if (user.XboxUserID is not null && user.XboxUserID != xuid)
-        {
-            user.UntieXbox();
-            await _context.SaveChangesAsync(ct);
-        }
+        await LetGoOfAnotherAccount(user, xuid, ct);
 
         try
         {
@@ -153,7 +154,8 @@ public class XboxProofService : IXboxProofService
 
         user.VerifyXbox(xuid, proof, _time.GetUtcNow().UtcDateTime);
 
-        if (await PastGamertagPlaceholders.Reconcile(_context, _matching, _merges, userId, xboxUser, MergeTrigger.XboxProof, ct) is { } error)
+        if (await PastGamertagPlaceholders.Reconcile(_context, _matching, _merges, userId, xboxUser, MergeTrigger.XboxProof, ct,
+                evenIfRejected: replacesATiedAccount && !theirsAlready) is { } error)
             return await Rollback(XboxProofOutcome.Refused, error, ct);
 
         await _context.SaveChangesAsync(ct);
@@ -233,10 +235,12 @@ public class XboxProofService : IXboxProofService
 
     /// <summary>Why the holder can't be merged into the user, or null. Proving the Xbox account proves nothing about a holder
     /// that someone signs in to.</summary>
-    private async Task<XboxProofResult?> HolderRefusal(User user, User holder, CancellationToken ct)
+    private async Task<XboxProofResult?> HolderRefusal(User user, User holder, long xuid, CancellationToken ct)
     {
+        // The login of the account itself is no sign-in of the holder's: the rule gave it to a typed gamertag, and the person proving owns it
+        var key = xuid.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (holder.PasswordHash is not null
-            || await _context.UserLogins.AnyAsync(l => l.UserId == holder.Id, ct)
+            || await _context.UserLogins.AnyAsync(l => l.UserId == holder.Id && !(l.LoginProvider == User.XboxLoginProvider && l.ProviderKey == key), ct)
             || (!holder.IsDummyUser && holder.DiscordUserID is not null))
             return new(XboxProofOutcome.HeldByAccount, HeldByAccount);
         var locked = holder.LockoutEnd > _time.GetUtcNow();
@@ -244,6 +248,23 @@ public class XboxProofService : IXboxProofService
         // Two Discord accounts: a merge would drop one
         var otherDiscord = user.DiscordUserID is not null && holder.DiscordUserID is not null && user.DiscordUserID != holder.DiscordUserID;
         return locked || staff || otherDiscord ? new(XboxProofOutcome.Refused, HolderNeedsSysadmin) : null;
+    }
+
+    /// <summary>A typed gamertag that wasn't theirs gives way to the one they proved.</summary>
+    private async Task LetGoOfAnotherAccount(User user, long xuid, CancellationToken ct)
+    {
+        if (user.XboxUserID is null || user.XboxUserID == xuid)
+            return;
+        user.UntieXbox();
+        await _context.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Whether another user has the Xbox account now, as their main or a login: what a proof that lost a race finds.</summary>
+    private async Task<bool> TakenByAnother(int userId, long xuid, CancellationToken ct)
+    {
+        var key = xuid.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return await _context.Users.AnyAsync(u => u.XboxUserID == xuid && u.Id != userId, ct)
+            || await _context.UserLogins.AnyAsync(l => l.LoginProvider == User.XboxLoginProvider && l.ProviderKey == key && l.UserId != userId, ct);
     }
 
     private async Task<XboxProofResult> Rollback(XboxProofOutcome outcome, string refusal, CancellationToken ct)
