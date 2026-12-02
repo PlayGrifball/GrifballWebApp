@@ -38,7 +38,7 @@
                 @for (title of team()?.titles ?? []; track title) {
                     <span class="hud-label hud-label--gold">{{title}} champions</span>
                 }
-                @if (team()?.tbd != 0) {
+                @if (team()?.tbd !== 0) {
                     <span class="hud-label hud-label--gold">{{team()?.tbd}} matches need to be played</span>
                 }
             </div>
@@ -89,7 +89,7 @@
                     <ng-container matColumnDef="otherTeam">
                         <th mat-header-cell *matHeaderCellDef scope="col"> Opposing Team </th>
                         <td mat-cell *matCellDef="let row">
-                            @if (row.otherResult == 'Bye' && row.otherTeamID == undefined) {
+                            @if (row.otherResult === 'Bye' && row.otherTeamID == undefined) {
                                 BYE
                             } @else {
                                 <a [routerLink]="['/season', seasonID(), 'team', row.otherTeamID]">{{row.otherTeamName}}</a>
@@ -103,7 +103,7 @@
                             @if (row.result == undefined) {
                                 TBD
                             }
-                            @else if (row.score == undefined && (row.result == 'Forfeit' || row.otherResult == 'Forfeit' || row.result == 'Bye' || row.otherResult == 'Bye')) {
+                            @else if (row.score == undefined && (row.result === 'Forfeit' || row.otherResult === 'Forfeit' || row.result === 'Bye' || row.otherResult === 'Bye')) {
                                 N/A
                             }
                             @else {
@@ -114,7 +114,7 @@
 
                     <ng-container matColumnDef="result">
                         <th mat-header-cell *matHeaderCellDef scope="col"> Result </th>
-                        <td mat-cell *matCellDef="let row" [class.hud-gold]="row.result == 'Won'"> {{row.result ?? 'TBD'}} </td>
+                        <td mat-cell *matCellDef="let row" [class.hud-gold]="row.result === 'Won'"> {{row.result ?? 'TBD'}} </td>
                     </ng-container>
 
                     <ng-container matColumnDef="scheduledTime">
