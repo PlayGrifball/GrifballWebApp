@@ -127,11 +127,11 @@ describe('LateLeagueLowPriorityComponent', () => {
     fixture.componentInstance.games.setValue(5);
     fixture.detectChanges();
     buttonNamed('Set low priority').click();
-    http.expectOne('/api/late-league/low-priority/9').flush('down', { status: 500, statusText: 'Server Error' });
+    http.expectOne('/api/late-league/low-priority/9').flush('The server is down', { status: 500, statusText: 'Server Error' });
     fixture.detectChanges();
     expect(fixture.componentInstance.picked()?.userID).toBe(9);
     expect(fixture.componentInstance.games.value).toBe(5);
-    expect(text()).toContain('Something went wrong, try again');
+    expect(text()).toContain('The server is down');
   });
 
   it('offers only players who can queue: none from the archive alone', () => {
