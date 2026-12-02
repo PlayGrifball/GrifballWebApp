@@ -39,9 +39,13 @@ public interface IQueueRepository
 public class QueueRepository : IQueueRepository
 {
     private readonly IApplicationDbContext _context;
-    public QueueRepository(IApplicationDbContext context)
+    private readonly TimeProvider _time;
+
+    /// <param name="time">The clock a ban is in force by; the system's unless given.</param>
+    public QueueRepository(IApplicationDbContext context, TimeProvider? time = null)
     {
         _context = context;
+        _time = time ?? TimeProvider.System;
     }
 
     public Task<int> Count(CancellationToken ct = default) => _context.QueuedPlayer.CountAsync(ct);
@@ -79,7 +83,7 @@ public class QueueRepository : IQueueRepository
                 x.LowPriorityGames,
                 null))
             .FirstOrDefaultAsync(ct);
-        return state is null ? null : state with { Ban = await BanOf(state.UserId, DateTime.UtcNow, ct) };
+        return state is null ? null : state with { Ban = await BanOf(state.UserId, _time.GetUtcNow().UtcDateTime, ct) };
     }
 
     /// <summary>The ban from the queue in force on the user at <paramref name="now"/>: one until lifted first, else the one that ends last.</summary>

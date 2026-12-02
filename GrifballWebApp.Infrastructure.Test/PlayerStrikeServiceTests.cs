@@ -167,7 +167,7 @@ public class PlayerStrikeServiceTests : SqliteContextFixture
         var player = await SeedUser();
         var staff = await SeedUser();
         await Service().GiveAsync(player.Id, "No show", StrikeBan.For(TimeSpan.FromHours(3)), staff.Id);
-        var repository = new QueueRepository(Context);
+        var repository = new QueueRepository(Context, _time);
         var membership = new QueueMembership(repository, Context);
 
         Context.ChangeTracker.Clear();
