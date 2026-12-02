@@ -23,6 +23,11 @@ namespace GrifballWebApp.Infrastructure.Test;
 public class LateLeagueStaffServiceTests : SqliteContextFixture
 {
     private static readonly string[] EndedSteps = [MatchOutbox.EndedPost, MatchOutbox.ThreadClose];
+    private static readonly string[] HomeNames = ["gt1", "gt2"];
+    private static readonly QueueJoinResult?[] ByTheRules =
+    [
+        QueueJoinResult.Joined, QueueJoinResult.NoGamertag, QueueJoinResult.InMatch, QueueJoinResult.AlreadyInQueue, QueueJoinResult.Banned, QueueJoinResult.Joined,
+    ];
     private static readonly string[] CanceledSteps = [MatchOutbox.CanceledPost, MatchOutbox.ThreadClose];
     private int _seq;
 
@@ -250,10 +255,7 @@ public class LateLeagueStaffServiceTests : SqliteContextFixture
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(results, Is.EqualTo(new QueueJoinResult?[]
-            {
-                QueueJoinResult.Joined, QueueJoinResult.NoGamertag, QueueJoinResult.InMatch, QueueJoinResult.AlreadyInQueue, QueueJoinResult.Banned, QueueJoinResult.Joined,
-            }));
+            Assert.That(results, Is.EqualTo(ByTheRules));
             Assert.That(await Service().AddToQueueAsync(99_999), Is.Null);
             Assert.That(await Queued(), Is.EquivalentTo(new[] { queued.Id, ok.Id, wasBanned.Id }), "A ban that ended no longer holds");
         }
@@ -307,7 +309,7 @@ public class LateLeagueStaffServiceTests : SqliteContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That(matches.Select(m => m.MatchID), Is.EqualTo(new[] { active.Id }), "Only the one being played");
-            Assert.That(matches.Single().Home.Select(p => p.Name), Is.EquivalentTo(new[] { "gt1", "gt2" }));
+            Assert.That(matches.Single().Home.Select(p => p.Name), Is.EquivalentTo(HomeNames));
             Assert.That(matches.Single().Summarize(), Is.EqualTo($"#{active.Id}: gt1, gt2 vs gt3, gt4"));
             Assert.That(queue.Select(q => (q.UserID, q.Name, q.Mmr)), Is.EqualTo(new[] { (waiting.Id, "gt9", User.StartingMMR) }));
         }

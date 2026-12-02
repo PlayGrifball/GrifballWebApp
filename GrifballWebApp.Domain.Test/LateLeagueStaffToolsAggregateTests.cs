@@ -18,6 +18,10 @@ public class LateLeagueStaffToolsAggregateTests
     private static readonly int[] AwayAfterTheSwap = [4, 1];
     private static readonly int[] StillInHome = [1, 2];
     private static readonly int[] StillInAway = [3];
+    private static readonly int[] AwayWon = [3, 4];
+    private static readonly int[] HomeLost = [1, 2];
+    private static readonly int[] EveryPlayer = [1, 2, 3, 4];
+    private static readonly string[] StrikeChecks = ["CK_Matchmaking_PlayerStrikes_BanHasItsEnd", "CK_Matchmaking_PlayerStrikes_LiftedByWhom"];
 
     private static IReadOnlyList<IDomainEvent> Events(object aggregate) => ((IHasDomainEvents)aggregate).DomainEvents;
 
@@ -36,9 +40,9 @@ public class LateLeagueStaffToolsAggregateTests
             Assert.That(MatchedMatch.PlayedToAResult.Compile()(match), Is.True, "A game played, as a vote-decided one is");
             Assert.That(MatchedMatch.DecidedWithoutAMatch.Compile()(match), Is.True);
             Assert.That(MatchedMatch.DecidedByVote.Compile()(match), Is.False, "Not by vote");
-            Assert.That(match.VoteWinners().Select(p => p.UserID), Is.EqualTo(new[] { 3, 4 }));
-            Assert.That(match.VoteLosers().Select(p => p.UserID), Is.EqualTo(new[] { 1, 2 }));
-            Assert.That(Events(match).OfType<LateLeagueMatchDecided>().Single().UserIDs, Is.EquivalentTo(new[] { 1, 2, 3, 4 }));
+            Assert.That(match.VoteWinners().Select(p => p.UserID), Is.EqualTo(AwayWon));
+            Assert.That(match.VoteLosers().Select(p => p.UserID), Is.EqualTo(HomeLost));
+            Assert.That(Events(match).OfType<LateLeagueMatchDecided>().Single().UserIDs, Is.EquivalentTo(EveryPlayer));
         }
     }
 
@@ -320,7 +324,7 @@ public class LateLeagueStaffToolsAggregateTests
         {
             Assert.That((entity.GetSchema(), entity.GetTableName()), Is.EqualTo(("Matchmaking", "PlayerStrikes")));
             Assert.That(entity.IsTemporal(), Is.True);
-            Assert.That(entity.GetCheckConstraints().Select(c => c.ModelName), Is.EquivalentTo(new[] { "CK_Matchmaking_PlayerStrikes_BanHasItsEnd", "CK_Matchmaking_PlayerStrikes_LiftedByWhom" }));
+            Assert.That(entity.GetCheckConstraints().Select(c => c.ModelName), Is.EquivalentTo(StrikeChecks));
             Assert.That(entity.FindProperty(nameof(PlayerStrike.Reason))!.GetMaxLength(), Is.EqualTo(PlayerStrike.ReasonMaxLength));
             Assert.That(entity.FindNavigation(nameof(PlayerStrike.User))!.ForeignKey.DeleteBehavior, Is.EqualTo(DeleteBehavior.Restrict), "History: a merge moves it first");
         }

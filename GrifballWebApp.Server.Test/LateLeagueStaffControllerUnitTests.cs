@@ -19,6 +19,7 @@ namespace GrifballWebApp.Server.Test;
 [Parallelizable(ParallelScope.All)]
 public class LateLeagueStaffControllerUnitTests : SqliteGrifballContextFixture
 {
+    private static readonly string[] FirstGamertag = ["gt1"];
     private int _seq;
 
     private LateLeagueStaffController Controller(string? staffID = null)
@@ -157,7 +158,7 @@ public class LateLeagueStaffControllerUnitTests : SqliteGrifballContextFixture
             addedAgain.AssertProblem(StatusCodes.Status409Conflict, "They are in the queue already");
             noTag.AssertProblem(StatusCodes.Status409Conflict, "They have no gamertag linked");
             missing.AssertProblem(StatusCodes.Status404NotFound, "There is no such user");
-            Assert.That(listed.Select(q => q.Name), Is.EqualTo(new[] { "gt1" }));
+            Assert.That(listed.Select(q => q.Name), Is.EqualTo(FirstGamertag));
             Assert.That(removed, Is.InstanceOf<NoContentResult>());
             removedAgain.AssertProblem(StatusCodes.Status404NotFound, "They are not in the queue");
             Assert.That(cleared.Removed, Is.EqualTo(1));
