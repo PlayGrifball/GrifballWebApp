@@ -17,7 +17,7 @@
     }
     <p class="hud-muted facts">
       <span>Ranked by {{ranksBy(d.event)}}</span>
-      <span>{{d.event.startsAt | date:'medium':'UTC'}} – {{d.event.endsAt | date:'medium':'UTC'}} UTC</span>
+      <span>{{d.event.startsAt | leagueTime:'LLL d, y, h:mm a ZZZZ'}} – {{d.event.endsAt | leagueTime:'LLL d, y, h:mm a ZZZZ'}} (league time)</span>
       <span>{{minGamesText(d.event.minGames)}}</span>
       <span class="phase">{{d.event.phase}}</span>
     </p>

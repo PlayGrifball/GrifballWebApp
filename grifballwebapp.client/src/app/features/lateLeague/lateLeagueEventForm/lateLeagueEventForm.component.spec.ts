@@ -68,11 +68,11 @@ describe('LateLeagueEventFormComponent', () => {
       http.expectNone(r => r.method === 'POST');
     });
 
-    it('makes the event with its window as UTC instants, and shows its page', async () => {
+    it('makes the event with its window, typed in league time, as UTC instants, and shows its page', async () => {
       type('name', 'Winter wins');
       type('description', 'Most wins');
-      type('startsAt', '2026-12-01T20:00');
-      type('endsAt', '2026-12-08T20:00');
+      type('startsAt', '2026-12-01T15:00');
+      type('endsAt', '2026-12-08T15:00');
       type('minGames', '5');
       fixture.detectChanges();
 
@@ -85,6 +85,27 @@ describe('LateLeagueEventFormComponent', () => {
       await fixture.whenStable();
 
       expect(navigate).toHaveBeenCalledWith(['/late-league/events', 4]);
+    });
+
+    it('labels the window as league time', () => {
+      const labels = Array.from(el().querySelectorAll('mat-label')).map(l => l.textContent!.trim());
+
+      expect(labels).toContain('Starts (league time)');
+      expect(labels).toContain('Ends (league time)');
+      expect(labels.some(l => l.includes('UTC'))).toBeFalse();
+    });
+
+    it('reads the window as league time on either side of the clocks changing', async () => {
+      type('name', 'Spring forward');
+      type('startsAt', '2026-03-07T20:00'); // Five hours behind UTC
+      type('endsAt', '2026-03-09T20:00'); // Daylight saving began on the 8th: four
+      fixture.detectChanges();
+
+      (el().querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+      const made = http.expectOne({ method: 'POST', url: '/api/late-league/events' });
+      expect(made.request.body).toEqual(jasmine.objectContaining({ startsAt: '2026-03-08T01:00:00.000Z', endsAt: '2026-03-10T00:00:00.000Z' }));
+      made.flush(event());
+      await fixture.whenStable();
     });
 
     it('asks for the medal of a medal event, from the list, and drops it when the metric changes', async () => {
@@ -127,6 +148,14 @@ describe('LateLeagueEventFormComponent', () => {
   });
 
   describe('an event being changed', () => {
+    it('shows an event across a clock change in league time', async () => {
+      create('4');
+      await loaded(event({ startsAt: '2026-03-08T06:00:00Z', endsAt: '2026-03-08T07:00:00Z' }));
+
+      expect(input('startsAt').value).toBe('2026-03-08T01:00');
+      expect(input('endsAt').value).toBe('2026-03-08T03:00');
+    });
+
     it('starts as the event is, and saves to it', async () => {
       create('4');
       await loaded(event());
@@ -134,8 +163,8 @@ describe('LateLeagueEventFormComponent', () => {
       expect(el().querySelector('h1')!.textContent!.trim()).toBe('Edit event');
       expect(input('name').value).toBe('Winter wins');
       expect(input('description').value).toBe('Most wins');
-      expect(input('startsAt').value).toBe('2026-12-01T20:00');
-      expect(input('endsAt').value).toBe('2026-12-08T20:00');
+      expect(input('startsAt').value).toBe('2026-12-01T15:00');
+      expect(input('endsAt').value).toBe('2026-12-08T15:00');
       expect(input('minGames').value).toBe('3');
       expect(input('metric').disabled).toBeFalse();
       expect(el().querySelector('.hud-muted')).toBeNull();
