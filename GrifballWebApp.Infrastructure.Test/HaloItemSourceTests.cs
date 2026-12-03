@@ -124,6 +124,47 @@ public class HaloItemSourceTests : SqliteContextFixture
         }
     }
 
+    [Test]
+    public async Task APictureThatCannotBeFetchedNow_LeavesTheItemToBeReadAgain()
+    {
+        Lists(("Inventory/c.json", "ArmorCoating"));
+        Defines("Inventory/c.json", "Launch", image: "progression/c.png");
+        _halo.GameCmsGetImage("progression/c.png").Returns(Error<byte[]>(502));
+
+        var report = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((report.Read, report.Failed), Is.EqualTo((0, 1)));
+            Assert.That((await Kept()).Single().Failed, Is.True);
+        }
+    }
+
+    [Test]
+    public async Task APictureHaloDoesNotHave_LeavesTheItemReadWithoutOne()
+    {
+        Lists(("Inventory/c.json", "ArmorCoating"));
+        Defines("Inventory/c.json", "Launch", image: "progression/c.png");
+        _halo.GameCmsGetImage("progression/c.png").Returns(Error<byte[]>(404));
+
+        var report = await Source().RunAsync();
+
+        Assert.That((report.Read, (await Kept()).Single().Name), Is.EqualTo((1, "Launch")));
+    }
+
+    [Test]
+    public async Task WhenTheListCannotBeRead_TheItemsAlreadyListedAreStillRead()
+    {
+        Context.HaloItems.Add(HaloItem.Listed("Inventory/c.json", "ArmorCoating"));
+        await Context.SaveChangesAsync();
+        _halo.GameCmsGetCustomizationCatalog(string.Empty).Returns(Error<InventoryDefinition>(500));
+        Defines("Inventory/c.json", "Launch");
+
+        var report = await Source().RunAsync();
+
+        Assert.That(report.Read, Is.EqualTo(1));
+    }
+
     [TestCase("list")]
     [TestCase("item")]
     [TestCase("image")]

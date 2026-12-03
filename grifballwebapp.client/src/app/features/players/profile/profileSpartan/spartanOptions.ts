@@ -50,7 +50,7 @@ const unique = (names: string[]) => [...new Set(names)];
 /** What a region with no slot of its own is called: its key in words, or "Other piece" for a bare id. */
 function wordsFor(key: string): string {
   if (/^-?\d+$/.test(key)) return 'Other piece';
-  const words = key.replace(/^l_/, 'left ').replace(/^r_/, 'right ').replace(/_/g, ' ');
+  const words = key.replace(/^l_/, 'left ').replace(/^r_/, 'right ').replaceAll('_', ' ');
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 

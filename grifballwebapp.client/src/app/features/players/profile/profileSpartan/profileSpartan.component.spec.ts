@@ -62,9 +62,10 @@ describe('ProfileSpartanComponent', () => {
   const text = () => el().textContent!.replace(/\s+/g, ' ');
   const button = (label: string) => Array.from(el().querySelectorAll<HTMLButtonElement>('button')).find(b => b.textContent!.trim() === label);
   const trigger = (selector: string) => el().querySelector<HTMLButtonElement>(selector)!;
-  /** Opens a picker and gives the values it offers, leaving it open. */
+  /** Opens a picker, if it is not open, and gives the values it offers. */
   const offered = (selector: string) => {
-    trigger(selector).click();
+    if (trigger(selector).getAttribute('aria-expanded') !== 'true')
+      trigger(selector).click();
     fixture.detectChanges();
     return Array.from(el().querySelectorAll<HTMLButtonElement>(`${selector}-panel .picker-option`)).map(o => o.dataset['value']);
   };
@@ -286,6 +287,59 @@ describe('ProfileSpartanComponent', () => {
     fixture.componentInstance.form.controls.core.setValue('Mark V');
     fixture.componentInstance.save();
     expect(http.expectOne({ method: 'POST', url: stateUrl }).request.body.parts).toBeNull();
+  });
+
+  const twoHelmetCores: SpartanCatalog = { ...catalog, cores: ['Mark VII', 'Chimera'].map(name => ({ name, regions: [
+    { key: 'helmet', kind: 'REGION', region: 1, pieces: [{ name: 'Eod', permutation: 1 }, { name: 'Owl', permutation: 2 }] },
+  ] })) };
+
+  async function openWith(p: SpartanProfileDto, offeredCatalog: SpartanCatalog): Promise<void> {
+    await load(p);
+    button('Choose a Spartan')!.click();
+    http.expectOne('/api/spartan/catalog').flush(offeredCatalog);
+    http.expectOne('/api/spartan/items').flush(items);
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  const savedArmor = () => {
+    button('Save')!.click();
+    const save = http.expectOne({ method: 'POST', url: stateUrl });
+    const armor = save.request.body.armor;
+    save.flush('', { status: 200, statusText: 'OK' });
+    http.expectOne({ method: 'GET', url: stateUrl }).flush(profile());
+    return armor;
+  };
+
+  it('keeps a piece picked after the core was changed', async () => {
+    await openWith(profile(), twoHelmetCores);
+    pick('#spartan-core', 'Mark VII');
+    pick('#spartan-helmet', 'Eod');
+    pick('#spartan-core', 'Chimera');
+    expect(picked('#spartan-helmet')).toBe('');
+    pick('#spartan-helmet', 'Owl');
+    expect(savedArmor()).toEqual({ helmet: 'Owl' });
+  });
+
+  it('keeps a piece picked after the editor was opened again', async () => {
+    await openWith(profile({ choice: { core: 'Mark VII', armor: { helmet: 'Eod' }, parts: null, coating: null, visor: null, disableDamage: true, weaponCoatings: null } }), twoHelmetCores);
+    button('Choose a Spartan')!.click();
+    fixture.detectChanges();
+    pick('#spartan-helmet', 'Owl');
+    expect(savedArmor()).toEqual({ helmet: 'Owl' });
+  });
+
+  it('keeps a saved piece that has only an item id for a name', async () => {
+    const hidden = '008-001-spi-b744c059';
+    const regions = [
+      { key: 'l_shoulder_pad', kind: 'REGION', region: 1, pieces: [{ name: hidden, permutation: 1 }] },
+      { key: 'helmet', kind: 'REGION', region: 2, pieces: [{ name: 'Eod', permutation: 1 }, { name: hidden, permutation: 2 }] },
+    ];
+    const armor = { helmet: hidden, l_shoulder_pad: hidden };
+    await openWith(profile({ choice: { core: 'Mark VII', armor, parts: null, coating: null, visor: null, disableDamage: true, weaponCoatings: null } }),
+      { ...catalog, cores: [{ name: 'Mark VII', regions }] });
+    expect(trigger('#spartan-helmet').textContent).toContain('Your current pick');
+    expect(savedArmor()).toEqual(armor);
   });
 
   it('closes the form on Cancel without saving', async () => {

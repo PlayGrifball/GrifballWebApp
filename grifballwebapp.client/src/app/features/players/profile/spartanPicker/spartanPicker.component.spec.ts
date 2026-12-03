@@ -70,6 +70,22 @@ describe('SpartanPickerComponent', () => {
     expect(el().querySelector('.picker-panel')).toBeNull();
   });
 
+  it('does not let Enter in the search box send the form around it', () => {
+    trigger().click();
+    fixture.detectChanges();
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true, bubbles: true });
+    el().querySelector('input[type=search]')!.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBeTrue();
+  });
+
+  it('closes on Escape from the button that opened it', () => {
+    trigger().click();
+    fixture.detectChanges();
+    trigger().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(el().querySelector('.picker-panel')).toBeNull();
+  });
+
   it('can be disabled', () => {
     fixture.componentInstance.setDisabledState(true);
     fixture.detectChanges();
