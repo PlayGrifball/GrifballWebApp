@@ -109,6 +109,9 @@ public class LateLeagueStaffServiceTests : SqliteContextFixture
             Assert.That(home.Select(u => (users[u.Id].Losses, users[u.Id].MMR < User.StartingMMR)), Is.All.EqualTo((1, true)));
             Assert.That(posts.Select(p => p.Kind), Is.EqualTo(EndedSteps));
             Assert.That((ended.WinnerId, ended.ByStaff), Is.EqualTo((1, true)));
+            // Each player's MMR change is kept with the game, as a reported or voted one's is (a Late League event adds them up)
+            Assert.That(saved.AwayTeam.Players.Select(p => p.MmrChange > 0), Is.All.True);
+            Assert.That(saved.HomeTeam.Players.Select(p => p.MmrChange < 0), Is.All.True);
         }
     }
 
