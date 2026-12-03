@@ -12,7 +12,7 @@ import { METRIC_OPTIONS } from '../lateLeagueEventText';
 import { LateLeagueEventFormStore } from './lateLeagueEventForm.store';
 
 /** The route's event ID; none on /late-league/events/new. */
-function optionalID(value: string | number | undefined): number | undefined {
+export function optionalID(value: string | number | undefined): number | undefined {
   return value === undefined ? undefined : Number(value);
 }
 

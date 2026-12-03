@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import type { LateLeagueEventDto } from '@api/models';
-import { LateLeagueEventFormComponent } from './lateLeagueEventForm.component';
+import { LateLeagueEventFormComponent, optionalID } from './lateLeagueEventForm.component';
 
 const event = (overrides: Partial<LateLeagueEventDto> = {}): LateLeagueEventDto => ({
   lateLeagueEventID: 4, name: 'Winter wins', description: 'Most wins', startsAt: '2026-12-01T20:00:00Z', endsAt: '2026-12-08T20:00:00Z',
@@ -243,5 +243,11 @@ describe('LateLeagueEventFormComponent', () => {
 
       expect(el().querySelector('[role="alert"]')!.textContent).toContain('Failed to load the event');
     });
+  });
+
+  it('reads the route\'s event ID: none on the new event\'s route, a number otherwise', () => {
+    expect(optionalID(undefined)).toBeUndefined();
+    expect(optionalID('4')).toBe(4);
+    expect(optionalID(4)).toBe(4);
   });
 });
