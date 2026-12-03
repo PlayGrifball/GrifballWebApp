@@ -179,7 +179,7 @@ public class StaffActionDescriptionsTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That((merged.Action, merged.Summary, merged.Link), Is.EqualTo(("Users merged", "User #1 merged into User #2", "/usermanagement/merges")));
-            Assert.That((undone.Action, undone.Summary, undone.Link), Is.EqualTo(("Merge undone", "Merge of User 1 into User 2 undone", "/usermanagement/merges")));
+            Assert.That((undone.Action, undone.Summary, undone.Link), Is.EqualTo(("Merge undone", "Merge of User #1 into User #2 undone", "/usermanagement/merges")));
         }
     }
 

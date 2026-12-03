@@ -75,6 +75,8 @@ public class QueuedPlayerAggregateTests
         static bool MakesSpots(Type t) => t == typeof(QueuedPlayer) || t == typeof(QueueJoin) || typeof(IEnumerable<QueuedPlayer>).IsAssignableFrom(t);
         var makers = typeof(QueuedPlayer).GetMethods(BindingFlags.Public | BindingFlags.Static)
             .Where(m => MakesSpots(m.ReturnType))
+            // MatchOrder only orders the spots it is given
+            .Where(m => m.Name != nameof(QueuedPlayer.MatchOrder))
             .Select(m => m.Name)
             .ToList();
 

@@ -213,7 +213,7 @@ describe('LateLeagueEventFormComponent', () => {
 
       (el().querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
       const saved = http.expectOne('/api/late-league/events/4');
-      expect(saved.request.body).toEqual(jasmine.objectContaining({ metric: 'Medal', medalID: 7, startsAt: '2026-12-01T20:00:00.000Z' }));
+      expect(saved.request.body).toEqual(jasmine.objectContaining({ metric: 'Medal', medalID: 7, startsAt: '2026-12-01T20:00:00Z' }));
       saved.flush(event());
     });
 
