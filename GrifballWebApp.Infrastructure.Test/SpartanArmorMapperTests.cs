@@ -334,6 +334,32 @@ public class SpartanArmorMapperTests
     }
 
     [Test]
+    public async Task AHelmetSharingItsNameWithAHelmetAttachment_DoesNotPutThatAttachmentOn()
+    {
+        var catalog = new SpartanCatalog([new SpartanCatalogCore("Mark VII",
+        [
+            new("REGION", "helmet", 1, [new(1, "Owl")]),
+            new("REGION", "helmet_attachment", 2, [new(2, "Owl"), new(3, "Crest")]),
+        ])], [], [], []);
+        Serve("cores/mk7.json", Found("Mark VII"));
+        Serve("h.json", Found("Owl"));
+        Serve("a.json", Found("Crest"));
+
+        var bare = await Mapper().Map(Armor(a => a.HelmetPath = "h.json"), catalog, CancellationToken.None);
+        var crested = await Mapper().Map(Armor(a =>
+        {
+            a.HelmetPath = "h.json";
+            a.HelmetAttachmentPath = "a.json";
+        }), catalog, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(bare!.Choice.Armor, Is.EqualTo(new Dictionary<string, string> { ["helmet"] = "Owl" }));
+            Assert.That(crested!.Choice.Armor, Is.EqualTo(new Dictionary<string, string> { ["helmet"] = "Owl", ["helmet_attachment"] = "Crest" }));
+        }
+    }
+
+    [Test]
     public async Task ThePoseOfAnArmor_GivesItsStanceAndTheWeaponItHolds_AndNoWeaponForATagOfZero()
     {
         Serve("p.json", Found(stance: 12, weapon: -40348340));
