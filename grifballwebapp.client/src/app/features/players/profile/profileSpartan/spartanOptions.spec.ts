@@ -52,6 +52,14 @@ describe('spartanOptions', () => {
     expect(options).toEqual([{ value: '7', name: 'Ash', image: null }, { value: '8', name: 'Launch', image: '/api/spartan/items/1/image' }]);
   });
 
+  it('takes a coating from the item of its id that has the picture', () => {
+    const options = coatingOptions(['8'], [
+      item(1, 'ArmorCoating', 'Bare', 8, false), item(2, 'ArmorCoating', 'Pictured', 8), item(3, 'ArmorCoating', 'Later', 8),
+    ], 'ArmorCoating');
+
+    expect(options).toEqual([{ value: '8', name: 'Pictured', image: '/api/spartan/items/2/image' }]);
+  });
+
   it('keeps a saved value nothing names', () => {
     const options = [{ value: '7', name: 'Ash', image: null }];
 

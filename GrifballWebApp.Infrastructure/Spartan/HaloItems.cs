@@ -1,3 +1,4 @@
+using GrifballWebApp.Application.Spartan;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Infrastructure.HaloInfinite;
 using GrifballWebApp.Infrastructure.Jobs;
@@ -64,9 +65,21 @@ public sealed class HaloItemState
     }
 }
 
-/// <summary>Keeps the names and pictures of Halo's customization items (<see cref="HaloItem"/>), a few a run: Halo's budget for them is small.</summary>
-public sealed class HaloItemSource(GrifballContext context, IHaloInfiniteClient halo, IOptions<HaloItemOptions> options, TimeProvider time, HaloItemState state)
+/// <summary>
+/// Keeps the names and pictures of Halo's customization items (<see cref="HaloItem"/>), a few a run: Halo's budget for them
+/// is small. Armor pieces and visors are read first, there being few of them. A coating's picture is kept only when the
+/// render service has that coating, and once for each coating id: there are thousands of coating items, and the editor
+/// shows one for each id the service can render.
+/// </summary>
+public sealed class HaloItemSource(GrifballContext context, IHaloInfiniteClient halo, ISpartanCatalogSource catalogs, IOptions<HaloItemOptions> options, TimeProvider time, HaloItemState state)
 {
+    private const string ArmorCoating = "ArmorCoating", WeaponCoating = "WeaponCoating";
+
+    // The coating ids the render service has, by item type
+    private sealed record Renderable(HashSet<int> Armor, HashSet<int> Weapon)
+    {
+        public bool Has(string type, int style) => (type == ArmorCoating ? Armor : Weapon).Contains(style);
+    }
     private readonly HaloItemOptions _options = options.Value;
 
     /// <summary>Waits between two items (the throttle); replaceable in tests.</summary>
@@ -90,9 +103,12 @@ public sealed class HaloItemSource(GrifballContext context, IHaloInfiniteClient 
 
         var retry = time.GetUtcNow().UtcDateTime - _options.RetryFailedAfter;
         var due = context.HaloItems.Where(i => i.CheckedAt == null || (i.Failed && i.CheckedAt < retry));
+        var renderable = await RenderableAsync(ct);
+        // Without the service's list there is no telling which coatings' pictures to keep: they wait
+        if (renderable is null)
+            due = due.Where(i => i.Type != ArmorCoating && i.Type != WeaponCoating);
         report.Due = await due.CountAsync(ct);
-        // Coatings first: without them the editor has only numbers to show
-        var items = await due.OrderBy(i => i.Type == "ArmorCoating" || i.Type == "WeaponCoating" ? 0 : 1).ThenBy(i => i.Id)
+        var items = await due.OrderBy(i => i.Type == WeaponCoating ? 2 : i.Type == ArmorCoating ? 1 : 0).ThenBy(i => i.Id)
             .Take(Math.Max(1, _options.ItemsPerRun)).ToListAsync(ct);
         var gap = TimeSpan.FromMinutes(1) / Math.Max(1, _options.ItemsPerMinute);
         var first = true;
@@ -101,7 +117,7 @@ public sealed class HaloItemSource(GrifballContext context, IHaloInfiniteClient 
             if (!first)
                 await Delay(gap, ct);
             first = false;
-            if (await ReadAsync(item, report, ct))
+            if (await ReadAsync(item, renderable, report, ct))
                 break;
             await context.SaveChangesAsync(ct);
         }
@@ -147,8 +163,20 @@ public sealed class HaloItemSource(GrifballContext context, IHaloInfiniteClient 
         return false;
     }
 
+    private async Task<Renderable?> RenderableAsync(CancellationToken ct)
+        => await catalogs.Get(ct) is { } catalog ? new(Styles(catalog.Coatings), Styles((catalog.Weapons ?? []).SelectMany(w => w.Coatings))) : null;
+
+    private static HashSet<int> Styles(IEnumerable<string> ids)
+        => [.. ids.Select(id => int.TryParse(id, System.Globalization.CultureInfo.InvariantCulture, out var style) ? style : (int?)null).OfType<int>()];
+
+    /// <summary>Whether an item's picture is one the editor would show: every piece's and visor's, and one for each coating the service has.</summary>
+    private async Task<bool> WantsPictureAsync(HaloItem item, int? style, Renderable? renderable, CancellationToken ct)
+        => item.Type is not (ArmorCoating or WeaponCoating)
+            || (style is { } id && renderable!.Has(item.Type, id)
+                && !await context.HaloItems.AnyAsync(i => i.Id != item.Id && i.Type == item.Type && i.StyleId == id && i.Image != null, ct));
+
     /// <summary>One item's definition and picture. True when Halo throttled the run (nothing recorded for the item).</summary>
-    private async Task<bool> ReadAsync(HaloItem item, HaloItemReport report, CancellationToken ct)
+    private async Task<bool> ReadAsync(HaloItem item, Renderable? renderable, HaloItemReport report, CancellationToken ct)
     {
         try
         {
@@ -158,8 +186,9 @@ public sealed class HaloItemSource(GrifballContext context, IHaloInfiniteClient 
             if (response.Result is not { } definition)
                 throw new HttpRequestException("Halo gave no definition");
             var common = definition.CommonData;
+            var style = definition.StyleId?.MIdentifier;
             byte[]? image = null;
-            if (common?.DisplayPath?.Media?.MediaUrl?.Path is { Length: > 0 } imagePath)
+            if (common?.DisplayPath?.Media?.MediaUrl?.Path is { Length: > 0 } imagePath && await WantsPictureAsync(item, style, renderable, ct))
             {
                 var picture = await halo.GameCmsGetImage(imagePath);
                 if (Throttled(picture.Error, report))
@@ -170,7 +199,7 @@ public sealed class HaloItemSource(GrifballContext context, IHaloInfiniteClient 
                 image = picture.Result;
             }
             var type = image is null ? null : XboxImageSource.SniffContentType(image);
-            item.Read(common?.Title?.Value, definition.StyleId?.MIdentifier, image, type, time.GetUtcNow().UtcDateTime);
+            item.Read(common?.Title?.Value, style, image, type, time.GetUtcNow().UtcDateTime);
             report.Read++;
         }
         catch (Exception e) when (!ct.IsCancellationRequested && Passing(e))
