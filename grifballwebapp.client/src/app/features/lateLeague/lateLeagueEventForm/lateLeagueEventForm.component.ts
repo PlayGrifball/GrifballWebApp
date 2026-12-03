@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, untracked } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -59,10 +59,10 @@ export class LateLeagueEventFormComponent {
   readonly metrics = METRIC_OPTIONS;
 
   readonly form = new FormGroup({
-    name: new FormControl('', { nonNullable: true }),
+    name: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
     description: new FormControl('', { nonNullable: true }),
-    startsAt: new FormControl('', { nonNullable: true }),
-    endsAt: new FormControl('', { nonNullable: true }),
+    startsAt: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+    endsAt: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
     metric: new FormControl<LateLeagueEventMetric>('Wins', { nonNullable: true }),
     minGames: new FormControl(0, { nonNullable: true }),
     medalID: new FormControl<number | null>(null),
@@ -117,6 +117,9 @@ export class LateLeagueEventFormComponent {
 
   /** Saves the event and shows its page. */
   save(): void {
+    // The button waits for a valid form; a submit before it (Enter in a field) does too
+    if (this.form.invalid)
+      return;
     const value = this.form.getRawValue();
     this.store.save({
       name: value.name,

@@ -57,6 +57,17 @@ describe('LateLeagueEventFormComponent', () => {
       expect(el().querySelector('select[formcontrolname="medalID"]')).toBeNull();
     });
 
+    it('makes nothing until it has a name and both times', () => {
+      const submit = el().querySelector<HTMLButtonElement>('button[type="submit"]')!;
+      expect(submit.disabled).toBeTrue();
+      input('name').value = 'Goal rush';
+      input('name').dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(submit.disabled).toBeTrue();
+      fixture.componentInstance.save();
+      http.expectNone(r => r.method === 'POST');
+    });
+
     it('makes the event with its window as UTC instants, and shows its page', async () => {
       type('name', 'Winter wins');
       type('description', 'Most wins');
