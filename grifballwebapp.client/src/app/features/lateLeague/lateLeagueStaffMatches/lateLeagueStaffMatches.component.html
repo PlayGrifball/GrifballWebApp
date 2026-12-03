@@ -1,0 +1,74 @@
+<section class="staff-matches hud-panel" aria-labelledby="late-league-staff-matches">
+  <span class="hud-kicker">&gt; Staff</span>
+  <h2 id="late-league-staff-matches" class="hud-h2">Matches being played</h2>
+  <p class="hud-muted">Ending a match with a winner counts it as a game played, won and lost, with no box score, and changes its players' MMR as a vote does. Calling it off counts nothing.</p>
+
+  @if (matches(); as list) {
+    @if (list.length === 0) {
+      <p class="hud-empty">No Late League match is being played.</p>
+    } @else {
+      @for (m of list; track m.matchID) {
+        <article class="staff-match" [attr.aria-label]="'Match ' + m.matchID">
+          <h3 class="staff-match__title">Match #{{m.matchID}} <span class="hud-muted">started {{m.startedAt | date:'MMM d, HH:mm':'UTC'}} UTC</span></h3>
+          <div class="staff-match__sides">
+            <div>
+              <h4 class="staff-match__side">Home</h4>
+              <ul class="staff-match__players">
+                @for (p of m.home; track p.userID) {
+                  <li [class.staff-match__kicked]="p.kicked"><a [routerLink]="['/profile', p.userID]">{{nameOf(p)}}</a><span class="hud-muted"> ({{p.mmr}} MMR)</span>@if (p.kicked) {<span class="hud-muted"> kicked</span>}</li>
+                }
+              </ul>
+            </div>
+            <div>
+              <h4 class="staff-match__side">Away</h4>
+              <ul class="staff-match__players">
+                @for (p of m.away; track p.userID) {
+                  <li [class.staff-match__kicked]="p.kicked"><a [routerLink]="['/profile', p.userID]">{{nameOf(p)}}</a><span class="hud-muted"> ({{p.mmr}} MMR)</span>@if (p.kicked) {<span class="hud-muted"> kicked</span>}</li>
+                }
+              </ul>
+            </div>
+          </div>
+          <div class="staff-match__actions">
+            @if (asking(m.matchID); as action) {
+              <span>{{words[action].question}}</span>
+              <button type="button" class="hud-btn hud-btn--primary" [disabled]="busy()" (click)="confirm(m.matchID)">{{words[action].yes}}</button>
+              <button type="button" class="hud-btn" (click)="keep()">No, keep it</button>
+            } @else {
+              <button type="button" class="hud-btn hud-btn--primary" [disabled]="busy()" (click)="ask(m.matchID, 'endHome')">End as Home win</button>
+              <button type="button" class="hud-btn hud-btn--primary" [disabled]="busy()" (click)="ask(m.matchID, 'endAway')">End as Away win</button>
+              <button type="button" class="hud-btn" [disabled]="busy()" (click)="ask(m.matchID, 'cancel')">Cancel match</button>
+              <button type="button" class="hud-btn" [disabled]="busy()" (click)="ask(m.matchID, 'requeue')">Cancel and requeue players</button>
+            }
+          </div>
+          <div class="staff-match__swap">
+            <label>Swap
+              <select (change)="pick(m.matchID, 'home', $event)" [attr.aria-label]="'Home player to swap in match ' + m.matchID">
+                <option value="">Home player</option>
+                @for (p of m.home; track p.userID) {
+                  @if (!p.kicked) {<option [value]="p.userID" [selected]="swaps()[m.matchID]?.home === p.userID">{{nameOf(p)}}</option>}
+                }
+              </select>
+            </label>
+            <label>with
+              <select (change)="pick(m.matchID, 'away', $event)" [attr.aria-label]="'Away player to swap in match ' + m.matchID">
+                <option value="">Away player</option>
+                @for (p of m.away; track p.userID) {
+                  @if (!p.kicked) {<option [value]="p.userID" [selected]="swaps()[m.matchID]?.away === p.userID">{{nameOf(p)}}</option>}
+                }
+              </select>
+            </label>
+            <button type="button" class="hud-btn" [disabled]="busy() || !canSwap(m.matchID)" (click)="swap(m.matchID)">Swap sides</button>
+          </div>
+        </article>
+      }
+    }
+  } @else if (failed()) {
+    <p class="hud-empty hud-empty--error">The matches could not be loaded.</p>
+  } @else {
+    <app-skeleton label="matches" [count]="2" />
+  }
+
+  @if (message(); as m) {
+    <p class="hud-muted" role="status">{{m}}</p>
+  }
+</section>

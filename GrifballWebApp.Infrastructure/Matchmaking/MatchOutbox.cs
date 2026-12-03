@@ -97,9 +97,10 @@ public sealed record MatchCreatedPayload(int MatchId, bool MayBePosted);
 public sealed record MatchCreatedResult(ulong MessageId, bool Found);
 
 /// <summary>A match's end post, worked out when it ended (the MMR changes can't be worked out again later).</summary>
-public sealed record MatchEndedPayload(int MatchId, int WinnerId, string Duration, string HomeMmrChanges, string AwayMmrChanges);
+/// <param name="ByStaff">Staff decided it (<see cref="MatchedMatchStatus.StaffDecided"/>): its post says so.</param>
+public sealed record MatchEndedPayload(int MatchId, int WinnerId, string Duration, string HomeMmrChanges, string AwayMmrChanges, bool ByStaff = false);
 
-/// <param name="Unannounced">Canceled because it could not be announced, its players requeued; otherwise by vote or for being stale.</param>
+/// <param name="Unannounced">Canceled because it could not be announced, its players requeued; otherwise by vote, by staff or for being stale.</param>
 public sealed record MatchCanceledPayload(int MatchId, bool Unannounced);
 
 public sealed record ThreadCloseResult(bool NoticeSent);
@@ -349,18 +350,26 @@ public static class MatchRequeue
     /// The match canceled, and its players put back at the front of the queue, in the order they had in it. Their join
     /// times went with their queue rows, but they were the longest queued (CreateMatches takes those, dealing them out
     /// home, away, home...), so they go back just ahead of everyone queued now. Not saved; returns how many went back.
+    /// <paramref name="unannounced"/>: the match could not be announced (staff cancel an announced one). Players with a ban in force
+    /// (at <paramref name="time"/>'s now) may not queue, so every caller leaves them out.
     /// </summary>
-    public static async Task<int> CancelAndRequeueAsync(GrifballContext context, MatchedMatch match, CancellationToken ct)
+    public static async Task<int> CancelAndRequeueAsync(GrifballContext context, MatchedMatch match, CancellationToken ct,
+        bool unannounced = true, TimeProvider? time = null)
     {
-        // Never announced: its cancellation (LateLeagueMatchCanceled's post, queued as it saves) says so
-        match.Cancel(unannounced: true);
+        // Its cancellation (LateLeagueMatchCanceled's post, queued as it saves) says when it was never announced
+        match.Cancel(unannounced);
 
         var home = match.HomeTeam.Players.OrderBy(x => x.Id).ToList();
         var away = match.AwayTeam.Players.OrderBy(x => x.Id).ToList();
         var stillIn = match.PlayersStillIn().ToHashSet();
+        var now = (time ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+        var stillInIDs = stillIn.Select(p => p.UserID).ToList();
+        var banned = (await context.PlayerStrikes.AsNoTracking()
+            .Where(s => stillInIDs.Contains(s.UserID)).Where(PlayerStrike.InForceAt(now))
+            .Select(s => s.UserID).ToListAsync(ct)).ToHashSet();
         var inQueueOrder = Enumerable.Range(0, Math.Max(home.Count, away.Count))
             .SelectMany(i => new[] { home.ElementAtOrDefault(i), away.ElementAtOrDefault(i) })
-            .Where(x => x is not null && stillIn.Contains(x))
+            .Where(x => x is not null && stillIn.Contains(x) && banned.Contains(x.UserID) is false)
             .Select(x => x!.UserID)
             .Distinct()
             .ToList();
@@ -413,7 +422,7 @@ public static class MatchMessages
                 new EmbedProperties()
                 {
                     Title = "Match Ended",
-                    Description = $"Match #{ended.MatchId} has ended. Team {ended.WinnerId} is the winner",
+                    Description = $"Match #{ended.MatchId} has ended. Team {ended.WinnerId} is the winner{(ended.ByStaff ? " (decided by staff)" : "")}",
                     Color = new Color(0, 255, 0), // Green
                     Fields =
                     [

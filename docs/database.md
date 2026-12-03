@@ -16,7 +16,7 @@ fails when they differ from it. After a model change, run it with `GRIF_UPDATE_D
 
 ### Auth
 
-Identity (users, roles, claims, logins, tokens), password resets, user merges, the staff audit log, the chat's choices and spend, data protection keys (14 tables).
+Identity (users, roles, claims, logins, tokens), password resets, user merges, the staff audit log, the chat's choices and spend, data protection keys (15 tables).
 
 ```mermaid
 erDiagram
@@ -33,6 +33,10 @@ erDiagram
     DuplicateDismissals {
         int LowUserID PK
         int HighUserID PK
+    }
+    MmrAdjustments {
+        int MmrAdjustmentID PK
+        int UserID FK
     }
     PasswordResetLinks {
         int Id PK
@@ -89,6 +93,7 @@ erDiagram
     Regions |o--o{ Users : "RegionID"
     Roles ||--o{ RoleClaims : "RoleId"
     Roles ||--o{ UserRoles : "RoleId"
+    Users ||--o{ MmrAdjustments : "UserID"
     Users ||--o{ PasswordResetLinks : "UserId"
     Users ||--o{ StaffActions : "ActorUserID"
     Users ||--o{ UserClaims : "UserId"
@@ -399,7 +404,7 @@ erDiagram
 
 ### Matchmaking
 
-Late League: the queue, matched matches, votes, ladder and events (11 tables).
+Late League: the queue, matched matches, votes, ladder and events (12 tables).
 
 ```mermaid
 erDiagram
@@ -446,6 +451,10 @@ erDiagram
         int MatchmakingSeasonID FK
         int UserID FK
     }
+    PlayerStrikes {
+        int PlayerStrikeID PK
+        int UserID FK
+    }
     QueuedPlayers {
         int UserID PK, FK
     }
@@ -482,6 +491,7 @@ erDiagram
     Users ||--o{ LadderRanks : "UserID"
     Users ||--o{ MatchedPlayers : "UserID"
     Users ||--o{ PlayerStats : "UserID"
+    Users ||--o{ PlayerStrikes : "UserID"
     Users ||--o| QueuedPlayers : "UserID"
 ```
 

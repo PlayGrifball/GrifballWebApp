@@ -451,6 +451,27 @@ public class MatchOutboxHandlersTests : SqliteContextFixture
     }
 
     [Test]
+    public async Task OnDeadLetteredAsync_ActiveMatch_LeavesABannedPlayerOutOfTheRequeue()
+    {
+        var home = await AddUser();
+        var away = await AddUser();
+        var match = await SeedMatch([home.Id], [away.Id]);
+        Context.PlayerStrikes.Add(PlayerStrike.Give(away.Id, "No show", _time.GetUtcNow().UtcDateTime, home.Id, StrikeBan.UntilLifted));
+        await Context.SaveChangesAsync();
+        var handler = new MatchThreadCreateHandler(_discord, Options_(), NullLogger<MatchThreadCreateHandler>.Instance);
+
+        await handler.OnDeadLetteredAsync(Message(MatchOutbox.ThreadCreate, new MatchPayload(match.Id)), Context, new ContextOutbox(Context), CancellationToken.None);
+        await Context.SaveChangesAsync();
+
+        var requeued = await Context.QueuedPlayer.Select(x => x.UserID).ToListAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await Context.MatchedMatches.SingleAsync()).Status, Is.EqualTo(MatchedMatchStatus.Canceled));
+            Assert.That(requeued, Is.EqualTo(new[] { home.Id }), "The banned player is not put back in the queue");
+        }
+    }
+
+    [Test]
     public async Task OnDeadLetteredAsync_MatchAlreadyFinished_DoesNothing()
     {
         var home = await AddUser();

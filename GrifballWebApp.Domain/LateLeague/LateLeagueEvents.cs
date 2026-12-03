@@ -30,11 +30,20 @@ public sealed record LateLeaguePlayerKicked(MatchedMatch Match, int UserID) : ID
 /// <summary>An archive game's match changed as the import has it now (its season, time or players), or a merge moved a player.</summary>
 public sealed record LateLeagueMatchChanged(MatchedMatch Match) : IDomainEvent;
 
+/// <summary>Staff swapped two players of an active match onto each other's sides (<see cref="MatchedMatch.SwapPlayers"/>).</summary>
+public sealed record LateLeaguePlayersSwapped(MatchedMatch Match, int UserID, int OtherUserID) : IDomainEvent;
+
 /// <summary>A Late League season of the archive was imported, or changed as the archive has it now.</summary>
 public sealed record MatchmakingSeasonChanged(MatchmakingSeason Season) : IDomainEvent;
 
 /// <summary>A Late League game was recorded for the user: a win or a loss, and their MMR from <paramref name="MmrBefore"/> to theirs now.</summary>
 public sealed record LateLeagueGameRecorded(User User, bool Won, int MmrBefore) : IDomainEvent;
+
+/// <summary>Staff gave the player a strike (<see cref="PlayerStrike.Give"/>), with a ban from the queue or without.</summary>
+public sealed record PlayerStruck(PlayerStrike Strike) : IDomainEvent;
+
+/// <summary>Staff lifted a strike's ban early (<see cref="PlayerStrike.Lift"/>).</summary>
+public sealed record PlayerBanLifted(PlayerStrike Strike) : IDomainEvent;
 
 /// <summary>A player's Late League season stats from a sheet were recorded or restated.</summary>
 public sealed record MatchmakingPlayerStatsChanged(MatchmakingPlayerStat Stat) : IDomainEvent;

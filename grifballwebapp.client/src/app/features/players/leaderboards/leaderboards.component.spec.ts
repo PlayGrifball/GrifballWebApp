@@ -165,7 +165,7 @@ describe('LeaderboardsComponent', () => {
     });
     fixture.detectChanges();
     choose('Kills');
-    expect(rows().map(r => r[3])).toEqual(['30 (1 by vote)', '30']);
+    expect(rows().map(r => r[3])).toEqual(['30 (1 by vote or staff)', '30']);
     choose('Games played');
     expect(rows()[0][3]).withContext('No figure per game on this board').toBe('30');
   });

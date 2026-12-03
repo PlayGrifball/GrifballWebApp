@@ -33,9 +33,9 @@ public class QueueMembership
     {
         if (player is null)
             return new(QueueJoinResult.NoGamertag, 0);
-        var join = QueuedPlayer.Join(player.UserId, player.HasGamertag, player.InMatch, player.InQueue, DateTime.UtcNow);
+        var join = QueuedPlayer.Join(player.UserId, player.HasGamertag, player.InMatch, player.InQueue, DateTime.UtcNow, banned: player.Ban is not null);
         if (join.Spot is null)
-            return new(join.Result, 0);
+            return new(join.Result, 0, Ban: player.Ban);
         // Joined by another request since the check (the Discord button and the site at once)
         if (await _queue.AddPlayerToQueue(join.Spot, ct) is false)
             return new(QueueJoinResult.AlreadyInQueue, 0);
@@ -65,9 +65,10 @@ public class QueueMembership
 
 /// <summary>
 /// A join's outcome (<see cref="QueueMembership"/>): <c>Count</c> is the queue's size once joined (0 when refused), and
-/// <c>LowPriorityGames</c> the games the player still has to play on low priority (0 when refused or not on it).
+/// <c>LowPriorityGames</c> the games the player still has to play on low priority (0 when refused or not on it), and <c>Ban</c> the ban
+/// that refused it, if one did.
 /// </summary>
-public sealed record QueueJoinOutcome(QueueJoinResult Result, int Count, int LowPriorityGames = 0)
+public sealed record QueueJoinOutcome(QueueJoinResult Result, int Count, int LowPriorityGames = 0, QueueBan? Ban = null)
 {
     /// <summary>The result and the queue's size, as a join gave them before low priority.</summary>
     public void Deconstruct(out QueueJoinResult result, out int count)
@@ -90,14 +91,29 @@ public static class QueueMessages
         QueueJoinResult.NoGamertag => NoGamertag,
         QueueJoinResult.AlreadyInQueue => "You are already in the Late League queue!",
         QueueJoinResult.InMatch => "You are already in a Late League match!",
+        QueueJoinResult.Banned => "You are banned from the Late League queue.",
         _ => "You have joined the Late League queue! 🎉",
     };
 
     /// <summary>A join's message, with the player's low priority when they joined on it.</summary>
     public static string For(QueueJoinOutcome outcome)
-        => outcome is { Result: QueueJoinResult.Joined, LowPriorityGames: > 0 and var games }
+        => outcome is { Result: QueueJoinResult.Banned, Ban: { } ban }
+            ? Banned(ban, discord: true)
+            : outcome is { Result: QueueJoinResult.Joined, LowPriorityGames: > 0 and var games }
             ? $"{For(outcome.Result)}\n{LowPriority(games)}"
             : For(outcome.Result);
+
+    /// <summary>
+    /// What a banned player is told: until when, and why. On Discord the end is a timestamp that counts down (`&lt;t:…:R&gt;`); on the
+    /// site it is the date.
+    /// </summary>
+    public static string Banned(QueueBan ban, bool discord)
+    {
+        var until = ban.EndsAt is not DateTime end ? "until staff lift it"
+            : discord ? $"until <t:{new DateTimeOffset(DateTime.SpecifyKind(end, DateTimeKind.Utc)).ToUnixTimeSeconds()}:R>"
+            : $"until {DateTime.SpecifyKind(end, DateTimeKind.Utc):yyyy-MM-dd HH:mm} UTC";
+        return $"You are banned from the Late League queue {until}. Reason: {ban.Reason}";
+    }
 
     /// <summary>What a player on low priority is told: why they may wait, and for how long it lasts.</summary>
     public static string LowPriority(int games)

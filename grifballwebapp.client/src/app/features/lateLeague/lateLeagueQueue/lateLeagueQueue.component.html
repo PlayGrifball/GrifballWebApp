@@ -12,6 +12,11 @@
       } @else if (s.inQueue) {
         <!-- First: leaving needs no gamertag, and nobody should be stuck in the queue -->
         <button type="button" class="hud-btn" [disabled]="busy()" (click)="leave()">Leave the queue</button>
+      } @else if (s.banned) {
+        <span class="late-league-queue__ban hud-muted" role="status">
+          You are banned from the Late League queue @if (s.banEndsAt) {until {{s.banEndsAt | date:'MMM d, y, HH:mm':'UTC'}} UTC} @else {until staff lift it}.
+          @if (s.banReason) {Reason: {{s.banReason}}}
+        </span>
       } @else if (s.inMatch) {
         <span class="hud-muted">You are in a Late League match.</span>
       } @else if (!s.hasGamertag) {

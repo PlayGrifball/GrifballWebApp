@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using GrifballWebApp.Application.DomainEvents;
+using GrifballWebApp.Domain.LateLeague;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Domain.Shared;
@@ -468,4 +469,48 @@ public class StaffActionLogTests : SqliteContextFixture
             Assert.That(afterHand, Is.EqualTo(1), "The same change by hand is staff's");
         }
     }
+
+    [Test]
+    public async Task TheLateLeaguesStaffActions_AreLogged_ButAStaffMembersOwnQueueingIsNot()
+    {
+        var staff = await AddUser("staffer", "Commissioner");
+        var log = Log(staff.Id);
+        var player = User.Seed(userName: "player", id: staff.Id + 1);
+        var strike = PlayerStrike.Give(player.Id, "No show", Now, staff.Id, StrikeBan.UntilLifted);
+        var adjustment = MmrAdjustment.Record(player.Id, 25, 1000, 1025, "Corrected a result", staff.Id, Now);
+        var match = MatchedMatch.Start([1, 2], [3, 4]);
+        var handlers = new LateLeagueStaffActions(log);
+        IDomainEvent[] commit = [];
+        var ct = CancellationToken.None;
+
+        await handlers.Handle(new LowPriorityChanged(player, 3, 20, LowPriorityChangeKind.Given), commit, ct);
+        await handlers.Handle(new LowPriorityChanged(player, 5, 0, LowPriorityChangeKind.Changed), commit, ct);
+        await handlers.Handle(new LowPriorityChanged(player, 0, 0, LowPriorityChangeKind.Lifted), commit, ct);
+        // The game's own doing, not staff edits: a game served, a merge
+        await handlers.Handle(new LowPriorityChanged(player, 2, 0, LowPriorityChangeKind.Served), commit, ct);
+        await handlers.Handle(new LowPriorityChanged(player, 4, 0, LowPriorityChangeKind.Merged), commit, ct);
+        await handlers.Handle(new PlayerStruck(strike), commit, ct);
+        await handlers.Handle(new PlayerBanLifted(strike), commit, ct);
+        await handlers.Handle(new MmrAdjusted(player, adjustment), commit, ct);
+        await handlers.Handle(new LateLeagueMatchDecided(match, [1, 2]), commit, ct);
+        await handlers.Handle(new LateLeagueMatchCanceled(match, [1, 2], false), commit, ct);
+        await handlers.Handle(new LateLeaguePlayersSwapped(match, 1, 3), commit, ct);
+        await handlers.Handle(new PlayerQueued(QueuedPlayer.Seed(player.Id, Now)), commit, ct);
+        await handlers.Handle(new PlayerLeftQueue(QueuedPlayer.Seed(player.Id, Now)), commit, ct);
+        await handlers.Handle(new PlayerQueued(QueuedPlayer.Seed(staff.Id, Now)), commit, ct);
+        await Context.SaveChangesAsync();
+
+        var actions = (await Logged()).Select(a => a.Action).ToList();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(actions, Is.EqualTo(LateLeagueActions));
+            Assert.That((await Logged()).First().Summary, Is.EqualTo($"User {player.Id}: 3 games left, a game forfeited (20 MMR)"));
+        }
+    }
+
+    private static readonly string[] LateLeagueActions =
+    [
+        "Low priority given", "Low priority changed", "Low priority lifted", "Strike given", "Ban lifted", "Rating adjusted", "Late League match decided", "Late League match canceled",
+        "Late League players swapped", "Added to the queue", "Taken off the queue",
+    ];
 }

@@ -31,6 +31,8 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
     public const int DisplayNameMaxLength = 30;
     /// <summary>A new player's Late League MMR.</summary>
     public const int StartingMMR = 1000;
+    /// <summary>The most MMR one staff adjustment moves, up or down (<see cref="AdjustMmr"/>).</summary>
+    public const int MaxMmrAdjustment = 500;
     /// <summary>The most Late League games a low priority lasts (<see cref="SetLowPriority"/>).</summary>
     public const int MaxLowPriorityGames = 50;
 
@@ -433,8 +435,32 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         LowPriorityGames = games;
         var forfeited = !wasOn ? Lose(rules) : 0;
         Changed();
-        _raised.Add(new LowPriorityChanged(this, games, forfeited));
-        return new(games == 0 ? LowPriorityResult.Lifted : wasOn ? LowPriorityResult.Changed : LowPriorityResult.Given, forfeited);
+        var result = games == 0 ? LowPriorityResult.Lifted : wasOn ? LowPriorityResult.Changed : LowPriorityResult.Given;
+        var kind = result switch
+        {
+            LowPriorityResult.Lifted => LowPriorityChangeKind.Lifted,
+            LowPriorityResult.Changed => LowPriorityChangeKind.Changed,
+            _ => LowPriorityChangeKind.Given,
+        };
+        _raised.Add(new LowPriorityChanged(this, games, forfeited, kind));
+        return new(result, forfeited);
+    }
+
+    /// <summary>
+    /// Staff moving the player's Late League MMR by <paramref name="change"/> (not 0, at most <see cref="MaxMmrAdjustment"/> either
+    /// way), never below 0, for a <paramref name="reason"/>. Their wins, losses and streaks are not touched. Returns the record of
+    /// it, which the caller adds (<see cref="MmrAdjustment"/>).
+    /// </summary>
+    public MmrAdjustment AdjustMmr(int change, string reason, int byUserID, DateTime at)
+    {
+        ArgumentOutOfRangeException.ThrowIfZero(change);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(Math.Abs(change), MaxMmrAdjustment, nameof(change));
+        var before = MMR;
+        var after = Math.Max(0, before + change);
+        var adjustment = MmrAdjustment.Record(Id, change, before, after, reason, byUserID, at);
+        MMR = after;
+        _raised.Add(new MmrAdjusted(this, adjustment));
+        return adjustment;
     }
 
     /// <summary>A Late League game played while on low priority: one fewer left to serve.</summary>
@@ -443,7 +469,7 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         if (LowPriorityGames == 0)
             return;
         LowPriorityGames--;
-        _raised.Add(new LowPriorityChanged(this, LowPriorityGames, 0));
+        _raised.Add(new LowPriorityChanged(this, LowPriorityGames, 0, LowPriorityChangeKind.Served));
     }
 
     /// <summary>A merge: the source's Xbox account becomes this user's, in place of any it had, and the source is untied.
@@ -490,7 +516,7 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         {
             var kept = Math.Max(LowPriorityGames, from.LowPriorityGames);
             if (kept != LowPriorityGames)
-                _raised.Add(new LowPriorityChanged(this, kept, 0));
+                _raised.Add(new LowPriorityChanged(this, kept, 0, LowPriorityChangeKind.Merged));
             LowPriorityGames = kept;
             from.LowPriorityGames = 0;
             Changed();

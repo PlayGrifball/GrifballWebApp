@@ -24,6 +24,12 @@ public class QueueStatusDto
     public required bool InMatch { get; set; }
     /// <summary>Late League games the signed-in player still has to play on low priority (matched after everyone else); 0 when not on it.</summary>
     public required int LowPriorityGames { get; set; }
+    /// <summary>Staff banned the signed-in player from the queue (a strike): they can't join until it ends or is lifted.</summary>
+    public required bool Banned { get; set; }
+    /// <summary>When the ban ends (UTC); null for a ban until staff lift it, and when not banned.</summary>
+    public DateTime? BanEndsAt { get; set; }
+    /// <summary>Why they are banned (the strike's reason); null when not banned.</summary>
+    public string? BanReason { get; set; }
 }
 
 /// <summary>
@@ -66,7 +72,7 @@ public class QueueController : ControllerBase
             return this.ConflictProblem(QueueMessages.LateLeagueOff);
         var joined = await _membership.Join(userId, ct);
         if (joined.Result is not QueueJoinResult.Joined)
-            return this.ConflictProblem(QueueMessages.For(joined.Result));
+            return this.ConflictProblem(joined.Ban is { } ban ? QueueMessages.Banned(ban, discord: false) : QueueMessages.For(joined.Result));
         return Joined(joined.Count, joined.LowPriorityGames);
     }
 
@@ -89,7 +95,7 @@ public class QueueController : ControllerBase
 
     /// <summary>After a join: the player has a gamertag and is not in a match, or it would have been refused.</summary>
     private QueueStatusDto Joined(int count, int lowPriorityGames)
-        => new() { Count = count, Open = _open, SignedIn = true, HasGamertag = true, InQueue = true, InMatch = false, LowPriorityGames = lowPriorityGames };
+        => new() { Count = count, Open = _open, SignedIn = true, HasGamertag = true, InQueue = true, InMatch = false, LowPriorityGames = lowPriorityGames, Banned = false };
 
     /// <summary>The signed-in player's part is one query, with the size (<see cref="IQueueRepository.PlayerState"/>).</summary>
     private async Task<QueueStatusDto> StatusOf(int? userId, CancellationToken ct)
@@ -105,10 +111,13 @@ public class QueueController : ControllerBase
                 InQueue = player.InQueue,
                 InMatch = player.InMatch,
                 LowPriorityGames = player.LowPriorityGames,
+                Banned = player.Ban is not null,
+                BanEndsAt = player.Ban?.EndsAt,
+                BanReason = player.Ban?.Reason,
             };
         }
 
         // Signed out, or signed in as a user that is gone
-        return new QueueStatusDto { Count = await _queue.Count(ct), Open = _open, SignedIn = userId is not null, HasGamertag = false, InQueue = false, InMatch = false, LowPriorityGames = 0 };
+        return new QueueStatusDto { Count = await _queue.Count(ct), Open = _open, SignedIn = userId is not null, HasGamertag = false, InQueue = false, InMatch = false, LowPriorityGames = 0, Banned = false };
     }
 }

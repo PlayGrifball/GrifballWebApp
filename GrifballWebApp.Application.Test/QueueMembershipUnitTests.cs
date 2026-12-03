@@ -375,6 +375,39 @@ internal sealed class QueueMembershipUnitTests : ApplicationDbContextTests
         Assert.That(joined, Is.EqualTo(new QueueJoinOutcome(QueueJoinResult.Joined, 1, LowPriorityGames: 4)));
     }
 
+    private static readonly DateTime BanEnd = new(2026, 12, 5, 14, 30, 0, DateTimeKind.Utc);
+
+    [Test]
+    public void QueueMessages_Banned_SaysUntilWhenAndWhy_OnDiscordAndOnTheSite()
+    {
+        var timed = new QueueBan(BanEnd, "Left two matches");
+        var forever = new QueueBan(null, "Trolling");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(QueueMessages.Banned(timed, discord: true), Is.EqualTo("You are banned from the Late League queue until <t:1796481000:R>. Reason: Left two matches"));
+            Assert.That(QueueMessages.Banned(timed, discord: false), Is.EqualTo("You are banned from the Late League queue until 2026-12-05 14:30 UTC. Reason: Left two matches"));
+            Assert.That(QueueMessages.Banned(forever, discord: true), Is.EqualTo("You are banned from the Late League queue until staff lift it. Reason: Trolling"));
+            Assert.That(QueueMessages.For(new QueueJoinOutcome(QueueJoinResult.Banned, 0, Ban: timed)), Is.EqualTo(QueueMessages.Banned(timed, discord: true)));
+            Assert.That(QueueMessages.For(new QueueJoinOutcome(QueueJoinResult.Banned, 0)), Is.EqualTo("You are banned from the Late League queue."), "No ban given: only that");
+            Assert.That(QueueMessages.For(QueueJoinResult.Banned), Is.EqualTo("You are banned from the Late League queue."));
+        }
+    }
+
+    [Test]
+    public async Task Join_UnderABan_IsRefused_WithTheBan_AndNoSpotIsAdded()
+    {
+        var ban = new QueueBan(BanEnd, "No show");
+        var queue = Substitute.For<IQueueRepository>();
+        queue.PlayerState(GamerID, Arg.Any<CancellationToken>())
+            .Returns(new QueuePlayerState(GamerID, HasGamertag: true, InQueue: false, InMatch: false, QueueCount: 3, Ban: ban));
+
+        var joined = await new QueueMembership(queue, Context).Join(GamerID);
+
+        Assert.That(joined, Is.EqualTo(new QueueJoinOutcome(QueueJoinResult.Banned, 0, Ban: ban)));
+        await queue.DidNotReceive().AddPlayerToQueue(Arg.Any<QueuedPlayer>(), Arg.Any<CancellationToken>());
+    }
+
     [TestCase(QueueLeaveResult.NotInQueue, "You are not in the Late League queue.")]
     [TestCase(QueueLeaveResult.Left, "You have left the Late League queue")]
     public void QueueMessages_ForEachLeaveResult(QueueLeaveResult result, string expected)

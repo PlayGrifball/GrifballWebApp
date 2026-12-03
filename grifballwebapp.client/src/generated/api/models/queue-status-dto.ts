@@ -8,6 +8,21 @@
 export interface QueueStatusDto {
 
   /**
+   * When the ban ends (UTC); null for a ban until staff lift it, and when not banned.
+   */
+  banEndsAt: string | null;
+
+  /**
+   * Why they are banned (the strike's reason); null when not banned.
+   */
+  banReason: string | null;
+
+  /**
+   * Staff banned the signed-in player from the queue (a strike): they can't join until it ends or is lifted.
+   */
+  banned: boolean;
+
+  /**
    * How many players are in the queue.
    */
   count: number;

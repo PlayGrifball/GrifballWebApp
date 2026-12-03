@@ -286,6 +286,23 @@ public class UserAggregateTests
     }
 
     [Test]
+    public void SetLowPriority_RaisesTheKindOfChange_EvenForAPlayerWithNoMmrToForfeit()
+    {
+        var user = User.Seed(userName: "alice", id: 7);
+        user.SeedLateLeagueRecord(mmr: 0);
+        ((IHasDomainEvents)user).ClearDomainEvents();
+
+        user.SetLowPriority(3, Rules);
+        user.SetLowPriority(5, Rules);
+        user.SetLowPriority(0, Rules);
+
+        Assert.That(((IHasDomainEvents)user).DomainEvents.OfType<LowPriorityChanged>().Select(e => (e.Games, e.MmrForfeited, e.Kind)), Is.EqualTo(new[]
+        {
+            (3, 0, LowPriorityChangeKind.Given), (5, 0, LowPriorityChangeKind.Changed), (0, 0, LowPriorityChangeKind.Lifted),
+        }));
+    }
+
+    [Test]
     public void SetLowPriority_FromNone_ForfeitsALoss_AndChangingItForfeitsNoMore()
     {
         var user = User.Register("alice");
@@ -357,8 +374,8 @@ public class UserAggregateTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(served.Select(e => (e.Games, e.MmrForfeited)), Is.EqualTo(new[] { (1, 0) }), "A game served: one fewer left");
-            Assert.That(merged.Select(e => (e.Games, e.MmrForfeited)), Is.EqualTo(new[] { (4, 0) }), "The merge brought the longer one");
+            Assert.That(served.Select(e => (e.Games, e.MmrForfeited, e.Kind)), Is.EqualTo(new[] { (1, 0, LowPriorityChangeKind.Served) }), "A game served: one fewer left");
+            Assert.That(merged.Select(e => (e.Games, e.MmrForfeited, e.Kind)), Is.EqualTo(new[] { (4, 0, LowPriorityChangeKind.Merged) }), "The merge brought the longer one");
         }
     }
 
