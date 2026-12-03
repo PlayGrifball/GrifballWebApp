@@ -88,6 +88,14 @@ describe('LinkedAccountsComponent', () => {
     expect(el().querySelector('.linked-hint')!.textContent).toContain('only way to sign in');
   });
 
+  it('lets a sysadmin remove a user\'s only way to sign in', () => {
+    create(15);
+    http.expectOne('/api/users/15/external-logins').flush(mine({ hasPassword: false }));
+    fixture.detectChanges();
+
+    expect(button('Remove')).toBeDefined();
+    expect(el().querySelector('.linked-hint')).toBeNull();
+  });
   it('offers unlink without a password while another login remains', () => {
     create();
     flushMine(mine({ hasPassword: false, logins: [discord, { ...discord, providerKey: '222' }] }));

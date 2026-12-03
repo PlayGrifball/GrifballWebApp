@@ -214,8 +214,6 @@ public class UserManagementService : IUserManagementService
             return null;
         if (string.IsNullOrEmpty(editUser.Gamertag))
         {
-            if (await IsTheirOnlyWayIn(user, ct))
-                return OnlyWayIn;
             await UntieWithItsLogin(user, ct);
             return null;
         }
@@ -228,20 +226,9 @@ public class UserManagementService : IUserManagementService
         return null;
     }
 
-    public const string OnlyWayIn = "That Xbox account is their only way to sign in. Give them a password (a reset link) or another login first, or merge the account instead.";
-
-    /// <summary>Whether the gamertag's Xbox account is all a real user can sign in with: no password, and no other login.</summary>
-    private async Task<bool> IsTheirOnlyWayIn(User user, CancellationToken ct)
-    {
-        if (user.IsDummyUser || user.PasswordHash is not null || user.XboxUserID is not long xuid)
-            return false;
-        var key = xuid.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        return !await _context.UserLogins.AnyAsync(l => l.UserId == user.Id && !(l.LoginProvider == User.XboxLoginProvider && l.ProviderKey == key), ct);
-    }
-
     /// <summary>
     /// The Xbox account a sysadmin takes off a user stops signing them in too: the sysadmin is saying it isn't theirs, and its
-    /// owner must have no way in to this account. (A user choosing another of their own logins as the main one keeps both.)
+    /// owner must have no way in to this account, even when that leaves nobody a way in (a sysadmin's call). (A user choosing another of their own logins as the main one keeps both.)
     /// </summary>
     private async Task UntieWithItsLogin(User user, CancellationToken ct)
     {

@@ -624,14 +624,13 @@ public class ExternalLoginsControllerTests
     }
 
     [Test]
-    public async Task RemoveUserLogin_RemovesFromTheGivenUser_AndRefusesTheirLastMethod()
+    public async Task RemoveUserLogin_RemovesFromTheGivenUser_AsASysadmins()
     {
         _service.Unlink(7, "Discord", "111", true).Returns(UnlinkLoginResult.Removed);
-        _service.Unlink(8, "Discord", "222", true).Returns(UnlinkLoginResult.LastSignInMethod);
+        _service.Unlink(8, "Discord", "222", true).Returns(UnlinkLoginResult.LoginNotFound);
         AsUser(_controller, "1", "Sysadmin");
 
         Assert.That(await _controller.RemoveUserLogin(7, new ExternalLoginKeyDto { LoginProvider = "Discord", ProviderKey = "111" }), Is.TypeOf<NoContentResult>());
-        var refused = await _controller.RemoveUserLogin(8, new ExternalLoginKeyDto { LoginProvider = "Discord", ProviderKey = "222" });
-        Assert.That(refused.AssertProblem(StatusCodes.Status400BadRequest).Detail!, Does.StartWith("This is the user's only way to sign in."));
+        (await _controller.RemoveUserLogin(8, new ExternalLoginKeyDto { LoginProvider = "Discord", ProviderKey = "222" })).AssertProblem(StatusCodes.Status404NotFound);
     }
 }

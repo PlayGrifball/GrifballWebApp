@@ -443,7 +443,7 @@ export class ExternalLoginsService extends BaseService {
   static readonly RemoveUserExternalLoginPath = '/users/{userID}/external-logins/remove';
 
   /**
-   * Sysadmin: removes one of a user's external logins. Refuses the user's last way to sign in.
+   * Sysadmin: removes one of a user's external logins, even their last way to sign in.
    *
    *
    *
@@ -458,7 +458,7 @@ export class ExternalLoginsService extends BaseService {
   }
 
   /**
-   * Sysadmin: removes one of a user's external logins. Refuses the user's last way to sign in.
+   * Sysadmin: removes one of a user's external logins, even their last way to sign in.
    *
    *
    *

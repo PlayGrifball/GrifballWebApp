@@ -319,8 +319,7 @@ public class ExternalLoginsController : ControllerBase
         if (GetUserID() is not int userId)
             return Unauthorized();
 
-        return ToResult(await _externalLoginService.Unlink(userId, login.LoginProvider, login.ProviderKey),
-            "This is your only way to sign in. Link another provider or set a password first.");
+        return ToResult(await _externalLoginService.Unlink(userId, login.LoginProvider, login.ProviderKey));
     }
 
     /// <summary>Sysadmin: a user's external logins.</summary>
@@ -335,7 +334,7 @@ public class ExternalLoginsController : ControllerBase
         return logins is null ? this.NotFoundProblem("User not found") : Ok(logins);
     }
 
-    /// <summary>Sysadmin: removes one of a user's external logins. Refuses the user's last way to sign in.</summary>
+    /// <summary>Sysadmin: removes one of a user's external logins, even their last way to sign in.</summary>
     [Authorize(Roles = "Sysadmin")]
     [DenyAccessToken]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -344,8 +343,7 @@ public class ExternalLoginsController : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
     public async Task<IActionResult> RemoveUserLogin([FromRoute] int userID, [FromBody] ExternalLoginKeyDto login)
     {
-        return ToResult(await _externalLoginService.Unlink(userID, login.LoginProvider, login.ProviderKey, clearsMain: true),
-            "This is the user's only way to sign in. Give them a password reset link first, or merge the account instead.");
+        return ToResult(await _externalLoginService.Unlink(userID, login.LoginProvider, login.ProviderKey, bySysadmin: true));
     }
 
     /// <summary>Makes one of the signed-in user's logins their main Xbox or Discord account: the one the site plays, shows and matches them by.</summary>
@@ -381,10 +379,10 @@ public class ExternalLoginsController : ControllerBase
         => await _mains.AddLogin(userID, login.LoginProvider, login.ProviderKey, login.Main, HttpContext.RequestAborted) is { } refusal
             ? this.BadRequestProblem(refusal) : NoContent();
 
-    private IActionResult ToResult(UnlinkLoginResult result, string lastMethodMessage) => result switch
+    private IActionResult ToResult(UnlinkLoginResult result) => result switch
     {
         UnlinkLoginResult.Removed => NoContent(),
-        UnlinkLoginResult.LastSignInMethod => this.BadRequestProblem(lastMethodMessage),
+        UnlinkLoginResult.LastSignInMethod => this.BadRequestProblem("This is your only way to sign in. Link another provider or set a password first."),
         UnlinkLoginResult.IsMain => this.BadRequestProblem("This is your main account for it. Make another one main first, or ask a sysadmin."),
         UnlinkLoginResult.LoginNotFound => this.NotFoundProblem("Login not found"),
         UnlinkLoginResult.UserNotFound => this.NotFoundProblem("User not found"),

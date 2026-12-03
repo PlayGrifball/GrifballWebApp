@@ -323,9 +323,6 @@ public class UserManagementServiceBranchTests
         // The sysadmin is saying the old account isn't theirs: its owner must have no way in to this one
         var (_, _, carl) = await SeedUsers();
         NoRoles(carl);
-        if (gamertag.Length == 0)
-            carl.PasswordHash = "hash"; // Another way in, so clearing it is allowed
-        await _context.SaveChangesAsync();
         var before = await XboxLoginsOf(carl);
         var aliceXbox = await _context.XboxUsers.Include(x => x.User).SingleAsync(x => x.XboxUserID == 11);
         _getsert.GetsertXboxUserByGamertag("AliceGT", Arg.Any<CancellationToken>()).Returns((aliceXbox, (string?)null));
@@ -344,9 +341,9 @@ public class UserManagementServiceBranchTests
     }
 
     [Test]
-    public async Task EditUser_ClearingTheGamertagThatIsTheirOnlyWayIn_IsRefused()
+    public async Task EditUser_ASysadmin_MayClearTheGamertagThatIsTheirOnlyWayIn()
     {
-        // No password and no other login: taking the Xbox account's would leave an account nobody can reach
+        // No password and no other login: a sysadmin's call (they can send a reset link, or give another login)
         var (_, _, carl) = await SeedUsers();
         NoRoles(carl);
         var edit = EditFrom(carl, "");
@@ -357,9 +354,9 @@ public class UserManagementServiceBranchTests
         _context.ChangeTracker.Clear();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(result, Does.Contain("only way to sign in"));
-            Assert.That(await XboxLoginsOf(carl), Is.EqualTo("12"));
-            Assert.That((await _context.Users.SingleAsync(u => u.Id == carl.Id)).XboxUserID, Is.EqualTo(12));
+            Assert.That(result, Is.Null);
+            Assert.That(await XboxLoginsOf(carl), Is.Empty);
+            Assert.That((await _context.Users.SingleAsync(u => u.Id == carl.Id)).XboxUserID, Is.Null);
         }
     }
 

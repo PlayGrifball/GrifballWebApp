@@ -2731,7 +2731,7 @@
         "tags": [
           "ExternalLogins"
         ],
-        "summary": "Sysadmin: removes one of a user's external logins. Refuses the user's last way to sign in.",
+        "summary": "Sysadmin: removes one of a user's external logins, even their last way to sign in.",
         "operationId": "RemoveUserExternalLogin",
         "parameters": [
           {

@@ -16,8 +16,8 @@ export type LinkedLogins = LinkedLoginsDto;
 
 /**
  * External logins (e.g. Discord) of the signed-in user, who can link and unlink them,
- * or, given a userID, of that user for a sysadmin, who can remove them.
- * A login is never removable when it is the account's only way to sign in.
+ * or, given a userID, of that user for a sysadmin, who can remove any of them.
+ * Your own login is never removable when it is your only way to sign in.
  */
 @Component({
   selector: 'app-linked-accounts',
@@ -43,7 +43,8 @@ export class LinkedAccountsComponent implements OnInit {
   readonly mergeOffer = this.store.mergeOffer;
   readonly canUnlink = computed(() => {
     const d = this.data();
-    return !!d && (d.hasPassword || d.logins.length > 1);
+    // A sysadmin may take even someone's last way to sign in; you can't take your own
+    return !!d && (this.userID() !== undefined || d.hasPassword || d.logins.length > 1);
   });
 
   constructor() {

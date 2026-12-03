@@ -210,7 +210,7 @@ public class MainAccountServiceTests
     [Test]
     public async Task ASysadminsRemovalOfTheMainDiscordLogin_ClearsThatMain()
     {
-        var removed = await Logins().Unlink(_user.Id, "Discord", "7", clearsMain: true);
+        var removed = await Logins().Unlink(_user.Id, "Discord", "7", bySysadmin: true);
 
         using (Assert.EnterMultipleScope())
         {
@@ -239,7 +239,7 @@ public class MainAccountServiceTests
 
         var main = await logins.Unlink(_user.Id, "Xbox", "100");
         var other = await logins.Unlink(_user.Id, "Xbox", "200");
-        var bySysadmin = await logins.Unlink(_user.Id, "Xbox", "100", clearsMain: true);
+        var bySysadmin = await logins.Unlink(_user.Id, "Xbox", "100", bySysadmin: true);
 
         var saved = await Reload(_user);
         using (Assert.EnterMultipleScope())

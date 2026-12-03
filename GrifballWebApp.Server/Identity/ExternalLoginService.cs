@@ -14,13 +14,14 @@ public interface IExternalLoginService
     /// <summary>Adds an external login to the user. Refuses one that already belongs to another user.</summary>
     Task<LinkLoginResult> Link(int userId, UserLoginInfo info);
 
-    /// <summary>Removes one of the user's external logins, unless it is their last way to sign in.</summary>
+    /// <summary>Removes one of the user's external logins. The user's own removal keeps their last way to sign in; a sysadmin's may take it.</summary>
     /// <param name="userId">Whose login.</param>
     /// <param name="loginProvider">The login's provider.</param>
     /// <param name="providerKey">The login's key.</param>
-    /// <param name="clearsMain">A sysadmin's removal: a login that is the user's main Xbox or Discord account is removed and the main cleared
-    /// with it. The user's own is refused (<see cref="UnlinkLoginResult.IsMain"/>): they make another one main first.</param>
-    Task<UnlinkLoginResult> Unlink(int userId, string loginProvider, string providerKey, bool clearsMain = false);
+    /// <param name="bySysadmin">A sysadmin's removal: even the last way to sign in goes, and a login that is the user's main Xbox or Discord
+    /// account is removed with the main cleared. The user's own is refused for either (<see cref="UnlinkLoginResult.LastSignInMethod"/>,
+    /// <see cref="UnlinkLoginResult.IsMain"/>).</param>
+    Task<UnlinkLoginResult> Unlink(int userId, string loginProvider, string providerKey, bool bySysadmin = false);
 }
 
 public enum LinkLoginResult
@@ -132,7 +133,7 @@ public class ExternalLoginService : IExternalLoginService
     /// <summary>Whether the login is the user's main Xbox or Discord account (the user's own rule).</summary>
     public static bool IsMain(User user, string loginProvider, string providerKey) => user.IsMainAccountLogin(loginProvider, providerKey);
 
-    public async Task<UnlinkLoginResult> Unlink(int userId, string loginProvider, string providerKey, bool clearsMain = false)
+    public async Task<UnlinkLoginResult> Unlink(int userId, string loginProvider, string providerKey, bool bySysadmin = false)
     {
         var user = await _userManager.FindByIdAsync(userId.ToString());
         if (user is null)
@@ -142,14 +143,14 @@ public class ExternalLoginService : IExternalLoginService
         if (!logins.Any(l => l.LoginProvider == loginProvider && l.ProviderKey == providerKey))
             return UnlinkLoginResult.LoginNotFound;
 
-        // Never remove the last way to sign in: without a password, at least one other login must remain.
-        if (logins.Count <= 1 && !await _userManager.HasPasswordAsync(user))
+        // The user never removes their own last way to sign in: without a password, at least one other login must remain
+        if (!bySysadmin && logins.Count <= 1 && !await _userManager.HasPasswordAsync(user))
             return UnlinkLoginResult.LastSignInMethod;
 
         // A main account is always one they can sign in with: it goes with its login (a sysadmin's call), or the login stays
         if (IsMain(user, loginProvider, providerKey))
         {
-            if (!clearsMain)
+            if (!bySysadmin)
                 return UnlinkLoginResult.IsMain;
             if (loginProvider == MainAccountService.Xbox)
                 user.UntieXbox();
