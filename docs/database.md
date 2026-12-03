@@ -577,10 +577,13 @@ erDiagram
 
 ### Xbox
 
-Xbox users, past gamertags, XUID lookups, images and equipped armor (8 tables).
+Xbox users, past gamertags, XUID lookups, images and equipped armor (9 tables).
 
 ```mermaid
 erDiagram
+    HaloItems {
+        int Id PK
+    }
     PastGamertags {
         int XboxGamertagHistoryID PK
         long XboxUserID FK
@@ -682,6 +685,7 @@ would only grow:
 | `Xbox.XboxUserArmor` | What each account has equipped in Halo Infinite, rewritten on every change |
 | `Xbox.UserSpartanRenders` | Whether a user's Spartan render is asked for, running, done or failed; bookkeeping the render job rewrites |
 | `Xbox.UserSpartanFiles` | The six rendered files (models and pictures) of a user's Spartan, replaced whole by each render |
+| `Xbox.HaloItems` | Halo Infinite's armor and coatings as the item job read them: Halo's data, whole pictures |
 
 A test (`EveryTable_KeepsHistory_ButTheBackgroundJobsBookkeeping`) fails for any other table without history. This section is about SQL Server and Postgres; SQLite keeps the same history with a few
 differences ([sqlite.md](sqlite.md)).

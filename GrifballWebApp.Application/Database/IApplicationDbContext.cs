@@ -40,6 +40,7 @@ public interface IApplicationDbContext
     DbSet<UserSpartan> UserSpartans { get; }
     DbSet<UserSpartanRender> UserSpartanRenders { get; }
     DbSet<UserSpartanFile> UserSpartanFiles { get; }
+    DbSet<HaloItem> HaloItems { get; }
     DbSet<HistoricalSource> HistoricalSources { get; }
     DbSet<HistoricalImportSettings> HistoricalImportSettings { get; }
     DbSet<HistoricalProvenance> HistoricalProvenance { get; }

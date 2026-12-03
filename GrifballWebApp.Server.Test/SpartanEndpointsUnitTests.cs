@@ -37,7 +37,27 @@ public class SpartanEndpointsUnitTests : SqliteGrifballContextFixture
     }
 
     private SpartanService Spartans(bool catalogUp = true)
-        => new(Db, new FakeCatalogs(catalogUp ? Catalog : null), new FakeTimeProvider(Start));
+        => new(Db, new FakeCatalogs(catalogUp ? Catalog : null), new FakeTimeProvider(Start), new SpartanRenderProgress());
+
+    [Test]
+    public async Task SpartanItems_ListsTheNamedItems_AndGivesAPictureOr404()
+    {
+        var item = HaloItem.Listed("Inventory/Armor/Coatings/a.json", "ArmorCoating");
+        item.Read("Launch", 42, Head, "image/png", Start.UtcDateTime);
+        Db.HaloItems.Add(item);
+        await Db.SaveChangesAsync();
+
+        var listed = await Profile(1).SpartanItems(CancellationToken.None);
+        var picture = await Profile(null).SpartanItemImage(item.Id, CancellationToken.None);
+        var none = await Profile(null).SpartanItemImage(item.Id + 1, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(((listed.Result as OkObjectResult)!.Value as IReadOnlyList<HaloItemDto>)!.Single().Name, Is.EqualTo("Launch"));
+            Assert.That((picture as FileContentResult)!.FileContents, Is.EqualTo(Head));
+            Assert.That((none as ObjectResult)!.StatusCode, Is.EqualTo(StatusCodes.Status404NotFound));
+        }
+    }
 
     private MyProfileController Profile(int? userId, bool catalogUp = true)
     {

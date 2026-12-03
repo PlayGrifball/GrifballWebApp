@@ -107,6 +107,25 @@ public class MyProfileController : ControllerBase
     public async Task<ActionResult<SpartanCatalog>> CatalogOfSpartans(CancellationToken ct)
         => await _spartans.Catalog(ct) is { } catalog ? catalog : this.Refusal(StatusCodes.Status503ServiceUnavailable, CatalogDown);
 
+    /// <summary>Halo's armor and coatings by name, with whether each has a picture, for the Spartan editor.</summary>
+    [HttpGet("spartan/items", Name = "GetSpartanItems")]
+    [ProducesResponseType<IReadOnlyList<HaloItemDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<HaloItemDto>>> SpartanItems(CancellationToken ct)
+        => Ok(await _spartans.Items(ct));
+
+    /// <summary>A Halo item's small picture.</summary>
+    [AllowAnonymous]
+    [HttpGet("spartan/items/{id:int}/image", Name = "GetSpartanItemImage")]
+    [ProducesResponseType<FileResult>(StatusCodes.Status200OK, "image/png", "image/jpeg", "image/webp")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    public async Task<IActionResult> SpartanItemImage([FromRoute] int id, CancellationToken ct)
+    {
+        if (await _spartans.ItemImage(id, ct) is not { } image)
+            return this.NotFoundProblem("There is no such picture");
+        Response.Headers.CacheControl = "public, max-age=86400";
+        return File(image.Content, image.ContentType);
+    }
+
     /// <summary>Sets the Spartan the signed-in user's profile shows, instead of the one they have equipped, and asks for its render.</summary>
     [HttpPost("me/spartan", Name = "SetMySpartan")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

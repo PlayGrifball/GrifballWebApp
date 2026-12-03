@@ -6371,6 +6371,93 @@
         }
       }
     },
+    "/spartan/items": {
+      "get": {
+        "tags": [
+          "MyProfile"
+        ],
+        "summary": "Halo's armor and coatings by name, with whether each has a picture, for the Spartan editor.",
+        "operationId": "GetSpartanItems",
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HaloItemDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/spartan/items/{id}/image": {
+      "get": {
+        "tags": [
+          "MyProfile"
+        ],
+        "summary": "A Halo item's small picture.",
+        "operationId": "GetSpartanItemImage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/me/spartan/clear": {
       "post": {
         "tags": [
@@ -14428,6 +14515,38 @@
         ],
         "type": "string"
       },
+      "HaloItemDto": {
+        "required": [
+          "hasImage",
+          "id",
+          "name",
+          "styleId",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "styleId": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "hasImage": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "description": "A Halo item the editor shows: a helmet, a coating (GrifballWebApp.Application.Spartan.HaloItemDto.StyleId is what the render service calls it), ..."
+      },
       "HaloStatusDto": {
         "required": [
           "accountStatus",
@@ -21566,9 +21685,12 @@
           "choice",
           "files",
           "hasEquippedSet",
+          "progress",
+          "queuePosition",
           "renderError",
           "renderState",
           "renderedAt",
+          "retryAt",
           "weapon"
         ],
         "type": "object",
@@ -21607,10 +21729,48 @@
           "weapon": {
             "type": "string",
             "nullable": true
+          },
+          "queuePosition": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "retryAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "progress": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpartanProgressDto"
+              }
+            ],
+            "description": "How far a render has got: how many of its pictures and models are made.",
+            "nullable": true
           }
         },
         "additionalProperties": false,
         "description": "What a user's Spartan stands at: their own choice if they made one, and the render of it, with the weapon its stance holds."
+      },
+      "SpartanProgressDto": {
+        "required": [
+          "done",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "done": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "How far a render has got: how many of its pictures and models are made."
       },
       "StaffActionDto": {
         "required": [
