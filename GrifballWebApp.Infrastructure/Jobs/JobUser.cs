@@ -69,6 +69,7 @@ public static class JobUser
     /// <summary>Quartz's job scope hook: the job's scope runs as the user who started the run, if anyone did.</summary>
     public static void Apply(IServiceScope scope, TriggerFiredBundle bundle)
     {
+        scope.ServiceProvider.GetService<JobScope>()?.Enter();
         if (Of(bundle) is { } id)
             scope.ServiceProvider.GetService<ICurrentUserService>()?.SetCurrentUserId(id);
     }

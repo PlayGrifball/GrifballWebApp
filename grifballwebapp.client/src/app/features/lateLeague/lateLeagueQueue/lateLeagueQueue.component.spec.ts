@@ -35,8 +35,8 @@ describe('LateLeagueQueueComponent', () => {
   let fixture: ComponentFixture<LateLeagueQueueComponent>;
   let http: HttpTestingController;
 
-  const anonymous: QueueStatusDto = { count: 3, open: true, signedIn: false, hasGamertag: false, inQueue: false, inMatch: false };
-  const player: QueueStatusDto = { count: 3, open: true, signedIn: true, hasGamertag: true, inQueue: false, inMatch: false };
+  const anonymous: QueueStatusDto = { count: 3, open: true, signedIn: false, hasGamertag: false, inQueue: false, inMatch: false, lowPriorityGames: 0, banned: false, banEndsAt: null, banReason: null };
+  const player: QueueStatusDto = { count: 3, open: true, signedIn: true, hasGamertag: true, inQueue: false, inMatch: false, lowPriorityGames: 0, banned: false, banEndsAt: null, banReason: null };
 
   const el = () => fixture.nativeElement as HTMLElement;
   const text = () => el().textContent!.replace(/\s+/g, ' ');
@@ -124,6 +124,37 @@ describe('LateLeagueQueueComponent', () => {
     expect(text()).toContain('/verify');
     expect(el().querySelector('a[href="/verify"]')).not.toBeNull();
     expect(button()).toBeNull();
+  });
+
+  it('says nothing of low priority to a player not on it', () => {
+    create();
+    show(player);
+    expect(text()).not.toContain('low priority');
+  });
+
+  it('tells a player on low priority for how many more games', () => {
+    create();
+    show({ ...player, lowPriorityGames: 3 });
+    expect(text()).toContain("You are on low priority for 3 more games: players who aren't are matched first.");
+  });
+
+  it('says one game of low priority in the singular, queued or not', () => {
+    create();
+    show({ ...player, inQueue: true, lowPriorityGames: 1 });
+    expect(text()).toContain('You are on low priority for 1 more game:');
+  });
+
+  it('tells a banned player until when, and why, instead of offering to join', () => {
+    create();
+    show({ ...player, banned: true, banEndsAt: '2026-12-05T14:30:00Z', banReason: 'Left two matches' });
+    expect(text()).toContain('You are banned from the Late League queue until Dec 5, 2026, 14:30 UTC. Reason: Left two matches');
+    expect(button()).toBeNull();
+  });
+
+  it('tells a player banned until staff lift it so, with no date', () => {
+    create();
+    show({ ...player, banned: true, banEndsAt: null, banReason: 'Trolling' });
+    expect(text()).toContain('You are banned from the Late League queue until staff lift it. Reason: Trolling');
   });
 
   it('offers nothing to a player in a match', () => {
@@ -337,6 +368,6 @@ describe('LateLeagueQueueComponent', () => {
     create();
     show({ ...player, hasGamertag: false, inQueue: true });
     expect(button()!.textContent).toContain('Leave the queue');
-    expect(text()).not.toContain('Set your gamertag');
+    expect(text()).not.toContain('You need a gamertag');
   });
 });

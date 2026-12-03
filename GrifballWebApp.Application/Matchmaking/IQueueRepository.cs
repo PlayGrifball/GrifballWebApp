@@ -7,8 +7,12 @@ using GrifballWebApp.Application.Queries;
 
 namespace GrifballWebApp.Application.Matchmaking;
 
-/// <summary>A player's place in matchmaking, and the queue's size, read together (<see cref="IQueueRepository.PlayerState"/>).</summary>
-public sealed record QueuePlayerState(int UserId, bool HasGamertag, bool InQueue, bool InMatch, int QueueCount);
+/// <summary>A player's place in matchmaking, and the queue's size, read together (<see cref="IQueueRepository.PlayerState"/>); <c>Ban</c> is
+/// the ban from the queue in force on them (a <see cref="PlayerStrike"/>), if any.</summary>
+public sealed record QueuePlayerState(int UserId, bool HasGamertag, bool InQueue, bool InMatch, int QueueCount, int LowPriorityGames = 0, QueueBan? Ban = null);
+
+/// <summary>A ban from the queue: until <c>EndsAt</c> (UTC), or until staff lift it when null, and why.</summary>
+public sealed record QueueBan(DateTime? EndsAt, string Reason);
 
 public interface IQueueRepository
 {
@@ -27,15 +31,22 @@ public interface IQueueRepository
     Task<QueuePlayerState?> PlayerState(int userId, CancellationToken ct = default);
     /// <summary>The same as <see cref="PlayerState(int, CancellationToken)"/>, for the user with this Discord account.</summary>
     Task<QueuePlayerState?> PlayerStateByDiscord(long discordUserId, CancellationToken ct = default);
+    /// <summary>The ban from the queue in force on the user at <paramref name="now"/> (<see cref="PlayerStrike"/>); null for none.</summary>
+    Task<QueueBan?> BanOf(int userId, DateTime now, CancellationToken ct = default);
     Task<MatchedMatch[]> GetActiveMatches(CancellationToken ct);
 }
 
 public class QueueRepository : IQueueRepository
 {
     private readonly IApplicationDbContext _context;
-    public QueueRepository(IApplicationDbContext context)
+    private readonly TimeProvider _time;
+
+    /// <param name="context">The database.</param>
+    /// <param name="time">The clock a ban is in force by; the system's unless given.</param>
+    public QueueRepository(IApplicationDbContext context, TimeProvider? time = null)
     {
         _context = context;
+        _time = time ?? TimeProvider.System;
     }
 
     public Task<int> Count(CancellationToken ct = default) => _context.QueuedPlayer.CountAsync(ct);
@@ -61,15 +72,34 @@ public class QueueRepository : IQueueRepository
     public Task<QueuePlayerState?> PlayerStateByDiscord(long discordUserId, CancellationToken ct = default)
         => PlayerStateOf(_context.Users.Where(x => x.DiscordUserID == discordUserId), ct);
 
-    private Task<QueuePlayerState?> PlayerStateOf(IQueryable<User> user, CancellationToken ct)
-        => user
+    private async Task<QueuePlayerState?> PlayerStateOf(IQueryable<User> user, CancellationToken ct)
+    {
+        var state = await user
             .Select(x => new QueuePlayerState(
                 x.Id,
                 x.XboxUserID != null,
                 x.QueuedPlayer != null,
                 x.MatchedPlayers.AsQueryable().Any(MatchedPlayer.InActiveMatch),
-                _context.QueuedPlayer.Count()))
+                _context.QueuedPlayer.Count(),
+                x.LowPriorityGames,
+                null))
             .FirstOrDefaultAsync(ct);
+        return state is null ? null : state with { Ban = await BanOf(state.UserId, _time.GetUtcNow().UtcDateTime, ct) };
+    }
+
+    /// <summary>The ban from the queue in force on the user at <paramref name="now"/>: one until lifted first, else the one that ends last.</summary>
+    public async Task<QueueBan?> BanOf(int userId, DateTime now, CancellationToken ct = default)
+    {
+        var bans = await _context.PlayerStrikes.AsNoTracking()
+            .Where(PlayerStrike.Of(userId)).Where(PlayerStrike.InForceAt(now))
+            .Select(s => new { s.BanKind, s.BanEndsAt, s.Reason })
+            .ToListAsync(ct);
+        return bans
+            .OrderByDescending(b => b.BanKind == StrikeBanKind.UntilLifted)
+            .ThenByDescending(b => b.BanEndsAt)
+            .Select(b => new QueueBan(b.BanKind == StrikeBanKind.UntilLifted ? null : b.BanEndsAt, b.Reason))
+            .FirstOrDefault();
+    }
 
     public async Task<QueuedPlayer[]> GetQueuePlayersWithInfo(CancellationToken ct)
     {

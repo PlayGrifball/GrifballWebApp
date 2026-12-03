@@ -22,6 +22,7 @@
           <div role="presentation" class="qs-group hud-label" [id]="'qs-group-' + group.kind">{{group.heading}}</div>
           <ul role="presentation" class="qs-list">
             @for (item of group.items; track item.id) {
+              <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- a combobox option: keyboard users pick it from the input (aria-activedescendant), so it is never focused -->
               <li role="option" class="qs-item" [id]="item.id" [attr.aria-selected]="item.id === activeItem()?.id" [class.qs-item--active]="item.id === activeItem()?.id" (click)="go(item)"> <!-- //NOSONAR(MouseEventWithoutKeyboardEquivalentCheck): keyboard users choose from the input via aria-activedescendant, so the option is never focused -->
                 <span class="qs-item__label">{{item.label}}</span>
                 @if (item.detail) {

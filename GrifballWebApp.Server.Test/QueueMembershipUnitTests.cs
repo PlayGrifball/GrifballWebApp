@@ -26,4 +26,19 @@ public class QueueMembershipUnitTests
             Assert.That(QueueMessages.For(QueueLeaveResult.Left), Is.EqualTo("You have left the Late League queue"));
         }
     }
+
+    [Test]
+    public void Messages_OfAJoinOutcome_NameTheBan_OrLowPriority_OnlyWhenThereIsOne()
+    {
+        var ban = new QueueBan(null, "Trolling");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(QueueMessages.For(new QueueJoinOutcome(QueueJoinResult.Banned, 0, Ban: ban)), Is.EqualTo("You are banned from the Late League queue until staff lift it. Reason: Trolling"));
+            Assert.That(QueueMessages.For(new QueueJoinOutcome(QueueJoinResult.Banned, 0)), Is.EqualTo("You are banned from the Late League queue."));
+            Assert.That(QueueMessages.For(new QueueJoinOutcome(QueueJoinResult.Joined, 2, LowPriorityGames: 1, Ban: ban)), Does.EndWith("for 1 more game: players who aren't are matched first."));
+            Assert.That(QueueMessages.For(new QueueJoinOutcome(QueueJoinResult.Joined, 2)), Is.EqualTo("You have joined the Late League queue! 🎉"));
+            Assert.That(QueueMessages.For(new QueueJoinOutcome(QueueJoinResult.InMatch, 0, Ban: ban)), Is.EqualTo("You are already in a Late League match!"));
+        }
+    }
 }

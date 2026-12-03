@@ -351,9 +351,12 @@ public class Program
         services.AddTransient<UserCommandsHandler>();
         services.AddTransient<MatchCommandsHandler>();
         services.AddTransient<BrowseCommandsHandler>();
+        services.AddTransient<LateLeagueEventCommandsHandler>();
         services.AddTransient<PersonalCommandsHandler>();
         services.AddTransient<RescheduleSuggestions>();
         services.AddTransient<AdminCommandsHandler>();
+        services.AddTransient<LowPriorityCommandsHandler>();
+        services.AddTransient<LateLeagueStaffCommandsHandler>();
         services.AddTransient<IExternalLoginService, ExternalLoginService>();
         services.AddTransient<IXboxSignInService, XboxSignInService>();
         services.AddHttpClient<IDiscordConnectionsClient, DiscordConnectionsClient>();

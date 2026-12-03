@@ -87,6 +87,8 @@ public class QueueService
                 activeMatches = await _queueRepository.GetActiveMatches(ct);
 
                 queuePlayers = await RemoveActivePlayersFromQueue(queued, activeMatches, ct);
+                // A ban given after a player joined (or moved onto them by a merge) keeps them out of any match
+                queuePlayers = await RemoveBannedPlayersFromQueue(queuePlayers, ct);
 
                 // Each match made is announced on Discord: its LateLeagueMatchStarted's post, queued as this commits
                 createdMatches = await CreateMatches(queuePlayers, ct);
@@ -213,16 +215,13 @@ public class QueueService
             var winners = winningTeam.MatchParticipants.Select(x => x.XboxUser.User!);
             var losers = losingTeam.MatchParticipants.Select(x => x.XboxUser.User!);
 
-            await HandleWinnersAndLosers(_discordOptions, _context, winners, losers, ct);
+            await HandleWinnersAndLosers(_discordOptions, _context, match, winners, losers, ct);
         }
         else if (voteResult is WinnerVote.Home or WinnerVote.Away)
         {
             // No Match Id since manually ended: the winner the players voted for is kept
             match.DecideByVote(voteResult == WinnerVote.Home ? MatchedSide.Home : MatchedSide.Away);
-            // Kicked players didn't play the match out: they neither win nor lose it (as the stats count it)
-            var winners = match.VoteWinners().Select(x => x.User);
-            var losers = match.VoteLosers().Select(x => x.User);
-            await HandleWinnersAndLosers(_discordOptions, _context, winners, losers, ct);
+            await RecordDecidedAsync(_discordOptions, _context, match, ct);
         }
         else if (voteResult is WinnerVote.Cancel || _time.GetUtcNow().UtcDateTime - match.StartedAt > TimeSpan.FromHours(2))
         {
@@ -279,6 +278,27 @@ public class QueueService
         return queuePlayers.Except(playersToRemove).ToArray();
     }
 
+    /// <summary>Takes the spots of players with a ban in force off the queue: joining checks the ban, but a ban can land after.</summary>
+    private async Task<QueuedPlayer[]> RemoveBannedPlayersFromQueue(QueuedPlayer[] queuePlayers, CancellationToken ct)
+    {
+        if (queuePlayers.Length == 0)
+            return queuePlayers;
+        var now = _time.GetUtcNow().UtcDateTime;
+        var userIDs = queuePlayers.Select(x => x.UserID).ToList();
+        var banned = (await _context.PlayerStrikes.AsNoTracking()
+            .Where(s => userIDs.Contains(s.UserID)).Where(PlayerStrike.InForceAt(now))
+            .Select(s => s.UserID).ToListAsync(ct)).ToHashSet();
+        var playersToRemove = queuePlayers.Where(x => banned.Contains(x.UserID)).ToArray();
+        if (playersToRemove.Length == 0)
+            return queuePlayers;
+
+        foreach (var spot in playersToRemove)
+            spot.Leave();
+        _context.QueuedPlayer.RemoveRange(playersToRemove);
+        await _context.SaveChangesAsync(ct);
+        return queuePlayers.Except(playersToRemove).ToArray();
+    }
+
     private async Task UpdateQueueMessage(QueuedPlayer[] queuePlayers, MatchedMatch[] activeMatches, CancellationToken ct)
     {
         var me = await _discordClient.GetCurrentUserAsync(null, ct);
@@ -318,19 +338,25 @@ public class QueueService
     }
 
     /// <summary>
+    /// The MMR of a match decided with no match on record (by vote or by staff), saved with it. Kicked players didn't play the
+    /// match out: they neither win nor lose it (as the stats count it).
+    /// </summary>
+    internal static Task RecordDecidedAsync(IOptions<DiscordOptions> discordOptions, GrifballContext context, MatchedMatch match, CancellationToken ct)
+        => HandleWinnersAndLosers(discordOptions, context, match, match.VoteWinners().Select(x => x.User), match.VoteLosers().Select(x => x.User), ct);
+
+    /// <summary>
     /// The players' MMR, by the result, saved with it: the end post and its thread close are LateLeagueMatchDecided's (with each
     /// player's LateLeagueGameRecorded), queued as it saves.
     /// </summary>
-    private static async Task HandleWinnersAndLosers(IOptions<DiscordOptions> discordOptions, GrifballContext context, IEnumerable<Domain.Players.User> winners, IEnumerable<Domain.Players.User> losers, CancellationToken ct)
+    private static async Task HandleWinnersAndLosers(IOptions<DiscordOptions> discordOptions, GrifballContext context, MatchedMatch match, IEnumerable<Domain.Players.User> winners, IEnumerable<Domain.Players.User> losers, CancellationToken ct)
     {
-        var o = discordOptions.Value;
-        var rules = new LateLeagueRules(o.KFactor, o.WinThreshold, o.BonusPerWin, o.MaxBonus, o.LossThreshold, o.PenaltyPerLoss, o.MaxPenalty);
+        var rules = discordOptions.Value.LateLeagueRules();
 
         foreach (var player in winners)
-            player.RecordLateLeagueWin(rules);
+            match.RecordMmrChange(player.Id, player.RecordLateLeagueWin(rules));
 
         foreach (var player in losers)
-            player.RecordLateLeagueLoss(rules);
+            match.RecordMmrChange(player.Id, -player.RecordLateLeagueLoss(rules));
 
         await context.SaveChangesAsync(ct);
 

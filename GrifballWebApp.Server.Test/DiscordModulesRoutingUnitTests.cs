@@ -190,11 +190,16 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
             .AddSingleton<ApplicationCommandService<ApplicationCommandContext>>(SlashCommands)
             .AddSingleton(new HelpCommandsHandler(SlashCommands, urls))
             .AddSingleton(admin)
+            .AddSingleton(new LowPriorityCommandsHandler(caller, lookups, new GrifballWebApp.Infrastructure.Matchmaking.LowPriorityService(Db, MsOptions.Create(new GrifballWebApp.Application.Discord.DiscordOptions()))))
+            .AddSingleton(new LateLeagueStaffCommandsHandler(caller, lookups,
+                new GrifballWebApp.Infrastructure.Matchmaking.LateLeagueStaffService(Db, new QueueRepository(Db), MsOptions.Create(new GrifballWebApp.Application.Discord.DiscordOptions()), _time),
+                new GrifballWebApp.Infrastructure.Matchmaking.PlayerStrikeService(Db, _time), new GrifballWebApp.Infrastructure.Matchmaking.MmrAdjustmentService(Db, _time)))
             .AddSingleton(new PersonalCommandsHandler(caller, lookups, membership, queue, null!, new RegionService(Db),
                 new UserGamertagClaimService(Db, new GamertagMatching(Db), _time, MsOptions.Create(new UserClaimOptions())), signups, seasons,
                 new AvailabilityService(Db), reschedules, urls, new SignupButtonHandler(Db, signups, urls), suggestions))
             .AddSingleton(suggestions)
             .AddSingleton(new BrowseCommandsHandler(leaderboards, new MatchmakingStatsService(Db), new HomeEventsService(new GrifballWebApp.Application.Seasons.SeasonVisibility(Db, _time), _time), new QuickSearchService(Db, new GrifballWebApp.Application.Seasons.SeasonVisibility(Db, _time)), lookups, urls))
+            .AddSingleton(new LateLeagueEventCommandsHandler(new LateLeagueEventService(Db, _time), urls))
             .AddSingleton(new SeasonCommandsHandler(lookups, seasons, new TeamStandingsService(Db), new MatchPlannerService(Db), new GradesService(Db), signups, brackets, urls))
             .AddSingleton(new PlayerCommandsHandler(lookups, caller, new ProfileStatsService(Db, stats, new MatchmakingStatsService(Db)), new ProfileCommendationsService(Db),
                 new DeploymentHistoryService(Db, _time), vods, urls, null!))
@@ -289,6 +294,19 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
     [TestCase("admin claims list", "", "Pending gamertag claims")]
     [TestCase("admin claims approve", "claim={claimA}", "Approved.")]
     [TestCase("admin claims reject", "claim={claimB}|reason=No", "Rejected.")]
+    [TestCase("admin lowpriority list", "", LowPriorityCommandsHandler.NoneOnIt)]
+    [TestCase("admin lowpriority set", "player=Staffer|games=0", "Not on low priority.")]
+    [TestCase("admin lateleague end", "match=id:999|winner=1", LateLeagueStaffCommandsHandler.NoSuchMatch)]
+    [TestCase("admin lateleague cancel", "match=#999|requeue=true", LateLeagueStaffCommandsHandler.NoSuchMatch)]
+    [TestCase("admin lateleague swap", "match=999|player=Staffer|other=Staffer", LateLeagueStaffCommandsHandler.NoSuchMatch)]
+    [TestCase("admin lateleague queue-add", "player=Staffer", "Added to the queue.")]
+    [TestCase("admin lateleague queue-remove", "player=Staffer", "They are not in the queue.")]
+    [TestCase("admin lateleague queue-clear", "", LateLeagueStaffCommandsHandler.QueueWasEmpty)]
+    [TestCase("admin strike give", "player=Staffer|reason=No show|until_lifted=true", "Strike given, banned from the queue until lifted.")]
+    [TestCase("admin strike give", "player=Staffer|reason=No show|hours=2|days=1", LateLeagueStaffCommandsHandler.OneBanOnly)]
+    [TestCase("admin strike lift", "player=Staffer", LateLeagueStaffCommandsHandler.NoBansInForce)]
+    [TestCase("admin strike list", "player=Staffer", LateLeagueStaffCommandsHandler.NoStrikes)]
+    [TestCase("admin rating adjust", "player=Staffer|change=10|reason=Corrected", "MMR 1000 -> 1010 (+10). Wins, losses and streaks are unchanged.")]
     [TestCase("reschedule suggest", "match={match}", "I have no time to suggest for that match: its season has no timeslots left, or it's missing a team.")]
     [TestCase("reschedule pending", "", "Pending reschedules")]
     [TestCase("reschedule decide", "request=999|approve=true|notes=Fine", "Reschedule request not found")]
@@ -307,6 +325,8 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
     [TestCase("leaderboard rank", "player=Staffer", "Staffer: all-time ranks")]
     [TestCase("lateleague seasons", "", "Late League seasons")]
     [TestCase("lateleague season", "season=nonsense", BrowseCommandsHandler.NoSuchLateLeagueSeason)]
+    [TestCase("lateleague event", "", LateLeagueEventCommandsHandler.NoEventsYet)]
+    [TestCase("lateleague event", "event=nonsense", LateLeagueEventCommandsHandler.NoSuchEvent)]
     [TestCase("events", "", "Upcoming events")]
     [TestCase("search", "query=winter", "Search: winter")]
     [TestCase("season list", "", "Seasons")]

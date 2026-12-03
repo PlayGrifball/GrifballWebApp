@@ -76,11 +76,11 @@ public class MatchmakingButtonHandler
     /// <summary>Joins the queue on <see cref="QueueMembership"/>'s rules, the site's too.</summary>
     public async Task JoinQueue(IDiscordButtonInteractionContext discordContext)
     {
-        var (result, _) = await _membership.JoinByDiscord((long)discordContext.User.Id);
+        var joined = await _membership.JoinByDiscord((long)discordContext.User.Id);
 
-        if (result is QueueJoinResult.Joined)
+        if (joined.Result is QueueJoinResult.Joined)
             _ = RefreshQueueDisplay();
-        await discordContext.TempResponse(QueueMessages.For(result));
+        await discordContext.TempResponse(QueueMessages.For(joined));
     }
 
     /// <summary>Leaves the queue on <see cref="QueueMembership"/>'s rules, the site's too.</summary>
