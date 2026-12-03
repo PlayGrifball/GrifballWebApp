@@ -633,7 +633,7 @@ export const OVERLAYS: Overlay[] = [
     parts: [HEADING, QUEUE_COUNT],
     setup: async page => {
       const panel = await queueAs(page, { hasGamertag: false });
-      await expect(panel).toContainText('Set your gamertag');
+      await expect(panel).toContainText('use /verify');
       return panel;
     },
     close: null,
