@@ -41,6 +41,8 @@ export class ProfileSpartanComponent implements OnInit {
   });
   /** The pieces the open form starts from, by region key, for the controls a region's arrival creates. */
   private readonly seed = signal<Record<string, string>>({});
+  /** Grows whenever the pickers' controls are replaced: a picker is bound to the control it was made with, so it is made again. */
+  readonly generation = signal(0);
 
   readonly core = toSignal(this.form.controls.core.valueChanges, { initialValue: '' });
   readonly cores = computed(() => this.catalog()?.cores ?? []);
@@ -67,6 +69,7 @@ export class ProfileSpartanComponent implements OnInit {
   constructor() {
     this.form.controls.core.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
       this.seed.set({});
+      this.generation.update(g => g + 1);
       for (const key of Object.keys(this.form.controls.armor.controls))
         this.form.controls.armor.removeControl(key);
     });

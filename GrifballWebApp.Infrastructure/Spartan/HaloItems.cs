@@ -28,6 +28,7 @@ public sealed class HaloItemReport
     public int Failed { get; set; }
     public int Due { get; set; }
     public bool Disabled { get; set; }
+    public bool ListFailed { get; set; }
     public TimeSpan? ThrottledFor { get; set; }
 }
 
@@ -84,8 +85,19 @@ public sealed class HaloItemSource(GrifballContext context, IHaloInfiniteClient 
             report.ThrottledFor = waiting;
             return report;
         }
-        if (state.ListDue(time.GetUtcNow(), _options.ListAgainAfter) && await ListAsync(report, ct))
-            return report;
+        if (state.ListDue(time.GetUtcNow(), _options.ListAgainAfter))
+        {
+            try
+            {
+                if (await ListAsync(report, ct))
+                    return report;
+            }
+            catch (Exception e) when (!ct.IsCancellationRequested && Passing(e))
+            {
+                // The items already listed are still read; the list is asked for again next run
+                report.ListFailed = true;
+            }
+        }
 
         var retry = time.GetUtcNow().UtcDateTime - _options.RetryFailedAfter;
         var due = context.HaloItems.Where(i => i.CheckedAt == null || (i.Failed && i.CheckedAt < retry));
@@ -146,19 +158,24 @@ public sealed class HaloItemSource(GrifballContext context, IHaloInfiniteClient 
                 var picture = await halo.GameCmsGetImage(imagePath);
                 if (Throttled(picture.Error, report))
                     return true;
+                // A picture Halo does not have is none; one it could not give just now leaves the item to be read again
+                if (picture.Result is null && picture.Error is not { Code: 404 })
+                    throw new HttpRequestException("Halo gave no picture");
                 image = picture.Result;
             }
             var type = image is null ? null : XboxImageSource.SniffContentType(image);
             item.Read(common?.Title?.Value, definition.StyleId?.MIdentifier, image, type, time.GetUtcNow().UtcDateTime);
             report.Read++;
         }
-        catch (Exception e) when (!ct.IsCancellationRequested && e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        catch (Exception e) when (!ct.IsCancellationRequested && Passing(e))
         {
             item.ReadFailed(time.GetUtcNow().UtcDateTime);
             report.Failed++;
         }
         return false;
     }
+
+    private static bool Passing(Exception e) => e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException;
 
     private bool Throttled(HaloApiErrorContainer? error, HaloItemReport report)
     {
@@ -198,9 +215,10 @@ public sealed partial class HaloItemJob(HaloItemSource items, ILogger<HaloItemJo
             LogThrottled(logger, wait);
         var summary = report.Disabled ? "The Halo item job is turned off (HaloItems:Enabled)"
             : $"{report.Read} of {report.Due} items read, {report.Failed} failed, {report.Listed} new"
+              + (report.ListFailed ? "; Halo's list could not be read" : "")
               + (report.ThrottledFor is { } w ? $"; Halo is throttling, stopped (wait {w})" : "");
-        var result = report.Disabled || (report.Due == 0 && report.Listed == 0) ? JobRunReport.Skipped(summary)
-            : report.Failed > 0 && report.Read == 0 ? JobRunReport.Failed(summary)
+        var result = report.Disabled || (report.Due == 0 && report.Listed == 0 && !report.ListFailed) ? JobRunReport.Skipped(summary)
+            : (report.Failed > 0 || report.ListFailed) && report.Read == 0 ? JobRunReport.Failed(summary)
             : JobRunReport.Succeeded(summary);
         return result.With("listed", report.Listed).With("due", report.Due).With("read", report.Read).With("failed", report.Failed);
     }

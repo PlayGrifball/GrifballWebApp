@@ -63,6 +63,11 @@ export class SpartanPickerComponent implements ControlValueAccessor {
     this.close();
   }
 
+  escape(): void {
+    if (this.open())
+      this.close();
+  }
+
   /** Closes the grid and gives the focus back to what opened it. */
   close(): void {
     this.open.set(false);

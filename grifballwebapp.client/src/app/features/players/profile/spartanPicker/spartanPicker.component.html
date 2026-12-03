@@ -1,6 +1,6 @@
 <span class="picker-label" [id]="inputId() + '-label'">{{label()}}</span>
 <button type="button" class="picker-trigger" [id]="inputId()" [attr.data-value]="value()" [disabled]="disabled()"
-  [attr.aria-expanded]="open()" [attr.aria-labelledby]="inputId() + '-label ' + inputId()" (click)="toggle()">
+  [attr.aria-expanded]="open()" [attr.aria-labelledby]="inputId() + '-label ' + inputId()" (click)="toggle()" (keydown.escape)="escape()">
   @if (selected()?.image; as image) {
     <img class="picker-thumb" [src]="image" alt="" width="48" height="48">
   }
@@ -11,7 +11,7 @@
 @if (open()) {
   <div class="picker-panel" role="group" [id]="inputId() + '-panel'" [attr.aria-labelledby]="inputId() + '-label'" (keydown.escape)="close()">
     @if (searchable()) {
-      <input type="search" class="picker-search" [value]="search()" (input)="search.set($any($event.target).value)"
+      <input type="search" class="picker-search" [value]="search()" (input)="search.set($any($event.target).value)" (keydown.enter)="$event.preventDefault()"
         [attr.aria-label]="'Search ' + label()" placeholder="Search">
     }
     <div class="picker-grid">

@@ -42,10 +42,14 @@ const slots: Slot[] = [
 /** Pieces the render service names only by a Halo item id: nothing a player can tell apart. */
 const itemId = /^\d{3}-\d{3}-[a-z]+-[0-9a-f]{8}$/;
 
-const named = (region: SpartanCatalogRegion): string[] =>
-  region.pieces.map(p => p.name).filter((n): n is string => !!n && !itemId.test(n));
+/** A region's pieces a player can pick: those with a real name, and the saved one whatever it is called, so saving keeps it. */
+const named = (region: SpartanCatalogRegion, saved?: string): string[] =>
+  region.pieces.map(p => p.name).filter((n): n is string => !!n && (!itemId.test(n) || n === saved));
 
 const unique = (names: string[]) => [...new Set(names)];
+
+/** What a saved pick is called when nothing names it. */
+const currentPick = 'Your current pick';
 
 /** What a region with no slot of its own is called: its key in words, or "Other piece" for a bare id. */
 function wordsFor(key: string): string {
@@ -56,17 +60,18 @@ function wordsFor(key: string): string {
 
 /** The controls for a core's regions that have pieces to offer, in the order a Spartan is dressed. `chosen` is the saved pieces by region key. */
 export function pieceGroups(regions: SpartanCatalogRegion[], chosen: Record<string, string>): PieceGroup[] {
-  const offered = regions.filter(r => r.kind === 'REGION' && named(r).length > 0);
+  const names = (r: SpartanCatalogRegion) => named(r, chosen[r.key]);
+  const offered = regions.filter(r => r.kind === 'REGION' && names(r).length > 0);
   const groups = slots.flatMap(slot => {
     const own = offered.filter(r => slot.keys.includes(r.key));
     if (own.length === 0) return [];
     // A saved choice with a different piece on each side keeps a control for each
     if (own.length > 1 && new Set(own.map(r => chosen[r.key] ?? '')).size > 1)
-      return own.map((r, i) => ({ id: r.key, label: slot.parts?.[i] ?? slot.label, keys: [r.key], type: slot.type, pieces: named(r) }));
-    return [{ id: slot.id, label: slot.label, keys: own.map(r => r.key), type: slot.type, pieces: unique(own.flatMap(named)) }];
+      return own.map((r, i) => ({ id: r.key, label: slot.parts?.[i] ?? slot.label, keys: [r.key], type: slot.type, pieces: names(r) }));
+    return [{ id: slot.id, label: slot.label, keys: own.map(r => r.key), type: slot.type, pieces: unique(own.flatMap(names)) }];
   });
   const others = offered.filter(r => !slots.some(s => s.keys.includes(r.key)))
-    .map(r => ({ id: r.key, label: wordsFor(r.key), keys: [r.key], type: null, pieces: named(r) }));
+    .map(r => ({ id: r.key, label: wordsFor(r.key), keys: [r.key], type: null, pieces: names(r) }));
   return [...groups, ...others];
 }
 
@@ -75,7 +80,7 @@ export const itemImage = (item: HaloItemDto): string | null => item.hasImage ? `
 /** Pieces or visors by name, each with the picture of Halo's item of that name and type. */
 export function namedOptions(names: string[], items: HaloItemDto[], type: string | null): PickerOption[] {
   const pictures = new Map(items.filter(i => i.type === type && i.hasImage).map(i => [i.name.toLowerCase(), itemImage(i)]));
-  return names.map(name => ({ value: name, name, image: pictures.get(name.toLowerCase()) ?? null }))
+  return names.map(name => ({ value: name, name: itemId.test(name) ? currentPick : name, image: pictures.get(name.toLowerCase()) ?? null }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -93,5 +98,5 @@ export function coatingOptions(styles: string[], items: HaloItemDto[], type: str
 
 /** The options, with the saved value among them even when nothing names it (yet), so saving keeps it. */
 export function keeping(options: PickerOption[], value: string): PickerOption[] {
-  return value && !options.some(o => o.value === value) ? [{ value, name: 'Your current pick', image: null }, ...options] : options;
+  return value && !options.some(o => o.value === value) ? [{ value, name: currentPick, image: null }, ...options] : options;
 }
