@@ -244,7 +244,9 @@ describe('LateLeagueEventFormComponent', () => {
       expect(el().querySelector('[role="alert"]')!.textContent).toContain('Failed to load the event');
     });
   });
+});
 
+describe('optionalID', () => {
   it('reads the route\'s event ID: none on the new event\'s route, a number otherwise', () => {
     expect(optionalID(undefined)).toBeUndefined();
     expect(optionalID('4')).toBe(4);
