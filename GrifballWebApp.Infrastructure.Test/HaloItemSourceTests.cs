@@ -265,6 +265,17 @@ public class HaloItemSourceTests : SqliteContextFixture
         Assert.That((await Kept()).Single(i => i.Name == "Named").Image, Is.Not.Null);
     }
 
+    [Test]
+    public async Task ADefinitionWithADisplayPathButNoMedia_IsReadWithoutAPicture()
+    {
+        Lists(("Inventory/h.json", "ArmorHelmet"));
+        _halo.GameCmsGetItem("Inventory/h.json", string.Empty).Returns(Ok(new InGameItem { CommonData = new CommonItemData { DisplayPath = new DisplayPath() } }));
+
+        var report = await Source().RunAsync();
+
+        Assert.That((report.Read, (await Kept()).Single().Image), Is.EqualTo((1, (byte[]?)null)));
+    }
+
     [TestCase("")]
     [TestCase(null)]
     public async Task ADefinitionWhosePictureHasNoPath_IsReadWithoutOne(string? path)
