@@ -56,7 +56,7 @@ test sends every registered command and fails one whose first answer isn't a def
 | `/match info` | A season match: when, result, games |
 | `/match game` | A Halo game by its match ID |
 | `/leaderboard top\|rank` | The all-time boards |
-| `/lateleague seasons\|season` | Late League seasons and their top players |
+| `/lateleague seasons\|season\|event` | Late League seasons and their top players; a Late League event's top 10 (with none named, the current event, else the latest; its autocomplete offers the events that have started) |
 | `/events` | Upcoming signups, drafts and seasons |
 | `/search` | Players, teams and seasons |
 | `/queue status` | The Late League queue's size, and the caller's place in it |

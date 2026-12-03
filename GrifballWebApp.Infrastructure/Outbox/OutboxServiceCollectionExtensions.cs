@@ -3,6 +3,7 @@ using GrifballWebApp.Application.Outbox;
 using GrifballWebApp.Infrastructure.Events;
 using GrifballWebApp.Infrastructure.Reschedule;
 using GrifballWebApp.Infrastructure.Blog;
+using GrifballWebApp.Infrastructure.Matchmaking;
 using GrifballWebApp.Infrastructure.Teams;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,6 +31,7 @@ public static class OutboxServiceCollectionExtensions
         services.AddEventsOutboxHandlers();
         services.AddDraftOutboxHandlers();
         services.AddBlogOutboxHandlers();
+        services.AddLateLeagueEventOutboxHandlers();
         return services;
     }
 

@@ -178,11 +178,23 @@ public static class PlayerGameStatsQuery
     /// the archive's recorded games, each a <see cref="MatchedMatch"/>, and the queue's matches decided by vote (results with
     /// no box score, <see cref="GameSource.Vote"/>). SeasonID is the matchmaking season's (0: the queue's,
     /// in none); there are no playoffs or teams.
+    /// <paramref name="matchedMatchIDs"/>, when given, keeps only the games of those matches (all three parts of the query), for
+    /// totals over a set of matches such as a Late League event's window.
     /// </summary>
-    public static IQueryable<PlayerGameStat> Matchmaking(IApplicationDbContext context)
+    public static IQueryable<PlayerGameStat> Matchmaking(IApplicationDbContext context, IQueryable<int>? matchedMatchIDs = null)
     {
-        var infinite = context.HaloMatchParticipants
-            .Where(p => p.MatchTeam.Match.MatchedMatch != null && p.XboxUser.User != null)
+        var participants = context.HaloMatchParticipants
+            .Where(p => p.MatchTeam.Match.MatchedMatch != null && p.XboxUser.User != null);
+        var lines = context.RecordedGameLines.Where(p => p.RecordedGame.MatchedMatch != null);
+        var matches = context.MatchedMatches.AsQueryable();
+        if (matchedMatchIDs is not null)
+        {
+            participants = participants.Where(p => matchedMatchIDs.Contains(p.MatchTeam.Match.MatchedMatch!.Id));
+            lines = lines.Where(p => matchedMatchIDs.Contains(p.RecordedGame.MatchedMatch!.Id));
+            matches = matches.Where(m => matchedMatchIDs.Contains(m.Id));
+        }
+
+        var infinite = participants
             .Select(GrifballGoals.Inline((MatchParticipant p) => new PlayerGameStat
             {
                 SeasonID = p.MatchTeam.Match.MatchedMatch!.MatchmakingSeasonID ?? 0,
@@ -218,8 +230,7 @@ public static class PlayerGameStatsQuery
                 Grabs = (int?)null,
             }));
 
-        var recorded = context.RecordedGameLines
-            .Where(p => p.RecordedGame.MatchedMatch != null)
+        var recorded = lines
             .Select(p => new PlayerGameStat
             {
                 SeasonID = p.RecordedGame.MatchedMatch!.MatchmakingSeasonID ?? 0,
@@ -256,7 +267,7 @@ public static class PlayerGameStatsQuery
         // A game decided by its players' vote has no Halo match, so no box score: a game played, won or lost, by the players
         // still in it (MatchedPlayer.CountedByVote), and nothing else (#296). Named as the app names a user
         // (User.Named): a player whose Xbox account was unlinked still has a name (their Discord or display name)
-        var voted = context.MatchedMatches.VoteResults()
+        var voted = matches.VoteResults()
             .Join(context.Users.Select(User.Named), r => r.UserID, u => u.UserID, (r, u) => new PlayerGameStat
             {
                 SeasonID = r.MatchmakingSeasonID ?? 0,

@@ -1,0 +1,56 @@
+:host { display: block; }
+
+.intro,
+.facts { margin: 0 0 16px; }
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+
+.phase { text-transform: uppercase; font-size: var(--hud-text-xs); }
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.board {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--hud-text-table);
+}
+
+.board th,
+.board td {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--hud-border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.board th {
+  font-family: var(--hud-font-mono);
+  font-size: var(--hud-text-sm);
+  color: var(--hud-muted);
+}
+
+.board .hud-num { text-align: right; }
+
+.board a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+// Below the event's minimum games: listed, not ranked
+.unranked td { color: var(--hud-muted); }
+
+.note {
+  margin: 8px 0 0;
+  font-size: var(--hud-text-sm);
+}

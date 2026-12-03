@@ -2561,6 +2561,155 @@ namespace GrifballWebApp.Migrations.Postgres.Migrations
                     b.HasAnnotation("Grif:HistoryOf", "MedalTypes");
                 });
 
+            modelBuilder.Entity("GrifballWebApp.Domain.LateLeague.LateLeagueEvent", b =>
+                {
+                    b.Property<int>("LateLeagueEventID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("LateLeagueEventID"));
+
+                    b.Property<DateTime?>("AnnouncedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("CreatedByID")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .UseCollation("case_insensitive");
+
+                    b.Property<DateTime>("EndsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("MedalID")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Metric")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("MinGames")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("ModifiedByID")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .UseCollation("case_insensitive");
+
+                    b.Property<DateTime>("PeriodEnd")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("timestamp with time zone")
+                        .HasComputedColumnSql("'infinity'::timestamp with time zone", true);
+
+                    b.Property<DateTime>("PeriodStart")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("transaction_timestamp()");
+
+                    b.Property<DateTime>("StartsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("LateLeagueEventID");
+
+                    b.HasIndex("StartsAt");
+
+                    b.ToTable("LateLeagueEvents", "Matchmaking", t =>
+                        {
+                            t.HasCheckConstraint("CK_Matchmaking_LateLeagueEvents_EndsAfterStart", "\"StartsAt\" < \"EndsAt\"");
+
+                            t.HasCheckConstraint("CK_Matchmaking_LateLeagueEvents_MedalOnlyForMedalMetric", "(\"Metric\" = 8 AND \"MedalID\" IS NOT NULL) OR (\"Metric\" <> 8 AND \"MedalID\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_Matchmaking_LateLeagueEvents_MetricKnown", "\"Metric\" BETWEEN 1 AND 8");
+
+                            t.HasCheckConstraint("CK_Matchmaking_LateLeagueEvents_MinGamesInRange", "\"MinGames\" BETWEEN 0 AND 100");
+
+                            t.HasCheckConstraint("CK_Matchmaking_LateLeagueEvents_WinPercentNeedsMinGames", "\"Metric\" <> 2 OR \"MinGames\" >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("GrifballWebApp.Domain.LateLeague.LateLeagueEvent.History", b =>
+                {
+                    b.Property<DateTime?>("AnnouncedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("AnnouncedAt");
+
+                    b.Property<DateTime?>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("CreatedAt");
+
+                    b.Property<int?>("CreatedByID")
+                        .HasColumnType("integer")
+                        .HasColumnName("CreatedByID");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("Description")
+                        .UseCollation("case_insensitive");
+
+                    b.Property<DateTime?>("EndsAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("EndsAt");
+
+                    b.Property<int?>("LateLeagueEventID")
+                        .HasColumnType("integer")
+                        .HasColumnName("LateLeagueEventID");
+
+                    b.Property<long?>("MedalID")
+                        .HasColumnType("bigint")
+                        .HasColumnName("MedalID");
+
+                    b.Property<int?>("Metric")
+                        .HasColumnType("integer")
+                        .HasColumnName("Metric");
+
+                    b.Property<int?>("MinGames")
+                        .HasColumnType("integer")
+                        .HasColumnName("MinGames");
+
+                    b.Property<DateTime?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ModifiedAt");
+
+                    b.Property<int?>("ModifiedByID")
+                        .HasColumnType("integer")
+                        .HasColumnName("ModifiedByID");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("Name")
+                        .UseCollation("case_insensitive");
+
+                    b.Property<DateTime>("PeriodEnd")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("PeriodStart")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("PeriodStart");
+
+                    b.Property<DateTime?>("StartsAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("StartsAt");
+
+                    b.HasIndex("LateLeagueEventID", "PeriodEnd");
+
+                    b.ToTable("LateLeagueEventsHistory", "Matchmaking");
+
+                    b.HasAnnotation("Grif:HistoryOf", "LateLeagueEvents");
+                });
+
             modelBuilder.Entity("GrifballWebApp.Domain.LateLeague.MatchedKickVote", b =>
                 {
                     b.Property<int>("MatchId")
@@ -2847,6 +2996,9 @@ namespace GrifballWebApp.Migrations.Postgres.Migrations
                     b.Property<int>("MatchedTeamID")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("MmrChange")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("ModifiedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -2896,6 +3048,10 @@ namespace GrifballWebApp.Migrations.Postgres.Migrations
                     b.Property<int?>("MatchedTeamID")
                         .HasColumnType("integer")
                         .HasColumnName("MatchedTeamID");
+
+                    b.Property<int?>("MmrChange")
+                        .HasColumnType("integer")
+                        .HasColumnName("MmrChange");
 
                     b.Property<DateTime?>("ModifiedAt")
                         .HasColumnType("timestamp with time zone")
@@ -6921,6 +7077,104 @@ namespace GrifballWebApp.Migrations.Postgres.Migrations
                     b.HasAnnotation("Grif:HistoryOf", "Roles");
                 });
 
+            modelBuilder.Entity("GrifballWebApp.Domain.Players.StaffAction", b =>
+                {
+                    b.Property<int>("StaffActionID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("StaffActionID"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .UseCollation("case_insensitive");
+
+                    b.Property<int>("ActorUserID")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Link")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .UseCollation("case_insensitive");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("PeriodEnd")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("timestamp with time zone")
+                        .HasComputedColumnSql("'infinity'::timestamp with time zone", true);
+
+                    b.Property<DateTime>("PeriodStart")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("transaction_timestamp()");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .UseCollation("case_insensitive");
+
+                    b.HasKey("StaffActionID");
+
+                    b.HasIndex("ActorUserID");
+
+                    b.HasIndex("OccurredAt");
+
+                    b.ToTable("StaffActions", "Auth");
+                });
+
+            modelBuilder.Entity("GrifballWebApp.Domain.Players.StaffAction.History", b =>
+                {
+                    b.Property<string>("Action")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("Action")
+                        .UseCollation("case_insensitive");
+
+                    b.Property<int?>("ActorUserID")
+                        .HasColumnType("integer")
+                        .HasColumnName("ActorUserID");
+
+                    b.Property<string>("Link")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("Link")
+                        .UseCollation("case_insensitive");
+
+                    b.Property<DateTime?>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("OccurredAt");
+
+                    b.Property<DateTime>("PeriodEnd")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("PeriodStart")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("PeriodStart");
+
+                    b.Property<int?>("StaffActionID")
+                        .HasColumnType("integer")
+                        .HasColumnName("StaffActionID");
+
+                    b.Property<string>("Summary")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("Summary")
+                        .UseCollation("case_insensitive");
+
+                    b.HasIndex("ActorUserID", "PeriodEnd");
+
+                    b.HasIndex("StaffActionID", "PeriodEnd");
+
+                    b.ToTable("StaffActionsHistory", "Auth");
+
+                    b.HasAnnotation("Grif:HistoryOf", "StaffActions");
+                });
+
             modelBuilder.Entity("GrifballWebApp.Domain.Players.User", b =>
                 {
                     b.Property<int>("Id")
@@ -10183,6 +10437,15 @@ namespace GrifballWebApp.Migrations.Postgres.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("GrifballWebApp.Domain.Players.StaffAction", b =>
+                {
+                    b.HasOne("GrifballWebApp.Domain.Players.User", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("GrifballWebApp.Domain.Players.User", b =>

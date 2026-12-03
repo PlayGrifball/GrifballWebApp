@@ -16,7 +16,7 @@ fails when they differ from it. After a model change, run it with `GRIF_UPDATE_D
 
 ### Auth
 
-Identity (users, roles, claims, logins, tokens), password resets, user merges, the chat's choices and spend, data protection keys (13 tables).
+Identity (users, roles, claims, logins, tokens), password resets, user merges, the staff audit log, the chat's choices and spend, data protection keys (14 tables).
 
 ```mermaid
 erDiagram
@@ -44,6 +44,10 @@ erDiagram
     }
     Roles {
         int Id PK
+    }
+    StaffActions {
+        int StaffActionID PK
+        int ActorUserID FK
     }
     UserClaims {
         int Id PK
@@ -86,6 +90,7 @@ erDiagram
     Roles ||--o{ RoleClaims : "RoleId"
     Roles ||--o{ UserRoles : "RoleId"
     Users ||--o{ PasswordResetLinks : "UserId"
+    Users ||--o{ StaffActions : "ActorUserID"
     Users ||--o{ UserClaims : "UserId"
     Users ||--o{ UserLogins : "UserId"
     Users ||--o{ UserRoles : "UserId"
@@ -394,7 +399,7 @@ erDiagram
 
 ### Matchmaking
 
-Late League: the queue, matched matches, votes and ladder (10 tables).
+Late League: the queue, matched matches, votes, ladder and events (11 tables).
 
 ```mermaid
 erDiagram
@@ -402,6 +407,9 @@ erDiagram
         int MatchmakingLadderRankID PK
         int MatchmakingSeasonID FK
         int UserID FK
+    }
+    LateLeagueEvents {
+        int LateLeagueEventID PK
     }
     MatchedKickVotes {
         int MatchId PK, FK

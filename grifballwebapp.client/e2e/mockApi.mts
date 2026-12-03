@@ -6,7 +6,7 @@ import type { BrowserContext } from '@playwright/test';
 import type { AnswerOf, Operation } from './apiOperations.mts';
 import type {
   BracketsMatch, CommissionerDashboardDto, DayOfWeek, GamertagClaimDto, HistoricalImportJobDto, LetterDto, MatchDetailsDto, MatchDetailsMedalDto,
-  MatchDetailsTeamDto, MatchmakingLadderRankDto, MatchmakingPlayerStatDto, MatchmakingSeasonDto, MetricLeaderDto, Outcomes, ParticpantResult, Participant, PossibleTeamDto,
+  LateLeagueEventDetailDto, LateLeagueEventDto, LateLeagueEventListDto, MatchDetailsTeamDto, MatchmakingLadderRankDto, MatchmakingPlayerStatDto, MatchmakingSeasonDto, MetricLeaderDto, Outcomes, ParticpantResult, Participant, PossibleTeamDto,
   ProfileCommendationsDto, ProfileStatsDto, QuickSearchDto, QuickSearchPlayerDto, SeasonDto, SeasonInfoDto, SeasonListItemDto, SeasonPlayerStatDto,
   SeasonMatchPageDto, SeasonSummaryDto, Status, TeamDto, TeamHistoryDto, TeamHistorySeasonDto, TeamResponseDto, TeamsPlayerDto, TitleDto, UserResponseDto, ViewerDataDto,
 } from '../src/generated/api/models';
@@ -495,6 +495,13 @@ const userMerges = [
     undoneAt: '2026-10-29T11:00:00Z', undoneByUserID: 999, undoNote: 'Different players' },
 ];
 
+// The staff audit log (/audit-log): a season edit, a match decided, and a user change with no page of its own
+const staffActions = [
+  { staffActionID: 3, occurredAt: '2026-11-30T20:15:00Z', actorUserID: 999, actorName: 'Commander Grif', action: 'Match decided', summary: 'Match 31: Red Rampage vs Blue Bombers by games', link: '/seasonmatch/31' },
+  { staffActionID: 2, occurredAt: '2026-11-30T19:40:00Z', actorUserID: 999, actorName: 'Commander Grif', action: 'Season edited', summary: 'Autumn Brawl 2026', link: '/season/12' },
+  { staffActionID: 1, occurredAt: '2026-11-29T09:05:00Z', actorUserID: 2, actorName: null, action: 'Stat flag dismissed', summary: 'Flag 4: The score is off', link: null },
+];
+
 // A franchise's history (/history/team/1): Red Rampage this season, champions of the Summer Smash, and in the archive
 const franchiseSeason = (teamID: number, teamName: string, season: SeasonInfoDto, wins: number, losses: number, titles: string[], players: [number, string, boolean][],
   extra: Partial<TeamHistorySeasonDto> = {}): TeamHistorySeasonDto => ({
@@ -538,6 +545,26 @@ const lateLeagueLadder = [
   ladderRank(117, 'MasterChief117', 1, 'Masters 2', 64, 4, 900, 27, 15), ladderRank(501, 'Legendary', 2, 'Diamond 1', 30, -1, 800, 22, 16),
   ladderRank(12, 'Banshee Bri', 3, 'Gold 3', 85, 2, 400, 16, 19),
 ];
+
+// Late League events (/late-league/events/1, and the staff's form for /late-league/events/2): one current, one upcoming, one past
+const lateLeagueEvent = (lateLeagueEventID: number, name: string, startsAt: string, endsAt: string, phase: LateLeagueEventDto['phase'], overrides: Partial<LateLeagueEventDto> = {}): LateLeagueEventDto => ({
+  lateLeagueEventID, name, description: 'The most wins over the week, from a minimum of five games.', startsAt, endsAt, metric: 'Wins', minGames: 5, medalID: null, medalName: null,
+  phase, canDelete: phase === 'Upcoming', ...overrides,
+});
+const lateLeagueEvents: LateLeagueEventListDto = {
+  current: [lateLeagueEvent(1, 'Win the week', '2026-10-26T00:00:00Z', '2026-11-02T00:00:00Z', 'Current')],
+  upcoming: [lateLeagueEvent(2, 'Spree season', '2026-11-09T00:00:00Z', '2026-11-16T00:00:00Z', 'Upcoming', { metric: 'Medal', medalID: 1, medalName: 'Killing Spree', minGames: 0 })],
+  past: [lateLeagueEvent(3, 'Goal rush', '2026-10-05T00:00:00Z', '2026-10-12T00:00:00Z', 'Past', { metric: 'Goals' })],
+};
+const lateLeagueEventDetail = (event: LateLeagueEventDto): LateLeagueEventDetailDto => ({
+  event,
+  standings: [
+    { rank: 1, userID: 117, gamertag: 'MasterChief117', games: 12, wins: 9, losses: 3, value: 9 },
+    { rank: 2, userID: 501, gamertag: 'Legendary', games: 10, wins: 7, losses: 3, value: 7 },
+    { rank: 2, userID: 12, gamertag: 'Banshee Bri', games: 11, wins: 7, losses: 4, value: 7 },
+    { rank: null, userID: 999, gamertag: 'CommanderGrif', games: 3, wins: 3, losses: 0, value: 3 },
+  ],
+});
 
 // Two players of one name, told apart by their labels (QuickSearchPlayerDto.Kind): the Xbox account that holds the
 // gamertag now ("Current gamertag"), and the archive's player who used it (no Xbox account; "Archive · 2009–2011")
@@ -920,6 +947,7 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
               matches: [{ seasonMatchID: 201, label: 'Week 1: Red Rampage vs Blue Bombers', teamIDs: [21, 22] }, { seasonMatchID: 202, label: 'Week 1: Hammer Bros vs Sword Swallowers', teamIDs: [23, 24] }],
             }),
     '/api/user-merges': answer('getUserMerges', { totalCount: userMerges.length, results: userMerges }),
+    '/api/staff-actions': answer('getStaffActions', { totalCount: staffActions.length, results: staffActions }),
     // The signed-in admin's own profile (/profile/999): their claims of past gamertags
     '/api/me/gamertag-claims': answer('getMyGamertagClaims', [{ ...gamertagClaims[3], claimantUserID: 999, userID: 999, claimantName: 'Commander Grif', status: 'Rejected', rejectionReason: 'That was someone else' }]),
     '/api/xuid-lookups/status': answer('getXuidLookupStatus', { placeholders: 12, due: 3, found: 7, notFound: 1, failed: 1, lastLookedUpAt: '2026-10-29T09:00:00Z' }),
@@ -929,6 +957,10 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     '/api/late-league/queue': answer('getLateLeagueQueue', { gameCount: 96, voteDecidedGameCount: 0, players: lateLeaguePlayers(null) }),
     '/api/late-league/seasons': answer('getLateLeagueSeasons', lateLeagueSeasons),
     '/api/late-league/seasons/3': answer('getLateLeagueSeason', { season: lateLeagueSeasons[0], players: lateLeaguePlayers(lateLeagueSeasons[0]), ladder: lateLeagueLadder }),
+    '/api/late-league/events': answer('getLateLeagueEvents', lateLeagueEvents),
+    '/api/late-league/events/1': answer('getLateLeagueEvent', lateLeagueEventDetail(lateLeagueEvents.current[0])),
+    '/api/late-league/events/2': answer('getLateLeagueEvent', lateLeagueEventDetail(lateLeagueEvents.upcoming[0])),
+    '/api/late-league/events/medals': answer('getLateLeagueEventMedals', [{ medalID: 1, medalName: 'Killing Spree' }, { medalID: 2, medalName: 'Pancake' }]),
     '/api/search': answer('quickSearch', quickSearch),
     // The database backup page (/sysadmin/databasebackup): a SQLite backup made, and the last export done
     '/api/backups/info': answer('backupInfo', { provider: 'PostgreSQL', latestMigration: '20261028211400_MatchmakingSeasons', formats: ['sqlite', 'postgres', 'sqlserver', 'dump'] }),

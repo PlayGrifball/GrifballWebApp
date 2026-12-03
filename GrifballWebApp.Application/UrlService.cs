@@ -42,6 +42,12 @@ public class UrlService
         return $"{_baseUrl}/blog";
     }
 
+    /// <summary>A Late League event's page.</summary>
+    public string LateLeagueEvent(int lateLeagueEventId)
+    {
+        return $"{_baseUrl}/late-league/events/{lateLeagueEventId}";
+    }
+
     public string Season(int seasonId)
     {
         return $"{_baseUrl}/season/{seasonId}";

@@ -219,6 +219,18 @@ export type { GetLowPriorityPlayers$Params as GetLowPriorityPlayers$Params } fro
 export { getLowPriorityPlayers as getLowPriorityPlayers } from './fn/late-league/get-low-priority-players';
 export type { SetLowPriority$Params as SetLowPriority$Params } from './fn/late-league/set-low-priority';
 export { setLowPriority as setLowPriority } from './fn/late-league/set-low-priority';
+export type { GetLateLeagueEvents$Params as GetLateLeagueEvents$Params } from './fn/late-league-events/get-late-league-events';
+export { getLateLeagueEvents as getLateLeagueEvents } from './fn/late-league-events/get-late-league-events';
+export type { CreateLateLeagueEvent$Params as CreateLateLeagueEvent$Params } from './fn/late-league-events/create-late-league-event';
+export { createLateLeagueEvent as createLateLeagueEvent } from './fn/late-league-events/create-late-league-event';
+export type { GetLateLeagueEvent$Params as GetLateLeagueEvent$Params } from './fn/late-league-events/get-late-league-event';
+export { getLateLeagueEvent as getLateLeagueEvent } from './fn/late-league-events/get-late-league-event';
+export type { EditLateLeagueEvent$Params as EditLateLeagueEvent$Params } from './fn/late-league-events/edit-late-league-event';
+export { editLateLeagueEvent as editLateLeagueEvent } from './fn/late-league-events/edit-late-league-event';
+export type { DeleteLateLeagueEvent$Params as DeleteLateLeagueEvent$Params } from './fn/late-league-events/delete-late-league-event';
+export { deleteLateLeagueEvent as deleteLateLeagueEvent } from './fn/late-league-events/delete-late-league-event';
+export type { GetLateLeagueEventMedals$Params as GetLateLeagueEventMedals$Params } from './fn/late-league-events/get-late-league-event-medals';
+export { getLateLeagueEventMedals as getLateLeagueEventMedals } from './fn/late-league-events/get-late-league-event-medals';
 export type { GetLeaderboards$Params as GetLeaderboards$Params } from './fn/leaderboards/get-leaderboards';
 export { getLeaderboards as getLeaderboards } from './fn/leaderboards/get-leaderboards';
 export type { GetPlayerRank$Params as GetPlayerRank$Params } from './fn/leaderboards/get-player-rank';
@@ -359,6 +371,8 @@ export type { GetSignup$Params as GetSignup$Params } from './fn/signups/get-sign
 export { getSignup as getSignup } from './fn/signups/get-signup';
 export type { UpsertSignup$Params as UpsertSignup$Params } from './fn/signups/upsert-signup';
 export { upsertSignup as upsertSignup } from './fn/signups/upsert-signup';
+export type { GetStaffActions$Params as GetStaffActions$Params } from './fn/staff-actions/get-staff-actions';
+export { getStaffActions as getStaffActions } from './fn/staff-actions/get-staff-actions';
 export type { GetOpenStatFlags$Params as GetOpenStatFlags$Params } from './fn/staff-stat-flags/get-open-stat-flags';
 export { getOpenStatFlags as getOpenStatFlags } from './fn/staff-stat-flags/get-open-stat-flags';
 export type { GetSeasonMatchStatFlags$Params as GetSeasonMatchStatFlags$Params } from './fn/staff-stat-flags/get-season-match-stat-flags';

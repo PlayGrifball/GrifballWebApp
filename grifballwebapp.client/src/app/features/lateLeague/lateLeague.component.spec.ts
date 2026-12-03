@@ -7,8 +7,13 @@ import { LateLeagueComponent } from './lateLeague.component';
 import { LateLeagueQueueComponent } from './lateLeagueQueue/lateLeagueQueue.component';
 import { LateLeagueLowPriorityComponent } from './lateLeagueLowPriority/lateLeagueLowPriority.component';
 import { AccountService } from '@core/auth/account.service';
+import { LateLeagueEventsComponent } from './lateLeagueEvents/lateLeagueEvents.component';
 import type { MatchmakingLadderRankDto, MatchmakingPlayerStatDto, MatchmakingQueueDto, MatchmakingSeasonDto } from '@api/models';
 import { stubSourceButton } from '@shared/testing/stubSourceButton';
+
+/** The events section has its own specs: here it is left out, with its request. */
+@Component({ selector: 'app-late-league-events', template: '' })
+class LateLeagueEventsStubComponent {}
 
 /** The queue has its own specs: here it is left out, with its requests and hub connection. */
 @Component({ selector: 'app-late-league-queue', template: '' })
@@ -44,8 +49,8 @@ describe('LateLeagueComponent', () => {
     TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([]),
       { provide: AccountService, useValue: { isEventOrganizer: staff, isSysAdmin: signal(false) } }] });
     TestBed.overrideComponent(LateLeagueComponent, {
-      remove: { imports: [LateLeagueQueueComponent, LateLeagueLowPriorityComponent] },
-      add: { imports: [LateLeagueQueueStubComponent, LateLeagueLowPriorityStubComponent] },
+      remove: { imports: [LateLeagueQueueComponent, LateLeagueLowPriorityComponent, LateLeagueEventsComponent] },
+      add: { imports: [LateLeagueQueueStubComponent, LateLeagueLowPriorityStubComponent, LateLeagueEventsStubComponent] },
     });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(LateLeagueComponent);

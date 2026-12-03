@@ -44,6 +44,7 @@ public interface IApplicationDbContext
     DbSet<HistoricalImportSettings> HistoricalImportSettings { get; }
     DbSet<HistoricalProvenance> HistoricalProvenance { get; }
     DbSet<UserMerge> UserMerges { get; }
+    DbSet<StaffAction> StaffActions { get; }
     DbSet<DuplicateDismissal> DuplicateDismissals { get; }
     DbSet<ChatMonth> ChatMonths { get; }
     DbSet<ChatChoice> ChatChoices { get; }
@@ -58,6 +59,7 @@ public interface IApplicationDbContext
     DbSet<QueuedPlayer> QueuedPlayer { get; }
     DbSet<MatchedMatch> MatchedMatches { get; }
     DbSet<MatchmakingSeason> MatchmakingSeasons { get; }
+    DbSet<LateLeagueEvent> LateLeagueEvents { get; }
     DbSet<MatchmakingPlayerStat> MatchmakingPlayerStats { get; }
     DbSet<MatchmakingLadderRank> MatchmakingLadderRanks { get; }
     DbSet<MatchReschedule> MatchReschedules { get; }

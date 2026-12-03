@@ -27,6 +27,9 @@ export const serverRoutes: ServerRoute[] = [
     'leaderboards',
     'late-league',
     'late-league/:matchmakingSeasonID',
+    'late-league/events/new',
+    'late-league/events/:eventID',
+    'late-league/events/:eventID/edit',
     'chat',
     'blog',
     'blog/new',
@@ -47,6 +50,7 @@ export const serverRoutes: ServerRoute[] = [
     'excel/**',
     'commissioner-dashboard',
     'stat-flags',
+    'audit-log',
     'reschedule-request/:seasonMatchID',
   ].map((path): ServerRoute => ({ path, renderMode: RenderMode.Server })),
   // Anything else is the not-found page

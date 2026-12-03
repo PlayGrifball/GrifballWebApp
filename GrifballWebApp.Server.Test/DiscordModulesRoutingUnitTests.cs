@@ -198,6 +198,7 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
                 new AvailabilityService(Db), reschedules, urls, new SignupButtonHandler(Db, signups, urls), suggestions))
             .AddSingleton(suggestions)
             .AddSingleton(new BrowseCommandsHandler(leaderboards, new MatchmakingStatsService(Db), new HomeEventsService(new GrifballWebApp.Application.Seasons.SeasonVisibility(Db, _time), _time), new QuickSearchService(Db, new GrifballWebApp.Application.Seasons.SeasonVisibility(Db, _time)), lookups, urls))
+            .AddSingleton(new LateLeagueEventCommandsHandler(new LateLeagueEventService(Db, _time), urls))
             .AddSingleton(new SeasonCommandsHandler(lookups, seasons, new TeamStandingsService(Db), new MatchPlannerService(Db), new GradesService(Db), signups, brackets, urls))
             .AddSingleton(new PlayerCommandsHandler(lookups, caller, new ProfileStatsService(Db, stats, new MatchmakingStatsService(Db)), new ProfileCommendationsService(Db),
                 new DeploymentHistoryService(Db, _time), vods, urls, null!))
@@ -312,6 +313,8 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
     [TestCase("leaderboard rank", "player=Staffer", "Staffer: all-time ranks")]
     [TestCase("lateleague seasons", "", "Late League seasons")]
     [TestCase("lateleague season", "season=nonsense", BrowseCommandsHandler.NoSuchLateLeagueSeason)]
+    [TestCase("lateleague event", "", LateLeagueEventCommandsHandler.NoEventsYet)]
+    [TestCase("lateleague event", "event=nonsense", LateLeagueEventCommandsHandler.NoSuchEvent)]
     [TestCase("events", "", "Upcoming events")]
     [TestCase("search", "query=winter", "Search: winter")]
     [TestCase("season list", "", "Seasons")]

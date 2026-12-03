@@ -41,6 +41,19 @@ After ESLint, `npm run lint` runs `verify-boundaries.mjs`, which lints a set of 
 any comes out the other way, so a change to the config, the plugin or its resolver can't switch the check off quietly.
 A new rule above gets a case there.
 
+## Angular rules
+
+`npm run lint` also runs angular-eslint (`eslint.config.mjs`), every rule an error:
+
+- components and directives (`src/**/*.ts`): its recommended set (OnPush, standalone, `inject()`, lifecycle and
+  input/output rules);
+- templates (`*.html` and inline `template:`): its recommended set (control flow, `[(banana)]`, `===`) and its
+  accessibility set (alt text, labelled controls, keyboard access for anything clickable, valid ARIA, table scope).
+  `x != null` stays allowed: it is the "has a value" test for the API's null-or-undefined fields.
+
+A deliberate exception is disabled on the line with the reason:
+`<!-- eslint-disable-next-line @angular-eslint/template/<rule> -- <why> -->`.
+
 ## Components and stores
 
 A component that talks to the server does it through its store: an `@Injectable()` class next to it

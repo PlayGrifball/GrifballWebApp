@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { LateLeagueQueueComponent } from './lateLeagueQueue/lateLeagueQueue.component';
 import { LateLeagueLowPriorityComponent } from './lateLeagueLowPriority/lateLeagueLowPriority.component';
 import { AccountService } from '@core/auth/account.service';
+import { LateLeagueEventsComponent } from './lateLeagueEvents/lateLeagueEvents.component';
 import type { MatchmakingLadderRankDto, MatchmakingPlayerStatDto } from '@api/models';
 import { LateLeagueStore } from './lateLeague.store';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
@@ -16,7 +17,7 @@ import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.compone
  */
 @Component({
   selector: 'app-late-league',
-  imports: [RouterLink, DatePipe, NgTemplateOutlet, LateLeagueQueueComponent, LateLeagueLowPriorityComponent, SkeletonComponent, SourceButtonComponent],
+  imports: [RouterLink, DatePipe, NgTemplateOutlet, LateLeagueQueueComponent, LateLeagueLowPriorityComponent, LateLeagueEventsComponent, SkeletonComponent, SourceButtonComponent],
   templateUrl: './lateLeague.component.html',
   styleUrl: './lateLeague.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

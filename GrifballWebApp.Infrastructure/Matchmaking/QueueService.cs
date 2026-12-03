@@ -213,7 +213,7 @@ public class QueueService
             var winners = winningTeam.MatchParticipants.Select(x => x.XboxUser.User!);
             var losers = losingTeam.MatchParticipants.Select(x => x.XboxUser.User!);
 
-            await HandleWinnersAndLosers(_discordOptions, _context, winners, losers, ct);
+            await HandleWinnersAndLosers(_discordOptions, _context, match, winners, losers, ct);
         }
         else if (voteResult is WinnerVote.Home or WinnerVote.Away)
         {
@@ -222,7 +222,7 @@ public class QueueService
             // Kicked players didn't play the match out: they neither win nor lose it (as the stats count it)
             var winners = match.VoteWinners().Select(x => x.User);
             var losers = match.VoteLosers().Select(x => x.User);
-            await HandleWinnersAndLosers(_discordOptions, _context, winners, losers, ct);
+            await HandleWinnersAndLosers(_discordOptions, _context, match, winners, losers, ct);
         }
         else if (voteResult is WinnerVote.Cancel || _time.GetUtcNow().UtcDateTime - match.StartedAt > TimeSpan.FromHours(2))
         {
@@ -321,15 +321,15 @@ public class QueueService
     /// The players' MMR, by the result, saved with it: the end post and its thread close are LateLeagueMatchDecided's (with each
     /// player's LateLeagueGameRecorded), queued as it saves.
     /// </summary>
-    private static async Task HandleWinnersAndLosers(IOptions<DiscordOptions> discordOptions, GrifballContext context, IEnumerable<Domain.Players.User> winners, IEnumerable<Domain.Players.User> losers, CancellationToken ct)
+    private static async Task HandleWinnersAndLosers(IOptions<DiscordOptions> discordOptions, GrifballContext context, MatchedMatch match, IEnumerable<Domain.Players.User> winners, IEnumerable<Domain.Players.User> losers, CancellationToken ct)
     {
         var rules = discordOptions.Value.LateLeagueRules();
 
         foreach (var player in winners)
-            player.RecordLateLeagueWin(rules);
+            match.RecordMmrChange(player.Id, player.RecordLateLeagueWin(rules));
 
         foreach (var player in losers)
-            player.RecordLateLeagueLoss(rules);
+            match.RecordMmrChange(player.Id, -player.RecordLateLeagueLoss(rules));
 
         await context.SaveChangesAsync(ct);
 
