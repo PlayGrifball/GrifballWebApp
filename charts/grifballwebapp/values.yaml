@@ -957,6 +957,30 @@ mssql:
     availabilityMode: SYNCHRONOUS_COMMIT
     # The headless Service the replicas reach each other through.
     headlessServiceName: sqlserver-replicas
+    # Keeps the replicas (and the witness) on different nodes, unless mssql.affinity is set: required, preferred
+    # or none.
+    podAntiAffinity: required
+    # Off: the group has no cluster manager (CLUSTER_TYPE = NONE) and you fail over by hand. On: CLUSTER_TYPE =
+    # EXTERNAL, with the controller as the cluster manager. It promotes a synchronized secondary when the primary
+    # has been gone afterSeconds, moves the primary off a pod that is shutting down, and restarts an old primary
+    # that comes back still claiming the role. A configuration-only replica (the witness) is the third vote a
+    # role change needs, so a replica cut off from the others can't commit.
+    automaticFailover:
+      enabled: false
+      afterSeconds: 30
+      witness:
+        # It holds no user databases, so the free edition does.
+        edition: Express
+        # Its headless Service (its pod is grif-mssql-w-0.<this>).
+        serviceName: sqlserver-witness
+        # Its own volume (mssql.persistence.storageClass): master, which holds the group's configuration.
+        size: 2Gi
+        resources:
+          requests:
+            memory: 1Gi
+            cpu: 50m
+          limits:
+            memory: 2Gi
     # A Service to the secondaries, for reads (their ALLOW_CONNECTIONS is ALL).
     readOnlyService:
       enabled: true

@@ -1,8 +1,13 @@
 #!/bin/bash
-# Reconciles a clusterless (CLUSTER_TYPE = NONE) availability group over the StatefulSet's SQL Servers.
+# Reconciles an availability group over the StatefulSet's SQL Servers. Clusterless (CLUSTER_TYPE = NONE) by default;
+# with AUTO=1 it is CLUSTER_TYPE = EXTERNAL and this is its cluster manager: it promotes a synchronized secondary
+# when the primary is gone, with a configuration-only replica (WITNESS) as the third vote.
 set -u
 SQLCMD=/opt/mssql-tools18/bin/sqlcmd
 PW_SQL=${SA_PASSWORD//\'/\'\'}
+AUTO=${AUTO:-0}
+if [[ "$AUTO" = 1 ]]; then CT=EXTERNAL; FM=EXTERNAL; else CT=NONE; FM=MANUAL; fi
+SYNC_LABEL="${LABEL%role}synchronized"
 q() {
   local out rc
   out=$("$SQLCMD" -C -S "$1" -U sa -P "$SA_PASSWORD" -y 0 -b -l 10 -Q "SET NOCOUNT ON; $2" 2>&1); rc=$?
@@ -10,19 +15,55 @@ q() {
   # -y 0 keeps long values whole (and prints no header); -h -1 can't go with it.
   printf '%s\n' "$out" | sed 's/[[:space:]]*$//; s/^[[:space:]]*//' | sed '/^$/d'
 }
+# As the group's cluster manager: SQL Server refuses role changes on an EXTERNAL group from any other session.
+qx() { q "$1" "EXEC sp_set_session_context @key = N'external_cluster', @value = N'yes'; $2"; }
 host() { echo "$STS-$1.$SVC.$NAMESPACE.svc.cluster.local"; }
+whost() { echo "$WITNESS.$WITNESS_SVC.$NAMESPACE.svc.cluster.local"; }
 pods() { seq 0 $((REPLICAS - 1)); }
 
-label() {
-  wget -q -O /dev/null --ca-certificate=/var/run/secrets/kubernetes.io/serviceaccount/ca.crt \
+api() {
+  local method=$1 path=$2; shift 2
+  wget -q -O - --ca-certificate=/var/run/secrets/kubernetes.io/serviceaccount/ca.crt \
     --header="Authorization: Bearer $(cat /var/run/secrets/kubernetes.io/serviceaccount/token)" \
-    --header="Content-Type: application/merge-patch+json" --method=PATCH --max-redirect=0 \
-    --body-data="{\"metadata\":{\"labels\":{\"$LABEL\":\"$2\"}}}" \
-    "https://kubernetes.default.svc/api/v1/namespaces/$NAMESPACE/pods/$1"
+    --method="$method" --max-redirect=0 "$@" \
+    "https://kubernetes.default.svc/api/v1/namespaces/$NAMESPACE/pods/$path"
 }
+setlabel() { api PATCH "$1" --header="Content-Type: application/merge-patch+json" --body-data="{\"metadata\":{\"labels\":{\"$2\":\"$3\"}}}" >/dev/null; }
+label() { setlabel "$1" "$LABEL" "$2"; }
+# A pod's label value, or nothing.
+getlabel() { api GET "$1" 2>/dev/null | grep -o "\"$2\": *\"[a-z]*\"" | head -1 | sed 's/.*: *"//; s/"$//'; }
+terminating() { api GET "$1" 2>/dev/null | grep -q '"deletionTimestamp"'; }
 
 cert_hex() { q "$1" "SELECT CONVERT(varchar(max), CERTENCODED(CERT_ID('ag_cert')), 1)"; }
 key_hex() { q "$1" "SELECT CONVERT(varchar(max), CERTPRIVATEKEY(CERT_ID('ag_cert'), '$PW_SQL'), 1)"; }
+
+# The certificate (copied from host $1), its login and the mirroring endpoint on host $2, with endpoint role $3.
+endpoint() {
+  local src=$1 h=$2 role=$3 cert key
+  if [[ "$(q "$h" "SELECT COUNT(*) FROM sys.certificates WHERE name = 'ag_cert'")" != 1 ]]; then
+    cert=$(cert_hex "$src") && key=$(key_hex "$src") || return
+    q "$h" "IF NOT EXISTS (SELECT 1 FROM sys.symmetric_keys WHERE name = '##MS_DatabaseMasterKey##') CREATE MASTER KEY ENCRYPTION BY PASSWORD = '$PW_SQL'; CREATE CERTIFICATE ag_cert FROM BINARY = $cert WITH PRIVATE KEY (BINARY = $key, DECRYPTION BY PASSWORD = '$PW_SQL')" || return
+  fi
+  q "$h" "IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = 'ag_login') CREATE LOGIN ag_login FROM CERTIFICATE ag_cert;
+IF NOT EXISTS (SELECT 1 FROM sys.database_mirroring_endpoints) CREATE ENDPOINT Hadr_endpoint STATE = STARTED AS TCP (LISTENER_PORT = 5022) FOR DATABASE_MIRRORING (ROLE = $role, AUTHENTICATION = CERTIFICATE ag_cert, ENCRYPTION = REQUIRED ALGORITHM AES);
+GRANT CONNECT ON ENDPOINT::Hadr_endpoint TO ag_login"
+}
+
+# When the group was first seen with no primary (AUTO), in epoch seconds; empty while it has one.
+NO_PRIMARY_SINCE=""
+
+# AUTO: promote replica $1 (FAILOVER, never the forced kind) and move the labels.
+promote() {
+  local c=$1 i
+  echo "Promoting $STS-$c"
+  qx "$(host "$c")" "ALTER AVAILABILITY GROUP [$AG] FAILOVER" || { echo "promoting $STS-$c failed"; return 1; }
+  for i in $(pods); do
+    [[ "$i" = "$c" ]] && continue
+    [[ "$(getlabel "$STS-$i" "$LABEL")" = primary ]] && label "$STS-$i" unknown
+  done
+  label "$STS-$c" primary
+  NO_PRIMARY_SINCE=""
+}
 
 reconcile() {
   local i h db up=()
@@ -31,9 +72,11 @@ reconcile() {
     if q "$h" "SELECT 1" >/dev/null; then up+=("$i"); fi
   done
   [[ ${#up[@]} -eq 0 ]] && { echo "no SQL Server is up"; return; }
+  local wup=""
+  if [[ "$AUTO" = 1 ]] && q "$(whost)" "SELECT 1" >/dev/null; then wup=1; fi
 
   # Certificate: made once, then copied to every replica; it authenticates the mirroring endpoints.
-  local src="" have
+  local src=""
   for i in "${up[@]}"; do
     [[ "$(q "$(host "$i")" "SELECT COUNT(*) FROM sys.certificates WHERE name = 'ag_cert'")" = 1 ]] && { src=$i; break; }
   done
@@ -42,58 +85,154 @@ reconcile() {
     q "$(host 0)" "IF NOT EXISTS (SELECT 1 FROM sys.symmetric_keys WHERE name = '##MS_DatabaseMasterKey##') CREATE MASTER KEY ENCRYPTION BY PASSWORD = '$PW_SQL'; CREATE CERTIFICATE ag_cert WITH SUBJECT = 'availability group', EXPIRY_DATE = '2099-01-01'" || return
     src=0
   fi
-  local cert key
   for i in "${up[@]}"; do
-    h=$(host "$i")
-    have=$(q "$h" "SELECT COUNT(*) FROM sys.certificates WHERE name = 'ag_cert'")
-    if [[ "$have" != 1 ]]; then
-      cert=$(cert_hex "$(host "$src")"); key=$(key_hex "$(host "$src")")
-      q "$h" "IF NOT EXISTS (SELECT 1 FROM sys.symmetric_keys WHERE name = '##MS_DatabaseMasterKey##') CREATE MASTER KEY ENCRYPTION BY PASSWORD = '$PW_SQL'; CREATE CERTIFICATE ag_cert FROM BINARY = $cert WITH PRIVATE KEY (BINARY = $key, DECRYPTION BY PASSWORD = '$PW_SQL')" || return
-    fi
-    q "$h" "IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = 'ag_login') CREATE LOGIN ag_login FROM CERTIFICATE ag_cert;
-IF NOT EXISTS (SELECT 1 FROM sys.database_mirroring_endpoints) CREATE ENDPOINT Hadr_endpoint STATE = STARTED AS TCP (LISTENER_PORT = 5022) FOR DATABASE_MIRRORING (ROLE = ALL, AUTHENTICATION = CERTIFICATE ag_cert, ENCRYPTION = REQUIRED ALGORITHM AES);
-GRANT CONNECT ON ENDPOINT::Hadr_endpoint TO ag_login" || return
+    endpoint "$(host "$src")" "$(host "$i")" ALL || return
   done
+  # The witness holds no databases (Express): its endpoint is a witness's.
+  if [[ -n "$wup" ]]; then endpoint "$(host "$src")" "$(whost)" WITNESS || wup=""; fi
 
   # The group: created on the first replica, joined by the others.
   local replicas="" exists=""
   for i in $(pods); do
-    replicas="$replicas${replicas:+, }N'$STS-$i' WITH (ENDPOINT_URL = N'TCP://$(host "$i"):5022', AVAILABILITY_MODE = $MODE, FAILOVER_MODE = MANUAL, SEEDING_MODE = AUTOMATIC, SECONDARY_ROLE (ALLOW_CONNECTIONS = ALL))"
+    replicas="$replicas${replicas:+, }N'$STS-$i' WITH (ENDPOINT_URL = N'TCP://$(host "$i"):5022', AVAILABILITY_MODE = $MODE, FAILOVER_MODE = $FM, SEEDING_MODE = AUTOMATIC, SECONDARY_ROLE (ALLOW_CONNECTIONS = ALL))"
   done
   for i in "${up[@]}"; do
     [[ "$(q "$(host "$i")" "SELECT COUNT(*) FROM sys.availability_groups WHERE name = '$AG'")" = 1 ]] && exists=1
   done
   if [[ -z "$exists" ]]; then
     [[ "${up[0]}" = 0 ]] || return
-    q "$(host 0)" "CREATE AVAILABILITY GROUP [$AG] WITH (CLUSTER_TYPE = NONE) FOR REPLICA ON $replicas" || return
+    q "$(host 0)" "CREATE AVAILABILITY GROUP [$AG] WITH (CLUSTER_TYPE = $CT) FOR REPLICA ON $replicas" || return
   fi
   for i in "${up[@]}"; do
     h=$(host "$i")
     if [[ "$(q "$h" "SELECT COUNT(*) FROM sys.availability_groups WHERE name = '$AG'")" != 1 ]]; then
-      q "$h" "ALTER AVAILABILITY GROUP [$AG] JOIN WITH (CLUSTER_TYPE = NONE)" || continue
+      q "$h" "ALTER AVAILABILITY GROUP [$AG] JOIN WITH (CLUSTER_TYPE = $CT)" || continue
     fi
     q "$h" "ALTER AVAILABILITY GROUP [$AG] GRANT CREATE ANY DATABASE" >/dev/null
   done
+  if [[ "$AUTO" = 1 ]]; then
+    # The type is fixed when the group is made: one made before automatic failover was on stays manual.
+    local ct
+    ct=$(q "$(host "${up[0]}")" "SELECT cluster_type_desc FROM sys.availability_groups WHERE name = '$AG'")
+    if [[ -n "$ct" && "${ct^^}" != "$CT" ]]; then
+      echo "the group's cluster type is $ct, not $CT: automatic failover needs the group made again (see the chart's README)"
+      return
+    fi
+  fi
 
-  # Roles, and the label the Services select on. Two replicas claiming PRIMARY (a forced failover while the old
-  # primary was up) is a split brain: nothing is labelled primary until one is demoted.
-  local primary="" role primaries=0
-  declare -A roleOf
+  # Roles, and the label the Services select on.
+  local primary="" role seq primaries=()
+  declare -A roleOf seqOf
   for i in "${up[@]}"; do
     role=$(q "$(host "$i")" "SELECT role_desc FROM sys.dm_hadr_availability_replica_states WHERE is_local = 1")
     roleOf[$i]=$role
-    if [[ "$role" = PRIMARY ]]; then primary=$i; primaries=$((primaries + 1)); fi
+    if [[ "$role" = PRIMARY ]]; then primary=$i; primaries+=("$i"); fi
   done
-  if [[ "$primaries" -gt 1 ]]; then
-    echo "split brain: $primaries primaries; demote all but one with ALTER AVAILABILITY GROUP [$AG] SET (ROLE = SECONDARY)"
-    for i in "${up[@]}"; do label "$STS-$i" conflict; done
-    return
+  if [[ ${#primaries[@]} -gt 1 ]]; then
+    # Two replicas claiming PRIMARY: a forced failover while the old primary was up (by hand), or (AUTO) an old
+    # primary cut off while another was promoted. The newer configuration has the higher sequence number; the old
+    # primary can't commit without a majority, and restarted it rejoins as a secondary.
+    local best="" bestSeq=-1 tie=""
+    for i in "${primaries[@]}"; do
+      seq=$(q "$(host "$i")" "SELECT sequence_number FROM sys.availability_groups WHERE name = '$AG'")
+      seqOf[$i]=${seq:-0}
+      if [[ "${seqOf[$i]}" -gt "$bestSeq" ]]; then best=$i; bestSeq=${seqOf[$i]}; tie=""
+      elif [[ "${seqOf[$i]}" -eq "$bestSeq" ]]; then tie=1; fi
+    done
+    if [[ "$AUTO" != 1 || -n "$tie" ]]; then
+      echo "split brain: ${#primaries[@]} primaries; demote all but one with ALTER AVAILABILITY GROUP [$AG] SET (ROLE = SECONDARY)"
+      for i in "${up[@]}"; do label "$STS-$i" conflict; done
+      return
+    fi
+    for i in "${primaries[@]}"; do
+      [[ "$i" = "$best" ]] && continue
+      roleOf[$i]=RESOLVING
+      terminating "$STS-$i" && continue
+      echo "Restarting $STS-$i: an old primary (sequence ${seqOf[$i]}; $STS-$best has $bestSeq)"
+      label "$STS-$i" unknown
+      setlabel "$STS-$i" "$SYNC_LABEL" false
+      # A short grace period: its preStop would otherwise wait for a handover that never comes (it still sees
+      # itself as primary). What it has that the others don't was never committed, so a crash recovery loses nothing.
+      api DELETE "$STS-$i" --header="Content-Type: application/json" --body-data='{"kind":"DeleteOptions","apiVersion":"v1","gracePeriodSeconds":10}' >/dev/null
+    done
+    primary=$best
   fi
   for i in "${up[@]}"; do
-    if [[ "${roleOf[$i]}" = PRIMARY ]]; then label "$STS-$i" primary; else label "$STS-$i" secondary; fi
+    if [[ "${roleOf[$i]}" = PRIMARY ]]; then label "$STS-$i" primary
+    elif [[ "${roleOf[$i]}" = SECONDARY || "$AUTO" != 1 ]]; then label "$STS-$i" secondary
+    fi
+    # AUTO: a RESOLVING replica keeps its label until it has a role: a restarted primary is still the one with
+    # every commit.
   done
+
+  if [[ "$AUTO" = 1 ]]; then
+    # A replica that isn't up hasn't got the latest commits, as far as anyone can tell.
+    for i in $(pods); do
+      [[ " ${up[*]} " = *" $i "* ]] || setlabel "$STS-$i" "$SYNC_LABEL" false 2>/dev/null
+    done
+    if [[ -z "$primary" ]]; then
+      local now; now=$(date +%s)
+      NO_PRIMARY_SINCE=${NO_PRIMARY_SINCE:-$now}
+      if [[ $((now - NO_PRIMARY_SINCE)) -lt "$AFTER" ]]; then
+        echo "no primary for $((now - NO_PRIMARY_SINCE))s; failing over after ${AFTER}s"
+        return
+      fi
+      # The last primary has every commit (it is back, e.g. restarted); else a secondary that was synchronized
+      # when last seen. Never one that wasn't: that loses commits, so it waits for a person instead.
+      local c=""
+      for i in "${up[@]}"; do [[ "$(getlabel "$STS-$i" "$LABEL")" = primary ]] && c=$i; done
+      if [[ -z "$c" ]]; then
+        for i in "${up[@]}"; do [[ "$(getlabel "$STS-$i" "$SYNC_LABEL")" = true ]] && { c=$i; break; }; done
+      fi
+      [[ -z "$wup" ]] && echo "the witness is down: a promotion needs it unless every replica is up"
+      if [[ -z "$c" ]]; then
+        echo "no primary, and no replica known to be synchronized: fail over by hand (see the chart's README)"
+        return
+      fi
+      promote "$c"
+      return
+    fi
+    NO_PRIMARY_SINCE=""
+  fi
   [[ -z "$primary" ]] && { echo "no primary"; return; }
   local ph; ph=$(host "$primary")
+
+  if [[ -n "$wup" ]]; then
+    # The witness joins once there is a group; adding it needs the primary.
+    if [[ "$(q "$ph" "SELECT COUNT(*) FROM sys.availability_replicas ar JOIN sys.availability_groups g ON g.group_id = ar.group_id WHERE g.name = '$AG' AND ar.replica_server_name = N'$WITNESS'")" != 1 ]]; then
+      echo "Adding the witness $WITNESS"
+      qx "$ph" "ALTER AVAILABILITY GROUP [$AG] ADD REPLICA ON N'$WITNESS' WITH (ENDPOINT_URL = N'TCP://$(whost):5022', AVAILABILITY_MODE = CONFIGURATION_ONLY)" || true
+    fi
+    if [[ "$(q "$(whost)" "SELECT COUNT(*) FROM sys.availability_groups WHERE name = '$AG'")" != 1 ]]; then
+      q "$(whost)" "ALTER AVAILABILITY GROUP [$AG] JOIN WITH (CLUSTER_TYPE = $CT)" || true
+    fi
+  fi
+
+  if [[ "$AUTO" = 1 ]]; then
+    # Which secondaries have every commit (connected, every database SYNCHRONIZED), as the primary sees it.
+    # Only those are promoted when the primary is lost.
+    local name bad sync c=""
+    declare -A notSync
+    setlabel "$STS-$primary" "$SYNC_LABEL" true
+    while IFS='|' read -r name bad; do
+      [[ -n "$name" ]] && notSync[$name]=$bad
+    done <<< "$(q "$ph" "SELECT CONCAT(ar.replica_server_name, '|', SUM(CASE WHEN ars.connected_state = 1 AND (drs.database_id IS NULL OR drs.synchronization_state = 2) THEN 0 ELSE 1 END)) FROM sys.availability_replicas ar JOIN sys.availability_groups g ON g.group_id = ar.group_id LEFT JOIN sys.dm_hadr_availability_replica_states ars ON ars.replica_id = ar.replica_id LEFT JOIN sys.dm_hadr_database_replica_states drs ON drs.replica_id = ar.replica_id WHERE g.name = '$AG' AND ar.availability_mode <> 4 GROUP BY ar.replica_server_name")"
+    for i in "${up[@]}"; do
+      [[ "$i" = "$primary" ]] && continue
+      if [[ "${notSync[$STS-$i]:-1}" = 0 ]]; then sync=true; c=${c:-$i}; else sync=false; fi
+      setlabel "$STS-$i" "$SYNC_LABEL" "$sync"
+    done
+    # A primary that is shutting down (a drain, an update) hands over first; its preStop waits for this.
+    if terminating "$STS-$primary"; then
+      if [[ -n "$c" ]]; then
+        echo "$STS-$primary is stopping"
+        promote "$c"
+      else
+        echo "$STS-$primary is stopping, and no secondary is synchronized to take over"
+      fi
+      return
+    fi
+  fi
 
   # A secondary's databases stop after a failover until they're resumed.
   for i in "${up[@]}"; do
@@ -112,7 +251,7 @@ GRANT CONNECT ON ENDPOINT::Hadr_endpoint TO ag_login" || return
 
   # SQL logins (and their server roles) live in master, outside the group: copy them, with their SIDs, so a
   # database user still maps to its login after a failover.
-  local rows name sid hash
+  local rows sid hash
   rows=$(q "$ph" "SELECT name + '|' + CONVERT(varchar(max), sid, 1) + '|' + CONVERT(varchar(max), password_hash, 1) FROM sys.sql_logins WHERE name NOT LIKE '##%' AND name <> 'sa' AND password_hash IS NOT NULL")
   for i in "${up[@]}"; do
     [[ "$i" = "$primary" ]] && continue

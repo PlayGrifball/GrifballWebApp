@@ -631,6 +631,25 @@
             "name": { "type": "string", "minLength": 1 },
             "availabilityMode": { "enum": ["SYNCHRONOUS_COMMIT", "ASYNCHRONOUS_COMMIT"] },
             "headlessServiceName": { "type": "string", "minLength": 1 },
+            "podAntiAffinity": { "enum": ["required", "preferred", "none"] },
+            "automaticFailover": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "afterSeconds": { "type": "integer", "minimum": 1 },
+                "witness": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "edition": { "type": "string", "minLength": 1 },
+                    "serviceName": { "type": "string", "minLength": 1 },
+                    "size": { "$ref": "#/definitions/storageSize" },
+                    "resources": { "$ref": "#/definitions/k8sObject" }
+                  }
+                }
+              }
+            },
             "readOnlyService": {
               "type": "object",
               "additionalProperties": false,

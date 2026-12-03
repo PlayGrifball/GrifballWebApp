@@ -294,11 +294,11 @@ SIGTERM, so otherwise it is killed uncleanly and recovers from its log on the ne
 
 ### SQL Server availability group
 
-`mssql.availabilityGroup.enabled: true` runs the chart's SQL Server as two or more replicas (up to 9) in a
-[clusterless availability group](https://learn.microsoft.com/sql/database-engine/availability-groups/windows/read-scale-availability-groups)
-(`CLUSTER_TYPE = NONE`), for development: replication and failover to try out, as PostgreSQL has with
-CloudNativePG. It is not high availability. A cluster manager (Pacemaker) decides when to fail over
-automatically, and one doesn't fit a Kubernetes pod; without it **you fail over by hand**.
+`mssql.availabilityGroup.enabled: true` runs the chart's SQL Server as two or more replicas (up to 9) in an
+availability group. By itself it is a
+[clusterless group](https://learn.microsoft.com/sql/database-engine/availability-groups/windows/read-scale-availability-groups)
+(`CLUSTER_TYPE = NONE`): replication, and **you fail over by hand**. With `automaticFailover.enabled` the controller
+is the group's cluster manager and fails over by itself ([Automatic failover](#automatic-failover)).
 
 ```yaml
 mssql:
@@ -306,7 +306,13 @@ mssql:
   availabilityGroup:
     enabled: true
     replicas: 2
+    automaticFailover:
+      enabled: true
 ```
+
+The replicas (and the witness) are kept on different nodes (`podAntiAffinity: required`; `preferred` or `none`
+otherwise; `mssql.affinity`, when set, replaces it). With a node-local storage class (`mssql.persistence.storageClass`,
+e.g. `local-path`) each replica's data stays on its node, and the group, not the volume, keeps a second copy.
 
 SQL Server needs Enterprise or Developer edition for this (the chart's default is Developer, which is licensed
 for non-production only). It needs the chart's own SQL Server (`mssql.enabled`) and gives each replica its own
@@ -331,11 +337,49 @@ Deployment (`grif-mssql-ag`) reruns this every `controller.intervalSeconds`, so 
    (`readOnlyService`) selects the secondaries, for reads. With two replicas claiming to be primary (a split
    brain) it labels none of them primary until you demote one.
 
-The controller needs only to `get` and `patch` pods in the release's namespace, and it reaches the Kubernetes
-API on 443 and 6443 (`networkPolicy.mssql.apiServerTo`, ipBlocks for the control plane, if you restrict it).
+The controller needs only to `get` and `patch` pods in the release's namespace (and `delete`, with automatic
+failover), and it reaches the Kubernetes API on 443 and 6443 (`networkPolicy.mssql.apiServerTo`, ipBlocks for the
+control plane, if you restrict it).
 
-**Failing over by hand**, from `grif-mssql-0` to `grif-mssql-1` (the commands wait for each other; replace `ag`
-with `mssql.availabilityGroup.name`, `grif` by default):
+#### Automatic failover
+
+`automaticFailover.enabled: true` makes the group `CLUSTER_TYPE = EXTERNAL` (`FAILOVER_MODE = EXTERNAL`) and the
+controller its cluster manager, in place of Pacemaker. It needs `availabilityMode: SYNCHRONOUS_COMMIT`.
+
+- **A witness.** A role change in an `EXTERNAL` group has to be agreed by a majority of its replicas, so with two a
+  survivor alone can't take over. `grif-mssql-w-0` is a third, [configuration-only
+  replica](https://learn.microsoft.com/sql/linux/business-continuity/availability-groups/configure-custom-logic):
+  SQL Server Express (`witness.edition`, free), no user databases, a small volume of its own (`witness.size`) for
+  `master`, where the group's configuration lives. The majority also fences: a primary cut off from the other two
+  can't commit, so nothing is written on the losing side.
+- **A lost primary.** With no replica claiming the primary role for `afterSeconds` (30), the controller promotes
+  one (`ALTER AVAILABILITY GROUP ... FAILOVER`, never the forced kind): the last primary if it is back, else a
+  secondary it last saw synchronized (labelled `grif.playgrifball.com/mssql-synchronized: "true"`). It moves the
+  `primary` label, so the `sqlserver` Service follows. With none synchronized it waits for you: promoting one would
+  lose commits.
+- **A primary shutting down** (a drain, an update) hands over first: the controller promotes a synchronized
+  secondary as soon as it sees the pod terminating, and the primary's `preStop` waits (up to half of
+  `mssql.terminationGracePeriodSeconds`) until it is no longer primary before `SHUTDOWN`.
+- **An old primary coming back** (its node was cut off, not down) still claims the role, with an older group
+  sequence number. The controller restarts its pod; it comes back as a secondary and catches up.
+- **The controller itself** tolerates an unreachable node for 10 seconds, not five minutes, so it moves fast when
+  its own node is lost.
+
+Measured on a three-node cluster with a client writing once a second through `sqlserver`: deleting the primary's
+pod cost one failed write (about 2 s); a primary that stopped answering (its process frozen) about 50 s, most of it
+`afterSeconds`; the frozen primary, woken, was restarted and rejoined with nothing lost. A real node loss behaves
+like the frozen process.
+
+SQL Server only takes these role changes from a session that says it is the cluster manager
+(`sp_set_session_context 'external_cluster', 'yes'`), as Pacemaker's agent does; Microsoft's documentation describes
+the custom-logic setup but not that call.
+
+The cluster type is fixed when the group is made: turning `automaticFailover` on for an existing clusterless group
+doesn't change it (the controller says so in its log). Make the group again: a backup of the databases, the
+StatefulSet's volumes deleted, and a restore on the new primary.
+
+**Failing over by hand** (without `automaticFailover`), from `grif-mssql-0` to `grif-mssql-1` (the commands wait
+for each other; replace `ag` with `mssql.availabilityGroup.name`, `grif` by default):
 
 ```sh
 SQL='/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$SA_PASSWORD" -Q'
@@ -350,10 +394,11 @@ If the primary is gone, run the second command on a surviving replica; with asyn
 (`availabilityMode: ASYNCHRONOUS_COMMIT`) that can lose the last transactions, and the old primary must be
 demoted (command 1) before it rejoins.
 
-**Not covered.** Automatic failover. A backup volume shared by the replicas: the migration Job's backup is written
-to the primary's own volume, so after a failover the earlier ones are on the other replica. Scaling `replicas`
-down: the group still lists the removed replicas, and removing them from it is by hand. The group is tested
-with two replicas and a planned failover in both directions; a lost primary is not.
+**Not covered.** A backup volume shared by the replicas: the migration Job's backup is written to the primary's own
+volume, so after a failover the earlier ones are on the other replica. Scaling `replicas` down: the group still
+lists the removed replicas, and removing them from it is by hand. Losing a replica's volume for good (a dead disk):
+the replica has to be removed from the group and added back by hand. Automatic failover is tested with two
+replicas and the witness.
 
 ### SQLite
 

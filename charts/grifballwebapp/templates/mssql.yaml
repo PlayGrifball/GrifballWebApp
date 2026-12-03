@@ -16,6 +16,9 @@
 {{- if or $m.persistence.existingClaim $m.backup.existingClaim $m.backup.nfs.server }}
 {{- fail "mssql.availabilityGroup gives each replica its own volumes: mssql.persistence.existingClaim, mssql.backup.existingClaim and mssql.backup.nfs can't be used" }}
 {{- end }}
+{{- if and $ag.automaticFailover.enabled (ne $ag.availabilityMode "SYNCHRONOUS_COMMIT") }}
+{{- fail "mssql.availabilityGroup.automaticFailover needs availabilityMode SYNCHRONOUS_COMMIT: it only promotes a synchronized secondary" }}
+{{- end }}
 {{- end }}
 {{- if and (not $agOn) (not $m.persistence.existingClaim) }}
 apiVersion: v1
@@ -302,7 +305,19 @@ spec:
                 command:
                   - sh
                   - -c
+                  {{- if include "grif.mssqlAGAuto" . }}
+                  # A primary first waits (up to half the grace period) for the controller to move the role to a
+                  # synchronized secondary, so a drain or an update fails over without losing anything.
+                  - |
+                    export SQLCMDPASSWORD="$SA_PASSWORD"
+                    i=0
+                    while [ "$i" -lt {{ div $m.terminationGracePeriodSeconds 2 }} ] && /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -h -1 -W -b -Q "SET NOCOUNT ON; SELECT role_desc FROM sys.dm_hadr_availability_replica_states WHERE is_local = 1" | grep -qx PRIMARY; do
+                      sleep 2; i=$((i + 2))
+                    done
+                    /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -b -Q "SHUTDOWN"
+                  {{- else }}
                   - SQLCMDPASSWORD="$SA_PASSWORD" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -b -Q "SHUTDOWN"
+                  {{- end }}
           ports:
             - name: sql
               containerPort: 1433
@@ -416,8 +431,13 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with $m.affinity }}
+      {{- if $m.affinity }}
       affinity:
-        {{- toYaml . | nindent 8 }}
+        {{- toYaml $m.affinity | nindent 8 }}
+      {{- else if $agOn }}
+      {{- with include "grif.mssqlAGAffinity" . | trim }}
+      affinity:
+        {{- . | nindent 8 }}
+      {{- end }}
       {{- end }}
 {{- end }}

@@ -158,3 +158,181 @@ tests:
       database.provider: postgres
     asserts:
       - hasDocuments: { count: 0 }
+
+  - it: keeps the replicas on different nodes
+    template: templates/mssql.yaml
+    documentSelector:
+      path: kind
+      value: StatefulSet
+    asserts:
+      - equal:
+          path: "spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].topologyKey"
+          value: kubernetes.io/hostname
+      - equal:
+          path: "spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].labelSelector.matchExpressions[0].values"
+          value: [grif-mssql, grif-mssql-w]
+
+  - it: only prefers different nodes with podAntiAffinity preferred, and leaves them with none
+    template: templates/mssql.yaml
+    documentSelector:
+      path: kind
+      value: StatefulSet
+    set:
+      mssql.availabilityGroup.podAntiAffinity: preferred
+    asserts:
+      - equal:
+          path: "spec.template.spec.affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution[0].weight"
+          value: 100
+      - isNull: { path: "spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution" }
+
+  - it: sets no affinity with podAntiAffinity none
+    template: templates/mssql.yaml
+    documentSelector:
+      path: kind
+      value: StatefulSet
+    set:
+      mssql.availabilityGroup.podAntiAffinity: none
+    asserts:
+      - isNull: { path: spec.template.spec.affinity }
+
+  - it: uses mssql.affinity as given
+    template: templates/mssql.yaml
+    documentSelector:
+      path: kind
+      value: StatefulSet
+    set:
+      mssql.affinity:
+        nodeAffinity: { requiredDuringSchedulingIgnoredDuringExecution: { nodeSelectorTerms: [] } }
+    asserts:
+      - isNull: { path: spec.template.spec.affinity.podAntiAffinity }
+      - isNotNull: { path: spec.template.spec.affinity.nodeAffinity }
+
+  - it: without automatic failover, has no witness, no delete right and the plain preStop
+    templates:
+      - templates/mssql.yaml
+      - templates/mssql-ag.yaml
+    asserts:
+      - notMatchRegex:
+          path: metadata.name
+          pattern: ^(grif-mssql-w|sqlserver-witness)$
+      - notContains:
+          path: rules[0].verbs
+          content: delete
+        template: templates/mssql-ag.yaml
+        documentSelector: { path: kind, value: Role }
+      - notExists:
+          path: "spec.template.spec.containers[0].env[?(@.name == 'AUTO')]"
+        template: templates/mssql-ag.yaml
+        documentSelector: { path: kind, value: Deployment }
+      - equal:
+          path: "spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]"
+          value: SQLCMDPASSWORD="$SA_PASSWORD" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -b -Q "SHUTDOWN"
+        template: templates/mssql.yaml
+        documentSelector: { path: kind, value: StatefulSet }
+
+  - it: with automatic failover, runs a witness on SQL Server Express with its own volume
+    template: templates/mssql-ag.yaml
+    documentSelector:
+      path: metadata.name
+      value: grif-mssql-w
+    set:
+      mssql.availabilityGroup.automaticFailover.enabled: true
+      mssql.persistence.storageClass: local-path
+    asserts:
+      - isKind: { of: StatefulSet }
+      - equal: { path: spec.replicas, value: 1 }
+      - equal: { path: spec.serviceName, value: sqlserver-witness }
+      - contains:
+          path: "spec.template.spec.containers[0].env"
+          content: { name: MSSQL_PID, value: Express }
+      - contains:
+          path: "spec.template.spec.containers[0].env"
+          content: { name: MSSQL_ENABLE_HADR, value: "1" }
+      - equal: { path: "spec.volumeClaimTemplates[0].spec.storageClassName", value: local-path }
+      - equal: { path: "spec.volumeClaimTemplates[0].spec.resources.requests.storage", value: 2Gi }
+      - equal:
+          path: "spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].labelSelector.matchExpressions[0].values"
+          value: [grif-mssql, grif-mssql-w]
+
+  - it: with automatic failover, gives the witness a headless Service
+    template: templates/mssql-ag.yaml
+    documentSelector:
+      path: metadata.name
+      value: sqlserver-witness
+    set:
+      mssql.availabilityGroup.automaticFailover.enabled: true
+    asserts:
+      - equal: { path: spec.clusterIP, value: None }
+      - equal: { path: spec.publishNotReadyAddresses, value: true }
+      - equal: { path: spec.selector.app, value: grif-mssql-w }
+
+  - it: with automatic failover, tells the controller and lets it restart an old primary
+    template: templates/mssql-ag.yaml
+    set:
+      mssql.availabilityGroup.automaticFailover.enabled: true
+      mssql.availabilityGroup.automaticFailover.afterSeconds: 45
+    asserts:
+      - contains:
+          path: rules[0].verbs
+          content: delete
+        documentSelector: { path: kind, value: Role }
+      - contains:
+          path: "spec.template.spec.containers[0].env"
+          content: { name: AUTO, value: "1" }
+        documentSelector: { path: kind, value: Deployment }
+      - contains:
+          path: "spec.template.spec.containers[0].env"
+          content: { name: AFTER, value: "45" }
+        documentSelector: { path: kind, value: Deployment }
+      - contains:
+          path: "spec.template.spec.containers[0].env"
+          content: { name: WITNESS, value: grif-mssql-w-0 }
+        documentSelector: { path: kind, value: Deployment }
+      - contains:
+          path: spec.template.spec.tolerations
+          content: { key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 10 }
+        documentSelector: { path: kind, value: Deployment }
+
+  - it: with automatic failover, the primary's preStop waits for the role to move before SHUTDOWN
+    template: templates/mssql.yaml
+    documentSelector:
+      path: kind
+      value: StatefulSet
+    set:
+      mssql.availabilityGroup.automaticFailover.enabled: true
+    asserts:
+      - matchRegex:
+          path: "spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]"
+          pattern: 'while \[ "\$i" -lt 60 \] .*grep -qx PRIMARY'
+      - matchRegex:
+          path: "spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]"
+          pattern: 'SHUTDOWN'
+
+  - it: with automatic failover, lets the witness and the replicas reach each other
+    template: templates/networkpolicy.yaml
+    set:
+      mssql.availabilityGroup.automaticFailover.enabled: true
+    asserts:
+      - contains:
+          path: spec.ingress[1].from
+          content: { podSelector: { matchLabels: { app: grif-mssql-w } } }
+        documentSelector: { path: metadata.name, value: grif-mssql }
+      - contains:
+          path: spec.ingress
+          content:
+            from: [{ podSelector: { matchLabels: { app: grif-mssql } } }]
+            ports: [{ protocol: TCP, port: 5022 }]
+        documentSelector: { path: metadata.name, value: grif-mssql-w }
+      - contains:
+          path: spec.egress[1].to
+          content: { podSelector: { matchLabels: { app: grif-mssql-w } } }
+        documentSelector: { path: metadata.name, value: grif-mssql-ag }
+
+  - it: with automatic failover, fails with asynchronous commit
+    template: templates/mssql.yaml
+    set:
+      mssql.availabilityGroup.automaticFailover.enabled: true
+      mssql.availabilityGroup.availabilityMode: ASYNCHRONOUS_COMMIT
+    asserts:
+      - failedTemplate:
+          errorPattern: needs availabilityMode SYNCHRONOUS_COMMIT
