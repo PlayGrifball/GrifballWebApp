@@ -45,8 +45,7 @@ public class LowPriorityCommandsHandler
         LowPriorityChange? change;
         try { change = await _lowPriority.SetAsync(userID, games); }
         catch (QueueBusyException) { await context.Reply(QueueBusyException.Reply); return; }
-        // None only if the player went between the lookup and the change
-        await context.Reply(change is null ? PlayerCommandsHandler.NoSuchPlayer : Said(change, games));
+        await context.Reply(SetReply(change, games));
     }
 
     /// <summary>Who is on low priority, and the games each has left.</summary>
@@ -70,6 +69,10 @@ public class LowPriorityCommandsHandler
     /// <summary>Who is on low priority, as many as a message holds, then how many more there are on the site.</summary>
     internal static string ListText(IReadOnlyCollection<LowPriorityPlayerDto> players)
         => CommandReplies.Lines([.. players.Select(p => $"- {p.Name ?? $"User {p.UserID}"}: {Games(p.GamesLeft)} left")], NoneOnIt, ContentLimit, head: "On low priority:\n");
+
+    /// <summary>What a set says; no such player when there was none (they went between the lookup and the change).</summary>
+    internal static string SetReply(LowPriorityChange? change, int games)
+        => change is null ? PlayerCommandsHandler.NoSuchPlayer : Said(change, games);
 
     /// <summary>What the staff member is told a change did.</summary>
     internal static string Said(LowPriorityChange change, int games) => change.Result switch

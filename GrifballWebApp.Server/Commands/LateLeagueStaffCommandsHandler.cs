@@ -209,9 +209,17 @@ public class LateLeagueStaffCommandsHandler
         GrifballWebApp.Application.Matchmaking.StrikeGiven? given;
         try { given = await _strikes.GiveAsync(userID, reason, ban, staff.UserID); }
         catch (QueueBusyException) { await context.Reply(QueueBusyException.Reply); return; }
-        // None only if the player went between the lookup and the strike
-        await context.Reply(given is null ? NoSuchPlayer : StrikeGiven(given.Strike, given.RemovedFromQueue));
+        await context.Reply(StrikeReply(given));
     }
+
+    /// <summary>What a strike given says; no such player when there was none (they went between the lookup and the strike).</summary>
+    internal static string StrikeReply(GrifballWebApp.Application.Matchmaking.StrikeGiven? given)
+        => given is null ? NoSuchPlayer : StrikeGiven(given.Strike, given.RemovedFromQueue);
+
+    /// <summary>What an MMR adjustment says; no such player when there was none (they went between the lookup and the change).</summary>
+    internal static string AdjustmentReply(MmrAdjustmentDto? adjustment, int change)
+        => adjustment is null ? NoSuchPlayer
+            : $"MMR {adjustment.MmrBefore} -> {adjustment.MmrAfter} ({(change > 0 ? "+" : "")}{change}). Wins, losses and streaks are unchanged.";
 
     /// <summary>Why a strike's reason or ban options are refused; null when they are fine.</summary>
     internal static string? StrikeInputProblem(string reason, int hours, int days, bool untilLifted)
@@ -298,9 +306,7 @@ public class LateLeagueStaffCommandsHandler
         MmrAdjustmentDto? adjustment;
         try { adjustment = await _ratings.AdjustAsync(userID, change, reason, staff.UserID); }
         catch (QueueBusyException) { await context.Reply(QueueBusyException.Reply); return; }
-        // None only if the player went between the lookup and the adjustment
-        await context.Reply(adjustment is null ? NoSuchPlayer
-            : $"MMR {adjustment.MmrBefore} -> {adjustment.MmrAfter} ({(change > 0 ? "+" : "")}{change}). Wins, losses and streaks are unchanged.");
+        await context.Reply(AdjustmentReply(adjustment, change));
     }
 
     /// <summary>How many strikes a list shows: a reply is at most 2000 characters.</summary>

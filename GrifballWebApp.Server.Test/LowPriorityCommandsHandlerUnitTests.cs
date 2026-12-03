@@ -34,4 +34,14 @@ public class LowPriorityCommandsHandlerUnitTests
             Assert.That(text, Does.Match(@"…and \d+ more on the site$"));
         }
     }
+
+    [Test]
+    public void SetReply_SaysNoSuchPlayer_WhenThereWasNone_ElseWhatChanged()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(LowPriorityCommandsHandler.SetReply(null, 3), Is.EqualTo(PlayerCommandsHandler.NoSuchPlayer));
+            Assert.That(LowPriorityCommandsHandler.SetReply(new LowPriorityChange(LowPriorityResult.Lifted, 0), 0), Is.EqualTo("Taken off low priority."));
+        }
+    }
 }
