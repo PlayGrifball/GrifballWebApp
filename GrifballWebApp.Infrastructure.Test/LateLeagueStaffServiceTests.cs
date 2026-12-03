@@ -209,7 +209,7 @@ public class LateLeagueStaffServiceTests : SqliteContextFixture
     }
 
     [Test]
-    public async Task SwapAsync_KeepsTheirVotes_AndRefusesWhatItCannot()
+    public async Task SwapAsync_ClearsTheSwappedPlayersVote_AndRefusesWhatItCannot()
     {
         var home = new[] { await SeedUser(), await SeedUser() };
         var away = new[] { await SeedUser(), await SeedUser() };
@@ -231,7 +231,7 @@ public class LateLeagueStaffServiceTests : SqliteContextFixture
         {
             Assert.That((swapped, same, another, strange, missing), Is.EqualTo(((SwapResult?)SwapResult.Swapped, (SwapResult?)SwapResult.Swapped, (SwapResult?)SwapResult.Swapped, (SwapResult?)SwapResult.NotAPlayer, (SwapResult?)null)),
                 "Swapping back is a swap again; the other two are on opposite sides too");
-            Assert.That(saved.Players.Single(p => p.Id == saved.MatchedWinnerVotes.Single().MatchedPlayerId).UserID, Is.EqualTo(home[0].Id), "The vote stayed the player's");
+            Assert.That(saved.MatchedWinnerVotes, Is.Empty, "A vote names a side: the swapped player's is cleared, and saved so");
         }
     }
 

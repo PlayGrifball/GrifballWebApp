@@ -4977,6 +4977,579 @@
         }
       }
     },
+    "/late-league/staff/matches": {
+      "get": {
+        "tags": [
+          "LateLeagueStaff"
+        ],
+        "summary": "The matches being played, oldest first, with their players by side (staff).",
+        "operationId": "GetStaffLateLeagueMatches",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StaffMatchDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/late-league/staff/queue": {
+      "get": {
+        "tags": [
+          "LateLeagueStaff"
+        ],
+        "summary": "The players in the queue, longest queued first (staff).",
+        "operationId": "GetStaffLateLeagueQueue",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StaffQueuedPlayerDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/late-league/staff/matches/{matchID}/end": {
+      "post": {
+        "tags": [
+          "LateLeagueStaff"
+        ],
+        "summary": "Ends the active match with a winner, decided by staff: counted as a game played, won and lost, with no box score.",
+        "operationId": "EndStaffLateLeagueMatch",
+        "parameters": [
+          {
+            "name": "matchID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/EndMatchRequest"
+                  }
+                ],
+                "description": "The side that won."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchEndedDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/late-league/staff/matches/{matchID}/cancel": {
+      "post": {
+        "tags": [
+          "LateLeagueStaff"
+        ],
+        "summary": "Calls the active match off, its players back at the front of the queue when asked.",
+        "operationId": "CancelStaffLateLeagueMatch",
+        "parameters": [
+          {
+            "name": "matchID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/CancelMatchRequest"
+                  }
+                ],
+                "description": "Calling a match off: whether its players go back at the front of the queue."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchEndedDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/late-league/staff/matches/{matchID}/swap": {
+      "post": {
+        "tags": [
+          "LateLeagueStaff"
+        ],
+        "summary": "Swaps two players of the active match between its sides.",
+        "operationId": "SwapStaffLateLeagueMatchPlayers",
+        "parameters": [
+          {
+            "name": "matchID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SwapPlayersRequest"
+                  }
+                ],
+                "description": "Two players to swap between a match's sides."
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/late-league/staff/queue/{userID}/add": {
+      "post": {
+        "tags": [
+          "LateLeagueStaff"
+        ],
+        "summary": "Adds the player to the queue, by the rules of joining it: a gamertag, not in a match, not queued, not banned.",
+        "operationId": "AddStaffLateLeagueQueuePlayer",
+        "parameters": [
+          {
+            "name": "userID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/late-league/staff/queue/{userID}/remove": {
+      "post": {
+        "tags": [
+          "LateLeagueStaff"
+        ],
+        "summary": "Takes the player off the queue.",
+        "operationId": "RemoveStaffLateLeagueQueuePlayer",
+        "parameters": [
+          {
+            "name": "userID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/late-league/staff/queue/clear": {
+      "post": {
+        "tags": [
+          "LateLeagueStaff"
+        ],
+        "summary": "Takes everyone off the queue.",
+        "operationId": "ClearStaffLateLeagueQueue",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueClearedDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/late-league/staff/players/{userID}/strikes": {
+      "get": {
+        "tags": [
+          "LateLeagueStaff"
+        ],
+        "summary": "A player's strikes, newest first.",
+        "operationId": "GetStaffLateLeaguePlayerStrikes",
+        "parameters": [
+          {
+            "name": "userID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlayerStrikeDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "LateLeagueStaff"
+        ],
+        "summary": "Gives a player a strike, with a ban from the queue (for some hours, or until lifted) or without; a ban takes them off the queue.",
+        "operationId": "GiveStaffLateLeaguePlayerStrike",
+        "parameters": [
+          {
+            "name": "userID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/GiveStrikeRequest"
+                  }
+                ],
+                "description": "A strike to give: why, and the ban with it. `BanHours` is for a ban of `ForATime` only."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayerStrikeDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/late-league/staff/strikes/{strikeID}/lift": {
+      "post": {
+        "tags": [
+          "LateLeagueStaff"
+        ],
+        "summary": "Lifts a strike's ban now.",
+        "operationId": "LiftStaffLateLeagueStrikeBan",
+        "parameters": [
+          {
+            "name": "strikeID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/late-league/staff/players/{userID}/mmr-adjustments": {
+      "get": {
+        "tags": [
+          "LateLeagueStaff"
+        ],
+        "summary": "A player's MMR adjustments, newest first.",
+        "operationId": "GetStaffLateLeaguePlayerMmrAdjustments",
+        "parameters": [
+          {
+            "name": "userID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MmrAdjustmentDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "LateLeagueStaff"
+        ],
+        "summary": "Moves a player's MMR up or down for a reason, never below 0; their wins, losses and streaks stay.",
+        "operationId": "AdjustStaffLateLeaguePlayerMmr",
+        "parameters": [
+          {
+            "name": "userID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AdjustMmrRequest"
+                  }
+                ],
+                "description": "An MMR adjustment: how much (negative takes away) and why."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MmrAdjustmentDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/leaderboards": {
       "get": {
         "tags": [
@@ -11333,579 +11906,6 @@
             "description": "Not Found",
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/late-league/staff/matches": {
-      "get": {
-        "tags": [
-          "LateLeagueStaff"
-        ],
-        "summary": "The matches being played, oldest first, with their players by side (staff).",
-        "operationId": "GetStaffLateLeagueMatches",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/StaffMatchDto"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/late-league/staff/queue": {
-      "get": {
-        "tags": [
-          "LateLeagueStaff"
-        ],
-        "summary": "The players in the queue, longest queued first (staff).",
-        "operationId": "GetStaffLateLeagueQueue",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/StaffQueuedPlayerDto"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/late-league/staff/matches/{matchID}/end": {
-      "post": {
-        "tags": [
-          "LateLeagueStaff"
-        ],
-        "summary": "Ends the active match with a winner, decided by staff: counted as a game played, won and lost, with no box score.",
-        "operationId": "EndStaffLateLeagueMatch",
-        "parameters": [
-          {
-            "name": "matchID",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/EndMatchRequest"
-                  }
-                ],
-                "description": "The side that won."
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MatchEndedDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/late-league/staff/matches/{matchID}/cancel": {
-      "post": {
-        "tags": [
-          "LateLeagueStaff"
-        ],
-        "summary": "Calls the active match off, its players back at the front of the queue when asked.",
-        "operationId": "CancelStaffLateLeagueMatch",
-        "parameters": [
-          {
-            "name": "matchID",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/CancelMatchRequest"
-                  }
-                ],
-                "description": "Calling a match off: whether its players go back at the front of the queue."
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MatchEndedDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/late-league/staff/matches/{matchID}/swap": {
-      "post": {
-        "tags": [
-          "LateLeagueStaff"
-        ],
-        "summary": "Swaps two players of the active match between its sides.",
-        "operationId": "SwapStaffLateLeagueMatchPlayers",
-        "parameters": [
-          {
-            "name": "matchID",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/SwapPlayersRequest"
-                  }
-                ],
-                "description": "Two players to swap between a match's sides."
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/late-league/staff/queue/{userID}/add": {
-      "post": {
-        "tags": [
-          "LateLeagueStaff"
-        ],
-        "summary": "Adds the player to the queue, by the rules of joining it: a gamertag, not in a match, not queued, not banned.",
-        "operationId": "AddStaffLateLeagueQueuePlayer",
-        "parameters": [
-          {
-            "name": "userID",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/late-league/staff/queue/{userID}/remove": {
-      "post": {
-        "tags": [
-          "LateLeagueStaff"
-        ],
-        "summary": "Takes the player off the queue.",
-        "operationId": "RemoveStaffLateLeagueQueuePlayer",
-        "parameters": [
-          {
-            "name": "userID",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/late-league/staff/queue/clear": {
-      "post": {
-        "tags": [
-          "LateLeagueStaff"
-        ],
-        "summary": "Takes everyone off the queue.",
-        "operationId": "ClearStaffLateLeagueQueue",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/QueueClearedDto"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/late-league/staff/players/{userID}/strikes": {
-      "get": {
-        "tags": [
-          "LateLeagueStaff"
-        ],
-        "summary": "A player's strikes, newest first.",
-        "operationId": "GetStaffLateLeaguePlayerStrikes",
-        "parameters": [
-          {
-            "name": "userID",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/PlayerStrikeDto"
-                  }
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "LateLeagueStaff"
-        ],
-        "summary": "Gives a player a strike, with a ban from the queue (for some hours, or until lifted) or without; a ban takes them off the queue.",
-        "operationId": "GiveStaffLateLeaguePlayerStrike",
-        "parameters": [
-          {
-            "name": "userID",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/GiveStrikeRequest"
-                  }
-                ],
-                "description": "A strike to give: why, and the ban with it. `BanHours` is for a ban of `ForATime` only."
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlayerStrikeDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/late-league/staff/strikes/{strikeID}/lift": {
-      "post": {
-        "tags": [
-          "LateLeagueStaff"
-        ],
-        "summary": "Lifts a strike's ban now.",
-        "operationId": "LiftStaffLateLeagueStrikeBan",
-        "parameters": [
-          {
-            "name": "strikeID",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/late-league/staff/players/{userID}/mmr-adjustments": {
-      "get": {
-        "tags": [
-          "LateLeagueStaff"
-        ],
-        "summary": "A player's MMR adjustments, newest first.",
-        "operationId": "GetStaffLateLeaguePlayerMmrAdjustments",
-        "parameters": [
-          {
-            "name": "userID",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/MmrAdjustmentDto"
-                  }
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "LateLeagueStaff"
-        ],
-        "summary": "Moves a player's MMR up or down for a reason, never below 0; their wins, losses and streaks stay.",
-        "operationId": "AdjustStaffLateLeaguePlayerMmr",
-        "parameters": [
-          {
-            "name": "userID",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/AdjustMmrRequest"
-                  }
-                ],
-                "description": "An MMR adjustment: how much (negative takes away) and why."
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MmrAdjustmentDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -23687,6 +23687,9 @@
     },
     {
       "name": "LateLeagueEvents"
+    },
+    {
+      "name": "LateLeagueStaff"
     },
     {
       "name": "Leaderboards"
