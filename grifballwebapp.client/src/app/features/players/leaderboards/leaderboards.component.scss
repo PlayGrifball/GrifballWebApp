@@ -20,7 +20,7 @@
 .lb-card__head { min-height: 56px; }
 .lb-card__title-wrap { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
 .lb-card__badge { color: var(--hud-muted); }
-.lb-card__more { align-self: center; white-space: nowrap; min-width: 44px; min-height: 44px; padding: 0 12px; background: none; border: 0; cursor: pointer; font: inherit; }
+.lb-card__more { align-self: center; white-space: nowrap; min-width: 44px; min-height: 44px; padding: 0 12px; background: none; border: 0; cursor: pointer; font-family: inherit; }
 .lb-card__scroll { max-height: 440px; }
 .lb-rate-note { margin: 14px 0 0; font-size: var(--hud-text-sm); }
 

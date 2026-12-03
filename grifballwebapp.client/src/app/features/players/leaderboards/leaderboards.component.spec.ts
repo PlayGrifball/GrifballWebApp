@@ -390,6 +390,18 @@ describe('LeaderboardsComponent', () => {
     fixture.detectChanges();
 
     expect(card('goals').textContent).toContain('5 GP · 1 Season');
+    expect(card('goals').querySelector('.lb-card__more')!.textContent).toContain('for Goals');
     expect(card('kills').textContent).toContain('No players match.');
+  });
+
+  it('shows an empty notice when a format filter has no stat boards', () => {
+    expectBoards().flush({
+      ringLeaders: [], dynasties: [], goalLeaders: [], killLeaders: [], gamesPlayedLeaders: [], carrierStopLeaders: [],
+      statBoards: [],
+    });
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.statCards()).toEqual([]);
+    expect(el().textContent).toContain('No stat leaderboards available for the selected formats.');
   });
 });

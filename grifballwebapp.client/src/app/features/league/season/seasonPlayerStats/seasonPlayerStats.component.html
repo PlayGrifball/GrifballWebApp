@@ -63,7 +63,7 @@
         @let p = entry.row;
         <tr [class.stats-row--unranked]="showRank() && entry.rank == null">
           @if (showRank()) {
-            <td class="hud-num" [attr.aria-label]="entry.rank == null ? 'Unranked' : null">{{entry.rank ?? '-'}}</td>
+            <td class="hud-num">@if (entry.rank != null) {{{entry.rank}}} @else {<span aria-hidden="true">-</span><span class="visually-hidden">Unranked</span>}</td>
           }
           <td>
             <a class="hud-text-link" [routerLink]="['/profile', p.userID]">{{p.gamertag}}</a>

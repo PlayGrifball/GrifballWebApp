@@ -18,7 +18,33 @@ public static class OpenApiSnapshot
     {
         var root = JsonNode.Parse(document)!.AsObject();
         root["servers"] = new JsonArray(new JsonObject { ["url"] = "/api", ["description"] = "The page's own host" });
+        NormalizeStringLineEndings(root);
         return root.ToJsonString(Indented).ReplaceLineEndings("\n") + "\n";
+    }
+
+    private static void NormalizeStringLineEndings(JsonNode? node)
+    {
+        switch (node)
+        {
+            case JsonObject obj:
+                foreach (var key in obj.Select(kv => kv.Key).ToList())
+                {
+                    if (obj[key] is JsonValue val && val.TryGetValue<string>(out var s) && s.Contains('\r'))
+                        obj[key] = s.ReplaceLineEndings("\n");
+                    else
+                        NormalizeStringLineEndings(obj[key]);
+                }
+                break;
+            case JsonArray arr:
+                for (var i = 0; i < arr.Count; i++)
+                {
+                    if (arr[i] is JsonValue val && val.TryGetValue<string>(out var s) && s.Contains('\r'))
+                        arr[i] = s.ReplaceLineEndings("\n");
+                    else
+                        NormalizeStringLineEndings(arr[i]);
+                }
+                break;
+        }
     }
 
     /// <summary>grifballwebapp.client/openapi.json in the repository this test was built from.</summary>

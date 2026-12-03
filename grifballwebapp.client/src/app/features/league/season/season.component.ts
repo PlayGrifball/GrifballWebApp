@@ -160,13 +160,16 @@ export class SeasonComponent implements OnInit {
     afterRenderEffect(() => {
       const metric = this.rankByMetric();
       const section = this.seasonPlayersSection()?.nativeElement;
-      if (!metric || !section)
+      if (!metric || !section) {
+        this.scrolledForRankBy = null;
         return;
+      }
       const key = `${this.shownSeasonID()}:${metric}`;
       if (this.scrolledForRankBy === key)
         return;
       this.scrolledForRankBy = key;
-      section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      section.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
     });
   }
 

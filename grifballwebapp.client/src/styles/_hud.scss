@@ -962,7 +962,6 @@ main > :not(router-outlet):not(:has(> .hud-page)) {
 
 .hud-lb-card__title {
   margin: 0;
-  font-family: var(--hud-font-display);
   font-size: var(--hud-text-lede);
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -970,9 +969,12 @@ main > :not(router-outlet):not(:has(> .hud-page)) {
 }
 
 .hud-lb-card__scroll {
+  min-height: 44px;
+  overflow-x: hidden;
   overflow-y: auto;
-  margin: 8px -18px -18px 0;
-  padding: 2px 12px 18px 4px;
+  scrollbar-gutter: stable;
+  margin: 8px -18px 0 0;
+  padding: 2px 12px 4px 4px;
 
   &::-webkit-scrollbar {
     width: 6px;
@@ -996,8 +998,12 @@ main > :not(router-outlet):not(:has(> .hud-page)) {
     scrollbar-color: color-mix(in srgb, var(--hud-muted) 28%, transparent) transparent;
   }
 
+  @media (forced-colors: active) {
+    scrollbar-color: ButtonText Canvas;
+  }
+
   &:focus-visible {
-    outline-offset: -2px;
+    outline-offset: -3px;
   }
 }
 
@@ -1068,4 +1074,16 @@ main > :not(router-outlet):not(:has(> .hud-page)) {
   .hud-lb-grid {
     grid-template-columns: 1fr;
   }
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }

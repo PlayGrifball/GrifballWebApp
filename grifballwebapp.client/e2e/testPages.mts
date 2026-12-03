@@ -470,6 +470,24 @@ export const OVERLAYS: Overlay[] = [
     close: null,
   },
   {
+    name: 'season leaderboards, full table jump', role: 'player', path: '/season/5/leaderboards', sheet: 'season-archive',
+    parts: [HEADING, TABS, `${SEASON_STATS} .hud-table-wrap`],
+    setup: async page => {
+      await page.locator('section[aria-labelledby="lb-card-goals"] .lb-card__more').click();
+      await expect(page).toHaveURL(/\/season\/5\?rankBy=goals#season-players$/);
+      const table = page.locator(`${SEASON_STATS} .hud-table-wrap`);
+      await expect(table.getByRole('columnheader', { name: '#' })).toBeVisible();
+      return table;
+    },
+    close: null,
+  },
+  {
+    name: 'leaderboards, cards search', role: 'player', path: '/leaderboards', sheet: 'leaderboards',
+    parts: [HEADING, 'app-leaderboards .hud-lb-grid'],
+    setup: page => search(page.getByRole('searchbox', { name: 'Filter players by gamertag' }), 'zzzz', page.locator('app-leaderboards .hud-lb-empty').first()),
+    close: null,
+  },
+  {
     name: 'season stats, no player matches', role: 'player', path: '/season/5', sheet: 'season-archive',
     parts: [HEADING, TABS],
     setup: page => search(page.getByRole('searchbox', { name: 'Filter players by gamertag or team' }), 'zzzz', page.getByText('No players match.')),

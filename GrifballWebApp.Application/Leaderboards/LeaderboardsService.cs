@@ -400,33 +400,32 @@ public class LeaderboardsService
         string Id,
         string Title,
         bool IsRate,
-        bool Conditional,
         Func<PlayerCareer, decimal?> Value,
         Func<decimal, string> Format);
 
     private static readonly StatBoardSpec[] StatBoardSpecs =
     [
-        new("goals", "Goals", false, false, p => Positive(p.Totals.Goals), IntText),
-        new("goalsPerGame", "Goals / Game", true, false, p => MinGames(p.Totals.GamesWithStats, p.Totals.GoalsPerGame), RateText),
-        new("kills", "Kills", false, false, p => Positive(p.Totals.Kills), IntText),
-        new("killsPerGame", "Kills / Game", true, false, p => MinGames(p.Totals.GamesWithStats, StatMath.PerGame(p.Totals.Kills, p.Totals.GamesWithStats)), RateText),
-        new("kdRatio", "K/D", true, false, p => MinGames(p.Totals.GamesWithStats, p.Totals.KdRatio), DecimalText),
-        new("kdSpread", "K/D Spread (+/-)", false, false, p => MinGames(p.Totals.GamesPlayed, p.Totals.KdSpread, 1), SpreadText),
-        new("carrierKills", "Carrier stops", false, false, p => Positive(p.Totals.CarrierKills), IntText),
-        new("stopsPerGame", "Stops / Game", true, false, p => MinGames(p.Extra?.StopGames ?? p.Totals.GamesWithStats, p.Totals.StopsPerGame), RateText),
-        new("assists", "Assists", false, false, p => Positive(p.Totals.Assists), IntText),
-        new("gamesPlayed", "Games played", false, false, p => Positive(p.Totals.GamesPlayed), IntText),
-        new("wins", "Wins", false, false, p => Positive(p.Totals.Wins), IntText),
-        new("winPercent", "Win %", true, false, p => MinGames(p.Totals.GamesPlayed, p.Totals.WinPercent), PercentText),
-        new("sprees", "Sprees", false, false, p => Positive(p.Extra?.Sprees), IntText),
-        new("multiKills", "MultiKills", false, false, p => Positive(p.Extra?.MultiKills), IntText),
-        new("exterminations", "Exterminations", false, false, p => Positive(p.Extra?.Exterminations), IntText),
-        new("punches", "Punches", false, true, p => Positive(p.Extra?.Punches), IntText),
-        new("swordKills", "Sword kills", false, true, p => Positive(p.Extra?.SwordKills), IntText),
-        new("grabs", "Grabs", false, true, p => Positive(p.Extra?.Grabs), IntText),
-        new("battingAverage", "Batting avg", true, true, p => GrabRate(p.Extra, e => e.BattingAverage), DecimalText),
-        new("scoringAverage", "Scoring avg", true, true, p => GrabRate(p.Extra, e => e.ScoringAverage), DecimalText),
-        new("combinedAverage", "Combined avg", true, true, p => GrabRate(p.Extra, e => e.CombinedAverage), DecimalText),
+        new("goals", "Goals", false, p => Positive(p.Totals.Goals), IntText),
+        new("goalsPerGame", "Goals / Game", true, p => MinGames(p.Totals.GamesWithStats, p.Totals.GoalsPerGame), RateText),
+        new("kills", "Kills", false, p => Positive(p.Totals.Kills), IntText),
+        new("killsPerGame", "Kills / Game", true, p => MinGames(p.Totals.GamesWithStats, StatMath.PerGame(p.Totals.Kills, p.Totals.GamesWithStats)), RateText),
+        new("kdRatio", "K/D", true, p => MinGames(p.Totals.GamesWithStats, p.Totals.KdRatio), DecimalText),
+        new("kdSpread", "K/D Spread (+/-)", false, p => MinGames(p.Totals.GamesWithStats, p.Totals.KdSpread, 1), SpreadText),
+        new("carrierKills", "Carrier stops", false, p => Positive(p.Totals.CarrierKills), IntText),
+        new("stopsPerGame", "Stops / Game", true, p => MinGames(p.Extra?.StopGames ?? p.Totals.GamesWithStats, p.Totals.StopsPerGame), RateText),
+        new("assists", "Assists", false, p => Positive(p.Totals.Assists), IntText),
+        new("gamesPlayed", "Games played", false, p => Positive(p.Totals.GamesPlayed), IntText),
+        new("wins", "Wins", false, p => Positive(p.Totals.Wins), IntText),
+        new("winPercent", "Win %", true, p => MinGames(p.Totals.GamesPlayed, p.Totals.WinPercent), PercentText),
+        new("sprees", "Sprees", false, p => Positive(p.Extra?.Sprees), IntText),
+        new("multiKills", "MultiKills", false, p => Positive(p.Extra?.MultiKills), IntText),
+        new("exterminations", "Exterminations", false, p => Positive(p.Extra?.Exterminations), IntText),
+        new("punches", "Punches", false, p => Positive(p.Extra?.Punches), IntText),
+        new("swordKills", "Sword kills", false, p => Positive(p.Extra?.SwordKills), IntText),
+        new("grabs", "Grabs", false, p => Positive(p.Extra?.Grabs), IntText),
+        new("battingAverage", "Batting avg", true, p => GrabRate(p.Extra, e => e.BattingAverage), DecimalText),
+        new("scoringAverage", "Scoring avg", true, p => GrabRate(p.Extra, e => e.ScoringAverage), DecimalText),
+        new("combinedAverage", "Combined avg", true, p => GrabRate(p.Extra, e => e.CombinedAverage), DecimalText),
     ];
 
     private static List<StatLeaderboardDto> BuildStatBoards(List<PlayerCareer> players)
@@ -447,9 +446,9 @@ public class LeaderboardsService
             .Select(p => (Player: p, Value: spec.Value(p)))
             .Where(x => x.Value.HasValue)
             .OrderByDescending(x => x.Value!.Value)
-            .ThenByDescending(x => x.Player.Totals.Goals ?? 0)
+            .ThenByDescending(x => x.Player.Totals.Goals.GetValueOrDefault())
             .ThenByDescending(x => x.Player.Totals.Kills)
-            .ThenBy(x => x.Player.Gamertag)
+            .ThenBy(x => x.Player.Gamertag, StringComparer.Ordinal)
             .Take(CardPlayersShown)
             .Select(x => new StatLeaderRowDto
             {
@@ -492,8 +491,8 @@ public class LeaderboardsService
         int? punches = lines.Any(s => s.Punches.HasValue) ? lines.Sum(s => s.Punches ?? 0) : null;
         int? swordKills = lines.Any(s => s.SwordKills.HasValue) ? lines.Sum(s => s.SwordKills ?? 0) : null;
         var grabLines = lines.Where(s => s.Grabs.HasValue).ToList();
-        int? grabs = grabLines.Count > 0 ? grabLines.Sum(s => s.Grabs ?? 0) : null;
-        var grabGames = grabLines.Sum(s => s.GamesPlayed);
+        int? grabs = grabLines.Count > 0 ? grabLines.Sum(s => s.Grabs!.Value) : null;
+        var grabGames = grabLines.Sum(s => s.GamesWithStats);
         decimal? bat = null, score = null, comb = null;
         if (grabs is > 0)
         {

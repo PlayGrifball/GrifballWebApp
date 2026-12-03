@@ -689,7 +689,19 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
               gamesPlayedLeaders: [leader(1, 501, 'Legendary', 30, null)],
               carrierStopLeaders: [leader(1, 501, 'Legendary', 45, 1.5)],
               statBoards: [
-                { id: 'goals', title: 'Goals', isRate: false, leaders: [{ rank: 1, userID: 501, gamertag: 'Legendary', value: 120, valueText: '120', gamesPlayed: 30, gamesDecidedByVote: 0, seasonsCount: 4 }, { rank: 2, userID: 117, gamertag: 'MasterChief117', value: 88, valueText: '88', gamesPlayed: 30, gamesDecidedByVote: 0, seasonsCount: 3 }] },
+                {
+                  id: 'goals',
+                  title: 'Goals',
+                  isRate: false,
+                  leaders: [
+                    { rank: 1, userID: 501, gamertag: 'Legendary', value: 120, valueText: '120', gamesPlayed: 30, gamesDecidedByVote: 0, seasonsCount: 4 },
+                    { rank: 2, userID: 117, gamertag: 'MasterChief117', value: 88, valueText: '88', gamesPlayed: 30, gamesDecidedByVote: 0, seasonsCount: 3 },
+                    ...Array.from({ length: 10 }, (_, i) => ({
+                      rank: i + 3, userID: 600 + i, gamertag: `VetScorer${i + 1}`, value: 70 - i * 4, valueText: `${70 - i * 4}`,
+                      gamesPlayed: 55, gamesDecidedByVote: 0, seasonsCount: 2,
+                    })),
+                  ],
+                },
                 { id: 'goalsPerGame', title: 'Goals / Game', isRate: true, leaders: [{ rank: 1, userID: 501, gamertag: 'Legendary', value: 4, valueText: '4.00', gamesPlayed: 30, gamesDecidedByVote: 0, seasonsCount: 4 }] },
                 { id: 'kills', title: 'Kills', isRate: false, leaders: [{ rank: 1, userID: 117, gamertag: 'MasterChief117', value: 640, valueText: '640', gamesPlayed: 30, gamesDecidedByVote: 0, seasonsCount: 3 }] },
                 { id: 'gamesPlayed', title: 'Games played', isRate: false, leaders: [{ rank: 1, userID: 501, gamertag: 'Legendary', value: 30, valueText: '30', gamesPlayed: 30, gamesDecidedByVote: 0, seasonsCount: 4 }] },

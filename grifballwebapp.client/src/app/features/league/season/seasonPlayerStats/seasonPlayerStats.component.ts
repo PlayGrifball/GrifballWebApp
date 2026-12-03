@@ -237,16 +237,6 @@ export class SeasonPlayerStatsComponent {
 
   /** Each basic sortable header's aria-sort and arrow. */
   readonly headers = computed(() => {
-    if (this.leaderboard()) {
-      const active = this.activeMetric();
-      const dir = this.sortDirection();
-      const header = (column: LeaderboardMetric) => active === column ? SORTED[dir] : UNSORTED;
-      return {
-        goals: header('goals'),
-        kills: header('kills'),
-        gamesPlayed: header('gamesPlayed'),
-      };
-    }
     const sort = this.sort();
     const header = (column: StatSortColumn) => sort?.column === column ? SORTED[sort.direction] : UNSORTED;
     return { goals: header('goals'), kills: header('kills'), gamesPlayed: header('gamesPlayed') };
@@ -319,6 +309,7 @@ export class SeasonPlayerStatsComponent {
     if (!this.leaderboard())
       return;
     if (this.activeMetric() === metric) {
+      this.selectedMetric.set(metric);
       this.sortDirection.update(d => d === 'desc' ? 'asc' : 'desc');
     } else {
       this.selectedMetric.set(metric);

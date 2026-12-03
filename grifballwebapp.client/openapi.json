@@ -59,7 +59,7 @@
                     "$ref": "#/components/schemas/CreateAccessTokenRequest"
                   }
                 ],
-                "description": "What to make a token for: a name to tell it by, how many days it lasts, where it works and whether it is read-only.\r\nGrifballWebApp.Server.Mcp.CreateAccessTokenRequest.Scope and GrifballWebApp.Server.Mcp.CreateAccessTokenRequest.ReadOnly default to what every token was before they existed (MCP only, not\r\nread-only), though the site always sends them: a token's scope can't be changed later, only remade."
+                "description": "What to make a token for: a name to tell it by, how many days it lasts, where it works and whether it is read-only.\nGrifballWebApp.Server.Mcp.CreateAccessTokenRequest.Scope and GrifballWebApp.Server.Mcp.CreateAccessTokenRequest.ReadOnly default to what every token was before they existed (MCP only, not\nread-only), though the site always sends them: a token's scope can't be changed later, only remade."
               }
             }
           }
@@ -193,7 +193,7 @@
         "tags": [
           "Admin"
         ],
-        "summary": "Direct mode: signs the site's Halo account in with a Microsoft OAuth code, sent in the body (never the\r\n            URL, which logs and traces keep). 409 in Gateway mode. Sysadmins only. Changes which Halo account the whole site\r\n            uses: browser only.",
+        "summary": "Direct mode: signs the site's Halo account in with a Microsoft OAuth code, sent in the body (never the\n            URL, which logs and traces keep). 409 in Gateway mode. Sysadmins only. Changes which Halo account the whole site\n            uses: browser only.",
         "operationId": "SetCode",
         "requestBody": {
           "content": {
@@ -265,7 +265,7 @@
         "tags": [
           "Admin"
         ],
-        "summary": "\"Good\" when a test call to Halo works. Otherwise, Direct mode: the Microsoft sign-in URL to authorize the account\r\nwith; Gateway mode: what is wrong (the gateway is where the account is signed in, so there is no URL here).",
+        "summary": "\"Good\" when a test call to Halo works. Otherwise, Direct mode: the Microsoft sign-in URL to authorize the account\nwith; Gateway mode: what is wrong (the gateway is where the account is signed in, so there is no URL here).",
         "operationId": "CheckStatus",
         "responses": {
           "200": {
@@ -476,7 +476,7 @@
         "tags": [
           "Backup"
         ],
-        "summary": "Queues making the database as a new file: format sqlite, postgres or sqlserver (a script), bak or dump (native).\r\n202, then M:GrifballWebApp.Server.DatabaseBackup.BackupController.DownloadStatus(System.String,System.Threading.CancellationToken) follows it and M:GrifballWebApp.Server.DatabaseBackup.BackupController.Download(System.String,System.Threading.CancellationToken) hands it over: a large one takes\r\nlonger than a proxy waits for a response. 400 for another format; 409 while another backup or export is queued or\r\nruns; 409 when there's no server here to make that native backup on (the message says why).",
+        "summary": "Queues making the database as a new file: format sqlite, postgres or sqlserver (a script), bak or dump (native).\n202, then M:GrifballWebApp.Server.DatabaseBackup.BackupController.DownloadStatus(System.String,System.Threading.CancellationToken) follows it and M:GrifballWebApp.Server.DatabaseBackup.BackupController.Download(System.String,System.Threading.CancellationToken) hands it over: a large one takes\nlonger than a proxy waits for a response. 400 for another format; 409 while another backup or export is queued or\nruns; 409 when there's no server here to make that native backup on (the message says why).",
         "operationId": "BackupStartDownload",
         "parameters": [
           {
@@ -620,7 +620,7 @@
         "tags": [
           "Backup"
         ],
-        "summary": "Queues copying the database into a new one (missing, or without tables) on the given server: 202, then\r\nM:GrifballWebApp.Server.DatabaseBackup.BackupController.ExportStatus(System.Threading.CancellationToken) follows it. 409 while a backup or export is queued or runs; 400 for an unknown\r\nprovider or a connection string it can't read. The connection string is used for this export only: never kept\r\nor logged, and the job it's handed to gets it protected (readable for an hour).",
+        "summary": "Queues copying the database into a new one (missing, or without tables) on the given server: 202, then\nM:GrifballWebApp.Server.DatabaseBackup.BackupController.ExportStatus(System.Threading.CancellationToken) follows it. 409 while a backup or export is queued or runs; 400 for an unknown\nprovider or a connection string it can't read. The connection string is used for this export only: never kept\nor logged, and the job it's handed to gets it protected (readable for an hour).",
         "operationId": "BackupExport",
         "requestBody": {
           "content": {
@@ -1704,7 +1704,7 @@
         "tags": [
           "ClientTelemetry"
         ],
-        "summary": "Takes a batch of the browser's telemetry: its Web Vitals become this app's metrics, its spans and log lines are\r\nqueued for the collector (ClientTelemetryPump), so the browser never waits on it. A 404 when browser telemetry is off.",
+        "summary": "Takes a batch of the browser's telemetry: its Web Vitals become this app's metrics, its spans and log lines are\nqueued for the collector (ClientTelemetryPump), so the browser never waits on it. A 404 when browser telemetry is off.",
         "operationId": "ReportClientTelemetry",
         "parameters": [
           {
@@ -1761,7 +1761,7 @@
         "tags": [
           "CommissionerDashboard"
         ],
-        "summary": "The commissioner dashboard: pending reschedules, overdue matches, seasons that won't be public by their signups, and\r\ntheir counts. Commissioners and sysadmins only.",
+        "summary": "The commissioner dashboard: pending reschedules, overdue matches, seasons that won't be public by their signups, and\ntheir counts. Commissioners and sysadmins only.",
         "operationId": "GetDashboardData",
         "responses": {
           "401": {
@@ -1933,7 +1933,7 @@
         "tags": [
           "EventOrganizer"
         ],
-        "summary": "Saves a season's settings, and answers its ID: a new season (SeasonID 0) is a 201 at its settings, an existing\r\none a 200.",
+        "summary": "Saves a season's settings, and answers its ID: a new season (SeasonID 0) is a 201 at its settings, an existing\none a 200.",
         "operationId": "UpsertSeason",
         "requestBody": {
           "content": {
@@ -2782,7 +2782,7 @@
         "tags": [
           "GamertagClaims"
         ],
-        "summary": "Looks up the XUIDs of import placeholders again (those not found or failed), in the background: the\r\n            worker role runs them, throttled.",
+        "summary": "Looks up the XUIDs of import placeholders again (those not found or failed), in the background: the\n            worker role runs them, throttled.",
         "operationId": "LookUpXuids",
         "responses": {
           "401": {
@@ -3286,7 +3286,7 @@
                   },
                   "waypointMatches": {
                     "type": "string",
-                    "description": "compiled/waypoint-matches.json (optional): Halo Infinite seasons' match IDs or\r\n            URLs by HistoricalSourceID, `{ \"2023-da-wl23-stats/Halo Infinite Stats\": { \"regular\": [\"…\"], \"playoffs\": [\"…\"] } }`",
+                    "description": "compiled/waypoint-matches.json (optional): Halo Infinite seasons' match IDs or\n            URLs by HistoricalSourceID, `{ \"2023-da-wl23-stats/Halo Infinite Stats\": { \"regular\": [\"…\"], \"playoffs\": [\"…\"] } }`",
                     "format": "binary"
                   },
                   "catalog": {
@@ -3438,7 +3438,7 @@
         "tags": [
           "HistoricalImport"
         ],
-        "summary": "A disabled source is no longer downloaded; the import keeps reading its last snapshot. A dead source can't\r\n            be enabled (409).",
+        "summary": "A disabled source is no longer downloaded; the import keeps reading its last snapshot. A dead source can't\n            be enabled (409).",
         "operationId": "SetHistoricalSourceEnabled",
         "parameters": [
           {
@@ -3713,7 +3713,7 @@
         "tags": [
           "HistoricalImport"
         ],
-        "summary": "Paused, the schedule queues nothing; manual runs still work. 409 before a worker has made the schedule's trigger\r\n(it does as it starts).",
+        "summary": "Paused, the schedule queues nothing; manual runs still work. 409 before a worker has made the schedule's trigger\n(it does as it starts).",
         "operationId": "SetHistoricalImportSchedulePaused",
         "requestBody": {
           "content": {
@@ -3757,7 +3757,7 @@
         "tags": [
           "HistoricalImport"
         ],
-        "summary": "Where the historical import got a row from: the cells that made it, the ones the latest import read it from, and what\r\nchanged it (a Discord ID linked, a merge). entity is its type (User, Team, Season, SeasonMatch,\r\nRecordedGame, PlayerSeasonStat, ...) and key its ID; a user's include the placeholders merged into\r\nthem. Sysadmins only.",
+        "summary": "Where the historical import got a row from: the cells that made it, the ones the latest import read it from, and what\nchanged it (a Discord ID linked, a merge). entity is its type (User, Team, Season, SeasonMatch,\nRecordedGame, PlayerSeasonStat, ...) and key its ID; a user's include the placeholders merged into\nthem. Sysadmins only.",
         "operationId": "GetHistoricalProvenance",
         "parameters": [
           {
@@ -3797,7 +3797,7 @@
         "tags": [
           "HistoricalImport"
         ],
-        "summary": "What one source (and tab, when given) of the archive made or was read for, a page at a time (at most\r\n            GrifballWebApp.Application.Historical.HistoricalProvenanceService.MaxRows). Sysadmins only.",
+        "summary": "What one source (and tab, when given) of the archive made or was read for, a page at a time (at most\n            GrifballWebApp.Application.Historical.HistoricalProvenanceService.MaxRows). Sysadmins only.",
         "operationId": "GetHistoricalSourceProvenance",
         "parameters": [
           {
@@ -3880,7 +3880,7 @@
         "tags": [
           "Identity"
         ],
-        "summary": "Signs in with a password. A browser gets the session cookie (GrifballWebApp.Server.Identity.BrowserAuth.CookieName) and an\r\nempty 200. With useCookies false the answer is a bearer token instead\r\n(Microsoft.AspNetCore.Authentication.BearerToken.AccessTokenResponse), for clients that are not browsers.",
+        "summary": "Signs in with a password. A browser gets the session cookie (GrifballWebApp.Server.Identity.BrowserAuth.CookieName) and an\nempty 200. With useCookies false the answer is a bearer token instead\n(Microsoft.AspNetCore.Authentication.BearerToken.AccessTokenResponse), for clients that are not browsers.",
         "operationId": "Login",
         "parameters": [
           {
@@ -3971,7 +3971,7 @@
         "tags": [
           "Identity"
         ],
-        "summary": "Leaves for Discord's sign-in, which comes back to the login page (`/login?callback=true`), and that\r\npage calls M:GrifballWebApp.Server.Identity.IdentityController.ExternalLoginCallback(System.Boolean,System.Threading.CancellationToken). followUp, the page to go on to, is kept\r\nonly if it is a path on this site (M:GrifballWebApp.Server.Identity.IdentityController.IsAppRelativePath(System.String)), escaped as one query value.",
+        "summary": "Leaves for Discord's sign-in, which comes back to the login page (`/login?callback=true`), and that\npage calls M:GrifballWebApp.Server.Identity.IdentityController.ExternalLoginCallback(System.Boolean,System.Threading.CancellationToken). followUp, the page to go on to, is kept\nonly if it is a path on this site (M:GrifballWebApp.Server.Identity.IdentityController.IsAppRelativePath(System.String)), escaped as one query value.",
         "operationId": "ExternalLogin",
         "parameters": [
           {
@@ -3994,7 +3994,7 @@
         "tags": [
           "Identity"
         ],
-        "summary": "Finishes a Discord sign-in: the session cookie, or with useCookies false a bearer token.\r\nDiscord sign-in and the bot know a player by the same Discord id: a first sign-in joins the account the bot already\r\nlinks to that id, and an account made or signed in here gets that link (GrifballWebApp.Application.Identity.IDiscordAccountLinkService).\r\nA POST, as it creates the user and signs in: the browser comes back from Discord to the login page (a page\r\nof the app, not this action), which then calls this with the antiforgery token like any other change.",
+        "summary": "Finishes a Discord sign-in: the session cookie, or with useCookies false a bearer token.\nDiscord sign-in and the bot know a player by the same Discord id: a first sign-in joins the account the bot already\nlinks to that id, and an account made or signed in here gets that link (GrifballWebApp.Application.Identity.IDiscordAccountLinkService).\nA POST, as it creates the user and signs in: the browser comes back from Discord to the login page (a page\nof the app, not this action), which then calls this with the antiforgery token like any other change.",
         "operationId": "ExternalLoginCallback",
         "parameters": [
           {
@@ -4100,7 +4100,7 @@
         "tags": [
           "Identity"
         ],
-        "summary": "Who is signed in, for the client (in the browser, and on the server while it renders a page with the\r\nvisitor's cookie): M:GrifballWebApp.Server.Identity.IdentityController.MetaInfo, or 204 No Content for a visitor. Unlike MetaInfo, a visitor is\r\nnot an error, so the client asks on every first load without logging a failed request.",
+        "summary": "Who is signed in, for the client (in the browser, and on the server while it renders a page with the\nvisitor's cookie): M:GrifballWebApp.Server.Identity.IdentityController.MetaInfo, or 204 No Content for a visitor. Unlike MetaInfo, a visitor is\nnot an error, so the client asks on every first load without logging a failed request.",
         "operationId": "Me",
         "responses": {
           "200": {
@@ -4124,7 +4124,7 @@
         "tags": [
           "Identity"
         ],
-        "summary": "The antiforgery request token, which the browser sends in GrifballWebApp.Server.Identity.BrowserAuth.AntiforgeryHeader with\r\nevery change (GrifballWebApp.Server.Identity.CookieAntiforgeryFilter). Also sets the antiforgery cookie it pairs with. The\r\ntoken belongs to the user signed in when it was made, so the client asks again after signing in or out.",
+        "summary": "The antiforgery request token, which the browser sends in GrifballWebApp.Server.Identity.BrowserAuth.AntiforgeryHeader with\nevery change (GrifballWebApp.Server.Identity.CookieAntiforgeryFilter). Also sets the antiforgery cookie it pairs with. The\ntoken belongs to the user signed in when it was made, so the client asks again after signing in or out.",
         "operationId": "Antiforgery",
         "responses": {
           "200": {
@@ -4146,7 +4146,7 @@
           "Identity"
         ],
         "summary": "Signs the current browser session out.",
-        "description": "Clears the session cookie (and any half-finished Discord sign-in). No antiforgery token needed: signing\r\nsomeone out is all a forged request could do, and SameSite=Lax already keeps the cookie off cross-site POSTs.\r\nAlso changes the user's security stamp, so a copy of the cookie (and the user's other sessions) stops working\r\nwithin GrifballWebApp.Server.Identity.BrowserAuth.SecurityStampValidationInterval.",
+        "description": "Clears the session cookie (and any half-finished Discord sign-in). No antiforgery token needed: signing\nsomeone out is all a forged request could do, and SameSite=Lax already keeps the cookie off cross-site POSTs.\nAlso changes the user's security stamp, so a copy of the cookie (and the user's other sessions) stops working\nwithin GrifballWebApp.Server.Identity.BrowserAuth.SecurityStampValidationInterval.",
         "operationId": "Logout",
         "responses": {
           "204": {
@@ -4160,7 +4160,7 @@
         "tags": [
           "Identity"
         ],
-        "summary": "Sets a new password using a one-time reset token. Not GrifballWebApp.Server.Mcp.DenyAccessTokenAttribute: the one-time token in\r\nthe body is this action's whole security boundary, not the caller's identity, so a dropped Authorization header\r\nreaches it exactly the same as a kept one. Denying it would protect nothing, only look as if it did.",
+        "summary": "Sets a new password using a one-time reset token. Not GrifballWebApp.Server.Mcp.DenyAccessTokenAttribute: the one-time token in\nthe body is this action's whole security boundary, not the caller's identity, so a dropped Authorization header\nreaches it exactly the same as a kept one. Denying it would protect nothing, only look as if it did.",
         "operationId": "ResetPassword",
         "requestBody": {
           "content": {
@@ -4276,7 +4276,7 @@
         "tags": [
           "Jobs"
         ],
-        "summary": "Runs a job now, outside its schedule. Sysadmins only. Refused for an access token when the job can end\r\n            up merging a user (`JobsService.MergeCapableJobs`, private to that class): that can't be caught where the\r\n            merge actually happens, which runs later with no request of its own.",
+        "summary": "Runs a job now, outside its schedule. Sysadmins only. Refused for an access token when the job can end\n            up merging a user (`JobsService.MergeCapableJobs`, private to that class): that can't be caught where the\n            merge actually happens, which runs later with no request of its own.",
         "operationId": "RunJob",
         "parameters": [
           {
@@ -5704,7 +5704,7 @@
                     "$ref": "#/components/schemas/UserThemeDto"
                   }
                 ],
-                "description": "The colours and font a player chose for the site: the seed colours (#rgb or #rrggbb), the font, and the era\r\n            of the preset they started from (empty for none)."
+                "description": "The colours and font a player chose for the site: the seed colours (#rgb or #rrggbb), the font, and the era\n            of the preset they started from (empty for none)."
               }
             }
           }
@@ -5751,7 +5751,7 @@
         "tags": [
           "PageSources"
         ],
-        "summary": "The sheets and cells behind a page: page is which kind and key its ID (a Halo\r\nmatch's GUID), a page of rows at a time (at most GrifballWebApp.Application.Historical.HistoricalProvenanceService.MaxRows; a\r\ntake of 0 only counts them). A season not announced yet is staff's alone.",
+        "summary": "The sheets and cells behind a page: page is which kind and key its ID (a Halo\nmatch's GUID), a page of rows at a time (at most GrifballWebApp.Application.Historical.HistoricalProvenanceService.MaxRows; a\ntake of 0 only counts them). A season not announced yet is staff's alone.",
         "operationId": "GetPageSources",
         "parameters": [
           {
@@ -6119,7 +6119,7 @@
         "tags": [
           "Reschedule"
         ],
-        "summary": "Asks to move a match to a new time: a 201 with the request's ID, at the match's page. GlobalExceptionHandler\r\n            answers the service's refusals (not allowed, forbidden, one already active).",
+        "summary": "Asks to move a match to a new time: a 201 with the request's ID, at the match's page. GlobalExceptionHandler\n            answers the service's refusals (not allowed, forbidden, one already active).",
         "operationId": "RequestReschedule",
         "parameters": [
           {
@@ -6515,7 +6515,7 @@
         "tags": [
           "Scheduler"
         ],
-        "summary": "Gives each undecided match of the recommendation its proposed time. 404 for one that isn't there, 409 when it was\r\napplied already.",
+        "summary": "Gives each undecided match of the recommendation its proposed time. 404 for one that isn't there, 409 when it was\napplied already.",
         "operationId": "ApplyScheduleRecommendation",
         "parameters": [
           {
@@ -6587,7 +6587,7 @@
         "tags": [
           "Scheduling"
         ],
-        "summary": "The season's timeslots for a match, best first (no warnings, then the most players able to play, then the soonest), from\r\nnow (or from) to the season's end (or before to); a time a team already plays, or\r\noutside the season, isn't among them.",
+        "summary": "The season's timeslots for a match, best first (no warnings, then the most players able to play, then the soonest), from\nnow (or from) to the season's end (or before to); a time a team already plays, or\noutside the season, isn't among them.",
         "operationId": "GetTimeSuggestions",
         "parameters": [
           {
@@ -6730,7 +6730,7 @@
         "tags": [
           "Scheduling"
         ],
-        "summary": "A team's timeslots, each of its season's: whether it's the team's, and how many of its roster can play it; and whether\r\n            the caller may change them (its captain, or staff).",
+        "summary": "A team's timeslots, each of its season's: whether it's the team's, and how many of its roster can play it; and whether\n            the caller may change them (its captain, or staff).",
         "operationId": "GetTeamAvailability",
         "parameters": [
           {
@@ -7715,7 +7715,7 @@
                     "$ref": "#/components/schemas/ManualGameRequestDto"
                   }
                 ],
-                "description": "A game of a season match's series entered by hand by a commissioner (M:GrifballWebApp.Application.SeasonMatchPage.SeasonMatchService.AddManualGame(System.Int32,GrifballWebApp.Application.SeasonMatchPage.ManualGameRequestDto,System.Threading.CancellationToken)):\r\nwhen the stat bot or Halo Infinite's stats have no record of it, or the game is not Halo Infinite at all (MCC, a newer\r\nHalo). The winner is the side with the higher score."
+                "description": "A game of a season match's series entered by hand by a commissioner (M:GrifballWebApp.Application.SeasonMatchPage.SeasonMatchService.AddManualGame(System.Int32,GrifballWebApp.Application.SeasonMatchPage.ManualGameRequestDto,System.Threading.CancellationToken)):\nwhen the stat bot or Halo Infinite's stats have no record of it, or the game is not Halo Infinite at all (MCC, a newer\nHalo). The winner is the side with the higher score."
               }
             }
           }
@@ -7801,7 +7801,7 @@
                     "$ref": "#/components/schemas/ManualGameRequestDto"
                   }
                 ],
-                "description": "A game of a season match's series entered by hand by a commissioner (M:GrifballWebApp.Application.SeasonMatchPage.SeasonMatchService.AddManualGame(System.Int32,GrifballWebApp.Application.SeasonMatchPage.ManualGameRequestDto,System.Threading.CancellationToken)):\r\nwhen the stat bot or Halo Infinite's stats have no record of it, or the game is not Halo Infinite at all (MCC, a newer\r\nHalo). The winner is the side with the higher score."
+                "description": "A game of a season match's series entered by hand by a commissioner (M:GrifballWebApp.Application.SeasonMatchPage.SeasonMatchService.AddManualGame(System.Int32,GrifballWebApp.Application.SeasonMatchPage.ManualGameRequestDto,System.Threading.CancellationToken)):\nwhen the stat bot or Halo Infinite's stats have no record of it, or the game is not Halo Infinite at all (MCC, a newer\nHalo). The winner is the side with the higher score."
               }
             }
           }
@@ -8232,7 +8232,7 @@
                     "$ref": "#/components/schemas/SignupBodyDto"
                   }
                 ],
-                "description": "A player's signup as the signup form sends it: whose and for which season are the server's (the signed-in\r\n            player, the route's season)."
+                "description": "A player's signup as the signup form sends it: whose and for which season are the server's (the signed-in\n            player, the route's season)."
               }
             }
           }
@@ -8323,7 +8323,7 @@
         "tags": [
           "StaffStatFlags"
         ],
-        "summary": "The open flags of every game of a season match's series, for its marker on the match page. Commissioners\r\n            and sysadmins only.",
+        "summary": "The open flags of every game of a season match's series, for its marker on the match page. Commissioners\n            and sysadmins only.",
         "operationId": "GetSeasonMatchStatFlags",
         "parameters": [
           {
@@ -8378,7 +8378,7 @@
         "tags": [
           "StaffStatFlags"
         ],
-        "summary": "Staff looked at it: not wrong, or not worth fixing. 404 when it doesn't exist. Commissioners and\r\n            sysadmins only. A normal staff write, like VodController's own Dismiss: it only sets this flag's own dismissed\r\n            columns, never a merge or anything about sign-in/roles/the account, so a token may call it too (#549/#562).",
+        "summary": "Staff looked at it: not wrong, or not worth fixing. 404 when it doesn't exist. Commissioners and\n            sysadmins only. A normal staff write, like VodController's own Dismiss: it only sets this flag's own dismissed\n            columns, never a merge or anything about sign-in/roles/the account, so a token may call it too (#549/#562).",
         "operationId": "DismissStatFlag",
         "parameters": [
           {
@@ -8433,7 +8433,7 @@
         "tags": [
           "Team"
         ],
-        "summary": "The team: its record (from its matches, or the one its source spreadsheet gives for a season whose matches are\r\nnot in the app), roster and titles; its players' stats are GET seasons/{seasonID}/player-stats?teamID=.",
+        "summary": "The team: its record (from its matches, or the one its source spreadsheet gives for a season whose matches are\nnot in the app), roster and titles; its players' stats are GET seasons/{seasonID}/player-stats?teamID=.",
         "operationId": "Team",
         "parameters": [
           {
@@ -8475,7 +8475,7 @@
         "tags": [
           "Team"
         ],
-        "summary": "The franchise of the team teamID: every season's team of its league with its name (trimmed,\r\ncase ignored; a placeholder name like \"Team 1\": the team alone), newest first, with its record, roster, captain\r\nand titles, and the franchise's totals. 404 when there is no such team.",
+        "summary": "The franchise of the team teamID: every season's team of its league with its name (trimmed,\ncase ignored; a placeholder name like \"Team 1\": the team alone), newest first, with its record, roster, captain\nand titles, and the franchise's totals. 404 when there is no such team.",
         "operationId": "History",
         "parameters": [
           {
@@ -8622,7 +8622,7 @@
         "tags": [
           "Teams"
         ],
-        "summary": "A season's remaining player pool with what a captain weighs: each player's region, whether they'd captain, the timeslots they\r\nsigned up for and their career (null for one who never played).",
+        "summary": "A season's remaining player pool with what a captain weighs: each player's region, whether they'd captain, the timeslots they\nsigned up for and their career (null for one who never played).",
         "operationId": "GetDraftPoolDetails",
         "parameters": [
           {
@@ -8657,7 +8657,7 @@
         "tags": [
           "Teams"
         ],
-        "summary": "The picks suggested for a team (the one on deck unless teamID is given), best first, each with its score and\r\nreasons: how the player has played against the pool, the team's short timeslots they fill, and the captain's region.",
+        "summary": "The picks suggested for a team (the one on deck unless teamID is given), best first, each with its score and\nreasons: how the player has played against the pool, the team's short timeslots they fill, and the captain's region.",
         "operationId": "GetDraftSuggestions",
         "parameters": [
           {
@@ -10970,7 +10970,7 @@
                 "$ref": "#/components/schemas/AccessTokenScope"
               }
             ],
-            "description": "Where a personal access token works, chosen when it is made and never changed after (a new token instead of\r\nchanging one's). A token made before this existed has none stored, which deserializes as GrifballWebApp.Server.Mcp.AccessTokenScope.Mcp: what\r\nevery token did before scopes existed."
+            "description": "Where a personal access token works, chosen when it is made and never changed after (a new token instead of\nchanging one's). A token made before this existed has none stored, which deserializes as GrifballWebApp.Server.Mcp.AccessTokenScope.Mcp: what\nevery token did before scopes existed."
           },
           "readOnly": {
             "type": "boolean"
@@ -11012,7 +11012,7 @@
           "Both"
         ],
         "type": "string",
-        "description": "Where a personal access token works, chosen when it is made and never changed after (a new token instead of\r\nchanging one's). A token made before this existed has none stored, which deserializes as GrifballWebApp.Server.Mcp.AccessTokenScope.Mcp: what\r\nevery token did before scopes existed."
+        "description": "Where a personal access token works, chosen when it is made and never changed after (a new token instead of\nchanging one's). A token made before this existed has none stored, which deserializes as GrifballWebApp.Server.Mcp.AccessTokenScope.Mcp: what\nevery token did before scopes existed."
       },
       "AddGamertagHistoryRequest": {
         "required": [
@@ -11383,7 +11383,7 @@
           },
           "content": {
             "type": "string",
-            "description": "The rich text, a JSON document: paragraphs, headings, lists, images, videos and cards of the site's pages, the text\r\n            marked bold, italic, a link, a size or a font."
+            "description": "The rich text, a JSON document: paragraphs, headings, lists, images, videos and cards of the site's pages, the text\n            marked bold, italic, a link, a size or a font."
           }
         },
         "additionalProperties": false,
@@ -11565,7 +11565,7 @@
                 "$ref": "#/components/schemas/Status"
               }
             ],
-            "description": "A bracket match's or game's state, brackets-model's: sent as its number, as brackets-viewer compares it. The converter\r\nhere describes it so in the OpenAPI document (NumberEnumSchemaFilter); the one on each property is what sends it so."
+            "description": "A bracket match's or game's state, brackets-model's: sent as its number, as brackets-viewer compares it. The converter\nhere describes it so in the OpenAPI document (NumberEnumSchemaFilter); the one on each property is what sends it so."
           },
           "opponent1": {
             "allOf": [
@@ -11817,12 +11817,12 @@
           },
           "autoApprove": {
             "type": "boolean",
-            "description": "Whether a change the chat makes for them runs without asking, by default (M:GrifballWebApp.Application.Chat.GrifChat.AutoApproveAsync(GrifballWebApp.Application.Tools.ToolCaller,System.Threading.CancellationToken)); null when\r\nthey have no change to make (no tool of theirs changes data), so no setting.",
+            "description": "Whether a change the chat makes for them runs without asking, by default (M:GrifballWebApp.Application.Chat.GrifChat.AutoApproveAsync(GrifballWebApp.Application.Tools.ToolCaller,System.Threading.CancellationToken)); null when\nthey have no change to make (no tool of theirs changes data), so no setting.",
             "nullable": true
           }
         },
         "additionalProperties": false,
-        "description": "The site's chat models for the signed-in user: the ones they may use, the one their questions go to, and, when any of theirs is\r\npaid, this month's spend on them and its limit (US dollars)."
+        "description": "The site's chat models for the signed-in user: the ones they may use, the one their questions go to, and, when any of theirs is\npaid, this month's spend on them and its limit (US dollars)."
       },
       "ChatRequestDto": {
         "required": [
@@ -11853,7 +11853,7 @@
           },
           "autoApprove": {
             "type": "boolean",
-            "description": "Whether a change the chat makes runs without asking, this conversation (GrifballWebApp.Application.Chat.ChatHost.AutoApprove); null: the user's\r\nsetting (M:GrifballWebApp.Application.Chat.GrifChat.AutoApproveAsync(GrifballWebApp.Application.Tools.ToolCaller,System.Threading.CancellationToken)).",
+            "description": "Whether a change the chat makes runs without asking, this conversation (GrifballWebApp.Application.Chat.ChatHost.AutoApprove); null: the user's\nsetting (M:GrifballWebApp.Application.Chat.GrifChat.AutoApproveAsync(GrifballWebApp.Application.Tools.ToolCaller,System.Threading.CancellationToken)).",
             "nullable": true
           },
           "page": {
@@ -12215,14 +12215,14 @@
                 "$ref": "#/components/schemas/AccessTokenScope"
               }
             ],
-            "description": "Where a personal access token works, chosen when it is made and never changed after (a new token instead of\r\nchanging one's). A token made before this existed has none stored, which deserializes as GrifballWebApp.Server.Mcp.AccessTokenScope.Mcp: what\r\nevery token did before scopes existed."
+            "description": "Where a personal access token works, chosen when it is made and never changed after (a new token instead of\nchanging one's). A token made before this existed has none stored, which deserializes as GrifballWebApp.Server.Mcp.AccessTokenScope.Mcp: what\nevery token did before scopes existed."
           },
           "readOnly": {
             "type": "boolean"
           }
         },
         "additionalProperties": false,
-        "description": "What to make a token for: a name to tell it by, how many days it lasts, where it works and whether it is read-only.\r\nGrifballWebApp.Server.Mcp.CreateAccessTokenRequest.Scope and GrifballWebApp.Server.Mcp.CreateAccessTokenRequest.ReadOnly default to what every token was before they existed (MCP only, not\r\nread-only), though the site always sends them: a token's scope can't be changed later, only remade."
+        "description": "What to make a token for: a name to tell it by, how many days it lasts, where it works and whether it is read-only.\nGrifballWebApp.Server.Mcp.CreateAccessTokenRequest.Scope and GrifballWebApp.Server.Mcp.CreateAccessTokenRequest.ReadOnly default to what every token was before they existed (MCP only, not\nread-only), though the site always sends them: a token's scope can't be changed later, only remade."
       },
       "CreateUserRequestDto": {
         "required": [
@@ -12361,7 +12361,7 @@
                 "$ref": "#/components/schemas/SeasonInfoDto"
               }
             ],
-            "description": "What a season is, the same on every page that shows one, imported from the historical archive or played in the app\r\nalike. A DTO that is a season (GrifballWebApp.Application.Seasons.SeasonSummaryDto, GrifballWebApp.Application.Seasons.SeasonListItemDto) derives from it and is\r\nprojected by M:GrifballWebApp.Application.Seasons.SeasonInfoDto.Select``1(System.DateTime,System.Linq.Expressions.Expression{System.Func{GrifballWebApp.Domain.League.Season,``0}}); one about a season (a stat line, a title, a team) has it as its Season, loaded\r\nby M:GrifballWebApp.Application.Seasons.SeasonInfoDto.LoadAsync(GrifballWebApp.Application.Database.IApplicationDbContext,System.Collections.Generic.IEnumerable{System.Int32},System.DateTime,System.Threading.CancellationToken). Either way the fields are projected here only."
+            "description": "What a season is, the same on every page that shows one, imported from the historical archive or played in the app\nalike. A DTO that is a season (GrifballWebApp.Application.Seasons.SeasonSummaryDto, GrifballWebApp.Application.Seasons.SeasonListItemDto) derives from it and is\nprojected by M:GrifballWebApp.Application.Seasons.SeasonInfoDto.Select``1(System.DateTime,System.Linq.Expressions.Expression{System.Func{GrifballWebApp.Domain.League.Season,``0}}); one about a season (a stat line, a title, a team) has it as its Season, loaded\nby M:GrifballWebApp.Application.Seasons.SeasonInfoDto.LoadAsync(GrifballWebApp.Application.Database.IApplicationDbContext,System.Collections.Generic.IEnumerable{System.Int32},System.DateTime,System.Threading.CancellationToken). Either way the fields are projected here only."
           },
           "teamID": {
             "type": "integer",
@@ -12474,7 +12474,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "What someone is dragging on a season's draft board right now: a whole team (the person is its captain) or one player,\r\nand what it is over, a team (by its captain) or the draft pool; neither: over nothing that would take it."
+        "description": "What someone is dragging on a season's draft board right now: a whole team (the person is its captain) or one player,\nand what it is over, a team (by its captain) or the draft pool; neither: over nothing that would take it."
       },
       "DraftDragSeen": {
         "required": [
@@ -12501,11 +12501,11 @@
                 "$ref": "#/components/schemas/DraftDrag"
               }
             ],
-            "description": "What someone is dragging on a season's draft board right now: a whole team (the person is its captain) or one player,\r\nand what it is over, a team (by its captain) or the draft pool; neither: over nothing that would take it."
+            "description": "What someone is dragging on a season's draft board right now: a whole team (the person is its captain) or one player,\nand what it is over, a team (by its captain) or the draft pool; neither: over nothing that would take it."
           }
         },
         "additionalProperties": false,
-        "description": "Someone else's drag, as the others watching the draft see it: whose (the name the site shows, never a login name), from\r\nwhich of their tabs, and what. Shown only; nothing is saved."
+        "description": "Someone else's drag, as the others watching the draft see it: whose (the name the site shows, never a login name), from\nwhich of their tabs, and what. Shown only; nothing is saved."
       },
       "DraftLiveDto": {
         "required": [
@@ -12763,7 +12763,7 @@
           },
           "distance": {
             "type": "integer",
-            "description": "Edits between the two gamertags compared loosely (case, spaces, punctuation and a \"#1234\" suffix aside).\r\n            Only GrifballWebApp.Application.Historical.DuplicateMatch.Edits is suggested for it; a framing or word match can be many edits apart.",
+            "description": "Edits between the two gamertags compared loosely (case, spaces, punctuation and a \"#1234\" suffix aside).\n            Only GrifballWebApp.Application.Historical.DuplicateMatch.Edits is suggested for it; a framing or word match can be many edits apart.",
             "format": "int32"
           },
           "sourceSeasons": {
@@ -12825,7 +12825,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "A team name's titles across seasons (a team is one season's; the teams that carried a name from season to season\r\nare counted together), with its latest title-winning team to link to."
+        "description": "A team name's titles across seasons (a team is one season's; the teams that carried a name from season to season\nare counted together), with its latest title-winning team to link to."
       },
       "Event": {
         "required": [
@@ -13005,7 +13005,7 @@
           },
           "gamesDecidedByVote": {
             "type": "integer",
-            "description": "Of GrifballWebApp.Application.Profile.GameCareerSummaryDto.GamesPlayed, the Late League games decided by their players' vote: a win or a loss with no box\r\n            score, so left out of every stat per game.",
+            "description": "Of GrifballWebApp.Application.Profile.GameCareerSummaryDto.GamesPlayed, the Late League games decided by their players' vote: a win or a loss with no box\n            score, so left out of every stat per game.",
             "format": "int32"
           },
           "wins": {
@@ -13257,7 +13257,7 @@
             "items": {
               "$ref": "#/components/schemas/SeasonRefDto"
             },
-            "description": "The seasons the placeholder played (its stats and titles), \"Name (year)\", oldest first: who used the\r\n            gamertag then, to weigh against who holds it now."
+            "description": "The seasons the placeholder played (its stats and titles), \"Name (year)\", oldest first: who used the\n            gamertag then, to weigh against who holds it now."
           },
           "createdAt": {
             "type": "string",
@@ -13415,7 +13415,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "What the Infinite Client page shows (`Admin/HaloStatus`). Direct mode: only GrifballWebApp.Server.HaloInfinite.HaloStatusDto.Mode; the page then\r\nasks `Admin/CheckStatus` as it always has. Gateway mode: the gateway's address and admin page, whether this\r\nenvironment has an API key for it (never the key), and a fresh probe: whether the gateway answered at all\r\n(GrifballWebApp.Server.HaloInfinite.HaloStatusDto.Reachable), its Halo account's status word (GrifballWebApp.Server.HaloInfinite.HaloStatusDto.AccountStatus, from its `/health`) and\r\nwhat the test call through it answered (GrifballWebApp.Server.HaloInfinite.HaloStatusDto.ApiCode)."
+        "description": "What the Infinite Client page shows (`Admin/HaloStatus`). Direct mode: only GrifballWebApp.Server.HaloInfinite.HaloStatusDto.Mode; the page then\nasks `Admin/CheckStatus` as it always has. Gateway mode: the gateway's address and admin page, whether this\nenvironment has an API key for it (never the key), and a fresh probe: whether the gateway answered at all\n(GrifballWebApp.Server.HaloInfinite.HaloStatusDto.Reachable), its Halo account's status word (GrifballWebApp.Server.HaloInfinite.HaloStatusDto.AccountStatus, from its `/health`) and\nwhat the test call through it answered (GrifballWebApp.Server.HaloInfinite.HaloStatusDto.ApiCode)."
       },
       "HistoricalImportJobDto": {
         "required": [
@@ -13658,7 +13658,7 @@
           },
           "ladderRanksInserted": {
             "type": "integer",
-            "description": "Late League ladder rows (a player's place on a matchmaking season's ladder) added, updated and removed (no longer\r\n            on the ladder).",
+            "description": "Late League ladder rows (a player's place on a matchmaking season's ladder) added, updated and removed (no longer\n            on the ladder).",
             "format": "int32"
           },
           "ladderRanksUpdated": {
@@ -13684,7 +13684,7 @@
           },
           "recordedGamesImported": {
             "type": "integer",
-            "description": "Recorded (non-Waypoint) games added or updated; skipped as a Waypoint game's duplicate (by match ID, or the\r\n            same two teams within GrifballWebApp.Historical.Import.HistoricalImportOptions.RecordedGameWaypointWindow, details in the warnings); and\r\n            removed (no longer in the archive, or now a duplicate).",
+            "description": "Recorded (non-Waypoint) games added or updated; skipped as a Waypoint game's duplicate (by match ID, or the\n            same two teams within GrifballWebApp.Historical.Import.HistoricalImportOptions.RecordedGameWaypointWindow, details in the warnings); and\n            removed (no longer in the archive, or now a duplicate).",
             "format": "int32"
           },
           "recordedGamesSkippedAsWaypoint": {
@@ -13736,7 +13736,7 @@
           },
           "discordLinked": {
             "type": "integer",
-            "description": "Players lists: Discord IDs linked to placeholders, placeholders merged into the user with that Discord ID,\r\n            Discord matches left for a sysadmin (GamertagClaims), and regions filled in.",
+            "description": "Players lists: Discord IDs linked to placeholders, placeholders merged into the user with that Discord ID,\n            Discord matches left for a sysadmin (GamertagClaims), and regions filled in.",
             "format": "int32"
           },
           "discordMerged": {
@@ -13756,7 +13756,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Waypoint matches that are not in the database (could not be pulled, or not found), by season and phase:\r\n            that phase kept its Manual stats."
+            "description": "Waypoint matches that are not in the database (could not be pulled, or not found), by season and phase:\n            that phase kept its Manual stats."
           },
           "skipped": {
             "type": "array",
@@ -13791,7 +13791,7 @@
             "items": {
               "type": "string"
             },
-            "description": "A refresh of the sources: those whose content changed, those that failed (and why), how many were unchanged,\r\n            and the import it queued."
+            "description": "A refresh of the sources: those whose content changed, those that failed (and why), how many were unchanged,\n            and the import it queued."
           },
           "sourcesFailed": {
             "type": "array",
@@ -13939,7 +13939,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "A row of where the historical import got something from (GrifballWebApp.Domain.Archive.HistoricalProvenance), with its source's\r\n            title and links: the workbook, and the cells themselves when the source is one Google Sheets tab."
+        "description": "A row of where the historical import got something from (GrifballWebApp.Domain.Archive.HistoricalProvenance), with its source's\n            title and links: the workbook, and the cells themselves when the source is one Google Sheets tab."
       },
       "HistoricalProvenanceKind": {
         "enum": [
@@ -14861,7 +14861,7 @@
           },
           "playedAt": {
             "type": "string",
-            "description": "When it was played, which places a new game among the series' games; optional (without it, the game\r\n            goes after the others and keeps its place).",
+            "description": "When it was played, which places a new game among the series' games; optional (without it, the game\n            goes after the others and keeps its place).",
             "format": "date-time",
             "nullable": true
           },
@@ -14875,7 +14875,7 @@
           },
           "replacesSeriesGameID": {
             "type": "integer",
-            "description": "The game of the series this one replaces, as the commissioner picked it (one reported before that this\r\n            corrects); null for a new game. The site never guesses it.",
+            "description": "The game of the series this one replaces, as the commissioner picked it (one reported before that this\n            corrects); null for a new game. The site never guesses it.",
             "format": "int32",
             "nullable": true
           },
@@ -14888,7 +14888,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "A game of a season match's series entered by hand by a commissioner (M:GrifballWebApp.Application.SeasonMatchPage.SeasonMatchService.AddManualGame(System.Int32,GrifballWebApp.Application.SeasonMatchPage.ManualGameRequestDto,System.Threading.CancellationToken)):\r\nwhen the stat bot or Halo Infinite's stats have no record of it, or the game is not Halo Infinite at all (MCC, a newer\r\nHalo). The winner is the side with the higher score."
+        "description": "A game of a season match's series entered by hand by a commissioner (M:GrifballWebApp.Application.SeasonMatchPage.SeasonMatchService.AddManualGame(System.Int32,GrifballWebApp.Application.SeasonMatchPage.ManualGameRequestDto,System.Threading.CancellationToken)):\nwhen the stat bot or Halo Infinite's stats have no record of it, or the game is not Halo Infinite at all (MCC, a newer\nHalo). The winner is the side with the higher score."
       },
       "MatchDetailsDto": {
         "required": [
@@ -14945,7 +14945,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "One Halo Infinite match (its Waypoint match ID) with every stat pulled for it: each team's score and outcome, each\r\nplayer's line and the medals they earned. The season match it was reported for, when it was."
+        "description": "One Halo Infinite match (its Waypoint match ID) with every stat pulled for it: each team's score and outcome, each\nplayer's line and the medals they earned. The season match it was reported for, when it was."
       },
       "MatchDetailsMedalDto": {
         "required": [
@@ -15030,7 +15030,7 @@
           },
           "goals": {
             "type": "integer",
-            "description": "Grifball goals as GrifballWebApp.Application.Stats.GrifballGoals reads them (a custom mode's decoded, #217);\r\n            null when they can't be read yet.",
+            "description": "Grifball goals as GrifballWebApp.Application.Stats.GrifballGoals reads them (a custom mode's decoded, #217);\n            null when they can't be read yet.",
             "format": "int32",
             "nullable": true
           },
@@ -15232,7 +15232,7 @@
                 "$ref": "#/components/schemas/Status"
               }
             ],
-            "description": "A bracket match's or game's state, brackets-model's: sent as its number, as brackets-viewer compares it. The converter\r\nhere describes it so in the OpenAPI document (NumberEnumSchemaFilter); the one on each property is what sends it so."
+            "description": "A bracket match's or game's state, brackets-model's: sent as its number, as brackets-viewer compares it. The converter\nhere describes it so in the OpenAPI document (NumberEnumSchemaFilter); the one on each property is what sends it so."
           },
           "opponent1": {
             "allOf": [
@@ -15611,7 +15611,7 @@
                 "$ref": "#/components/schemas/MergeTransfers"
               }
             ],
-            "description": "What the merge page chooses to move (GrifballWebApp.Application.Profile.MergeOptions's transfers). The rest is the server's: the merge is a\r\nmanual one by the signed-in sysadmin, and season stats and championships always move."
+            "description": "What the merge page chooses to move (GrifballWebApp.Application.Profile.MergeOptions's transfers). The rest is the server's: the merge is a\nmanual one by the signed-in sysadmin, and season stats and championships always move."
           }
         },
         "additionalProperties": false
@@ -15678,7 +15678,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "What the merge page chooses to move (GrifballWebApp.Application.Profile.MergeOptions's transfers). The rest is the server's: the merge is a\r\nmanual one by the signed-in sysadmin, and season stats and championships always move."
+        "description": "What the merge page chooses to move (GrifballWebApp.Application.Profile.MergeOptions's transfers). The rest is the server's: the merge is a\nmanual one by the signed-in sysadmin, and season stats and championships always move."
       },
       "MetaInfoResponse": {
         "required": [
@@ -15755,7 +15755,7 @@
           },
           "gamesDecidedByVote": {
             "type": "integer",
-            "description": "Of GrifballWebApp.Application.Leaderboards.MetricLeaderDto.GamesPlayed, the Late League games decided by their players' vote: a win or a loss with no box\r\n            score, so left out of GrifballWebApp.Application.Leaderboards.MetricLeaderDto.PerGame.",
+            "description": "Of GrifballWebApp.Application.Leaderboards.MetricLeaderDto.GamesPlayed, the Late League games decided by their players' vote: a win or a loss with no box\n            score, so left out of GrifballWebApp.Application.Leaderboards.MetricLeaderDto.PerGame.",
             "format": "int32"
           },
           "perGame": {
@@ -16116,7 +16116,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "A cell (or row of cells) of the archive behind something a page shows: GrifballWebApp.Application.Historical.HistoricalProvenanceDto as\r\n            everyone may read it."
+        "description": "A cell (or row of cells) of the archive behind something a page shows: GrifballWebApp.Application.Historical.HistoricalProvenanceDto as\n            everyone may read it."
       },
       "PageSourcesDto": {
         "required": [
@@ -16510,7 +16510,7 @@
                 "$ref": "#/components/schemas/SeasonInfoDto"
               }
             ],
-            "description": "What a season is, the same on every page that shows one, imported from the historical archive or played in the app\r\nalike. A DTO that is a season (GrifballWebApp.Application.Seasons.SeasonSummaryDto, GrifballWebApp.Application.Seasons.SeasonListItemDto) derives from it and is\r\nprojected by M:GrifballWebApp.Application.Seasons.SeasonInfoDto.Select``1(System.DateTime,System.Linq.Expressions.Expression{System.Func{GrifballWebApp.Domain.League.Season,``0}}); one about a season (a stat line, a title, a team) has it as its Season, loaded\r\nby M:GrifballWebApp.Application.Seasons.SeasonInfoDto.LoadAsync(GrifballWebApp.Application.Database.IApplicationDbContext,System.Collections.Generic.IEnumerable{System.Int32},System.DateTime,System.Threading.CancellationToken). Either way the fields are projected here only."
+            "description": "What a season is, the same on every page that shows one, imported from the historical archive or played in the app\nalike. A DTO that is a season (GrifballWebApp.Application.Seasons.SeasonSummaryDto, GrifballWebApp.Application.Seasons.SeasonListItemDto) derives from it and is\nprojected by M:GrifballWebApp.Application.Seasons.SeasonInfoDto.Select``1(System.DateTime,System.Linq.Expressions.Expression{System.Func{GrifballWebApp.Domain.League.Season,``0}}); one about a season (a stat line, a title, a team) has it as its Season, loaded\nby M:GrifballWebApp.Application.Seasons.SeasonInfoDto.LoadAsync(GrifballWebApp.Application.Database.IApplicationDbContext,System.Collections.Generic.IEnumerable{System.Int32},System.DateTime,System.Threading.CancellationToken). Either way the fields are projected here only."
           },
           "gameVersionID": {
             "type": "integer",
@@ -16693,7 +16693,7 @@
           },
           "punches": {
             "type": "integer",
-            "description": "Ball punches and sword kills: null when none of the games records them (an Infinite mode decoded from its\r\n            score does, #217).",
+            "description": "Ball punches and sword kills: null when none of the games records them (an Infinite mode decoded from its\n            score does, #217).",
             "format": "int32",
             "nullable": true
           },
@@ -16728,7 +16728,7 @@
                 "$ref": "#/components/schemas/SeasonInfoDto"
               }
             ],
-            "description": "What a season is, the same on every page that shows one, imported from the historical archive or played in the app\r\nalike. A DTO that is a season (GrifballWebApp.Application.Seasons.SeasonSummaryDto, GrifballWebApp.Application.Seasons.SeasonListItemDto) derives from it and is\r\nprojected by M:GrifballWebApp.Application.Seasons.SeasonInfoDto.Select``1(System.DateTime,System.Linq.Expressions.Expression{System.Func{GrifballWebApp.Domain.League.Season,``0}}); one about a season (a stat line, a title, a team) has it as its Season, loaded\r\nby M:GrifballWebApp.Application.Seasons.SeasonInfoDto.LoadAsync(GrifballWebApp.Application.Database.IApplicationDbContext,System.Collections.Generic.IEnumerable{System.Int32},System.DateTime,System.Threading.CancellationToken). Either way the fields are projected here only."
+            "description": "What a season is, the same on every page that shows one, imported from the historical archive or played in the app\nalike. A DTO that is a season (GrifballWebApp.Application.Seasons.SeasonSummaryDto, GrifballWebApp.Application.Seasons.SeasonListItemDto) derives from it and is\nprojected by M:GrifballWebApp.Application.Seasons.SeasonInfoDto.Select``1(System.DateTime,System.Linq.Expressions.Expression{System.Func{GrifballWebApp.Domain.League.Season,``0}}); one about a season (a stat line, a title, a team) has it as its Season, loaded\nby M:GrifballWebApp.Application.Seasons.SeasonInfoDto.LoadAsync(GrifballWebApp.Application.Database.IApplicationDbContext,System.Collections.Generic.IEnumerable{System.Int32},System.DateTime,System.Threading.CancellationToken). Either way the fields are projected here only."
           },
           "gameVersionID": {
             "type": "integer",
@@ -16761,7 +16761,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "A profile's season line: the season stats row every page shows (GrifballWebApp.Application.Seasons.SeasonPlayerStatDto),\r\n            with the season it is of."
+        "description": "A profile's season line: the season stats row every page shows (GrifballWebApp.Application.Seasons.SeasonPlayerStatDto),\n            with the season it is of."
       },
       "PossibleMatchDto": {
         "required": [
@@ -16908,7 +16908,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "A page and who is on it: the members by name, and how many guests. Its subject is what it is about, by name (whose\r\nprofile, which season, team or match); null for a page about nothing in particular, or nothing the public may see."
+        "description": "A page and who is on it: the members by name, and how many guests. Its subject is what it is about, by name (whose\nprofile, which season, team or match); null for a page about nothing in particular, or nothing the public may see."
       },
       "PresenceSnapshot": {
         "required": [
@@ -16939,7 +16939,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "Who is on the site now, as the footer shows it: how many (members, each counted once however many tabs they have open,\r\nand guests, a tab each), and the pages they are on, the busiest first, with the members on each by name. A page is its\r\nroute; a staff page, or the page of a season not announced yet, is the staff area alone (GrifballWebApp.Application.Live.PresenceSnapshot.StaffArea)."
+        "description": "Who is on the site now, as the footer shows it: how many (members, each counted once however many tabs they have open,\nand guests, a tab each), and the pages they are on, the busiest first, with the members on each by name. A page is its\nroute; a staff page, or the page of a season not announced yet, is the staff area alone (GrifballWebApp.Application.Live.PresenceSnapshot.StaffArea)."
       },
       "ProblemDetails": {
         "type": "object",
@@ -17176,7 +17176,7 @@
           },
           "open": {
             "type": "boolean",
-            "description": "Matchmaking runs here, so joining is allowed: not in a preview without Discord, where the matchmaking tick is off\r\nand nobody who joined would ever be matched."
+            "description": "Matchmaking runs here, so joining is allowed: not in a preview without Discord, where the matchmaking tick is off\nand nobody who joined would ever be matched."
           },
           "signedIn": {
             "type": "boolean"
@@ -17251,7 +17251,7 @@
           },
           "matchedName": {
             "type": "string",
-            "description": "The Discord or display name the search matched, when that is not the name shown (and no past gamertag\r\n            was matched); else null.",
+            "description": "The Discord or display name the search matched, when that is not the name shown (and no past gamertag\n            was matched); else null.",
             "nullable": true
           },
           "kind": {
@@ -17260,7 +17260,7 @@
                 "$ref": "#/components/schemas/QuickSearchPlayerKind"
               }
             ],
-            "description": "Where the name comes from, so two players of one name can be told apart (a gamertag's holder today may\r\n            not be who used it in the archive): GrifballWebApp.Application.Search.QuickSearchPlayerKind.Xbox when it is the gamertag their Xbox\r\n            account holds now, GrifballWebApp.Application.Search.QuickSearchPlayerKind.Archive for a player of the imported archive no Xbox account\r\n            is linked to; null otherwise (a signed-up player known by a Discord or display name).",
+            "description": "Where the name comes from, so two players of one name can be told apart (a gamertag's holder today may\n            not be who used it in the archive): GrifballWebApp.Application.Search.QuickSearchPlayerKind.Xbox when it is the gamertag their Xbox\n            account holds now, GrifballWebApp.Application.Search.QuickSearchPlayerKind.Archive for a player of the imported archive no Xbox account\n            is linked to; null otherwise (a signed-up player known by a Discord or display name).",
             "nullable": true
           },
           "years": {
@@ -17602,12 +17602,12 @@
           },
           "discordThreadID": {
             "type": "string",
-            "description": "The request's Discord thread, as text: a Discord ID (~1.3e18) is past what a JavaScript number holds, so the browser\r\nwould read it as a number rounded, another thread.",
+            "description": "The request's Discord thread, as text: a Discord ID (~1.3e18) is past what a JavaScript number holds, so the browser\nwould read it as a number rounded, another thread.",
             "nullable": true
           },
           "whyNotApprovable": {
             "type": "string",
-            "description": "Why the request can only be rejected now (the match has a result since, or lost a team), or null when it can still be\r\napproved: the dashboard then offers only Reject, and says why.",
+            "description": "Why the request can only be rejected now (the match has a result since, or lost a team), or null when it can still be\napproved: the dashboard then offers only Reject, and says why.",
             "nullable": true
           },
           "canApprove": {
@@ -17993,7 +17993,7 @@
           },
           "homeTeam": {
             "type": "string",
-            "description": "The home team as the schedule shows it: its name, then its captain in parentheses (when it has one and the\r\n            name doesn't already say it)."
+            "description": "The home team as the schedule shows it: its name, then its captain in parentheses (when it has one and the\n            name doesn't already say it)."
           },
           "awayTeam": {
             "type": "string"
@@ -18226,7 +18226,7 @@
           "Tournament"
         ],
         "type": "string",
-        "description": "What kind of competition a season is: which sections its page has. Late League is not a season at all but\r\n            matchmaking (GrifballWebApp.Domain.LateLeague.MatchmakingSeason)."
+        "description": "What kind of competition a season is: which sections its page has. Late League is not a season at all but\n            matchmaking (GrifballWebApp.Domain.LateLeague.MatchmakingSeason)."
       },
       "SeasonInfoDto": {
         "required": [
@@ -18332,7 +18332,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "What a season is, the same on every page that shows one, imported from the historical archive or played in the app\r\nalike. A DTO that is a season (GrifballWebApp.Application.Seasons.SeasonSummaryDto, GrifballWebApp.Application.Seasons.SeasonListItemDto) derives from it and is\r\nprojected by M:GrifballWebApp.Application.Seasons.SeasonInfoDto.Select``1(System.DateTime,System.Linq.Expressions.Expression{System.Func{GrifballWebApp.Domain.League.Season,``0}}); one about a season (a stat line, a title, a team) has it as its Season, loaded\r\nby M:GrifballWebApp.Application.Seasons.SeasonInfoDto.LoadAsync(GrifballWebApp.Application.Database.IApplicationDbContext,System.Collections.Generic.IEnumerable{System.Int32},System.DateTime,System.Threading.CancellationToken). Either way the fields are projected here only."
+        "description": "What a season is, the same on every page that shows one, imported from the historical archive or played in the app\nalike. A DTO that is a season (GrifballWebApp.Application.Seasons.SeasonSummaryDto, GrifballWebApp.Application.Seasons.SeasonListItemDto) derives from it and is\nprojected by M:GrifballWebApp.Application.Seasons.SeasonInfoDto.Select``1(System.DateTime,System.Linq.Expressions.Expression{System.Func{GrifballWebApp.Domain.League.Season,``0}}); one about a season (a stat line, a title, a team) has it as its Season, loaded\nby M:GrifballWebApp.Application.Seasons.SeasonInfoDto.LoadAsync(GrifballWebApp.Application.Database.IApplicationDbContext,System.Collections.Generic.IEnumerable{System.Int32},System.DateTime,System.Threading.CancellationToken). Either way the fields are projected here only."
       },
       "SeasonListItemDto": {
         "required": [
@@ -18486,7 +18486,7 @@
                 "$ref": "#/components/schemas/SeasonSummaryDto"
               }
             ],
-            "description": "A season's page header: what it is, its champions, and how much of each kind of data it has, so the page can say\r\nwhat is missing (a season backfilled from the historical archive has teams and stats but no signups or schedule;\r\none with Waypoint matches has those too).",
+            "description": "A season's page header: what it is, its champions, and how much of each kind of data it has, so the page can say\nwhat is missing (a season backfilled from the historical archive has teams and stats but no signups or schedule;\none with Waypoint matches has those too).",
             "nullable": true
           },
           "standings": {
@@ -18515,7 +18515,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "A season's page as it shows it: its summary (header, champions, awards), standings, scheduled and unscheduled matches\r\n(this week's are the scheduled ones), and its players' stats, the season's whole. Its bracket, teams page and team\r\npages have topics of their own."
+        "description": "A season's page as it shows it: its summary (header, champions, awards), standings, scheduled and unscheduled matches\n(this week's are the scheduled ones), and its players' stats, the season's whole. Its bracket, teams page and team\npages have topics of their own."
       },
       "SeasonMatchDecisionDto": {
         "enum": [
@@ -18662,12 +18662,12 @@
                 "$ref": "#/components/schemas/SeasonMatchDecisionDto"
               }
             ],
-            "description": "What decided the match (its games, a forfeit, a BYE); null while undecided. The model's own answer\r\n            (SeasonMatch.DecidedBy), so the page need not work it out from the two results.",
+            "description": "What decided the match (its games, a forfeit, a BYE); null while undecided. The model's own answer\n            (SeasonMatch.DecidedBy), so the page need not work it out from the two results.",
             "nullable": true
           },
           "canUndo": {
             "type": "boolean",
-            "description": "Whether Undo Result would be taken: it has anything to take back (SeasonMatch.CanUndoResult), a result other\r\n            than a BYE's or the games of an undecided series, and in a bracket what the result sent on can be taken back too\r\n            (BracketService.UndoAdvancementRefusalAsync: no later match it fed has a result or games of its own)."
+            "description": "Whether Undo Result would be taken: it has anything to take back (SeasonMatch.CanUndoResult), a result other\n            than a BYE's or the games of an undecided series, and in a bracket what the result sent on can be taken back too\n            (BracketService.UndoAdvancementRefusalAsync: no later match it fed has a result or games of its own)."
           },
           "scheduledTime": {
             "type": "string",
@@ -18694,7 +18694,7 @@
           },
           "isImported": {
             "type": "boolean",
-            "description": "The season was imported from the historical archive: its games are not entered by hand (the next\r\n            import would remove them)."
+            "description": "The season was imported from the historical archive: its games are not entered by hand (the next\n            import would remove them)."
           },
           "bracketInfo": {
             "allOf": [
@@ -18786,7 +18786,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "A season still to start that won't be public by the time its signups open (Season.NotPublicBySignups): players can't sign up\r\nfor a season they can't see, so its \"Public at\" needs setting no later than its signups open (#435)."
+        "description": "A season still to start that won't be public by the time its signups open (Season.NotPublicBySignups): players can't sign up\nfor a season they can't see, so its \"Public at\" needs setting no later than its signups open (#435)."
       },
       "SeasonPlayerStatDto": {
         "required": [
@@ -18929,7 +18929,7 @@
           },
           "punches": {
             "type": "integer",
-            "description": "Ball punches and sword kills: null when none of the games records them (an Infinite mode decoded from its\r\n            score does, #217).",
+            "description": "Ball punches and sword kills: null when none of the games records them (an Infinite mode decoded from its\n            score does, #217).",
             "format": "int32",
             "nullable": true
           },
@@ -19178,7 +19178,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "A season's page header: what it is, its champions, and how much of each kind of data it has, so the page can say\r\nwhat is missing (a season backfilled from the historical archive has teams and stats but no signups or schedule;\r\none with Waypoint matches has those too)."
+        "description": "A season's page header: what it is, its champions, and how much of each kind of data it has, so the page can say\nwhat is missing (a season backfilled from the historical archive has teams and stats but no signups or schedule;\none with Waypoint matches has those too)."
       },
       "SeasonTeamDto": {
         "required": [
@@ -19323,7 +19323,7 @@
         "properties": {
           "mmr": {
             "type": "integer",
-            "description": "The player's Late League rating; null for a player who has never played matchmaking (everyone starts at\r\n            the same default, which says nothing about them).",
+            "description": "The player's Late League rating; null for a player who has never played matchmaking (everyone starts at\n            the same default, which says nothing about them).",
             "format": "int32",
             "nullable": true
           },
@@ -19351,7 +19351,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "The stat strip at the top of a profile (its service record): MMR, and career games, wins, K/D and bomb scores over\r\nleague seasons, over matchmaking (Late League), and over both."
+        "description": "The stat strip at the top of a profile (its service record): MMR, and career games, wins, K/D and bomb scores over\nleague seasons, over matchmaking (Late League), and over both."
       },
       "ServiceRecordTotalsDto": {
         "required": [
@@ -19404,7 +19404,7 @@
           },
           "uncountedBombScoreGames": {
             "type": "integer",
-            "description": "Halo Infinite games whose goals can't be read (a custom mode's packed Score not decoded yet, see #217),\r\n            left out of GrifballWebApp.Application.Profile.ServiceRecordTotalsDto.BombScores.",
+            "description": "Halo Infinite games whose goals can't be read (a custom mode's packed Score not decoded yet, see #217),\n            left out of GrifballWebApp.Application.Profile.ServiceRecordTotalsDto.BombScores.",
             "format": "int32"
           }
         },
@@ -19527,7 +19527,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "A player's signup as the signup form sends it: whose and for which season are the server's (the signed-in\r\n            player, the route's season)."
+        "description": "A player's signup as the signup form sends it: whose and for which season are the server's (the signed-in\n            player, the route's season)."
       },
       "SignupResponseDto": {
         "required": [
@@ -19703,7 +19703,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "A span: OffsetMs from the trace's first span. Status is Unset, Ok or Error.\r\nService is its service.name: this app's, or one in front of it or that it calls (TelemetryQuery:EdgeServices,\r\nDownstreamServices)."
+        "description": "A span: OffsetMs from the trace's first span. Status is Unset, Ok or Error.\nService is its service.name: this app's, or one in front of it or that it calls (TelemetryQuery:EdgeServices,\nDownstreamServices)."
       },
       "SpanEventDto": {
         "required": [
@@ -19903,7 +19903,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "A weapon a stance can hold: GrifballWebApp.Application.Spartan.SpartanCatalogWeapon.Tags are the action pose weaponTagIds that mean it, GrifballWebApp.Application.Spartan.SpartanCatalogWeapon.CoreType the Halo weapon\r\ncore (e.g. WeaponCommando) whose equipped theme gives its coating (null when it has none), GrifballWebApp.Application.Spartan.SpartanCatalogWeapon.Coatings its coating ids."
+        "description": "A weapon a stance can hold: GrifballWebApp.Application.Spartan.SpartanCatalogWeapon.Tags are the action pose weaponTagIds that mean it, GrifballWebApp.Application.Spartan.SpartanCatalogWeapon.CoreType the Halo weapon\ncore (e.g. WeaponCommando) whose equipped theme gives its coating (null when it has none), GrifballWebApp.Application.Spartan.SpartanCatalogWeapon.Coatings its coating ids."
       },
       "SpartanChoice": {
         "required": [
@@ -20186,7 +20186,7 @@
                 "$ref": "#/components/schemas/StatFlagRule"
               }
             ],
-            "description": "A plain rule a GrifballWebApp.Domain.Archive.StatFlag is found by: conservative thresholds, each one in one place - fixed ones in\r\nStatFlagThresholds, the team size and accuracy ones configurable (StatFlagOptions, fourth review), both in the\r\nApplication's StatFlagService - not spread through the checks."
+            "description": "A plain rule a GrifballWebApp.Domain.Archive.StatFlag is found by: conservative thresholds, each one in one place - fixed ones in\nStatFlagThresholds, the team size and accuracy ones configurable (StatFlagOptions, fourth review), both in the\nApplication's StatFlagService - not spread through the checks."
           },
           "matchID": {
             "type": "string",
@@ -20200,13 +20200,13 @@
           },
           "seasonMatchID": {
             "type": "integer",
-            "description": "The season match the flagged game belongs to, when it belongs to one (a Halo pull not yet reported to\r\n            a match has none): to link the staff list to the match page.",
+            "description": "The season match the flagged game belongs to, when it belongs to one (a Halo pull not yet reported to\n            a match has none): to link the staff list to the match page.",
             "format": "int32",
             "nullable": true
           },
           "gameNumber": {
             "type": "integer",
-            "description": "The flagged game's number in its series, when the flag is about one particular game of it; null for a\r\n            flag about the series as a whole (StatFlagRule.SeriesDoesNotMatchGames).",
+            "description": "The flagged game's number in its series, when the flag is about one particular game of it; null for a\n            flag about the series as a whole (StatFlagRule.SeriesDoesNotMatchGames).",
             "format": "int32",
             "nullable": true
           },
@@ -20217,7 +20217,7 @@
           },
           "playerName": {
             "type": "string",
-            "description": "The name shown for GrifballWebApp.Application.StatFlags.StatFlagDto.PlayerUserID (UserNames.Pick); null when the rule is about the whole\r\n            game, or the player has since been merged away.",
+            "description": "The name shown for GrifballWebApp.Application.StatFlags.StatFlagDto.PlayerUserID (UserNames.Pick); null when the rule is about the whole\n            game, or the player has since been merged away.",
             "nullable": true
           },
           "reason": {
@@ -20229,7 +20229,7 @@
           },
           "gamePlayedAt": {
             "type": "string",
-            "description": "When the flagged game is a recorded game outside any series (an imported scrim, a Late League\r\n            matchmaking game): there's no page to link it to, so staff are shown what it was instead - when it was played\r\n            and its sides. Null otherwise (there's a page to link to: GrifballWebApp.Application.StatFlags.StatFlagDto.SeasonMatchID, or the Halo match's own\r\n            page).",
+            "description": "When the flagged game is a recorded game outside any series (an imported scrim, a Late League\n            matchmaking game): there's no page to link it to, so staff are shown what it was instead - when it was played\n            and its sides. Null otherwise (there's a page to link to: GrifballWebApp.Application.StatFlags.StatFlagDto.SeasonMatchID, or the Halo match's own\n            page).",
             "format": "date-time",
             "nullable": true
           },
@@ -20259,7 +20259,7 @@
           "UnusualForPlayer"
         ],
         "type": "string",
-        "description": "A plain rule a GrifballWebApp.Domain.Archive.StatFlag is found by: conservative thresholds, each one in one place - fixed ones in\r\nStatFlagThresholds, the team size and accuracy ones configurable (StatFlagOptions, fourth review), both in the\r\nApplication's StatFlagService - not spread through the checks."
+        "description": "A plain rule a GrifballWebApp.Domain.Archive.StatFlag is found by: conservative thresholds, each one in one place - fixed ones in\nStatFlagThresholds, the team size and accuracy ones configurable (StatFlagOptions, fourth review), both in the\nApplication's StatFlagService - not spread through the checks."
       },
       "StatLeaderRowDto": {
         "required": [
@@ -20346,7 +20346,7 @@
           5
         ],
         "type": "integer",
-        "description": "A bracket match's or game's state, brackets-model's: sent as its number, as brackets-viewer compares it. The converter\r\nhere describes it so in the OpenAPI document (NumberEnumSchemaFilter); the one on each property is what sends it so.",
+        "description": "A bracket match's or game's state, brackets-model's: sent as its number, as brackets-viewer compares it. The converter\nhere describes it so in the OpenAPI document (NumberEnumSchemaFilter); the one on each property is what sends it so.",
         "format": "int32"
       },
       "SubmitGamertagClaimRequest": {
@@ -20414,7 +20414,7 @@
                 "$ref": "#/components/schemas/SeasonInfoDto"
               }
             ],
-            "description": "What a season is, the same on every page that shows one, imported from the historical archive or played in the app\r\nalike. A DTO that is a season (GrifballWebApp.Application.Seasons.SeasonSummaryDto, GrifballWebApp.Application.Seasons.SeasonListItemDto) derives from it and is\r\nprojected by M:GrifballWebApp.Application.Seasons.SeasonInfoDto.Select``1(System.DateTime,System.Linq.Expressions.Expression{System.Func{GrifballWebApp.Domain.League.Season,``0}}); one about a season (a stat line, a title, a team) has it as its Season, loaded\r\nby M:GrifballWebApp.Application.Seasons.SeasonInfoDto.LoadAsync(GrifballWebApp.Application.Database.IApplicationDbContext,System.Collections.Generic.IEnumerable{System.Int32},System.DateTime,System.Threading.CancellationToken). Either way the fields are projected here only."
+            "description": "What a season is, the same on every page that shows one, imported from the historical archive or played in the app\nalike. A DTO that is a season (GrifballWebApp.Application.Seasons.SeasonSummaryDto, GrifballWebApp.Application.Seasons.SeasonListItemDto) derives from it and is\nprojected by M:GrifballWebApp.Application.Seasons.SeasonInfoDto.Select``1(System.DateTime,System.Linq.Expressions.Expression{System.Func{GrifballWebApp.Domain.League.Season,``0}}); one about a season (a stat line, a title, a team) has it as its Season, loaded\nby M:GrifballWebApp.Application.Seasons.SeasonInfoDto.LoadAsync(GrifballWebApp.Application.Database.IApplicationDbContext,System.Collections.Generic.IEnumerable{System.Int32},System.DateTime,System.Threading.CancellationToken). Either way the fields are projected here only."
           },
           "recordFromSource": {
             "type": "boolean",
@@ -20530,7 +20530,7 @@
                 "$ref": "#/components/schemas/SeasonInfoDto"
               }
             ],
-            "description": "What a season is, the same on every page that shows one, imported from the historical archive or played in the app\r\nalike. A DTO that is a season (GrifballWebApp.Application.Seasons.SeasonSummaryDto, GrifballWebApp.Application.Seasons.SeasonListItemDto) derives from it and is\r\nprojected by M:GrifballWebApp.Application.Seasons.SeasonInfoDto.Select``1(System.DateTime,System.Linq.Expressions.Expression{System.Func{GrifballWebApp.Domain.League.Season,``0}}); one about a season (a stat line, a title, a team) has it as its Season, loaded\r\nby M:GrifballWebApp.Application.Seasons.SeasonInfoDto.LoadAsync(GrifballWebApp.Application.Database.IApplicationDbContext,System.Collections.Generic.IEnumerable{System.Int32},System.DateTime,System.Threading.CancellationToken). Either way the fields are projected here only."
+            "description": "What a season is, the same on every page that shows one, imported from the historical archive or played in the app\nalike. A DTO that is a season (GrifballWebApp.Application.Seasons.SeasonSummaryDto, GrifballWebApp.Application.Seasons.SeasonListItemDto) derives from it and is\nprojected by M:GrifballWebApp.Application.Seasons.SeasonInfoDto.Select``1(System.DateTime,System.Linq.Expressions.Expression{System.Func{GrifballWebApp.Domain.League.Season,``0}}); one about a season (a stat line, a title, a team) has it as its Season, loaded\nby M:GrifballWebApp.Application.Seasons.SeasonInfoDto.LoadAsync(GrifballWebApp.Application.Database.IApplicationDbContext,System.Collections.Generic.IEnumerable{System.Int32},System.DateTime,System.Threading.CancellationToken). Either way the fields are projected here only."
           },
           "wins": {
             "type": "integer",
@@ -20808,7 +20808,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "A team's timeslots, each of its season's: its captain's own (GrifballWebApp.Application.Scheduling.TeamSlots.SetByCaptain), else its roster's (a slot is\r\nthe team's when enough of its players can play it: the season's rule)."
+        "description": "A team's timeslots, each of its season's: its captain's own (GrifballWebApp.Application.Scheduling.TeamSlots.SetByCaptain), else its roster's (a slot is\nthe team's when enough of its players can play it: the season's rule)."
       },
       "TeamStandingDto": {
         "required": [
@@ -20867,7 +20867,7 @@
                 "$ref": "#/components/schemas/SeasonSummaryDto"
               }
             ],
-            "description": "A season's page header: what it is, its champions, and how much of each kind of data it has, so the page can say\r\nwhat is missing (a season backfilled from the historical archive has teams and stats but no signups or schedule;\r\none with Waypoint matches has those too).",
+            "description": "A season's page header: what it is, its champions, and how much of each kind of data it has, so the page can say\nwhat is missing (a season backfilled from the historical archive has teams and stats but no signups or schedule;\none with Waypoint matches has those too).",
             "nullable": true
           },
           "teams": {
@@ -20970,7 +20970,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "One of a season's timeslots suggested for a match (M:GrifballWebApp.Application.Scheduling.SchedulingService.SuggestAsync(System.Int32,System.Nullable{System.DateTime},System.Nullable{System.DateTime},System.Int32,System.Threading.CancellationToken)): when (UTC), what is wrong\r\nwith it (warnings only: a refused one isn't suggested), and how many of each team's players can play it."
+        "description": "One of a season's timeslots suggested for a match (M:GrifballWebApp.Application.Scheduling.SchedulingService.SuggestAsync(System.Int32,System.Nullable{System.DateTime},System.Nullable{System.DateTime},System.Int32,System.Threading.CancellationToken)): when (UTC), what is wrong\nwith it (warnings only: a refused one isn't suggested), and how many of each team's players can play it."
       },
       "TitleDto": {
         "required": [
@@ -21175,7 +21175,7 @@
           },
           "homeTeam": {
             "type": "string",
-            "description": "The home team as the schedule shows it: its name, then its captain in parentheses (when it has one and the\r\n            name doesn't already say it)."
+            "description": "The home team as the schedule shows it: its name, then its captain in parentheses (when it has one and the\n            name doesn't already say it)."
           },
           "awayTeam": {
             "type": "string"
@@ -21530,7 +21530,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "The colours and font a player chose for the site: the seed colours (#rgb or #rrggbb), the font, and the era\r\n            of the preset they started from (empty for none)."
+        "description": "The colours and font a player chose for the site: the seed colours (#rgb or #rrggbb), the font, and the era\n            of the preset they started from (empty for none)."
       },
       "ViewerDataDto": {
         "required": [

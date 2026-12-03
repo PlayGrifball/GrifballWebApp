@@ -39,7 +39,7 @@
                   <span class="hud-label lb-card__badge">Min 5 GP</span>
                 }
               </div>
-              <a class="hud-more lb-card__more" [routerLink]="['/season', shownSeasonID()]" [queryParams]="{ rankBy: card.metric.id, phase: activePhaseQueryParam() }" fragment="season-players">Full table &gt;</a>
+              <a class="hud-more lb-card__more" [routerLink]="['/season', shownSeasonID()]" [queryParams]="{ rankBy: card.metric.id, phase: activePhaseQueryParam() }" fragment="season-players">Full table<span class="visually-hidden"> for {{card.metric.label}}</span> <span aria-hidden="true">&gt;</span></a>
             </header>
 
             <div class="lb-card__scroll hud-lb-card__scroll" tabindex="0" role="region" [attr.aria-label]="card.metric.label + ' leaderboard'"> <!-- //NOSONAR(S6845): a scrollable region, focusable so a keyboard can scroll it -->

@@ -38,44 +38,48 @@
         <input type="search" class="lb-search" placeholder="Filter by gamertag" aria-label="Filter players by gamertag" [value]="cardsQuery()" (input)="searchCards($event)">
       </div>
 
-      <div class="hud-lb-grid">
-        @for (card of statCards(); track card.id) {
-          <section [id]="'alltime-card-' + card.id" class="hud-lb-card hud-panel hud-panel--chamfer" [attr.aria-labelledby]="'alltime-title-' + card.id">
-            <header class="lb-card__head hud-lb-card__head">
-              <div class="lb-card__title-wrap">
-                <h2 [id]="'alltime-title-' + card.id" class="hud-lb-card__title">{{card.title}}</h2>
-                @if (card.isRate) {
-                  <span class="hud-label lb-card__badge">Min 50 GP</span>
+      @if (statCards().length > 0) {
+        <div class="hud-lb-grid">
+          @for (card of statCards(); track card.id) {
+            <section [id]="'alltime-card-' + card.id" class="hud-lb-card hud-panel hud-panel--chamfer" [attr.aria-labelledby]="'alltime-title-' + card.id">
+              <header class="lb-card__head hud-lb-card__head">
+                <div class="lb-card__title-wrap">
+                  <h2 [id]="'alltime-title-' + card.id" class="hud-lb-card__title">{{card.title}}</h2>
+                  @if (card.isRate) {
+                    <span class="hud-label lb-card__badge">Min 50 GP</span>
+                  }
+                </div>
+                @if (card.tableBoard; as tb) {
+                  <button type="button" class="hud-more lb-card__more" (click)="board.set(tb)">Full table<span class="visually-hidden"> for {{card.title}}</span> <span aria-hidden="true">&gt;</span></button>
+                }
+              </header>
+              <div class="lb-card__scroll hud-lb-card__scroll" tabindex="0" role="region" [attr.aria-label]="card.title + ' leaderboard'"> <!-- //NOSONAR(S6845): a scrollable region, focusable so a keyboard can scroll it -->
+                @if (card.filteredLeaders.length > 0) {
+                  <ol class="hud-lb-list">
+                    @for (r of card.filteredLeaders; track r.userID) {
+                      <li class="hud-lb-row" [class.board__row--highlighted]="spotlight()?.userID === r.userID">
+                        <span class="hud-lb-row__rank">{{r.rank}}</span>
+                        <div class="hud-lb-row__who">
+                          <a class="hud-lb-row__entity hud-text-link" [routerLink]="['/profile', r.userID]" [title]="r.gamertag">{{r.gamertag}}</a>
+                          <div class="hud-lb-row__meta hud-muted">{{r.gamesPlayed}} GP · {{r.seasonsCount}} {{r.seasonsCount === 1 ? 'Season' : 'Seasons'}}</div>
+                        </div>
+                        <span class="hud-lb-row__val">{{r.valueText}}</span>
+                      </li>
+                    }
+                  </ol>
+                } @else {
+                  <p class="hud-muted hud-lb-empty">No players match.</p>
                 }
               </div>
-              @if (card.tableBoard; as tb) {
-                <button type="button" class="hud-more lb-card__more" (click)="board.set(tb)">Full table &gt;</button>
-              }
-            </header>
-            <div class="lb-card__scroll hud-lb-card__scroll" tabindex="0" role="region" [attr.aria-label]="card.title + ' leaderboard'"> <!-- //NOSONAR(S6845): a scrollable region, focusable so a keyboard can scroll it -->
-              @if (card.filteredLeaders.length > 0) {
-                <ol class="hud-lb-list">
-                  @for (r of card.filteredLeaders; track r.userID) {
-                    <li class="hud-lb-row" [class.board__row--highlighted]="spotlight()?.userID === r.userID">
-                      <span class="hud-lb-row__rank">{{r.rank}}</span>
-                      <div class="hud-lb-row__who">
-                        <a class="hud-lb-row__entity hud-text-link" [routerLink]="['/profile', r.userID]" [title]="r.gamertag">{{r.gamertag}}</a>
-                        <div class="hud-lb-row__meta hud-muted">{{r.gamesPlayed}} GP · {{r.seasonsCount}} {{r.seasonsCount === 1 ? 'Season' : 'Seasons'}}</div>
-                      </div>
-                      <span class="hud-lb-row__val">{{r.valueText}}</span>
-                    </li>
-                  }
-                </ol>
-              } @else {
-                <p class="hud-muted hud-lb-empty">No players match.</p>
-              }
-            </div>
-          </section>
-        }
-      </div>
+            </section>
+          }
+        </div>
 
-      @if (hasRateCard()) {
-        <p class="hud-muted lb-rate-note">Rate cards (per-game, K/D, Win %, averages) require at least 50 games played to rank.</p>
+        @if (hasRateCard()) {
+          <p class="hud-muted lb-rate-note">Rate cards (per-game, K/D, Win %, averages) require at least 50 games played to rank.</p>
+        }
+      } @else {
+        <p class="hud-empty">No stat leaderboards available for the selected formats.</p>
       }
     } @else {
       <!-- Scrolls sideways on phones: focusable, so it scrolls with the keyboard too -->

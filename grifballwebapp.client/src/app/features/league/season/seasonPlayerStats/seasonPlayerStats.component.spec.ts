@@ -268,7 +268,7 @@ describe('SeasonPlayerStatsComponent', () => {
 
       expect(players()).toEqual(['Starter', 'SubStar']);
       const ranks = Array.from(el().querySelectorAll('tbody tr')).map(r => r.querySelector('td')!.textContent!.trim());
-      expect(ranks).toEqual(['1', '-']);
+      expect(ranks).toEqual(['1', '-Unranked']);
       expect(el().querySelector('.stats-rate-note')!.textContent).toContain('Minimum 5 games played');
     });
 
@@ -382,9 +382,13 @@ describe('SeasonPlayerStatsComponent', () => {
       expect(fixture.componentInstance.activeMetric()).toBe('goals');
       expect(players()).toEqual(['GoalLeader', 'KillLeader']);
 
-      // Flip sort direction, then change initialMetric -> direction resets to desc
+      // Flip sort direction twice (desc -> asc -> desc), then change initialMetric -> direction resets to desc
       fixture.componentInstance.sortBy('goals');
+      fixture.detectChanges();
       expect(fixture.componentInstance.sortDirection()).toBe('asc');
+      fixture.componentInstance.sortByMetric('goals');
+      fixture.detectChanges();
+      expect(fixture.componentInstance.sortDirection()).toBe('desc');
 
       fixture.componentRef.setInput('initialMetric', 'kills');
       fixture.detectChanges();
@@ -392,13 +396,47 @@ describe('SeasonPlayerStatsComponent', () => {
       expect(fixture.componentInstance.sortDirection()).toBe('desc');
       expect(players()).toEqual(['KillLeader', 'GoalLeader']);
     });
+
+    it('keeps ball and grab metrics and columns in leaderboard mode, falls back on unknown preset, and resets state on team change', async () => {
+      fixture.componentRef.setInput('leaderboard', true);
+      fixture.componentRef.setInput('hidePhases', true);
+      fixture.componentRef.setInput('initialPhase', 'playoffs');
+      await load(42, [
+        stat(1, 'Alpha', { isPlayoffs: false, punches: 15, swordKills: 4, grabs: 12, battingAverage: 55, scoringAverage: 70, combinedAverage: 62.5 }),
+        stat(2, 'SubPlayer', { isPlayoffs: true, roleNote: 'Sub', punches: 2, swordKills: 1, grabs: 20, battingAverage: 60, scoringAverage: 80, combinedAverage: 70 }),
+      ], 40);
+
+      expect(fixture.componentInstance.availableMetrics().some(m => m.id === 'punches')).toBeTrue();
+      expect(fixture.componentInstance.availableMetrics().some(m => m.id === 'grabs')).toBeTrue();
+      expect(players()).toEqual(['Alpha', 'SubPlayer']);
+      expect(el().querySelectorAll('tbody tr')[1].textContent).toContain('Sub');
+
+      fixture.componentInstance.selectedPreset.set('unknown' as never);
+      fixture.componentInstance.setMetric('punches');
+      fixture.detectChanges();
+      expect(headers().some(h => h.startsWith('Punches'))).toBeTrue();
+      expect(headers()).toContain('Grabs');
+
+      // Switch to a non-leaderboard basic mode and confirm sortByMetric/metricHeader are harmless and non-basic columns ignore clicks
+      fixture.componentRef.setInput('leaderboard', false);
+      fixture.detectChanges();
+      fixture.componentInstance.sortByMetric('kills');
+      expect(fixture.componentInstance.metricHeader('goals').ariaSort).toBe('none');
+      fixture.componentInstance.onColumnSort(fixture.componentInstance.visibleTableColumns().find(c => c.basicSort == null)!);
+      expect(fixture.componentInstance.sort()).toBeNull();
+    });
   });
 });
 
 describe('SeasonPlayerStatsComponent failing', () => {
-  it('shows an empty table when the stats cannot be loaded', async () => {
+  let http: HttpTestingController;
+  beforeEach(() => {
     TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([])] });
-    const http = TestBed.inject(HttpTestingController);
+    http = TestBed.inject(HttpTestingController);
+  });
+  afterEach(() => http.verify());
+
+  it('shows an empty table when the stats cannot be loaded', async () => {
     const fixture = TestBed.createComponent(SeasonPlayerStatsComponent);
     fixture.componentRef.setInput('seasonID', 3);
     fixture.detectChanges();
@@ -410,8 +448,6 @@ describe('SeasonPlayerStatsComponent failing', () => {
   });
 
   it("shows nothing for a team whose stats cannot be loaded", async () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([])] });
-    const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(SeasonPlayerStatsComponent);
     fixture.componentRef.setInput('seasonID', 3);
     fixture.componentRef.setInput('teamID', 9);

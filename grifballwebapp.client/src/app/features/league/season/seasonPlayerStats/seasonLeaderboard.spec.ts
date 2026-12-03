@@ -164,8 +164,12 @@ describe('metric helpers and formatting', () => {
     const reg = stat(1, 'Alpha', { isPlayoffs: false, teamName: 'Relentless', punches: 4 });
     const po = stat(2, 'Bravo', { isPlayoffs: true, teamID: null, teamName: null, grabs: 10 });
     expect(hasBallStats([reg])).toBeTrue();
+    expect(hasBallStats([stat(9, 'SwordOnly', { punches: null, swordKills: 3 })])).toBeTrue();
     expect(hasBallStats([po])).toBeFalse();
     expect(hasGrabStats([po])).toBeTrue();
+    expect(hasGrabStats([stat(10, 'BatOnly', { grabs: null, battingAverage: 55 })])).toBeTrue();
+    expect(hasGrabStats([stat(11, 'ScoreOnly', { grabs: null, scoringAverage: 70 })])).toBeTrue();
+    expect(hasGrabStats([stat(12, 'CombOnly', { grabs: null, combinedAverage: 60 })])).toBeTrue();
     expect(hasGrabStats([reg])).toBeFalse();
     expect(filterStatsByPhase([reg, po], [reg], 'all')).toEqual([reg]);
     expect(filterStatsByPhase([reg, po], [reg], 'regular')).toEqual([reg]);
@@ -177,5 +181,29 @@ describe('metric helpers and formatting', () => {
     expect(subLabelOf(stat(1, 'A', { roleNote: 'Sub' }))).toBe('Sub');
     expect(subLabelOf(stat(2, 'B', { teamID: null, teamName: null, roleNote: null }))).toBe('Sub');
     expect(subLabelOf(stat(3, 'C', { teamID: 40, roleNote: null }))).toBeNull();
+  });
+
+  it('breaks ties by goals, handles identical rows, and orders unqualified null vs non-null rate rows', () => {
+    const byWins = rankSeasonStats([
+      stat(1, 'LowGoals', { wins: 5, goals: 4, kills: 80 }),
+      stat(2, 'HighGoals', { wins: 5, goals: 12, kills: 20 }),
+      stat(3, 'Twin', { wins: 3, goals: 2, kills: 10 }),
+      stat(4, 'Twin', { wins: 3, goals: 2, kills: 10 }),
+    ], 'wins');
+    expect(byWins.map(r => r.row.gamertag)).toEqual(['HighGoals', 'LowGoals', 'Twin', 'Twin']);
+
+    const nullRateFirst = rankSeasonStats([
+      stat(1, 'NullKd', { gamesPlayed: 2, deaths: 0, kdRatio: null, goals: 10 }),
+      stat(2, 'HasKdB', { gamesPlayed: 2, deaths: 10, kills: 10, kdRatio: 1.0, goals: 4 }),
+      stat(3, 'HasKdA', { gamesPlayed: 2, deaths: 10, kills: 10, kdRatio: 1.0, goals: 8 }),
+      stat(4, 'HasKdLowGp', { gamesPlayed: 1, deaths: 5, kills: 5, kdRatio: 1.0, goals: 9 }),
+    ], 'kdRatio');
+    expect(nullRateFirst.map(r => r.row.gamertag)).toEqual(['HasKdA', 'HasKdB', 'HasKdLowGp', 'NullKd']);
+
+    const nonNullFirst = rankSeasonStats([
+      stat(2, 'HasKdB', { gamesPlayed: 2, deaths: 10, kills: 10, kdRatio: 1.0, goals: 4 }),
+      stat(1, 'NullKd', { gamesPlayed: 2, deaths: 0, kdRatio: null, goals: 10 }),
+    ], 'kdRatio');
+    expect(nonNullFirst.map(r => r.row.gamertag)).toEqual(['HasKdB', 'NullKd']);
   });
 });

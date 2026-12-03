@@ -7,7 +7,7 @@
 .lb-card__badge { color: var(--hud-muted); }
 .lb-card__more { align-self: center; white-space: nowrap; min-width: 44px; min-height: 44px; }
 .lb-card__scroll { max-height: 440px; }
-.lb-row--unranked .lb-row__rank { color: var(--hud-muted-2); }
+.lb-row--unranked .lb-row__rank { color: var(--hud-muted); opacity: 0.72; }
 .lb-row__team { display: inline; }
 .lb-rate-note { margin: 14px 0 0; font-size: var(--hud-text-sm); }
 @media (max-width: 600px) { .lb-search { min-width: 0; width: 100%; } }

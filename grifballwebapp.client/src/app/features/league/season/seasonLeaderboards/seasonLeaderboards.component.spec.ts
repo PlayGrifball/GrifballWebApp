@@ -181,12 +181,59 @@ describe('SeasonLeaderboardsComponent', () => {
     expect(el().querySelector('app-data-notice a')!.getAttribute('href')).toBe(url);
   });
 
-  it('shows an error alert when loading stats fails', () => {
+  it('shows an error alert when loading stats fails, and keeps rendering when only summary fails', () => {
     seasons.getSeasonPlayerStats.and.returnValue(throwError(() => new Error('down')));
     fixture.detectChanges();
 
     const alert = el().querySelector('[role="alert"]')!;
     expect(alert.textContent).toContain("couldn't be loaded");
+
+    seasons.getSeasonPlayerStats.and.returnValue(of([stat(1, 'Alpha', { goals: 12 })]));
+    summaries.get.and.returnValue(throwError(() => new Error('summary down')));
+    fixture.componentRef.setInput('seasonID', '6');
+    fixture.detectChanges();
+    expect(el().querySelector('[role="alert"]')).toBeNull();
+    expect(cardTitles()).toContain('Goals');
+  });
+
+  it('waits on a pending summary even after stats arrive and shows an alert when season 0 fails to resolve', () => {
+    const pendingSummary = new Subject<SeasonSummaryDto>();
+    summaries.get.and.returnValue(pendingSummary);
+    fixture.detectChanges();
+    expect(el().querySelector('app-skeleton')).not.toBeNull();
+
+    seasons.getCurrentSeasonId.and.returnValue(throwError(() => new Error('no current season')));
+    fixture.componentRef.setInput('seasonID', '0');
+    fixture.detectChanges();
+    expect(el().querySelector('[role="alert"]')).not.toBeNull();
+  });
+
+  it('filters by Regular season phase, omits phase param on tournaments, and hides rate note when only count cards show', () => {
+    seasons.getSeasonPlayerStats.and.returnValue(of([
+      stat(1, 'RegPlayer', { isPlayoffs: false, goals: 14 }),
+      stat(2, 'PlayoffPlayer', { isPlayoffs: true, goals: 20 }),
+    ]));
+    fixture.detectChanges();
+
+    el().querySelectorAll<HTMLButtonElement>('[aria-label="Phase"] button')[1].click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.phase()).toBe('regular');
+    const goalsCard = el().querySelector('section[aria-labelledby="lb-card-goals"]')!;
+    expect(goalsCard.querySelector('.lb-row__player')!.textContent!.trim()).toBe('RegPlayer');
+    expect(goalsCard.querySelector('.lb-card__more')!.getAttribute('href')).toBe('/season/5?rankBy=goals&phase=regular#season-players');
+    expect(goalsCard.querySelector('.lb-card__more')!.textContent).toContain('for Goals');
+
+    // Tournament summary clears effective phase from regular to all (no phase query param)
+    summaries.get.and.returnValue(of(summaryDto(6, { format: 'Tournament' })));
+    seasons.getSeasonPlayerStats.and.returnValue(of([
+      stat(1, 'SpreeOnly', { gamesPlayed: 5, wins: 0, losses: 0, winPercent: null, goals: 0, kills: 0, deaths: 0, assists: 0, kdRatio: null, kdSpread: 0, carrierKills: 0, sprees: 4, multiKills: 0 }),
+    ]));
+    fixture.componentRef.setInput('seasonID', '6');
+    fixture.detectChanges();
+    expect(cardTitles()).toEqual(['Games played', 'Sprees']);
+    expect(fixture.componentInstance.hasRateCard()).toBeFalse();
+    expect(el().querySelector('.lb-rate-note')).toBeNull();
+    expect(el().querySelectorAll('.lb-card__more')[1].getAttribute('href')).toBe('/season/6?rankBy=sprees#season-players');
   });
 
   it('describes the season leaderboards page metadata with and without division', () => {
