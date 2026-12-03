@@ -203,4 +203,58 @@ public class MainAccountLoginsTests
         }
     }
 
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task AMergeThatKeepsItsSource_LeavesTheSourceTheLoginOfAMainItKeeps(bool discord)
+    {
+        var kept = User.Seed(userName: "kept");
+        var source = User.Seed(userName: "source", xboxUserID: discord ? null : 100, discordUserID: discord ? 7 : null);
+        _context.Users.AddRange(kept, source);
+        await _context.SaveChangesAsync();
+
+        await new UserMergeService(_context, Substitute.For<ICurrentUserService>())
+            .Merge(kept.Id, source.Id, new MergeOptions { DeleteMergeFrom = false, TransferXbox = false, TransferDiscord = false });
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await LoginsOf(source), Has.Count.EqualTo(1), "It is their main still: they sign in with it");
+            Assert.That(await LoginsOf(kept), Is.Empty);
+        }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task AMergeThatRemovesItsSource_WithoutMovingItsMain_StillMovesTheLogin(bool discord)
+    {
+        var kept = User.Seed(userName: "kept");
+        var source = User.Seed(userName: "source", xboxUserID: discord ? null : 100, discordUserID: discord ? 7 : null);
+        _context.Users.AddRange(kept, source);
+        await _context.SaveChangesAsync();
+
+        await new UserMergeService(_context, Substitute.For<ICurrentUserService>())
+            .Merge(kept.Id, source.Id, new MergeOptions { TransferXbox = false, TransferDiscord = false });
+
+        Assert.That(await LoginsOf(kept), Has.Count.EqualTo(1));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ALoginIsNeverMovedFromUnderItsMain(bool async)
+    {
+        var owner = User.Seed(userName: "owner", xboxUserID: 100);
+        var other = User.Seed(userName: "other");
+        _context.Users.AddRange(owner, other);
+        await _context.SaveChangesAsync();
+
+        var login = await _context.UserLogins.SingleAsync(l => l.ProviderKey == "100");
+        login.UserId = other.Id;
+
+        if (async)
+            await Assert.ThrowsAsync<MainAccountRuleException>(() => _context.SaveChangesAsync());
+        else
+#pragma warning disable VSTHRD103, S6966 // The sync path of the rule, on purpose
+            Assert.Throws<MainAccountRuleException>(() => _context.SaveChanges());
+#pragma warning restore VSTHRD103, S6966
+    }
 }

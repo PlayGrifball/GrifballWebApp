@@ -8,6 +8,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import type { ExternalLoginDto, ExternalProviderDto, LinkedLoginsDto } from '@api/models';
 import { LinkedAccountsStore } from './linkedAccounts.store';
 import { SkeletonComponent } from '../skeleton/skeleton.component';
+import { xboxErrorText } from '../xboxError';
 
 export type ExternalLogin = ExternalLoginDto;
 export type ExternalProvider = ExternalProviderDto;
@@ -59,8 +60,18 @@ export class LinkedAccountsComponent implements OnInit {
         this.store.finishLink();
       }
     } else {
+      this.sayWhyAnXboxLinkFailed();
       this.store.load();
     }
+  }
+
+  /** A link to Xbox that failed comes back to your profile saying why; the query parameter goes. */
+  private sayWhyAnXboxLinkFailed(): void {
+    const why = this.userID() === undefined ? xboxErrorText(this.route.snapshot.queryParamMap.get('xboxError')) : null;
+    if (why === null || !this.isBrowser)
+      return;
+    this.location.replaceState(this.location.path().split('?')[0]);
+    this.store.say(why);
   }
 
   link(provider: ExternalProvider): void {

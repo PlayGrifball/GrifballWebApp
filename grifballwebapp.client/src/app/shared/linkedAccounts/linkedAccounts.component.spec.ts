@@ -59,6 +59,16 @@ describe('LinkedAccountsComponent', () => {
 
   afterEach(() => http.verify());
 
+  it('says why an Xbox link failed, back on the profile it started from', () => {
+    queryParams = { xboxError: 'noProfile' };
+    location.path.and.returnValue('/profile/21?xboxError=noProfile');
+    create();
+    flushMine(mine());
+
+    expect(status()).toContain('no Xbox profile');
+    expect(location.replaceState).toHaveBeenCalledWith('/profile/21');
+  });
+
   it('lists your logins with unlink, and a link button per provider', () => {
     create();
     flushMine(mine());

@@ -35,13 +35,16 @@ public class MainAccountService : IMainAccountService
     public const string NoSuchXbox = "No Xbox account has that XUID, or it couldn't be looked up just now.";
     public const string MainOfAnother = "That account is the main one of another user. Merge the two, or change it there first.";
     public const string PlaceholderHasAnother = "A placeholder account of past seasons holds that account, with another Xbox or Discord account than this user's. Merge the two on the merge page to choose.";
+    public const string PlaceholderIsSysadmins = "A placeholder account of past seasons holds that account, and it is locked or has staff roles. Merge the two on the merge page.";
 
     private readonly IApplicationDbContext _context;
     private readonly IGetsertXboxUserService _xboxUsers;
     private readonly IUserMergeService _merges;
+    private readonly TimeProvider _time;
 
-    public MainAccountService(IApplicationDbContext context, IGetsertXboxUserService xboxUsers, IUserMergeService merges)
+    public MainAccountService(IApplicationDbContext context, IGetsertXboxUserService xboxUsers, IUserMergeService merges, TimeProvider? time = null)
     {
+        _time = time ?? TimeProvider.System;
         _context = context;
         _xboxUsers = xboxUsers;
         _merges = merges;
@@ -181,6 +184,9 @@ public class MainAccountService : IMainAccountService
     /// <summary>The placeholder holding the account is this person's past: merged into them, the account with it (audited).</summary>
     private async Task<string?> TakeFromPlaceholder(User user, User placeholder, MergeTrigger trigger, string reason, CancellationToken ct)
     {
+        if (placeholder.LockoutEnd > _time.GetUtcNow()
+            || await _context.UserRoles.AnyAsync(r => r.UserId == placeholder.Id && SiteRoles.Staff.Contains(r.Role.Name!), ct))
+            return PlaceholderIsSysadmins;
         try
         {
             await _merges.Merge(user.Id, placeholder.Id, MergeOptions.For(trigger, reason), ct);

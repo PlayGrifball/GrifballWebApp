@@ -66,7 +66,7 @@ public class QueueMembership
 /// <summary>What a player is told about joining or leaving, on Discord and on the site alike.</summary>
 public static class QueueMessages
 {
-    public const string NoGamertag = "You must set your gamertag first";
+    public const string NoGamertag = "You need a gamertag first: use /verify";
 
     /// <summary>The site's Join where matchmaking does not run (a preview without Discord): nobody would be matched.</summary>
     public const string LateLeagueOff = "Late League is off here";

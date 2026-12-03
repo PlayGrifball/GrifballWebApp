@@ -3,6 +3,7 @@ using GrifballWebApp.Domain.Players;
 using Microsoft.EntityFrameworkCore;
 using GrifballWebApp.Application.HaloInfinite;
 using GrifballWebApp.Application.Historical;
+using GrifballWebApp.Application.Identity;
 
 namespace GrifballWebApp.Application.Profile;
 
@@ -37,6 +38,13 @@ public sealed class NoDiscordGamertagSetter : IDiscordGamertagSetter
 
 public class SetGamertagService : ISetGamertagService
 {
+    private const string AttachedToAUser = "That gamertag is already attached to a user. Contact sysadmin if you believe this is incorrect";
+
+    /// <summary>Whether another account signs in with the Xbox account beside its main: it is theirs. A placeholder holding it as its
+    /// main is merged in, its logins with it.</summary>
+    private Task<bool> IsAnothersSignIn(XboxUser xboxUser, int userID, CancellationToken ct)
+        => _context.UserLogins.SignsInAnother(xboxUser.XboxUserID, userID, xboxUser.User is { IsDummyUser: true } placeholder ? placeholder.Id : null, ct);
+
     private readonly IApplicationDbContext _context;
     private readonly IGetsertXboxUserService _getsertXboxUserService;
     private readonly IUserMergeService _userMergeService;
@@ -79,6 +87,12 @@ public class SetGamertagService : ISetGamertagService
             return "Failed to set gamertag, reason: " + result;
         }
 
+        if (await IsAnothersSignIn(xboxUser, userID, ct))
+        {
+            await _context.RollbackTransactionAsync(ct);
+            return AttachedToAUser;
+        }
+
         // Nobody holds it: simply take the gamertag. Refused when someone else holds it, or the user was given one during
         // the lookup (a race)
         var tie = user.TieToXbox(xboxUser);
@@ -95,7 +109,7 @@ public class SetGamertagService : ISetGamertagService
             if (existingUser.IsDummyUser is false)
             {
                 await _context.RollbackTransactionAsync(ct);
-                return "That gamertag is already attached to a user. Contact sysadmin if you believe this is incorrect";
+                return AttachedToAUser;
             }
 
             try

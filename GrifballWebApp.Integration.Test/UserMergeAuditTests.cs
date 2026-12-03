@@ -584,4 +584,34 @@ public class UserMergeAuditTests
             Assert.That((await _context.Users.SingleAsync(u => u.Id == _real.Id)).XboxUserID, Is.EqualTo(10));
         }
     }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Undo_OfAPlaceholderMerge_TakesBackTheLoginTheMergeGave(bool discord)
+    {
+        // The placeholder has no logins: the target's is the one the main-account rule adds as it takes the account
+        var target = User.Seed(userName: "target");
+        if (discord)
+            _context.DiscordUsers.Add(DiscordUser.FromDiscord(7, "seven"));
+        var source = User.Seed(userName: "historical:Tag", normalizedUserName: "HISTORICAL:TAG", isDummyUser: true,
+            xboxUser: discord ? null : XboxUser.FromXbox(20, "Tag"), discordUserID: discord ? 7 : null);
+        _context.Users.AddRange(target, source);
+        await _context.SaveChangesAsync();
+
+        await _merges.Merge(target.Id, source.Id);
+        _context.ChangeTracker.Clear();
+        var merged = await _context.UserLogins.CountAsync(l => l.UserId == target.Id);
+
+        await _audit.Undo((await _context.UserMerges.SingleAsync()).UserMergeID, "wrong person");
+
+        _context.ChangeTracker.Clear();
+        var restored = await _context.Users.SingleAsync(u => u.Id == source.Id);
+        var left = await _context.UserLogins.CountAsync(l => l.UserId == target.Id || l.UserId == source.Id);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(merged, Is.EqualTo(1));
+            Assert.That(left, Is.Zero, "Nobody signs in with it again: it is the placeholder's");
+            Assert.That(discord ? restored.DiscordUserID : restored.XboxUserID, Is.EqualTo(discord ? 7 : 20));
+        }
+    }
 }

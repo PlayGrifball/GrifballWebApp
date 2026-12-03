@@ -96,13 +96,19 @@ public class SelfMergeService : ISelfMergeService
             return RolesLost;
 
         var logins = await _context.UserLogins.AsNoTracking().Where(l => l.UserId == userId || l.UserId == otherUserId).ToListAsync(ct);
-        // Every account of a provider either side knows: its link and its logins. More than one would be dropped or muddled
-        int Distinct(long? first, long? second, string provider) => logins.Where(l => l.LoginProvider == provider).Select(l => l.ProviderKey)
-            .Concat(new[] { first, second }.OfType<long>().Select(id => id.ToString(System.Globalization.CultureInfo.InvariantCulture)))
-            .Distinct().Count();
-        if (Distinct(mine.DiscordUserID, other.DiscordUserID, DiscordAccountLinkService.DiscordProvider) > 1)
+        // The accounts of a provider a side knows: its link and its logins. Several are allowed; two sides with different ones take a
+        // call (which is the main)
+        HashSet<string> Accounts(User user, long? main, string provider) => logins.Where(l => l.UserId == user.Id && l.LoginProvider == provider).Select(l => l.ProviderKey)
+            .Concat(new[] { main }.OfType<long>().Select(id => id.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+            .ToHashSet();
+        bool Differ(long? myMain, long? theirMain, string provider)
+        {
+            var own = Accounts(mine, myMain, provider);
+            return own.Count > 0 && !Accounts(other, theirMain, provider).IsSubsetOf(own);
+        }
+        if (Differ(mine.DiscordUserID, other.DiscordUserID, DiscordAccountLinkService.DiscordProvider))
             return TwoDiscords;
-        if (Distinct(mine.XboxUserID, other.XboxUserID, XboxProvider) > 1)
+        if (Differ(mine.XboxUserID, other.XboxUserID, XboxProvider))
             return TwoXboxes;
 
         return await _merges.ConflictAsync(userId, otherUserId, ct);

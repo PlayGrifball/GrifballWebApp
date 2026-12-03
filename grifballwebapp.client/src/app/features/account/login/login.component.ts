@@ -9,6 +9,7 @@ import type { LoginDto } from '@api/models';
 import { ExternalLoginsService } from '@api/services/external-logins.service';
 import { RouterLink } from '@angular/router';
 import { ErrorMessageComponent } from '@shared/validation/errorMessage.component';
+import { xboxErrorText } from '@shared/xboxError';
 import { AccountService, appRelativePath } from '@core/auth/account.service';
 import { MatCardModule } from '@angular/material/card';
 import { AppLog } from '@core/telemetry/appLog';
@@ -48,14 +49,7 @@ export class LoginComponent implements OnInit {
   xboxError = input<string>();
 
   /** What that code means to the person. */
-  readonly xboxErrorText = computed(() => {
-    switch (this.xboxError()) {
-      case undefined: case '': return null;
-      case 'noProfile': return 'That Microsoft account has no Xbox profile. Sign in with the account you play on.';
-      case 'child': return 'That Xbox account is a child account, which needs an adult\'s consent in its Microsoft family settings.';
-      default: return 'Xbox sign-in didn\'t finish. Try again.';
-    }
-  });
+  readonly xboxErrorText = computed(() => xboxErrorText(this.xboxError()));
 
   /** Discord's sign-in, through the API, coming back to the follow-up if it is a path on this site. */
   readonly discordUrl = computed(() => {

@@ -54,6 +54,11 @@ export class LinkedAccountsStore {
     });
   }
 
+  /** Shows a message with the list: something that happened on the way here. */
+  say(message: string): void {
+    this._message.set(message);
+  }
+
   /** Off to the provider to link a login, with a token the server gives for it. */
   link(provider: ExternalProviderDto): void {
     this._busy.set(true);

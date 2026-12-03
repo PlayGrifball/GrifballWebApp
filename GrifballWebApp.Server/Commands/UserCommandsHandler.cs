@@ -8,8 +8,8 @@ using NetCord.Rest;
 namespace GrifballWebApp.Server.Commands;
 
 /// <summary>
-/// The Set gamertag user command (right-click a Discord user): a sysadmin names the gamertag in a modal, and it is set the way
-/// /setgamertag sets one's own (<see cref="IDiscordGamertagSetter"/>): their account, or a new one made for them.
+/// The Set gamertag user command (right-click a Discord user): a sysadmin names the gamertag in a modal, and it is set
+/// (<see cref="IDiscordGamertagSetter"/>) on their account, or a new one made for them.
 /// </summary>
 public class UserCommandsHandler
 {

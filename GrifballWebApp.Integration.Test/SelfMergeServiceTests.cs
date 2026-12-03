@@ -175,4 +175,18 @@ public class SelfMergeServiceTests
 
         Assert.That(refusal, Is.EqualTo("a match started"));
     }
+
+    [TestCase("Xbox", "Discord")]
+    [TestCase("Discord", "Xbox")]
+    public async Task TwoAccountsOfAProviderOnOneSideOnly_MergeFreely(string both, string theirs)
+    {
+        // Several accounts of a provider are allowed: only the two sides having different ones needs a sysadmin
+        await Login(_mine, both, "1");
+        await Login(_mine, both, "2");
+        await Login(_other, theirs, "3");
+
+        var refusal = await _service.Merge(_mine.Id, _other.Id);
+
+        Assert.That(refusal, Is.Null);
+    }
 }

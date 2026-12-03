@@ -263,6 +263,43 @@ internal sealed class XboxProofServiceUnitTests : ApplicationDbContextTests
         }
     }
 
+    [TestCase(null, false, Description = "Their only Xbox login")]
+    [TestCase(200L, false, Description = "One beside their main")]
+    [TestCase(null, true, Description = "A placeholder of the import holds the account too")]
+    public async Task Prove_AnAccountSomeoneElseSignsInWith_IsTheirs_AndKeepsItsLogin(long? theirMain, bool placeholder)
+    {
+        var user = await Add(User.Seed(userName: "alice"));
+        var bob = await Add(User.Seed(userName: "bob", xboxUserID: theirMain));
+        Context.UserLogins.Add(new UserLogin { UserId = bob.Id, LoginProvider = "Xbox", ProviderKey = "100" });
+        await Context.SaveChangesAsync();
+        if (placeholder)
+            await Add(User.ImportPlaceholder("historical:Proven", "Proven", Xuid));
+
+        var result = await _service.Prove(user.Id, Xuid, asked: false);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.EqualTo(new XboxProofResult(XboxProofOutcome.HeldByAccount, XboxProofService.HeldByAccount)));
+            Assert.That((await Reload(user.Id)).XboxUserID, Is.Null);
+            Assert.That(await Context.UserLogins.AsNoTracking().CountAsync(l => l.UserId == bob.Id && l.ProviderKey == "100"), Is.EqualTo(1));
+        }
+    }
+
+    [Test]
+    public async Task Prove_AnotherAccountThanTheirMain_SaysToLinkIt_NeverToSignInWithIt()
+    {
+        // Signing in with an Xbox account nobody has makes a new player: the advice must not send them there
+        var user = await Add(User.Seed(userName: "alice", xboxUserID: 200));
+
+        var result = await _service.Prove(user.Id, Xuid);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Refusal, Does.Contain("Linked accounts"));
+            Assert.That(result.Refusal, Does.Not.Contain("sign in with Xbox").IgnoreCase);
+        }
+    }
+
     /// <summary>A logger that is listening, as production's is: its log calls run.</summary>
     private sealed class ListeningLogger<T> : Microsoft.Extensions.Logging.ILogger<T>
     {

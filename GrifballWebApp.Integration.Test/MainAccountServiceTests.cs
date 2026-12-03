@@ -347,4 +347,30 @@ public class MainAccountServiceTests
             Assert.That(await LoginsOf(_user), Is.EqualTo("Discord:7 Xbox:100"));
         }
     }
+
+    [TestCase(false, TestName = "AMainHeldByALockedPlaceholder_IsLeftToTheMergePage")]
+    [TestCase(true, TestName = "AMainHeldByAPlaceholderWithStaffRoles_IsLeftToTheMergePage")]
+    public async Task AMainHeldByAPlaceholderOnlyASysadminMayChange_IsLeftToTheMergePage(bool staff)
+    {
+        var placeholder = User.ImportPlaceholder("historical:Two", "Two", 200);
+        if (!staff)
+            placeholder.LockoutEnd = DateTimeOffset.UtcNow.AddYears(1);
+        _context.Users.Add(placeholder);
+        await _context.SaveChangesAsync();
+        if (staff)
+        {
+            var role = await _context.Roles.FirstAsync(r => r.Name == SiteRoles.Commissioner);
+            _context.UserRoles.Add(new UserRole { UserId = placeholder.Id, RoleId = role.Id });
+            await _context.SaveChangesAsync();
+        }
+
+        var refusal = await _service.AddLogin(_user.Id, "Xbox", "200", main: true);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refusal, Does.Contain("locked or has staff roles"));
+            Assert.That(await _context.Users.CountAsync(u => u.IsDummyUser), Is.EqualTo(1));
+            Assert.That(await LoginsOf(_user), Is.EqualTo("Discord:7 Xbox:100"));
+        }
+    }
 }

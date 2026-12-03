@@ -18,7 +18,7 @@ public class DiscordCommandsHandler
     /// <summary>Discord rejects an embed field with no value (400): a zero-width space stands in for "nothing".</summary>
     internal const string EmptyFieldValue = "\u200B";
 
-    public const string NoGamertag = "You must set your gamertag first, or give someone else's gamertag.";
+    public const string NoGamertag = "You have no gamertag yet: use /verify, or give someone else's gamertag.";
 
     private readonly CommandLookups _lookups;
     private readonly HaloTools _halo;

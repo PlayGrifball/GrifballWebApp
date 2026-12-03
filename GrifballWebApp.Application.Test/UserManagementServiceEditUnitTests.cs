@@ -71,6 +71,8 @@ internal sealed class UserManagementServiceEditUnitTests : ApplicationDbContextT
     public async Task EditUser_GamertagCleared_UntiesTheXboxAccount()
     {
         await SeedUser(XboxUser.FromXbox(100, "Chief"));
+        (await Context.Users.SingleAsync(u => u.Id == UserID)).PasswordHash = "hash"; // Another way in
+        await Context.SaveChangesAsync();
 
         var result = await _service.EditUser(Edit(gamertag: null), CancellationToken.None);
 

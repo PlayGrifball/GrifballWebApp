@@ -145,12 +145,29 @@ public class XboxAuthenticationUnitTests
         var context = new RemoteFailureContext(http, new AuthenticationScheme("Xbox", "Xbox", typeof(OAuthHandler<OAuthOptions>)), new OAuthOptions(),
             new AuthenticationFailureException(failure));
 
-        await XboxAuthentication.BackToTheLoginPage(context);
+        await XboxAuthentication.BackWithTheError(context);
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(http.Response.Headers.Location.ToString(), Is.EqualTo("/login?xboxError=" + expected));
             Assert.That(context.Result?.Handled, Is.True);
         }
+    }
+
+    [TestCase("profile/5?linkCallback=true", "/profile/5?xboxError=failed")]
+    [TestCase("login?callback=true&followUp=%2Fverify", "/login?xboxError=failed")]
+    public async Task AFailedSignIn_GoesBackWhereALinkStarted(string startedFrom, string expected)
+    {
+        // A signed-in player linking from their profile is not sent to the login page
+        var http = new DefaultHttpContext();
+        var context = new RemoteFailureContext(http, new AuthenticationScheme("Xbox", "Xbox", typeof(OAuthHandler<OAuthOptions>)), new OAuthOptions(),
+            new AuthenticationFailureException("Access was denied by the resource owner or by the remote server."))
+        {
+            Properties = new AuthenticationProperties { RedirectUri = startedFrom },
+        };
+
+        await XboxAuthentication.BackWithTheError(context);
+
+        Assert.That(http.Response.Headers.Location.ToString(), Is.EqualTo(expected));
     }
 }

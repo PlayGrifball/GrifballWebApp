@@ -73,7 +73,7 @@ public class ButtonInteractionsTests
         await _handler.JoinQueue(_discordContext);
 
         // Assert
-        await _discordContext.AssertSendResponse("You must set your gamertag first");
+        await _discordContext.AssertSendResponse("You need a gamertag first: use /verify");
     }
 
     [Test]

@@ -21,6 +21,6 @@ public class DraftStringMenuHandlerUnitTests : SqliteGrifballContextFixture
 
         await handler.DraftPick(context, seasonId: 1, captainId: 1);
 
-        await AssertSent(context, "You must set your gamertag first");
+        await AssertSent(context, "You need a gamertag first: use /verify");
     }
 }

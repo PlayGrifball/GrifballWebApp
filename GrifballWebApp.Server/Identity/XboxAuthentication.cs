@@ -46,25 +46,29 @@ public static class XboxAuthentication
             options.UsePkce = true;
             options.Scope.Add("XboxLive.signin");
             options.Events.OnCreatingTicket = AddXboxClaims;
-            options.Events.OnRemoteFailure = BackToTheLoginPage;
+            options.Events.OnRemoteFailure = BackWithTheError;
         });
     }
 
-    /// <summary>The login page's query parameter that says an Xbox sign-in failed, and why (a code, never the failure's words).</summary>
+    /// <summary>The query parameter that says an Xbox sign-in failed, and why (a code, never the failure's words).</summary>
     public const string ErrorParameter = "xboxError";
 
     /// <summary>
     /// A sign-in that failed (a Microsoft account with no Xbox profile, a child account, cancelled at Microsoft, Xbox down) goes back to
-    /// the login page, which says so: left alone, the handler answers /signin-xbox with a bare error.
+    /// the page that says so: the profile a signed-in player started a link from, else the login page. Left alone, the handler answers
+    /// /signin-xbox with a bare error.
     /// </summary>
-    internal static Task BackToTheLoginPage(RemoteFailureContext context)
+    internal static Task BackWithTheError(RemoteFailureContext context)
     {
         var message = context.Failure?.Message ?? "";
         // XSTS's codes: no Xbox profile on the Microsoft account; a child account that needs an adult's consent
         var code = message.Contains("2148916233", StringComparison.Ordinal) ? "noProfile"
             : message.Contains("2148916238", StringComparison.Ordinal) ? "child"
             : "failed";
-        context.Response.Redirect($"/login?{ErrorParameter}={code}");
+        // A link's round trip ends on a profile (ExternalLoginsController.Link), as the challenge's protected state says
+        var startedFrom = context.Properties?.RedirectUri;
+        var page = startedFrom is not null && startedFrom.StartsWith("profile/", StringComparison.Ordinal) ? "/" + startedFrom.Split('?')[0] : "/login";
+        context.Response.Redirect($"{page}?{ErrorParameter}={code}");
         context.HandleResponse();
         return Task.CompletedTask;
     }

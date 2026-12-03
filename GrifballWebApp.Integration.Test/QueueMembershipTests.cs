@@ -325,7 +325,7 @@ public class QueueControllerTests
 
         using (Assert.EnterMultipleScope())
         {
-            noGamertag.AssertProblem(StatusCodes.Status409Conflict, "You must set your gamertag first");
+            noGamertag.AssertProblem(StatusCodes.Status409Conflict, "You need a gamertag first: use /verify");
             notQueued.AssertProblem(StatusCodes.Status409Conflict, "You are not in the Late League queue.");
             twice.AssertProblem(StatusCodes.Status409Conflict, "You are already in the Late League queue!");
         }

@@ -51,7 +51,7 @@ public class XboxProofService : IXboxProofService
 {
     public const string HeldByAccount = "That Xbox account is on another Grifball account. Sign out and use Sign in with Xbox to reach it; "
         + "from its profile you can link your Discord or merge the two. If that account isn't yours, ask a sysadmin.";
-    public const string HasAnother = "You already have a gamertag. To add another Xbox account, sign in with Xbox, then choose which one is your main on your profile.";
+    public const string HasAnother = "You already have a gamertag, which stays. To add this Xbox account too, link Xbox under Linked accounts on your profile, then choose which one is your main.";
     public const string HolderNeedsSysadmin = "That Xbox account is on an account only a sysadmin can change. Ask a sysadmin.";
     public const string StaleConnection = "The Xbox account connected to your Discord is out of date (it shows a gamertag the account no longer has). Reconnect it in Discord (Settings, Connections), or sign in with Xbox instead.";
     public const string ChangedMeanwhile = "That Xbox account was changed just now by another sign-in. Try again.";
@@ -128,6 +128,9 @@ public class XboxProofService : IXboxProofService
         var holder = await _context.Users.FirstOrDefaultAsync(u => u.XboxUserID == xuid && u.Id != userId, ct);
         if (holder is not null && await HolderRefusal(user, holder, ct) is { } refusal)
             return await Rollback(refusal.Outcome, refusal.Refusal!, ct);
+        // Nor one another account signs in with beside its main: tying it would take that sign-in from them
+        if (await _context.UserLogins.SignsInAnother(xuid, userId, holder?.Id, ct))
+            return await Rollback(XboxProofOutcome.HeldByAccount, HeldByAccount, ct);
 
         // They have another main, which stays (which one is the main is theirs to choose): only the account's past comes to them
         var hasAnother = user.XboxUserID is not null;
