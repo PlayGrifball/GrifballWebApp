@@ -20,10 +20,14 @@ public class SpartanArmorMapperTests
         new SpartanCatalogCore("Mark VII",
         [
             new("REGION", "helmet", 1, [new(1, "Aviator"), new(2, "Eaglestrike")]),
-            new("REGION", "shoulder_left", 2, [new(1, "Twin"), new(2, "Solo")]),
-            new("REGION", "shoulder_right", 3, [new(1, "Twin"), new(2, "Solo")]),
-            new("REGION", "glove", 4, [new(1, "Grip")]),
-            new("KIT", "kit", 5, [new(9, null)]),
+            // Keyed as the render service's catalog keys them: sides by prefix, the two knee pads by model region id only
+            new("REGION", "l_shoulder_pad", 2, [new(1, "Twin"), new(2, "Solo")]),
+            new("REGION", "r_shoulder_pad", 3, [new(1, "Twin"), new(2, "Solo")]),
+            new("REGION", "l_hand", 4, [new(1, "Grip"), new(2, "Mark VII")]),
+            new("REGION", "r_hand", 5, [new(1, "Grip"), new(2, "Mark VII")]),
+            new("REGION", "225833582", 6, [new(1, "Brace")]),
+            new("REGION", "-2012771059", 7, [new(1, "Brace")]),
+            new("KIT", "kit", 8, [new(9, null)]),
         ]),
     ], ["111"], [], ["Reflection"]);
 
@@ -136,9 +140,32 @@ public class SpartanArmorMapperTests
         Assert.That(mapped!.Choice.Armor, Is.EqualTo(new Dictionary<string, string>
         {
             ["helmet"] = "Eaglestrike",
-            ["glove"] = "Grip",
-            ["shoulder_left"] = "Twin",
-            ["shoulder_right"] = "Solo",
+            ["l_hand"] = "Grip",
+            ["r_hand"] = "Grip",
+            ["l_shoulder_pad"] = "Twin",
+            ["r_shoulder_pad"] = "Solo",
+        }));
+    }
+
+    [Test]
+    public async Task GlovesGoOnBothHands_AndKneePadsOnBothKnees()
+    {
+        Serve("cores/mk7.json", Found("Mark VII"));
+        Serve("gloves/g.json", Found("Grip"));
+        Serve("knees/k.json", Found("Brace"));
+
+        var mapped = await Mapper().Map(Armor(a =>
+        {
+            a.GlovePath = "gloves/g.json";
+            a.KneePadPath = "knees/k.json";
+        }), Catalog, CancellationToken.None);
+
+        Assert.That(mapped!.Choice.Armor, Is.EqualTo(new Dictionary<string, string>
+        {
+            ["l_hand"] = "Grip",
+            ["r_hand"] = "Grip",
+            ["225833582"] = "Brace",
+            ["-2012771059"] = "Brace",
         }));
     }
 
@@ -150,7 +177,18 @@ public class SpartanArmorMapperTests
 
         var mapped = await Mapper().Map(Armor(a => a.LeftShoulderPadPath = "shoulders/l.json"), Catalog, CancellationToken.None);
 
-        Assert.That(mapped!.Choice.Armor, Is.EqualTo(new Dictionary<string, string> { ["shoulder_left"] = "Twin" }));
+        Assert.That(mapped!.Choice.Armor, Is.EqualTo(new Dictionary<string, string> { ["l_shoulder_pad"] = "Twin" }));
+    }
+
+    [Test]
+    public async Task TheRightShouldersPiece_GoesOnlyToTheRightShoulder()
+    {
+        Serve("cores/mk7.json", Found("Mark VII"));
+        Serve("shoulders/r.json", Found("Twin"));
+
+        var mapped = await Mapper().Map(Armor(a => a.RightShoulderPadPath = "shoulders/r.json"), Catalog, CancellationToken.None);
+
+        Assert.That(mapped!.Choice.Armor, Is.EqualTo(new Dictionary<string, string> { ["r_shoulder_pad"] = "Twin" }));
     }
 
     [Test]

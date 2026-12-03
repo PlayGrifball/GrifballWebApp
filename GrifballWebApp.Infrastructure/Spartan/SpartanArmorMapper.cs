@@ -48,10 +48,10 @@ public sealed class SpartanArmorMapper(IHaloInfiniteClient halo, IMemoryCache ca
         Slot[] slots =
         [
             new(armor.HelmetPath, "helmet"),
-            new(armor.GlovePath, "glove"),
+            new(armor.GlovePath, "hand"),
             new(armor.KneePadPath, "knee"),
-            new(armor.LeftShoulderPadPath, "shoulder", "left"),
-            new(armor.RightShoulderPadPath, "shoulder", "right"),
+            new(armor.LeftShoulderPadPath, "shoulder", "l_shoulder"),
+            new(armor.RightShoulderPadPath, "shoulder", "r_shoulder"),
             new(armor.HelmetAttachmentPath, "helmet", "attach"),
             new(armor.ChestAttachmentPath, "chest"),
             new(armor.HipAttachmentPath, "hip"),
@@ -88,6 +88,11 @@ public sealed class SpartanArmorMapper(IHaloInfiniteClient halo, IMemoryCache ca
     private static string CatalogNameOf(SpartanCatalogCore core, string regionKey, string title)
         => core.Regions.First(r => r.Key == regionKey).Pieces.First(p => string.Equals(p.Name, title, StringComparison.OrdinalIgnoreCase)).Name ?? title;
 
+    // The game's two knee pad regions have no name, only these model region ids
+    private static readonly string[] KneePadRegions = ["225833582", "-2012771059"];
+
+    private static string SlotNameOf(string regionKey) => KneePadRegions.Contains(regionKey, StringComparer.Ordinal) ? "knee" : regionKey;
+
     /// <summary>The keys of the core's regions that have a piece named <paramref name="title"/>, narrowed by what the slot is called when several do.</summary>
     internal static IReadOnlyList<string> RegionsOf(SpartanCatalogCore core, string title, string[] hints)
     {
@@ -100,7 +105,7 @@ public sealed class SpartanArmorMapper(IHaloInfiniteClient halo, IMemoryCache ca
         for (var count = hints.Length; count > 0; count--)
         {
             var wanted = hints.Take(count).ToList();
-            var narrowed = candidates.Where(k => wanted.All(h => k.Contains(h, StringComparison.OrdinalIgnoreCase))).ToList();
+            var narrowed = candidates.Where(k => wanted.All(h => SlotNameOf(k).Contains(h, StringComparison.OrdinalIgnoreCase))).ToList();
             if (narrowed.Count > 0)
                 return narrowed;
         }
