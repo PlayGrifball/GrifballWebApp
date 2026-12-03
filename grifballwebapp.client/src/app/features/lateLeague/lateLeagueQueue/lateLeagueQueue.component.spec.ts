@@ -118,10 +118,11 @@ describe('LateLeagueQueueComponent', () => {
     expect(button()).toBeNull();
   });
 
-  it('tells a player without a gamertag to set one on Discord', () => {
+  it('tells a player without a gamertag to verify it', () => {
     create();
     show({ ...player, hasGamertag: false });
-    expect(text()).toContain('Set your gamertag');
+    expect(text()).toContain('/verify');
+    expect(el().querySelector('a[href="/verify"]')).not.toBeNull();
     expect(button()).toBeNull();
   });
 
@@ -367,6 +368,6 @@ describe('LateLeagueQueueComponent', () => {
     create();
     show({ ...player, hasGamertag: false, inQueue: true });
     expect(button()!.textContent).toContain('Leave the queue');
-    expect(text()).not.toContain('Set your gamertag');
+    expect(text()).not.toContain('You need a gamertag');
   });
 });

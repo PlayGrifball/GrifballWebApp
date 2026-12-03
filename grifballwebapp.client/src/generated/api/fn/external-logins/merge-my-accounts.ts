@@ -7,17 +7,15 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { SetGamertagRequest } from '../../models/set-gamertag-request';
+import { MergeAccountsDto } from '../../models/merge-accounts-dto';
 
-export interface SetGamertag$Params {
-  userID: number;
-      body?: SetGamertagRequest
+export interface MergeMyAccounts$Params {
+      body?: MergeAccountsDto
 }
 
-export function setGamertag(http: HttpClient, rootUrl: string, params: SetGamertag$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-  const rb = new RequestBuilder(rootUrl, setGamertag.PATH, 'post');
+export function mergeMyAccounts(http: HttpClient, rootUrl: string, params?: MergeMyAccounts$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+  const rb = new RequestBuilder(rootUrl, mergeMyAccounts.PATH, 'post');
   if (params) {
-    rb.path('userID', params.userID, {});
     rb.body(params.body, 'application/json');
   }
 
@@ -31,4 +29,4 @@ export function setGamertag(http: HttpClient, rootUrl: string, params: SetGamert
   );
 }
 
-setGamertag.PATH = '/users/{userID}/gamertag';
+mergeMyAccounts.PATH = '/me/account-merges';

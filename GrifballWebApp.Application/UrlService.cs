@@ -68,6 +68,12 @@ public class UrlService
         return $"{_baseUrl}/history/team/{teamId}";
     }
 
+    /// <summary>Where a player proves their gamertag, signing in first.</summary>
+    public string Verify()
+    {
+        return $"{_baseUrl}/login?followUp=/verify";
+    }
+
     public string Profile(int userId)
     {
         return $"{_baseUrl}/profile/{userId}";

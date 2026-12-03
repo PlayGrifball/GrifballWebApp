@@ -124,7 +124,7 @@ done by someone (a schedule applied, a job paused) is the token's user name (`To
 | `seed_season_bracket` | Commissioner | Seeds the bracket by the standings |
 | `set_captains_locked` | Commissioner | Locks or unlocks the draft's captains |
 | `decide_gamertag_claim` | Sysadmin | Approves or rejects a gamertag claim |
-| `set_user_gamertag` | Sysadmin | Sets a user's gamertag by site user ID or Discord ID, with the player's own rules (`/setgamertag`). A Discord user with no account gets one made (give `discordUsername`), or takes over the account signed in with their Discord or a placeholder linked to them |
+| `set_user_gamertag` | Sysadmin | Sets a user's gamertag by site user ID or Discord ID, with the rules a verification follows (a player proves theirs: `/verify`). A Discord user with no account gets one made (give `discordUsername`), or takes over the account signed in with their Discord or a placeholder linked to them |
 | `merge_duplicate_user` | Sysadmin | Merges a placeholder into the user it duplicates, as the claims page does (audited) |
 | `dismiss_duplicate_user` | Sysadmin | Says a suggested pair are different players |
 | `merge_users` | Sysadmin | Merges one user into another with the merge page's transfers (audited) |

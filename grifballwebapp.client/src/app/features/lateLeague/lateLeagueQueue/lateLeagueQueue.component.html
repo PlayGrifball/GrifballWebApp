@@ -20,7 +20,8 @@
       } @else if (s.inMatch) {
         <span class="hud-muted">You are in a Late League match.</span>
       } @else if (!s.hasGamertag) {
-        <span class="hud-muted">Set your gamertag with the Set Gamertag button in the Late League Discord channel to join the queue.</span>
+        <span class="hud-muted">You need a gamertag to join the queue: use /verify in Discord, or verify here.</span>
+        <a class="hud-btn" routerLink="/verify">Verify your gamertag</a>
       } @else if (!s.open) {
         <span class="hud-muted">Late League is off here.</span>
       } @else {

@@ -316,6 +316,105 @@ public class UserManagementServiceBranchTests
         }
     }
 
+    [TestCase("AliceGT", "11")]
+    [TestCase("", "")]
+    public async Task EditUser_AGamertagChangedOrCleared_TakesTheOldAccountsLoginWithIt(string gamertag, string loginsLeft)
+    {
+        // The sysadmin is saying the old account isn't theirs: its owner must have no way in to this one
+        var (_, _, carl) = await SeedUsers();
+        NoRoles(carl);
+        var before = await XboxLoginsOf(carl);
+        var aliceXbox = await _context.XboxUsers.Include(x => x.User).SingleAsync(x => x.XboxUserID == 11);
+        _getsert.GetsertXboxUserByGamertag("AliceGT", Arg.Any<CancellationToken>()).Returns((aliceXbox, (string?)null));
+        var edit = EditFrom(carl, gamertag);
+        edit.IsDummyUser = false;
+
+        var result = await _service.EditUser(edit, CancellationToken.None);
+
+        _context.ChangeTracker.Clear();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.Null);
+            Assert.That(before, Is.EqualTo("12"), "A real account signs in with its gamertag's account");
+            Assert.That(await XboxLoginsOf(carl), Is.EqualTo(loginsLeft));
+        }
+    }
+
+    [Test]
+    public async Task EditUser_ASysadmin_MayClearTheGamertagThatIsTheirOnlyWayIn()
+    {
+        // No password and no other login: a sysadmin's call (they can send a reset link, or give another login)
+        var (_, _, carl) = await SeedUsers();
+        NoRoles(carl);
+        var edit = EditFrom(carl, "");
+        edit.IsDummyUser = false;
+
+        var result = await _service.EditUser(edit, CancellationToken.None);
+
+        _context.ChangeTracker.Clear();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.Null);
+            Assert.That(await XboxLoginsOf(carl), Is.Empty);
+            Assert.That((await _context.Users.SingleAsync(u => u.Id == carl.Id)).XboxUserID, Is.Null);
+        }
+    }
+
+    [Test]
+    public async Task EditUser_MovingAGamertagToAPlaceholder_TakesTheHoldersLoginWithIt()
+    {
+        // The sysadmin is saying the account was never alice's: its owner must have no way in to hers, and nothing may move it back
+        var (alice, _, _) = await SeedUsers();
+        var placeholder = User.ImportPlaceholder("historical:AliceGT", "AliceGT", null);
+        _context.Users.Add(placeholder);
+        await _context.SaveChangesAsync();
+        NoRoles(placeholder);
+        var aliceXbox = await _context.XboxUsers.Include(x => x.User).SingleAsync(x => x.XboxUserID == 11);
+        _getsert.GetsertXboxUserByGamertag("AliceGT", Arg.Any<CancellationToken>()).Returns((aliceXbox, (string?)null));
+
+        var result = await _service.EditUser(EditFrom(placeholder, "AliceGT"), CancellationToken.None);
+
+        _context.ChangeTracker.Clear();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.Null);
+            Assert.That((await _context.Users.SingleAsync(u => u.Id == placeholder.Id)).XboxUserID, Is.EqualTo(11));
+            Assert.That((await _context.Users.SingleAsync(u => u.Id == alice.Id)).XboxUserID, Is.Null);
+            Assert.That(await XboxLoginsOf(alice), Is.Empty);
+        }
+    }
+
+    [Test]
+    public async Task EditUser_APlaceholderMadeReal_TakesTheSignInsOfItsMainsFromWhoeverHadThem()
+    {
+        // Bob signs in with both of the placeholder's accounts beside any of his own; made a real user, they are its sign-ins
+        var discord = DiscordUser.FromDiscord(8, "eight");
+        var placeholder = User.Seed(userName: "historical:Old", normalizedUserName: "HISTORICAL:OLD", isDummyUser: true,
+            xboxUser: XboxUser.FromXbox(20, "Old"), discordUser: discord);
+        var bob = User.Seed(userName: "bobby");
+        _context.Users.AddRange(placeholder, bob);
+        await _context.SaveChangesAsync();
+        bob.AddLogin("Xbox", "20");
+        bob.AddLogin("Discord", "8");
+        await _context.SaveChangesAsync();
+        NoRoles(placeholder);
+        var edit = EditFrom(placeholder, "Old");
+        edit.IsDummyUser = false;
+
+        var result = await _service.EditUser(edit, CancellationToken.None);
+
+        _context.ChangeTracker.Clear();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.Null);
+            Assert.That(await _context.UserLogins.CountAsync(l => l.UserId == placeholder.Id), Is.EqualTo(2));
+            Assert.That(await _context.UserLogins.AnyAsync(l => l.UserId == bob.Id), Is.False);
+        }
+    }
+
+    private async Task<string> XboxLoginsOf(User user)
+        => string.Join(",", await _context.UserLogins.Where(l => l.UserId == user.Id && l.LoginProvider == "Xbox").OrderBy(l => l.ProviderKey).Select(l => l.ProviderKey).ToListAsync());
+
     [Test]
     public async Task EditUser_LockoutEndFails_ReturnsMessage()
     {

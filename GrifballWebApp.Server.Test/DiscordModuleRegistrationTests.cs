@@ -55,7 +55,6 @@ public class DiscordModuleRegistrationTests
         "match_time(Int32 matchId) preconditions: 0",
         "reschedule_decide(Int32 request) preconditions: 0",
         "reschedule_request(Int32 matchId) preconditions: 0",
-        "set_gamertag() preconditions: 0",
         "set_gamertag_for(UInt64 targetDiscordUserId, String targetUsername) preconditions: 0",
         "set_region() preconditions: 0",
         "signup(Int32 seasonId) preconditions: 0",
@@ -295,8 +294,6 @@ public class DiscordModuleRegistrationTests
             "/season stats \"A season's top players\" permissions: default, preconditions: 0"
                 + " [stat: SeasonStat = Goals \"Rank players by\" autocomplete: none, preconditions: 0]"
                 + " [season: String = null \"The season (default: the current one)\" autocomplete: SeasonAutocomplete, preconditions: 0]",
-            "/setgamertag \"Set your gamertag\" permissions: default, preconditions: 0"
-                + " [gamertag: String \"No description provided.\" autocomplete: none, preconditions: 0]",
             "/signup \"Sign up for a season, or change your signup\" permissions: default, preconditions: 0"
                 + " [season: String = null \"The season (default: the next to start)\" autocomplete: SeasonAutocomplete, preconditions: 0]"
                 + " [team_name: String = null \"The team name you'd use as captain (default: as it is)\" autocomplete: none, preconditions: 0]"
@@ -312,6 +309,7 @@ public class DiscordModuleRegistrationTests
                 + " [team: String \"The team\" autocomplete: TeamAutocomplete, preconditions: 0]",
             "/team vods \"A team's VODs\" permissions: default, preconditions: 0"
                 + " [team: String \"The team\" autocomplete: TeamAutocomplete, preconditions: 0]",
+            "/verify \"Prove your gamertag is yours (a link to the site)\" permissions: default, preconditions: 0",
             "/voice join \"The bot joins your voice channel and answers when called by name\" permissions: default, preconditions: 0",
             "/voice leave \"The bot leaves its voice channel\" permissions: default, preconditions: 0",
             "/voice optin \"Let the bot hear you in voice channels\" permissions: default, preconditions: 0",

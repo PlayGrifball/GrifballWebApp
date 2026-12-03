@@ -63,9 +63,9 @@ public class SysadminTools
         return approve ? "Approved." : "Rejected.";
     }
 
-    [Description("Links an Xbox account to a site user by setting that user's gamertag, as the player does with /setgamertag or on their profile, with the same rules: "
+    [Description("Links an Xbox account to a site user by setting that user's gamertag, with the rules a player's own verification follows, though a sysadmin types it: "
         + "refused when the user has a gamertag already or another user holds it (the site's Edit User page, in a browser, can change one or take it over); a placeholder holding it is merged into the user. Name the user by their site "
-        + "user ID (search gives it) or by their Discord user ID: a Discord user with no account yet gets one made, as /setgamertag makes it for them "
+        + "user ID (search gives it) or by their Discord user ID: a Discord user with no account yet gets one made, as the bot once made it for them "
         + "(give their Discord username too, which the new account is named after), or takes over the account signed in with their Discord and a placeholder linked to them. Sysadmins.")]
     [ToolReachesHalo]
     public async Task<string> SetUserGamertag(

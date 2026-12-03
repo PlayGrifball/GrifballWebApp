@@ -13,7 +13,13 @@ public sealed record SpartanProfileDto(
     DateTime? RenderedAt,
     string? RenderError,
     IReadOnlyList<string> Files,
-    string? Weapon = null);
+    string? Weapon = null,
+    int? QueuePosition = null,
+    DateTime? RetryAt = null,
+    SpartanProgressDto? Progress = null);
+
+/// <summary>A Halo item the editor shows: a helmet, a coating (<see cref="StyleId"/> is what the render service calls it), ...</summary>
+public sealed record HaloItemDto(int Id, string Type, string Name, int? StyleId, bool HasImage);
 
 public enum SetSpartanOutcome { Saved, Invalid, CatalogUnavailable, NoSuchUser }
 
@@ -26,7 +32,7 @@ public sealed record SpartanFileDto(string ContentType, byte[] Content);
 /// A user's Spartan on their profile: the one they have equipped in Halo Infinite unless they choose another (checked against
 /// the render service's catalog), and its render, which the render job makes.
 /// </summary>
-public class SpartanService(IApplicationDbContext context, ISpartanCatalogSource catalogs, TimeProvider time)
+public class SpartanService(IApplicationDbContext context, ISpartanCatalogSource catalogs, TimeProvider time, SpartanRenderProgress progress)
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -45,8 +51,13 @@ public class SpartanService(IApplicationDbContext context, ISpartanCatalogSource
         var hasEquipped = user.XboxUserID is long xuid
             && await context.XboxUserArmor.AnyAsync(a => a.XboxUserID == xuid && a.Status != XboxUserArmorStatus.NotFound && a.CoreId != null, ct);
         var render = await context.UserSpartanRenders.Where(r => r.UserId == userId)
-            .Select(r => new { r.State, r.RenderedAt, r.Error, r.Weapon, Files = r.Files.Select(f => f.Name).ToList() })
+            .Select(r => new { r.State, r.RequestedAt, r.RenderedAt, r.Error, r.Weapon, Files = r.Files.Select(f => f.Name).ToList() })
             .FirstOrDefaultAsync(ct);
+        var now = time.GetUtcNow().UtcDateTime;
+        var waiting = render?.State == UserSpartanRenderState.Requested;
+        // A render asked for later than now hit a passing problem and waits to be tried again: it is in no line yet
+        var retryAt = waiting && render!.RequestedAt > now ? render.RequestedAt : (DateTime?)null;
+        int? position = waiting && retryAt is null ? 1 + await AheadOf(userId, render!.RequestedAt, ct) : null;
         return new SpartanProfileDto(
             json is null ? null : JsonSerializer.Deserialize<SpartanChoice>(json, Json),
             hasEquipped,
@@ -54,8 +65,27 @@ public class SpartanService(IApplicationDbContext context, ISpartanCatalogSource
             render?.RenderedAt,
             render?.Error,
             FileNames.Where(n => render?.Files.Contains(n) == true).ToList(),
-            render?.Weapon);
+            render?.Weapon,
+            position,
+            retryAt,
+            render?.State == UserSpartanRenderState.Rendering ? progress.Of(userId) : null);
     }
+
+    /// <summary>The renders made before one asked for at <paramref name="asked"/>: those running, and those waiting longer.</summary>
+    private Task<int> AheadOf(int userId, DateTime asked, CancellationToken ct)
+        => context.UserSpartanRenders.CountAsync(r => r.UserId != userId
+            && (r.State == UserSpartanRenderState.Rendering
+                || (r.State == UserSpartanRenderState.Requested && (r.RequestedAt < asked || (r.RequestedAt == asked && r.UserId < userId)))), ct);
+
+    /// <summary>Halo's items that have a name, for the editor to name and picture what it offers.</summary>
+    public async Task<IReadOnlyList<HaloItemDto>> Items(CancellationToken ct = default)
+        => await context.HaloItems.Where(i => i.Name != null).OrderBy(i => i.Type).ThenBy(i => i.Name).ThenBy(i => i.Id)
+            .Select(i => new HaloItemDto(i.Id, i.Type, i.Name!, i.StyleId, i.Image != null))
+            .ToListAsync(ct);
+
+    public Task<SpartanFileDto?> ItemImage(int id, CancellationToken ct = default)
+        => context.HaloItems.Where(i => i.Id == id && i.Image != null)
+            .Select(i => new SpartanFileDto(i.ImageContentType!, i.Image!)).FirstOrDefaultAsync(ct);
 
     /// <summary>Saves the user's own Spartan if the render service can render it, and asks for its render.</summary>
     public async Task<SetSpartanResult> Set(int userId, SpartanChoice choice, CancellationToken ct = default)

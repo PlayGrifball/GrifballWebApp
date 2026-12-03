@@ -192,6 +192,19 @@ public class ExternalLoginServiceTests
     }
 
     [Test]
+    public async Task Unlink_BySysadmin_RemovesEvenTheLastSignInMethod()
+    {
+        var user = await NewUser("alice");
+        await AddLogin(user, "Discord", "111");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await _service.Unlink(user.Id, "Discord", "111", bySysadmin: true), Is.EqualTo(UnlinkLoginResult.Removed));
+            Assert.That(await _context.UserLogins.AsNoTracking().AnyAsync(), Is.False);
+        }
+    }
+
+    [Test]
     public async Task Unlink_SomeoneElsesLogin_IsLoginNotFound()
     {
         var owner = await NewUser("owner");

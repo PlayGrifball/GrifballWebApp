@@ -26,8 +26,93 @@ internal sealed class SpartanServiceTests : ApplicationDbContextTests
     private readonly FakeTimeProvider _time = new(Start);
     private int _userId;
 
+    private readonly SpartanRenderProgress _progress = new();
+
     private SpartanService Service(SpartanCatalog? catalog = null, bool catalogUp = true)
-        => new(Context, new FakeCatalogs(catalogUp ? catalog ?? Catalog : null), _time);
+        => new(Context, new FakeCatalogs(catalogUp ? catalog ?? Catalog : null), _time, _progress);
+
+    private async Task<int> OtherUserAsync(string name, UserSpartanRenderState state, DateTime requestedAt)
+    {
+        var user = User.Seed(userName: name);
+        Context.Users.Add(user);
+        await Context.SaveChangesAsync();
+        Context.UserSpartanRenders.Add(new UserSpartanRender { UserId = user.Id, State = state, RequestedAt = requestedAt });
+        await Context.SaveChangesAsync();
+        return user.Id;
+    }
+
+    [Test]
+    public async Task Get_OfAWaitingRender_SaysItsPlaceInTheLine_CountingTheRunningAndTheLongerWaiting()
+    {
+        var now = Start.UtcDateTime;
+        await Service().RequestRender(_userId);
+        await OtherUserAsync("running", UserSpartanRenderState.Rendering, now.AddMinutes(-9));
+        await OtherUserAsync("earlier", UserSpartanRenderState.Requested, now.AddMinutes(-1));
+        await OtherUserAsync("later", UserSpartanRenderState.Requested, now.AddMinutes(1));
+        await OtherUserAsync("done", UserSpartanRenderState.Done, now.AddMinutes(-5));
+
+        var dto = await Service().Get(_userId);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(dto!.QueuePosition, Is.EqualTo(3));
+            Assert.That(dto.RetryAt, Is.Null);
+            Assert.That(dto.Progress, Is.Null);
+        }
+    }
+
+    [Test]
+    public async Task Get_OfARenderWaitingToBeTriedAgain_SaysWhen_AndGivesNoPlace()
+    {
+        var later = Start.UtcDateTime.AddMinutes(10);
+        Context.UserSpartanRenders.Add(new UserSpartanRender { UserId = _userId, State = UserSpartanRenderState.Requested, RequestedAt = later });
+        await Context.SaveChangesAsync();
+
+        var dto = await Service().Get(_userId);
+
+        Assert.That((dto!.QueuePosition, dto.RetryAt), Is.EqualTo(((int?)null, (DateTime?)later)));
+    }
+
+    [Test]
+    public async Task Get_OfARunningRender_SaysHowFarItHasGot()
+    {
+        Context.UserSpartanRenders.Add(new UserSpartanRender { UserId = _userId, State = UserSpartanRenderState.Rendering, RequestedAt = Start.UtcDateTime });
+        await Context.SaveChangesAsync();
+        _progress.Report(_userId, 2, 5);
+
+        var dto = await Service().Get(_userId);
+        _progress.Finished(_userId);
+        var after = await Service().Get(_userId);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(dto!.Progress, Is.EqualTo(new SpartanProgressDto(2, 5)));
+            Assert.That(dto.QueuePosition, Is.Null);
+            Assert.That(after!.Progress, Is.Null);
+        }
+    }
+
+    [Test]
+    public async Task Items_AreThoseWithAName_WithWhetherEachHasAPicture_AndThePictureIsGiven()
+    {
+        var coating = HaloItem.Listed("Inventory/Armor/Coatings/a.json", "ArmorCoating");
+        coating.Read("Launch", 42, [1, 2], "image/png", Start.UtcDateTime);
+        var bare = HaloItem.Listed("Inventory/Armor/Helmets/b.json", "ArmorHelmet");
+        bare.Read("Owl", null, null, null, Start.UtcDateTime);
+        Context.HaloItems.AddRange(coating, bare, HaloItem.Listed("Inventory/Armor/Helmets/unread.json", "ArmorHelmet"));
+        await Context.SaveChangesAsync();
+
+        var items = await Service().Items();
+        var picture = await Service().ItemImage(coating.Id);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(items, Is.EqualTo(new[] { new HaloItemDto(coating.Id, "ArmorCoating", "Launch", 42, true), new HaloItemDto(bare.Id, "ArmorHelmet", "Owl", null, false) }));
+            Assert.That(picture!.ContentType, Is.EqualTo("image/png"));
+            Assert.That(picture.Content, Is.EqualTo(new byte[] { 1, 2 }));
+            Assert.That(await Service().ItemImage(bare.Id), Is.Null);
+        }
+    }
 
     [SetUp]
     public async Task SeedUser()

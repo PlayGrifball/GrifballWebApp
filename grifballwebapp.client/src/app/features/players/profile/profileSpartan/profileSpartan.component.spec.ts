@@ -2,13 +2,19 @@ import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import type { SpartanCatalog, SpartanProfileDto } from '@api/models';
+import type { HaloItemDto, SpartanCatalog, SpartanProfileDto } from '@api/models';
 import { SPARTAN_SCENE, SpartanScene } from '../spartanViewer/spartanScene';
 import { ProfileSpartanComponent } from './profileSpartan.component';
 
 const stateUrl = '/api/me/spartan';
+const items: HaloItemDto[] = [
+  { id: 1, type: 'ArmorCoating', name: 'Ashen', styleId: 3, hasImage: true },
+  { id: 2, type: 'WeaponCoating', name: 'Five', styleId: 5, hasImage: false },
+  { id: 3, type: 'WeaponCoating', name: 'Six', styleId: 6, hasImage: false },
+  { id: 4, type: 'WeaponCoating', name: 'Eight', styleId: 8, hasImage: false },
+];
 const catalog: SpartanCatalog = {
-  coatings: ['Ash'],
+  coatings: ['3'],
   visors: ['Mirror'],
   pendingCores: [],
   poses: [],
@@ -28,7 +34,7 @@ const catalog: SpartanCatalog = {
 };
 
 function profile(changes: Partial<SpartanProfileDto> = {}): SpartanProfileDto {
-  return { choice: null, files: [], hasEquippedSet: true, renderError: null, renderState: null, renderedAt: null, weapon: null, ...changes };
+  return { choice: null, files: [], hasEquippedSet: true, progress: null, queuePosition: null, retryAt: null, renderError: null, renderState: null, renderedAt: null, weapon: null, ...changes };
 }
 
 describe('ProfileSpartanComponent', () => {
@@ -55,12 +61,20 @@ describe('ProfileSpartanComponent', () => {
   const el = () => fixture.nativeElement as HTMLElement;
   const text = () => el().textContent!.replace(/\s+/g, ' ');
   const button = (label: string) => Array.from(el().querySelectorAll<HTMLButtonElement>('button')).find(b => b.textContent!.trim() === label);
+  const trigger = (selector: string) => el().querySelector<HTMLButtonElement>(selector)!;
+  /** Opens a picker, if it is not open, and gives the values it offers. */
+  const offered = (selector: string) => {
+    if (trigger(selector).getAttribute('aria-expanded') !== 'true')
+      trigger(selector).click();
+    fixture.detectChanges();
+    return Array.from(el().querySelectorAll<HTMLButtonElement>(`${selector}-panel .picker-option`)).map(o => o.dataset['value']);
+  };
   const pick = (selector: string, value: string) => {
-    const select = el().querySelector<HTMLSelectElement>(selector)!;
-    select.value = value;
-    select.dispatchEvent(new Event('change'));
+    offered(selector);
+    el().querySelector<HTMLButtonElement>(`${selector}-panel .picker-option[data-value="${value}"]`)!.click();
     fixture.detectChanges();
   };
+  const picked = (selector: string) => trigger(selector).dataset['value'];
 
   async function load(p: SpartanProfileDto): Promise<void> {
     http.expectOne({ method: 'GET', url: stateUrl }).flush(p);
@@ -72,6 +86,7 @@ describe('ProfileSpartanComponent', () => {
     await load(p);
     button('Choose a Spartan')!.click();
     http.expectOne('/api/spartan/catalog').flush(catalog);
+    http.expectOne('/api/spartan/items').flush(items);
     await fixture.whenStable();
     fixture.detectChanges();
   }
@@ -111,6 +126,47 @@ describe('ProfileSpartanComponent', () => {
     expect(text()).toContain('It is rendering.');
   });
 
+  it('says the place in line, or when a render is tried again', async () => {
+    await load(profile({ renderState: 'Requested', queuePosition: 3 }));
+    expect(text()).toContain('Your render is number 3 in line.');
+    fixture.componentInstance.render();
+    http.expectOne('/api/me/spartan/render').flush('', { status: 200, statusText: 'OK' });
+    http.expectOne({ method: 'GET', url: stateUrl }).flush(profile({ renderState: 'Requested', queuePosition: 1 }));
+    fixture.detectChanges();
+    expect(text()).toContain('Your render is next in line.');
+    fixture.componentInstance.render();
+    http.expectOne('/api/me/spartan/render').flush('', { status: 200, statusText: 'OK' });
+    http.expectOne({ method: 'GET', url: stateUrl }).flush(profile({ renderState: 'Requested', retryAt: '2026-12-03T10:00:00Z' }));
+    fixture.detectChanges();
+    expect(text()).toContain('will be tried again at');
+  });
+
+  it('shows how far a running render has got', async () => {
+    await load(profile({ renderState: 'Rendering', progress: { done: 2, total: 5 } }));
+    expect(text()).toContain('2 of 5 pictures and models ready');
+    expect(el().querySelector('progress')!.value).toBe(2);
+  });
+
+  it('puts one picked glove on both hands, and says while Halo\'s names are still being collected', async () => {
+    await load(profile());
+    button('Choose a Spartan')!.click();
+    http.expectOne('/api/spartan/catalog').flush({ ...catalog, cores: [{ name: 'Mark VII', regions: [
+      { key: 'l_hand', kind: 'REGION', region: 1, pieces: [{ name: 'Grip', permutation: 1 }] },
+      { key: 'r_hand', kind: 'REGION', region: 2, pieces: [{ name: 'Grip', permutation: 1 }] },
+    ] }] });
+    http.expectOne('/api/spartan/items').flush([]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(text()).toContain('still being collected');
+    pick('#spartan-core', 'Mark VII');
+    pick('#spartan-gloves', 'Grip');
+    button('Save')!.click();
+    const save = http.expectOne({ method: 'POST', url: stateUrl });
+    expect(save.request.body.armor).toEqual({ l_hand: 'Grip', r_hand: 'Grip' });
+    save.flush('', { status: 200, statusText: 'OK' });
+    http.expectOne({ method: 'GET', url: stateUrl }).flush(profile());
+  });
+
   it('shows a failed render with its error, and a done one with its date', async () => {
     await load(profile({ renderState: 'Failed', renderError: 'Out of memory' }));
     expect(text()).toContain('The last render failed: Out of memory');
@@ -130,17 +186,19 @@ describe('ProfileSpartanComponent', () => {
   });
 
   it('opens the chooser with what is chosen now, after loading the catalog', async () => {
-    await load(profile({ choice: { core: 'Mark VII', armor: { helmet: 'Eod' }, parts: null, coating: 'Ash', visor: 'Mirror', disableDamage: true, weaponCoatings: null } }));
+    await load(profile({ choice: { core: 'Mark VII', armor: { helmet: 'Eod' }, parts: null, coating: '3', visor: 'Mirror', disableDamage: true, weaponCoatings: null } }));
     button('Choose a Spartan')!.click();
     fixture.detectChanges();
     expect(text()).toContain('Loading what you can choose from');
     http.expectOne('/api/spartan/catalog').flush(catalog);
+    http.expectOne('/api/spartan/items').flush(items);
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(el().querySelector<HTMLSelectElement>('#spartan-core')!.value).toBe('Mark VII');
-    expect(el().querySelector<HTMLSelectElement>('#spartan-helmet')!.value).toBe('Eod');
-    expect(el().querySelector<HTMLSelectElement>('#spartan-coating')!.value).toBe('Ash');
-    expect(el().querySelector<HTMLSelectElement>('#spartan-visor')!.value).toBe('Mirror');
+    expect(picked('#spartan-core')).toBe('Mark VII');
+    expect(picked('#spartan-helmet')).toBe('Eod');
+    expect(picked('#spartan-coating')).toBe('3');
+    expect(trigger('#spartan-coating').textContent).toContain('Ashen');
+    expect(picked('#spartan-visor')).toBe('Mirror');
     expect(el().querySelector<HTMLInputElement>('#spartan-disable-damage')!.checked).toBeTrue();
   });
 
@@ -150,8 +208,7 @@ describe('ProfileSpartanComponent', () => {
     expect(el().querySelector('#spartan-helmet')).toBeNull();
     pick('#spartan-core', 'Mark VII');
     expect(button('Save')!.disabled).toBeFalse();
-    const options = Array.from(el().querySelectorAll<HTMLOptionElement>('#spartan-helmet option')).map(o => o.textContent!.trim());
-    expect(options).toEqual(['Default', 'Eod']);
+    expect(offered('#spartan-helmet')).toEqual(['', 'Eod']);
     expect(el().querySelector('#spartan-wheel')).toBeNull();
     expect(el().querySelector('#spartan-unnamed')).toBeNull();
   });
@@ -160,14 +217,14 @@ describe('ProfileSpartanComponent', () => {
     await openForm(profile());
     pick('#spartan-core', 'Mark VII');
     pick('#spartan-helmet', 'Eod');
-    pick('#spartan-coating', 'Ash');
+    pick('#spartan-coating', '3');
     pick('#spartan-visor', 'Mirror');
     const clean = el().querySelector<HTMLInputElement>('#spartan-disable-damage')!;
     clean.click();
     button('Save')!.click();
     fixture.detectChanges();
     const save = http.expectOne({ method: 'POST', url: stateUrl });
-    expect(save.request.body).toEqual({ core: 'Mark VII', armor: { helmet: 'Eod' }, parts: null, coating: 'Ash', visor: 'Mirror', disableDamage: false, weaponCoatings: null });
+    expect(save.request.body).toEqual({ core: 'Mark VII', armor: { helmet: 'Eod' }, parts: null, coating: '3', visor: 'Mirror', disableDamage: false, weaponCoatings: null });
     save.flush('', { status: 200, statusText: 'OK' });
     http.expectOne({ method: 'GET', url: stateUrl }).flush(profile());
     expect(el().querySelector('form')).toBeNull();
@@ -175,8 +232,7 @@ describe('ProfileSpartanComponent', () => {
 
   it('offers a coating for the weapon its stance holds and for the hammer and sword, and keeps those chosen for other weapons', async () => {
     await openForm(profile({ weapon: 'VK78 Commando Rifle', choice: { core: 'Mark VII', armor: null, parts: null, coating: null, visor: null, disableDamage: true, weaponCoatings: { 'Other Gun': '3' } } }));
-    const options = Array.from(el().querySelectorAll<HTMLOptionElement>('#spartan-coating-VK78-Commando-Rifle option')).map(o => o.value);
-    expect(options).toEqual(['', '5', '6']);
+    expect(offered('#spartan-coating-VK78-Commando-Rifle')).toEqual(['', '5', '6']);
     expect(text()).toContain('VK78 Commando Rifle coating');
     expect(text()).toContain('Gravity Hammer coating');
     expect(text()).toContain('Energy Sword coating');
@@ -191,7 +247,7 @@ describe('ProfileSpartanComponent', () => {
 
   it('drops a weapon coating when Equipped in Halo is picked', async () => {
     await openForm(profile({ weapon: 'VK78 Commando Rifle', choice: { core: 'Mark VII', armor: null, parts: null, coating: null, visor: null, disableDamage: true, weaponCoatings: { 'VK78 Commando Rifle': '5' } } }));
-    expect(el().querySelector<HTMLSelectElement>('#spartan-coating-VK78-Commando-Rifle')!.value).toBe('5');
+    expect(picked('#spartan-coating-VK78-Commando-Rifle')).toBe('5');
     pick('#spartan-coating-VK78-Commando-Rifle', '');
     fixture.componentInstance.save();
     const save = http.expectOne({ method: 'POST', url: stateUrl });
@@ -231,6 +287,84 @@ describe('ProfileSpartanComponent', () => {
     fixture.componentInstance.form.controls.core.setValue('Mark V');
     fixture.componentInstance.save();
     expect(http.expectOne({ method: 'POST', url: stateUrl }).request.body.parts).toBeNull();
+  });
+
+  const twoHelmetCores: SpartanCatalog = { ...catalog, cores: ['Mark VII', 'Chimera'].map(name => ({ name, regions: [
+    { key: 'helmet', kind: 'REGION', region: 1, pieces: [{ name: 'Eod', permutation: 1 }, { name: 'Owl', permutation: 2 }] },
+  ] })) };
+
+  async function openWith(p: SpartanProfileDto, offeredCatalog: SpartanCatalog): Promise<void> {
+    await load(p);
+    button('Choose a Spartan')!.click();
+    http.expectOne('/api/spartan/catalog').flush(offeredCatalog);
+    http.expectOne('/api/spartan/items').flush(items);
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  const savedArmor = () => {
+    button('Save')!.click();
+    const save = http.expectOne({ method: 'POST', url: stateUrl });
+    const armor = save.request.body.armor;
+    save.flush('', { status: 200, statusText: 'OK' });
+    http.expectOne({ method: 'GET', url: stateUrl }).flush(profile());
+    return armor;
+  };
+
+  it('keeps a piece picked after the core was changed', async () => {
+    await openWith(profile(), twoHelmetCores);
+    pick('#spartan-core', 'Mark VII');
+    pick('#spartan-helmet', 'Eod');
+    pick('#spartan-core', 'Chimera');
+    expect(picked('#spartan-helmet')).toBe('');
+    pick('#spartan-helmet', 'Owl');
+    expect(savedArmor()).toEqual({ helmet: 'Owl' });
+  });
+
+  it('keeps a piece picked after the editor was opened again', async () => {
+    await openWith(profile({ choice: { core: 'Mark VII', armor: { helmet: 'Eod' }, parts: null, coating: null, visor: null, disableDamage: true, weaponCoatings: null } }), twoHelmetCores);
+    button('Choose a Spartan')!.click();
+    fixture.detectChanges();
+    pick('#spartan-helmet', 'Owl');
+    expect(savedArmor()).toEqual({ helmet: 'Owl' });
+  });
+
+  it('keeps a saved piece that has only an item id for a name', async () => {
+    const hidden = '008-001-spi-b744c059';
+    const regions = [
+      { key: 'l_shoulder_pad', kind: 'REGION', region: 1, pieces: [{ name: hidden, permutation: 1 }] },
+      { key: 'helmet', kind: 'REGION', region: 2, pieces: [{ name: 'Eod', permutation: 1 }, { name: hidden, permutation: 2 }] },
+    ];
+    const armor = { helmet: hidden, l_shoulder_pad: hidden };
+    await openWith(profile({ choice: { core: 'Mark VII', armor, parts: null, coating: null, visor: null, disableDamage: true, weaponCoatings: null } }),
+      { ...catalog, cores: [{ name: 'Mark VII', regions }] });
+    expect(trigger('#spartan-helmet').textContent).toContain('Your current pick');
+    expect(savedArmor()).toEqual(armor);
+  });
+
+  it('has nothing to offer or save before anything has loaded', () => {
+    const component = fixture.componentInstance;
+    expect(component.armorCoatings()).toEqual([]);
+    expect(component.visorOptions()).toEqual([]);
+    expect(component.pieceOptions().size).toBe(0);
+    component.save();
+    const save = http.expectOne({ method: 'POST', url: stateUrl });
+    expect(save.request.body.armor).toEqual({});
+    http.expectOne(stateUrl);
+    save.flush('', { status: 500, statusText: 'down' });
+  });
+
+  it('offers pieces and weapon coatings while Halo\'s names are still on their way', async () => {
+    await load(profile());
+    button('Choose a Spartan')!.click();
+    http.expectOne('/api/spartan/catalog').flush(catalog);
+    const names = http.expectOne('/api/spartan/items');
+    // Not whenStable: the app is not stable while that request is out
+    fixture.detectChanges();
+    pick('#spartan-core', 'Mark VII');
+    expect(offered('#spartan-helmet')).toEqual(['', 'Eod']);
+    expect(offered('#spartan-coating-Gravity-Hammer')).toEqual(['']);
+    names.flush(items);
   });
 
   it('closes the form on Cancel without saving', async () => {

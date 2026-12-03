@@ -49,3 +49,31 @@ h2 {
   flex-wrap: wrap;
   gap: 12px;
 }
+
+.linked-merge {
+  padding: 12px 16px;
+  border: 1px solid var(--hud-accent);
+  background: var(--hud-well);
+
+  p { margin: 0 0 12px; }
+}
+
+.linked-main {
+  padding: 2px 8px;
+  border: 1px solid var(--hud-accent);
+  color: var(--hud-heading);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.linked-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+
+  label { display: flex; align-items: center; gap: 8px; }
+  // As tall as every other input: a finger's tap target
+  input[type="text"], select { min-height: var(--hud-input-height); padding: 0 12px; background: var(--hud-well); color: inherit; border: 1px solid var(--hud-border); }
+}

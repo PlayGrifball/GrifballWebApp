@@ -59,7 +59,7 @@ public class RegionTests
 
         var set = await controller.SetRegion(new SetRegionRequest { RegionID = Regions.CentralNorthAmerica }, CancellationToken.None);
         var regions = await controller.Regions(CancellationToken.None);
-        var profile = await new ProfileController(_context, Substitute.For<ISetGamertagService>(), new GrifballWebApp.Application.Profile.ProfileStatsService(_context, new GrifballWebApp.Application.Stats.SeasonStatsService(_context), new GrifballWebApp.Application.LateLeague.MatchmakingStatsService(_context)), new GrifballWebApp.Application.Profile.ProfileCommendationsService(_context))
+        var profile = await new ProfileController(_context, new GrifballWebApp.Application.Profile.ProfileStatsService(_context, new GrifballWebApp.Application.Stats.SeasonStatsService(_context), new GrifballWebApp.Application.LateLeague.MatchmakingStatsService(_context)), new GrifballWebApp.Application.Profile.ProfileCommendationsService(_context))
             .GetProfileStats(user.Id, CancellationToken.None);
 
         _context.ChangeTracker.Clear();

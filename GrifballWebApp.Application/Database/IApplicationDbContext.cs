@@ -40,6 +40,7 @@ public interface IApplicationDbContext
     DbSet<UserSpartan> UserSpartans { get; }
     DbSet<UserSpartanRender> UserSpartanRenders { get; }
     DbSet<UserSpartanFile> UserSpartanFiles { get; }
+    DbSet<HaloItem> HaloItems { get; }
     DbSet<HistoricalSource> HistoricalSources { get; }
     DbSet<HistoricalImportSettings> HistoricalImportSettings { get; }
     DbSet<HistoricalProvenance> HistoricalProvenance { get; }
@@ -124,6 +125,12 @@ public interface IApplicationDbContext
     ValueTask<object?> FindAsync(Type entityType, object?[]? keyValues, CancellationToken cancellationToken);
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Set while a merge's undo puts rows back one table at a time: between those saves a user can be without the sign-in its
+    /// next row gives back, so the main-account rule isn't checked. Whoever sets it checks the rule before clearing it.
+    /// </summary>
+    bool AccountRuleDeferred { get; set; }
 
     /// <summary>Starts a transaction, or joins the one already started (nested: the outermost commit commits).</summary>
     Task StartTransactionAsync(CancellationToken cancellationToken = default);

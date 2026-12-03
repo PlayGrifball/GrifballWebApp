@@ -124,6 +124,7 @@ describe('server telemetry', () => {
       expect(requestKind('/apis')).toBe('page');
       expect(requestKind('/hub/TeamsHub')).toBe('hub');
       expect(requestKind('/signin-discord')).toBe('signin');
+      expect(requestKind('/signin-xbox')).toBe('xboxSignin');
       expect(requestKind('/main-ABCDEFGH.js')).toBe('file');
       expect(requestKind('/media/rajdhani.woff2')).toBe('file');
       expect(requestKind('/')).toBe('page');
@@ -158,6 +159,7 @@ describe('server telemetry', () => {
       expect(spanName('POST', 'api')).toBe('POST /api/*');
       expect(routeOf('hub')).toBe('/hub/*');
       expect(routeOf('signin')).toBe('/signin-discord');
+      expect(routeOf('xboxSignin')).toBe('/signin-xbox');
       expect(routeOf('file')).toBe('/*.*');
       // Not yet a RequestKind on master: the hubs' page's own files still share 'api'
       expect(routeOf('hubsPage' as unknown as ReturnType<typeof requestKind>)).toBe('/signalr-dev/*');

@@ -53,7 +53,8 @@ public sealed class SpartanRenderSource(
     IOptions<SpartanRenderOptions> options,
     TimeProvider time,
     XboxArmorThrottle throttle,
-    ILogger<SpartanRenderSource> logger)
+    ILogger<SpartanRenderSource> logger,
+    Application.Spartan.SpartanRenderProgress progress)
 {
     /// <summary>Users who show their equipped set and have no render row yet are queued this many at a time.</summary>
     private const int NewRendersPerRun = 100;
@@ -225,7 +226,15 @@ public sealed class SpartanRenderSource(
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(_options.Timeout);
-        var files = await MakeFilesAsync(plan, timeout.Token);
+        Dictionary<string, SpartanFileDto> files;
+        try
+        {
+            files = await MakeFilesAsync(render.UserId, plan, timeout.Token);
+        }
+        finally
+        {
+            progress.Finished(render.UserId);
+        }
 
         await using var transaction = await context.Database.BeginTransactionAsync(ct);
         await DeleteFilesAsync(render.UserId, ct);
@@ -388,7 +397,27 @@ public sealed class SpartanRenderSource(
         }
     }
 
-    private async Task<Dictionary<string, SpartanFileDto>> MakeFilesAsync(Plan plan, CancellationToken ct)
+    /// <summary>How often a running render is asked how far it has got.</summary>
+    internal static readonly TimeSpan ProgressEvery = TimeSpan.FromSeconds(5);
+
+    /// <summary>Waits between two looks at a running set; replaceable in tests.</summary>
+    public Func<TimeSpan, CancellationToken, Task> Delay { get; set; } = (delay, ct) => Task.Delay(delay, ct);
+
+    // The set, looked at until it is made or failed, telling how many of its items are ready
+    private async Task<SpartanSet> FollowAsync(int userId, SpartanSet set, CancellationToken ct)
+    {
+        while (true)
+        {
+            progress.Report(userId, set.Items.Count(i => i.State == "done"), set.Items.Count);
+            if (set.IsDone || set.IsFailed)
+                return set;
+            await Delay(ProgressEvery, ct);
+            // A set the service forgot (it restarted) is a passing problem: the render is asked for again
+            set = await client.GetSetAsync(set.Id, ct) ?? throw new HttpRequestException("The render service lost track of this render");
+        }
+    }
+
+    private async Task<Dictionary<string, SpartanFileDto>> MakeFilesAsync(int userId, Plan plan, CancellationToken ct)
     {
         var choice = plan.Choice!;
         var armor = choice.Armor?.ToDictionary(p => p.Key, p => p.Value) ?? [];
@@ -403,7 +432,7 @@ public sealed class SpartanRenderSource(
                 ExtraPoses = plan.ExtraPoses is { Count: > 0 } extra ? [.. extra] : null,
                 WeaponCoatings = plan.WeaponCoatings is { Count: > 0 } coatings ? coatings.ToDictionary(c => c.Key, c => c.Value) : null,
             }, ct);
-            set = await client.WaitAsync(set, TimeSpan.FromSeconds(5), ct);
+            set = await FollowAsync(userId, set, ct);
             if (set.IsFailed)
                 throw new InvalidOperationException("The render service could not render this Spartan");
             foreach (var item in set.Items)
@@ -412,6 +441,7 @@ public sealed class SpartanRenderSource(
         }
         foreach (var (name, output, framing) in new[] { ("glb", "glb", "body"), ("neutral-body", "png", "body"), ("neutral-head", "png", "head") })
         {
+            progress.Report(userId, files.Count, 3);
             // Without a pose of their own, the model still carries the hammer and sword poses
             var model = output == "glb";
             var bytes = await client.RenderAsync(new SpartanLoadout

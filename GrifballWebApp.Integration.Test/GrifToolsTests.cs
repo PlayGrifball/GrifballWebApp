@@ -387,7 +387,8 @@ public class GrifToolsTests
         {
             Assert.That(mine.UserID, Is.EqualTo(_captain.Id));
             Assert.That(mine.Region, Is.EqualTo("Tools Region"));
-            Assert.That(mine.SignIns, Is.EqualTo(DiscordSignIn));
+            // Their main Xbox account is one they sign in with too (User.MainAccountLogins)
+            Assert.That(mine.SignIns, Is.SupersetOf(DiscordSignIn));
             Assert.That(mine.GamertagClaims.Select(c => c.Gamertag), Is.EqualTo(OldTag));
             Assert.That(mine.GamertagClaims.Single().RejectionReason, Is.Null, "not decided yet");
             Assert.That(inPublic?.Message, Is.EqualTo(PersonalTools.NotInPublic));

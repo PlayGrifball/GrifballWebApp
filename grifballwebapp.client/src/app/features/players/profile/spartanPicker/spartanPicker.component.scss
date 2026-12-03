@@ -1,0 +1,89 @@
+:host {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.picker-trigger,
+.picker-option,
+.picker-search {
+  background: var(--hud-surface-container);
+  color: var(--hud-text);
+  border: 1px solid var(--hud-border);
+  font: inherit;
+}
+
+.picker-trigger {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3rem;
+  padding: 0.25rem 0.75rem;
+  text-align: start;
+  cursor: pointer;
+
+  .picker-name {
+    flex: 1;
+  }
+}
+
+.picker-thumb {
+  object-fit: contain;
+}
+
+.picker-panel {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  background: var(--hud-surface);
+  border: 1px solid var(--hud-border);
+}
+
+.picker-search {
+  padding: 0.5rem 0.75rem;
+}
+
+.picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+  gap: 0.5rem;
+  max-height: 22rem;
+  overflow-y: auto;
+}
+
+.picker-option {
+  display: grid;
+  grid-template-rows: 6rem auto;
+  justify-items: center;
+  align-content: start;
+  gap: 0.25rem;
+  padding: 0.5rem;
+  cursor: pointer;
+  text-align: center;
+
+  &[aria-pressed='true'] {
+    border-color: var(--hud-accent);
+    background: var(--hud-surface-highest);
+  }
+}
+
+.picker-picture {
+  object-fit: contain;
+}
+
+.picker-blank {
+  align-self: center;
+  color: var(--hud-muted);
+  font-size: 2rem;
+}
+
+.picker-trigger:hover,
+.picker-option:hover {
+  background: var(--hud-surface-high);
+}
+
+.picker-trigger:focus-visible,
+.picker-option:focus-visible,
+.picker-search:focus-visible {
+  outline: 2px solid var(--hud-accent);
+  outline-offset: 1px;
+}

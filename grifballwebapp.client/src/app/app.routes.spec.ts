@@ -12,6 +12,7 @@ import { SeasonMatchComponent } from './features/matches/seasonMatch/seasonMatch
 import { MatchDetailsComponent } from './features/matches/matchDetails/matchDetails.component';
 import { LoginComponent } from './features/account/login/login.component';
 import { RegisterComponent } from './features/account/register/register.component';
+import { VerifyComponent } from './features/players/verify/verify.component';
 import { PasswordResetComponent } from './features/account/passwordReset/passwordReset.component';
 import { SeasonManagerComponent } from './features/league/seasonManager/seasonManager.component';
 import { SeasonEditComponent } from './features/league/seasonEdit/seasonEdit.component';
@@ -247,6 +248,7 @@ describe('APP_ROUTES lazy loading', () => {
     'seasonmatch/:seasonMatchID': SeasonMatchComponent,
     'match/:matchID': MatchDetailsComponent,
     'login': LoginComponent,
+    'verify': VerifyComponent,
     'register': RegisterComponent,
     'reset-password': PasswordResetComponent,
     'seasonManager': SeasonManagerComponent,
