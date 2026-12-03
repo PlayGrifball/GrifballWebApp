@@ -99,6 +99,7 @@ describe('VerifyComponent', () => {
       http.expectOne(statusUrl).flush({ offered: true, discordOffered: true, gamertag: 'Sgt Grif' });
       fixture.detectChanges();
       expect(el().textContent).not.toContain('Add your gamertag');
+      expect(el().textContent).toContain('Your gamertag is Sgt Grif');
     });
 
     it('says why it could not', () => {

@@ -214,6 +214,27 @@ public class XboxSignInServiceTests
         }
     }
 
+    [Test]
+    public async Task LinkingASecondXboxAccount_ThatAPlaceholderHolds_BringsItsPastToo()
+    {
+        // Left on the placeholder, the account could become someone else's and take the login with it
+        _context.XboxUsers.Add(XboxUser.FromXbox(200, "First Tag"));
+        var user = User.Seed(userName: "alice", normalizedUserName: "ALICE", xboxUserID: 200);
+        _context.Users.AddRange(user, User.ImportPlaceholder("historical:Some Tag", "Some Tag", Xuid));
+        await _context.SaveChangesAsync();
+
+        var linked = await _service.LinkAsync(user.Id, Info());
+
+        _context.ChangeTracker.Clear();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(linked, Is.EqualTo(new XboxLinkResult()));
+            Assert.That(await _context.Users.AnyAsync(u => u.IsDummyUser), Is.False);
+            Assert.That((await _context.Users.SingleAsync(u => u.Id == user.Id)).XboxUserID, Is.EqualTo(200));
+            Assert.That((await SignedInAs()).Id, Is.EqualTo(user.Id));
+        }
+    }
+
     /// <summary>Fails Identity's own validation from the given save on: how a store refuses an account part way.</summary>
     private sealed class FailsFrom(int save) : IUserValidator<User>
     {

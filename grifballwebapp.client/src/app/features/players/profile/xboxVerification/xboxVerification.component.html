@@ -15,5 +15,7 @@
         <p role="status">{{ m }}</p>
       }
     </section>
+  } @else if (s.gamertag && showsGamertag()) {
+    <p class="xbox-current">Your gamertag is <strong>{{ s.gamertag }}</strong>. To add another Xbox account, link it under Linked accounts on your profile.</p>
   }
 }

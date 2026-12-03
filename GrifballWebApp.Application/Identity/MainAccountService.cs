@@ -108,7 +108,14 @@ public class MainAccountService : IMainAccountService
         }
         catch
         {
-            await Rollback(ct);
+            try
+            {
+                await Rollback(ct);
+            }
+            catch (Exception)
+            {
+                // The failure that brought it here is the one to report, not the rollback's (a connection that is gone)
+            }
             throw;
         }
     }

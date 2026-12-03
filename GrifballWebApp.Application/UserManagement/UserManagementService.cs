@@ -214,14 +214,31 @@ public class UserManagementService : IUserManagementService
             return null;
         if (string.IsNullOrEmpty(editUser.Gamertag))
         {
-            user.UntieXbox();
+            await UntieWithItsLogin(user, ct);
             return null;
         }
         var (xboxUser, msg) = await _getsertXboxUserService.GetsertXboxUserByGamertag(editUser.Gamertag, ct);
         if (xboxUser is null)
             return msg ?? "Failed to get xbox user, unknown reason";
+        if (user.XboxUserID != xboxUser.XboxUserID)
+            await UntieWithItsLogin(user, ct);
         TieTakingOver(user, xboxUser);
         return null;
+    }
+
+    /// <summary>
+    /// The Xbox account a sysadmin takes off a user stops signing them in too: the sysadmin is saying it isn't theirs, and its
+    /// owner must have no way in to this account. (A user choosing another of their own logins as the main one keeps both.)
+    /// </summary>
+    private async Task UntieWithItsLogin(User user, CancellationToken ct)
+    {
+        if (user.XboxUserID is not long xuid)
+            return;
+        var key = xuid.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        user.UntieXbox();
+        var login = await _context.UserLogins.FirstOrDefaultAsync(l => l.UserId == user.Id && l.LoginProvider == User.XboxLoginProvider && l.ProviderKey == key, ct);
+        if (login is not null)
+            _context.UserLogins.Remove(login);
     }
 
     /// <summary>The lockout and the user name, through Identity.</summary>

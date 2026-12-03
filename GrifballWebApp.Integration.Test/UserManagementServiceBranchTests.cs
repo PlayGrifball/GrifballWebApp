@@ -316,6 +316,33 @@ public class UserManagementServiceBranchTests
         }
     }
 
+    [TestCase("AliceGT", "11")]
+    [TestCase("", "")]
+    public async Task EditUser_AGamertagChangedOrCleared_TakesTheOldAccountsLoginWithIt(string gamertag, string loginsLeft)
+    {
+        // The sysadmin is saying the old account isn't theirs: its owner must have no way in to this one
+        var (_, _, carl) = await SeedUsers();
+        NoRoles(carl);
+        var before = await XboxLoginsOf(carl);
+        var aliceXbox = await _context.XboxUsers.Include(x => x.User).SingleAsync(x => x.XboxUserID == 11);
+        _getsert.GetsertXboxUserByGamertag("AliceGT", Arg.Any<CancellationToken>()).Returns((aliceXbox, (string?)null));
+        var edit = EditFrom(carl, gamertag);
+        edit.IsDummyUser = false;
+
+        var result = await _service.EditUser(edit, CancellationToken.None);
+
+        _context.ChangeTracker.Clear();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.Null);
+            Assert.That(before, Is.EqualTo("12"), "A real account signs in with its gamertag's account");
+            Assert.That(await XboxLoginsOf(carl), Is.EqualTo(loginsLeft));
+        }
+    }
+
+    private async Task<string> XboxLoginsOf(User user)
+        => string.Join(",", await _context.UserLogins.Where(l => l.UserId == user.Id && l.LoginProvider == "Xbox").OrderBy(l => l.ProviderKey).Select(l => l.ProviderKey).ToListAsync());
+
     [Test]
     public async Task EditUser_LockoutEndFails_ReturnsMessage()
     {

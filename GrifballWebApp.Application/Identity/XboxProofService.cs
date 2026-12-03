@@ -49,8 +49,8 @@ public interface IXboxProofService
 /// <inheritdoc/>
 public class XboxProofService : IXboxProofService
 {
-    public const string HeldByAccount = "That Xbox account is on another Grifball account. Sign in to that one the way you usually do "
-        + "(Discord or password), then link Xbox on its profile to confirm it. If that account isn't yours, ask a sysadmin.";
+    public const string HeldByAccount = "That Xbox account is on another Grifball account. Sign out and use Sign in with Xbox to reach it; "
+        + "from its profile you can link your Discord or merge the two. If that account isn't yours, ask a sysadmin.";
     public const string HasAnother = "You already have a gamertag. To add another Xbox account, sign in with Xbox, then choose which one is your main on your profile.";
     public const string HolderNeedsSysadmin = "That Xbox account is on an account only a sysadmin can change. Ask a sysadmin.";
     public const string StaleConnection = "The Xbox account connected to your Discord is out of date (it shows a gamertag the account no longer has). Reconnect it in Discord (Settings, Connections), or sign in with Xbox instead.";
@@ -97,10 +97,9 @@ public class XboxProofService : IXboxProofService
         }
         catch (DbUpdateException e)
         {
-            await RollbackQuietly(ct);
             // Two sign-ins proving the same Xbox account at once: the unique index lets one, and the other finds the account taken.
             // Any other failure of the database is a failure
-            if (!await _context.Users.AnyAsync(u => u.XboxUserID == xuid && u.Id != userId, ct))
+            if (!await LostARace(userId, xuid, ct))
                 throw;
             _logger.LogWarning(e, "A proof of Xbox account {Xuid} for user {UserId} lost a race", xuid, userId);
             return new(XboxProofOutcome.Refused, ChangedMeanwhile);
@@ -108,7 +107,7 @@ public class XboxProofService : IXboxProofService
         catch
         {
             // Anything else is a failure: the transaction and what it changed don't outlive it
-            await RollbackQuietly(ct);
+            await RollbackAfterAFailure(ct);
             throw;
         }
     }
@@ -119,23 +118,25 @@ public class XboxProofService : IXboxProofService
         var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
         if (user is null || user.IsDummyUser)
             return await Rollback(XboxProofOutcome.Refused, "Only a signed-up user can have an Xbox account", ct);
-        // Theirs already, or they have another: nothing to change (which one is the main is theirs to choose)
-        if (user.XboxUserID is not null)
+        // Theirs already: nothing to change
+        if (user.XboxUserID == xuid)
         {
             await _context.CommitTransactionAsync(ct);
-            return user.XboxUserID == xuid ? new(XboxProofOutcome.Verified) : new(XboxProofOutcome.HasAnother, HasAnother);
+            return new(XboxProofOutcome.Verified);
         }
 
         var holder = await _context.Users.FirstOrDefaultAsync(u => u.XboxUserID == xuid && u.Id != userId, ct);
         if (holder is not null && await HolderRefusal(user, holder, ct) is { } refusal)
             return await Rollback(refusal.Outcome, refusal.Refusal!, ct);
 
+        // They have another main, which stays (which one is the main is theirs to choose): only the account's past comes to them
+        var hasAnother = user.XboxUserID is not null;
         try
         {
-            if (holder is null)
+            if (holder is not null)
+                await _merges.Merge(userId, holder.Id, PlaceholderMerge(xboxUser, userId, takesTheAccount: !hasAnother), ct);
+            else if (!hasAnother)
                 user.TieToXbox(xboxUser);
-            else
-                await _merges.Merge(userId, holder.Id, MergeOptions.For(MergeTrigger.XboxProof, $"proved {xboxUser.Gamertag}", userId), ct);
         }
         catch (MergeConflictException e)
         {
@@ -145,6 +146,12 @@ public class XboxProofService : IXboxProofService
         {
             return await Rollback(XboxProofOutcome.Refused, e.Message, ct);
         }
+        if (hasAnother)
+        {
+            await _context.SaveChangesAsync(ct);
+            await _context.CommitTransactionAsync(ct);
+            return new(XboxProofOutcome.HasAnother, HasAnother);
+        }
 
         if (await PastGamertagPlaceholders.Reconcile(_context, _matching, _merges, userId, xboxUser, MergeTrigger.XboxProof, ct, evenIfRejected: asked) is { } error)
             return await Rollback(XboxProofOutcome.Refused, error, ct);
@@ -152,6 +159,15 @@ public class XboxProofService : IXboxProofService
         await _context.SaveChangesAsync(ct);
         await _context.CommitTransactionAsync(ct);
         return new(XboxProofOutcome.Verified);
+    }
+
+    /// <summary>The merge of the placeholder that holds the account: its past is the person's. The account itself comes too, as their main,
+    /// unless they have one already.</summary>
+    private static MergeOptions PlaceholderMerge(XboxUser xboxUser, int userId, bool takesTheAccount)
+    {
+        var options = MergeOptions.For(MergeTrigger.XboxProof, $"proved {xboxUser.Gamertag}", userId);
+        options.TransferXbox = takesTheAccount;
+        return options;
     }
 
     public async Task<XboxProofResult> ProveDiscordConnection(int userId, string connectionId, string gamertag, bool asked = true, CancellationToken ct = default)
@@ -223,6 +239,39 @@ public class XboxProofService : IXboxProofService
         // Two Discord accounts: a merge would drop one
         var otherDiscord = user.DiscordUserID is not null && holder.DiscordUserID is not null && user.DiscordUserID != holder.DiscordUserID;
         return locked || staff || otherDiscord ? new(XboxProofOutcome.Refused, HolderNeedsSysadmin) : null;
+    }
+
+    /// <summary>Rolls back after a failure, whose error is the one to report: one of the rollback itself (a connection that is gone) is
+    /// only logged. Returns whether it rolled back.</summary>
+    private async Task<bool> RollbackAfterAFailure(CancellationToken ct)
+    {
+        try
+        {
+            await RollbackQuietly(ct);
+            return true;
+        }
+        catch (Exception e)
+        {
+            _logger.LogWarning(e, "Could not roll back after a failed proof of an Xbox account");
+            return false;
+        }
+    }
+
+    /// <summary>Whether a save was refused because another user took the Xbox account as their main meanwhile (what the unique index
+    /// allows one of). Rolls back first; when the database can't even be asked, it was no race.</summary>
+    private async Task<bool> LostARace(int userId, long xuid, CancellationToken ct)
+    {
+        if (!await RollbackAfterAFailure(ct))
+            return false;
+        try
+        {
+            return await _context.Users.AnyAsync(u => u.XboxUserID == xuid && u.Id != userId, ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _logger.LogWarning(e, "Could not check whether a proof of an Xbox account lost a race");
+            return false;
+        }
     }
 
     private async Task<XboxProofResult> Rollback(XboxProofOutcome outcome, string refusal, CancellationToken ct)

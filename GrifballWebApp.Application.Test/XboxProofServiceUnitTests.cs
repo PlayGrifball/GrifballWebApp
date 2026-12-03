@@ -246,6 +246,23 @@ internal sealed class XboxProofServiceUnitTests : ApplicationDbContextTests
         }
     }
 
+    [Test]
+    public async Task Prove_AnotherAccountWhosePlaceholderHoldsIt_BringsItsPast_AndLeavesTheMainTheyHave()
+    {
+        var user = await Add(User.Seed(userName: "alice", xboxUserID: 200));
+        var placeholder = await Add(User.ImportPlaceholder("historical:Proven", "Proven", Xuid));
+
+        var result = await _service.Prove(user.Id, Xuid);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.EqualTo(new XboxProofResult(XboxProofOutcome.HasAnother, XboxProofService.HasAnother)));
+            Assert.That((await Reload(user.Id)).XboxUserID, Is.EqualTo(200));
+            Assert.That(await Context.Users.AnyAsync(u => u.Id == placeholder.Id), Is.False, "Its past is theirs: nothing is left to be made someone else's account");
+            Assert.That((await Context.UserMerges.SingleAsync()).Trigger, Is.EqualTo(MergeTrigger.XboxProof));
+        }
+    }
+
     /// <summary>A logger that is listening, as production's is: its log calls run.</summary>
     private sealed class ListeningLogger<T> : Microsoft.Extensions.Logging.ILogger<T>
     {
@@ -452,8 +469,34 @@ internal sealed class XboxProofServiceUnitTests : ApplicationDbContextTests
 internal sealed class XboxProofServiceSaveFailureUnitTests : ApplicationDbContextTests
 {
     private bool _refusing;
+    private bool _rollbackFails;
+    private bool _queriesFailOnceRefused;
+    private bool _queriesFail;
 
-    protected override IReadOnlyList<Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor> Interceptors => [new RefusingSaves(_ => _refusing)];
+    protected override IReadOnlyList<Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor> Interceptors =>
+    [
+        new RefusingSaves(_ =>
+        {
+            _queriesFail = _refusing && _queriesFailOnceRefused;
+            return _refusing;
+        }),
+        new FailingRollbacks(() => _rollbackFails),
+        new FailingQueries(() => _queriesFail),
+    ];
+
+    [TestCase(true, false, TestName = "Prove_ASaveRefused_WhenTheRollbackFailsToo_StillFailsWithTheSavesError")]
+    [TestCase(false, true, TestName = "Prove_ASaveRefused_WhenTheDatabaseCantBeAskedWhy_StillFailsWithTheSavesError")]
+    public async Task Prove_ASaveRefused_OnAConnectionThatIsGone_FailsWithTheSavesError(bool rollbackFails, bool queriesFail)
+    {
+        var (service, user) = await Arrange();
+        _rollbackFails = rollbackFails;
+        _queriesFailOnceRefused = queriesFail;
+
+        var error = await Assert.ThrowsAsync<DbUpdateException>(() => service.Prove(user.Id, 100));
+
+        (_refusing, _rollbackFails, _queriesFail) = (false, false, false);
+        Assert.That(error!.Message, Is.EqualTo(RefusingSaves.DefaultMessage));
+    }
 
     private async Task<(XboxProofService Service, User User)> Arrange()
     {

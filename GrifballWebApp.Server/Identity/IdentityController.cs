@@ -276,7 +276,8 @@ public class IdentityController : ControllerBase
         {
             return null;
         }
-        return (await _userManager.GetLoginsAsync(user)).Count == 0 ? user : null;
+        // The login of its own gamertag (which every account with one has) claims it for nobody: only another login does
+        return (await _userManager.GetLoginsAsync(user)).All(l => l.LoginProvider == Domain.Players.User.XboxLoginProvider && user.IsMainAccountLogin(l.LoginProvider, l.ProviderKey)) ? user : null;
     }
 
     /// <summary>Why an external sign-in was refused, or null when it found no account.</summary>

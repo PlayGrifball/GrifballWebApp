@@ -29,6 +29,8 @@ export class XboxVerificationComponent implements OnInit {
 
   /** You: whose changes reload it. */
   readonly userID = input.required<number>();
+  /** Says the gamertag they have, where the page has nothing else that does (the verify page; the profile shows it itself). */
+  readonly showsGamertag = input(false);
 
   private readonly _status = signal<XboxVerificationDto | null>(null);
   readonly status = this._status.asReadonly();

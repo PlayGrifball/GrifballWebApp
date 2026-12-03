@@ -20,7 +20,7 @@
   }
 
   @if (personID(); as id) {
-    <app-xbox-verification [userID]="id" />
+    <app-xbox-verification [userID]="id" [showsGamertag]="true" />
     <a class="hud-btn" [routerLink]="['/profile', id]">Go to your profile</a>
   }
 </div>

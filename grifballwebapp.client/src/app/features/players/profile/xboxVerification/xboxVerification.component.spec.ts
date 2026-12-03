@@ -104,6 +104,18 @@ describe('XboxVerificationComponent', () => {
     expect(el().querySelector('p')!.textContent).not.toContain('Sign in with Xbox');
   });
 
+  it('says the gamertag they have where asked to (the verify page), and nothing on the profile', () => {
+    create();
+    answer({ offered: true, discordOffered: true, gamertag: 'Sgt Grif' });
+    expect(el().textContent!.trim()).toBe('');
+
+    fixture.componentRef.setInput('showsGamertag', true);
+    fixture.detectChanges();
+
+    expect(el().textContent).toContain('Your gamertag is Sgt Grif');
+    expect(el().querySelector('button')).toBeNull();
+  });
+
   it('asks nothing where the server offers neither way', () => {
     create();
     answer({ offered: false, discordOffered: false, gamertag: null });
