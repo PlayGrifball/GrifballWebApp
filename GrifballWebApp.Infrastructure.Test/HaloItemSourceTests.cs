@@ -226,6 +226,43 @@ public class HaloItemSourceTests : SqliteContextFixture
         }
     }
 
+    [Test]
+    public async Task ACoatingTheServiceGainsLater_GetsItsPictureADayAfterItWasRead()
+    {
+        Lists(("Inventory/c.json", "ArmorCoating"));
+        Defines("Inventory/c.json", "Launch", style: 5, image: "progression/c.png");
+        _halo.GameCmsGetImage("progression/c.png").Returns(Ok(Png));
+
+        await Source().RunAsync();
+        _catalogs.Catalog = new([], ["5"], [], [], []);
+        var soon = await Source().RunAsync();
+        _time.Advance(TimeSpan.FromDays(2));
+        var later = await Source().RunAsync();
+        _time.Advance(TimeSpan.FromDays(2));
+        var after = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(soon.Due, Is.Zero);
+            Assert.That((later.Due, later.Read), Is.EqualTo((1, 1)));
+            Assert.That((await Kept()).Single().Image, Is.Not.Null);
+            Assert.That(after.Due, Is.Zero, "it has its picture now");
+        }
+    }
+
+    [Test]
+    public async Task AnItemWithoutATitle_DoesNotTakeACoatingIdsOnlyPicture()
+    {
+        Lists(("Inventory/a.json", "ArmorCoating"), ("Inventory/b.json", "ArmorCoating"));
+        Defines("Inventory/a.json", " ", style: 42, image: "progression/a.png");
+        Defines("Inventory/b.json", "Named", style: 42, image: "progression/b.png");
+        _halo.GameCmsGetImage(Arg.Any<string>()).Returns(Ok(Png));
+
+        await Source().RunAsync();
+
+        Assert.That((await Kept()).Single(i => i.Name == "Named").Image, Is.Not.Null);
+    }
+
     [TestCase("list")]
     [TestCase("item")]
     [TestCase("image")]
