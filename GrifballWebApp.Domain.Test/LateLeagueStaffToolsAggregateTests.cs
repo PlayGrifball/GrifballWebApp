@@ -14,6 +14,7 @@ namespace GrifballWebApp.Domain.Test;
 public class LateLeagueStaffToolsAggregateTests
 {
     private static readonly DateTime Now = new(2026, 12, 2, 12, 0, 0, DateTimeKind.Utc);
+    private static readonly int[] OnlyTheOtherVote = [2];
     private static readonly int[] HomeAfterTheSwap = [2, 4];
     private static readonly int[] AwayAfterTheSwap = [3, 1];
     private static readonly int[] StillInHome = [1, 2];
@@ -93,7 +94,7 @@ public class LateLeagueStaffToolsAggregateTests
 
         match.SwapPlayers(4, 1);
 
-        Assert.That(match.MatchedWinnerVotes.Select(v => v.MatchedPlayer.UserID), Is.EqualTo(new[] { 2 }), "A vote names a side: the swapped players' are cleared");
+        Assert.That(match.MatchedWinnerVotes.Select(v => v.MatchedPlayer.UserID), Is.EqualTo(OnlyTheOtherVote), "A vote names a side: the swapped players' are cleared");
     }
 
     [Test]
