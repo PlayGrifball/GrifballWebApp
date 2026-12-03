@@ -12,7 +12,9 @@ namespace GrifballWebApp.Infrastructure.Audit;
 /// handlers are given the same commit); a change with no current user (a background job, the queue's tick) or by a user
 /// who is not a commissioner or sysadmin writes nothing. One entry for each action and subject of a commit.
 /// </summary>
-public sealed class StaffActionLog(GrifballContext context, ICurrentUserService currentUser, TimeProvider time)
+/// <remarks>A job's run (<see cref="Jobs.JobScope"/>) writes nothing, even one a staff member started: its changes are the job's
+/// (an import's seasons, a pull's results), not staff's by hand.</remarks>
+public sealed class StaffActionLog(GrifballContext context, ICurrentUserService currentUser, TimeProvider time, Jobs.JobScope? jobScope = null)
 {
     private IReadOnlyList<IDomainEvent>? _commit;
     private int? _actor;
@@ -33,13 +35,13 @@ public sealed class StaffActionLog(GrifballContext context, ICurrentUserService 
 
     /// <summary>
     /// A user's change (<see cref="UserChanged"/>), when it is made by a staff member who is not that user and no more specific
-    /// event of the commit names them (a player drafted, a merge, a claim: they say it better). Not a placeholder the commit made
-    /// (a Halo pull's, a side effect: new in this save, its audit columns the same time).
+    /// event of the commit names them (a player drafted, a merge, a claim: they say it better). Never a placeholder (a dummy
+    /// user): those are made and tied by pulls and imports as side effects, not changed by hand.
     /// </summary>
     internal async Task RecordUserChange(IReadOnlyList<IDomainEvent> commit, UserChanged change, CancellationToken cancellationToken)
     {
         if (await StaffActorOf(commit, cancellationToken) is not { } actor || actor == change.User.Id
-            || (change.User.IsDummyUser && change.User.CreatedAt == change.User.ModifiedAt)
+            || change.User.IsDummyUser
             || (_named ??= StaffActionDescriptions.UsersNamed(commit)).Contains(change.User.Id))
             return;
         await Record(commit, StaffActionDescriptions.Of(change), cancellationToken);
@@ -54,7 +56,7 @@ public sealed class StaffActionLog(GrifballContext context, ICurrentUserService 
         _written = [];
         _named = null;
         _actor = null;
-        if (currentUser.GetCurrentUserId() is not { } userID)
+        if (jobScope?.InJob == true || currentUser.GetCurrentUserId() is not { } userID)
             return null;
         string[] staff = [.. SiteRoles.Staff];
         if (await context.UserRoles.AsNoTracking().AnyAsync(r => r.UserId == userID && staff.Contains(r.Role.Name!), cancellationToken))

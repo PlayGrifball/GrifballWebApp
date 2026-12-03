@@ -362,6 +362,21 @@ public class StaffActionLogTests : SqliteContextFixture
     }
 
     [Test]
+    public async Task APlaceholderChangedInALaterSave_IsNotAUserChangeEither()
+    {
+        var staff = await AddUser("staffer", "Commissioner");
+        var placeholder = User.ImportPlaceholder("historical:Some Tag", "Some Tag", null);
+        Context.Users.Add(placeholder);
+        await Context.SaveChangesAsync();
+        _who.Id = staff.Id;
+
+        placeholder.Rename("Some Tag Now");
+        await Context.SaveChangesAsync();
+
+        Assert.That(await Logged(), Is.Empty, "Placeholders are made and tied by pulls and imports, never by hand");
+    }
+
+    [Test]
     public async Task AStaffMembersOwnPlayerActions_AreNotStaffActions_ButTheirDecisionsOnOthersAre()
     {
         var staff = await AddUser("staffer", "Commissioner");
@@ -428,6 +443,29 @@ public class StaffActionLogTests : SqliteContextFixture
         {
             Assert.That(askedForTheFirst, Is.EqualTo(1));
             Assert.That(_who.Asked - asked, Is.EqualTo(2));
+        }
+    }
+
+    [Test]
+    public async Task AJobsRun_WritesNothing_EvenOneAStaffMemberStarted()
+    {
+        var staff = await AddUser("starter", "Sysadmin");
+        _who.Id = staff.Id;
+        var job = new GrifballWebApp.Infrastructure.Jobs.JobScope();
+        job.Enter();
+        var inJob = new StaffActionLog(Context, _who, _time, job);
+        var byHand = new StaffActionLog(Context, _who, _time);
+        var entry = new StaffActionEntry("Season created", "season:1", "Winter", "/season/1");
+
+        await inJob.Record([new SeasonCreated(Season.Seed(seasonName: "Winter"))], entry, CancellationToken.None);
+        var afterJob = Context.ChangeTracker.Entries<StaffAction>().Count();
+        await byHand.Record([new SeasonCreated(Season.Seed(seasonName: "Winter"))], entry, CancellationToken.None);
+        var afterHand = Context.ChangeTracker.Entries<StaffAction>().Count();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(afterJob, Is.Zero, "The job's change is the job's");
+            Assert.That(afterHand, Is.EqualTo(1), "The same change by hand is staff's");
         }
     }
 }

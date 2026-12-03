@@ -193,6 +193,7 @@ public static class InfrastructureServiceCollectionExtensions
         // change's own transaction (DraftDiscordPosts, LateLeagueDiscordPosts)
         services.AddDomainEvents(typeof(InfrastructureServiceCollectionExtensions).Assembly);
         // The staff audit log: what the before-commit handlers of GrifballWebApp.Infrastructure.Audit write, once a commit
+        services.AddScoped<GrifballWebApp.Infrastructure.Jobs.JobScope>();
         services.AddScoped<GrifballWebApp.Infrastructure.Audit.StaffActionLog>();
         services.AddTransient<IDatabaseLocks, ContextDatabaseLocks>();
         services.AddTransient<ExcelService>();
