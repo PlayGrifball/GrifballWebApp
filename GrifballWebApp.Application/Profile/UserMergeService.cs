@@ -98,16 +98,7 @@ public class UserMergeService : IUserMergeService
         await TransferAccounts(mergeTo, mergeFrom, options, ct);
         if (options.TransferLogins)
             MoveLogins(mergeTo, mergeFrom, logins, options);
-
-        if (options.TransferDiscord && sourceDiscord is null && mergeTo.DiscordUserID is null && options.TransferLogins)
-        {
-            // A login-only account (signed in with Discord, never linked by the bot) has no DiscordUserID.
-            // Its Discord login key is the Discord user ID, so link the bot account from it, but only when that
-            // Discord user is known and not linked to anyone else; a target with a link of its own keeps it.
-            // (The target's own link is also checked here, not only by User.LinkDiscord: CodeQL's
-            // cs/user-controlled-bypass flags a request option alone guarding this.)
-            await LinkDiscordFromLogin(mergeTo, logins, ct);
-        }
+        await LinkDiscordFromLogin(mergeTo, logins, sourceDiscord, options, ct);
 
         if (options.TransferTeamPlayers)
             await TransferTeamPlayers(mergeToId, mergeFromId, ct);
@@ -192,13 +183,17 @@ public class UserMergeService : IUserMergeService
         await ThrowIfBothInAnActiveMatch(mergeToId, mergeFromId, ct);
     }
 
-    /// <summary>The source's main accounts become the target's, as the options say, each with its sign-in.</summary>
+    /// <summary>The source's main accounts become the target's, as the sysadmin's options say, each with its sign-in.</summary>
     private async Task TransferAccounts(User mergeTo, User mergeFrom, MergeOptions options, CancellationToken ct)
     {
-        if (options.TransferDiscord && mergeFrom.DiscordUserID is long discordUserID)
-            mergeTo.TakeDiscordFrom(mergeFrom, await _context.LoginOf(User.DiscordLoginProvider, discordUserID.ToString(System.Globalization.CultureInfo.InvariantCulture), ct));
-        if (options.TransferXbox && mergeFrom.XboxUserID is long xuid)
-            mergeTo.TakeXboxFrom(mergeFrom, await _context.LoginOf(User.XboxLoginProvider, AccountLogins.XboxKey(xuid), ct));
+        // The sign-ins of the source's mains, whoever has them (the source, or someone beside their own main)
+        var signIns = new Dictionary<string, UserLogin?>();
+        foreach (var (provider, key) in AccountLogins.AccountsOf(mergeFrom))
+            signIns[provider] = await _context.LoginOf(provider, key, ct);
+        if (options.TransferDiscord)
+            mergeTo.TakeDiscordFrom(mergeFrom, signIns.GetValueOrDefault(User.DiscordLoginProvider));
+        if (options.TransferXbox)
+            mergeTo.TakeXboxFrom(mergeFrom, signIns.GetValueOrDefault(User.XboxLoginProvider));
     }
 
     /// <summary>
@@ -530,8 +525,16 @@ public class UserMergeService : IUserMergeService
     }
 
 
-    private async Task LinkDiscordFromLogin(User mergeTo, List<UserLogin> logins, CancellationToken ct)
+    /// <summary>
+    /// A login-only account (signed in with Discord, never linked by the bot) has no DiscordUserID. Its Discord login key is the
+    /// Discord user ID, so the target is linked from it: when the source had no link of its own, the target has none, the sysadmin
+    /// moves Discord and the logins, and that Discord user is known and not linked to anyone else.
+    /// </summary>
+    private async Task LinkDiscordFromLogin(User mergeTo, List<UserLogin> logins, long? sourceDiscord, MergeOptions options, CancellationToken ct)
     {
+        // What the records say first: CodeQL's cs/user-controlled-bypass flags the request's options alone guarding a sign-in
+        if (sourceDiscord is not null || mergeTo.DiscordUserID is not null || !(options.TransferDiscord && options.TransferLogins))
+            return;
         var discordLogin = logins.FirstOrDefault(l => l.LoginProvider == DiscordProvider);
         if (discordLogin is null || !long.TryParse(discordLogin.ProviderKey, out var discordUserId))
             return;

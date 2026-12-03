@@ -89,7 +89,8 @@ public static class AccountLogins
         return without;
     }
 
-    private static IEnumerable<(string Provider, string Key)> AccountsOf(User user)
+    /// <summary>The accounts a user holds as mains, a placeholder's too (which signs in with none).</summary>
+    public static IEnumerable<(string Provider, string Key)> AccountsOf(User user)
     {
         if (user.XboxUserID is long xuid)
             yield return (User.XboxLoginProvider, XboxKey(xuid));

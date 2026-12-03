@@ -643,6 +643,9 @@ public class UserMergeAuditTests
         _context.Users.AddRange(target, source);
         await _context.SaveChangesAsync();
         await _merges.Merge(target.Id, source.Id);
+        // As the migration leaves it: stamped after the merge it belongs to (this database has no audit interceptor to stamp it)
+        (await _context.UserLogins.SingleAsync(l => l.ProviderKey == "20")).CreatedAt = _time.GetUtcNow().UtcDateTime.AddDays(1);
+        await _context.SaveChangesAsync();
         var record = await _context.UserMerges.SingleAsync();
         var manifest = MergeManifest.Parse(record.Manifest);
         foreach (var batch in manifest.Batches)

@@ -1,3 +1,4 @@
+using GrifballWebApp.Application.Identity;
 using GrifballWebApp.Application.Profile;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Domain.Shared;
@@ -88,7 +89,9 @@ public class MainAccountLoginsTests
         _context.Users.AddRange(first, second);
         await _context.SaveChangesAsync();
 
+        // Taking another's sign-in is explicit: off their main first, then taken
         first.UntieXbox();
+        await _context.TakeSignIn(second, "Xbox", "100");
         second.TieToXbox(100);
         await _context.SaveChangesAsync();
 
