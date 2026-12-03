@@ -156,6 +156,20 @@ describe('LateLeagueEventFormComponent', () => {
       expect(input('endsAt').value).toBe('2026-03-08T03:00');
     });
 
+    it('keeps a time in the repeated hour at fall back as it was, when the field is left alone', async () => {
+      // 01:30 EST, the second 01:30 of 2026-11-01: read back from its text it would be the first (EDT), an hour earlier
+      create('4');
+      await loaded(event({ startsAt: '2026-11-01T06:30:00Z', endsAt: '2026-11-08T20:00:00Z' }));
+      expect(input('startsAt').value).toBe('2026-11-01T01:30');
+
+      type('name', 'Renamed');
+      (el().querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+      const saved = http.expectOne({ method: 'POST', url: '/api/late-league/events/4' });
+      expect(saved.request.body).toEqual(jasmine.objectContaining({ startsAt: '2026-11-01T06:30:00Z', endsAt: '2026-11-08T20:00:00Z' }));
+      saved.flush(event({ name: 'Renamed' }));
+      await fixture.whenStable();
+    });
+
     it('starts as the event is, and saves to it', async () => {
       create('4');
       await loaded(event());
@@ -172,7 +186,7 @@ describe('LateLeagueEventFormComponent', () => {
       type('name', 'Renamed');
       (el().querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
       const saved = http.expectOne({ method: 'POST', url: '/api/late-league/events/4' });
-      expect(saved.request.body).toEqual(jasmine.objectContaining({ name: 'Renamed', startsAt: '2026-12-01T20:00:00.000Z' }));
+      expect(saved.request.body).toEqual(jasmine.objectContaining({ name: 'Renamed', startsAt: '2026-12-01T20:00:00Z' }));
       saved.flush(event({ name: 'Renamed' }));
       await fixture.whenStable();
 

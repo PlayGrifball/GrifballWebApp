@@ -12,8 +12,8 @@ describe('LateLeagueStaffQueueComponent', () => {
   let http: HttpTestingController;
 
   const queued: StaffQueuedPlayerDto[] = [
-    { userID: 7, name: 'Leaver', joinedAt: '2026-12-02T12:00:00Z', mmr: 1010 },
-    { userID: 8, name: null, joinedAt: '2026-12-02T12:05:00Z', mmr: 990 },
+    { userID: 7, name: 'Leaver', joinedAt: '2026-12-02T12:00:00Z', mmr: 1010, isLowPriority: false },
+    { userID: 8, name: null, joinedAt: '2026-12-02T12:05:00Z', mmr: 990, isLowPriority: true },
   ];
   const found: QuickSearchDto = {
     players: [{ userID: 9, name: 'Alice', kind: 'Xbox', matchedName: null, pastGamertag: null, years: '2024' }], teams: [], seasons: [],
@@ -37,10 +37,10 @@ describe('LateLeagueStaffQueueComponent', () => {
 
   afterEach(() => http.verify());
 
-  it('lists who is queued, longest first as the API sends them, linking to their profiles', () => {
+  it('lists who is queued in the order the API sends (matching order), low priority marked, linking to their profiles', () => {
     list().flush(queued);
     fixture.detectChanges();
-    expect(rows().map(r => [r[0], r[1], r[3]])).toEqual([['Leaver', '1010', 'Take off'], ['User 8', '990', 'Take off']]);
+    expect(rows().map(r => [r[0], r[1], r[3]])).toEqual([['Leaver', '1010', 'Take off'], ['User 8 · low priority', '990', 'Take off']]);
     expect(el().querySelector('tbody a')!.getAttribute('href')).toBe('/profile/7');
   });
 

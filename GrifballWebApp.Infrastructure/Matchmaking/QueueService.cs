@@ -1,4 +1,6 @@
-﻿using DiscordInterface.Generated;
+﻿using System.Globalization;
+using System.Text;
+using DiscordInterface.Generated;
 using GrifballWebApp.Domain.Halo;
 using GrifballWebApp.Domain.LateLeague;
 using GrifballWebApp.Domain.Players;
@@ -337,6 +339,27 @@ public class QueueService
         }
     }
 
+    /// <summary>Discord's limit on an embed field's value.</summary>
+    internal const int FieldLimit = 1024;
+
+    /// <summary>The queue's lines, as many as a field holds, then how many more there are: Discord refuses a longer field.</summary>
+    internal static string FieldLines(IReadOnlyList<string> lines)
+    {
+        var text = new StringBuilder();
+        var shown = 0;
+        foreach (var line in lines)
+        {
+            // Room for the line and, should any not fit, the "…and N more" after it
+            if (text.Length + line.Length + 1 > FieldLimit - 32)
+                break;
+            text.Append(line).Append('\n');
+            shown++;
+        }
+        if (shown < lines.Count)
+            text.Append(CultureInfo.InvariantCulture, $"…and {lines.Count - shown} more");
+        return text.ToString().TrimEnd();
+    }
+
     public static MessageProperties CreateVoteMessage(int matchId, Domain.Players.User[] kickablePlayers)
     {
         var home = new ButtonProperties(DiscordButtonContants.VoteForWinnerWithParams(matchId, WinnerVote.Home), "Home Team Won", ButtonStyle.Primary);
@@ -447,7 +470,7 @@ public class QueueService
             queueEmbed.AddFields(new EmbedFieldProperties()
             {
                 Name = "Players in Queue",
-                Value = string.Join("\n", map),
+                Value = FieldLines(map.ToList()),
             });
         }
 

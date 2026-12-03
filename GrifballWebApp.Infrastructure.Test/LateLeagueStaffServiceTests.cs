@@ -361,4 +361,21 @@ public class LateLeagueStaffServiceTests : SqliteContextFixture
             await Assert.ThatAsync(() => change.WaitAsync(TimeSpan.FromSeconds(10)), Throws.InstanceOf<QueueBusyException>().With.Message.EqualTo(QueueBusyException.Reply));
         }
     }
+
+    [Test]
+    public async Task QueuedAsync_ListsInMatchingOrder_LowPriorityLastAndMarked()
+    {
+        var penalized = await SeedUser();
+        var regular = await SeedUser();
+        var tracked = await Context.Users.SingleAsync(u => u.Id == penalized.Id);
+        tracked.SetLowPriority(2, new DiscordOptions { KFactor = 32 }.LateLeagueRules());
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+        await Queue(penalized, LongAgo); // Joined first, on low priority
+        await Queue(regular, LongAgo.AddMinutes(5));
+
+        var queued = await Service().QueuedAsync();
+
+        Assert.That(queued.Select(q => (q.UserID, q.IsLowPriority)), Is.EqualTo(new[] { (regular.Id, false), (penalized.Id, true) }));
+    }
 }

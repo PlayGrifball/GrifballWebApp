@@ -52,8 +52,8 @@ internal sealed class StaffActionServiceUnitTests : ApplicationDbContextTests
         Context.Users.Add(nameless);
         await Context.SaveChangesAsync();
         Context.StaffActions.AddRange(
-            StaffAction.Record(staff.Id, Start, "Users merged", $"Merged User {ada.Id} into User {grace.Id}; kept User 9999, User 12345678901234567890 and User {nameless.Id} as they are"),
-            StaffAction.Record(staff.Id, Start.AddMinutes(1), "Strike given", "No such user in User 1x"));
+            StaffAction.Record(staff.Id, Start, "Users merged", $"Merged User #{ada.Id} into User #{grace.Id}; kept User #9999, User #12345678901234567890 and User #{nameless.Id} as they are"),
+            StaffAction.Record(staff.Id, Start.AddMinutes(1), "Strike given", $"User #{ada.Id}: alt of User {grace.Id}"));
         await Context.SaveChangesAsync();
 
         var page = await new StaffActionService(Context).List(new PaginationFilter());
@@ -61,8 +61,8 @@ internal sealed class StaffActionServiceUnitTests : ApplicationDbContextTests
         // Newest first
         Assert.That(page.Results.Select(a => a.Summary), Is.EqualTo(new[]
         {
-            "No such user in User 1x",
-            $"Merged Ada into Grace; kept User 9999, User 12345678901234567890 and User {nameless.Id} as they are",
+            $"Ada: alt of User {grace.Id}", // What staff typed is never rewritten: only the log's own labels
+            $"Merged Ada into Grace; kept User #9999, User #12345678901234567890 and User #{nameless.Id} as they are",
         }));
     }
 

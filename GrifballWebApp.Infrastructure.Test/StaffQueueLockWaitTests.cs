@@ -30,7 +30,7 @@ public class StaffQueueLockWaitTests : SqliteContextFixture
 
     private ContextDatabaseLocks Locks() => new(Context, _time);
 
-    private LowPriorityService LowPriority() => new(Context, Locks(), Options.Create(new DiscordOptions()), _time);
+    private LowPriorityService LowPriority() => new(Context, Locks(), Options.Create(new DiscordOptions()));
 
     private PlayerStrikeService Strikes() => new(Context, Locks(), _time);
 

@@ -115,11 +115,19 @@ export class LateLeagueEventFormComponent {
     this.store.save({
       name: value.name,
       description: value.description || null,
-      startsAt: fromLeagueInput(value.startsAt),
-      endsAt: fromLeagueInput(value.endsAt),
+      startsAt: instantOf(value.startsAt, this.event()?.startsAt),
+      endsAt: instantOf(value.endsAt, this.event()?.endsAt),
       metric: value.metric,
       minGames: Number(value.minGames),
       medalID: value.metric === 'Medal' && value.medalID !== null ? Number(value.medalID) : null,
     }, event => void this.router.navigate(['/late-league/events', event.lateLeagueEventID]));
   }
+}
+
+/**
+ * The instant a time field means: the event's own when the field still shows it (a time in the repeated hour at fall back
+ * reads back as the first of the two, so converting it again could move it an hour), else the field's league time.
+ */
+function instantOf(text: string, original: string | undefined): string {
+  return original !== undefined && toLeagueInput(original) === text ? original : fromLeagueInput(text);
 }

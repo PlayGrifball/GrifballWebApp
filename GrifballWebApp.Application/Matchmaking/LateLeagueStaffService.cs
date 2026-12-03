@@ -50,8 +50,9 @@ public class LateLeagueStaffService
     public async Task<List<StaffQueuedPlayerDto>> QueuedAsync(CancellationToken ct = default)
     {
         var queued = await _queue.GetQueuePlayersWithInfo(ct);
-        return queued.OrderBy(q => q.JoinedAt)
-            .Select(q => new StaffQueuedPlayerDto { UserID = q.UserID, Name = q.ToDisplayName(), JoinedAt = q.JoinedAt, Mmr = q.User.MMR })
+        // In the order matching takes them (low priority last), as the Discord queue message lists them
+        return QueuedPlayer.MatchOrder(queued)
+            .Select(q => new StaffQueuedPlayerDto { UserID = q.UserID, Name = q.ToDisplayName(), JoinedAt = q.JoinedAt, Mmr = q.User.MMR, IsLowPriority = q.IsLowPriority })
             .ToList();
     }
 
@@ -211,4 +212,5 @@ public sealed class StaffQueuedPlayerDto
     public required string? Name { get; init; }
     public required DateTime JoinedAt { get; init; }
     public required int Mmr { get; init; }
+    public required bool IsLowPriority { get; init; }
 }

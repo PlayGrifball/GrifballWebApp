@@ -101,7 +101,7 @@ public class StaffActionDescriptionsTests
             Assert.That(entries.Select(e => e.Summary), Is.EqualTo(new List<string>
             {
                 "Alpha", "Now Alpha", "Alpha: no captain", "Alpha: 3 players changed", "Alpha: 1 player changed", "Alpha with 2 players",
-                "User 5 to Alpha in round 2", "User 5 off Alpha", "User 5 to round 3 of Alpha", "User 5 from Alpha to Beta, round 3",
+                "User #5 to Alpha in round 2", "User #5 off Alpha", "User #5 to round 3 of Alpha", "User #5 from Alpha to Beta, round 3",
             }));
             Assert.That(entries.Select(e => e.Subject), Is.EqualTo(new List<string>
             {
@@ -178,7 +178,7 @@ public class StaffActionDescriptionsTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That((merged.Action, merged.Summary, merged.Link), Is.EqualTo(("Users merged", "User 1 merged into User 2", "/usermanagement/merges")));
+            Assert.That((merged.Action, merged.Summary, merged.Link), Is.EqualTo(("Users merged", "User #1 merged into User #2", "/usermanagement/merges")));
             Assert.That((undone.Action, undone.Summary, undone.Link), Is.EqualTo(("Merge undone", "Merge of User 1 into User 2 undone", "/usermanagement/merges")));
         }
     }
@@ -230,7 +230,7 @@ public class StaffActionDescriptionsTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That((withName.Action, withName.Summary, withName.Link, withName.Subject), Is.EqualTo(("User changed", "Shown Name", "/profile/31", "user:31")));
-            Assert.That(withoutName.Summary, Is.EqualTo("User 32"), "Never the login name");
+            Assert.That(withoutName.Summary, Is.EqualTo("User #32"), "Never the login name");
         }
     }
 

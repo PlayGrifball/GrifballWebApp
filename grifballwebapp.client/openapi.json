@@ -21765,6 +21765,7 @@
       },
       "StaffQueuedPlayerDto": {
         "required": [
+          "isLowPriority",
           "joinedAt",
           "mmr",
           "name",
@@ -21787,6 +21788,9 @@
           "mmr": {
             "type": "integer",
             "format": "int32"
+          },
+          "isLowPriority": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false

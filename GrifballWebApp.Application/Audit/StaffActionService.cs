@@ -28,7 +28,7 @@ public class StaffActionDto
 public class StaffActionService(IApplicationDbContext context)
 {
     /// <summary>"User 12" in a summary: entries wrote the user's ID, as they had no name to hand; the page shows the name.</summary>
-    private static readonly Regex UserReference = new(@"\bUser (\d+)\b", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+    private static readonly Regex UserReference = new(@"\bUser #(\d+)\b", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     /// <summary>Rows before the page, as a long so a huge page number is past the end (an empty page), not an overflow.</summary>
     private static int Offset(PaginationFilter filter) => (int)Math.Min((long)(filter.PageNumber - 1) * filter.PageSize, int.MaxValue);
