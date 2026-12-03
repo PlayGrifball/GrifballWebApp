@@ -50,6 +50,20 @@ public class DatabaseLocksSqliteTests
 
 
     [Test]
+    public async Task AcquireLockAsync_Sqlite_HeldWithNoWaitAllowed_ThrowsTimeoutAtOnce()
+    {
+        await using var context = SqliteContext();
+        var database = context.Database;
+        var name = LockName();
+        var handle = await database.AcquireLockAsync(name);
+
+        var waiting = database.AcquireLockAsync(name, new Microsoft.Extensions.Time.Testing.FakeTimeProvider(), TimeSpan.Zero);
+
+        await Assert.ThatAsync(() => waiting.WaitAsync(TimeSpan.FromSeconds(30)), Throws.InstanceOf<TimeoutException>());
+        await handle.DisposeAsync();
+    }
+
+    [Test]
     public async Task AcquireLockAsync_Sqlite_HeldPastTheMaxWait_ThrowsTimeout_AndTakesNothing()
     {
         await using var context = SqliteContext();

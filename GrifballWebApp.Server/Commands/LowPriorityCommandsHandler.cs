@@ -45,12 +45,8 @@ public class LowPriorityCommandsHandler
         LowPriorityChange? change;
         try { change = await _lowPriority.SetAsync(userID, games); }
         catch (QueueBusyException) { await context.Reply(QueueBusyException.Reply); return; }
-        if (change is null)
-        {
-            await context.Reply(PlayerCommandsHandler.NoSuchPlayer);
-            return;
-        }
-        await context.Reply(Said(change, games));
+        // None only if the player went between the lookup and the change
+        await context.Reply(change is null ? PlayerCommandsHandler.NoSuchPlayer : Said(change, games));
     }
 
     /// <summary>Who is on low priority, and the games each has left.</summary>

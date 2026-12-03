@@ -193,6 +193,12 @@ describe('LateLeagueEventFormComponent', () => {
       expect(navigate).toHaveBeenCalledWith(['/late-league/events', 4]);
     });
 
+    it('fills an event with no description with an empty one', async () => {
+      create('4');
+      await loaded(event({ description: null }));
+      expect(input('description').value).toBe('');
+    });
+
     it('fills a medal event with its medal', async () => {
       create('4');
       await loaded(event({ metric: 'Medal', medalID: 8, medalName: 'Pancake' }));
