@@ -42,7 +42,7 @@
       <mat-slide-toggle [(ngModel)]="deleteMergeFrom">Delete Merge From</mat-slide-toggle>
     </div>
     <div class="hud-actions merge-actions">
-      <button mat-flat-button (click)="submit()" [disabled]="submitting() || mergeToUser() == null || mergeFromUser() == null || (mergeFromId() == mergeToId())">Merge Users</button>
+      <button mat-flat-button (click)="submit()" [disabled]="submitting() || mergeToUser() == null || mergeFromUser() == null || (mergeFromId() === mergeToId())">Merge Users</button>
     </div>
     @if (result(); as r) {
       <p class="merge-result" [class.merge-error]="!r.ok" [attr.role]="r.ok ? 'status' : 'alert'">{{ r.text }}</p>

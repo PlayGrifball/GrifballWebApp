@@ -47,3 +47,12 @@ public sealed record MatchmakingPlayerStatsChanged(MatchmakingPlayerStat Stat) :
 
 /// <summary>A player's place on a Late League season's ladder was recorded, restated, or moved by a merge.</summary>
 public sealed record LadderRankChanged(MatchmakingLadderRank Rank) : IDomainEvent;
+
+/// <summary>A Late League event was made.</summary>
+public sealed record LateLeagueEventCreated(LateLeagueEvent Event) : IDomainEvent;
+
+/// <summary>A Late League event was changed (<see cref="LateLeagueEvent.Edit"/>).</summary>
+public sealed record LateLeagueEventChanged(LateLeagueEvent Event) : IDomainEvent;
+
+/// <summary>A Late League event is about to be deleted (<see cref="LateLeagueEvent.Remove"/>).</summary>
+public sealed record LateLeagueEventDeleted(LateLeagueEvent Event) : IDomainEvent;

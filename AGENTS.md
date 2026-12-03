@@ -49,7 +49,7 @@ GRIF_TEST_DATABASE=Postgres dotnet test GrifballWebApp.Integration.Test   # SqlS
 
 cd grifballwebapp.client
 npm ci --force
-npm run lint                                  # ESLint + feature boundaries (verify-boundaries.mjs)
+npm run lint                                  # ESLint (Sonar, angular-eslint, feature boundaries) + verify-boundaries.mjs
 npm run test:ci                               # Karma/Jasmine, headless, with coverage
 npx ng build
 ```

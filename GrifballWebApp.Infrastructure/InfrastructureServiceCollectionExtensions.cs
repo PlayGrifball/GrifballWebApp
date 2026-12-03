@@ -182,6 +182,7 @@ public static class InfrastructureServiceCollectionExtensions
             // Discord's: off while Discord is (a preview without a bot)
             jobs.Add<MatchmakingQueueJob>(MatchmakingQueueJob.Definition(enabled: !discordOff));
             jobs.Add<SeasonEventsJob>(SeasonEventsJob.Definition(enabled: !discordOff));
+            jobs.Add<LateLeagueEventAnnouncementJob>(LateLeagueEventAnnouncementJob.Definition(enabled: !discordOff));
             // Started from a page, with an input (OnDemandJobs)
             jobs.AddOnDemand<SeasonMatchPullJob>("season-match-pull", SeasonMatchPullJob.Description);
             jobs.AddOnDemand<XboxAccountPullJob>("xbox-account-pull", XboxAccountPullJob.Description);
@@ -196,6 +197,9 @@ public static class InfrastructureServiceCollectionExtensions
         // The Discord posts of the draft and of Late League's matches: their domain events' handlers, queued on the outbox in the
         // change's own transaction (DraftDiscordPosts, LateLeagueDiscordPosts)
         services.AddDomainEvents(typeof(InfrastructureServiceCollectionExtensions).Assembly);
+        // The staff audit log: what the before-commit handlers of GrifballWebApp.Infrastructure.Audit write, once a commit
+        services.AddScoped<GrifballWebApp.Infrastructure.Jobs.JobScope>();
+        services.AddScoped<GrifballWebApp.Infrastructure.Audit.StaffActionLog>();
         services.AddTransient<IDatabaseLocks, ContextDatabaseLocks>();
         services.AddTransient<ExcelService>();
         // The tabs' gids the historical import links a row's cells with: through the export's service account, where its key is set

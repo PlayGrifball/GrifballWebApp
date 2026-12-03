@@ -111,6 +111,7 @@ internal sealed class FakeApplicationDbContext :
     public DbSet<HistoricalImportSettings> HistoricalImportSettings { get; set; } = null!;
     public DbSet<HistoricalProvenance> HistoricalProvenance { get; set; } = null!;
     public DbSet<UserMerge> UserMerges { get; set; } = null!;
+    public DbSet<StaffAction> StaffActions { get; set; } = null!;
     public DbSet<DuplicateDismissal> DuplicateDismissals { get; set; } = null!;
     public DbSet<ChatMonth> ChatMonths { get; set; } = null!;
     public DbSet<ChatChoice> ChatChoices { get; set; } = null!;
@@ -128,6 +129,7 @@ internal sealed class FakeApplicationDbContext :
     public DbSet<QueuedPlayer> QueuedPlayer { get; set; } = null!;
     public DbSet<MatchedMatch> MatchedMatches { get; set; } = null!;
     public DbSet<MatchmakingSeason> MatchmakingSeasons { get; set; } = null!;
+    public DbSet<LateLeagueEvent> LateLeagueEvents { get; set; } = null!;
     public DbSet<MatchmakingPlayerStat> MatchmakingPlayerStats { get; set; } = null!;
     public DbSet<MatchmakingLadderRank> MatchmakingLadderRanks { get; set; } = null!;
     public DbSet<MatchReschedule> MatchReschedules { get; set; } = null!;
@@ -201,6 +203,7 @@ internal sealed class FakeApplicationDbContext :
         builder.ApplyConfiguration(new HistoricalProvenanceConfiguration());
         builder.ApplyConfiguration(new HistoricalSeasonReviewConfiguration());
         builder.ApplyConfiguration(new UserMergeConfiguration());
+        builder.ApplyConfiguration(new StaffActionConfiguration());
         builder.ApplyConfiguration(new DuplicateDismissalConfiguration());
         builder.ApplyConfiguration(new StatFlagConfiguration());
         builder.ApplyConfiguration(new BlogPostConfiguration());
@@ -231,6 +234,7 @@ internal sealed class FakeApplicationDbContext :
         builder.ApplyConfiguration(new MatchedTeamConfiguration());
         builder.ApplyConfiguration(new MatchedMatchConfiguration());
         builder.ApplyConfiguration(new MatchmakingSeasonConfiguration());
+        builder.ApplyConfiguration(new LateLeagueEventConfiguration());
         builder.ApplyConfiguration(new MatchmakingPlayerStatConfiguration());
         builder.ApplyConfiguration(new MatchmakingLadderRankConfiguration());
         builder.ApplyConfiguration(new MatchedWinnerVoteConfiguration());

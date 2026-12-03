@@ -17,8 +17,9 @@ const PAGES = [
   { path: '/profile/117', title: 'MasterChief117 · Play Grifball', content: '.profile-card', text: 'MasterChief117', data: ['/api/users/117/gamertag', '/api/users/117/stats', '/api/users/117/commendations', '/api/users/117/deployment-history'] },
   { path: '/leaderboards', title: 'Leaderboards · Play Grifball', content: 'app-leaderboards table.board', text: 'Legendary', data: ['/api/leaderboards'] },
   { path: '/history/team/1', title: 'Red Rampage · Team History · Play Grifball', content: '.history-season', text: 'Summer Smash', data: ['/api/teams/1/history'] },
-  { path: '/late-league', title: 'Late League · Play Grifball', content: 'app-late-league table.board', text: 'Late League Season 3', data: ['/api/late-league/queue', '/api/late-league/seasons'] },
+  { path: '/late-league', title: 'Late League · Play Grifball', content: 'app-late-league table.board', text: 'Late League Season 3', data: ['/api/late-league/queue', '/api/late-league/seasons', '/api/late-league/events'] },
   { path: '/late-league/3', title: 'Late League · Play Grifball', content: 'app-late-league table.board', text: 'MasterChief117', data: ['/api/late-league/seasons/3'] },
+  { path: '/late-league/events/1', title: 'Late League event · Play Grifball', content: 'app-late-league-event table.board', text: 'MasterChief117', data: ['/api/late-league/events/1'] },
 ] as const;
 
 /** Keeps the run hermetic, and lists the API calls the browser makes and what it logs as an error. */

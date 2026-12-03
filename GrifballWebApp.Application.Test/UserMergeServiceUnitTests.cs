@@ -658,6 +658,20 @@ internal sealed class UserMergeServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task StaffActions_TheSourceMade_MoveToTheTarget()
+    {
+        var (to, from) = await TwoUsers();
+        var at = new DateTime(2026, 12, 2, 10, 0, 0, DateTimeKind.Utc);
+        Context.StaffActions.AddRange(StaffAction.Record(from.Id, at, "Season edited", "theirs"), StaffAction.Record(to.Id, at, "Season edited", "already the target's"));
+        await Context.SaveChangesAsync();
+
+        await _service.Merge(to.Id, from.Id);
+
+        Context.ChangeTracker.Clear();
+        Assert.That(await Context.StaffActions.Select(x => x.ActorUserID).ToListAsync(), Is.All.EqualTo(to.Id), "None is left on the user the merge deletes");
+    }
+
+    [Test]
     public async Task Matchmaking_BothPutInAMatchOnceTheMergeBegan_FailsTheMerge_AndNothingIsSaved()
     {
         var (to, from) = await TwoUsers();

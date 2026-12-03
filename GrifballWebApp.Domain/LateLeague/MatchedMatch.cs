@@ -122,6 +122,19 @@ public class MatchedMatch : AuditableEntity
         Raise(new LateLeagueMatchDecided(this, UserIDsStillIn()));
     }
 
+    /// <summary>
+    /// What the match did to a player's MMR once it was decided: <paramref name="change"/>, gained positive and lost negative,
+    /// kept so an event can add up what a player gained over a time. False for a user who is not a player of the match.
+    /// Needs its players loaded.
+    /// </summary>
+    public bool RecordMmrChange(int userID, int change)
+    {
+        if (PlayerOf(userID) is not { } player)
+            return false;
+        player.RecordMmrChange(change);
+        return true;
+    }
+
     /// <summary>The players a vote- or staff-decided match counts a win for: the winner's side, those still in it (a kicked player
     /// didn't play it out, so neither wins nor loses it). None for a match decided otherwise. Needs its players loaded;
     /// <see cref="MatchedPlayer.CountedByVote"/> is the same rule for queries.</summary>

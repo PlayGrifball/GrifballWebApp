@@ -14,7 +14,7 @@ namespace GrifballWebApp.Application.Live;
 /// </summary>
 public class LiveTopicAccess(SeasonVisibility visibility, IApplicationDbContext context)
 {
-    private static readonly HashSet<string> Public = [LiveTopics.Seasons, LiveTopics.LateLeague, LiveTopics.Queue];
+    private static readonly HashSet<string> Public = [LiveTopics.Seasons, LiveTopics.LateLeague, LiveTopics.LateLeagueEvents, LiveTopics.Queue];
 
     private static readonly HashSet<string> Staff = [LiveTopics.StaffUsers, LiveTopics.StaffClaims, LiveTopics.StaffMerges,
         LiveTopics.StaffImports, LiveTopics.StaffVods, LiveTopics.StaffReschedules, LiveTopics.StaffStatFlags];
