@@ -2,6 +2,8 @@ using GrifballWebApp.Application.Database;
 using GrifballWebApp.Application.Dtos;
 using GrifballWebApp.Domain.Players;
 using Microsoft.EntityFrameworkCore;
+using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace GrifballWebApp.Application.Audit;
 
@@ -25,6 +27,9 @@ public class StaffActionDto
 /// <summary>Reads the staff audit log (<see cref="StaffAction"/>): commissioners and sysadmins only (the controller's role check).</summary>
 public class StaffActionService(IApplicationDbContext context)
 {
+    /// <summary>"User 12" in a summary: entries wrote the user's ID, as they had no name to hand; the page shows the name.</summary>
+    private static readonly Regex UserReference = new(@"\bUser #(\d+)\b", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
     /// <summary>Rows before the page, as a long so a huge page number is past the end (an empty page), not an overflow.</summary>
     private static int Offset(PaginationFilter filter) => (int)Math.Min((long)(filter.PageNumber - 1) * filter.PageSize, int.MaxValue);
 
@@ -46,12 +51,25 @@ public class StaffActionService(IApplicationDbContext context)
             })
             .ToArrayAsync(ct);
 
-        // The names of the staff on this page, as the site shows them
-        var actors = page.Select(a => a.ActorUserID).Distinct().ToList();
-        var names = await context.Users.AsNoTracking().Where(u => actors.Contains(u.Id)).Select(User.Named).ToListAsync(ct);
+        // The names of the staff on this page, and of the users its summaries name ("User 12"), as the site shows them: one query
+        var ids = page.Select(a => a.ActorUserID).Concat(page.SelectMany(a => MentionedUserIDs(a.Summary))).Distinct().ToList();
+        var names = (await context.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).Select(User.Named).ToListAsync(ct))
+            .Where(n => n.Name is not null)
+            .ToDictionary(n => n.UserID, n => n.Name!);
         foreach (var entry in page)
-            entry.ActorName = names.FirstOrDefault(n => n.UserID == entry.ActorUserID)?.Name;
+        {
+            entry.ActorName = names.GetValueOrDefault(entry.ActorUserID);
+            // A user with no name, or none any more, stays "User 12"
+            entry.Summary = UserReference.Replace(entry.Summary, m => UserID(m) is int id && names.TryGetValue(id, out var name) ? name : m.Value);
+        }
 
         return new PaginationResult<StaffActionDto> { TotalCount = total, Results = page };
     }
+
+    private static IEnumerable<int> MentionedUserIDs(string summary)
+        => UserReference.Matches(summary).Select(UserID).OfType<int>();
+
+    /// <summary>The ID a "User 12" names; null when it is too big to be one.</summary>
+    private static int? UserID(Match reference)
+        => int.TryParse(reference.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : null;
 }

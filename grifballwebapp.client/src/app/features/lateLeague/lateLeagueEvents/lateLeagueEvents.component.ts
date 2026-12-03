@@ -1,8 +1,9 @@
-import { DatePipe, NgTemplateOutlet } from '@angular/common';
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
 import { AccountService } from '@core/auth/account.service';
+import { LeagueTimePipe } from '@shared/leagueTime.pipe';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { ranksBy } from '../lateLeagueEventText';
 import { LateLeagueEventsStore } from './lateLeagueEvents.store';
@@ -10,7 +11,7 @@ import { LateLeagueEventsStore } from './lateLeagueEvents.store';
 /** The Late League page's events: the current ones, the upcoming ones and the past ones, each linking to its page; staff may make one. */
 @Component({
   selector: 'app-late-league-events',
-  imports: [DatePipe, NgTemplateOutlet, RouterLink, MatButtonModule, SkeletonComponent],
+  imports: [LeagueTimePipe, NgTemplateOutlet, RouterLink, MatButtonModule, SkeletonComponent],
   templateUrl: './lateLeagueEvents.component.html',
   styleUrl: './lateLeagueEvents.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

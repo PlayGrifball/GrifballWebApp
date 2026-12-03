@@ -23,7 +23,7 @@
             <li>
               <a class="hud-text-link" [routerLink]="['/late-league/events', e.lateLeagueEventID]">{{e.name}}</a>
               <span class="hud-muted">
-                {{ranksBy(e)}} · <time [attr.datetime]="e.startsAt">{{e.startsAt | date:'MMM d':'UTC'}}</time> – <time [attr.datetime]="e.endsAt">{{e.endsAt | date:'MMM d, y':'UTC'}}</time>
+                {{ranksBy(e)}} · <time [attr.datetime]="e.startsAt">{{e.startsAt | leagueTime:'LLL d'}}</time> – <time [attr.datetime]="e.endsAt">{{e.endsAt | leagueTime:'LLL d, y'}}</time>
               </span>
             </li>
           }

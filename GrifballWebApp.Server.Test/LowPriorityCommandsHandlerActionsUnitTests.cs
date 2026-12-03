@@ -1,8 +1,12 @@
+using GrifballWebApp.Application.Database;
 using GrifballWebApp.Application.Discord;
-using GrifballWebApp.Infrastructure.Matchmaking;
+using GrifballWebApp.Application.Matchmaking;
+using GrifballWebApp.Infrastructure;
 using GrifballWebApp.Server.Commands;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 
 namespace GrifballWebApp.Server.Test;
 
@@ -12,9 +16,11 @@ namespace GrifballWebApp.Server.Test;
 [Parallelizable(ParallelScope.All)]
 public class LowPriorityCommandsHandlerActionsUnitTests : SqliteGrifballContextFixture
 {
-    private LowPriorityCommandsHandler Handler() => new(new DiscordCaller(Db),
+    private ContextDatabaseLocks Locks() => new(Db);
+
+    private LowPriorityCommandsHandler Handler(IDatabaseLocks? locks = null) => new(new DiscordCaller(Db),
         new CommandLookups(Db, null!, new GrifballWebApp.Application.XboxAccounts.XboxAccountService(Db), new GrifballWebApp.Application.Seasons.SeasonVisibility(Db)),
-        new LowPriorityService(Db, Options.Create(new DiscordOptions())));
+        new LowPriorityService(Db, locks ?? Locks(), Options.Create(new DiscordOptions())));
 
     /// <summary>A staff member's interaction: each reply gets its own, as the recorder holds one.</summary>
     private static CommandContextRecorder Staff() => new(discordUserId: 42);
@@ -51,6 +57,24 @@ public class LowPriorityCommandsHandlerActionsUnitTests : SqliteGrifballContextF
         {
             Assert.That(set.Content(), Does.StartWith("On low priority for 3 games."));
             Assert.That(list.Content(), Is.EqualTo("On low priority:\n- Leaver: 3 games left"));
+        }
+    }
+
+    [Test]
+    public async Task Set_WhileTheQueueIsBusy_SaysToTryAgain_AndChangesNothing()
+    {
+        await AddUser(discordUserId: 42, gamertag: "Staffer", roles: DiscordCaller.Roles.Commissioner);
+        await AddUser(discordUserId: 77, gamertag: "Leaver");
+        var locks = Substitute.For<IDatabaseLocks>();
+        locks.AcquireQueueLockAsync(Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>()).ThrowsAsync(new QueueBusyException());
+        var set = Staff();
+
+        await Handler(locks).Set(set.Context, "Leaver", 3);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(set.Content(), Is.EqualTo(QueueBusyException.Reply));
+            Assert.That(await Db.Users.AnyAsync(u => u.LowPriorityGames > 0), Is.False);
         }
     }
 

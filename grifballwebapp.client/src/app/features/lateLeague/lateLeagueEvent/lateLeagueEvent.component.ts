@@ -1,8 +1,8 @@
-import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { Router, RouterLink } from '@angular/router';
 import { AccountService } from '@core/auth/account.service';
+import { LeagueTimePipe } from '@shared/leagueTime.pipe';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { formatValue, metricLabel, minGamesText, ranksBy } from '../lateLeagueEventText';
 import { LateLeagueEventStore } from './lateLeagueEvent.store';
@@ -10,7 +10,7 @@ import { LateLeagueEventStore } from './lateLeagueEvent.store';
 /** A Late League event: what it ranks by and when, its standings (the players below its minimum games after the ranked ones), and for staff its edit and delete. */
 @Component({
   selector: 'app-late-league-event',
-  imports: [DatePipe, RouterLink, MatButtonModule, SkeletonComponent],
+  imports: [LeagueTimePipe, RouterLink, MatButtonModule, SkeletonComponent],
   templateUrl: './lateLeagueEvent.component.html',
   styleUrl: './lateLeagueEvent.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

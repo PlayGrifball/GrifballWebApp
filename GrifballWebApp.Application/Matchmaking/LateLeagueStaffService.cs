@@ -1,13 +1,13 @@
+using GrifballWebApp.Application.Database;
 using GrifballWebApp.Application.Discord;
 using GrifballWebApp.Application.Extensions;
-using GrifballWebApp.Application.Matchmaking;
 using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Domain.LateLeague;
 using GrifballWebApp.Domain.Players;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
-namespace GrifballWebApp.Infrastructure.Matchmaking;
+namespace GrifballWebApp.Application.Matchmaking;
 
 /// <summary>
 /// Late League's staff controls over its matches and its queue: ending an active match with a winner (counted as a vote-decided
@@ -16,19 +16,21 @@ namespace GrifballWebApp.Infrastructure.Matchmaking;
 /// <see cref="QueuedPlayer"/>); the Discord commands and the site both come here.
 /// </summary>
 /// <remarks>
-/// Every change holds the queue's lock (<see cref="QueueService.LockName"/>), as <see cref="LowPriorityService"/> does: the queue's
+/// Every change holds the queue's lock (<see cref="IDatabaseLocks.AcquireQueueLockAsync"/>), as <see cref="LowPriorityService"/> does: the queue's
 /// tick reads the queue and the active matches, makes matches and records results on the same rows, so the two never race.
 /// </remarks>
 public class LateLeagueStaffService
 {
-    private readonly GrifballContext _context;
+    private readonly IApplicationDbContext _context;
+    private readonly IDatabaseLocks _locks;
     private readonly IQueueRepository _queue;
     private readonly IOptions<DiscordOptions> _options;
     private readonly TimeProvider _time;
 
-    public LateLeagueStaffService(GrifballContext context, IQueueRepository queue, IOptions<DiscordOptions> options, TimeProvider? time = null)
+    public LateLeagueStaffService(IApplicationDbContext context, IDatabaseLocks locks, IQueueRepository queue, IOptions<DiscordOptions> options, TimeProvider? time = null)
     {
         _context = context;
+        _locks = locks;
         _queue = queue;
         _options = options;
         _time = time ?? TimeProvider.System;
@@ -48,8 +50,9 @@ public class LateLeagueStaffService
     public async Task<List<StaffQueuedPlayerDto>> QueuedAsync(CancellationToken ct = default)
     {
         var queued = await _queue.GetQueuePlayersWithInfo(ct);
-        return queued.OrderBy(q => q.JoinedAt)
-            .Select(q => new StaffQueuedPlayerDto { UserID = q.UserID, Name = q.ToDisplayName(), JoinedAt = q.JoinedAt, Mmr = q.User.MMR })
+        // In the order matching takes them (low priority last), as the Discord queue message lists them
+        return QueuedPlayer.MatchOrder(queued)
+            .Select(q => new StaffQueuedPlayerDto { UserID = q.UserID, Name = q.ToDisplayName(), JoinedAt = q.JoinedAt, Mmr = q.User.MMR, IsLowPriority = q.IsLowPriority })
             .ToList();
     }
 
@@ -59,13 +62,13 @@ public class LateLeagueStaffService
     /// </summary>
     public async Task<MatchEnd> DecideAsync(int matchID, MatchedSide winner, CancellationToken ct = default)
     {
-        await using (await _context.Database.AcquireLockAsync(QueueService.LockName, _time, ct))
+        await using (await _locks.AcquireQueueLockAsync(QueueBusyException.StaffWait, ct))
         {
             var match = await Active(matchID, ct);
             if (match is null)
                 return await Missing(matchID, ct);
             match.DecideByStaff(winner);
-            await QueueService.RecordDecidedAsync(_options, _context, match, ct);
+            await MatchResults.RecordDecidedAsync(_options, _context, match, ct);
             return new(MatchEndResult.Ended, 0);
         }
     }
@@ -76,7 +79,7 @@ public class LateLeagueStaffService
     /// </summary>
     public async Task<MatchEnd> CancelAsync(int matchID, bool requeue, CancellationToken ct = default)
     {
-        await using (await _context.Database.AcquireLockAsync(QueueService.LockName, _time, ct))
+        await using (await _locks.AcquireQueueLockAsync(QueueBusyException.StaffWait, ct))
         {
             var match = await Active(matchID, ct);
             if (match is null)
@@ -98,7 +101,7 @@ public class LateLeagueStaffService
     /// <summary>The two users change sides in the match, which must be active (<see cref="MatchedMatch.SwapPlayers"/>); null for no such match.</summary>
     public async Task<SwapResult?> SwapAsync(int matchID, int userID, int otherUserID, CancellationToken ct = default)
     {
-        await using (await _context.Database.AcquireLockAsync(QueueService.LockName, _time, ct))
+        await using (await _locks.AcquireQueueLockAsync(QueueBusyException.StaffWait, ct))
         {
             var match = await _context.MatchedMatches.WithPlayerNames().FirstOrDefaultAsync(m => m.Id == matchID, ct);
             if (match is null)
@@ -116,7 +119,7 @@ public class LateLeagueStaffService
     /// </summary>
     public async Task<QueueJoinResult?> AddToQueueAsync(int userID, CancellationToken ct = default)
     {
-        await using (await _context.Database.AcquireLockAsync(QueueService.LockName, _time, ct))
+        await using (await _locks.AcquireQueueLockAsync(QueueBusyException.StaffWait, ct))
         {
             if (await _queue.PlayerState(userID, ct) is not { } player)
                 return null;
@@ -130,14 +133,14 @@ public class LateLeagueStaffService
     /// <summary>The user's spot is taken off the queue; false when they were not in it.</summary>
     public async Task<bool> RemoveFromQueueAsync(int userID, CancellationToken ct = default)
     {
-        await using (await _context.Database.AcquireLockAsync(QueueService.LockName, _time, ct))
+        await using (await _locks.AcquireQueueLockAsync(QueueBusyException.StaffWait, ct))
             return await _queue.RemovePlayerToQueue(userID, ct);
     }
 
     /// <summary>Every spot is taken off the queue; how many there were.</summary>
     public async Task<int> ClearQueueAsync(CancellationToken ct = default)
     {
-        await using (await _context.Database.AcquireLockAsync(QueueService.LockName, _time, ct))
+        await using (await _locks.AcquireQueueLockAsync(QueueBusyException.StaffWait, ct))
         {
             var spots = await _context.QueuedPlayer.ToListAsync(ct);
             foreach (var spot in spots)
@@ -209,4 +212,5 @@ public sealed class StaffQueuedPlayerDto
     public required string? Name { get; init; }
     public required DateTime JoinedAt { get; init; }
     public required int Mmr { get; init; }
+    public required bool IsLowPriority { get; init; }
 }

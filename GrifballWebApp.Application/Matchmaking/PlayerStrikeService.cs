@@ -1,8 +1,9 @@
+using GrifballWebApp.Application.Database;
 using GrifballWebApp.Domain.LateLeague;
 using GrifballWebApp.Domain.Players;
 using Microsoft.EntityFrameworkCore;
 
-namespace GrifballWebApp.Infrastructure.Matchmaking;
+namespace GrifballWebApp.Application.Matchmaking;
 
 /// <summary>
 /// Late League strikes, the staff's: giving a player one (with a ban from the queue or without), lifting a ban early, and a
@@ -10,17 +11,19 @@ namespace GrifballWebApp.Infrastructure.Matchmaking;
 /// come here, and joining the queue reads the bans through <c>IQueueRepository.BanOf</c>.
 /// </summary>
 /// <remarks>
-/// A change holds the queue's lock (<see cref="QueueService.LockName"/>): a ban begins by taking the player's spot off the queue, which
+/// A change holds the queue's lock (<see cref="IDatabaseLocks.AcquireQueueLockAsync"/>): a ban begins by taking the player's spot off the queue, which
 /// the tick reads and matches players out of.
 /// </remarks>
 public class PlayerStrikeService
 {
-    private readonly GrifballContext _context;
+    private readonly IApplicationDbContext _context;
+    private readonly IDatabaseLocks _locks;
     private readonly TimeProvider _time;
 
-    public PlayerStrikeService(GrifballContext context, TimeProvider? time = null)
+    public PlayerStrikeService(IApplicationDbContext context, IDatabaseLocks locks, TimeProvider? time = null)
     {
         _context = context;
+        _locks = locks;
         _time = time ?? TimeProvider.System;
     }
 
@@ -31,7 +34,7 @@ public class PlayerStrikeService
     public async Task<StrikeGiven?> GiveAsync(int userID, string reason, StrikeBan ban, int byUserID, CancellationToken ct = default)
     {
         var cleaned = PlayerStrike.CleanReason(reason);
-        await using (await _context.Database.AcquireLockAsync(QueueService.LockName, _time, ct))
+        await using (await _locks.AcquireQueueLockAsync(QueueBusyException.StaffWait, ct))
         {
             if (!await _context.Users.AnyAsync(u => u.Id == userID, ct))
                 return null;

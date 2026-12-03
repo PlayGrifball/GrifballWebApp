@@ -22,7 +22,7 @@ public class LowPriorityCommandsHandlerUnitTests
     public void ListText_ALongList_FitsAMessage_AndSaysHowManyMoreAreOnTheSite()
     {
         var players = Enumerable.Range(1, 80)
-            .Select(i => new GrifballWebApp.Infrastructure.Matchmaking.LowPriorityPlayerDto { UserID = i, Name = $"A Long Gamertag Number {i:D3}", GamesLeft = 12 })
+            .Select(i => new GrifballWebApp.Application.Matchmaking.LowPriorityPlayerDto { UserID = i, Name = $"A Long Gamertag Number {i:D3}", GamesLeft = 12 })
             .ToList();
 
         var text = LowPriorityCommandsHandler.ListText(players);
@@ -32,6 +32,16 @@ public class LowPriorityCommandsHandlerUnitTests
             Assert.That(text, Has.Length.LessThanOrEqualTo(2000));
             Assert.That(text, Does.StartWith("On low priority:\n- A Long Gamertag Number 001: 12 games left"));
             Assert.That(text, Does.Match(@"…and \d+ more on the site$"));
+        }
+    }
+
+    [Test]
+    public void SetReply_SaysNoSuchPlayer_WhenThereWasNone_ElseWhatChanged()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(LowPriorityCommandsHandler.SetReply(null, 3), Is.EqualTo(PlayerCommandsHandler.NoSuchPlayer));
+            Assert.That(LowPriorityCommandsHandler.SetReply(new LowPriorityChange(LowPriorityResult.Lifted, 0), 0), Is.EqualTo("Taken off low priority."));
         }
     }
 }

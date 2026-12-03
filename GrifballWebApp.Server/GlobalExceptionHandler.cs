@@ -9,6 +9,7 @@ using GrifballWebApp.Application.Historical;
 using GrifballWebApp.Application.Reschedule;
 using GrifballWebApp.Application.StatFlags;
 using GrifballWebApp.Application.Blog;
+using GrifballWebApp.Application.Matchmaking;
 using GrifballWebApp.Domain.Blog;
 using GrifballWebApp.Domain.LateLeague;
 
@@ -83,6 +84,7 @@ internal sealed class GlobalExceptionHandler : IExceptionHandler
         GrifballWebApp.Application.HaloInfinite.HaloPullRefusedException => Refusal(StatusCodes.Status409Conflict, "Conflict", exception.Message),
         StatFlagNotFoundException => Refusal(StatusCodes.Status404NotFound, "Not found", exception.Message),
         LateLeagueEventRuleException => Refusal(StatusCodes.Status400BadRequest, "Request refused", exception.Message),
+        QueueBusyException => Refusal(StatusCodes.Status409Conflict, "Conflict", exception.Message),
         BlogRuleException => Refusal(StatusCodes.Status400BadRequest, "Request refused", exception.Message),
         BlogPostNotFoundException => Refusal(StatusCodes.Status404NotFound, "Not found", exception.Message),
         BlogCommentNotFoundException => Refusal(StatusCodes.Status404NotFound, "Not found", exception.Message),

@@ -55,7 +55,8 @@ describe('LateLeagueEventComponent', () => {
     const facts = el().querySelector('.facts')!.textContent!.replace(/\s+/g, ' ');
     expect(facts).toContain('Ranked by Wins');
     expect(facts).toContain('a minimum of 3 games');
-    expect(facts).toContain('Dec 1, 2026');
+    // Midnight UTC on Dec 1 is the evening before in league time
+    expect(facts).toContain('Nov 30, 2026, 7:00 PM EST – Dec 7, 2026, 7:00 PM EST (league time)');
     expect(Array.from(el().querySelectorAll('thead th')).map(th => th.textContent!.trim())).toEqual(['Rank', 'Player', 'Games', 'W-L', 'Wins']);
     expect(rows()).toEqual([['1', 'Alice', '5', '3-2', '5'], ['2', 'Bob', '5', '3-2', '3']]);
     expect(el().querySelector('tbody a')!.getAttribute('href')).toBe('/profile/1');

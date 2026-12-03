@@ -11,4 +11,11 @@ public interface IDatabaseLocks
     /// other. SQLite takes nothing: its one writer already runs them so.
     /// </summary>
     Task LockSeasonRowAsync(int seasonID, CancellationToken ct = default);
+
+    /// <summary>
+    /// Takes the matchmaking queue's lock, held until the returned handle is disposed: the queue's tick, the staff's changes to the
+    /// queue, its matches and its players' ratings all hold it, so they never race. Waits at most <paramref name="maxWait"/>
+    /// (for ever when null), then throws <c>QueueBusyException</c>; cancelling stops the wait.
+    /// </summary>
+    Task<IAsyncDisposable> AcquireQueueLockAsync(TimeSpan? maxWait, CancellationToken ct = default);
 }

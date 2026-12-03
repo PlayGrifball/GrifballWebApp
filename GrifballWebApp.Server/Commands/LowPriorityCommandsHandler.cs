@@ -3,7 +3,7 @@ using DiscordInterfaces;
 using GrifballWebApp.Infrastructure.Discord;
 using GrifballWebApp.Server.Extensions;
 using GrifballWebApp.Domain.Players;
-using GrifballWebApp.Infrastructure.Matchmaking;
+using GrifballWebApp.Application.Matchmaking;
 
 namespace GrifballWebApp.Server.Commands;
 
@@ -37,12 +37,15 @@ public class LowPriorityCommandsHandler
             await context.Reply($"Give 0 to {User.MaxLowPriorityGames} games (0 takes them off low priority).");
             return;
         }
-        if (await _lookups.Player(player) is not int userID || await _lowPriority.SetAsync(userID, games) is not { } change)
+        if (await _lookups.Player(player) is not int userID)
         {
             await context.Reply(PlayerCommandsHandler.NoSuchPlayer);
             return;
         }
-        await context.Reply(Said(change, games));
+        LowPriorityChange? change;
+        try { change = await _lowPriority.SetAsync(userID, games); }
+        catch (QueueBusyException) { await context.Reply(QueueBusyException.Reply); return; }
+        await context.Reply(SetReply(change, games));
     }
 
     /// <summary>Who is on low priority, and the games each has left.</summary>
@@ -66,6 +69,10 @@ public class LowPriorityCommandsHandler
     /// <summary>Who is on low priority, as many as a message holds, then how many more there are on the site.</summary>
     internal static string ListText(IReadOnlyCollection<LowPriorityPlayerDto> players)
         => CommandReplies.Lines([.. players.Select(p => $"- {p.Name ?? $"User {p.UserID}"}: {Games(p.GamesLeft)} left")], NoneOnIt, ContentLimit, head: "On low priority:\n");
+
+    /// <summary>What a set says; no such player when there was none (they went between the lookup and the change).</summary>
+    internal static string SetReply(LowPriorityChange? change, int games)
+        => change is null ? PlayerCommandsHandler.NoSuchPlayer : Said(change, games);
 
     /// <summary>What the staff member is told a change did.</summary>
     internal static string Said(LowPriorityChange change, int games) => change.Result switch

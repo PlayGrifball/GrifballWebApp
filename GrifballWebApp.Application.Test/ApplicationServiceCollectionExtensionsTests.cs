@@ -70,6 +70,10 @@ internal sealed class ApplicationServiceCollectionExtensionsTests
         yield return Of(typeof(SignupsService), typeof(SignupsService), ServiceLifetime.Transient);
         yield return Of(typeof(SeasonStatsService), typeof(SeasonStatsService), ServiceLifetime.Transient);
         yield return Of(typeof(MatchmakingStatsService), typeof(MatchmakingStatsService), ServiceLifetime.Transient);
+        yield return Of(typeof(LowPriorityService), typeof(LowPriorityService), ServiceLifetime.Scoped);
+        yield return Of(typeof(LateLeagueStaffService), typeof(LateLeagueStaffService), ServiceLifetime.Scoped);
+        yield return Of(typeof(PlayerStrikeService), typeof(PlayerStrikeService), ServiceLifetime.Scoped);
+        yield return Of(typeof(MmrAdjustmentService), typeof(MmrAdjustmentService), ServiceLifetime.Scoped);
         yield return Of(typeof(LateLeagueEventService), typeof(LateLeagueEventService), ServiceLifetime.Transient);
         yield return Of(typeof(LateLeagueEventAnnouncements), typeof(LateLeagueEventAnnouncements), ServiceLifetime.Transient);
         yield return Of(typeof(ProfileStatsService), typeof(ProfileStatsService), ServiceLifetime.Transient);

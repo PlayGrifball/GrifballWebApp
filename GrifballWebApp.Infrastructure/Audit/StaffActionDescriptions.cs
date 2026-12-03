@@ -175,7 +175,7 @@ internal static class StaffActionDescriptions
     private static string MatchName(SeasonMatch match)
         => match.HomeTeam is { } home && match.AwayTeam is { } away ? $"Match {match.SeasonMatchID}: {TeamName(home)} vs {TeamName(away)}" : $"Match {match.SeasonMatchID}";
 
-    private static string UserLabel(int userID) => $"User {userID}";
+    private static string UserLabel(int userID) => $"User #{userID}";
 
     private static string Count(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
 

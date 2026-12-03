@@ -3,7 +3,7 @@ using DiscordInterfaces;
 using GrifballWebApp.Domain.LateLeague;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Infrastructure.Discord;
-using GrifballWebApp.Infrastructure.Matchmaking;
+using GrifballWebApp.Application.Matchmaking;
 using GrifballWebApp.Server.Extensions;
 using NetCord;
 using NetCord.Rest;
@@ -62,7 +62,9 @@ public class LateLeagueStaffCommandsHandler
             await context.Reply(NoSuchMatch);
             return;
         }
-        var end = await _staff.DecideAsync(id, winner);
+        MatchEnd end;
+        try { end = await _staff.DecideAsync(id, winner); }
+        catch (QueueBusyException) { await context.Reply(QueueBusyException.Reply); return; }
         await context.Reply(end.Result switch
         {
             MatchEndResult.Ended => $"Match #{id} ended: {winner} won, decided by staff. Its players' MMR and record changed as a vote's result does.",
@@ -82,7 +84,9 @@ public class LateLeagueStaffCommandsHandler
             await context.Reply(NoSuchMatch);
             return;
         }
-        var end = await _staff.CancelAsync(id, requeue);
+        MatchEnd end;
+        try { end = await _staff.CancelAsync(id, requeue); }
+        catch (QueueBusyException) { await context.Reply(QueueBusyException.Reply); return; }
         await context.Reply(end.Result switch
         {
             MatchEndResult.Ended => requeue ? $"Match #{id} canceled; {Players(end.Requeued)} back at the front of the queue." : $"Match #{id} canceled.",
@@ -107,7 +111,10 @@ public class LateLeagueStaffCommandsHandler
             await context.Reply(NoSuchPlayer);
             return;
         }
-        await context.Reply(await _staff.SwapAsync(id, first, second) switch
+        SwapResult? swap;
+        try { swap = await _staff.SwapAsync(id, first, second); }
+        catch (QueueBusyException) { await context.Reply(QueueBusyException.Reply); return; }
+        await context.Reply(swap switch
         {
             SwapResult.Swapped => $"Swapped them in match #{id}.",
             SwapResult.MatchOver => MatchOver,
@@ -125,7 +132,15 @@ public class LateLeagueStaffCommandsHandler
         await context.Defer(ephemeral: true);
         if (await _caller.Require(context, DiscordCaller.Roles.Staff) is null)
             return;
-        if (await _lookups.Player(player) is not int userID || await _staff.AddToQueueAsync(userID) is not { } result)
+        if (await _lookups.Player(player) is not int userID)
+        {
+            await context.Reply(NoSuchPlayer);
+            return;
+        }
+        QueueJoinResult? added;
+        try { added = await _staff.AddToQueueAsync(userID); }
+        catch (QueueBusyException) { await context.Reply(QueueBusyException.Reply); return; }
+        if (added is not { } result)
         {
             await context.Reply(NoSuchPlayer);
             return;
@@ -151,7 +166,10 @@ public class LateLeagueStaffCommandsHandler
             await context.Reply(NoSuchPlayer);
             return;
         }
-        await context.Reply(await _staff.RemoveFromQueueAsync(userID) ? "Taken off the queue." : "They are not in the queue.");
+        bool removed;
+        try { removed = await _staff.RemoveFromQueueAsync(userID); }
+        catch (QueueBusyException) { await context.Reply(QueueBusyException.Reply); return; }
+        await context.Reply(removed ? "Taken off the queue." : "They are not in the queue.");
     }
 
     /// <summary>Empties the queue.</summary>
@@ -160,7 +178,9 @@ public class LateLeagueStaffCommandsHandler
         await context.Defer(ephemeral: true);
         if (await _caller.Require(context, DiscordCaller.Roles.Staff) is null)
             return;
-        var cleared = await _staff.ClearQueueAsync();
+        int cleared;
+        try { cleared = await _staff.ClearQueueAsync(); }
+        catch (QueueBusyException) { await context.Reply(QueueBusyException.Reply); return; }
         await context.Reply(cleared == 0 ? QueueWasEmpty : $"The queue is cleared: {Players(cleared)} taken off it.");
     }
 
@@ -181,13 +201,25 @@ public class LateLeagueStaffCommandsHandler
             await context.Reply($"A ban lasts at most {(int)PlayerStrike.MaxBan.TotalDays} days: give more for until lifted.");
             return;
         }
-        if (await _lookups.Player(player) is not int userID || await _strikes.GiveAsync(userID, reason, ban, staff.UserID) is not { } given)
+        if (await _lookups.Player(player) is not int userID)
         {
             await context.Reply(NoSuchPlayer);
             return;
         }
-        await context.Reply(StrikeGiven(given.Strike, given.RemovedFromQueue));
+        GrifballWebApp.Application.Matchmaking.StrikeGiven? given;
+        try { given = await _strikes.GiveAsync(userID, reason, ban, staff.UserID); }
+        catch (QueueBusyException) { await context.Reply(QueueBusyException.Reply); return; }
+        await context.Reply(StrikeReply(given));
     }
+
+    /// <summary>What a strike given says; no such player when there was none (they went between the lookup and the strike).</summary>
+    internal static string StrikeReply(GrifballWebApp.Application.Matchmaking.StrikeGiven? given)
+        => given is null ? NoSuchPlayer : StrikeGiven(given.Strike, given.RemovedFromQueue);
+
+    /// <summary>What an MMR adjustment says; no such player when there was none (they went between the lookup and the change).</summary>
+    internal static string AdjustmentReply(MmrAdjustmentDto? adjustment, int change)
+        => adjustment is null ? NoSuchPlayer
+            : $"MMR {adjustment.MmrBefore} -> {adjustment.MmrAfter} ({(change > 0 ? "+" : "")}{change}). Wins, losses and streaks are unchanged.";
 
     /// <summary>Why a strike's reason or ban options are refused; null when they are fine.</summary>
     internal static string? StrikeInputProblem(string reason, int hours, int days, bool untilLifted)
@@ -266,12 +298,15 @@ public class LateLeagueStaffCommandsHandler
             await context.Reply($"Give a reason of 1 to {MmrAdjustment.ReasonMaxLength} characters.");
             return;
         }
-        if (await _lookups.Player(player) is not int userID || await _ratings.AdjustAsync(userID, change, reason, staff.UserID) is not { } adjustment)
+        if (await _lookups.Player(player) is not int userID)
         {
             await context.Reply(NoSuchPlayer);
             return;
         }
-        await context.Reply($"MMR {adjustment.MmrBefore} -> {adjustment.MmrAfter} ({(change > 0 ? "+" : "")}{change}). Wins, losses and streaks are unchanged.");
+        MmrAdjustmentDto? adjustment;
+        try { adjustment = await _ratings.AdjustAsync(userID, change, reason, staff.UserID); }
+        catch (QueueBusyException) { await context.Reply(QueueBusyException.Reply); return; }
+        await context.Reply(AdjustmentReply(adjustment, change));
     }
 
     /// <summary>How many strikes a list shows: a reply is at most 2000 characters.</summary>

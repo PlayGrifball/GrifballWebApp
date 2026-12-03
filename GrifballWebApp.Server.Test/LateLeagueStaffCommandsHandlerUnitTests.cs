@@ -2,7 +2,7 @@ using GrifballWebApp.Application.Discord;
 using GrifballWebApp.Application.Matchmaking;
 using GrifballWebApp.Domain.LateLeague;
 using GrifballWebApp.Domain.Players;
-using GrifballWebApp.Infrastructure.Matchmaking;
+using GrifballWebApp.Infrastructure;
 using GrifballWebApp.Server.Commands;
 using Microsoft.Extensions.Options;
 
@@ -72,7 +72,7 @@ public class LateLeagueStaffCommandsHandlerUnitTests : SqliteGrifballContextFixt
         var match = MatchedMatch.Start([users[0].Id, users[1].Id], [users[2].Id, users[3].Id]);
         Db.MatchedMatches.Add(match);
         await Db.SaveChangesAsync();
-        var autocomplete = new StaffLateLeagueMatchAutocomplete(new LateLeagueStaffService(Db, new QueueRepository(Db), Options.Create(new DiscordOptions())));
+        var autocomplete = new StaffLateLeagueMatchAutocomplete(new LateLeagueStaffService(Db, new ContextDatabaseLocks(Db), new QueueRepository(Db), Options.Create(new DiscordOptions())));
 
         var all = await autocomplete.Choices(null);
         var byName = await autocomplete.Choices("player3");

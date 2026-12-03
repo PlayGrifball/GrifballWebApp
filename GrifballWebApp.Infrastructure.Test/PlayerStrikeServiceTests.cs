@@ -1,7 +1,6 @@
 using GrifballWebApp.Application.Matchmaking;
 using GrifballWebApp.Domain.LateLeague;
 using GrifballWebApp.Domain.Players;
-using GrifballWebApp.Infrastructure.Matchmaking;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
 
@@ -16,7 +15,7 @@ public class PlayerStrikeServiceTests : SqliteContextFixture
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 2, 12, 0, 0, TimeSpan.Zero));
     private int _seq;
 
-    private PlayerStrikeService Service() => new(Context, _time);
+    private PlayerStrikeService Service() => new(Context, new ContextDatabaseLocks(Context, _time), _time);
 
     private async Task<User> SeedUser(string? name = null)
     {

@@ -1,15 +1,17 @@
 using DiscordInterface.Generated;
 using DiscordInterfaces;
+using GrifballWebApp.Application.Database;
 using GrifballWebApp.Application.Matchmaking;
 using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Domain.LateLeague;
 using GrifballWebApp.Domain.Players;
-using GrifballWebApp.Infrastructure.Matchmaking;
+using GrifballWebApp.Infrastructure;
 using GrifballWebApp.Server.Commands;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using GrifballWebApp.Application.Discord;
 
 namespace GrifballWebApp.Server.Test;
@@ -28,10 +30,12 @@ public class LateLeagueStaffCommandsHandlerActionsUnitTests : SqliteGrifballCont
     private static readonly DateTimeOffset Now = new(2026, 12, 2, 12, 0, 0, TimeSpan.Zero);
     private readonly FakeTimeProvider _time = new(Now);
 
-    private LateLeagueStaffCommandsHandler Handler(IQueueRepository? queue = null) => new(new DiscordCaller(Db),
+    private ContextDatabaseLocks Locks() => new(Db, _time);
+
+    private LateLeagueStaffCommandsHandler Handler(IQueueRepository? queue = null, IDatabaseLocks? locks = null) => new(new DiscordCaller(Db),
         new CommandLookups(Db, null!, new GrifballWebApp.Application.XboxAccounts.XboxAccountService(Db), new GrifballWebApp.Application.Seasons.SeasonVisibility(Db)),
-        new LateLeagueStaffService(Db, queue ?? new QueueRepository(Db, _time), Options.Create(new DiscordOptions()), _time),
-        new PlayerStrikeService(Db, _time), new MmrAdjustmentService(Db, _time));
+        new LateLeagueStaffService(Db, locks ?? Locks(), queue ?? new QueueRepository(Db, _time), Options.Create(new DiscordOptions()), _time),
+        new PlayerStrikeService(Db, locks ?? Locks(), _time), new MmrAdjustmentService(Db, locks ?? Locks(), _time));
 
     /// <summary>What a command replied, the reply's own interaction each time (a recorder holds one).</summary>
     private static async Task<string?> Say(Func<IDiscordInteractionContext, Task> command, ulong caller = StaffDiscordID)
@@ -82,6 +86,39 @@ public class LateLeagueStaffCommandsHandlerActionsUnitTests : SqliteGrifballCont
     }
 
     private static string Unix(DateTimeOffset at) => at.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private static IDatabaseLocks BusyLocks()
+    {
+        var locks = Substitute.For<IDatabaseLocks>();
+        locks.AcquireQueueLockAsync(Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>()).ThrowsAsync(new QueueBusyException());
+        return locks;
+    }
+
+    [Test]
+    public async Task EveryCommandThatChangesTheQueueOrAMatch_WhileTheQueueIsBusy_SaysToTryAgain()
+    {
+        await Staffer();
+        var players = await Players(4);
+        var match = await Match([players[0], players[1]], [players[2], players[3]]);
+        var handler = Handler(locks: BusyLocks());
+        var commands = new List<Func<IDiscordInteractionContext, Task>>
+        {
+            c => handler.EndMatch(c, "id:" + match.Id, MatchedSide.Home),
+            c => handler.CancelMatch(c, "id:" + match.Id, requeue: true),
+            c => handler.SwapPlayers(c, "id:" + match.Id, "P1", "P3"),
+            c => handler.QueueAdd(c, "P1"),
+            c => handler.QueueRemove(c, "P1"),
+            c => handler.QueueClear(c),
+            c => handler.GiveStrike(c, "P1", "No show", 0, 0, untilLifted: true),
+            c => handler.AdjustRating(c, "P1", 50, "Fixed"),
+        };
+
+        var replies = new List<string?>();
+        foreach (var command in commands)
+            replies.Add(await Say(command));
+
+        Assert.That(replies, Is.All.EqualTo(QueueBusyException.Reply));
+    }
 
     [Test]
     public async Task EveryCommand_ByAPlayerWhoIsNotStaff_IsRefused_AndChangesNothing()
@@ -446,7 +483,7 @@ public class LateLeagueStaffCommandsHandlerActionsUnitTests : SqliteGrifballCont
         for (var i = 0; i < 26; i++)
             Db.MatchedMatches.Add(MatchedMatch.Start([users[0].Id, users[1].Id], [users[2].Id, users[3].Id], _time.GetUtcNow().UtcDateTime));
         await Db.SaveChangesAsync();
-        var autocomplete = new StaffLateLeagueMatchAutocomplete(new LateLeagueStaffService(Db, new QueueRepository(Db, _time), Options.Create(new DiscordOptions()), _time));
+        var autocomplete = new StaffLateLeagueMatchAutocomplete(new LateLeagueStaffService(Db, Locks(), new QueueRepository(Db, _time), Options.Create(new DiscordOptions()), _time));
 
         var all = await autocomplete.Choices("");
         var option = new NetCord.ApplicationCommandInteractionDataOption(System.Text.Json.JsonSerializer.Deserialize<NetCord.JsonModels.JsonApplicationCommandInteractionDataOption>(
