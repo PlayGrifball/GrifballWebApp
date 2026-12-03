@@ -24,12 +24,17 @@ import { getRegions } from '../fn/my-profile/get-regions';
 import { GetRegions$Params } from '../fn/my-profile/get-regions';
 import { getSpartanCatalog } from '../fn/my-profile/get-spartan-catalog';
 import { GetSpartanCatalog$Params } from '../fn/my-profile/get-spartan-catalog';
+import { getSpartanItemImage } from '../fn/my-profile/get-spartan-item-image';
+import { GetSpartanItemImage$Params } from '../fn/my-profile/get-spartan-item-image';
+import { getSpartanItems } from '../fn/my-profile/get-spartan-items';
+import { GetSpartanItems$Params } from '../fn/my-profile/get-spartan-items';
 import { getUserSpartan } from '../fn/my-profile/get-user-spartan';
 import { GetUserSpartan$Params } from '../fn/my-profile/get-user-spartan';
 import { getUserSpartanFile$GltfBinary } from '../fn/my-profile/get-user-spartan-file-gltf-binary';
 import { GetUserSpartanFile$GltfBinary$Params } from '../fn/my-profile/get-user-spartan-file-gltf-binary';
 import { getUserSpartanFile$Png } from '../fn/my-profile/get-user-spartan-file-png';
 import { GetUserSpartanFile$Png$Params } from '../fn/my-profile/get-user-spartan-file-png';
+import { HaloItemDto } from '../models/halo-item-dto';
 import { previewGamertagClaim } from '../fn/my-profile/preview-gamertag-claim';
 import { PreviewGamertagClaim$Params } from '../fn/my-profile/preview-gamertag-claim';
 import { RegionDto } from '../models/region-dto';
@@ -362,6 +367,76 @@ export class MyProfileService extends BaseService {
     const resp = this.getSpartanCatalog$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<SpartanCatalog>): SpartanCatalog => r.body)
+    );
+  }
+
+  /** Path part for operation `getSpartanItems()` */
+  static readonly GetSpartanItemsPath = '/spartan/items';
+
+  /**
+   * Halo's armor and coatings by name, with whether each has a picture, for the Spartan editor.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getSpartanItems()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getSpartanItems$Response(params?: GetSpartanItems$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<HaloItemDto>>> {
+    const obs = getSpartanItems(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Halo's armor and coatings by name, with whether each has a picture, for the Spartan editor.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getSpartanItems$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getSpartanItems(params?: GetSpartanItems$Params, context?: HttpContext): Observable<Array<HaloItemDto>> {
+    const resp = this.getSpartanItems$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<Array<HaloItemDto>>): Array<HaloItemDto> => r.body)
+    );
+  }
+
+  /** Path part for operation `getSpartanItemImage()` */
+  static readonly GetSpartanItemImagePath = '/spartan/items/{id}/image';
+
+  /**
+   * A Halo item's small picture.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getSpartanItemImage()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getSpartanItemImage$Response(params: GetSpartanItemImage$Params, context?: HttpContext): Observable<StrictHttpResponse<Blob>> {
+    const obs = getSpartanItemImage(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * A Halo item's small picture.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getSpartanItemImage$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getSpartanItemImage(params: GetSpartanItemImage$Params, context?: HttpContext): Observable<Blob> {
+    const resp = this.getSpartanItemImage$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<Blob>): Blob => r.body)
     );
   }
 

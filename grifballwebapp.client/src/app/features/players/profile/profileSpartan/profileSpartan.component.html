@@ -11,12 +11,29 @@
         No equipped set is known for your account yet; choose a Spartan below.
       }
       @switch (p.renderState) {
-        @case ('Requested') { It is waiting to render. }
+        @case ('Requested') {
+          @if (p.retryAt) {
+            Its render hit a problem and will be tried again at {{p.retryAt | date: 'shortTime'}}.
+          } @else if (p.queuePosition === 1) {
+            Your render is next in line.
+          } @else if (p.queuePosition) {
+            Your render is number {{p.queuePosition}} in line.
+          } @else {
+            It is waiting to render.
+          }
+        }
         @case ('Rendering') { It is rendering. }
         @case ('Failed') { The last render failed: {{p.renderError}} }
         @case ('Done') { Rendered {{p.renderedAt | date: 'medium'}}. }
       }
     </p>
+
+    @if (p.renderState === 'Rendering' && p.progress; as progress) {
+      <div class="spartan-progress" aria-live="polite">
+        <progress [value]="progress.done" [max]="progress.total" aria-label="Render progress"></progress>
+        <span>{{progress.done}} of {{progress.total}} pictures and models ready</span>
+      </div>
+    }
 
     <app-spartan-showcase [userID]="userID()" [profile]="p" name="Your Spartan" />
 
@@ -32,43 +49,24 @@
   @if (editing()) {
     @if (catalog(); as c) {
       <form class="spartan-form" [formGroup]="form" (ngSubmit)="save()">
-        <label for="spartan-core">Core</label>
-        <select id="spartan-core" formControlName="core">
-          <option value="">Choose a core</option>
-          @for (entry of cores(); track entry.name) { <option [value]="entry.name">{{entry.name}}</option> }
-        </select>
+        <app-spartan-picker inputId="spartan-core" label="Core" emptyLabel="Choose a core" [options]="coreOptions()" formControlName="core" />
+
+        @if (namesMissing()) {
+          <p class="hud-muted">Names and pictures from Halo are still being collected. Coatings show up here as they arrive.</p>
+        }
 
         <div formGroupName="armor" class="spartan-pieces">
-          @for (region of regions(); track region.key) {
-            <label [for]="'spartan-' + region.key">{{region.key}}</label>
-            <select [id]="'spartan-' + region.key" [formControlName]="region.key">
-              <option value="">Default</option>
-            @for (piece of region.pieces; track piece.permutation) {
-              @if (piece.name) { <option [value]="piece.name">{{piece.name}}</option> }
-            }
-            </select>
+          @for (group of armorPickers(); track group.key) {
+            <app-spartan-picker [inputId]="'spartan-' + group.id" [label]="group.label" [options]="pieceOptions().get(group.id) ?? []" [formControlName]="group.id" />
           }
         </div>
 
-        <label for="spartan-coating">Coating</label>
-        <select id="spartan-coating" formControlName="coating">
-          <option value="">Default</option>
-          @for (style of c.coatings; track style) { <option [value]="style">{{style}}</option> }
-        </select>
-
-        <label for="spartan-visor">Visor</label>
-        <select id="spartan-visor" formControlName="visor">
-          <option value="">Default</option>
-          @for (visor of c.visors; track visor) { <option [value]="visor">{{visor}}</option> }
-        </select>
+        <app-spartan-picker inputId="spartan-coating" label="Coating" [options]="armorCoatings()" formControlName="coating" />
+        <app-spartan-picker inputId="spartan-visor" label="Visor" [options]="visorOptions()" formControlName="visor" />
 
         <ng-container formGroupName="weaponCoatings">
-          @for (w of coatableWeapons(); track w.name) {
-            <label [for]="coatingId(w)">{{w.name}} coating</label>
-            <select [id]="coatingId(w)" [formControlName]="w.name">
-              <option value="">Equipped in Halo</option>
-              @for (style of w.coatings; track style) { <option [value]="style">{{style}}</option> }
-            </select>
+          @for (w of weaponPickers(); track w.key) {
+            <app-spartan-picker [inputId]="coatingId(w)" [label]="w.name + ' coating'" emptyLabel="Equipped in Halo" [options]="weaponOptions().get(w.name) ?? []" [formControlName]="w.name" />
           }
         </ng-container>
 

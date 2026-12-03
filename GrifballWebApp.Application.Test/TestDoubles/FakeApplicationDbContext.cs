@@ -107,6 +107,7 @@ internal sealed class FakeApplicationDbContext :
     public DbSet<UserSpartan> UserSpartans { get; set; } = null!;
     public DbSet<UserSpartanRender> UserSpartanRenders { get; set; } = null!;
     public DbSet<UserSpartanFile> UserSpartanFiles { get; set; } = null!;
+    public DbSet<HaloItem> HaloItems { get; set; } = null!;
     public DbSet<HistoricalSource> HistoricalSources { get; set; } = null!;
     public DbSet<HistoricalImportSettings> HistoricalImportSettings { get; set; } = null!;
     public DbSet<HistoricalProvenance> HistoricalProvenance { get; set; } = null!;
@@ -197,6 +198,7 @@ internal sealed class FakeApplicationDbContext :
         builder.ApplyConfiguration(new UserSpartanConfiguration());
         builder.ApplyConfiguration(new UserSpartanRenderConfiguration());
         builder.ApplyConfiguration(new UserSpartanFileConfiguration());
+        builder.ApplyConfiguration(new HaloItemConfiguration());
         builder.ApplyConfiguration(new HistoricalSourceConfiguration());
         builder.ApplyConfiguration(new HistoricalSourceSnapshotConfiguration());
         builder.ApplyConfiguration(new HistoricalImportSettingsConfiguration());
