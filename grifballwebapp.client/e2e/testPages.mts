@@ -26,7 +26,7 @@ export const PUBLIC = [
 export const VISITOR = ['/profile/117', '/login', '/register', '/reset-password?token=e2e-reset-token'];
 // The commissioners' and admins' pages (a visitor is sent home from them)
 export const SIGNED_IN = [
-  '/profile/999', '/seasonManager', '/seasonEdit/0', '/seasonEdit/12', '/seasonAvailability/12', '/commissioner-dashboard',
+  '/profile/999', '/seasonManager', '/seasonEdit/0', '/seasonEdit/12', '/seasonAvailability/12', '/commissioner-dashboard', '/audit-log',
   '/excel', '/excel/1xGrifballAutumnBrawl2026/Week%203', '/sysadmin', '/infiniteclient', '/usermanagement', '/usermanagement/createuser',
   '/usermanagement/edituser/2', '/usermanagement/mergeuser', '/usermanagement/mergeuser/2', '/usermanagement/mergeuser/2/3',
   '/usermanagement/claims', '/usermanagement/merges', '/usermanagement/pastgamertags', '/usermanagement/pastgamertags?xboxUserID=2535400000000117',

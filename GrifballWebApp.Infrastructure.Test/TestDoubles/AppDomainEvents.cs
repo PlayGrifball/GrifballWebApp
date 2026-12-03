@@ -17,7 +17,8 @@ namespace GrifballWebApp.Infrastructure.Test;
 /// </summary>
 internal static class AppDomainEvents
 {
-    public static DomainEventsInterceptor Interceptor(Func<GrifballContext> context)
+    /// <param name="currentUser">The user the staff audit log (StaffActionLog) takes the change to be made by: none by default, so it writes nothing.</param>
+    public static DomainEventsInterceptor Interceptor(Func<GrifballContext> context, GrifballWebApp.Domain.Shared.ICurrentUserService? currentUser = null)
     {
         var services = new ServiceCollection();
         services.AddScoped(_ => context());
@@ -26,8 +27,19 @@ internal static class AppDomainEvents
         services.AddScoped<IDatabaseLocks>(_ => new ContextDatabaseLocks(context()));
         services.AddScoped<TeamService>();
         services.AddSingleton(TimeProvider.System);
+        services.AddSingleton(currentUser ?? new NoCurrentUser());
+        services.AddScoped<GrifballWebApp.Infrastructure.Audit.StaffActionLog>();
         services.AddDomainEvents(typeof(InfrastructureServiceCollectionExtensions).Assembly);
         var provider = services.BuildServiceProvider();
         return new DomainEventsInterceptor(new NoDomainEventHandlers(), provider.GetRequiredService<IBeforeCommitDispatcher>(), provider);
     }
+}
+
+/// <summary>No one is signed in: a job's or the queue's change, which the staff audit log writes nothing for.</summary>
+internal sealed class NoCurrentUser : GrifballWebApp.Domain.Shared.ICurrentUserService
+{
+    public void SetCurrentUserIdFromClaims(System.Security.Claims.ClaimsPrincipal? user) { }
+    public void SetCurrentUserId(int userId) { }
+    public int? GetCurrentUserId() => null;
+    public bool IsAccessToken => false;
 }

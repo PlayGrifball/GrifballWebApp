@@ -495,6 +495,13 @@ const userMerges = [
     undoneAt: '2026-10-29T11:00:00Z', undoneByUserID: 999, undoNote: 'Different players' },
 ];
 
+// The staff audit log (/audit-log): a season edit, a match decided, and a user change with no page of its own
+const staffActions = [
+  { staffActionID: 3, occurredAt: '2026-11-30T20:15:00Z', actorUserID: 999, actorName: 'Commander Grif', action: 'Match decided', summary: 'Match 31: Red Rampage vs Blue Bombers by games', link: '/seasonmatch/31' },
+  { staffActionID: 2, occurredAt: '2026-11-30T19:40:00Z', actorUserID: 999, actorName: 'Commander Grif', action: 'Season edited', summary: 'Autumn Brawl 2026', link: '/season/12' },
+  { staffActionID: 1, occurredAt: '2026-11-29T09:05:00Z', actorUserID: 2, actorName: null, action: 'Stat flag dismissed', summary: 'Flag 4: The score is off', link: null },
+];
+
 // A franchise's history (/history/team/1): Red Rampage this season, champions of the Summer Smash, and in the archive
 const franchiseSeason = (teamID: number, teamName: string, season: SeasonInfoDto, wins: number, losses: number, titles: string[], players: [number, string, boolean][],
   extra: Partial<TeamHistorySeasonDto> = {}): TeamHistorySeasonDto => ({
@@ -920,6 +927,7 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
               matches: [{ seasonMatchID: 201, label: 'Week 1: Red Rampage vs Blue Bombers', teamIDs: [21, 22] }, { seasonMatchID: 202, label: 'Week 1: Hammer Bros vs Sword Swallowers', teamIDs: [23, 24] }],
             }),
     '/api/user-merges': answer('getUserMerges', { totalCount: userMerges.length, results: userMerges }),
+    '/api/staff-actions': answer('getStaffActions', { totalCount: staffActions.length, results: staffActions }),
     // The signed-in admin's own profile (/profile/999): their claims of past gamertags
     '/api/me/gamertag-claims': answer('getMyGamertagClaims', [{ ...gamertagClaims[3], claimantUserID: 999, userID: 999, claimantName: 'Commander Grif', status: 'Rejected', rejectionReason: 'That was someone else' }]),
     '/api/xuid-lookups/status': answer('getXuidLookupStatus', { placeholders: 12, due: 3, found: 7, notFound: 1, failed: 1, lastLookedUpAt: '2026-10-29T09:00:00Z' }),

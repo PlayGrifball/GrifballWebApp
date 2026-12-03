@@ -1,0 +1,38 @@
+# Staff audit log
+
+`/audit-log`, for commissioners and sysadmins (also linked from the Commissioner Dashboard): what staff changed on the
+site, newest first, a page at a time. Each row shows when, who (linking to their profile), the action, and a summary that
+links to the page of what changed when there is one. The page reads `GET /api/staff-actions`.
+
+## What is written
+
+A `StaffAction` row (`Auth.StaffActions`: the actor's user ID, the UTC time, a short action name, a one-line summary and an
+optional site link) is written for every change a **staff member** (a user in the Commissioner or Sysadmin role,
+`SiteRoles.Staff`) commits that raises one of the domain events below. A change with no current user (a background job, the
+queue's tick) or by anyone else (a player, a captain) writes nothing. The table keeps its row history like every other.
+
+The writers are before-commit handlers (`GrifballWebApp.Infrastructure/Audit`, see
+[architecture.md](architecture.md#domain-events-and-live-updates)): the row is added in the change's own transaction, so it
+commits with the change or not at all. The current user is asked once a commit (`StaffActionLog`), and a commit writes one
+entry for each action and subject: a season edited twice is one entry. A summary names what the event's aggregate already
+carries (a season's or team's name; a match's teams when they are loaded) and otherwise the ID ("Match 123", "User 7"):
+describing an event never reads the database, and a user's login name is never written.
+
+| Events | Action | Link |
+| --- | --- | --- |
+| `UserMergeChanged` | Users merged / Merge undone | `/usermanagement/merges` |
+| `GamertagClaimChanged` | Gamertag claim pending / approved / rejected | `/usermanagement/claims` |
+| `SeasonMatchCreated`, `Canceled`, `Scheduled`, `TeamsChanged`, `Decided` (by games, forfeit or BYE), `Reopened`, `ResultChanged`, `RescheduleChanged` | Match created, canceled, scheduled, teams changed, decided, reopened, result changed; Reschedule changed | `/seasonmatch/{id}` |
+| `SeasonCreated`, `Edited`, `Announced`, `Scheduled`, `AwardsChanged`, `ChampionsChanged`, `TimeslotsChanged`, `CaptainsLockChanged`, `CopiedFrom` | Season created, edited, announced, scheduled, awards changed, champions changed, timeslots changed; Captains lock changed; Season copied from | `/season/{id}` |
+| `TeamFormed`, `Renamed`, `CaptainChanged`, `RosterChanged`, `Disbanded`, `PlayerDrafted`, `PlayerUndrafted`, `PickMoved` | Team formed, renamed, captain changed, roster changed, disbanded; Player drafted, undrafted; Pick moved | `/season/{seasonID}/team/{teamID}` |
+| `StatFlagCleared`, `Dismissed`, `Reopened` | Stat flag cleared, dismissed, reopened | `/stat-flags` |
+| `UserChanged`, only when the actor is not that user and no event above names the same user in the commit | User changed | `/profile/{id}` |
+
+A user merge moves the merged-away user's entries to the user kept (`UserMergeService`, like their reschedule requests),
+since the actor's foreign key is restricted.
+
+## Who is the current user
+
+A request's user, a SignalR call's, a Discord interaction's or message's (`DiscordInteractionPipeline.SetCurrentUserAsync`, which
+also sets the ambient user the chat's tool calls read), and the user a job was started by (`JobUser`). So a job a staff member
+starts from the Jobs page writes entries as them.

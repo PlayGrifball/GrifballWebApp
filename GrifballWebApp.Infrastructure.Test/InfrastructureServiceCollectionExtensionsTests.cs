@@ -202,6 +202,42 @@ public class InfrastructureServiceCollectionExtensionsTests
     }
 
     [Test]
+    public void AddInfrastructure_RegistersTheStaffAuditLog_AHandlerForEachEventItKeeps()
+    {
+        var services = new ServiceCollection();
+        services.AddInfrastructure(Config(ValidInfrastructureSettings(preview: false)), discordOff: false);
+        Type[] kept =
+        [
+            typeof(GrifballWebApp.Domain.Players.UserMergeChanged), typeof(GrifballWebApp.Domain.Archive.GamertagClaimChanged),
+            typeof(GrifballWebApp.Domain.League.SeasonMatchDecided), typeof(GrifballWebApp.Domain.League.SeasonMatchReopened),
+            typeof(GrifballWebApp.Domain.League.SeasonMatchResultChanged), typeof(GrifballWebApp.Domain.League.SeasonMatchScheduled),
+            typeof(GrifballWebApp.Domain.League.SeasonMatchCanceled), typeof(GrifballWebApp.Domain.League.SeasonMatchCreated),
+            typeof(GrifballWebApp.Domain.League.SeasonMatchTeamsChanged), typeof(GrifballWebApp.Domain.League.RescheduleChanged),
+            typeof(GrifballWebApp.Domain.League.SeasonCreated), typeof(GrifballWebApp.Domain.League.SeasonEdited),
+            typeof(GrifballWebApp.Domain.League.SeasonAnnounced), typeof(GrifballWebApp.Domain.League.SeasonScheduled),
+            typeof(GrifballWebApp.Domain.League.SeasonAwardsChanged), typeof(GrifballWebApp.Domain.League.SeasonChampionsChanged),
+            typeof(GrifballWebApp.Domain.League.SeasonTimeslotsChanged), typeof(GrifballWebApp.Domain.League.CaptainsLockChanged),
+            typeof(GrifballWebApp.Domain.League.SeasonCopiedFrom), typeof(GrifballWebApp.Domain.League.TeamFormed),
+            typeof(GrifballWebApp.Domain.League.TeamRenamed), typeof(GrifballWebApp.Domain.League.TeamCaptainChanged),
+            typeof(GrifballWebApp.Domain.League.TeamRosterChanged), typeof(GrifballWebApp.Domain.League.TeamDisbanded),
+            typeof(GrifballWebApp.Domain.League.PlayerDrafted), typeof(GrifballWebApp.Domain.League.PlayerUndrafted),
+            typeof(GrifballWebApp.Domain.League.PickMoved), typeof(GrifballWebApp.Domain.Archive.StatFlagCleared),
+            typeof(GrifballWebApp.Domain.Archive.StatFlagDismissed), typeof(GrifballWebApp.Domain.Archive.StatFlagReopened),
+            typeof(GrifballWebApp.Domain.Players.UserChanged),
+        ];
+
+        var handlers = kept.Select(e => services.Where(d => d.ServiceType == typeof(IBeforeCommitHandler<>).MakeGenericType(e)
+            && d.ImplementationType?.Namespace == "GrifballWebApp.Infrastructure.Audit").ToList()).ToList();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(handlers.Select(h => h.Count), Is.All.EqualTo(1), "One writer for each event");
+            Assert.That(handlers.SelectMany(h => h).Select(d => d.Lifetime), Is.All.EqualTo(ServiceLifetime.Scoped), "In the change's own scope");
+            Assert.That(services.Any(d => d.ServiceType == typeof(GrifballWebApp.Infrastructure.Audit.StaffActionLog)), Is.True);
+        }
+    }
+
+    [Test]
     public void AddInfrastructure_TheVodsHttpClient_SaysWhoItIs_AndWaitsItsOwnTime()
     {
         var services = new ServiceCollection();
