@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { isEventOrganizerGuard } from './core/auth/isEventOrganizer.guard';
+import { isBlogWriterGuard } from './core/auth/isBlogWriter.guard';
 import { isStaffGuard } from './core/auth/isStaff.guard';
 import { isSysAdminGuard } from './core/auth/isSysAdmin.guard';
 
@@ -58,6 +59,11 @@ export const APP_ROUTES: Routes = [
     path: 'login',
     loadComponent: () => import('./features/account/login/login.component').then(m => m.LoginComponent),
     title: 'Login'
+  },
+  {
+    path: 'verify',
+    loadComponent: () => import('./features/players/verify/verify.component').then(m => m.VerifyComponent),
+    title: 'Verify your gamertag'
   },
   {
     path: 'register',
@@ -216,6 +222,47 @@ export const APP_ROUTES: Routes = [
     title: 'Late League'
   },
   {
+    path: 'late-league/events/new',
+    loadComponent: () => import('./features/lateLeague/lateLeagueEventForm/lateLeagueEventForm.component').then(m => m.LateLeagueEventFormComponent),
+    title: 'New Late League event',
+    canActivate: [isStaffGuard]
+  },
+  {
+    path: 'late-league/events/:eventID',
+    loadComponent: () => import('./features/lateLeague/lateLeagueEvent/lateLeagueEvent.component').then(m => m.LateLeagueEventComponent),
+    title: 'Late League event'
+  },
+  {
+    path: 'late-league/events/:eventID/edit',
+    loadComponent: () => import('./features/lateLeague/lateLeagueEventForm/lateLeagueEventForm.component').then(m => m.LateLeagueEventFormComponent),
+    title: 'Edit Late League event',
+    canActivate: [isStaffGuard]
+  },
+  {
+    path: 'blog',
+    loadComponent: () => import('./features/blog/blogList/blogList.component').then(m => m.BlogListComponent),
+    title: 'Blog'
+  },
+  {
+    path: 'blog/new',
+    loadComponent: () => import('./features/blog/blogEditor/blogEditor.component').then(m => m.BlogEditorComponent),
+    title: 'New Post',
+    canActivate: [isBlogWriterGuard],
+    canDeactivate: [(editor: { canLeave(): boolean }) => editor.canLeave()]
+  },
+  {
+    path: 'blog/:blogPostID',
+    loadComponent: () => import('./features/blog/blogPost/blogPost.component').then(m => m.BlogPostComponent),
+    title: 'Blog Post'
+  },
+  {
+    path: 'blog/:blogPostID/edit',
+    loadComponent: () => import('./features/blog/blogEditor/blogEditor.component').then(m => m.BlogEditorComponent),
+    title: 'Edit Post',
+    canActivate: [isBlogWriterGuard],
+    canDeactivate: [(editor: { canLeave(): boolean }) => editor.canLeave()]
+  },
+  {
     path: 'chat',
     loadComponent: () => import('./features/chat/chat.component').then(m => m.ChatComponent),
     title: 'Chat'
@@ -243,6 +290,13 @@ export const APP_ROUTES: Routes = [
     loadComponent: () => import('./features/league/statFlags/statFlags.component').then(m => m.StatFlagsComponent),
     title: 'Stat Flags',
     // Commissioners or sysadmins, matching the API's role check and the match page's own marker
+    canActivate: [isStaffGuard]
+  },
+  {
+    path: 'audit-log',
+    loadComponent: () => import('./features/admin/auditLog/auditLog.component').then(m => m.AuditLogComponent),
+    title: 'Audit Log',
+    // Commissioners or sysadmins, matching the API's role check
     canActivate: [isStaffGuard]
   },
   {

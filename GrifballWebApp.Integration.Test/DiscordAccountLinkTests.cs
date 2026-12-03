@@ -38,6 +38,7 @@ public class DiscordAccountLinkServiceTests
     [TearDown]
     public async Task TearDown() => await _context.DropDatabaseAndDispose();
 
+    // The proofs made as they sign in never swap a gamertag they already have for another: the button on the verify page can
     private async Task<User> NewUser(string name, long? discordUserId = null)
     {
         if (discordUserId is long id && !await _context.DiscordUsers.AnyAsync(d => d.DiscordUserID == id))
@@ -251,12 +252,14 @@ public class IdentityControllerDiscordLinkTests
     private UserManager<User> _userManager;
     private SignInManager<User> _signInManager;
     private IdentityController _controller;
+    private IXboxSignInService _xbox;
 
     [SetUp]
     public async Task Setup()
     {
         _context = await TestDatabase.NewGrifballContext();
         _userManager = IdentityTestHelpers.NewUserManager(_context);
+        _xbox = Substitute.For<IXboxSignInService>();
         _signInManager = Substitute.For<SignInManager<User>>(
             _userManager, Substitute.For<IHttpContextAccessor>(),
             Substitute.For<IUserClaimsPrincipalFactory<User>>(), null, null, null, null);
@@ -266,7 +269,7 @@ public class IdentityControllerDiscordLinkTests
                 ? IdentitySignInResult.Failed : IdentitySignInResult.Success);
         _controller = new IdentityController(Substitute.For<ILogger<IdentityController>>(), _userManager, _signInManager,
             Substitute.For<IOptionsMonitor<BearerTokenOptions>>(), TimeProvider.System, Substitute.For<IUserManagementService>(),
-            new DiscordAccountLinkService(_context, Substitute.For<ILogger<DiscordAccountLinkService>>(), Substitute.For<IUserMergeService>()));
+            new DiscordAccountLinkService(_context, Substitute.For<ILogger<DiscordAccountLinkService>>(), Substitute.For<IUserMergeService>()), _xbox);
         _controller.WithAnonymousUser();
         _controller.HttpContext.RequestServices = new ServiceCollection().AddSingleton(Substitute.For<IAuthenticationService>()).BuildServiceProvider();
     }
@@ -284,6 +287,20 @@ public class IdentityControllerDiscordLinkTests
         _signInManager.GetExternalLoginInfoAsync().Returns(new ExternalLoginInfo(principal, "Discord", id, "Discord"));
     }
 
+    /// <summary>A Discord sign-in as the site starts it: it asked for the connections, and kept the token that holds them.</summary>
+    private void SignInFromDiscordAskingForConnections(string id, string name, string? accessToken = "discord-token", bool asked = true)
+    {
+        var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, id), new Claim(ClaimTypes.Name, name)], "Discord"));
+        var properties = new AuthenticationProperties();
+        if (asked)
+            properties.Items[IdentityController.AskedForConnectionsItem] = "true";
+        _signInManager.GetExternalLoginInfoAsync().Returns(new ExternalLoginInfo(principal, "Discord", id, "Discord")
+        {
+            AuthenticationProperties = properties,
+            AuthenticationTokens = accessToken is null ? [] : [new AuthenticationToken { Name = "access_token", Value = accessToken }],
+        });
+    }
+
     private async Task<User> NewUser(string name, long? discordUserId = null, string? loginKey = null)
     {
         if (discordUserId is long id)
@@ -294,6 +311,81 @@ public class IdentityControllerDiscordLinkTests
         if (loginKey is not null)
             await _userManager.AddLoginAsync(user, new UserLoginInfo("Discord", loginKey, "Discord"));
         return user;
+    }
+
+    [Test]
+    public async Task ADiscordSignIn_OfAKnownPlayer_TriesTheProofFromTheirConnections_BeforeSigningIn()
+    {
+        var bob = await NewUser("bob", 111);
+        SignInFromDiscordAskingForConnections("111", "bob_discord");
+
+        var result = await _controller.ExternalLoginCallback(true, CancellationToken.None);
+
+        Assert.That(result, Is.TypeOf<EmptyResult>());
+        await _xbox.Received(1).VerifyWithDiscordAsync(bob.Id, "discord-token", false, Arg.Any<CancellationToken>());
+        await _signInManager.Received(1).ExternalLoginSignInAsync("Discord", "111", true, true);
+    }
+
+    [Test]
+    public async Task ADiscordSignIn_ThatMakesAnAccount_TriesTheProofForIt_BeforeSigningIn()
+    {
+        SignInFromDiscordAskingForConnections("222", "carol");
+
+        var result = await _controller.ExternalLoginCallback(true, CancellationToken.None);
+
+        Assert.That(result, Is.TypeOf<EmptyResult>());
+        var carol = await _context.Users.AsNoTracking().SingleAsync();
+        await _xbox.Received(1).VerifyWithDiscordAsync(carol.Id, "discord-token", false, Arg.Any<CancellationToken>());
+        await _signInManager.Received(1).SignInAsync(Arg.Is<User>(u => u.Id == carol.Id), true, null);
+    }
+
+    [TestCase(false, "discord-token", TestName = "ASignInThatDidNotAskForConnections_ProvesNothing")]
+    [TestCase(true, null, TestName = "ASignInWithoutTheToken_ProvesNothing")]
+    public async Task ASignIn_WithoutTheConnectionsAskedFor_ProvesNothing(bool asked, string? token)
+    {
+        await NewUser("bob", 111);
+        SignInFromDiscordAskingForConnections("111", "bob_discord", token, asked);
+
+        var result = await _controller.ExternalLoginCallback(true, CancellationToken.None);
+
+        Assert.That(result, Is.TypeOf<EmptyResult>());
+        await _xbox.DidNotReceiveWithAnyArgs().VerifyWithDiscordAsync(default, default!, default, default);
+    }
+
+    [Test]
+    public async Task AnAccountThatHasAGamertag_IsNotAskedAbout()
+    {
+        var bob = await NewUser("bob", 111);
+        var tracked = await _context.Users.SingleAsync(u => u.Id == bob.Id);
+        _context.XboxUsers.Add(XboxUser.FromXbox(100, "Bob"));
+        tracked.TieToXbox(100);
+        await _context.SaveChangesAsync();
+        SignInFromDiscordAskingForConnections("111", "bob_discord");
+
+        var result = await _controller.ExternalLoginCallback(true, CancellationToken.None);
+
+        Assert.That(result, Is.TypeOf<EmptyResult>());
+        await _xbox.DidNotReceiveWithAnyArgs().VerifyWithDiscordAsync(default, default!, default, default);
+    }
+
+    [Test]
+    public async Task ALockedAccount_IsNotProven_AndAFailedProofNeverStopsTheSignIn()
+    {
+        var locked = await NewUser("locked", 111);
+        await _userManager.SetLockoutEnabledAsync(locked, true);
+        await _userManager.SetLockoutEndDateAsync(locked, DateTimeOffset.UtcNow.AddYears(1));
+        var bob = await NewUser("bob", 222);
+        _xbox.VerifyWithDiscordAsync(bob.Id, "discord-token", false, Arg.Any<CancellationToken>()).Returns(Task.FromException<XboxLinkResult>(new InvalidOperationException("down")));
+
+        SignInFromDiscordAskingForConnections("111", "locked_discord");
+        await _controller.ExternalLoginCallback(true, CancellationToken.None);
+        await _xbox.DidNotReceiveWithAnyArgs().VerifyWithDiscordAsync(default, default!, default, default);
+
+        SignInFromDiscordAskingForConnections("222", "bob_discord");
+        var result = await _controller.ExternalLoginCallback(true, CancellationToken.None);
+
+        Assert.That(result, Is.TypeOf<EmptyResult>());
+        await _signInManager.Received(1).ExternalLoginSignInAsync("Discord", "222", true, true);
     }
 
     private Task<User> Reload(int id) => _context.Users.AsNoTracking().SingleAsync(u => u.Id == id);

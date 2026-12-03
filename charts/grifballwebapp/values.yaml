@@ -152,6 +152,8 @@ backend:
       # EventsChannel: "0"
       # ReschedulesChannel: "0"
       # LogChannel: "0"
+      # Optional: where a newly published blog post is announced (none: nothing is).
+      # BlogChannel: "0"
       # Matchmaking (defaults):
       # MatchPlayers: 8
       # KFactor: 32
@@ -173,8 +175,6 @@ backend:
     #     - Name: Season Match History
     #       SpreadsheetID: ""
     #       SheetName: Season Match History
-    #   CopySpreadsheetID: ""
-    #   CopySheetNameRange: ""
     # The stat flag checks' tunable thresholds (#548), validated at startup (MinTeamSize and MaxAccuracy positive,
     # MaxTeamSize at least MinTeamSize):
     # StatFlags:
@@ -192,6 +192,16 @@ backend:
     #   # A Halo player's kills or deaths, and goals, per minute of the match's length (StatsExceedGameLength).
     #   MaxKillsOrDeathsPerMinute: 6
     #   MaxGoalsPerMinute: 2
+    #   # Two games of a series (one entered by hand) with the same score and players, played this close (PossibleDuplicateGame).
+    #   DuplicateGameWithinHours: 3
+    #   # A Halo player's kills or goals at least UnusualFactor times their median over their last UnusualHistoryGames
+    #   # matches, and UnusualMinMargin above it, once they have UnusualMinHistory (UnusualForPlayer).
+    #   UnusualHistoryGames: 20
+    #   # Only matches this many days before the one judged count toward the usual.
+    #   UnusualHistoryDays: 180
+    #   UnusualMinHistory: 10
+    #   UnusualFactor: 5
+    #   UnusualMinMargin: 10
     HealthChecks:
       # Endpoint paths (defaults); the probes below follow them.
       # Path: /health
@@ -244,6 +254,10 @@ backend:
   # Discord:ClientId: DiscordClientId
   # Discord:ClientSecret: DiscordClientSecret
   # Discord:Token: DiscordToken
+  # "Sign in with Xbox" (offered only with a client id): a Microsoft app for personal accounts, whose redirect URI is
+  # https://<host>/signin-xbox.
+  # Xbox:ClientId: { secretName: grif-xbox, key: ClientId }
+  # Xbox:ClientSecret: { secretName: grif-xbox, key: ClientSecret }
   # ClientConfiguration:ClientId: InfiniteClientId
   # ClientConfiguration:ClientSecret: InfiniteClientSecret
   # ClientConfiguration:RedirectUrl: InfiniteRedirectUrl
@@ -789,7 +803,7 @@ ingressRoute:
     enabled: true
     # The sticky cookie: HttpOnly, Secure, SameSite=Lax
     cookie: grif-hub
-  # The API (/api/...) and the Discord sign-in's callback (/signin-discord) straight to the backend, one hop less than
+  # The API (/api/...) and the Discord sign-in's callback (/signin-discord, /signin-xbox) straight to the backend, one hop less than
   # through the frontend's proxy (which still serves them without the IngressRoute, and in development). The trace goes
   # browser, Traefik, backend.
   api:
@@ -892,6 +906,8 @@ mssql:
   # With database.logins.app.nativeBackups: room for the Database Backup page's .bak, in an emptyDir at
   # /var/opt/grif-download (one at a time, each overwriting the last).
   downloadSizeLimit: 8Gi
+  # Time SQL Server gets to checkpoint and stop on a pod shutdown (a preStop SHUTDOWN) before it is killed.
+  terminationGracePeriodSeconds: 120
   persistence:
     existingClaim: ""
     claimName: mssql-data-pvc
@@ -1387,6 +1403,10 @@ networkPolicy:
     # The Halo gateway (backend.halo, Gateway mode), on its URL's port. Empty: anywhere on that port.
     haloGatewayTo:
       - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: halo-gateway } }
+    # The Spartan render service (the profile's Spartan renders), on port 8080. Empty: anywhere on that port.
+    spartanRenderTo:
+      - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ekur-data } }
+        podSelector: { matchLabels: { app.kubernetes.io/name: infinite-spartan-render } }
     # The Kubernetes API, with backupScratch.mode onDemand, on 443 and 6443 (the API Service's port, and the
     # servers' own, which policies see once it's translated). Empty: anywhere on those ports. Ex: the
     # control plane's addresses as ipBlocks.

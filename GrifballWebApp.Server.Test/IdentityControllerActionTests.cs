@@ -33,6 +33,7 @@ public class IdentityControllerActionTests
     private IUserManagementService _userManagementService;
     private IDiscordAccountLinkService _discordLinks;
     private IdentityController _controller;
+    private IXboxSignInService _xbox;
     private static readonly string[] expected = new[] { "Discord" };
     private static readonly string[] expectedArray = new[] { "POST" };
 
@@ -49,11 +50,12 @@ public class IdentityControllerActionTests
         _optionsMonitor.Get(IdentityConstants.BearerScheme).Returns(new BearerTokenOptions { RefreshTokenProtector = _refreshProtector });
         _userManagementService = Substitute.For<IUserManagementService>();
         _discordLinks = Substitute.For<IDiscordAccountLinkService>();
+        _xbox = Substitute.For<IXboxSignInService>();
         _discordLinks.InTransactionAsync(Arg.Any<Func<Task<bool>>>(), Arg.Any<CancellationToken>())
             .Returns(ci => ci.Arg<Func<Task<bool>>>()());
 
         _controller = new IdentityController(Substitute.For<ILogger<IdentityController>>(), _userManager, _signInManager,
-            _optionsMonitor, new FixedTimeProvider(Now), _userManagementService, _discordLinks);
+            _optionsMonitor, new FixedTimeProvider(Now), _userManagementService, _discordLinks, _xbox);
     }
 
     // ---------- Login ----------
@@ -188,12 +190,12 @@ public class IdentityControllerActionTests
     // ---------- ExternalLogin ----------
 
     [Test]
-    public void ExternalLogin_NoFollowUp_ChallengesDiscordWithCallbackUrl()
+    public async Task ExternalLogin_NoFollowUp_ChallengesDiscordWithCallbackUrl()
     {
         var props = new AuthenticationProperties();
         _signInManager.ConfigureExternalAuthenticationProperties("Discord", "login?callback=true").Returns(props);
 
-        var result = _controller.ExternalLogin(null);
+        var result = await _controller.ExternalLogin(null);
 
         var challenge = (ChallengeResult)result;
         using (Assert.EnterMultipleScope())
@@ -208,12 +210,12 @@ public class IdentityControllerActionTests
     [TestCase("/season/3?tab=bracket&x=1", "%2Fseason%2F3%3Ftab%3Dbracket%26x%3D1")]
     [TestCase("/profile/5#linked", "%2Fprofile%2F5%23linked")]
     [TestCase("/a b", "%2Fa%20b")]
-    public void ExternalLogin_WithFollowUp_AppendsItEscaped(string followUp, string escaped)
+    public async Task ExternalLogin_WithFollowUp_AppendsItEscaped(string followUp, string escaped)
     {
         var props = new AuthenticationProperties();
         _signInManager.ConfigureExternalAuthenticationProperties("Discord", Arg.Any<string>()).Returns(props);
 
-        var result = _controller.ExternalLogin(followUp);
+        var result = await _controller.ExternalLogin(followUp);
 
         Assert.That(result, Is.TypeOf<ChallengeResult>());
         _signInManager.Received(1).ConfigureExternalAuthenticationProperties("Discord", "login?callback=true&followUp=" + escaped);
@@ -226,11 +228,11 @@ public class IdentityControllerActionTests
     [TestCase("season/3")]
     [TestCase("")]
     [TestCase("/a\nb")]
-    public void ExternalLogin_WithAFollowUpOffThisSite_DropsIt(string followUp)
+    public async Task ExternalLogin_WithAFollowUpOffThisSite_DropsIt(string followUp)
     {
         _signInManager.ConfigureExternalAuthenticationProperties("Discord", Arg.Any<string>()).Returns(new AuthenticationProperties());
 
-        _controller.ExternalLogin(followUp);
+        await _controller.ExternalLogin(followUp);
 
         _signInManager.Received(1).ConfigureExternalAuthenticationProperties("Discord", "login?callback=true");
     }
@@ -243,6 +245,91 @@ public class IdentityControllerActionTests
     [TestCase(null, false)]
     public void IsAppRelativePath_Cases(string? path, bool expected)
         => Assert.That(IdentityController.IsAppRelativePath(path), Is.EqualTo(expected));
+
+    // ---------- Xbox ----------
+
+    private static ExternalLoginInfo XboxInfo() => new(new ClaimsPrincipal(new ClaimsIdentity()), "Xbox", "100", "Xbox");
+
+    // No email: the site never asked Discord for it, and a sign-up must not start failing on one that matches another account
+    private static readonly string[] DiscordScopesWithConnections = ["identify", "connections"];
+
+    [TestCase(null)]
+    [TestCase("/verify")]
+    [TestCase("/season/3")]
+    public async Task ExternalLogin_WithDiscord_AlwaysAsksForItsConnectionsToo(string? followUp)
+    {
+        var properties = new AuthenticationProperties();
+        _signInManager.ConfigureExternalAuthenticationProperties("Discord", Arg.Any<string>()).Returns(properties);
+
+        await _controller.ExternalLogin(followUp);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(properties.Items[IdentityController.AskedForConnectionsItem], Is.EqualTo("true"));
+            Assert.That(properties.GetParameter<ICollection<string>>("scope"), Is.EquivalentTo(DiscordScopesWithConnections));
+        }
+    }
+
+    [Test]
+    public async Task ExternalLogin_WithXbox_AsksForNothingOfDiscord()
+    {
+        var properties = new AuthenticationProperties();
+        _signInManager.GetExternalAuthenticationSchemesAsync().Returns([new AuthenticationScheme("Xbox", "Xbox", typeof(IAuthenticationHandler))]);
+        _signInManager.ConfigureExternalAuthenticationProperties("Xbox", Arg.Any<string>()).Returns(properties);
+
+        await _controller.ExternalLogin("/verify", "Xbox");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(properties.Items, Does.Not.ContainKey(IdentityController.AskedForConnectionsItem));
+            Assert.That(properties.GetParameter<ICollection<string>>("scope"), Is.Null);
+        }
+    }
+
+    [TestCase("Xbox", true)]
+    [TestCase("Nope", false)]
+    public async Task ExternalLogin_AnotherProvider_HasToBeConfigured(string provider, bool challenged)
+    {
+        _signInManager.GetExternalAuthenticationSchemesAsync().Returns([new AuthenticationScheme("Xbox", "Xbox", typeof(IAuthenticationHandler))]);
+        _signInManager.ConfigureExternalAuthenticationProperties(provider, "login?callback=true").Returns(new AuthenticationProperties());
+
+        var result = await _controller.ExternalLogin(null, provider);
+
+        if (challenged)
+            Assert.That(((ChallengeResult)result).AuthenticationSchemes, Is.EqualTo(new[] { provider }));
+        else
+            result.AssertProblem(StatusCodes.Status400BadRequest);
+    }
+
+    [Test]
+    public async Task ExternalLoginCallback_Xbox_RefusedByItsService_SignsNobodyIn()
+    {
+        _signInManager.GetExternalLoginInfoAsync().Returns(XboxInfo());
+        _xbox.PrepareSignInAsync(Arg.Any<ExternalLoginInfo>(), Arg.Any<CancellationToken>()).Returns("no");
+
+        var result = await _controller.ExternalLoginCallback(true, CancellationToken.None);
+
+        Assert.That(result.AssertProblem(StatusCodes.Status400BadRequest).Detail, Is.EqualTo("no"));
+        await _signInManager.DidNotReceiveWithAnyArgs().ExternalLoginSignInAsync(default!, default!, default, default);
+    }
+
+    [TestCase(true, false, null)]
+    [TestCase(false, true, "Locked")]
+    [TestCase(false, false, "Failed to sign in with Xbox")]
+    public async Task ExternalLoginCallback_Xbox_SignsInTheAccountMadeReady(bool succeeds, bool locked, string? refusal)
+    {
+        _signInManager.GetExternalLoginInfoAsync().Returns(XboxInfo());
+        _xbox.PrepareSignInAsync(Arg.Any<ExternalLoginInfo>(), Arg.Any<CancellationToken>()).Returns((string?)null);
+        _signInManager.ExternalLoginSignInAsync("Xbox", "100", true, true).Returns(succeeds ? Microsoft.AspNetCore.Identity.SignInResult.Success
+            : locked ? Microsoft.AspNetCore.Identity.SignInResult.LockedOut : Microsoft.AspNetCore.Identity.SignInResult.Failed);
+
+        var result = await _controller.ExternalLoginCallback(true, CancellationToken.None);
+
+        if (refusal is null)
+            Assert.That(result, Is.TypeOf<EmptyResult>());
+        else
+            Assert.That(result.AssertProblem(StatusCodes.Status400BadRequest).Detail, Is.EqualTo(refusal));
+    }
 
     // ---------- ExternalLoginCallback ----------
 
@@ -388,6 +475,24 @@ public class IdentityControllerActionTests
         Assert.That(result.AssertProblem(StatusCodes.Status400BadRequest).Detail, Is.EqualTo("Failed to add the Discord login to your existing account"));
         await _userManager.DidNotReceiveWithAnyArgs().CreateAsync(default!);
         await _signInManager.DidNotReceiveWithAnyArgs().ExternalLoginSignInAsync(default!, default!, default, default);
+    }
+
+    [Test]
+    public async Task ExternalLoginCallback_ANamesakeWhoseOnlyLoginIsItsOwnGamertags_IsStillUnclaimed()
+    {
+        // Every account with a gamertag has that login (the main-account rule): it claims the account for nobody
+        var info = Info();
+        var namesake = User.Seed(id: 1042, userName: "discordName", xboxUserID: 100);
+        _signInManager.GetExternalLoginInfoAsync().Returns(info);
+        _userManager.FindByNameAsync("discordName").Returns(namesake);
+        _userManager.GetLoginsAsync(namesake).Returns(new List<UserLoginInfo> { new("Xbox", "100", "Xbox") });
+        _userManager.AddLoginAsync(namesake, info).Returns(IdentityResult.Success);
+        ExternalResult(IdentitySignInResult.Success);
+
+        var result = await _controller.ExternalLoginCallback(true, CancellationToken.None);
+
+        Assert.That(result, Is.TypeOf<EmptyResult>());
+        await _userManager.Received(1).AddLoginAsync(namesake, info);
     }
 
     private static IEnumerable<TestCaseData> ClaimedNamesakes()
@@ -696,6 +801,7 @@ public class IdentityControllerActionTests
         {
             IsSysAdmin = true,
             IsCommissioner = false,
+            IsWriter = false,
             IsPlayer = true,
             DisplayName = "Bob",
             UserID = 17,
@@ -714,6 +820,21 @@ public class IdentityControllerActionTests
             Assert.That(meta.IsCommissioner, Is.True);
             Assert.That(meta.IsSysAdmin, Is.False);
             Assert.That(meta.IsPlayer, Is.False);
+        }
+    }
+
+    [Test]
+    public void MetaInfo_WriterOnly()
+    {
+        _controller.WithUser("4", "Scribe", "Writer");
+
+        var meta = _controller.MetaInfo();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(meta.IsWriter, Is.True);
+            Assert.That(meta.IsCommissioner, Is.False);
+            Assert.That(meta.IsSysAdmin, Is.False);
         }
     }
 
@@ -772,6 +893,7 @@ public class IdentityControllerActionTests
         {
             IsSysAdmin = false,
             IsCommissioner = true,
+            IsWriter = false,
             IsPlayer = false,
             DisplayName = "Bob",
             UserID = 17,

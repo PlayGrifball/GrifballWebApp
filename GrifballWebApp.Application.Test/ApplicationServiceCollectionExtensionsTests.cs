@@ -1,3 +1,4 @@
+using GrifballWebApp.Application.Spartan;
 using GrifballWebApp.Application.Availability;
 using GrifballWebApp.Application.Brackets;
 using GrifballWebApp.Application.Calendar;
@@ -69,6 +70,12 @@ internal sealed class ApplicationServiceCollectionExtensionsTests
         yield return Of(typeof(SignupsService), typeof(SignupsService), ServiceLifetime.Transient);
         yield return Of(typeof(SeasonStatsService), typeof(SeasonStatsService), ServiceLifetime.Transient);
         yield return Of(typeof(MatchmakingStatsService), typeof(MatchmakingStatsService), ServiceLifetime.Transient);
+        yield return Of(typeof(LowPriorityService), typeof(LowPriorityService), ServiceLifetime.Scoped);
+        yield return Of(typeof(LateLeagueStaffService), typeof(LateLeagueStaffService), ServiceLifetime.Scoped);
+        yield return Of(typeof(PlayerStrikeService), typeof(PlayerStrikeService), ServiceLifetime.Scoped);
+        yield return Of(typeof(MmrAdjustmentService), typeof(MmrAdjustmentService), ServiceLifetime.Scoped);
+        yield return Of(typeof(LateLeagueEventService), typeof(LateLeagueEventService), ServiceLifetime.Transient);
+        yield return Of(typeof(LateLeagueEventAnnouncements), typeof(LateLeagueEventAnnouncements), ServiceLifetime.Transient);
         yield return Of(typeof(ProfileStatsService), typeof(ProfileStatsService), ServiceLifetime.Transient);
         yield return Of(typeof(LeaderboardsService), typeof(LeaderboardsService), ServiceLifetime.Transient);
         yield return Of(typeof(TeamPageService), typeof(TeamPageService), ServiceLifetime.Transient);
@@ -142,6 +149,7 @@ internal sealed class ApplicationServiceCollectionExtensionsTests
         services.AddScoped(_ => Substitute.For<IGetsertXboxUserService>());
         services.AddScoped(_ => Substitute.For<IPublisher>());
         services.AddScoped(_ => Substitute.For<IDatabaseLocks>());
+        services.AddScoped(_ => Substitute.For<ISpartanCatalogSource>());
         services.AddScoped(_ => Substitute.For<ICurrentUserService>());
         services.AddSingleton(_ => Substitute.For<IDistributedCache>());
         services.AddSingleton(_ => Substitute.For<IChatClientFactory>());
@@ -351,6 +359,24 @@ internal sealed class ApplicationServiceCollectionExtensionsTests
         var ex = Assert.Throws<ArgumentException>(() => _ = provider.GetRequiredService<IOptions<StatFlagOptions>>().Value);
 
         Assert.That(ex!.Message, Does.Contain($"{setting} must be positive"));
+    }
+
+    [TestCase("DuplicateGameWithinHours", "-1", "DuplicateGameWithinHours must not be negative")]
+    [TestCase("UnusualHistoryGames", "0", "UnusualHistoryGames must be positive")]
+    [TestCase("UnusualHistoryDays", "0", "UnusualHistoryDays must be positive")]
+    [TestCase("UnusualMinHistory", "0", "UnusualMinHistory must be positive and at most UnusualHistoryGames")]
+    [TestCase("UnusualMinHistory", "21", "UnusualMinHistory must be positive and at most UnusualHistoryGames")]
+    [TestCase("UnusualFactor", "1", "UnusualFactor must be above 1")]
+    [TestCase("UnusualMinMargin", "-1", "UnusualMinMargin must not be negative")]
+    public void AddValidatedStatFlagOptions_TheUnusualAndDuplicateSettingsOutOfRange_Throw(string setting, string value, string message)
+    {
+        var services = new ServiceCollection();
+        services.AddValidatedStatFlagOptions(Config(new() { [$"StatFlags:{setting}"] = value }));
+        using var provider = services.BuildServiceProvider();
+
+        var ex = Assert.Throws<ArgumentException>(() => _ = provider.GetRequiredService<IOptions<StatFlagOptions>>().Value);
+
+        Assert.That(ex!.Message, Does.Contain(message));
     }
 
     [Test]

@@ -4,9 +4,18 @@ public class UrlService
 {
     private readonly string _baseUrl;
     public UrlService(IConfiguration configuration)
+        : this(configuration.GetValue<string>("BaseUrl") ?? throw new Exception("Missing BaseUrl from configuration. Should be the home page for the website. Ex: https://localhost:4200"))
     {
-        _baseUrl = configuration.GetValue<string>("BaseUrl") ?? throw new Exception("Missing BaseUrl from configuration. Should be the home page for the website. Ex: https://localhost:4200");
     }
+
+    /// <summary>Links on the site at <paramref name="baseUrl"/> (its home page, no trailing slash).</summary>
+    public UrlService(string baseUrl)
+    {
+        _baseUrl = baseUrl;
+    }
+
+    /// <summary>Links as paths on the site itself ("/season/3"), for a page that is already on it and turns them into links.</summary>
+    public static UrlService Relative { get; } = new("");
 
     public string SignupForm(int seasonId)
     {
@@ -21,6 +30,22 @@ public class UrlService
     public string Draft(int seasonId)
     {
         return $"{_baseUrl}/season/{seasonId}/draft";
+    }
+
+    public string BlogPost(int blogPostId)
+    {
+        return $"{_baseUrl}/blog/{blogPostId}";
+    }
+
+    public string BlogHome()
+    {
+        return $"{_baseUrl}/blog";
+    }
+
+    /// <summary>A Late League event's page.</summary>
+    public string LateLeagueEvent(int lateLeagueEventId)
+    {
+        return $"{_baseUrl}/late-league/events/{lateLeagueEventId}";
     }
 
     public string Season(int seasonId)
@@ -41,6 +66,12 @@ public class UrlService
     public string TeamHistory(int teamId)
     {
         return $"{_baseUrl}/history/team/{teamId}";
+    }
+
+    /// <summary>Where a player proves their gamertag, signing in first.</summary>
+    public string Verify()
+    {
+        return $"{_baseUrl}/login?followUp=/verify";
     }
 
     public string Profile(int userId)
@@ -69,6 +100,12 @@ public class UrlService
     public string XboxAccount(long xboxUserId)
     {
         return $"{_baseUrl}/xbox/{xboxUserId}";
+    }
+
+    /// <summary>The picture the site keeps for a user (<see cref="Chat.ChatImages.Slug"/>): the API's own address, so a chat can show it.</summary>
+    public string PlayerImage(int userId, string slug)
+    {
+        return $"{_baseUrl}/api/users/{userId}/{slug}";
     }
 
     public string RescheduleRequest(int seasonMatchId)

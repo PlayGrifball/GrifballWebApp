@@ -1,0 +1,78 @@
+<div class="hud-page hud-page--narrow">
+  <div class="hud-page-head">
+    <a class="hud-kicker" routerLink="/late-league">&gt; Late League</a>
+    <h1 class="hud-title hud-title--md">{{ isNew() ? 'New event' : 'Edit event' }}</h1>
+  </div>
+
+  @if (firstLoad()) {
+    <app-skeleton label="the event" shape="block" />
+  } @else if (failed()) {
+    <div class="hud-empty hud-empty--error" role="alert">Failed to load the event</div>
+  } @else if (missing()) {
+    <p class="hud-empty">There is no such event.</p>
+  } @else if (ready()) {
+    <form class="hud-form-group" [formGroup]="form" (ngSubmit)="save()">
+      <mat-form-field appearance="outline">
+        <mat-label>Name</mat-label>
+        <input matInput type="text" maxlength="100" required formControlName="name">
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Description (optional)</mat-label>
+        <textarea matInput rows="3" maxlength="500" formControlName="description"></textarea>
+      </mat-form-field>
+      <div class="hud-field-grid">
+        <mat-form-field appearance="outline">
+          <mat-label>Starts (league time)</mat-label>
+          <input matInput type="datetime-local" required formControlName="startsAt">
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Ends (league time)</mat-label>
+          <input matInput type="datetime-local" required formControlName="endsAt">
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Ranked by</mat-label>
+          <select matNativeControl formControlName="metric">
+            @for (option of metrics; track option.value) {
+              <option [value]="option.value">{{option.label}}</option>
+            }
+          </select>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Minimum games to be ranked</mat-label>
+          <input matInput type="number" min="0" max="100" step="1" formControlName="minGames">
+          <mat-hint>0 to 100</mat-hint>
+        </mat-form-field>
+      </div>
+      @if (isMedal()) {
+        <mat-form-field appearance="outline">
+          <mat-label>Medal</mat-label>
+          <select matNativeControl formControlName="medalID">
+            <option [ngValue]="null">Pick a medal</option>
+            @for (medal of medals(); track medal.medalID) {
+              <option [ngValue]="medal.medalID">{{medal.medalName}}</option>
+            }
+          </select>
+        </mat-form-field>
+        @if (medalsFailed()) {
+          <div class="hud-empty hud-empty--error" role="alert">Failed to load the medals</div>
+        }
+      }
+      @if (locked()) {
+        <p class="hud-muted">This event has started: its metric, medal and start stay as they were.</p>
+      }
+
+      @if (error()) {
+        <div class="hud-empty hud-empty--error" role="alert">{{ error() }}</div>
+      }
+
+      <div class="hud-actions">
+        <button mat-flat-button type="submit" [disabled]="busy() || form.invalid">{{ isNew() ? 'Make event' : 'Save changes' }}</button>
+        @if (event(); as e) {
+          <a mat-stroked-button [routerLink]="['/late-league/events', e.lateLeagueEventID]">Cancel</a>
+        } @else {
+          <a mat-stroked-button routerLink="/late-league">Cancel</a>
+        }
+      </div>
+    </form>
+  }
+</div>

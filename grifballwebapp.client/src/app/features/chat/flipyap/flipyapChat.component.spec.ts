@@ -85,10 +85,13 @@ describe('FlipyapChatComponent', () => {
     expect(document.activeElement).toBe(textarea());
     expect(text()).toContain('Ask Flipyap about seasons');
     expect(text()).toContain("Flipyap no know who you are");
+    expect(text()).toContain('Frontier models');
+    expect(el().querySelector('a[href="/login"]')).not.toBeNull();
 
     isLoggedIn.set(true);
     fixture.detectChanges();
     expect(text()).not.toContain("Flipyap no know who you are");
+    expect(text()).not.toContain('Frontier models');
   });
 
   it('tells the chat which page he stands on, without its query or fragment, and its title', async () => {
@@ -106,6 +109,43 @@ describe('FlipyapChatComponent', () => {
     type('And here?');
     button('Ask')!.click();
     expect(stream.calls.mostRecent().args[1]).toEqual(jasmine.objectContaining({ page: '/leaderboards', pageTitle: 'Leaderboards - Grifball' }));
+  });
+
+  it('shows a site page the answer names as a link to it, and any other path as plain text', () => {
+    type('Where?');
+    button('Ask')!.click();
+    answer().subscriber.next('See /season/12 and /admin/1.');
+    fixture.detectChanges();
+
+    const link = el().querySelector<HTMLAnchorElement>('[role="log"] a')!;
+    expect(link.getAttribute('href')).toBe('/season/12');
+    expect(link.textContent).toBe('/season/12');
+    expect(el().querySelectorAll('[role="log"] a')).toHaveSize(1);
+    expect(turns()).toEqual([['You', 'Where?'], ['Flipyap', 'See /season/12 and /admin/1.']]);
+  });
+
+  it('shows a player\'s picture the answer names, and no other image address', () => {
+    type('Show me.');
+    button('Ask')!.click();
+    answer().subscriber.next('Here: /api/users/12/halo-emblem and /api/users/12/secret and /pictures/x.png');
+    fixture.detectChanges();
+
+    const images = el().querySelectorAll<HTMLImageElement>('[role="log"] img');
+    expect(images).toHaveSize(1);
+    expect(images[0].getAttribute('src')).toBe('/api/users/12/halo-emblem');
+    expect(images[0].getAttribute('alt')).toBe('Player halo emblem');
+  });
+
+  it('hides a picture that fails to load', () => {
+    type('Show me.');
+    button('Ask')!.click();
+    answer().subscriber.next('Here: /api/users/12/halo-emblem');
+    fixture.detectChanges();
+
+    el().querySelector<HTMLImageElement>('[role="log"] img')!.dispatchEvent(new Event('error'));
+    fixture.detectChanges();
+
+    expect(el().querySelectorAll('[role="log"] img')).toHaveSize(0);
   });
 
   it('asks, shows the answer as Flipyap as it streams in, and talks while it does', () => {

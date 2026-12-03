@@ -1,0 +1,38 @@
+:host {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 1.125rem;
+  line-height: 1.5;
+}
+
+p {
+  margin: 0 0 0.6em;
+  // The writer's own spaces, as the editor shows them
+  white-space: pre-wrap;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 0 1em;
+}
+
+.bold { font-weight: 700; }
+.italic { font-style: italic; }
+
+h2, h3, h4 {
+  margin: 1em 0 0.4em;
+  line-height: 1.2;
+}
+
+h2 { font-size: 1.6em; }
+h3 { font-size: 1.3em; }
+h4 { font-size: 1.1em; }
+
+ul, ol {
+  margin: 0 0 0.6em;
+  padding-left: 1.6em;
+}
+
+li p { margin: 0; }

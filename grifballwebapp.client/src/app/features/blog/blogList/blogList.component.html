@@ -1,0 +1,39 @@
+<div class="hud-page hud-page--narrow">
+  <div class="hud-page-head">
+    <span class="hud-kicker">&gt; News and stories</span>
+    <h1 class="hud-title hud-title--md">Blog</h1>
+  </div>
+
+  @if (canWrite()) {
+    <div class="hud-actions">
+      <a mat-flat-button routerLink="/blog/new">New post</a>
+    </div>
+  }
+
+  @if (firstLoad()) {
+    <app-skeleton label="the blog posts" [count]="6" />
+  } @else if (failed()) {
+    <div class="hud-empty hud-empty--error" role="alert">Failed to load the blog posts</div>
+  } @else {
+    @for (post of posts(); track post.blogPostID) {
+      <article class="hud-panel post">
+        <h2 class="hud-h2"><a class="hud-text-link" [routerLink]="['/blog', post.blogPostID]">{{ post.title }}</a></h2>
+        <p class="hud-label">
+          @if (post.publishedAt) {
+            <time [attr.datetime]="post.publishedAt">{{ post.publishedAt | date:'mediumDate' }}</time>
+          } @else {
+            <span class="hud-label--accent">Draft</span>
+          }
+          @if (post.authorName) {
+            · {{ post.authorName }}
+          }
+        </p>
+        @if (post.excerpt) {
+          <p class="hud-muted">{{ post.excerpt }}</p>
+        }
+      </article>
+    } @empty {
+      <p class="hud-empty">No posts yet.</p>
+    }
+  }
+</div>

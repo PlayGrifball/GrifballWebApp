@@ -10,8 +10,11 @@ import { seasonInfo } from '@shared/testing/seasonInfo.stub';
 import { AccountService } from '@core/auth/account.service';
 import { Component } from '@angular/core';
 import { LinkedAccountsComponent } from '@shared/linkedAccounts/linkedAccounts.component';
+import { XboxVerificationComponent } from './xboxVerification/xboxVerification.component';
 import { ProfileIdentityComponent } from './profileIdentity/profileIdentity.component';
 import { AccessTokensComponent } from './accessTokens/accessTokens.component';
+import { ProfileSpartanComponent } from './profileSpartan/profileSpartan.component';
+import { SpartanPublicComponent } from './spartanPublic/spartanPublic.component';
 import { VodListComponent } from '@shared/vodList/vodList.component';
 import { StubVodListComponent } from '@shared/vodList/vodList.stub';
 import { CalendarSubscribeComponent } from '@shared/calendarSubscribe/calendarSubscribe.component';
@@ -21,6 +24,13 @@ import { ProfileCommendationsComponent } from './profileCommendations/profileCom
 import { StubProfileCommendationsComponent } from './profileCommendations/profileCommendations.stub';
 import { By } from '@angular/platform-browser';
 import { renderDeferBlocks } from '@shared/testing/renderDeferBlocks';
+import { stubSourceButton } from '@shared/testing/stubSourceButton';
+
+// The verification prompt (xboxVerification.component.spec.ts).
+@Component({ selector: 'app-xbox-verification', template: '' })
+class XboxVerificationStubComponent {
+  readonly userID = input.required<number>();
+}
 
 // The linked-accounts section loads its own data; its behaviour is covered by its own spec.
 @Component({ selector: 'app-linked-accounts', template: '<p>linked accounts</p>' })
@@ -38,6 +48,18 @@ class ProfileIdentityStubComponent {
 @Component({ selector: 'app-access-tokens', template: '<p>access tokens</p>' })
 class AccessTokensStubComponent {}
 
+// And the Spartan section (profileSpartan.component.spec.ts).
+@Component({ selector: 'app-spartan-public', template: '<p>public spartan</p>' })
+class SpartanPublicStubComponent {
+  readonly userID = input.required<number>();
+  readonly name = input('');
+}
+
+@Component({ selector: 'app-profile-spartan', template: '<p>spartan</p>' })
+class ProfileSpartanStubComponent {
+  readonly userID = input.required<number>();
+}
+
 
 /** The owner's settings are a @defer block: drawn as the browser draws them once their code is in. */
 const renderDeferred = (fixture: ComponentFixture<unknown>): Promise<void> => renderDeferBlocks(fixture);
@@ -52,6 +74,7 @@ describe('ProfileComponent', () => {
   beforeEach(async () => {
     personID = signal<number | null>(null);
     snackBar = jasmine.createSpyObj('MatSnackBar', ['open']);
+    stubSourceButton(ProfileComponent);
     await TestBed.configureTestingModule({
       imports: [ProfileComponent],
       providers: [
@@ -64,8 +87,8 @@ describe('ProfileComponent', () => {
       .overrideProvider(MatSnackBar, { useValue: snackBar })
       .overrideComponent(ProfileComponent, { remove: { imports: [DeploymentHistoryComponent] }, add: { imports: [StubDeploymentHistoryComponent] } })
       .overrideComponent(ProfileComponent, {
-        remove: { imports: [LinkedAccountsComponent, ProfileIdentityComponent, AccessTokensComponent, VodListComponent, ProfileCommendationsComponent] },
-        add: { imports: [LinkedAccountsStubComponent, ProfileIdentityStubComponent, AccessTokensStubComponent, StubVodListComponent, StubProfileCommendationsComponent] },
+        remove: { imports: [LinkedAccountsComponent, XboxVerificationComponent, ProfileIdentityComponent, AccessTokensComponent, ProfileSpartanComponent, SpartanPublicComponent, VodListComponent, ProfileCommendationsComponent] },
+        add: { imports: [LinkedAccountsStubComponent, XboxVerificationStubComponent, ProfileIdentityStubComponent, AccessTokensStubComponent, ProfileSpartanStubComponent, SpartanPublicStubComponent, StubVodListComponent, StubProfileCommendationsComponent] },
       })
       .compileComponents();
 
@@ -131,6 +154,28 @@ describe('ProfileComponent', () => {
     expect(feed.path()).toBe('users/21/calendar.ics');
   });
 
+  it("shows another player's Spartan to a visitor, named by their gamertag", () => {
+    personID.set(3);
+    load({ gamertag: 'Sgt Grif' });
+    const spartan = fixture.debugElement.query(By.directive(SpartanPublicStubComponent)).componentInstance as SpartanPublicStubComponent;
+    expect(spartan.userID()).toBe(21);
+    expect(spartan.name()).toBe('Sgt Grif');
+  });
+
+  it("shows a signed-out visitor the Spartan too", () => {
+    personID.set(null);
+    load({ gamertag: 'Sgt Grif' });
+    expect(fixture.debugElement.query(By.directive(SpartanPublicStubComponent))).not.toBeNull();
+  });
+
+  it("leaves the owner's own Spartan to their settings, so it shows once", async () => {
+    personID.set(21);
+    load({ gamertag: 'Sgt Grif' });
+    await renderDeferred(fixture);
+    expect(fixture.debugElement.query(By.directive(SpartanPublicStubComponent))).toBeNull();
+    expect(fixture.debugElement.query(By.directive(ProfileSpartanStubComponent))).not.toBeNull();
+  });
+
   it("shows the player's commendations", () => {
     load({ gamertag: 'Sgt Grif' });
     const panel = fixture.debugElement.query(By.directive(StubProfileCommendationsComponent)).componentInstance as StubProfileCommendationsComponent;
@@ -155,9 +200,7 @@ describe('ProfileComponent', () => {
     load({ gamertag: 'Sgt Grif' });
 
     expect(component.userID()).toBe(21);
-    expect(component.settingGamertag()).toBeFalse();
     expect(name()).toBe('Sgt Grif');
-    expect((fixture.nativeElement as HTMLElement).querySelector('form')).toBeNull();
   });
 
   describe('when the route moves to another user (Profile in the header)', () => {
@@ -169,14 +212,12 @@ describe('ProfileComponent', () => {
       personID.set(21);
       load({ gamertag: null });
       component.selectGame('infinite');
-      expect(component.settingGamertag()).toBeTrue();
 
       fixture.componentRef.setInput('userID', 42);
       fixture.detectChanges();
       expect(component.gamertag()).toBeNull();
       expect(component.profileStats()).toBeNull();
       expect(component.selectedGame()).toBe('all');
-      expect(component.settingGamertag()).toBeFalse();
 
       http.expectOne('/api/users/42/gamertag').flush({ gamertag: 'Caboose' });
       http.expectOne('/api/users/42/stats').flush(stats(42, 'Caboose'));
@@ -184,8 +225,6 @@ describe('ProfileComponent', () => {
 
       expect(name()).toBe('Caboose');
       expect(text()).toContain('42');
-      // Someone else's profile: no gamertag prompt
-      expect((fixture.nativeElement as HTMLElement).querySelector('form')).toBeNull();
     });
 
     it('drops a slow answer for the previous user', () => {
@@ -220,32 +259,10 @@ describe('ProfileComponent', () => {
     });
   });
 
-  it('does not prompt the owner when the gamertag is already set', () => {
-    personID.set(21);
-    load({ gamertag: 'Sgt Grif' });
-    expect(component.settingGamertag()).toBeFalse();
-  });
-
-  it('prompts the owner to set a missing gamertag', () => {
-    personID.set(21);
-    load({ gamertag: null });
-
-    expect(component.settingGamertag()).toBeTrue();
-    expect(text()).toContain('Please set your gamertag');
-    expect((fixture.nativeElement as HTMLElement).querySelector('form')).not.toBeNull();
-  });
-
   it('treats a null profile as having no gamertag', () => {
     personID.set(21);
     load(null);
     expect(component.gamertag()).toBeNull();
-    expect(component.settingGamertag()).toBeTrue();
-  });
-
-  it('does not prompt other users when the gamertag is missing', () => {
-    personID.set(4);
-    load({ gamertag: null });
-    expect(component.settingGamertag()).toBeFalse();
   });
 
   it('reports a failure to load the gamertag', () => {
@@ -255,99 +272,12 @@ describe('ProfileComponent', () => {
     expect(snackBar.open).toHaveBeenCalledWith('Failed get gamertag', 'Close');
   });
 
-  it('saves the gamertag and leaves edit mode', () => {
-    personID.set(21);
-    load({ gamertag: null });
-    component.gamertag.set('NewTag');
-    component.setGamertag();
-
-    http.expectOne(r => r.method === 'POST' && r.url === '/api/users/21/gamertag' && r.body?.gamertag === 'NewTag').flush({});
-    fixture.detectChanges();
-    expect(component.settingGamertag()).toBeFalse();
-    expect(name()).toBe('NewTag');
-  });
-
-  it('reloads the stats after saving the gamertag (placeholder accounts may have been merged)', () => {
-    personID.set(21);
-    load({ gamertag: null });
-    component.gamertag.set('NewTag');
-    component.setGamertag();
-
-    http.expectOne(r => r.method === 'POST' && r.url === '/api/users/21/gamertag' && r.body?.gamertag === 'NewTag').flush({});
-    expect(http.match('/api/users/21/stats')).toHaveSize(1);
-  });
-
-  it('sends a gamertag with a space, &, and + as it is, in the body', () => {
-    personID.set(21);
-    load({ gamertag: null });
-    component.gamertag.set('Sgt Grif & Co+');
-    component.setGamertag();
-
-    const req = http.expectOne({ method: 'POST', url: '/api/users/21/gamertag' });
-    expect(req.request.body).toEqual({ gamertag: 'Sgt Grif & Co+' });
-    req.flush(null, { status: 204, statusText: 'No Content' });
-    fixture.detectChanges();
-    expect(component.settingGamertag()).toBeFalse();
-  });
-
-  it('sends an empty gamertag rather than the literal string "null"', () => {
-    personID.set(21);
-    load({ gamertag: null });
-    component.setGamertag();
-
-    const req = http.expectOne({ method: 'POST', url: '/api/users/21/gamertag' });
-    expect(req.request.body).toEqual({ gamertag: '' });
-    req.flush(null, { status: 204, statusText: 'No Content' });
-    expect(component.settingGamertag()).toBeFalse();
-  });
-
-  it('stays in edit mode when saving fails', () => {
-    spyOn(console, 'error');
-    personID.set(21);
-    load({ gamertag: null });
-    component.gamertag.set('NewTag');
-    component.setGamertag();
-
-    http.expectOne(r => r.method === 'POST' && r.url === '/api/users/21/gamertag' && r.body?.gamertag === 'NewTag').flush(null, { status: 400, statusText: 'Bad Request' });
-    expect(snackBar.open).toHaveBeenCalledWith('Failed set gamertag', 'Close');
-    expect(component.settingGamertag()).toBeTrue();
-  });
-
-  it("shows the server's error message when saving fails", () => {
-    spyOn(console, 'error');
-    personID.set(21);
-    load({ gamertag: null });
-    component.gamertag.set('NewTag');
-    component.setGamertag();
-
-    http.expectOne(r => r.method === 'POST' && r.url === '/api/users/21/gamertag' && r.body?.gamertag === 'NewTag')
-      .flush('Gamertag is already set for this user. Contact sysadmin if it needs to be changed', { status: 400, statusText: 'Bad Request' });
-    expect(snackBar.open).toHaveBeenCalledWith(
-      'Gamertag is already set for this user. Contact sysadmin if it needs to be changed', 'Close');
-    expect(component.settingGamertag()).toBeTrue();
-  });
-
   it('shows the gamertag once it arrives, without a manual detectChanges', async () => {
     await fixture.whenStable();
     http.expectOne('/api/users/21/gamertag').flush({ gamertag: 'Sgt Grif' });
     await fixture.whenStable();
 
     expect(name()).toBe('Sgt Grif');
-  });
-
-  it('leaves edit mode once the gamertag is saved, without a manual detectChanges', async () => {
-    personID.set(21);
-    await fixture.whenStable();
-    http.expectOne('/api/users/21/gamertag').flush({ gamertag: null });
-    await fixture.whenStable();
-    expect(text()).toContain('Please set your gamertag');
-
-    component.gamertag.set('NewTag');
-    component.setGamertag();
-    http.expectOne(r => r.method === 'POST' && r.url === '/api/users/21/gamertag' && r.body?.gamertag === 'NewTag').flush({});
-    await fixture.whenStable();
-
-    expect(name()).toBe('NewTag');
   });
 
   it('renders championship rings and multi-game career stats when available', () => {
@@ -478,7 +408,7 @@ describe('ProfileComponent', () => {
     // Games Played says how many were decided by vote: the figures per game leave them out
     const gamesPlayed = () => Array.from(el.querySelectorAll('.stat-card')).find(c => c.querySelector('.hud-label')!.textContent!.trim() === 'Games Played')!
       .querySelector('.stat-val')!.textContent!.trim();
-    expect(gamesPlayed()).toBe('14 (2 by vote)');
+    expect(gamesPlayed()).toBe('14 (2 by vote or staff)');
 
     // A historical season and its team are linked like any other: their own season and team pages
     const seasonLink = el.querySelector('.trophy-season a');
@@ -509,6 +439,7 @@ describe('ProfileComponent linked accounts', () => {
 
   beforeEach(async () => {
     personID = signal<number | null>(null);
+    stubSourceButton(ProfileComponent);
     await TestBed.configureTestingModule({
       imports: [ProfileComponent],
       providers: [
@@ -520,8 +451,8 @@ describe('ProfileComponent linked accounts', () => {
     })
       .overrideComponent(ProfileComponent, { remove: { imports: [DeploymentHistoryComponent] }, add: { imports: [StubDeploymentHistoryComponent] } })
       .overrideComponent(ProfileComponent, {
-        remove: { imports: [LinkedAccountsComponent, ProfileIdentityComponent, AccessTokensComponent, VodListComponent, ProfileCommendationsComponent] },
-        add: { imports: [LinkedAccountsStubComponent, ProfileIdentityStubComponent, AccessTokensStubComponent, StubVodListComponent, StubProfileCommendationsComponent] },
+        remove: { imports: [LinkedAccountsComponent, XboxVerificationComponent, ProfileIdentityComponent, AccessTokensComponent, ProfileSpartanComponent, SpartanPublicComponent, VodListComponent, ProfileCommendationsComponent] },
+        add: { imports: [LinkedAccountsStubComponent, XboxVerificationStubComponent, ProfileIdentityStubComponent, AccessTokensStubComponent, ProfileSpartanStubComponent, SpartanPublicStubComponent, StubVodListComponent, StubProfileCommendationsComponent] },
       })
       .compileComponents();
     http = TestBed.inject(HttpTestingController);
@@ -594,7 +525,7 @@ describe('ProfileComponent linked accounts', () => {
 
     const el = fixture.nativeElement as HTMLElement;
     const section = () => el.querySelector('[aria-labelledby="late-league-heading"]')!;
-    expect(Array.from(section().querySelectorAll('tbody tr')).map(r => r.querySelectorAll('td')[2].textContent!.trim())).toEqual(['10', '10 (3 by vote)']);
+    expect(Array.from(section().querySelectorAll('tbody tr')).map(r => r.querySelectorAll('td')[2].textContent!.trim())).toEqual(['10', '10 (3 by vote or staff)']);
     expect(section().querySelector('.vote-note')!.textContent).toContain('no box score');
 
     fixture.componentInstance.selectedGame.set('halo3');
@@ -657,6 +588,7 @@ describe('ProfileComponent: region and identity', () => {
   beforeEach(async () => {
     personID = signal<number | null>(null);
     isSysAdmin = signal(false);
+    stubSourceButton(ProfileComponent);
     await TestBed.configureTestingModule({
       imports: [ProfileComponent],
       providers: [
@@ -669,8 +601,8 @@ describe('ProfileComponent: region and identity', () => {
       .overrideProvider(MatSnackBar, { useValue: jasmine.createSpyObj('MatSnackBar', ['open']) })
       .overrideComponent(ProfileComponent, { remove: { imports: [DeploymentHistoryComponent] }, add: { imports: [StubDeploymentHistoryComponent] } })
       .overrideComponent(ProfileComponent, {
-        remove: { imports: [LinkedAccountsComponent, ProfileIdentityComponent, AccessTokensComponent, VodListComponent, ProfileCommendationsComponent] },
-        add: { imports: [LinkedAccountsStubComponent, ProfileIdentityStubComponent, AccessTokensStubComponent, StubVodListComponent, StubProfileCommendationsComponent] },
+        remove: { imports: [LinkedAccountsComponent, XboxVerificationComponent, ProfileIdentityComponent, AccessTokensComponent, ProfileSpartanComponent, SpartanPublicComponent, VodListComponent, ProfileCommendationsComponent] },
+        add: { imports: [LinkedAccountsStubComponent, XboxVerificationStubComponent, ProfileIdentityStubComponent, AccessTokensStubComponent, ProfileSpartanStubComponent, SpartanPublicStubComponent, StubVodListComponent, StubProfileCommendationsComponent] },
       })
       .compileComponents();
     http = TestBed.inject(HttpTestingController);

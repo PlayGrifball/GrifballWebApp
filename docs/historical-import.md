@@ -10,7 +10,9 @@ The app downloads and imports it itself; the Node `archive-tools` scripts that u
   environment needs no setup). Each entry says what the import reads from it (season stats tabs, database tables of stats
   with a season column (`StatsTable`: the grifball.info backup, split by season, division and phase, its season IDs named
   in its entry since the workbook has no names), Waypoint game lists, per-game carnage tabs, the champions record, the
-  Late League players list, the team standings). Dead sources are listed, never downloaded.
+  Late League players list, the team standings). Dead sources are listed, never downloaded. A live source without a
+  config says why in its entry (`Unread`): what it holds, and where that comes from already or what keeps it from being
+  read (no layout for it, or a season it would need that is the owner's call).
 - **Snapshots** (`Event.HistoricalSourceSnapshots`): a refresh downloads each enabled source (Google Sheets as their
   xlsx export, a tab's CSV when the export is refused; pages at their URL; Wayback captures at their permanent URL)
   and keeps the content only when its SHA-256 changed. The import reads each source's latest snapshot, so a sheet that
@@ -64,7 +66,13 @@ The app downloads and imports it itself; the Node `archive-tools` scripts that u
   `DraftPick`), as the app's own draft keeps them. A board whose columns are no draft order (`Order` `None`: a bid draft's teams)
   gives captains and rounds but no order; bid prices wait for the bid draft (#19).
 - **Jobs**: everything runs in the worker role through the historical import job queue (one job at a time):
-  refresh, preview (a dry run: each season's transaction rolled back) and import.
+  refresh, preview (a dry run: each season's transaction rolled back) and import. A preview shows what applying it
+  retires too, a merged season's leftovers and a renamed season (with its recorded games, in a warning), imports the
+  seasons without those leftovers, and counts the retirements in its totals. A preview (also one queued again after a
+  restart) writes the catalog's source configs to the table first, as a refresh does, and reads each source's latest
+  snapshot. A job pinned to snapshots (an applied preview, an approved season, a scheduled refresh's import) doesn't
+  sync the configs itself: it reads with the stored ones, which a preview or the sources page may have synced
+  meanwhile.
 - **Schedule** (`HistoricalRefreshJob`, a Quartz job, daily by default): a scheduled refresh queues a guarded import of
   the seasons the changed sources make up, and nothing when nothing changed. A run that falls due while a job is queued
   or running tries again 5 minutes later. It can be paused on the page (or on the Jobs page, which also changes its
@@ -79,6 +87,42 @@ The app downloads and imports it itself; the Node `archive-tools` scripts that u
   match; a confident match shows on the match, season, team and player pages, an unsure one waits under "VODs to
   review" on the page. A sysadmin's link or dismissal is never changed by a later refresh. Each import matches the
   undecided ones again. The player is youtube-nocookie.com, loaded only on Play.
+
+## Provenance
+
+Every row the import makes, reads or changes says where it came from (`Event.HistoricalProvenance`), so bad data can be
+tracked back to its sheet: the entity (its type and key: `User` 4182, `Team`, `Season`, `SeasonMatch`, `RecordedGame`,
+`PlayerSeasonStat`, ...), the source (catalog ID), tab, cells (an A1 range, the sheet's own row numbers with its empty rows
+counted) and their text, the snapshot and job it was read from, and why when the import decided something ("Placeholder for
+Rayzyr: no account, earlier row, gamertag history or placeholder of the season has the gamertag").
+
+- **Origins** (`ArchiveOrigin`): each parser puts the cells it read a record from on the record (a stats row, a standings row,
+  a draft board's column and each pick's cell, an award's cell, a bracket slot's two team cells, a schedule cell, a result
+  row, a carnage report's block and each player's row, a website database's row, a Waypoint link's cell, a players list's
+  row, a ladder row). A game a schedule dated also keeps the schedule's cell (`DatedBy`). An uploaded archive's records have
+  none; its seasons fall back to their workbook and tab.
+- **Rows** (`HistoricalProvenanceLog`): the import notes each entity with its record's origin as it goes and writes the rows
+  in the season's transaction once its rows are saved, so a dry run or a stopped season leaves none. `Created` rows (the
+  cells that first made the entity) stay; `Read` rows are the latest run's, replaced each time a run reads the entity again from the same source (a partial run leaves
+  what the other seasons' sources said);
+  `Changed` rows (a players list linking a Discord ID, setting a region, merging a placeholder) stay. Keyed by name, not by
+  foreign key: a row of any table, and a deleted one still says where it came from.
+- **Everyone's view**: the season, teams, draft board, player grades, team, season match, match, player and Late League
+  season pages have a View sources link (`app-source-button`, shown when something is recorded) reading
+  `GET /api/sources/{page}/{key}`: the page's entity and what it lists. Unannounced seasons stay staff's, and a `Changed`
+  row is given without its why (a merge's names login names).
+- **Reading it**: `GET /api/historical-provenance?entity=User&key=4182` (a user's include the placeholders merged into them)
+  and `GET /api/historical-sources/{sourceID}/provenance?sheet=...` (what a tab made), sysadmins only; the Historical Import
+  page has a lookup. Rows link straight to their cells: a source that is one Google Sheets tab by its gid, a whole workbook by
+  its tabs' gids, which each refresh lists with the Sheets API (the xlsx export doesn't give them; `HistoricalSource.TabGids`).
+  It reads them as the export to Google Sheets' service account (`GoogleSheets:Key`, the chart's `backend.googleCredentials`),
+  which can open any sheet shared by link. An Excel file kept in Drive (an uploaded .xlsx Google opens in its Office mode) is
+  refused by the Sheets API, so its gids come from its editor's page instead (`HistoricalSourceFetcher.PageTabGids`, as a
+  visitor opens it), which embeds every tab, hidden ones too. That page is no API: should Google change it, those workbooks'
+  rows link the workbook and name the tab and cells, as do sheets neither gives.
+- A stats row whose team a roster tab gave (`RosterSheets`, roster tabs of another source) points at the roster's cell for
+  its team (`ArchivePlayer.TeamOrigin`); a bracket drawn from per-round tabs names each series' rows. Rows imported before
+  provenance began have no Created rows: the import didn't record them then.
 
 ## Using it
 
@@ -141,6 +185,37 @@ A run leaves `import.db` (the imported database, to query) and `summary.md` (eac
 matches, playoff matches and titles, and the build's and import's warnings) in the copy's folder. A fill and run take
 about 4 minutes; a run from the copy, under 2.
 
+### Build warnings the sheets account for
+
+The build (reading the sheets into the import's input) warns of what it leaves out. These are left out because the sheet
+has no more, so `Build_HasNoWarnings` expects exactly them, worded as the build words them
+(`ArchiveSourceTests.Accepted`): any other warning, one of these with another count, or one of these gone fails it
+(of a copy lacking a source, the warnings of that source and of those that read from it aren't compared). When a sheet is corrected or a warning's cause is read,
+change both.
+
+| Source and tab | Left out | Why |
+|---|---|---|
+| WL21 Legacy Stats, `Game Results` | 16 results | The winner or loser cell is blank. All 16 match series on the `NH` (No Handlebars) tab, but the results don't name it. |
+| H3 Action League 22 Stats, `Match_History` | 1 game | A game stopped after 77 seconds: only one side's rows have anything (the whole game follows it). |
+| Late League main sheet, `H3S7_MatchH` | 1 game | The tab ends after three rows of one side. |
+| SL19 Schedule & Stats, `Game Results` | 11 blocks | Titled "A vs B No Stats" (one "5-0 NO STATS"), with no player who won: no winner. |
+| grifball.com, `Matches` | 2 games, 18 lines | Two games entered twice under one Bungie game ID (one copy names another opponent); the 18 lines are the second entries'. |
+| grifball.com, `Match_Players` | 23 lines | 17 rows copied, and 6 of guests who share one gamertag ("jediphoenix7(G)", "XXJones21(G)"). |
+| grifball.info, `hr_pstats` season -1 | 4737 rows | All-time totals, not a season: `h3_pstats`'s rows again. |
+| grifball.info, season 14 (`hr_pstats`, `gb_teamstats`) | 363 rows, 193 games | Deliberately not read: Summer League 2011, read from the `agla_*` tables, which hold the same 193 games. |
+| grifball.info, `agla_playerstats` season "rush" | 1 row | Every other value in it is NULL. |
+| grifball.info, `gb_teamstats` | 128 rows | Forfeits of Spring and Summer League 2012: their game ID is 0 or -1, so no game pairs the two sides. |
+| grifball.info, `h_games` | 2 rows | One match reported twice, each naming a winner that is neither of its teams. Its game is read from the player lines. |
+| grifball.info, `h_games` lines | 18 lines | Two games' rows entered twice, and two player IDs with two different lines in a game. |
+| grifball.info, `agla_gamesreported` | 13 forfeits, 5 lines | The forfeits name no season (and have no date); the lines are second guests under one gamertag ("panigh (g)"). |
+| SML17 Standings & Schedule, `Schedule` | 1 result, 14 meetings | "TANK over JFLB" has no score; the other 13 are written "A v B", with no result. |
+| SL19, `Schedule` | 5 meetings | Their games are the "vs ... No Stats" blocks. |
+| FL20 PC, `Full Schedule` | 2 meetings | "FB vs USA ... FF" has no result in `Game Results`; "(Game 2)" of a series whose games the first meeting dated. |
+| WL20 Reach PC, `Full Schedule` | 7 meetings | Against "Free Agents", which the import takes for no team (its standings tab lists them with a captain and wins). |
+| WL21 Schedule, `Legacy Schedule` | 10 meetings | 9 are "MM"'s (the team of the blank results), 1 is "G over Z", which names no known team. |
+| SL23 Reach Stats, `Schedule` | 4 meetings | Make up week rematches `HR_MatchH` has no second game of. |
+| SL23 Reach Stats, `Schedule` | 9 rows | A list of every pair's rescheduled dates, below the weeks: no week's matches. |
+
 ### In CI: `historical-archive.yml` and `historical-archive-public.yml`
 
 The same tests run in CI: `historical-archive-public.yml` on every PR that changes the import (`GrifballWebApp.Historical`,
@@ -149,6 +224,11 @@ Run workflow, on any branch).
 Both fill a copy once, run this commit's import and its base's on it, and report each season whose counts changed: in
 the run's summary, and on a PR from this repository a comment each, kept up to date. The import's known gaps don't fail
 them; a check that passed on the base and fails on the change (a regression) does, and the report names it.
+The report also gives the Historical layer's line coverage in this commit's run: `historical-archive-public.yml` fails below
+90% (`min-coverage`), the in-cluster run only reports it. It counts the code whose result depends only on the sheets and
+runs as the suite builds and imports them (the parsers and builder, the import, the sources' catalog and configs); it
+leaves out, by file, the network (the fetcher, a refresh), the hosted app (the worker, the scheduled refresh, the
+registration) and the job queue's bookkeeping, which their own tests cover (`GrifballWebApp.HistoricalArchive.Test/coverage.runsettings`).
 The summaries and imported databases are each run's artifact. They share `historical-archive-run.yml`; they differ in
 where they run, so in what their copy can have:
 

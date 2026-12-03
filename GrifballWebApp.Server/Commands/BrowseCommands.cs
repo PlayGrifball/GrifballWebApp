@@ -39,10 +39,12 @@ public class LeaderboardCommands : ApplicationCommandModule<ApplicationCommandCo
 public class LateLeagueCommands : ApplicationCommandModule<ApplicationCommandContext>
 {
     private readonly BrowseCommandsHandler _handler;
+    private readonly LateLeagueEventCommandsHandler _events;
 
-    public LateLeagueCommands(BrowseCommandsHandler handler)
+    public LateLeagueCommands(BrowseCommandsHandler handler, LateLeagueEventCommandsHandler events)
     {
         _handler = handler;
+        _events = events;
     }
 
     [SubSlashCommand("seasons", "The Late League seasons")]
@@ -51,6 +53,10 @@ public class LateLeagueCommands : ApplicationCommandModule<ApplicationCommandCon
     [SubSlashCommand("season", "A Late League season's top players")]
     public Task Season([SlashCommandParameter(Description = "The season's name or ID (default: the latest)")] string? season = null)
         => _handler.LateLeagueSeason(Context.ToDiscordContext(), season);
+
+    [SubSlashCommand("event", "A Late League event's top players")]
+    public Task Event([SlashCommandParameter(Name = "event", Description = "The event (default: the current one, else the latest)", AutocompleteProviderType = typeof(LateLeagueEventAutocomplete))] string? lateLeagueEvent = null)
+        => _events.Event(Context.ToDiscordContext(), lateLeagueEvent);
 }
 
 /// <summary>

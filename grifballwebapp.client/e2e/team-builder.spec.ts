@@ -56,7 +56,7 @@ async function openTeamBuilder(page: Page, opts: { captainsLocked?: boolean; ref
 
     // Signed in (the session cookie the browser would have)
     if (path === '/api/identity/me') {
-      return json(typed('me', { isSysAdmin: false, isCommissioner: true, isPlayer: false, displayName: 'E2E Organizer', userID: 999 }));
+      return json(typed('me', { isSysAdmin: false, isCommissioner: true, isWriter: false, isPlayer: false, displayName: 'E2E Organizer', userID: 999 }));
     }
     if (path === '/api/identity/antiforgery-token') return json(typed('antiforgery', { token: 'e2e-xsrf' }));
     // As the API: every change from a cookie session carries the antiforgery token

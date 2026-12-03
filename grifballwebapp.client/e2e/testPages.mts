@@ -21,16 +21,18 @@ export const PUBLIC = [
   '/season/5', '/season/5?tab=schedule', '/season/5?tab=bracket', '/season/5/teams', '/season/5/team/41',
   '/seasons', '/leaderboards',
   // A franchise across seasons (the team page's history link), and Late League: the queue and an archived season
-  '/history/team/1', '/late-league', '/late-league/3',
+  '/history/team/1', '/late-league', '/late-league/3', '/late-league/events/1',
 ];
 export const VISITOR = ['/profile/117', '/login', '/register', '/reset-password?token=e2e-reset-token'];
 // The commissioners' and admins' pages (a visitor is sent home from them)
 export const SIGNED_IN = [
-  '/profile/999', '/seasonManager', '/seasonEdit/0', '/seasonEdit/12', '/seasonAvailability/12', '/commissioner-dashboard',
+  '/profile/999', '/seasonManager', '/seasonEdit/0', '/seasonEdit/12', '/seasonAvailability/12', '/commissioner-dashboard', '/audit-log',
   '/excel', '/excel/1xGrifballAutumnBrawl2026/Week%203', '/sysadmin', '/infiniteclient', '/usermanagement', '/usermanagement/createuser',
   '/usermanagement/edituser/2', '/usermanagement/mergeuser', '/usermanagement/mergeuser/2', '/usermanagement/mergeuser/2/3',
   '/usermanagement/claims', '/usermanagement/merges', '/usermanagement/pastgamertags', '/usermanagement/pastgamertags?xboxUserID=2535400000000117',
   '/sysadmin/historicalimport', '/sysadmin/jobs', '/sysadmin/databasebackup',
+  // Staff make and change Late League events
+  '/late-league/events/new', '/late-league/events/2/edit',
   // The Telemetry page on its Overview (metrics), and opened on a trace from a link (its waterfall)
   '/sysadmin/telemetry', '/sysadmin/telemetry?trace=4bf92f3577b34da6a3ce929d0e0e4736',
 ];
@@ -187,7 +189,7 @@ async function queueAs(page: Page, changes: Partial<QueueStatusDto>): Promise<Lo
 }
 
 /** The queue as a signed-in player with a gamertag sees it (mockApi.mts's /api/queue). */
-const QUEUE_STATUS: QueueStatusDto = { count: 6, open: true, signedIn: true, hasGamertag: true, inQueue: false, inMatch: false };
+const QUEUE_STATUS: QueueStatusDto = { count: 6, open: true, signedIn: true, hasGamertag: true, inQueue: false, inMatch: false, lowPriorityGames: 0, banned: false, banEndsAt: null, banReason: null };
 /** The queue panel's count of players, shown in every state but a failed load. */
 const QUEUE_COUNT = '.late-league-queue__count';
 
@@ -452,6 +454,24 @@ export const OVERLAYS: Overlay[] = [
     setup: page => search(page.getByRole('searchbox', { name: 'Filter players by gamertag or team' }), 'zzzz', page.getByText('No players match.')),
     close: null,
   },
+  // Where an archived season came from
+  {
+    name: 'season source', role: 'anon', path: '/season/5', sheet: 'season-archive',
+    setup: async page => {
+      await page.getByRole('button', { name: 'View sources' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Where this came from' });
+      await expect(dialog.locator('.src-item')).toHaveCount(2);
+      // A whole entry can be read at every size, a phone on its side too
+      const first = dialog.locator('.src-item').first();
+      await first.scrollIntoViewIfNeeded();
+      await expect(first).toBeInViewport({ ratio: 0.9 });
+      // One way out is on screen: the × on a short screen, else the button at the end
+      await expect(dialog.getByRole('button', { name: 'Close' })).toBeInViewport();
+      await dialog.getByRole('heading', { name: 'Where this came from' }).scrollIntoViewIfNeeded();
+      return dialog;
+    },
+    close: page => page.getByRole('dialog').getByRole('button', { name: 'Close' }).click(),
+  },
   // A season's teams, searched: some found, and none
   {
     name: 'season teams, searched', role: 'player', path: '/season/12/teams', sheet: 'season-teams',
@@ -615,7 +635,7 @@ export const OVERLAYS: Overlay[] = [
     parts: [HEADING, QUEUE_COUNT],
     setup: async page => {
       const panel = await queueAs(page, { hasGamertag: false });
-      await expect(panel).toContainText('Set your gamertag');
+      await expect(panel).toContainText('use /verify');
       return panel;
     },
     close: null,

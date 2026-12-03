@@ -194,6 +194,9 @@ backend:
     "ClientConfiguration:ClientId": { secretName: halo, key: client-id }
 ```
 
+**Sign in with Xbox** is offered when `Xbox:ClientId` is set (with `Xbox:ClientSecret`): register an app in the Azure
+portal for "Personal Microsoft accounts only", with the Web redirect URI `https://<host>/signin-xbox`.
+
 With PostgreSQL the database password is `POSTGRES_PASSWORD` instead of `SA_PASSWORD` (`postgres.password`,
 and `database.password` by default).
 
@@ -284,6 +287,10 @@ the backup folder). The chart's SQL Server gets one: an emptyDir at `/var/opt/gr
 (`mssql.downloadSizeLimit`) named in its `mssql.conf`, and the backend writes `download_<database>.bak`
 there (`DatabaseBackup__SqlServerDirectory`), overwritten each time. On an external SQL Server, set
 `allowedpathslist` yourself and point `backend.extraEnv` `DatabaseBackup__SqlServerDirectory` at that folder.
+
+The chart's SQL Server stops cleanly: a `preStop` hook runs `SHUTDOWN` through `sqlcmd` (the image's PID 1 ignores
+SIGTERM, so otherwise it is killed uncleanly and recovers from its log on the next start), and
+`mssql.terminationGracePeriodSeconds` (default 120) gives it time to checkpoint.
 
 ### SQL Server availability group
 
@@ -755,7 +762,7 @@ onDemand:
 - **Two Middlewares**, the plugin with the same group and session: `grif-on-demand` on the site's route
   (`strategy`, by default `dynamic`: Sablier's starting page, which reloads itself until the site is up) and
   `grif-on-demand-api` on the hub and API routes (`ingressRoute.hubs`, `ingressRoute.api`: `/hub`, `/api/`,
-  `/signin-discord`), with `apiStrategy`, by default `blocking`: an API call or a hub's connection waits until the
+  `/signin-discord`, `/signin-xbox`), with `apiStrategy`, by default `blocking`: an API call or a hub's connection waits until the
   release is up and then goes through, so it never gets the starting page's HTML (past `blocking.timeout`, it gets
   Sablier's `504` as `application/problem+json`). With neither of those routes there is no `grif-on-demand-api`.
   Each goes after `ingressRoute.middlewares` (so those filter first) and before the backend's path rewrite. Each

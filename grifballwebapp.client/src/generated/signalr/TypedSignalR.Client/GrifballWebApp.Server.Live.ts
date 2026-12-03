@@ -3,7 +3,7 @@
 /* tslint:disable */
 // @ts-nocheck
 import type { IStreamResult, Subject } from '@microsoft/signalr';
-import type { PresenceSnapshot } from '../GrifballWebApp.Application.Live';
+import type { PresenceSnapshot, DraftDrag, DraftDragSeen } from '../GrifballWebApp.Application.Live';
 
 /**
 * Methods that can be invoked on back end server (the typed client's hub proxy).
@@ -29,6 +29,19 @@ export type ILiveHubServer = {
     * @returns Transpiled from System.Threading.Tasks.Task<GrifballWebApp.Application.Live.PresenceSnapshot>
     */
     viewing(path: string): Promise<PresenceSnapshot>;
+    /**
+    * The caller is dragging  on the season's draft board now: shown to the others watching that
+    * draft, if the caller watches it and may make the move (). Said again while the drag lasts.
+    * @param seasonID Transpiled from int
+    * @param drag Transpiled from GrifballWebApp.Application.Live.DraftDrag
+    * @returns Transpiled from System.Threading.Tasks.Task
+    */
+    dragging(seasonID: number, drag: DraftDrag): Promise<void>;
+    /**
+    * The caller's drag is over, dropped or not.
+    * @returns Transpiled from System.Threading.Tasks.Task
+    */
+    dragEnded(): Promise<void>;
 }
 
 /**
@@ -55,5 +68,17 @@ export type ILiveHubClient = {
     * @returns Transpiled from System.Threading.Tasks.Task
     */
     presence(snapshot: PresenceSnapshot): Promise<void>;
+    /**
+    * Someone else is dragging on a draft board this connection watches.
+    * @param seen Transpiled from GrifballWebApp.Application.Live.DraftDragSeen
+    * @returns Transpiled from System.Threading.Tasks.Task
+    */
+    draftDragged(seen: DraftDragSeen): Promise<void>;
+    /**
+    * The drag of the connection  is over.
+    * @param connectionID Transpiled from string
+    * @returns Transpiled from System.Threading.Tasks.Task
+    */
+    draftDragEnded(connectionID: string): Promise<void>;
 }
 

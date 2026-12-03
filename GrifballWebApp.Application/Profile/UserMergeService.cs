@@ -1,4 +1,5 @@
 ﻿using GrifballWebApp.Application.Database;
+using GrifballWebApp.Application.Identity;
 using GrifballWebApp.Domain.Archive;
 using GrifballWebApp.Domain.LateLeague;
 using GrifballWebApp.Domain.League;
@@ -24,6 +25,9 @@ public interface IUserMergeService
     /// <param name="ct"></param>
     /// <returns></returns>
     Task Merge(int mergeToId, int mergeFromId, MergeOptions? options = null, CancellationToken ct = default);
+
+    /// <summary>Why a merge with the default options would be refused for what the two users have, or null.</summary>
+    Task<string?> ConflictAsync(int mergeToId, int mergeFromId, CancellationToken ct = default);
 }
 
 /// <inheritdoc/>
@@ -86,25 +90,14 @@ public class UserMergeService : IUserMergeService
         var sourceUserName = mergeFrom.UserName;
         var targetUserName = mergeTo.UserName;
 
-        var logins = await MoveLogins(mergeToId, mergeFromId, options, ct);
+        var logins = await _context.UserLogins.Where(l => l.UserId == mergeFromId).ToListAsync(ct);
+        await _context.LoadLogins(mergeTo, ct);
+        var sourceDiscord = mergeFrom.DiscordUserID;
 
-        if (options.TransferDiscord)
-        {
-            if (mergeFrom.DiscordUserID is not null)
-                mergeTo.TakeDiscordFrom(mergeFrom);
-            else if (mergeTo.DiscordUserID is null && options.TransferLogins)
-            {
-                // A login-only account (signed in with Discord, never linked by the bot) has no DiscordUserID.
-                // Its Discord login key is the Discord user ID, so link the bot account from it, but only when that
-                // Discord user is known and not linked to anyone else; a target with a link of its own keeps it.
-                // (The target's own link is also checked here, not only by User.LinkDiscord: CodeQL's
-                // cs/user-controlled-bypass flags a request option alone guarding this.)
-                await LinkDiscordFromLogin(mergeTo, logins, ct);
-            }
-        }
-
-        if (options.TransferXbox)
-            mergeTo.TakeXboxFrom(mergeFrom);
+        // The main accounts first, each with its login; then the rest of the logins
+        await TransferAccounts(mergeTo, mergeFrom, options, ct);
+        MoveLogins(mergeTo, mergeFrom, logins, options);
+        await LinkDiscordFromLogin(mergeTo, logins, sourceDiscord, options, ct);
 
         if (options.TransferTeamPlayers)
             await TransferTeamPlayers(mergeToId, mergeFromId, ct);
@@ -119,6 +112,8 @@ public class UserMergeService : IUserMergeService
         // matched players (and their votes) with it, or fail on the reschedules' restricted foreign keys.
         await TransferMatchmaking(mergeTo, mergeFrom, ct);
         await TransferReschedules(mergeToId, mergeFromId, ct);
+        // What a staff member did stays on the log, whichever account: its actor key is restricted, so it moves too
+        await TransferStaffActions(mergeToId, mergeFromId, ct);
         // Recorded games are what the player played, whichever account: they always move (their user key is restricted)
         foreach (var game in await _context.RecordedGames.Where(g => g.Participants.Any(p => p.UserID == mergeFromId)).Include(g => g.Participants).ToListAsync(ct))
             game.ReassignPlayer(mergeFromId, mergeToId);
@@ -189,21 +184,46 @@ public class UserMergeService : IUserMergeService
         await ThrowIfBothInAnActiveMatch(mergeToId, mergeFromId, ct);
     }
 
-    /// <summary>
-    /// External logins (Auth.UserLogins) are what an external sign-in such as "Sign in with Discord" looks up.
-    /// They move in the same SaveChanges as the other transfers, before the source is deleted, so a failed
-    /// merge never loses them. The key is (LoginProvider, ProviderKey), so only UserId changes and the target
-    /// can hold any number of logins, including several for one provider.
-    /// </summary>
-    /// <returns>The source's logins (moved or not), for linking Discord from one.</returns>
-    private async Task<List<UserLogin>> MoveLogins(int mergeToId, int mergeFromId, MergeOptions options, CancellationToken ct)
+    /// <summary>The source's main accounts become the target's, as the sysadmin's options say, each with its sign-in.</summary>
+    private async Task TransferAccounts(User mergeTo, User mergeFrom, MergeOptions options, CancellationToken ct)
     {
-        var logins = await _context.UserLogins.Where(l => l.UserId == mergeFromId).ToListAsync(ct);
-        if (options.TransferLogins)
+        // The sign-ins of the source's mains, whoever has them (the source, or someone beside their own main)
+        var signIns = new Dictionary<string, UserLogin?>();
+        foreach (var (provider, key) in AccountLogins.AccountsOf(mergeFrom))
+            signIns[provider] = await _context.LoginOf(provider, key, ct);
+        if (options.TransferDiscord)
+            mergeTo.TakeDiscordFrom(mergeFrom, signIns.GetValueOrDefault(User.DiscordLoginProvider));
+        if (options.TransferXbox)
+            mergeTo.TakeXboxFrom(mergeFrom, signIns.GetValueOrDefault(User.XboxLoginProvider));
+    }
+
+    /// <summary>
+    /// External logins (Auth.UserLogins) are what an external sign-in such as "Sign in with Discord" looks up. The source's move
+    /// in the same SaveChanges as the other transfers, before the source is deleted, so a failed merge never loses them; the
+    /// target can hold any number, including several for one provider. One that signs in a main account the source keeps (that
+    /// account isn't transferred) stays with it, unless the source is removed: then it lets the account go.
+    /// </summary>
+    private static void MoveLogins(User mergeTo, User mergeFrom, List<UserLogin> logins, MergeOptions options)
+    {
+        // Those a transferred account took along are the target's already
+        foreach (var login in logins.Where(l => options.TransferLogins && l.User != mergeTo))
         {
-            logins.ForEach(l => l.UserId = mergeToId);
+            if (mergeFrom.IsMainAccountLogin(login.LoginProvider, login.ProviderKey))
+            {
+                if (!options.DeleteMergeFrom)
+                    continue;
+                LetGo(mergeFrom, login.LoginProvider);
+            }
+            mergeTo.TakeLogin(login, mergeFrom);
         }
-        return logins;
+    }
+
+    private static void LetGo(User user, string loginProvider)
+    {
+        if (loginProvider == User.XboxLoginProvider)
+            user.UntieXbox();
+        else
+            user.UnlinkDiscord();
     }
 
     /// <summary>Why a merge with the default options would be refused (different teams in a season, clashing stats, both
@@ -450,6 +470,12 @@ public class UserMergeService : IUserMergeService
 
         mergeTo.TakeLateLeagueRecordFrom(mergeFrom);
 
+        // Staff's strikes against the source, and their MMR adjustments of it, are the target's (their user keys are restricted)
+        foreach (var strike in await _context.PlayerStrikes.Where(PlayerStrike.Of(mergeFrom.Id)).ToListAsync(ct))
+            strike.ReassignTo(mergeTo.Id);
+        foreach (var adjustment in await _context.MmrAdjustments.Where(a => a.UserID == mergeFrom.Id).ToListAsync(ct))
+            adjustment.ReassignTo(mergeTo.Id);
+
         var queued = await _context.QueuedPlayer.FirstOrDefaultAsync(QueuedPlayer.Of(mergeFrom.Id), ct);
         if (queued is not null)
         {
@@ -495,6 +521,13 @@ public class UserMergeService : IUserMergeService
         _context.ChatChoices.Remove(chosen);
     }
 
+    /// <summary>The staff audit log's entries the source made are the target's (its actor key is restricted).</summary>
+    private async Task TransferStaffActions(int mergeToId, int mergeFromId, CancellationToken ct)
+    {
+        foreach (var action in await _context.StaffActions.Where(x => x.ActorUserID == mergeFromId).ToListAsync(ct))
+            action.ReassignActor(mergeFromId, mergeToId);
+    }
+
     /// <summary>Reschedule requests the source made or decided are the target's (both foreign keys are restricted).</summary>
     private async Task TransferReschedules(int mergeToId, int mergeFromId, CancellationToken ct)
     {
@@ -506,8 +539,16 @@ public class UserMergeService : IUserMergeService
     }
 
 
-    private async Task LinkDiscordFromLogin(User mergeTo, List<UserLogin> logins, CancellationToken ct)
+    /// <summary>
+    /// A login-only account (signed in with Discord, never linked by the bot) has no DiscordUserID. Its Discord login key is the
+    /// Discord user ID, so the target is linked from it: when the source had no link of its own, the target has none, the sysadmin
+    /// moves Discord and the logins, and that Discord user is known and not linked to anyone else.
+    /// </summary>
+    private async Task LinkDiscordFromLogin(User mergeTo, List<UserLogin> logins, long? sourceDiscord, MergeOptions options, CancellationToken ct)
     {
+        // What the records say first: CodeQL's cs/user-controlled-bypass flags the request's options alone guarding a sign-in
+        if (sourceDiscord is not null || mergeTo.DiscordUserID is not null || !(options.TransferDiscord && options.TransferLogins))
+            return;
         var discordLogin = logins.FirstOrDefault(l => l.LoginProvider == DiscordProvider);
         if (discordLogin is null || !long.TryParse(discordLogin.ProviderKey, out var discordUserId))
             return;

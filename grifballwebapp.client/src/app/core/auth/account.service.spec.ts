@@ -10,8 +10,8 @@ import { MetaInfoResponse } from './accessTokenResponse';
 import { ANTIFORGERY_URL, AuthSession } from './authSession.service';
 import { authInterceptor } from './auth.interceptor';
 
-const commish: MetaInfoResponse = { isSysAdmin: true, isCommissioner: true, isPlayer: false, userID: 42, displayName: 'Commish' };
-const player: MetaInfoResponse = { isSysAdmin: false, isCommissioner: false, isPlayer: true, userID: 7, displayName: 'Chief' };
+const commish: MetaInfoResponse = { isSysAdmin: true, isCommissioner: true, isWriter: false, isPlayer: false, userID: 42, displayName: 'Commish' };
+const player: MetaInfoResponse = { isSysAdmin: false, isCommissioner: false, isWriter: false, isPlayer: true, userID: 7, displayName: 'Chief' };
 
 describe('AccountService', () => {
   let http: HttpTestingController;
@@ -230,16 +230,29 @@ describe('AccountService', () => {
       });
     }
 
-    it('says so when the Discord sign-in fails', () => {
+    it('says why when an external sign-in is refused (an Xbox account that is on an account with other ways in)', () => {
       const service = signedInAs(null);
 
       service.loginExternal('/somewhere');
       http.expectOne(ANTIFORGERY_URL).flush({ token: 't' });
-      http.expectOne('/api/identity/external-login/callback').flush('no', { status: 400, statusText: 'Bad Request' });
+      http.expectOne('/api/identity/external-login/callback').flush(
+        JSON.stringify({ title: 'Request refused', detail: 'That Xbox account is on another Grifball account. Sign in to that one the way you usually do.' }),
+        { status: 400, statusText: 'Bad Request' });
+
+      expect(notifier.open).toHaveBeenCalledWith('That Xbox account is on another Grifball account. Sign in to that one the way you usually do.', 'Close');
+      expect(service.isLoggedIn()).toBeFalse();
+      expect(router.navigateByUrl).not.toHaveBeenCalled();
+    });
+
+    it('says only that it failed when the sign-in is refused without a reason', () => {
+      const service = signedInAs(null);
+
+      service.loginExternal('/somewhere');
+      http.expectOne(ANTIFORGERY_URL).flush({ token: 't' });
+      http.expectOne('/api/identity/external-login/callback').flush(null, { status: 500, statusText: 'Server Error' });
 
       expect(notifier.open).toHaveBeenCalledWith('Login failed', 'Close');
       expect(service.isLoggedIn()).toBeFalse();
-      expect(router.navigateByUrl).not.toHaveBeenCalled();
     });
 
     it('signs out on the API (which clears the cookie), then is a visitor', () => {
@@ -384,5 +397,20 @@ describe('AccountService', () => {
       expect(await firstValueFrom(service.whenKnown())).toBeNull();
       http.expectNone(ME_URL);
     });
+  });
+
+  describe('isBlogWriter', () => {
+    for (const [name, user, expected] of [
+      ['a writer', { ...player, isWriter: true }, true],
+      ['a commissioner', { ...player, isCommissioner: true }, true],
+      ['a sysadmin', { ...player, isSysAdmin: true }, true],
+      ['a player', player, false],
+      ['a visitor', null, false],
+    ] as const)
+      it(`is ${expected} for ${name}`, () => {
+        configure();
+
+        expect(signedInAs(user).isBlogWriter()).toBe(expected);
+      });
   });
 });

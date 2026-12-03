@@ -13,17 +13,25 @@ namespace GrifballWebApp.Historical.Parsing;
 /// <list type="bullet">
 /// <item><see cref="GamesLayout.Carnage"/>: a row per player per game (Player, Team, GamesPlayed, Wins, Loses, Goals,
 /// Kills, Assists, Deaths, ..., TimeStamp). A game is the rows sharing a timestamp; without one (a column of zeros, or none),
-/// a run of rows that ends when a player or a side comes back or the game time jumps. Rows naming a week or the playoffs
-/// mark the phase of the games below.</item>
+/// a run of rows that ends when a player or a side comes back or the game time changes. A run of one side is then joined
+/// to the game beside it that it can only be part of: players who joined late (shorter times) and rows whose timestamp was
+/// left out, where the side's players were together no longer in the game than four through all of it and the results
+/// agree. A run that fits both the game before and the one after, or neither, stays one side (left out, reported). Rows
+/// naming a week or the playoffs mark the phase of the games below.</item>
 /// <item><see cref="GamesLayout.Blocks"/> (AGLA 2019): a title row per game ("Week 1 - 1/28/19 - A over B (5-2)"), the
-/// players below it, each side its team's rows (subs play for the side above them).</item>
+/// players below it, each side its team's rows (subs play for the side above them). A title "A vs B" names no winner: the
+/// players' wins do (and its higher score is theirs), and a block where not exactly one side won, or a title without a
+/// block that marks no forfeit's winner, is left out (reported).</item>
 /// </list>
 /// A game with only one side is left out (reported): it is a partial copy.
 /// </summary>
 public static partial class RecordedGameParser
 {
-    /// <summary>Game times within this many seconds are one game's (players who joined late have shorter ones).</summary>
-    private const int GameTimeTolerance = 60;
+    /// <summary>Game times within this many seconds are one game's (its rows' are the same, or a second apart). The next
+    /// game's can be only a few seconds off.</summary>
+    private const int GameTimeTolerance = 2;
+    /// <summary>A Grifball team's players on the field.</summary>
+    private const int TeamSize = 4;
 
     public static List<RecordedGameInput> Parse(string sourceId, GamesTab tab, SheetWorkbook workbook, List<string> warnings)
     {
@@ -33,7 +41,7 @@ public static partial class RecordedGameParser
             warnings.Add($"{sourceId}: no games sheet '{tab.Sheet}', or it is empty");
             return [];
         }
-        var games = tab.Layout == GamesLayout.Blocks ? Blocks(sourceId, tab, sheet) : Carnage(sourceId, tab, sheet);
+        var games = tab.Layout == GamesLayout.Blocks ? Blocks(sourceId, tab, sheet, warnings) : Carnage(sourceId, tab, sheet);
         var complete = games.Where(g => g.Teams.Count >= 2).ToList();
         if (complete.Count < games.Count)
             warnings.Add($"{sourceId}/{tab.Sheet}: {games.Count - complete.Count} games with only one side left out");
@@ -51,13 +59,45 @@ public static partial class RecordedGameParser
     {
         public required int FirstRow { get; init; }
         public DateTime? PlayedAt { get; init; }
-        public string? TimestampText { get; init; }
-        public int? GameTime { get; init; }
+        /// <summary>The longest of its rows' game times: those who joined late have shorter ones.</summary>
+        public int? GameTime { get; set; }
         public bool Playoffs { get; init; }
         public List<string[]> Rows { get; } = [];
         public HashSet<string> Players { get; } = new(StringComparer.OrdinalIgnoreCase);
         public HashSet<string> Sides { get; } = [];
         public string? LastSide { get; set; }
+        public bool OneSided => Sides.Count < 2;
+
+        /// <summary>Whether this run's game time is longer than another's by more than one game's rows differ.</summary>
+        public bool LongerThan(GameRows other) => GameTime - other.GameTime > GameTimeTolerance;
+
+        /// <summary>Whether both runs have a game time, of one game.</summary>
+        public bool SameTimeAs(GameRows other) => GameTime is int a && other.GameTime is int b && Math.Abs(a - b) <= GameTimeTolerance;
+
+        /// <summary>Whether this run, without a timestamp, is of a game's time and the game has one.</summary>
+        public bool IsUnstampedPartOf(GameRows game) => PlayedAt is null && game.PlayedAt is not null && SameTimeAs(game);
+
+        /// <summary>Whether this run interrupts a game: one side of a shorter time, or the game's with the timestamp left out.</summary>
+        public bool Interrupts(GameRows game) => OneSided && (game.LongerThan(this) || IsUnstampedPartOf(game));
+
+        /// <summary>Whether a later run takes the game up again: of its time, and one of the two is not a whole game (one
+        /// side), or both carry one timestamp.</summary>
+        public bool IsResumedBy(GameRows later) => SameTimeAs(later) && (OneSided || later.OneSided || (PlayedAt is not null && PlayedAt == later.PlayedAt));
+
+        /// <summary>Whether the two runs can be one game: of one phase, not of two timestamps, no player in both.</summary>
+        public bool CanJoin(GameRows next) => Playoffs == next.Playoffs
+            && !(PlayedAt is DateTime mine && next.PlayedAt is DateTime theirs && mine != theirs)
+            && !Players.Overlaps(next.Players);
+
+        /// <summary>This run and the one after it as one.</summary>
+        public GameRows Join(GameRows next)
+        {
+            var joined = new GameRows { FirstRow = FirstRow, PlayedAt = PlayedAt ?? next.PlayedAt, GameTime = new[] { GameTime, next.GameTime }.Max(), Playoffs = Playoffs, LastSide = next.LastSide };
+            joined.Rows.AddRange(Rows.Concat(next.Rows));
+            joined.Players.UnionWith(Players.Concat(next.Players));
+            joined.Sides.UnionWith(Sides.Concat(next.Sides));
+            return joined;
+        }
     }
 
     /// <summary>A Carnage sheet's columns (-1 for one it hasn't): the player's, and the stats a game's rows give.</summary>
@@ -84,6 +124,7 @@ public static partial class RecordedGameParser
 
         // A timestamp shared by two games (rare) keeps its keys apart
         var keys = new Dictionary<string, int>(StringComparer.Ordinal);
+        var (rowOf, rowsOf) = (ArchiveOrigin.RowOf(sourceId, sheet), ArchiveOrigin.RowsOf(sourceId, sheet));
         var games = new List<RecordedGameInput>();
         foreach (var block in CarnageBlocks(sheet, c))
         {
@@ -92,13 +133,15 @@ public static partial class RecordedGameParser
             keys[key] = seen + 1;
             if (seen > 0)
                 key += $"-{seen + 1}";
-            games.Add(CarnageGame(tab, key, block, c));
+            var game = CarnageGame(tab, key, block, c, rowOf);
+            game.Origin = rowsOf(block.Rows);
+            games.Add(game);
         }
         return games;
     }
 
     /// <summary>The sheet's rows, a game's at a time: a new game at a new timestamp, or (without one) at a player or side seen
-    /// already, or a game time too far from the game's.</summary>
+    /// already, or another game time; then the runs a game was split into joined again.</summary>
     private static List<GameRows> CarnageBlocks(SheetTable sheet, CarnageColumns c)
     {
         var blocks = new List<GameRows>();
@@ -121,21 +164,108 @@ public static partial class RecordedGameParser
                 continue;
             current = Place(blocks, current, (r, row, name), c, playoffs);
         }
+        JoinInterrupted(blocks, c);
+        while (JoinOneSided(blocks, c))
+        {
+            // One run at a time, until none is left that is part of a game beside it
+        }
         return blocks;
     }
+
+    /// <summary>The games late joiners interrupt: the runs of one side that interrupt a game and the runs either side of
+    /// them, which resume it, are all one game.</summary>
+    private static void JoinInterrupted(List<GameRows> blocks, CarnageColumns c)
+    {
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            var after = i + 1;
+            while (after < blocks.Count && blocks[after].Interrupts(blocks[i]))
+                after++;
+            if (after == i + 1 || after == blocks.Count || !blocks[i].IsResumedBy(blocks[after]))
+                continue;
+            if (Joined(blocks.GetRange(i, after - i + 1), c) is not { } game)
+                continue;
+            blocks[i] = game;
+            blocks.RemoveRange(i + 1, after - i);
+            // The game may be interrupted again
+            i--;
+        }
+    }
+
+    /// <summary>The runs as one game; null when one of them can't be part of it, or their rows together are no game's.</summary>
+    private static GameRows? Joined(List<GameRows> runs, CarnageColumns c)
+    {
+        var game = runs[0];
+        foreach (var run in runs.Skip(1))
+        {
+            if (!game.CanJoin(run))
+                return null;
+            game = game.Join(run);
+        }
+        return SidesFit(game, c) && ResultsAgree(game, c) ? game : null;
+    }
+
+    /// <summary>Whether each side's players were in the game no longer together than a team's four through all of it: a
+    /// late joiner fills a place, or takes a leaver's.</summary>
+    private static bool SidesFit(GameRows game, CarnageColumns c)
+    {
+        // Runs are only joined by their times, so the game has one; a row without its own played all of it
+        var length = game.GameTime.GetValueOrDefault();
+        return game.Rows.GroupBy(row => c.TeamOf(row).Trim())
+            .All(side => side.Sum(row => Int(row, c.GameTime) ?? length) <= TeamSize * (length + GameTimeTolerance));
+    }
+
+    /// <summary>Whether the rows' wins and losses are one game's: no side with both, no two sides with the same.</summary>
+    private static bool ResultsAgree(GameRows game, CarnageColumns c)
+    {
+        var sides = game.Rows.GroupBy(row => c.TeamOf(row).Trim())
+            .Select(side => (Won: side.Any(row => Int(row, c.Wins) > 0), Lost: side.Any(row => Int(row, c.Losses) > 0))).ToList();
+        return !sides.Exists(s => s.Won && s.Lost) && sides.Count(s => s.Won) <= 1 && sides.Count(s => s.Lost) <= 1;
+    }
+
+    /// <summary>The first run of one side that is part of the game before it or after it, but not could be of either,
+    /// joined to it; false when there is none.</summary>
+    private static bool JoinOneSided(List<GameRows> blocks, CarnageColumns c)
+    {
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            if (!blocks[i].OneSided)
+                continue;
+            var before = i > 0 ? JoinedToGameBefore(blocks[i - 1], blocks[i], c) : null;
+            var after = i + 1 < blocks.Count ? JoinedToGameAfter(blocks[i], blocks[i + 1], c) : null;
+            // Of neither, or of either: which is a guess
+            if ((before is null) == (after is null))
+                continue;
+            var first = before is null ? i : i - 1;
+            blocks[first] = before ?? after!;
+            blocks.RemoveAt(first + 1);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>The game before with a run that is a late joiner's (a shorter time), or its rows without the timestamp;
+    /// null when the run can't be that. Only a game with both sides takes a run.</summary>
+    private static GameRows? JoinedToGameBefore(GameRows game, GameRows run, CarnageColumns c)
+        => !game.OneSided && (game.LongerThan(run) || run.IsUnstampedPartOf(game)) ? Joined([game, run], c) : null;
+
+    /// <summary>The game after with the run it starts with: no longer a time than the game's (a late joiner, or the same
+    /// time with the timestamp left out); null when the run can't be that.</summary>
+    private static GameRows? JoinedToGameAfter(GameRows run, GameRows game, CarnageColumns c)
+        => !game.OneSided && (game.LongerThan(run) || run.SameTimeAs(game)) ? Joined([run, game], c) : null;
 
     private static GameRows Place(List<GameRows> blocks, GameRows? current, (int Index, string[] Row, string Name) line, CarnageColumns c, bool playoffs)
     {
         var (index, row, name) = line;
-        var stampText = c.Stamp < 0 ? null : Cell(row, c.Stamp).Trim();
-        var playedAt = Timestamp(stampText);
+        var playedAt = c.Stamp < 0 ? null : Timestamp(Cell(row, c.Stamp).Trim());
         var time = Int(row, c.GameTime);
         var side = c.TeamOf(row).Trim();
         if (current is null || StartsAnotherGame(current, playedAt, name, side, time))
         {
-            current = new GameRows { FirstRow = index, PlayedAt = playedAt, TimestampText = playedAt is null ? null : stampText, GameTime = time, Playoffs = playoffs };
+            current = new GameRows { FirstRow = index, PlayedAt = playedAt, Playoffs = playoffs };
             blocks.Add(current);
         }
+        current.GameTime = new[] { current.GameTime, time }.Max();
         current.Rows.Add(row);
         current.Players.Add(name);
         current.Sides.Add(side);
@@ -162,7 +292,7 @@ public static partial class RecordedGameParser
                 || (side != current.LastSide && current.Sides.Contains(side))
                 || (time is not null && current.GameTime is not null && Math.Abs(time.Value - current.GameTime.Value) > GameTimeTolerance)));
 
-    private static RecordedGameInput CarnageGame(GamesTab tab, string key, GameRows block, CarnageColumns c)
+    private static RecordedGameInput CarnageGame(GamesTab tab, string key, GameRows block, CarnageColumns c, Func<string[], ArchiveOrigin> rowOf)
     {
         var players = block.Rows.Select(row => new RecordedPlayerInput
         {
@@ -177,6 +307,7 @@ public static partial class RecordedGameParser
             SwordKills = Int(row, c.Sword),
             BallKills = Int(row, c.Ball),
             CarrierKills = Int(row, c.Stops),
+            Origin = rowOf(row),
         }).Where(p => p.Gamertag.Length > 0).ToList();
         var teams = block.Rows.GroupBy(row => Side(c.TeamOf(row))).OrderBy(s => s.Key).Select(s => new RecordedTeamInput
         {
@@ -198,12 +329,13 @@ public static partial class RecordedGameParser
         };
     }
 
-    private static List<RecordedGameInput> Blocks(string sourceId, GamesTab tab, SheetTable sheet)
+    private static List<RecordedGameInput> Blocks(string sourceId, GamesTab tab, SheetTable sheet, List<string> warnings)
     {
         var games = new List<RecordedGameInput>();
+        var undecided = 0;
         for (var r = 0; r < sheet.Rows.Count; r++)
         {
-            var title = sheet.Rows[r].Length > 0 ? sheet.Rows[r][0].Trim() : "";
+            var title = sheet.Cell(r, 0).Trim();
             var titleMatch = TitlePattern().Match(title);
             if (!titleMatch.Success)
                 continue;
@@ -211,16 +343,35 @@ public static partial class RecordedGameParser
             if (BlockHeaderRow(sheet, r) is not { } headerRow)
             {
                 // A forfeit has a title only: nobody played it
-                if (ForfeitGame(sourceId, tab, title, titleMatch, titleRow) is { } forfeit)
-                    games.Add(forfeit);
+                if (!AddForfeit(games, ForfeitGame(sourceId, tab, title, titleMatch, titleRow), ArchiveOrigin.Row(sourceId, sheet, titleRow)) && IsVersus(titleMatch))
+                    undecided++;
                 continue;
             }
-            var block = BlockPlayers(sheet, headerRow);
+            var block = BlockPlayers(sourceId, sheet, headerRow);
             r = block.End - 1;
-            games.Add(BlockGame(sourceId, tab, title, titleMatch, titleRow, block));
+            var game = BlockGame(sourceId, tab, title, titleMatch, titleRow, block);
+            game.Origin = ArchiveOrigin.Rows(sourceId, sheet, titleRow, Math.Max(titleRow, block.End - 1));
+            // "A vs B" says no winner: a block where not one side won (no stats, or both sides' wins) is no game
+            if (IsVersus(titleMatch) && block.SideWins.Count(s => s.Value > 0) != 1)
+                undecided++;
+            else
+                games.Add(game);
         }
+        if (undecided > 0)
+            warnings.Add($"{sourceId}/{tab.Sheet}: {undecided} games titled \"vs\" with no winner left out");
         return games;
     }
+
+    private static bool AddForfeit(List<RecordedGameInput> games, RecordedGameInput? forfeit, ArchiveOrigin title)
+    {
+        if (forfeit is null)
+            return false;
+        forfeit.Origin = title;
+        games.Add(forfeit);
+        return true;
+    }
+
+    private static bool IsVersus(System.Text.RegularExpressions.Match title) => title.Groups["verb"].Value.StartsWith("vs", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The header row after a block's title (after a "Postgame Page" banner row); null when there is none before
     /// the next title (a forfeit's title has no block).</summary>
@@ -235,7 +386,7 @@ public static partial class RecordedGameParser
     /// <summary>A block's players, each side's wins and name, and the row after its last (the next title's, or the sheet's end).</summary>
     private sealed record BlockRows(List<RecordedPlayerInput> Players, Dictionary<int, int> SideWins, Dictionary<int, string> SideNames, int End);
 
-    private static BlockRows BlockPlayers(SheetTable sheet, int headerRow)
+    private static BlockRows BlockPlayers(string sourceId, SheetTable sheet, int headerRow)
     {
         var columns = new Columns(sheet.Rows[headerRow]);
         var (played, wins, goals, kills, assists, deaths, stops) = (columns.Find("gamesplayed"), columns.Find("wins"), columns.Find("goals"),
@@ -270,6 +421,7 @@ public static partial class RecordedGameParser
                 Assists = Int(row, assists) ?? 0,
                 Goals = Int(row, goals),
                 CarrierKills = Int(row, stops),
+                Origin = ArchiveOrigin.Row(sourceId, sheet, end),
             });
             sideWins[side] = sideWins.GetValueOrDefault(side) + (Int(row, wins) ?? 0);
             if (named)
@@ -283,6 +435,9 @@ public static partial class RecordedGameParser
         var tied = titleMatch.Groups["verb"].Value.Equals("tied", StringComparison.OrdinalIgnoreCase);
         var score = ScorePattern().Match(title);
         var (high, low) = score.Success ? (int.Parse(score.Groups[1].Value), int.Parse(score.Groups[2].Value)) : ((int?)null, (int?)null);
+        // "A vs B 0-5" puts neither score first for the winner
+        if (IsVersus(titleMatch) && high < low)
+            (high, low) = (low, high);
         var teams = block.Players.Select(p => p.Side).Distinct().Order().Select(s =>
         {
             var won = block.SideWins.GetValueOrDefault(s) > 0;
@@ -294,7 +449,7 @@ public static partial class RecordedGameParser
                 Score = won || tied ? high : low,
             };
         }).ToList();
-        CompleteFromTitle(title, teams, tied, high, low);
+        CompleteFromTitle(title, teams, new TitleResult(tied, IsVersus(titleMatch), high, low));
         return new RecordedGameInput
         {
             SeasonSourceId = tab.Season,
@@ -309,41 +464,46 @@ public static partial class RecordedGameParser
         };
     }
 
+    /// <summary>What a block's title says of its game: a tie, "vs" (no winner named), and the two scores.</summary>
+    private sealed record TitleResult(bool Tied, bool Versus, int? High, int? Low);
+
     /// <summary>The sides a block lacks, from its title: a partial copy's other side (<see cref="OtherSide"/>), or both sides of
-    /// a block without stats (NO STATS), whose title is all there is of the game.</summary>
-    private static void CompleteFromTitle(string title, List<RecordedTeamInput> teams, bool tied, int? high, int? low)
+    /// a block without stats (NO STATS), whose title is all there is of the game ("vs" names no winner to give them).</summary>
+    private static void CompleteFromTitle(string title, List<RecordedTeamInput> teams, TitleResult result)
     {
-        if (teams.Count == 1 && OtherSide(title, teams[0], tied, high, low) is { } other)
+        if (teams.Count == 1 && OtherSide(title, teams[0], result) is { } other)
             teams.Add(other);
-        if (teams.Count > 0 || TitleTeams(title) is not { } named)
+        if (result.Versus || teams.Count > 0 || TitleTeams(title, versus: false) is not { } named)
             return;
+        var (tied, high, low) = (result.Tied, result.High, result.Low);
         teams.Add(new RecordedTeamInput { Side = 1, Name = named.Winner, Outcome = tied ? Outcomes.Tie : Outcomes.Won, Score = high });
         teams.Add(new RecordedTeamInput { Side = 2, Name = named.Loser, Outcome = tied ? Outcomes.Tie : Outcomes.Lost, Score = tied ? high : low });
     }
 
     /// <summary>
     /// The side a block has no players of (a partial copy), from its title: the team the title names that the block's
-    /// side is not (by its name, else by its result: the winner is named first). Null when the title says too little.
+    /// side is not (by its name, else by its result: the winner is named first, but not by "vs"). Null when the title says
+    /// too little.
     /// </summary>
-    private static RecordedTeamInput? OtherSide(string title, RecordedTeamInput side, bool tied, int? high, int? low)
+    private static RecordedTeamInput? OtherSide(string title, RecordedTeamInput side, TitleResult result)
     {
-        if (TitleTeams(title) is not { } named)
+        if (TitleTeams(title, result.Versus) is not { } named)
             return null;
         var key = HistoricalArchiveBuilder.TeamKey(side.Name ?? "");
         string? other = key == HistoricalArchiveBuilder.TeamKey(named.Winner) ? named.Loser : key == HistoricalArchiveBuilder.TeamKey(named.Loser) ? named.Winner : null;
-        if (other is null && !tied)
+        if (other is null && !result.Tied && !result.Versus)
             other = side.Outcome == Outcomes.Won ? named.Loser : named.Winner;
         if (other is null)
             return null;
         var outcome = side.Outcome switch { Outcomes.Won => Outcomes.Lost, Outcomes.Lost => Outcomes.Won, _ => side.Outcome };
-        return new RecordedTeamInput { Side = side.Side + 1, Name = other, Outcome = outcome, Score = outcome == Outcomes.Lost ? low : high };
+        return new RecordedTeamInput { Side = side.Side + 1, Name = other, Outcome = outcome, Score = outcome == Outcomes.Lost ? result.Low : result.High };
     }
 
     /// <summary>A title's game without a block, when the title says it was forfeited ("A over B - Forfeit", "A FF Win over B",
-    /// "A (FF W) over B"): the first team won it.</summary>
+    /// "A (FF W) over B"): the first team won it. A "vs" title's only when it marks the first the winner ("A (FF W) vs B").</summary>
     private static RecordedGameInput? ForfeitGame(string sourceId, GamesTab tab, string title, System.Text.RegularExpressions.Match titleMatch, int titleRow)
     {
-        if (!ForfeitPattern().IsMatch(title) || TitleTeams(title) is not { } named)
+        if (!ForfeitPattern().IsMatch(title) || (IsVersus(titleMatch) && !VersusForfeitWinPattern().IsMatch(title)) || TitleTeams(title, IsVersus(titleMatch)) is not { } named)
             return null;
         return new RecordedGameInput
         {
@@ -362,10 +522,10 @@ public static partial class RecordedGameParser
         };
     }
 
-    /// <summary>The two teams a block's title names: the one before "over" (the winner, or one side of a tie) and the one after,
+    /// <summary>The two teams a block's title names: the one before "over" (the winner, one side of a tie, or either of "vs") and the one after,
     /// without the forfeit marks, score, notes and links after them.</summary>
-    private static (string Winner, string Loser)? TitleTeams(string title)
-        => title.Split(" - ").Select(s => TitleMatchupPattern().Match(s.Trim())).Where(m => m.Success)
+    private static (string Winner, string Loser)? TitleTeams(string title, bool versus)
+        => title.Split(" - ").Select(s => (versus ? VersusMatchupPattern() : TitleMatchupPattern()).Match(s.Trim())).Where(m => m.Success)
             .Select(m => ((string Winner, string Loser)?)(m.Groups["a"].Value.Trim(), m.Groups["b"].Value.Trim())).FirstOrDefault();
 
     /// <summary>The first link in a title (the game's video).</summary>
@@ -424,8 +584,9 @@ public static partial class RecordedGameParser
     private static partial Regex PlayoffsPattern();
 
     // "Week 1 - 1/28/19 - A over B (5-2)", or the winner first with no phase: "A over B 5-3 - host" (DJBluePDX's, one
-    // title of which spells it "pver"), a score or a " - host" after it: a team's row ("Thunder Over Dallas") has neither
-    [GeneratedRegex(@"^(?:(?<phase>[^-]*?)\s*-.*\s(?<verb>over|pver|tied)\s|[^-]+?\s(?<verb>over|pver|tied)\s.*?(?:\d{1,2}-\d{1,2}|\s-\s))", RegexOptions.IgnoreCase)]
+    // title of which spells it "pver"), a score or a " - host" after it: a team's row ("Thunder Over Dallas") has neither.
+    // SL19 also writes "Week 6 - A vs B 5-0" and "... vs B No Stats", only after a week or a playoff round
+    [GeneratedRegex(@"^(?:(?<phase>[^-]*?)\s*-.*\s(?<verb>over|pver|tied)\s|(?<phase>(?:week|playoff|final|semi|quarter|round|grand|championship)[^-]*?)\s*-.*\s(?<verb>vs\.?)\s|[^-]+?\s(?<verb>over|pver|tied)\s.*?(?:\d{1,2}-\d{1,2}|\s-\s))", RegexOptions.IgnoreCase)]
     private static partial Regex TitlePattern();
 
     [GeneratedRegex(@"\(?\b(\d{1,2})-(\d{1,2})\b\)?")]
@@ -440,6 +601,14 @@ public static partial class RecordedGameParser
     /// <summary>"A over B (5-2) RECORDED https://...", "A FF Win over B", "A (FF W) over B": the teams, without what follows.</summary>
     [GeneratedRegex(@"^(?<a>.+?)(?:\s+\(FF W\)|\s+FF Win)?\s+(?:over|tied)\s+(?<b>.+?)(?=\s*(?:\(\d|\(FF|\d{1,2}\s*-\s*\d|RECORDED|NO STATS|https?://|$))", RegexOptions.IgnoreCase)]
     private static partial Regex TitleMatchupPattern();
+
+    /// <summary>As <see cref="TitleMatchupPattern"/>, of a "vs" title (a team's name may have "vs" in it: "Red vs Brew").</summary>
+    [GeneratedRegex(@"^(?<a>.+?)(?:\s+\(FF W\)|\s+FF Win)?\s+vs\.?\s+(?<b>.+?)(?=\s*(?:\(\d|\(FF|\d{1,2}\s*-\s*\d|RECORDED|NO STATS|https?://|$))", RegexOptions.IgnoreCase)]
+    private static partial Regex VersusMatchupPattern();
+
+    /// <summary>A "vs" title's forfeit mark right after the first team: it won.</summary>
+    [GeneratedRegex(@"(?:\(FF W\)|\bFF Win)\s+vs\.?\s", RegexOptions.IgnoreCase)]
+    private static partial Regex VersusForfeitWinPattern();
 
     [GeneratedRegex(@"\bforfeit\b|\bFF\b", RegexOptions.IgnoreCase)]
     private static partial Regex ForfeitPattern();

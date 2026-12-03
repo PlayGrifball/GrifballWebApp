@@ -68,6 +68,7 @@ the channel, so it uses the public view whoever asks (`ToolCaller.InPublic`, #43
 | `get_season_player_stats` | Each player's stats, or one team's |
 | `get_season_grades` | Players' totals, per-minute rates and letter grades |
 | `get_season_signups` | Who signed up |
+| `get_season_availability` | The times a season's matches can be played, in UTC (the next season to start by default; `/availability show` too) |
 | `suggest_draft_picks` | The draft's suggested picks for a team (the one on deck by default; the next season to start), each with its score and why |
 | `get_season_bracket` | The playoff bracket |
 | `get_team` | A team's season, record, titles and roster |
@@ -83,12 +84,20 @@ the channel, so it uses the public view whoever asks (`ToolCaller.InPublic`, #43
 | `suggest_match_times` | The best times for a season match from its season's timeslots, each with its warnings and how many players can play |
 | `get_game` | A recorded Halo game's teams, players and medals |
 | `get_leaderboards` | The all-time leaderboards |
+| `get_upcoming_events` | Current and upcoming signups, drafts and seasons, soonest first (the home page's calendar; `/events` too) |
+| `get_queue_status` | How many are in the Late League queue, and whether you are in it or in a match (`/queue status` too) |
+| `get_my_account` | Your region, gamertag claims and linked sign-ins (`/me`); refused in a Discord channel, as `/me`'s replies are only for you |
+| `get_site_link` | A link to a page of the site (a season, team, match, game, profile, leaderboards, Late League), from the IDs the other tools give |
+| `get_player_image` | The address of a player's Spartan headshot, Halo emblem or gamer picture, when the site has stored it; the chats show it as a picture |
 | `list_late_league_seasons` | Late League's seasons |
 | `get_late_league_season` | A Late League season's player stats |
 | `get_recent_games` | A player's latest Grifball custom games as the site saved them, each with the player's outcome and its Waypoint link (`/matches` shows the same) |
 | `pull_season_match_games` | Queues the pull of a season match's players' games from Halo (players and staff; `/match pull` too) |
 | `pull_xbox_account_games` | Queues the pull of an Xbox account's recent games from Halo (players and staff; `/player pull` too) |
 | `get_current_time` | The time now, in UTC and as Unix seconds |
+| `list_slash_commands` | The Discord bot's slash commands with what each does (the bot's own host only; the list `/help` shows) |
+| `offer_button` | A button under the Discord bot's reply that opens its set-gamertag form, signs up for a season, opens the signup details form or joins the queue (the bot's own chat only: not on the MCP server, which shows no reply) |
+| `offer_form` | A form the Discord bot's chat makes (1 to 5 short text, paragraph or choice fields) behind a Fill in button for the asker only; the answers come back as their next message (the bot's own chat only, not on the MCP server; off when `Chat:Forms` is `false`) |
 
 ### Staff's tools
 
@@ -103,6 +112,8 @@ done by someone (a schedule applied, a job paused) is the token's user name (`To
 | --- | --- | --- |
 | `get_commissioner_dashboard` | Commissioner, Sysadmin | Pending reschedules, overdue matches, seasons that won't be public by their signups, and the counts |
 | `list_pending_gamertag_claims` | Sysadmin | The claims waiting for a decision |
+| `list_duplicate_users` | Sysadmin | Possible duplicate users, as the claims page lists them |
+| `list_user_merges` | Sysadmin | The merges of users, newest first, with their IDs |
 | `decide_reschedule` | Commissioner, Sysadmin | Approves or rejects a reschedule request |
 | `report_season_match_game` | Commissioner | Reports a Halo game as one of a season match's games |
 | `forfeit_season_match` | Commissioner | Home, away or both forfeit |
@@ -113,6 +124,11 @@ done by someone (a schedule applied, a job paused) is the token's user name (`To
 | `seed_season_bracket` | Commissioner | Seeds the bracket by the standings |
 | `set_captains_locked` | Commissioner | Locks or unlocks the draft's captains |
 | `decide_gamertag_claim` | Sysadmin | Approves or rejects a gamertag claim |
+| `set_user_gamertag` | Sysadmin | Sets a user's gamertag by site user ID or Discord ID, with the rules a verification follows (a player proves theirs: `/verify`). A Discord user with no account gets one made (give `discordUsername`), or takes over the account signed in with their Discord or a placeholder linked to them |
+| `merge_duplicate_user` | Sysadmin | Merges a placeholder into the user it duplicates, as the claims page does (audited) |
+| `dismiss_duplicate_user` | Sysadmin | Says a suggested pair are different players |
+| `merge_users` | Sysadmin | Merges one user into another with the merge page's transfers (audited) |
+| `undo_user_merge` | Sysadmin | Puts back what a merge changed |
 | `pull_halo_game` | Sysadmin | Pulls one Halo game's stats; refused when Halo has no such team game |
 | `refresh_medals` | Sysadmin | Downloads Halo's medals, once (refused once they're downloaded) |
 | `get_schedule_recommendation` | Commissioner, Sysadmin | A season's latest schedule recommendation, and whether one is being worked out |

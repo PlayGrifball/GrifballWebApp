@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { RouterLink } from '@angular/router';
 import type { HistoricalSeasonReviewDto, HistoricalSourceDto } from '@api/models';
 import { VodReviewComponent } from './vodReview/vodReview.component';
+import { ProvenanceComponent } from './provenance/provenance.component';
 import { HistoricalImportStore } from './historicalImport.store';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 
@@ -27,9 +28,11 @@ export function interval(timeSpan: string): string {
   return parts.length ? parts.join(' ') : timeSpan;
 }
 
-/** What a season's import removes, "3 of 5 stat rows, 1 of 2 teams, 0 of 0 titles". */
-export function removalText(r: { statsRemoved: number, statsBefore: number, teamsRemoved: number, teamsBefore: number, titlesRemoved: number, titlesBefore: number }): string {
-  return `${r.statsRemoved} of ${r.statsBefore} stat rows, ${r.teamsRemoved} of ${r.teamsBefore} teams, ${r.titlesRemoved} of ${r.titlesBefore} titles`;
+/** What a season's import removes, "3 of 5 stat rows, 1 of 2 teams, 0 of 0 titles", and its matches when it had any. */
+export function removalText(r: { statsRemoved: number, statsBefore: number, teamsRemoved: number, teamsBefore: number, titlesRemoved: number, titlesBefore: number },
+  matches?: { matchesRemoved: number, matchesBefore: number }): string {
+  const text = `${r.statsRemoved} of ${r.statsBefore} stat rows, ${r.teamsRemoved} of ${r.teamsBefore} teams, ${r.titlesRemoved} of ${r.titlesBefore} titles`;
+  return matches ? `${text}, ${matches.matchesRemoved} of ${matches.matchesBefore} matches` : text;
 }
 
 const KIND_LABELS: Record<string, string> = { Import: 'Import', Refresh: 'Refresh', Preview: 'Preview' };
@@ -42,7 +45,7 @@ const REVIEW_LABELS: Record<string, string> = { Preview: 'Would remove', NeedsRe
  */
 @Component({
   selector: 'app-historical-import',
-  imports: [RouterLink, DatePipe, VodReviewComponent, SkeletonComponent],
+  imports: [RouterLink, DatePipe, VodReviewComponent, ProvenanceComponent, SkeletonComponent],
   templateUrl: './historicalImport.component.html',
   styleUrl: './historicalImport.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -72,6 +75,11 @@ export class HistoricalImportComponent {
     const job = this.selectedJob();
     return job?.kind === 'Preview' && job.status === 'Succeeded';
   });
+
+  /** The shown job's report's removals that take season matches, by season key: a review doesn't keep those counts. */
+  readonly matchRemovals = computed(() => new Map((this.selectedJob()?.report?.seasonRemovals ?? [])
+    .filter(r => r.matchesBefore > 0)
+    .map(r => [r.seasonKey, r])));
 
   /** An action waiting for its answer: the buttons wait too. */
   readonly busy = this.store.busy;

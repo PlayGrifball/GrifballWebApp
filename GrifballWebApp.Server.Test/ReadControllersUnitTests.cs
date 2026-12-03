@@ -166,7 +166,7 @@ public class ReadControllersUnitTests : SqliteGrifballContextFixture
         var season = MatchmakingSeason.Seed("Autumn", new DateTime(2025, 9, 1, 0, 0, 0, DateTimeKind.Utc), new DateTime(2025, 10, 1, 0, 0, 0, DateTimeKind.Utc));
         Db.MatchmakingSeasons.Add(season);
         await Db.SaveChangesAsync();
-        var controller = new LateLeagueController(new MatchmakingStatsService(Db));
+        var controller = LateLeague();
 
         var queue = await controller.GetQueue(CancellationToken.None);
         var seasons = await controller.GetSeasons(CancellationToken.None);
@@ -179,6 +179,29 @@ public class ReadControllersUnitTests : SqliteGrifballContextFixture
             Assert.That(one.Value!.Season.Name, Is.EqualTo("Autumn"));
         }
         (await controller.GetSeason(999, CancellationToken.None)).AssertProblem(StatusCodes.Status404NotFound, "There is no such Late League season");
+    }
+
+    private LateLeagueController LateLeague() => new(new MatchmakingStatsService(Db),
+        new GrifballWebApp.Application.Matchmaking.LowPriorityService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db), Microsoft.Extensions.Options.Options.Create(new GrifballWebApp.Application.Discord.DiscordOptions())));
+
+    [Test]
+    public async Task LateLeague_LowPriority_SetsAndLists_AndAnUnknownUserIsNotFound()
+    {
+        var user = GrifballWebApp.Domain.Players.User.Seed(userName: "lowprio", xboxUser: GrifballWebApp.Domain.Players.XboxUser.FromXbox(4242, "LowPrio"));
+        Db.Users.Add(user);
+        await Db.SaveChangesAsync();
+        var controller = LateLeague();
+
+        var set = await controller.SetLowPriority(user.Id, new SetLowPriorityRequest { Games = 3 }, CancellationToken.None);
+        var list = await controller.GetLowPriority(CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((set.Value!.GamesLeft, set.Value.MmrForfeited), Is.EqualTo((3, 20)), "The default K-factor's loss");
+            Assert.That(list.Select(p => (p.Name, p.GamesLeft)), Is.EqualTo(new[] { ("LowPrio", 3) }));
+        }
+        (await controller.SetLowPriority(999_999, new SetLowPriorityRequest { Games = 1 }, CancellationToken.None))
+            .AssertProblem(StatusCodes.Status404NotFound, "There is no such user");
     }
 
     [Test]

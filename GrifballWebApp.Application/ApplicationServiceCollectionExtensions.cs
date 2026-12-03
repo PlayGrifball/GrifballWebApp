@@ -67,6 +67,8 @@ public static class ApplicationServiceCollectionExtensions
         services.AddTransient<GrifballWebApp.Application.Voice.VoiceConsents>();
         // Its changes waiting for an answer: in memory unless Infrastructure's Redis (scaled out) is registered
         services.TryAddSingleton<IChatWaiting, MemoryChatWaiting>();
+        // Its forms waiting for their answers (offer_form): the same
+        services.TryAddSingleton<IChatForms, MemoryChatForms>();
         services.AddTransient<IQueueRepository, QueueRepository>();
         // Joining and leaving, from Discord or the site; the pages hear of it from the spot's domain events
         services.AddTransient<QueueMembership>();
@@ -81,13 +83,22 @@ public static class ApplicationServiceCollectionExtensions
         services.AddOptions<UserClaimOptions>().Bind(configuration.GetSection("UserClaims"));
         services.AddTransient<UserGamertagClaimService>();
         services.AddTransient<DuplicateSuggestionService>();
+        services.AddTransient<HistoricalProvenanceService>();
 
         services.AddTransient<UserMergeAuditService>();
+        services.AddTransient<GrifballWebApp.Application.Audit.StaffActionService>();
         services.AddTransient<IBracketService, BracketService>();
         services.AddTransient<EventOrganizerService>();
         services.AddTransient<SignupsService>();
         services.AddTransient<SeasonStatsService>();
         services.AddTransient<MatchmakingStatsService>();
+        // Late League's staff controls: low priority, strikes, MMR adjustments, and its matches and queue (each holds the queue's lock, through the IDatabaseLocks port)
+        services.AddScoped<LowPriorityService>();
+        services.AddScoped<LateLeagueStaffService>();
+        services.AddScoped<PlayerStrikeService>();
+        services.AddScoped<MmrAdjustmentService>();
+        services.AddTransient<LateLeagueEventService>();
+        services.AddTransient<LateLeagueEventAnnouncements>();
         services.AddTransient<ProfileStatsService>();
         services.AddTransient<LeaderboardsService>();
         services.AddTransient<TeamPageService>();
@@ -102,6 +113,9 @@ public static class ApplicationServiceCollectionExtensions
         services.AddTransient<MatchCalendarService>();
         services.AddTransient<RegionService>();
         services.AddTransient<ProfilePictureService>();
+        services.AddTransient<Spartan.SpartanService>();
+        // How far the running renders have got: the render job writes it, a profile reads it
+        services.AddSingleton<Spartan.SpartanRenderProgress>();
         services.AddTransient<UserThemeService>();
         services.AddTransient<QuickSearchService>();
         services.AddTransient<TeamService>();
@@ -112,6 +126,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddValidatedStatFlagOptions(configuration);
         services.AddTransient<StatFlagService>();
         services.AddTransient<StaffStatFlagService>();
+        services.AddTransient<Blog.BlogService>();
         services.AddTransient<MatchDetailsService>();
         services.AddTransient<XboxAccounts.XboxAccountService>();
         services.AddTransient<XboxAccounts.XboxImageService>();
@@ -119,6 +134,12 @@ public static class ApplicationServiceCollectionExtensions
         services.AddTransient<Tools.HaloTools>();
         services.AddTransient<TeamStandingsService>();
         services.AddTransient<ISetGamertagService, SetGamertagService>();
+        services.AddTransient<IXboxProofService, XboxProofService>();
+        services.AddTransient<ISelfMergeService, SelfMergeService>();
+        services.AddTransient<IMainAccountService, MainAccountService>();
+        // The defaults of a host with no Discord bot: TryAdd, so the Discord host's own (added before this, in AddDiscord) stands
+        Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddTransient<GrifballWebApp.Application.Tools.ISlashCommandCatalog, GrifballWebApp.Application.Tools.NoSlashCommands>(services);
+        Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddTransient<IDiscordGamertagSetter, NoDiscordGamertagSetter>(services);
         services.AddTransient<GradesService>();
         services.AddTransient<ScheduleService>();
         services.AddTransient<ScheduleRecommendations>();
@@ -132,6 +153,7 @@ public static class ApplicationServiceCollectionExtensions
         // ILiveUpdates: the web host's hub, else nobody; who may watch what is LiveTopicAccess's call
         services.TryAddSingleton<Live.ILiveUpdates, Live.NoLiveUpdates>();
         services.AddTransient<Live.LiveTopicAccess>();
+        services.AddTransient<Live.DraftDragAccess>();
         services.AddTransient<Live.LiveSnapshots>();
         services.AddDomainEvents(typeof(ApplicationServiceCollectionExtensions).Assembly);
         return services;
@@ -157,6 +179,12 @@ public static class ApplicationServiceCollectionExtensions
                     (options.MaxDaysFromScheduled < 0, "MaxDaysFromScheduled must not be negative"),
                     (options.MaxKillsOrDeathsPerMinute <= 0, "MaxKillsOrDeathsPerMinute must be positive"),
                     (options.MaxGoalsPerMinute <= 0, "MaxGoalsPerMinute must be positive"),
+                    (options.DuplicateGameWithinHours < 0, "DuplicateGameWithinHours must not be negative"),
+                    (options.UnusualHistoryGames <= 0, "UnusualHistoryGames must be positive"),
+                    (options.UnusualHistoryDays <= 0, "UnusualHistoryDays must be positive"),
+                    (options.UnusualMinHistory <= 0 || options.UnusualMinHistory > options.UnusualHistoryGames, "UnusualMinHistory must be positive and at most UnusualHistoryGames"),
+                    (options.UnusualFactor <= 1, "UnusualFactor must be above 1"),
+                    (options.UnusualMinMargin < 0, "UnusualMinMargin must not be negative"),
                 ];
                 var errors = checks.Where(c => c.Broken).Select(c => c.Message).ToList();
 

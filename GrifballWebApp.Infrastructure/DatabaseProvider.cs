@@ -42,6 +42,8 @@ public static class DatabaseProviderExtensions
     /// <summary>The provider, with its own migrations assembly, on <paramref name="connectionString"/>.</summary>
     public static DbContextOptionsBuilder UseGrifballDatabase(this DbContextOptionsBuilder options, DatabaseProvider provider, string connectionString)
     {
+        // On every context, whoever makes it: a user's main Xbox and Discord accounts are always ones they can sign in with
+        options.AddInterceptors(MainAccountLogins.Instance);
         return provider switch
         {
             // Each provider's compiled-query cache keys told the query's temporal operations, or a temporal query can run as a

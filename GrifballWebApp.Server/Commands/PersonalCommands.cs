@@ -45,7 +45,7 @@ public class MeCommands : ApplicationCommandModule<ApplicationCommandContext>
     }
 
     [SubSlashCommand("region", "Set your region")]
-    public Task Region([SlashCommandParameter(Description = "Your region, or none to clear it", AutocompleteProviderType = typeof(RegionAutocomplete))] string region)
+    public Task Region([SlashCommandParameter(Description = "Your region, or none to clear it (default: pick from a list)", AutocompleteProviderType = typeof(RegionAutocomplete))] string? region = null)
         => _handler.SetRegion(Context.ToDiscordContext(), region);
 
     [SubSlashCommand("claim", "Claim a gamertag you played under before")]
@@ -121,8 +121,8 @@ public class RescheduleCommands : ApplicationCommandModule<ApplicationCommandCon
 
     [SubSlashCommand("request", "Ask to move one of your matches")]
     public Task Request(
-        [SlashCommandParameter(Description = "The match (search by team)", AutocompleteProviderType = typeof(SeasonMatchAutocomplete))] string match,
-        [SlashCommandParameter(Description = "Why it needs to move")] string reason,
+        [SlashCommandParameter(Description = "Your match (search by team)", AutocompleteProviderType = typeof(RescheduleMatchAutocomplete))] string match,
+        [SlashCommandParameter(Description = "Why it needs to move (default: asked in a form)")] string? reason = null,
         [SlashCommandParameter(Name = "new_time", Description = "Pick a suggested time, or type one in UTC like 2026-11-20 20:00",
             AutocompleteProviderType = typeof(RescheduleTimeAutocomplete))] string? newTime = null)
         => _handler.RequestReschedule(Context.ToDiscordContext(), match, reason, newTime);
@@ -138,7 +138,7 @@ public class RescheduleCommands : ApplicationCommandModule<ApplicationCommandCon
     [SubSlashCommand("decide", "Approve or reject a request (staff)")]
     public Task Decide(
         [SlashCommandParameter(Description = "The request's number, from /reschedule pending")] int request,
-        [SlashCommandParameter(Description = "Approve it (false rejects it)")] bool approve,
+        [SlashCommandParameter(Description = "Approve it (false rejects it; default: asked in a form)")] bool? approve = null,
         [SlashCommandParameter(Description = "Notes for the players")] string? notes = null)
         => _admin.DecideReschedule(Context.ToDiscordContext(), request, approve, notes);
 }

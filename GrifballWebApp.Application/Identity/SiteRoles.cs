@@ -9,6 +9,11 @@ public static class SiteRoles
     public const string Player = "Player";
     public const string Commissioner = "Commissioner";
     public const string Sysadmin = "Sysadmin";
+    /// <summary>Writes the blog without being league staff.</summary>
+    public const string Writer = "Writer";
+
+    /// <summary>Who writes the blog's posts and sees its drafts: its writers, and the league's staff.</summary>
+    public const string BlogWriters = Writer + "," + Commissioner + "," + Sysadmin;
 
     /// <summary>Who may pull games from Halo for a page (a season match's): any player, as staff may.</summary>
     public const string Pullers = Player + "," + Commissioner + "," + Sysadmin;

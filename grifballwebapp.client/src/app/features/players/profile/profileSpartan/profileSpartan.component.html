@@ -1,0 +1,85 @@
+<section aria-labelledby="spartan-heading">
+  <h2 id="spartan-heading" class="hud-h2">Your Spartan</h2>
+
+  @if (profile(); as p) {
+    <p class="hud-muted">
+      @if (p.choice) {
+        Showing the Spartan you chose.
+      } @else if (p.hasEquippedSet) {
+        Showing the set you have equipped in Halo Infinite.
+      } @else {
+        No equipped set is known for your account yet; choose a Spartan below.
+      }
+      @switch (p.renderState) {
+        @case ('Requested') {
+          @if (p.retryAt) {
+            Its render hit a problem and will be tried again at {{p.retryAt | date: 'shortTime'}}.
+          } @else if (p.queuePosition === 1) {
+            Your render is next in line.
+          } @else if (p.queuePosition) {
+            Your render is number {{p.queuePosition}} in line.
+          } @else {
+            It is waiting to render.
+          }
+        }
+        @case ('Rendering') { It is rendering. }
+        @case ('Failed') { The last render failed: {{p.renderError}} }
+        @case ('Done') { Rendered {{p.renderedAt | date: 'medium'}}. }
+      }
+    </p>
+
+    @if (p.renderState === 'Rendering' && p.progress; as progress) {
+      <div class="spartan-progress" aria-live="polite">
+        <progress [value]="progress.done" [max]="progress.total" aria-label="Render progress"></progress>
+        <span>{{progress.done}} of {{progress.total}} pictures and models ready</span>
+      </div>
+    }
+
+    <app-spartan-showcase [userID]="userID()" [profile]="p" name="Your Spartan" />
+
+    <div class="spartan-actions">
+      <button type="button" class="hud-btn" (click)="edit()" [disabled]="busy()">Choose a Spartan</button>
+      <button type="button" class="hud-btn" (click)="render()" [disabled]="busy()">Render again</button>
+      @if (p.choice) {
+        <button type="button" class="hud-btn" (click)="reset()" [disabled]="busy()">Use my equipped set</button>
+      }
+    </div>
+  }
+
+  @if (editing()) {
+    @if (catalog(); as c) {
+      <form class="spartan-form" [formGroup]="form" (ngSubmit)="save()">
+        <app-spartan-picker inputId="spartan-core" label="Core" emptyLabel="Choose a core" [options]="coreOptions()" formControlName="core" />
+
+        @if (namesMissing()) {
+          <p class="hud-muted">Names and pictures from Halo are still being collected. Coatings show up here as they arrive.</p>
+        }
+
+        <div formGroupName="armor" class="spartan-pieces">
+          @for (group of armorPickers(); track group.key) {
+            <app-spartan-picker [inputId]="'spartan-' + group.id" [label]="group.label" [options]="pieceOptions().get(group.id) ?? []" [formControlName]="group.id" />
+          }
+        </div>
+
+        <app-spartan-picker inputId="spartan-coating" label="Coating" [options]="armorCoatings()" formControlName="coating" />
+        <app-spartan-picker inputId="spartan-visor" label="Visor" [options]="visorOptions()" formControlName="visor" />
+
+        <ng-container formGroupName="weaponCoatings">
+          @for (w of weaponPickers(); track w.key) {
+            <app-spartan-picker [inputId]="coatingId(w)" [label]="w.name + ' coating'" emptyLabel="Equipped in Halo" [options]="weaponOptions().get(w.name) ?? []" [formControlName]="w.name" />
+          }
+        </ng-container>
+
+        <label for="spartan-disable-damage">Clean armor</label>
+        <label class="spartan-check"><input id="spartan-disable-damage" type="checkbox" formControlName="disableDamage"> Leave off the damage and grime layer</label>
+
+        <div class="spartan-actions">
+          <button type="submit" class="hud-btn" [disabled]="!core() || busy()">Save</button>
+          <button type="button" class="hud-btn" (click)="cancel()">Cancel</button>
+        </div>
+      </form>
+    } @else {
+      <p class="hud-muted">Loading what you can choose from…</p>
+    }
+  }
+</section>

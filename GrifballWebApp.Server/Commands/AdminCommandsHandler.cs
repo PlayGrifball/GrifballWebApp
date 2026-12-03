@@ -15,6 +15,17 @@ using GrifballWebApp.Domain.Archive;
 using GrifballWebApp.Infrastructure.Jobs;
 using GrifballWebApp.Infrastructure.SeasonMatchPage;
 using Quartz;
+using DiscordInterfaces;
+using GrifballWebApp.Infrastructure.Discord;
+using GrifballWebApp.Server.Extensions;
+using CheckboxProperties = NetCord.Rest.CheckboxProperties;
+using InteractionCallback = NetCord.Rest.InteractionCallback;
+using LabelProperties = NetCord.Rest.LabelProperties;
+using ModalProperties = NetCord.Rest.ModalProperties;
+using RadioGroupOptionProperties = NetCord.Rest.RadioGroupOptionProperties;
+using RadioGroupProperties = NetCord.Rest.RadioGroupProperties;
+using TextInputProperties = NetCord.Rest.TextInputProperties;
+using TextInputStyle = NetCord.Rest.TextInputStyle;
 
 namespace GrifballWebApp.Server.Commands;
 
@@ -34,6 +45,29 @@ public enum ForfeitSide
 public class AdminCommandsHandler
 {
     public const string Done = "Done.";
+    public const string JobNameHelp = "Name the job as group/name: /admin jobs list shows them.";
+    public const string JobNameNotForTheForm = "That job name can't go in the form: give paused (true or false) with the command instead.";
+    public const string NoRequestWaiting = "No request with that number waits for a decision: /reschedule pending lists the ones that do.";
+    public const string BracketNeedsParticipants = "A bracket needs participants.";
+    public const string DoubleEliminationInput = "double_elimination";
+    public const string JobStateInput = "state";
+    public const string DecisionInput = "decision";
+    public const string NotesInput = "notes";
+    public const string NoGameId = "Give the game's Halo match ID.";
+    public const string NoTime = "Give the time in UTC, like 2026-11-20 20:00.";
+    public const string ReplacesNotANumber = "The series game it replaces is a number, like 2 (leave it empty for none).";
+    public const string NoClaimPending = "No pending claim has that number: /admin claims list shows them.";
+    public const string GameIdInput = "game_id";
+    public const string ReplacesInput = "replaces";
+    public const string TimeInput = "time";
+    public const string ReasonInput = "reason";
+    /// <summary>The longest a Halo match ID or a time is typed (a GUID with braces is 38 characters).</summary>
+    private const int ShortInputMaxLength = 100;
+    /// <summary>Discord's limits on a component's custom ID and on a label's text.</summary>
+    private const int CustomIdLimit = 100;
+    private const int LabelLimit = 45;
+    /// <summary>The longest notes a decision keeps (MatchRescheduleConfiguration's column).</summary>
+    private const int NotesMaxLength = 1000;
 
     private readonly DiscordCaller _caller;
     private readonly CommandLookups _lookups;
@@ -113,32 +147,109 @@ public class AdminCommandsHandler
         if (await Staff(context, DiscordCaller.Roles.Staff) is null)
             return;
         var pending = await _reschedules.GetPendingReschedulesAsync();
-        var lines = pending
-            .Select(x => $"**#{x.MatchRescheduleID}** {$"{x.HomeCaptain} vs {x.AwayCaptain}".LinkMarkdown(_urls.SeasonMatch(x.SeasonMatchID))}"
-                + $" · {(x.NewScheduledTime is { } time ? time.DiscordTimeEmbed() : "no time given")} · by {x.RequestedByGamertag}: {x.Reason}")
+        var items = pending
+            .Select(x => (x.MatchRescheduleID, $"**#{x.MatchRescheduleID}** {$"{x.HomeCaptain} vs {x.AwayCaptain}".LinkMarkdown(_urls.SeasonMatch(x.SeasonMatchID))}"
+                + $" · {(x.NewScheduledTime is { } time ? time.DiscordTimeEmbed() : "no time given")} · by {x.RequestedByGamertag}: {Shortened(x.Reason)}"))
             .ToList();
-        await context.Reply(CommandReplies.Embed("Pending reschedules", _urls.Page("commissioner-dashboard"), CommandReplies.Lines(lines, "No reschedule is pending.")));
+        await context.Reply(PendingList("Pending reschedules", _urls.Page("commissioner-dashboard"), "No reschedule is pending.", items,
+            DiscordButtonContants.RescheduleApproveWithParams, DiscordButtonContants.RescheduleRejectWithParams));
     }
 
-    /// <summary>Approves or rejects a reschedule request, as the dashboard does.</summary>
-    public async Task DecideReschedule(IDiscordInteractionContext context, int rescheduleID, bool approve, string? notes)
+    /// <summary>The most items a pending list shows, each with its Approve and Reject row: a message holds five rows.</summary>
+    private const int DecisionRows = 5;
+
+    /// <summary>The most of a reason a pending list shows: five items always fit an embed, so every button is under a line that shows.</summary>
+    private const int ReasonShown = 300;
+
+    private static string Shortened(string text) => text.Length <= ReasonShown ? text : text[..(ReasonShown - 1)] + "…";
+
+    /// <summary>
+    /// A pending list's reply: its first <see cref="DecisionRows"/> items (their IDs and lines), how many more there are on the site, and
+    /// under each item shown its Approve and Reject row.
+    /// </summary>
+    private static CommandView PendingList(string title, string url, string empty, IReadOnlyList<(int ID, string Line)> items,
+        Func<int, string> approve, Func<int, string> reject)
     {
+        var shown = items.Take(DecisionRows).ToList();
+        var more = items.Count > shown.Count ? "\n" + CommandReplies.More(items.Count - shown.Count) : "";
+        var embed = CommandReplies.Embed(title, url, CommandReplies.Lines([.. shown.Select(x => x.Line)], empty, tail: more));
+        return new CommandView(embed, [.. shown.Select(x => new NetCord.Rest.ActionRowProperties(
+        [
+            new NetCord.Rest.ButtonProperties(approve(x.ID), $"Approve #{x.ID}", NetCord.ButtonStyle.Success),
+            new NetCord.Rest.ButtonProperties(reject(x.ID), $"Reject #{x.ID}", NetCord.ButtonStyle.Danger),
+        ]))]);
+    }
+
+    /// <summary>A pending request's Approve button: approved at once, as /reschedule decide approve:true does.</summary>
+    public Task ApproveReschedule(IDiscordInteractionContext context, int rescheduleID) => DecideReschedule(context, rescheduleID, approve: true, notes: null);
+
+    /// <summary>A pending request's Reject button: the decision modal with Reject picked, for the notes the players read.</summary>
+    public Task RejectReschedule(IDiscordInteractionContext context, int rescheduleID) => OpenDecisionModal(context, rescheduleID, notes: null, rejecting: true);
+
+    /// <summary>
+    /// Approves or rejects a reschedule request, as the dashboard does. With neither given, a modal asks which, with the
+    /// notes for the players.
+    /// </summary>
+    public async Task DecideReschedule(IDiscordInteractionContext context, int rescheduleID, bool? approve, string? notes)
+    {
+        if (approve is not { } approved)
+        {
+            await OpenDecisionModal(context, rescheduleID, notes);
+            return;
+        }
         if (await Staff(context, DiscordCaller.Roles.Staff) is not { } caller)
             return;
         try
         {
-            await _reschedules.ProcessRescheduleAsync(rescheduleID, new ProcessRescheduleDto { Approved = approve, CommissionerNotes = notes }, caller.UserID);
+            await _reschedules.ProcessRescheduleAsync(rescheduleID, new ProcessRescheduleDto { Approved = approved, CommissionerNotes = notes }, caller.UserID);
         }
         catch (ArgumentException ex)
         {
             await context.Reply(ex.Message);
             return;
         }
-        await context.Reply(approve ? "Approved." : "Rejected.");
+        await context.Reply(approved ? "Approved." : "Rejected.");
     }
 
-    public async Task ReportGame(IDiscordInteractionContext context, string match, string gameID, int? replaces)
+    private async Task OpenDecisionModal(IDiscordInteractionContext context, int rescheduleID, string? notes, bool rejecting = false)
     {
+        if (await _caller.RequireBeforeResponding(context, DiscordCaller.Roles.Staff) is null)
+            return;
+        if (!await _reschedules.AwaitsDecisionAsync(rescheduleID))
+        {
+            await context.EphemeralResponse(NoRequestWaiting);
+            return;
+        }
+        var modal = new ModalProperties(DiscordModalsContants.RescheduleDecideWithParams(rescheduleID), $"Reschedule request #{rescheduleID}")
+        {
+            new LabelProperties("Decision", new RadioGroupProperties(DecisionInput,
+            [
+                new RadioGroupOptionProperties("Approve", "approve"),
+                new RadioGroupOptionProperties("Reject", "reject") { Default = rejecting },
+            ])),
+            new LabelProperties("Notes for the players", new TextInputProperties(NotesInput, TextInputStyle.Paragraph)
+            {
+                Required = false,
+                MaxLength = NotesMaxLength,
+                Value = notes?[..Math.Min(notes.Length, NotesMaxLength)],
+            }),
+        };
+        await context.Interaction.SendResponseAsync(InteractionCallback.Modal(modal));
+    }
+
+    /// <summary>The decision modal's answers, decided as the command decides them.</summary>
+    public Task SaveDecision(IDiscordModalInteractionContext context, int rescheduleID)
+        => DecideReschedule(context, rescheduleID, ModalAnswers.Picked(context.Components, DecisionInput) == "approve",
+            ModalAnswers.Text(context.Components, NotesInput));
+
+    /// <summary>Reports a Halo game as one of the match's. With no game ID given, a modal asks for it.</summary>
+    public async Task ReportGame(IDiscordInteractionContext context, string match, string? gameID, int? replaces)
+    {
+        if (gameID is null)
+        {
+            await OpenReportModal(context, match, replaces);
+            return;
+        }
         if (await Staff(context, DiscordCaller.Roles.CommissionerOnly) is null || await _lookups.SeasonMatchFor(context, match, SeasonViewer.Staff) is not int id)
             return;
         if (!Guid.TryParse(gameID.Trim(), out var matchID) || matchID == Guid.Empty)
@@ -147,6 +258,60 @@ public class AdminCommandsHandler
             return;
         }
         await Act(context, () => _seasonMatches.ReportMatch(id, matchID, replaces), "Reported.");
+    }
+
+    /// <summary>
+    /// A commissioner's match, looked up before any response (a modal must be the first one), the role checked first; null with the
+    /// caller told why. The match then travels in the modal's custom ID as its ID.
+    /// </summary>
+    private async Task<int?> MatchBeforeResponding(IDiscordInteractionContext context, string match)
+    {
+        return await _caller.RequireBeforeResponding(context, DiscordCaller.Roles.CommissionerOnly) is null
+            ? null
+            : await _lookups.SeasonMatchBeforeResponding(context, match, SeasonViewer.Staff);
+    }
+
+    private async Task OpenReportModal(IDiscordInteractionContext context, string match, int? replaces)
+    {
+        if (await MatchBeforeResponding(context, match) is not int id)
+            return;
+        var modal = new ModalProperties(DiscordModalsContants.MatchReportWithParams(id), "Report a game")
+        {
+            new LabelProperties("Halo match ID", new TextInputProperties(GameIdInput, TextInputStyle.Short)
+            {
+                Required = true,
+                MaxLength = ShortInputMaxLength,
+            }),
+            new LabelProperties("Series game it replaces (none: leave empty)", new TextInputProperties(ReplacesInput, TextInputStyle.Short)
+            {
+                Required = false,
+                MaxLength = ShortInputMaxLength,
+                Value = replaces?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            }),
+        };
+        await context.Interaction.SendResponseAsync(InteractionCallback.Modal(modal));
+    }
+
+    /// <summary>The report modal's answers, reported as the command reports them (its game ID is required there, so always given).</summary>
+    public async Task SaveReport(IDiscordModalInteractionContext context, int seasonMatchID)
+    {
+        var replaces = ModalAnswers.Text(context.Components, ReplacesInput);
+        int? replaced = null;
+        if (replaces is not null)
+        {
+            if (!int.TryParse(replaces.Trim(), System.Globalization.CultureInfo.InvariantCulture, out var game) || game < 0)
+            {
+                await context.EphemeralResponse(ReplacesNotANumber);
+                return;
+            }
+            replaced = game > 0 ? game : null;
+        }
+        if (ModalAnswers.Text(context.Components, GameIdInput) is not { } gameID)
+        {
+            await context.EphemeralResponse(NoGameId);
+            return;
+        }
+        await ReportGame(context, CommandLookups.ChoiceValue(seasonMatchID), gameID, replaced);
     }
 
     public async Task Forfeit(IDiscordInteractionContext context, string match, ForfeitSide side)
@@ -168,8 +333,14 @@ public class AdminCommandsHandler
         await Act(context, () => _seasonMatches.UndoResult(id), "The result is undone.");
     }
 
-    public async Task SetTime(IDiscordInteractionContext context, string match, string time)
+    /// <summary>Schedules the match. With no time given, a modal asks for it, starting from the match's time now.</summary>
+    public async Task SetTime(IDiscordInteractionContext context, string match, string? time)
     {
+        if (time is null)
+        {
+            await OpenTimeModal(context, match);
+            return;
+        }
         if (await Staff(context, DiscordCaller.Roles.CommissionerOnly) is null || await _lookups.SeasonMatchFor(context, match, SeasonViewer.Staff) is not int id)
             return;
         if (!CommandLookups.TryParseUtc(time, out var when))
@@ -179,6 +350,33 @@ public class AdminCommandsHandler
         }
         var conflicts = await _matchPlanner.UpdateMatchTime(new UpdateMatchTimeDto { SeasonMatchID = id, Time = when }) ?? [];
         await context.Reply($"The match is set for {when.DiscordTimeEmbed()}.{Warnings(conflicts)}");
+    }
+
+    private async Task OpenTimeModal(IDiscordInteractionContext context, string match)
+    {
+        if (await MatchBeforeResponding(context, match) is not int id)
+            return;
+        var modal = new ModalProperties(DiscordModalsContants.MatchTimeWithParams(id), "Schedule the match")
+        {
+            new LabelProperties("Time in UTC, like 2026-11-20 20:00", new TextInputProperties(TimeInput, TextInputStyle.Short)
+            {
+                Required = true,
+                MaxLength = ShortInputMaxLength,
+                Value = (await _lookups.ScheduledTime(id))?.ToString(CommandLookups.UtcFormat, System.Globalization.CultureInfo.InvariantCulture),
+            }),
+        };
+        await context.Interaction.SendResponseAsync(InteractionCallback.Modal(modal));
+    }
+
+    /// <summary>The time modal's answer, set as the command sets it (it is required there, so always given).</summary>
+    public async Task SaveTime(IDiscordModalInteractionContext context, int seasonMatchID)
+    {
+        if (ModalAnswers.Text(context.Components, TimeInput) is not { } time)
+        {
+            await context.EphemeralResponse(NoTime);
+            return;
+        }
+        await SetTime(context, CommandLookups.ChoiceValue(seasonMatchID), time);
     }
 
     /// <summary>What is wrong with a time just set (the season's rules), as a reply's last lines; nothing when nothing is.</summary>
@@ -198,18 +396,50 @@ public class AdminCommandsHandler
         await context.Reply($"The matches are made. Schedule them on {"the season page".LinkMarkdown(_urls.Season(id))}.");
     }
 
-    public async Task CreateBracket(IDiscordInteractionContext context, string? season, int participants, bool doubleElimination, int bestOf)
+    /// <summary>Makes the season's bracket. With double elimination not given, a modal asks for it.</summary>
+    public async Task CreateBracket(IDiscordInteractionContext context, string? season, int participants, bool? doubleElimination, int bestOf)
     {
+        if (doubleElimination is not { } doubleElim)
+        {
+            await OpenBracketModal(context, season, participants, bestOf);
+            return;
+        }
         if (await Staff(context, DiscordCaller.Roles.CommissionerOnly) is null || await _lookups.SeasonFor(context, season, SeasonPurpose.Active, SeasonViewer.Staff) is not int id)
             return;
         if (participants <= 0)
         {
-            await context.Reply("A bracket needs participants.");
+            await context.Reply(BracketNeedsParticipants);
             return;
         }
-        await _brackets.CreateBracket(participants, id, doubleElimination, bestOf);
+        await _brackets.CreateBracket(participants, id, doubleElim, bestOf);
         await context.Reply("The bracket is made. Seed it with /admin bracket seed, or set custom seeds on the site.");
     }
+
+    /// <summary>The bracket modal: the season is looked up first (a name may hold the custom ID's separator), and travels as its ID.</summary>
+    private async Task OpenBracketModal(IDiscordInteractionContext context, string? season, int participants, int bestOf)
+    {
+        if (await _caller.RequireBeforeResponding(context, DiscordCaller.Roles.CommissionerOnly) is null)
+            return;
+        if (await _lookups.Season(season, SeasonPurpose.Active, SeasonViewer.Staff) is not int id)
+        {
+            await context.EphemeralResponse(CommandLookups.NoSuchSeason);
+            return;
+        }
+        if (participants <= 0)
+        {
+            await context.EphemeralResponse(BracketNeedsParticipants);
+            return;
+        }
+        var modal = new ModalProperties(DiscordModalsContants.BracketCreateWithParams(id, participants, bestOf), "Make the bracket")
+        {
+            new LabelProperties("Double elimination", new CheckboxProperties(DoubleEliminationInput)),
+        };
+        await context.Interaction.SendResponseAsync(InteractionCallback.Modal(modal));
+    }
+
+    /// <summary>The bracket modal's answer, made as the command makes it.</summary>
+    public Task SaveBracket(IDiscordModalInteractionContext context, int seasonID, int participants, int bestOf)
+        => CreateBracket(context, CommandLookups.ChoicePrefix + seasonID, participants, ModalAnswers.Checked(context.Components, DoubleEliminationInput), bestOf);
 
     public async Task SeedBracket(IDiscordInteractionContext context, string? season)
     {
@@ -293,18 +523,53 @@ public class AdminCommandsHandler
         await context.Reply(CommandReplies.Embed("Jobs", _urls.Page("sysadmin/jobs"), CommandReplies.Lines(lines, "No jobs.")));
     }
 
+    /// <summary>Pauses or resumes a job named group/name. With neither given, a modal asks which.</summary>
+    public async Task PauseJob(IDiscordInteractionContext context, string job, bool? paused)
+    {
+        if (paused is { } pause)
+        {
+            await Job(context, job, pause);
+            return;
+        }
+        if (await _caller.RequireBeforeResponding(context, DiscordCaller.Roles.SysadminOnly) is null)
+            return;
+        var name = job.Trim();
+        if (ParseJob(name) is null)
+        {
+            await context.EphemeralResponse(JobNameHelp);
+            return;
+        }
+        // The name travels in the modal's custom ID, which can't hold its separator or a long one
+        if (name.Contains(':') || DiscordModalsContants.JobPauseWithParams(name).Length > CustomIdLimit)
+        {
+            await context.EphemeralResponse(JobNameNotForTheForm);
+            return;
+        }
+        var modal = new ModalProperties(DiscordModalsContants.JobPauseWithParams(name), "Pause or resume the job")
+        {
+            new LabelProperties(name[..Math.Min(name.Length, LabelLimit)], new RadioGroupProperties(JobStateInput,
+            [
+                new RadioGroupOptionProperties("Pause it", "pause") { Default = true },
+                new RadioGroupOptionProperties("Resume it", "resume"),
+            ])),
+        };
+        await context.Interaction.SendResponseAsync(InteractionCallback.Modal(modal));
+    }
+
+    /// <summary>The pause modal's answer, done as the command does it.</summary>
+    public Task SavePause(IDiscordModalInteractionContext context, string job)
+        => Job(context, job, ModalAnswers.Picked(context.Components, JobStateInput) != "resume");
+
     /// <summary>Runs or pauses a job named group/name, as the jobs page does.</summary>
     public async Task Job(IDiscordInteractionContext context, string job, bool? pause)
     {
         if (await Staff(context, DiscordCaller.Roles.SysadminOnly) is not { } caller)
             return;
-        var parts = job.Trim().Split('/', 2);
-        if (parts.Length != 2)
+        if (ParseJob(job) is not { } key)
         {
-            await context.Reply("Name the job as group/name: /admin jobs list shows them.");
+            await context.Reply(JobNameHelp);
             return;
         }
-        var key = new JobKey(parts[1], parts[0]);
         var change = pause is { } paused ? await _jobs.SetPaused(key, paused, caller.Gamertag) : await _jobs.RunNow(key, caller.UserID);
         await context.Reply(change switch
         {
@@ -314,20 +579,39 @@ public class AdminCommandsHandler
         });
     }
 
+    /// <summary>The job named group/name; null when the name isn't one.</summary>
+    private static JobKey? ParseJob(string job)
+        => job.Trim().Split('/', 2) is [var group, var name] ? new JobKey(name, group) : null;
+
     public async Task Claims(IDiscordInteractionContext context)
     {
         if (await Staff(context, DiscordCaller.Roles.SysadminOnly) is null)
             return;
         var claims = await _claims.List(GamertagClaimStatus.Pending);
-        var lines = claims
-            .Select(x => $"**#{x.GamertagClaimID}** {x.Gamertag} · by {x.ClaimantName}" + (x.SeasonName is { } season ? $" · {season}" : ""))
+        var items = claims
+            .Select(x => (x.GamertagClaimID, $"**#{x.GamertagClaimID}** {x.Gamertag} · by {x.ClaimantName}" + (x.SeasonName is { } season ? $" · {season}" : "")))
             .ToList();
-        await context.Reply(CommandReplies.Embed("Pending gamertag claims", _urls.Page("usermanagement/claims"), CommandReplies.Lines(lines, "No claim is pending.")));
+        await context.Reply(PendingList("Pending gamertag claims", _urls.Page("usermanagement/claims"), "No claim is pending.", items,
+            DiscordButtonContants.ClaimApproveWithParams, DiscordButtonContants.ClaimRejectWithParams));
     }
 
-    /// <summary>Approves or rejects a gamertag claim; the service's refusal is the reply (<see cref="DiscordInteractionPipeline"/>).</summary>
+    /// <summary>A pending claim's Approve button: approved at once, as /admin claims approve does.</summary>
+    public Task ApproveClaim(IDiscordInteractionContext context, int claimID) => DecideClaim(context, claimID, approve: true, reason: null);
+
+    /// <summary>A pending claim's Reject button: the rejection modal, for the reason the claimant reads (<see cref="DecideClaim"/>).</summary>
+    public Task RejectClaim(IDiscordInteractionContext context, int claimID) => DecideClaim(context, claimID, approve: false, reason: null);
+
+    /// <summary>
+    /// Approves or rejects a gamertag claim; the service's refusal is the reply (<see cref="DiscordInteractionPipeline"/>). A rejection with
+    /// no reason given opens a modal for it (left empty there, it is rejected without one).
+    /// </summary>
     public async Task DecideClaim(IDiscordInteractionContext context, int claimID, bool approve, string? reason)
     {
+        if (!approve && reason is null)
+        {
+            await OpenRejectModal(context, claimID);
+            return;
+        }
         if (await Staff(context, DiscordCaller.Roles.SysadminOnly) is null)
             return;
         if (approve)
@@ -336,4 +620,29 @@ public class AdminCommandsHandler
             await _claims.Reject(claimID, reason);
         await context.Reply(approve ? "Approved." : "Rejected.");
     }
+
+    private async Task OpenRejectModal(IDiscordInteractionContext context, int claimID)
+    {
+        if (await _caller.RequireBeforeResponding(context, DiscordCaller.Roles.SysadminOnly) is null)
+            return;
+        // Only a pending claim is rejected: said before a reason is written for nothing
+        if (!(await _claims.List(GamertagClaimStatus.Pending)).Exists(c => c.GamertagClaimID == claimID))
+        {
+            await context.EphemeralResponse(NoClaimPending);
+            return;
+        }
+        var modal = new ModalProperties(DiscordModalsContants.ClaimRejectWithParams(claimID), $"Reject claim #{claimID}")
+        {
+            new LabelProperties("Why, for the claimant (optional)", new TextInputProperties(ReasonInput, TextInputStyle.Paragraph)
+            {
+                Required = false,
+                MaxLength = GamertagClaim.MaxRejectionReasonLength,
+            }),
+        };
+        await context.Interaction.SendResponseAsync(InteractionCallback.Modal(modal));
+    }
+
+    /// <summary>The rejection modal's answer: rejected as the command rejects, an empty reason meaning none.</summary>
+    public Task SaveRejection(IDiscordModalInteractionContext context, int claimID)
+        => DecideClaim(context, claimID, approve: false, ModalAnswers.Text(context.Components, ReasonInput) ?? "");
 }

@@ -1,0 +1,256 @@
+using GrifballWebApp.Domain.Archive;
+using GrifballWebApp.Domain.League;
+using GrifballWebApp.Domain.Players;
+using GrifballWebApp.Domain.Shared;
+using GrifballWebApp.Infrastructure.Audit;
+
+namespace GrifballWebApp.Infrastructure.Test;
+
+/// <summary>
+/// What each domain event the staff audit log keeps says: its action name, subject, one-line summary and site link, from what the
+/// event's aggregate carries (a name when it has one, else the ID) and never from the database.
+/// </summary>
+[TestFixture]
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
+[Parallelizable(ParallelScope.All)]
+public class StaffActionDescriptionsTests
+{
+    private static readonly DateTime At = new(2026, 12, 2, 18, 30, 0, DateTimeKind.Utc);
+
+    private static Season Winter() => Season.Seed(seasonName: "Winter", seasonID: 12);
+    private static Team Alpha() => Team.Seed(teamName: "Alpha", seasonID: 12, teamID: 40);
+    private static Team Beta() => Team.Seed(teamName: "Beta", seasonID: 12, teamID: 41);
+
+    [Test]
+    public void SeasonEvents_NameTheSeason_AndLinkToIt()
+    {
+        var season = Winter();
+        var announced = Winter();
+        announced.Announce(At, At);
+        var locked = Season.Seed(seasonName: "Winter", seasonID: 12, captainsLocked: true);
+        var scheduled = Winter();
+        scheduled.Schedule(At.AddDays(-30), At.AddDays(-20), At.AddDays(-10), At, At.AddDays(30));
+
+        StaffActionEntry[] entries =
+        [
+            StaffActionDescriptions.Of(new SeasonCreated(season)),
+            StaffActionDescriptions.Of(new SeasonEdited(season)),
+            StaffActionDescriptions.Of(new SeasonAnnounced(season)),
+            StaffActionDescriptions.Of(new SeasonAnnounced(announced)),
+            StaffActionDescriptions.Of(new SeasonScheduled(scheduled)),
+            StaffActionDescriptions.Of(new SeasonAwardsChanged(season)),
+            StaffActionDescriptions.Of(new SeasonChampionsChanged(season)),
+            StaffActionDescriptions.Of(new SeasonTimeslotsChanged(season)),
+            StaffActionDescriptions.Of(new CaptainsLockChanged(locked)),
+            StaffActionDescriptions.Of(new CaptainsLockChanged(season)),
+            StaffActionDescriptions.Of(new SeasonCopiedFrom(season)),
+        ];
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(entries.Select(e => e.Action), Is.EqualTo(new List<string>
+            {
+                "Season created", "Season edited", "Season announced", "Season announced", "Season scheduled", "Season awards changed",
+                "Season champions changed", "Season timeslots changed", "Captains lock changed", "Captains lock changed", "Season copied from",
+            }));
+            Assert.That(entries.Select(e => e.Link), Is.All.EqualTo("/season/12"));
+            Assert.That(entries.Select(e => e.Subject), Is.All.EqualTo("season:12"));
+            Assert.That(entries[0].Summary, Is.EqualTo("Winter"));
+            Assert.That(entries[2].Summary, Is.EqualTo("Winter: not public"));
+            Assert.That(entries[3].Summary, Is.EqualTo("Winter: public from 2026-12-02 18:30 UTC"));
+            Assert.That(entries[4].Summary, Does.StartWith("Winter: ").And.Contain("2026-12-02 18:30 UTC to 2027-01-01 18:30 UTC"));
+            Assert.That(entries[8].Summary, Is.EqualTo("Winter: captains locked"));
+            Assert.That(entries[9].Summary, Is.EqualTo("Winter: captains unlocked"));
+        }
+    }
+
+    [Test]
+    public void ASeasonWithoutAName_IsItsID()
+        => Assert.That(StaffActionDescriptions.Of(new SeasonEdited(Season.Seed(seasonName: " ", seasonID: 7))).Summary, Is.EqualTo("Season 7"));
+
+    [Test]
+    public void TeamEvents_NameTheTeam_AndLinkToItsPage()
+    {
+        var team = Alpha();
+        var beta = Beta();
+
+        StaffActionEntry[] entries =
+        [
+            StaffActionDescriptions.Of(new TeamFormed(team)),
+            StaffActionDescriptions.Of(new TeamRenamed(team)),
+            StaffActionDescriptions.Of(new TeamCaptainChanged(team)),
+            StaffActionDescriptions.Of(new TeamRosterChanged(team, [1, 2, 3])),
+            StaffActionDescriptions.Of(new TeamRosterChanged(team, [1])),
+            StaffActionDescriptions.Of(new TeamDisbanded(team, [1, 2])),
+            StaffActionDescriptions.Of(new PlayerDrafted(team, 5, 2, 9)),
+            StaffActionDescriptions.Of(new PlayerUndrafted(team, 5, 9)),
+            StaffActionDescriptions.Of(new PickMoved(team, team, 5, 3, 9, 9)),
+            StaffActionDescriptions.Of(new PickMoved(team, beta, 5, 3, 9, 8)),
+        ];
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(entries.Select(e => e.Action), Is.EqualTo(new List<string>
+            {
+                "Team formed", "Team renamed", "Team captain changed", "Team roster changed", "Team roster changed", "Team disbanded",
+                "Player drafted", "Player undrafted", "Pick moved", "Pick moved",
+            }));
+            Assert.That(entries[..9].Where((_, i) => i != 5).Select(e => e.Link), Is.All.EqualTo("/season/12/team/40"));
+            Assert.That(entries[5].Link, Is.EqualTo("/season/12"), "A disbanded team has no page left: the season's");
+            Assert.That(entries[9].Link, Is.EqualTo("/season/12/team/41"), "A pick traded away is on the page of the team it went to");
+            Assert.That(entries.Select(e => e.Summary), Is.EqualTo(new List<string>
+            {
+                "Alpha", "Now Alpha", "Alpha: no captain", "Alpha: 3 players changed", "Alpha: 1 player changed", "Alpha with 2 players",
+                "User #5 to Alpha in round 2", "User #5 off Alpha", "User #5 to round 3 of Alpha", "User #5 from Alpha to Beta, round 3",
+            }));
+            Assert.That(entries.Select(e => e.Subject), Is.EqualTo(new List<string>
+            {
+                "team:40", "team:40", "team:40", "team:40", "team:40", "team:40",
+                "team:40:user:5", "team:40:user:5", "team:40:user:5", "team:41:user:5",
+            }), "A player's own subject, so two picks of one commit are two entries");
+        }
+    }
+
+    [Test]
+    public void ATeamWithoutAName_IsItsID()
+        => Assert.That(StaffActionDescriptions.Of(new TeamFormed(Team.Seed(teamName: "", seasonID: 12, teamID: 41))).Summary, Is.EqualTo("Team 41"));
+
+    [Test]
+    public void MatchEvents_NameTheTeams_WhenTheyAreLoaded_AndLinkToTheMatch()
+    {
+        var season = Winter();
+        var alpha = Alpha();
+        var beta = Beta();
+        var match = SeasonMatch.Seed(season, alpha, beta, scheduledTime: At);
+        match.SeasonMatchID = 55;
+        var bare = SeasonMatch.Seed(12, null, null);
+        bare.SeasonMatchID = 56;
+
+        StaffActionEntry[] entries =
+        [
+            StaffActionDescriptions.Of(new SeasonMatchCreated(match)),
+            StaffActionDescriptions.Of(new SeasonMatchCanceled(match)),
+            StaffActionDescriptions.Of(new SeasonMatchScheduled(match)),
+            StaffActionDescriptions.Of(new SeasonMatchScheduled(bare)),
+            StaffActionDescriptions.Of(new SeasonMatchTeamsChanged(match)),
+            StaffActionDescriptions.Of(new SeasonMatchDecided(match, SeasonMatchDecision.Forfeit)),
+            StaffActionDescriptions.Of(new SeasonMatchReopened(match)),
+            StaffActionDescriptions.Of(new SeasonMatchResultChanged(bare)),
+        ];
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(entries.Select(e => e.Action), Is.EqualTo(new List<string>
+            {
+                "Match created", "Match canceled", "Match scheduled", "Match scheduled", "Match teams changed", "Match decided", "Match reopened", "Match result changed",
+            }));
+            Assert.That(entries.Select(e => e.Summary), Is.EqualTo(new List<string>
+            {
+                "Match 55: Alpha vs Beta", "Match 55: Alpha vs Beta", "Match 55: Alpha vs Beta at 2026-12-02 18:30 UTC", "Match 56 unscheduled",
+                "Match 55: Alpha vs Beta", "Match 55: Alpha vs Beta by forfeit", "Match 55: Alpha vs Beta", "Match 56",
+            }));
+            Assert.That(entries.Select(e => e.Link), Is.EqualTo(new List<string>
+            {
+                "/seasonmatch/55", "/season/12", "/seasonmatch/55", "/seasonmatch/56", "/seasonmatch/55", "/seasonmatch/55", "/seasonmatch/55", "/seasonmatch/56",
+            }));
+            Assert.That(entries.Select(e => e.Subject), Is.EqualTo(new List<string> { "match:55", "match:55", "match:55", "match:56", "match:55", "match:55", "match:55", "match:56" }));
+        }
+    }
+
+    [Test]
+    public void ARescheduleChange_SaysItsStatus_AndLinksToItsMatch()
+    {
+        var reschedule = MatchReschedule.Request(55, null, At, "a game", 7, At);
+
+        var entry = StaffActionDescriptions.Of(new RescheduleChanged(reschedule));
+
+        Assert.That((entry.Action, entry.Summary, entry.Link), Is.EqualTo(("Reschedule changed", "Reschedule of match 55 is pending", "/seasonmatch/55")));
+    }
+
+    [Test]
+    public void AMerge_NamesTheUsersByID_NeverByTheirLoginNames()
+    {
+        var merge = UserMerge.Record(At, MergeTrigger.Manual, 3, null, 1, "login-of-source", 2, "login-of-target", "{}", 0, 0, 0);
+
+        var merged = StaffActionDescriptions.Of(new UserMergeChanged(merge));
+        merge.Undo(At.AddHours(1), 3, null);
+        var undone = StaffActionDescriptions.Of(new UserMergeChanged(merge));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((merged.Action, merged.Summary, merged.Link), Is.EqualTo(("Users merged", "User #1 merged into User #2", "/usermanagement/merges")));
+            Assert.That((undone.Action, undone.Summary, undone.Link), Is.EqualTo(("Merge undone", "Merge of User #1 into User #2 undone", "/usermanagement/merges")));
+        }
+    }
+
+    [Test]
+    public void AGamertagClaim_SaysItsStatus_AndLinksToTheClaims()
+    {
+        var claim = GamertagClaim.Suggest(GamertagClaimKind.SetGamertag, 1234, "Some Tag", "sometag", 9);
+        var pending = StaffActionDescriptions.Of(new GamertagClaimChanged(claim));
+        claim.Approve(3, At);
+        var approved = StaffActionDescriptions.Of(new GamertagClaimChanged(claim));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((pending.Action, pending.Summary, pending.Link), Is.EqualTo(("Gamertag claim pending", "Claim of Some Tag is pending", "/usermanagement/claims")));
+            Assert.That((approved.Action, approved.Summary), Is.EqualTo(("Gamertag claim approved", "Claim of Some Tag is approved")));
+        }
+    }
+
+    [Test]
+    public void StatFlagEvents_LinkToTheFlags()
+    {
+        var flag = StatFlag.Found(StatFlagRule.ScoreDoesNotMatchGoals, null, 8, null, 5, "The score is off", At);
+
+        StaffActionEntry[] entries =
+        [
+            StaffActionDescriptions.Of(new StatFlagCleared(flag)),
+            StaffActionDescriptions.Of(new StatFlagDismissed(flag)),
+            StaffActionDescriptions.Of(new StatFlagReopened(flag)),
+        ];
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(entries.Select(e => e.Action), Is.EqualTo(new List<string> { "Stat flag cleared", "Stat flag dismissed", "Stat flag reopened" }));
+            Assert.That(entries.Select(e => e.Link), Is.All.EqualTo("/stat-flags"));
+            Assert.That(entries.Select(e => e.Summary), Is.All.EqualTo("Flag 0: The score is off"));
+        }
+    }
+
+    [Test]
+    public void AUserChange_LinksToTheirProfile_ByTheDisplayNameOrTheID()
+    {
+        var named = User.Seed(userName: "login-name", displayName: "Shown Name", id: 31);
+        var unnamed = User.Seed(userName: "login-name", id: 32);
+
+        var withName = StaffActionDescriptions.Of(new UserChanged(named));
+        var withoutName = StaffActionDescriptions.Of(new UserChanged(unnamed));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((withName.Action, withName.Summary, withName.Link, withName.Subject), Is.EqualTo(("User changed", "Shown Name", "/profile/31", "user:31")));
+            Assert.That(withoutName.Summary, Is.EqualTo("User #32"), "Never the login name");
+        }
+    }
+
+    [Test]
+    public void UsersNamed_AreTheOnesTheMoreSpecificEventsOfACommitName()
+    {
+        var team = Alpha();
+        var merge = UserMerge.Record(At, MergeTrigger.Manual, 3, null, 1, null, 2, null, "{}", 0, 0, 0);
+        var claim = GamertagClaim.FromDiscordMatch(10, null, "Tag", "tag", 11);
+        var flag = StatFlag.Found(StatFlagRule.ScoreDoesNotMatchGoals, null, 8, null, 12, "r", At);
+        var flagWithoutPlayer = StatFlag.Found(StatFlagRule.ScoreDoesNotMatchGoals, null, 9, null, null, "r", At);
+        IDomainEvent[] commit =
+        [
+            new PlayerDrafted(team, 20, 1, null), new PlayerUndrafted(team, 21, null), new PickMoved(team, team, 22, 1, null, null),
+            new TeamRosterChanged(team, [23, 24]), new TeamDisbanded(team, [25]), new UserMergeChanged(merge), new GamertagClaimChanged(claim),
+            new StatFlagCleared(flag), new StatFlagDismissed(flag), new StatFlagReopened(flagWithoutPlayer), new SeasonEdited(Winter()),
+        ];
+
+        var named = StaffActionDescriptions.UsersNamed(commit);
+
+        Assert.That(named, Is.EquivalentTo(new List<int> { 20, 21, 22, 23, 24, 25, 1, 2, 10, 11, 12 }));
+    }
+}

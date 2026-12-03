@@ -17,5 +17,7 @@ export const STAT_FLAG_RULE: StatFlagRule[] = [
   'SeriesDoesNotMatchGames',
   'KillsDoNotMatchDeaths',
   'DateOutsideMatchWeek',
-  'StatsExceedGameLength'
+  'StatsExceedGameLength',
+  'PossibleDuplicateGame',
+  'UnusualForPlayer'
 ];

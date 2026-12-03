@@ -40,6 +40,12 @@
       <img src="https://assets-global.website-files.com/6257adef93867e50d84d30e2/636e0b5061df29d55a92d945_full_logo_blurple_RGB.svg"
            alt="Sign in with Discord" width="509" height="96">
     </a>
+    @if (xboxErrorText(); as error) {
+    <p class="login-error" role="alert">{{ error }}</p>
+    }
+    @if (xboxOffered()) {
+    <a class="hud-btn login-xbox" [href]="xboxUrl()">Sign in with Xbox</a>
+    }
 
     <h2 class="hud-h2">Not registered?</h2>
     <a class="hud-btn" [routerLink]="['/register']">Register</a>

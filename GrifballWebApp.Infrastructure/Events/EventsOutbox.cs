@@ -72,7 +72,7 @@ public sealed class SeasonAnnouncementHandler(IDiscordRestClient discord, IOptio
         var matchEmbeds = new List<EmbedProperties>();
         matchEmbeds.Add(matchesSummaryEmbed);
 
-        var gt = new ButtonProperties(DiscordButtonContants.SetGamertag, "Set Gamertag", ButtonStyle.Primary);
+        var gt = new ButtonProperties(DiscordButtonContants.SetGamertag, "Verify Gamertag", ButtonStyle.Primary);
 
         ActionRowProperties actionRow = new([gt]);
 

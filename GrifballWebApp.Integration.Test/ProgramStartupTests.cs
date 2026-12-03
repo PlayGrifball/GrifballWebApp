@@ -62,20 +62,33 @@ public class ProgramStartupTests
         "GrifballWebApp.Server.Commands.AdminCommands+Draft",
         "GrifballWebApp.Server.Commands.AdminCommands+Halo",
         "GrifballWebApp.Server.Commands.AdminCommands+Jobs",
+        "GrifballWebApp.Server.Commands.AdminCommands+LateLeague",
+        "GrifballWebApp.Server.Commands.AdminCommands+LowPriority",
         "GrifballWebApp.Server.Commands.AdminCommands+Match",
+        "GrifballWebApp.Server.Commands.AdminCommands+Rating",
         "GrifballWebApp.Server.Commands.AdminCommands+Schedule",
         "GrifballWebApp.Server.Commands.AdminCommands+Season",
+        "GrifballWebApp.Server.Commands.AdminCommands+Strike",
+        "GrifballWebApp.Server.Commands.AdminButtonInteractions",
+        "GrifballWebApp.Server.Commands.AdminModalInteractions",
+        "GrifballWebApp.Server.Commands.CommandViewButtonInteractions",
+        "GrifballWebApp.Server.Commands.CommandViewStringMenuInteractions",
         "GrifballWebApp.Server.Commands.AvailabilityCommands",
         "GrifballWebApp.Server.Commands.BrowseCommands",
         "GrifballWebApp.Server.Commands.HelpCommands",
         "GrifballWebApp.Server.Commands.LateLeagueCommands",
+        "GrifballWebApp.Server.Commands.LateLeagueEventAutocomplete",
         "GrifballWebApp.Server.Commands.LeaderboardCommands",
         "GrifballWebApp.Server.Commands.MatchCommands",
+        "GrifballWebApp.Server.Commands.MatchModalInteractions",
         "GrifballWebApp.Server.Commands.MeCommands",
         "GrifballWebApp.Server.Commands.PlayerAutocomplete",
         "GrifballWebApp.Server.Commands.PlayerCommands",
         "GrifballWebApp.Server.Commands.QueueCommands",
         "GrifballWebApp.Server.Commands.RegionAutocomplete",
+        "GrifballWebApp.Server.Commands.RegionModalInteractions",
+        "GrifballWebApp.Server.Commands.RescheduleMatchAutocomplete",
+        "GrifballWebApp.Server.Commands.RescheduleModalInteractions",
         "GrifballWebApp.Server.Commands.RescheduleCommands",
         "GrifballWebApp.Server.Commands.RescheduleTimeAutocomplete",
         "GrifballWebApp.Server.Commands.SeasonAutocomplete",
@@ -84,14 +97,20 @@ public class ProgramStartupTests
         "GrifballWebApp.Server.Commands.SignupCommands",
         "GrifballWebApp.Server.Commands.StaffSeasonAutocomplete",
         "GrifballWebApp.Server.Commands.StaffSeasonMatchAutocomplete",
+        "GrifballWebApp.Server.Commands.StaffLateLeagueMatchAutocomplete",
         "GrifballWebApp.Server.Commands.TeamAutocomplete",
         "GrifballWebApp.Server.Commands.TeamCommands",
+        "GrifballWebApp.Server.Commands.UserCommandModals",
+        "GrifballWebApp.Server.Commands.UserCommands",
+        "GrifballWebApp.Server.ChatConfirmButtonInteractions",
+        "GrifballWebApp.Server.ChatFormButtonInteractions",
+        "GrifballWebApp.Server.ChatFormModalInteractions",
         "GrifballWebApp.Server.DiscordCommands",
         "GrifballWebApp.Server.GamertagAutocomplete",
         "GrifballWebApp.Server.Matchmaking.ButtonInteractions",
-        "GrifballWebApp.Server.Matchmaking.ModalInteractions",
         "GrifballWebApp.Server.Matchmaking.StringMenuInteractions",
         "GrifballWebApp.Server.Signups.ButtonInteractions",
+        "GrifballWebApp.Server.Signups.ModalInteractions",
         "GrifballWebApp.Server.Teams.StringMenuInteractions",
     ];
 
@@ -659,6 +678,9 @@ public class ProgramStartupTests
             Assert.That(hostedTypes, Does.Contain(typeof(GrifballWebApp.Server.SignalR.HubSessionSweep)).And.Contain(typeof(GrifballWebApp.Server.SignalR.HubUserSessionsListener)), "the hubs' pods");
             Assert.That(factory.Services.GetServices<GrifballWebApp.Application.Identity.IUserSessions>().Count(), Is.EqualTo(1), "registered once");
             Assert.That(factory.GatewayClientRegistered, Is.False, "No Discord gateway in the API role");
+            using var scope = factory.Services.CreateScope();
+            Assert.That(scope.ServiceProvider.GetRequiredService<GrifballWebApp.Application.Tools.ISlashCommandCatalog>(), Is.TypeOf<GrifballWebApp.Application.Tools.NoSlashCommands>());
+            Assert.That(scope.ServiceProvider.GetRequiredService<GrifballWebApp.Application.Profile.IDiscordGamertagSetter>(), Is.TypeOf<DiscordSetGamertag>(), "It needs no gateway, so every role has the real one");
             Assert.That(factory.HostedServices.Where(IsNetCord), Is.Empty);
             foreach (var workerOnly in AppRole.WorkerHostedServices)
                 Assert.That(hostedTypes, Does.Not.Contain(workerOnly));
@@ -791,7 +813,9 @@ public class ProgramStartupTests
         var settings = NormalModeSettings();
         settings[AppRole.ConfigurationKey] = "discord";
 
-        await using var factory = new StartupFactory(settings, removeDiscordHostedServices: true);
+        Type? catalogImplementation = null;
+        await using var factory = new StartupFactory(settings, removeDiscordHostedServices: true, services =>
+            catalogImplementation = services.Last(d => d.ServiceType == typeof(GrifballWebApp.Application.Tools.ISlashCommandCatalog)).ImplementationType);
         using var client = factory.CreateClient();
 
         var hostedTypes = factory.HostedServices.Select(ImplementationOf).ToList();
@@ -805,6 +829,7 @@ public class ProgramStartupTests
             Assert.That(hostedTypes, Does.Not.Contain(typeof(Quartz.QuartzHostedService)), "The jobs are the workers'");
             Assert.That(hostedTypes, Does.Not.Contain(typeof(RecurringJobSeeder)));
             Assert.That(hostedTypes, Does.Not.Contain(typeof(GrifballWebApp.Historical.Worker.HistoricalImportWorker)));
+            Assert.That(catalogImplementation, Is.EqualTo(typeof(GrifballWebApp.Server.Commands.DiscordSlashCommandCatalog)), "The bot knows its commands");
         }
 
         var checks = factory.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations.Select(r => r.Name);

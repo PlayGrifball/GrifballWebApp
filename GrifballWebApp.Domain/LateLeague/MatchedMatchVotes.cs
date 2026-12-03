@@ -54,3 +54,20 @@ public enum PlayerReassignment
     /// <summary>Both are in a match still being played: refused, nothing changed.</summary>
     BothInActiveMatch,
 }
+
+/// <summary>What came of swapping two players between a match's sides (<see cref="MatchedMatch.SwapPlayers"/>).</summary>
+public enum SwapResult
+{
+    /// <summary>They changed sides.</summary>
+    Swapped,
+    /// <summary>The match is not being played any more.</summary>
+    MatchOver,
+    /// <summary>The same player twice.</summary>
+    SamePlayer,
+    /// <summary>One of them is not a player of the match.</summary>
+    NotAPlayer,
+    /// <summary>One of them was kicked out of it.</summary>
+    Kicked,
+    /// <summary>Both are on one side: nothing to swap.</summary>
+    SameSide,
+}

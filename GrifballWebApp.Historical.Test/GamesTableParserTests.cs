@@ -146,6 +146,42 @@ public class GamesTableParserTests
         }
     }
 
+    private static readonly string[] ReportedPlayers = ["A", "B"];
+
+    [Test]
+    public void Reported_ATeamReportedInAnotherCase_IsTheTeam_AndADeletedGamesLinesAreNoWarning()
+    {
+        // agla_gamesreported's "Four guys one ball" of "Four Guys One Ball", and the lines of the games the site deleted
+        var config = new HistoricalSourceConfig
+        {
+            Tables =
+            [
+                new()
+                {
+                    Sheet = "stats", Game = "reach", SeasonColumn = "season", DivisionColumn = "ispro",
+                    Teams = new() { Sheet = "teams", Key = "teamname", Column = "teamname" },
+                    Seasons = new() { ["1"] = new() { Name = "S1", Divisions = new() { ["0"] = "Amateur" } } },
+                },
+            ],
+            GameTables = [new() { Sheet = "reported", Layout = GamesTableLayout.Reported, Stats = "stats", PlayersSheet = "lines", DeletedSheet = "deleted" }],
+        };
+        var build = Build("agla", Workbook(
+            ("stats", [Row("season", "teamname", "gamertag", "kills"), Row(1, "Four Guys", "A", 5)]),
+            ("teams", [Row("teamname", "ispro"), Row("Four Guys", 0), Row("Others", 0)]),
+            ("reported", [Row("index", "gameid", "winning_team", "losing_team", "game_date", "g_season", "forfeit"), Row(1, 5, "Four guys", "Others", 0, 1, 0), Row(2, 6, "Others", "Four Guys", 0, 1, 0)]),
+            ("lines", [Row("gameid", "gamertag", "teamname", "kills"), Row(5, "A", "Four Guys", 3), Row(5, "B", "Others", 2), Row(6, "A", "Four Guys", 1)]),
+            ("deleted", [Row("gameid"), Row(6)])), config);
+
+        var game = Games(build, "reported").Single();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(game.SeasonSourceId, Is.EqualTo("agla/stats#s1_Amateur"));
+            Assert.That(Sides(game), Is.EqualTo(new[] { (1, (string?)"Four Guys", Outcomes.Won, (int?)null), (2, "Others", Outcomes.Lost, null) }));
+            Assert.That(game.Players.Select(p => p.Gamertag), Is.EqualTo(ReportedPlayers));
+            Assert.That(build.Warnings, Has.None.Contain("reported:"));
+        }
+    }
+
     [Test]
     public void Reported_TheLeaguesTeams_TheirCaptainsAndRosters_AreItsStandingsByDivision()
     {

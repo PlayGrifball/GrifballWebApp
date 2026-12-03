@@ -1,0 +1,37 @@
+<section class="hud-section" aria-labelledby="late-league-events">
+  <h2 id="late-league-events" class="hud-h2">Events</h2>
+  <p class="hud-muted intro">Time-boxed leaderboards over the queue's games: rank first in an event's metric before it ends.</p>
+  @if (isStaff()) {
+    <div class="hud-actions">
+      <a mat-flat-button routerLink="/late-league/events/new">New event</a>
+    </div>
+  }
+
+  @if (firstLoad()) {
+    <app-skeleton label="the events" shape="lines" [count]="3" />
+  } @else if (failed()) {
+    <div class="hud-empty hud-empty--error" role="alert">Failed to load the events</div>
+  } @else if (events(); as list) {
+    @if (!any()) {
+      <p class="hud-muted">There are no events yet.</p>
+    }
+    <ng-template #eventList let-title let-id="id" let-items="items">
+      @if (items.length) {
+        <h3 [id]="id" class="heading">{{title}}</h3>
+        <ul class="events" [attr.aria-labelledby]="id">
+          @for (e of items; track e.lateLeagueEventID) {
+            <li>
+              <a class="hud-text-link" [routerLink]="['/late-league/events', e.lateLeagueEventID]">{{e.name}}</a>
+              <span class="hud-muted">
+                {{ranksBy(e)}} · <time [attr.datetime]="e.startsAt">{{e.startsAt | leagueTime:'LLL d'}}</time> – <time [attr.datetime]="e.endsAt">{{e.endsAt | leagueTime:'LLL d, y'}}</time>
+              </span>
+            </li>
+          }
+        </ul>
+      }
+    </ng-template>
+    <ng-container *ngTemplateOutlet="eventList; context: { $implicit: 'Current', id: 'late-league-events-current', items: list.current }" />
+    <ng-container *ngTemplateOutlet="eventList; context: { $implicit: 'Upcoming', id: 'late-league-events-upcoming', items: list.upcoming }" />
+    <ng-container *ngTemplateOutlet="eventList; context: { $implicit: 'Past', id: 'late-league-events-past', items: list.past }" />
+  }
+</section>

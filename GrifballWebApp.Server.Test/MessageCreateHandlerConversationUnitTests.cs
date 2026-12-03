@@ -16,6 +16,7 @@ using Microsoft.Extensions.Logging;
 using NetCord.Rest;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using System.Text.Json;
 using DiscordUser = GrifballWebApp.Domain.Players.DiscordUser;
 
@@ -36,6 +37,19 @@ public class MessageCreateHandlerConversationUnitTests : SqliteGrifballContextFi
     private const ulong AuthorId = 5;
     private static readonly ulong[] MentionsTheBot = [BotId];
     private static readonly string[] HiThere = ["Hi there"];
+    private static readonly string[] TapIt = ["Tap it to join."];
+    private static readonly string[] ConfirmOrCancelA1 = ["chatconfirm:a1:yes", "chatconfirm:a1:no"];
+    private static readonly string[] OfferedOnly = [GrifballWebApp.Infrastructure.Discord.DiscordButtonContants.JoinQueue];
+
+    /// <summary>The bot's commands, as its registry has them: offer_button is for a host that has some.</summary>
+    private sealed class BotCommands : ISlashCommandCatalog
+    {
+        public IReadOnlyList<SlashCommandDto> Commands() => [new("/help", "Help")];
+    }
+
+    /// <summary>The model's call of offer_button for a <paramref name="kind"/> button.</summary>
+    private static FunctionCallContent OfferButton(ChatButtonKind kind)
+        => new("offer-1", GrifTools.OfferButton, new Dictionary<string, object?> { ["kind"] = kind });
     private static readonly string[] ShownInFull = ["This first chunk is over 25 characters!"];
     private static readonly string[] ChannelQuestion = ["Channel question"];
     private static readonly string[] ChannelQuestionThenHello = ["Channel question", "hello"];
@@ -48,6 +62,8 @@ public class MessageCreateHandlerConversationUnitTests : SqliteGrifballContextFi
     private readonly IDataPullService _dataPull = Substitute.For<IDataPullService>();
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 11, 1, 12, 0, 0, TimeSpan.Zero));
     private bool _modelConfigured = true;
+    /// <summary>Whether the settings turn the chat's forms off (<see cref="ChatForms.EnabledKey"/>).</summary>
+    private bool _formsOff;
     /// <summary>What reading the models throws as a reply starts (as the author's choice and month, read from the database, may).</summary>
     private Exception? _modelsFail;
     private readonly ChatLimits _limits = new();
@@ -83,6 +99,8 @@ public class MessageCreateHandlerConversationUnitTests : SqliteGrifballContextFi
             .AddSingleton(_dataPull)
             // get_recent_games finds the account by gamertag through it
             .AddTransient<GrifballWebApp.Application.XboxAccounts.XboxAccountService>()
+            // get_player_image's, and the pictures a reply names
+            .AddTransient<GrifballWebApp.Application.XboxAccounts.XboxImageService>()
             .AddTransient<GrifballWebApp.Application.Seasons.SeasonVisibility>()
             // get_season's
             .AddTransient<GrifballWebApp.Application.Seasons.SeasonService>()
@@ -91,8 +109,14 @@ public class MessageCreateHandlerConversationUnitTests : SqliteGrifballContextFi
             .AddTransient<GrifballWebApp.Application.MatchPlanner.MatchPlannerService>()
             .AddTransient<GrifballWebApp.Application.Grades.GradesService>()
             .AddTransient<GrifballWebApp.Application.Signups.SignupsService>()
+            // get_season_availability's, and get_upcoming_events'
+            .AddTransient<GrifballWebApp.Application.Availability.AvailabilityService>()
+            .AddTransient<GrifballWebApp.Application.Home.HomeEventsService>()
             .AddSingleton(Substitute.For<GrifballWebApp.Application.Brackets.IBracketService>())
             .AddSingleton<IChatWaiting, MemoryChatWaiting>()
+            .AddSingleton<IChatForms>(new MemoryChatForms(TimeProvider.System))
+            // offer_button's: the bot's commands are there
+            .AddSingleton<GrifballWebApp.Application.Tools.ISlashCommandCatalog>(new BotCommands())
             // The season tools' draft helper, with the leaderboards' careers it reads
             .AddTransient<GrifballWebApp.Application.Draft.DraftHelperService>()
             .AddTransient<GrifballWebApp.Application.Leaderboards.LeaderboardsService>()
@@ -106,7 +130,7 @@ public class MessageCreateHandlerConversationUnitTests : SqliteGrifballContextFi
             chatClients.Models.Returns(_ => throw fail);
         chatClients.Create(Arg.Any<ChatModelOption>()).Returns(models.Length == 1 ? models[0] : new ChatClientSequence(models));
         _chatClients = chatClients;
-        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Discord:ClientId"] = BotId.ToString() }).Build();
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Discord:ClientId"] = BotId.ToString(), ["BaseUrl"] = "https://grif.test", [ChatForms.EnabledKey] = _formsOff ? "false" : null }).Build();
         var scopes = _services.GetRequiredService<IServiceScopeFactory>();
         return new MessageCreateHandler(_rest, config, scopes, _ambient, _logger, new GrifChat(new ChatModel(chatClients, NullLoggerFactory.Instance), scopes, _limits,
             new ChatAccounts(scopes, _time, NullLogger<ChatAccounts>.Instance)), _time);
@@ -195,7 +219,7 @@ public class MessageCreateHandlerConversationUnitTests : SqliteGrifballContextFi
                 (ChatRole.Assistant, "Earlier answer"),
                 (ChatRole.User, "hello"),
             }));
-            Assert.That(model.Options!.Instructions, Does.Contain("You are a Discord bot"));
+            Assert.That(model.Options!.Instructions, Does.Contain(ChatHost.Discord.About));
             // The author has no linked account: every chat tool but the pull tools, which only some roles may use
             Assert.That(model.Options!.Tools!.Select(x => x.Name), Is.EquivalentTo(GrifTools.Chat.Where(t => !t.StartsWith("pull_", StringComparison.Ordinal))));
             // The two users were there already: not added again
@@ -455,7 +479,7 @@ public class MessageCreateHandlerConversationUnitTests : SqliteGrifballContextFi
         await Handler(model).HandleAsync(DirectMessage());
 
         AssertNothingLogged();
-        Assert.That(ToolNames(model), Is.EquivalentTo(GrifTools.Chat));
+        Assert.That(ToolNames(model), Is.EquivalentTo(GrifTools.Chat.Concat(GrifTools.PrivateOnly)));
     }
 
     [Test]
@@ -667,6 +691,378 @@ public class MessageCreateHandlerConversationUnitTests : SqliteGrifballContextFi
         }
     }
 
+    /// <summary>
+    /// The DM holds the bot's message 5 with <paramref name="rows"/> of buttons (each row its custom IDs), before the author's "hello" (10):
+    /// the message, to see what is done to it.
+    /// </summary>
+    private IDiscordRestMessage DmHoldsButtons(params string[][] rows)
+    {
+        var built = GatewayMessages.Build(BotId, direct: true,
+            components: [.. rows.Select(row => (object)new { type = 1, components = row.Select(id => new { type = 2, style = 1, label = id, custom_id = id }).ToArray() })]);
+        var wrapped = new List<IDiscordMessageComponent>();
+        foreach (var component in built.Components)
+        {
+            var wrapper = Substitute.For<IDiscordMessageComponent>();
+            wrapper.Original.Returns(component);
+            wrapped.Add(wrapper);
+        }
+        var withButtons = Substitute.For<IDiscordRestMessage>();
+        withButtons.Id.Returns(5ul);
+        withButtons.Author.Id.Returns(BotId);
+        withButtons.Content.Returns("This waits for you.");
+        withButtons.Components.Returns(wrapped);
+        var hello = Substitute.For<IDiscordRestMessage>();
+        hello.Id.Returns(10ul);
+        hello.Author.Id.Returns(AuthorId);
+        hello.Content.Returns("hello");
+        IDiscordRestMessage[] messages = [hello, withButtons];
+        _rest.GetMessagesAsync(20ul, Arg.Any<PaginationProperties<ulong>>(), Arg.Any<RestRequestProperties>()).Returns(_ => messages.ToAsyncEnumerable());
+        return withButtons;
+    }
+
+    /// <summary>A change waiting for <paramref name="user"/>'s answer in their DM, as "a1", asked for by <paramref name="model"/>.</summary>
+    private async Task<string> WaitingFor(GrifballWebApp.Domain.Players.User user, string model = "ollama")
+    {
+        var accounts = new ChatAccounts(_services!.GetRequiredService<IServiceScopeFactory>(), _time, NullLogger<ChatAccounts>.Instance);
+        var asker = ChatLimits.Asker(new ToolCaller(user.Id, []), "");
+        await accounts.SaveWaitingAsync(ChatHost.DiscordDirect, asker, new ChatAction("a1", model, "forfeit_season_match(seasonMatchID: 12)",
+            [new ChatActionCall("r1", "call-1", "forfeit_season_match", "{\"seasonMatchID\":12}")]));
+        return asker;
+    }
+
+    private NetCord.Gateway.Message TypedInTheDm(string content)
+        => GatewayMessages.Build(AuthorId, restClient: new RestClient(new RestClientConfiguration { RequestHandler = _discord }), direct: true, content: content);
+
+    private static int Modified(IDiscordRestMessage message) => message.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IDiscordRestMessage.ModifyAsync));
+
+    [Test]
+    public async Task HandleAsync_ATypedAnswer_TakesConfirmAndCancelOffTheEarlierMessage_TheOfferedButtonsStay()
+    {
+        var user = await AddUser(AuthorId, "Staffer", GrifballWebApp.Application.Identity.SiteRoles.Commissioner);
+        var withButtons = DmHoldsButtons(ConfirmOrCancelA1, OfferedOnly);
+        Action<IDiscordMessageOptions>? edit = null;
+        var sentFirst = -1;
+        withButtons.ModifyAsync(Arg.Do<Action<IDiscordMessageOptions>>(a => { edit = a; sentFirst = _discord.SentMessages().Count; }), Arg.Any<RestRequestProperties?>(), Arg.Any<CancellationToken>()).Returns(withButtons);
+        var handler = Handler(new ScriptedChatClient((TimeSpan.Zero, "Left as it was.")));
+        await WaitingFor(user);
+
+        await handler.HandleAsync(TypedInTheDm("no"));
+
+        var options = Substitute.For<IDiscordMessageOptions>();
+        IEnumerable<IMessageComponentProperties>? kept = null;
+        options.WithComponents(Arg.Do<IEnumerable<IMessageComponentProperties>?>(c => kept = c)).Returns(options);
+        edit?.Invoke(options);
+        AssertNothingLogged();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(kept?.OfType<ActionRowProperties>().Select(row => string.Join(",", row.OfType<ButtonProperties>().Select(b => b.CustomId))),
+                Is.EqualTo(OfferedOnly));
+            Assert.That(_discord.SentMessages().Single().Body.GetProperty("content").GetString(), Is.EqualTo("Left as it was."));
+            Assert.That(sentFirst, Is.EqualTo(1), "the reply first, the edit after it");
+        }
+    }
+
+    [Test]
+    public async Task HandleAsync_AChangeDroppedAsItsModelIsGone_LosesItsConfirmAndCancel()
+    {
+        var user = await AddUser(AuthorId, "Staffer", GrifballWebApp.Application.Identity.SiteRoles.Commissioner);
+        var withButtons = DmHoldsButtons(ConfirmOrCancelA1);
+        var handler = Handler(new ScriptedChatClient((TimeSpan.Zero, "Never")));
+        await WaitingFor(user, model: "no-longer-configured");
+
+        await handler.HandleAsync(TypedInTheDm("yes"));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_discord.SentMessages().Single().Body.GetProperty("content").GetString(), Is.EqualTo(GrifChat.ModelGone));
+            Assert.That(Modified(withButtons), Is.EqualTo(1), "nothing waits for them now");
+        }
+    }
+
+    [Test]
+    public async Task HandleAsync_ATypedAnswerTheChatRefuses_LeavesConfirmAndCancel_AsTheChangeStillWaits()
+    {
+        var user = await AddUser(AuthorId, "Staffer", GrifballWebApp.Application.Identity.SiteRoles.Commissioner);
+        var withButtons = DmHoldsButtons(ConfirmOrCancelA1);
+        var handler = Handler(new ScriptedChatClient((TimeSpan.Zero, "Never")));
+        var asker = await WaitingFor(user);
+        var (busy, _) = _limits.TryStart(asker);
+
+        using (busy)
+            await handler.HandleAsync(TypedInTheDm("yes"));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_discord.SentMessages().Single().Body.GetProperty("content").GetString(), Is.EqualTo(ChatLimits.Busy));
+            Assert.That(Modified(withButtons), Is.Zero);
+        }
+    }
+
+    [Test]
+    public async Task HandleAsync_ConfirmAndCancelThatCantBeTakenOff_AreLogged_AndTheReplyGoesOn()
+    {
+        var user = await AddUser(AuthorId, "Staffer", GrifballWebApp.Application.Identity.SiteRoles.Commissioner);
+        var withButtons = DmHoldsButtons(ConfirmOrCancelA1);
+        withButtons.ModifyAsync(Arg.Any<Action<IDiscordMessageOptions>>(), Arg.Any<RestRequestProperties?>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException("Discord is down"));
+        var handler = Handler(new ScriptedChatClient((TimeSpan.Zero, "Left as it was.")));
+        await WaitingFor(user);
+
+        await handler.HandleAsync(TypedInTheDm("no"));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_logger.Entries.Single().Level, Is.EqualTo(LogLevel.Warning));
+            Assert.That(_logger.Entries.Single().Exception, Is.TypeOf<InvalidOperationException>());
+            Assert.That(_discord.SentMessages().Single().Body.GetProperty("content").GetString(), Is.EqualTo("Left as it was."));
+        }
+    }
+
+    [Test]
+    public async Task HandleAsync_AButtonTheModelOffered_IsUnderTheReply()
+    {
+        var model = new ScriptedChatClient((TimeSpan.Zero, "Tap it to join.")) { Call = OfferButton(ChatButtonKind.JoinQueue) };
+
+        await Handler(model).HandleAsync(MessageToTheBot());
+
+        AssertNothingLogged();
+        var body = _discord.SentMessages().Single().Body;
+        var button = body.GetProperty("components")[0].GetProperty("components")[0];
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(body.GetProperty("content").GetString(), Is.EqualTo("Tap it to join."));
+            Assert.That(button.GetProperty("custom_id").GetString(), Is.EqualTo(GrifballWebApp.Infrastructure.Discord.DiscordButtonContants.JoinQueue));
+            Assert.That(await SavedReplies(), Is.EqualTo(TapIt));
+        }
+    }
+
+    /// <summary>The model's call of offer_form: a title and a short field.</summary>
+    private static FunctionCallContent OfferForm()
+        => new("form-1", GrifTools.OfferForm, new Dictionary<string, object?>
+        {
+            ["title"] = "Your team",
+            ["fields"] = System.Text.Json.JsonDocument.Parse("""[{"Label":"Team name","Kind":"Short"}]""").RootElement,
+        });
+
+    [Test]
+    public async Task HandleAsync_AFormTheModelOffered_IsAFillInButton_HeldForTheAsker()
+    {
+        var model = new ScriptedChatClient((TimeSpan.Zero, "Fill it in.")) { Call = OfferForm() };
+
+        await Handler(model).HandleAsync(MessageToTheBot());
+
+        AssertNothingLogged();
+        var button = _discord.SentMessages().Single().Body.GetProperty("components")[0].GetProperty("components")[0];
+        var id = button.GetProperty("custom_id").GetString()!;
+        var held = await _services.GetRequiredService<IChatForms>().PeekAsync(id[(GrifballWebApp.Infrastructure.Discord.DiscordButtonContants.ChatForm.Length + 1)..]);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(id, Does.StartWith(GrifballWebApp.Infrastructure.Discord.DiscordButtonContants.ChatForm + ":"));
+            Assert.That(button.GetProperty("label").GetString(), Is.EqualTo("Fill in: Your team"));
+            Assert.That(held?.Form.Fields.Single().Label, Is.EqualTo("Team name"));
+            Assert.That(held?.Asker, Is.EqualTo(ChatLimits.Discord(AuthorId)));
+            Assert.That(held?.Direct, Is.False);
+        }
+    }
+
+    [Test]
+    public async Task HandleFormAsync_AnswersTheChatRefuses_SayWhy_AndHoldTheFormAgain()
+    {
+        var model = new ScriptedChatClient((TimeSpan.Zero, "Never"));
+        var posted = GatewayMessages.Build(BotId, restClient: new RestClient(new RestClientConfiguration { RequestHandler = _discord }));
+        var heldAgain = false;
+
+        await Handler(model).HandleFormAsync(posted, AuthorId, "author", new string('a', GrifChat.MaxQuestionLength + 1), direct: false,
+            () => { heldAgain = true; return Task.CompletedTask; });
+
+        AssertNothingLogged();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_discord.SentMessages().Single().Body.GetProperty("content").GetString(), Is.EqualTo("Ask in 2000 characters or fewer."));
+            Assert.That(model.Options, Is.Null, "the model isn't asked");
+            Assert.That(heldAgain, Is.True);
+        }
+    }
+
+    [Test]
+    public async Task HandleAsync_AFormsAnswersInADm_AreThePersonsWords_InItsHistory()
+    {
+        // The bot posted them, as the response to the person's submit
+        var answers = Substitute.For<IDiscordRestMessage>();
+        answers.Id.Returns(4ul);
+        answers.Author.Id.Returns(BotId);
+        answers.Content.Returns("My answers to \"Your team\":\n- Team name: Bombers");
+        answers.InteractionMetadata!.Type.Returns(MessageCreateHandler.ModalSubmit);
+        answers.InteractionMetadata!.User.Id.Returns(AuthorId);
+        var reply = Substitute.For<IDiscordRestMessage>();
+        reply.Id.Returns(5ul);
+        reply.Author.Id.Returns(BotId);
+        reply.Content.Returns("Bombers it is.");
+        var question = Substitute.For<IDiscordRestMessage>();
+        question.Id.Returns(10ul);
+        question.Author.Id.Returns(AuthorId);
+        question.Content.Returns("hello");
+        IDiscordRestMessage[] messages = [question, reply, answers];
+        _rest.GetMessagesAsync(20ul, Arg.Any<PaginationProperties<ulong>>(), Arg.Any<RestRequestProperties>()).Returns(_ => messages.ToAsyncEnumerable());
+        var model = new ScriptedChatClient((TimeSpan.Zero, "Hi"));
+
+        await Handler(model).HandleAsync(DirectMessage());
+
+        AssertNothingLogged();
+        Assert.That(model.Messages.Select(x => (x.Role, x.Text)), Is.EqualTo(new[]
+        {
+            (ChatRole.User, "My answers to \"Your team\":\n- Team name: Bombers"),
+            (ChatRole.Assistant, "Bombers it is."),
+            (ChatRole.User, "hello"),
+        }));
+    }
+
+    [Test]
+    public async Task HandleAsync_FormsTurnedOff_TheModelHasNoOfferForm()
+    {
+        _formsOff = true;
+        var model = new ScriptedChatClient((TimeSpan.Zero, "Hi there"));
+
+        await Handler(model).HandleAsync(MessageToTheBot());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ToolNames(model), Does.Not.Contain(GrifTools.OfferForm));
+            Assert.That(ToolNames(model), Does.Contain(GrifTools.OfferButton));
+        }
+    }
+
+    [Test]
+    public async Task HandleAsync_AButtonTokenInTheModelsText_IsNoButton()
+    {
+        var model = new ScriptedChatClient((TimeSpan.Zero, "Here [button:join_queue]"));
+
+        await Handler(model).HandleAsync(MessageToTheBot());
+
+        AssertNothingLogged();
+        var body = _discord.SentMessages().Single().Body;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(body.GetProperty("content").GetString(), Is.EqualTo("Here [button:join_queue]"), "shown as written");
+            Assert.That(body.TryGetProperty("components", out var rows) && rows.GetArrayLength() > 0, Is.False);
+        }
+    }
+
+    [Test]
+    public async Task HandleAsync_AStreamedReplyOfferingAButton_GetsItInTheLastEdit()
+    {
+        var model = new ScriptedChatClient(
+            (TimeSpan.Zero, "This first chunk is over 25 characters"),
+            (TimeSpan.FromMilliseconds(1500), "!"))
+        {
+            Clock = _time,
+            Call = OfferButton(ChatButtonKind.JoinQueue),
+        };
+
+        await Handler(model).HandleAsync(MessageToTheBot());
+
+        AssertNothingLogged();
+        var edit = _discord.Requests.Last(r => r.Method == HttpMethod.Patch).Json.RootElement;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(edit.GetProperty("content").GetString(), Is.EqualTo("This first chunk is over 25 characters!"));
+            Assert.That(edit.GetProperty("components")[0].GetProperty("components")[0].GetProperty("custom_id").GetString(),
+                Is.EqualTo(GrifballWebApp.Infrastructure.Discord.DiscordButtonContants.JoinQueue));
+        }
+    }
+
+    [Test]
+    public async Task HandleClickAsync_ACancelButton_AnswersTheWaitingChangeAsANoDoes()
+    {
+        var user = await AddUser(AuthorId, "Staffer", GrifballWebApp.Application.Identity.SiteRoles.Commissioner);
+        DmHolds();
+        var model = new ScriptedChatClient((TimeSpan.Zero, "Left as it was."));
+        var handler = Handler(model);
+        var accounts = new ChatAccounts(_services!.GetRequiredService<IServiceScopeFactory>(), _time, NullLogger<ChatAccounts>.Instance);
+        var asker = ChatLimits.Asker(new ToolCaller(user.Id, []), "");
+        await accounts.SaveWaitingAsync(ChatHost.DiscordDirect, asker, new ChatAction("a1", "ollama", "forfeit_season_match(seasonMatchID: 12)",
+            [new ChatActionCall("r1", "call-1", "forfeit_season_match", "{\"seasonMatchID\":12}")]));
+
+        await handler.HandleClickAsync(GatewayMessages.Build(BotId, restClient: new RestClient(new RestClientConfiguration { RequestHandler = _discord }), direct: true),
+            AuthorId, "user5", new MessageCreateHandler.ChatClick("a1", false));
+
+        AssertNothingLogged();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(model.Messages.SelectMany(m => m.Contents).OfType<FunctionResultContent>().Single().Result?.ToString(), Does.Contain("rejected"));
+            Assert.That(_discord.SentMessages().Single().Body.GetProperty("content").GetString(), Is.EqualTo("Left as it was."));
+            Assert.That(await accounts.WaitingAsync(ChatHost.DiscordDirect, asker), Is.Null, "Answered");
+        }
+    }
+
+    [Test]
+    public async Task HandleClickAsync_AClickTheChatRefuses_GivesConfirmAndCancelAgain_AsTheChangeStillWaits()
+    {
+        var user = await AddUser(AuthorId, "Staffer", GrifballWebApp.Application.Identity.SiteRoles.Commissioner);
+        DmHolds();
+        var handler = Handler(new ScriptedChatClient((TimeSpan.Zero, "Never")));
+        var accounts = new ChatAccounts(_services!.GetRequiredService<IServiceScopeFactory>(), _time, NullLogger<ChatAccounts>.Instance);
+        var asker = ChatLimits.Asker(new ToolCaller(user.Id, []), "");
+        await accounts.SaveWaitingAsync(ChatHost.DiscordDirect, asker, new ChatAction("a1", "ollama", "forfeit_season_match(seasonMatchID: 12)",
+            [new ChatActionCall("r1", "call-1", "forfeit_season_match", "{\"seasonMatchID\":12}")]));
+        // Another reply of theirs under way: the yes waits for it
+        var (busy, _) = _limits.TryStart(asker);
+
+        using (busy)
+        {
+            await handler.HandleClickAsync(GatewayMessages.Build(BotId, restClient: new RestClient(new RestClientConfiguration { RequestHandler = _discord }), direct: true),
+                AuthorId, "user5", new MessageCreateHandler.ChatClick("a1", true));
+        }
+
+        AssertNothingLogged();
+        var body = _discord.SentMessages().Single().Body;
+        var buttons = body.GetProperty("components")[0].GetProperty("components").EnumerateArray().Select(b => b.GetProperty("custom_id").GetString()).ToList();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(body.GetProperty("content").GetString(), Is.EqualTo(ChatLimits.Busy));
+            Assert.That(buttons, Is.EqualTo(ConfirmOrCancelA1));
+            Assert.That((await accounts.WaitingAsync(ChatHost.DiscordDirect, asker))?.Id, Is.EqualTo("a1"), "Still waits");
+        }
+    }
+
+    [Test]
+    public async Task HandleClickAsync_ANoChangeWaiting_SaysSo()
+    {
+        DmHolds();
+        var model = new ScriptedChatClient((TimeSpan.Zero, "Never"));
+
+        await Handler(model).HandleClickAsync(GatewayMessages.Build(BotId, restClient: new RestClient(new RestClientConfiguration { RequestHandler = _discord }), direct: true),
+            AuthorId, "user5", new MessageCreateHandler.ChatClick("gone", true));
+
+        AssertNothingLogged();
+        Assert.That(_discord.SentMessages().Single().Body.GetProperty("content").GetString(), Is.EqualTo(GrifChat.NothingWaiting));
+    }
+
+    [Test]
+    public async Task HandleClickAsync_AFailure_IsLogged_NotThrown_AndAnErrorOnItsSpan()
+    {
+        using var spans = new ChatSpans();
+        System.Diagnostics.Activity? current = null;
+        _rest.GetMessagesAsync(20ul, Arg.Any<PaginationProperties<ulong>>(), Arg.Any<RestRequestProperties>()).Returns(_ =>
+        {
+            current = System.Diagnostics.Activity.Current;
+            throw new InvalidOperationException("Discord is down");
+        });
+
+        await Handler(new ScriptedChatClient((TimeSpan.Zero, "Never"))).HandleClickAsync(
+            GatewayMessages.Build(BotId, restClient: new RestClient(new RestClientConfiguration { RequestHandler = _discord }), direct: true),
+            AuthorId, "user5", new MessageCreateHandler.ChatClick("a1", true));
+
+        var click = current is null ? null : ChatSpans.Ancestors(current).LastOrDefault() ?? current;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_logger.Entries.Single().Exception, Is.TypeOf<InvalidOperationException>());
+            Assert.That(click?.OperationName, Is.EqualTo(MessageCreateHandler.MessageSpanName));
+            Assert.That(click?.Status, Is.EqualTo(System.Diagnostics.ActivityStatusCode.Error));
+            Assert.That(click?.StatusDescription, Is.EqualTo(nameof(InvalidOperationException)));
+        }
+    }
+
     [Test]
     public async Task HandleAsync_StaffInADm_TheirSettingDecides_WhetherAChangeWaits()
     {
@@ -685,6 +1081,193 @@ public class MessageCreateHandlerConversationUnitTests : SqliteGrifballContextFi
         {
             Assert.That(model.Options!.Instructions, Does.Contain(GrifChat.AutoApprovedLine));
             Assert.That(model.Options.Tools, Has.None.InstanceOf<ApprovalRequiredAIFunction>());
+        }
+    }
+
+    [Test]
+    public async Task HandleAsync_AReplyNamingAPlayersPicture_AttachesItAndLeavesTheAddressOut()
+    {
+        Db.XboxUsers.Add(XboxUser.FromXbox(500, "Grifter"));
+        var player = User.Seed(userName: "grif", xboxUserID: 500);
+        Db.Users.Add(player);
+        Db.XboxUserImages.Add(new XboxUserImage { XboxUserID = 500, Kind = XboxUserImageKind.HaloEmblem, Status = XboxUserImageStatus.Found, ContentType = "image/png", Content = [1, 2, 3], CheckedAt = _time.GetUtcNow().UtcDateTime });
+        await Db.SaveChangesAsync();
+        var model = new ScriptedChatClient((TimeSpan.Zero, $"Here is the emblem, friend: https://grif.test/api/users/{player.Id}/halo-emblem And /api/users/{player.Id}/gamer-picture"));
+
+        await Handler(model).HandleAsync(MessageToTheBot());
+
+        AssertNothingLogged();
+        var last = _discord.Requests.Last(r => r.Method != HttpMethod.Get);
+        var sent = last.Json.RootElement;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(sent.GetProperty("content").GetString(), Is.EqualTo("Here is the emblem, friend: And"));
+            Assert.That(sent.GetProperty("attachments").GetArrayLength(), Is.EqualTo(1), "The gamer picture isn't stored: only the emblem goes");
+            Assert.That(sent.GetProperty("attachments")[0].GetProperty("filename").GetString(), Is.EqualTo($"{player.Id}-halo-emblem.png"));
+            Assert.That(await SavedReplies(), Has.None.Contain("/api/users"));
+        }
+    }
+
+    [Test]
+    public async Task HandleAsync_AReplyThatIsOnlyAPicture_IsSentAsTheFileAlone()
+    {
+        Db.XboxUsers.Add(XboxUser.FromXbox(500, "Grifter"));
+        var player = User.Seed(userName: "grif", xboxUserID: 500);
+        Db.Users.Add(player);
+        Db.XboxUserImages.Add(new XboxUserImage { XboxUserID = 500, Kind = XboxUserImageKind.GamerPicture, Status = XboxUserImageStatus.Found, ContentType = "image/jpeg", Content = [9], CheckedAt = _time.GetUtcNow().UtcDateTime });
+        await Db.SaveChangesAsync();
+        var model = new ScriptedChatClient((TimeSpan.Zero, $"/api/users/{player.Id}/gamer-picture"));
+
+        await Handler(model).HandleAsync(MessageToTheBot());
+
+        AssertNothingLogged();
+        var sent = _discord.Requests.Last(r => r.Method != HttpMethod.Get).Json.RootElement;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(sent.GetProperty("attachments")[0].GetProperty("filename").GetString(), Is.EqualTo($"{player.Id}-gamer-picture.jpg"));
+            Assert.That(sent.TryGetProperty("content", out var content) ? content.GetString() : "", Is.Empty);
+        }
+    }
+
+    [Test]
+    public async Task HandleAsync_APictureShown_IsKeptInTheSavedReply_SoLaterTurnsKnow()
+    {
+        var players = await PlayersWithEmblems(1);
+        var model = new ScriptedChatClient((TimeSpan.Zero, $"Here you go: {Emblem(players[0])}"));
+
+        await Handler(model).HandleAsync(MessageToTheBot());
+
+        var saved = await SavedReplies();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(saved, Has.Count.EqualTo(1));
+            Assert.That(saved[0], Does.StartWith("Here you go:"));
+            Assert.That(saved[0], Does.Contain($"{players[0]}-halo-emblem.png"));
+            Assert.That(saved[0], Does.Not.Contain("/api/users"));
+        }
+    }
+
+    [Test]
+    public async Task HandleAsync_AReplyThatIsOnlyAPicture_IsSavedAsTheNoteOfWhatWasShown()
+    {
+        var players = await PlayersWithEmblems(1);
+        var model = new ScriptedChatClient((TimeSpan.Zero, Emblem(players[0])));
+
+        await Handler(model).HandleAsync(MessageToTheBot());
+
+        var saved = await SavedReplies();
+        Assert.That(saved.Single(), Is.EqualTo($"[Pictures shown with this reply: {players[0]}-halo-emblem.png]"));
+    }
+
+    [Test]
+    public async Task HandleAsync_PicturesDiscordRefuses_LeaveNoNoteOfAPictureShown()
+    {
+        var players = await PlayersWithEmblems(1);
+        _discord.FailWhenAttaching = true;
+        var model = new ScriptedChatClient((TimeSpan.Zero, $"Here you go: {Emblem(players[0])}"));
+
+        await Handler(model).HandleAsync(MessageToTheBot());
+
+        Assert.That(await SavedReplies(), Has.None.Contain("halo-emblem"));
+    }
+
+    /// <summary>Players with a stored Halo emblem of <paramref name="size"/> bytes each, as their user IDs.</summary>
+    private async Task<List<int>> PlayersWithEmblems(int count, int size = 3)
+    {
+        var players = new List<int>();
+        for (var i = 0; i < count; i++)
+        {
+            Db.XboxUsers.Add(XboxUser.FromXbox(600 + i, $"Gamer{i}"));
+            var player = User.Seed(userName: $"player{i}", xboxUserID: 600 + i);
+            Db.Users.Add(player);
+            Db.XboxUserImages.Add(new XboxUserImage { XboxUserID = 600 + i, Kind = XboxUserImageKind.HaloEmblem, Status = XboxUserImageStatus.Found, ContentType = "image/png", Content = new byte[size], CheckedAt = _time.GetUtcNow().UtcDateTime });
+            await Db.SaveChangesAsync();
+            players.Add(player.Id);
+        }
+        return players;
+    }
+
+    private static string Emblem(int userID) => $"/api/users/{userID}/halo-emblem";
+
+    [Test]
+    public async Task HandleAsync_AReplyNamingMoreThanTenPictures_AttachesTenAndSendsTheText()
+    {
+        var players = await PlayersWithEmblems(12);
+        var model = new ScriptedChatClient((TimeSpan.Zero, "All of them: " + string.Join(' ', players.Select(Emblem))));
+
+        await Handler(model).HandleAsync(MessageToTheBot());
+
+        var sent = _discord.Requests.Last(r => r.Method != HttpMethod.Get).Json.RootElement;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(sent.GetProperty("attachments").GetArrayLength(), Is.EqualTo(10));
+            Assert.That(sent.GetProperty("content").GetString(), Is.EqualTo("All of them:"));
+        }
+    }
+
+    [Test]
+    public async Task HandleAsync_PicturesOverAMessagesSize_AreLeftOffPastTheLimit()
+    {
+        var players = await PlayersWithEmblems(3, size: 4_000_000);
+        var model = new ScriptedChatClient((TimeSpan.Zero, "Big: " + string.Join(' ', players.Select(Emblem))));
+
+        await Handler(model).HandleAsync(MessageToTheBot());
+
+        var sent = _discord.Requests.Last(r => r.Method != HttpMethod.Get).Json.RootElement;
+        Assert.That(sent.GetProperty("attachments").GetArrayLength(), Is.EqualTo(2));
+    }
+
+    [Test]
+    public async Task HandleAsync_APictureDiscordRefuses_StillDeliversAndSavesTheText()
+    {
+        var players = await PlayersWithEmblems(1);
+        _discord.FailWhenAttaching = true;
+        var model = new ScriptedChatClient((TimeSpan.Zero, $"Here you go: {Emblem(players[0])}"));
+
+        await Handler(model).HandleAsync(MessageToTheBot());
+
+        var sent = _discord.Requests.Last(r => r.Method != HttpMethod.Get).Json.RootElement;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(sent.GetProperty("content").GetString(), Is.EqualTo("Here you go:"));
+            Assert.That(sent.TryGetProperty("attachments", out var files) ? files.GetArrayLength() : 0, Is.Zero);
+            Assert.That((await SavedReplies()).Single(), Is.EqualTo("Here you go:"));
+        }
+    }
+
+    [Test]
+    public async Task HandleAsync_APictureNotStored_IsLeftOutOfTheText()
+    {
+        var players = await PlayersWithEmblems(1);
+        var model = new ScriptedChatClient((TimeSpan.Zero, $"Here: /api/users/{players[0]}/gamer-picture and https://evil.test/api/users/{players[0]}/halo-emblem"));
+
+        await Handler(model).HandleAsync(MessageToTheBot());
+
+        var sent = _discord.Requests.Last(r => r.Method != HttpMethod.Get).Json.RootElement;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(sent.GetProperty("content").GetString(), Is.EqualTo($"Here: and https://evil.test/api/users/{players[0]}/halo-emblem"));
+            Assert.That(sent.TryGetProperty("attachments", out var files) ? files.GetArrayLength() : 0, Is.Zero, "Nothing stored, and no other host's address counts");
+        }
+    }
+
+    [TestCase(1000)]
+    [TestCase(1991)]
+    public async Task HandleAsync_APictureInAnEarlierMessageOfALongReply_IsAttachedToTheLastAndLeftOutOfTheText(int addressAt)
+    {
+        var players = await PlayersWithEmblems(1);
+        var text = new string('a', addressAt - 1) + " " + Emblem(players[0]) + " " + new string('b', 1500);
+        var model = new ScriptedChatClient((TimeSpan.Zero, text), (TimeSpan.FromMilliseconds(1500), " more"), (TimeSpan.Zero, " end")) { Clock = _time };
+
+        await Handler(model).HandleAsync(MessageToTheBot());
+
+        var saved = await SavedReplies();
+        var last = _discord.Requests.Last(r => r.Method != HttpMethod.Get).Json.RootElement;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(saved, Has.None.Contain("/api/users"));
+            Assert.That(saved[0], Does.StartWith(new string('a', addressAt - 1)));
+            Assert.That(last.GetProperty("attachments").GetArrayLength(), Is.EqualTo(1));
         }
     }
 }

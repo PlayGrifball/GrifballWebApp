@@ -1,4 +1,6 @@
-﻿using DiscordInterface.Generated;
+﻿using System.Globalization;
+using System.Text;
+using DiscordInterface.Generated;
 using GrifballWebApp.Domain.Halo;
 using GrifballWebApp.Domain.LateLeague;
 using GrifballWebApp.Domain.Players;
@@ -87,6 +89,8 @@ public class QueueService
                 activeMatches = await _queueRepository.GetActiveMatches(ct);
 
                 queuePlayers = await RemoveActivePlayersFromQueue(queued, activeMatches, ct);
+                // A ban given after a player joined (or moved onto them by a merge) keeps them out of any match
+                queuePlayers = await RemoveBannedPlayersFromQueue(queuePlayers, ct);
 
                 // Each match made is announced on Discord: its LateLeagueMatchStarted's post, queued as this commits
                 createdMatches = await CreateMatches(queuePlayers, ct);
@@ -213,16 +217,13 @@ public class QueueService
             var winners = winningTeam.MatchParticipants.Select(x => x.XboxUser.User!);
             var losers = losingTeam.MatchParticipants.Select(x => x.XboxUser.User!);
 
-            await HandleWinnersAndLosers(_discordOptions, _context, winners, losers, ct);
+            await MatchResults.RecordAsync(_discordOptions, _context, match, winners, losers, ct);
         }
         else if (voteResult is WinnerVote.Home or WinnerVote.Away)
         {
             // No Match Id since manually ended: the winner the players voted for is kept
             match.DecideByVote(voteResult == WinnerVote.Home ? MatchedSide.Home : MatchedSide.Away);
-            // Kicked players didn't play the match out: they neither win nor lose it (as the stats count it)
-            var winners = match.VoteWinners().Select(x => x.User);
-            var losers = match.VoteLosers().Select(x => x.User);
-            await HandleWinnersAndLosers(_discordOptions, _context, winners, losers, ct);
+            await MatchResults.RecordDecidedAsync(_discordOptions, _context, match, ct);
         }
         else if (voteResult is WinnerVote.Cancel || _time.GetUtcNow().UtcDateTime - match.StartedAt > TimeSpan.FromHours(2))
         {
@@ -279,6 +280,27 @@ public class QueueService
         return queuePlayers.Except(playersToRemove).ToArray();
     }
 
+    /// <summary>Takes the spots of players with a ban in force off the queue: joining checks the ban, but a ban can land after.</summary>
+    private async Task<QueuedPlayer[]> RemoveBannedPlayersFromQueue(QueuedPlayer[] queuePlayers, CancellationToken ct)
+    {
+        if (queuePlayers.Length == 0)
+            return queuePlayers;
+        var now = _time.GetUtcNow().UtcDateTime;
+        var userIDs = queuePlayers.Select(x => x.UserID).ToList();
+        var banned = (await _context.PlayerStrikes.AsNoTracking()
+            .Where(s => userIDs.Contains(s.UserID)).Where(PlayerStrike.InForceAt(now))
+            .Select(s => s.UserID).ToListAsync(ct)).ToHashSet();
+        var playersToRemove = queuePlayers.Where(x => banned.Contains(x.UserID)).ToArray();
+        if (playersToRemove.Length == 0)
+            return queuePlayers;
+
+        foreach (var spot in playersToRemove)
+            spot.Leave();
+        _context.QueuedPlayer.RemoveRange(playersToRemove);
+        await _context.SaveChangesAsync(ct);
+        return queuePlayers.Except(playersToRemove).ToArray();
+    }
+
     private async Task UpdateQueueMessage(QueuedPlayer[] queuePlayers, MatchedMatch[] activeMatches, CancellationToken ct)
     {
         var me = await _discordClient.GetCurrentUserAsync(null, ct);
@@ -317,24 +339,25 @@ public class QueueService
         }
     }
 
-    /// <summary>
-    /// The players' MMR, by the result, saved with it: the end post and its thread close are LateLeagueMatchDecided's (with each
-    /// player's LateLeagueGameRecorded), queued as it saves.
-    /// </summary>
-    private static async Task HandleWinnersAndLosers(IOptions<DiscordOptions> discordOptions, GrifballContext context, IEnumerable<Domain.Players.User> winners, IEnumerable<Domain.Players.User> losers, CancellationToken ct)
+    /// <summary>Discord's limit on an embed field's value.</summary>
+    internal const int FieldLimit = 1024;
+
+    /// <summary>The queue's lines, as many as a field holds, then how many more there are: Discord refuses a longer field.</summary>
+    internal static string FieldLines(IReadOnlyList<string> lines)
     {
-        var o = discordOptions.Value;
-        var rules = new LateLeagueRules(o.KFactor, o.WinThreshold, o.BonusPerWin, o.MaxBonus, o.LossThreshold, o.PenaltyPerLoss, o.MaxPenalty);
-
-        foreach (var player in winners)
-            player.RecordLateLeagueWin(rules);
-
-        foreach (var player in losers)
-            player.RecordLateLeagueLoss(rules);
-
-        await context.SaveChangesAsync(ct);
-
-        // TODO: Requeue players?
+        var text = new StringBuilder();
+        var shown = 0;
+        foreach (var line in lines)
+        {
+            // Room for the line and, should any not fit, the "…and N more" after it
+            if (text.Length + line.Length + 1 > FieldLimit - 32)
+                break;
+            text.Append(line).Append('\n');
+            shown++;
+        }
+        if (shown < lines.Count)
+            text.Append(CultureInfo.InvariantCulture, $"…and {lines.Count - shown} more");
+        return text.ToString().TrimEnd();
     }
 
     public static MessageProperties CreateVoteMessage(int matchId, Domain.Players.User[] kickablePlayers)
@@ -416,7 +439,7 @@ public class QueueService
         //var join = new ButtonProperties("join_queue", "Join Queue", new EmojiProperties(1365830914873098341), ButtonStyle.Success);
         var join = new ButtonProperties(DiscordButtonContants.JoinQueue, "Join Queue", EmojiProperties.Standard("✅"), ButtonStyle.Success);
         var leave = new ButtonProperties(DiscordButtonContants.LeaveQueue, "Leave Queue", EmojiProperties.Standard("❌"), ButtonStyle.Danger);
-        var gt = new ButtonProperties(DiscordButtonContants.SetGamertag, "Set Gamertag", ButtonStyle.Primary);
+        var gt = new ButtonProperties(DiscordButtonContants.SetGamertag, "Verify Gamertag", ButtonStyle.Primary);
 
         ActionRowProperties actionRow = new([join, leave, gt]);
 
@@ -433,21 +456,21 @@ public class QueueService
                 .OrderBy(x => x.MmrThreshold)
                 .ToArrayAsync();
 
-            var map = queuePlayers.Select((player, index) =>
+            // In the order matching takes them (low priority last), so the list shows who plays next
+            var map = QueuedPlayer.MatchOrder(queuePlayers).Select((player, index) =>
             {
                 var waitTime = FormatDuration(player.JoinedAt);
                 var rank = GetPlayerRank(player.User, ranks);
                 // TODO: figure out emoji or img?
-                if (rank is null)
-                    return $"{index + 1}. {player.ToDisplayName()} (MMR: {player.User.MMR}) = Queued {waitTime}";
-                else 
-                    return $"{index + 1}. {player.ToDisplayName()} [{rank.Name}] (MMR: {player.User.MMR}) = Queued {waitTime}";
+                var rankText = rank is null ? "" : $" [{rank.Name}]";
+                var mark = player.IsLowPriority ? " · low priority" : "";
+                return $"{index + 1}. {player.ToDisplayName()}{rankText} (MMR: {player.User.MMR}) = Queued {waitTime}{mark}";
             });
 
             queueEmbed.AddFields(new EmbedFieldProperties()
             {
                 Name = "Players in Queue",
-                Value = string.Join("\n", map),
+                Value = FieldLines(map.ToList()),
             });
         }
 

@@ -10,6 +10,8 @@ import { BaseService } from '../base-service';
 import { ApiConfiguration } from '../api-configuration';
 import { StrictHttpResponse } from '../strict-http-response';
 
+import { addUserExternalLogin } from '../fn/external-logins/add-user-external-login';
+import { AddUserExternalLogin$Params } from '../fn/external-logins/add-user-external-login';
 import { ExternalLoginDto } from '../models/external-login-dto';
 import { externalLoginLink } from '../fn/external-logins/external-login-link';
 import { ExternalLoginLink$Params } from '../fn/external-logins/external-login-link';
@@ -20,16 +22,27 @@ import { getExternalProviders } from '../fn/external-logins/get-external-provide
 import { GetExternalProviders$Params } from '../fn/external-logins/get-external-providers';
 import { getMyExternalLogins } from '../fn/external-logins/get-my-external-logins';
 import { GetMyExternalLogins$Params } from '../fn/external-logins/get-my-external-logins';
+import { getMyXboxVerification } from '../fn/external-logins/get-my-xbox-verification';
+import { GetMyXboxVerification$Params } from '../fn/external-logins/get-my-xbox-verification';
 import { getUserExternalLogins } from '../fn/external-logins/get-user-external-logins';
 import { GetUserExternalLogins$Params } from '../fn/external-logins/get-user-external-logins';
 import { LinkedLoginsDto } from '../models/linked-logins-dto';
+import { mergeMyAccounts } from '../fn/external-logins/merge-my-accounts';
+import { MergeMyAccounts$Params } from '../fn/external-logins/merge-my-accounts';
 import { removeUserExternalLogin } from '../fn/external-logins/remove-user-external-login';
 import { RemoveUserExternalLogin$Params } from '../fn/external-logins/remove-user-external-login';
+import { setMyMainLogin } from '../fn/external-logins/set-my-main-login';
+import { SetMyMainLogin$Params } from '../fn/external-logins/set-my-main-login';
+import { setUserMainLogin } from '../fn/external-logins/set-user-main-login';
+import { SetUserMainLogin$Params } from '../fn/external-logins/set-user-main-login';
 import { startExternalLoginLink } from '../fn/external-logins/start-external-login-link';
 import { StartExternalLoginLink$Params } from '../fn/external-logins/start-external-login-link';
 import { StartLinkResponseDto } from '../models/start-link-response-dto';
 import { unlinkExternalLogin } from '../fn/external-logins/unlink-external-login';
 import { UnlinkExternalLogin$Params } from '../fn/external-logins/unlink-external-login';
+import { verifyMyXboxWithDiscord } from '../fn/external-logins/verify-my-xbox-with-discord';
+import { VerifyMyXboxWithDiscord$Params } from '../fn/external-logins/verify-my-xbox-with-discord';
+import { XboxVerificationDto } from '../models/xbox-verification-dto';
 
 @Injectable({ providedIn: 'root' })
 export class ExternalLoginsService extends BaseService {
@@ -142,6 +155,78 @@ export class ExternalLoginsService extends BaseService {
     );
   }
 
+  /** Path part for operation `getMyXboxVerification()` */
+  static readonly GetMyXboxVerificationPath = '/me/xbox-verification';
+
+  /**
+   * The signed-in user's gamertag, and the ways this server offers to get one.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getMyXboxVerification()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getMyXboxVerification$Response(params?: GetMyXboxVerification$Params, context?: HttpContext): Observable<StrictHttpResponse<XboxVerificationDto>> {
+    const obs = getMyXboxVerification(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * The signed-in user's gamertag, and the ways this server offers to get one.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getMyXboxVerification$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getMyXboxVerification(params?: GetMyXboxVerification$Params, context?: HttpContext): Observable<XboxVerificationDto> {
+    const resp = this.getMyXboxVerification$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<XboxVerificationDto>): XboxVerificationDto => r.body)
+    );
+  }
+
+  /** Path part for operation `verifyMyXboxWithDiscord()` */
+  static readonly VerifyMyXboxWithDiscordPath = '/me/xbox-verification/discord';
+
+  /**
+   * Finishes proving a gamertag with Discord (the link started with the verify purpose): joins this account to the Discord
+   * account that signed in, as linking it does, then proves the Xbox account Discord has verified for it.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `verifyMyXboxWithDiscord()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  verifyMyXboxWithDiscord$Response(params?: VerifyMyXboxWithDiscord$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = verifyMyXboxWithDiscord(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Finishes proving a gamertag with Discord (the link started with the verify purpose): joins this account to the Discord
+   * account that signed in, as linking it does, then proves the Xbox account Discord has verified for it.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `verifyMyXboxWithDiscord$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  verifyMyXboxWithDiscord(params?: VerifyMyXboxWithDiscord$Params, context?: HttpContext): Observable<void> {
+    const resp = this.verifyMyXboxWithDiscord$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
   /** Path part for operation `startExternalLoginLink()` */
   static readonly StartExternalLoginLinkPath = '/me/external-logins/link-token';
 
@@ -207,6 +292,43 @@ export class ExternalLoginsService extends BaseService {
    */
   externalLoginLink(params?: ExternalLoginLink$Params, context?: HttpContext): Observable<void> {
     const resp = this.externalLoginLink$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
+  /** Path part for operation `mergeMyAccounts()` */
+  static readonly MergeMyAccountsPath = '/me/account-merges';
+
+  /**
+   * Merges the account a link was refused for into the signed-in one (the link's `mergeToken` says both sign-ins
+   * were proven just now), then links that sign-in. Audited, and a sysadmin can undo it.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `mergeMyAccounts()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  mergeMyAccounts$Response(params?: MergeMyAccounts$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = mergeMyAccounts(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Merges the account a link was refused for into the signed-in one (the link's `mergeToken` says both sign-ins
+   * were proven just now), then links that sign-in. Audited, and a sysadmin can undo it.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `mergeMyAccounts$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  mergeMyAccounts(params?: MergeMyAccounts$Params, context?: HttpContext): Observable<void> {
+    const resp = this.mergeMyAccounts$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
     );
@@ -282,11 +404,46 @@ export class ExternalLoginsService extends BaseService {
     );
   }
 
+  /** Path part for operation `addUserExternalLogin()` */
+  static readonly AddUserExternalLoginPath = '/users/{userID}/external-logins';
+
+  /**
+   * Sysadmin: gives a user a login by its Xbox XUID or Discord user ID, so they can sign in with it, and makes it their main one when asked.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `addUserExternalLogin()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  addUserExternalLogin$Response(params: AddUserExternalLogin$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = addUserExternalLogin(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Sysadmin: gives a user a login by its Xbox XUID or Discord user ID, so they can sign in with it, and makes it their main one when asked.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `addUserExternalLogin$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  addUserExternalLogin(params: AddUserExternalLogin$Params, context?: HttpContext): Observable<void> {
+    const resp = this.addUserExternalLogin$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
   /** Path part for operation `removeUserExternalLogin()` */
   static readonly RemoveUserExternalLoginPath = '/users/{userID}/external-logins/remove';
 
   /**
-   * Sysadmin: removes one of a user's external logins. Refuses the user's last way to sign in.
+   * Sysadmin: removes one of a user's external logins, even their last way to sign in.
    *
    *
    *
@@ -301,7 +458,7 @@ export class ExternalLoginsService extends BaseService {
   }
 
   /**
-   * Sysadmin: removes one of a user's external logins. Refuses the user's last way to sign in.
+   * Sysadmin: removes one of a user's external logins, even their last way to sign in.
    *
    *
    *
@@ -312,6 +469,76 @@ export class ExternalLoginsService extends BaseService {
    */
   removeUserExternalLogin(params: RemoveUserExternalLogin$Params, context?: HttpContext): Observable<void> {
     const resp = this.removeUserExternalLogin$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
+  /** Path part for operation `setMyMainLogin()` */
+  static readonly SetMyMainLoginPath = '/me/external-logins/main';
+
+  /**
+   * Makes one of the signed-in user's logins their main Xbox or Discord account: the one the site plays, shows and matches them by.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `setMyMainLogin()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  setMyMainLogin$Response(params?: SetMyMainLogin$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = setMyMainLogin(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Makes one of the signed-in user's logins their main Xbox or Discord account: the one the site plays, shows and matches them by.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `setMyMainLogin$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  setMyMainLogin(params?: SetMyMainLogin$Params, context?: HttpContext): Observable<void> {
+    const resp = this.setMyMainLogin$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
+  /** Path part for operation `setUserMainLogin()` */
+  static readonly SetUserMainLoginPath = '/users/{userID}/external-logins/main';
+
+  /**
+   * Sysadmin: makes one of a user's logins their main Xbox or Discord account.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `setUserMainLogin()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  setUserMainLogin$Response(params: SetUserMainLogin$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = setUserMainLogin(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Sysadmin: makes one of a user's logins their main Xbox or Discord account.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `setUserMainLogin$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  setUserMainLogin(params: SetUserMainLogin$Params, context?: HttpContext): Observable<void> {
+    const resp = this.setUserMainLogin$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
     );

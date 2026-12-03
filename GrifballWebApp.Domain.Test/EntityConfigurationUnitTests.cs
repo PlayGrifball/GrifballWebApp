@@ -251,7 +251,7 @@ public partial class EntityConfigurationUnitTests
             Assert.That(entity.FindCheckConstraint("CK_Matchmaking_MatchedMatches_ActiveHasNoResult")!.Sql,
                 Is.EqualTo("Status <> 1 OR (MatchID IS NULL AND RecordedGameID IS NULL)"));
             Assert.That(entity.FindCheckConstraint("CK_Matchmaking_MatchedMatches_WinnerSideOnlyWhenVoteDecided")!.Sql,
-                Is.EqualTo("(Status = 3 AND WinnerSide IS NOT NULL) OR (Status <> 3 AND WinnerSide IS NULL)"));
+                Is.EqualTo("(Status IN (3, 5) AND WinnerSide IS NOT NULL) OR (Status NOT IN (3, 5) AND WinnerSide IS NULL)"));
             Assert.That(entity.FindCheckConstraint("CK_Matchmaking_MatchedMatches_OneKindOfResult")!.Sql,
                 Is.EqualTo("MatchID IS NULL OR RecordedGameID IS NULL"));
             Assert.That(entity.FindCheckConstraint("CK_Matchmaking_MatchedMatches_ReportedHasResult")!.Sql,
@@ -325,9 +325,9 @@ public partial class EntityConfigurationUnitTests
             // Name and NormalizedName are Role's own (inherited from IdentityRole<int>): the full convention set
             // discovers them like any other scalar property, so the seeded rows' values are read here, not just their Ids.
             var seeded = entity.GetSeedData().ToList();
-            Assert.That(seeded.Select(r => r["Id"]), Is.EqualTo(new List<int> { 1, 2, 3 }));
-            Assert.That(seeded.Select(r => r["Name"]), Is.EqualTo(new List<string> { "Sysadmin", "Commissioner", "Player" }));
-            Assert.That(seeded.Select(r => r["NormalizedName"]), Is.EqualTo(new List<string> { "SYSADMIN", "COMMISSIONER", "PLAYER" }));
+            Assert.That(seeded.Select(r => r["Id"]), Is.EqualTo(new List<int> { 1, 2, 3, 4 }));
+            Assert.That(seeded.Select(r => r["Name"]), Is.EqualTo(new List<string> { "Sysadmin", "Commissioner", "Player", "Writer" }));
+            Assert.That(seeded.Select(r => r["NormalizedName"]), Is.EqualTo(new List<string> { "SYSADMIN", "COMMISSIONER", "PLAYER", "WRITER" }));
         }
     }
 

@@ -4,7 +4,12 @@
         <a class="hud-kicker team-kicker" [routerLink]="['/season', seasonID()]">&gt; {{team()?.season?.seasonName ?? 'Season'}} · Team roster</a>
         <h1 class="hud-title">@if (team(); as t) {<ng-container>{{t.teamName}}</ng-container>} @else {&nbsp;}</h1>
         @if (team()) {
-            <a class="team-history-link hud-text-link" [routerLink]="['/history', 'team', teamID()]">Franchise history across seasons</a>
+            <div class="hud-source-line">
+              <a class="team-history-link hud-text-link" [routerLink]="['/history', 'team', teamID()]">Franchise history across seasons</a>
+              @if (!team()!.season.isHistorical) {
+                <app-source-button page="Team" [key]="teamID()" />
+              }
+            </div>
             @if (team()!.season.isPublic) {
                 <app-calendar-subscribe [path]="calendarPath()" description="This team's matches" />
             }
@@ -12,7 +17,9 @@
     </div>
 
     @if (team()?.season?.isHistorical) {
-        <app-backfilled-banner [sourceUrl]="team()?.season?.historicalSourceUrl" [sources]="team()?.season?.historicalSourceLinks" />
+        <app-backfilled-banner [sourceUrl]="team()?.season?.historicalSourceUrl" [sources]="team()?.season?.historicalSourceLinks">
+          <app-source-button page="Team" [key]="teamID()" [dot]="true" />
+        </app-backfilled-banner>
     }
 
     <app-season-tabs [seasonID]="seasonID()" active="teams" />
@@ -31,7 +38,7 @@
                 @for (title of team()?.titles ?? []; track title) {
                     <span class="hud-label hud-label--gold">{{title}} champions</span>
                 }
-                @if (team()?.tbd != 0) {
+                @if (team()?.tbd !== 0) {
                     <span class="hud-label hud-label--gold">{{team()?.tbd}} matches need to be played</span>
                 }
             </div>
@@ -82,7 +89,7 @@
                     <ng-container matColumnDef="otherTeam">
                         <th mat-header-cell *matHeaderCellDef scope="col"> Opposing Team </th>
                         <td mat-cell *matCellDef="let row">
-                            @if (row.otherResult == 'Bye' && row.otherTeamID == undefined) {
+                            @if (row.otherResult === 'Bye' && row.otherTeamID == undefined) {
                                 BYE
                             } @else {
                                 <a [routerLink]="['/season', seasonID(), 'team', row.otherTeamID]">{{row.otherTeamName}}</a>
@@ -96,7 +103,7 @@
                             @if (row.result == undefined) {
                                 TBD
                             }
-                            @else if (row.score == undefined && (row.result == 'Forfeit' || row.otherResult == 'Forfeit' || row.result == 'Bye' || row.otherResult == 'Bye')) {
+                            @else if (row.score == undefined && (row.result === 'Forfeit' || row.otherResult === 'Forfeit' || row.result === 'Bye' || row.otherResult === 'Bye')) {
                                 N/A
                             }
                             @else {
@@ -107,7 +114,7 @@
 
                     <ng-container matColumnDef="result">
                         <th mat-header-cell *matHeaderCellDef scope="col"> Result </th>
-                        <td mat-cell *matCellDef="let row" [class.hud-gold]="row.result == 'Won'"> {{row.result ?? 'TBD'}} </td>
+                        <td mat-cell *matCellDef="let row" [class.hud-gold]="row.result === 'Won'"> {{row.result ?? 'TBD'}} </td>
                     </ng-container>
 
                     <ng-container matColumnDef="scheduledTime">

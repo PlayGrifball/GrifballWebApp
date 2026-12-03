@@ -6,5 +6,10 @@ export interface MetaInfoResponse {
   isCommissioner: boolean;
   isPlayer: boolean;
   isSysAdmin: boolean;
+
+  /**
+   * Writes the blog without being league staff: the Writer role.
+   */
+  isWriter: boolean;
   userID: number;
 }

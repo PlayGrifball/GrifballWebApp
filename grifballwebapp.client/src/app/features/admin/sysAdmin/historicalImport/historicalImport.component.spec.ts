@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Component } from '@angular/core';
 import { VodReviewComponent } from './vodReview/vodReview.component';
+import { ProvenanceComponent } from './provenance/provenance.component';
 import { HistoricalImportComponent, interval, removalText, size } from './historicalImport.component';
 import { isActive, JOB_POLL_MS } from './historicalImport.store';
 import type { HistoricalImportJobDto, HistoricalImportJobSummaryDto, HistoricalImportReport, HistoricalImportScheduleDto, HistoricalSourceDto } from '@api/models';
@@ -12,6 +13,8 @@ import type { HistoricalImportJobDto, HistoricalImportJobSummaryDto, HistoricalI
 /** The VOD review (tested on its own): here only where it sits, without its requests. */
 @Component({ selector: 'app-vod-review', template: '' })
 class StubVodReview {}
+@Component({ selector: 'app-provenance', template: '' })
+class StubProvenance {}
 
 function source(id: string, changes: Partial<HistoricalSourceDto> = {}): HistoricalSourceDto {
   return {
@@ -54,7 +57,7 @@ describe('HistoricalImportComponent', () => {
     TestBed.configureTestingModule({
       providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([]), { provide: MatSnackBar, useValue: snackBar }],
     });
-    TestBed.overrideComponent(HistoricalImportComponent, { remove: { imports: [VodReviewComponent] }, add: { imports: [StubVodReview] } });
+    TestBed.overrideComponent(HistoricalImportComponent, { remove: { imports: [VodReviewComponent, ProvenanceComponent] }, add: { imports: [StubVodReview, StubProvenance] } });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(HistoricalImportComponent);
     fixture.detectChanges();
@@ -200,6 +203,27 @@ describe('HistoricalImportComponent', () => {
     http.expectOne('/api/historical-imports/12').flush(job(12, { kind: 'Import' }));
     await settle();
     expect(button('Apply this import')).toBeUndefined();
+  });
+
+  it("shows the matches a season's removal takes, from the job's report", async () => {
+    await load();
+    const review = (reviewID: number, seasonKey: string) => ({ reviewID, seasonKey, seasonName: null, status: 'Preview' as const,
+      statsBefore: 0, statsRemoved: 0, teamsBefore: 2, teamsRemoved: 2, titlesBefore: 0, titlesRemoved: 0, approvalJobID: null, decidedAt: null, seasonID: null });
+    const removal = (seasonKey: string, matchesBefore: number) => ({ seasonKey, seasonName: null, statsBefore: 0, statsRemoved: 0, teamsBefore: 2,
+      teamsRemoved: 2, titlesBefore: 0, titlesRemoved: 0, ladderBefore: 0, ladderRemoved: 0, awardsBefore: 0, awardsRemoved: 0, matchesBefore,
+      matchesRemoved: matchesBefore, removesAnything: true, stopped: false, summary: '' });
+
+    expect(fixture.componentInstance.matchRemovals().size).withContext('No job shown').toBe(0);
+    // Reviews are saved before the job's report is: until then, no matches show
+    await showJob(job(8, { status: 'Failed', reviews: [review(1, 'a/Fixtures')], report: null }));
+    expect(text(region('Season removals'))).not.toContain('matches');
+
+    await showJob(job(7, { reviews: [review(1, 'a/Fixtures'), review(2, 'b/Stats')], report: report({ seasonRemovals: [removal('a/Fixtures', 12), removal('b/Stats', 0)] }) }));
+
+    const rows = Array.from(region('Season removals').querySelectorAll('tbody tr'));
+    expect(text(rows[0])).toContain('0 of 0 titles, 12 of 12 matches');
+    expect(text(rows[1])).toContain('0 of 0 titles');
+    expect(text(rows[1])).not.toContain('matches');
   });
 
   it('says when a preview removes nothing, and shows a failed job', async () => {

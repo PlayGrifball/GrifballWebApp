@@ -11,16 +11,18 @@ namespace GrifballWebApp.Server.Matchmaking;
 public class ButtonInteractions : ComponentInteractionModule<ButtonInteractionContext>
 {
     private readonly MatchmakingButtonHandler _handler;
+    private readonly DiscordVerifyPrompt _verifyPrompt;
 
-    public ButtonInteractions(MatchmakingButtonHandler handler)
+    public ButtonInteractions(MatchmakingButtonHandler handler, DiscordVerifyPrompt verifyPrompt)
     {
         _handler = handler;
+        _verifyPrompt = verifyPrompt;
     }
 
     [ComponentInteraction(DiscordButtonContants.SetGamertag)]
-    public async Task SetGamertag()
+    public async Task Verify()
     {
-        await _handler.SetGamertag(Context.ToDiscordContext());
+        await _verifyPrompt.Reply(Context.ToDiscordContext());
     }
 
     [ComponentInteraction(DiscordButtonContants.JoinQueue)]

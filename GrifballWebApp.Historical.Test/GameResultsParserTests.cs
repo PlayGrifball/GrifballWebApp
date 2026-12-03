@@ -450,6 +450,27 @@ public class GameResultsParserTests
         }
     }
 
+    private static readonly string[] GamesBelowAWeek = ["fl20/Schedule: 1 row(s) of games below a week's row left undated"];
+
+    [Test]
+    public void Calendar_GamesBelowAWeeksRow_AreUndated_AndReported()
+    {
+        var warnings = new List<string>();
+
+        var games = Parse(new ResultsTab { Sheet = "Schedule", Layout = ResultsLayout.Calendar, Year = 2020, Month = 4 }, Sheet(
+            ["", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday"],
+            ["April 5th - 11th", "Impulse (5) vs. High Voltage (1)"],
+            ["", "Legacy (3) vs. Impulse (5)", "Endgame (5) vs. Oblivion (0)"]), warnings);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(games.Select(g => g.PlayedAt is null), Is.EqualTo(OneDatedTwoNot));
+            Assert.That(warnings, Is.EqualTo(GamesBelowAWeek));
+        }
+    }
+
+    private static readonly bool[] OneDatedTwoNot = [false, true, true];
+
     [TestCase("G&tC", "Galvin & the Chipmunks", true)]
     [TestCase("A&tS", "A and the Spences", true)]
     [TestCase("MAB", "Mediocre At Best", true)]

@@ -1,4 +1,5 @@
 using GrifballWebApp.Domain.Archive;
+using GrifballWebApp.Domain.Blog;
 using GrifballWebApp.Domain.Halo;
 using GrifballWebApp.Domain.LateLeague;
 using GrifballWebApp.Domain.League;
@@ -35,9 +36,16 @@ public interface IApplicationDbContext
     DbSet<HistoricalImportJob> HistoricalImportJobs { get; }
     DbSet<XuidLookup> XuidLookups { get; }
     DbSet<XboxUserImage> XboxUserImages { get; }
+    DbSet<XboxUserArmor> XboxUserArmor { get; }
+    DbSet<UserSpartan> UserSpartans { get; }
+    DbSet<UserSpartanRender> UserSpartanRenders { get; }
+    DbSet<UserSpartanFile> UserSpartanFiles { get; }
+    DbSet<HaloItem> HaloItems { get; }
     DbSet<HistoricalSource> HistoricalSources { get; }
     DbSet<HistoricalImportSettings> HistoricalImportSettings { get; }
+    DbSet<HistoricalProvenance> HistoricalProvenance { get; }
     DbSet<UserMerge> UserMerges { get; }
+    DbSet<StaffAction> StaffActions { get; }
     DbSet<DuplicateDismissal> DuplicateDismissals { get; }
     DbSet<ChatMonth> ChatMonths { get; }
     DbSet<ChatChoice> ChatChoices { get; }
@@ -50,8 +58,11 @@ public interface IApplicationDbContext
     DbSet<XboxUser> XboxUsers { get; }
     DbSet<Rank> Ranks { get; }
     DbSet<QueuedPlayer> QueuedPlayer { get; }
+    DbSet<PlayerStrike> PlayerStrikes { get; }
+    DbSet<MmrAdjustment> MmrAdjustments { get; }
     DbSet<MatchedMatch> MatchedMatches { get; }
     DbSet<MatchmakingSeason> MatchmakingSeasons { get; }
+    DbSet<LateLeagueEvent> LateLeagueEvents { get; }
     DbSet<MatchmakingPlayerStat> MatchmakingPlayerStats { get; }
     DbSet<MatchmakingLadderRank> MatchmakingLadderRanks { get; }
     DbSet<MatchReschedule> MatchReschedules { get; }
@@ -59,6 +70,9 @@ public interface IApplicationDbContext
     DbSet<ScheduleRecommendation> ScheduleRecommendations { get; }
     DbSet<OutboxMessage> Outbox { get; }
     DbSet<StatFlag> StatFlags { get; }
+    DbSet<BlogPost> BlogPosts { get; }
+    DbSet<BlogImage> BlogImages { get; }
+    DbSet<BlogComment> BlogComments { get; }
 
     // Identity's
     DbSet<User> Users { get; }
@@ -111,6 +125,12 @@ public interface IApplicationDbContext
     ValueTask<object?> FindAsync(Type entityType, object?[]? keyValues, CancellationToken cancellationToken);
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Set while a merge's undo puts rows back one table at a time: between those saves a user can be without the sign-in its
+    /// next row gives back, so the main-account rule isn't checked. Whoever sets it checks the rule before clearing it.
+    /// </summary>
+    bool AccountRuleDeferred { get; set; }
 
     /// <summary>Starts a transaction, or joins the one already started (nested: the outermost commit commits).</summary>
     Task StartTransactionAsync(CancellationToken cancellationToken = default);

@@ -58,10 +58,10 @@ public static partial class SeasonStatsParser
         List<(StatsTab Tab, ArchiveSeason Season, Dictionary<int, (string Key, string Header)> Columns)>? pendingGames)
     {
         var seasons = new List<ArchiveSeason>();
-        var rosters = Rosters(sourceId, config, workbook, warnings);
+        var (rosters, rosterCells) = Rosters(sourceId, config, workbook, warnings);
         foreach (var tab in config.Tabs)
         {
-            if (ParseTab(sourceId, config, workbook, tab, rosters, warnings, pendingGames) is { } season)
+            if (ParseTab(sourceId, config, workbook, tab, rosters, rosterCells, warnings, pendingGames) is { } season)
                 seasons.Add(season);
         }
         if (TeamsOnly(sourceId, config, workbook) is { } teamsOnly)
@@ -91,24 +91,25 @@ public static partial class SeasonStatsParser
         };
     }
 
-    /// <summary>The teams' rosters, for players whose row names no team (or only the side of a game).</summary>
-    private static Dictionary<string, string> Rosters(string sourceId, HistoricalSourceConfig config, SheetWorkbook workbook, List<string> warnings)
+    /// <summary>The teams' rosters, for players whose row names no team (or only the side of a game), and each player's roster cell.</summary>
+    private static (Dictionary<string, string> Teams, Dictionary<string, ArchiveOrigin> Cells) Rosters(string sourceId, HistoricalSourceConfig config, SheetWorkbook workbook, List<string> warnings)
     {
         var rosters = new Dictionary<string, string>(StringComparer.Ordinal);
+        var cells = new Dictionary<string, ArchiveOrigin>(StringComparer.Ordinal);
         foreach (var name in config.RosterSheets)
         {
             if (workbook.Sheet(name) is { } rosterSheet)
-                foreach (var (player, team) in RosterParser.Parse(rosterSheet, config))
+                foreach (var (player, team) in RosterParser.Parse(rosterSheet, config, null, sourceId, cells))
                     rosters.TryAdd(player, team);
             else
                 warnings.Add($"{sourceId}: no sheet '{name}'");
         }
-        return rosters;
+        return (rosters, cells);
     }
 
     /// <summary>A stats tab's season; null (with a warning) for a tab that isn't there or is empty.</summary>
     private static ArchiveSeason? ParseTab(string sourceId, HistoricalSourceConfig config, SheetWorkbook workbook, StatsTab tab,
-        Dictionary<string, string> rosters, List<string> warnings,
+        Dictionary<string, string> rosters, Dictionary<string, ArchiveOrigin> rosterCells, List<string> warnings,
         List<(StatsTab Tab, ArchiveSeason Season, Dictionary<int, (string Key, string Header)> Columns)>? pendingGames)
     {
         var sheet = workbook.Sheet(tab.Name);
@@ -126,7 +127,7 @@ public static partial class SeasonStatsParser
         var sides = teamColumns.Count > 0 && dataRows.Select(r => teamColumns.Select(c => c < r.Length ? r[c].Trim() : "").LastOrDefault(v => v.Length > 0))
             .OfType<string>().Where(v => v.Length > 0).DefaultIfEmpty("x").All(v => v is "0" or "1");
         var played = PlayedDates(sourceId, workbook, tab, sheet, dataRows, warnings);
-        var players = TabPlayers(sheet, config, tab, columns, sides, rosters);
+        var players = TabPlayers(sourceId, sheet, config, tab, columns, sides, rosters, rosterCells);
         var defaults = config.Season;
         var entry = new ArchiveSeason
         {
@@ -139,6 +140,7 @@ public static partial class SeasonStatsParser
             SourceSheet = tab.Name,
             IsPlayoffs = tab.IsPlayoffs,
             IsCombined = tab.IsCombined,
+            Origin = ArchiveOrigin.Row(sourceId, sheet, tab.HeaderRow),
             FirstPlayedAt = played.Count > 0 ? played.Min() : null,
             LastPlayedAt = played.Count > 0 ? played.Max() : null,
             SourceYear = tab.Year,
@@ -275,8 +277,8 @@ public static partial class SeasonStatsParser
 
     /// <summary>The tab's player lines: a row with a gamertag (not a totals row, or the header again), a player's second
     /// row their second stint, the team their row's (unless it is a side) or else their roster's.</summary>
-    private static List<ArchivePlayer> TabPlayers(SheetTable sheet, HistoricalSourceConfig config, StatsTab tab, Dictionary<int, (string Key, string Header)> columns, bool sides,
-        Dictionary<string, string> rosters)
+    private static List<ArchivePlayer> TabPlayers(string sourceId, SheetTable sheet, HistoricalSourceConfig config, StatsTab tab, Dictionary<int, (string Key, string Header)> columns, bool sides,
+        Dictionary<string, string> rosters, Dictionary<string, ArchiveOrigin> rosterCells)
     {
         var players = new List<ArchivePlayer>();
         var stints = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -296,7 +298,11 @@ public static partial class SeasonStatsParser
                 break;
 
             if (TryParseTabRow(sheet, r, config, tab, columns, sides, rosters, stints, ref currentTeam) is { } player)
+            {
+                player.Origin = ArchiveOrigin.Row(sourceId, sheet, r);
+                player.TeamOrigin = RosterTeamCell(player, sheet, r, tab, columns, rosters, rosterCells, currentTeam);
                 players.Add(player);
+            }
         }
 
         if (tab.PerGame && sideBySideStart >= 0)
@@ -306,7 +312,7 @@ public static partial class SeasonStatsParser
             var teams = new Dictionary<string, string>(rosters, StringComparer.OrdinalIgnoreCase);
             foreach (var p in players.Where(p => p.TeamName is not null))
                 teams[HistoricalKeys.Normalize(p.Gamertag)] = p.TeamName!;
-            players.AddRange(SideBySideGamePlayers(sheet, sideBySideStart, teams));
+            players.AddRange(SideBySideGamePlayers(sourceId, sheet, sideBySideStart, teams));
         }
 
         return tab.PerGame ? AggregatePerGame(players) : players;
@@ -397,20 +403,21 @@ public static partial class SeasonStatsParser
 
     private sealed record SideBySideBlock(int NameCol, bool Won, string Opponent, Dictionary<int, (string Key, string Header)> Cols);
 
-    private static List<ArchivePlayer> SideBySideGamePlayers(SheetTable sheet, int startRow, Dictionary<string, string> teams)
+    private static List<ArchivePlayer> SideBySideGamePlayers(string sourceId, SheetTable sheet, int startRow, Dictionary<string, string> teams)
     {
         var r = startRow + 1;
         while (r < sheet.Rows.Count && ParseSideBySideHeader(sheet.Rows[r]).Count == 0)
             r++;
 
         var teamSections = ReadSideBySideSections(sheet, ref r);
+        var originOf = ArchiveOrigin.RowOf(sourceId, sheet);
         var result = new List<ArchivePlayer>();
         for (var s = 0; s < teamSections.Count; s++)
         {
             var inferredTeam = InferOpposingTeamName(teamSections, s);
             var (headers, rows) = teamSections[s];
             foreach (var hdr in headers)
-                AddSideBySideBlockPlayers(hdr, rows, inferredTeam, teams, result);
+                AddSideBySideBlockPlayers(hdr, rows, inferredTeam, teams, result, originOf);
         }
         return result;
     }
@@ -462,7 +469,7 @@ public static partial class SeasonStatsParser
     }
 
     private static void AddSideBySideBlockPlayers(SideBySideBlock hdr, List<string[]> rows, string? inferredTeam,
-        Dictionary<string, string> teams, List<ArchivePlayer> result)
+        Dictionary<string, string> teams, List<ArchivePlayer> result, Func<string[], ArchiveOrigin> originOf)
     {
         foreach (var row in rows)
         {
@@ -476,7 +483,9 @@ public static partial class SeasonStatsParser
                 continue;
             var team = teams.GetValueOrDefault(HistoricalKeys.Normalize(gamertag)) ?? inferredTeam;
             var player = Player(row, hdr.Cols, gamertag, team, tradeNote, roleNote, 1);
-            result.Add(WithGameOutcome(player, hdr.Won));
+            var line = WithGameOutcome(player, hdr.Won);
+            line.Origin = originOf(row);
+            result.Add(line);
         }
     }
 
@@ -577,6 +586,9 @@ public static partial class SeasonStatsParser
                 TradeNote = first.TradeNote,
                 RoleNote = first.RoleNote,
                 StintIndex = stint,
+                // Its first game's row, with every game's text
+                Origin = ArchiveOrigin.Of(group.Select(p => p.Origin)),
+                TeamOrigin = first.TeamOrigin,
                 GamesPlayed = games,
                 Wins = wins,
                 Losses = losses,
@@ -607,6 +619,18 @@ public static partial class SeasonStatsParser
 
     [GeneratedRegex(@"^(W|L)\s+vs\s+(.+?)\s*\(", RegexOptions.IgnoreCase)]
     private static partial Regex SideBySideTeamHeader();
+
+    /// <summary>The roster cell a row's team came from: when its own team cell names none (blank, a side, a label), the tab didn't
+    /// carry it down from a row above (<paramref name="carried"/>, a CarryTeam tab), and the roster's team is the one it took.</summary>
+    private static ArchiveOrigin? RosterTeamCell(ArchivePlayer player, SheetTable sheet, int r, StatsTab tab, Dictionary<int, (string Key, string Header)> columns,
+        Dictionary<string, string> rosters, Dictionary<string, ArchiveOrigin> rosterCells, string? carried)
+    {
+        var key = HistoricalKeys.Normalize(player.Gamertag);
+        if (player.TeamName is null || (tab.CarryTeam && player.TeamName == carried) || !rosterCells.TryGetValue(key, out var cell) || rosters.GetValueOrDefault(key) != player.TeamName)
+            return null;
+        var (_, rowTeam) = NameCells(sheet, r, tab, columns);
+        return string.IsNullOrWhiteSpace(rowTeam) || HistoricalKeys.IsExcludedTeamName(rowTeam) || ArchiveCells.Number(rowTeam) is not null ? cell : null;
+    }
 
     /// <summary>A row's gamertag and team cells: the headed columns', else where the config says (a column without a header,
     /// its first cell blank).</summary>

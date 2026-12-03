@@ -97,7 +97,7 @@
               @for (r of job.reviews; track r.reviewID) {
                 <tr>
                   <td class="hi-strong">@if (r.seasonID) {<a [routerLink]="['/season', r.seasonID]">{{r.seasonName ?? r.seasonKey}}</a>} @else {<ng-container>{{r.seasonName ?? r.seasonKey}}</ng-container>}<span class="hi-note">{{r.seasonKey}}</span></td>
-                  <td>{{removalText(r)}}</td>
+                  <td>{{removalText(r, matchRemovals().get(r.seasonKey))}}</td>
                   <td>{{reviewLabels[r.status]}}</td>
                   <td>
                     @if (r.status === 'NeedsReview') {
@@ -164,6 +164,7 @@
   </section>
 
   <app-vod-review />
+  <app-provenance />
 
   <section class="hi-section" aria-labelledby="hi-sources">
     <h2 id="hi-sources" class="hi-heading">Sources</h2>

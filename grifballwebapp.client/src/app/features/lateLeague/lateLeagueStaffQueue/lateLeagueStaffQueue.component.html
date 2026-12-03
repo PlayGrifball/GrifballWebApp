@@ -1,0 +1,54 @@
+<section class="staff-queue hud-panel" aria-labelledby="late-league-staff-queue">
+  <span class="hud-kicker">&gt; Staff</span>
+  <h2 id="late-league-staff-queue" class="hud-h2">Queue</h2>
+
+  @if (players(); as list) {
+    @if (list.length === 0) {
+      <p class="hud-empty">Nobody is in the queue.</p>
+    } @else {
+      <table class="board staff-queue__table">
+        <thead>
+          <tr><th scope="col">Player</th><th scope="col" class="hud-num">MMR</th><th scope="col">Queued since</th><th scope="col"><span class="cdk-visually-hidden">Take off</span></th></tr>
+        </thead>
+        <tbody>
+          @for (p of list; track p.userID) {
+            <tr>
+              <td><a [routerLink]="['/profile', p.userID]">{{nameOf(p)}}</a>@if (p.isLowPriority) {<span class="hud-muted"> · low priority</span>}</td>
+              <td class="hud-num">{{p.mmr}}</td>
+              <td>{{p.joinedAt | date:'MMM d, HH:mm':'UTC'}} UTC</td>
+              <td><button type="button" class="hud-btn" [disabled]="busy()" (click)="remove(p)" [attr.aria-label]="'Take ' + nameOf(p) + ' off the queue'">Take off</button></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      <div class="staff-queue__clear">
+        @if (confirmingClear()) {
+          <span>Take all {{list.length}} {{list.length === 1 ? 'player' : 'players'}} off the queue?</span>
+          <button type="button" class="hud-btn hud-btn--primary" [disabled]="busy()" (click)="clear()">Yes, clear the queue</button>
+          <button type="button" class="hud-btn" (click)="keep()">No, keep it</button>
+        } @else {
+          <button type="button" class="hud-btn" [disabled]="busy()" (click)="askToClear()">Clear the queue</button>
+        }
+      </div>
+    }
+  } @else if (failed()) {
+    <p class="hud-empty hud-empty--error">The queue could not be loaded.</p>
+  } @else {
+    <app-skeleton label="the queue" [count]="2" />
+  }
+
+  <div class="staff-queue__add">
+    <app-search-box [(value)]="query" label="Add a player" />
+    @if (candidates().length) {
+      <ul class="staff-queue__candidates" aria-label="Players found">
+        @for (c of candidates(); track c.userID) {
+          <li><button type="button" class="hud-btn" [disabled]="busy()" (click)="add(c)">{{c.name}}@if (c.years) {<span class="hud-muted"> ({{c.years}})</span>}</button></li>
+        }
+      </ul>
+    }
+  </div>
+
+  @if (message(); as m) {
+    <p class="hud-muted" role="status">{{m}}</p>
+  }
+</section>

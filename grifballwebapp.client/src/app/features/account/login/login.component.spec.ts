@@ -5,6 +5,8 @@ import { AccountService } from '@core/auth/account.service';
 import { PLATFORM_ID } from '@angular/core';
 import { of } from 'rxjs';
 import { noMaterialAnimations } from '@shared/testing/noMaterialAnimations';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 
 describe('LoginComponent', () => {
   let component: LoginComponent;
@@ -23,6 +25,8 @@ describe('LoginComponent', () => {
       imports: [LoginComponent],
       providers: [
         noMaterialAnimations,
+        provideHttpClient(),
+        provideHttpClientTesting(),
         { provide: AccountService, useValue: mockAccountService },
         { provide: Router, useValue: mockRouter },
         { provide: ActivatedRoute, useValue: mockActivatedRoute }
@@ -47,6 +51,49 @@ describe('LoginComponent', () => {
 
   it('should have accountService injected', () => {
     expect(component.accountService).toBe(mockAccountService);
+  });
+
+  for (const [providers, offered] of [[['Discord', 'Xbox'], true], [['Discord'], false]] as const) {
+    it(`${offered ? 'offers' : 'does not offer'} Xbox sign-in when the server has ${providers.join(' and ')}`, async () => {
+      fixture.componentRef.setInput('followUp', undefined);
+      component.ngOnInit();
+      TestBed.inject(HttpTestingController).expectOne('/api/external-logins/providers').flush(providers.map(name => ({ name, displayName: name })));
+      await fixture.whenStable();
+
+      expect(!!fixture.nativeElement.querySelector('.login-xbox')).toBe(offered);
+    });
+  }
+
+  it('offers no Xbox sign-in when the providers fail to load', async () => {
+    fixture.componentRef.setInput('followUp', undefined);
+    component.ngOnInit();
+    TestBed.inject(HttpTestingController).expectOne('/api/external-logins/providers').flush('no', { status: 500, statusText: 'Server Error' });
+    await fixture.whenStable();
+
+    expect(component.xboxOffered()).toBeFalse();
+    expect(fixture.nativeElement.querySelector('.login-xbox')).toBeNull();
+  });
+
+  for (const [code, words] of [['noProfile', 'no Xbox profile'], ['child', 'child account'], ['failed', 'Try again'], ['somethingNew', 'Try again']]) {
+    it(`says why an Xbox sign-in failed (${code})`, async () => {
+      fixture.componentRef.setInput('xboxError', code);
+      await fixture.whenStable();
+
+      expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain(words);
+    });
+  }
+
+  it('says nothing of Xbox when no sign-in failed', async () => {
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('sends the follow-up to Xbox sign-in too', () => {
+    fixture.componentRef.setInput('followUp', '/dashboard');
+    expect(component.xboxUrl()).toBe('/api/identity/external-login?followUp=%2Fdashboard&provider=Xbox');
+    fixture.componentRef.setInput('followUp', undefined);
+    expect(component.xboxUrl()).toBe('/api/identity/external-login?provider=Xbox');
   });
 
   describe('ngOnInit', () => {

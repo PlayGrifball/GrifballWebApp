@@ -22,12 +22,15 @@ public class QueuedPlayer : AuditableEntity
     /// <summary>
     /// Whether a player may join the queue, or why not: matches are played on Halo, so a player needs a gamertag; one
     /// already in a match can't queue for another; and a player is queued once. Leaving needs none of that: a player whose
-    /// gamertag was unlinked while queued must not be stuck.
+    /// gamertag was unlinked while queued must not be stuck. A player under a ban (<see cref="PlayerStrike"/>) can't join
+    /// until it ends or is lifted.
     /// </summary>
-    public static QueueJoinResult CheckJoin(bool hasGamertag, bool inMatch, bool inQueue)
+    public static QueueJoinResult CheckJoin(bool hasGamertag, bool inMatch, bool inQueue, bool banned = false)
     {
         if (hasGamertag is false)
             return QueueJoinResult.NoGamertag;
+        if (banned)
+            return QueueJoinResult.Banned;
         if (inMatch)
             return QueueJoinResult.InMatch;
         if (inQueue)
@@ -40,9 +43,9 @@ public class QueuedPlayer : AuditableEntity
     /// <see cref="CheckJoin"/> lets them, otherwise why not, and no spot. The only way into the queue but
     /// <see cref="PutBackAtFront"/>.
     /// </summary>
-    public static QueueJoin Join(int userId, bool hasGamertag, bool inMatch, bool inQueue, DateTime joinedAt)
+    public static QueueJoin Join(int userId, bool hasGamertag, bool inMatch, bool inQueue, DateTime joinedAt, bool banned = false)
     {
-        var result = CheckJoin(hasGamertag, inMatch, inQueue);
+        var result = CheckJoin(hasGamertag, inMatch, inQueue, banned);
         return new(result, result is QueueJoinResult.Joined ? Spot(userId, joinedAt) : null);
     }
 
@@ -79,16 +82,31 @@ public class QueuedPlayer : AuditableEntity
     }
 
     /// <summary>
+    /// The order the queue plays in (<see cref="MatchUp"/> takes it, and the queue's message lists it): players on low priority
+    /// last, then the longest queued first. Needs the spots' users loaded to see low priority.
+    /// </summary>
+    public static IEnumerable<QueuedPlayer> MatchOrder(IEnumerable<QueuedPlayer> queue)
+    {
+        ArgumentNullException.ThrowIfNull(queue);
+        return queue
+            .OrderBy(x => x.IsLowPriority) // Low priority last
+            .ThenBy(x => x.JoinedAt); // Longest queued get to play first
+    }
+
+    /// <summary>Whether the player is on low priority (<see cref="User.LowPriorityGames"/>), so matched after everyone who isn't. Needs the user loaded.</summary>
+    public bool IsLowPriority => User is { LowPriorityGames: > 0 };
+
+    /// <summary>
     /// The players matched out of <paramref name="queue"/>: as many whole matches of <paramref name="playersPerMatch"/> as
-    /// it holds, the longest queued first, a match's players in queue order. The rest stay queued. Their spots go once
-    /// they are in their matches.
+    /// it holds, the longest queued first, a match's players in queue order. Players on low priority
+    /// (<see cref="User.LowPriorityGames"/>) come after all the others, so they fill only the places nobody else can. The
+    /// rest stay queued. Their spots go once they are in their matches. Needs the spots' users loaded to see low priority.
     /// </summary>
     public static IReadOnlyList<IReadOnlyList<QueuedPlayer>> MatchUp(IEnumerable<QueuedPlayer> queue, int playersPerMatch)
     {
         if (playersPerMatch <= 0)
             return [];
-        return queue
-            .OrderBy(x => x.JoinedAt) // Longest queued get to play first
+        return MatchOrder(queue)
             .Chunk(playersPerMatch)
             .Where(x => x.Length == playersPerMatch)
             .ToList();
@@ -125,6 +143,8 @@ public enum QueueJoinResult
     NoGamertag,
     AlreadyInQueue,
     InMatch,
+    /// <summary>Under a ban from the queue (<see cref="PlayerStrike"/>): until it ends, or staff lift it.</summary>
+    Banned,
     Joined,
 }
 

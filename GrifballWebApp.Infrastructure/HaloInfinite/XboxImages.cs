@@ -41,6 +41,8 @@ public sealed class XboxImagesReport
     public int Due { get; set; }
     /// <summary>Set when XboxImages:Enabled is off: the run did nothing.</summary>
     public bool Disabled { get; set; }
+    /// <summary>The accounts it failed for, and why, named in its summary.</summary>
+    public FailedAccounts FailedAccounts { get; } = new();
 }
 
 /// <summary>When Halo last told the image jobs to wait (a 429), kept across runs so the next run does not ask again too soon.</summary>
@@ -117,6 +119,12 @@ public class XboxImageSource
     /// <summary>Accounts to a <c>Users</c> call (Grunt's HaloInput.MaxPlayersPerCall).</summary>
     public const int UsersPerCall = 20;
 
+    /// <summary>Accounts whose image rows one query reads: a Users call's, and as many of an emblem run's at a time.</summary>
+    public const int RowsPerRead = UsersPerCall;
+
+    /// <summary>The tag of the query that reads image rows (<see cref="RowsAsync"/>), so a test can count it.</summary>
+    public const string RowsTag = "xbox-image-rows";
+
     private readonly GrifballContext _context;
     private readonly IHaloInfiniteClient _halo;
     private readonly IXboxImageDownloader _downloader;
@@ -157,14 +165,18 @@ public class XboxImageSource
 
     public Task<int> CountDueAsync(XboxUserImageKind kind, CancellationToken ct) => Due(kind).CountAsync(ct);
 
-    /// <summary>The image row of the account (made, unsaved, when it has none), stamped as checked now.</summary>
-    private async Task<XboxUserImage> RowAsync(long xuid, XboxUserImageKind kind, CancellationToken ct)
+    /// <summary>The image rows the accounts already have, by account: one query for a call's accounts, or a chunk of an emblem run's.</summary>
+    private Task<Dictionary<long, XboxUserImage>> RowsAsync(IReadOnlyCollection<long> xuids, XboxUserImageKind kind, CancellationToken ct)
+        => _context.XboxUserImages.TagWith(RowsTag).Where(i => i.Kind == kind && xuids.Contains(i.XboxUserID)).ToDictionaryAsync(i => i.XboxUserID, ct);
+
+    /// <summary>The image row of the account among <paramref name="rows"/> (made, unsaved, when it has none), stamped as checked now.</summary>
+    private XboxUserImage Row(Dictionary<long, XboxUserImage> rows, long xuid, XboxUserImageKind kind)
     {
-        var row = await _context.XboxUserImages.FirstOrDefaultAsync(i => i.XboxUserID == xuid && i.Kind == kind, ct);
-        if (row is null)
+        if (!rows.TryGetValue(xuid, out var row))
         {
             row = new XboxUserImage { XboxUserID = xuid, Kind = kind };
             _context.XboxUserImages.Add(row);
+            rows[xuid] = row;
         }
         row.CheckedAt = _time.GetUtcNow().UtcDateTime;
         return row;
@@ -201,6 +213,21 @@ public class XboxImageSource
         if (row.Content is null)
             row.Source = null;
         row.Error = error.Length > 200 ? error[..200] : error;
+    }
+
+    /// <summary>The run's report, its failed accounts named by gamertag (a query only when it has any).</summary>
+    private async Task<XboxImagesReport> NamedAsync(XboxImagesReport report, CancellationToken ct)
+    {
+        await report.FailedAccounts.NameAsync(_context, ct);
+        return report;
+    }
+
+    /// <summary>A failed check, counted and kept for the summary with its account.</summary>
+    private static void Fail(XboxUserImage row, string error, XboxImagesReport report)
+    {
+        Failed(row, error);
+        report.Failed++;
+        report.FailedAccounts.Add(row.XboxUserID, row.Error!);
     }
 
     /// <summary>Records that Halo asked to wait: the report says so and later runs hold off until it is over.</summary>
@@ -253,7 +280,7 @@ public class XboxImageSource
             if (await GamerPictureCallAsync(chunk, report, ct))
                 break;
         }
-        return report;
+        return await NamedAsync(report, ct);
     }
 
     /// <summary>One <c>Users</c> call for the accounts, and what it gave stored. Returns true when Halo throttled it (nothing stored).</summary>
@@ -276,14 +303,14 @@ public class XboxImageSource
             return true;
         }
         var users = response.Result;
+        var rows = await RowsAsync(xuids, XboxUserImageKind.GamerPicture, ct);
         foreach (var xuid in xuids)
         {
-            var row = await RowAsync(xuid, XboxUserImageKind.GamerPicture, ct);
+            var row = Row(rows, xuid, XboxUserImageKind.GamerPicture);
             report.Checked++;
             if (users is null)
             {
-                Failed(row, callError ?? Describe(response));
-                report.Failed++;
+                Fail(row, callError ?? Describe(response), report);
                 continue;
             }
             var user = users.FirstOrDefault(u => u.xuid == xuid.ToString());
@@ -314,8 +341,7 @@ public class XboxImageSource
         }
         if (url.Length > 500)
         {
-            Failed(row, "The picture's address is too long");
-            report.Failed++;
+            Fail(row, "The picture's address is too long", report);
             return;
         }
         try
@@ -325,8 +351,7 @@ public class XboxImageSource
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            Failed(row, ex.Message);
-            report.Failed++;
+            Fail(row, ex.Message, report);
         }
     }
 
@@ -358,24 +383,40 @@ public class XboxImageSource
             throw new InvalidOperationException("The emblem mapping isn't available: " + Describe(mapping));
 
         var gap = Gap(_options.EmblemCallsPerMinute);
-        var downloaded = new Dictionary<string, DownloadedImage?>();
-        var itemImages = new Dictionary<string, string?>();
+        var run = new EmblemRun(mapping.Result, gap);
         var first = true;
-        foreach (var xuid in due)
+        // The rows a chunk at a time, read as the run reaches it: one query for its accounts, still close to when each is written
+        foreach (var chunk in due.Chunk(RowsPerRead))
         {
-            if (!first)
-                await Delay(gap, ct);
-            first = false;
-            if (await EmblemAsync(xuid, mapping.Result, gap, downloaded, itemImages, report, ct))
-                break;
-            await _context.SaveChangesAsync(ct);
+            run.Rows = await RowsAsync(chunk, XboxUserImageKind.HaloEmblem, ct);
+            foreach (var xuid in chunk)
+            {
+                if (!first)
+                    await Delay(gap, ct);
+                first = false;
+                if (await EmblemAsync(xuid, run, report, ct))
+                    return await NamedAsync(report, ct);
+                await _context.SaveChangesAsync(ct);
+            }
         }
-        return report;
+        return await NamedAsync(report, ct);
+    }
+
+    /// <summary>
+    /// What a run of the emblems shares: the mapping, the gap between calls, the image rows of the chunk of accounts it is on (one query a
+    /// chunk), and what it has downloaded and looked up so far, so a shared emblem or item is asked for once.
+    /// </summary>
+    private sealed class EmblemRun(Dictionary<string, Dictionary<string, Surprenant.Grunt.Models.HaloInfinite.EmblemImageAssets>> mapping, TimeSpan gap)
+    {
+        public Dictionary<string, Dictionary<string, Surprenant.Grunt.Models.HaloInfinite.EmblemImageAssets>> Mapping { get; } = mapping;
+        public TimeSpan Spacing { get; } = gap;
+        public Dictionary<long, XboxUserImage> Rows { get; set; } = [];
+        public Dictionary<string, DownloadedImage?> Downloaded { get; } = [];
+        public Dictionary<string, string?> ItemImages { get; } = [];
     }
 
     /// <summary>The emblem of one account. Returns true when Halo throttled the run (nothing recorded for the account).</summary>
-    private async Task<bool> EmblemAsync(long xuid, Dictionary<string, Dictionary<string, Surprenant.Grunt.Models.HaloInfinite.EmblemImageAssets>> mapping, TimeSpan gap,
-        Dictionary<string, DownloadedImage?> downloaded, Dictionary<string, string?> itemImages, XboxImagesReport report, CancellationToken ct)
+    private async Task<bool> EmblemAsync(long xuid, EmblemRun run, XboxImagesReport report, CancellationToken ct)
     {
         HaloApiResultContainer<Surprenant.Grunt.Models.HaloInfinite.CustomizationData, HaloApiErrorContainer> response;
         string? callError = null;
@@ -394,7 +435,7 @@ public class XboxImageSource
             return true;
         }
 
-        var row = await RowAsync(xuid, XboxUserImageKind.HaloEmblem, ct);
+        var row = Row(run.Rows, xuid, XboxUserImageKind.HaloEmblem);
         report.Checked++;
         if (response.Result is null)
         {
@@ -405,20 +446,19 @@ public class XboxImageSource
             }
             else
             {
-                Failed(row, callError ?? Describe(response));
-                report.Failed++;
+                Fail(row, callError ?? Describe(response), report);
             }
             return false;
         }
 
         var emblem = response.Result.Appearance?.Emblem;
-        var path = ImagePathOf(emblem, mapping);
+        var path = ImagePathOf(emblem, run.Mapping);
         var ofItem = false;
         if (path is null && !string.IsNullOrWhiteSpace(emblem?.EmblemPath))
         {
             try
             {
-                var (itemPath, throttled) = await ItemImagePathAsync(emblem.EmblemPath, itemImages, report, gap, ct);
+                var (itemPath, throttled) = await ItemImagePathAsync(emblem.EmblemPath, run, report, ct);
                 if (throttled)
                 {
                     report.Checked--;
@@ -429,8 +469,7 @@ public class XboxImageSource
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                Failed(row, ex.Message);
-                report.Failed++;
+                Fail(row, ex.Message, report);
                 return false;
             }
         }
@@ -439,7 +478,7 @@ public class XboxImageSource
             NotFound(row, keepStored: !string.IsNullOrWhiteSpace(emblem?.EmblemPath));
             report.NotFound++;
         }
-        else if (await StoreEmblemAsync(row, path, ofItem, downloaded, report, ct))
+        else if (await StoreEmblemAsync(row, path, ofItem, run, report, ct))
         {
             report.Checked--;
             return true;
@@ -451,11 +490,11 @@ public class XboxImageSource
     /// The image of an emblem the mapping lacks (a special or promotional one): the preview its own item gives. Null when the item
     /// has none. One item call an emblem for the run. Throws when the call failed.
     /// </summary>
-    private async Task<(string? Path, bool Throttled)> ItemImagePathAsync(string emblemPath, Dictionary<string, string?> itemImages, XboxImagesReport report, TimeSpan gap, CancellationToken ct)
+    private async Task<(string? Path, bool Throttled)> ItemImagePathAsync(string emblemPath, EmblemRun run, XboxImagesReport report, CancellationToken ct)
     {
-        if (itemImages.TryGetValue(emblemPath, out var known))
+        if (run.ItemImages.TryGetValue(emblemPath, out var known))
             return (known, false);
-        await Delay(gap, ct);
+        await Delay(run.Spacing, ct);
         var response = await _halo.GameCmsGetItem(emblemPath.TrimStart('/'), string.Empty);
         if (ThrottleOf(response) is { } wait)
         {
@@ -466,7 +505,7 @@ public class XboxImageSource
             throw new InvalidOperationException("The emblem item: " + Describe(response));
         var path = response.Result?.CommonData?.DisplayPath?.Media?.MediaUrl?.Path?.TrimStart('/');
         path = string.IsNullOrWhiteSpace(path) ? null : path;
-        itemImages[emblemPath] = path;
+        run.ItemImages[emblemPath] = path;
         return (path, false);
     }
 
@@ -484,7 +523,7 @@ public class XboxImageSource
             : null;
     }
 
-    private async Task<bool> StoreEmblemAsync(XboxUserImage row, string path, bool ofItem, Dictionary<string, DownloadedImage?> downloaded, XboxImagesReport report, CancellationToken ct)
+    private async Task<bool> StoreEmblemAsync(XboxUserImage row, string path, bool ofItem, EmblemRun run, XboxImagesReport report, CancellationToken ct)
     {
         if (row.Status == XboxUserImageStatus.Found && row.Content is not null && row.Source == path)
         {
@@ -495,7 +534,7 @@ public class XboxImageSource
         try
         {
             var key = (ofItem ? "item:" : "mapping:") + path;
-            if (!downloaded.TryGetValue(key, out var image))
+            if (!run.Downloaded.TryGetValue(key, out var image))
             {
                 var response = ofItem ? await _halo.GameCmsGetImage(path) : await _halo.GameCmsWaypointGetImage(path);
                 if (ThrottleOf(response) is { } wait)
@@ -504,7 +543,7 @@ public class XboxImageSource
                     return true;
                 }
                 image = EmblemImageOf(response);
-                downloaded[key] = image;
+                run.Downloaded[key] = image;
             }
             if (image is null)
                 throw new InvalidOperationException("The emblem image isn't a PNG, JPEG or WebP, or is too large");
@@ -513,8 +552,7 @@ public class XboxImageSource
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            Failed(row, ex.Message);
-            report.Failed++;
+            Fail(row, ex.Message, report);
         }
         return false;
     }

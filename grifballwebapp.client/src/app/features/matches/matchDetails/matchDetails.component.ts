@@ -7,6 +7,7 @@ import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { describePage, pageDate, PageDescription } from '@shared/pageMeta';
 import { formatSeconds, MatchDetailsDto, MatchDetailsTeamDto } from './matchDetailsDto';
 import { MatchDetailsStore } from './matchDetails.store';
+import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.component';
 
 /** A team's name on the page: its season team's, or Infinite's side when the game was not reported. */
 export function teamName(team: MatchDetailsTeamDto): string {
@@ -46,7 +47,7 @@ export function describeMatch(match: MatchDetailsDto): PageDescription {
  */
 @Component({
   selector: 'app-match-details',
-  imports: [ProfilePictureComponent, RouterModule, DatePipe, DecimalPipe, ToDatePipe, SkeletonComponent],
+  imports: [ProfilePictureComponent, RouterModule, DatePipe, DecimalPipe, ToDatePipe, SkeletonComponent, SourceButtonComponent],
   templateUrl: './matchDetails.component.html',
   styleUrl: './matchDetails.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

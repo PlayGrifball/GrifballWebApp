@@ -7,6 +7,7 @@ using GrifballWebApp.Infrastructure;
 using GrifballWebApp.Historical;
 using GrifballWebApp.Infrastructure.DatabaseBackup;
 using GrifballWebApp.Infrastructure.HaloInfinite;
+using GrifballWebApp.Infrastructure.Spartan;
 using GrifballWebApp.Infrastructure.Preview;
 using GrifballWebApp.Infrastructure.Redis;
 using GrifballWebApp.Server.Chat;
@@ -116,6 +117,8 @@ public class Program
         // IHaloInfiniteClient: the Halo gateway (default) or the app's own sign-in (HaloInfinite:Mode Direct).
         builder.AddHaloInfinite(haloSettings, retryDelayCalculator);
 
+        builder.Services.AddSpartanRender(builder.Configuration);
+
         // Last: drops the hosted services this role doesn't run (the workers' and the discord process's).
         builder.Services.ApplyAppRole(role);
 
@@ -136,7 +139,7 @@ public class Program
         // The browser's telemetry (ClientTelemetry:*): its spans and logs on to the collector, its Web Vitals as
         // metrics; rate-limited per client while signed out
         builder.Services.AddClientTelemetry(builder.Configuration, telemetry);
-        builder.Services.AddAppHealthChecks(builder.Configuration, discord: !discordOff && role.RunsDiscord, haloInfinite: haloHealthCheck);
+        builder.Services.AddAppHealthChecks(builder.Configuration, discord: !discordOff && role.RunsDiscord, haloInfinite: haloHealthCheck, spartanRender: true);
         (await builder.Services.ConfigureAppForwardedHeadersAsync(builder.Configuration)).LogTo(Log.Logger);
 
         builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
@@ -226,6 +229,7 @@ public class Program
             option.SchemaFilter<EveryPropertyRequiredFilter>();
             option.SchemaFilter<NumberEnumSchemaFilter>();
             option.OperationFilter<JsonOnlyOperationFilter>();
+            option.OperationFilter<ImagesAsOneMediaTypeOperationFilter>();
             option.OperationFilter<JsonNamedQueryParametersFilter>();
             option.DocumentFilter<HubSchemasDocumentFilter>();
             option.DocInclusionPredicate(OpenApiInclusion.Includes);
@@ -297,11 +301,13 @@ public class Program
             .AddGatewayHandlers(typeof(Program).Assembly)
             // DiscordInteractionPipeline sets the audit user and handles exceptions for every command and component
             .AddApplicationCommands(options => DiscordInteractionPipeline.Use(options))
+            .AddApplicationCommands<NetCord.UserCommandInteraction, NetCord.Services.ApplicationCommands.UserCommandContext>(options => DiscordInteractionPipeline.Use(options))
             .AddComponentInteractions<NetCord.ButtonInteraction, NetCord.Services.ComponentInteractions.ButtonInteractionContext>(options => DiscordInteractionPipeline.Use(options))
             .AddComponentInteractions<NetCord.StringMenuInteraction, NetCord.Services.ComponentInteractions.StringMenuInteractionContext>(options => DiscordInteractionPipeline.Use(options))
             .AddComponentInteractions<NetCord.ModalInteraction, NetCord.Services.ComponentInteractions.ModalInteractionContext>(options => DiscordInteractionPipeline.Use(options));
             // /help reads the commands from the gateway's command service: only this role has it
             builder.Services.AddTransient<HelpCommandsHandler>();
+            builder.Services.AddTransient<GrifballWebApp.Application.Tools.ISlashCommandCatalog, GrifballWebApp.Server.Commands.DiscordSlashCommandCatalog>();
             // The bot's voice channels (/voice): this role runs the gateway they are joined through
             builder.Services.AddSingleton<GrifballWebApp.Server.Voice.IVoiceConnector, GrifballWebApp.Server.Voice.NetCordVoiceConnector>();
             builder.Services.AddSingleton(new GrifballWebApp.Server.Voice.VoiceOptions(TimeSpan.FromMilliseconds(builder.Configuration.GetValue("Speech:EndOfLineMilliseconds", 700)),
@@ -325,9 +331,14 @@ public class Program
     private static void AddDiscordHandlers(IServiceCollection services)
     {
         services.AddTransient<DiscordSetGamertag>();
+        services.AddTransient<DiscordVerifyPrompt>();
+        services.AddTransient<GrifballWebApp.Application.Profile.IDiscordGamertagSetter, DiscordSetGamertag>();
         services.AddTransient<MatchmakingButtonHandler>();
         services.AddTransient<MatchmakingStringMenuHandler>();
         services.AddTransient<SignupButtonHandler>();
+        services.AddTransient<MessageCreateHandler>();
+        services.AddTransient<ChatConfirmButtonHandler>();
+        services.AddTransient<ChatFormHandler>();
         services.AddTransient<DraftStringMenuHandler>();
         services.AddTransient<DiscordCommandsHandler>();
         services.AddTransient<DiscordCaller>();
@@ -336,12 +347,19 @@ public class Program
         services.AddTransient<SeasonCommandsHandler>();
         services.AddTransient<TeamCommandsHandler>();
         services.AddTransient<PlayerCommandsHandler>();
+        services.AddTransient<CommandViewHandler>();
+        services.AddTransient<UserCommandsHandler>();
         services.AddTransient<MatchCommandsHandler>();
         services.AddTransient<BrowseCommandsHandler>();
+        services.AddTransient<LateLeagueEventCommandsHandler>();
         services.AddTransient<PersonalCommandsHandler>();
         services.AddTransient<RescheduleSuggestions>();
         services.AddTransient<AdminCommandsHandler>();
+        services.AddTransient<LowPriorityCommandsHandler>();
+        services.AddTransient<LateLeagueStaffCommandsHandler>();
         services.AddTransient<IExternalLoginService, ExternalLoginService>();
+        services.AddTransient<IXboxSignInService, XboxSignInService>();
+        services.AddHttpClient<IDiscordConnectionsClient, DiscordConnectionsClient>();
     }
 
     /// <summary>
@@ -374,6 +392,9 @@ public class Program
             };
         });
 
+        // "Sign in with Xbox", when the server has a Microsoft app for it
+        authentication.AddXbox(builder.Configuration);
+
         // The MCP server, and the personal access tokens that sign its clients in (on its endpoint only)
         builder.Services.AddGrifMcp(authentication);
 
@@ -384,6 +405,9 @@ public class Program
                 options.ClientId = builder.Configuration.GetValue<string>("Discord:ClientId") ?? throw new Exception("Discord:ClientId is missing");
                 options.ClientSecret = builder.Configuration.GetValue<string>("Discord:ClientSecret") ?? throw new Exception("Discord:ClientSecret is missing");
                 options.SignInScheme = IdentityConstants.ExternalScheme;
+                // The connections of the account, for proving a gamertag from them (ExternalLoginsController.VerifyWithDiscord): only
+                // the external cookie holds them, until the round trip is finished
+                options.SaveTokens = true;
             });
         }
     }

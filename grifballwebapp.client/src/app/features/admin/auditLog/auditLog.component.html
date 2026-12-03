@@ -1,0 +1,24 @@
+<div class="hud-page">
+  <div class="hud-page-head">
+    <span class="hud-kicker">&gt; Commissioner tools</span>
+    <h1 class="hud-title hud-title--md">Audit Log</h1>
+  </div>
+
+  <p class="hud-lede">What commissioners and sysadmins changed on the site, newest first.</p>
+
+  <app-table [request]="request" [displayedColumns]="displayedColumns" [columns]="columns" [isSortableDefault]="false">
+    <ng-template let-row>
+      <span class="hud-muted">{{ row.occurredAt | date: 'short' }}</span>
+    </ng-template>
+    <ng-template let-row>
+      <a [routerLink]="['/profile', row.actorUserID]">{{ row.actorName ?? 'User ' + row.actorUserID }}</a>
+    </ng-template>
+    <ng-template let-row>
+      @if (row.link) {
+        <a [routerLink]="row.link">{{ row.summary }}</a>
+      } @else {
+        {{ row.summary }}
+      }
+    </ng-template>
+  </app-table>
+</div>

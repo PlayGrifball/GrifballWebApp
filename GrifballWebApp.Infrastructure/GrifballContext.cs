@@ -1,5 +1,6 @@
 using GrifballWebApp.Application.Database;
 using GrifballWebApp.Domain.Archive;
+using GrifballWebApp.Domain.Blog;
 using GrifballWebApp.Domain.Halo;
 using GrifballWebApp.Domain.LateLeague;
 using GrifballWebApp.Domain.League;
@@ -46,9 +47,16 @@ public class GrifballContext :
     public virtual DbSet<HistoricalImportJob> HistoricalImportJobs { get; set; }
     public virtual DbSet<XuidLookup> XuidLookups { get; set; }
     public virtual DbSet<XboxUserImage> XboxUserImages { get; set; }
+    public virtual DbSet<XboxUserArmor> XboxUserArmor { get; set; }
+    public virtual DbSet<UserSpartan> UserSpartans { get; set; }
+    public virtual DbSet<UserSpartanRender> UserSpartanRenders { get; set; }
+    public virtual DbSet<UserSpartanFile> UserSpartanFiles { get; set; }
+    public virtual DbSet<HaloItem> HaloItems { get; set; }
     public virtual DbSet<HistoricalSource> HistoricalSources { get; set; }
     public virtual DbSet<HistoricalImportSettings> HistoricalImportSettings { get; set; }
+    public virtual DbSet<HistoricalProvenance> HistoricalProvenance { get; set; }
     public virtual DbSet<UserMerge> UserMerges { get; set; }
+    public virtual DbSet<StaffAction> StaffActions { get; set; }
     public virtual DbSet<DuplicateDismissal> DuplicateDismissals { get; set; }
     public virtual DbSet<ChatMonth> ChatMonths { get; set; }
     public virtual DbSet<ChatChoice> ChatChoices { get; set; }
@@ -61,8 +69,11 @@ public class GrifballContext :
     public virtual DbSet<XboxUser> XboxUsers { get; set; }
     public virtual DbSet<Rank> Ranks { get; set; }
     public virtual DbSet<QueuedPlayer> QueuedPlayer { get; set; }
+    public virtual DbSet<PlayerStrike> PlayerStrikes { get; set; }
+    public virtual DbSet<MmrAdjustment> MmrAdjustments { get; set; }
     public virtual DbSet<MatchedMatch> MatchedMatches { get; set; }
     public virtual DbSet<MatchmakingSeason> MatchmakingSeasons { get; set; }
+    public virtual DbSet<LateLeagueEvent> LateLeagueEvents { get; set; }
     public virtual DbSet<MatchmakingPlayerStat> MatchmakingPlayerStats { get; set; }
     public virtual DbSet<MatchmakingLadderRank> MatchmakingLadderRanks { get; set; }
     public virtual DbSet<MatchReschedule> MatchReschedules { get; set; }
@@ -71,6 +82,9 @@ public class GrifballContext :
     public virtual DbSet<DataProtectionKey> DataProtectionKeys { get; set; }
     public virtual DbSet<OutboxMessage> Outbox { get; set; }
     public virtual DbSet<StatFlag> StatFlags { get; set; }
+    public virtual DbSet<BlogPost> BlogPosts { get; set; }
+    public virtual DbSet<BlogImage> BlogImages { get; set; }
+    public virtual DbSet<BlogComment> BlogComments { get; set; }
 
     public const string CaseInsensitiveCollation = "case_insensitive";
 
@@ -160,13 +174,23 @@ public class GrifballContext :
         builder.ApplyConfiguration(new HistoricalImportJobConfiguration());
         builder.ApplyConfiguration(new XuidLookupConfiguration());
         builder.ApplyConfiguration(new XboxUserImageConfiguration());
+        builder.ApplyConfiguration(new XboxUserArmorConfiguration());
+        builder.ApplyConfiguration(new UserSpartanConfiguration());
+        builder.ApplyConfiguration(new UserSpartanRenderConfiguration());
+        builder.ApplyConfiguration(new UserSpartanFileConfiguration());
+        builder.ApplyConfiguration(new HaloItemConfiguration());
         builder.ApplyConfiguration(new HistoricalSourceConfiguration());
         builder.ApplyConfiguration(new HistoricalSourceSnapshotConfiguration());
         builder.ApplyConfiguration(new HistoricalImportSettingsConfiguration());
+        builder.ApplyConfiguration(new HistoricalProvenanceConfiguration());
         builder.ApplyConfiguration(new HistoricalSeasonReviewConfiguration());
         builder.ApplyConfiguration(new UserMergeConfiguration());
+        builder.ApplyConfiguration(new StaffActionConfiguration());
         builder.ApplyConfiguration(new DuplicateDismissalConfiguration());
         builder.ApplyConfiguration(new StatFlagConfiguration());
+        builder.ApplyConfiguration(new BlogPostConfiguration());
+        builder.ApplyConfiguration(new BlogImageConfiguration());
+        builder.ApplyConfiguration(new BlogCommentConfiguration());
         builder.ApplyConfiguration(new ChatMonthConfiguration());
         builder.ApplyConfiguration(new ChatChoiceConfiguration());
         builder.ApplyConfiguration(new SeasonSchedulingRulesConfiguration());
@@ -188,10 +212,13 @@ public class GrifballContext :
         builder.ApplyConfiguration(new XboxUserConfiguration());
         builder.ApplyConfiguration(new RankConfiguration());
         builder.ApplyConfiguration(new QueuedPlayerConfiguration());
+        builder.ApplyConfiguration(new PlayerStrikeConfiguration());
+        builder.ApplyConfiguration(new MmrAdjustmentConfiguration());
         builder.ApplyConfiguration(new MatchedPlayerConfiguration());
         builder.ApplyConfiguration(new MatchedTeamConfiguration());
         builder.ApplyConfiguration(new MatchedMatchConfiguration());
         builder.ApplyConfiguration(new MatchmakingSeasonConfiguration());
+        builder.ApplyConfiguration(new LateLeagueEventConfiguration());
         builder.ApplyConfiguration(new MatchmakingPlayerStatConfiguration());
         builder.ApplyConfiguration(new MatchmakingLadderRankConfiguration());
         builder.ApplyConfiguration(new MatchedWinnerVoteConfiguration());
@@ -274,6 +301,9 @@ public class GrifballContext :
             throw new Exception("There is a maximum of 255 transaction layers and somehow you have managed to use them all. Frankly, I am impressed and disgusted.");
         }
     }
+
+    /// <inheritdoc/>
+    public bool AccountRuleDeferred { get; set; }
 
     public virtual async Task CommitTransactionAsync(CancellationToken cancellationToken = default)
     {

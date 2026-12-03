@@ -27,6 +27,9 @@ public sealed record ToolCaller(int? UserID, IReadOnlyList<string> Roles)
     /// </summary>
     public bool InPublic { get; init; }
 
+    /// <summary>Whether the caller's links are paths on the site ("/season/3"), as the site's own chat shows them as links, rather than whole addresses (<see cref="LinkTools"/>).</summary>
+    public bool RelativeLinks { get; init; }
+
     /// <summary>
     /// Whether the caller counts as signed in, for a chat model that is only for one (<see cref="GrifballWebApp.Application.Chat.ChatModelOption.SignedIn"/>):
     /// the site's own user (<see cref="UserID"/> alone isn't enough: a Discord caller's is set for any linked account, even
@@ -109,7 +112,7 @@ public static class GrifTools
 {
     /// <summary>The classes of the tools that only read: open to anyone on the site, but staff's (<see cref="StaffTools"/>), each for its roles.</summary>
     public static readonly Type[] ReadOnly =
-        [typeof(SeasonTools), typeof(TeamTools), typeof(PlayerTools), typeof(MatchTools), typeof(BrowseTools), typeof(ClockTools), typeof(HaloTools), typeof(StaffTools)];
+        [typeof(SeasonTools), typeof(TeamTools), typeof(PlayerTools), typeof(MatchTools), typeof(BrowseTools), typeof(LinkTools), typeof(ImageTools), typeof(ClockTools), typeof(HaloTools), typeof(SlashCommandTools), typeof(ButtonTools), typeof(FormTools), typeof(PersonalTools), typeof(StaffTools)];
 
     /// <summary>The classes of the tools that queue a pull from Halo (<see cref="ToolEffect.QueuesHaloPull"/>).</summary>
     public static readonly Type[] QueuingHaloPulls = [typeof(HaloPullTools)];
@@ -123,16 +126,37 @@ public static class GrifTools
             .Concat(QueuingHaloPulls.Select(t => (t, ToolEffect.QueuesHaloPull)))
             .Concat(ChangingData.Select(t => (t, ToolEffect.ChangesData)));
 
+    /// <summary>The name of the tool that lists the bot's slash commands, offered only to hosts that have them (<c>ChatHost.HasSlashCommands</c>).</summary>
+    public const string ListSlashCommands = "list_slash_commands";
+
+    /// <summary>The name of the tool that offers a button under a Discord reply, offered only to the same hosts.</summary>
+    public const string OfferButton = "offer_button";
+
+    /// <summary>The name of the tool that offers a form the chat made, offered only to the same hosts, and only while forms are on (<c>ChatHost.Forms</c>).</summary>
+    public const string OfferForm = "offer_form";
+
+    /// <summary>The tools only the Discord bot has use for (<c>ChatHost.HasSlashCommands</c>).</summary>
+    public static readonly string[] DiscordOnly = [ListSlashCommands, OfferButton, OfferForm];
+
+    /// <summary>The tools whose offer is shown under the Discord chat's reply: no use to an MCP client, which isn't shown it.</summary>
+    public static readonly string[] UnderReplies = [OfferButton, OfferForm];
+
+    /// <summary>The name of the tool that reads the caller's own account (their claims, their sign-ins): theirs alone.</summary>
+    public const string GetMyAccount = "get_my_account";
+
+    /// <summary>The tools whose answers are the caller's alone: only in private (<see cref="PrivateChat"/>, <see cref="Every"/>), never in a public list.</summary>
+    public static readonly string[] PrivateOnly = [GetMyAccount];
+
     /// <summary>
     /// The tools a chat with a small model gets in public (the Discord bot in a channel): the questions people ask most. A model picks
     /// worse from a long list, so the rest are left to the MCP server's clients. Staff's tools aren't among them: the Discord bot
-    /// answers in a public channel, which mustn't read a dashboard or a claim.
+    /// answers in a public channel, which mustn't read a dashboard or a claim; nor are <see cref="PrivateOnly"/>'s.
     /// </summary>
     public static readonly string[] Chat =
     [
         "who_am_i", "get_current_time", "search", "list_seasons", "get_season", "get_season_standings", "get_season_schedule", "get_team",
-        "get_player", "get_player_rank", "get_season_match", "get_game", "get_recent_games", "get_leaderboards", "pull_season_match_games", "pull_xbox_account_games",
-        "suggest_draft_picks",
+        "get_player", "get_player_rank", "get_season_match", "get_game", "get_recent_games", "get_leaderboards", "get_site_link", "get_player_image", ListSlashCommands, OfferButton, OfferForm, "pull_season_match_games", "pull_xbox_account_games",
+        "suggest_draft_picks", "get_season_availability", "get_upcoming_events", "get_queue_status",
     ];
 
     /// <summary>
@@ -142,10 +166,10 @@ public static class GrifTools
     public static readonly Type[] Staff = [typeof(StaffTools), .. ChangingData];
 
     /// <summary>
-    /// The tools a chat gets in private (the site's, a Discord DM): <see cref="Chat"/>'s, and staff's (<see cref="Staff"/>). Its replies are
+    /// The tools a chat gets in private (the site's, a Discord DM): <see cref="Chat"/>'s, <see cref="PrivateOnly"/>'s, and staff's (<see cref="Staff"/>). Its replies are
     /// the caller's alone, so staff get their own tools there, as the MCP server gives them, each for its roles: a player gets none of them.
     /// </summary>
-    public static readonly string[] PrivateChat = [.. Chat, .. Staff.SelectMany(Methods).Select(Name)];
+    public static readonly string[] PrivateChat = [.. Chat, .. PrivateOnly, .. Staff.SelectMany(Methods).Select(Name)];
 
     /// <summary>
     /// Every tool, as the MCP server gives them (<see cref="All"/>), each for its roles: for a chat in private (in public, <see cref="EveryPublic"/>) with a model that picks well from
@@ -154,10 +178,10 @@ public static class GrifTools
     public static readonly string[] Every = [.. All.SelectMany(set => Methods(set.Type)).Select(Name)];
 
     /// <summary>
-    /// Every tool but staff's (<see cref="Staff"/>): for a chat in public (a Discord channel) with a model that picks well from a long list
+    /// Every tool but staff's (<see cref="Staff"/>) and <see cref="PrivateOnly"/>'s: for a chat in public (a Discord channel) with a model that picks well from a long list
     /// (EveryTool); each is still only for the roles it names.
     /// </summary>
-    public static readonly string[] EveryPublic = [.. Every.Except(Staff.SelectMany(Methods).Select(Name))];
+    public static readonly string[] EveryPublic = [.. Every.Except(Staff.SelectMany(Methods).Select(Name)).Except(PrivateOnly)];
 
     /// <summary>The roles that may use a tool: its method's [ToolRoles], else its class's; none, anyone may.</summary>
     public static IReadOnlyList<string> Roles(MethodInfo method)

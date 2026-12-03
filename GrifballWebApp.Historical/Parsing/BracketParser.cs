@@ -17,6 +17,9 @@ namespace GrifballWebApp.Historical.Parsing;
 /// </summary>
 public static partial class BracketParser
 {
+    /// <summary>A Grifball team's players on the field: a round tab's rows of one team's game, at least.</summary>
+    private const int TeamSize = 4;
+
     /// <summary>What a side's cell says when no team is there yet (a template's placeholders).</summary>
     private static readonly HashSet<string> Placeholders = new(StringComparer.OrdinalIgnoreCase) { "team name", "tbd", "winner", "loser", "bye", "vs", "champion", "champions" };
 
@@ -34,6 +37,8 @@ public static partial class BracketParser
         public int? BestOf { get; init; }
         /// <summary>A score whose winner its cells don't say: the winner's wins and the loser's, for once it is known.</summary>
         public (int Winner, int Loser)? Unplaced { get; set; }
+        /// <summary>The cells it was read from.</summary>
+        public ArchiveOrigin? Origin { get; set; }
     }
 
     /// <summary>The bracket; null (a warning says why) when its tab isn't in the workbook.</summary>
@@ -84,6 +89,7 @@ public static partial class BracketParser
 
         var canonicalIds = StatsTableParser.CanonicalSeasonIds(stats);
         var bySeason = new Dictionary<string, List<Draft>>(StringComparer.OrdinalIgnoreCase);
+        var originOf = ArchiveOrigin.RowOf(sourceId, sheet);
         foreach (var row in sheet.Rows.Skip(1))
         {
             var rawSeason = ArchiveCells.TableValue(row, seasonCol);
@@ -95,6 +101,7 @@ public static partial class BracketParser
                 continue;
 
             var draft = TableDraft(row, home, away, bracketCol, roundCol, seed1Col, seed2Col);
+            draft.Origin = originOf(row);
             TableResult(draft, row, winnerCol, score1Col, score2Col);
 
             if (!bySeason.TryGetValue(canonicalId, out var list))
@@ -196,6 +203,7 @@ public static partial class BracketParser
                 AwayWins = d.AwayWins,
                 Winner = d.Winner,
                 BestOf = d.BestOf,
+                Origin = d.Origin,
             })],
         };
     }
@@ -226,6 +234,8 @@ public static partial class BracketParser
                 HomeSeed = slot.HomeSeed is null ? homeSeed : Seed(sheet.At(slot.HomeSeed)),
                 AwaySeed = slot.AwaySeed is null ? awaySeed : Seed(sheet.At(slot.AwaySeed)),
                 BestOf = slot.BestOf,
+                // Its two team cells, and the box between them
+                Origin = new ArchiveOrigin(sourceId, sheet.Name, $"{slot.Home.Trim().ToUpperInvariant()}:{slot.Away.Trim().ToUpperInvariant()}", $"{sheet.At(slot.Home)} vs. {sheet.At(slot.Away)}"),
             };
             Score(draft, sheet, slot, tab.SeedsInNames);
             drafts.Add(draft);
@@ -285,8 +295,9 @@ public static partial class BracketParser
             return [];
         var columns = sheet.Rows[header].Select(ArchiveCells.HeaderKey).ToList();
         var drafts = new List<Draft>();
+        var between = ArchiveOrigin.BetweenOf(sourceId, sheet);
         foreach (var (section, rows) in Sections(sheet.Rows.Skip(header + 1), round))
-            drafts.AddRange(Pair(sourceId, sheet.Name, section, Runs(Blocks(rows, columns)), warnings));
+            drafts.AddRange(Pair(sourceId, sheet.Name, between, section, Runs(Blocks(rows, columns)), warnings));
         return drafts;
     }
 
@@ -309,44 +320,60 @@ public static partial class BracketParser
         => RoundPattern().Match(header) is { Success: true } m ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : null;
 
     /// <summary>A section's runs of rows of one team: its seed (its first row's) and its wins. A row without its team's name
-    /// is the team above's; rows before any team are nobody's.</summary>
-    private static List<(string Team, int? Seed, int Rows, decimal Wins)> Blocks(List<string[]> rows, List<string> columns)
+    /// is the team above's; rows before any team are nobody's. A player who comes back after a run of a whole team, with a
+    /// whole team's rows of theirs from there on, starts the team's next game's run (a grand final's two games, the
+    /// second's first team the first's last); any other repeated name (a row copied, two "Sub"s) is one more of the run.</summary>
+    private static List<Run> Blocks(List<string[]> rows, List<string> columns)
     {
-        var (seedColumn, teamColumn, winsColumn) = (columns.IndexOf("seed"), columns.IndexOf("teamname"), columns.IndexOf("wins"));
-        var blocks = new List<(string Team, int? Seed, int Rows, decimal Wins)>();
+        var (seedColumn, teamColumn, winsColumn, playerColumn) = (columns.IndexOf("seed"), columns.IndexOf("teamname"), columns.IndexOf("wins"), columns.IndexOf("player"));
+        var blocks = new List<Run>();
+        var players = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         string? team = null;
-        foreach (var row in rows)
+        for (var i = 0; i < rows.Count; i++)
         {
+            var row = rows[i];
             team = NonEmpty(Cell(row, teamColumn)) ?? team;
-            if (team is not null)
-                AddRow(blocks, team, Seed(Cell(row, seedColumn)), ArchiveCells.Number(Cell(row, winsColumn)) ?? 0);
+            if (team is null)
+                continue;
+            var player = NonEmpty(Cell(row, playerColumn));
+            var again = player is not null && players.Contains(player) && blocks[^1].Team == team && blocks[^1].Rows >= TeamSize
+                && WholeTeamFrom(rows, i, teamColumn, team);
+            if (again || blocks.Count == 0 || blocks[^1].Team != team)
+                players.Clear();
+            if (player is not null)
+                players.Add(player);
+            AddRow(blocks, again, team, Seed(Cell(row, seedColumn)), ArchiveCells.Number(Cell(row, winsColumn)) ?? 0, row);
         }
         return blocks;
     }
+
+    /// <summary>Whether a team's rows from one on are at least a whole team's.</summary>
+    private static bool WholeTeamFrom(List<string[]> rows, int from, int teamColumn, string team)
+        => rows.Skip(from).TakeWhile(row => (NonEmpty(Cell(row, teamColumn)) ?? team) == team).Take(TeamSize).Count() == TeamSize;
 
     private static string Cell(string[] row, int column) => column >= 0 && column < row.Length ? row[column] : "";
 
     private static string? NonEmpty(string cell) => string.IsNullOrWhiteSpace(cell) ? null : cell.Trim();
 
     /// <summary>A player's row: one more of its team's run of rows, or the start of the next run.</summary>
-    private static void AddRow(List<(string Team, int? Seed, int Rows, decimal Wins)> blocks, string team, int? seed, decimal wins)
+    private static void AddRow(List<Run> blocks, bool anotherGame, string team, int? seed, decimal wins, string[] row)
     {
-        if (blocks.Count > 0 && blocks[^1].Team == team)
-            blocks[^1] = (team, blocks[^1].Seed, blocks[^1].Rows + 1, blocks[^1].Wins + wins);
+        if (!anotherGame && blocks.Count > 0 && blocks[^1].Team == team)
+            blocks[^1] = blocks[^1] with { Rows = blocks[^1].Rows + 1, Wins = blocks[^1].Wins + wins, Last = row };
         else
-            blocks.Add((team, seed, 1, wins));
+            blocks.Add(new Run(team, seed, 1, wins, row, row));
     }
 
     /// <summary>The teams' runs: a run inside another team's rows (a player listed under another team in the middle of a
     /// game's, <see cref="IsStray"/>) is that team's.</summary>
-    private static List<(string Team, int? Seed, int Rows, decimal Wins)> Runs(List<(string Team, int? Seed, int Rows, decimal Wins)> blocks)
+    private static List<Run> Runs(List<Run> blocks)
     {
-        var runs = new List<(string Team, int? Seed, int Rows, decimal Wins)>();
+        var runs = new List<Run>();
         for (var i = 0; i < blocks.Count; i++)
         {
             if (IsStray(runs, blocks, i))
             {
-                runs[^1] = (runs[^1].Team, runs[^1].Seed, runs[^1].Rows + blocks[i + 1].Rows, runs[^1].Wins + blocks[i + 1].Wins);
+                runs[^1] = runs[^1] with { Rows = runs[^1].Rows + blocks[i + 1].Rows, Wins = runs[^1].Wins + blocks[i + 1].Wins, Last = blocks[i + 1].Last };
                 i++;
                 continue;
             }
@@ -356,7 +383,10 @@ public static partial class BracketParser
     }
 
     /// <summary>A section's games: its runs two by two, a game each. A grand final's second game of its teams is its sudden death.</summary>
-    private static List<Draft> Pair(string sourceId, string sheet, (Bracket Bracket, int Round) section, List<(string Team, int? Seed, int Rows, decimal Wins)> runs, List<string> warnings)
+    /// <summary>A team's run of rows in a round tab: its name, seed, rows and wins, and its first and last rows (its series' cells).</summary>
+    private readonly record struct Run(string Team, int? TeamSeed, int Rows, decimal Wins, string[] First, string[] Last);
+
+    private static List<Draft> Pair(string sourceId, string sheet, Func<string[], string[], ArchiveOrigin> between, (Bracket Bracket, int Round) section, List<Run> runs, List<string> warnings)
     {
         if (runs.Count % 2 == 1)
             warnings.Add($"{sourceId}: bracket round '{sheet}' has a team without an opponent ({runs[^1].Team}); left out");
@@ -372,13 +402,15 @@ public static partial class BracketParser
                 Round = suddenDeath ? section.Round + 1 : section.Round,
                 Home = home.Team,
                 Away = away.Team,
-                HomeSeed = home.Seed,
-                AwaySeed = away.Seed,
+                HomeSeed = home.TeamSeed,
+                AwaySeed = away.TeamSeed,
                 // One game
                 HomeWins = GameWon(winner, SeasonMatchSide.Home),
                 AwayWins = GameWon(winner, SeasonMatchSide.Away),
                 Winner = winner,
                 BestOf = 1,
+                // From the home team's first row to the away team's last
+                Origin = between(home.First, away.Last),
             });
         }
         return games;
@@ -393,7 +425,7 @@ public static partial class BracketParser
 
     /// <summary>A single row between two runs of the same team's, which together are no more than a team's four: a player
     /// listed under another team in the middle of that team's game (two games of the same teams are two runs of four).</summary>
-    private static bool IsStray(List<(string Team, int? Seed, int Rows, decimal Wins)> runs, List<(string Team, int? Seed, int Rows, decimal Wins)> blocks, int i)
+    private static bool IsStray(List<Run> runs, List<Run> blocks, int i)
         => runs.Count > 0 && i + 1 < blocks.Count && blocks[i].Rows == 1 && runs[^1].Team == blocks[i + 1].Team && runs[^1].Rows + blocks[i + 1].Rows <= 4;
 
     /// <summary>

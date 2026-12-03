@@ -33,7 +33,7 @@ public class DraftStringMenuHandler
                     .FirstOrDefaultAsync();
         if (user is null || user.XboxUser is null)
         {
-            await discordContext.TempResponse("You must set your gamertag first");
+            await discordContext.TempResponse(GrifballWebApp.Application.Matchmaking.QueueMessages.NoGamertag);
             return null;
         }
 

@@ -23,6 +23,7 @@ namespace GrifballWebApp.Infrastructure.Test;
 public class XboxImageSourceTests : SqliteContextFixture
 {
     private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 1, 2, 3];
+    private static readonly string[] Player1TooLarge = ["The picture is too large: Player1 (1)"];
     private readonly IHaloInfiniteClient _halo = Substitute.For<IHaloInfiniteClient>();
     private readonly IXboxImageDownloader _downloader = Substitute.For<IXboxImageDownloader>();
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 11, 24, 12, 0, 0, TimeSpan.Zero));
@@ -78,6 +79,64 @@ public class XboxImageSourceTests : SqliteContextFixture
             Assert.That((report.Due, report.Stored, report.Failed), Is.EqualTo((1, 1, 0)));
             Assert.That((row.Status, row.Source, row.ContentType, row.Content), Is.EqualTo((XboxUserImageStatus.Found, "https://x/l.png", "image/png", Png)));
             Assert.That(row.CheckedAt, Is.EqualTo(_time.GetUtcNow().UtcDateTime));
+        }
+    }
+
+    /// <summary>Counts the queries that read image rows, by the tag XboxImageSource gives them (<see cref="XboxImageSource.RowsTag"/>).</summary>
+    private sealed class RowReads : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+    {
+        private int _count;
+
+        public int Count { get => _count; set => _count = value; }
+
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader>> ReaderExecutingAsync(
+            System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains(XboxImageSource.RowsTag, StringComparison.Ordinal))
+                Interlocked.Increment(ref _count);
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
+    }
+
+    private readonly RowReads _rowReads = new();
+
+    protected override GrifballContext CreateContext() =>
+        new(new DbContextOptionsBuilder<GrifballContext>().UseGrifballDatabase(DatabaseProvider.Sqlite, ConnectionString).AddInterceptors(_rowReads).Options);
+
+    [Test]
+    public async Task GamerPictures_ReadTheRowsOfACallsAccounts_InOneQuery()
+    {
+        await AddAccountsAsync(Enumerable.Range(1, 25).Select(i => (long)i).ToArray());
+        GivenUsers();
+        _rowReads.Count = 0;
+
+        var report = await Source().RunGamerPicturesAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.Checked, Is.EqualTo(25));
+            Assert.That(_rowReads.Count, Is.EqualTo(2), "one for each of the two Users calls, not one an account");
+        }
+    }
+
+    [Test]
+    public async Task Emblems_ReadTheRows_AChunkOfTwentyAccountsAtATime()
+    {
+        var xuids = Enumerable.Range(1, 25).Select(i => (long)i).ToArray();
+        await AddAccountsAsync(xuids);
+        GivenMapping();
+        foreach (var xuid in xuids)
+            GivenEmblem(xuid, "/inventory/armor/emblems/013-001-aaaa.json");
+        _halo.GameCmsWaypointGetImage("images/emblems/a7.png").Returns(Ok(Png));
+        _rowReads.Count = 0;
+
+        var report = await Source().RunEmblemsAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.Stored, Is.EqualTo(25));
+            Assert.That(_rowReads.Count, Is.EqualTo(2), "one for each chunk as the run reaches it, not one an account");
         }
     }
 
@@ -155,6 +214,35 @@ public class XboxImageSourceTests : SqliteContextFixture
 
         var row = await RowAsync(1, XboxUserImageKind.GamerPicture);
         Assert.That((row.Source, row.ContentType, row.Content), Is.EqualTo(("https://x/new.jpg", "image/jpeg", new byte[] { 9, 9 })));
+    }
+
+    [Test]
+    public async Task GamerPictures_TheAccountsThatFailed_AreNamedByGamertag_InTheSummary()
+    {
+        await AddAccountsAsync(1, 2);
+        GivenUsers((1, new Gamerpic { large = "https://x/1.png" }), (2, new Gamerpic { large = "https://x/2.png" }));
+        _downloader.DownloadAsync("https://x/1.png", Arg.Any<CancellationToken>()).Returns<DownloadedImage>(_ => throw new InvalidOperationException("The picture is too large"));
+        _downloader.DownloadAsync("https://x/2.png", Arg.Any<CancellationToken>()).Returns(new DownloadedImage(Png, "image/png"));
+
+        var report = await Source().RunGamerPicturesAsync();
+        var summary = XboxImageJobReports.Of(report, "gamer picture", new Microsoft.Extensions.Logging.Testing.FakeLogger<XboxGamerPictureJob>()).Summary;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.FailedAccounts.Lines, Is.EqualTo(Player1TooLarge));
+            Assert.That(summary, Does.EndWith(". Failed: The picture is too large: Player1 (1)"));
+        }
+    }
+
+    [Test]
+    public async Task ARunWithoutFailures_NamesNoAccounts()
+    {
+        await AddAccountsAsync(1);
+        GivenUsers((1, null));
+
+        var report = await Source().RunGamerPicturesAsync();
+
+        Assert.That(report.FailedAccounts.Lines, Is.Empty);
     }
 
     [Test]
@@ -1019,6 +1107,20 @@ public class XboxImageSourceTests : SqliteContextFixture
             Assert.That(await service.GetAsync(3, XboxUserImageKind.GamerPicture), Is.Null, "no such account");
         }
     }
+    [Test]
+    public async Task ANewUser_WhoChoseTheEmblem_KeepsIt_AndOneWhoChoseNothingGetsTheSpartan()
+    {
+        var emblem = GrifballWebApp.Domain.Players.User.Seed(userName: "emblem");
+        emblem.ChooseProfilePicture(ProfilePictureChoice.Emblem);
+        var none = GrifballWebApp.Domain.Players.User.Seed(userName: "none");
+        Context.Users.AddRange(emblem, none);
+        await Context.SaveChangesAsync();
+
+        var stored = await Context.Users.AsNoTracking().Where(u => u.Id == emblem.Id || u.Id == none.Id).ToDictionaryAsync(u => u.Id, u => u.ProfilePicture);
+
+        Assert.That((stored[emblem.Id], stored[none.Id]), Is.EqualTo((ProfilePictureChoice.Emblem, ProfilePictureChoice.Spartan)));
+    }
+
     [Test]
     public async Task XboxImageService_ShowsTheEmblemUnlessTheUserChoseTheGamerPicture_AndFallsBackToTheOther()
     {

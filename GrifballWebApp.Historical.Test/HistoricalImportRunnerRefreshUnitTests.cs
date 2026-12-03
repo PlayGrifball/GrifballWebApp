@@ -154,6 +154,77 @@ public class HistoricalImportRunnerRefreshUnitTests : SqliteContextFixture
             Arg.Is<HistoricalImportRunOptions>(o => o.DryRun), Arg.Any<Func<HistoricalImportProgress, Task>?>(), Arg.Any<CancellationToken>());
     }
 
+    [Test]
+    public async Task APreviewOfTheLatestSnapshots_TakesThisBuildsSourceConfigs_BeforeReadingThem()
+    {
+        await DownloadThenLoseTheStoredConfig();
+        var preview = HistoricalImportJob.Preview();
+        Context.HistoricalImportJobs.Add(preview);
+        await Context.SaveChangesAsync();
+
+        await _runner.Run(preview.HistoricalImportJobID, Claim, NoProgress, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            await _import.Received(1).Run(Arg.Is<HistoricalArchiveInput>(i => i.Catalog != null && i.Catalog.Sources.Any(c => c.Id == "2019-wl19-schedule-stats")),
+                Arg.Any<HistoricalImportRunOptions>(), Arg.Any<Func<HistoricalImportProgress, Task>?>(), Arg.Any<CancellationToken>());
+            Assert.That(await StoredConfig(), Is.Not.Null);
+        }
+    }
+
+    [Test]
+    public async Task APreviewQueuedAgainAfterARestart_StillTakesThisBuildsSourceConfigs()
+    {
+        await DownloadThenLoseTheStoredConfig();
+        // Its first run, under the old build, recorded what it read: not the source that had no config then
+        var preview = HistoricalImportJob.Preview("");
+        Context.HistoricalImportJobs.Add(preview);
+        await Context.SaveChangesAsync();
+
+        await _runner.Run(preview.HistoricalImportJobID, Claim, NoProgress, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            await _import.Received(1).Run(Arg.Is<HistoricalArchiveInput>(i => i.Catalog != null && i.Catalog.Sources.Any(c => c.Id == "2019-wl19-schedule-stats")),
+                Arg.Any<HistoricalImportRunOptions>(), Arg.Any<Func<HistoricalImportProgress, Task>?>(), Arg.Any<CancellationToken>());
+            Assert.That(await StoredConfig(), Is.Not.Null);
+        }
+    }
+
+    [Test]
+    public async Task AnImportPinnedToSnapshots_DoesNotSyncTheSourceConfigsItself()
+    {
+        await DownloadThenLoseTheStoredConfig();
+        var snapshotIds = string.Join(',', await _sources.LatestSnapshotIds());
+        var import = HistoricalImportJob.ImportSnapshots(snapshotIds);
+        Context.HistoricalImportJobs.Add(import);
+        await Context.SaveChangesAsync();
+
+        await _runner.Run(import.HistoricalImportJobID, Claim, NoProgress, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            await _import.Received(1).Run(Arg.Is<HistoricalArchiveInput>(i => i.Catalog == null || i.Catalog.Sources.All(c => c.Id != "2019-wl19-schedule-stats")),
+                Arg.Any<HistoricalImportRunOptions>(), Arg.Any<Func<HistoricalImportProgress, Task>?>(), Arg.Any<CancellationToken>());
+            Assert.That(await StoredConfig(), Is.Null);
+        }
+    }
+
+    /// <summary>A source with a snapshot whose stored row is behind the build's catalog: it has no config yet.</summary>
+    private async Task DownloadThenLoseTheStoredConfig()
+    {
+        _respond = _ => HistoricalSourcesFakeHandler.Ok(Xlsx, HistoricalSourceFetcher.XlsxContentType);
+        await _runner.Run(await QueueRefresh(HistoricalImportJobTrigger.Manual), Claim, NoProgress, CancellationToken.None);
+        await Context.HistoricalSources.Where(s => s.HistoricalSourceID == "2019-wl19-schedule-stats")
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Config, (string?)null));
+        Context.ChangeTracker.Clear();
+        _import.Run(Arg.Any<HistoricalArchiveInput>(), Arg.Any<HistoricalImportRunOptions>(), Arg.Any<Func<HistoricalImportProgress, Task>?>(), Arg.Any<CancellationToken>())
+            .Returns(new HistoricalImportReport());
+    }
+
+    private Task<string?> StoredConfig() => Context.HistoricalSources.AsNoTracking()
+        .Where(s => s.HistoricalSourceID == "2019-wl19-schedule-stats").Select(s => s.Config).SingleAsync();
+
     /// <summary>The run's claim: a fixed time.</summary>
     private static readonly DateTime Claim = new(2026, 11, 1, 12, 0, 0, DateTimeKind.Utc);
 

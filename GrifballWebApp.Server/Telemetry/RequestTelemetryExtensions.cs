@@ -10,14 +10,17 @@ using System.Security.Claims;
 namespace GrifballWebApp.Server.Telemetry;
 
 /// <summary>
-/// Per-request telemetry: a W3C <c>traceresponse</c> header, the client address on every log event, and
-/// one summary log line per request. Must run after <c>UseForwardedHeaders</c> so the address is the
+/// Per-request telemetry: a W3C <c>traceresponse</c> header, the client address on every log event, the signed-in
+/// user's ID on the request's span (and on its log events, <see cref="RequestUserEnricher"/>), and one summary log
+/// line per request. Must run after <c>UseForwardedHeaders</c> so the address is the
 /// real client.
 /// </summary>
 public sealed class RequestTelemetryMiddleware
 {
     public const string TraceResponseHeader = "traceresponse";
     public const string ClientIpProperty = "ClientIp";
+    public const string UserIdProperty = "UserId";
+    public const string UserIdTag = "user.id";
 
     private readonly RequestDelegate _next;
 
@@ -30,14 +33,28 @@ public sealed class RequestTelemetryMiddleware
     {
         // The request's server span. Its trace id is the one Tempo has, and Serilog already stamps it
         // (and the span id) on every event as trace_id/span_id, so it is not pushed again as a property.
-        if (FormatTraceResponse(Activity.Current) is { } traceResponse)
+        var span = Activity.Current;
+        if (FormatTraceResponse(span) is { } traceResponse)
             context.Response.Headers[TraceResponseHeader] = traceResponse;
 
         using (LogContext.PushProperty(ClientIpProperty, context.Connection.RemoteIpAddress?.ToString()))
         {
-            await _next(context);
+            try
+            {
+                await _next(context);
+            }
+            finally
+            {
+                // After the pipeline: authentication, further in, has said who it is by now
+                if (UserId(context) is { } userId)
+                    span?.SetTag(UserIdTag, userId);
+            }
         }
     }
+
+    /// <summary>The signed-in user's ID (never their name), null when no one is signed in.</summary>
+    public static string? UserId(HttpContext context)
+        => context.User.Identity?.IsAuthenticated == true ? context.User.FindFirstValue(ClaimTypes.NameIdentifier) : null;
 
     /// <summary><c>00-{trace-id}-{span-id}-{flags}</c>, per W3C Trace Context Level 2; null without an activity.</summary>
     public static string? FormatTraceResponse(Activity? activity)
@@ -85,8 +102,8 @@ public static class RequestTelemetryExtensions
         if (context.GetEndpoint()?.DisplayName is { } endpoint)
             diagnostics.Set("EndpointName", endpoint);
 
-        if (context.User.Identity?.IsAuthenticated == true && context.User.FindFirstValue(ClaimTypes.NameIdentifier) is { } userId)
-            diagnostics.Set("UserId", userId);
+        if (RequestTelemetryMiddleware.UserId(context) is { } userId)
+            diagnostics.Set(RequestTelemetryMiddleware.UserIdProperty, userId);
 
         // A call signed in by a personal access token (AccessTokenAuthentication): its ID and name, never its secret.
         if (context.User.FindFirstValue(AccessTokenAuthentication.TokenIdClaimType) is { } tokenId)

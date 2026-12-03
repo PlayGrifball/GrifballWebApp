@@ -9,7 +9,7 @@ import { typed } from './mockApi.mts';
 
 const USER_ID = 21;
 
-interface Login { loginProvider: string; providerKey: string; providerDisplayName: string }
+interface Login { loginProvider: string; providerKey: string; providerDisplayName: string; isMain: boolean; canBeMain: boolean }
 interface Call { method: string; path: string; search: string; body: unknown }
 
 async function openProfile(page: Page, start: { hasPassword: boolean; logins: Login[] }): Promise<Call[]> {
@@ -28,7 +28,7 @@ async function openProfile(page: Page, start: { hasPassword: boolean; logins: Lo
 
     // Signed in (the session cookie the browser would have)
     if (path === '/api/identity/me')
-      return json(typed('me', { isSysAdmin: false, isCommissioner: false, isPlayer: true, displayName: 'E2E Player', userID: USER_ID }));
+      return json(typed('me', { isSysAdmin: false, isCommissioner: false, isWriter: false, isPlayer: true, displayName: 'E2E Player', userID: USER_ID }));
     if (path === '/api/identity/antiforgery-token') return json(typed('antiforgery', { token: 'e2e-xsrf' }));
     // As the API: every change from a cookie session carries the antiforgery token
     if (request.method() !== 'GET' && request.headers()['x-xsrf-token'] !== 'e2e-xsrf')
@@ -41,7 +41,7 @@ async function openProfile(page: Page, start: { hasPassword: boolean; logins: Lo
     if (path === '/api/external-logins/link')
       return route.fulfill({ status: 302, headers: { location: `/profile/${USER_ID}?linkCallback=true` } });
     if (path === '/api/me/external-logins') {
-      const login = { loginProvider: 'Discord', providerKey: '555', providerDisplayName: 'Discord' };
+      const login = { loginProvider: 'Discord', providerKey: '555', providerDisplayName: 'Discord', isMain: false, canBeMain: false };
       state.logins.push(login);
       return json(typed('externalLoginLinkCallback', login));
     }
@@ -77,7 +77,7 @@ test('links Discord to the signed-in account through the provider round trip', a
 });
 
 test('unlinks a login while a password remains', async ({ page }) => {
-  const discord = { loginProvider: 'Discord', providerKey: '111', providerDisplayName: 'Discord' };
+  const discord = { loginProvider: 'Discord', providerKey: '111', providerDisplayName: 'Discord', isMain: false, canBeMain: false };
   await openProfile(page, { hasPassword: true, logins: [discord] });
 
   await page.getByRole('button', { name: 'Unlink' }).click();
@@ -86,7 +86,7 @@ test('unlinks a login while a password remains', async ({ page }) => {
 });
 
 test('does not offer to unlink the only way to sign in', async ({ page }) => {
-  const discord = { loginProvider: 'Discord', providerKey: '111', providerDisplayName: 'Discord' };
+  const discord = { loginProvider: 'Discord', providerKey: '111', providerDisplayName: 'Discord', isMain: false, canBeMain: false };
   await openProfile(page, { hasPassword: false, logins: [discord] });
 
   await expect(page.locator('.linked-key')).toHaveText('111');

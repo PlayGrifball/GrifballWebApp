@@ -1,5 +1,6 @@
 using GrifballWebApp.Application.Database;
 using GrifballWebApp.Domain.Archive;
+using GrifballWebApp.Domain.Blog;
 using GrifballWebApp.Domain.Halo;
 using GrifballWebApp.Domain.LateLeague;
 using GrifballWebApp.Domain.League;
@@ -88,6 +89,8 @@ internal sealed class FakeApplicationDbContext :
     public DbSet<AvailabilityOption> Availability { get; set; } = null!;
     public DbSet<GameVersion> GameVersions { get; set; } = null!;
     public DbSet<Match> Matches { get; set; } = null!;
+    public DbSet<PlayerStrike> PlayerStrikes { get; set; } = null!;
+    public DbSet<MmrAdjustment> MmrAdjustments { get; set; } = null!;
     public DbSet<RecordedGame> RecordedGames { get; set; } = null!;
     public DbSet<Medal> Medals { get; set; } = null!;
     public DbSet<MedalDifficulty> MedalDifficulties { get; set; } = null!;
@@ -100,14 +103,24 @@ internal sealed class FakeApplicationDbContext :
     public DbSet<HistoricalImportJob> HistoricalImportJobs { get; set; } = null!;
     public DbSet<XuidLookup> XuidLookups { get; set; } = null!;
     public DbSet<XboxUserImage> XboxUserImages { get; set; } = null!;
+    public DbSet<XboxUserArmor> XboxUserArmor { get; set; } = null!;
+    public DbSet<UserSpartan> UserSpartans { get; set; } = null!;
+    public DbSet<UserSpartanRender> UserSpartanRenders { get; set; } = null!;
+    public DbSet<UserSpartanFile> UserSpartanFiles { get; set; } = null!;
+    public DbSet<HaloItem> HaloItems { get; set; } = null!;
     public DbSet<HistoricalSource> HistoricalSources { get; set; } = null!;
     public DbSet<HistoricalImportSettings> HistoricalImportSettings { get; set; } = null!;
+    public DbSet<HistoricalProvenance> HistoricalProvenance { get; set; } = null!;
     public DbSet<UserMerge> UserMerges { get; set; } = null!;
+    public DbSet<StaffAction> StaffActions { get; set; } = null!;
     public DbSet<DuplicateDismissal> DuplicateDismissals { get; set; } = null!;
     public DbSet<ChatMonth> ChatMonths { get; set; } = null!;
     public DbSet<ChatChoice> ChatChoices { get; set; } = null!;
     public DbSet<SeasonSchedulingRules> SeasonSchedulingRules { get; set; } = null!;
     public DbSet<VoiceConsent> VoiceConsents { get; set; } = null!;
+    public DbSet<BlogPost> BlogPosts { get; set; } = null!;
+    public DbSet<BlogImage> BlogImages { get; set; } = null!;
+    public DbSet<BlogComment> BlogComments { get; set; } = null!;
     public DbSet<Vod> Vods { get; set; } = null!;
     public DbSet<SeasonMatch> SeasonMatches { get; set; } = null!;
     public DbSet<SeasonSignup> SeasonSignups { get; set; } = null!;
@@ -117,6 +130,7 @@ internal sealed class FakeApplicationDbContext :
     public DbSet<QueuedPlayer> QueuedPlayer { get; set; } = null!;
     public DbSet<MatchedMatch> MatchedMatches { get; set; } = null!;
     public DbSet<MatchmakingSeason> MatchmakingSeasons { get; set; } = null!;
+    public DbSet<LateLeagueEvent> LateLeagueEvents { get; set; } = null!;
     public DbSet<MatchmakingPlayerStat> MatchmakingPlayerStats { get; set; } = null!;
     public DbSet<MatchmakingLadderRank> MatchmakingLadderRanks { get; set; } = null!;
     public DbSet<MatchReschedule> MatchReschedules { get; set; } = null!;
@@ -147,6 +161,8 @@ internal sealed class FakeApplicationDbContext :
         builder.ApplyConfiguration(new AvailabilityOptionConfiguration());
         builder.ApplyConfiguration(new GameVersionConfiguration());
         builder.ApplyConfiguration(new MatchConfiguration());
+        builder.ApplyConfiguration(new PlayerStrikeConfiguration());
+        builder.ApplyConfiguration(new MmrAdjustmentConfiguration());
         builder.ApplyConfiguration(new MatchBracketInfoConfiguration());
         builder.ApplyConfiguration(new SeriesGameConfiguration());
         builder.Entity<SeriesGame>().HasIndex(e => e.MatchID).HasFilter("[MatchID] IS NOT NULL");
@@ -178,13 +194,23 @@ internal sealed class FakeApplicationDbContext :
         builder.ApplyConfiguration(new HistoricalImportJobConfiguration());
         builder.ApplyConfiguration(new XuidLookupConfiguration());
         builder.ApplyConfiguration(new XboxUserImageConfiguration());
+        builder.ApplyConfiguration(new XboxUserArmorConfiguration());
+        builder.ApplyConfiguration(new UserSpartanConfiguration());
+        builder.ApplyConfiguration(new UserSpartanRenderConfiguration());
+        builder.ApplyConfiguration(new UserSpartanFileConfiguration());
+        builder.ApplyConfiguration(new HaloItemConfiguration());
         builder.ApplyConfiguration(new HistoricalSourceConfiguration());
         builder.ApplyConfiguration(new HistoricalSourceSnapshotConfiguration());
         builder.ApplyConfiguration(new HistoricalImportSettingsConfiguration());
+        builder.ApplyConfiguration(new HistoricalProvenanceConfiguration());
         builder.ApplyConfiguration(new HistoricalSeasonReviewConfiguration());
         builder.ApplyConfiguration(new UserMergeConfiguration());
+        builder.ApplyConfiguration(new StaffActionConfiguration());
         builder.ApplyConfiguration(new DuplicateDismissalConfiguration());
         builder.ApplyConfiguration(new StatFlagConfiguration());
+        builder.ApplyConfiguration(new BlogPostConfiguration());
+        builder.ApplyConfiguration(new BlogImageConfiguration());
+        builder.ApplyConfiguration(new BlogCommentConfiguration());
         builder.ApplyConfiguration(new ChatMonthConfiguration());
         builder.ApplyConfiguration(new ChatChoiceConfiguration());
         builder.ApplyConfiguration(new SeasonSchedulingRulesConfiguration());
@@ -210,6 +236,7 @@ internal sealed class FakeApplicationDbContext :
         builder.ApplyConfiguration(new MatchedTeamConfiguration());
         builder.ApplyConfiguration(new MatchedMatchConfiguration());
         builder.ApplyConfiguration(new MatchmakingSeasonConfiguration());
+        builder.ApplyConfiguration(new LateLeagueEventConfiguration());
         builder.ApplyConfiguration(new MatchmakingPlayerStatConfiguration());
         builder.ApplyConfiguration(new MatchmakingLadderRankConfiguration());
         builder.ApplyConfiguration(new MatchedWinnerVoteConfiguration());
@@ -292,6 +319,8 @@ internal sealed class FakeApplicationDbContext :
         if (transactionLayer == 1 && transaction is null)
             transaction = await Database.BeginTransactionAsync(cancellationToken);
     }
+
+    public bool AccountRuleDeferred { get; set; }
 
     public async Task CommitTransactionAsync(CancellationToken cancellationToken = default)
     {

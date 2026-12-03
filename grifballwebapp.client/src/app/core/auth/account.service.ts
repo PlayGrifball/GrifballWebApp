@@ -1,6 +1,6 @@
 import { Injectable, PLATFORM_ID, TransferState, computed, inject, makeStateKey, signal } from '@angular/core';
 import { isPlatformBrowser, isPlatformServer } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { Observable, ReplaySubject, take } from 'rxjs';
 import { MetaInfoResponse } from './accessTokenResponse';
@@ -9,6 +9,7 @@ import type { RegisterDto } from '@api/models';
 import type { GeneratePasswordResetLinkRequestDto, GeneratePasswordResetLinkResponseDto, UsePasswordResetLinkRequestDto } from '@api/models';
 import { AuthSession } from './authSession.service';
 import { Notifier } from '@shared/notifier.service';
+import { errorText } from '@shared/errorText';
 import { IdentityService } from '@api/services/identity.service';
 import { AdminService } from '@api/services/admin.service';
 
@@ -50,6 +51,8 @@ export class AccountService {
   readonly isLoggedIn = computed(() => !!this.user());
   readonly isSysAdmin = computed(() => this.user()?.isSysAdmin ?? false);
   readonly isEventOrganizer = computed(() => this.user()?.isCommissioner ?? false);
+  /** Writes the blog: the Writer role, and the league's staff. */
+  readonly isBlogWriter = computed(() => (this.user()?.isWriter ?? false) || this.isEventOrganizer() || this.isSysAdmin());
   readonly isPlayer = computed(() => this.user()?.isPlayer ?? false);
   readonly personID = computed(() => this.user()?.userID ?? null);
   readonly displayName = computed(() => this.user()?.displayName ?? null);
@@ -105,7 +108,8 @@ export class AccountService {
    */
   loginExternal(followUp?: string): void {
     this.identity.externalLoginCallback().subscribe({
-      error: () => this.notifier.open("Login failed", "Close"),
+      // Why, when the server says: an Xbox account that is on another account asks you to sign in the way you usually do
+      error: (e: HttpErrorResponse) => this.notifier.open(errorText(e, "Login failed"), "Close"),
       next: () => this.onSignedIn(followUp),
     });
   }

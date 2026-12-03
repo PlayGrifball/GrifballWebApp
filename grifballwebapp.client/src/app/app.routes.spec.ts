@@ -12,6 +12,7 @@ import { SeasonMatchComponent } from './features/matches/seasonMatch/seasonMatch
 import { MatchDetailsComponent } from './features/matches/matchDetails/matchDetails.component';
 import { LoginComponent } from './features/account/login/login.component';
 import { RegisterComponent } from './features/account/register/register.component';
+import { VerifyComponent } from './features/players/verify/verify.component';
 import { PasswordResetComponent } from './features/account/passwordReset/passwordReset.component';
 import { SeasonManagerComponent } from './features/league/seasonManager/seasonManager.component';
 import { SeasonEditComponent } from './features/league/seasonEdit/seasonEdit.component';
@@ -36,11 +37,17 @@ import { SeasonsComponent } from './features/league/seasons/seasons.component';
 import { LeaderboardsComponent } from './features/players/leaderboards/leaderboards.component';
 import { ChatComponent } from './features/chat/chat.component';
 import { LateLeagueComponent } from './features/lateLeague/lateLeague.component';
+import { LateLeagueEventComponent } from './features/lateLeague/lateLeagueEvent/lateLeagueEvent.component';
+import { LateLeagueEventFormComponent } from './features/lateLeague/lateLeagueEventForm/lateLeagueEventForm.component';
 import { ExcelComponent } from './features/admin/excel/excel.component';
 import { CommissionerDashboardComponent } from './features/league/commissionerDashboard/commissionerDashboard.component';
 import { StatFlagsComponent } from './features/league/statFlags/statFlags.component';
+import { AuditLogComponent } from './features/admin/auditLog/auditLog.component';
 import { RescheduleRequestComponent } from './features/league/rescheduleRequest/rescheduleRequest.component';
 import { NotFoundComponent } from './core/layout/notFound/notFound.component';
+import { BlogListComponent } from './features/blog/blogList/blogList.component';
+import { BlogPostComponent } from './features/blog/blogPost/blogPost.component';
+import { BlogEditorComponent } from './features/blog/blogEditor/blogEditor.component';
 
 // Walks `children` recursively so a redirect nested under a parent route isn't missed.
 function flattenRoutes(routes: Route[]): Route[] {
@@ -241,6 +248,7 @@ describe('APP_ROUTES lazy loading', () => {
     'seasonmatch/:seasonMatchID': SeasonMatchComponent,
     'match/:matchID': MatchDetailsComponent,
     'login': LoginComponent,
+    'verify': VerifyComponent,
     'register': RegisterComponent,
     'reset-password': PasswordResetComponent,
     'seasonManager': SeasonManagerComponent,
@@ -268,11 +276,19 @@ describe('APP_ROUTES lazy loading', () => {
     'leaderboards': LeaderboardsComponent,
     'late-league': LateLeagueComponent,
     'late-league/:matchmakingSeasonID': LateLeagueComponent,
+    'late-league/events/new': LateLeagueEventFormComponent,
+    'late-league/events/:eventID': LateLeagueEventComponent,
+    'late-league/events/:eventID/edit': LateLeagueEventFormComponent,
+    'blog': BlogListComponent,
+    'blog/new': BlogEditorComponent,
+    'blog/:blogPostID': BlogPostComponent,
+    'blog/:blogPostID/edit': BlogEditorComponent,
     'chat': ChatComponent,
     'excel': ExcelComponent,
     'excel/:inputSpreadsheetId/:inputSheetName': ExcelComponent,
     'commissioner-dashboard': CommissionerDashboardComponent,
     'stat-flags': StatFlagsComponent,
+    'audit-log': AuditLogComponent,
     'reschedule-request/:seasonMatchID': RescheduleRequestComponent,
     '**': NotFoundComponent,
   };
@@ -299,8 +315,18 @@ describe('APP_ROUTES lazy loading', () => {
       'usermanagement/edituser/:userID', 'usermanagement/mergeuser',
       'usermanagement/mergeuser/:fromInput', 'usermanagement/mergeuser/:fromInput/:toInput', 'usermanagement/claims',
       'usermanagement/merges', 'usermanagement/pastgamertags', 'excel', 'excel/:inputSpreadsheetId/:inputSheetName', 'commissioner-dashboard',
-      'stat-flags',
+      'stat-flags', 'audit-log', 'late-league/events/new', 'late-league/events/:eventID/edit', 'blog/new', 'blog/:blogPostID/edit',
     ]));
   });
 });
 
+describe('APP_ROUTES blog editor', () => {
+  it('lets the editor say whether it may be left', () => {
+    for (const path of ['blog/new', 'blog/:blogPostID/edit']) {
+      const [guard] = APP_ROUTES.find(r => r.path === path)!.canDeactivate as ((editor: { canLeave(): boolean }) => boolean)[];
+
+      expect(guard({ canLeave: () => false })).toBeFalse();
+      expect(guard({ canLeave: () => true })).toBeTrue();
+    }
+  });
+});

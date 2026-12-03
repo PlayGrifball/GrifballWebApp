@@ -41,7 +41,7 @@ public class RegionTests
 
     private MyProfileController Controller(int userId)
     {
-        var controller = new MyProfileController(new GrifballWebApp.Application.Profile.RegionService(_context), new GrifballWebApp.Application.Profile.ProfilePictureService(_context), new UserGamertagClaimService(_context, new GamertagMatching(_context), TimeProvider.System, Options.Create(new UserClaimOptions())));
+        var controller = new MyProfileController(new GrifballWebApp.Application.Profile.RegionService(_context), new GrifballWebApp.Application.Profile.ProfilePictureService(_context), new UserGamertagClaimService(_context, new GamertagMatching(_context), TimeProvider.System, Options.Create(new UserClaimOptions())), null!);
         controller.ControllerContext = new ControllerContext
         {
             HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, userId.ToString())], "test")) },
@@ -59,7 +59,7 @@ public class RegionTests
 
         var set = await controller.SetRegion(new SetRegionRequest { RegionID = Regions.CentralNorthAmerica }, CancellationToken.None);
         var regions = await controller.Regions(CancellationToken.None);
-        var profile = await new ProfileController(_context, Substitute.For<ISetGamertagService>(), new GrifballWebApp.Application.Profile.ProfileStatsService(_context, new GrifballWebApp.Application.Stats.SeasonStatsService(_context), new GrifballWebApp.Application.LateLeague.MatchmakingStatsService(_context)), new GrifballWebApp.Application.Profile.ProfileCommendationsService(_context))
+        var profile = await new ProfileController(_context, new GrifballWebApp.Application.Profile.ProfileStatsService(_context, new GrifballWebApp.Application.Stats.SeasonStatsService(_context), new GrifballWebApp.Application.LateLeague.MatchmakingStatsService(_context)), new GrifballWebApp.Application.Profile.ProfileCommendationsService(_context))
             .GetProfileStats(user.Id, CancellationToken.None);
 
         _context.ChangeTracker.Clear();

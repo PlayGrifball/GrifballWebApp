@@ -2,9 +2,16 @@ import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LateLeagueQueueComponent } from './lateLeagueQueue/lateLeagueQueue.component';
+import { LateLeagueLowPriorityComponent } from './lateLeagueLowPriority/lateLeagueLowPriority.component';
+import { LateLeagueStaffMatchesComponent } from './lateLeagueStaffMatches/lateLeagueStaffMatches.component';
+import { LateLeagueStaffQueueComponent } from './lateLeagueStaffQueue/lateLeagueStaffQueue.component';
+import { LateLeaguePlayerToolsComponent } from './lateLeaguePlayerTools/lateLeaguePlayerTools.component';
+import { AccountService } from '@core/auth/account.service';
+import { LateLeagueEventsComponent } from './lateLeagueEvents/lateLeagueEvents.component';
 import type { MatchmakingLadderRankDto, MatchmakingPlayerStatDto } from '@api/models';
 import { LateLeagueStore } from './lateLeague.store';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
+import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.component';
 
 /**
  * Late League: the Discord queue's matchmaking, random skill-matched sides every game, so no teams, standings or
@@ -13,7 +20,7 @@ import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
  */
 @Component({
   selector: 'app-late-league',
-  imports: [RouterLink, DatePipe, NgTemplateOutlet, LateLeagueQueueComponent, SkeletonComponent],
+  imports: [RouterLink, DatePipe, NgTemplateOutlet, LateLeagueQueueComponent, LateLeagueLowPriorityComponent, LateLeagueEventsComponent, LateLeagueStaffMatchesComponent, LateLeagueStaffQueueComponent, LateLeaguePlayerToolsComponent, SkeletonComponent, SourceButtonComponent],
   templateUrl: './lateLeague.component.html',
   styleUrl: './lateLeague.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -21,6 +28,9 @@ import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 })
 export class LateLeagueComponent {
   private readonly store = inject(LateLeagueStore);
+  private readonly account = inject(AccountService);
+  /** Commissioners and sysadmins: they see the staff panels (matches, queue, players, low priority), and use them. */
+  readonly isStaff = computed(() => this.account.isEventOrganizer() || this.account.isSysAdmin());
   /** The route's season; none for Late League as a whole. */
   readonly matchmakingSeasonID = input<string | undefined>(undefined);
 
@@ -40,7 +50,7 @@ export class LateLeagueComponent {
     this.store.seasonID.use(this.seasonID);
   }
 
-  /** Some of the players' games were decided by vote: the table says what those count for. */
+  /** Some of the players' games were decided by vote or by staff: the table says what those count for. */
   anyByVote(players: MatchmakingPlayerStatDto[]): boolean {
     return players.some(p => p.gamesDecidedByVote > 0);
   }

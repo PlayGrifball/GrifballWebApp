@@ -15,7 +15,7 @@
             <td class="hud-num">{{i + 1}}</td>
             <td><a [routerLink]="['/profile', p.userID]">{{p.gamertag}}</a></td>
             <td>{{p.gameVersionName ?? '-'}}</td>
-            <td class="hud-num">{{p.gamesPlayed}}@if (p.gamesDecidedByVote) {<span class="by-vote hud-muted"> ({{p.gamesDecidedByVote}} by vote)</span>}</td>
+            <td class="hud-num">{{p.gamesPlayed}}@if (p.gamesDecidedByVote) {<span class="by-vote hud-muted"> ({{p.gamesDecidedByVote}} by vote or staff)</span>}</td>
             <td class="hud-num">{{p.wins}}-{{p.losses}}</td>
             <td class="hud-num">{{p.winPercent != null ? p.winPercent + '%' : '-'}}</td>
             <td class="hud-num">{{p.goals}}</td>
@@ -31,7 +31,7 @@
     </table>
   </div>
   @if (anyByVote(players)) {
-    <p class="hud-muted vote-note">A game decided by its players' vote counts in GP and W-L only: it has no box score, so no goals, kills or stops.</p>
+    <p class="hud-muted vote-note">A game decided by its players' vote or by staff counts in GP and W-L only: it has no box score, so no goals, kills or stops.</p>
   }
 </ng-template>
 
@@ -43,12 +43,13 @@
         <span class="hud-kicker">&gt; Late League archive</span>
         <h1 class="hud-title">{{d.season.name}}</h1>
       </div>
-      <p class="hud-muted facts">
+      <p class="hud-muted facts hud-source-facts">
         @if (d.season.gameVersionName) {<span>{{d.season.gameVersionName}}</span>}
         <span>{{d.season.startsAt | date:'mediumDate':'UTC'}} – {{d.season.endsAt | date:'mediumDate':'UTC'}}</span>
         <span>{{d.season.gameCount}} games</span>
         <span>{{d.season.playerCount}} players</span>
         @if (d.season.historicalSourceUrl) {<a [href]="d.season.historicalSourceUrl" target="_blank" rel="noopener" class="hud-text-link">Source spreadsheet</a>}
+        <app-source-button page="MatchmakingSeason" [key]="matchmakingSeasonID()" />
       </p>
       @if (d.players.length) {
         <ng-container *ngTemplateOutlet="playersTable; context: { $implicit: d.players, label: 'Player stats' }" />
@@ -98,13 +99,19 @@
     <p class="hud-muted intro">Join the Late League queue here or in Discord and the bot pairs everyone into random, skill-matched sides, game by game. No teams, standings or champions: just every player's games.</p>
 
     <app-late-league-queue [showLink]="false" />
+    @if (isStaff()) {
+      <app-late-league-staff-matches />
+      <app-late-league-staff-queue />
+      <app-late-league-player-tools />
+      <app-late-league-low-priority />
+    }
 
     <section class="hud-section" aria-labelledby="late-league-queue">
       <h2 id="late-league-queue" class="hud-h2">Current Late League</h2>
       @if (queue(); as q) {
         <p class="hud-muted facts">
           <span>{{q.gameCount}} games played</span>
-          @if (q.voteDecidedGameCount) {<span>{{q.voteDecidedGameCount}} decided by vote</span>}
+          @if (q.voteDecidedGameCount) {<span>{{q.voteDecidedGameCount}} decided by vote or staff</span>}
           <span>{{q.players.length}} players</span>
         </p>
         @if (q.players.length) {
@@ -118,6 +125,8 @@
         <app-skeleton label="the current Late League" shape="table" [count]="8" [columns]="7" />
       }
     </section>
+
+    <app-late-league-events />
 
     <section class="hud-section" aria-labelledby="late-league-seasons">
       <h2 id="late-league-seasons" class="hud-h2">Past seasons</h2>

@@ -23,8 +23,6 @@ namespace GrifballWebApp.Server.Test;
 public class ExcelServiceUnitTests
 {
     [TestCase(nameof(ExcelController.DefaultSheetInfo))]
-    [TestCase(nameof(ExcelController.ExportAll))]
-    [TestCase(nameof(ExcelController.ExportAllStatus))]
     [TestCase(nameof(ExcelController.AppendMatch))]
     public void Controller_Actions_RequireCommissionerOrSysadmin(string action)
     {
@@ -32,5 +30,15 @@ public class ExcelServiceUnitTests
         var attr = ControllerTestHelpers.ActionAuthorize(typeof(ExcelController), action) ?? ControllerTestHelpers.ClassAuthorize(typeof(ExcelController));
         Assert.That(attr, Is.Not.Null);
         Assert.That(attr!.Roles, Is.EqualTo("Commissioner,Sysadmin"));
+    }
+
+    [Test]
+    public void SheetDto_RoundTripsASheet()
+    {
+        var sheet = new SheetInfo { Name = "Season 9", SpreadsheetID = "sheet-1", SheetName = "Matches" };
+
+        var info = SheetDto.From(sheet).ToInfo();
+
+        Assert.That((info.Name, info.SpreadsheetID, info.SheetName), Is.EqualTo(("Season 9", "sheet-1", "Matches")));
     }
 }

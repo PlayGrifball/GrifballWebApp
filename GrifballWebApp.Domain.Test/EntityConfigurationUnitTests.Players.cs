@@ -22,6 +22,7 @@ public partial class EntityConfigurationUnitTests
             Assert.That(entity.FindCheckConstraint("CK_Auth_Users_RegionHasSource")!.Sql, Is.EqualTo(UserConfiguration.RegionHasSource));
             Assert.That(entity.FindCheckConstraint("CK_Auth_Users_LateLeagueRecord")!.Sql, Is.EqualTo(
                 "MMR >= 0 AND Wins >= 0 AND Losses >= 0 AND WinStreak >= 0 AND LossStreak >= 0 AND (WinStreak = 0 OR LossStreak = 0) AND WinStreak <= Wins AND LossStreak <= Losses"));
+            Assert.That(entity.FindCheckConstraint("CK_Auth_Users_LowPriorityGames")!.Sql, Is.EqualTo("LowPriorityGames >= 0 AND LowPriorityGames <= 50"));
             Assert.That(MaxLengthOf(entity, nameof(User.DisplayName)), Is.EqualTo(User.DisplayNameMaxLength));
             Assert.That(IsIgnored(entity, nameof(User.IsImportPlaceholder)), Is.True, "Worked out from the user name");
             var queued = ForeignKeyOf(entity, nameof(User.QueuedPlayer));
@@ -218,6 +219,28 @@ public partial class EntityConfigurationUnitTests
                 "A pair is stored one way round");
             Assert.That(KeyOf(dismissal), Is.EqualTo(new List<string> { nameof(DuplicateDismissal.LowUserID), nameof(DuplicateDismissal.HighUserID) }));
             Assert.That(KeyOf(experience), Is.EqualTo(new List<string> { nameof(UserExperience.UserID), nameof(UserExperience.GameVersionID) }));
+        }
+    }
+
+    [Test]
+    public void StaffActionConfiguration_TemporalLog_WithItsActorRestricted()
+    {
+        var entity = Configured(new StaffActionConfiguration());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(TableOf(entity), Is.EqualTo(("Auth", "StaffActions")));
+            Assert.That(entity.IsTemporal(), Is.True, "Like every table, with the history of its rows");
+            Assert.That(KeyOf(entity), Is.EqualTo(new List<string> { nameof(StaffAction.StaffActionID) }));
+            Assert.That(MaxLengthOf(entity, nameof(StaffAction.Action)), Is.EqualTo(StaffAction.ActionMaxLength));
+            Assert.That(MaxLengthOf(entity, nameof(StaffAction.Summary)), Is.EqualTo(StaffAction.SummaryMaxLength));
+            Assert.That(MaxLengthOf(entity, nameof(StaffAction.Link)), Is.EqualTo(StaffAction.LinkMaxLength));
+            Assert.That((NullableOf(entity, nameof(StaffAction.Action)), NullableOf(entity, nameof(StaffAction.Summary))), Is.EqualTo(((bool?)false, (bool?)false)));
+            var actor = entity.GetForeignKeys().Single();
+            Assert.That(actor.DeleteBehavior, Is.EqualTo(DeleteBehavior.Restrict));
+            Assert.That(actor.Properties.Select(p => p.Name), Is.EqualTo(new[] { nameof(StaffAction.ActorUserID) }));
+            Assert.That(IndexIsUnique(entity, nameof(StaffAction.OccurredAt)), Is.False);
+            Assert.That(IndexIsUnique(entity, nameof(StaffAction.ActorUserID)), Is.False);
         }
     }
 }

@@ -36,6 +36,7 @@ public partial class GrifChatUnitTests
     private readonly ChatLimits _limits = new(maxReplies: 3);
     /// <summary>A model anyone may use, free: the league's own.</summary>
     private static readonly ChatModelOption Free = new("ollama", "llama3.2:3b", ChatProvider.Ollama, "llama3.2:3b");
+    private static readonly string[] RedBlue = ["Red", "Blue"];
 
     private readonly IChatClientFactory _clients = Substitute.For<IChatClientFactory>();
     private ServiceProvider _services = null!;
@@ -49,9 +50,11 @@ public partial class GrifChatUnitTests
     }
 
     /// <summary>The chat on <paramref name="model"/>, its tools reading <paramref name="clock"/> (else the test's), its logs collected.</summary>
-    private GrifChat Chat(FakeModel model, bool sensitiveData = false, TimeProvider? clock = null)
+    private GrifChat Chat(FakeModel model, bool sensitiveData = false, TimeProvider? clock = null, Action<IServiceCollection>? configure = null)
     {
-        _services = new ServiceCollection().AddSingleton(clock ?? _time).AddFakeLogging().AddSingleton<IChatWaiting, MemoryChatWaiting>().BuildServiceProvider();
+        var services = new ServiceCollection().AddSingleton(clock ?? _time).AddFakeLogging().AddSingleton<IChatWaiting, MemoryChatWaiting>();
+        configure?.Invoke(services);
+        _services = services.BuildServiceProvider();
         _clients.Available.Returns(true);
         _clients.Models.Returns([Free]);
         _clients.Create(Arg.Any<ChatModelOption>()).Returns(model);
@@ -86,10 +89,50 @@ public partial class GrifChatUnitTests
         {
             Assert.That(reply, Is.EqualTo(Answer));
             Assert.That(model.Requests.Single().Select(m => (m.Role, m.Text)), Is.EqualTo(new[] { (ChatRole.User, "What time is it?") }));
-            Assert.That(model.Options.Single()!.Instructions, Is.EqualTo(GrifChat.Instructions(ChatHost.Site)));
+            Assert.That(model.Options.Single()!.Instructions, Is.EqualTo(GrifChat.Instructions(ChatHost.WithSignedOut(ChatHost.Site))));
             // No account: every chat tool but the pull tools, which only some roles may use
-            Assert.That(model.Options.Single()!.Tools!.Select(t => t.Name), Is.EquivalentTo(GrifTools.Chat.Where(t => !t.StartsWith("pull_", StringComparison.Ordinal))));
+            Assert.That(model.Options.Single()!.Tools!.Select(t => t.Name), Is.EquivalentTo(GrifTools.Chat.Where(t => !t.StartsWith("pull_", StringComparison.Ordinal) && !GrifTools.DiscordOnly.Contains(t)).Concat(GrifTools.PrivateOnly)));
         }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ToolsFor_ListSlashCommandsOnlyForAHostWithSlashCommands(bool everyTool)
+    {
+        var model = everyTool ? Haiku with { EveryTool = true } : Free;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ChatHost.Discord.ToolsFor(model), Does.Contain(GrifTools.ListSlashCommands));
+            Assert.That(ChatHost.DiscordDirect.ToolsFor(model), Does.Contain(GrifTools.ListSlashCommands));
+            Assert.That(ChatHost.Site.ToolsFor(model), Does.Not.Contain(GrifTools.ListSlashCommands));
+            Assert.That(ChatHost.DiscordVoice.ToolsFor(model), Does.Not.Contain(GrifTools.ListSlashCommands));
+        }
+    }
+
+    [Test]
+    public async Task Start_APersonLookupThatFails_StillStreamsTheReplyWithTheHostsInstructions()
+    {
+        var model = new FakeModel([Text("ok")]);
+        var db = Substitute.For<GrifballWebApp.Application.Database.IApplicationDbContext>();
+        db.Users.Returns(_ => throw new InvalidOperationException("db down"));
+        var chat = Chat(model, configure: s => s.AddScoped(_ => db));
+
+        var reply = await Ask(chat, "Hi", new ToolCaller(7, ["Player"]), ChatHost.Site);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(reply, Is.EqualTo(Ok));
+            Assert.That(model.Options.Single()!.Instructions, Is.EqualTo(GrifChat.Instructions(ChatHost.Site)));
+        }
+    }
+
+    [Test]
+    public void WithPerson_AHostWithNothingElseToSay_HasOnlyThePersonLine()
+    {
+        var host = GrifChat.WithPerson(ChatHost.Site with { More = "" }, new ToolCaller(7, ["Player"]), "Tag", null);
+
+        Assert.That(host.More, Does.StartWith("The person you are talking to is site user 7").And.Not.Contain("\n"));
     }
 
     [Test]
@@ -121,7 +164,7 @@ public partial class GrifChatUnitTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(expected, Is.Not.Empty);
-            Assert.That(model.Options.Single()!.Tools!.Select(t => t.Name), Is.EquivalentTo(GrifTools.Chat.Concat(expected)));
+            Assert.That(model.Options.Single()!.Tools!.Select(t => t.Name), Is.EquivalentTo(GrifTools.Chat.Where(t => !GrifTools.DiscordOnly.Contains(t)).Concat(GrifTools.PrivateOnly).Concat(expected)));
         }
     }
 
@@ -135,7 +178,7 @@ public partial class GrifChatUnitTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(StaffToolsFor(SiteRoles.Player), Is.Empty);
-            Assert.That(model.Options.Single()!.Tools!.Select(t => t.Name), Is.EquivalentTo(GrifTools.Chat));
+            Assert.That(model.Options.Single()!.Tools!.Select(t => t.Name), Is.EquivalentTo(GrifTools.Chat.Where(t => !GrifTools.DiscordOnly.Contains(t)).Concat(GrifTools.PrivateOnly)));
         }
     }
 
@@ -200,6 +243,69 @@ public partial class GrifChatUnitTests
             Assert.That(result.CallId, Is.EqualTo("call-1"));
             Assert.That(json.GetProperty("unixSeconds").GetInt64(), Is.EqualTo(_time.GetUtcNow().ToUnixTimeSeconds()));
             Assert.That(string.Concat(reply), Is.EqualTo("It is noon."));
+        }
+    }
+
+    private sealed class BotCatalog : ISlashCommandCatalog
+    {
+        public IReadOnlyList<SlashCommandDto> Commands() => [new("/help", "Help")];
+    }
+
+    [Test]
+    public async Task Start_ItsButtonsAreTheOnesOfferButtonGave_NotTokensTheModelWrites()
+    {
+        var model = new FakeModel(
+            [new ChatResponseUpdate(ChatRole.Assistant, [new FunctionCallContent("call-1", GrifTools.OfferButton, new Dictionary<string, object?> { ["kind"] = ChatButtonKind.JoinQueue })])],
+            [Text("Tap it. [button:set_gamertag]")]);
+        var chat = Chat(model, configure: s => s
+            .AddSingleton<ISlashCommandCatalog>(new BotCatalog())
+            .AddSingleton(Substitute.For<GrifballWebApp.Application.Database.IApplicationDbContext>())
+            .AddTransient<GrifballWebApp.Application.Seasons.SeasonVisibility>());
+
+        using var reply = await chat.StartAsync([], "Can I join?", ToolCaller.Anonymous, ChatHost.Discord, Asker);
+        var text = string.Concat(await All(reply.StreamAsync()));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(reply.Offered, Is.EqualTo(new[] { new ChatButton(ChatButtonKind.JoinQueue, null) }));
+            Assert.That(text, Is.EqualTo("Tap it. [button:set_gamertag]"), "a token the model writes is text");
+        }
+    }
+
+    [Test]
+    public async Task Start_ItsFormIsTheFirstOfferFormGave_NotATokenTheModelWrites()
+    {
+        var written = ChatForms.Token(new ChatForm("Written", [new ChatFormField("Name")]));
+        var model = new FakeModel(
+            [new ChatResponseUpdate(ChatRole.Assistant, [
+                // Refused (no fields): its result names no form
+                new FunctionCallContent("call-0", GrifTools.OfferForm, new Dictionary<string, object?>
+                {
+                    ["title"] = "Empty",
+                    ["fields"] = JsonDocument.Parse("[]").RootElement,
+                }),
+                new FunctionCallContent("call-1", GrifTools.OfferForm, new Dictionary<string, object?>
+                {
+                    ["title"] = "Your team",
+                    ["fields"] = JsonDocument.Parse("""[{"Label":"Side","Kind":"Choice","Choices":["Red","Blue"]}]""").RootElement,
+                }),
+                // One form a reply, as the tool says: a second isn't shown
+                new FunctionCallContent("call-2", GrifTools.OfferForm, new Dictionary<string, object?>
+                {
+                    ["title"] = "Second",
+                    ["fields"] = JsonDocument.Parse("""[{"Label":"Name"}]""").RootElement,
+                })])],
+            [Text($"Fill it in. {written}")]);
+        var chat = Chat(model, configure: s => s.AddSingleton<ISlashCommandCatalog>(new BotCatalog()));
+
+        using var reply = await chat.StartAsync([], "Make me a team", ToolCaller.Anonymous, ChatHost.Discord, Asker);
+        var text = string.Concat(await All(reply.StreamAsync()));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(reply.OfferedForm?.Title, Is.EqualTo("Your team"));
+            Assert.That(reply.OfferedForm?.Fields.Single().Choices, Is.EqualTo(RedBlue));
+            Assert.That(text, Is.EqualTo($"Fill it in. {written}"), "a token the model writes is text");
         }
     }
 
@@ -338,6 +444,149 @@ public partial class GrifChatUnitTests
     }
 
     [Test]
+    public void WithPerson_TellsTheModelWhoItTalksTo_AsDataBeforeThePageLine()
+    {
+        var caller = new ToolCaller(12, ["Player", "Sysadmin"]);
+        var host = GrifChat.WithPerson(GrifChat.WithPage(ChatHost.Discord, "/season/3", null), caller, "Grunt\n\"Padre\"", 758786051678142464);
+
+        var lines = GrifChat.Instructions(host).Split('\n');
+
+        var line = lines.Single(l => l.StartsWith("The person you are talking to", StringComparison.Ordinal));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(line, Does.Contain("site user 12").And.Contain("gamertag \"GruntPadre\"").And.Contain("Player, Sysadmin").And.Contain("Discord user ID 758786051678142464"));
+            Assert.That(lines[^1], Does.StartWith("The person is looking at the site's page"), "The page line stays last");
+        }
+    }
+
+    [Test]
+    public void WithPerson_SaysNothing_ForACallerWithNoAccount_AndNotesAMissingGamertag()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(GrifChat.WithPerson(ChatHost.Discord, ToolCaller.Anonymous, null, null), Is.EqualTo(ChatHost.Discord));
+            Assert.That(GrifChat.Instructions(GrifChat.WithPerson(ChatHost.Site, new ToolCaller(5, []), null, null)), Does.Contain("no gamertag set yet").And.Contain("no staff roles"));
+        }
+    }
+
+    [Test]
+    public async Task Start_OnTheSite_TellsASignedOutPersonToLogInForTheFrontierModels_ButNotASignedInOne()
+    {
+        var anonymous = new FakeModel([Text("Hi")]);
+        await Ask(Chat(anonymous), "Hello", ToolCaller.Anonymous, ChatHost.Site);
+        var signedOut = anonymous.Options.Single()!.Instructions!;
+        var signedInModel = new FakeModel([Text("Hi")]);
+        await Ask(Chat(signedInModel), "Hello", new ToolCaller(1, []) { SignedIn = true }, ChatHost.Site);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(signedOut, Does.Contain("Frontier"));
+            Assert.That(signedOut, Does.Contain("/login"));
+            Assert.That(signedInModel.Options.Single()!.Instructions, Does.Not.Contain("Frontier"), "A signed-in person isn't told to log in");
+            Assert.That(GrifChat.Instructions(ChatHost.Site), Does.Not.Contain("Frontier"), "The host itself says nothing of it: only a signed-out caller is told");
+            Assert.That(GrifChat.Instructions(GrifChat.WithPage(ChatHost.WithSignedOut(ChatHost.Site), "/season/12", null)).Split('\n')[^1], Does.StartWith("The person is looking at the site's page /season/12"), "The page line stays last");
+            Assert.That(GrifChat.Instructions(GrifChat.WithPage(ChatHost.WithSignedOut(ChatHost.Site), "/season/12", null)), Does.Contain("Frontier"));
+            Assert.That(GrifChat.Instructions(ChatHost.Discord), Does.Not.Contain("Frontier"));
+            Assert.That(ChatHost.WithSignedOut(ChatHost.Discord), Is.EqualTo(ChatHost.Discord), "Only the site has a login to point to");
+        }
+    }
+
+    [Test]
+    public void EveryHost_SpeaksAsAHaloGrunt_InThirdPerson_WithFactsExact()
+    {
+        foreach (var host in new[] { ChatHost.Site, ChatHost.Discord, ChatHost.DiscordDirect, ChatHost.DiscordVoice })
+            AssertGruntVoice(host.About);
+    }
+
+    [Test]
+    public void TheDiscordHosts_KeepTheirOwnLimits_BesideTheVoice()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ChatHost.Discord.About, Does.Contain("Discord bot").And.Contain("2000-character limit"));
+            Assert.That(ChatHost.DiscordVoice.About, Does.Contain("read aloud").And.Contain("at most three short spoken sentences"));
+            Assert.That(ChatHost.Site.About, Does.Not.Contain("Discord"));
+        }
+    }
+
+    [Test]
+    public void OnlyTheSitesAbout_ForbidsMarkdown_ForDiscordRendersIt()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ChatHost.Site.About, Does.Contain("not Markdown"));
+            Assert.That(ChatHost.Discord.About, Does.Not.Contain("not Markdown"));
+            Assert.That(ChatHost.DiscordDirect.About, Does.Not.Contain("not Markdown"));
+            Assert.That(ChatHost.DiscordVoice.About, Does.Not.Contain("not Markdown"), "The voice has its own spoken rule");
+        }
+    }
+
+    [Test]
+    public void TheVoiceHost_LetsItsSpokenRulesWin_OverTheWrittenPersona()
+    {
+        var about = ChatHost.DiscordVoice.About;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(about, Does.Not.Contain("short, broken, excitable"), "No written-style run-on to compete with the spoken rules");
+            Assert.That(about, Does.Not.Contain("keep answers short").IgnoreCase);
+            Assert.That(about, Does.Contain("spoken rules win").And.Contain("at most three short spoken sentences").And.Contain("only if it fits"));
+            Assert.That(about, Does.Contain("no lists, links, Markdown or emoji"));
+        }
+    }
+
+    [Test]
+    public void TheDiscordDirectHost_InheritsThePersona_AndKeepsTheDiscordLimit_InItsInstructions()
+    {
+        var instructions = GrifChat.Instructions(ChatHost.DiscordDirect);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(instructions, Does.Contain("Unggoy").And.Contain("third person").And.Contain("Every Grunt for himself"));
+            Assert.That(instructions, Does.Contain("2000-character limit"));
+            Assert.That(instructions, Does.Contain(GrifChat.PrivateLine));
+            Assert.That(instructions, Does.Not.Contain("not Markdown"));
+        }
+    }
+
+    [Test]
+    public void TheVoiceHost_KeepsItsSpokenRule_InItsInstructions()
+    {
+        var instructions = GrifChat.Instructions(ChatHost.DiscordVoice);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(instructions, Does.Contain("no lists, links, Markdown or emoji"));
+            Assert.That(instructions, Does.Not.Contain("2000-character limit"));
+        }
+    }
+
+    [Test]
+    public void TheTwoThousandCharacterCap_IsInTheInstructions_OnlyForDiscordAndDiscordDirect()
+    {
+        var withCap = new[] { ChatHost.Discord, ChatHost.DiscordDirect }.Where(h => GrifChat.Instructions(h).Contains("2000-character limit"));
+        var without = new[] { ChatHost.Site, ChatHost.DiscordVoice }.Where(h => GrifChat.Instructions(h).Contains("2000-character limit"));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(withCap, Is.EqualTo(new[] { ChatHost.Discord, ChatHost.DiscordDirect }));
+            Assert.That(without, Is.Empty);
+        }
+    }
+
+    private static void AssertGruntVoice(string about)
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(about, Does.Contain("Unggoy").And.Contain("third person").And.Contain("Demon").And.Contain("exactly"));
+            Assert.That(about, Does.Contain("Every Grunt for himself"), "A line Grunts really say");
+            Assert.That(about, Does.Contain("food nipple"), "A Grunt loves his food nipple");
+            // "Wort" is the Elites' war cry: the prompt may name it only to rule it out
+            Assert.That(about.Replace("never the Elites' \"Wort\"", ""), Does.Not.Contain("Wort"));
+        }
+    }
+
+    [Test]
     public void WithPage_TellsTheModelWhichPageThePersonIsOn_AsTheLastLine()
     {
         var host = GrifChat.WithPage(ChatHost.Site, "/season/12", "Spring 2026");
@@ -410,8 +659,8 @@ public partial class GrifChatUnitTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(discord[0], Is.EqualTo("You are a Discord bot, and all messages must stay under the 2000-character limit."));
-            Assert.That(discord[^1], Is.EqualTo("The bot also has slash commands; /help lists them."));
+            Assert.That(discord[0], Does.StartWith("You are Flipyap, an Unggoy").And.Contain("Discord bot").And.Contain("2000-character limit"));
+            Assert.That(discord[^1], Is.EqualTo("The bot also has slash commands; list_slash_commands lists them, and so does /help. When someone asks how to do something in Discord, look the command up there."));
             Assert.That(site[0], Does.StartWith("You are Flipyap, an Unggoy"));
             // In private, the line about the tools that change data too
             Assert.That(site[1..^1], Is.EqualTo(discord[1..^1].Append(GrifChat.PrivateLine)));
@@ -431,7 +680,7 @@ public partial class GrifChatUnitTests
             Assert.That(ChatHost.DiscordDirect with { Name = "discord", InPublic = true, Confirm = "" }, Is.EqualTo(ChatHost.Discord));
             Assert.That(ChatHost.Discord.ToolsFor(Free), Is.SameAs(GrifTools.Chat));
             Assert.That(ChatHost.DiscordDirect.ToolsFor(Free), Is.SameAs(GrifTools.PrivateChat));
-            Assert.That(ChatHost.Site.ToolsFor(Free), Is.SameAs(GrifTools.PrivateChat));
+            Assert.That(ChatHost.Site.ToolsFor(Free), Is.EqualTo(GrifTools.PrivateChat.Where(t => !GrifTools.DiscordOnly.Contains(t))));
             Assert.That(ChatHost.Discord.InPublic, Is.True);
             // One model, one reply at a time: no host may hold it forever
             Assert.That(ChatHost.Discord.Timeout, Is.EqualTo(TimeSpan.FromMinutes(2)));

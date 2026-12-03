@@ -1,6 +1,7 @@
 // ESLint: SonarCloud's JavaScript and TypeScript rules (eslint-plugin-sonarjs, its recommended set), so `npm run lint`
 // shows what SonarCloud would before a push. Errors: the Lint job (frontend-tests.yml) fails a PR on any. A deliberate
 // case is disabled where it is, with the reason: // eslint-disable-next-line sonarjs/<rule> -- <why>.
+import angular from 'angular-eslint';
 import boundaries from 'eslint-plugin-boundaries';
 import sonarjs from 'eslint-plugin-sonarjs';
 import tseslint from 'typescript-eslint';
@@ -13,6 +14,21 @@ const asErrors = Object.fromEntries(
     .filter(([, setting]) => level(setting) !== 'off' && level(setting) !== 0)
     .map(([rule, setting]) => [rule, Array.isArray(setting) ? ['error', ...setting.slice(1)] : 'error']),
 );
+
+// An angular-eslint preset limited to these files, each rule it turns on an error (its options kept)
+const forFiles = (files, configs) =>
+  configs.map((config) => ({
+    ...config,
+    files,
+    ...(config.rules && {
+      rules: Object.fromEntries(
+        Object.entries(config.rules).map(([rule, setting]) => [
+          rule,
+          ['error', ...(Array.isArray(setting) ? setting.slice(1) : [])],
+        ]),
+      ),
+    }),
+  }));
 
 export default [
   { ignores: ['dist/', 'coverage/', 'test-results/', 'playwright-report/', '.angular/', 'out-tsc/', 'src/generated/'] },
@@ -29,6 +45,17 @@ export default [
     files: ['**/*.{ts,mts,cts}'],
     plugins: { '@typescript-eslint': tseslint.plugin },
     rules: { '@typescript-eslint/no-explicit-any': 'error' },
+  },
+  // Angular's own rules (angular-eslint): its recommended set for components and directives, and for templates its
+  // recommended set plus its accessibility set (alt text, labels, keyboard access to clickable elements, valid ARIA).
+  // Inline templates go through the template rules too.
+  ...forFiles(['src/**/*.ts'], angular.configs.tsRecommended),
+  { files: ['src/**/*.ts'], processor: angular.processInlineTemplates },
+  ...forFiles(['src/**/*.html'], [...angular.configs.templateRecommended, ...angular.configs.templateAccessibility]),
+  // `x != null` is how the templates test for "has a value" (null or undefined, as the generated API types allow both)
+  {
+    files: ['src/**/*.html'],
+    rules: { '@angular-eslint/template/eqeqeq': ['error', { allowNullOrUndefined: true }] },
   },
   // The app's code with its types: the rules that need them run only here
   {

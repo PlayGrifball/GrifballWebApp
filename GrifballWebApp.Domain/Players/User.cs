@@ -16,7 +16,8 @@ namespace GrifballWebApp.Domain.Players;
 /// made a real one or back (<see cref="BecomeRealUser"/>, <see cref="BecomeDummy"/>): the placeholder's lifecycle;</item>
 /// <item>linked to a Discord account (<see cref="LinkDiscord(long)"/>), a region chosen (<see cref="ChooseRegion"/>), a
 /// display name given (<see cref="Rename"/>);</item>
-/// <item>a Late League result recorded (<see cref="RecordLateLeagueWin"/>, <see cref="RecordLateLeagueLoss"/>);</item>
+/// <item>a Late League result recorded (<see cref="RecordLateLeagueWin"/>, <see cref="RecordLateLeagueLoss"/>), and a low
+/// priority given or lifted (<see cref="SetLowPriority"/>);</item>
 /// <item>a merge taking the source's accounts, record and experiences (<see cref="TakeXboxFrom"/>,
 /// <see cref="TakeDiscordFrom"/>, <see cref="TakeLateLeagueRecordFrom"/>, <see cref="TakeExperiencesFrom"/>).</item>
 /// </list>
@@ -30,6 +31,10 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
     public const int DisplayNameMaxLength = 30;
     /// <summary>A new player's Late League MMR.</summary>
     public const int StartingMMR = 1000;
+    /// <summary>The most MMR one staff adjustment moves, up or down (<see cref="AdjustMmr"/>).</summary>
+    public const int MaxMmrAdjustment = 500;
+    /// <summary>The most Late League games a low priority lasts (<see cref="SetLowPriority"/>).</summary>
+    public const int MaxLowPriorityGames = 50;
 
     /// <summary>For EF. A user begins through <see cref="Register"/> or <see cref="ImportPlaceholder"/>.</summary>
     private User() => SecurityStamp = Guid.NewGuid().ToString();
@@ -76,7 +81,7 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         long? xboxUserID = null, DiscordUser? discordUser = null, long? discordUserID = null, int? regionID = null, RegionSource? regionSource = null,
         int mmr = StartingMMR, int wins = 0, int losses = 0, int winStreak = 0, int lossStreak = 0, int id = 0, string? normalizedUserName = null,
         string? email = null, string? passwordHash = null)
-        => new()
+        => new User()
         {
             Id = id,
             UserName = userName,
@@ -96,7 +101,14 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
             Losses = losses,
             WinStreak = winStreak,
             LossStreak = lossStreak,
-        };
+        }.AsSeeded();
+
+    /// <summary>A seeded user as the app would leave it: with the logins of its main accounts.</summary>
+    private User AsSeeded()
+    {
+        SignInWithMains();
+        return this;
+    }
 
     /// <summary>A Late League record as a test needs it, past the rules: what is not given stays.</summary>
     internal void SeedLateLeagueRecord(int? mmr = null, int? wins = null, int? losses = null, int? winStreak = null, int? lossStreak = null)
@@ -120,8 +132,8 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
     public RegionSource? RegionSource { get; private set; }
     public string? DisplayName { get; private set; }
     public bool IsDummyUser { get; private set; }
-    /// <summary>Which Xbox image shows for the user: the emblem unless they chose their gamer picture (<see cref="ChooseProfilePicture"/>).</summary>
-    public ProfilePictureChoice ProfilePicture { get; private set; } = ProfilePictureChoice.Emblem;
+    /// <summary>Which Xbox image shows for the user: their Spartan headshot unless they chose another (<see cref="ChooseProfilePicture"/>).</summary>
+    public ProfilePictureChoice ProfilePicture { get; private set; } = ProfilePictureChoice.Spartan;
     /// <summary>The colours and font the user chose for the site (<see cref="ChooseTheme"/>), as JSON the Application validates; null until they chose.</summary>
     public string? Theme { get; private set; }
     public const int ThemeMaxLength = 500;
@@ -201,6 +213,8 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
     public int LossStreak { get; private set; }
     public int Wins { get; private set; }
     public int Losses { get; private set; }
+    /// <summary>Late League games left to play on low priority (<see cref="SetLowPriority"/>); 0 when not on it.</summary>
+    public int LowPriorityGames { get; private set; }
 
     // The audit columns: the audit interceptor's alone, through IAuditStamp
     public int? CreatedByID { get; private set; }
@@ -248,12 +262,14 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         if (XboxUserID is not null)
             return XboxTie.TiedToOther;
         XboxUserID = xboxUserID;
+        SignInWithMains();
         Changed();
         return XboxTie.Tied;
     }
 
-    /// <summary>No longer tied to an Xbox account: a sysadmin's change, or another user taking it. Untied already, nothing
-    /// changes.</summary>
+    /// <summary>No longer tied to an Xbox account: a sysadmin's change, another user taking it, or the user choosing another of
+    /// their logins as the main one. Untied already, nothing changes. Its login stays: it still signs them in (a sysadmin who means
+    /// the account isn't theirs removes it).</summary>
     public void UntieXbox()
     {
         XboxUserID = null;
@@ -261,10 +277,84 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         Changed();
     }
 
-    /// <summary>A dummy user made a real one (a sysadmin's call): no longer a placeholder a sign-up takes over.</summary>
+    /// <summary>The login provider of an Xbox account, whose key is its XUID.</summary>
+    public const string XboxLoginProvider = "Xbox";
+    /// <summary>The login provider of a Discord account, whose key is its user ID.</summary>
+    public const string DiscordLoginProvider = "Discord";
+
+    /// <summary>
+    /// The rule of a user's accounts: <see cref="XboxUserID"/> and <see cref="DiscordUserID"/> only say which of the user's logins
+    /// (<see cref="UserLogins"/>) is their main Xbox and Discord account, the one the site plays, shows and matches them by. The
+    /// logins are what they sign in with, and there may be several of a provider. So a main account is always one of their
+    /// logins: these are the logins the mains need. A dummy user needs none (nobody signs in as a placeholder) until it is
+    /// made a real one.
+    /// <para>The user keeps the rule: whatever gives them a main account gives them its login. Their logins must be loaded for
+    /// that, so that one they have already isn't added twice, and an account somebody else signs in with is taken from them first
+    /// (<see cref="TakeLogin"/>), never silently. A save that would break the rule is refused (Infrastructure's MainAccountLogins),
+    /// never repaired.</para>
+    /// </summary>
+    public IReadOnlyList<(string Provider, string Key)> MainAccountLogins()
+    {
+        var logins = new List<(string, string)>(2);
+        if (IsDummyUser)
+            return logins;
+        if (XboxUserID is long xuid)
+            logins.Add((XboxLoginProvider, xuid.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        if (DiscordUserID is long discordUserID)
+            logins.Add((DiscordLoginProvider, discordUserID.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        return logins;
+    }
+
+    /// <summary>Whether the login is one a main account needs (<see cref="MainAccountLogins"/>): it can't be let go while it is.</summary>
+    public bool IsMainAccountLogin(string loginProvider, string providerKey) => MainAccountLogins().Contains((loginProvider, providerKey));
+
+    /// <summary>The main accounts the user can't sign in with: the rule broken, among the logins loaded. Empty when it holds.</summary>
+    public IReadOnlyList<(string Provider, string Key)> MainAccountsWithoutALogin()
+        => MainAccountLogins().Where(m => !HasLogin(m.Provider, m.Key)).ToList();
+
+    private bool HasLogin(string loginProvider, string providerKey)
+        => _userLogins.Any(l => l.LoginProvider == loginProvider && l.ProviderKey == providerKey);
+
+    /// <summary>The user can sign in with the account from now on, beside any other: nothing changes when they do already. Only for an
+    /// account nobody signs in with; one somebody does is taken from them (<see cref="TakeLogin"/>).</summary>
+    public void AddLogin(string loginProvider, string providerKey)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(loginProvider);
+        ArgumentException.ThrowIfNullOrWhiteSpace(providerKey);
+        if (!HasLogin(loginProvider, providerKey))
+            _userLogins.Add(new UserLogin { LoginProvider = loginProvider, ProviderKey = providerKey, ProviderDisplayName = loginProvider, User = this });
+    }
+
+    /// <summary>
+    /// Another user's login becomes this user's: a merge, or a sysadmin giving the account to them. Never from under one of the other
+    /// user's main accounts: that main is cleared or changed first.
+    /// </summary>
+    public void TakeLogin(UserLogin login, User from)
+    {
+        ArgumentNullException.ThrowIfNull(login);
+        ArgumentNullException.ThrowIfNull(from);
+        if (from != this && from.IsMainAccountLogin(login.LoginProvider, login.ProviderKey))
+            throw new InvalidOperationException($"{login.LoginProvider} {login.ProviderKey} is a main account of user {from.Id}: change or clear the main before taking its login.");
+        from._userLogins.Remove(login);
+        login.User = this;
+        _userLogins.Add(login);
+    }
+
+    /// <summary>The login of each main account, added where the user has none loaded.</summary>
+    private void SignInWithMains()
+    {
+        foreach (var (provider, key) in MainAccountLogins())
+            AddLogin(provider, key);
+    }
+
+    /// <summary>A dummy user made a real one (a sysadmin's call): no longer a placeholder a sign-up takes over, and its main accounts
+    /// sign it in. Real already, its logins are as they were.</summary>
     public void BecomeRealUser()
     {
+        var wasDummy = IsDummyUser;
         IsDummyUser = false;
+        if (wasDummy)
+            SignInWithMains();
         Changed();
     }
 
@@ -297,6 +387,7 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         if (DiscordUserID is not null)
             return DiscordLinking.LinkedToOther;
         DiscordUserID = discordUserID;
+        SignInWithMains();
         Changed();
         return DiscordLinking.Linked;
     }
@@ -380,6 +471,7 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         var bonus = WinStreak >= rules.WinThreshold ? Math.Min(rules.MaxBonus, (WinStreak - rules.WinThreshold + 1) * rules.BonusPerWin) : 0;
         var gained = rules.Gain + bonus;
         MMR += gained;
+        ServeLowPriorityGame();
         _raised.Add(new LateLeagueGameRecorded(this, Won: true, MmrBefore: MMR - gained));
         return gained;
     }
@@ -390,6 +482,15 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
     /// </summary>
     public int RecordLateLeagueLoss(LateLeagueRules rules)
     {
+        var lost = Lose(rules);
+        ServeLowPriorityGame();
+        _raised.Add(new LateLeagueGameRecorded(this, Won: false, MmrBefore: MMR + lost));
+        return lost;
+    }
+
+    /// <summary>A loss's record and MMR (<see cref="RecordLateLeagueLoss"/>), for a game played or forfeited. Returns the MMR lost.</summary>
+    private int Lose(LateLeagueRules rules)
+    {
         ArgumentNullException.ThrowIfNull(rules);
         Losses++;
         LossStreak++;
@@ -397,13 +498,68 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         var penalty = LossStreak >= rules.LossThreshold ? Math.Min(rules.MaxPenalty, (LossStreak - rules.LossThreshold + 1) * rules.PenaltyPerLoss) : 0;
         var lost = Math.Min(MMR, rules.Loss + penalty);
         MMR -= lost;
-        _raised.Add(new LateLeagueGameRecorded(this, Won: false, MmrBefore: MMR + lost));
         return lost;
     }
 
+    /// <summary>
+    /// Staff putting the player on Late League low priority for <paramref name="games"/> games, or taking them off it (0).
+    /// While on it, the queue matches them only after every player who isn't (<see cref="QueuedPlayer.MatchUp"/>), and each
+    /// Late League game they play, won or lost, is one served. Going on it from none forfeits a game: a loss, recorded as
+    /// one played (MMR, streak). Changing how many are left forfeits nothing more.
+    /// </summary>
+    public LowPriorityChange SetLowPriority(int games, LateLeagueRules rules)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+        ArgumentOutOfRangeException.ThrowIfNegative(games);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(games, MaxLowPriorityGames);
+        if (games == LowPriorityGames)
+            return new(LowPriorityResult.Unchanged, 0);
+
+        var wasOn = LowPriorityGames > 0;
+        LowPriorityGames = games;
+        var forfeited = !wasOn ? Lose(rules) : 0;
+        Changed();
+        var result = games == 0 ? LowPriorityResult.Lifted : wasOn ? LowPriorityResult.Changed : LowPriorityResult.Given;
+        var kind = result switch
+        {
+            LowPriorityResult.Lifted => LowPriorityChangeKind.Lifted,
+            LowPriorityResult.Changed => LowPriorityChangeKind.Changed,
+            _ => LowPriorityChangeKind.Given,
+        };
+        _raised.Add(new LowPriorityChanged(this, games, forfeited, kind));
+        return new(result, forfeited);
+    }
+
+    /// <summary>
+    /// Staff moving the player's Late League MMR by <paramref name="change"/> (not 0, at most <see cref="MaxMmrAdjustment"/> either
+    /// way), never below 0, for a <paramref name="reason"/>. Their wins, losses and streaks are not touched. Returns the record of
+    /// it, which the caller adds (<see cref="MmrAdjustment"/>).
+    /// </summary>
+    public MmrAdjustment AdjustMmr(int change, string reason, int byUserID, DateTime at)
+    {
+        ArgumentOutOfRangeException.ThrowIfZero(change);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(Math.Abs(change), MaxMmrAdjustment, nameof(change));
+        var before = MMR;
+        var after = Math.Max(0, before + change);
+        var adjustment = MmrAdjustment.Record(Id, change, before, after, reason, byUserID, at);
+        MMR = after;
+        _raised.Add(new MmrAdjusted(this, adjustment));
+        return adjustment;
+    }
+
+    /// <summary>A Late League game played while on low priority: one fewer left to serve.</summary>
+    private void ServeLowPriorityGame()
+    {
+        if (LowPriorityGames == 0)
+            return;
+        LowPriorityGames--;
+        _raised.Add(new LowPriorityChanged(this, LowPriorityGames, 0, LowPriorityChangeKind.Served));
+    }
+
     /// <summary>A merge: the source's Xbox account becomes this user's, in place of any it had, and the source is untied.
-    /// Nothing changes when the source has none.</summary>
-    public void TakeXboxFrom(User from)
+    /// Nothing changes when the source has none. The account it had stays one it signs in with. The new one's
+    /// <paramref name="login"/>, when somebody has one, moves here with it; with none, one is added.</summary>
+    public void TakeXboxFrom(User from, UserLogin? login = null)
     {
         ArgumentNullException.ThrowIfNull(from);
         if (from == this || from.XboxUserID is not long xboxUserID)
@@ -411,33 +567,60 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         // The keys alone, as EF fixes the navigations up from them (either user's may be loaded)
         from.XboxUserID = null;
         XboxUserID = xboxUserID;
+        TakeTheMainsLogin(login, from);
         Changed();
         from.Changed();
     }
 
     /// <summary>A merge: the source's Discord account becomes this user's, in place of any it had, and the source is
-    /// unlinked. Nothing changes when the source has none.</summary>
-    public void TakeDiscordFrom(User from)
+    /// unlinked. Nothing changes when the source has none. Its <paramref name="login"/> moves here as <see cref="TakeXboxFrom"/>'s does.</summary>
+    public void TakeDiscordFrom(User from, UserLogin? login = null)
     {
         ArgumentNullException.ThrowIfNull(from);
         if (from == this || from.DiscordUserID is not long discordUserID)
             return;
         from.DiscordUserID = null;
         DiscordUserID = discordUserID;
+        TakeTheMainsLogin(login, from);
         Changed();
         from.Changed();
     }
 
+    /// <summary>The login of a main account just taken: the one there is moves here, from the source or whoever else had it beside
+    /// their own main; else the user gets one. A dummy user needs none.</summary>
+    private void TakeTheMainsLogin(UserLogin? login, User from)
+    {
+        if (IsDummyUser)
+            return;
+        if (login is not null && IsMainAccountLogin(login.LoginProvider, login.ProviderKey))
+            TakeLogin(login, from);
+        SignInWithMains();
+    }
+
     /// <summary>
     /// A merge: the source's Late League games join this user's record. The MMR is the two weighted by games played, and the
-    /// streak the source's when this user has played none; the source is left with no games and no streak.
+    /// streak the source's when this user has played none; the source is left with no games and no streak. A low priority
+    /// either owes is kept, the longer of the two (one person), and the source's lifted.
     /// </summary>
     public void TakeLateLeagueRecordFrom(User from)
     {
         ArgumentNullException.ThrowIfNull(from);
         var games = Wins + Losses;
         var theirs = from.Wins + from.Losses;
-        if (from == this || theirs == 0)
+        if (from == this)
+            return;
+        // One person: the longer penalty they still owe
+        if (from.LowPriorityGames > 0)
+        {
+            var kept = Math.Max(LowPriorityGames, from.LowPriorityGames);
+            if (kept != LowPriorityGames)
+                _raised.Add(new LowPriorityChanged(this, kept, 0, LowPriorityChangeKind.Merged));
+            LowPriorityGames = kept;
+            from.LowPriorityGames = 0;
+            Changed();
+            from.Changed();
+        }
+        if (theirs == 0)
             return;
         MMR = (int)Math.Round(((double)MMR * games + (double)from.MMR * theirs) / (games + theirs));
         if (games == 0)
@@ -525,6 +708,22 @@ public enum RegionChoice
     Unchanged,
     /// <summary>The import's region, refused: the user or a sysadmin chose the one the user has.</summary>
     KeptChosen,
+}
+
+/// <summary>What <see cref="User.SetLowPriority"/> did, and the MMR the forfeit it began with took (0 for none).</summary>
+public sealed record LowPriorityChange(LowPriorityResult Result, int MmrForfeited);
+
+/// <summary>What <see cref="User.SetLowPriority"/> did.</summary>
+public enum LowPriorityResult
+{
+    /// <summary>On low priority from none: a game forfeited.</summary>
+    Given,
+    /// <summary>On it already: the games left changed, nothing forfeited.</summary>
+    Changed,
+    /// <summary>Taken off it.</summary>
+    Lifted,
+    /// <summary>It was that already.</summary>
+    Unchanged,
 }
 
 /// <summary>

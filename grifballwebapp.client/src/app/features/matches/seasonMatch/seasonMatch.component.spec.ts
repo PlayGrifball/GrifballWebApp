@@ -17,6 +17,7 @@ import { VodListComponent } from '@shared/vodList/vodList.component';
 import { StubVodListComponent } from '@shared/vodList/vodList.stub';
 import type { OnDemandJobStatusDto } from '@api/models';
 import { renderDeferBlocks } from '@shared/testing/renderDeferBlocks';
+import { stubSourceButton } from '@shared/testing/stubSourceButton';
 
 /** Manual entry is tested on its own (manualGames.component.spec.ts): here a stub, which asks for nothing. */
 @Component({ selector: 'app-manual-games', template: '' })
@@ -98,6 +99,7 @@ describe('SeasonMatchComponent', () => {
   let fixture: ComponentFixture<SeasonMatchComponent>;
 
   beforeEach(async () => {
+    stubSourceButton(SeasonMatchComponent);
     await TestBed.configureTestingModule({
       imports: [SeasonMatchComponent],
       providers: [
@@ -142,6 +144,7 @@ describe('SeasonMatchComponent template (safe navigation)', () => {
   });
 
   beforeEach(async () => {
+    stubSourceButton(SeasonMatchComponent);
     await TestBed.configureTestingModule({
       imports: [SeasonMatchComponent],
       providers: [
@@ -323,6 +326,7 @@ describe('SeasonMatchComponent reporting', () => {
     isPlayer = signal(false);
     isSysAdmin = signal(false);
     spyOn(console, 'log');
+    stubSourceButton(SeasonMatchComponent);
     await TestBed.configureTestingModule({
       imports: [SeasonMatchComponent],
       providers: [
@@ -1219,6 +1223,7 @@ describe('SeasonMatchComponent with manual entry', () => {
   const decidedByIt = () => manualPage({ ...wonByGames, homeTeamScore: 1, awayTeamScore: 0, reportedGames: [game] });
 
   beforeEach(async () => {
+    stubSourceButton(SeasonMatchComponent);
     await TestBed.configureTestingModule({
       imports: [SeasonMatchComponent],
       providers: [
@@ -1286,9 +1291,7 @@ describe('SeasonMatchComponent with manual entry', () => {
     press('Enter a game by hand');
     expect(component.confirming()).toBeNull();
     expect(text()).not.toContain('The home team forfeits');
-    manual().form.homeTeamScore = 5;
-    manual().form.awayTeamScore = 2;
-    manual().save();
+    manual().save({ ...manual().initialForm, homeTeamScore: 5, awayTeamScore: 2 });
     httpMock.expectOne({ method: 'POST', url: '/api/season-matches/7/manual-games' }).flush(41);
     httpMock.expectOne('/api/season-matches/7').flush(decidedByIt());
     fixture.detectChanges();
@@ -1323,6 +1326,7 @@ describe('SeasonMatchComponent lobby', () => {
   });
 
   beforeEach(async () => {
+    stubSourceButton(SeasonMatchComponent);
     await TestBed.configureTestingModule({
       imports: [SeasonMatchComponent],
       providers: [
@@ -1475,6 +1479,7 @@ describe('SeasonMatchComponent lobby', () => {
 
 describe('SeasonMatchComponent on the server', () => {
   it('renders the page without asking for the possible matches (slow), which the browser loads', async () => {
+    stubSourceButton(SeasonMatchComponent);
     await TestBed.configureTestingModule({
       imports: [SeasonMatchComponent],
       providers: [

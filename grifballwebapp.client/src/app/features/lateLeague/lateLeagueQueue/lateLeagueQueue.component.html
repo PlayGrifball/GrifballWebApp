@@ -12,16 +12,27 @@
       } @else if (s.inQueue) {
         <!-- First: leaving needs no gamertag, and nobody should be stuck in the queue -->
         <button type="button" class="hud-btn" [disabled]="busy()" (click)="leave()">Leave the queue</button>
+      } @else if (s.banned) {
+        <span class="late-league-queue__ban hud-muted" role="status">
+          You are banned from the Late League queue @if (s.banEndsAt) {until {{s.banEndsAt | date:'MMM d, y, HH:mm':'UTC'}} UTC} @else {until staff lift it}.
+          @if (s.banReason) {Reason: {{s.banReason}}}
+        </span>
       } @else if (s.inMatch) {
         <span class="hud-muted">You are in a Late League match.</span>
       } @else if (!s.hasGamertag) {
-        <span class="hud-muted">Set your gamertag with the Set Gamertag button in the Late League Discord channel to join the queue.</span>
+        <span class="hud-muted">You need a gamertag to join the queue: use /verify in Discord, or verify here.</span>
+        <a class="hud-btn" routerLink="/verify">Verify your gamertag</a>
       } @else if (!s.open) {
         <span class="hud-muted">Late League is off here.</span>
       } @else {
         <button type="button" class="hud-btn hud-btn--primary" [disabled]="busy()" (click)="join()">Join the queue</button>
       }
     </div>
+    @if (s.lowPriorityGames > 0) {
+      <p class="late-league-queue__low-priority hud-muted">
+        You are on low priority for {{s.lowPriorityGames}} more {{s.lowPriorityGames === 1 ? 'game' : 'games'}}: players who aren't are matched first.
+      </p>
+    }
     @if (message(); as m) {
       <p class="late-league-queue__message hud-muted" role="status">{{m}}</p>
     }

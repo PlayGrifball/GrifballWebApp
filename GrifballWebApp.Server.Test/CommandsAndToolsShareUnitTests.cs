@@ -37,7 +37,7 @@ public class CommandsAndToolsShareUnitTests : SqliteGrifballContextFixture
     private SeasonService Seasons() => new(Db, new SeasonStatsService(Db), new GrifballWebApp.Application.Seasons.SeasonVisibility(Db, _time), _time);
 
     private SeasonTools SeasonTools() => new(ToolCaller.Anonymous, Seasons(), new SeasonVisibility(Db, _time), new TeamStandingsService(Db), new MatchPlannerService(Db), new GradesService(Db),
-        new SignupsService(Db, _time), Substitute.For<IBracketService>(), null!);
+        new SignupsService(Db, _time), Substitute.For<IBracketService>(), null!, new GrifballWebApp.Application.Availability.AvailabilityService(Db));
 
     private SeasonMatchService SeasonMatches() => new(Db, Substitute.For<IDataPullService>(), Substitute.For<IBracketService>(), new ChampionshipService(Db));
 
@@ -119,7 +119,7 @@ public class CommandsAndToolsShareUnitTests : SqliteGrifballContextFixture
         // Starts in 40 days, announced in 10
         var secret = await SeasonEnded("Secret", daysAgo: -100);
         SeasonTools As(ToolCaller caller) => new(caller, Seasons(), new SeasonVisibility(Db, _time), new TeamStandingsService(Db), new MatchPlannerService(Db),
-            new GradesService(Db), new SignupsService(Db, _time), Substitute.For<IBracketService>(), null!);
+            new GradesService(Db), new SignupsService(Db, _time), Substitute.For<IBracketService>(), null!, new GrifballWebApp.Application.Availability.AvailabilityService(Db));
         var staff = new ToolCaller(1, [GrifballWebApp.Application.Identity.SiteRoles.Commissioner]);
 
         var anonymous = await Assert.ThrowsAsync<ToolException>(() => As(ToolCaller.Anonymous).GetSeason(secret.SeasonID));
@@ -181,6 +181,35 @@ public class CommandsAndToolsShareUnitTests : SqliteGrifballContextFixture
 
         Assert.That(discord.Content(), Does.Contain("The pull of Puller's recent games is running").And.Contain("https://grif.test/xbox/5"));
         await _accountPulls.Received(1).Queue(5, caller.Id, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task PullOfDiscordUser_QueuesTheClickedUsersAccount_AsTheCaller()
+    {
+        var caller = await AddUser(6, "Puller", "Player");
+        await AddUser(9, "Target");
+        _accountPulls.Queue(9, caller.Id, Arg.Any<CancellationToken>()).Returns(new OnDemandJobStatusDto { State = OnDemandJobState.Queued });
+        var handler = new PlayerCommandsHandler(new CommandLookups(Db, Seasons(), new GrifballWebApp.Application.XboxAccounts.XboxAccountService(Db), new GrifballWebApp.Application.Seasons.SeasonVisibility(Db, _time)), new DiscordCaller(Db), null!, null!, null!, null!, Urls(), Pulls());
+        var discord = new CommandContextRecorder(discordUserId: 6);
+
+        await handler.PullOfDiscordUser(discord.Context, 9);
+
+        Assert.That(discord.Content(), Does.Contain("The pull of Target's recent games is queued"));
+        await _accountPulls.Received(1).Queue(9, caller.Id, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task PullOfDiscordUser_RefusesACallerWithoutTheRole()
+    {
+        await AddUser(5, "NoRole");
+        await AddUser(9, "Target");
+        var handler = new PlayerCommandsHandler(new CommandLookups(Db, Seasons(), new GrifballWebApp.Application.XboxAccounts.XboxAccountService(Db), new GrifballWebApp.Application.Seasons.SeasonVisibility(Db, _time)), new DiscordCaller(Db), null!, null!, null!, null!, Urls(), Pulls());
+        var discord = new CommandContextRecorder(discordUserId: 5);
+
+        await handler.PullOfDiscordUser(discord.Context, 9);
+
+        Assert.That(discord.Content(), Is.EqualTo(DiscordCaller.MissingRole(GrifTools.RolesByName["pull_xbox_account_games"])));
+        await _accountPulls.DidNotReceiveWithAnyArgs().Queue(default, default);
     }
 
     [Test]

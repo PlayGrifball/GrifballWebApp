@@ -1,7 +1,7 @@
 namespace GrifballWebApp.Domain.LateLeague;
 
 /// <summary>Where a <see cref="MatchedMatch"/> is in its life. It moves only out of <see cref="Active"/>, through the
-/// match's own methods (<see cref="MatchedMatch.Report"/>, <see cref="MatchedMatch.DecideByVote"/>,
+/// match's own methods (<see cref="MatchedMatch.Report"/>, <see cref="MatchedMatch.DecideByVote"/>, <see cref="MatchedMatch.DecideByStaff"/>,
 /// <see cref="MatchedMatch.Cancel"/>).</summary>
 public enum MatchedMatchStatus
 {
@@ -14,6 +14,9 @@ public enum MatchedMatchStatus
     VoteDecided = 3,
     /// <summary>Called off: by vote, for running too long, or by a commissioner. Nobody won.</summary>
     Canceled = 4,
+    /// <summary>Ended by staff for a winner (<see cref="MatchedMatch.WinnerSide"/>), with no match on record: counted as a
+    /// game played, won and lost, exactly as a <see cref="VoteDecided"/> one is.</summary>
+    StaffDecided = 5,
 }
 
 /// <summary>A side of a <see cref="MatchedMatch"/>.</summary>

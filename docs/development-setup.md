@@ -74,17 +74,18 @@ Manage User Secrets; elsewhere `dotnet user-secrets --project GrifballWebApp.Ser
     ]
   },
   "GoogleSheets:Key": "C:/Users/username/grifball-449020-2e7985f8e46b.json", // Path to the Google Sheets API key file, should be kept secret.
-  "GoogleSheets:CopySpreadsheetID": "1-zTTfLK4RgxlTJfzWEGhI-vaecS6UOSLhZq3ikTyzA4",
-  "GoogleSheets:CopySheetNameRange": "Game History!F:F",
   "Discord:Token": "", // Token for the Discord bot, should be kept secret
   "Discord:QueueChannel": "1368687948010356797", // Channel where the bot post the queue message.
   "Discord:MatchPlayers": "2", // The number of players needed to start a LL match. Notice I set it to 2 for testing purposes.
   "Discord:LogChannel": "1368717929499197550", // Channel where the bot will log messages like match created.
   "Discord:EventsChannel": "1387623047124619459", // Channel where the bot will post events like season signups.
   "Discord:DraftChannel": "886634393333022754", // Channel where the bot will post draft messages.
+  "Discord:BlogChannel": "886634393333022755", // Optional: channel where the bot announces a newly published blog post.
   "Discord:DisableGlobally": "False", // Feature flag for Discord; it may only disable the Late League queue.
   "Discord:ClientSecret": "", // Discord client secret (Discord sign-in)
   "Discord:ClientId": "", // Discord client ID (Discord sign-in)
+  "Xbox:ClientId": "", // Optional: Sign in with Xbox (see "Verifying gamertags" below)
+  "Xbox:ClientSecret": "",
   "BaseUrl": "https://localhost:4200",
   "HaloInfinite:Mode": "Direct", // Gateway (the default) or Direct, see "Halo Infinite" below.
   "ClientConfiguration:RedirectUrl": "https://localhost:4200/infiniteclient", // Direct mode only
@@ -100,6 +101,29 @@ With `Preview:Enabled=true` (the mode PR previews run in) the app skips the Disc
 Halo Infinite keys, and creates two smoke-test users, `admin` and `player`. It's the quickest way to try a change
 locally. On Windows, the `start-env` agent skill's scripts ([.agents/skills/start-env](../.agents/skills/start-env/SKILL.md))
 start the database, backend and client this way in one command.
+
+### Verifying gamertags
+Players don't type their gamertag: they prove it (only a sysadmin sets one for someone else). Two ways, both from the
+site's `/verify` page, which the Discord bot's `/verify` and Verify Gamertag button link to:
+
+- **Sign in with Xbox**, offered when `Xbox:ClientId` and `Xbox:ClientSecret` are set: a Microsoft app registration
+  (Azure portal, App registrations) for "Personal Microsoft accounts only", with the Web redirect URI
+  `<BaseUrl>/signin-xbox` (`https://localhost:4200/signin-xbox` locally). It asks for the `XboxLive.signin` scope and
+  exchanges the Microsoft token for an Xbox one, as
+  [Microsoft's guide](https://learn.microsoft.com/gaming/gdk/docs/services/fundamentals/s2s-auth-calls/service-authentication/live-website-authentication)
+  describes. It also signs in, and makes an account for, a player who has none.
+- **The Xbox account connected to their Discord**: Discord's `connections` scope on the existing Discord sign-in
+  (no new Discord setting; the redirect is `/signin-discord` as ever). Every Discord sign-in asks for it in the same trip and,
+  for a player with no gamertag, gives them that Xbox account as they come back (so the bot's link lands on `/verify` with the
+  gamertag already set). It never changes a gamertag a player has. From `/verify` the button does the same trip. Discord documents a connection's `id` only as
+  "id of the connection account", so the site checks whether it is the XUID of an account with the connection's
+  gamertag, and otherwise looks the verified gamertag up; the shape of the id (never its value) is logged.
+
+Nothing records how a gamertag was set: a typed one (from before, or a sysadmin's) is as good as any. A player's Xbox accounts are
+logins, like their Discord ones: the first is their main (their gamertag), signing in with another adds it as one more login, and
+they choose which is the main on their profile. Signing in with Xbox takes the account that has that XUID as its main or a login,
+whatever other ways in it has (as a Discord sign-in takes the account the bot linked to that Discord user);
+linking Xbox from another signed-in account does not take it from the account that has it: that one is signed in to first.
 
 ### Halo Infinite
 The app reads match results from Halo Infinite with [Grunt](https://github.com/PlayGrifball/grunt), in one of two modes,

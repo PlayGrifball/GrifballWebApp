@@ -23,6 +23,7 @@ using GrifballWebApp.Application.XboxAccounts;
 using GrifballWebApp.Infrastructure.SeasonMatchPage;
 using GrifballWebApp.Infrastructure.Scheduler;
 using GrifballWebApp.Infrastructure.Services;
+using GrifballWebApp.Infrastructure.Spartan;
 using GrifballWebApp.Infrastructure.Teams;
 using GrifballWebApp.Infrastructure.UserManagement;
 using Microsoft.Extensions.Configuration;
@@ -145,6 +146,18 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddHttpClient<IXboxImageDownloader, XboxImageDownloader>(XboxImageDownloader.Configure);
         services.AddSingleton<XboxImageThrottle>();
         services.AddTransient<XboxImageSource>();
+        // What every Xbox account that played Halo Infinite has equipped (XboxArmorSource, run by the armor job below)
+        services.AddOptions<XboxArmorOptions>().Bind(configuration.GetSection("XboxArmor"));
+        services.AddSingleton<XboxArmorThrottle>();
+        services.AddTransient<XboxArmorSource>();
+        // The Spartans users asked for, rendered by the Spartan render service (SpartanRenderSource, run by the job below)
+        services.AddOptions<SpartanRenderOptions>().Bind(configuration.GetSection("SpartanRender"));
+        services.AddTransient<SpartanArmorMapper>();
+        services.AddTransient<SpartanRenderSource>();
+        // The names and pictures of Halo's armor and coatings, for the Spartan editor (HaloItemSource, run by the item job below)
+        services.AddOptions<HaloItemOptions>().Bind(configuration.GetSection("HaloItems"));
+        services.AddSingleton<HaloItemState>();
+        services.AddTransient<HaloItemSource>();
         // A season match's pull from Halo, queued from its page and the agents' tools
         services.AddTransient<ISeasonMatchPulls, SeasonMatchPulls>();
         // An Xbox account's pull from Halo, queued from its page
@@ -158,19 +171,23 @@ public static class InfrastructureServiceCollectionExtensions
             jobs.Add<XboxPlaceholderJob>(XboxPlaceholderJob.Definition);
             jobs.Add<XboxGamerPictureJob>(XboxGamerPictureJob.Definition);
             jobs.Add<XboxEmblemJob>(XboxEmblemJob.Definition);
+            jobs.Add<XboxArmorJob>(XboxArmorJob.Definition);
+            jobs.Add<SpartanRenderJob>(SpartanRenderJob.Definition);
+            jobs.Add<HaloItemJob>(HaloItemJob.Definition);
             // Run from the Jobs page only: it deletes users
             jobs.Add<XboxPlaceholderCleanupJob>(XboxPlaceholderCleanupJob.Definition);
             jobs.Add<ActiveSeasonPullJob>(ActiveSeasonPullJob.Definition);
             jobs.Add<MatchVariantBackfillJob>(MatchVariantBackfillJob.Definition);
             jobs.Add<PasswordResetLinkCleanupJob>(PasswordResetLinkCleanupJob.Definition);
+            jobs.Add<GrifballWebApp.Infrastructure.Blog.BlogImageCleanupJob>(GrifballWebApp.Infrastructure.Blog.BlogImageCleanupJob.Definition);
             // Discord's: off while Discord is (a preview without a bot)
             jobs.Add<MatchmakingQueueJob>(MatchmakingQueueJob.Definition(enabled: !discordOff));
             jobs.Add<SeasonEventsJob>(SeasonEventsJob.Definition(enabled: !discordOff));
+            jobs.Add<LateLeagueEventAnnouncementJob>(LateLeagueEventAnnouncementJob.Definition(enabled: !discordOff));
             // Started from a page, with an input (OnDemandJobs)
             jobs.AddOnDemand<SeasonMatchPullJob>("season-match-pull", SeasonMatchPullJob.Description);
             jobs.AddOnDemand<XboxAccountPullJob>("xbox-account-pull", XboxAccountPullJob.Description);
             jobs.AddOnDemand<ScheduleRecommendationJob>("schedule-recommendation", ScheduleRecommendationJob.Description);
-            jobs.AddOnDemand<SheetExportJob>("sheet-export", SheetExportJob.Description);
             jobs.AddOnDemand<DatabaseBackupJob>("database-backup", DatabaseBackupJob.Description);
             jobs.AddOnDemand<DatabaseExportJob>("database-export", DatabaseExportJob.Description);
             // Queued as a worker starts (ScratchScaleDown), with an on-demand scratch server only
@@ -181,8 +198,14 @@ public static class InfrastructureServiceCollectionExtensions
         // The Discord posts of the draft and of Late League's matches: their domain events' handlers, queued on the outbox in the
         // change's own transaction (DraftDiscordPosts, LateLeagueDiscordPosts)
         services.AddDomainEvents(typeof(InfrastructureServiceCollectionExtensions).Assembly);
+        // The staff audit log: what the before-commit handlers of GrifballWebApp.Infrastructure.Audit write, once a commit
+        services.AddScoped<GrifballWebApp.Infrastructure.Jobs.JobScope>();
+        services.AddScoped<GrifballWebApp.Infrastructure.Audit.StaffActionLog>();
         services.AddTransient<IDatabaseLocks, ContextDatabaseLocks>();
         services.AddTransient<ExcelService>();
+        // The tabs' gids the historical import links a row's cells with: through the export's service account, where its key is set
+        if (GoogleSheetTabs.KeyPath(configuration) is { } googleKey)
+            services.AddSingleton<IGoogleSheetTabs>(_ => new GoogleSheetTabs(GoogleSheetTabs.ServiceFor(googleKey)));
         services.AddDatabaseBackups(configuration);
         services.AddTransient<GetsertXboxUserService>();
         // A preview's smoke players get made-up gamertags; everything else is looked up on Halo

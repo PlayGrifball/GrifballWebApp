@@ -93,9 +93,9 @@ spec:
               sameSite: lax
     {{- end }}
     {{- if .api.enabled }}
-    # The API and the Discord sign-in's callback, straight to the backend (ingressRoute.api); their paths as the
+    # The API and the sign-in callbacks, straight to the backend (ingressRoute.api); their paths as the
     # frontend's proxy sends them
-    - match: 'Host(`{{ .host }}`) && PathRegexp(`^/(api/|signin-discord(/|$))`)'
+    - match: 'Host(`{{ .host }}`) && PathRegexp(`^/(api/|signin-(discord|xbox)(/|$))`)'
       kind: Rule
       middlewares:
         {{- with $backendMiddlewares }}

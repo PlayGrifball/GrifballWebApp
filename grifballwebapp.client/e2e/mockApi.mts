@@ -6,7 +6,7 @@ import type { BrowserContext } from '@playwright/test';
 import type { AnswerOf, Operation } from './apiOperations.mts';
 import type {
   BracketsMatch, CommissionerDashboardDto, DayOfWeek, GamertagClaimDto, HistoricalImportJobDto, LetterDto, MatchDetailsDto, MatchDetailsMedalDto,
-  MatchDetailsTeamDto, MatchmakingLadderRankDto, MatchmakingPlayerStatDto, MatchmakingSeasonDto, MetricLeaderDto, Outcomes, ParticpantResult, Participant, PossibleTeamDto,
+  LateLeagueEventDetailDto, LateLeagueEventDto, LateLeagueEventListDto, MatchDetailsTeamDto, MatchmakingLadderRankDto, MatchmakingPlayerStatDto, MatchmakingSeasonDto, MetricLeaderDto, Outcomes, ParticpantResult, Participant, PossibleTeamDto,
   ProfileCommendationsDto, ProfileStatsDto, QuickSearchDto, QuickSearchPlayerDto, SeasonDto, SeasonInfoDto, SeasonListItemDto, SeasonPlayerStatDto,
   SeasonMatchPageDto, SeasonSummaryDto, Status, TeamDto, TeamHistoryDto, TeamHistorySeasonDto, TeamResponseDto, TeamsPlayerDto, TitleDto, UserResponseDto, ViewerDataDto,
 } from '../src/generated/api/models';
@@ -69,8 +69,8 @@ export async function signIn(context: Pick<BrowserContext, 'addCookies'>, role: 
 }
 
 export const META = {
-  player: { isSysAdmin: false, isCommissioner: false, isPlayer: true, displayName: 'MasterChief117', userID: 117 },
-  admin: { isSysAdmin: true, isCommissioner: true, isPlayer: true, displayName: 'Commander Grif', userID: 999 },
+  player: { isSysAdmin: false, isCommissioner: false, isWriter: false, isPlayer: true, displayName: 'MasterChief117', userID: 117 },
+  admin: { isSysAdmin: true, isCommissioner: true, isWriter: false, isPlayer: true, displayName: 'Commander Grif', userID: 999 },
 } as const;
 
 const teams: [number, string, string][] = [
@@ -446,6 +446,16 @@ const title = (seasonID: number, seasonName: string, tier: string, teamID: numbe
 const leader = (rank: number, userID: number, gamertag: string, statValue: number, perGame: number | null): MetricLeaderDto =>
   ({ rank, userID, gamertag, statValue, gamesPlayed: 30, gamesDecidedByVote: 0, perGame, seasonsCount: 3, gameVersionName: null, secondaryStat: null });
 
+/** The blog's one post. */
+const blogPost = {
+  blogPostID: 1, title: 'Interview: the Hammer Bros', excerpt: 'We sat down with the Hammer Bros.', imageUrl: null, authorName: 'Legendary',
+  publishedAt: '2026-11-30T12:00:00Z',
+  content: JSON.stringify({ type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: 'We sat down with the Hammer Bros.', marks: [{ type: 'bold' }, { type: 'textStyle', attrs: { fontSize: '1.5rem' } }] }] },
+    { type: 'paragraph', content: [{ type: 'text', text: 'Every season', marks: [{ type: 'link', attrs: { href: '/seasons' } }] }] },
+  ] }),
+};
+
 // The seasons a long-time archive player played: a list long enough that, on one line, it once widened the claims
 // table's Gamertag column until every other column was off to the side (#308)
 const seasonRef = (seasonID: number, seasonName: string, year: number) => ({ seasonID, seasonName, year });
@@ -483,6 +493,13 @@ const userMerges = [
   { userMergeID: 1, mergedAt: '2026-10-29T10:00:00Z', trigger: 'Manual', reason: null, triggeredByUserID: 999, triggeredByUserName: 'Commander Grif',
     sourceUserID: 3, sourceUserName: 'grif2', targetUserID: 2, targetUserName: 'grif', rowsMoved: 2, rowsRemoved: 1, rowsAdded: 0,
     undoneAt: '2026-10-29T11:00:00Z', undoneByUserID: 999, undoNote: 'Different players' },
+];
+
+// The staff audit log (/audit-log): a season edit, a match decided, and a user change with no page of its own
+const staffActions = [
+  { staffActionID: 3, occurredAt: '2026-11-30T20:15:00Z', actorUserID: 999, actorName: 'Commander Grif', action: 'Match decided', summary: 'Match 31: Red Rampage vs Blue Bombers by games', link: '/seasonmatch/31' },
+  { staffActionID: 2, occurredAt: '2026-11-30T19:40:00Z', actorUserID: 999, actorName: 'Commander Grif', action: 'Season edited', summary: 'Autumn Brawl 2026', link: '/season/12' },
+  { staffActionID: 1, occurredAt: '2026-11-29T09:05:00Z', actorUserID: 2, actorName: null, action: 'Stat flag dismissed', summary: 'Flag 4: The score is off', link: null },
 ];
 
 // A franchise's history (/history/team/1): Red Rampage this season, champions of the Summer Smash, and in the archive
@@ -528,6 +545,26 @@ const lateLeagueLadder = [
   ladderRank(117, 'MasterChief117', 1, 'Masters 2', 64, 4, 900, 27, 15), ladderRank(501, 'Legendary', 2, 'Diamond 1', 30, -1, 800, 22, 16),
   ladderRank(12, 'Banshee Bri', 3, 'Gold 3', 85, 2, 400, 16, 19),
 ];
+
+// Late League events (/late-league/events/1, and the staff's form for /late-league/events/2): one current, one upcoming, one past
+const lateLeagueEvent = (lateLeagueEventID: number, name: string, startsAt: string, endsAt: string, phase: LateLeagueEventDto['phase'], overrides: Partial<LateLeagueEventDto> = {}): LateLeagueEventDto => ({
+  lateLeagueEventID, name, description: 'The most wins over the week, from a minimum of five games.', startsAt, endsAt, metric: 'Wins', minGames: 5, medalID: null, medalName: null,
+  phase, canDelete: phase === 'Upcoming', ...overrides,
+});
+const lateLeagueEvents: LateLeagueEventListDto = {
+  current: [lateLeagueEvent(1, 'Win the week', '2026-10-26T00:00:00Z', '2026-11-02T00:00:00Z', 'Current')],
+  upcoming: [lateLeagueEvent(2, 'Spree season', '2026-11-09T00:00:00Z', '2026-11-16T00:00:00Z', 'Upcoming', { metric: 'Medal', medalID: 1, medalName: 'Killing Spree', minGames: 0 })],
+  past: [lateLeagueEvent(3, 'Goal rush', '2026-10-05T00:00:00Z', '2026-10-12T00:00:00Z', 'Past', { metric: 'Goals' })],
+};
+const lateLeagueEventDetail = (event: LateLeagueEventDto): LateLeagueEventDetailDto => ({
+  event,
+  standings: [
+    { rank: 1, userID: 117, gamertag: 'MasterChief117', games: 12, wins: 9, losses: 3, value: 9 },
+    { rank: 2, userID: 501, gamertag: 'Legendary', games: 10, wins: 7, losses: 3, value: 7 },
+    { rank: 2, userID: 12, gamertag: 'Banshee Bri', games: 11, wins: 7, losses: 4, value: 7 },
+    { rank: null, userID: 999, gamertag: 'CommanderGrif', games: 3, wins: 3, losses: 0, value: 3 },
+  ],
+});
 
 // Two players of one name, told apart by their labels (QuickSearchPlayerDto.Kind): the Xbox account that holds the
 // gamertag now ("Current gamertag"), and the archive's player who used it (no Xbox account; "Archive · 2009–2011")
@@ -651,7 +688,7 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
               { seasonID: 13, name: 'Winter Campaign', start: '2026-11-20T00:00:00Z', end: '2027-02-15T00:00:00Z', eventType: 'Season' },
             ]),
     // The home page's matchmaking queue panel (its live updates come over hub/LiveHub, which hubMock.mts answers)
-    '/api/queue': answer('getQueueStatus', { count: 6, open: true, signedIn: role !== 'anon', hasGamertag: role !== 'anon', inQueue: false, inMatch: false }),
+    '/api/queue': answer('getQueueStatus', { count: 6, open: true, signedIn: role !== 'anon', hasGamertag: role !== 'anon', inQueue: false, inMatch: false, lowPriorityGames: 0, banned: false, banEndsAt: null, banReason: null }),
     // The season list: the home page's past seasons and the seasons page (the backfilled season 5 among them)
     '/api/seasons': answer('getSeasonList', {
               totalCount: 7,
@@ -665,6 +702,9 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
                   teamCount: 3, playerCount: 12, teamNames: historicalTeams.map(t => t[1]), champions: [{ tier: 'Pro', teamID: 41, teamName: 'Relentless', roster: [] }] }),
               ],
             }),
+    '/api/blog/posts': answer('getBlogPosts', [blogPost]),
+    '/api/blog/posts/1': answer('getBlogPost', blogPost),
+    '/api/blog/posts/1/comments': answer('getBlogComments', []),
     '/api/leaderboards': answer('getLeaderboards', {
               ringLeaders: [{ rank: 1, userID: 501, gamertag: 'Legendary', ringsCount: 3, titles: [title(5, 'Summer League 2010', 'Pro', 41), title(11, 'Summer Smash', 'Open', 1), title(9, 'Frostbite Cup', 'Open', 2)] },
                 { rank: 2, userID: 117, gamertag: 'MasterChief117', ringsCount: 1, titles: [title(12, 'Autumn Brawl', 'Open', 2)] },
@@ -732,6 +772,21 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
                 { teamPlayerID: teamID * 10 + 1, userID: teamID * 100 + 1, gamertag: `${name} Captain`, isCaptain: true, draftCaptainOrder: i + 1, draftPick: null, draftRound: null, region: null },
               ],
             }))),
+    // Where the archive's season came from (its Source button); every other page has nothing recorded (NO_SOURCES)
+    '/api/sources/Season/5': answer('getPageSources', { total: 2, rows: [
+      { historicalProvenanceID: 1, entity: 'Season', entityKey: '5', kind: 'Created', sourceID: '2010-sl10-stats', sourceTitle: 'Summer League 2010 stats and standings',
+        sourceUrl: 'https://docs.google.com/spreadsheets/d/example/edit', sheet: 'Regular Season Standings', cells: 'A1:H1',
+        cellsUrl: 'https://docs.google.com/spreadsheets/d/example/edit#gid=0&range=A1:H1', value: 'Summer League 2010 | Pro | 8 teams | 14 weeks', detail: 'Regular season of Summer League 2010' },
+      { historicalProvenanceID: 2, entity: 'Team', entityKey: '5', kind: 'Created', sourceID: '2010-sl10-stats', sourceTitle: 'Summer League 2010 stats and standings',
+        sourceUrl: 'https://docs.google.com/spreadsheets/d/example/edit', sheet: 'Regular Season Standings', cells: 'A4:K4',
+        cellsUrl: 'https://docs.google.com/spreadsheets/d/example/edit#gid=0&range=A4:K4', value: 'Relentless | 12 | 2 | 0.857 | 70 | 31', detail: 'Standings, roster or draft of Relentless' },
+    ] }),
+    // The other pages with a Source button, so their screenshots show it
+    ...Object.fromEntries(['Season/12', 'Season/13', 'Team/1', 'SeasonMatch/31', 'Match/0f8fad5b-d9cb-469f-a165-70867728950e', 'User/117', 'MatchmakingSeason/3']
+      .map(page => [`/api/sources/${page}`, answer('getPageSources', { total: 1, rows: [
+        { historicalProvenanceID: 1, entity: 'Season', entityKey: '12', kind: 'Created', sourceID: 'sample', sourceTitle: 'Sample stats sheet', sourceUrl: null,
+          sheet: 'Stats', cells: 'A1:H1', cellsUrl: null, value: null, detail: null },
+      ] })])),
     '/api/seasons/5/standings': answer('getTeamStandings', historicalTeams.map(([teamID, teamName, wins, losses]) => ({ teamID, teamName, wins, losses, recordFromSource: true, finish: null }))),
     '/api/seasons/5/matches/scheduled': answer('getScheduledMatches', []),
     '/api/seasons/5/matches/unscheduled': answer('getUnscheduledMatches', []),
@@ -790,8 +845,11 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     '/api/seasons/12/scheduling-rules': answer('getSchedulingRules', { minPlayersAvailable: 4, maxMatchesPerTeamPerNight: 1, maxMatchesPerTeamPerWeek: 2, maxConcurrentMatches: null }),
     '/api/users/117/commendations': answer('getCommendations', commendations(117)),
     '/api/users/999/commendations': answer('getCommendations', commendations(999)),
+    '/api/users/117/spartan': answer('getUserSpartan', { choice: null, files: [], hasEquippedSet: false, progress: null, queuePosition: null, retryAt: null, renderError: null, renderState: null, renderedAt: null, weapon: null }),
+    '/api/users/999/spartan': answer('getUserSpartan', { choice: null, files: [], hasEquippedSet: false, progress: null, queuePosition: null, retryAt: null, renderError: null, renderState: null, renderedAt: null, weapon: null }),
     '/api/me/theme': answer('getMyTheme', null),
-    '/api/me/external-logins': answer('getMyExternalLogins', { hasPassword: true, logins: [{ loginProvider: 'Discord', providerKey: '81234567890123456', providerDisplayName: 'Discord' }], providers: [{ name: 'Discord', displayName: 'Discord' }] }),
+    '/api/me/external-logins': answer('getMyExternalLogins', { hasPassword: true, logins: [{ loginProvider: 'Discord', providerKey: '81234567890123456', providerDisplayName: 'Discord', isMain: true, canBeMain: false }], providers: [{ name: 'Discord', displayName: 'Discord' }] }),
+    '/api/me/xbox-verification': answer('getMyXboxVerification', { offered: true, discordOffered: true, gamertag: null }),
     '/api/seasons/13/signups/mine': answer('getSignup', null),
     '/api/seasons/13/signups/mine/timeslots': answer('getTimeslots', timeslots),
     '/api/seasons/12/signups': answer('getSignups', players.map((personName, i) => ({ seasonID: 12, userID: i, personName, timestamp: `2026-10-2${i}T18:0${i}:00Z`,
@@ -814,7 +872,7 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     ...Object.fromEntries(users.map(user => [`/api/users/${user.userID}`, answer('getUser', userDetail(user))])),
     // The accounts linked to a user, on their edit page
     ...Object.fromEntries(users.map(user => [`/api/users/${user.userID}/external-logins`, answer('getUserExternalLogins', { hasPassword: user.hasPassword,
-      logins: [{ loginProvider: 'Discord', providerKey: '8123456789012345' + user.userID, providerDisplayName: 'Discord' }], providers: [{ name: 'Discord', displayName: 'Discord' }] })])),
+      logins: [{ loginProvider: 'Discord', providerKey: '8123456789012345' + user.userID, providerDisplayName: 'Discord', isMain: true, canBeMain: false }], providers: [{ name: 'Discord', displayName: 'Discord' }] })])),
     '/api/seasons/13/draft/teams': answer('getTeams', draftTeams),
     '/api/seasons/13/draft/player-pool': answer('getPlayerPool', draftPool),
     '/api/seasons/13/draft/captains/locked': answer('areCaptainsLocked', true),
@@ -890,14 +948,20 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
               matches: [{ seasonMatchID: 201, label: 'Week 1: Red Rampage vs Blue Bombers', teamIDs: [21, 22] }, { seasonMatchID: 202, label: 'Week 1: Hammer Bros vs Sword Swallowers', teamIDs: [23, 24] }],
             }),
     '/api/user-merges': answer('getUserMerges', { totalCount: userMerges.length, results: userMerges }),
+    '/api/staff-actions': answer('getStaffActions', { totalCount: staffActions.length, results: staffActions }),
     // The signed-in admin's own profile (/profile/999): their claims of past gamertags
     '/api/me/gamertag-claims': answer('getMyGamertagClaims', [{ ...gamertagClaims[3], claimantUserID: 999, userID: 999, claimantName: 'Commander Grif', status: 'Rejected', rejectionReason: 'That was someone else' }]),
     '/api/xuid-lookups/status': answer('getXuidLookupStatus', { placeholders: 12, due: 3, found: 7, notFound: 1, failed: 1, lastLookedUpAt: '2026-10-29T09:00:00Z' }),
     // A franchise's seasons, from its team of this season (the team page's "Franchise history" link)
     '/api/teams/1/history': answer('history', teamHistory),
+    '/api/late-league/low-priority': answer('getLowPriorityPlayers', [{ userID: 7, name: 'Leaver', gamesLeft: 3 }]),
     '/api/late-league/queue': answer('getLateLeagueQueue', { gameCount: 96, voteDecidedGameCount: 0, players: lateLeaguePlayers(null) }),
     '/api/late-league/seasons': answer('getLateLeagueSeasons', lateLeagueSeasons),
     '/api/late-league/seasons/3': answer('getLateLeagueSeason', { season: lateLeagueSeasons[0], players: lateLeaguePlayers(lateLeagueSeasons[0]), ladder: lateLeagueLadder }),
+    '/api/late-league/events': answer('getLateLeagueEvents', lateLeagueEvents),
+    '/api/late-league/events/1': answer('getLateLeagueEvent', lateLeagueEventDetail(lateLeagueEvents.current[0])),
+    '/api/late-league/events/2': answer('getLateLeagueEvent', lateLeagueEventDetail(lateLeagueEvents.upcoming[0])),
+    '/api/late-league/events/medals': answer('getLateLeagueEventMedals', [{ medalID: 1, medalName: 'Killing Spree' }, { medalID: 2, medalName: 'Pancake' }]),
     '/api/search': answer('quickSearch', quickSearch),
     // The database backup page (/sysadmin/databasebackup): a SQLite backup made, and the last export done
     '/api/backups/info': answer('backupInfo', { provider: 'PostgreSQL', latestMigration: '20261028211400_MatchmakingSeasons', formats: ['sqlite', 'postgres', 'sqlserver', 'dump'] }),
@@ -1029,6 +1093,10 @@ const vodReview = [
 const PICTURE = /^\/api\/(users|xbox-accounts)\/\d+\/profile-picture$/;
 const PICTURE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="#a01826"/><circle cx="4" cy="3" r="2" fill="#1847a3"/></svg>';
 
+/** A page's Source button asking for a page the mock records nothing for: the button then stays away. */
+const SOURCES = /^\/api\/sources\/\w+\/[\w-]+$/;
+const NO_SOURCES = JSON.stringify({ total: 0, rows: [] });
+
 /**
  * How to answer one request: status, content type and body; undefined for an unknown path (404). `query`: the request's
  * query string ("?status=Approved"); an endpoint mocked for that exact query answers it, any other query its path's.
@@ -1036,6 +1104,8 @@ const PICTURE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><
 export function mockResponse(role: Role, path: string, query = ''): { status: number, contentType: string, body: string } | undefined {
   const routes = mockRoutes(role);
   const key = query && path + query in routes ? path + query : path;
+  if (!(key in routes) && SOURCES.test(path))
+    return { status: 200, contentType: 'application/json', body: NO_SOURCES };
   if (!(key in routes))
     return PICTURE.test(path) ? { status: 200, contentType: 'image/svg+xml', body: PICTURE_SVG } : undefined;
   const { body } = routes[key];

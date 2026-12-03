@@ -16,7 +16,7 @@ fails when they differ from it. After a model change, run it with `GRIF_UPDATE_D
 
 ### Auth
 
-Identity (users, roles, claims, logins, tokens), password resets, user merges, the chat's choices and spend, data protection keys (13 tables).
+Identity (users, roles, claims, logins, tokens), password resets, user merges, the staff audit log, the chat's choices and spend, data protection keys (15 tables).
 
 ```mermaid
 erDiagram
@@ -34,6 +34,10 @@ erDiagram
         int LowUserID PK
         int HighUserID PK
     }
+    MmrAdjustments {
+        int MmrAdjustmentID PK
+        int UserID FK
+    }
     PasswordResetLinks {
         int Id PK
         int UserId FK
@@ -44,6 +48,10 @@ erDiagram
     }
     Roles {
         int Id PK
+    }
+    StaffActions {
+        int StaffActionID PK
+        int ActorUserID FK
     }
     UserClaims {
         int Id PK
@@ -85,12 +93,33 @@ erDiagram
     Regions |o--o{ Users : "RegionID"
     Roles ||--o{ RoleClaims : "RoleId"
     Roles ||--o{ UserRoles : "RoleId"
+    Users ||--o{ MmrAdjustments : "UserID"
     Users ||--o{ PasswordResetLinks : "UserId"
+    Users ||--o{ StaffActions : "ActorUserID"
     Users ||--o{ UserClaims : "UserId"
     Users ||--o{ UserLogins : "UserId"
     Users ||--o{ UserRoles : "UserId"
     Users ||--o{ UserTokens : "UserId"
     XboxUsers |o--o| Users : "XboxUserID"
+```
+
+### Blog
+
+The blog's posts, their comments and uploaded images (3 tables).
+
+```mermaid
+erDiagram
+    BlogComments {
+        int BlogCommentID PK
+        int BlogPostID FK
+    }
+    BlogImages {
+        Guid BlogImageID PK
+    }
+    BlogPosts {
+        int BlogPostID PK
+    }
+    BlogPosts ||--o{ BlogComments : "BlogPostID"
 ```
 
 ### Discord
@@ -116,7 +145,7 @@ erDiagram
 
 ### Event
 
-Leagues, seasons, teams, matches and brackets, signups and availability, reschedules, VODs, and the historical archive and gamertag claims (28 tables).
+Leagues, seasons, teams, matches and brackets, signups and availability, reschedules, VODs, and the historical archive and gamertag claims (29 tables).
 
 ```mermaid
 erDiagram
@@ -136,6 +165,9 @@ erDiagram
     }
     HistoricalImportSettings {
         int HistoricalImportSettingsID PK
+    }
+    HistoricalProvenance {
+        long HistoricalProvenanceID PK
     }
     HistoricalSeasonReviews {
         int HistoricalSeasonReviewID PK
@@ -372,7 +404,7 @@ erDiagram
 
 ### Matchmaking
 
-Late League: the queue, matched matches, votes and ladder (10 tables).
+Late League: the queue, matched matches, votes, ladder and events (12 tables).
 
 ```mermaid
 erDiagram
@@ -380,6 +412,9 @@ erDiagram
         int MatchmakingLadderRankID PK
         int MatchmakingSeasonID FK
         int UserID FK
+    }
+    LateLeagueEvents {
+        int LateLeagueEventID PK
     }
     MatchedKickVotes {
         int MatchId PK, FK
@@ -414,6 +449,10 @@ erDiagram
         int MatchmakingPlayerStatID PK
         int GameVersionID FK
         int MatchmakingSeasonID FK
+        int UserID FK
+    }
+    PlayerStrikes {
+        int PlayerStrikeID PK
         int UserID FK
     }
     QueuedPlayers {
@@ -452,6 +491,7 @@ erDiagram
     Users ||--o{ LadderRanks : "UserID"
     Users ||--o{ MatchedPlayers : "UserID"
     Users ||--o{ PlayerStats : "UserID"
+    Users ||--o{ PlayerStrikes : "UserID"
     Users ||--o| QueuedPlayers : "UserID"
 ```
 
@@ -537,13 +577,29 @@ erDiagram
 
 ### Xbox
 
-Xbox users, past gamertags, XUID lookups and images (4 tables).
+Xbox users, past gamertags, XUID lookups, images and equipped armor (9 tables).
 
 ```mermaid
 erDiagram
+    HaloItems {
+        int Id PK
+    }
     PastGamertags {
         int XboxGamertagHistoryID PK
         long XboxUserID FK
+    }
+    UserSpartanFiles {
+        int UserId PK, FK
+        string Name PK
+    }
+    UserSpartanRenders {
+        int UserId PK, FK
+    }
+    UserSpartans {
+        int UserId PK, FK
+    }
+    XboxUserArmor {
+        long XboxUserID PK, FK
     }
     XboxUserImages {
         long XboxUserID PK, FK
@@ -558,8 +614,12 @@ erDiagram
     Users {
         external Auth
     }
+    UserSpartanRenders ||--o{ UserSpartanFiles : "UserId"
+    Users ||--o{ UserSpartanRenders : "UserId"
+    Users ||--o{ UserSpartans : "UserId"
     Users ||--o| XuidLookups : "UserID"
     XboxUsers ||--o{ PastGamertags : "XboxUserID"
+    XboxUsers ||--o{ XboxUserArmor : "XboxUserID"
     XboxUsers ||--o{ XboxUserImages : "XboxUserID"
 ```
 
@@ -616,11 +676,16 @@ would only grow:
 | `Auth.ChatMonths` | Each user's spend on the chat's paid models a month: every paid reply adds to its row |
 | `Discord.Outbox` | Each message is written a few times, then deleted after its retention |
 | `Event.HistoricalImportJobs` | A running import rewrites its row every few seconds |
+| `Event.HistoricalProvenance` | Where the historical import read each row from: every run replaces its rows of what it read |
 | `Event.HistoricalSeasonReviews` | Its job's: deleted with the job after its retention |
 | `Event.HistoricalSources` | Every refresh stamps each source's last fetch |
 | `Event.HistoricalSourceSnapshots` | Whole downloaded files |
 | `Xbox.XuidLookups` | The XUID lookup's retry queue (the claims it makes keep their history) |
 | `Xbox.XboxUserImages` | The gamer pictures and emblems the image jobs keep: whole images, rewritten when one changes |
+| `Xbox.XboxUserArmor` | What each account has equipped in Halo Infinite, rewritten on every change |
+| `Xbox.UserSpartanRenders` | Whether a user's Spartan render is asked for, running, done or failed; bookkeeping the render job rewrites |
+| `Xbox.UserSpartanFiles` | The six rendered files (models and pictures) of a user's Spartan, replaced whole by each render |
+| `Xbox.HaloItems` | Halo Infinite's armor and coatings as the item job read them: Halo's data, whole pictures |
 
 A test (`EveryTable_KeepsHistory_ButTheBackgroundJobsBookkeeping`) fails for any other table without history. This section is about SQL Server and Postgres; SQLite keeps the same history with a few
 differences ([sqlite.md](sqlite.md)).
