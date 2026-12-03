@@ -128,6 +128,7 @@ internal sealed class FakeApplicationDbContext :
     public DbSet<QueuedPlayer> QueuedPlayer { get; set; } = null!;
     public DbSet<MatchedMatch> MatchedMatches { get; set; } = null!;
     public DbSet<MatchmakingSeason> MatchmakingSeasons { get; set; } = null!;
+    public DbSet<LateLeagueEvent> LateLeagueEvents { get; set; } = null!;
     public DbSet<MatchmakingPlayerStat> MatchmakingPlayerStats { get; set; } = null!;
     public DbSet<MatchmakingLadderRank> MatchmakingLadderRanks { get; set; } = null!;
     public DbSet<MatchReschedule> MatchReschedules { get; set; } = null!;
@@ -231,6 +232,7 @@ internal sealed class FakeApplicationDbContext :
         builder.ApplyConfiguration(new MatchedTeamConfiguration());
         builder.ApplyConfiguration(new MatchedMatchConfiguration());
         builder.ApplyConfiguration(new MatchmakingSeasonConfiguration());
+        builder.ApplyConfiguration(new LateLeagueEventConfiguration());
         builder.ApplyConfiguration(new MatchmakingPlayerStatConfiguration());
         builder.ApplyConfiguration(new MatchmakingLadderRankConfiguration());
         builder.ApplyConfiguration(new MatchedWinnerVoteConfiguration());

@@ -342,6 +342,31 @@ describe('ProfileSpartanComponent', () => {
     expect(savedArmor()).toEqual(armor);
   });
 
+  it('has nothing to offer or save before anything has loaded', () => {
+    const component = fixture.componentInstance;
+    expect(component.armorCoatings()).toEqual([]);
+    expect(component.visorOptions()).toEqual([]);
+    expect(component.pieceOptions().size).toBe(0);
+    component.save();
+    const save = http.expectOne({ method: 'POST', url: stateUrl });
+    expect(save.request.body.armor).toEqual({});
+    http.expectOne(stateUrl);
+    save.flush('', { status: 500, statusText: 'down' });
+  });
+
+  it('offers pieces and weapon coatings while Halo\'s names are still on their way', async () => {
+    await load(profile());
+    button('Choose a Spartan')!.click();
+    http.expectOne('/api/spartan/catalog').flush(catalog);
+    const names = http.expectOne('/api/spartan/items');
+    // Not whenStable: the app is not stable while that request is out
+    fixture.detectChanges();
+    pick('#spartan-core', 'Mark VII');
+    expect(offered('#spartan-helmet')).toEqual(['', 'Eod']);
+    expect(offered('#spartan-coating-Gravity-Hammer')).toEqual(['']);
+    names.flush(items);
+  });
+
   it('closes the form on Cancel without saving', async () => {
     await openForm(profile());
     button('Cancel')!.click();

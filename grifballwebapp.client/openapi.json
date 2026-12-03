@@ -4648,6 +4648,245 @@
         }
       }
     },
+    "/late-league/events": {
+      "get": {
+        "tags": [
+          "LateLeagueEvents"
+        ],
+        "summary": "The events: the current ones, the upcoming ones and the past ones.",
+        "operationId": "GetLateLeagueEvents",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LateLeagueEventListDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "LateLeagueEvents"
+        ],
+        "summary": "Makes an event. Commissioners and sysadmins.",
+        "operationId": "CreateLateLeagueEvent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SaveLateLeagueEventRequest"
+                  }
+                ],
+                "description": "What staff give to make or change a Late League event."
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LateLeagueEventDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/late-league/events/{lateLeagueEventID}": {
+      "get": {
+        "tags": [
+          "LateLeagueEvents"
+        ],
+        "summary": "An event with its standings.",
+        "operationId": "GetLateLeagueEvent",
+        "parameters": [
+          {
+            "name": "lateLeagueEventID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LateLeagueEventDetailDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "LateLeagueEvents"
+        ],
+        "summary": "Changes an event; once it has started its metric, medal and start stay. Commissioners and sysadmins.",
+        "operationId": "EditLateLeagueEvent",
+        "parameters": [
+          {
+            "name": "lateLeagueEventID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SaveLateLeagueEventRequest"
+                  }
+                ],
+                "description": "What staff give to make or change a Late League event."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LateLeagueEventDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/late-league/events/{lateLeagueEventID}/delete": {
+      "post": {
+        "tags": [
+          "LateLeagueEvents"
+        ],
+        "summary": "Deletes an event that has not started. Commissioners and sysadmins.",
+        "operationId": "DeleteLateLeagueEvent",
+        "parameters": [
+          {
+            "name": "lateLeagueEventID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/late-league/events/medals": {
+      "get": {
+        "tags": [
+          "LateLeagueEvents"
+        ],
+        "summary": "The Halo medals a medal event may count. Commissioners and sysadmins.",
+        "operationId": "GetLateLeagueEventMedals",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LateLeagueEventMedalDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/leaderboards": {
       "get": {
         "tags": [
@@ -14685,6 +14924,225 @@
         },
         "additionalProperties": false
       },
+      "LateLeagueEventDetailDto": {
+        "required": [
+          "event",
+          "standings"
+        ],
+        "type": "object",
+        "properties": {
+          "event": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LateLeagueEventDto"
+              }
+            ],
+            "description": "A Late League event, as the list and its page show it."
+          },
+          "standings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LateLeagueEventStandingDto"
+            },
+            "description": "The ranked players in order, then those below the minimum."
+          }
+        },
+        "additionalProperties": false,
+        "description": "A Late League event with its standings."
+      },
+      "LateLeagueEventDto": {
+        "required": [
+          "canDelete",
+          "description",
+          "endsAt",
+          "lateLeagueEventID",
+          "medalID",
+          "medalName",
+          "metric",
+          "minGames",
+          "name",
+          "phase",
+          "startsAt"
+        ],
+        "type": "object",
+        "properties": {
+          "lateLeagueEventID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "startsAt": {
+            "type": "string",
+            "description": "When it opens and closes (UTC): a game counts when it started from the first up to, not at, the second.",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "metric": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LateLeagueEventMetric"
+              }
+            ],
+            "description": "What a Late League event ranks its players by, over the queue's games in its window."
+          },
+          "minGames": {
+            "type": "integer",
+            "description": "Games a player needs to be ranked.",
+            "format": "int32"
+          },
+          "medalID": {
+            "type": "integer",
+            "description": "The Halo medal a medal event counts, by Halo's ID, and its name; null for any other metric.",
+            "format": "int64",
+            "nullable": true
+          },
+          "medalName": {
+            "type": "string",
+            "nullable": true
+          },
+          "phase": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LateLeagueEventPhase"
+              }
+            ],
+            "description": "Where a Late League event is in its time."
+          },
+          "canDelete": {
+            "type": "boolean",
+            "description": "Staff may still delete it: it has not started."
+          }
+        },
+        "additionalProperties": false,
+        "description": "A Late League event, as the list and its page show it."
+      },
+      "LateLeagueEventListDto": {
+        "required": [
+          "current",
+          "past",
+          "upcoming"
+        ],
+        "type": "object",
+        "properties": {
+          "current": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LateLeagueEventDto"
+            }
+          },
+          "upcoming": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LateLeagueEventDto"
+            }
+          },
+          "past": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LateLeagueEventDto"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "The Late League events by where they are in their time: the current ones, the upcoming ones soonest first, the past ones latest first."
+      },
+      "LateLeagueEventMedalDto": {
+        "required": [
+          "medalID",
+          "medalName"
+        ],
+        "type": "object",
+        "properties": {
+          "medalID": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "medalName": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "description": "A Halo medal staff may pick for a medal event."
+      },
+      "LateLeagueEventMetric": {
+        "enum": [
+          "Wins",
+          "WinPercent",
+          "Goals",
+          "Kills",
+          "CarrierKills",
+          "KdRatio",
+          "MmrGained",
+          "Medal"
+        ],
+        "type": "string",
+        "description": "What a Late League event ranks its players by, over the queue's games in its window."
+      },
+      "LateLeagueEventPhase": {
+        "enum": [
+          "Upcoming",
+          "Current",
+          "Past"
+        ],
+        "type": "string",
+        "description": "Where a Late League event is in its time."
+      },
+      "LateLeagueEventStandingDto": {
+        "required": [
+          "gamertag",
+          "games",
+          "losses",
+          "rank",
+          "userID",
+          "value",
+          "wins"
+        ],
+        "type": "object",
+        "properties": {
+          "rank": {
+            "type": "integer",
+            "description": "Their place (players with the same value share one: 1, 1, 3); null for a player below the event's minimum number of games, who is listed after the ranked ones.",
+            "format": "int32",
+            "nullable": true
+          },
+          "userID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "gamertag": {
+            "type": "string"
+          },
+          "games": {
+            "type": "integer",
+            "description": "Their games in the window, wins and losses (a game decided by vote counts in these alone).",
+            "format": "int32"
+          },
+          "wins": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "losses": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "value": {
+            "type": "number",
+            "description": "What the event ranks by (its metric): a count, a percent for win percent, a ratio for K/D.",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false,
+        "description": "One player of an event's standings."
+      },
       "LeaderboardFilter": {
         "enum": [
           "LeagueSeason",
@@ -18005,6 +18463,57 @@
         },
         "additionalProperties": false,
         "description": "What a writer saves of a post."
+      },
+      "SaveLateLeagueEventRequest": {
+        "required": [
+          "description",
+          "endsAt",
+          "medalID",
+          "metric",
+          "minGames",
+          "name",
+          "startsAt"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "startsAt": {
+            "type": "string",
+            "description": "UTC.",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "metric": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LateLeagueEventMetric"
+              }
+            ],
+            "description": "What a Late League event ranks its players by, over the queue's games in its window."
+          },
+          "minGames": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "medalID": {
+            "type": "integer",
+            "description": "Halo's ID of the medal, for the medal metric only.",
+            "format": "int64",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "What staff give to make or change a Late League event."
       },
       "ScheduleConflict": {
         "required": [
@@ -22232,6 +22741,9 @@
     },
     {
       "name": "LateLeague"
+    },
+    {
+      "name": "LateLeagueEvents"
     },
     {
       "name": "Leaderboards"

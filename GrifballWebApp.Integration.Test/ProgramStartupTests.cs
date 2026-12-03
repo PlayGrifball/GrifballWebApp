@@ -73,6 +73,7 @@ public class ProgramStartupTests
         "GrifballWebApp.Server.Commands.BrowseCommands",
         "GrifballWebApp.Server.Commands.HelpCommands",
         "GrifballWebApp.Server.Commands.LateLeagueCommands",
+        "GrifballWebApp.Server.Commands.LateLeagueEventAutocomplete",
         "GrifballWebApp.Server.Commands.LeaderboardCommands",
         "GrifballWebApp.Server.Commands.MatchCommands",
         "GrifballWebApp.Server.Commands.MatchModalInteractions",

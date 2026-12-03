@@ -45,6 +45,9 @@ public static class LiveTopics
     /// <summary>Late League: its seasons, standings, ladders and matches.</summary>
     public const string LateLeague = "lateleague";
 
+    /// <summary>Late League's events: their list and each one's page and standings.</summary>
+    public const string LateLeagueEvents = "lateleagueevents";
+
     /// <summary>The matchmaking queue: its size.</summary>
     public const string Queue = "queue";
 

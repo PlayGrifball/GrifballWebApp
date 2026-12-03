@@ -27,6 +27,8 @@ export const LiveTopics = {
   xbox: (xboxUserID: number | string) => `xbox:${xboxUserID}`,
   /** Late League: its seasons, standings, ladders and matches. */
   lateLeague: 'lateleague',
+  /** Late League's events: their list, and each one's page and standings. */
+  lateLeagueEvents: 'lateleagueevents',
   /** The matchmaking queue's size. */
   queue: 'queue',
   /** The viewer's own place in the queue: sent to them alone, never watched. */

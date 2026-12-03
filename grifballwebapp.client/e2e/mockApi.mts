@@ -6,7 +6,7 @@ import type { BrowserContext } from '@playwright/test';
 import type { AnswerOf, Operation } from './apiOperations.mts';
 import type {
   BracketsMatch, CommissionerDashboardDto, DayOfWeek, GamertagClaimDto, HistoricalImportJobDto, LetterDto, MatchDetailsDto, MatchDetailsMedalDto,
-  MatchDetailsTeamDto, MatchmakingLadderRankDto, MatchmakingPlayerStatDto, MatchmakingSeasonDto, MetricLeaderDto, Outcomes, ParticpantResult, Participant, PossibleTeamDto,
+  LateLeagueEventDetailDto, LateLeagueEventDto, LateLeagueEventListDto, MatchDetailsTeamDto, MatchmakingLadderRankDto, MatchmakingPlayerStatDto, MatchmakingSeasonDto, MetricLeaderDto, Outcomes, ParticpantResult, Participant, PossibleTeamDto,
   ProfileCommendationsDto, ProfileStatsDto, QuickSearchDto, QuickSearchPlayerDto, SeasonDto, SeasonInfoDto, SeasonListItemDto, SeasonPlayerStatDto,
   SeasonMatchPageDto, SeasonSummaryDto, Status, TeamDto, TeamHistoryDto, TeamHistorySeasonDto, TeamResponseDto, TeamsPlayerDto, TitleDto, UserResponseDto, ViewerDataDto,
 } from '../src/generated/api/models';
@@ -546,6 +546,26 @@ const lateLeagueLadder = [
   ladderRank(12, 'Banshee Bri', 3, 'Gold 3', 85, 2, 400, 16, 19),
 ];
 
+// Late League events (/late-league/events/1, and the staff's form for /late-league/events/2): one current, one upcoming, one past
+const lateLeagueEvent = (lateLeagueEventID: number, name: string, startsAt: string, endsAt: string, phase: LateLeagueEventDto['phase'], overrides: Partial<LateLeagueEventDto> = {}): LateLeagueEventDto => ({
+  lateLeagueEventID, name, description: 'The most wins over the week, from a minimum of five games.', startsAt, endsAt, metric: 'Wins', minGames: 5, medalID: null, medalName: null,
+  phase, canDelete: phase === 'Upcoming', ...overrides,
+});
+const lateLeagueEvents: LateLeagueEventListDto = {
+  current: [lateLeagueEvent(1, 'Win the week', '2026-10-26T00:00:00Z', '2026-11-02T00:00:00Z', 'Current')],
+  upcoming: [lateLeagueEvent(2, 'Spree season', '2026-11-09T00:00:00Z', '2026-11-16T00:00:00Z', 'Upcoming', { metric: 'Medal', medalID: 1, medalName: 'Killing Spree', minGames: 0 })],
+  past: [lateLeagueEvent(3, 'Goal rush', '2026-10-05T00:00:00Z', '2026-10-12T00:00:00Z', 'Past', { metric: 'Goals' })],
+};
+const lateLeagueEventDetail = (event: LateLeagueEventDto): LateLeagueEventDetailDto => ({
+  event,
+  standings: [
+    { rank: 1, userID: 117, gamertag: 'MasterChief117', games: 12, wins: 9, losses: 3, value: 9 },
+    { rank: 2, userID: 501, gamertag: 'Legendary', games: 10, wins: 7, losses: 3, value: 7 },
+    { rank: 2, userID: 12, gamertag: 'Banshee Bri', games: 11, wins: 7, losses: 4, value: 7 },
+    { rank: null, userID: 999, gamertag: 'CommanderGrif', games: 3, wins: 3, losses: 0, value: 3 },
+  ],
+});
+
 // Two players of one name, told apart by their labels (QuickSearchPlayerDto.Kind): the Xbox account that holds the
 // gamertag now ("Current gamertag"), and the archive's player who used it (no Xbox account; "Archive · 2009–2011")
 const oldTimers: QuickSearchPlayerDto[] = [
@@ -936,6 +956,10 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     '/api/late-league/queue': answer('getLateLeagueQueue', { gameCount: 96, voteDecidedGameCount: 0, players: lateLeaguePlayers(null) }),
     '/api/late-league/seasons': answer('getLateLeagueSeasons', lateLeagueSeasons),
     '/api/late-league/seasons/3': answer('getLateLeagueSeason', { season: lateLeagueSeasons[0], players: lateLeaguePlayers(lateLeagueSeasons[0]), ladder: lateLeagueLadder }),
+    '/api/late-league/events': answer('getLateLeagueEvents', lateLeagueEvents),
+    '/api/late-league/events/1': answer('getLateLeagueEvent', lateLeagueEventDetail(lateLeagueEvents.current[0])),
+    '/api/late-league/events/2': answer('getLateLeagueEvent', lateLeagueEventDetail(lateLeagueEvents.upcoming[0])),
+    '/api/late-league/events/medals': answer('getLateLeagueEventMedals', [{ medalID: 1, medalName: 'Killing Spree' }, { medalID: 2, medalName: 'Pancake' }]),
     '/api/search': answer('quickSearch', quickSearch),
     // The database backup page (/sysadmin/databasebackup): a SQLite backup made, and the last export done
     '/api/backups/info': answer('backupInfo', { provider: 'PostgreSQL', latestMigration: '20261028211400_MatchmakingSeasons', formats: ['sqlite', 'postgres', 'sqlserver', 'dump'] }),

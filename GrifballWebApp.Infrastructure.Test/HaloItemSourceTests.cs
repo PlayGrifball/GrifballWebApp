@@ -207,6 +207,79 @@ public class HaloItemSourceTests : SqliteContextFixture
         }
     }
 
+    [Test]
+    public async Task AnEntryWithoutAPath_IsNotListed_AndADefinitionWithNothingInIt_IsReadAsNameless()
+    {
+        _halo.GameCmsGetCustomizationCatalog(string.Empty).Returns(Ok(new InventoryDefinition
+        {
+            Items = [new PlayerItem { ItemType = "ArmorCoating" }, new PlayerItem { ItemPath = "Inventory/bare.json", ItemType = "ArmorCoating" },
+                new PlayerItem { ItemPath = "Inventory/half.json", ItemType = "ArmorCoating" }],
+        }));
+        _halo.GameCmsGetItem("Inventory/bare.json", string.Empty).Returns(Ok(new InGameItem()));
+        _halo.GameCmsGetItem("Inventory/half.json", string.Empty).Returns(Ok(new InGameItem { CommonData = new CommonItemData { DisplayPath = new DisplayPath { Media = new Media() } } }));
+
+        var report = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((report.Listed, report.Read), Is.EqualTo((2, 2)));
+            Assert.That((await Kept()).Select(i => (i.Name, i.StyleId, i.Image)), Is.All.EqualTo(((string?)null, (int?)null, (byte[]?)null)));
+        }
+    }
+
+    private static IEnumerable<Exception> PassingFailures() => [new TaskCanceledException("slow"), new System.Text.Json.JsonException("odd")];
+
+    [TestCaseSource(nameof(PassingFailures))]
+    public async Task ACallThatTimesOut_OrAnswersNonsense_LeavesTheItemForLater(Exception failure)
+    {
+        Lists(("Inventory/c.json", "ArmorCoating"));
+        _halo.GameCmsGetItem("Inventory/c.json", string.Empty).Returns(Task.FromException<HaloApiResultContainer<InGameItem, HaloApiErrorContainer>>(failure));
+
+        var report = await Source().RunAsync();
+
+        Assert.That(report.Failed, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task AThrottleThatNamesNoWait_IsAMinute()
+    {
+        _halo.GameCmsGetCustomizationCatalog(string.Empty).Returns(Error<InventoryDefinition>(429));
+
+        var report = await Source().RunAsync();
+
+        Assert.That(report.ThrottledFor, Is.EqualTo(TimeSpan.FromMinutes(1)));
+    }
+
+    [Test]
+    public async Task TheJob_RunsTheSource_AndReportsIt_EveryFiveMinutes()
+    {
+        Lists();
+        var context = Substitute.For<Quartz.IJobExecutionContext>();
+        var now = Start;
+
+        await new HaloItemJob(Source(), NullLogger<HaloItemJob>.Instance).Execute(context);
+        var trigger = (Quartz.ISimpleTrigger)HaloItemJob.Definition.DefaultSchedule(Quartz.TriggerBuilder.Create(), now).Build();
+
+        using (Assert.EnterMultipleScope())
+        {
+            context.Received().Result = Arg.Is<object>(r => r is GrifballWebApp.Infrastructure.Jobs.JobRunReport);
+            Assert.That((trigger.RepeatInterval, trigger.StartTimeUtc), Is.EqualTo((TimeSpan.FromMinutes(5), now.AddMinutes(6))));
+        }
+    }
+
+    [TestCase(0, "Failed")]
+    [TestCase(2, "Succeeded")]
+    public void ARunWhoseListFailed_IsSaidSo(int read, string outcome)
+    {
+        var report = HaloItemJob.Report(new HaloItemReport { ListFailed = true, Read = read, Due = read }, NullLogger.Instance);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.Result.ToString(), Is.EqualTo(outcome));
+            Assert.That(report.Summary, Does.Contain("list could not be read"));
+        }
+    }
+
     [TestCase(true, 0, 0, 0, 0, "Skipped")]
     [TestCase(false, 0, 0, 0, 0, "Skipped")]
     [TestCase(false, 3, 3, 0, 0, "Succeeded")]

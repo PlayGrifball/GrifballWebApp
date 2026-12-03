@@ -31,6 +31,12 @@ describe('spartanOptions', () => {
     expect(groups.map(g => [g.id, g.label])).toEqual([['l_hand', 'Left glove'], ['r_hand', 'Right glove']]);
   });
 
+  it('keeps a control for each side when only one has a saved piece', () => {
+    const groups = pieceGroups([region('l_hand', 'Grip'), region('r_hand', 'Grip')], { r_hand: 'Grip' });
+
+    expect(groups.map(g => g.id)).toEqual(['l_hand', 'r_hand']);
+  });
+
   it('pictures a piece by Halo\'s item of its name and type', () => {
     const options = namedOptions(['Owl', 'Bare'], [item(4, 'ArmorHelmet', 'OWL'), item(5, 'ArmorGlove', 'Bare')], 'ArmorHelmet');
 

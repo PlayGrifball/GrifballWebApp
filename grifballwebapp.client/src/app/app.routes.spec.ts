@@ -36,6 +36,8 @@ import { SeasonsComponent } from './features/league/seasons/seasons.component';
 import { LeaderboardsComponent } from './features/players/leaderboards/leaderboards.component';
 import { ChatComponent } from './features/chat/chat.component';
 import { LateLeagueComponent } from './features/lateLeague/lateLeague.component';
+import { LateLeagueEventComponent } from './features/lateLeague/lateLeagueEvent/lateLeagueEvent.component';
+import { LateLeagueEventFormComponent } from './features/lateLeague/lateLeagueEventForm/lateLeagueEventForm.component';
 import { ExcelComponent } from './features/admin/excel/excel.component';
 import { CommissionerDashboardComponent } from './features/league/commissionerDashboard/commissionerDashboard.component';
 import { StatFlagsComponent } from './features/league/statFlags/statFlags.component';
@@ -272,6 +274,9 @@ describe('APP_ROUTES lazy loading', () => {
     'leaderboards': LeaderboardsComponent,
     'late-league': LateLeagueComponent,
     'late-league/:matchmakingSeasonID': LateLeagueComponent,
+    'late-league/events/new': LateLeagueEventFormComponent,
+    'late-league/events/:eventID': LateLeagueEventComponent,
+    'late-league/events/:eventID/edit': LateLeagueEventFormComponent,
     'blog': BlogListComponent,
     'blog/new': BlogEditorComponent,
     'blog/:blogPostID': BlogPostComponent,
@@ -308,7 +313,7 @@ describe('APP_ROUTES lazy loading', () => {
       'usermanagement/edituser/:userID', 'usermanagement/mergeuser',
       'usermanagement/mergeuser/:fromInput', 'usermanagement/mergeuser/:fromInput/:toInput', 'usermanagement/claims',
       'usermanagement/merges', 'usermanagement/pastgamertags', 'excel', 'excel/:inputSpreadsheetId/:inputSheetName', 'commissioner-dashboard',
-      'stat-flags', 'audit-log', 'blog/new', 'blog/:blogPostID/edit',
+      'stat-flags', 'audit-log', 'late-league/events/new', 'late-league/events/:eventID/edit', 'blog/new', 'blog/:blogPostID/edit',
     ]));
   });
 });
