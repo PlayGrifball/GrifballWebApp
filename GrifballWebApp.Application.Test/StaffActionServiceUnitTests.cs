@@ -43,6 +43,30 @@ internal sealed class StaffActionServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task List_ReplacesEachUserIdInASummaryWithTheNameTheSiteShows_AndLeavesThoseWithNoName()
+    {
+        var staff = await StaffMember("Commish");
+        var ada = await StaffMember("Ada");
+        var grace = await StaffMember("Grace");
+        var nameless = User.Seed(userName: "nameless-login");
+        Context.Users.Add(nameless);
+        await Context.SaveChangesAsync();
+        Context.StaffActions.AddRange(
+            StaffAction.Record(staff.Id, Start, "Users merged", $"Merged User {ada.Id} into User {grace.Id}; kept User 9999, User 12345678901234567890 and User {nameless.Id} as they are"),
+            StaffAction.Record(staff.Id, Start.AddMinutes(1), "Strike given", "No such user in User 1x"));
+        await Context.SaveChangesAsync();
+
+        var page = await new StaffActionService(Context).List(new PaginationFilter());
+
+        // Newest first
+        Assert.That(page.Results.Select(a => a.Summary), Is.EqualTo(new[]
+        {
+            "No such user in User 1x",
+            $"Merged Ada into Grace; kept User 9999, User 12345678901234567890 and User {nameless.Id} as they are",
+        }));
+    }
+
+    [Test]
     public async Task List_GivesOnePageAtATime_AndCountsAll()
     {
         var staff = await StaffMember("Commish");
