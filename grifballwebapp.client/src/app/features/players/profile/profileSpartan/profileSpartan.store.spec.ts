@@ -45,7 +45,7 @@ describe('ProfileSpartanStore', () => {
       http.expectNone(stateUrl);
       jasmine.clock().tick(1_000);
       http.expectOne(stateUrl).flush({ ...profile, renderState: 'Rendering' });
-      jasmine.clock().tick(30_000);
+      jasmine.clock().tick(10_000);
       http.expectOne(stateUrl).flush(profile);
       jasmine.clock().tick(60_000);
       http.expectNone(stateUrl);
@@ -53,6 +53,19 @@ describe('ProfileSpartanStore', () => {
     } finally {
       jasmine.clock().uninstall();
     }
+  });
+
+  it('loads Halo\'s items until some are in, and says when it cannot', () => {
+    store.loadItems();
+    http.expectOne('/api/spartan/items').flush([]);
+    store.loadItems();
+    http.expectOne('/api/spartan/items').flush('', { status: 500, statusText: 'down' });
+    expect(snackBar.open).toHaveBeenCalled();
+    store.loadItems();
+    http.expectOne('/api/spartan/items').flush([{ id: 1, type: 'ArmorHelmet', name: 'Owl', styleId: null, hasImage: false }]);
+    store.loadItems();
+    http.expectNone('/api/spartan/items');
+    expect(store.items()!.length).toBe(1);
   });
 
   it('says when the Spartan cannot be loaded', () => {

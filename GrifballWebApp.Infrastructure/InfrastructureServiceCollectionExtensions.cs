@@ -154,6 +154,10 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddOptions<SpartanRenderOptions>().Bind(configuration.GetSection("SpartanRender"));
         services.AddTransient<SpartanArmorMapper>();
         services.AddTransient<SpartanRenderSource>();
+        // The names and pictures of Halo's armor and coatings, for the Spartan editor (HaloItemSource, run by the item job below)
+        services.AddOptions<HaloItemOptions>().Bind(configuration.GetSection("HaloItems"));
+        services.AddSingleton<HaloItemState>();
+        services.AddTransient<HaloItemSource>();
         // A season match's pull from Halo, queued from its page and the agents' tools
         services.AddTransient<ISeasonMatchPulls, SeasonMatchPulls>();
         // An Xbox account's pull from Halo, queued from its page
@@ -169,6 +173,7 @@ public static class InfrastructureServiceCollectionExtensions
             jobs.Add<XboxEmblemJob>(XboxEmblemJob.Definition);
             jobs.Add<XboxArmorJob>(XboxArmorJob.Definition);
             jobs.Add<SpartanRenderJob>(SpartanRenderJob.Definition);
+            jobs.Add<HaloItemJob>(HaloItemJob.Definition);
             // Run from the Jobs page only: it deletes users
             jobs.Add<XboxPlaceholderCleanupJob>(XboxPlaceholderCleanupJob.Definition);
             jobs.Add<ActiveSeasonPullJob>(ActiveSeasonPullJob.Definition);

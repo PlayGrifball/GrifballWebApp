@@ -1,0 +1,202 @@
+using GrifballWebApp.Domain.Players;
+using GrifballWebApp.Infrastructure.Spartan;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
+using NSubstitute;
+using Surprenant.Grunt.Core;
+using Surprenant.Grunt.Models;
+using Surprenant.Grunt.Models.HaloInfinite;
+using Surprenant.Grunt.Models.HaloInfinite.ApiIngress;
+
+namespace GrifballWebApp.Infrastructure.Test;
+
+/// <summary>The item job: lists Halo's customization items and reads each one's name, style id and picture, a few a run.</summary>
+[TestFixture]
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
+[Parallelizable(ParallelScope.All)]
+public class HaloItemSourceTests : SqliteContextFixture
+{
+    private static readonly DateTimeOffset Start = new(2026, 12, 3, 12, 0, 0, TimeSpan.Zero);
+    private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 1];
+
+    private readonly IHaloInfiniteClient _halo = Substitute.For<IHaloInfiniteClient>();
+    private readonly FakeTimeProvider _time = new(Start);
+    private readonly HaloItemState _state = new();
+    private readonly List<TimeSpan> _waits = [];
+    private HaloItemOptions _options = new();
+
+    private HaloItemSource Source() => new(Context, _halo, Options.Create(_options), _time, _state)
+    {
+        Delay = (wait, _) =>
+        {
+            _waits.Add(wait);
+            return Task.CompletedTask;
+        },
+    };
+
+    private static HaloApiResultContainer<T, HaloApiErrorContainer> Ok<T>(T result) => new(result, null!);
+
+    private static HaloApiResultContainer<T, HaloApiErrorContainer> Error<T>(int code, TimeSpan? retryAfter = null)
+        => new(default!, new HaloApiErrorContainer { Code = code, RetryAfter = retryAfter });
+
+    private void Lists(params (string Path, string Type)[] items)
+        => _halo.GameCmsGetCustomizationCatalog(string.Empty).Returns(Ok(new InventoryDefinition
+        {
+            Items = [.. items.Select(i => new PlayerItem { ItemPath = i.Path, ItemType = i.Type })],
+        }));
+
+    private void Defines(string path, string title, int? style = null, string? image = null)
+        => _halo.GameCmsGetItem(path, string.Empty).Returns(Ok(new InGameItem
+        {
+            CommonData = new CommonItemData
+            {
+                Title = new DisplayString { Value = title },
+                DisplayPath = image is null ? null! : new DisplayPath { Media = new Media { MediaUrl = new ApiEndpoint { Path = image } } },
+            },
+            StyleId = style is { } s ? new IdentifierName { MIdentifier = s } : null!,
+        }));
+
+    private async Task<List<HaloItem>> Kept() => await Context.HaloItems.AsNoTracking().OrderBy(i => i.Path).ToListAsync();
+
+    [Test]
+    public async Task ARun_ListsTheItemsTheEditorOffers_AndReadsEach_CoatingsFirst_Throttled()
+    {
+        Lists(("/Inventory/h.json", "ArmorHelmet"), ("Inventory/c.json", "ArmorCoating"), ("Inventory/e.json", "Emblem"), ("Inventory/h.json", "ArmorHelmet"));
+        Defines("Inventory/h.json", "Owl", image: "progression/h.png");
+        Defines("Inventory/c.json", " Launch ", style: 42);
+        _halo.GameCmsGetImage("progression/h.png").Returns(Ok(Png));
+
+        var report = await Source().RunAsync();
+
+        var kept = await Kept();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((report.Listed, report.Due, report.Read, report.Failed), Is.EqualTo((2, 2, 2, 0)));
+            Assert.That(kept.Select(i => (i.Path, i.Name, i.StyleId, i.ImageContentType)), Is.EqualTo(new[]
+            {
+                ("Inventory/c.json", "Launch", (int?)42, (string?)null),
+                ("Inventory/h.json", "Owl", null, "image/png"),
+            }));
+            Assert.That(_halo.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(IHaloInfiniteClient.GameCmsGetItem)).First().GetArguments()[0], Is.EqualTo("Inventory/c.json"));
+            Assert.That(_waits, Is.EqualTo(new[] { TimeSpan.FromSeconds(2) }));
+        }
+    }
+
+    [Test]
+    public async Task TheList_IsReadOnceADay_AndWhatWasReadIsNotReadAgain()
+    {
+        Lists(("Inventory/c.json", "ArmorCoating"));
+        Defines("Inventory/c.json", "Launch");
+
+        await Source().RunAsync();
+        var second = await Source().RunAsync();
+        _time.Advance(TimeSpan.FromDays(1));
+        await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((second.Listed, second.Due), Is.EqualTo((0, 0)));
+            await _halo.Received(2).GameCmsGetCustomizationCatalog(string.Empty);
+            await _halo.Received(1).GameCmsGetItem("Inventory/c.json", string.Empty);
+        }
+    }
+
+    [Test]
+    public async Task AnItemThatCannotBeRead_IsTriedAgainADayLater()
+    {
+        Lists(("Inventory/c.json", "ArmorCoating"));
+        _halo.GameCmsGetItem("Inventory/c.json", string.Empty).Returns(Error<InGameItem>(500));
+
+        var failed = await Source().RunAsync();
+        var soon = await Source().RunAsync();
+        _time.Advance(TimeSpan.FromDays(2));
+        Defines("Inventory/c.json", "Launch");
+        var later = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(failed.Failed, Is.EqualTo(1));
+            Assert.That(soon.Due, Is.Zero);
+            Assert.That(later.Read, Is.EqualTo(1));
+            Assert.That((await Kept()).Single().Failed, Is.False);
+        }
+    }
+
+    [TestCase("list")]
+    [TestCase("item")]
+    [TestCase("image")]
+    public async Task WhenHaloThrottles_TheRunStops_AndLaterRunsWaitAsAsked(string at)
+    {
+        Lists(("Inventory/c.json", "ArmorCoating"));
+        Defines("Inventory/c.json", "Launch", image: "progression/c.png");
+        _halo.GameCmsGetImage("progression/c.png").Returns(Ok(Png));
+        var wait = TimeSpan.FromMinutes(3);
+        if (at == "list")
+            _halo.GameCmsGetCustomizationCatalog(string.Empty).Returns(Error<InventoryDefinition>(429, wait));
+        if (at == "item")
+            _halo.GameCmsGetItem("Inventory/c.json", string.Empty).Returns(Error<InGameItem>(429, wait));
+        if (at == "image")
+            _halo.GameCmsGetImage("progression/c.png").Returns(Error<byte[]>(429, wait));
+
+        var throttled = await Source().RunAsync();
+        var waiting = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(throttled.ThrottledFor, Is.EqualTo(wait));
+            Assert.That(waiting.ThrottledFor, Is.EqualTo(wait));
+            Assert.That(throttled.Read + throttled.Failed, Is.Zero);
+            Assert.That((await Kept()).Where(i => i.CheckedAt != null), Is.Empty);
+        }
+    }
+
+    [Test]
+    public async Task ADisabledJob_AsksHaloNothing()
+    {
+        _options = new HaloItemOptions { Enabled = false };
+
+        var report = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.Disabled, Is.True);
+            Assert.That(_halo.ReceivedCalls(), Is.Empty);
+        }
+    }
+
+    [TestCase(true, 0, 0, 0, 0, "Skipped")]
+    [TestCase(false, 0, 0, 0, 0, "Skipped")]
+    [TestCase(false, 3, 3, 0, 0, "Succeeded")]
+    [TestCase(false, 2, 0, 2, 0, "Failed")]
+    [TestCase(false, 0, 0, 0, 5, "Succeeded")]
+    public void TheRunReport_SaysHowItWent(bool disabled, int due, int read, int failed, int listed, string outcome)
+    {
+        var report = HaloItemJob.Report(new HaloItemReport { Disabled = disabled, Due = due, Read = read, Failed = failed, Listed = listed, ThrottledFor = read == 3 ? TimeSpan.FromMinutes(1) : null },
+            NullLogger.Instance);
+
+        Assert.That(report.Result.ToString(), Is.EqualTo(outcome));
+    }
+
+    [TestCase("", "ArmorCoating")]
+    [TestCase("Inventory/e.json", "Emblem")]
+    public void AnItemWithoutAPath_OrOfATypeNotOffered_IsRefused(string path, string type)
+        => Assert.That(() => HaloItem.Listed(path, type), Throws.ArgumentException);
+
+    [Test]
+    public void APictureTooLargeOrOfNoKnownType_IsLeftOut_AndALongNameCut()
+    {
+        var item = HaloItem.Listed("Inventory/c.json", "ArmorCoating");
+
+        item.Read(new string('n', 300), null, new byte[HaloItem.MaxImageBytes + 1], "image/png", Start.UtcDateTime);
+        var large = (item.Name!.Length, item.Image);
+        item.Read("  ", null, Png, null, Start.UtcDateTime);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(large, Is.EqualTo((HaloItem.MaxNameLength, (byte[]?)null)));
+            Assert.That((item.Name, item.Image), Is.EqualTo(((string?)null, (byte[]?)null)));
+        }
+    }
+}

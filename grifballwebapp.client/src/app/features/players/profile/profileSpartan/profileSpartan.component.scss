@@ -15,3 +15,15 @@
   display: contents;
 }
 
+.spartan-progress {
+  display: grid;
+  gap: 0.25rem;
+  max-width: 28rem;
+  margin-block-end: 1rem;
+
+  progress {
+    width: 100%;
+    accent-color: var(--hud-accent);
+  }
+}
+

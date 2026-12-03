@@ -87,7 +87,7 @@ public class SpartanRenderTests : SqliteContextFixture
                 return Json(SetJson());
             }
             if (path == "/spartan-sets/set1")
-                return Json(SetJson());
+                return Forgotten ? new HttpResponseMessage(HttpStatusCode.NotFound) : Json(SetJson());
             if (path.EndsWith("/file", StringComparison.Ordinal))
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Encoding.UTF8.GetBytes(path.Split('/')[2])) };
             if (path.StartsWith("/sets/", StringComparison.Ordinal))
@@ -95,7 +95,17 @@ public class SpartanRenderTests : SqliteContextFixture
             return new HttpResponseMessage(HttpStatusCode.NotFound);
         }
 
-        private string SetJson() => SetFails
+        /// <summary>This many looks at the set find it still running (one item done) before it finishes.</summary>
+        public int RunningLooks;
+        public bool Forgotten;
+        public List<SpartanProgressDto?> Seen { get; } = [];
+        public int WatchedUser;
+
+        public void Looked(SpartanRenderProgress progress) => Seen.Add(progress.Of(WatchedUser));
+
+        private string SetJson() => RunningLooks-- > 0
+            ? """{"id":"set1","state":"running","items":[{"name":"glb","state":"queued","output":"glb","url":"/sets/set1/glb"},{"name":"stance-body","state":"done","output":"png","url":"/sets/set1/stance-body"}]}"""
+            : SetFails
             ? """{"id":"set1","state":"failed","items":[]}"""
             : """
               {"id":"set1","state":"done","items":[
@@ -115,13 +125,21 @@ public class SpartanRenderTests : SqliteContextFixture
     private FakeCatalogs _catalogs = new(Catalog);
     private SpartanRenderOptions _options = new();
     private readonly XboxArmorThrottle _throttle = new();
+    private readonly SpartanRenderProgress _progress = new();
     private int _seq;
 
     private SpartanRenderSource Source()
     {
         var mapper = new SpartanArmorMapper(_halo, new MemoryCache(new MemoryCacheOptions())) { Delay = (_, _) => Task.CompletedTask };
         var client = new InfiniteSpartanRenderClient(new HttpClient(_service) { BaseAddress = new Uri("http://render.test/") });
-        return new SpartanRenderSource(Context, mapper, _catalogs, client, Options.Create(_options), _time, _throttle, NullLogger<SpartanRenderSource>.Instance);
+        return new SpartanRenderSource(Context, mapper, _catalogs, client, Options.Create(_options), _time, _throttle, NullLogger<SpartanRenderSource>.Instance, _progress)
+        {
+            Delay = (_, _) =>
+            {
+                _service.Looked(_progress);
+                return Task.CompletedTask;
+            },
+        };
     }
 
     private readonly Dictionary<int, string> _names = [];
@@ -282,6 +300,46 @@ public class SpartanRenderTests : SqliteContextFixture
             Assert.That(_service.Loadouts.Single(), Does.Contain("\"stance\":77").And.Contain("\"core\":\"Mark VII\""));
             Assert.That((await Context.UserSpartanFiles.AsNoTracking().SingleAsync(f => f.UserId == userId && f.Name == "glb")).ContentType, Is.EqualTo("model/gltf-binary"));
             Assert.That((await RenderOf(userId)).State, Is.EqualTo(UserSpartanRenderState.Done));
+        }
+    }
+
+    [Test]
+    public async Task ARunningSet_TellsHowFarItHasGot_AndNothingOnceItIsMade()
+    {
+        var (userId, xuid) = await UserAsync();
+        await EquipAsync(xuid);
+        Serve("cores/mk7.json", "Mark VII");
+        Serve("poses/p.json", stance: 77);
+        _service.WatchedUser = userId;
+        _service.RunningLooks = 1;
+
+        var report = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.Done, Is.EqualTo(1));
+            Assert.That(_service.Seen, Is.EqualTo(new[] { new SpartanProgressDto(1, 2) }));
+            Assert.That(_progress.Of(userId), Is.Null);
+        }
+    }
+
+    [Test]
+    public async Task ASetTheRenderServiceForgets_IsTriedAgain_AndLeavesNoProgress()
+    {
+        var (userId, xuid) = await UserAsync();
+        await EquipAsync(xuid);
+        Serve("cores/mk7.json", "Mark VII");
+        Serve("poses/p.json", stance: 77);
+        _service.RunningLooks = 1;
+        _service.Forgotten = true;
+
+        var report = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.Retrying, Is.EqualTo(1));
+            Assert.That((await RenderOf(userId)).State, Is.EqualTo(UserSpartanRenderState.Requested));
+            Assert.That(_progress.Of(userId), Is.Null);
         }
     }
 

@@ -249,6 +249,10 @@ export type { SetMySpartan$Params as SetMySpartan$Params } from './fn/my-profile
 export { setMySpartan as setMySpartan } from './fn/my-profile/set-my-spartan';
 export type { GetSpartanCatalog$Params as GetSpartanCatalog$Params } from './fn/my-profile/get-spartan-catalog';
 export { getSpartanCatalog as getSpartanCatalog } from './fn/my-profile/get-spartan-catalog';
+export type { GetSpartanItems$Params as GetSpartanItems$Params } from './fn/my-profile/get-spartan-items';
+export { getSpartanItems as getSpartanItems } from './fn/my-profile/get-spartan-items';
+export type { GetSpartanItemImage$Params as GetSpartanItemImage$Params } from './fn/my-profile/get-spartan-item-image';
+export { getSpartanItemImage as getSpartanItemImage } from './fn/my-profile/get-spartan-item-image';
 export type { ClearMySpartan$Params as ClearMySpartan$Params } from './fn/my-profile/clear-my-spartan';
 export { clearMySpartan as clearMySpartan } from './fn/my-profile/clear-my-spartan';
 export type { RenderMySpartan$Params as RenderMySpartan$Params } from './fn/my-profile/render-my-spartan';

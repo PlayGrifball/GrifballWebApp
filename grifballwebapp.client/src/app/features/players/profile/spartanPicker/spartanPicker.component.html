@@ -1,0 +1,37 @@
+<span class="picker-label" [id]="inputId() + '-label'">{{label()}}</span>
+<button type="button" class="picker-trigger" [id]="inputId()" [attr.data-value]="value()" [disabled]="disabled()"
+  [attr.aria-expanded]="open()" [attr.aria-labelledby]="inputId() + '-label ' + inputId()" (click)="toggle()">
+  @if (selected()?.image; as image) {
+    <img class="picker-thumb" [src]="image" alt="" width="48" height="48">
+  }
+  <span class="picker-name">{{selected()?.name ?? emptyLabel()}}</span>
+  <span class="picker-arrow" aria-hidden="true">{{open() ? '▲' : '▼'}}</span>
+</button>
+
+@if (open()) {
+  <div class="picker-panel" role="group" [id]="inputId() + '-panel'" [attr.aria-labelledby]="inputId() + '-label'" (keydown.escape)="close()">
+    @if (searchable()) {
+      <input type="search" class="picker-search" [value]="search()" (input)="search.set($any($event.target).value)"
+        [attr.aria-label]="'Search ' + label()" placeholder="Search">
+    }
+    <div class="picker-grid">
+      <button type="button" class="picker-option" data-value="" [attr.aria-pressed]="value() === ''" (click)="choose('')">
+        <span class="picker-blank" aria-hidden="true">–</span>
+        <span class="picker-name">{{emptyLabel()}}</span>
+      </button>
+      @for (option of shown(); track option.value) {
+        <button type="button" class="picker-option" [attr.data-value]="option.value" [attr.aria-pressed]="value() === option.value" (click)="choose(option.value)">
+          @if (option.image) {
+            <img class="picker-picture" [src]="option.image" alt="" width="96" height="96" loading="lazy">
+          } @else {
+            <span class="picker-blank" aria-hidden="true">?</span>
+          }
+          <span class="picker-name">{{option.name}}</span>
+        </button>
+      }
+    </div>
+    @if (shown().length === 0) {
+      <p class="hud-muted">Nothing is called that.</p>
+    }
+  </div>
+}

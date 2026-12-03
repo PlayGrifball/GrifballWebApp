@@ -51,6 +51,7 @@ public class GrifballContext :
     public virtual DbSet<UserSpartan> UserSpartans { get; set; }
     public virtual DbSet<UserSpartanRender> UserSpartanRenders { get; set; }
     public virtual DbSet<UserSpartanFile> UserSpartanFiles { get; set; }
+    public virtual DbSet<HaloItem> HaloItems { get; set; }
     public virtual DbSet<HistoricalSource> HistoricalSources { get; set; }
     public virtual DbSet<HistoricalImportSettings> HistoricalImportSettings { get; set; }
     public virtual DbSet<HistoricalProvenance> HistoricalProvenance { get; set; }
@@ -173,6 +174,7 @@ public class GrifballContext :
         builder.ApplyConfiguration(new UserSpartanConfiguration());
         builder.ApplyConfiguration(new UserSpartanRenderConfiguration());
         builder.ApplyConfiguration(new UserSpartanFileConfiguration());
+        builder.ApplyConfiguration(new HaloItemConfiguration());
         builder.ApplyConfiguration(new HistoricalSourceConfiguration());
         builder.ApplyConfiguration(new HistoricalSourceSnapshotConfiguration());
         builder.ApplyConfiguration(new HistoricalImportSettingsConfiguration());

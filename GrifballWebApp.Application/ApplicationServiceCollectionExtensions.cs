@@ -106,6 +106,8 @@ public static class ApplicationServiceCollectionExtensions
         services.AddTransient<RegionService>();
         services.AddTransient<ProfilePictureService>();
         services.AddTransient<Spartan.SpartanService>();
+        // How far the running renders have got: the render job writes it, a profile reads it
+        services.AddSingleton<Spartan.SpartanRenderProgress>();
         services.AddTransient<UserThemeService>();
         services.AddTransient<QuickSearchService>();
         services.AddTransient<TeamService>();
