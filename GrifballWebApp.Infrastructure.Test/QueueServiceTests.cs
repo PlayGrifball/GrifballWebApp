@@ -2,6 +2,7 @@ using DiscordInterface.Generated;
 using GrifballWebApp.Application.Discord;
 using GrifballWebApp.Application.HaloInfinite;
 using GrifballWebApp.Application.Matchmaking;
+using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Domain.LateLeague;
 using GrifballWebApp.Domain.Shared;
 using GrifballWebApp.Infrastructure;
@@ -269,6 +270,34 @@ public class QueueServiceTests : SqliteContextFixture
         {
             Assert.That(await Context.MatchedMatches.AnyAsync(), Is.False, "Rolled back along with the outbox save that failed");
             Assert.That(await Context.QueuedPlayer.CountAsync(), Is.EqualTo(2), "Still queued: the match was rolled back too");
+        }
+    }
+
+    [Test]
+    public async Task Go_AMatchDecidedByVote_RecordsWhatItDidToEachPlayersMmr_GainedPositiveAndLostNegative()
+    {
+        var home = await SeedUsers(2);
+        var away = await SeedUsers(2);
+        var before = home.Concat(away).ToDictionary(u => u.Id, u => u.MMR);
+        var seeded = await SeedActiveMatch(home, away, threadId: 999UL);
+        var match = await Context.MatchedMatches.WithPlayersAndVotes().SingleAsync(m => m.Id == seeded.Id);
+        foreach (var voter in new[] { home[0], home[1], away[0] })
+            match.VoteForWinner(voter.Id, WinnerVote.Home);
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+
+        await Service().Go(CancellationToken.None);
+
+        Context.ChangeTracker.Clear();
+        var decided = await Context.MatchedMatches.AsNoTracking().Include(m => m.HomeTeam.Players).Include(m => m.AwayTeam.Players).SingleAsync();
+        var after = await Context.Users.AsNoTracking().ToDictionaryAsync(u => u.Id, u => u.MMR);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(decided.Status, Is.EqualTo(MatchedMatchStatus.VoteDecided));
+            Assert.That(decided.HomeTeam.Players.Select(p => p.MmrChange), Is.All.GreaterThan(0), "The winners gained");
+            Assert.That(decided.AwayTeam.Players.Select(p => p.MmrChange), Is.All.LessThan(0), "The losers lost");
+            Assert.That(decided.HomeTeam.Players.Concat(decided.AwayTeam.Players).All(p => p.MmrChange == after[p.UserID] - before[p.UserID]), Is.True,
+                "Each is what the player's MMR changed by");
         }
     }
 

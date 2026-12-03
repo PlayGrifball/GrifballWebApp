@@ -17,6 +17,7 @@ pauses and run history are shared by every pod and outlive restarts and deploys.
 | `blog-image-cleanup` | Daily, first 20 minutes after a worker first starts with it | Deletes the blog's uploaded images no post holds, a day after they were uploaded (one removed from a post, or uploaded and never saved) |
 | `matchmaking-queue` | Every 10 seconds | Makes matches from the matchmaking queue and announces them (Discord only) |
 | `season-events` | Every 10 seconds | Updates the season announcements in the Discord events channel (Discord only) |
+| `late-league-event-announcements` | Every minute | Announces each Late League event that has started and not ended, and is not announced yet, in the events channel (`Discord:EventsChannel`: name, what it ranks by, window, minimum games, link), once: the post is queued on the outbox in the commit that marks the event announced. With no events channel it only marks them (Discord only) |
 
 Each runs one at a time, on every pod together. A tick missed while no worker was up is skipped for the 10-second
 jobs, and run once when a worker is back for the others.

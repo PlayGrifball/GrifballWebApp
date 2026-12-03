@@ -21,7 +21,7 @@ export const PUBLIC = [
   '/season/5', '/season/5?tab=schedule', '/season/5?tab=bracket', '/season/5/teams', '/season/5/team/41',
   '/seasons', '/leaderboards',
   // A franchise across seasons (the team page's history link), and Late League: the queue and an archived season
-  '/history/team/1', '/late-league', '/late-league/3',
+  '/history/team/1', '/late-league', '/late-league/3', '/late-league/events/1',
 ];
 export const VISITOR = ['/profile/117', '/login', '/register', '/reset-password?token=e2e-reset-token'];
 // The commissioners' and admins' pages (a visitor is sent home from them)
@@ -31,6 +31,8 @@ export const SIGNED_IN = [
   '/usermanagement/edituser/2', '/usermanagement/mergeuser', '/usermanagement/mergeuser/2', '/usermanagement/mergeuser/2/3',
   '/usermanagement/claims', '/usermanagement/merges', '/usermanagement/pastgamertags', '/usermanagement/pastgamertags?xboxUserID=2535400000000117',
   '/sysadmin/historicalimport', '/sysadmin/jobs', '/sysadmin/databasebackup',
+  // Staff make and change Late League events
+  '/late-league/events/new', '/late-league/events/2/edit',
   // The Telemetry page on its Overview (metrics), and opened on a trace from a link (its waterfall)
   '/sysadmin/telemetry', '/sysadmin/telemetry?trace=4bf92f3577b34da6a3ce929d0e0e4736',
 ];

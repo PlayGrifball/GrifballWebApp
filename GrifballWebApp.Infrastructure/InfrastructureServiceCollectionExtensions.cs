@@ -178,6 +178,7 @@ public static class InfrastructureServiceCollectionExtensions
             // Discord's: off while Discord is (a preview without a bot)
             jobs.Add<MatchmakingQueueJob>(MatchmakingQueueJob.Definition(enabled: !discordOff));
             jobs.Add<SeasonEventsJob>(SeasonEventsJob.Definition(enabled: !discordOff));
+            jobs.Add<LateLeagueEventAnnouncementJob>(LateLeagueEventAnnouncementJob.Definition(enabled: !discordOff));
             // Started from a page, with an input (OnDemandJobs)
             jobs.AddOnDemand<SeasonMatchPullJob>("season-match-pull", SeasonMatchPullJob.Description);
             jobs.AddOnDemand<XboxAccountPullJob>("xbox-account-pull", XboxAccountPullJob.Description);

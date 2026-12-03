@@ -506,6 +506,7 @@ public class DiscordTransportTests
         new object[] { "leaderboard rank", new[] { ("player", "Missing") } },
         new object[] { "lateleague seasons", Array.Empty<(string, string)>() },
         new object[] { "lateleague season", Array.Empty<(string, string)>() },
+        new object[] { "lateleague event", Array.Empty<(string, string)>() },
         new object[] { "events", Array.Empty<(string, string)>() },
         new object[] { "help", Array.Empty<(string, string)>() },
         new object[] { "help", new[] { ("command", "season") } },

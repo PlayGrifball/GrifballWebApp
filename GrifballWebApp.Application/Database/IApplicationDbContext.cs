@@ -59,6 +59,7 @@ public interface IApplicationDbContext
     DbSet<QueuedPlayer> QueuedPlayer { get; }
     DbSet<MatchedMatch> MatchedMatches { get; }
     DbSet<MatchmakingSeason> MatchmakingSeasons { get; }
+    DbSet<LateLeagueEvent> LateLeagueEvents { get; }
     DbSet<MatchmakingPlayerStat> MatchmakingPlayerStats { get; }
     DbSet<MatchmakingLadderRank> MatchmakingLadderRanks { get; }
     DbSet<MatchReschedule> MatchReschedules { get; }

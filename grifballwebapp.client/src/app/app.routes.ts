@@ -217,6 +217,23 @@ export const APP_ROUTES: Routes = [
     title: 'Late League'
   },
   {
+    path: 'late-league/events/new',
+    loadComponent: () => import('./features/lateLeague/lateLeagueEventForm/lateLeagueEventForm.component').then(m => m.LateLeagueEventFormComponent),
+    title: 'New Late League event',
+    canActivate: [isStaffGuard]
+  },
+  {
+    path: 'late-league/events/:eventID',
+    loadComponent: () => import('./features/lateLeague/lateLeagueEvent/lateLeagueEvent.component').then(m => m.LateLeagueEventComponent),
+    title: 'Late League event'
+  },
+  {
+    path: 'late-league/events/:eventID/edit',
+    loadComponent: () => import('./features/lateLeague/lateLeagueEventForm/lateLeagueEventForm.component').then(m => m.LateLeagueEventFormComponent),
+    title: 'Edit Late League event',
+    canActivate: [isStaffGuard]
+  },
+  {
     path: 'blog',
     loadComponent: () => import('./features/blog/blogList/blogList.component').then(m => m.BlogListComponent),
     title: 'Blog'
