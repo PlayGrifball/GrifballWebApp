@@ -43,24 +43,24 @@
       <app-skeleton label="strikes" [count]="2" />
     }
 
-    <form class="player-tools__form" (submit)="give($event)">
+    <form class="player-tools__form" [formGroup]="strikeForm" (ngSubmit)="give()">
       <label class="player-tools__reason">Reason
-        <textarea rows="2" [attr.maxlength]="maxReason" [value]="strikeReason()" (input)="onText(strikeReason, $event)"></textarea>
+        <textarea rows="2" [attr.maxlength]="maxReason" formControlName="reason"></textarea>
       </label>
       <label>Ban from the queue
-        <select [value]="banChoice()" (change)="onBan($event)">
+        <select formControlName="ban">
           <option value="none">No ban</option>
           <option value="hours">For some hours</option>
           <option value="days">For some days</option>
           <option value="untilLifted">Until lifted</option>
         </select>
       </label>
-      @if (banChoice() === 'hours' || banChoice() === 'days') {
-        <label>{{banChoice() === 'hours' ? 'Hours' : 'Days'}}
-          <input type="number" min="1" [value]="banAmount()" (input)="onAmount($event)" />
+      @if (asksAmount()) {
+        <label>{{strikeForm.controls.ban.value === 'hours' ? 'Hours' : 'Days'}}
+          <input type="number" min="1" [attr.max]="maxAmount()" formControlName="amount" />
         </label>
       }
-      <button type="submit" class="hud-btn hud-btn--primary" [disabled]="busy() || !canGive()">Give strike</button>
+      <button type="submit" class="hud-btn hud-btn--primary" [disabled]="busy() || strikeForm.invalid">Give strike</button>
     </form>
 
     <h3 class="player-tools__heading">MMR adjustments</h3>
@@ -87,14 +87,14 @@
       }
     }
 
-    <form class="player-tools__form" (submit)="adjust($event)">
+    <form class="player-tools__form" [formGroup]="adjustForm" (ngSubmit)="adjust()">
       <label>MMR change
-        <input type="number" [min]="-maxAdjustment" [max]="maxAdjustment" [value]="change()" (input)="onChange($event)" />
+        <input type="number" [attr.min]="-maxAdjustment" [attr.max]="maxAdjustment" formControlName="change" />
       </label>
       <label class="player-tools__reason">Reason
-        <textarea rows="2" [attr.maxlength]="maxReason" [value]="adjustReason()" (input)="onText(adjustReason, $event)"></textarea>
+        <textarea rows="2" [attr.maxlength]="maxReason" formControlName="reason"></textarea>
       </label>
-      <button type="submit" class="hud-btn hud-btn--primary" [disabled]="busy() || !canAdjust()">Adjust MMR</button>
+      <button type="submit" class="hud-btn hud-btn--primary" [disabled]="busy() || adjustForm.invalid">Adjust MMR</button>
     </form>
   } @else {
     <app-search-box [(value)]="query" label="Find a player" />

@@ -30,6 +30,9 @@ public sealed record LateLeaguePlayerKicked(MatchedMatch Match, int UserID) : ID
 /// <summary>An archive game's match changed as the import has it now (its season, time or players), or a merge moved a player.</summary>
 public sealed record LateLeagueMatchChanged(MatchedMatch Match) : IDomainEvent;
 
+/// <summary>Staff swapped two players of an active match onto each other's sides (<see cref="MatchedMatch.SwapPlayers"/>).</summary>
+public sealed record LateLeaguePlayersSwapped(MatchedMatch Match, int UserID, int OtherUserID) : IDomainEvent;
+
 /// <summary>A Late League season of the archive was imported, or changed as the archive has it now.</summary>
 public sealed record MatchmakingSeasonChanged(MatchmakingSeason Season) : IDomainEvent;
 

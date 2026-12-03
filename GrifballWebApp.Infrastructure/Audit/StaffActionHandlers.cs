@@ -88,15 +88,19 @@ public sealed class AccountStaffActions(StaffActionLog log)
 public sealed class LateLeagueStaffActions(StaffActionLog log)
     : IBeforeCommitHandler<LowPriorityChanged>, IBeforeCommitHandler<PlayerStruck>, IBeforeCommitHandler<PlayerBanLifted>,
         IBeforeCommitHandler<MmrAdjusted>, IBeforeCommitHandler<LateLeagueMatchDecided>, IBeforeCommitHandler<LateLeagueMatchCanceled>,
-        IBeforeCommitHandler<LateLeagueMatchChanged>, IBeforeCommitHandler<PlayerQueued>, IBeforeCommitHandler<PlayerLeftQueue>
+        IBeforeCommitHandler<LateLeaguePlayersSwapped>, IBeforeCommitHandler<PlayerQueued>, IBeforeCommitHandler<PlayerLeftQueue>
 {
-    public Task Handle(LowPriorityChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(LowPriorityChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
+        // A game served and a merge are the game's own doing, not a staff edit
+        => domainEvent.Kind is LowPriorityChangeKind.Served or LowPriorityChangeKind.Merged
+            ? Task.CompletedTask
+            : log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
     public Task Handle(PlayerStruck domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
     public Task Handle(PlayerBanLifted domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
     public Task Handle(MmrAdjusted domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
     public Task Handle(LateLeagueMatchDecided domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
     public Task Handle(LateLeagueMatchCanceled domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
-    public Task Handle(LateLeagueMatchChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(LateLeaguePlayersSwapped domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
     public Task Handle(PlayerQueued domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
         => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken, actor => domainEvent.Spot.UserID == actor);
     public Task Handle(PlayerLeftQueue domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)

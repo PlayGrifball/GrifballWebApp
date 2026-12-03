@@ -87,6 +87,8 @@ public class QueueService
                 activeMatches = await _queueRepository.GetActiveMatches(ct);
 
                 queuePlayers = await RemoveActivePlayersFromQueue(queued, activeMatches, ct);
+                // A ban given after a player joined (or moved onto them by a merge) keeps them out of any match
+                queuePlayers = await RemoveBannedPlayersFromQueue(queuePlayers, ct);
 
                 // Each match made is announced on Discord: its LateLeagueMatchStarted's post, queued as this commits
                 createdMatches = await CreateMatches(queuePlayers, ct);
@@ -266,6 +268,27 @@ public class QueueService
     private async Task<QueuedPlayer[]> RemoveActivePlayersFromQueue(QueuedPlayer[] queuePlayers, MatchedMatch[] activeMatches, CancellationToken ct)
     {
         var playersToRemove = queuePlayers.Where(x => x.IsPlayingIn(activeMatches)).ToArray();
+        if (playersToRemove.Length == 0)
+            return queuePlayers;
+
+        foreach (var spot in playersToRemove)
+            spot.Leave();
+        _context.QueuedPlayer.RemoveRange(playersToRemove);
+        await _context.SaveChangesAsync(ct);
+        return queuePlayers.Except(playersToRemove).ToArray();
+    }
+
+    /// <summary>Takes the spots of players with a ban in force off the queue: joining checks the ban, but a ban can land after.</summary>
+    private async Task<QueuedPlayer[]> RemoveBannedPlayersFromQueue(QueuedPlayer[] queuePlayers, CancellationToken ct)
+    {
+        if (queuePlayers.Length == 0)
+            return queuePlayers;
+        var now = _time.GetUtcNow().UtcDateTime;
+        var userIDs = queuePlayers.Select(x => x.UserID).ToList();
+        var banned = (await _context.PlayerStrikes.AsNoTracking()
+            .Where(s => userIDs.Contains(s.UserID)).Where(PlayerStrike.InForceAt(now))
+            .Select(s => s.UserID).ToListAsync(ct)).ToHashSet();
+        var playersToRemove = queuePlayers.Where(x => banned.Contains(x.UserID)).ToArray();
         if (playersToRemove.Length == 0)
             return queuePlayers;
 

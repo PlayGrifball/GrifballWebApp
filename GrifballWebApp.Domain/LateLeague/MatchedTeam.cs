@@ -35,8 +35,8 @@ public class MatchedTeam : AuditableEntity
 
     internal void Remove(MatchedPlayer player) => _players.Remove(player);
 
-    /// <summary>A player of the other side moves to this one (<see cref="MatchedMatch.SwapPlayers"/>): they keep their votes and
-    /// kick votes, which are theirs, not the side's.</summary>
+    /// <summary>A player of the other side moves to this one (<see cref="MatchedMatch.SwapPlayers"/>): their kick votes, which are
+    /// theirs, not the side's, stay (their winner votes are cleared there).</summary>
     internal void Take(MatchedPlayer player)
     {
         _players.Add(player);

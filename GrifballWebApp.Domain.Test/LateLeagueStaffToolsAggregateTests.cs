@@ -67,7 +67,7 @@ public class LateLeagueStaffToolsAggregateTests
     }
 
     [Test]
-    public void SwapPlayers_MovesEachToTheOthersSide_AndRaisesTheChange()
+    public void SwapPlayers_MovesEachToTheOthersSide_AndRaisesTheSwap()
     {
         var match = FourPlayers();
         ((IHasDomainEvents)match).ClearDomainEvents();
@@ -79,19 +79,21 @@ public class LateLeagueStaffToolsAggregateTests
             Assert.That(result, Is.EqualTo(SwapResult.Swapped));
             Assert.That(match.HomeTeam.Players.Select(p => p.UserID), Is.EquivalentTo(HomeAfterTheSwap));
             Assert.That(match.AwayTeam.Players.Select(p => p.UserID), Is.EquivalentTo(AwayAfterTheSwap));
-            Assert.That(Events(match), Is.EqualTo(new IDomainEvent[] { new LateLeagueMatchChanged(match) }));
+            Assert.That(Events(match), Is.EqualTo(new IDomainEvent[] { new LateLeaguePlayersSwapped(match, 1, 4) }));
         }
     }
 
     [Test]
-    public void SwapPlayers_KeepsAPlayersVote_WithThePlayer()
+    public void SwapPlayers_ClearsTheSwappedPlayersVotes_AndKeepsTheOthers()
     {
         var match = FourPlayers();
         match.VoteForWinner(1, WinnerVote.Home);
+        match.VoteForWinner(4, WinnerVote.Away);
+        match.VoteForWinner(2, WinnerVote.Home);
 
         match.SwapPlayers(4, 1);
 
-        Assert.That(match.MatchedWinnerVotes.Single().MatchedPlayer.UserID, Is.EqualTo(1), "The vote is the player's, not the side's");
+        Assert.That(match.MatchedWinnerVotes.Select(v => v.MatchedPlayer.UserID), Is.EqualTo(new[] { 2 }), "A vote names a side: the swapped players' are cleared");
     }
 
     [Test]

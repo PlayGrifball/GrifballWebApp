@@ -89,6 +89,7 @@ public static class LiveChanges
         MmrAdjusted e => All(T.Player(e.User.Id), T.LateLeague),
         LateLeaguePlayerKicked e => All(T.LateLeague).Append(new LiveChange(T.MyQueue, e.UserID)),
         LateLeagueMatchChanged => All(T.LateLeague, T.LateLeagueEvents),
+        LateLeaguePlayersSwapped e => All(T.LateLeague, T.LateLeagueEvents).Append(new LiveChange(T.MyQueue, e.UserID)).Append(new LiveChange(T.MyQueue, e.OtherUserID)),
         // Its events: the list, and a page's standings (which each game decided changes, above)
         LateLeagueEventCreated or LateLeagueEventChanged or LateLeagueEventDeleted => All(T.LateLeagueEvents),
         MatchmakingSeasonChanged => All(T.LateLeague),

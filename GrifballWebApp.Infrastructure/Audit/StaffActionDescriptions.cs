@@ -81,8 +81,8 @@ internal static class StaffActionDescriptions
     // The Late League's: low priority, strikes and bans, rating adjustments, and staff's hand in matches and the queue
 
     public static StaffActionEntry Of(LowPriorityChanged e) => new(
-        e.Games == 0 ? "Low priority lifted" : e.MmrForfeited > 0 ? "Low priority given" : "Low priority changed", $"lowpriority:{e.User.Id}",
-        e.Games == 0 ? $"{UserLabel(e.User.Id)}: off low priority"
+        e.Kind switch { LowPriorityChangeKind.Lifted => "Low priority lifted", LowPriorityChangeKind.Given => "Low priority given", _ => "Low priority changed" }, $"lowpriority:{e.User.Id}",
+        e.Kind == LowPriorityChangeKind.Lifted ? $"{UserLabel(e.User.Id)}: off low priority"
             : $"{UserLabel(e.User.Id)}: {Count(e.Games, "game")} left" + (e.MmrForfeited > 0 ? $", a game forfeited ({e.MmrForfeited} MMR)" : ""),
         $"/profile/{e.User.Id}");
     public static StaffActionEntry Of(PlayerStruck e) => new("Strike given", $"strike:{e.Strike.PlayerStrikeID}:{e.Strike.UserID}",
@@ -102,8 +102,8 @@ internal static class StaffActionDescriptions
         $"Late League match {e.Match.Id}" + (e.Match.WinnerSide is { } side ? $": {side.ToString().ToLowerInvariant()} won" : ""), "/late-league");
     public static StaffActionEntry Of(LateLeagueMatchCanceled e) => new("Late League match canceled", $"lateleague:{e.Match.Id}",
         $"Late League match {e.Match.Id}", "/late-league");
-    public static StaffActionEntry Of(LateLeagueMatchChanged e) => new("Late League match changed", $"lateleague:{e.Match.Id}",
-        $"Late League match {e.Match.Id}: its sides changed", "/late-league");
+    public static StaffActionEntry Of(LateLeaguePlayersSwapped e) => new("Late League players swapped", $"lateleague:{e.Match.Id}",
+        $"Late League match {e.Match.Id}: {UserLabel(e.UserID)} and {UserLabel(e.OtherUserID)} swapped sides", "/late-league");
     public static StaffActionEntry Of(PlayerQueued e) => new("Added to the queue", $"queue:{e.Spot.UserID}",
         $"{UserLabel(e.Spot.UserID)} put in the Late League queue", "/late-league");
     public static StaffActionEntry Of(PlayerLeftQueue e) => new("Taken off the queue", $"queue:{e.Spot.UserID}",
@@ -136,6 +136,7 @@ internal static class StaffActionDescriptions
                 case StatFlagReopened e: AddIfSet(named, e.Flag.PlayerUserID); break;
                 case LowPriorityChanged e: named.Add(e.User.Id); break;
                 case MmrAdjusted e: named.Add(e.User.Id); break;
+                case LateLeaguePlayersSwapped e: named.Add(e.UserID); named.Add(e.OtherUserID); break;
             }
         }
         return named;

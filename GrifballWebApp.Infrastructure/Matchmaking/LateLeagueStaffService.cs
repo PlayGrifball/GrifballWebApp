@@ -84,12 +84,7 @@ public class LateLeagueStaffService
             var requeued = 0;
             if (requeue)
             {
-                var now = _time.GetUtcNow().UtcDateTime;
-                var userIDs = match.PlayersStillIn().Select(p => p.UserID).ToList();
-                var banned = (await _context.PlayerStrikes.AsNoTracking()
-                    .Where(s => userIDs.Contains(s.UserID)).Where(PlayerStrike.InForceAt(now))
-                    .Select(s => s.UserID).ToListAsync(ct)).ToHashSet();
-                requeued = await MatchRequeue.CancelAndRequeueAsync(_context, match, ct, unannounced: false, excluded: banned);
+                requeued = await MatchRequeue.CancelAndRequeueAsync(_context, match, ct, unannounced: false, time: _time);
             }
             else
             {

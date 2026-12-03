@@ -435,8 +435,15 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         LowPriorityGames = games;
         var forfeited = !wasOn ? Lose(rules) : 0;
         Changed();
-        _raised.Add(new LowPriorityChanged(this, games, forfeited));
-        return new(games == 0 ? LowPriorityResult.Lifted : wasOn ? LowPriorityResult.Changed : LowPriorityResult.Given, forfeited);
+        var result = games == 0 ? LowPriorityResult.Lifted : wasOn ? LowPriorityResult.Changed : LowPriorityResult.Given;
+        var kind = result switch
+        {
+            LowPriorityResult.Lifted => LowPriorityChangeKind.Lifted,
+            LowPriorityResult.Changed => LowPriorityChangeKind.Changed,
+            _ => LowPriorityChangeKind.Given,
+        };
+        _raised.Add(new LowPriorityChanged(this, games, forfeited, kind));
+        return new(result, forfeited);
     }
 
     /// <summary>
@@ -462,7 +469,7 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         if (LowPriorityGames == 0)
             return;
         LowPriorityGames--;
-        _raised.Add(new LowPriorityChanged(this, LowPriorityGames, 0));
+        _raised.Add(new LowPriorityChanged(this, LowPriorityGames, 0, LowPriorityChangeKind.Served));
     }
 
     /// <summary>A merge: the source's Xbox account becomes this user's, in place of any it had, and the source is untied.
@@ -509,7 +516,7 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         {
             var kept = Math.Max(LowPriorityGames, from.LowPriorityGames);
             if (kept != LowPriorityGames)
-                _raised.Add(new LowPriorityChanged(this, kept, 0));
+                _raised.Add(new LowPriorityChanged(this, kept, 0, LowPriorityChangeKind.Merged));
             LowPriorityGames = kept;
             from.LowPriorityGames = 0;
             Changed();

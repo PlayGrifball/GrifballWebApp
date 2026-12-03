@@ -270,8 +270,8 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
         public Task Give(
             [SlashCommandParameter(Description = PlayerDescription, AutocompleteProviderType = typeof(PlayerAutocomplete))] string player,
             [SlashCommandParameter(Description = "Why (they see it when they try to queue)")] string reason,
-            [SlashCommandParameter(Description = "Ban from the queue for this many hours (default: none)", MinValue = 0)] int hours = 0,
-            [SlashCommandParameter(Description = "Ban from the queue for this many days (default: none)", MinValue = 0)] int days = 0,
+            [SlashCommandParameter(Description = "Ban from the queue for this many hours (default: none)", MinValue = 0, MaxValue = Domain.LateLeague.PlayerStrike.MaxBanHours)] int hours = 0,
+            [SlashCommandParameter(Description = "Ban from the queue for this many days (default: none)", MinValue = 0, MaxValue = Domain.LateLeague.PlayerStrike.MaxBanDays)] int days = 0,
             [SlashCommandParameter(Name = "until_lifted", Description = "Ban from the queue until staff lift it (default: no)")] bool untilLifted = false)
             => _handler.GiveStrike(Context.ToDiscordContext(), player, reason, hours, days, untilLifted);
 

@@ -223,6 +223,7 @@ public class LateLeagueStaffControllerUnitTests : SqliteGrifballContextFixture
         var warning = await controller.GiveStrike(player.Id, new GiveStrikeRequest { Reason = "Warning", Ban = StrikeBanKind.None }, CancellationToken.None);
         var noHours = await controller.GiveStrike(player.Id, new GiveStrikeRequest { Reason = "No show", Ban = StrikeBanKind.ForATime }, CancellationToken.None);
         var tooLong = await controller.GiveStrike(player.Id, new GiveStrikeRequest { Reason = "No show", Ban = StrikeBanKind.ForATime, BanHours = 24 * 366 }, CancellationToken.None);
+        var huge = await controller.GiveStrike(player.Id, new GiveStrikeRequest { Reason = "No show", Ban = StrikeBanKind.ForATime, BanHours = int.MaxValue }, CancellationToken.None);
         var missing = await controller.GiveStrike(99_999, new GiveStrikeRequest { Reason = "No show", Ban = StrikeBanKind.None }, CancellationToken.None);
         var anonymous = await Controller().GiveStrike(player.Id, new GiveStrikeRequest { Reason = "No show", Ban = StrikeBanKind.None }, CancellationToken.None);
 
@@ -238,6 +239,7 @@ public class LateLeagueStaffControllerUnitTests : SqliteGrifballContextFixture
             Assert.That((timed.Value.Reason, timed.Value.BanKind, timed.Value.GivenByUserID), Is.EqualTo(("No show", StrikeBanKind.ForATime, staff.Id)));
             noHours.AssertProblem(StatusCodes.Status400BadRequest);
             tooLong.AssertProblem(StatusCodes.Status400BadRequest);
+            huge.AssertProblem(StatusCodes.Status400BadRequest);
             missing.AssertProblem(StatusCodes.Status404NotFound, "There is no such user");
             anonymous.AssertProblem(StatusCodes.Status401Unauthorized);
             Assert.That(lifted, Is.InstanceOf<NoContentResult>());

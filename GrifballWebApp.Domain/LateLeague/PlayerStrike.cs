@@ -21,7 +21,13 @@ public class PlayerStrike : AuditableEntity
     public const int ReasonMaxLength = 500;
 
     /// <summary>The longest a ban for a time lasts: a year. A longer one is <see cref="StrikeBanKind.UntilLifted"/>.</summary>
-    public static readonly TimeSpan MaxBan = TimeSpan.FromDays(365);
+    public static readonly TimeSpan MaxBan = TimeSpan.FromDays(MaxBanDays);
+
+    /// <summary>The longest a ban for a time lasts, in days (<see cref="MaxBan"/>).</summary>
+    public const int MaxBanDays = 365;
+
+    /// <summary>The longest a ban for a time lasts, in hours (<see cref="MaxBan"/>).</summary>
+    public const int MaxBanHours = MaxBanDays * 24;
 
     /// <summary>For EF. A strike is given through <see cref="Give"/>.</summary>
     private PlayerStrike() { }

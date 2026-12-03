@@ -168,7 +168,43 @@ describe('LateLeaguePlayerToolsComponent', () => {
     pickAlice();
     el().querySelector('form')!.dispatchEvent(new Event('submit'));
     http.expectNone('/api/late-league/staff/players/9/strikes');
-    expect(fixture.componentInstance.canGive()).toBeFalse();
+    expect(fixture.componentInstance.strikeForm.invalid).toBeTrue();
+  });
+
+  it('keeps what was typed for a strike the API refuses, and clears it once one is saved', () => {
+    pickAlice();
+    type('textarea', 'No show');
+    type('select', 'hours', 'change');
+    type('input[type="number"]', '6');
+    buttonNamed('Give strike').click();
+    http.expectOne('/api/late-league/staff/players/9/strikes').flush({ status: 500, title: 'Error' }, { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.strikeForm.getRawValue()).toEqual({ reason: 'No show', ban: 'hours', amount: 6 });
+    expect(buttonNamed('Give strike').disabled).toBeFalse();
+
+    buttonNamed('Give strike').click();
+    http.expectOne('/api/late-league/staff/players/9/strikes').flush(strike(5));
+    strikes().flush([]);
+    adjustments().flush([]);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.strikeForm.getRawValue()).toEqual({ reason: '', ban: 'none', amount: 1 });
+  });
+
+  it('keeps what was typed for an adjustment the API refuses, and clears it once one is saved', () => {
+    pickAlice();
+    type('input[type="number"]', '-40');
+    type('form:last-of-type textarea', 'Smurf');
+    buttonNamed('Adjust MMR').click();
+    http.expectOne('/api/late-league/staff/players/9/mmr-adjustments').flush({ status: 500, title: 'Error' }, { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.adjustForm.getRawValue()).toEqual({ change: -40, reason: 'Smurf' });
+
+    buttonNamed('Adjust MMR').click();
+    http.expectOne('/api/late-league/staff/players/9/mmr-adjustments').flush({ ...adjustment, change: -40 });
+    strikes().flush([]);
+    adjustments().flush([]);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.adjustForm.getRawValue()).toEqual({ change: 0, reason: '' });
   });
 
   it('lifts a ban in force, and says so', () => {
@@ -216,9 +252,11 @@ describe('LateLeaguePlayerToolsComponent', () => {
   it('refuses a change of 0 or past 500, and an adjustment without a reason', () => {
     pickAlice();
     type('input[type="number"]', '501');
-    expect(fixture.componentInstance.canAdjust()).toBeFalse();
+    expect(fixture.componentInstance.adjustForm.controls.change.invalid).toBeTrue();
     type('input[type="number"]', 'x');
-    expect(fixture.componentInstance.change()).toBe(0);
+    expect(fixture.componentInstance.adjustForm.controls.change.value).toBeNull();
+    type('input[type="number"]', '0');
+    expect(fixture.componentInstance.adjustForm.invalid).toBeTrue();
     el().querySelectorAll('form')[1].dispatchEvent(new Event('submit'));
     http.expectNone('/api/late-league/staff/players/9/mmr-adjustments');
   });

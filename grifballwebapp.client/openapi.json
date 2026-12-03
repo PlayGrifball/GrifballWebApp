@@ -14360,6 +14360,8 @@
             "format": "Enumeration"
           },
           "banHours": {
+            "maximum": 8760,
+            "minimum": 1,
             "type": "integer",
             "description": "How long a ban of GrifballWebApp.Domain.LateLeague.StrikeBanKind.ForATime lasts, in hours.",
             "format": "int32",

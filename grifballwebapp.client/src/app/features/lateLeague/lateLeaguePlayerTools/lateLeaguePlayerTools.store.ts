@@ -9,6 +9,8 @@ import { playerSearch } from '../playerSearch';
 
 /** The longest a ban for a time lasts, in hours (the API's PlayerStrike.MaxBan: a year). */
 export const MAX_BAN_HOURS = 24 * 365;
+/** The longest a ban for a time lasts, in days (the same year). */
+export const MAX_BAN_DAYS = 365;
 /** The most MMR one adjustment moves, up or down (the API's User.MaxMmrAdjustment). */
 export const MAX_ADJUSTMENT = 500;
 /** The longest a reason is (the API's limit). */
@@ -85,8 +87,8 @@ export class LateLeaguePlayerToolsStore {
     });
   }
 
-  /** The player a strike with a ban of <banHours> hours (for a ban of a time) or without. */
-  give(reason: string, ban: StrikeBanKind, banHours: number | null): void {
+  /** The player a strike with a ban of <banHours> hours (for a ban of a time) or without; <saved> once it is. */
+  give(reason: string, ban: StrikeBanKind, banHours: number | null, saved?: () => void): void {
     const player = this.player();
     if (!player)
       return;
@@ -94,7 +96,7 @@ export class LateLeaguePlayerToolsStore {
       if (ban === 'None')
         return `${player.name} has a strike, with no ban.`;
       return ban === 'UntilLifted' ? `${player.name} has a strike and is banned from the queue until it is lifted.` : `${player.name} has a strike and is banned from the queue.`;
-    });
+    }, saved);
   }
 
   /** The strike's ban lifted. */
@@ -103,22 +105,23 @@ export class LateLeaguePlayerToolsStore {
     this.change(this.api.liftStaffLateLeagueStrikeBan({ strikeID: strike.strikeID }), () => `${player?.name ?? 'The player'}'s ban is lifted.`);
   }
 
-  /** The player's MMR moved by <change> for <reason>. */
-  adjust(change: number, reason: string): void {
+  /** The player's MMR moved by <change> for <reason>; <saved> once it is. */
+  adjust(change: number, reason: string, saved?: () => void): void {
     const player = this.player();
     if (!player)
       return;
     this.change(this.api.adjustStaffLateLeaguePlayerMmr({ userID: player.userID, body: { change, reason } }),
-      result => `${player.name}'s MMR went from ${result.mmrBefore} to ${result.mmrAfter}. Their wins, losses and streaks are unchanged.`);
+      result => `${player.name}'s MMR went from ${result.mmrBefore} to ${result.mmrAfter}. Their wins, losses and streaks are unchanged.`, saved);
   }
 
-  private change<T>(request: Observable<T>, say: (result: T) => string): void {
+  private change<T>(request: Observable<T>, say: (result: T) => string, saved?: () => void): void {
     this._busy.set(true);
     this._message.set(null);
     request.subscribe({
       next: result => {
         this._message.set(say(result));
         this._busy.set(false);
+        saved?.();
         this.load();
       },
       error: (err: HttpErrorResponse) => {

@@ -282,10 +282,11 @@ public class LateLeagueStaffCommandsHandler
     {
         if (untilLifted)
             return StrikeBan.UntilLifted;
-        var duration = TimeSpan.FromHours(hours) + TimeSpan.FromDays(days);
-        if (duration == TimeSpan.Zero)
-            return StrikeBan.None;
-        return duration > PlayerStrike.MaxBan ? null : StrikeBan.For(duration);
+        // The raw numbers first: a TimeSpan of a huge count throws
+        var totalHours = (long)hours + days * 24L;
+        if (totalHours > PlayerStrike.MaxBanHours)
+            return null;
+        return totalHours <= 0 ? StrikeBan.None : StrikeBan.For(TimeSpan.FromHours(totalHours));
     }
 
     /// <summary>A strike as one line of a list.</summary>

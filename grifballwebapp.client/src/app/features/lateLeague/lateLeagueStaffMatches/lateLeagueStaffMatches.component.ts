@@ -1,7 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { MatchedSide, StaffMatchPlayerDto } from '@api/models';
+import type { StaffMatchPlayerDto } from '@api/models';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { LateLeagueStaffMatchesStore } from './lateLeagueStaffMatches.store';
 
@@ -11,10 +11,21 @@ interface Swap {
   away?: number;
 }
 
+/** What staff are asked to confirm on a match: ending it for a side, or calling it off (with its players requeued or not). */
+export type MatchAction = 'endHome' | 'endAway' | 'cancel' | 'requeue';
+
+/** What each action asks, and the button that says yes. */
+export const ACTION_WORDS: Record<MatchAction, { question: string; yes: string }> = {
+  endHome: { question: 'End this match as a Home win? It counts as a game played and changes every player\'s MMR and record.', yes: 'Yes, end as Home win' },
+  endAway: { question: 'End this match as an Away win? It counts as a game played and changes every player\'s MMR and record.', yes: 'Yes, end as Away win' },
+  cancel: { question: 'Call this match off? Nothing is counted.', yes: 'Yes, cancel the match' },
+  requeue: { question: 'Call this match off and put its players back in the queue? Nothing is counted.', yes: 'Yes, cancel and requeue players' },
+};
+
 /**
  * The staff's panel of Late League matches being played, on the Late League page: each with its players by side, and ending
  * it with a winner (decided by staff: it counts as a game played, with no box score), calling it off with its players back in
- * the queue or not, and swapping two players between the sides.
+ * the queue or not (each asks first), and swapping two players between the sides.
  */
 @Component({
   selector: 'app-late-league-staff-matches',
@@ -35,12 +46,34 @@ export class LateLeagueStaffMatchesComponent {
   /** The players picked to swap, by match. */
   readonly swaps = signal<Record<number, Swap>>({});
 
-  end(matchID: number, winner: MatchedSide): void {
-    this.store.end(matchID, winner);
+  /** The match being asked about, and what to do to it. */
+  readonly confirming = signal<{ matchID: number; action: MatchAction } | null>(null);
+
+  /** What staff are asked about the match, if anything. */
+  asking(matchID: number): MatchAction | null {
+    const asked = this.confirming();
+    return asked?.matchID === matchID ? asked.action : null;
   }
 
-  cancel(matchID: number, requeue: boolean): void {
-    this.store.cancel(matchID, requeue);
+  readonly words = ACTION_WORDS;
+
+  /** Asks first: ending or canceling a match can't be undone. */
+  ask(matchID: number, action: MatchAction): void {
+    this.confirming.set({ matchID, action });
+  }
+
+  keep(): void {
+    this.confirming.set(null);
+  }
+
+  /** Does what was asked about the match. */
+  confirm(matchID: number): void {
+    const action = this.asking(matchID);
+    this.confirming.set(null);
+    if (action === 'endHome' || action === 'endAway')
+      this.store.end(matchID, action === 'endHome' ? 'Home' : 'Away');
+    else if (action !== null)
+      this.store.cancel(matchID, action === 'requeue');
   }
 
   /** The player picked on a side of a match to swap (none for the empty choice). */

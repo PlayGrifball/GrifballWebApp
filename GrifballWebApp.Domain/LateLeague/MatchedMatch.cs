@@ -345,7 +345,7 @@ public class MatchedMatch : AuditableEntity
     private static bool Is(MatchedPlayer? player, int playerID, MatchedPlayer other) => player == other || (playerID != 0 && playerID == other.Id);
 
     /// <summary>
-    /// Two players of an active match change sides: each goes to the other's side, keeping their votes. Both must be in it (not
+    /// Two players of an active match change sides: each goes to the other's side and their winner votes are cleared (a vote names a side). Both must be in it (not
     /// kicked), on opposite sides. Needs its players loaded. Refused for a match that is over.
     /// </summary>
     public SwapResult SwapPlayers(int userID, int otherUserID)
@@ -369,7 +369,9 @@ public class MatchedMatch : AuditableEntity
         to.Remove(second);
         to.Take(first);
         from.Take(second);
-        Raise(new LateLeagueMatchChanged(this));
+        // A vote names a side, so a swapped player's no longer says what they meant
+        _matchedWinnerVotes.RemoveWhere(v => Is(v.MatchedPlayer, v.MatchedPlayerId, first) || Is(v.MatchedPlayer, v.MatchedPlayerId, second));
+        Raise(new LateLeaguePlayersSwapped(this, userID, otherUserID));
         return SwapResult.Swapped;
     }
 

@@ -309,6 +309,8 @@ public class LateLeagueStaffCommandsHandlerActionsUnitTests : SqliteGrifballCont
         var two = await Say(c => Handler().GiveStrike(c, "P1", "No show", 6, 2, untilLifted: false));
         var negative = await Say(c => Handler().GiveStrike(c, "P1", "No show", -1, 0, untilLifted: false));
         var tooMuch = await Say(c => Handler().GiveStrike(c, "P1", "No show", 0, 366, untilLifted: false));
+        var tooManyHours = await Say(c => Handler().GiveStrike(c, "P1", "No show", int.MaxValue, 0, untilLifted: false));
+        var tooManyDays = await Say(c => Handler().GiveStrike(c, "P1", "No show", 0, int.MaxValue, untilLifted: false));
         var unknown = await Say(c => Handler().GiveStrike(c, "Nobody At All", "No show", 0, 0, untilLifted: false));
 
         using (Assert.EnterMultipleScope())
@@ -318,6 +320,8 @@ public class LateLeagueStaffCommandsHandlerActionsUnitTests : SqliteGrifballCont
             Assert.That(two, Is.EqualTo(LateLeagueStaffCommandsHandler.OneBanOnly));
             Assert.That(negative, Is.EqualTo(LateLeagueStaffCommandsHandler.OneBanOnly));
             Assert.That(tooMuch, Is.EqualTo($"A ban lasts at most {(int)PlayerStrike.MaxBan.TotalDays} days: give more for until lifted."));
+            Assert.That(tooManyHours, Is.EqualTo(tooMuch), "A huge count is refused, not thrown on");
+            Assert.That(tooManyDays, Is.EqualTo(tooMuch));
             Assert.That(unknown, Is.EqualTo(LateLeagueStaffCommandsHandler.NoSuchPlayer));
             Assert.That(await Db.PlayerStrikes.CountAsync(), Is.Zero);
         }

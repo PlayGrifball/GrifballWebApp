@@ -132,11 +132,11 @@ public class LateLeagueStaffController : ControllerBase
         {
             StrikeBanKind.None => StrikeBan.None,
             StrikeBanKind.UntilLifted => StrikeBan.UntilLifted,
-            _ when request.BanHours is > 0 and var hours && TimeSpan.FromHours(hours) <= PlayerStrike.MaxBan => StrikeBan.For(TimeSpan.FromHours(hours)),
+            _ when request.BanHours is > 0 and <= PlayerStrike.MaxBanHours and var hours => StrikeBan.For(TimeSpan.FromHours(hours)),
             _ => null,
         };
         if (ban is null)
-            return this.BadRequestProblem($"Give a ban of 1 to {(int)PlayerStrike.MaxBan.TotalHours} hours");
+            return this.BadRequestProblem($"Give a ban of 1 to {PlayerStrike.MaxBanHours} hours");
         return await _strikes.GiveAsync(userID, request.Reason, ban, staffID, ct) is { } given ? given.Strike : this.NotFoundProblem(NoSuchUser);
     }
 
@@ -229,6 +229,7 @@ public sealed class GiveStrikeRequest
     public required StrikeBanKind Ban { get; init; }
 
     /// <summary>How long a ban of <see cref="StrikeBanKind.ForATime"/> lasts, in hours.</summary>
+    [Range(1, PlayerStrike.MaxBanHours)]
     public int? BanHours { get; init; }
 }
 

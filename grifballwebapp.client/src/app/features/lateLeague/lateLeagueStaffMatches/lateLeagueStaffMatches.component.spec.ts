@@ -66,6 +66,10 @@ describe('LateLeagueStaffMatchesComponent', () => {
     list().flush([match]);
     fixture.detectChanges();
     buttonNamed('End as Away win').click();
+    fixture.detectChanges();
+    expect(text()).toContain('End this match as an Away win?');
+    http.expectNone('/api/late-league/staff/matches/12/end');
+    buttonNamed('Yes, end as Away win').click();
     const end = http.expectOne('/api/late-league/staff/matches/12/end');
     expect(end.request.method).toBe('POST');
     expect(end.request.body).toEqual({ winner: 'Away' });
@@ -81,6 +85,8 @@ describe('LateLeagueStaffMatchesComponent', () => {
     fixture.detectChanges();
 
     buttonNamed('Cancel match').click();
+    fixture.detectChanges();
+    buttonNamed('Yes, cancel the match').click();
     const plain = http.expectOne('/api/late-league/staff/matches/12/cancel');
     expect(plain.request.body).toEqual({ requeue: false });
     plain.flush({ requeued: 0 });
@@ -89,6 +95,8 @@ describe('LateLeagueStaffMatchesComponent', () => {
     expect(text()).toContain('Match #12 canceled.');
 
     buttonNamed('Cancel and requeue players').click();
+    fixture.detectChanges();
+    buttonNamed('Yes, cancel and requeue players').click();
     const requeue = http.expectOne('/api/late-league/staff/matches/12/cancel');
     expect(requeue.request.body).toEqual({ requeue: true });
     requeue.flush({ requeued: 3 });
@@ -97,10 +105,26 @@ describe('LateLeagueStaffMatchesComponent', () => {
     expect(text()).toContain('3 players back at the front of the queue.');
   });
 
+  it('asks before ending or canceling a match, and does nothing when told no', () => {
+    list().flush([match]);
+    fixture.detectChanges();
+    for (const name of ['End as Home win', 'End as Away win', 'Cancel match', 'Cancel and requeue players']) {
+      buttonNamed(name).click();
+      fixture.detectChanges();
+      expect(text()).toContain('No, keep it');
+      buttonNamed('No, keep it').click();
+      fixture.detectChanges();
+    }
+    http.expectNone(r => r.url.startsWith('/api/late-league/staff/matches/12/'));
+    expect(buttonNamed('End as Home win')).toBeDefined();
+  });
+
   it('says one player back in the singular', () => {
     list().flush([match]);
     fixture.detectChanges();
     buttonNamed('Cancel and requeue players').click();
+    fixture.detectChanges();
+    buttonNamed('Yes, cancel and requeue players').click();
     http.expectOne('/api/late-league/staff/matches/12/cancel').flush({ requeued: 1 });
     list().flush([match]);
     fixture.detectChanges();
@@ -141,6 +165,8 @@ describe('LateLeagueStaffMatchesComponent', () => {
     list().flush([match]);
     fixture.detectChanges();
     buttonNamed('End as Home win').click();
+    fixture.detectChanges();
+    buttonNamed('Yes, end as Home win').click();
     http.expectOne('/api/late-league/staff/matches/12/end').flush({ status: 409, title: 'Conflict', detail: 'That match is over already' }, { status: 409, statusText: 'Conflict' });
     list().flush([]);
     fixture.detectChanges();

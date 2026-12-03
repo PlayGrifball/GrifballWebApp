@@ -29,10 +29,16 @@
             </div>
           </div>
           <div class="staff-match__actions">
-            <button type="button" class="hud-btn hud-btn--primary" [disabled]="busy()" (click)="end(m.matchID, 'Home')">End as Home win</button>
-            <button type="button" class="hud-btn hud-btn--primary" [disabled]="busy()" (click)="end(m.matchID, 'Away')">End as Away win</button>
-            <button type="button" class="hud-btn" [disabled]="busy()" (click)="cancel(m.matchID, false)">Cancel match</button>
-            <button type="button" class="hud-btn" [disabled]="busy()" (click)="cancel(m.matchID, true)">Cancel and requeue players</button>
+            @if (asking(m.matchID); as action) {
+              <span>{{words[action].question}}</span>
+              <button type="button" class="hud-btn hud-btn--primary" [disabled]="busy()" (click)="confirm(m.matchID)">{{words[action].yes}}</button>
+              <button type="button" class="hud-btn" (click)="keep()">No, keep it</button>
+            } @else {
+              <button type="button" class="hud-btn hud-btn--primary" [disabled]="busy()" (click)="ask(m.matchID, 'endHome')">End as Home win</button>
+              <button type="button" class="hud-btn hud-btn--primary" [disabled]="busy()" (click)="ask(m.matchID, 'endAway')">End as Away win</button>
+              <button type="button" class="hud-btn" [disabled]="busy()" (click)="ask(m.matchID, 'cancel')">Cancel match</button>
+              <button type="button" class="hud-btn" [disabled]="busy()" (click)="ask(m.matchID, 'requeue')">Cancel and requeue players</button>
+            }
           </div>
           <div class="staff-match__swap">
             <label>Swap

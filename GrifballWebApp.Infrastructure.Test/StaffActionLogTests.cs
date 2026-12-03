@@ -483,13 +483,18 @@ public class StaffActionLogTests : SqliteContextFixture
         IDomainEvent[] commit = [];
         var ct = CancellationToken.None;
 
-        await handlers.Handle(new LowPriorityChanged(player, 3, 20), commit, ct);
+        await handlers.Handle(new LowPriorityChanged(player, 3, 20, LowPriorityChangeKind.Given), commit, ct);
+        await handlers.Handle(new LowPriorityChanged(player, 5, 0, LowPriorityChangeKind.Changed), commit, ct);
+        await handlers.Handle(new LowPriorityChanged(player, 0, 0, LowPriorityChangeKind.Lifted), commit, ct);
+        // The game's own doing, not staff edits: a game served, a merge
+        await handlers.Handle(new LowPriorityChanged(player, 2, 0, LowPriorityChangeKind.Served), commit, ct);
+        await handlers.Handle(new LowPriorityChanged(player, 4, 0, LowPriorityChangeKind.Merged), commit, ct);
         await handlers.Handle(new PlayerStruck(strike), commit, ct);
         await handlers.Handle(new PlayerBanLifted(strike), commit, ct);
         await handlers.Handle(new MmrAdjusted(player, adjustment), commit, ct);
         await handlers.Handle(new LateLeagueMatchDecided(match, [1, 2]), commit, ct);
         await handlers.Handle(new LateLeagueMatchCanceled(match, [1, 2], false), commit, ct);
-        await handlers.Handle(new LateLeagueMatchChanged(match), commit, ct);
+        await handlers.Handle(new LateLeaguePlayersSwapped(match, 1, 3), commit, ct);
         await handlers.Handle(new PlayerQueued(QueuedPlayer.Seed(player.Id, Now)), commit, ct);
         await handlers.Handle(new PlayerLeftQueue(QueuedPlayer.Seed(player.Id, Now)), commit, ct);
         await handlers.Handle(new PlayerQueued(QueuedPlayer.Seed(staff.Id, Now)), commit, ct);
@@ -505,7 +510,7 @@ public class StaffActionLogTests : SqliteContextFixture
 
     private static readonly string[] LateLeagueActions =
     [
-        "Low priority given", "Strike given", "Ban lifted", "Rating adjusted", "Late League match decided", "Late League match canceled",
-        "Late League match changed", "Added to the queue", "Taken off the queue",
+        "Low priority given", "Low priority changed", "Low priority lifted", "Strike given", "Ban lifted", "Rating adjusted", "Late League match decided", "Late League match canceled",
+        "Late League players swapped", "Added to the queue", "Taken off the queue",
     ];
 }
