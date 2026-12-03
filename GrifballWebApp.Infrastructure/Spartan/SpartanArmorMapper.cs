@@ -107,7 +107,8 @@ public sealed class SpartanArmorMapper(IHaloInfiniteClient halo, IMemoryCache ca
             var wanted = hints.Take(count).ToList();
             var narrowed = candidates.Where(k => wanted.All(h => SlotNameOf(k).Contains(h, StringComparison.OrdinalIgnoreCase))).ToList();
             if (narrowed.Count > 0)
-                return narrowed;
+                // A region called just what the slot is (helmet) is that slot's alone, not also its attachment's (helmet_attachment)
+                return count == 1 && narrowed.Contains(wanted[0]) ? [wanted[0]] : narrowed;
         }
         return [];
     }

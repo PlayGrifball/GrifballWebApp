@@ -407,7 +407,8 @@ public class SpartanArmorMapperTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(SpartanArmorMapper.RegionsOf(TwoHelmets, "Same", ["helmet", "attach"]), Is.EqualTo(new List<string> { "helmet_attach" }));
-            Assert.That(SpartanArmorMapper.RegionsOf(TwoHelmets, "Same", ["helmet"]), Is.EqualTo(new List<string> { "helmet", "helmet_attach" }));
+            Assert.That(SpartanArmorMapper.RegionsOf(TwoHelmets, "Same", ["helmet"]), Is.EqualTo(new List<string> { "helmet" }), "the region named for the slot alone");
+            Assert.That(SpartanArmorMapper.RegionsOf(TwoHelmets, "Same", ["helm"]), Is.EqualTo(new List<string> { "helmet", "helmet_attach" }));
             Assert.That(SpartanArmorMapper.RegionsOf(TwoHelmets, "Same", ["wrist"]), Is.Empty, "a guess between regions is worse than the default piece");
             Assert.That(SpartanArmorMapper.RegionsOf(TwoHelmets, "Absent", ["helmet"]), Is.Empty);
         }
