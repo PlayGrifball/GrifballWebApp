@@ -1,5 +1,6 @@
 using GrifballWebApp.Application.Database;
 using GrifballWebApp.Application.HaloInfinite;
+using GrifballWebApp.Application.Historical;
 using GrifballWebApp.Application.Profile;
 using GrifballWebApp.Domain.Players;
 using Microsoft.EntityFrameworkCore;
@@ -40,10 +41,12 @@ public class MainAccountService : IMainAccountService
     private readonly IApplicationDbContext _context;
     private readonly IGetsertXboxUserService _xboxUsers;
     private readonly IUserMergeService _merges;
+    private readonly GamertagMatching _matching;
     private readonly TimeProvider _time;
 
-    public MainAccountService(IApplicationDbContext context, IGetsertXboxUserService xboxUsers, IUserMergeService merges, TimeProvider? time = null)
+    public MainAccountService(IApplicationDbContext context, IGetsertXboxUserService xboxUsers, IUserMergeService merges, GamertagMatching matching, TimeProvider? time = null)
     {
+        _matching = matching;
         _time = time ?? TimeProvider.System;
         _context = context;
         _xboxUsers = xboxUsers;
@@ -160,6 +163,14 @@ public class MainAccountService : IMainAccountService
         // The merge would bring the placeholder's Discord account in place of theirs: not what was asked
         if (placeholder?.DiscordUserID is not null && user.DiscordUserID is not null && placeholder.DiscordUserID != user.DiscordUserID)
             return PlaceholderHasAnother;
+        if (await TieAsMain(user, account, placeholder, ct) is { } refusal)
+            return refusal;
+        // The account's past comes with it, as when a gamertag is first gained
+        return await PastGamertagPlaceholders.Reconcile(_context, _matching, _merges, user.Id, account, MergeTrigger.XboxProof, ct, evenIfRejected: false);
+    }
+
+    private async Task<string?> TieAsMain(User user, XboxUser account, User? placeholder, CancellationToken ct)
+    {
         if (placeholder is not null)
             return await TakeFromPlaceholder(user, placeholder, MergeTrigger.XboxPlaceholder, $"main Xbox account {account.Gamertag}", ct);
         return user.TieToXbox(account) is XboxTie.Tied ? null : MainOfAnother;

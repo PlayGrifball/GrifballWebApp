@@ -1,4 +1,6 @@
 using GrifballWebApp.Application.HaloInfinite;
+using GrifballWebApp.Application.Historical;
+using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Application.Identity;
 using GrifballWebApp.Application.Profile;
 using GrifballWebApp.Domain.Players;
@@ -41,7 +43,7 @@ public class MainAccountServiceTests
         _xboxUsers = Substitute.For<IGetsertXboxUserService>();
         _xboxUsers.GetsertXboxUserByXuid(Arg.Any<long>(), Arg.Any<CancellationToken>())
             .Returns(ci => _context.XboxUsers.FirstAsync(x => x.XboxUserID == ci.ArgAt<long>(0)));
-        _service = new MainAccountService(_context, _xboxUsers, new UserMergeService(_context, Substitute.For<ICurrentUserService>()));
+        _service = new MainAccountService(_context, _xboxUsers, new UserMergeService(_context, Substitute.For<ICurrentUserService>()), new GamertagMatching(_context));
     }
 
     [TearDown]
@@ -294,7 +296,7 @@ public class MainAccountServiceTests
         await _context.SaveChangesAsync();
         var merges = Substitute.For<IUserMergeService>();
         merges.Merge(default, default, default, default).ThrowsAsyncForAnyArgs(accessToken ? new MergeDeniedToAccessTokenException() : new MergeConflictException("two teams"));
-        var service = new MainAccountService(_context, _xboxUsers, merges);
+        var service = new MainAccountService(_context, _xboxUsers, merges, new GamertagMatching(_context));
 
         var refusal = await service.AddLogin(_user.Id, "Xbox", "200", main: true);
 
@@ -338,7 +340,7 @@ public class MainAccountServiceTests
         var merges = Substitute.For<IUserMergeService>();
         merges.Merge(default, default, default, default).ThrowsAsyncForAnyArgs(new InvalidOperationException("boom"));
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => new MainAccountService(_context, _xboxUsers, merges).AddLogin(_user.Id, "Xbox", "200", main: true));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new MainAccountService(_context, _xboxUsers, merges, new GamertagMatching(_context)).AddLogin(_user.Id, "Xbox", "200", main: true));
 
         using (Assert.EnterMultipleScope())
         {
@@ -371,6 +373,25 @@ public class MainAccountServiceTests
             Assert.That(refusal, Does.Contain("locked or has staff roles"));
             Assert.That(await _context.Users.CountAsync(u => u.IsDummyUser), Is.EqualTo(1));
             Assert.That(await LoginsOf(_user), Is.EqualTo("Discord:7 Xbox:100"));
+        }
+    }
+
+    [Test]
+    public async Task MakingAnAccountTheMain_BringsThePlaceholderOfItsPastGamertag()
+    {
+        await _service.AddLogin(_user.Id, "Xbox", "200", main: false);
+        var account = await _context.XboxUsers.WithPastGamertags().FirstAsync(x => x.XboxUserID == 200);
+        account.RecordPastGamertag("Old Name", null, null, GamertagHistorySource.Manual);
+        _context.Users.Add(User.ImportPlaceholder("historical:Old Name", "Old Name", null));
+        await _context.SaveChangesAsync();
+
+        var refusal = await _service.SetMain(_user.Id, "Xbox", "200");
+
+        await using var fresh = _context.NewContextLike();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refusal, Is.Null);
+            Assert.That(await fresh.Users.AnyAsync(u => u.IsDummyUser), Is.False, "Their past under that name is theirs");
         }
     }
 }

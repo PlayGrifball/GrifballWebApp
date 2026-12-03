@@ -122,6 +122,7 @@ describe('LateLeagueQueueComponent', () => {
     create();
     show({ ...player, hasGamertag: false });
     expect(text()).toContain('/verify');
+    expect(el().querySelector('a[href="/verify"]')).not.toBeNull();
     expect(button()).toBeNull();
   });
 

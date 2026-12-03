@@ -116,21 +116,23 @@ export class LinkedAccountsStore {
     this.change(call, login.providerDisplayName + ' ' + login.providerKey + ' is now the main ' + login.providerDisplayName + ' account', 'Failed to change the main account');
   }
 
-  /** A sysadmin gives the user a login by its Xbox XUID or Discord user ID, the main one when asked, then loads the list. */
-  add(loginProvider: string, providerKey: string, main: boolean): void {
+  /** A sysadmin gives the user a login by its Xbox XUID or Discord user ID, the main one when asked, then loads the list;
+   * `added` runs once it is. */
+  add(loginProvider: string, providerKey: string, main: boolean, added?: () => void): void {
     const id = this.userID.value();
     if (id === undefined || id === null)
       return;
     this.change(this.externalLogins.addUserExternalLogin({ userID: id, body: { loginProvider, providerKey, main } }),
-      'Added the ' + loginProvider + ' login', 'Failed to add the login');
+      'Added the ' + loginProvider + ' login', 'Failed to add the login', added);
   }
 
-  private change(call: Observable<unknown>, done: string, failed: string): void {
+  private change(call: Observable<unknown>, done: string, failed: string, succeeded?: () => void): void {
     this._busy.set(true);
     call.subscribe({
       next: () => {
         this._busy.set(false);
         this._message.set(done);
+        succeeded?.();
         this.load();
       },
       error: (e: HttpErrorResponse) => {

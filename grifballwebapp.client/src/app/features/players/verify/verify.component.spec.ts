@@ -116,6 +116,7 @@ describe('VerifyComponent', () => {
 
     it('offers to merge the account that has that Discord, and merges when asked', () => {
       create();
+      answerStatus();
       http.expectOne(url).flush(JSON.stringify({ detail: 'It is Bob\'s.', mergeToken: 't0k', mergeAccount: 'Bob' }), { status: 409, statusText: 'Conflict' });
       fixture.detectChanges();
       expect(el().querySelector('.verify-merge')!.textContent).toContain('Bob');
@@ -126,7 +127,9 @@ describe('VerifyComponent', () => {
       req.flush(null, { status: 204, statusText: 'No Content' });
       fixture.detectChanges();
 
-      expect(status()).toBe('Merged Bob into this account. Verify with Discord again.');
+      expect(status()).toBe('Merged Bob into this account. If you still have no gamertag, verify with Discord again.');
+      // What the merge brought may have settled it: the prompt asks again
+      http.expectOne(statusUrl).flush({ offered: true, discordOffered: true, gamertag: 'Sgt Grif' });
       expect(el().querySelector('.verify-merge')).toBeNull();
     });
 

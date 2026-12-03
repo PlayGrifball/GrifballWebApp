@@ -67,7 +67,7 @@ export class VerifyComponent implements OnInit {
     });
   }
 
-  /** Merges the other account that has this Discord into yours, then asks you to verify again. */
+  /** Merges the other account that has this Discord into yours; the prompt then shows what that left to do. */
   merge(): void {
     const offer = this._offer();
     if (!offer)
@@ -77,7 +77,8 @@ export class VerifyComponent implements OnInit {
       next: () => {
         this._busy.set(false);
         this._offer.set(null);
-        this._message.set('Merged ' + offer.account + ' into this account. Verify with Discord again.');
+        this._message.set('Merged ' + offer.account + ' into this account. If you still have no gamertag, verify with Discord again.');
+        this.prompt()?.reload();
       },
       error: (e: HttpErrorResponse) => {
         this._busy.set(false);

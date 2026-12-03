@@ -1,4 +1,5 @@
 using GrifballWebApp.Application.HaloInfinite;
+using GrifballWebApp.Application.Historical;
 using GrifballWebApp.Application.Identity;
 using GrifballWebApp.Application.Profile;
 using GrifballWebApp.Application.Test.TestDoubles;
@@ -35,7 +36,7 @@ internal sealed class MainAccountServiceUnitTests : ApplicationDbContextTests
         merges.Merge(default, default, default, default).ThrowsAsyncForAnyArgs(new InvalidOperationException("boom"));
         _rollbackFails = true;
 
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => new MainAccountService(Context, xboxUsers, merges).SetMain(user.Id, "Xbox", "200"));
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => new MainAccountService(Context, xboxUsers, merges, new GamertagMatching(Context)).SetMain(user.Id, "Xbox", "200"));
 
         _rollbackFails = false;
         Assert.That(error!.Message, Is.EqualTo("boom"));

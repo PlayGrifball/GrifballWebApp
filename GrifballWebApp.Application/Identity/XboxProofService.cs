@@ -30,8 +30,8 @@ public interface IXboxProofService
     /// The person signed in as <paramref name="userId"/> owns the Xbox account <paramref name="xuid"/> (they signed in with it, or
     /// Discord has it connected to them). A user with no Xbox account is tied to it: it is their main one. A placeholder of the
     /// import that holds it is merged into them, as are the account's past gamertags' placeholders. A user who has a main Xbox
-    /// account keeps it (<see cref="XboxProofOutcome.HasAnother"/>): nothing changes, and which one is the main is theirs to
-    /// choose. <see cref="XboxProofOutcome.HeldByAccount"/> and <see cref="XboxProofOutcome.Refused"/> roll back the whole
+    /// account keeps it (<see cref="XboxProofOutcome.HasAnother"/>): which one is the main is theirs to choose, and only a
+    /// placeholder holding this one is merged into them (the caller adds the login, or they have it). <see cref="XboxProofOutcome.HeldByAccount"/> and <see cref="XboxProofOutcome.Refused"/> roll back the whole
     /// transaction, a caller's included (nested ones are one), so the caller neither commits nor rolls back after them.
     /// <paramref name="asked"/> is false for one made without the person asking (as they sign in): claims a sysadmin rejected
     /// aren't made again.
@@ -41,7 +41,7 @@ public interface IXboxProofService
     /// <summary>
     /// The person has a verified Xbox connection on the Discord account they just signed in with: <paramref name="connectionId"/>
     /// and <paramref name="gamertag"/> are what Discord says of it. Finds the Xbox account it is and proves it, as
-    /// <see cref="Prove"/> does.
+    /// <see cref="Prove"/> does, but changes nothing for a user with another main (<see cref="XboxProofOutcome.HasAnother"/>).
     /// </summary>
     Task<XboxProofResult> ProveDiscordConnection(int userId, string connectionId, string gamertag, bool asked = true, CancellationToken ct = default);
 }
@@ -177,7 +177,12 @@ public class XboxProofService : IXboxProofService
     public async Task<XboxProofResult> ProveDiscordConnection(int userId, string connectionId, string gamertag, bool asked = true, CancellationToken ct = default)
     {
         var (xuid, refusal) = await XuidOfConnection(connectionId, gamertag, ct);
-        return xuid is null ? await RefusedWithoutATransaction(refusal ?? LookupFailed, ct) : await Prove(userId, xuid.Value, asked, ct);
+        if (xuid is null)
+            return await RefusedWithoutATransaction(refusal ?? LookupFailed, ct);
+        // Another account than their main: adding one is their own move (linking Xbox), so a connection changes nothing for them
+        if (await _context.Users.AnyAsync(u => u.Id == userId && u.XboxUserID != null && u.XboxUserID != xuid, ct))
+            return new(XboxProofOutcome.HasAnother, HasAnother);
+        return await Prove(userId, xuid.Value, asked, ct);
     }
 
     /// <summary>A refusal that has no transaction of its own to roll back: the caller's, when it has one, goes with it, as with every refusal.</summary>

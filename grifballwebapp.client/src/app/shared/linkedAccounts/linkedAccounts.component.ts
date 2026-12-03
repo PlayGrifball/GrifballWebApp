@@ -96,8 +96,8 @@ export class LinkedAccountsComponent implements OnInit {
     const { provider, key, main } = this.addForm.getRawValue();
     if (!key.trim())
       return;
-    this.store.add(provider, key.trim(), main);
-    this.addForm.controls.key.reset();
+    // The typed ID stays when it is refused, to be put right
+    this.store.add(provider, key.trim(), main, () => this.addForm.controls.key.reset());
   }
 
   merge(): void {

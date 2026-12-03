@@ -300,6 +300,23 @@ internal sealed class XboxProofServiceUnitTests : ApplicationDbContextTests
         }
     }
 
+    [Test]
+    public async Task ProveDiscordConnection_ASecondAccountAPlaceholderHolds_ChangesNothing()
+    {
+        // Told they have another gamertag: nothing may have happened meanwhile. Linking Xbox is how they add it
+        var user = await Add(User.Seed(userName: "alice", xboxUserID: 200));
+        var placeholder = await Add(User.ImportPlaceholder("historical:Proven", "Proven", Xuid));
+
+        var result = await _service.ProveDiscordConnection(user.Id, Xuid.ToString(), "Proven");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.EqualTo(new XboxProofResult(XboxProofOutcome.HasAnother, XboxProofService.HasAnother)));
+            Assert.That(await Context.Users.AnyAsync(u => u.Id == placeholder.Id), Is.True);
+            Assert.That((await Reload(user.Id)).XboxUserID, Is.EqualTo(200));
+        }
+    }
+
     /// <summary>A logger that is listening, as production's is: its log calls run.</summary>
     private sealed class ListeningLogger<T> : Microsoft.Extensions.Logging.ILogger<T>
     {

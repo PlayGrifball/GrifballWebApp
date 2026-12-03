@@ -293,6 +293,7 @@ describe('LinkedAccountsComponent', () => {
       fixture.detectChanges();
 
       expect(status()).toBe('No Xbox account has that XUID.');
+      expect(component.addForm.controls.key.value).toBe('777');
     });
 
     it('adds nothing without an ID', () => {
