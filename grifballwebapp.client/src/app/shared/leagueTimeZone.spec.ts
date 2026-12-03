@@ -1,4 +1,5 @@
-import { formatLeagueTime, fromLeagueInput, LEAGUE_TIME_ZONE, toLeagueInput } from './leagueTimeZone';
+import { LEAGUE_TIME_ZONE } from './leagueTimeZone';
+import { formatLeagueTime, fromLeagueInput, toLeagueInput } from './leagueTime';
 import { LeagueTimePipe } from './leagueTime.pipe';
 
 describe('leagueTimeZone', () => {

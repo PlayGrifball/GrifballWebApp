@@ -20,14 +20,12 @@ public class LowPriorityService
     private readonly IApplicationDbContext _context;
     private readonly IDatabaseLocks _locks;
     private readonly IOptions<DiscordOptions> _options;
-    private readonly TimeProvider _time;
 
-    public LowPriorityService(IApplicationDbContext context, IDatabaseLocks locks, IOptions<DiscordOptions> options, TimeProvider? time = null)
+    public LowPriorityService(IApplicationDbContext context, IDatabaseLocks locks, IOptions<DiscordOptions> options)
     {
         _context = context;
         _locks = locks;
         _options = options;
-        _time = time ?? TimeProvider.System;
     }
 
     /// <summary>

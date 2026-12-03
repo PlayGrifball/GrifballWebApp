@@ -6,7 +6,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { Router, RouterLink } from '@angular/router';
 import type { LateLeagueEventDto, LateLeagueEventMetric } from '@api/models';
-import { fromLeagueInput, toLeagueInput } from '@shared/leagueTimeZone';
+import { fromLeagueInput, toLeagueInput } from '@shared/leagueTime';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { METRIC_OPTIONS } from '../lateLeagueEventText';
 import { LateLeagueEventFormStore } from './lateLeagueEventForm.store';

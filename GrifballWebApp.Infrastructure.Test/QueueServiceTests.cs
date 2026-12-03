@@ -217,7 +217,7 @@ public class QueueServiceTests : SqliteContextFixture
         await Service().Go(CancellationToken.None);
 
         var sent = _discord.ReceivedCalls().Single(c => c.GetMethodInfo().Name == nameof(IDiscordRestClient.SendMessageAsync)).GetArguments();
-        var lines = ((MessageProperties)sent[1]!).Embeds!.First().Fields!.Single().Value.Split('\n');
+        var lines = ((MessageProperties)sent[1]!).Embeds!.First().Fields!.Single().Value!.Split('\n');
         using (Assert.EnterMultipleScope())
         {
             Assert.That(lines, Has.Length.EqualTo(3));
