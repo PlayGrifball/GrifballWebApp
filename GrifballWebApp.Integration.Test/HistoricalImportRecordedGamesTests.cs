@@ -465,7 +465,7 @@ public class HistoricalImportRecordedGamesTests
     public async Task LateLeaguePages_ListItsSeasons_AndASeasonsPlayers()
     {
         await _service.Import(LateLeague8(Game(Late, "l/1", T, [.. Alpha, .. Bravo]), Game(Late, "l/2", T.AddDays(1), [.. Alpha, .. Bravo])));
-        var controller = new GrifballWebApp.Server.LateLeague.LateLeagueController(new GrifballWebApp.Application.LateLeague.MatchmakingStatsService(_context));
+        var controller = new GrifballWebApp.Server.LateLeague.LateLeagueController(new GrifballWebApp.Application.LateLeague.MatchmakingStatsService(_context), new GrifballWebApp.Infrastructure.Matchmaking.LowPriorityService(_context, Options.Create(new GrifballWebApp.Application.Discord.DiscordOptions())));
 
         var seasons = await controller.GetSeasons(CancellationToken.None);
         var season = (await controller.GetSeason(seasons.Single().MatchmakingSeasonID, CancellationToken.None)).Value!;
@@ -575,7 +575,7 @@ public class HistoricalImportRecordedGamesTests
 
         var lines = await new GrifballWebApp.Application.LateLeague.MatchmakingStatsService(_context).GetAsync(userID: users[101]);
 
-        var queue = await new GrifballWebApp.Server.LateLeague.LateLeagueController(new GrifballWebApp.Application.LateLeague.MatchmakingStatsService(_context)).GetQueue(CancellationToken.None);
+        var queue = await new GrifballWebApp.Server.LateLeague.LateLeagueController(new GrifballWebApp.Application.LateLeague.MatchmakingStatsService(_context), new GrifballWebApp.Infrastructure.Matchmaking.LowPriorityService(_context, Options.Create(new GrifballWebApp.Application.Discord.DiscordOptions()))).GetQueue(CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {

@@ -22,6 +22,8 @@ public class QueueStatusDto
     public required bool HasGamertag { get; set; }
     public required bool InQueue { get; set; }
     public required bool InMatch { get; set; }
+    /// <summary>Late League games the signed-in player still has to play on low priority (matched after everyone else); 0 when not on it.</summary>
+    public required int LowPriorityGames { get; set; }
 }
 
 /// <summary>
@@ -62,10 +64,10 @@ public class QueueController : ControllerBase
             return this.UnauthorizedProblem("You must be signed in to queue");
         if (!_open)
             return this.ConflictProblem(QueueMessages.LateLeagueOff);
-        var (result, count) = await _membership.Join(userId, ct);
-        if (result is not QueueJoinResult.Joined)
-            return this.ConflictProblem(QueueMessages.For(result));
-        return Joined(count);
+        var joined = await _membership.Join(userId, ct);
+        if (joined.Result is not QueueJoinResult.Joined)
+            return this.ConflictProblem(QueueMessages.For(joined.Result));
+        return Joined(joined.Count, joined.LowPriorityGames);
     }
 
     /// <summary>Allowed even where matchmaking is off: nobody should be stuck in the queue.</summary>
@@ -86,8 +88,8 @@ public class QueueController : ControllerBase
     }
 
     /// <summary>After a join: the player has a gamertag and is not in a match, or it would have been refused.</summary>
-    private QueueStatusDto Joined(int count)
-        => new() { Count = count, Open = _open, SignedIn = true, HasGamertag = true, InQueue = true, InMatch = false };
+    private QueueStatusDto Joined(int count, int lowPriorityGames)
+        => new() { Count = count, Open = _open, SignedIn = true, HasGamertag = true, InQueue = true, InMatch = false, LowPriorityGames = lowPriorityGames };
 
     /// <summary>The signed-in player's part is one query, with the size (<see cref="IQueueRepository.PlayerState"/>).</summary>
     private async Task<QueueStatusDto> StatusOf(int? userId, CancellationToken ct)
@@ -102,10 +104,11 @@ public class QueueController : ControllerBase
                 HasGamertag = player.HasGamertag,
                 InQueue = player.InQueue,
                 InMatch = player.InMatch,
+                LowPriorityGames = player.LowPriorityGames,
             };
         }
 
         // Signed out, or signed in as a user that is gone
-        return new QueueStatusDto { Count = await _queue.Count(ct), Open = _open, SignedIn = userId is not null, HasGamertag = false, InQueue = false, InMatch = false };
+        return new QueueStatusDto { Count = await _queue.Count(ct), Open = _open, SignedIn = userId is not null, HasGamertag = false, InQueue = false, InMatch = false, LowPriorityGames = 0 };
     }
 }

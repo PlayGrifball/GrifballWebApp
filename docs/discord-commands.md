@@ -86,6 +86,7 @@ test sends every registered command and fails one whose first answer isn't a def
 | `/admin match report\|forfeit\|undo\|time` | Commissioner |
 | `/admin season generate`, `/admin bracket create\|seed`, `/admin draft lock\|unlock` | Commissioner. Generate and create name their season and are refused once a match is played (on the site too): they replace the matches |
 | `/admin schedule show\|run\|apply` | Commissioner or Sysadmin |
+| `/admin lowpriority set\|list` | Commissioner or Sysadmin. `set` puts a player on Late League low priority for 1 to 50 games (0 takes them off it): the queue matches them only after every player who isn't, each game they play counts one off, and going on it from none forfeits a game (a loss, MMR and streak as one played). Changing the games left forfeits nothing more. The site's Late League page has the same, for staff |
 | `/admin halo pull`, `/admin medals`, `/admin jobs list\|run\|pause`, `/admin claims list\|approve\|reject` | Sysadmin |
 
 A yes/no option left out opens a modal that asks for it, the command's other answers kept: `/reschedule decide` without `approve` (Approve or Reject, with the notes), `/admin bracket create` without `double_elimination` (a checkbox), `/admin jobs pause` without `paused` (Pause or Resume). Given, the command runs as typed.

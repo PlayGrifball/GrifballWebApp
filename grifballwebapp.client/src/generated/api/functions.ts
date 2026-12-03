@@ -215,6 +215,10 @@ export type { GetLateLeagueSeasons$Params as GetLateLeagueSeasons$Params } from 
 export { getLateLeagueSeasons as getLateLeagueSeasons } from './fn/late-league/get-late-league-seasons';
 export type { GetLateLeagueSeason$Params as GetLateLeagueSeason$Params } from './fn/late-league/get-late-league-season';
 export { getLateLeagueSeason as getLateLeagueSeason } from './fn/late-league/get-late-league-season';
+export type { GetLowPriorityPlayers$Params as GetLowPriorityPlayers$Params } from './fn/late-league/get-low-priority-players';
+export { getLowPriorityPlayers as getLowPriorityPlayers } from './fn/late-league/get-low-priority-players';
+export type { SetLowPriority$Params as SetLowPriority$Params } from './fn/late-league/set-low-priority';
+export { setLowPriority as setLowPriority } from './fn/late-league/set-low-priority';
 export type { GetLateLeagueEvents$Params as GetLateLeagueEvents$Params } from './fn/late-league-events/get-late-league-events';
 export { getLateLeagueEvents as getLateLeagueEvents } from './fn/late-league-events/get-late-league-events';
 export type { CreateLateLeagueEvent$Params as CreateLateLeagueEvent$Params } from './fn/late-league-events/create-late-league-event';

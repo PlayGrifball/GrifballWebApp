@@ -688,7 +688,7 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
               { seasonID: 13, name: 'Winter Campaign', start: '2026-11-20T00:00:00Z', end: '2027-02-15T00:00:00Z', eventType: 'Season' },
             ]),
     // The home page's matchmaking queue panel (its live updates come over hub/LiveHub, which hubMock.mts answers)
-    '/api/queue': answer('getQueueStatus', { count: 6, open: true, signedIn: role !== 'anon', hasGamertag: role !== 'anon', inQueue: false, inMatch: false }),
+    '/api/queue': answer('getQueueStatus', { count: 6, open: true, signedIn: role !== 'anon', hasGamertag: role !== 'anon', inQueue: false, inMatch: false, lowPriorityGames: 0 }),
     // The season list: the home page's past seasons and the seasons page (the backfilled season 5 among them)
     '/api/seasons': answer('getSeasonList', {
               totalCount: 7,
@@ -953,6 +953,7 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     '/api/xuid-lookups/status': answer('getXuidLookupStatus', { placeholders: 12, due: 3, found: 7, notFound: 1, failed: 1, lastLookedUpAt: '2026-10-29T09:00:00Z' }),
     // A franchise's seasons, from its team of this season (the team page's "Franchise history" link)
     '/api/teams/1/history': answer('history', teamHistory),
+    '/api/late-league/low-priority': answer('getLowPriorityPlayers', [{ userID: 7, name: 'Leaver', gamesLeft: 3 }]),
     '/api/late-league/queue': answer('getLateLeagueQueue', { gameCount: 96, voteDecidedGameCount: 0, players: lateLeaguePlayers(null) }),
     '/api/late-league/seasons': answer('getLateLeagueSeasons', lateLeagueSeasons),
     '/api/late-league/seasons/3': answer('getLateLeagueSeason', { season: lateLeagueSeasons[0], players: lateLeaguePlayers(lateLeagueSeasons[0]), ladder: lateLeagueLadder }),

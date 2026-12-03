@@ -16,7 +16,8 @@ namespace GrifballWebApp.Domain.Players;
 /// made a real one or back (<see cref="BecomeRealUser"/>, <see cref="BecomeDummy"/>): the placeholder's lifecycle;</item>
 /// <item>linked to a Discord account (<see cref="LinkDiscord(long)"/>), a region chosen (<see cref="ChooseRegion"/>), a
 /// display name given (<see cref="Rename"/>);</item>
-/// <item>a Late League result recorded (<see cref="RecordLateLeagueWin"/>, <see cref="RecordLateLeagueLoss"/>);</item>
+/// <item>a Late League result recorded (<see cref="RecordLateLeagueWin"/>, <see cref="RecordLateLeagueLoss"/>), and a low
+/// priority given or lifted (<see cref="SetLowPriority"/>);</item>
 /// <item>a merge taking the source's accounts, record and experiences (<see cref="TakeXboxFrom"/>,
 /// <see cref="TakeDiscordFrom"/>, <see cref="TakeLateLeagueRecordFrom"/>, <see cref="TakeExperiencesFrom"/>).</item>
 /// </list>
@@ -30,6 +31,8 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
     public const int DisplayNameMaxLength = 30;
     /// <summary>A new player's Late League MMR.</summary>
     public const int StartingMMR = 1000;
+    /// <summary>The most Late League games a low priority lasts (<see cref="SetLowPriority"/>).</summary>
+    public const int MaxLowPriorityGames = 50;
 
     /// <summary>For EF. A user begins through <see cref="Register"/> or <see cref="ImportPlaceholder"/>.</summary>
     private User() => SecurityStamp = Guid.NewGuid().ToString();
@@ -201,6 +204,8 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
     public int LossStreak { get; private set; }
     public int Wins { get; private set; }
     public int Losses { get; private set; }
+    /// <summary>Late League games left to play on low priority (<see cref="SetLowPriority"/>); 0 when not on it.</summary>
+    public int LowPriorityGames { get; private set; }
 
     // The audit columns: the audit interceptor's alone, through IAuditStamp
     public int? CreatedByID { get; private set; }
@@ -380,6 +385,7 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         var bonus = WinStreak >= rules.WinThreshold ? Math.Min(rules.MaxBonus, (WinStreak - rules.WinThreshold + 1) * rules.BonusPerWin) : 0;
         var gained = rules.Gain + bonus;
         MMR += gained;
+        ServeLowPriorityGame();
         _raised.Add(new LateLeagueGameRecorded(this, Won: true, MmrBefore: MMR - gained));
         return gained;
     }
@@ -390,6 +396,15 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
     /// </summary>
     public int RecordLateLeagueLoss(LateLeagueRules rules)
     {
+        var lost = Lose(rules);
+        ServeLowPriorityGame();
+        _raised.Add(new LateLeagueGameRecorded(this, Won: false, MmrBefore: MMR + lost));
+        return lost;
+    }
+
+    /// <summary>A loss's record and MMR (<see cref="RecordLateLeagueLoss"/>), for a game played or forfeited. Returns the MMR lost.</summary>
+    private int Lose(LateLeagueRules rules)
+    {
         ArgumentNullException.ThrowIfNull(rules);
         Losses++;
         LossStreak++;
@@ -397,8 +412,38 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         var penalty = LossStreak >= rules.LossThreshold ? Math.Min(rules.MaxPenalty, (LossStreak - rules.LossThreshold + 1) * rules.PenaltyPerLoss) : 0;
         var lost = Math.Min(MMR, rules.Loss + penalty);
         MMR -= lost;
-        _raised.Add(new LateLeagueGameRecorded(this, Won: false, MmrBefore: MMR + lost));
         return lost;
+    }
+
+    /// <summary>
+    /// Staff putting the player on Late League low priority for <paramref name="games"/> games, or taking them off it (0).
+    /// While on it, the queue matches them only after every player who isn't (<see cref="QueuedPlayer.MatchUp"/>), and each
+    /// Late League game they play, won or lost, is one served. Going on it from none forfeits a game: a loss, recorded as
+    /// one played (MMR, streak). Changing how many are left forfeits nothing more.
+    /// </summary>
+    public LowPriorityChange SetLowPriority(int games, LateLeagueRules rules)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+        ArgumentOutOfRangeException.ThrowIfNegative(games);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(games, MaxLowPriorityGames);
+        if (games == LowPriorityGames)
+            return new(LowPriorityResult.Unchanged, 0);
+
+        var wasOn = LowPriorityGames > 0;
+        LowPriorityGames = games;
+        var forfeited = !wasOn ? Lose(rules) : 0;
+        Changed();
+        _raised.Add(new LowPriorityChanged(this, games, forfeited));
+        return new(games == 0 ? LowPriorityResult.Lifted : wasOn ? LowPriorityResult.Changed : LowPriorityResult.Given, forfeited);
+    }
+
+    /// <summary>A Late League game played while on low priority: one fewer left to serve.</summary>
+    private void ServeLowPriorityGame()
+    {
+        if (LowPriorityGames == 0)
+            return;
+        LowPriorityGames--;
+        _raised.Add(new LowPriorityChanged(this, LowPriorityGames, 0));
     }
 
     /// <summary>A merge: the source's Xbox account becomes this user's, in place of any it had, and the source is untied.
@@ -430,14 +475,28 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
 
     /// <summary>
     /// A merge: the source's Late League games join this user's record. The MMR is the two weighted by games played, and the
-    /// streak the source's when this user has played none; the source is left with no games and no streak.
+    /// streak the source's when this user has played none; the source is left with no games and no streak. A low priority
+    /// either owes is kept, the longer of the two (one person), and the source's lifted.
     /// </summary>
     public void TakeLateLeagueRecordFrom(User from)
     {
         ArgumentNullException.ThrowIfNull(from);
         var games = Wins + Losses;
         var theirs = from.Wins + from.Losses;
-        if (from == this || theirs == 0)
+        if (from == this)
+            return;
+        // One person: the longer penalty they still owe
+        if (from.LowPriorityGames > 0)
+        {
+            var kept = Math.Max(LowPriorityGames, from.LowPriorityGames);
+            if (kept != LowPriorityGames)
+                _raised.Add(new LowPriorityChanged(this, kept, 0));
+            LowPriorityGames = kept;
+            from.LowPriorityGames = 0;
+            Changed();
+            from.Changed();
+        }
+        if (theirs == 0)
             return;
         MMR = (int)Math.Round(((double)MMR * games + (double)from.MMR * theirs) / (games + theirs));
         if (games == 0)
@@ -525,6 +584,22 @@ public enum RegionChoice
     Unchanged,
     /// <summary>The import's region, refused: the user or a sysadmin chose the one the user has.</summary>
     KeptChosen,
+}
+
+/// <summary>What <see cref="User.SetLowPriority"/> did, and the MMR the forfeit it began with took (0 for none).</summary>
+public sealed record LowPriorityChange(LowPriorityResult Result, int MmrForfeited);
+
+/// <summary>What <see cref="User.SetLowPriority"/> did.</summary>
+public enum LowPriorityResult
+{
+    /// <summary>On low priority from none: a game forfeited.</summary>
+    Given,
+    /// <summary>On it already: the games left changed, nothing forfeited.</summary>
+    Changed,
+    /// <summary>Taken off it.</summary>
+    Lifted,
+    /// <summary>It was that already.</summary>
+    Unchanged,
 }
 
 /// <summary>

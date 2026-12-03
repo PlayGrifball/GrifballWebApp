@@ -8,7 +8,7 @@ using GrifballWebApp.Application.Queries;
 namespace GrifballWebApp.Application.Matchmaking;
 
 /// <summary>A player's place in matchmaking, and the queue's size, read together (<see cref="IQueueRepository.PlayerState"/>).</summary>
-public sealed record QueuePlayerState(int UserId, bool HasGamertag, bool InQueue, bool InMatch, int QueueCount);
+public sealed record QueuePlayerState(int UserId, bool HasGamertag, bool InQueue, bool InMatch, int QueueCount, int LowPriorityGames = 0);
 
 public interface IQueueRepository
 {
@@ -68,7 +68,8 @@ public class QueueRepository : IQueueRepository
                 x.XboxUserID != null,
                 x.QueuedPlayer != null,
                 x.MatchedPlayers.AsQueryable().Any(MatchedPlayer.InActiveMatch),
-                _context.QueuedPlayer.Count()))
+                _context.QueuedPlayer.Count(),
+                x.LowPriorityGames))
             .FirstOrDefaultAsync(ct);
 
     public async Task<QueuedPlayer[]> GetQueuePlayersWithInfo(CancellationToken ct)

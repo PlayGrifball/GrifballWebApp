@@ -348,6 +348,33 @@ internal sealed class QueueMembershipUnitTests : ApplicationDbContextTests
         Assert.That(QueueMessages.For(result), Is.EqualTo(expected));
     }
 
+    [Test]
+    public void QueueMessages_JoinedOnLowPriority_SaysForHowLong()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(QueueMessages.For(new QueueJoinOutcome(QueueJoinResult.Joined, 3, LowPriorityGames: 2)),
+                Is.EqualTo("You have joined the Late League queue! 🎉\nYou are on low priority for 2 more games: players who aren't are matched first."));
+            Assert.That(QueueMessages.For(new QueueJoinOutcome(QueueJoinResult.Joined, 3, LowPriorityGames: 1)), Does.EndWith("for 1 more game: players who aren't are matched first."));
+            Assert.That(QueueMessages.For(new QueueJoinOutcome(QueueJoinResult.Joined, 3)), Is.EqualTo("You have joined the Late League queue! 🎉"), "Not on it");
+            Assert.That(QueueMessages.For(new QueueJoinOutcome(QueueJoinResult.InMatch, 0, LowPriorityGames: 2)), Is.EqualTo("You are already in a Late League match!"), "Refused: only why");
+        }
+    }
+
+    [Test]
+    public async Task Join_OnLowPriority_SaysHowManyGamesAreLeft()
+    {
+        var queue = Substitute.For<IQueueRepository>();
+        queue.PlayerState(GamerID, Arg.Any<CancellationToken>())
+            .Returns(new QueuePlayerState(GamerID, HasGamertag: true, InQueue: false, InMatch: false, QueueCount: 0, LowPriorityGames: 4));
+        queue.AddPlayerToQueue(Arg.Any<QueuedPlayer>(), Arg.Any<CancellationToken>()).Returns(true);
+        queue.Count(Arg.Any<CancellationToken>()).Returns(1);
+
+        var joined = await new QueueMembership(queue, Context).Join(GamerID);
+
+        Assert.That(joined, Is.EqualTo(new QueueJoinOutcome(QueueJoinResult.Joined, 1, LowPriorityGames: 4)));
+    }
+
     [TestCase(QueueLeaveResult.NotInQueue, "You are not in the Late League queue.")]
     [TestCase(QueueLeaveResult.Left, "You have left the Late League queue")]
     public void QueueMessages_ForEachLeaveResult(QueueLeaveResult result, string expected)

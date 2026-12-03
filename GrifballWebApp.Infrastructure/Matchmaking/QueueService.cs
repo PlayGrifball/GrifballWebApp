@@ -323,8 +323,7 @@ public class QueueService
     /// </summary>
     private static async Task HandleWinnersAndLosers(IOptions<DiscordOptions> discordOptions, GrifballContext context, MatchedMatch match, IEnumerable<Domain.Players.User> winners, IEnumerable<Domain.Players.User> losers, CancellationToken ct)
     {
-        var o = discordOptions.Value;
-        var rules = new LateLeagueRules(o.KFactor, o.WinThreshold, o.BonusPerWin, o.MaxBonus, o.LossThreshold, o.PenaltyPerLoss, o.MaxPenalty);
+        var rules = discordOptions.Value.LateLeagueRules();
 
         foreach (var player in winners)
             match.RecordMmrChange(player.Id, player.RecordLateLeagueWin(rules));

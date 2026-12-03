@@ -185,6 +185,25 @@ public class QueueServiceTests : SqliteContextFixture
     }
 
     [Test]
+    public async Task Go_LowPriorityPlayer_WaitsWhileOthersFillTheMatch()
+    {
+        var players = await SeedUsers(3);
+        players[0].SetLowPriority(1, _options.LateLeagueRules());
+        await Context.SaveChangesAsync();
+        await QueuePlayers(players); // The low priority player queued first
+
+        await Service().Go(CancellationToken.None);
+
+        var match = await Context.MatchedMatches.Include(m => m.HomeTeam.Players).Include(m => m.AwayTeam.Players).SingleAsync();
+        var stillQueued = await Context.QueuedPlayer.Select(x => x.UserID).ToListAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(match.Players.Select(p => p.UserID), Is.EquivalentTo(new[] { players[1].Id, players[2].Id }));
+            Assert.That(stillQueued, Is.EqualTo(new[] { players[0].Id }));
+        }
+    }
+
+    [Test]
     public async Task Go_FewerPlayersThanAMatchNeeds_QueuesNoMatch()
     {
         await QueuePlayers(await SeedUsers(1));

@@ -80,15 +80,17 @@ public class QueuedPlayer : AuditableEntity
 
     /// <summary>
     /// The players matched out of <paramref name="queue"/>: as many whole matches of <paramref name="playersPerMatch"/> as
-    /// it holds, the longest queued first, a match's players in queue order. The rest stay queued. Their spots go once
-    /// they are in their matches.
+    /// it holds, the longest queued first, a match's players in queue order. Players on low priority
+    /// (<see cref="User.LowPriorityGames"/>) come after all the others, so they fill only the places nobody else can. The
+    /// rest stay queued. Their spots go once they are in their matches. Needs the spots' users loaded to see low priority.
     /// </summary>
     public static IReadOnlyList<IReadOnlyList<QueuedPlayer>> MatchUp(IEnumerable<QueuedPlayer> queue, int playersPerMatch)
     {
         if (playersPerMatch <= 0)
             return [];
         return queue
-            .OrderBy(x => x.JoinedAt) // Longest queued get to play first
+            .OrderBy(x => x.User is { LowPriorityGames: > 0 }) // Low priority last
+            .ThenBy(x => x.JoinedAt) // Longest queued get to play first
             .Chunk(playersPerMatch)
             .Where(x => x.Length == playersPerMatch)
             .ToList();

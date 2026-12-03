@@ -22,6 +22,7 @@ public partial class EntityConfigurationUnitTests
             Assert.That(entity.FindCheckConstraint("CK_Auth_Users_RegionHasSource")!.Sql, Is.EqualTo(UserConfiguration.RegionHasSource));
             Assert.That(entity.FindCheckConstraint("CK_Auth_Users_LateLeagueRecord")!.Sql, Is.EqualTo(
                 "MMR >= 0 AND Wins >= 0 AND Losses >= 0 AND WinStreak >= 0 AND LossStreak >= 0 AND (WinStreak = 0 OR LossStreak = 0) AND WinStreak <= Wins AND LossStreak <= Losses"));
+            Assert.That(entity.FindCheckConstraint("CK_Auth_Users_LowPriorityGames")!.Sql, Is.EqualTo("LowPriorityGames >= 0 AND LowPriorityGames <= 50"));
             Assert.That(MaxLengthOf(entity, nameof(User.DisplayName)), Is.EqualTo(User.DisplayNameMaxLength));
             Assert.That(IsIgnored(entity, nameof(User.IsImportPlaceholder)), Is.True, "Worked out from the user name");
             var queued = ForeignKeyOf(entity, nameof(User.QueuedPlayer));

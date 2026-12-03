@@ -7228,6 +7228,11 @@ namespace GrifballWebApp.Migrations.Postgres.Migrations
                     b.Property<int>("Losses")
                         .HasColumnType("integer");
 
+                    b.Property<int>("LowPriorityGames")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
                     b.Property<int>("MMR")
                         .HasColumnType("integer");
 
@@ -7330,6 +7335,8 @@ namespace GrifballWebApp.Migrations.Postgres.Migrations
 
                             t.HasCheckConstraint("CK_Auth_Users_LateLeagueRecord", "\"MMR\" >= 0 AND \"Wins\" >= 0 AND \"Losses\" >= 0 AND \"WinStreak\" >= 0 AND \"LossStreak\" >= 0 AND (\"WinStreak\" = 0 OR \"LossStreak\" = 0) AND \"WinStreak\" <= \"Wins\" AND \"LossStreak\" <= \"Losses\"");
 
+                            t.HasCheckConstraint("CK_Auth_Users_LowPriorityGames", "\"LowPriorityGames\" >= 0 AND \"LowPriorityGames\" <= 50");
+
                             t.HasCheckConstraint("CK_Auth_Users_RegionHasSource", "(\"RegionID\" IS NULL AND \"RegionSource\" IS NULL) OR (\"RegionID\" IS NOT NULL AND \"RegionSource\" IS NOT NULL)");
                         });
                 });
@@ -7396,6 +7403,10 @@ namespace GrifballWebApp.Migrations.Postgres.Migrations
                     b.Property<int?>("Losses")
                         .HasColumnType("integer")
                         .HasColumnName("Losses");
+
+                    b.Property<int?>("LowPriorityGames")
+                        .HasColumnType("integer")
+                        .HasColumnName("LowPriorityGames");
 
                     b.Property<int?>("MMR")
                         .HasColumnType("integer")

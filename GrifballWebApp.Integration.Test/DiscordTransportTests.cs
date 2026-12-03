@@ -554,6 +554,8 @@ public class DiscordTransportTests
         new object[] { "admin claims list", Array.Empty<(string, string)>() },
         new object[] { "admin claims approve", new[] { ("claim", "1") } },
         new object[] { "admin claims reject", new[] { ("claim", "1"), ("reason", "No") } },
+        new object[] { "admin lowpriority list", Array.Empty<(string, string)>() },
+        new object[] { "admin lowpriority set", new[] { ("player", "Nobody"), ("games", "2") } },
         new object[] { "matches", Array.Empty<(string, string)>() },
     ];
 

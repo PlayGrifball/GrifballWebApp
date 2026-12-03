@@ -192,6 +192,7 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
             .AddSingleton<ApplicationCommandService<ApplicationCommandContext>>(SlashCommands)
             .AddSingleton(new HelpCommandsHandler(SlashCommands, urls))
             .AddSingleton(admin)
+            .AddSingleton(new LowPriorityCommandsHandler(caller, lookups, new GrifballWebApp.Infrastructure.Matchmaking.LowPriorityService(Db, MsOptions.Create(new GrifballWebApp.Application.Discord.DiscordOptions()))))
             .AddSingleton(new PersonalCommandsHandler(caller, lookups, membership, queue, null!, new RegionService(Db),
                 new UserGamertagClaimService(Db, new GamertagMatching(Db), _time, MsOptions.Create(new UserClaimOptions())), signups, seasons,
                 new AvailabilityService(Db), reschedules, urls, new SignupButtonHandler(Db, signups, urls), suggestions))
@@ -292,6 +293,8 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
     [TestCase("admin claims list", "", "Pending gamertag claims")]
     [TestCase("admin claims approve", "claim={claimA}", "Approved.")]
     [TestCase("admin claims reject", "claim={claimB}|reason=No", "Rejected.")]
+    [TestCase("admin lowpriority list", "", LowPriorityCommandsHandler.NoneOnIt)]
+    [TestCase("admin lowpriority set", "player=Staffer|games=0", "Not on low priority.")]
     [TestCase("reschedule suggest", "match={match}", "I have no time to suggest for that match: its season has no timeslots left, or it's missing a team.")]
     [TestCase("reschedule pending", "", "Pending reschedules")]
     [TestCase("reschedule decide", "request=999|approve=true|notes=Fine", "Reschedule request not found")]

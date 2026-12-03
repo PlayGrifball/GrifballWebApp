@@ -62,6 +62,7 @@ public class ProgramStartupTests
         "GrifballWebApp.Server.Commands.AdminCommands+Draft",
         "GrifballWebApp.Server.Commands.AdminCommands+Halo",
         "GrifballWebApp.Server.Commands.AdminCommands+Jobs",
+        "GrifballWebApp.Server.Commands.AdminCommands+LowPriority",
         "GrifballWebApp.Server.Commands.AdminCommands+Match",
         "GrifballWebApp.Server.Commands.AdminCommands+Schedule",
         "GrifballWebApp.Server.Commands.AdminCommands+Season",

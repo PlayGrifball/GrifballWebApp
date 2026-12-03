@@ -22,6 +22,11 @@
         <button type="button" class="hud-btn hud-btn--primary" [disabled]="busy()" (click)="join()">Join the queue</button>
       }
     </div>
+    @if (s.lowPriorityGames > 0) {
+      <p class="late-league-queue__low-priority hud-muted">
+        You are on low priority for {{s.lowPriorityGames}} more {{s.lowPriorityGames === 1 ? 'game' : 'games'}}: players who aren't are matched first.
+      </p>
+    }
     @if (message(); as m) {
       <p class="late-league-queue__message hud-muted" role="status">{{m}}</p>
     }

@@ -16,9 +16,15 @@ import { getLateLeagueSeason } from '../fn/late-league/get-late-league-season';
 import { GetLateLeagueSeason$Params } from '../fn/late-league/get-late-league-season';
 import { getLateLeagueSeasons } from '../fn/late-league/get-late-league-seasons';
 import { GetLateLeagueSeasons$Params } from '../fn/late-league/get-late-league-seasons';
+import { getLowPriorityPlayers } from '../fn/late-league/get-low-priority-players';
+import { GetLowPriorityPlayers$Params } from '../fn/late-league/get-low-priority-players';
+import { LowPriorityPlayerDto } from '../models/low-priority-player-dto';
+import { LowPriorityResultDto } from '../models/low-priority-result-dto';
 import { MatchmakingQueueDto } from '../models/matchmaking-queue-dto';
 import { MatchmakingSeasonDetailDto } from '../models/matchmaking-season-detail-dto';
 import { MatchmakingSeasonDto } from '../models/matchmaking-season-dto';
+import { setLowPriority } from '../fn/late-league/set-low-priority';
+import { SetLowPriority$Params } from '../fn/late-league/set-low-priority';
 
 @Injectable({ providedIn: 'root' })
 export class LateLeagueService extends BaseService {
@@ -128,6 +134,78 @@ export class LateLeagueService extends BaseService {
     const resp = this.getLateLeagueSeason$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<MatchmakingSeasonDetailDto>): MatchmakingSeasonDetailDto => r.body)
+    );
+  }
+
+  /** Path part for operation `getLowPriorityPlayers()` */
+  static readonly GetLowPriorityPlayersPath = '/late-league/low-priority';
+
+  /**
+   * The players on low priority, most games left first (staff). A read: a token may call it.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getLowPriorityPlayers()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getLowPriorityPlayers$Response(params?: GetLowPriorityPlayers$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<LowPriorityPlayerDto>>> {
+    const obs = getLowPriorityPlayers(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * The players on low priority, most games left first (staff). A read: a token may call it.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getLowPriorityPlayers$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getLowPriorityPlayers(params?: GetLowPriorityPlayers$Params, context?: HttpContext): Observable<Array<LowPriorityPlayerDto>> {
+    const resp = this.getLowPriorityPlayers$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<Array<LowPriorityPlayerDto>>): Array<LowPriorityPlayerDto> => r.body)
+    );
+  }
+
+  /** Path part for operation `setLowPriority()` */
+  static readonly SetLowPriorityPath = '/late-league/low-priority/{userID}';
+
+  /**
+   * Puts a player on low priority for some games (going on it from none forfeits a game, a loss), changes how many are
+   * left, or takes them off it (0). Staff. It changes a player's MMR and record (the forfeit): browser only.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `setLowPriority()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  setLowPriority$Response(params: SetLowPriority$Params, context?: HttpContext): Observable<StrictHttpResponse<LowPriorityResultDto>> {
+    const obs = setLowPriority(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Puts a player on low priority for some games (going on it from none forfeits a game, a loss), changes how many are
+   * left, or takes them off it (0). Staff. It changes a player's MMR and record (the forfeit): browser only.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `setLowPriority$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  setLowPriority(params: SetLowPriority$Params, context?: HttpContext): Observable<LowPriorityResultDto> {
+    const resp = this.setLowPriority$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<LowPriorityResultDto>): LowPriorityResultDto => r.body)
     );
   }
 
