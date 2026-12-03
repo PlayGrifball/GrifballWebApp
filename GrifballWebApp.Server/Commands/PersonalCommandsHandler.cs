@@ -91,7 +91,8 @@ public class PersonalCommandsHandler
             { InQueue: true } => "\nYou are in the queue.",
             _ => "\nYou are not in the queue.",
         };
-        await context.Reply($"{count} {(count == 1 ? "player is" : "players are")} in the Late League queue.{you}");
+        var lowPriority = player is { LowPriorityGames: > 0 and var games } ? $"\n{QueueMessages.LowPriority(games)}" : "";
+        await context.Reply($"{count} {(count == 1 ? "player is" : "players are")} in the Late League queue.{you}{lowPriority}");
     }
 
     /// <summary>Joins the queue on <see cref="QueueMembership"/>'s rules, as the button and the site do.</summary>
