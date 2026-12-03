@@ -54,9 +54,6 @@ public class SelfMergeService : ISelfMergeService
             .Where(l => l.LoginProvider == loginProvider && l.ProviderKey == providerKey)
             .Select(l => (int?)l.UserId)
             .FirstOrDefaultAsync(ct);
-        // The bot's link is the same proof for a Discord account: an account may hold it with no login yet
-        if (otherId is null && DiscordAccountLinkService.TryGetDiscordUserId(loginProvider, providerKey, out var discordId))
-            otherId = await _context.Users.Where(u => u.DiscordUserID == discordId && !u.IsDummyUser).Select(u => (int?)u.Id).FirstOrDefaultAsync(ct);
         if (otherId is not { } other || other == userId)
             return null;
 

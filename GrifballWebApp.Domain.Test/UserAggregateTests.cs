@@ -136,6 +136,22 @@ public class UserAggregateTests
     }
 
     [Test]
+    public void APlaceholderTakingAMain_GetsNoSignIn()
+    {
+        var from = User.Register("alice");
+        from.TieToXbox(10);
+        var placeholder = User.ImportPlaceholder("historical:Tag", "Tag", null);
+
+        placeholder.TakeXboxFrom(from, from.UserLogins.Single());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(placeholder.XboxUserID, Is.EqualTo(10));
+            Assert.That(placeholder.UserLogins, Is.Empty, "Nobody signs in as a placeholder");
+        }
+    }
+
+    [Test]
     public void ALoginThatIsAMain_CantBeLetGo()
     {
         var user = User.Register("alice");

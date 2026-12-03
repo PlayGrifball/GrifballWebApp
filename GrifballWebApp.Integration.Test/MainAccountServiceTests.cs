@@ -394,4 +394,21 @@ public class MainAccountServiceTests
             Assert.That(await fresh.Users.AnyAsync(u => u.IsDummyUser), Is.False, "Their past under that name is theirs");
         }
     }
+
+    [Test]
+    public async Task AMergeThatRolledBackItself_IsStillReportedAsTheRefusal()
+    {
+        _context.Users.Add(User.ImportPlaceholder("historical:Two", "Two", 200));
+        await _context.SaveChangesAsync();
+        var merges = Substitute.For<IUserMergeService>();
+        merges.Merge(default, default, default, default).ReturnsForAnyArgs(async _ =>
+        {
+            await _context.RollbackTransactionAsync();
+            throw new MergeConflictException("two teams");
+        });
+
+        var refusal = await new MainAccountService(_context, _xboxUsers, merges, new GamertagMatching(_context)).AddLogin(_user.Id, "Xbox", "200", main: true);
+
+        Assert.That(refusal, Does.Contain("two teams"));
+    }
 }

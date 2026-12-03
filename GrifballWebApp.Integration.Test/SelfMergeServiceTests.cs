@@ -51,7 +51,7 @@ public class SelfMergeServiceTests
     }
 
     [Test]
-    public async Task ADiscordTheBotLinkedToAnotherAccount_IsOfferedToo()
+    public async Task ADiscordTheBotLinkedToAnotherAccount_IsOffered_ByItsLogin()
     {
         _context.DiscordUsers.Add(DiscordUser.FromDiscord(7, "otherdiscord"));
         _context.Users.Add(User.Seed(userName: "linked", normalizedUserName: "LINKED", discordUserID: 7));
@@ -188,5 +188,18 @@ public class SelfMergeServiceTests
         var refusal = await _service.Merge(_mine.Id, _other.Id);
 
         Assert.That(refusal, Is.Null);
+    }
+
+    [Test]
+    public async Task AnAccountWithNoNameToShow_IsStillOffered()
+    {
+        var nameless = User.Seed(userName: "nameless", normalizedUserName: "NAMELESS");
+        _context.Users.Add(nameless);
+        await _context.SaveChangesAsync();
+        await Login(nameless, "Google", "g");
+
+        var offer = await _service.Offer(_mine.Id, "Google", "g");
+
+        Assert.That(offer?.Name, Is.EqualTo("your other account"));
     }
 }

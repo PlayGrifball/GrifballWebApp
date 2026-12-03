@@ -96,8 +96,7 @@ public class UserMergeService : IUserMergeService
 
         // The main accounts first, each with its login; then the rest of the logins
         await TransferAccounts(mergeTo, mergeFrom, options, ct);
-        if (options.TransferLogins)
-            MoveLogins(mergeTo, mergeFrom, logins, options);
+        MoveLogins(mergeTo, mergeFrom, logins, options);
         await LinkDiscordFromLogin(mergeTo, logins, sourceDiscord, options, ct);
 
         if (options.TransferTeamPlayers)
@@ -205,7 +204,7 @@ public class UserMergeService : IUserMergeService
     private static void MoveLogins(User mergeTo, User mergeFrom, List<UserLogin> logins, MergeOptions options)
     {
         // Those a transferred account took along are the target's already
-        foreach (var login in logins.Where(l => l.User != mergeTo))
+        foreach (var login in logins.Where(l => options.TransferLogins && l.User != mergeTo))
         {
             if (mergeFrom.IsMainAccountLogin(login.LoginProvider, login.ProviderKey))
             {

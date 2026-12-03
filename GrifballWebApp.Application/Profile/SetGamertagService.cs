@@ -87,7 +87,7 @@ public class SetGamertagService : ISetGamertagService
             return "Failed to set gamertag, reason: " + result;
         }
 
-        if (await IsAnothersSignIn(xboxUser, userID, ct))
+        if (xboxUser.User is not { IsDummyUser: false } && await IsAnothersSignIn(xboxUser, userID, ct))
         {
             await _context.RollbackTransactionAsync(ct);
             return AttachedToAUser;

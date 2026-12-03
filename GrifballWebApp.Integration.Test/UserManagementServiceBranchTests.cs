@@ -384,6 +384,34 @@ public class UserManagementServiceBranchTests
         }
     }
 
+    [Test]
+    public async Task EditUser_APlaceholderMadeReal_TakesTheSignInsOfItsMainsFromWhoeverHadThem()
+    {
+        // Bob signs in with both of the placeholder's accounts beside any of his own; made a real user, they are its sign-ins
+        var discord = DiscordUser.FromDiscord(8, "eight");
+        var placeholder = User.Seed(userName: "historical:Old", normalizedUserName: "HISTORICAL:OLD", isDummyUser: true,
+            xboxUser: XboxUser.FromXbox(20, "Old"), discordUser: discord);
+        var bob = User.Seed(userName: "bobby");
+        _context.Users.AddRange(placeholder, bob);
+        await _context.SaveChangesAsync();
+        bob.AddLogin("Xbox", "20");
+        bob.AddLogin("Discord", "8");
+        await _context.SaveChangesAsync();
+        NoRoles(placeholder);
+        var edit = EditFrom(placeholder, "Old");
+        edit.IsDummyUser = false;
+
+        var result = await _service.EditUser(edit, CancellationToken.None);
+
+        _context.ChangeTracker.Clear();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.Null);
+            Assert.That(await _context.UserLogins.CountAsync(l => l.UserId == placeholder.Id), Is.EqualTo(2));
+            Assert.That(await _context.UserLogins.AnyAsync(l => l.UserId == bob.Id), Is.False);
+        }
+    }
+
     private async Task<string> XboxLoginsOf(User user)
         => string.Join(",", await _context.UserLogins.Where(l => l.UserId == user.Id && l.LoginProvider == "Xbox").OrderBy(l => l.ProviderKey).Select(l => l.ProviderKey).ToListAsync());
 
