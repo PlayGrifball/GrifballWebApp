@@ -1817,7 +1817,7 @@ namespace GrifballWebApp.Migrations.SqlServer.Migrations
 
                             t.HasCheckConstraint("CK_Matchmaking_MatchedMatches_VoteMessageNeedsThread", "VoteMessageID IS NULL OR ThreadID IS NOT NULL");
 
-                            t.HasCheckConstraint("CK_Matchmaking_MatchedMatches_WinnerSideOnlyWhenVoteDecided", "(Status = 3 AND WinnerSide IS NOT NULL) OR (Status <> 3 AND WinnerSide IS NULL)");
+                            t.HasCheckConstraint("CK_Matchmaking_MatchedMatches_WinnerSideOnlyWhenVoteDecided", "(Status IN (3, 5) AND WinnerSide IS NOT NULL) OR (Status NOT IN (3, 5) AND WinnerSide IS NULL)");
                         });
 
                     b.ToTable(tb => tb.IsTemporal(ttb =>
@@ -2299,6 +2299,85 @@ namespace GrifballWebApp.Migrations.SqlServer.Migrations
                     b.ToTable(tb => tb.IsTemporal(ttb =>
                             {
                                 ttb.UseHistoryTable("MatchmakingSeasonsHistory", "Matchmaking");
+                                ttb
+                                    .HasPeriodStart("PeriodStart")
+                                    .HasColumnName("PeriodStart");
+                                ttb
+                                    .HasPeriodEnd("PeriodEnd")
+                                    .HasColumnName("PeriodEnd");
+                            }));
+                });
+
+            modelBuilder.Entity("GrifballWebApp.Domain.LateLeague.PlayerStrike", b =>
+                {
+                    b.Property<int>("PlayerStrikeID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("PlayerStrikeID"));
+
+                    b.Property<DateTime?>("BanEndsAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("BanKind")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByID")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("GivenAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("GivenByUserID")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("LiftedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("LiftedByUserID")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("ModifiedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("ModifiedByID")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("PeriodEnd")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("PeriodEnd");
+
+                    b.Property<DateTime>("PeriodStart")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("PeriodStart");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("UserID")
+                        .HasColumnType("int");
+
+                    b.HasKey("PlayerStrikeID");
+
+                    b.HasIndex("UserID");
+
+                    b.ToTable("PlayerStrikes", "Matchmaking", t =>
+                        {
+                            t.HasCheckConstraint("CK_Matchmaking_PlayerStrikes_BanHasItsEnd", "(BanKind = 1 AND BanEndsAt IS NOT NULL) OR (BanKind IN (0, 2) AND BanEndsAt IS NULL)");
+
+                            t.HasCheckConstraint("CK_Matchmaking_PlayerStrikes_LiftedByWhom", "(LiftedAt IS NULL AND LiftedByUserID IS NULL) OR (LiftedAt IS NOT NULL AND LiftedByUserID IS NOT NULL AND BanKind <> 0)");
+                        });
+
+                    b.ToTable(tb => tb.IsTemporal(ttb =>
+                            {
+                                ttb.UseHistoryTable("PlayerStrikesHistory", "Matchmaking");
                                 ttb
                                     .HasPeriodStart("PeriodStart")
                                     .HasColumnName("PeriodStart");
@@ -4045,6 +4124,80 @@ namespace GrifballWebApp.Migrations.SqlServer.Migrations
                     b.ToTable("HaloItems", "Xbox");
                 });
 
+            modelBuilder.Entity("GrifballWebApp.Domain.Players.MmrAdjustment", b =>
+                {
+                    b.Property<int>("MmrAdjustmentID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("MmrAdjustmentID"));
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("ByUserID")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Change")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByID")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MmrAfter")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MmrBefore")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("ModifiedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("ModifiedByID")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("PeriodEnd")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("PeriodEnd");
+
+                    b.Property<DateTime>("PeriodStart")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("PeriodStart");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("UserID")
+                        .HasColumnType("int");
+
+                    b.HasKey("MmrAdjustmentID");
+
+                    b.HasIndex("UserID");
+
+                    b.ToTable("MmrAdjustments", "Auth", t =>
+                        {
+                            t.HasCheckConstraint("CK_Auth_MmrAdjustments_Moves", "MmrBefore >= 0 AND MmrAfter >= 0 AND Change <> 0 AND Change >= -500 AND Change <= 500");
+                        });
+
+                    b.ToTable(tb => tb.IsTemporal(ttb =>
+                            {
+                                ttb.UseHistoryTable("MmrAdjustmentsHistory", "Auth");
+                                ttb
+                                    .HasPeriodStart("PeriodStart")
+                                    .HasColumnName("PeriodStart");
+                                ttb
+                                    .HasPeriodEnd("PeriodEnd")
+                                    .HasColumnName("PeriodEnd");
+                            }));
+                });
+
             modelBuilder.Entity("GrifballWebApp.Domain.Players.PasswordResetLink", b =>
                 {
                     b.Property<int>("Id")
@@ -4325,6 +4478,11 @@ namespace GrifballWebApp.Migrations.SqlServer.Migrations
                     b.Property<int>("Losses")
                         .HasColumnType("int");
 
+                    b.Property<int>("LowPriorityGames")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.Property<int>("MMR")
                         .HasColumnType("int");
 
@@ -4422,6 +4580,8 @@ namespace GrifballWebApp.Migrations.SqlServer.Migrations
                             t.HasCheckConstraint("CK_Auth_Users_KnownRegionSource", "RegionSource IS NULL OR RegionSource IN (1, 2, 3)");
 
                             t.HasCheckConstraint("CK_Auth_Users_LateLeagueRecord", "MMR >= 0 AND Wins >= 0 AND Losses >= 0 AND WinStreak >= 0 AND LossStreak >= 0 AND (WinStreak = 0 OR LossStreak = 0) AND WinStreak <= Wins AND LossStreak <= Losses");
+
+                            t.HasCheckConstraint("CK_Auth_Users_LowPriorityGames", "LowPriorityGames >= 0 AND LowPriorityGames <= 50");
 
                             t.HasCheckConstraint("CK_Auth_Users_RegionHasSource", "(RegionID IS NULL AND RegionSource IS NULL) OR (RegionID IS NOT NULL AND RegionSource IS NOT NULL)");
                         });
@@ -6244,6 +6404,17 @@ namespace GrifballWebApp.Migrations.SqlServer.Migrations
                     b.Navigation("GameVersion");
                 });
 
+            modelBuilder.Entity("GrifballWebApp.Domain.LateLeague.PlayerStrike", b =>
+                {
+                    b.HasOne("GrifballWebApp.Domain.Players.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("GrifballWebApp.Domain.LateLeague.QueuedPlayer", b =>
                 {
                     b.HasOne("GrifballWebApp.Domain.Players.User", "User")
@@ -6639,6 +6810,17 @@ namespace GrifballWebApp.Migrations.SqlServer.Migrations
                     b.Navigation("Team");
 
                     b.Navigation("Vod");
+                });
+
+            modelBuilder.Entity("GrifballWebApp.Domain.Players.MmrAdjustment", b =>
+                {
+                    b.HasOne("GrifballWebApp.Domain.Players.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("GrifballWebApp.Domain.Players.PasswordResetLink", b =>

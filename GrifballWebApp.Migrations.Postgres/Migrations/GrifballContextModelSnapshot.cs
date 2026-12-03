@@ -2886,7 +2886,7 @@ namespace GrifballWebApp.Migrations.Postgres.Migrations
 
                             t.HasCheckConstraint("CK_Matchmaking_MatchedMatches_VoteMessageNeedsThread", "\"VoteMessageID\" IS NULL OR \"ThreadID\" IS NOT NULL");
 
-                            t.HasCheckConstraint("CK_Matchmaking_MatchedMatches_WinnerSideOnlyWhenVoteDecided", "(\"Status\" = 3 AND \"WinnerSide\" IS NOT NULL) OR (\"Status\" <> 3 AND \"WinnerSide\" IS NULL)");
+                            t.HasCheckConstraint("CK_Matchmaking_MatchedMatches_WinnerSideOnlyWhenVoteDecided", "(\"Status\" IN (3, 5) AND \"WinnerSide\" IS NOT NULL) OR (\"Status\" NOT IN (3, 5) AND \"WinnerSide\" IS NULL)");
                         });
                 });
 
@@ -3852,6 +3852,147 @@ namespace GrifballWebApp.Migrations.Postgres.Migrations
                     b.ToTable("MatchmakingSeasonsHistory", "Matchmaking");
 
                     b.HasAnnotation("Grif:HistoryOf", "MatchmakingSeasons");
+                });
+
+            modelBuilder.Entity("GrifballWebApp.Domain.LateLeague.PlayerStrike", b =>
+                {
+                    b.Property<int>("PlayerStrikeID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("PlayerStrikeID"));
+
+                    b.Property<DateTime?>("BanEndsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("BanKind")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("CreatedByID")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("GivenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("GivenByUserID")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("LiftedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("LiftedByUserID")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("ModifiedByID")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("PeriodEnd")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("timestamp with time zone")
+                        .HasComputedColumnSql("'infinity'::timestamp with time zone", true);
+
+                    b.Property<DateTime>("PeriodStart")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("transaction_timestamp()");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .UseCollation("case_insensitive");
+
+                    b.Property<int>("UserID")
+                        .HasColumnType("integer");
+
+                    b.HasKey("PlayerStrikeID");
+
+                    b.HasIndex("UserID");
+
+                    b.ToTable("PlayerStrikes", "Matchmaking", t =>
+                        {
+                            t.HasCheckConstraint("CK_Matchmaking_PlayerStrikes_BanHasItsEnd", "(\"BanKind\" = 1 AND \"BanEndsAt\" IS NOT NULL) OR (\"BanKind\" IN (0, 2) AND \"BanEndsAt\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_Matchmaking_PlayerStrikes_LiftedByWhom", "(\"LiftedAt\" IS NULL AND \"LiftedByUserID\" IS NULL) OR (\"LiftedAt\" IS NOT NULL AND \"LiftedByUserID\" IS NOT NULL AND \"BanKind\" <> 0)");
+                        });
+                });
+
+            modelBuilder.Entity("GrifballWebApp.Domain.LateLeague.PlayerStrike.History", b =>
+                {
+                    b.Property<DateTime?>("BanEndsAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("BanEndsAt");
+
+                    b.Property<int?>("BanKind")
+                        .HasColumnType("integer")
+                        .HasColumnName("BanKind");
+
+                    b.Property<DateTime?>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("CreatedAt");
+
+                    b.Property<int?>("CreatedByID")
+                        .HasColumnType("integer")
+                        .HasColumnName("CreatedByID");
+
+                    b.Property<DateTime?>("GivenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("GivenAt");
+
+                    b.Property<int?>("GivenByUserID")
+                        .HasColumnType("integer")
+                        .HasColumnName("GivenByUserID");
+
+                    b.Property<DateTime?>("LiftedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("LiftedAt");
+
+                    b.Property<int?>("LiftedByUserID")
+                        .HasColumnType("integer")
+                        .HasColumnName("LiftedByUserID");
+
+                    b.Property<DateTime?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ModifiedAt");
+
+                    b.Property<int?>("ModifiedByID")
+                        .HasColumnType("integer")
+                        .HasColumnName("ModifiedByID");
+
+                    b.Property<DateTime>("PeriodEnd")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("PeriodStart")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("PeriodStart");
+
+                    b.Property<int?>("PlayerStrikeID")
+                        .HasColumnType("integer")
+                        .HasColumnName("PlayerStrikeID");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("Reason")
+                        .UseCollation("case_insensitive");
+
+                    b.Property<int?>("UserID")
+                        .HasColumnType("integer")
+                        .HasColumnName("UserID");
+
+                    b.HasIndex("PlayerStrikeID", "PeriodEnd");
+
+                    b.HasIndex("UserID", "PeriodEnd");
+
+                    b.ToTable("PlayerStrikesHistory", "Matchmaking");
+
+                    b.HasAnnotation("Grif:HistoryOf", "PlayerStrikes");
                 });
 
             modelBuilder.Entity("GrifballWebApp.Domain.LateLeague.QueuedPlayer", b =>
@@ -6867,6 +7008,138 @@ namespace GrifballWebApp.Migrations.Postgres.Migrations
                     b.ToTable("HaloItems", "Xbox");
                 });
 
+            modelBuilder.Entity("GrifballWebApp.Domain.Players.MmrAdjustment", b =>
+                {
+                    b.Property<int>("MmrAdjustmentID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("MmrAdjustmentID"));
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("ByUserID")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Change")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("CreatedByID")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("MmrAfter")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("MmrBefore")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("ModifiedByID")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("PeriodEnd")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("timestamp with time zone")
+                        .HasComputedColumnSql("'infinity'::timestamp with time zone", true);
+
+                    b.Property<DateTime>("PeriodStart")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("transaction_timestamp()");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .UseCollation("case_insensitive");
+
+                    b.Property<int>("UserID")
+                        .HasColumnType("integer");
+
+                    b.HasKey("MmrAdjustmentID");
+
+                    b.HasIndex("UserID");
+
+                    b.ToTable("MmrAdjustments", "Auth", t =>
+                        {
+                            t.HasCheckConstraint("CK_Auth_MmrAdjustments_Moves", "\"MmrBefore\" >= 0 AND \"MmrAfter\" >= 0 AND \"Change\" <> 0 AND \"Change\" >= -500 AND \"Change\" <= 500");
+                        });
+                });
+
+            modelBuilder.Entity("GrifballWebApp.Domain.Players.MmrAdjustment.History", b =>
+                {
+                    b.Property<DateTime?>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("At");
+
+                    b.Property<int?>("ByUserID")
+                        .HasColumnType("integer")
+                        .HasColumnName("ByUserID");
+
+                    b.Property<int?>("Change")
+                        .HasColumnType("integer")
+                        .HasColumnName("Change");
+
+                    b.Property<DateTime?>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("CreatedAt");
+
+                    b.Property<int?>("CreatedByID")
+                        .HasColumnType("integer")
+                        .HasColumnName("CreatedByID");
+
+                    b.Property<int?>("MmrAdjustmentID")
+                        .HasColumnType("integer")
+                        .HasColumnName("MmrAdjustmentID");
+
+                    b.Property<int?>("MmrAfter")
+                        .HasColumnType("integer")
+                        .HasColumnName("MmrAfter");
+
+                    b.Property<int?>("MmrBefore")
+                        .HasColumnType("integer")
+                        .HasColumnName("MmrBefore");
+
+                    b.Property<DateTime?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ModifiedAt");
+
+                    b.Property<int?>("ModifiedByID")
+                        .HasColumnType("integer")
+                        .HasColumnName("ModifiedByID");
+
+                    b.Property<DateTime>("PeriodEnd")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("PeriodStart")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("PeriodStart");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("Reason")
+                        .UseCollation("case_insensitive");
+
+                    b.Property<int?>("UserID")
+                        .HasColumnType("integer")
+                        .HasColumnName("UserID");
+
+                    b.HasIndex("MmrAdjustmentID", "PeriodEnd");
+
+                    b.HasIndex("UserID", "PeriodEnd");
+
+                    b.ToTable("MmrAdjustmentsHistory", "Auth");
+
+                    b.HasAnnotation("Grif:HistoryOf", "MmrAdjustments");
+                });
+
             modelBuilder.Entity("GrifballWebApp.Domain.Players.PasswordResetLink", b =>
                 {
                     b.Property<int>("Id")
@@ -7280,6 +7553,11 @@ namespace GrifballWebApp.Migrations.Postgres.Migrations
                     b.Property<int>("Losses")
                         .HasColumnType("integer");
 
+                    b.Property<int>("LowPriorityGames")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
                     b.Property<int>("MMR")
                         .HasColumnType("integer");
 
@@ -7382,6 +7660,8 @@ namespace GrifballWebApp.Migrations.Postgres.Migrations
 
                             t.HasCheckConstraint("CK_Auth_Users_LateLeagueRecord", "\"MMR\" >= 0 AND \"Wins\" >= 0 AND \"Losses\" >= 0 AND \"WinStreak\" >= 0 AND \"LossStreak\" >= 0 AND (\"WinStreak\" = 0 OR \"LossStreak\" = 0) AND \"WinStreak\" <= \"Wins\" AND \"LossStreak\" <= \"Losses\"");
 
+                            t.HasCheckConstraint("CK_Auth_Users_LowPriorityGames", "\"LowPriorityGames\" >= 0 AND \"LowPriorityGames\" <= 50");
+
                             t.HasCheckConstraint("CK_Auth_Users_RegionHasSource", "(\"RegionID\" IS NULL AND \"RegionSource\" IS NULL) OR (\"RegionID\" IS NOT NULL AND \"RegionSource\" IS NOT NULL)");
                         });
                 });
@@ -7448,6 +7728,10 @@ namespace GrifballWebApp.Migrations.Postgres.Migrations
                     b.Property<int?>("Losses")
                         .HasColumnType("integer")
                         .HasColumnName("Losses");
+
+                    b.Property<int?>("LowPriorityGames")
+                        .HasColumnType("integer")
+                        .HasColumnName("LowPriorityGames");
 
                     b.Property<int?>("MMR")
                         .HasColumnType("integer")
@@ -10072,6 +10356,17 @@ namespace GrifballWebApp.Migrations.Postgres.Migrations
                     b.Navigation("GameVersion");
                 });
 
+            modelBuilder.Entity("GrifballWebApp.Domain.LateLeague.PlayerStrike", b =>
+                {
+                    b.HasOne("GrifballWebApp.Domain.Players.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("GrifballWebApp.Domain.LateLeague.QueuedPlayer", b =>
                 {
                     b.HasOne("GrifballWebApp.Domain.Players.User", "User")
@@ -10467,6 +10762,17 @@ namespace GrifballWebApp.Migrations.Postgres.Migrations
                     b.Navigation("Team");
 
                     b.Navigation("Vod");
+                });
+
+            modelBuilder.Entity("GrifballWebApp.Domain.Players.MmrAdjustment", b =>
+                {
+                    b.HasOne("GrifballWebApp.Domain.Players.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("GrifballWebApp.Domain.Players.PasswordResetLink", b =>

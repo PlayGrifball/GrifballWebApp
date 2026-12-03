@@ -471,7 +471,7 @@ test('the signup form ticks single slots and whole days, and submits the chosen 
 
 test('the Late League queue panel loads the count again when the live hub says the queue changed, and joins from it', async ({ page }) => {
   // The status as GET /api/queue sends it (QueueStatusDto): signed in with a gamertag, not in the queue
-  const status = { count: 6, open: true, signedIn: true, hasGamertag: true, inQueue: false, inMatch: false };
+  const status = { count: 6, open: true, signedIn: true, hasGamertag: true, inQueue: false, inMatch: false, lowPriorityGames: 0, banned: false, banEndsAt: null, banReason: null };
   await mockBackend(page, {
     '/api/queue': route => json(route, typed('getQueueStatus', status)),
     '/api/queue/join': route => json(route, typed('joinQueue', { ...status, count: 10, inQueue: true })),

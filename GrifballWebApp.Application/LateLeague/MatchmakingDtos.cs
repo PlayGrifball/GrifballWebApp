@@ -53,9 +53,9 @@ public class MatchmakingSeasonDto
 /// <summary>The Discord queue: Late League as it is played now, its games and each player's totals.</summary>
 public class MatchmakingQueueDto
 {
-    /// <summary>Its games played to a result: reported, or decided by its players' vote.</summary>
+    /// <summary>Its games played to a result: reported, or decided by its players' vote or by staff.</summary>
     public int GameCount { get; set; }
-    /// <summary>Of <see cref="GameCount"/>, those decided by vote: a result with no box score.</summary>
+    /// <summary>Of <see cref="GameCount"/>, those decided by vote or by staff: a result with no box score.</summary>
     public int VoteDecidedGameCount { get; set; }
     public List<MatchmakingPlayerStatDto> Players { get; set; } = [];
 }

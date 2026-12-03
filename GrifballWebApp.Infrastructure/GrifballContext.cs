@@ -69,6 +69,8 @@ public class GrifballContext :
     public virtual DbSet<XboxUser> XboxUsers { get; set; }
     public virtual DbSet<Rank> Ranks { get; set; }
     public virtual DbSet<QueuedPlayer> QueuedPlayer { get; set; }
+    public virtual DbSet<PlayerStrike> PlayerStrikes { get; set; }
+    public virtual DbSet<MmrAdjustment> MmrAdjustments { get; set; }
     public virtual DbSet<MatchedMatch> MatchedMatches { get; set; }
     public virtual DbSet<MatchmakingSeason> MatchmakingSeasons { get; set; }
     public virtual DbSet<LateLeagueEvent> LateLeagueEvents { get; set; }
@@ -210,6 +212,8 @@ public class GrifballContext :
         builder.ApplyConfiguration(new XboxUserConfiguration());
         builder.ApplyConfiguration(new RankConfiguration());
         builder.ApplyConfiguration(new QueuedPlayerConfiguration());
+        builder.ApplyConfiguration(new PlayerStrikeConfiguration());
+        builder.ApplyConfiguration(new MmrAdjustmentConfiguration());
         builder.ApplyConfiguration(new MatchedPlayerConfiguration());
         builder.ApplyConfiguration(new MatchedTeamConfiguration());
         builder.ApplyConfiguration(new MatchedMatchConfiguration());

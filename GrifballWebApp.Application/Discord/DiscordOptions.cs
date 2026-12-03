@@ -1,3 +1,5 @@
+using GrifballWebApp.Domain.Players;
+
 namespace GrifballWebApp.Application.Discord;
 
 /// <summary>The Discord bot's settings (the Discord section): its sign-in, its channels and the matchmaking queue's rules.</summary>
@@ -22,4 +24,7 @@ public class DiscordOptions
     public int LossThreshold { get; set; } = 3;
     public int PenaltyPerLoss { get; set; } = 10;
     public int MaxPenalty { get; set; } = 20;
+
+    /// <summary>The Late League's MMR rules these settings make.</summary>
+    public LateLeagueRules LateLeagueRules() => new(KFactor, WinThreshold, BonusPerWin, MaxBonus, LossThreshold, PenaltyPerLoss, MaxPenalty);
 }

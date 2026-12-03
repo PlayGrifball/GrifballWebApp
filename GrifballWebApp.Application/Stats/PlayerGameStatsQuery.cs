@@ -16,7 +16,8 @@ public enum GameSource
     Infinite = 1,
     /// <summary>A recorded game, e.g. an MCC carnage report (Recorded.GameParticipants).</summary>
     Recorded = 2,
-    /// <summary>A Late League game decided by its players' vote (<see cref="MatchedMatchStatus.VoteDecided"/>): a result with
+    /// <summary>A Late League game decided by its players' vote (<see cref="MatchedMatchStatus.VoteDecided"/>) or by staff
+    /// (<see cref="MatchedMatchStatus.StaffDecided"/>): a result with
     /// no box score, counted in games played, wins and losses only (<see cref="GameTotals.DecidedByVote"/>).</summary>
     Vote = 3,
 }

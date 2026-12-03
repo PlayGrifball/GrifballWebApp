@@ -212,4 +212,113 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
             [SlashCommandParameter(Description = "Why, for the claimant (default: asked in a form)")] string? reason = null)
             => _handler.DecideClaim(Context.ToDiscordContext(), claim, approve: false, reason);
     }
+
+    [SubSlashCommand("lateleague", "Late League matches and queue")]
+    public class LateLeague : ApplicationCommandModule<ApplicationCommandContext>
+    {
+        private const string ActiveMatch = "The active match (search by player)";
+        private readonly LateLeagueStaffCommandsHandler _handler;
+
+        public LateLeague(LateLeagueStaffCommandsHandler handler)
+        {
+            _handler = handler;
+        }
+
+        [SubSlashCommand("end", "End an active match with a winner (counts as a game played, with no box score)")]
+        public Task End(
+            [SlashCommandParameter(Description = ActiveMatch, AutocompleteProviderType = typeof(StaffLateLeagueMatchAutocomplete))] string match,
+            [SlashCommandParameter(Description = "The side that won")] Domain.LateLeague.MatchedSide winner)
+            => _handler.EndMatch(Context.ToDiscordContext(), match, winner);
+
+        [SubSlashCommand("cancel", "Call an active match off (nobody wins)")]
+        public Task Cancel(
+            [SlashCommandParameter(Description = ActiveMatch, AutocompleteProviderType = typeof(StaffLateLeagueMatchAutocomplete))] string match,
+            [SlashCommandParameter(Description = "Put its players back at the front of the queue (default: no)")] bool requeue = false)
+            => _handler.CancelMatch(Context.ToDiscordContext(), match, requeue);
+
+        [SubSlashCommand("swap", "Swap two players of an active match between its sides")]
+        public Task Swap(
+            [SlashCommandParameter(Description = ActiveMatch, AutocompleteProviderType = typeof(StaffLateLeagueMatchAutocomplete))] string match,
+            [SlashCommandParameter(Description = "A player of the match", AutocompleteProviderType = typeof(PlayerAutocomplete))] string player,
+            [SlashCommandParameter(Description = "A player on the other side", AutocompleteProviderType = typeof(PlayerAutocomplete))] string other)
+            => _handler.SwapPlayers(Context.ToDiscordContext(), match, player, other);
+
+        [SubSlashCommand("queue-add", "Add a player to the queue (as joining: a gamertag, no match, not banned)")]
+        public Task QueueAdd([SlashCommandParameter(Description = "The player", AutocompleteProviderType = typeof(PlayerAutocomplete))] string player)
+            => _handler.QueueAdd(Context.ToDiscordContext(), player);
+
+        [SubSlashCommand("queue-remove", "Take a player off the queue")]
+        public Task QueueRemove([SlashCommandParameter(Description = "The player", AutocompleteProviderType = typeof(PlayerAutocomplete))] string player)
+            => _handler.QueueRemove(Context.ToDiscordContext(), player);
+
+        [SubSlashCommand("queue-clear", "Take everyone off the queue")]
+        public Task QueueClear() => _handler.QueueClear(Context.ToDiscordContext());
+    }
+
+    [SubSlashCommand("strike", "Late League strikes and queue bans")]
+    public class Strike : ApplicationCommandModule<ApplicationCommandContext>
+    {
+        private const string PlayerDescription = "The player";
+        private readonly LateLeagueStaffCommandsHandler _handler;
+
+        public Strike(LateLeagueStaffCommandsHandler handler)
+        {
+            _handler = handler;
+        }
+
+        [SubSlashCommand("give", "Give a player a strike, with a ban from the queue or without")]
+        public Task Give(
+            [SlashCommandParameter(Description = PlayerDescription, AutocompleteProviderType = typeof(PlayerAutocomplete))] string player,
+            [SlashCommandParameter(Description = "Why (they see it when they try to queue)")] string reason,
+            [SlashCommandParameter(Description = "Ban from the queue for this many hours (default: none)", MinValue = 0, MaxValue = Domain.LateLeague.PlayerStrike.MaxBanHours)] int hours = 0,
+            [SlashCommandParameter(Description = "Ban from the queue for this many days (default: none)", MinValue = 0, MaxValue = Domain.LateLeague.PlayerStrike.MaxBanDays)] int days = 0,
+            [SlashCommandParameter(Name = "until_lifted", Description = "Ban from the queue until staff lift it (default: no)")] bool untilLifted = false)
+            => _handler.GiveStrike(Context.ToDiscordContext(), player, reason, hours, days, untilLifted);
+
+        [SubSlashCommand("lift", "Lift the bans in force on a player")]
+        public Task Lift([SlashCommandParameter(Description = PlayerDescription, AutocompleteProviderType = typeof(PlayerAutocomplete))] string player)
+            => _handler.LiftBan(Context.ToDiscordContext(), player);
+
+        [SubSlashCommand("list", "A player's strikes")]
+        public Task List([SlashCommandParameter(Description = PlayerDescription, AutocompleteProviderType = typeof(PlayerAutocomplete))] string player)
+            => _handler.ListStrikes(Context.ToDiscordContext(), player);
+    }
+
+    [SubSlashCommand("rating", "Late League MMR")]
+    public class Rating : ApplicationCommandModule<ApplicationCommandContext>
+    {
+        private readonly LateLeagueStaffCommandsHandler _handler;
+
+        public Rating(LateLeagueStaffCommandsHandler handler)
+        {
+            _handler = handler;
+        }
+
+        [SubSlashCommand("adjust", "Move a player's MMR up or down (wins, losses and streaks stay)")]
+        public Task Adjust(
+            [SlashCommandParameter(Description = "The player", AutocompleteProviderType = typeof(PlayerAutocomplete))] string player,
+            [SlashCommandParameter(Description = "MMR to add (negative takes away)", MinValue = -Domain.Players.User.MaxMmrAdjustment, MaxValue = Domain.Players.User.MaxMmrAdjustment)] int change,
+            [SlashCommandParameter(Description = "Why (kept in their history)")] string reason)
+            => _handler.AdjustRating(Context.ToDiscordContext(), player, change, reason);
+    }
+
+    [SubSlashCommand("lowpriority", "Late League low priority")]
+    public class LowPriority : ApplicationCommandModule<ApplicationCommandContext>
+    {
+        private readonly LowPriorityCommandsHandler _handler;
+
+        public LowPriority(LowPriorityCommandsHandler handler)
+        {
+            _handler = handler;
+        }
+
+        [SubSlashCommand("set", "Put a player on low priority for some games (going on it forfeits a game), or take them off it")]
+        public Task Set(
+            [SlashCommandParameter(Description = "The player", AutocompleteProviderType = typeof(PlayerAutocomplete))] string player,
+            [SlashCommandParameter(Description = "Games to play on it (0 takes them off)", MinValue = 0, MaxValue = Domain.Players.User.MaxLowPriorityGames)] int games)
+            => _handler.Set(Context.ToDiscordContext(), player, games);
+
+        [SubSlashCommand("list", "Who is on low priority")]
+        public Task List() => _handler.List(Context.ToDiscordContext());
+    }
 }

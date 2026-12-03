@@ -1,0 +1,57 @@
+<section class="low-priority hud-panel" aria-labelledby="late-league-low-priority">
+  <span class="hud-kicker">&gt; Staff</span>
+  <h2 id="late-league-low-priority" class="hud-h2">Low priority</h2>
+  <p class="hud-muted">Players on low priority are matched only after everyone else, until they have played their games. Going on it forfeits a game: a loss.</p>
+
+  @if (players(); as list) {
+    @if (list.length === 0) {
+      <p class="hud-empty">Nobody is on low priority.</p>
+    } @else {
+      <table class="board low-priority__table">
+        <thead>
+          <tr><th scope="col">Player</th><th scope="col" class="hud-num">Games left</th><th scope="col"><span class="cdk-visually-hidden">Take off</span></th></tr>
+        </thead>
+        <tbody>
+          @for (p of list; track p.userID) {
+            <tr>
+              <td><a [routerLink]="['/profile', p.userID]">{{nameOf(p)}}</a></td>
+              <td class="hud-num">{{p.gamesLeft}}</td>
+              <td><button type="button" class="hud-btn" [disabled]="busy()" (click)="lift(p)" [attr.aria-label]="'Take ' + nameOf(p) + ' off low priority'">Take off</button></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  } @else if (failed()) {
+    <p class="hud-empty hud-empty--error">Low priority could not be loaded.</p>
+  } @else {
+    <app-skeleton label="low priority" [count]="2" />
+  }
+
+  <form class="low-priority__form" (submit)="set($event)">
+    @if (picked(); as p) {
+      <p class="low-priority__picked">
+        {{p.name}}
+        <button type="button" class="hud-btn" (click)="unpick()">Change player</button>
+      </p>
+      <label class="low-priority__games">
+        Games
+        <input type="number" min="1" [max]="maxGames" [formControl]="games" />
+      </label>
+      <button type="submit" class="hud-btn hud-btn--primary" [disabled]="busy() || games.invalid">Set low priority</button>
+    } @else {
+      <app-search-box [(value)]="query" label="Find a player" />
+      @if (candidates().length) {
+        <ul class="low-priority__candidates" aria-label="Players found">
+          @for (c of candidates(); track c.userID) {
+            <li><button type="button" class="hud-btn" (click)="pick(c)">{{c.name}}@if (c.years) {<span class="hud-muted"> ({{c.years}})</span>}</button></li>
+          }
+        </ul>
+      }
+    }
+  </form>
+
+  @if (message(); as m) {
+    <p class="hud-muted" role="status">{{m}}</p>
+  }
+</section>

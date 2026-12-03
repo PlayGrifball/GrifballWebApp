@@ -26,6 +26,8 @@ describing an event never reads the database, and a user's login name is never w
 | `SeasonCreated`, `Edited`, `Announced`, `Scheduled`, `AwardsChanged`, `ChampionsChanged`, `TimeslotsChanged`, `CaptainsLockChanged`, `CopiedFrom` | Season created, edited, announced, scheduled, awards changed, champions changed, timeslots changed; Captains lock changed; Season copied from | `/season/{id}` |
 | `TeamFormed`, `Renamed`, `CaptainChanged`, `RosterChanged`, `Disbanded`, `PlayerDrafted`, `PlayerUndrafted`, `PickMoved` | Team formed, renamed, captain changed, roster changed, disbanded; Player drafted, undrafted; Pick moved | `/season/{seasonID}/team/{teamID}` |
 | `StatFlagCleared`, `Dismissed`, `Reopened` | Stat flag cleared, dismissed, reopened | `/stat-flags` |
+| `LowPriorityChanged`, `PlayerStruck`, `PlayerBanLifted`, `MmrAdjusted` | Low priority given, changed, lifted; Strike given; Ban lifted; Rating adjusted | `/profile/{id}` |
+| `LateLeagueMatchDecided`, `LateLeagueMatchCanceled`, `LateLeagueMatchChanged`, `PlayerQueued`, `PlayerLeftQueue` (not a staff member's own queueing) | Late League match ended by staff, decided, canceled, changed; Added to the queue; Taken off the queue | `/late-league` |
 | `UserChanged`, only when the actor is not that user and no event above names the same user in the commit | User changed | `/profile/{id}` |
 
 A user merge moves the merged-away user's entries to the user kept (`UserMergeService`, like their reschedule requests),
@@ -34,5 +36,5 @@ since the actor's foreign key is restricted.
 ## Who is the current user
 
 A request's user, a SignalR call's, a Discord interaction's or message's (`DiscordInteractionPipeline.SetCurrentUserAsync`, which
-also sets the ambient user the chat's tool calls read), and the user a job was started by (`JobUser`). So a job a staff member
-starts from the Jobs page writes entries as them.
+also sets the ambient user the chat's tool calls read). A job's run writes nothing, even one a staff member started from the
+Jobs page (`JobScope`, marked by `JobUser.Apply`): what an import or a pull changes is the job's, not staff's by hand.

@@ -35,13 +35,22 @@ public class MatchedTeam : AuditableEntity
 
     internal void Remove(MatchedPlayer player) => _players.Remove(player);
 
+    /// <summary>A player of the other side moves to this one (<see cref="MatchedMatch.SwapPlayers"/>): their kick votes, which are
+    /// theirs, not the side's, stay (their winner votes are cleared there).</summary>
+    internal void Take(MatchedPlayer player)
+    {
+        _players.Add(player);
+        player.MoveTo(this);
+    }
+
     /// <summary>See <see cref="MatchedPlayer.InActiveMatch"/>: here, where the links to the match are seen.</summary>
     internal static readonly Expression<Func<MatchedPlayer, bool>> PlayerInActiveMatch = p => p.Kicked == false
         && (p.MatchedTeam.HomeMatchedMatch!.Status == MatchedMatchStatus.Active || p.MatchedTeam.AwayMatchedMatch!.Status == MatchedMatchStatus.Active);
 
     /// <summary>See <see cref="MatchedPlayer.CountedByVote"/>: here, where the links to the match are seen.</summary>
     internal static readonly Expression<Func<MatchedPlayer, bool>> PlayerCountedByVote = p => p.Kicked == false
-        && (p.MatchedTeam.HomeMatchedMatch!.Status == MatchedMatchStatus.VoteDecided || p.MatchedTeam.AwayMatchedMatch!.Status == MatchedMatchStatus.VoteDecided);
+        && (p.MatchedTeam.HomeMatchedMatch!.Status == MatchedMatchStatus.VoteDecided || p.MatchedTeam.HomeMatchedMatch!.Status == MatchedMatchStatus.StaffDecided
+            || p.MatchedTeam.AwayMatchedMatch!.Status == MatchedMatchStatus.VoteDecided || p.MatchedTeam.AwayMatchedMatch!.Status == MatchedMatchStatus.StaffDecided);
 
     /// <summary>See <see cref="MatchedPlayer.VoteResult"/>: here, where the links to the match are seen. The player's side is
     /// the one whose link is set; the other's is null, so its comparison is false.</summary>

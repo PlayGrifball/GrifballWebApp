@@ -231,8 +231,10 @@ public class MatchedMatchStatusTests
         {
             Assert.That(await Refused(NewMatch(), e => e.Property(x => x.MatchID).CurrentValue = match.MatchID), Is.True, "An active match has no result yet");
             Assert.That(await Refused(NewMatch().Canceled(), e => e.Property(x => x.WinnerSide).CurrentValue = MatchedSide.Home), Is.True,
-                "Only a vote-decided match has a voted winner");
+                "Only a vote- or staff-decided match has a winner");
             Assert.That(await Refused(NewMatch(), e => e.Property(x => x.Status).CurrentValue = MatchedMatchStatus.VoteDecided), Is.True);
+            Assert.That(await Refused(NewMatch(), e => e.Property(x => x.Status).CurrentValue = MatchedMatchStatus.StaffDecided), Is.True, "Staff decided it for a winner");
+            Assert.That(await Refused(NewMatch().Canceled(), e => e.Property(x => x.WinnerSide).CurrentValue = MatchedSide.Away), Is.True);
             Assert.That(await Refused(NewMatch().Reported(match.MatchID), e => e.Property(x => x.RecordedGameID).CurrentValue = game.RecordedGameID), Is.True,
                 "A Halo match or a recorded game, not both");
             Assert.That(await Refused(NewMatch().Canceled(), e => e.Property(x => x.Status).CurrentValue = MatchedMatchStatus.Reported), Is.True,

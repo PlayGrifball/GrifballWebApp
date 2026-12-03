@@ -1,5 +1,6 @@
 using System.Globalization;
 using GrifballWebApp.Domain.Archive;
+using GrifballWebApp.Domain.LateLeague;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Domain.Shared;
@@ -77,6 +78,37 @@ internal static class StaffActionDescriptions
     public static StaffActionEntry Of(UserChanged e) => new("User changed", $"user:{e.User.Id}",
         string.IsNullOrWhiteSpace(e.User.DisplayName) ? UserLabel(e.User.Id) : e.User.DisplayName, $"/profile/{e.User.Id}");
 
+    // The Late League's: low priority, strikes and bans, rating adjustments, and staff's hand in matches and the queue
+
+    public static StaffActionEntry Of(LowPriorityChanged e) => new(
+        e.Kind switch { LowPriorityChangeKind.Lifted => "Low priority lifted", LowPriorityChangeKind.Given => "Low priority given", _ => "Low priority changed" }, $"lowpriority:{e.User.Id}",
+        e.Kind == LowPriorityChangeKind.Lifted ? $"{UserLabel(e.User.Id)}: off low priority"
+            : $"{UserLabel(e.User.Id)}: {Count(e.Games, "game")} left" + (e.MmrForfeited > 0 ? $", a game forfeited ({e.MmrForfeited} MMR)" : ""),
+        $"/profile/{e.User.Id}");
+    public static StaffActionEntry Of(PlayerStruck e) => new("Strike given", $"strike:{e.Strike.PlayerStrikeID}:{e.Strike.UserID}",
+        $"{UserLabel(e.Strike.UserID)}: {e.Strike.Reason}" + e.Strike.BanKind switch
+        {
+            StrikeBanKind.ForATime => $" (banned until {Time(e.Strike.BanEndsAt!.Value)})",
+            StrikeBanKind.UntilLifted => " (banned until lifted)",
+            _ => "",
+        }, $"/profile/{e.Strike.UserID}");
+    public static StaffActionEntry Of(PlayerBanLifted e) => new("Ban lifted", $"ban:{e.Strike.UserID}",
+        $"{UserLabel(e.Strike.UserID)}: ban lifted", $"/profile/{e.Strike.UserID}");
+    public static StaffActionEntry Of(MmrAdjusted e) => new("Rating adjusted", $"mmr:{e.User.Id}",
+        $"{UserLabel(e.User.Id)}: {(e.Adjustment.Change > 0 ? "+" : "")}{e.Adjustment.Change} MMR ({e.Adjustment.MmrBefore} to {e.Adjustment.MmrAfter}): {e.Adjustment.Reason}",
+        $"/profile/{e.User.Id}");
+    public static StaffActionEntry Of(LateLeagueMatchDecided e) => new(
+        e.Match.Status == MatchedMatchStatus.StaffDecided ? "Late League match ended by staff" : "Late League match decided", $"lateleague:{e.Match.Id}",
+        $"Late League match {e.Match.Id}" + (e.Match.WinnerSide is { } side ? $": {side.ToString().ToLowerInvariant()} won" : ""), "/late-league");
+    public static StaffActionEntry Of(LateLeagueMatchCanceled e) => new("Late League match canceled", $"lateleague:{e.Match.Id}",
+        $"Late League match {e.Match.Id}", "/late-league");
+    public static StaffActionEntry Of(LateLeaguePlayersSwapped e) => new("Late League players swapped", $"lateleague:{e.Match.Id}",
+        $"Late League match {e.Match.Id}: {UserLabel(e.UserID)} and {UserLabel(e.OtherUserID)} swapped sides", "/late-league");
+    public static StaffActionEntry Of(PlayerQueued e) => new("Added to the queue", $"queue:{e.Spot.UserID}",
+        $"{UserLabel(e.Spot.UserID)} put in the Late League queue", "/late-league");
+    public static StaffActionEntry Of(PlayerLeftQueue e) => new("Taken off the queue", $"queue:{e.Spot.UserID}",
+        $"{UserLabel(e.Spot.UserID)} taken off the Late League queue", "/late-league");
+
     /// <summary>
     /// The users the commit's more specific events name, so the commit's <see cref="UserChanged"/> for them says nothing more:
     /// drafted, undrafted and moved players, rosters, a captain, a merge's two users, a claim's, a stat flag's player.
@@ -102,6 +134,9 @@ internal static class StaffActionDescriptions
                 case StatFlagCleared e: AddIfSet(named, e.Flag.PlayerUserID); break;
                 case StatFlagDismissed e: AddIfSet(named, e.Flag.PlayerUserID); break;
                 case StatFlagReopened e: AddIfSet(named, e.Flag.PlayerUserID); break;
+                case LowPriorityChanged e: named.Add(e.User.Id); break;
+                case MmrAdjusted e: named.Add(e.User.Id); break;
+                case LateLeaguePlayersSwapped e: named.Add(e.UserID); named.Add(e.OtherUserID); break;
             }
         }
         return named;

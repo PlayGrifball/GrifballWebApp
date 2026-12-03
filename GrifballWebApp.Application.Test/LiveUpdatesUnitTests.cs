@@ -419,8 +419,13 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
         yield return Case(new LateLeagueMatchDecided(lateLeague, [7, 8]), "queue lateleague lateleagueevents queue:me@7 queue:me@8");
         yield return Case(new LateLeagueMatchCanceled(lateLeague, [7], Unannounced: true), "queue lateleague queue:me@7");
         yield return Case(new LateLeagueGameRecorded(player, Won: true, MmrBefore: 1000), "player:7");
+        yield return Case(new LowPriorityChanged(player, Games: 3, MmrForfeited: 20, LowPriorityChangeKind.Given), "queue player:7 staff:users queue:me@7");
+        yield return Case(new PlayerStruck(PlayerStrike.Give(7, "Left a match", new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc), 1, StrikeBan.UntilLifted)), "player:7 queue:me@7");
+        yield return Case(new PlayerBanLifted(PlayerStrike.Give(7, "Left a match", new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc), 1, StrikeBan.UntilLifted)), "player:7 queue:me@7");
+        yield return Case(new MmrAdjusted(player, MmrAdjustment.Record(7, 25, 1000, 1025, "Corrected a result", 1, new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc))), "player:7 lateleague");
         yield return Case(new LateLeaguePlayerKicked(lateLeague, 7), "lateleague queue:me@7");
         yield return Case(new LateLeagueMatchChanged(lateLeague), "lateleague lateleagueevents");
+        yield return Case(new LateLeaguePlayersSwapped(lateLeague, 7, 8), "lateleague lateleagueevents queue:me@7 queue:me@8");
         yield return Case(new MatchmakingSeasonChanged(MatchmakingSeason.Seed("Late League 1")), "lateleague");
         yield return Case(new LateLeagueEventCreated(lateLeagueEvent), "lateleagueevents");
         yield return Case(new LateLeagueEventChanged(lateLeagueEvent), "lateleagueevents");

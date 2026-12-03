@@ -11,6 +11,7 @@ using GrifballWebApp.Infrastructure.Outbox;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using NetCord.Rest;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
@@ -58,9 +59,9 @@ public class QueueServiceTests : SqliteContextFixture
         new(new DbContextOptionsBuilder<GrifballContext>().UseGrifballDatabase(DatabaseProvider.Sqlite, ConnectionString)
             .AddInterceptors(AppDomainEvents.Interceptor(() => Context)).Options);
 
-    private QueueService Service(IQueueRepository? repository = null, IDataPullService? dataPullService = null) => new(
+    private QueueService Service(IQueueRepository? repository = null, IDataPullService? dataPullService = null, TimeProvider? time = null) => new(
         NullLogger<QueueService>.Instance, Options.Create(_options), repository ?? new QueueRepository(Context), _discord, Context,
-        dataPullService ?? Substitute.For<IDataPullService>(), new ContextOutbox(Context));
+        dataPullService ?? Substitute.For<IDataPullService>(), new ContextOutbox(Context), time);
 
     private async Task<List<User>> SeedUsers(int count)
     {
@@ -181,6 +182,67 @@ public class QueueServiceTests : SqliteContextFixture
             Assert.That(stillQueued, Is.Empty);
             Assert.That(queued.Select(x => x.Kind), Is.EqualTo(MatchAnnouncementSteps));
             Assert.That(queued.Select(x => x.GroupKey), Is.All.EqualTo(MatchOutbox.Group(match.Id)));
+        }
+    }
+
+    [Test]
+    public async Task Go_LowPriorityPlayer_WaitsWhileOthersFillTheMatch()
+    {
+        var players = await SeedUsers(3);
+        players[0].SetLowPriority(1, _options.LateLeagueRules());
+        await Context.SaveChangesAsync();
+        await QueuePlayers(players); // The low priority player queued first
+
+        await Service().Go(CancellationToken.None);
+
+        var match = await Context.MatchedMatches.Include(m => m.HomeTeam.Players).Include(m => m.AwayTeam.Players).SingleAsync();
+        var stillQueued = await Context.QueuedPlayer.Select(x => x.UserID).ToListAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(match.Players.Select(p => p.UserID), Is.EquivalentTo(new[] { players[1].Id, players[2].Id }));
+            Assert.That(stillQueued, Is.EqualTo(new[] { players[0].Id }));
+        }
+    }
+
+    [Test]
+    public async Task Go_BannedPlayerInTheQueue_IsDroppedAndNotMatched()
+    {
+        var now = new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
+        var players = await SeedUsers(3);
+        // A ban given after the spot was taken (the join checked none), one that ended, and one for a time still running
+        Context.PlayerStrikes.Add(PlayerStrike.Give(players[0].Id, "No show", now.UtcDateTime.AddHours(-1), players[1].Id, StrikeBan.UntilLifted));
+        Context.PlayerStrikes.Add(PlayerStrike.Give(players[1].Id, "Old", now.UtcDateTime.AddDays(-3), players[2].Id, StrikeBan.For(TimeSpan.FromHours(1))));
+        await Context.SaveChangesAsync();
+        await QueuePlayers(players);
+
+        await Service(time: new FakeTimeProvider(now)).Go(CancellationToken.None);
+
+        var match = await Context.MatchedMatches.Include(m => m.HomeTeam.Players).Include(m => m.AwayTeam.Players).SingleAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(match.Players.Select(p => p.UserID), Is.EquivalentTo(new[] { players[1].Id, players[2].Id }), "The banned player is not matched; an ended ban holds no more");
+            Assert.That(await Context.QueuedPlayer.AnyAsync(), Is.False, "The banned spot is gone with the matched ones");
+        }
+    }
+
+    [Test]
+    public async Task Go_StrikeMovedOntoAQueuedPlayerByAMerge_KeepsThemOutOfAMatch()
+    {
+        var now = new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
+        var players = await SeedUsers(3);
+        var strike = PlayerStrike.Give(players[2].Id, "No show", now.UtcDateTime.AddHours(-1), players[1].Id, StrikeBan.UntilLifted);
+        Context.PlayerStrikes.Add(strike);
+        await Context.SaveChangesAsync();
+        strike.ReassignTo(players[0].Id); // What a merge of the third player into the first does
+        await Context.SaveChangesAsync();
+        await QueuePlayers(players.Take(2));
+
+        await Service(time: new FakeTimeProvider(now)).Go(CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await Context.MatchedMatches.AnyAsync(), Is.False, "One player left once the banned one is dropped: no match");
+            Assert.That(await Context.QueuedPlayer.Select(x => x.UserID).ToListAsync(), Is.EqualTo(new[] { players[1].Id }));
         }
     }
 
