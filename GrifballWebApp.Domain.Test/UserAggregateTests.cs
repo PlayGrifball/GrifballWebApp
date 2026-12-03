@@ -40,6 +40,132 @@ public class UserAggregateTests
         }
     }
 
+    private static readonly (string, string)[] BothMains = [("Xbox", "10"), ("Discord", "7")];
+    private static readonly (string, string)[] TwoXboxLogins = [("Xbox", "10"), ("Xbox", "30")];
+
+    private static List<(string, string)> LoginsOf(User user) => user.UserLogins.Select(l => (l.LoginProvider, l.ProviderKey)).ToList();
+
+    [Test]
+    public void MainAccounts_AreOnesTheUserSignsInWith_TheRule()
+    {
+        // The columns only say which of a user's logins is the main one: whatever gives a main gives its login
+        var user = User.Register("alice");
+        user.TieToXbox(10);
+        user.LinkDiscord(7);
+        var placeholder = User.ImportPlaceholder("historical:Tag:20", "Tag", 20);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(LoginsOf(user), Is.EquivalentTo(BothMains));
+            Assert.That(user.MainAccountsWithoutALogin(), Is.Empty);
+            Assert.That(placeholder.UserLogins, Is.Empty, "Nobody signs in as a placeholder");
+        }
+    }
+
+    [Test]
+    public void APlaceholderMadeReal_SignsInWithItsMain_AndARealUsersLoginsStayAsTheyAre()
+    {
+        var placeholder = User.ImportPlaceholder("historical:Tag:10", "Tag", 10);
+        var real = User.Register("alice");
+
+        placeholder.BecomeRealUser();
+        placeholder.BecomeRealUser();
+        real.BecomeRealUser();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(LoginsOf(placeholder), Is.EqualTo(new[] { ("Xbox", "10") }));
+            Assert.That(real.UserLogins, Is.Empty);
+        }
+    }
+
+    [Test]
+    public void AMainThatChanges_GivesItsLogin_AndTheOldLoginStays()
+    {
+        var user = User.Register("alice");
+        user.TieToXbox(10);
+
+        user.UntieXbox();
+        user.TieToXbox(30);
+        user.AddLogin("Xbox", "30");
+
+        Assert.That(LoginsOf(user), Is.EquivalentTo(TwoXboxLogins), "Each once: they still sign in with the old one");
+    }
+
+    [Test]
+    public void ALoginIsTaken_NeverFromUnderItsOwnersMain()
+    {
+        var owner = User.Register("alice");
+        owner.TieToXbox(10);
+        var other = User.Register("bob");
+        var login = owner.UserLogins.Single();
+
+        var refused = Assert.Throws<InvalidOperationException>(() => other.TakeLogin(login, owner));
+        var mainBefore = owner.IsMainAccountLogin("Xbox", "10");
+        owner.UntieXbox();
+        other.TakeLogin(login, owner);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refused!.Message, Does.Contain("main account"));
+            Assert.That(mainBefore, Is.True);
+            Assert.That(owner.UserLogins, Is.Empty);
+            Assert.That(other.UserLogins, Is.EqualTo(new[] { login }));
+            Assert.That(login.User, Is.SameAs(other));
+        }
+    }
+
+    [Test]
+    public void AMergeTakesAMainWithItsLogin_OrGivesOne()
+    {
+        var withLogin = User.Register("alice");
+        withLogin.TieToXbox(10);
+        var without = User.ImportPlaceholder("historical:Tag:30", "Tag", 30);
+        var first = User.Register("bob");
+        var second = User.Register("carol");
+        var login = withLogin.UserLogins.Single();
+
+        first.TakeXboxFrom(withLogin, login);
+        second.TakeXboxFrom(without);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(first.UserLogins, Is.EqualTo(new[] { login }));
+            Assert.That(withLogin.UserLogins, Is.Empty);
+            Assert.That(LoginsOf(second), Is.EqualTo(new[] { ("Xbox", "30") }));
+        }
+    }
+
+    [Test]
+    public void APlaceholderTakingAMain_GetsNoSignIn()
+    {
+        var from = User.Register("alice");
+        from.TieToXbox(10);
+        var placeholder = User.ImportPlaceholder("historical:Tag", "Tag", null);
+
+        placeholder.TakeXboxFrom(from, from.UserLogins.Single());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(placeholder.XboxUserID, Is.EqualTo(10));
+            Assert.That(placeholder.UserLogins, Is.Empty, "Nobody signs in as a placeholder");
+        }
+    }
+
+    [Test]
+    public void ALoginThatIsAMain_CantBeLetGo()
+    {
+        var user = User.Register("alice");
+        user.TieToXbox(10);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(user.IsMainAccountLogin("Xbox", "10"), Is.True);
+            Assert.That(user.IsMainAccountLogin("Xbox", "11"), Is.False);
+            Assert.That(user.IsMainAccountLogin("Discord", "10"), Is.False);
+        }
+    }
+
     [Test]
     public void ImportPlaceholder_IsADummyUser_ShownByItsGamertag()
     {

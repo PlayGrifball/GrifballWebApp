@@ -9,6 +9,7 @@ describe('backendPath', () => {
 
   it('passes the Discord callback on as it is', () => {
     expect(backendPath('/signin-discord', '/signin-discord?code=1')).toBe('/signin-discord?code=1');
+    expect(backendPath('/signin-xbox', '/signin-xbox?code=1')).toBe('/signin-xbox?code=1');
   });
 
   it('passes the hubs\' page on as it is, and its hub connections to the hub', () => {

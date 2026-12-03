@@ -3,7 +3,6 @@ using GrifballWebApp.Domain.Players;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using System.Security.Claims;
 using GrifballWebApp.Application.Profile;
 
 namespace GrifballWebApp.Server.Profile;
@@ -12,14 +11,12 @@ namespace GrifballWebApp.Server.Profile;
 public class ProfileController : ControllerBase
 {
     private readonly IApplicationDbContext _context;
-    private readonly ISetGamertagService _setGamertagService;
     private readonly ProfileStatsService _profiles;
     private readonly ProfileCommendationsService _commendations;
 
-    public ProfileController(IApplicationDbContext context, ISetGamertagService setGamertagService, ProfileStatsService profiles, ProfileCommendationsService commendations)
+    public ProfileController(IApplicationDbContext context, ProfileStatsService profiles, ProfileCommendationsService commendations)
     {
         _context = context;
-        _setGamertagService = setGamertagService;
         _profiles = profiles;
         _commendations = commendations;
     }
@@ -62,37 +59,4 @@ public class ProfileController : ControllerBase
     {
         return _commendations.GetAsync(userID, top, ct);
     }
-
-    /// <summary>Sets a player's gamertag. A player may only set their own.</summary>
-    [Authorize(Roles = "Player")]
-    [HttpPost("users/{userID:int}/gamertag", Name = "SetGamertag")]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized, "application/problem+json")]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
-    public async Task<IActionResult> SetGamertag([FromRoute] int userID, [FromBody] SetGamertagRequest request, CancellationToken ct)
-    {
-        var id = GetUserID();
-        if (id != userID)
-            return this.ForbiddenProblem("You can only set your own gamertag");
-
-        var errorMessage = await _setGamertagService.SetGamertag(userID, request.Gamertag, ct);
-
-        if (errorMessage is not null)
-            return this.BadRequestProblem(errorMessage);
-
-        return NoContent();
-    }
-
-    private int? GetUserID()
-    {
-        var stringName = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (stringName == null)
-            return null;
-        var parsed = int.TryParse(stringName, out var id);
-        return parsed ? id : null;
-    }
 }
-
-/// <summary>A gamertag to set on one's own profile.</summary>
-public record SetGamertagRequest(string Gamertag);

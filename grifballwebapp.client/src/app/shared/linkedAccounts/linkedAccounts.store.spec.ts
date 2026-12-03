@@ -33,6 +33,8 @@ describe('LinkedAccountsStore', () => {
     const unset = TestBed.runInInjectionContext(() => new LinkedAccountsStore());
     unset.load();
     unset.unlink(discord);
+    unset.makeMain(discord);
+    unset.add('Xbox', '100', true);
     http.expectNone(() => true);
     expect(unset.data()).toBeUndefined();
     expect(unset.busy()).toBeFalse();

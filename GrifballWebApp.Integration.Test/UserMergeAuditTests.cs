@@ -559,4 +559,153 @@ public class UserMergeAuditTests
             Assert.That(await Rows(), Is.EqualTo(before));
         }
     }
+
+    [Test]
+    public async Task Undo_OfAMergeOfTwoPlayersWithXboxAccounts_GivesEachTheirMainAndItsLoginBack()
+    {
+        var source = User.Seed(userName: "other", xboxUser: XboxUser.FromXbox(20, "Other Tag"));
+        _context.Users.Add(source);
+        await _context.SaveChangesAsync();
+
+        await _merges.Merge(_real.Id, source.Id);
+        _context.ChangeTracker.Clear();
+        var merged = string.Join(",", await _context.UserLogins.Where(l => l.UserId == _real.Id).OrderBy(l => l.ProviderKey).Select(l => l.ProviderKey).ToListAsync());
+        var mergedMain = (await _context.Users.SingleAsync(u => u.Id == _real.Id)).XboxUserID;
+
+        await _audit.Undo((await _context.UserMerges.SingleAsync()).UserMergeID, "wrong person");
+
+        _context.ChangeTracker.Clear();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((merged, mergedMain), Is.EqualTo(("10,20", (long?)20)), "Merged: the source's account is the main, and the old one still signs them in");
+            Assert.That(string.Join(",", await _context.UserLogins.Where(l => l.UserId == source.Id).Select(l => l.ProviderKey).ToListAsync()), Is.EqualTo("20"));
+            Assert.That(string.Join(",", await _context.UserLogins.Where(l => l.UserId == _real.Id).Select(l => l.ProviderKey).ToListAsync()), Is.EqualTo("10"));
+            Assert.That((await _context.Users.SingleAsync(u => u.Id == source.Id)).XboxUserID, Is.EqualTo(20));
+            Assert.That((await _context.Users.SingleAsync(u => u.Id == _real.Id)).XboxUserID, Is.EqualTo(10));
+        }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Undo_OfAPlaceholderMerge_TakesBackTheLoginTheMergeGave(bool discord)
+    {
+        // The placeholder has no logins: the target's is the one the main-account rule adds as it takes the account
+        var target = User.Seed(userName: "target");
+        if (discord)
+            _context.DiscordUsers.Add(DiscordUser.FromDiscord(7, "seven"));
+        var source = User.Seed(userName: "historical:Tag", normalizedUserName: "HISTORICAL:TAG", isDummyUser: true,
+            xboxUser: discord ? null : XboxUser.FromXbox(20, "Tag"), discordUserID: discord ? 7 : null);
+        _context.Users.AddRange(target, source);
+        await _context.SaveChangesAsync();
+
+        await _merges.Merge(target.Id, source.Id);
+        _context.ChangeTracker.Clear();
+        var merged = await _context.UserLogins.CountAsync(l => l.UserId == target.Id);
+
+        await _audit.Undo((await _context.UserMerges.SingleAsync()).UserMergeID, "wrong person");
+
+        _context.ChangeTracker.Clear();
+        var restored = await _context.Users.SingleAsync(u => u.Id == source.Id);
+        var left = await _context.UserLogins.CountAsync(l => l.UserId == target.Id || l.UserId == source.Id);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(merged, Is.EqualTo(1));
+            Assert.That(left, Is.Zero, "Nobody signs in with it again: it is the placeholder's");
+            Assert.That(discord ? restored.DiscordUserID : restored.XboxUserID, Is.EqualTo(discord ? 7 : 20));
+        }
+    }
+
+    [Test]
+    public async Task Undo_OfAMergeThatDidNotTransferTheLogins_Works()
+    {
+        var source = User.Seed(userName: "other", xboxUser: XboxUser.FromXbox(20, "Other Tag"));
+        _context.Users.Add(source);
+        await _context.SaveChangesAsync();
+        await _merges.Merge(_real.Id, source.Id, new MergeOptions { TransferLogins = false, TransferXbox = false });
+        _context.ChangeTracker.Clear();
+
+        await _audit.Undo((await _context.UserMerges.SingleAsync()).UserMergeID, "wrong person");
+
+        _context.ChangeTracker.Clear();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await _context.Users.SingleAsync(u => u.Id == source.Id)).XboxUserID, Is.EqualTo(20));
+            Assert.That((await _context.UserLogins.SingleAsync(l => l.ProviderKey == "20")).UserId, Is.EqualTo(source.Id));
+        }
+    }
+
+    [Test]
+    public async Task Undo_OfAMergeMadeBeforeMergesRecordedLogins_TakesBackTheLoginTheMergeLeft()
+    {
+        // The migration gave the target a login for what an earlier merge gave it, which that merge's record never heard of
+        var target = User.Seed(userName: "target");
+        var source = User.Seed(userName: "historical:Tag", normalizedUserName: "HISTORICAL:TAG", isDummyUser: true, xboxUser: XboxUser.FromXbox(20, "Tag"));
+        _context.Users.AddRange(target, source);
+        await _context.SaveChangesAsync();
+        await _merges.Merge(target.Id, source.Id);
+        // As the migration leaves it: stamped after the merge it belongs to (this database has no audit interceptor to stamp it)
+        (await _context.UserLogins.SingleAsync(l => l.ProviderKey == "20")).CreatedAt = _time.GetUtcNow().UtcDateTime.AddDays(1);
+        await _context.SaveChangesAsync();
+        var record = await _context.UserMerges.SingleAsync();
+        var manifest = MergeManifest.Parse(record.Manifest);
+        foreach (var batch in manifest.Batches)
+            batch.Entries.RemoveAll(e => e.Op == MergeManifestOp.Added && e.Table.EndsWith("UserLogins", StringComparison.Ordinal));
+        _context.Entry(record).Property(m => m.Manifest).CurrentValue = manifest.Serialize();
+        await _context.SaveChangesAsync();
+        _context.ChangeTracker.Clear();
+
+        await _audit.Undo(record.UserMergeID, "wrong person");
+
+        _context.ChangeTracker.Clear();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await _context.Users.SingleAsync(u => u.Id == source.Id)).XboxUserID, Is.EqualTo(20));
+            Assert.That(await _context.UserLogins.AnyAsync(l => l.ProviderKey == "20"), Is.False, "Nobody signs in with the placeholder's account");
+        }
+    }
+
+    [TestCase("on the target")]
+    [TestCase("gone")]
+    [TestCase("with somebody else")]
+    public async Task Undo_OfAnOlderMergeOfARealAccount_SignsItInWithItsMainAgain_OrRefuses(string signIn)
+    {
+        // A record from before merges recorded logins says nothing of the sign-in of the account it gives back
+        var target = User.Seed(userName: "target");
+        var source = User.Seed(userName: "other", xboxUser: XboxUser.FromXbox(20, "Other Tag"));
+        var third = User.Seed(userName: "third");
+        _context.Users.AddRange(target, source, third);
+        await _context.SaveChangesAsync();
+        await _merges.Merge(target.Id, source.Id);
+
+        // Rows as only a past before the rule could leave them
+        _context.AccountRuleDeferred = true;
+        var login = await _context.UserLogins.SingleAsync(l => l.ProviderKey == "20");
+        login.CreatedAt = _time.GetUtcNow().UtcDateTime.AddDays(1);
+        if (signIn == "gone")
+            _context.UserLogins.Remove(login);
+        else if (signIn == "with somebody else")
+            login.UserId = third.Id;
+        var record = await _context.UserMerges.SingleAsync();
+        var manifest = MergeManifest.Parse(record.Manifest);
+        foreach (var batch in manifest.Batches)
+            batch.Entries.RemoveAll(e => e.Table.EndsWith("UserLogins", StringComparison.Ordinal));
+        _context.Entry(record).Property(m => m.Manifest).CurrentValue = manifest.Serialize();
+        await _context.SaveChangesAsync();
+        _context.AccountRuleDeferred = false;
+        _context.ChangeTracker.Clear();
+
+        if (signIn == "with somebody else")
+        {
+            await Assert.ThrowsAsync<MergeUndoRefusedException>(() => _audit.Undo(record.UserMergeID, "wrong person"));
+            return;
+        }
+        await _audit.Undo(record.UserMergeID, "wrong person");
+
+        _context.ChangeTracker.Clear();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await _context.Users.SingleAsync(u => u.Id == source.Id)).XboxUserID, Is.EqualTo(20));
+            Assert.That((await _context.UserLogins.SingleAsync(l => l.ProviderKey == "20")).UserId, Is.EqualTo(source.Id));
+        }
+    }
 }

@@ -36,6 +36,7 @@ export const serverRoutes: ServerRoute[] = [
     'blog/:blogPostID',
     'blog/:blogPostID/edit',
     'login',
+    'verify',
     'register',
     'reset-password',
     'seasonManager',

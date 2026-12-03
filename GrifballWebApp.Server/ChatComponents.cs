@@ -11,7 +11,7 @@ public static class ChatComponents
     /// <summary>The button's custom id, and its label, in the bot's own flows (their handlers check the one who clicks).</summary>
     public static (string CustomId, string Label) Describe(ChatButton button) => button.Kind switch
     {
-        ChatButtonKind.SetGamertag => (DiscordButtonContants.SetGamertag, "Set my gamertag"),
+        ChatButtonKind.SetGamertag => (DiscordButtonContants.SetGamertag, "Verify my gamertag"),
         ChatButtonKind.SignupDetails => (DiscordButtonContants.SignupDetailsWithParams(button.SeasonID!.Value), "Set my details and times"),
         ChatButtonKind.Signup => (DiscordButtonContants.SignupWithParams(button.SeasonID!.Value), "Sign up"),
         _ => (DiscordButtonContants.JoinQueue, "Join the queue"),

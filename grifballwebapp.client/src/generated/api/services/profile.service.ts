@@ -19,8 +19,6 @@ import { GetProfileStats$Params } from '../fn/profile/get-profile-stats';
 import { ProfileCommendationsDto } from '../models/profile-commendations-dto';
 import { ProfileDto } from '../models/profile-dto';
 import { ProfileStatsDto } from '../models/profile-stats-dto';
-import { setGamertag } from '../fn/profile/set-gamertag';
-import { SetGamertag$Params } from '../fn/profile/set-gamertag';
 
 @Injectable({ providedIn: 'root' })
 export class ProfileService extends BaseService {
@@ -60,41 +58,6 @@ export class ProfileService extends BaseService {
     const resp = this.getGamertag$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<ProfileDto>): ProfileDto => r.body)
-    );
-  }
-
-  /** Path part for operation `setGamertag()` */
-  static readonly SetGamertagPath = '/users/{userID}/gamertag';
-
-  /**
-   * Sets a player's gamertag. A player may only set their own.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `setGamertag()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  setGamertag$Response(params: SetGamertag$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-    const obs = setGamertag(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Sets a player's gamertag. A player may only set their own.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `setGamertag$Response()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  setGamertag(params: SetGamertag$Params, context?: HttpContext): Observable<void> {
-    const resp = this.setGamertag$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
     );
   }
 

@@ -9,7 +9,7 @@ command's subcommands. The handlers are in `GrifballWebApp.Server/Commands`.
 - **Anyone.** Every command for a page the site shows signed out (`[AllowAnonymous]`) works without an account or a
   gamertag.
 - **Personal commands** run as the site account linked to the caller's Discord account. A caller with no account, or no
-  gamertag, gets the Set Gamertag button: the same flow as the queue's (`DiscordCaller`).
+  gamertag, gets the Verify Gamertag button (the bot's link to proving it on the site): the same flow as the queue's (`DiscordCaller`).
 - **Staff commands** need the role the site's endpoint names, held by that linked account. Some are the commissioner's
   alone, as on the site. The bot makes no permission checks of its own. A Discord role grants nothing; only the site's
   Identity roles count.
@@ -67,7 +67,7 @@ test sends every registered command and fails one whose first answer isn't a def
 
 | Command | Same as on the site |
 |---|---|
-| `/setgamertag` | Set your gamertag (makes the account if there is none) |
+| `/verify` | Prove your gamertag is yours (a link to the site, which offers Sign in with Xbox and the Xbox account connected to your Discord; typing a gamertag is for sysadmins) |
 | `/queue join\|leave` | The queue page's Join and Leave (also the queue message's buttons) |
 | `/me region` | Profile: region. With no region given, a modal to pick it from (a radio group of the regions and None) |
 | `/me claim\|claims` | Profile: claim a past gamertag, your claims |
@@ -131,7 +131,7 @@ Right-click a Discord user, Apps menu. They take the clicked user's linked site 
 |---|---|
 | Profile | `/player profile` for the clicked user. They need a site account with a gamertag |
 | Pull games | `/player pull` for the clicked user's Xbox account. Player, Commissioner or Sysadmin |
-| Set gamertag | A modal asks for the gamertag, then sets it through `/setgamertag`'s service (the agents' `set_user_gamertag`), so the same rules refuse it. Sysadmin. As with `/setgamertag` for oneself, the user's account is used, the one signed in with their Discord, or a new one is made for them (a placeholder linked to them is merged into it); a forced change of a gamertag is the Edit User page |
+| Set gamertag | A modal asks for the gamertag, then sets it through the service of the agents' `set_user_gamertag`, so the same rules refuse it. Sysadmin. The user's account is used, the one signed in with their Discord, or a new one is made for them (a placeholder linked to them is merged into it); a forced change of a gamertag is the Edit User page |
 
 ## Buttons in the chat's replies
 

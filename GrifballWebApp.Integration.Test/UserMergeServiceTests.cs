@@ -392,21 +392,8 @@ public class UserMergeServiceTests
         Assert.That(target.DiscordUserID, Is.Null);
     }
 
-    [Test]
-    public async Task Merge_DoesNotLinkDiscord_WhenAThirdUserHasIt()
-    {
-        await AddDiscordUser(111);
-        var (to, from) = await TwoUsers();
-        var third = User.Seed(userName: "third", discordUserID: 111);
-        _context.Users.Add(third);
-        await _context.SaveChangesAsync();
-        await AddLogin(from.Id, "Discord", "111");
-
-        await _service.Merge(to.Id, from.Id);
-
-        var target = await _context.Users.AsNoTracking().SingleAsync(u => u.Id == to.Id);
-        Assert.That(target.DiscordUserID, Is.Null);
-    }
+    // No test of a login whose Discord account is a third user's main: a main account is always one of its own user's logins
+    // (User.MainAccountLogins), so no other user can have that login.
 
     [Test]
     public async Task Merge_TransferDiscord_WithoutDelete_ClearsSourceLink()

@@ -63,18 +63,6 @@ public class ButtonInteractionsTests
     }
 
     [Test]
-    public async Task SetGamertag_Should_SendModal()
-    {
-        // Act
-        await _handler.SetGamertag(_discordContext);
-
-        // Assert
-        await _discordContext.Received(1).Interaction.SendResponseAsync(Arg.Is<InteractionCallbackProperties>(cb =>
-            cb.Type == InteractionCallbackType.Modal
-        ));
-    }
-
-    [Test]
     public async Task JoinQueue_Should_Reject_If_User_Has_No_Gamertag()
     {
         // Arrange
@@ -85,7 +73,7 @@ public class ButtonInteractionsTests
         await _handler.JoinQueue(_discordContext);
 
         // Assert
-        await _discordContext.AssertSendResponse("You must set your gamertag first");
+        await _discordContext.AssertSendResponse("You need a gamertag first: use /verify");
     }
 
     [Test]

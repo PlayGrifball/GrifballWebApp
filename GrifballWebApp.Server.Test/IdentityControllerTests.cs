@@ -40,7 +40,7 @@ public class IdentityControllerTests
         _userManagementService = Substitute.For<IUserManagementService>();
         
         _controller = new IdentityController(_logger, _userManager, _signInManager, 
-            _optionsMonitor, _timeProvider, _userManagementService, Substitute.For<IDiscordAccountLinkService>());
+            _optionsMonitor, _timeProvider, _userManagementService, Substitute.For<IDiscordAccountLinkService>(), Substitute.For<IXboxSignInService>());
     }
 
     [Test]

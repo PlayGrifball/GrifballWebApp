@@ -117,7 +117,6 @@ public class BrowserAuthUnitTests
     [TestCase(typeof(GrifballWebApp.Server.Brackets.BracketsController), "SetSeeds")]
     [TestCase(typeof(GrifballWebApp.Server.MatchPlanner.MatchPlannerController), "CreateSeasonMatches")]
     [TestCase(typeof(GrifballWebApp.Server.SeasonMatchPage.SeasonMatchController), "ReportMatch")]
-    [TestCase(typeof(GrifballWebApp.Server.Profile.ProfileController), "SetGamertag")]
     public void StateChangingAction_IsPostOnly(Type controller, string action)
     {
         var attributes = controller.GetMethod(action)!.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute), true)

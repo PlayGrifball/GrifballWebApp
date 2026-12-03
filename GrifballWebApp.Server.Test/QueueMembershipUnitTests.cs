@@ -18,7 +18,7 @@ public class QueueMembershipUnitTests
     {
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(QueueMessages.For(QueueJoinResult.NoGamertag), Is.EqualTo("You must set your gamertag first"));
+            Assert.That(QueueMessages.For(QueueJoinResult.NoGamertag), Is.EqualTo("You need a gamertag first: use /verify"));
             Assert.That(QueueMessages.For(QueueJoinResult.AlreadyInQueue), Is.EqualTo("You are already in the Late League queue!"));
             Assert.That(QueueMessages.For(QueueJoinResult.InMatch), Is.EqualTo("You are already in a Late League match!"));
             Assert.That(QueueMessages.For(QueueJoinResult.Joined), Is.EqualTo("You have joined the Late League queue! 🎉"));

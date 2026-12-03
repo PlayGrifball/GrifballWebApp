@@ -848,7 +848,8 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     '/api/users/117/spartan': answer('getUserSpartan', { choice: null, files: [], hasEquippedSet: false, progress: null, queuePosition: null, retryAt: null, renderError: null, renderState: null, renderedAt: null, weapon: null }),
     '/api/users/999/spartan': answer('getUserSpartan', { choice: null, files: [], hasEquippedSet: false, progress: null, queuePosition: null, retryAt: null, renderError: null, renderState: null, renderedAt: null, weapon: null }),
     '/api/me/theme': answer('getMyTheme', null),
-    '/api/me/external-logins': answer('getMyExternalLogins', { hasPassword: true, logins: [{ loginProvider: 'Discord', providerKey: '81234567890123456', providerDisplayName: 'Discord' }], providers: [{ name: 'Discord', displayName: 'Discord' }] }),
+    '/api/me/external-logins': answer('getMyExternalLogins', { hasPassword: true, logins: [{ loginProvider: 'Discord', providerKey: '81234567890123456', providerDisplayName: 'Discord', isMain: true, canBeMain: false }], providers: [{ name: 'Discord', displayName: 'Discord' }] }),
+    '/api/me/xbox-verification': answer('getMyXboxVerification', { offered: true, discordOffered: true, gamertag: null }),
     '/api/seasons/13/signups/mine': answer('getSignup', null),
     '/api/seasons/13/signups/mine/timeslots': answer('getTimeslots', timeslots),
     '/api/seasons/12/signups': answer('getSignups', players.map((personName, i) => ({ seasonID: 12, userID: i, personName, timestamp: `2026-10-2${i}T18:0${i}:00Z`,
@@ -871,7 +872,7 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     ...Object.fromEntries(users.map(user => [`/api/users/${user.userID}`, answer('getUser', userDetail(user))])),
     // The accounts linked to a user, on their edit page
     ...Object.fromEntries(users.map(user => [`/api/users/${user.userID}/external-logins`, answer('getUserExternalLogins', { hasPassword: user.hasPassword,
-      logins: [{ loginProvider: 'Discord', providerKey: '8123456789012345' + user.userID, providerDisplayName: 'Discord' }], providers: [{ name: 'Discord', displayName: 'Discord' }] })])),
+      logins: [{ loginProvider: 'Discord', providerKey: '8123456789012345' + user.userID, providerDisplayName: 'Discord', isMain: true, canBeMain: false }], providers: [{ name: 'Discord', displayName: 'Discord' }] })])),
     '/api/seasons/13/draft/teams': answer('getTeams', draftTeams),
     '/api/seasons/13/draft/player-pool': answer('getPlayerPool', draftPool),
     '/api/seasons/13/draft/captains/locked': answer('areCaptainsLocked', true),

@@ -122,7 +122,7 @@ public class DiscordTransportTests
     }
 
     // Leaving needs no gamertag (nobody should be stuck in the queue): an unknown user is just not in it
-    [TestCase("join_queue", 5011ul, "You must set your gamertag first")]
+    [TestCase("join_queue", 5011ul, "You need a gamertag first: use /verify")]
     [TestCase("leave_queue", 5012ul, "You are not in the Late League queue.")]
     public async Task MatchmakingButton_Queue_WithoutAGamertag_RepliesEphemerallyThenDeletesIt(string customId, ulong discordId, string reply)
     {
@@ -134,29 +134,6 @@ public class DiscordTransportTests
             Assert.That(requests[0].CallbackType, Is.EqualTo(DiscordRequest.ChannelMessage));
             Assert.That(requests[0].Content, Is.EqualTo(reply));
             Assert.That(requests[0].Flags, Is.EqualTo(MessageFlags.Ephemeral));
-        }
-    }
-
-    [Test]
-    public async Task MatchmakingButton_SetGamertag_RespondsWithTheModal()
-    {
-        var requests = await _host.SendAsync(DiscordInteractionJson.Button("set_gamertag", 5101));
-
-        Assert.That(Routes(requests), Is.EqualTo(new[] { Callback }));
-        var modal = requests[0].Data;
-        var label = modal.GetProperty("components")[0];
-        var input = label.GetProperty("component");
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(requests[0].CallbackType, Is.EqualTo(DiscordRequest.Modal));
-            Assert.That(modal.GetProperty("custom_id").GetString(), Is.EqualTo("set_gamertag"));
-            Assert.That(modal.GetProperty("title").GetString(), Is.EqualTo("Set Gamertag"));
-            Assert.That(label.GetProperty("type").GetInt32(), Is.EqualTo((int)ComponentType.Label));
-            Assert.That(label.GetProperty("label").GetString(), Is.EqualTo("Gamertag"));
-            Assert.That(input.GetProperty("type").GetInt32(), Is.EqualTo((int)ComponentType.TextInput));
-            // The modal test below submits this ID back
-            Assert.That(input.GetProperty("custom_id").GetString(), Is.EqualTo("gamertag"));
-            Assert.That(input.GetProperty("required").GetBoolean(), Is.True);
         }
     }
 
@@ -378,22 +355,28 @@ public class DiscordTransportTests
         }
     }
 
-    /// <summary>Both ways of setting a gamertag (the modal and /setgamertag) defer ephemerally, then edit in the result and delete it.</summary>
-    private async Task AssertGamertagSet(IReadOnlyList<DiscordRequest> requests, ulong discordId)
+    /// <summary>Everything that used to ask for a gamertag sends the person to prove it on the site: a private message with the link.</summary>
+    private static void AssertPointedToTheSite(IReadOnlyList<DiscordRequest> requests)
     {
-        Assert.That(Routes(requests), Is.EqualTo(new[] { Callback, EditOriginal, DeleteOriginal }));
-        var discordUser = await _host.WithContextAsync(context => context.DiscordUsers
-            .AsNoTracking()
-            .Include(d => d.User)
-            .SingleAsync(d => d.DiscordUserID == (long)discordId));
+        Assert.That(Routes(requests), Is.EqualTo(new[] { Callback, EditOriginal }));
         using (Assert.EnterMultipleScope())
         {
             Assert.That(requests[0].CallbackType, Is.EqualTo(DiscordRequest.DeferredChannelMessage));
             Assert.That(requests[0].Flags, Is.EqualTo(MessageFlags.Ephemeral));
-            Assert.That(requests[1].Content, Is.EqualTo("Gamertag has been set"));
-            Assert.That(requests[1].Flags, Is.EqualTo(MessageFlags.Ephemeral));
-            Assert.That(discordUser.User?.XboxUserID, Is.EqualTo((long)discordId));
+            Assert.That(requests[1].Content, Does.Contain("/login?followUp=/verify"));
         }
+    }
+
+    [Test]
+    public async Task MatchmakingButton_VerifyGamertag_PointsToTheSite()
+    {
+        AssertPointedToTheSite(await _host.SendAsync(DiscordInteractionJson.Button("set_gamertag", 5101)));
+    }
+
+    [Test]
+    public async Task SlashCommand_Verify_PointsToTheSite()
+    {
+        AssertPointedToTheSite(await _host.SendAsync(DiscordInteractionJson.SlashCommand("verify", 5601, "slash-user")));
     }
 
     private Task<int> KnownGamertag(long xuid, string gamertag) => _host.WithContextAsync(async context =>
@@ -402,26 +385,6 @@ public class DiscordTransportTests
         context.XboxUsers.Add(XboxUser.FromXbox(xuid, gamertag));
         return await context.SaveChangesAsync();
     });
-
-    [Test]
-    public async Task Modal_SetGamertag_ReadsTheTextInputAndSetsIt()
-    {
-        await KnownGamertag(5501, "ModalGT");
-
-        var requests = await _host.SendAsync(DiscordInteractionJson.Modal("set_gamertag", "gamertag", "ModalGT", 5501, "modal-user"));
-
-        await AssertGamertagSet(requests, 5501);
-    }
-
-    [Test]
-    public async Task SlashCommand_SetGamertag_ReadsTheOptionAndSetsIt()
-    {
-        await KnownGamertag(5601, "SlashGT");
-
-        var requests = await _host.SendAsync(DiscordInteractionJson.SlashCommand("setgamertag", 5601, "slash-user", ("gamertag", "SlashGT")));
-
-        await AssertGamertagSet(requests, 5601);
-    }
 
     [Test]
     public async Task SlashCommand_Matches_WithoutAGamertag_DefersThenAsksForOne()
@@ -567,11 +530,9 @@ public class DiscordTransportTests
         new object[] { "admin lowpriority list", Array.Empty<(string, string)>() },
         new object[] { "admin lowpriority set", new[] { ("player", "Nobody"), ("games", "2") } },
         new object[] { "matches", Array.Empty<(string, string)>() },
+        new object[] { "verify", Array.Empty<(string, string)>() },
     ];
 
-    /// <summary>Commands run by their own tests rather than <see cref="Commands"/>: /setgamertag needs a gamertag the site
-    /// knows (<see cref="SlashCommand_SetGamertag_ReadsTheOptionAndSetsIt"/>).</summary>
-    private static readonly string[] TestedOnTheirOwn = ["setgamertag"];
 
     [TestCaseSource(nameof(Commands))]
     public async Task SlashCommand_ReachesItsHandler_AndDefersFirst(string path, (string Name, string Value)[] options)
@@ -593,7 +554,7 @@ public class DiscordTransportTests
     {
         using var scope = _host.Services.CreateScope();
         var registered = scope.ServiceProvider.GetRequiredService<HelpCommandsHandler>().Commands().Select(x => x.Path.TrimStart('/'));
-        var sent = Commands.Cast<object[]>().Select(x => (string)x[0]).Concat(TestedOnTheirOwn);
+        var sent = Commands.Cast<object[]>().Select(x => (string)x[0]);
 
         Assert.That(registered.Except(sent), Is.Empty, "add each to Commands with its required options");
     }

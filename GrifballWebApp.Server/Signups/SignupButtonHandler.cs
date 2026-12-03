@@ -48,7 +48,7 @@ public class SignupButtonHandler
     {
         if (await _caller.Find(discordUserId) is { } caller)
             return caller.UserID;
-        await discordContext.TempResponse("You must set your gamertag first");
+        await discordContext.TempResponse(GrifballWebApp.Application.Matchmaking.QueueMessages.NoGamertag);
         return null;
     }
 

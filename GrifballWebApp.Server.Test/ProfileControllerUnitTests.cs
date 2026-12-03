@@ -9,17 +9,14 @@ namespace GrifballWebApp.Server.Test;
 
 /// <summary>
 /// ProfileController's unit tests, on a real GrifballContext (temp-file SQLite, #402): ProfileStatsService,
-/// ProfileCommendationsService and the services they go through are all IApplicationDbContext-backed. Only
-/// ISetGamertagService is substituted.
+/// ProfileCommendationsService and the services they go through are all IApplicationDbContext-backed.
 /// </summary>
 [TestFixture]
 [FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 [Parallelizable(ParallelScope.All)]
 public class ProfileControllerUnitTests : SqliteGrifballContextFixture
 {
-    private readonly ISetGamertagService _setGamertagService = Substitute.For<ISetGamertagService>();
-
-    private ProfileController Controller() => new(Db, _setGamertagService,
+    private ProfileController Controller() => new(Db,
         new ProfileStatsService(Db, new SeasonStatsService(Db), new MatchmakingStatsService(Db)),
         new ProfileCommendationsService(Db));
 
@@ -67,35 +64,4 @@ public class ProfileControllerUnitTests : SqliteGrifballContextFixture
         Assert.That(result.TotalMedals, Is.Zero);
     }
 
-    [Test]
-    public async Task SetGamertag_RepliesForbidden_WhenSettingSomeoneElses()
-    {
-        var controller = Controller().WithUser("1");
-
-        var result = await controller.SetGamertag(2, new SetGamertagRequest("NewTag"), CancellationToken.None);
-
-        result.AssertProblem(StatusCodes.Status403Forbidden, "You can only set your own gamertag");
-    }
-
-    [Test]
-    public async Task SetGamertag_RepliesBadRequest_WhenTheServiceRefuses()
-    {
-        _setGamertagService.SetGamertag(1, "Taken", Arg.Any<CancellationToken>()).Returns("That gamertag is taken");
-        var controller = Controller().WithUser("1");
-
-        var result = await controller.SetGamertag(1, new SetGamertagRequest("Taken"), CancellationToken.None);
-
-        result.AssertProblem(StatusCodes.Status400BadRequest, "That gamertag is taken");
-    }
-
-    [Test]
-    public async Task SetGamertag_Succeeds_ForOnesOwnProfile()
-    {
-        _setGamertagService.SetGamertag(1, "NewTag", Arg.Any<CancellationToken>()).Returns((string?)null);
-        var controller = Controller().WithUser("1");
-
-        var result = await controller.SetGamertag(1, new SetGamertagRequest("NewTag"), CancellationToken.None);
-
-        Assert.That(ControllerTestHelpers.StatusOf(result), Is.EqualTo(StatusCodes.Status204NoContent));
-    }
 }

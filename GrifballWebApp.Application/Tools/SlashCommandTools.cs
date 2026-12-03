@@ -27,7 +27,7 @@ public class SlashCommandTools
         _catalog = catalog;
     }
 
-    [Description("The Discord bot's slash commands with what each does, as /help lists them (for example /setgamertag sets the player's own gamertag, "
+    [Description("The Discord bot's slash commands with what each does, as /help lists them (for example /verify points the player to proving their gamertag, "
         + "/match pull and /player pull pull games from Halo). Use it when someone asks what the bot can do or how to do something in Discord; "
         + "never name a slash command that isn't in this list.")]
     public IReadOnlyList<SlashCommandDto> ListSlashCommands(

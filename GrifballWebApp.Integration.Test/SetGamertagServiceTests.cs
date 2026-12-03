@@ -532,4 +532,28 @@ public class SetGamertagServiceTests
             Assert.That(await fresh.PlayerSeasonStats.Select(s => s.UserID).SingleAsync(), Is.EqualTo(real.Id));
         }
     }
+
+    [Test]
+    public async Task AGamertagSomeoneElseSignsInWith_IsRefused_AndTheirLoginStays()
+    {
+        var bob = User.Seed(userName: "bob");
+        var alice = User.Seed(userName: "alice");
+        _context.Users.AddRange(bob, alice);
+        _context.XboxUsers.Add(XboxUser.FromXbox(100, "Seconds"));
+        await _context.SaveChangesAsync();
+        _context.UserLogins.Add(new UserLogin { UserId = bob.Id, LoginProvider = "Xbox", ProviderKey = "100", ProviderDisplayName = "Xbox" });
+        await _context.SaveChangesAsync();
+        _getsertXboxUserService.GetsertXboxUserByGamertag("Seconds", Arg.Any<CancellationToken>())
+            .Returns(async _ => ((XboxUser?)await _context.XboxUsers.FirstAsync(x => x.XboxUserID == 100), (string?)null));
+
+        var result = await _setGamertagService.SetGamertag(alice.Id, "Seconds");
+
+        _context.ChangeTracker.Clear();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Does.Contain("already attached to a user"));
+            Assert.That((await _context.Users.SingleAsync(u => u.Id == alice.Id)).XboxUserID, Is.Null);
+            Assert.That((await _context.UserLogins.SingleAsync(l => l.ProviderKey == "100")).UserId, Is.EqualTo(bob.Id));
+        }
+    }
 }

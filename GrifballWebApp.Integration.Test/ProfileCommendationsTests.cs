@@ -20,7 +20,7 @@ public class ProfileCommendationsTests
     public async Task Setup()
     {
         _context = await TestDatabase.NewGrifballContext();
-        _controller = new ProfileController(_context, Substitute.For<ISetGamertagService>(),
+        _controller = new ProfileController(_context,
             new ProfileStatsService(_context, new GrifballWebApp.Application.Stats.SeasonStatsService(_context), new GrifballWebApp.Application.LateLeague.MatchmakingStatsService(_context)),
             new ProfileCommendationsService(_context));
     }

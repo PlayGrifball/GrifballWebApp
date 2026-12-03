@@ -132,7 +132,7 @@ public class SignupButtonInteractionsTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(LastMessage(), Is.EqualTo("You must set your gamertag first"));
+            Assert.That(LastMessage(), Is.EqualTo("You need a gamertag first: use /verify"));
             Assert.That(_rest.Requests, Has.Some.Matches<FakeRestRequestHandler.RecordedRequest>(r => r is not null && r.Method == HttpMethod.Delete && r.Path.EndsWith("/messages/@original")));
             Assert.That(await _context.SeasonSignups.AnyAsync(), Is.False);
         }
@@ -205,7 +205,7 @@ public class SignupButtonInteractionsTests
 
         await _handler.OpenSignupDetails(_discordContext, season.SeasonID);
 
-        Assert.That(LastMessage(), Is.EqualTo("You must set your gamertag first"));
+        Assert.That(LastMessage(), Is.EqualTo("You need a gamertag first: use /verify"));
     }
 
     [Test]

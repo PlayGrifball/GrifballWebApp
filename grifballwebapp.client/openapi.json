@@ -2391,6 +2391,71 @@
         }
       }
     },
+    "/me/xbox-verification": {
+      "get": {
+        "tags": [
+          "ExternalLogins"
+        ],
+        "summary": "The signed-in user's gamertag, and the ways this server offers to get one.",
+        "operationId": "GetMyXboxVerification",
+        "responses": {
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/XboxVerificationDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/xbox-verification/discord": {
+      "post": {
+        "tags": [
+          "ExternalLogins"
+        ],
+        "summary": "Finishes proving a gamertag with Discord (the link started with the verify purpose): joins this account to the Discord\naccount that signed in, as linking it does, then proves the Xbox account Discord has verified for it.",
+        "operationId": "VerifyMyXboxWithDiscord",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/me/external-logins/link-token": {
       "post": {
         "tags": [
@@ -2401,6 +2466,13 @@
         "parameters": [
           {
             "name": "provider",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "purpose",
             "in": "query",
             "schema": {
               "type": "string"
@@ -2460,6 +2532,53 @@
           },
           "400": {
             "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/account-merges": {
+      "post": {
+        "tags": [
+          "ExternalLogins"
+        ],
+        "summary": "Merges the account a link was refused for into the signed-in one (the link's `mergeToken` says both sign-ins\nwere proven just now), then links that sign-in. Audited, and a sysadmin can undo it.",
+        "operationId": "MergeMyAccounts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/MergeAccountsDto"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2558,6 +2677,53 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "ExternalLogins"
+        ],
+        "summary": "Sysadmin: gives a user a login by its Xbox XUID or Discord user ID, so they can sign in with it, and makes it their main one when asked.",
+        "operationId": "AddUserExternalLogin",
+        "parameters": [
+          {
+            "name": "userID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AddExternalLoginDto"
+                  }
+                ],
+                "description": "A login a sysadmin gives a user: Xbox by its XUID, Discord by its user ID."
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/users/{userID}/external-logins/remove": {
@@ -2565,7 +2731,7 @@
         "tags": [
           "ExternalLogins"
         ],
-        "summary": "Sysadmin: removes one of a user's external logins. Refuses the user's last way to sign in.",
+        "summary": "Sysadmin: removes one of a user's external logins, even their last way to sign in.",
         "operationId": "RemoveUserExternalLogin",
         "parameters": [
           {
@@ -2607,6 +2773,91 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/external-logins/main": {
+      "post": {
+        "tags": [
+          "ExternalLogins"
+        ],
+        "summary": "Makes one of the signed-in user's logins their main Xbox or Discord account: the one the site plays, shows and matches them by.",
+        "operationId": "SetMyMainLogin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ExternalLoginKeyDto"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/{userID}/external-logins/main": {
+      "post": {
+        "tags": [
+          "ExternalLogins"
+        ],
+        "summary": "Sysadmin: makes one of a user's logins their main Xbox or Discord account.",
+        "operationId": "SetUserMainLogin",
+        "parameters": [
+          {
+            "name": "userID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ExternalLoginKeyDto"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3971,11 +4222,18 @@
         "tags": [
           "Identity"
         ],
-        "summary": "Leaves for Discord's sign-in, which comes back to the login page (`/login?callback=true`), and that\npage calls M:GrifballWebApp.Server.Identity.IdentityController.ExternalLoginCallback(System.Boolean,System.Threading.CancellationToken). followUp, the page to go on to, is kept\nonly if it is a path on this site (M:GrifballWebApp.Server.Identity.IdentityController.IsAppRelativePath(System.String)), escaped as one query value.",
+        "summary": "Leaves for the provider's sign-in (provider: Discord, the default, or Xbox), which comes back to\nthe login page (`/login?callback=true`), and that page calls M:GrifballWebApp.Server.Identity.IdentityController.ExternalLoginCallback(System.Boolean,System.Threading.CancellationToken).\nfollowUp, the page to go on to, is kept only if it is a path on this site\n(M:GrifballWebApp.Server.Identity.IdentityController.IsAppRelativePath(System.String)), escaped as one query value.",
         "operationId": "ExternalLogin",
         "parameters": [
           {
             "name": "followUp",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "provider",
             "in": "query",
             "schema": {
               "type": "string"
@@ -3985,6 +4243,16 @@
         "responses": {
           "302": {
             "description": "Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -3994,7 +4262,7 @@
         "tags": [
           "Identity"
         ],
-        "summary": "Finishes a Discord sign-in: the session cookie, or with useCookies false a bearer token.\nDiscord sign-in and the bot know a player by the same Discord id: a first sign-in joins the account the bot already\nlinks to that id, and an account made or signed in here gets that link (GrifballWebApp.Application.Identity.IDiscordAccountLinkService).\nA POST, as it creates the user and signs in: the browser comes back from Discord to the login page (a page\nof the app, not this action), which then calls this with the antiforgery token like any other change.",
+        "summary": "Finishes an external sign-in: the session cookie, or with useCookies false a bearer token. An Xbox\nsign-in finds or makes its account first (M:GrifballWebApp.Server.Identity.IXboxSignInService.PrepareSignInAsync(Microsoft.AspNetCore.Identity.ExternalLoginInfo,System.Threading.CancellationToken)). Discord sign-in and the bot know a player by the same Discord id: a first sign-in joins the account the bot already\nlinks to that id, and an account made or signed in here gets that link (GrifballWebApp.Application.Identity.IDiscordAccountLinkService).\nA POST, as it creates the user and signs in: the browser comes back from Discord to the login page (a page\nof the app, not this action), which then calls this with the antiforgery token like any other change.",
         "operationId": "ExternalLoginCallback",
         "parameters": [
           {
@@ -6839,73 +7107,6 @@
           },
           "404": {
             "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "Profile"
-        ],
-        "summary": "Sets a player's gamertag. A player may only set their own.",
-        "operationId": "SetGamertag",
-        "parameters": [
-          {
-            "name": "userID",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/SetGamertagRequest"
-                  }
-                ],
-                "description": "A gamertag to set on one's own profile."
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -12080,6 +12281,28 @@
         "type": "string",
         "description": "Where a personal access token works, chosen when it is made and never changed after (a new token instead of\nchanging one's). A token made before this existed has none stored, which deserializes as GrifballWebApp.Server.Mcp.AccessTokenScope.Mcp: what\nevery token did before scopes existed."
       },
+      "AddExternalLoginDto": {
+        "required": [
+          "loginProvider",
+          "main",
+          "providerKey"
+        ],
+        "type": "object",
+        "properties": {
+          "loginProvider": {
+            "type": "string"
+          },
+          "providerKey": {
+            "type": "string"
+          },
+          "main": {
+            "type": "boolean",
+            "description": "Also make it the user's main account of that provider."
+          }
+        },
+        "additionalProperties": false,
+        "description": "A login a sysadmin gives a user: Xbox by its XUID, Discord by its user ID."
+      },
       "AddGamertagHistoryRequest": {
         "required": [
           "firstSeen",
@@ -14018,6 +14241,8 @@
       },
       "ExternalLoginDto": {
         "required": [
+          "canBeMain",
+          "isMain",
           "loginProvider",
           "providerDisplayName",
           "providerKey"
@@ -14032,6 +14257,14 @@
           },
           "providerDisplayName": {
             "type": "string"
+          },
+          "isMain": {
+            "type": "boolean",
+            "description": "The user's main Xbox or Discord account: the one the site plays, shows and matches them by."
+          },
+          "canBeMain": {
+            "type": "boolean",
+            "description": "It can be made the main one (an Xbox or Discord login that isn't)."
           }
         },
         "additionalProperties": false
@@ -17049,6 +17282,19 @@
         },
         "additionalProperties": false,
         "description": "A matchmaking season (a Late League season of the archive): its name, game and when its games were played."
+      },
+      "MergeAccountsDto": {
+        "required": [
+          "token"
+        ],
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "The refused link's `mergeToken`."
+          }
+        },
+        "additionalProperties": false
       },
       "MergeRequest": {
         "required": [
@@ -21111,19 +21357,6 @@
         },
         "additionalProperties": false
       },
-      "SetGamertagRequest": {
-        "required": [
-          "gamertag"
-        ],
-        "type": "object",
-        "properties": {
-          "gamertag": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false,
-        "description": "A gamertag to set on one's own profile."
-      },
       "SetLowPriorityRequest": {
         "required": [
           "games"
@@ -23728,6 +23961,30 @@
         },
         "additionalProperties": false,
         "description": "One of an Xbox account's saved Halo games: its result for the account's team, and the account's own line."
+      },
+      "XboxVerificationDto": {
+        "required": [
+          "discordOffered",
+          "gamertag",
+          "offered"
+        ],
+        "type": "object",
+        "properties": {
+          "offered": {
+            "type": "boolean",
+            "description": "This server offers Sign in with Xbox."
+          },
+          "discordOffered": {
+            "type": "boolean",
+            "description": "This server can also take it from the Xbox account connected to their Discord."
+          },
+          "gamertag": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "A user's gamertag, and the ways this server offers to get one."
       },
       "XuidLookupStatusDto": {
         "required": [

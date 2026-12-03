@@ -261,7 +261,7 @@ tests:
       - equal: { path: "spec.routes[0].middlewares", value: [{ name: security-headers, namespace: traefik }, { name: grif-on-demand }] }
       - matchRegex: { path: "spec.routes[1].match", pattern: "hub" }
       - equal: { path: "spec.routes[1].middlewares", value: [{ name: security-headers, namespace: traefik }, { name: grif-on-demand-api }, { name: grif-backend-path }] }
-      - matchRegex: { path: "spec.routes[2].match", pattern: "signin-discord" }
+      - matchRegex: { path: "spec.routes[2].match", pattern: "signin-" }
       - equal: { path: "spec.routes[2].middlewares", value: [{ name: security-headers, namespace: traefik }, { name: grif-on-demand-api }, { name: grif-backend-path }] }
 
   - it: puts the API's Middleware on the hub and API routes when the site has no middlewares of its own

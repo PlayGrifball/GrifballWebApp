@@ -100,17 +100,8 @@ public class DiscordCallerToolCallerUnitTests : SqliteGrifballContextFixture
         Assert.That((await new DiscordCaller(Db).Find(99))?.UserID, Is.EqualTo(user.Id), "The commands too");
     }
 
-    [Test]
-    public async Task ADiscordIdHeldByOneAccount_BeatsAnotherAccountsLoginWithIt()
-    {
-        var holder = await AddUser(5, "Holder");
-        var other = await AddUser(6, "Other");
-        await AddLogin(other.Id, "Discord", 5);
-
-        var caller = await new DiscordCaller(Db).AsToolCaller(5);
-
-        Assert.That(caller.UserID, Is.EqualTo(holder.Id));
-    }
+    // No test of one account holding a Discord ID while another has its login: a main account is always one of its own user's
+    // logins (User.MainAccountLogins), so the two can't be different accounts.
 
     [Test]
     public async Task ALoginFromAnotherProvider_IsNotADiscordAccount()
