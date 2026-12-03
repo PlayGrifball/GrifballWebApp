@@ -3,7 +3,6 @@ using GrifballWebApp.Application.Matchmaking;
 using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Domain.LateLeague;
 using GrifballWebApp.Domain.Players;
-using GrifballWebApp.Infrastructure.Matchmaking;
 using GrifballWebApp.Domain.Shared;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -33,7 +32,7 @@ public class LateLeagueStaffServiceBranchTests : SqliteContextFixture
             .AddInterceptors(AppDomainEvents.Interceptor(() => Context)).Options);
 
     private LateLeagueStaffService Service(IQueueRepository? queue = null)
-        => new(Context, queue ?? new QueueRepository(Context, _time), Options.Create(new DiscordOptions()), _time);
+        => new(Context, new ContextDatabaseLocks(Context, _time), queue ?? new QueueRepository(Context, _time), Options.Create(new DiscordOptions()), _time);
 
     private async Task<User> SeedUser(bool named = true)
     {
@@ -152,8 +151,8 @@ public class LateLeagueStaffServiceBranchTests : SqliteContextFixture
     public async Task AStrikeAndAnAdjustment_KeepTheirUser()
     {
         var user = await SeedUser();
-        await new PlayerStrikeService(Context, _time).GiveAsync(user.Id, "No show", StrikeBan.None, user.Id);
-        await new MmrAdjustmentService(Context, _time).AdjustAsync(user.Id, 10, "Fixed", user.Id);
+        await new PlayerStrikeService(Context, new ContextDatabaseLocks(Context, _time), _time).GiveAsync(user.Id, "No show", StrikeBan.None, user.Id);
+        await new MmrAdjustmentService(Context, new ContextDatabaseLocks(Context, _time), _time).AdjustAsync(user.Id, 10, "Fixed", user.Id);
         Context.ChangeTracker.Clear();
 
         var strike = await Context.PlayerStrikes.Include(s => s.User).SingleAsync();

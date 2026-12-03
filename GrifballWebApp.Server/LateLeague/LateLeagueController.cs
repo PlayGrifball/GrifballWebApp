@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using GrifballWebApp.Application.LateLeague;
 using GrifballWebApp.Domain.Players;
-using GrifballWebApp.Infrastructure.Matchmaking;
+using GrifballWebApp.Application.Matchmaking;
 using GrifballWebApp.Server.Mcp;
 using System.ComponentModel.DataAnnotations;
 
@@ -59,6 +59,7 @@ public class LateLeagueController : ControllerBase
     [ProducesResponseType<LowPriorityResultDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
     public async Task<ActionResult<LowPriorityResultDto>> SetLowPriority([FromRoute] int userID, [FromBody] SetLowPriorityRequest request, CancellationToken ct)
         => await _lowPriority.SetAsync(userID, request.Games, ct) is { } change
             ? new LowPriorityResultDto { GamesLeft = request.Games, MmrForfeited = change.MmrForfeited }

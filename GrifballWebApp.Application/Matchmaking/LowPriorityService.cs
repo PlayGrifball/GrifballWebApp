@@ -1,9 +1,10 @@
+using GrifballWebApp.Application.Database;
 using GrifballWebApp.Application.Discord;
 using GrifballWebApp.Domain.Players;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
-namespace GrifballWebApp.Infrastructure.Matchmaking;
+namespace GrifballWebApp.Application.Matchmaking;
 
 /// <summary>
 /// Late League low priority, the staff's: putting a player on it for a number of games (a game forfeited going on it),
@@ -11,18 +12,20 @@ namespace GrifballWebApp.Infrastructure.Matchmaking;
 /// (<see cref="User.SetLowPriority"/>); the Discord command and the site both come here.
 /// </summary>
 /// <remarks>
-/// A change holds the queue's lock (<see cref="QueueService.LockName"/>): the queue's tick records match results on the
+/// A change holds the queue's lock (<see cref="IDatabaseLocks.AcquireQueueLockAsync"/>): the queue's tick records match results on the
 /// same users, and the forfeit changes their MMR and record too, so the two never save over each other.
 /// </remarks>
 public class LowPriorityService
 {
-    private readonly GrifballContext _context;
+    private readonly IApplicationDbContext _context;
+    private readonly IDatabaseLocks _locks;
     private readonly IOptions<DiscordOptions> _options;
     private readonly TimeProvider _time;
 
-    public LowPriorityService(GrifballContext context, IOptions<DiscordOptions> options, TimeProvider? time = null)
+    public LowPriorityService(IApplicationDbContext context, IDatabaseLocks locks, IOptions<DiscordOptions> options, TimeProvider? time = null)
     {
         _context = context;
+        _locks = locks;
         _options = options;
         _time = time ?? TimeProvider.System;
     }
@@ -36,7 +39,7 @@ public class LowPriorityService
     {
         ArgumentOutOfRangeException.ThrowIfNegative(games);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(games, User.MaxLowPriorityGames);
-        await using (await _context.Database.AcquireLockAsync(QueueService.LockName, _time, ct))
+        await using (await _locks.AcquireQueueLockAsync(QueueBusyException.StaffWait, ct))
         {
             var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userID && u.XboxUserID != null, ct);
             if (user is null)

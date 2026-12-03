@@ -1,28 +1,31 @@
+using GrifballWebApp.Application.Database;
 using GrifballWebApp.Domain.Players;
 using Microsoft.EntityFrameworkCore;
 
-namespace GrifballWebApp.Infrastructure.Matchmaking;
+namespace GrifballWebApp.Application.Matchmaking;
 
 /// <summary>
 /// Late League MMR adjustments, the staff's: moving a player's rating up or down for a reason, and the history of them. The rules are the
 /// user's (<see cref="User.AdjustMmr"/>); wins, losses and streaks are not touched. The Discord command and the site both come here.
 /// </summary>
-/// <remarks>A change holds the queue's lock (<see cref="QueueService.LockName"/>): the tick records match results on the same users.</remarks>
+/// <remarks>A change holds the queue's lock (<see cref="IDatabaseLocks.AcquireQueueLockAsync"/>): the tick records match results on the same users.</remarks>
 public class MmrAdjustmentService
 {
-    private readonly GrifballContext _context;
+    private readonly IApplicationDbContext _context;
+    private readonly IDatabaseLocks _locks;
     private readonly TimeProvider _time;
 
-    public MmrAdjustmentService(GrifballContext context, TimeProvider? time = null)
+    public MmrAdjustmentService(IApplicationDbContext context, IDatabaseLocks locks, TimeProvider? time = null)
     {
         _context = context;
+        _locks = locks;
         _time = time ?? TimeProvider.System;
     }
 
     /// <summary>The user's MMR moved by <paramref name="change"/> for <paramref name="reason"/>, by the staff member <paramref name="byUserID"/>; null for no such user.</summary>
     public async Task<MmrAdjustmentDto?> AdjustAsync(int userID, int change, string reason, int byUserID, CancellationToken ct = default)
     {
-        await using (await _context.Database.AcquireLockAsync(QueueService.LockName, _time, ct))
+        await using (await _locks.AcquireQueueLockAsync(QueueBusyException.StaffWait, ct))
         {
             var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userID, ct);
             if (user is null)

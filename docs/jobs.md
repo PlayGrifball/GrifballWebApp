@@ -96,6 +96,7 @@ itself), and runs once a dead worker's backup has been cleared. SQLite can't be 
 `matchmaking-queue` and the queue buttons (on grif-discord) both make matches (`QueueService.Go`): each run holds the
 `matchmaking-queue` lock in the database (`DatabaseLocks`: an application lock on SQL Server, an advisory lock on
 PostgreSQL), so whichever pod starts one, two never read the same queue and put its players in two matches.
+The staff's changes to the queue, its matches and its players (low priority, strikes, MMR; the Application's `LowPriorityService`, `LateLeagueStaffService`, `PlayerStrikeService`, `MmrAdjustmentService`) take the same lock through `IDatabaseLocks.AcquireQueueLockAsync`, but wait at most 5 seconds for it (the tick holds it across its Halo downloads): then they throw `QueueBusyException`, the Discord commands say to try again, and the site answers 409.
 
 The Discord jobs are off (no trigger) while Discord is, as in a preview without a bot; turned back on, they get their
 default trigger again.

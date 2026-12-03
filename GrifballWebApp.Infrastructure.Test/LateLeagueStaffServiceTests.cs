@@ -10,6 +10,7 @@ using GrifballWebApp.Infrastructure.Matchmaking;
 using GrifballWebApp.Infrastructure.Outbox;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 
 namespace GrifballWebApp.Infrastructure.Test;
 
@@ -36,7 +37,7 @@ public class LateLeagueStaffServiceTests : SqliteContextFixture
         new(new DbContextOptionsBuilder<GrifballContext>().UseGrifballDatabase(DatabaseProvider.Sqlite, ConnectionString)
             .AddInterceptors(AppDomainEvents.Interceptor(() => Context)).Options);
 
-    private LateLeagueStaffService Service() => new(Context, new QueueRepository(Context), Options.Create(new DiscordOptions { KFactor = 32 }));
+    private LateLeagueStaffService Service() => new(Context, new ContextDatabaseLocks(Context), new QueueRepository(Context), Options.Create(new DiscordOptions { KFactor = 32 }));
 
     private async Task<User> SeedUser(bool gamertag = true)
     {
@@ -340,5 +341,24 @@ public class LateLeagueStaffServiceTests : SqliteContextFixture
         await change.WaitAsync(TimeSpan.FromSeconds(10));
 
         Assert.That(waitedForIt, Is.True, "It did not run while the tick held the lock");
+    }
+
+    [TestCaseSource(nameof(Actions))]
+    public async Task EveryChange_GivesUpAfterTheStaffWait_AsQueueBusy_AndChangesNothing(Func<LateLeagueStaffService, Task> act)
+    {
+        var time = new FakeTimeProvider();
+        var service = new LateLeagueStaffService(Context, new ContextDatabaseLocks(Context, time), new QueueRepository(Context), Options.Create(new DiscordOptions()));
+        var held = await Context.Database.AcquireLockAsync(QueueService.LockName);
+
+        var change = act(service);
+        var waitedForIt = change.IsCompleted is false;
+        time.Advance(QueueBusyException.StaffWait);
+        await held.DisposeAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(waitedForIt, Is.True, "It waited for the tick's lock first");
+            await Assert.ThatAsync(() => change.WaitAsync(TimeSpan.FromSeconds(10)), Throws.InstanceOf<QueueBusyException>().With.Message.EqualTo(QueueBusyException.Reply));
+        }
     }
 }

@@ -1,6 +1,6 @@
+using GrifballWebApp.Application.Matchmaking;
 using GrifballWebApp.Application.Discord;
 using GrifballWebApp.Domain.Players;
-using GrifballWebApp.Infrastructure.Matchmaking;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -14,7 +14,7 @@ public class LowPriorityServiceTests : SqliteContextFixture
 {
     private static readonly DiscordOptions Rules = new() { KFactor = 32 };
 
-    private LowPriorityService Service() => new(Context, Options.Create(Rules));
+    private LowPriorityService Service() => new(Context, new ContextDatabaseLocks(Context), Options.Create(Rules));
 
     private async Task<User> SeedUser(string gamertag, long xuid)
     {

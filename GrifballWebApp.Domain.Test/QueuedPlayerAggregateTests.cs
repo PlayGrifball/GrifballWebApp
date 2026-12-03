@@ -23,6 +23,8 @@ public class QueuedPlayerAggregateTests
     private static readonly int[][] RoomForAll = [[3, 4], [5, 6], [1, 2]];
     private static readonly int[][] NoRoom = [[3, 4, 5, 6]];
     private static readonly int[][] OneSpotShort = [[3, 4, 5, 6, 1]];
+    private static readonly int[] ExpectedMatchOrder = [2, 3, 4, 1];
+    private static readonly bool[] ExpectedLowPriorityFlags = [false, false, false, true];
 
     [TestCase(false, false, false, QueueJoinResult.NoGamertag)]
     [TestCase(false, true, true, QueueJoinResult.NoGamertag)]
@@ -81,6 +83,23 @@ public class QueuedPlayerAggregateTests
             Assert.That(makers, Is.EquivalentTo(new[] { nameof(QueuedPlayer.Join), nameof(QueuedPlayer.PutBackAtFront) }));
             Assert.That(typeof(QueuedPlayer).GetConstructors(BindingFlags.Public | BindingFlags.Instance), Is.Empty);
             Assert.That(typeof(QueuedPlayer).GetProperties().Where(p => p.DeclaringType == typeof(QueuedPlayer) && p.SetMethod?.IsPublic == true), Is.Empty);
+        }
+    }
+
+    [Test]
+    public void MatchOrder_PutsLowPriorityLast_ThenLongestQueuedFirst()
+    {
+        var rules = new LateLeagueRules(KFactor: 32, WinThreshold: 3, BonusPerWin: 10, MaxBonus: 20, LossThreshold: 3, PenaltyPerLoss: 10, MaxPenalty: 20);
+        var users = Enumerable.Range(1, 4).Select(id => User.Seed(id: id)).ToList();
+        users[0].SetLowPriority(1, rules); // Joined first, but low priority
+        var queue = users.Select(u => QueuedPlayer.Seed(u, Now.AddMinutes(u.Id))).Reverse().ToList();
+
+        var ordered = QueuedPlayer.MatchOrder(queue).ToList();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ordered.Select(x => x.UserID), Is.EqualTo(ExpectedMatchOrder));
+            Assert.That(ordered.Select(x => x.IsLowPriority), Is.EqualTo(ExpectedLowPriorityFlags));
         }
     }
 

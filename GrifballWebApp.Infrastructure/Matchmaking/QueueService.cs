@@ -215,13 +215,13 @@ public class QueueService
             var winners = winningTeam.MatchParticipants.Select(x => x.XboxUser.User!);
             var losers = losingTeam.MatchParticipants.Select(x => x.XboxUser.User!);
 
-            await HandleWinnersAndLosers(_discordOptions, _context, match, winners, losers, ct);
+            await MatchResults.RecordAsync(_discordOptions, _context, match, winners, losers, ct);
         }
         else if (voteResult is WinnerVote.Home or WinnerVote.Away)
         {
             // No Match Id since manually ended: the winner the players voted for is kept
             match.DecideByVote(voteResult == WinnerVote.Home ? MatchedSide.Home : MatchedSide.Away);
-            await RecordDecidedAsync(_discordOptions, _context, match, ct);
+            await MatchResults.RecordDecidedAsync(_discordOptions, _context, match, ct);
         }
         else if (voteResult is WinnerVote.Cancel || _time.GetUtcNow().UtcDateTime - match.StartedAt > TimeSpan.FromHours(2))
         {
@@ -337,32 +337,6 @@ public class QueueService
         }
     }
 
-    /// <summary>
-    /// The MMR of a match decided with no match on record (by vote or by staff), saved with it. Kicked players didn't play the
-    /// match out: they neither win nor lose it (as the stats count it).
-    /// </summary>
-    internal static Task RecordDecidedAsync(IOptions<DiscordOptions> discordOptions, GrifballContext context, MatchedMatch match, CancellationToken ct)
-        => HandleWinnersAndLosers(discordOptions, context, match, match.VoteWinners().Select(x => x.User), match.VoteLosers().Select(x => x.User), ct);
-
-    /// <summary>
-    /// The players' MMR, by the result, saved with it: the end post and its thread close are LateLeagueMatchDecided's (with each
-    /// player's LateLeagueGameRecorded), queued as it saves.
-    /// </summary>
-    private static async Task HandleWinnersAndLosers(IOptions<DiscordOptions> discordOptions, GrifballContext context, MatchedMatch match, IEnumerable<Domain.Players.User> winners, IEnumerable<Domain.Players.User> losers, CancellationToken ct)
-    {
-        var rules = discordOptions.Value.LateLeagueRules();
-
-        foreach (var player in winners)
-            match.RecordMmrChange(player.Id, player.RecordLateLeagueWin(rules));
-
-        foreach (var player in losers)
-            match.RecordMmrChange(player.Id, -player.RecordLateLeagueLoss(rules));
-
-        await context.SaveChangesAsync(ct);
-
-        // TODO: Requeue players?
-    }
-
     public static MessageProperties CreateVoteMessage(int matchId, Domain.Players.User[] kickablePlayers)
     {
         var home = new ButtonProperties(DiscordButtonContants.VoteForWinnerWithParams(matchId, WinnerVote.Home), "Home Team Won", ButtonStyle.Primary);
@@ -459,15 +433,15 @@ public class QueueService
                 .OrderBy(x => x.MmrThreshold)
                 .ToArrayAsync();
 
-            var map = queuePlayers.Select((player, index) =>
+            // In the order matching takes them (low priority last), so the list shows who plays next
+            var map = QueuedPlayer.MatchOrder(queuePlayers).Select((player, index) =>
             {
                 var waitTime = FormatDuration(player.JoinedAt);
                 var rank = GetPlayerRank(player.User, ranks);
                 // TODO: figure out emoji or img?
-                if (rank is null)
-                    return $"{index + 1}. {player.ToDisplayName()} (MMR: {player.User.MMR}) = Queued {waitTime}";
-                else 
-                    return $"{index + 1}. {player.ToDisplayName()} [{rank.Name}] (MMR: {player.User.MMR}) = Queued {waitTime}";
+                var rankText = rank is null ? "" : $" [{rank.Name}]";
+                var mark = player.IsLowPriority ? " · low priority" : "";
+                return $"{index + 1}. {player.ToDisplayName()}{rankText} (MMR: {player.User.MMR}) = Queued {waitTime}{mark}";
             });
 
             queueEmbed.AddFields(new EmbedFieldProperties()

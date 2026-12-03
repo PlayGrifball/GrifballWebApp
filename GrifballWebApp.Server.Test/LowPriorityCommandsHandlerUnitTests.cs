@@ -22,7 +22,7 @@ public class LowPriorityCommandsHandlerUnitTests
     public void ListText_ALongList_FitsAMessage_AndSaysHowManyMoreAreOnTheSite()
     {
         var players = Enumerable.Range(1, 80)
-            .Select(i => new GrifballWebApp.Infrastructure.Matchmaking.LowPriorityPlayerDto { UserID = i, Name = $"A Long Gamertag Number {i:D3}", GamesLeft = 12 })
+            .Select(i => new GrifballWebApp.Application.Matchmaking.LowPriorityPlayerDto { UserID = i, Name = $"A Long Gamertag Number {i:D3}", GamesLeft = 12 })
             .ToList();
 
         var text = LowPriorityCommandsHandler.ListText(players);

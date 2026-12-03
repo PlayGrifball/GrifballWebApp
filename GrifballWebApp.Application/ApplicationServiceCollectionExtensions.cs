@@ -92,6 +92,11 @@ public static class ApplicationServiceCollectionExtensions
         services.AddTransient<SignupsService>();
         services.AddTransient<SeasonStatsService>();
         services.AddTransient<MatchmakingStatsService>();
+        // Late League's staff controls: low priority, strikes, MMR adjustments, and its matches and queue (each holds the queue's lock, through the IDatabaseLocks port)
+        services.AddScoped<LowPriorityService>();
+        services.AddScoped<LateLeagueStaffService>();
+        services.AddScoped<PlayerStrikeService>();
+        services.AddScoped<MmrAdjustmentService>();
         services.AddTransient<LateLeagueEventService>();
         services.AddTransient<LateLeagueEventAnnouncements>();
         services.AddTransient<ProfileStatsService>();

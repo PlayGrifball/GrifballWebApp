@@ -82,6 +82,21 @@ public class QueuedPlayer : AuditableEntity
     }
 
     /// <summary>
+    /// The order the queue plays in (<see cref="MatchUp"/> takes it, and the queue's message lists it): players on low priority
+    /// last, then the longest queued first. Needs the spots' users loaded to see low priority.
+    /// </summary>
+    public static IEnumerable<QueuedPlayer> MatchOrder(IEnumerable<QueuedPlayer> queue)
+    {
+        ArgumentNullException.ThrowIfNull(queue);
+        return queue
+            .OrderBy(x => x.IsLowPriority) // Low priority last
+            .ThenBy(x => x.JoinedAt); // Longest queued get to play first
+    }
+
+    /// <summary>Whether the player is on low priority (<see cref="User.LowPriorityGames"/>), so matched after everyone who isn't. Needs the user loaded.</summary>
+    public bool IsLowPriority => User is { LowPriorityGames: > 0 };
+
+    /// <summary>
     /// The players matched out of <paramref name="queue"/>: as many whole matches of <paramref name="playersPerMatch"/> as
     /// it holds, the longest queued first, a match's players in queue order. Players on low priority
     /// (<see cref="User.LowPriorityGames"/>) come after all the others, so they fill only the places nobody else can. The
@@ -91,9 +106,7 @@ public class QueuedPlayer : AuditableEntity
     {
         if (playersPerMatch <= 0)
             return [];
-        return queue
-            .OrderBy(x => x.User is { LowPriorityGames: > 0 }) // Low priority last
-            .ThenBy(x => x.JoinedAt) // Longest queued get to play first
+        return MatchOrder(queue)
             .Chunk(playersPerMatch)
             .Where(x => x.Length == playersPerMatch)
             .ToList();

@@ -182,7 +182,7 @@ public class ReadControllersUnitTests : SqliteGrifballContextFixture
     }
 
     private LateLeagueController LateLeague() => new(new MatchmakingStatsService(Db),
-        new GrifballWebApp.Infrastructure.Matchmaking.LowPriorityService(Db, Microsoft.Extensions.Options.Options.Create(new GrifballWebApp.Application.Discord.DiscordOptions())));
+        new GrifballWebApp.Application.Matchmaking.LowPriorityService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db), Microsoft.Extensions.Options.Options.Create(new GrifballWebApp.Application.Discord.DiscordOptions())));
 
     [Test]
     public async Task LateLeague_LowPriority_SetsAndLists_AndAnUnknownUserIsNotFound()

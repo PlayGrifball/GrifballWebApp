@@ -30,14 +30,38 @@ public static class DatabaseLocks
 
     /// <inheritdoc cref="AcquireLockAsync(DatabaseFacade, string, CancellationToken)"/>
     /// <param name="time">The clock the waits between tries go by.</param>
-    public static async Task<IAsyncDisposable> AcquireLockAsync(this DatabaseFacade database, string name, TimeProvider time, CancellationToken ct = default)
+    public static Task<IAsyncDisposable> AcquireLockAsync(this DatabaseFacade database, string name, TimeProvider time, CancellationToken ct = default)
+        => database.AcquireLockAsync(name, time, maxWait: null, ct);
+
+    /// <inheritdoc cref="AcquireLockAsync(DatabaseFacade, string, CancellationToken)"/>
+    /// <param name="time">The clock the waits between tries, and <paramref name="maxWait"/>, go by.</param>
+    /// <param name="maxWait">The longest to wait for the lock; for ever when null. Past it, nothing is held and a <see cref="TimeoutException"/> is thrown.</param>
+    /// <exception cref="TimeoutException">Someone else held the lock for all of <paramref name="maxWait"/>.</exception>
+    public static async Task<IAsyncDisposable> AcquireLockAsync(this DatabaseFacade database, string name, TimeProvider time, TimeSpan? maxWait, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(time);
+        using var timeout = maxWait is { } wait ? new CancellationTokenSource(wait, time) : new CancellationTokenSource();
+        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
+        try
+        {
+            return await AcquireAsync(database, name, time, ct, waiting.Token);
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested && !ct.IsCancellationRequested)
+        {
+            throw new TimeoutException($"The lock {name} was still held after {maxWait}");
+        }
+    }
+
+    // ct stops the tries; waiting (ct, and the wait's end) stops the waits between them
+    private static async Task<IAsyncDisposable> AcquireAsync(DatabaseFacade database, string name, TimeProvider time, CancellationToken ct, CancellationToken waiting)
+    {
         if (database.IsSqlite())
         {
             var semaphore = SqliteLocks.GetOrAdd($"{database.GetConnectionString()}\n{name}", _ => new SemaphoreSlim(1, 1));
-            await semaphore.WaitAsync(ct);
+            // Free: taken at once, even with a wait of nothing
+            if (!await semaphore.WaitAsync(0, ct))
+                await semaphore.WaitAsync(waiting);
             return new Handle(() => { semaphore.Release(); return Task.CompletedTask; });
         }
 
@@ -48,7 +72,7 @@ public static class DatabaseLocks
         try
         {
             while (!await TryAsync(database, sqlServer, name, ct))
-                await Task.Delay(RetryEvery, time, ct);
+                await Task.Delay(RetryEvery, time, waiting);
         }
         catch
         {

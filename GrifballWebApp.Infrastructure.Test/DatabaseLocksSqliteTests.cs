@@ -48,6 +48,60 @@ public class DatabaseLocksSqliteTests
         await (await second).DisposeAsync();
     }
 
+
+    [Test]
+    public async Task AcquireLockAsync_Sqlite_HeldPastTheMaxWait_ThrowsTimeout_AndTakesNothing()
+    {
+        await using var context = SqliteContext();
+        var database = context.Database;
+        var name = LockName();
+        var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        var maxWait = TimeSpan.FromSeconds(5);
+        var handle = await database.AcquireLockAsync(name);
+
+        var waiting = database.AcquireLockAsync(name, time, maxWait);
+        var beforeTheTimeIsUp = waiting.IsCompleted;
+        time.Advance(maxWait);
+        await handle.DisposeAsync();
+
+        // It gave up without holding the lock: released, anyone takes it at once
+        var again = database.AcquireLockAsync(name);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(beforeTheTimeIsUp, Is.False);
+            await Assert.ThatAsync(() => waiting.WaitAsync(TimeSpan.FromSeconds(30)), Throws.InstanceOf<TimeoutException>());
+            Assert.That(again.IsCompletedSuccessfully, Is.True);
+        }
+        await (await again).DisposeAsync();
+    }
+
+    [Test]
+    public async Task AcquireLockAsync_Sqlite_FreeLock_IsTakenAtOnce_EvenWithNoWait()
+    {
+        await using var context = SqliteContext();
+
+        var taken = context.Database.AcquireLockAsync(LockName(), TimeProvider.System, TimeSpan.Zero);
+
+        Assert.That(taken.IsCompletedSuccessfully, Is.True);
+        await (await taken).DisposeAsync();
+    }
+
+    [Test]
+    public async Task AcquireLockAsync_Sqlite_CancelledWhileWaiting_IsACancellation_NotATimeout()
+    {
+        await using var context = SqliteContext();
+        var database = context.Database;
+        var name = LockName();
+        using var stop = new CancellationTokenSource();
+        var handle = await database.AcquireLockAsync(name);
+
+        var waiting = database.AcquireLockAsync(name, TimeProvider.System, TimeSpan.FromMinutes(5), stop.Token);
+        await stop.CancelAsync();
+
+        await Assert.ThatAsync(() => waiting.WaitAsync(TimeSpan.FromSeconds(30)), Throws.InstanceOf<OperationCanceledException>());
+        await handle.DisposeAsync();
+    }
+
     [Test]
     public async Task AcquireLockAsync_Sqlite_SecondAcquire_WaitsForTheFirstsRelease()
     {

@@ -3,7 +3,7 @@ using DiscordInterfaces;
 using GrifballWebApp.Infrastructure.Discord;
 using GrifballWebApp.Server.Extensions;
 using GrifballWebApp.Domain.Players;
-using GrifballWebApp.Infrastructure.Matchmaking;
+using GrifballWebApp.Application.Matchmaking;
 
 namespace GrifballWebApp.Server.Commands;
 
@@ -37,7 +37,15 @@ public class LowPriorityCommandsHandler
             await context.Reply($"Give 0 to {User.MaxLowPriorityGames} games (0 takes them off low priority).");
             return;
         }
-        if (await _lookups.Player(player) is not int userID || await _lowPriority.SetAsync(userID, games) is not { } change)
+        if (await _lookups.Player(player) is not int userID)
+        {
+            await context.Reply(PlayerCommandsHandler.NoSuchPlayer);
+            return;
+        }
+        LowPriorityChange? change;
+        try { change = await _lowPriority.SetAsync(userID, games); }
+        catch (QueueBusyException) { await context.Reply(QueueBusyException.Reply); return; }
+        if (change is null)
         {
             await context.Reply(PlayerCommandsHandler.NoSuchPlayer);
             return;
