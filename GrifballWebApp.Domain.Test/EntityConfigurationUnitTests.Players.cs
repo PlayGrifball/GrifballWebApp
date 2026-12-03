@@ -220,4 +220,26 @@ public partial class EntityConfigurationUnitTests
             Assert.That(KeyOf(experience), Is.EqualTo(new List<string> { nameof(UserExperience.UserID), nameof(UserExperience.GameVersionID) }));
         }
     }
+
+    [Test]
+    public void StaffActionConfiguration_TemporalLog_WithItsActorRestricted()
+    {
+        var entity = Configured(new StaffActionConfiguration());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(TableOf(entity), Is.EqualTo(("Auth", "StaffActions")));
+            Assert.That(entity.IsTemporal(), Is.True, "Like every table, with the history of its rows");
+            Assert.That(KeyOf(entity), Is.EqualTo(new List<string> { nameof(StaffAction.StaffActionID) }));
+            Assert.That(MaxLengthOf(entity, nameof(StaffAction.Action)), Is.EqualTo(StaffAction.ActionMaxLength));
+            Assert.That(MaxLengthOf(entity, nameof(StaffAction.Summary)), Is.EqualTo(StaffAction.SummaryMaxLength));
+            Assert.That(MaxLengthOf(entity, nameof(StaffAction.Link)), Is.EqualTo(StaffAction.LinkMaxLength));
+            Assert.That((NullableOf(entity, nameof(StaffAction.Action)), NullableOf(entity, nameof(StaffAction.Summary))), Is.EqualTo(((bool?)false, (bool?)false)));
+            var actor = entity.GetForeignKeys().Single();
+            Assert.That(actor.DeleteBehavior, Is.EqualTo(DeleteBehavior.Restrict));
+            Assert.That(actor.Properties.Select(p => p.Name), Is.EqualTo(new[] { nameof(StaffAction.ActorUserID) }));
+            Assert.That(IndexIsUnique(entity, nameof(StaffAction.OccurredAt)), Is.False);
+            Assert.That(IndexIsUnique(entity, nameof(StaffAction.ActorUserID)), Is.False);
+        }
+    }
 }

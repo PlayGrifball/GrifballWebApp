@@ -86,6 +86,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddTransient<HistoricalProvenanceService>();
 
         services.AddTransient<UserMergeAuditService>();
+        services.AddTransient<GrifballWebApp.Application.Audit.StaffActionService>();
         services.AddTransient<IBracketService, BracketService>();
         services.AddTransient<EventOrganizerService>();
         services.AddTransient<SignupsService>();

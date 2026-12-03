@@ -8513,6 +8513,83 @@
         }
       }
     },
+    "/staff-actions": {
+      "get": {
+        "tags": [
+          "StaffActions"
+        ],
+        "summary": "The log, newest first, a page at a time.",
+        "operationId": "GetStaffActions",
+        "parameters": [
+          {
+            "name": "pageNumber",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "sortDirection",
+            "in": "query",
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/SortDirection"
+                }
+              ]
+            }
+          },
+          {
+            "name": "sortColumn",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginationResultOfStaffActionDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/stat-flags": {
       "get": {
         "tags": [
@@ -16610,6 +16687,26 @@
         },
         "additionalProperties": false
       },
+      "PaginationResultOfStaffActionDto": {
+        "required": [
+          "results",
+          "totalCount"
+        ],
+        "type": "object",
+        "properties": {
+          "totalCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffActionDto"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "PaginationResultOfUserMergeDto": {
         "required": [
           "results",
@@ -20527,6 +20624,48 @@
         "additionalProperties": false,
         "description": "What a user's Spartan stands at: their own choice if they made one, and the render of it, with the weapon its stance holds."
       },
+      "StaffActionDto": {
+        "required": [
+          "action",
+          "actorName",
+          "actorUserID",
+          "link",
+          "occurredAt",
+          "staffActionID",
+          "summary"
+        ],
+        "type": "object",
+        "properties": {
+          "staffActionID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actorUserID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "actorName": {
+            "type": "string",
+            "nullable": true
+          },
+          "action": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "One entry of the staff audit log, as the page shows it."
+      },
       "Stage": {
         "required": [
           "id",
@@ -22493,6 +22632,9 @@
     },
     {
       "name": "Signups"
+    },
+    {
+      "name": "StaffActions"
     },
     {
       "name": "StaffStatFlags"

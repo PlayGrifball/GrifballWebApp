@@ -193,6 +193,9 @@ public static class InfrastructureServiceCollectionExtensions
         // The Discord posts of the draft and of Late League's matches: their domain events' handlers, queued on the outbox in the
         // change's own transaction (DraftDiscordPosts, LateLeagueDiscordPosts)
         services.AddDomainEvents(typeof(InfrastructureServiceCollectionExtensions).Assembly);
+        // The staff audit log: what the before-commit handlers of GrifballWebApp.Infrastructure.Audit write, once a commit
+        services.AddScoped<GrifballWebApp.Infrastructure.Jobs.JobScope>();
+        services.AddScoped<GrifballWebApp.Infrastructure.Audit.StaffActionLog>();
         services.AddTransient<IDatabaseLocks, ContextDatabaseLocks>();
         services.AddTransient<ExcelService>();
         // The tabs' gids the historical import links a row's cells with: through the export's service account, where its key is set

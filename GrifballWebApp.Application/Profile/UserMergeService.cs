@@ -119,6 +119,8 @@ public class UserMergeService : IUserMergeService
         // matched players (and their votes) with it, or fail on the reschedules' restricted foreign keys.
         await TransferMatchmaking(mergeTo, mergeFrom, ct);
         await TransferReschedules(mergeToId, mergeFromId, ct);
+        // What a staff member did stays on the log, whichever account: its actor key is restricted, so it moves too
+        await TransferStaffActions(mergeToId, mergeFromId, ct);
         // Recorded games are what the player played, whichever account: they always move (their user key is restricted)
         foreach (var game in await _context.RecordedGames.Where(g => g.Participants.Any(p => p.UserID == mergeFromId)).Include(g => g.Participants).ToListAsync(ct))
             game.ReassignPlayer(mergeFromId, mergeToId);
@@ -493,6 +495,13 @@ public class UserMergeService : IUserMergeService
             _context.ChatChoices.Add(moved);
         }
         _context.ChatChoices.Remove(chosen);
+    }
+
+    /// <summary>The staff audit log's entries the source made are the target's (its actor key is restricted).</summary>
+    private async Task TransferStaffActions(int mergeToId, int mergeFromId, CancellationToken ct)
+    {
+        foreach (var action in await _context.StaffActions.Where(x => x.ActorUserID == mergeFromId).ToListAsync(ct))
+            action.ReassignActor(mergeFromId, mergeToId);
     }
 
     /// <summary>Reschedule requests the source made or decided are the target's (both foreign keys are restricted).</summary>

@@ -367,6 +367,8 @@ export type { GetSignup$Params as GetSignup$Params } from './fn/signups/get-sign
 export { getSignup as getSignup } from './fn/signups/get-signup';
 export type { UpsertSignup$Params as UpsertSignup$Params } from './fn/signups/upsert-signup';
 export { upsertSignup as upsertSignup } from './fn/signups/upsert-signup';
+export type { GetStaffActions$Params as GetStaffActions$Params } from './fn/staff-actions/get-staff-actions';
+export { getStaffActions as getStaffActions } from './fn/staff-actions/get-staff-actions';
 export type { GetOpenStatFlags$Params as GetOpenStatFlags$Params } from './fn/staff-stat-flags/get-open-stat-flags';
 export { getOpenStatFlags as getOpenStatFlags } from './fn/staff-stat-flags/get-open-stat-flags';
 export type { GetSeasonMatchStatFlags$Params as GetSeasonMatchStatFlags$Params } from './fn/staff-stat-flags/get-season-match-stat-flags';

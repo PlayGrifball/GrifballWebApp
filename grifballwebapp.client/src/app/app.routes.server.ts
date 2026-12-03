@@ -50,6 +50,7 @@ export const serverRoutes: ServerRoute[] = [
     'excel/**',
     'commissioner-dashboard',
     'stat-flags',
+    'audit-log',
     'reschedule-request/:seasonMatchID',
   ].map((path): ServerRoute => ({ path, renderMode: RenderMode.Server })),
   // Anything else is the not-found page
