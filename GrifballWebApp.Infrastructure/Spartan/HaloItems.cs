@@ -85,19 +85,8 @@ public sealed class HaloItemSource(GrifballContext context, IHaloInfiniteClient 
             report.ThrottledFor = waiting;
             return report;
         }
-        if (state.ListDue(time.GetUtcNow(), _options.ListAgainAfter))
-        {
-            try
-            {
-                if (await ListAsync(report, ct))
-                    return report;
-            }
-            catch (Exception e) when (!ct.IsCancellationRequested && Passing(e))
-            {
-                // The items already listed are still read; the list is asked for again next run
-                report.ListFailed = true;
-            }
-        }
+        if (state.ListDue(time.GetUtcNow(), _options.ListAgainAfter) && await TryListAsync(report, ct))
+            return report;
 
         var retry = time.GetUtcNow().UtcDateTime - _options.RetryFailedAfter;
         var due = context.HaloItems.Where(i => i.CheckedAt == null || (i.Failed && i.CheckedAt < retry));
@@ -117,6 +106,23 @@ public sealed class HaloItemSource(GrifballContext context, IHaloInfiniteClient 
             await context.SaveChangesAsync(ct);
         }
         return report;
+    }
+
+    /// <summary>
+    /// Lists Halo's items; true when Halo throttled the run. A list that cannot be read just now is asked for again next
+    /// run, and this one goes on to the items already listed.
+    /// </summary>
+    private async Task<bool> TryListAsync(HaloItemReport report, CancellationToken ct)
+    {
+        try
+        {
+            return await ListAsync(report, ct);
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested && Passing(e))
+        {
+            report.ListFailed = true;
+            return false;
+        }
     }
 
     /// <summary>Adds the items Halo lists that are not kept yet. True when Halo throttled the run.</summary>
