@@ -6973,6 +6973,104 @@ namespace GrifballWebApp.Migrations.Postgres.Migrations
                     b.HasAnnotation("Grif:HistoryOf", "Roles");
                 });
 
+            modelBuilder.Entity("GrifballWebApp.Domain.Players.StaffAction", b =>
+                {
+                    b.Property<int>("StaffActionID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("StaffActionID"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .UseCollation("case_insensitive");
+
+                    b.Property<int>("ActorUserID")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Link")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .UseCollation("case_insensitive");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("PeriodEnd")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("timestamp with time zone")
+                        .HasComputedColumnSql("'infinity'::timestamp with time zone", true);
+
+                    b.Property<DateTime>("PeriodStart")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("transaction_timestamp()");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .UseCollation("case_insensitive");
+
+                    b.HasKey("StaffActionID");
+
+                    b.HasIndex("ActorUserID");
+
+                    b.HasIndex("OccurredAt");
+
+                    b.ToTable("StaffActions", "Auth");
+                });
+
+            modelBuilder.Entity("GrifballWebApp.Domain.Players.StaffAction.History", b =>
+                {
+                    b.Property<string>("Action")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("Action")
+                        .UseCollation("case_insensitive");
+
+                    b.Property<int?>("ActorUserID")
+                        .HasColumnType("integer")
+                        .HasColumnName("ActorUserID");
+
+                    b.Property<string>("Link")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("Link")
+                        .UseCollation("case_insensitive");
+
+                    b.Property<DateTime?>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("OccurredAt");
+
+                    b.Property<DateTime>("PeriodEnd")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("PeriodStart")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("PeriodStart");
+
+                    b.Property<int?>("StaffActionID")
+                        .HasColumnType("integer")
+                        .HasColumnName("StaffActionID");
+
+                    b.Property<string>("Summary")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("Summary")
+                        .UseCollation("case_insensitive");
+
+                    b.HasIndex("ActorUserID", "PeriodEnd");
+
+                    b.HasIndex("StaffActionID", "PeriodEnd");
+
+                    b.ToTable("StaffActionsHistory", "Auth");
+
+                    b.HasAnnotation("Grif:HistoryOf", "StaffActions");
+                });
+
             modelBuilder.Entity("GrifballWebApp.Domain.Players.User", b =>
                 {
                     b.Property<int>("Id")
@@ -10224,6 +10322,15 @@ namespace GrifballWebApp.Migrations.Postgres.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("GrifballWebApp.Domain.Players.StaffAction", b =>
+                {
+                    b.HasOne("GrifballWebApp.Domain.Players.User", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("GrifballWebApp.Domain.Players.User", b =>

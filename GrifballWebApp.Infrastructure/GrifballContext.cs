@@ -56,6 +56,7 @@ public class GrifballContext :
     public virtual DbSet<HistoricalImportSettings> HistoricalImportSettings { get; set; }
     public virtual DbSet<HistoricalProvenance> HistoricalProvenance { get; set; }
     public virtual DbSet<UserMerge> UserMerges { get; set; }
+    public virtual DbSet<StaffAction> StaffActions { get; set; }
     public virtual DbSet<DuplicateDismissal> DuplicateDismissals { get; set; }
     public virtual DbSet<ChatMonth> ChatMonths { get; set; }
     public virtual DbSet<ChatChoice> ChatChoices { get; set; }
@@ -181,6 +182,7 @@ public class GrifballContext :
         builder.ApplyConfiguration(new HistoricalProvenanceConfiguration());
         builder.ApplyConfiguration(new HistoricalSeasonReviewConfiguration());
         builder.ApplyConfiguration(new UserMergeConfiguration());
+        builder.ApplyConfiguration(new StaffActionConfiguration());
         builder.ApplyConfiguration(new DuplicateDismissalConfiguration());
         builder.ApplyConfiguration(new StatFlagConfiguration());
         builder.ApplyConfiguration(new BlogPostConfiguration());
