@@ -21,6 +21,8 @@ public class HaloItemSourceTests : SqliteContextFixture
 {
     private static readonly DateTimeOffset Start = new(2026, 12, 3, 12, 0, 0, TimeSpan.Zero);
     private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 1];
+    private static readonly string[] ReadOrder = ["Inventory/v.json", "Inventory/g.json", "Inventory/c.json", "Inventory/w.json"];
+    private static readonly string[] Pictured = ["a", "weapon"];
 
     private readonly IHaloInfiniteClient _halo = Substitute.For<IHaloInfiniteClient>();
     private readonly FakeTimeProvider _time = new(Start);
@@ -186,7 +188,7 @@ public class HaloItemSourceTests : SqliteContextFixture
         await Source().RunAsync();
 
         var read = _halo.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(IHaloInfiniteClient.GameCmsGetItem)).Select(c => c.GetArguments()[0]);
-        Assert.That(read, Is.EqualTo(new[] { "Inventory/v.json", "Inventory/g.json", "Inventory/c.json", "Inventory/w.json" }));
+        Assert.That(read, Is.EqualTo(ReadOrder));
     }
 
     [Test]
@@ -204,7 +206,7 @@ public class HaloItemSourceTests : SqliteContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That(report.Read, Is.EqualTo(6));
-            Assert.That(kept.Where(i => i.Image != null).Select(i => i.Name), Is.EquivalentTo(new[] { "a", "weapon" }));
+            Assert.That(kept.Where(i => i.Image != null).Select(i => i.Name), Is.EquivalentTo(Pictured));
             Assert.That(kept.Select(i => i.Name), Has.None.Null);
             await _halo.Received(2).GameCmsGetImage(Arg.Any<string>());
         }

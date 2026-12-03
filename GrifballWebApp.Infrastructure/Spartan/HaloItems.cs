@@ -101,15 +101,35 @@ public sealed class HaloItemSource(GrifballContext context, IHaloInfiniteClient 
         if (state.ListDue(time.GetUtcNow(), _options.ListAgainAfter) && await TryListAsync(report, ct))
             return report;
 
-        var retry = time.GetUtcNow().UtcDateTime - _options.RetryFailedAfter;
-        var due = context.HaloItems.Where(i => i.CheckedAt == null || (i.Failed && i.CheckedAt < retry));
         var renderable = await RenderableAsync(ct);
-        // Without the service's list there is no telling which coatings' pictures to keep: they wait
-        if (renderable is null)
-            due = due.Where(i => i.Type != ArmorCoating && i.Type != WeaponCoating);
+        var due = Due(renderable);
         report.Due = await due.CountAsync(ct);
         var items = await due.OrderBy(i => i.Type == WeaponCoating ? 2 : i.Type == ArmorCoating ? 1 : 0).ThenBy(i => i.Id)
             .Take(Math.Max(1, _options.ItemsPerRun)).ToListAsync(ct);
+        await ReadEachAsync(items, renderable, report, ct);
+        return report;
+    }
+
+    /// <summary>
+    /// The items to read: those never read, those whose read failed a while ago, and the coatings read without a picture
+    /// that the service has now and no other item pictures. Without the service's catalog there is no telling which
+    /// coatings' pictures to keep, so coatings wait.
+    /// </summary>
+    private IQueryable<HaloItem> Due(Renderable? renderable)
+    {
+        var retry = time.GetUtcNow().UtcDateTime - _options.RetryFailedAfter;
+        if (renderable is null)
+            return context.HaloItems.Where(i => (i.CheckedAt == null || (i.Failed && i.CheckedAt < retry)) && i.Type != ArmorCoating && i.Type != WeaponCoating);
+        var armor = renderable.Armor.ToList();
+        var weapon = renderable.Weapon.ToList();
+        return context.HaloItems.Where(i => i.CheckedAt == null || (i.Failed && i.CheckedAt < retry)
+            || (i.CheckedAt < retry && i.Image == null && i.Name != null && i.StyleId != null
+                && ((i.Type == ArmorCoating && armor.Contains(i.StyleId.Value)) || (i.Type == WeaponCoating && weapon.Contains(i.StyleId.Value)))
+                && !context.HaloItems.Any(o => o.Type == i.Type && o.StyleId == i.StyleId && o.Image != null && o.Name != null)));
+    }
+
+    private async Task ReadEachAsync(List<HaloItem> items, Renderable? renderable, HaloItemReport report, CancellationToken ct)
+    {
         var gap = TimeSpan.FromMinutes(1) / Math.Max(1, _options.ItemsPerMinute);
         var first = true;
         foreach (var item in items)
@@ -121,7 +141,6 @@ public sealed class HaloItemSource(GrifballContext context, IHaloInfiniteClient 
                 break;
             await context.SaveChangesAsync(ct);
         }
-        return report;
     }
 
     /// <summary>
@@ -173,7 +192,7 @@ public sealed class HaloItemSource(GrifballContext context, IHaloInfiniteClient 
     private async Task<bool> WantsPictureAsync(HaloItem item, int? style, Renderable? renderable, CancellationToken ct)
         => item.Type is not (ArmorCoating or WeaponCoating)
             || (style is { } id && renderable!.Has(item.Type, id)
-                && !await context.HaloItems.AnyAsync(i => i.Id != item.Id && i.Type == item.Type && i.StyleId == id && i.Image != null, ct));
+                && !await context.HaloItems.AnyAsync(i => i.Id != item.Id && i.Type == item.Type && i.StyleId == id && i.Image != null && i.Name != null, ct));
 
     /// <summary>One item's definition and picture. True when Halo throttled the run (nothing recorded for the item).</summary>
     private async Task<bool> ReadAsync(HaloItem item, Renderable? renderable, HaloItemReport report, CancellationToken ct)
