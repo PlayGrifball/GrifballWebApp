@@ -56,7 +56,7 @@
         }
 
         <div formGroupName="armor" class="spartan-pieces">
-          @for (group of groups(); track generation() + group.id) {
+          @for (group of armorPickers(); track group.key) {
             <app-spartan-picker [inputId]="'spartan-' + group.id" [label]="group.label" [options]="pieceOptions().get(group.id) ?? []" [formControlName]="group.id" />
           }
         </div>
@@ -65,7 +65,7 @@
         <app-spartan-picker inputId="spartan-visor" label="Visor" [options]="visorOptions()" formControlName="visor" />
 
         <ng-container formGroupName="weaponCoatings">
-          @for (w of coatableWeapons(); track generation() + w.name) {
+          @for (w of weaponPickers(); track w.key) {
             <app-spartan-picker [inputId]="coatingId(w)" [label]="w.name + ' coating'" emptyLabel="Equipped in Halo" [options]="weaponOptions().get(w.name) ?? []" [formControlName]="w.name" />
           }
         </ng-container>

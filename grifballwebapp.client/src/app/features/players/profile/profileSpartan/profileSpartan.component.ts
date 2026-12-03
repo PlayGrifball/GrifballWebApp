@@ -56,6 +56,11 @@ export class ProfileSpartanComponent implements OnInit {
   /** The controls for the core's pieces, which the choice can pick by name. */
   readonly groups = computed(() => pieceGroups(this.selectedCore()?.regions ?? [], this.seed()));
 
+  // The generation is in each item's key, not in the template's track expression: @for works old keys out again with
+  // the current state, so a changing expression would match every old picker to its new item and keep it
+  readonly armorPickers = computed(() => this.groups().map(g => ({ ...g, key: `${this.generation()}:${g.id}` })));
+  readonly weaponPickers = computed(() => this.coatableWeapons().map(w => ({ ...w, key: `${this.generation()}:${w.name}` })));
+
   readonly coreOptions = computed<PickerOption[]>(() => this.cores().map(c => ({ value: c.name, name: c.name, image: null })));
   readonly pieceOptions = computed(() => new Map(this.groups().map(g => [g.id, namedOptions(g.pieces, this.items() ?? [], g.type)])));
   readonly armorCoatings = computed(() =>
