@@ -76,7 +76,7 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         long? xboxUserID = null, DiscordUser? discordUser = null, long? discordUserID = null, int? regionID = null, RegionSource? regionSource = null,
         int mmr = StartingMMR, int wins = 0, int losses = 0, int winStreak = 0, int lossStreak = 0, int id = 0, string? normalizedUserName = null,
         string? email = null, string? passwordHash = null)
-        => new()
+        => new User()
         {
             Id = id,
             UserName = userName,
@@ -96,7 +96,14 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
             Losses = losses,
             WinStreak = winStreak,
             LossStreak = lossStreak,
-        };
+        }.AsSeeded();
+
+    /// <summary>A seeded user as the app would leave it: with the logins of its main accounts.</summary>
+    private User AsSeeded()
+    {
+        SignInWithMains();
+        return this;
+    }
 
     /// <summary>A Late League record as a test needs it, past the rules: what is not given stays.</summary>
     internal void SeedLateLeagueRecord(int? mmr = null, int? wins = null, int? losses = null, int? winStreak = null, int? lossStreak = null)
@@ -248,12 +255,14 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         if (XboxUserID is not null)
             return XboxTie.TiedToOther;
         XboxUserID = xboxUserID;
+        SignInWithMains();
         Changed();
         return XboxTie.Tied;
     }
 
     /// <summary>No longer tied to an Xbox account: a sysadmin's change, another user taking it, or the user choosing another of
-    /// their logins as the main one. Untied already, nothing changes. Its login stays: it still signs them in.</summary>
+    /// their logins as the main one. Untied already, nothing changes. Its login stays: it still signs them in (a sysadmin who means
+    /// the account isn't theirs removes it).</summary>
     public void UntieXbox()
     {
         XboxUserID = null;
@@ -272,6 +281,10 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
     /// logins are what they sign in with, and there may be several of a provider. So a main account is always one of their
     /// logins: these are the logins the mains need. A dummy user needs none (nobody signs in as a placeholder) until it is
     /// made a real one.
+    /// <para>The user keeps the rule: whatever gives them a main account gives them its login. Their logins must be loaded for
+    /// that, so that one they have already isn't added twice, and an account somebody else signs in with is taken from them first
+    /// (<see cref="TakeLogin"/>), never silently. A save that would break the rule is refused (Infrastructure's MainAccountLogins),
+    /// never repaired.</para>
     /// </summary>
     public IReadOnlyList<(string Provider, string Key)> MainAccountLogins()
     {
@@ -290,29 +303,51 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
 
     /// <summary>The main accounts the user can't sign in with: the rule broken, among the logins loaded. Empty when it holds.</summary>
     public IReadOnlyList<(string Provider, string Key)> MainAccountsWithoutALogin()
-        => MainAccountLogins().Where(m => !_userLogins.Any(l => l.LoginProvider == m.Provider && l.ProviderKey == m.Key)).ToList();
+        => MainAccountLogins().Where(m => !HasLogin(m.Provider, m.Key)).ToList();
+
+    private bool HasLogin(string loginProvider, string providerKey)
+        => _userLogins.Any(l => l.LoginProvider == loginProvider && l.ProviderKey == providerKey);
+
+    /// <summary>The user can sign in with the account from now on, beside any other: nothing changes when they do already. Only for an
+    /// account nobody signs in with; one somebody does is taken from them (<see cref="TakeLogin"/>).</summary>
+    public void AddLogin(string loginProvider, string providerKey)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(loginProvider);
+        ArgumentException.ThrowIfNullOrWhiteSpace(providerKey);
+        if (!HasLogin(loginProvider, providerKey))
+            _userLogins.Add(new UserLogin { LoginProvider = loginProvider, ProviderKey = providerKey, ProviderDisplayName = loginProvider, User = this });
+    }
 
     /// <summary>
-    /// The user signs in with a main account of theirs, as the rule wants (<see cref="MainAccountLogins"/>). <paramref name="existing"/>
-    /// is that login as it stands: nobody's (null), so it is added; theirs already; or another user's, from whom it is taken, as
-    /// the account was. Refused for a login that is no main account of theirs.
+    /// Another user's login becomes this user's: a merge, or a sysadmin giving the account to them. Never from under one of the other
+    /// user's main accounts: that main is cleared or changed first.
     /// </summary>
-    public void SignInWithMain(string loginProvider, string providerKey, UserLogin? existing)
+    public void TakeLogin(UserLogin login, User from)
     {
-        if (!IsMainAccountLogin(loginProvider, providerKey))
-            throw new InvalidOperationException($"{loginProvider} {providerKey} is not a main account of user {Id}");
-        if (existing is not null && (existing.LoginProvider != loginProvider || existing.ProviderKey != providerKey))
-            throw new ArgumentException("Not that account's login", nameof(existing));
-        var login = existing ?? new UserLogin { LoginProvider = loginProvider, ProviderKey = providerKey, ProviderDisplayName = loginProvider };
-        if (login.User != this)
-            login.User = this;
+        ArgumentNullException.ThrowIfNull(login);
+        ArgumentNullException.ThrowIfNull(from);
+        if (from != this && from.IsMainAccountLogin(login.LoginProvider, login.ProviderKey))
+            throw new InvalidOperationException($"{login.LoginProvider} {login.ProviderKey} is a main account of user {from.Id}: change or clear the main before taking its login.");
+        from._userLogins.Remove(login);
+        login.User = this;
         _userLogins.Add(login);
     }
 
-    /// <summary>A dummy user made a real one (a sysadmin's call): no longer a placeholder a sign-up takes over.</summary>
+    /// <summary>The login of each main account, added where the user has none loaded.</summary>
+    private void SignInWithMains()
+    {
+        foreach (var (provider, key) in MainAccountLogins())
+            AddLogin(provider, key);
+    }
+
+    /// <summary>A dummy user made a real one (a sysadmin's call): no longer a placeholder a sign-up takes over, and its main accounts
+    /// sign it in. Real already, its logins are as they were.</summary>
     public void BecomeRealUser()
     {
+        var wasDummy = IsDummyUser;
         IsDummyUser = false;
+        if (wasDummy)
+            SignInWithMains();
         Changed();
     }
 
@@ -345,6 +380,7 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         if (DiscordUserID is not null)
             return DiscordLinking.LinkedToOther;
         DiscordUserID = discordUserID;
+        SignInWithMains();
         Changed();
         return DiscordLinking.Linked;
     }
@@ -450,8 +486,9 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
     }
 
     /// <summary>A merge: the source's Xbox account becomes this user's, in place of any it had, and the source is untied.
-    /// Nothing changes when the source has none. The account it had stays one it signs in with.</summary>
-    public void TakeXboxFrom(User from)
+    /// Nothing changes when the source has none. The account it had stays one it signs in with. The new one's
+    /// <paramref name="login"/>, when somebody has one, moves here with it; with none, one is added.</summary>
+    public void TakeXboxFrom(User from, UserLogin? login = null)
     {
         ArgumentNullException.ThrowIfNull(from);
         if (from == this || from.XboxUserID is not long xboxUserID)
@@ -459,21 +496,34 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         // The keys alone, as EF fixes the navigations up from them (either user's may be loaded)
         from.XboxUserID = null;
         XboxUserID = xboxUserID;
+        TakeTheMainsLogin(login, from);
         Changed();
         from.Changed();
     }
 
     /// <summary>A merge: the source's Discord account becomes this user's, in place of any it had, and the source is
-    /// unlinked. Nothing changes when the source has none.</summary>
-    public void TakeDiscordFrom(User from)
+    /// unlinked. Nothing changes when the source has none. Its <paramref name="login"/> moves here as <see cref="TakeXboxFrom"/>'s does.</summary>
+    public void TakeDiscordFrom(User from, UserLogin? login = null)
     {
         ArgumentNullException.ThrowIfNull(from);
         if (from == this || from.DiscordUserID is not long discordUserID)
             return;
         from.DiscordUserID = null;
         DiscordUserID = discordUserID;
+        TakeTheMainsLogin(login, from);
         Changed();
         from.Changed();
+    }
+
+    /// <summary>The login of a main account just taken: the one there is moves here, from the source or whoever else had it beside
+    /// their own main; else the user gets one. A dummy user needs none.</summary>
+    private void TakeTheMainsLogin(UserLogin? login, User from)
+    {
+        if (IsDummyUser)
+            return;
+        if (login is not null && IsMainAccountLogin(login.LoginProvider, login.ProviderKey))
+            TakeLogin(login, from);
+        SignInWithMains();
     }
 
     /// <summary>

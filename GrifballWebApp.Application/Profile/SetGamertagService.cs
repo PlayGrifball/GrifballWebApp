@@ -43,7 +43,7 @@ public class SetGamertagService : ISetGamertagService
     /// <summary>Whether another account signs in with the Xbox account beside its main: it is theirs. A placeholder holding it as its
     /// main is merged in, its logins with it.</summary>
     private Task<bool> IsAnothersSignIn(XboxUser xboxUser, int userID, CancellationToken ct)
-        => _context.UserLogins.SignsInAnother(xboxUser.XboxUserID, userID, xboxUser.User is { IsDummyUser: true } placeholder ? placeholder.Id : null, ct);
+        => _context.SignsInAnotherWithXbox(xboxUser.XboxUserID, userID, xboxUser.User is { IsDummyUser: true } placeholder ? placeholder.Id : null, ct);
 
     private readonly IApplicationDbContext _context;
     private readonly IGetsertXboxUserService _getsertXboxUserService;
@@ -92,6 +92,8 @@ public class SetGamertagService : ISetGamertagService
             await _context.RollbackTransactionAsync(ct);
             return AttachedToAUser;
         }
+
+        await _context.LoadLogins(user, ct);
 
         // Nobody holds it: simply take the gamertag. Refused when someone else holds it, or the user was given one during
         // the lookup (a race)

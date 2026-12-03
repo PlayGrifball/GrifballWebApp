@@ -500,7 +500,8 @@ internal sealed class UserMergeServiceUnitTests : ApplicationDbContextTests
     {
         await AddDiscordUser(111);
         var (to, from) = await TwoUsers();
-        Context.Users.Add(User.Seed(userName: "third", discordUserID: 111));
+        // A placeholder: the only other user that can hold it as a main while the source signs in with it
+        Context.Users.Add(User.Seed(userName: "third", isDummyUser: true, discordUserID: 111));
         await Context.SaveChangesAsync();
         await AddLogin(from.Id, "Discord", "111");
 

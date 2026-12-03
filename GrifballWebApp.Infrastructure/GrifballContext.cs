@@ -292,6 +292,9 @@ public class GrifballContext :
         }
     }
 
+    /// <inheritdoc/>
+    public bool AccountRuleDeferred { get; set; }
+
     public virtual async Task CommitTransactionAsync(CancellationToken cancellationToken = default)
     {
         PreventNoTransactionOnCommit();

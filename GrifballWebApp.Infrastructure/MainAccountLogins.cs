@@ -1,3 +1,4 @@
+using GrifballWebApp.Application.Database;
 using GrifballWebApp.Domain.Players;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -6,11 +7,11 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 namespace GrifballWebApp.Infrastructure;
 
 /// <summary>
-/// Keeps the users' rule at every save, on every context (<see cref="DatabaseProviderExtensions"/>): a user's main Xbox and Discord
-/// accounts are always ones they sign in with (<see cref="User.MainAccountLogins"/>). The rule is the user's own; a user can't
-/// see the logins table, so this hands each user that a save changes the logins its mains need as the database has them
-/// (<see cref="User.SignInWithMain"/> adds or takes them), and refuses a save that deletes or moves a login from under the main account it
-/// signs in (<see cref="MainAccountRuleException"/>): so no save leaves a user with a main they can't sign in with.
+/// Checks the users' rule at every save, on every context (<see cref="DatabaseProviderExtensions"/>): a user's main Xbox and Discord
+/// accounts are always ones they sign in with (<see cref="User.MainAccountLogins"/>). The user keeps the rule; this only refuses
+/// (<see cref="MainAccountRuleException"/>), changing nothing, a save that would break it: a main set without its login, or a login
+/// deleted or moved from under the main account it signs in. Not while a merge is being undone
+/// (<see cref="IApplicationDbContext.AccountRuleDeferred"/>).
 /// </summary>
 public sealed class MainAccountLogins : SaveChangesInterceptor
 {
@@ -18,10 +19,10 @@ public sealed class MainAccountLogins : SaveChangesInterceptor
 
     public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
     {
-        if (eventData.Context is { } context && HasLogins(context))
+        if (eventData.Context is { } context && Checks(context))
         {
-            foreach (var (user, provider, key) in Mains(context))
-                user.SignInWithMain(provider, key, context.Set<UserLogin>().Find(provider, key));
+            foreach (var (user, provider, key) in NewMains(context))
+                ThrowUnlessSignedIn(user, context.Set<UserLogin>().Find(provider, key), context, provider, key);
             foreach (var login in DeletedLogins(context))
                 ThrowIfMainOf(context.Set<User>().Find(login.UserId), context, login);
             foreach (var (login, from) in MovedLogins(context))
@@ -33,10 +34,10 @@ public sealed class MainAccountLogins : SaveChangesInterceptor
     public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result,
         CancellationToken cancellationToken = default)
     {
-        if (eventData.Context is { } context && HasLogins(context))
+        if (eventData.Context is { } context && Checks(context))
         {
-            foreach (var (user, provider, key) in Mains(context))
-                user.SignInWithMain(provider, key, await context.Set<UserLogin>().FindAsync([provider, key], cancellationToken));
+            foreach (var (user, provider, key) in NewMains(context))
+                ThrowUnlessSignedIn(user, await context.Set<UserLogin>().FindAsync([provider, key], cancellationToken), context, provider, key);
             foreach (var login in DeletedLogins(context))
                 ThrowIfMainOf(await context.Set<User>().FindAsync([login.UserId], cancellationToken), context, login);
             foreach (var (login, from) in MovedLogins(context))
@@ -46,19 +47,32 @@ public sealed class MainAccountLogins : SaveChangesInterceptor
         return await base.SavingChangesAsync(eventData, result, cancellationToken);
     }
 
-    /// <summary>A context whose model has no logins (a test's cut-down one) has no rule to keep.</summary>
-    private static bool HasLogins(DbContext context) => context.Model.FindEntityType(typeof(UserLogin)) is not null;
+    /// <summary>A context whose model has no logins (a test's cut-down one) has no rule to keep; nor has one undoing a merge, for now.</summary>
+    private static bool Checks(DbContext context)
+        => context.Model.FindEntityType(typeof(UserLogin)) is not null && context is not IApplicationDbContext { AccountRuleDeferred: true };
 
-    /// <summary>The users this save may leave without a login of a main: new ones, and those whose main account or dummy flag changed.</summary>
-    private static List<EntityEntry<User>> Touched(DbContext context)
+    /// <summary>The main accounts this save gives: a new user's, and those a change of the account or the dummy flag made one. Mains
+    /// the save leaves as they were are not its doing (and a change that only marks them modified, as Identity's update does, gives none).</summary>
+    private static List<(User User, string Provider, string Key)> NewMains(DbContext context)
         => context.ChangeTracker.Entries<User>()
             .Where(e => e.State is EntityState.Added
-                || (e.State is EntityState.Modified
-                    && (e.Property(u => u.XboxUserID).IsModified || e.Property(u => u.DiscordUserID).IsModified || e.Property(u => u.IsDummyUser).IsModified)))
+                || (e.State is EntityState.Modified && (Changed(e, u => u.XboxUserID) || Changed(e, u => u.DiscordUserID) || Changed(e, u => u.IsDummyUser))))
+            .SelectMany(e => e.Entity.MainAccountLogins().Select(m => (e.Entity, m.Provider, m.Key)))
             .ToList();
 
-    private static List<(User User, string Provider, string Key)> Mains(DbContext context)
-        => Touched(context).SelectMany(e => e.Entity.MainAccountLogins().Select(m => (e.Entity, m.Provider, m.Key))).ToList();
+    private static bool Changed<T>(EntityEntry<User> entry, System.Linq.Expressions.Expression<Func<User, T>> property)
+    {
+        var value = entry.Property(property);
+        return !Equals(value.OriginalValue, value.CurrentValue);
+    }
+
+    private static void ThrowUnlessSignedIn(User user, UserLogin? login, DbContext context, string provider, string key)
+    {
+        var theirs = login is not null && context.Entry(login).State is not EntityState.Deleted
+            && (ReferenceEquals(login.User, user) || (login.User is null && login.UserId == user.Id));
+        if (!theirs)
+            throw new MainAccountRuleException($"User {user.Id} would have {provider} {key} as a main account without its sign-in.");
+    }
 
     private static List<UserLogin> DeletedLogins(DbContext context)
         => context.ChangeTracker.Entries<UserLogin>().Where(e => e.State is EntityState.Deleted).Select(e => e.Entity).ToList();
@@ -70,7 +84,7 @@ public sealed class MainAccountLogins : SaveChangesInterceptor
             .Select(e => (e.Entity, e.Property(l => l.UserId).OriginalValue))
             .ToList();
 
-    /// <summary>Nor moved from under it. A login the new owner has as their main is the rule's own move: two users with one main account
+    /// <summary>Nor moved from under it. A login the new owner has as their main is their own account's: two users with one main account
     /// are the database's to refuse (its unique index).</summary>
     private static void ThrowIfMovedFromItsMain(User? from, User? to, DbContext context, UserLogin login)
     {

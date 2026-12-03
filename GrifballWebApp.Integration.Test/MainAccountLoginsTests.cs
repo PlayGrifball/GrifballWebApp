@@ -257,4 +257,44 @@ public class MainAccountLoginsTests
             Assert.Throws<MainAccountRuleException>(() => _context.SaveChanges());
 #pragma warning restore VSTHRD103, S6966
     }
+
+    [Test]
+    public async Task ASaveThatSetsAMainWithoutItsLogin_IsRefused_NeverRepaired()
+    {
+        var user = User.Seed(userName: "alice");
+        _context.Users.Add(user);
+        await _context.SaveChangesAsync();
+        // Past the user's own methods, which give the login with the account
+        _context.Entry(user).Property(u => u.XboxUserID).CurrentValue = 100;
+
+        await Assert.ThrowsAsync<MainAccountRuleException>(() => _context.SaveChangesAsync());
+    }
+
+    [Test]
+    public async Task TheMigration_GivesAMainsSignInToItsAccount_WhenAnotherHadIt()
+    {
+        var holder = User.Seed(userName: "holder", discordUserID: 8);
+        var signer = User.Seed(userName: "signer");
+        _context.Users.AddRange(holder, signer);
+        await _context.SaveChangesAsync();
+        // As it could be before: the bot linked the Discord account to one user, and another signed in with it
+        var table = TestDatabase.Provider == DatabaseProvider.Sqlite ? "\"UserLogins\""
+            : TestDatabase.Provider == DatabaseProvider.Postgres ? "\"Auth\".\"UserLogins\"" : "[Auth].[UserLogins]";
+        var update = TestDatabase.Provider == DatabaseProvider.SqlServer
+            ? $"UPDATE {table} SET [UserId] = {{0}} WHERE [ProviderKey] = '8'"
+            : $"UPDATE {table} SET \"UserId\" = {{0}} WHERE \"ProviderKey\" = '8'";
+        await _context.Database.ExecuteSqlRawAsync(update, signer.Id);
+        var migrator = _context.GetService<IMigrator>();
+        var migrations = _context.Database.GetMigrations().ToList();
+        var mine = migrations.Single(m => m.EndsWith("_MainAccountLogins"));
+
+        await migrator.MigrateAsync(migrations[migrations.IndexOf(mine) - 1]);
+        await migrator.MigrateAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await LoginsOf(holder), Is.EqualTo(new[] { ("Discord", "8") }));
+            Assert.That(await LoginsOf(signer), Is.Empty);
+        }
+    }
 }

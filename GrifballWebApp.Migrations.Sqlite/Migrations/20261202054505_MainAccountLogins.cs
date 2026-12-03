@@ -10,6 +10,15 @@ namespace GrifballWebApp.Migrations.Sqlite.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            // A main account's sign-in that another user had goes to the user whose main it is (the bot linked a Discord account that
+            // someone else signed in with): a main account is its own user's sign-in
+            migrationBuilder.Sql("""
+                UPDATE "UserLogins" SET "UserId" = u."Id", "ModifiedAt" = strftime('%Y-%m-%d %H:%M:%f', 'now')
+                FROM "Users" u
+                WHERE u."IsDummyUser" = 0 AND "UserLogins"."UserId" <> u."Id"
+                  AND (("UserLogins"."LoginProvider" = 'Xbox' AND "UserLogins"."ProviderKey" = CAST(u."XboxUserID" AS TEXT))
+                    OR ("UserLogins"."LoginProvider" = 'Discord' AND "UserLogins"."ProviderKey" = CAST(u."DiscordUserID" AS TEXT)));
+                """);
             // A user's main Xbox and Discord accounts are always ones they can sign in with (MainAccountLogins keeps it so from here
             // on): the logins of the real accounts that have one already. A typed gamertag counts (owner, 2026-12-02).
             migrationBuilder.Sql("""

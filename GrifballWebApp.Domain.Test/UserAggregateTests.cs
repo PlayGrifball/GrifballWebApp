@@ -40,12 +40,14 @@ public class UserAggregateTests
     }
 
     private static readonly (string, string)[] BothMains = [("Xbox", "10"), ("Discord", "7")];
-    private static readonly (string, string)[] XboxMainOnly = [("Xbox", "10")];
+    private static readonly (string, string)[] TwoXboxLogins = [("Xbox", "10"), ("Xbox", "30")];
+
+    private static List<(string, string)> LoginsOf(User user) => user.UserLogins.Select(l => (l.LoginProvider, l.ProviderKey)).ToList();
 
     [Test]
     public void MainAccounts_AreOnesTheUserSignsInWith_TheRule()
     {
-        // The columns only say which of a user's logins is the main one: each needs its login
+        // The columns only say which of a user's logins is the main one: whatever gives a main gives its login
         var user = User.Register("alice");
         user.TieToXbox(10);
         user.LinkDiscord(7);
@@ -53,66 +55,83 @@ public class UserAggregateTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(user.MainAccountLogins(), Is.EquivalentTo(BothMains));
-            Assert.That(user.MainAccountsWithoutALogin(), Is.EquivalentTo(BothMains), "Not yet theirs to sign in with");
-            Assert.That(placeholder.MainAccountLogins(), Is.Empty, "Nobody signs in as a placeholder");
-            Assert.That(User.Register("bob").MainAccountLogins(), Is.Empty);
-        }
-    }
-
-    [Test]
-    public void SignInWithMain_AddsTheLoginNobodyHas_AndTakesOneAnotherUserHad()
-    {
-        var user = User.Register("alice");
-        user.TieToXbox(10);
-        user.LinkDiscord(7);
-        var other = User.Register("bob");
-        var theirs = new UserLogin { LoginProvider = "Discord", ProviderKey = "7", ProviderDisplayName = "Discord", User = other };
-
-        user.SignInWithMain("Xbox", "10", existing: null);
-        user.SignInWithMain("Discord", "7", existing: theirs);
-        user.SignInWithMain("Discord", "7", existing: theirs);
-
-        using (Assert.EnterMultipleScope())
-        {
+            Assert.That(LoginsOf(user), Is.EquivalentTo(BothMains));
             Assert.That(user.MainAccountsWithoutALogin(), Is.Empty);
-            Assert.That(user.UserLogins.Select(l => (l.LoginProvider, l.ProviderKey)), Is.EquivalentTo(BothMains), "Each once");
-            Assert.That(theirs.User, Is.SameAs(user), "The account is this user's now: so is its sign-in");
-            Assert.That(user.UserLogins.Single(l => l.LoginProvider == "Xbox").ProviderDisplayName, Is.EqualTo("Xbox"));
+            Assert.That(placeholder.UserLogins, Is.Empty, "Nobody signs in as a placeholder");
         }
     }
 
     [Test]
-    public void SignInWithMain_IsOnlyForAMainAccount()
+    public void APlaceholderMadeReal_SignsInWithItsMain_AndARealUsersLoginsStayAsTheyAre()
     {
-        var user = User.Register("alice");
-        user.TieToXbox(10);
+        var placeholder = User.ImportPlaceholder("historical:Tag:10", "Tag", 10);
+        var real = User.Register("alice");
+
+        placeholder.BecomeRealUser();
+        placeholder.BecomeRealUser();
+        real.BecomeRealUser();
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.Throws<InvalidOperationException>(() => user.SignInWithMain("Xbox", "99", null), "Not their main");
-            Assert.Throws<InvalidOperationException>(() => user.SignInWithMain("Google", "10", null));
-            Assert.Throws<ArgumentException>(() => user.SignInWithMain("Xbox", "10", new UserLogin { LoginProvider = "Xbox", ProviderKey = "11" }), "Another account's login");
-            Assert.That(user.UserLogins, Is.Empty);
+            Assert.That(LoginsOf(placeholder), Is.EqualTo(new[] { ("Xbox", "10") }));
+            Assert.That(real.UserLogins, Is.Empty);
         }
     }
 
     [Test]
-    public void AMainThatChanges_NeedsItsOwnLogin_AndTheOldLoginStays()
+    public void AMainThatChanges_GivesItsLogin_AndTheOldLoginStays()
     {
         var user = User.Register("alice");
         user.TieToXbox(10);
-        user.SignInWithMain("Xbox", "10", null);
 
         user.UntieXbox();
-        var untied = user.MainAccountsWithoutALogin();
         user.TieToXbox(30);
+        user.AddLogin("Xbox", "30");
+
+        Assert.That(LoginsOf(user), Is.EquivalentTo(TwoXboxLogins), "Each once: they still sign in with the old one");
+    }
+
+    [Test]
+    public void ALoginIsTaken_NeverFromUnderItsOwnersMain()
+    {
+        var owner = User.Register("alice");
+        owner.TieToXbox(10);
+        var other = User.Register("bob");
+        var login = owner.UserLogins.Single();
+
+        var refused = Assert.Throws<InvalidOperationException>(() => other.TakeLogin(login, owner));
+        var mainBefore = owner.IsMainAccountLogin("Xbox", "10");
+        owner.UntieXbox();
+        other.TakeLogin(login, owner);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(untied, Is.Empty, "No main, nothing needed");
-            Assert.That(user.MainAccountsWithoutALogin(), Is.EqualTo(new[] { ("Xbox", "30") }));
-            Assert.That(user.UserLogins.Select(l => (l.LoginProvider, l.ProviderKey)), Is.EquivalentTo(XboxMainOnly), "They still sign in with the old one");
+            Assert.That(refused!.Message, Does.Contain("main account"));
+            Assert.That(mainBefore, Is.True);
+            Assert.That(owner.UserLogins, Is.Empty);
+            Assert.That(other.UserLogins, Is.EqualTo(new[] { login }));
+            Assert.That(login.User, Is.SameAs(other));
+        }
+    }
+
+    [Test]
+    public void AMergeTakesAMainWithItsLogin_OrGivesOne()
+    {
+        var withLogin = User.Register("alice");
+        withLogin.TieToXbox(10);
+        var without = User.ImportPlaceholder("historical:Tag:30", "Tag", 30);
+        var first = User.Register("bob");
+        var second = User.Register("carol");
+        var login = withLogin.UserLogins.Single();
+
+        first.TakeXboxFrom(withLogin, login);
+        second.TakeXboxFrom(without);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(first.UserLogins, Is.EqualTo(new[] { login }));
+            Assert.That(withLogin.UserLogins, Is.Empty);
+            Assert.That(LoginsOf(second), Is.EqualTo(new[] { ("Xbox", "30") }));
         }
     }
 

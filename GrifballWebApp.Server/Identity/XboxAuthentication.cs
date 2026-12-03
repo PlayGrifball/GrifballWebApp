@@ -50,6 +50,9 @@ public static class XboxAuthentication
         });
     }
 
+    /// <summary>Where the sign-in under way started (its redirect URI), on the request.</summary>
+    private const string StartedFromItem = "grif.xbox.startedFrom";
+
     /// <summary>The query parameter that says an Xbox sign-in failed, and why (a code, never the failure's words).</summary>
     public const string ErrorParameter = "xboxError";
 
@@ -66,7 +69,7 @@ public static class XboxAuthentication
             : message.Contains("2148916238", StringComparison.Ordinal) ? "child"
             : "failed";
         // A link's round trip ends on a profile (ExternalLoginsController.Link), as the challenge's protected state says
-        var startedFrom = context.Properties?.RedirectUri;
+        var startedFrom = context.Properties?.RedirectUri ?? context.HttpContext.Items[StartedFromItem] as string;
         var page = startedFrom is not null && startedFrom.StartsWith("profile/", StringComparison.Ordinal) ? "/" + startedFrom.Split('?')[0] : "/login";
         context.Response.Redirect($"{page}?{ErrorParameter}={code}");
         context.HandleResponse();
@@ -76,6 +79,8 @@ public static class XboxAuthentication
     /// <summary>The sign-in's XUID and gamertag as its claims. A failure fails the sign-in: no login without a XUID.</summary>
     internal static async Task AddXboxClaims(OAuthCreatingTicketContext context)
     {
+        // A failure from here on reaches OnRemoteFailure as a thrown exception, without the sign-in's properties: kept for it
+        context.HttpContext.Items[StartedFromItem] = context.Properties.RedirectUri;
         var ct = context.HttpContext.RequestAborted;
         using var user = await PostAsync(context.Backchannel, UserTokenEndpoint, new
         {

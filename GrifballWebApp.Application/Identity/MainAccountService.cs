@@ -83,7 +83,7 @@ public class MainAccountService : IMainAccountService
             return $"That {loginProvider} account is a sign-in of another user ({login.UserId}). Merge the two, or remove it there first.";
         if (login is null)
         {
-            _context.UserLogins.Add(new UserLogin { UserId = userId, LoginProvider = loginProvider, ProviderKey = key, ProviderDisplayName = loginProvider });
+            await _context.AddSignIn(userId, loginProvider, key, ct);
             await _context.SaveChangesAsync(ct);
         }
         return main ? await SetMainInTransaction(userId, loginProvider, id, ct) : null;
@@ -142,6 +142,7 @@ public class MainAccountService : IMainAccountService
         if (!await _context.UserLogins.AnyAsync(l => l.UserId == userId && l.LoginProvider == loginProvider && l.ProviderKey == key, ct))
             return NotTheirs;
         var user = await _context.Users.Include(u => u.XboxUser).FirstAsync(u => u.Id == userId, ct);
+        await _context.LoadLogins(user, ct);
         return loginProvider == Xbox ? await MakeXboxMain(user, id, ct) : await MakeDiscordMain(user, id, ct);
     }
 

@@ -129,11 +129,12 @@ public class XboxProofService : IXboxProofService
         if (holder is not null && await HolderRefusal(user, holder, ct) is { } refusal)
             return await Rollback(refusal.Outcome, refusal.Refusal!, ct);
         // Nor one another account signs in with beside its main: tying it would take that sign-in from them
-        if (await _context.UserLogins.SignsInAnother(xuid, userId, holder?.Id, ct))
+        if (await _context.SignsInAnotherWithXbox(xuid, userId, holder?.Id, ct))
             return await Rollback(XboxProofOutcome.HeldByAccount, HeldByAccount, ct);
 
         // They have another main, which stays (which one is the main is theirs to choose): only the account's past comes to them
         var hasAnother = user.XboxUserID is not null;
+        await _context.LoadLogins(user, ct);
         try
         {
             if (holder is not null)

@@ -360,6 +360,30 @@ public class UserManagementServiceBranchTests
         }
     }
 
+    [Test]
+    public async Task EditUser_MovingAGamertagToAPlaceholder_TakesTheHoldersLoginWithIt()
+    {
+        // The sysadmin is saying the account was never alice's: its owner must have no way in to hers, and nothing may move it back
+        var (alice, _, _) = await SeedUsers();
+        var placeholder = User.ImportPlaceholder("historical:AliceGT", "AliceGT", null);
+        _context.Users.Add(placeholder);
+        await _context.SaveChangesAsync();
+        NoRoles(placeholder);
+        var aliceXbox = await _context.XboxUsers.Include(x => x.User).SingleAsync(x => x.XboxUserID == 11);
+        _getsert.GetsertXboxUserByGamertag("AliceGT", Arg.Any<CancellationToken>()).Returns((aliceXbox, (string?)null));
+
+        var result = await _service.EditUser(EditFrom(placeholder, "AliceGT"), CancellationToken.None);
+
+        _context.ChangeTracker.Clear();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.Null);
+            Assert.That((await _context.Users.SingleAsync(u => u.Id == placeholder.Id)).XboxUserID, Is.EqualTo(11));
+            Assert.That((await _context.Users.SingleAsync(u => u.Id == alice.Id)).XboxUserID, Is.Null);
+            Assert.That(await XboxLoginsOf(alice), Is.Empty);
+        }
+    }
+
     private async Task<string> XboxLoginsOf(User user)
         => string.Join(",", await _context.UserLogins.Where(l => l.UserId == user.Id && l.LoginProvider == "Xbox").OrderBy(l => l.ProviderKey).Select(l => l.ProviderKey).ToListAsync());
 

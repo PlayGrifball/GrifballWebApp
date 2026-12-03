@@ -310,6 +310,8 @@ internal sealed class FakeApplicationDbContext :
             transaction = await Database.BeginTransactionAsync(cancellationToken);
     }
 
+    public bool AccountRuleDeferred { get; set; }
+
     public async Task CommitTransactionAsync(CancellationToken cancellationToken = default)
     {
         if (transaction is null && transactionLayer == 0)

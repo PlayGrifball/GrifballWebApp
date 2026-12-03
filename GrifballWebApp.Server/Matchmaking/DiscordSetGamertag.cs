@@ -9,6 +9,7 @@ using NetCord;
 using NetCord.Rest;
 using System.Security.Claims;
 using GrifballWebApp.Application.Profile;
+using GrifballWebApp.Application.Identity;
 
 namespace GrifballWebApp.Server.Matchmaking;
 
@@ -97,6 +98,7 @@ public class DiscordSetGamertag : IDiscordGamertagSetter
         var acct = await _userManager.FindByLoginAsync("Discord", discordUser.DiscordUserID.ToString());
         if (acct is not null)
         {
+            await _context.LoadLogins(acct);
             if (LinkOrRefuse(acct, discordUser) is { } refusal)
                 return refusal;
             await _context.SaveChangesAsync();
@@ -148,8 +150,9 @@ public class DiscordSetGamertag : IDiscordGamertagSetter
         // Every account plays, as with sign-up: without the role the website's signup form and profile are forbidden.
         await _userManager.AddToRoleAsync(newUser, "Player");
 
-        // Setup extenal auth similar to result = await _userManager.AddLoginAsync(user, info); from IdentityController.cs
-        await _userManager.AddLoginAsync(newUser, new UserLoginInfo("Discord", discordUser.DiscordUserID.ToString(), "Discord"));
+        // Linked, they sign in with it already; while a placeholder still holds it, the sign-in comes first and the merge brings the link
+        if (newUser.DiscordUserID is null)
+            await _userManager.AddLoginAsync(newUser, new UserLoginInfo("Discord", discordUser.DiscordUserID.ToString(), "Discord"));
 
         // Add claims
         await _userManager.AddClaimsAsync(newUser, new[]

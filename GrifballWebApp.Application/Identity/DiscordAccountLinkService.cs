@@ -107,6 +107,7 @@ public class DiscordAccountLinkService : IDiscordAccountLinkService
             return DiscordLinkResult.DiscordLinkedToAnotherUser;
 
         // Refused for a user linked to another account (and nothing was merged: only an unlinked user merges a placeholder)
+        await _context.LoadLogins(user, ct);
         var linking = user.LinkDiscord(discordUserId);
         if (linking is DiscordLinking.LinkedToOther)
             return DiscordLinkResult.UserLinkedToOtherDiscord;

@@ -8,6 +8,7 @@ using GrifballWebApp.Application.HaloInfinite;
 using GrifballWebApp.Application.QueryableExtensions;
 using GrifballWebApp.Application.Sorting;
 using GrifballWebApp.Application.Database;
+using GrifballWebApp.Application.Identity;
 
 namespace GrifballWebApp.Application.UserManagement;
 
@@ -143,7 +144,7 @@ public class UserManagementService : IUserManagementService
             return msg ?? "Failed to get xbox user, unknown reason";
 
         var user = User.Register(createUserRequest.UserName, displayName: createUserRequest.DisplayName);
-        TieTakingOver(user, xboxUser);
+        await TieTakingOver(user, xboxUser, ct);
 
         var result = await _userManager.CreateAsync(user);
 
@@ -196,7 +197,7 @@ public class UserManagementService : IUserManagementService
         if (editUser.IsDummyUser)
             user.BecomeDummy();
         else
-            user.BecomeRealUser();
+            await BecomeReal(user, ct);
         if (user.RegionID != editUser.RegionID)
         {
             if (editUser.RegionID is not null && !await _context.Regions.AnyAsync(r => r.RegionID == editUser.RegionID, ct))
@@ -222,7 +223,7 @@ public class UserManagementService : IUserManagementService
             return msg ?? "Failed to get xbox user, unknown reason";
         if (user.XboxUserID != xboxUser.XboxUserID)
             await UntieWithItsLogin(user, ct);
-        TieTakingOver(user, xboxUser);
+        await TieTakingOver(user, xboxUser, ct);
         return null;
     }
 
@@ -234,11 +235,21 @@ public class UserManagementService : IUserManagementService
     {
         if (user.XboxUserID is not long xuid)
             return;
-        var key = xuid.ToString(System.Globalization.CultureInfo.InvariantCulture);
         user.UntieXbox();
-        var login = await _context.UserLogins.FirstOrDefaultAsync(l => l.UserId == user.Id && l.LoginProvider == User.XboxLoginProvider && l.ProviderKey == key, ct);
-        if (login is not null)
-            _context.UserLogins.Remove(login);
+        await _context.RemoveSignIn(User.XboxLoginProvider, AccountLogins.XboxKey(xuid), ct: ct);
+    }
+
+    /// <summary>A placeholder made a real user signs in with its main accounts, taken from whoever signed in with one beside their own.</summary>
+    private async Task BecomeReal(User user, CancellationToken ct)
+    {
+        if (user.IsDummyUser)
+        {
+            if (user.XboxUserID is long xuid)
+                await _context.TakeSignIn(user, User.XboxLoginProvider, AccountLogins.XboxKey(xuid), ct);
+            if (user.DiscordUserID is long discordUserID)
+                await _context.TakeSignIn(user, User.DiscordLoginProvider, discordUserID.ToString(System.Globalization.CultureInfo.InvariantCulture), ct);
+        }
+        user.BecomeRealUser();
     }
 
     /// <summary>The lockout and the user name, through Identity.</summary>
@@ -374,22 +385,22 @@ public class UserManagementService : IUserManagementService
     }
 
     /// <summary>
-    /// A sysadmin's tie: the Xbox account becomes the user's in place of any they had, and is taken from whoever held it.
-    /// <see cref="User.TieToXbox(XboxUser)"/> refuses both (<see cref="XboxTie.TiedToOther"/>,
-    /// <see cref="XboxTie.HeldByOther"/>); here the sysadmin settles each by untying it.
+    /// A sysadmin's tie: the Xbox account becomes the user's in place of any they had, and is taken from whoever held it, as main
+    /// or sign-in. To a placeholder, which nobody signs in as, whoever signed in with it no longer does.
+    /// <see cref="User.TieToXbox(XboxUser)"/> refuses an account another holds and a user tied to another; here the sysadmin settles
+    /// each by untying it.
     /// </summary>
-    private static void TieTakingOver(User user, XboxUser xboxUser)
+    private async Task TieTakingOver(User user, XboxUser xboxUser, CancellationToken ct)
     {
-        var tie = user.TieToXbox(xboxUser);
-        if (tie is XboxTie.TiedToOther)
-        {
+        if (xboxUser.User is { } holder && holder != user && holder.XboxUserID == xboxUser.XboxUserID)
+            holder.UntieXbox();
+        if (user.XboxUserID != xboxUser.XboxUserID)
             user.UntieXbox();
-            tie = user.TieToXbox(xboxUser);
-        }
-        if (tie is XboxTie.HeldByOther)
-        {
-            xboxUser.User!.UntieXbox();
-            user.TieToXbox(xboxUser);
-        }
+        var key = AccountLogins.XboxKey(xboxUser.XboxUserID);
+        if (user.IsDummyUser)
+            await _context.RemoveSignIn(User.XboxLoginProvider, key, besides: user.Id, ct: ct);
+        else
+            await _context.TakeSignIn(user, User.XboxLoginProvider, key, ct);
+        user.TieToXbox(xboxUser);
     }
 }
