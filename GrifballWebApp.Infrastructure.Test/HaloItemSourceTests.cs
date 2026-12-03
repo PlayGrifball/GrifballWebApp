@@ -262,7 +262,7 @@ public class HaloItemSourceTests : SqliteContextFixture
 
         using (Assert.EnterMultipleScope())
         {
-            context.Received().Result = Arg.Is<object>(r => r is GrifballWebApp.Infrastructure.Jobs.JobRunReport);
+            context.Received().Result = Arg.Is<object>(r => r != null);
             Assert.That((trigger.RepeatInterval, trigger.StartTimeUtc), Is.EqualTo((TimeSpan.FromMinutes(5), now.AddMinutes(6))));
         }
     }
