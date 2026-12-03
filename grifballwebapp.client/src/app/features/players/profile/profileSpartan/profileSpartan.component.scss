@@ -22,8 +22,23 @@
   margin-block-end: 1rem;
 
   progress {
+    appearance: none;
     width: 100%;
-    accent-color: var(--hud-accent);
+    height: 0.5rem;
+    border: 1px solid var(--hud-border);
+    background: var(--hud-surface-container);
+  }
+
+  progress::-webkit-progress-bar {
+    background: var(--hud-surface-container);
+  }
+
+  progress::-webkit-progress-value {
+    background: var(--hud-accent);
+  }
+
+  progress::-moz-progress-bar {
+    background: var(--hud-accent);
   }
 }
 
