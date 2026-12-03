@@ -559,7 +559,7 @@ erDiagram
 
 ### Xbox
 
-Xbox users, past gamertags, XUID lookups, images, equipped armor and Halo's customization items (9 tables).
+Xbox users, past gamertags, XUID lookups, images and equipped armor (9 tables).
 
 ```mermaid
 erDiagram

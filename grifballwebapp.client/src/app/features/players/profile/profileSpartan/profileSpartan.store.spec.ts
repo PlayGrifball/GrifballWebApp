@@ -6,7 +6,7 @@ import type { SpartanCatalog, SpartanChoice, SpartanProfileDto } from '@api/mode
 import { ProfileSpartanStore } from './profileSpartan.store';
 
 const stateUrl = '/api/me/spartan';
-const profile: SpartanProfileDto = { choice: null, files: ['neutral-body'], hasEquippedSet: true, renderError: null, renderState: 'Done', renderedAt: '2026-11-20T10:00:00Z', weapon: null };
+const profile: SpartanProfileDto = { choice: null, files: ['neutral-body'], hasEquippedSet: true, progress: null, queuePosition: null, retryAt: null, renderError: null, renderState: 'Done', renderedAt: '2026-11-20T10:00:00Z', weapon: null };
 const catalog: SpartanCatalog = { coatings: ['Ash'], cores: [{ name: 'Mark VII', regions: [] }], pendingCores: [], visors: ['Mirror'], weapons: null, poses: null };
 const choice: SpartanChoice = { core: 'Mark VII', armor: { helmet: 'Eod' }, parts: null, coating: null, visor: null, disableDamage: false, weaponCoatings: null };
 const refused = [{ title: 'Refused', detail: 'No.' }, { status: 400, statusText: 'Bad Request', headers: { 'Content-Type': 'application/problem+json' } }] as const;
@@ -65,7 +65,7 @@ describe('ProfileSpartanStore', () => {
     http.expectOne('/api/spartan/items').flush([{ id: 1, type: 'ArmorHelmet', name: 'Owl', styleId: null, hasImage: false }]);
     store.loadItems();
     http.expectNone('/api/spartan/items');
-    expect(store.items()!.length).toBe(1);
+    expect(store.items()!).toHaveSize(1);
   });
 
   it('says when the Spartan cannot be loaded', () => {

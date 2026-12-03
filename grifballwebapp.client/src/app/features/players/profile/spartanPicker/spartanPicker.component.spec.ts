@@ -37,13 +37,13 @@ describe('SpartanPickerComponent', () => {
   it('opens into every option, and picking one tells the form and closes', () => {
     trigger().click();
     fixture.detectChanges();
-    expect(options().length).toBe(10);
+    expect(options()).toHaveSize(10);
     expect(trigger().getAttribute('aria-expanded')).toBe('true');
     options()[2].click();
     fixture.detectChanges();
     expect(picked).toEqual(['v1']);
     expect(touched).toBe(1);
-    expect(options().length).toBe(0);
+    expect(options()).toHaveSize(0);
   });
 
   it('narrows the options by name, and says when none match', () => {

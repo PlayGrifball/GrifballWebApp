@@ -34,7 +34,7 @@ const catalog: SpartanCatalog = {
 };
 
 function profile(changes: Partial<SpartanProfileDto> = {}): SpartanProfileDto {
-  return { choice: null, files: [], hasEquippedSet: true, renderError: null, renderState: null, renderedAt: null, weapon: null, ...changes };
+  return { choice: null, files: [], hasEquippedSet: true, progress: null, queuePosition: null, retryAt: null, renderError: null, renderState: null, renderedAt: null, weapon: null, ...changes };
 }
 
 describe('ProfileSpartanComponent', () => {
