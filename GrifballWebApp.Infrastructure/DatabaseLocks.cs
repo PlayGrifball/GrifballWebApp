@@ -30,14 +30,50 @@ public static class DatabaseLocks
 
     /// <inheritdoc cref="AcquireLockAsync(DatabaseFacade, string, CancellationToken)"/>
     /// <param name="time">The clock the waits between tries go by.</param>
-    public static async Task<IAsyncDisposable> AcquireLockAsync(this DatabaseFacade database, string name, TimeProvider time, CancellationToken ct = default)
+    public static Task<IAsyncDisposable> AcquireLockAsync(this DatabaseFacade database, string name, TimeProvider time, CancellationToken ct = default)
+        => database.AcquireLockAsync(name, time, maxWait: null, ct);
+
+    /// <inheritdoc cref="AcquireLockAsync(DatabaseFacade, string, CancellationToken)"/>
+    /// <param name="time">The clock the waits between tries, and <paramref name="maxWait"/>, go by.</param>
+    /// <param name="maxWait">The longest to wait for the lock; for ever when null. Past it, nothing is held and a <see cref="TimeoutException"/> is thrown.</param>
+    /// <exception cref="TimeoutException">Someone else held the lock for all of <paramref name="maxWait"/>.</exception>
+    public static async Task<IAsyncDisposable> AcquireLockAsync(this DatabaseFacade database, string name, TimeProvider time, TimeSpan? maxWait, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(time);
+        var deadline = maxWait is { } wait ? time.GetUtcNow() + wait : (DateTimeOffset?)null;
+        return await AcquireAsync(database, name, time, deadline, maxWait, ct);
+    }
+
+    /// <summary>
+    /// Waits <see cref="RetryEvery"/> before the next try, then gives up (<see cref="TimeoutException"/>) if the deadline has
+    /// passed: checked after the wait and before the try, so a lock freed only after the deadline is never taken.
+    /// </summary>
+    private static async Task WaitToRetryAsync(string name, TimeProvider time, DateTimeOffset? deadline, TimeSpan? maxWait, CancellationToken ct)
+    {
+        if (deadline is { } before && time.GetUtcNow() >= before)
+            throw new TimeoutException($"The lock {name} was still held after {maxWait}");
+        await Task.Delay(RetryEvery, time, ct);
+        if (deadline is { } after && time.GetUtcNow() >= after)
+            throw new TimeoutException($"The lock {name} was still held after {maxWait}");
+    }
+
+    private static async Task<IAsyncDisposable> AcquireAsync(DatabaseFacade database, string name, TimeProvider time, DateTimeOffset? deadline, TimeSpan? maxWait, CancellationToken ct)
+    {
         if (database.IsSqlite())
         {
             var semaphore = SqliteLocks.GetOrAdd($"{database.GetConnectionString()}\n{name}", _ => new SemaphoreSlim(1, 1));
-            await semaphore.WaitAsync(ct);
+            if (deadline is null)
+            {
+                // No limit: queued on the semaphore, as long as it takes
+                await semaphore.WaitAsync(ct);
+            }
+            else
+            {
+                // A limit: tried now and every RetryEvery until it passes (free: taken at once, even with a wait of nothing)
+                while (!await semaphore.WaitAsync(0, ct))
+                    await WaitToRetryAsync(name, time, deadline, maxWait, ct);
+            }
             return new Handle(() => { semaphore.Release(); return Task.CompletedTask; });
         }
 
@@ -48,7 +84,7 @@ public static class DatabaseLocks
         try
         {
             while (!await TryAsync(database, sqlServer, name, ct))
-                await Task.Delay(RetryEvery, time, ct);
+                await WaitToRetryAsync(name, time, deadline, maxWait, ct);
         }
         catch
         {

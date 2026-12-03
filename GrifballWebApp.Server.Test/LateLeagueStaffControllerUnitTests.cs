@@ -4,7 +4,7 @@ using GrifballWebApp.Application.Discord;
 using GrifballWebApp.Application.Matchmaking;
 using GrifballWebApp.Domain.LateLeague;
 using GrifballWebApp.Domain.Players;
-using GrifballWebApp.Infrastructure.Matchmaking;
+using GrifballWebApp.Infrastructure;
 using GrifballWebApp.Server.LateLeague;
 using GrifballWebApp.Server.Matchmaking;
 using Microsoft.AspNetCore.Http;
@@ -27,8 +27,8 @@ public class LateLeagueStaffControllerUnitTests : SqliteGrifballContextFixture
     private LateLeagueStaffController Controller(string? staffID = null)
     {
         var controller = new LateLeagueStaffController(
-            new LateLeagueStaffService(Db, new QueueRepository(Db), Options.Create(new DiscordOptions())),
-            new PlayerStrikeService(Db), new MmrAdjustmentService(Db));
+            new LateLeagueStaffService(Db, new ContextDatabaseLocks(Db), new QueueRepository(Db), Options.Create(new DiscordOptions())),
+            new PlayerStrikeService(Db, new ContextDatabaseLocks(Db)), new MmrAdjustmentService(Db, new ContextDatabaseLocks(Db)));
         return staffID is null ? controller.WithAnonymousUser() : controller.WithUser(staffID, "staff", "Commissioner");
     }
 

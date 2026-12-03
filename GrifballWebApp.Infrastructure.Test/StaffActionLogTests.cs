@@ -212,7 +212,7 @@ public class StaffActionLogTests : SqliteContextFixture
         {
             Assert.That(entries.Select(a => (a.Action, a.Summary, a.Link)), Is.EqualTo(new[]
             {
-                ("Team formed", "Alpha", page), ("Team captain changed", $"Alpha: captain is User {captain.Id}", page),
+                ("Team formed", "Alpha", page), ("Team captain changed", $"Alpha: captain is User #{captain.Id}", page),
             }));
         }
     }
@@ -504,7 +504,7 @@ public class StaffActionLogTests : SqliteContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That(actions, Is.EqualTo(LateLeagueActions));
-            Assert.That((await Logged()).First().Summary, Is.EqualTo($"User {player.Id}: 3 games left, a game forfeited (20 MMR)"));
+            Assert.That((await Logged()).First().Summary, Is.EqualTo($"User #{player.Id}: 3 games left, a game forfeited (20 MMR)"));
         }
     }
 

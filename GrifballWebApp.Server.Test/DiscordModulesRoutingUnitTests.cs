@@ -190,10 +190,10 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
             .AddSingleton<ApplicationCommandService<ApplicationCommandContext>>(SlashCommands)
             .AddSingleton(new HelpCommandsHandler(SlashCommands, urls))
             .AddSingleton(admin)
-            .AddSingleton(new LowPriorityCommandsHandler(caller, lookups, new GrifballWebApp.Infrastructure.Matchmaking.LowPriorityService(Db, MsOptions.Create(new GrifballWebApp.Application.Discord.DiscordOptions()))))
+            .AddSingleton(new LowPriorityCommandsHandler(caller, lookups, new GrifballWebApp.Application.Matchmaking.LowPriorityService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db), MsOptions.Create(new GrifballWebApp.Application.Discord.DiscordOptions()))))
             .AddSingleton(new LateLeagueStaffCommandsHandler(caller, lookups,
-                new GrifballWebApp.Infrastructure.Matchmaking.LateLeagueStaffService(Db, new QueueRepository(Db), MsOptions.Create(new GrifballWebApp.Application.Discord.DiscordOptions()), _time),
-                new GrifballWebApp.Infrastructure.Matchmaking.PlayerStrikeService(Db, _time), new GrifballWebApp.Infrastructure.Matchmaking.MmrAdjustmentService(Db, _time)))
+                new GrifballWebApp.Application.Matchmaking.LateLeagueStaffService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db), new QueueRepository(Db), MsOptions.Create(new GrifballWebApp.Application.Discord.DiscordOptions()), _time),
+                new GrifballWebApp.Application.Matchmaking.PlayerStrikeService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db), _time), new GrifballWebApp.Application.Matchmaking.MmrAdjustmentService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db), _time)))
             .AddSingleton(new PersonalCommandsHandler(caller, lookups, membership, queue, null!, new RegionService(Db),
                 new UserGamertagClaimService(Db, new GamertagMatching(Db), _time, MsOptions.Create(new UserClaimOptions())), signups, seasons,
                 new AvailabilityService(Db), reschedules, urls, new SignupButtonHandler(Db, signups, urls), suggestions))

@@ -6,26 +6,17 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { Router, RouterLink } from '@angular/router';
 import type { LateLeagueEventDto, LateLeagueEventMetric } from '@api/models';
+import { fromLeagueInput, toLeagueInput } from '@shared/leagueTime';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { METRIC_OPTIONS } from '../lateLeagueEventText';
 import { LateLeagueEventFormStore } from './lateLeagueEventForm.store';
 
 /** The route's event ID; none on /late-league/events/new. */
-function optionalID(value: string | number | undefined): number | undefined {
+export function optionalID(value: string | number | undefined): number | undefined {
   return value === undefined ? undefined : Number(value);
 }
 
-/** An instant as a datetime-local control's text, in UTC. */
-function toInput(iso: string): string {
-  return new Date(iso).toISOString().slice(0, 16);
-}
-
-/** A datetime-local control's text (UTC) as an instant. */
-function fromInput(text: string): string {
-  return new Date(`${text}:00Z`).toISOString();
-}
-
-/** Making a Late League event, or changing one: its name, description, window (UTC), metric, minimum games and, for a medal event, its medal. */
+/** Making a Late League event, or changing one: its name, description, window (typed and shown in league time; the API takes UTC), metric, minimum games and, for a medal event, its medal. */
 @Component({
   selector: 'app-late-league-event-form',
   imports: [ReactiveFormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, SkeletonComponent],
@@ -107,8 +98,8 @@ export class LateLeagueEventFormComponent {
     this.form.setValue({
       name: event.name,
       description: event.description ?? '',
-      startsAt: toInput(event.startsAt),
-      endsAt: toInput(event.endsAt),
+      startsAt: toLeagueInput(event.startsAt),
+      endsAt: toLeagueInput(event.endsAt),
       metric: event.metric,
       minGames: event.minGames,
       medalID: event.medalID ?? null,
@@ -124,11 +115,19 @@ export class LateLeagueEventFormComponent {
     this.store.save({
       name: value.name,
       description: value.description || null,
-      startsAt: fromInput(value.startsAt),
-      endsAt: fromInput(value.endsAt),
+      startsAt: instantOf(value.startsAt, this.event()?.startsAt),
+      endsAt: instantOf(value.endsAt, this.event()?.endsAt),
       metric: value.metric,
       minGames: Number(value.minGames),
       medalID: value.metric === 'Medal' && value.medalID !== null ? Number(value.medalID) : null,
     }, event => void this.router.navigate(['/late-league/events', event.lateLeagueEventID]));
   }
+}
+
+/**
+ * The instant a time field means: the event's own when the field still shows it (a time in the repeated hour at fall back
+ * reads back as the first of the two, so converting it again could move it an hour), else the field's league time.
+ */
+function instantOf(text: string, original: string | undefined): string {
+  return original !== undefined && toLeagueInput(original) === text ? original : fromLeagueInput(text);
 }

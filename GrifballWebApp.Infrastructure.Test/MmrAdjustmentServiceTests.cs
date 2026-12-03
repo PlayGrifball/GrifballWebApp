@@ -1,5 +1,5 @@
+using GrifballWebApp.Application.Matchmaking;
 using GrifballWebApp.Domain.Players;
-using GrifballWebApp.Infrastructure.Matchmaking;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
 
@@ -13,7 +13,7 @@ public class MmrAdjustmentServiceTests : SqliteContextFixture
 {
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 2, 12, 0, 0, TimeSpan.Zero));
 
-    private MmrAdjustmentService Service() => new(Context, _time);
+    private MmrAdjustmentService Service() => new(Context, new ContextDatabaseLocks(Context, _time), _time);
 
     private async Task<User> SeedUser(string gamertag, long xuid)
     {

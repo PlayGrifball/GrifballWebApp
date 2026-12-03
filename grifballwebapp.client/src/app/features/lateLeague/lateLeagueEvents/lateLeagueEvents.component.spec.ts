@@ -57,6 +57,8 @@ describe('LateLeagueEventsComponent', () => {
     const rows = Array.from(el().querySelectorAll('li')).map(li => li.textContent!.replace(/\s+/g, ' ').trim());
     expect(rows[0]).toContain('Winter wins');
     expect(rows[0]).toContain('Wins');
+    // Midnight UTC on Dec 1 to Dec 8 is the evening before each, in league time
+    expect(rows[0]).toContain('Nov 30 – Dec 7, 2026');
     expect(rows[1]).toContain('Medal: Killing Spree');
     expect(rows[2]).toContain('Kills');
   });

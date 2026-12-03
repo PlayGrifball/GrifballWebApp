@@ -1,5 +1,6 @@
 using DiscordInterface.Generated;
 using GrifballWebApp.Application.Discord;
+using GrifballWebApp.Application.Extensions;
 using GrifballWebApp.Application.HaloInfinite;
 using GrifballWebApp.Application.Matchmaking;
 using GrifballWebApp.Application.Queries;
@@ -21,7 +22,7 @@ namespace GrifballWebApp.Infrastructure.Test;
 
 /// <summary>
 /// QueueService.Go, on a real (temp-file SQLite) GrifballContext with the real QueueRepository and ContextOutbox: no
-/// database server, host or network. Vote-decided and reported-match endings (FinishMatch, HandleWinnersAndLosers)
+/// database server, host or network. Vote-decided and reported-match endings (FinishMatch, MatchResults)
 /// need a Halo match correlation this doesn't set up, and stay uncovered here; everything else of a tick is.
 /// </summary>
 [TestFixture]
@@ -201,6 +202,28 @@ public class QueueServiceTests : SqliteContextFixture
         {
             Assert.That(match.Players.Select(p => p.UserID), Is.EquivalentTo(new[] { players[1].Id, players[2].Id }));
             Assert.That(stillQueued, Is.EqualTo(new[] { players[0].Id }));
+        }
+    }
+
+    [Test]
+    public async Task Go_QueueMessage_ListsPlayersInMatchingOrder_AndMarksLowPriority()
+    {
+        _options.MatchPlayers = 4; // Too few queued to make a match: all three stay listed
+        var players = await SeedUsers(3);
+        players[0].SetLowPriority(1, _options.LateLeagueRules());
+        await Context.SaveChangesAsync();
+        await QueuePlayers(players); // The low priority player queued first
+
+        await Service().Go(CancellationToken.None);
+
+        var sent = _discord.ReceivedCalls().Single(c => c.GetMethodInfo().Name == nameof(IDiscordRestClient.SendMessageAsync)).GetArguments();
+        var lines = ((MessageProperties)sent[1]!).Embeds!.First().Fields!.Single().Value!.Split('\n');
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(lines, Has.Length.EqualTo(3));
+            Assert.That(lines[0], Does.StartWith($"1. {players[1].ToDisplayName()}").And.Not.Contain("low priority"));
+            Assert.That(lines[1], Does.StartWith($"2. {players[2].ToDisplayName()}").And.Not.Contain("low priority"));
+            Assert.That(lines[2], Does.StartWith($"3. {players[0].ToDisplayName()}").And.Contain("low priority"));
         }
     }
 

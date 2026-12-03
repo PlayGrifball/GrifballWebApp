@@ -5002,6 +5002,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -5560,6 +5570,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -5578,6 +5598,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/QueueClearedDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5673,6 +5703,16 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5807,6 +5847,16 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -16430,6 +16480,7 @@
           },
           "name": {
             "type": "string",
+            "description": "The name the site shows for them (GrifballWebApp.Domain.Players.User.Named); null when they have none.",
             "nullable": true
           },
           "gamesLeft": {
@@ -16437,7 +16488,8 @@
             "format": "int32"
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "A player on Late League low priority, and the games they have left to play on it."
       },
       "LowPriorityResultDto": {
         "required": [
@@ -17651,7 +17703,8 @@
             "format": "date-time"
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "A staff adjustment of a player's MMR."
       },
       "MovePlayerToTeamRequestDto": {
         "required": [
@@ -18591,11 +18644,13 @@
           },
           "banEndsAt": {
             "type": "string",
+            "description": "When a ban for a time ends (UTC); null for no ban and for one until lifted.",
             "format": "date-time",
             "nullable": true
           },
           "banInForce": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "The ban keeps the player out of the queue now."
           },
           "liftedAt": {
             "type": "string",
@@ -18607,7 +18662,8 @@
             "nullable": true
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "A strike of a player, with who gave and lifted it."
       },
       "PossibleMatchDto": {
         "required": [
@@ -22077,7 +22133,8 @@
             }
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "A match being played, for staff: its sides."
       },
       "StaffMatchPlayerDto": {
         "required": [
@@ -22094,6 +22151,7 @@
           },
           "name": {
             "type": "string",
+            "description": "The name the site shows for them; null when they have none.",
             "nullable": true
           },
           "mmr": {
@@ -22101,13 +22159,16 @@
             "format": "int32"
           },
           "kicked": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Voted out of the match."
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "A player of a match being played."
       },
       "StaffQueuedPlayerDto": {
         "required": [
+          "isLowPriority",
           "joinedAt",
           "mmr",
           "name",
@@ -22130,9 +22191,13 @@
           "mmr": {
             "type": "integer",
             "format": "int32"
+          },
+          "isLowPriority": {
+            "type": "boolean"
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "A player in the queue, for staff."
       },
       "Stage": {
         "required": [

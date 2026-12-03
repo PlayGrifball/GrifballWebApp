@@ -46,4 +46,20 @@ public class QueueServiceBranchUnitTests
             Assert.That(buttons.All(b => b.CustomId.Contains('5')), Is.True, "Match id is encoded in the custom id");
         }
     }
+
+    [Test]
+    public void FieldLines_ALongQueue_FitsDiscordsFieldLimit_AndSaysHowManyMore()
+    {
+        var lines = Enumerable.Range(1, 40).Select(i => $"{i}. A Long Gamertag Number {i:D3} [Gold] (MMR: 1000) = Queued 12 minutes · low priority").ToList();
+
+        var text = QueueService.FieldLines(lines);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(text, Has.Length.LessThanOrEqualTo(QueueService.FieldLimit));
+            Assert.That(text, Does.StartWith(lines[0]));
+            Assert.That(text, Does.Match(@"…and \d+ more$"));
+            Assert.That(QueueService.FieldLines(lines.Take(2).ToList()), Is.EqualTo(lines[0] + "\n" + lines[1]), "A short queue whole");
+        }
+    }
 }

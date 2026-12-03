@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using GrifballWebApp.Domain.LateLeague;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Infrastructure.Jobs;
-using GrifballWebApp.Infrastructure.Matchmaking;
+using GrifballWebApp.Application.Matchmaking;
 using GrifballWebApp.Server.Mcp;
 using System.ComponentModel.DataAnnotations;
 
@@ -103,6 +103,7 @@ public class LateLeagueStaffController : ControllerBase
     [HttpPost("late-league/staff/queue/{userID:int}/remove", Name = "RemoveStaffLateLeagueQueuePlayer")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
     public async Task<IActionResult> RemoveFromQueue([FromRoute] int userID, CancellationToken ct)
         => await _staff.RemoveFromQueueAsync(userID, ct) ? NoContent() : this.NotFoundProblem("They are not in the queue");
 
@@ -110,6 +111,7 @@ public class LateLeagueStaffController : ControllerBase
     [DenyAccessToken]
     [HttpPost("late-league/staff/queue/clear", Name = "ClearStaffLateLeagueQueue")]
     [ProducesResponseType<QueueClearedDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
     public async Task<QueueClearedDto> ClearQueue(CancellationToken ct) => new() { Removed = await _staff.ClearQueueAsync(ct) };
 
     /// <summary>A player's strikes, newest first.</summary>
@@ -124,6 +126,7 @@ public class LateLeagueStaffController : ControllerBase
     [ProducesResponseType<PlayerStrikeDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
     public async Task<ActionResult<PlayerStrikeDto>> GiveStrike([FromRoute] int userID, [FromBody] GiveStrikeRequest request, CancellationToken ct)
     {
         if (JobUser.IdOf(User) is not int staffID)
@@ -169,6 +172,7 @@ public class LateLeagueStaffController : ControllerBase
     [HttpPost("late-league/staff/players/{userID:int}/mmr-adjustments", Name = "AdjustStaffLateLeaguePlayerMmr")]
     [ProducesResponseType<MmrAdjustmentDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
     public async Task<ActionResult<MmrAdjustmentDto>> AdjustMmr([FromRoute] int userID, [FromBody] AdjustMmrRequest request, CancellationToken ct)
     {
         if (JobUser.IdOf(User) is not int staffID)
