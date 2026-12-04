@@ -96,7 +96,9 @@ internal sealed class FakeMigrator(ICurrentDbContext current) : IMigrator
         if (state.FailMigrate)
             throw new InvalidOperationException("a migration failed");
         if (state.DropAfterMigrate is { } table)
+#pragma warning disable EF1003 // DDL cannot take parameters: a table name this test sets
             await context.Database.ExecuteSqlRawAsync(string.Concat("DROP TABLE \"", table, "\""), cancellationToken);
+#pragma warning restore EF1003
     }
 
     /// <summary>Drops every table but EF's history, on one connection with its foreign keys off, so in any order.</summary>
@@ -110,7 +112,9 @@ internal sealed class FakeMigrator(ICurrentDbContext current) : IMigrator
                     "SELECT name AS \"Value\" FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> '__EFMigrationsHistory'")
                 .ToListAsync(cancellationToken);
             foreach (var table in tables)
+#pragma warning disable EF1003 // DDL cannot take parameters: the test database's own table names, from sqlite_master
                 await database.ExecuteSqlRawAsync(string.Concat("DROP TABLE \"", table, "\""), cancellationToken);
+#pragma warning restore EF1003
             await database.ExecuteSqlRawAsync("PRAGMA foreign_keys = ON", cancellationToken);
         }
         finally
