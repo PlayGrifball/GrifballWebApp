@@ -3,6 +3,7 @@ templates:
   - templates/mssql.yaml
   - templates/mssql-ag.yaml
   - templates/networkpolicy.yaml
+  - templates/backup-retention.yaml
 release:
   namespace: grif-x
 set:
@@ -153,7 +154,7 @@ tests:
       mssql.persistence.existingClaim: mine
     asserts:
       - failedTemplate:
-          errorPattern: each replica its own volumes
+          errorPattern: each replica its own data volume
 
   - it: is not rendered with PostgreSQL
     template: templates/mssql-ag.yaml
@@ -403,3 +404,88 @@ tests:
       mssql.availabilityGroup.enabled: false
     asserts:
       - isNull: { path: "spec.template.spec.containers[0].readinessProbe" }
+
+  - it: with an NFS backup export, mounts the one shared claim in every replica
+    template: templates/mssql.yaml
+    set:
+      mssql.backup.nfs.server: 10.0.0.3
+      mssql.backup.nfs.path: /sqlbackups
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content: { name: backup, persistentVolumeClaim: { claimName: mssql-backup-pvc } }
+        documentSelector: { path: kind, value: StatefulSet }
+      - lengthEqual: { path: spec.volumeClaimTemplates, count: 1 }
+        documentSelector: { path: kind, value: StatefulSet }
+      - equal: { path: spec.nfs.path, value: /sqlbackups }
+        documentSelector: { path: kind, value: PersistentVolume }
+      - equal: { path: spec.volumeName, value: grif-x-nfs-pv }
+        documentSelector: { path: metadata.name, value: mssql-backup-pvc }
+
+  - it: with an existing backup claim, mounts it in every replica and makes none
+    template: templates/mssql.yaml
+    set:
+      mssql.backup.existingClaim: shared-backups
+      mssql.availabilityGroup.keepStandaloneVolumes: false
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content: { name: backup, persistentVolumeClaim: { claimName: shared-backups } }
+        documentSelector: { path: kind, value: StatefulSet }
+      - lengthEqual: { path: spec.volumeClaimTemplates, count: 1 }
+        documentSelector: { path: kind, value: StatefulSet }
+      - hasDocuments: { count: 2 }
+
+  - it: still refuses a shared data claim
+    template: templates/mssql.yaml
+    set:
+      mssql.persistence.existingClaim: mine
+    asserts:
+      - failedTemplate:
+          errorPattern: each replica its own data volume
+
+  - it: deletes a replica's volumes when the group is scaled down (they only hold a copy), keeps them on delete
+    template: templates/mssql.yaml
+    documentSelector: { path: kind, value: StatefulSet }
+    asserts:
+      - equal:
+          path: spec.persistentVolumeClaimRetentionPolicy
+          value: { whenScaled: Delete, whenDeleted: Retain }
+
+  - it: retention visits every replica, and only deletes log backups once it has heard from all of them
+    template: templates/backup-retention.yaml
+    set:
+      migrations.backup.retention.enabled: true
+    asserts:
+      - contains:
+          path: "spec.jobTemplate.spec.template.spec.containers[0].env"
+          content: { name: REPLICA_HOSTS, value: "grif-mssql-0.sqlserver-replicas.grif-x.svc.cluster.local grif-mssql-1.sqlserver-replicas.grif-x.svc.cluster.local" }
+      - matchRegex:
+          path: "spec.jobTemplate.spec.template.spec.containers[0].args[0]"
+          pattern: 'for h in \$REPLICA_HOSTS'
+      # A replica that takes the connection but never answers (a hung node) must not stall the job: sqlcmd's own
+      # timeouts don't fire then, so each call is bounded by timeout(1).
+      # (killed, as sqlcmd treats SIGTERM as Ctrl+C: a warning and a success.)
+      - matchRegex:
+          path: "spec.jobTemplate.spec.template.spec.containers[0].args[0]"
+          pattern: 'rows=\$\(timeout -s KILL 60 sqlcmd -S "\$h,\$DB_PORT"'
+      - matchRegex:
+          path: "spec.jobTemplate.spec.template.spec.containers[0].args[0]"
+          pattern: '\n\s*timeout -s KILL 300 sqlcmd -S "\$h,\$DB_PORT"'
+      # Only well-formed rows go into the SQL; anything else counts as no answer.
+      - matchRegex:
+          path: "spec.jobTemplate.spec.template.spec.containers[0].args[0]"
+          pattern: "grep -v '\\^INSERT #known VALUES "
+      # A replica that didn't answer the listing isn't visited again.
+      - matchRegex:
+          path: "spec.jobTemplate.spec.template.spec.containers[0].args[0]"
+          pattern: 'for h in \$answered; do'
+      - matchRegex:
+          path: "spec.jobTemplate.spec.template.spec.containers[0].args[0]"
+          pattern: 'log backups kept this run'
+      - matchRegex:
+          path: "spec.jobTemplate.spec.template.spec.containers[0].args[0]"
+          pattern: "OVER \\(ORDER BY started DESC, path DESC\\) AS newest[\\s\\S]*FROM \\(SELECT DISTINCT path, started FROM #known\\)"
+      - matchRegex:
+          path: "spec.jobTemplate.spec.template.spec.containers[0].args[0]"
+          pattern: "@base datetime = CASE WHEN N'\\\\\\$\\$\\(ALL\\)' = N'1' THEN \\(SELECT MIN\\(started\\) FROM #plan WHERE gone = 0\\)"

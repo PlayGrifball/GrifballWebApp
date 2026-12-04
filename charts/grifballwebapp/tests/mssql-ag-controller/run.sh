@@ -61,5 +61,18 @@ reset
 msg=$(stuck_message)
 check "the message's command speaks as the cluster manager" 1 "$([[ "$msg" == *"sp_set_session_context @key = N'external_cluster', @value = N'yes'"* && "$msg" == *"ALTER AVAILABILITY GROUP [grif] FAILOVER"* ]] && echo 1)"
 
+# --- replica_changes: the group's data replicas against the StatefulSet's (REPLICAS), with the primary ---
+reset; REPLICAS=2
+check "in step: nothing" "" "$(replica_changes 0 grif-mssql-0 grif-mssql-1)"
+REPLICAS=3
+check "scaled up: add the new one" "add 2" "$(replica_changes 0 grif-mssql-0 grif-mssql-1)"
+REPLICAS=4
+check "scaled up by two: add both" "$(printf "add 2\nadd 3")" "$(replica_changes 0 grif-mssql-0 grif-mssql-1)"
+REPLICAS=2
+check "scaled down: remove the extra one" "remove grif-mssql-2" "$(replica_changes 0 grif-mssql-0 grif-mssql-1 grif-mssql-2)"
+check "scaled down, the primary among the removed: keep it, say so" "primary grif-mssql-2" "$(replica_changes 2 grif-mssql-0 grif-mssql-1 grif-mssql-2)"
+check "the witness is not a data replica" "" "$(replica_changes 0 grif-mssql-0 grif-mssql-1 grif-mssql-w-0)"
+check "names it doesn't own are left alone" "" "$(replica_changes 0 grif-mssql-0 grif-mssql-1 other-sql)"
+
 [[ $failures -eq 0 ]] || { echo "$failures failed"; exit 1; }
 echo "all passed"

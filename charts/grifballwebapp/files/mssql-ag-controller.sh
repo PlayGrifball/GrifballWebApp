@@ -98,6 +98,27 @@ pick_candidate() {
   done
 }
 
+# The group's data replicas ($2...) against the StatefulSet's (REPLICAS), with the primary's ordinal $1: "add <i>"
+# for a pod the group lacks (scaled up), "remove <name>" for one it lists past the last pod (scaled down). Never the
+# primary: "primary <name>" when it is among the removed (fail over first). Names it doesn't own (the witness,
+# others) are left alone.
+replica_changes() {
+  local primary=$1 name i n; shift
+  declare -A listed
+  for name in "$@"; do
+    [[ "$name" =~ ^$STS-([0-9]+)$ ]] || continue
+    n=${BASH_REMATCH[1]}
+    listed[$n]=1
+    if [[ "$n" -ge "$REPLICAS" ]]; then
+      if [[ "$n" = "$primary" ]]; then echo "primary $name"; else echo "remove $name"; fi
+    fi
+  done
+  for i in $(pods); do [[ -n "${listed[$i]:-}" ]] || echo "add $i"; done
+}
+
+# The replica clause for pod $1 in CREATE / ADD REPLICA.
+replica_spec() { echo "N'$STS-$1' WITH (ENDPOINT_URL = N'TCP://$(host "$1"):5022', AVAILABILITY_MODE = $MODE, FAILOVER_MODE = $FM, SEEDING_MODE = AUTOMATIC, SECONDARY_ROLE (ALLOW_CONNECTIONS = ALL))"; }
+
 # What it tells a person when no replica is safe to promote: the command, as the cluster manager.
 stuck_message() {
   echo "no primary, and no replica known to be synchronized. Promote the one with the latest data by hand (README," \
@@ -150,7 +171,7 @@ reconcile() {
   # The group: created on the first replica, joined by the others.
   local replicas="" exists=""
   for i in $(pods); do
-    replicas="$replicas${replicas:+, }N'$STS-$i' WITH (ENDPOINT_URL = N'TCP://$(host "$i"):5022', AVAILABILITY_MODE = $MODE, FAILOVER_MODE = $FM, SEEDING_MODE = AUTOMATIC, SECONDARY_ROLE (ALLOW_CONNECTIONS = ALL))"
+    replicas="$replicas${replicas:+, }$(replica_spec "$i")"
   done
   for i in "${up[@]}"; do
     [[ "$(q "$(host "$i")" "SELECT COUNT(*) FROM sys.availability_groups WHERE name = '$AG'")" = 1 ]] && exists=1
@@ -245,6 +266,24 @@ reconcile() {
   fi
   [[ -z "$primary" ]] && { echo "no primary"; return; }
   local ph; ph=$(host "$primary")
+
+  # Scaled up or down: the group's list follows the StatefulSet. A new replica is added once its SQL Server is up
+  # (its endpoint exists), and joins on the next pass; a removed one leaves the group (its volumes go with it:
+  # persistentVolumeClaimRetentionPolicy whenScaled Delete, as they only held a copy).
+  local change arg
+  while read -r change arg; do
+    case "$change" in
+      add)
+        [[ " ${up[*]} " = *" $arg "* ]] || continue
+        echo "Adding replica $STS-$arg"
+        qx "$ph" "ALTER AVAILABILITY GROUP [$AG] ADD REPLICA ON $(replica_spec "$arg")" || true ;;
+      remove)
+        echo "Removing replica $arg (past mssql.availabilityGroup.replicas)"
+        qx "$ph" "ALTER AVAILABILITY GROUP [$AG] REMOVE REPLICA ON N'$arg'" || true ;;
+      primary)
+        echo "the primary $arg is past mssql.availabilityGroup.replicas: fail over to another replica first" ;;
+    esac
+  done <<< "$(replica_changes "$primary" $(q "$ph" "SELECT ar.replica_server_name FROM sys.availability_replicas ar JOIN sys.availability_groups g ON g.group_id = ar.group_id WHERE g.name = '$AG'"))"
 
   if [[ -n "$wup" ]]; then
     # The witness joins once there is a group; adding it needs the primary.

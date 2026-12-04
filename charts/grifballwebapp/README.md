@@ -316,9 +316,30 @@ e.g. `local-path`) each replica's data stays on its node, and the group, not the
 
 SQL Server needs Enterprise or Developer edition for this (the chart's default is Developer, which is licensed
 for non-production only). It needs the chart's own SQL Server (`mssql.enabled`) and gives each replica its own
-data and backup volumes, so `mssql.persistence.existingClaim`, `mssql.backup.existingClaim` and
-`mssql.backup.nfs` can't be used. A database in the group stays in the FULL recovery model, so it needs log backups
-(`migrations.backup.log.enabled`), and it can't be dropped, so not the preview reset (`backend.config.Preview`).
+data volume, so `mssql.persistence.existingClaim` can't be used. A database in the group stays in the FULL recovery
+model, so it needs log backups (`migrations.backup.log.enabled`), and it can't be dropped, so not the preview reset
+(`backend.config.Preview`).
+
+**Backups.** With `mssql.backup.nfs` or `mssql.backup.existingClaim`, every replica mounts that one claim (it must be
+mountable on several nodes at once: NFS, or ReadWriteMany). Only the primary writes, as the backup jobs reach it
+through `sqlserver`, and after a failover the new primary writes to the same folder: one place for every full and
+log backup, whichever replica took it, and log backups from any replica form one chain. Otherwise each replica has
+its own backup volume, and the backups are spread over them. Retention (`migrations.backup.retention`) visits every
+replica: each keeps its own backup history (`msdb`) and deletes the files it recorded writing, so files it didn't
+write (another environment's on a shared export) are never touched. It counts only its own toward `keepLast`, so it
+keeps more, never fewer. A log backup goes once it ended before the oldest full backup kept on any replica; with a
+replica not answering, log backups are kept that run.
+
+**Scaling.** Changing `replicas` (2 to 9) adds or removes replicas: the controller adds a new pod to the group once its
+SQL Server is up (it joins and is seeded), and removes one past the last pod. A removed replica's volumes are deleted
+with it (`persistentVolumeClaimRetentionPolicy` `whenScaled: Delete`: they only held a copy), so one added later
+starts empty. Scaling down removes the highest-numbered replicas: if the primary is among them, fail over first (with
+automatic failover the controller does, after `afterSeconds`).
+
+**Replacing a replica** whose volume is lost (a dead disk, or a node gone for good with node-local storage): delete
+its claim and its pod (`kubectl delete pvc mssql-data-grif-mssql-1; kubectl delete pod grif-mssql-1`). The pod
+starts on a new, empty volume, and the controller gives it the certificate and joins it, and the group seeds it.
+If it was the primary, the group fails over first (automatic failover), or fail over by hand.
 
 **The volumes are fixed once the group exists.** They are the StatefulSet's `volumeClaimTemplates`, which Kubernetes
 doesn't let a release change: a new `mssql.persistence` or `mssql.backup` size, class or annotation fails the sync
@@ -418,11 +439,8 @@ If the primary is gone, run the second command on a surviving replica; with asyn
 (`availabilityMode: ASYNCHRONOUS_COMMIT`) that can lose the last transactions, and the old primary must be
 demoted (command 1) before it rejoins.
 
-**Not covered.** A backup volume shared by the replicas: the migration Job's backup is written to the primary's own
-volume, so after a failover the earlier ones are on the other replica. Scaling `replicas` down: the group still
-lists the removed replicas, and removing them from it is by hand. Losing a replica's volume for good (a dead disk):
-the replica has to be removed from the group and added back by hand. Automatic failover is tested with two
-replicas and the witness.
+**Not covered.** A real node power-off: tested with a frozen SQL Server process instead, which behaves the same to the
+others. Automatic failover is tested with two and three replicas and the witness.
 
 ### SQLite
 
