@@ -57,11 +57,10 @@ export async function mockBackend(page: Page, role: Role): Promise<void> {
   });
 }
 
-/** Opens a page and waits for it to settle: its data loaded, the web fonts in, rows faded in. */
+/** Opens a page and waits for it to settle (settled): its data loaded, the web fonts in, rows faded in, the header still. */
 export async function open(page: Page, path: string): Promise<void> {
   await page.goto(SITE + path, { waitUntil: 'networkidle' });
-  await page.evaluate(() => document.fonts.ready);
-  await page.waitForTimeout(500);
+  await settled(page);
 }
 
 /**

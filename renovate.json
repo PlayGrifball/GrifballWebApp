@@ -75,12 +75,25 @@
   ],
   "packageRules": [
     {
-      "description": "The Roslyn GrifballWebApp.Analyzers builds against is never newer than the compiler of the oldest SDK that builds the repository: an analyzer built against a newer Roslyn than the SDK's is skipped with only a warning (CS9057), and GRIF001 would quietly stop. An older one loads in a newer SDK, so it moves by hand only when the analyzer needs a newer Roslyn API, never past the SDK's (DOTNET_VERSION)",
+      "description": "The Roslyn GrifballWebApp.Analyzers builds against (Microsoft.CodeAnalysis.CSharp, and Microsoft.CodeAnalysis.Analyzers, its RS rules), and the one its tests run it on (GrifballWebApp.Analyzers.Test, the integration tests' AnalyzerTests), is never newer than the compiler of the oldest SDK that builds the repository: an analyzer built against a newer Roslyn than the SDK's is skipped with only a warning (CS9057), and GRIF001 would quietly stop. An older one loads in a newer SDK, so it moves by hand only when the analyzer needs a newer Roslyn API, never past the SDK's (DOTNET_VERSION)",
       "matchFileNames": [
-        "GrifballWebApp.Analyzers/GrifballWebApp.Analyzers.csproj"
+        "GrifballWebApp.Analyzers/GrifballWebApp.Analyzers.csproj",
+        "GrifballWebApp.Analyzers.Test/GrifballWebApp.Analyzers.Test.csproj",
+        "GrifballWebApp.Integration.Test/GrifballWebApp.Integration.Test.csproj"
       ],
       "matchPackageNames": [
-        "Microsoft.CodeAnalysis.CSharp"
+        "Microsoft.CodeAnalysis.CSharp",
+        "Microsoft.CodeAnalysis.Analyzers"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Polly stays on the major Microsoft.Extensions.Http.Polly and Polly.Extensions.Http are built on (7): GrifballWebApp.Application references it at that version, for the historical import's retries. A new major comes with a package of theirs built on it",
+      "matchPackageNames": [
+        "Polly"
+      ],
+      "matchUpdateTypes": [
+        "major"
       ],
       "enabled": false
     },
@@ -142,6 +155,21 @@
       "groupName": "NetCord",
       "groupSlug": "netcord",
       "separateMajorMinor": false
+    },
+    {
+      "description": "PostgreSQL majors (the chart's postgres image) get their own PR: the backend image's pg_dump and psql (postgresql<major>-client in GrifballWebApp.Server/apk.lock's packages) must be the server's major or newer, or the migration job's backup aborts (server version mismatch). Alpine ships a major's client some time after the server image, so the PR waits for it: move the packages line to it and re-run the Alpine package lock workflow. A new major also can't read an older one's data without pg_upgrade (values.yaml)",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "docker.io/library/postgres",
+        "postgres"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "groupName": "PostgreSQL major",
+      "groupSlug": "postgres-major"
     },
     {
       "description": "Quartz.NET gets its own PR: it checks its tables' columns at startup, so a version that adds a column, table or index needs a migration in each migrations project: Quartz's own database/migrations/<version>/*_<server>.sql scripts since the version the database has, as they are, in order (AddQuartz is v4.6.2's database/tables script; Quartz49 its 4.7 and 4.9 migrations). Quartz.Extensions.Hosting and Quartz.Serialization.SystemTextJson move together",

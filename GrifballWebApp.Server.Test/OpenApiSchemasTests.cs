@@ -183,8 +183,8 @@ public class JsonOnlyOperationFilterTests
     private static readonly string[] Plain = ["text/plain"];
     private static readonly string[] Form = ["multipart/form-data"];
 
-    private static Dictionary<string, OpenApiMediaType> Content(params string[] types)
-        => types.ToDictionary(t => t, _ => new OpenApiMediaType());
+    private static Dictionary<string, IOpenApiMediaType> Content(params string[] types)
+        => types.ToDictionary(t => t, IOpenApiMediaType (_) => new OpenApiMediaType());
 
     [Test]
     public void Apply_KeepsOnlyApplicationJson_WhereItIsOffered()
@@ -491,14 +491,14 @@ public class ImagesAsOneMediaTypeOperationFilterTests
     private static readonly string[] Problem = ["application/problem+json"];
     private static readonly string[] JsonAndPng = ["application/json", "image/png"];
 
-    private static Dictionary<string, OpenApiMediaType> Content(params string[] types)
-        => types.ToDictionary(t => t, _ => new OpenApiMediaType());
+    private static Dictionary<string, IOpenApiMediaType> Content(params string[] types)
+        => types.ToDictionary(t => t, IOpenApiMediaType (_) => new OpenApiMediaType());
 
     [Test]
     public void Apply_SeveralImageTypes_AreOne_AnyImage_TheirSchemaKept()
     {
         var binary = new OpenApiMediaType();
-        var images = new Dictionary<string, OpenApiMediaType> { ["image/png"] = binary, ["image/jpeg"] = new(), ["image/webp"] = new() };
+        var images = new Dictionary<string, IOpenApiMediaType> { ["image/png"] = binary, ["image/jpeg"] = new OpenApiMediaType(), ["image/webp"] = new OpenApiMediaType() };
         var operation = new OpenApiOperation
         {
             Responses = new OpenApiResponses
