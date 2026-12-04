@@ -538,7 +538,7 @@ public class PostgresHistoryModelTests
     {
         using var postgres = Context(DatabaseProvider.Postgres);
         var model = postgres.GetService<IDesignTimeModel>().Model;
-        string[] Columns(IEnumerable<IReadOnlyProperty> properties) => [.. properties.Select(p => p.Name)];
+        string[] Columns(IEnumerable<IReadOnlyPropertyBase> properties) => [.. properties.Select(p => p.Name)];
         string[][] HistoryIndexes(Type type) => [.. model.FindEntityType(type)!.FindHistoryEntityType()!.GetIndexes().Select(i => Columns(i.Properties))];
 
         using (Assert.EnterMultipleScope())
