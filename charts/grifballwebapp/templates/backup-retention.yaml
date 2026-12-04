@@ -30,7 +30,12 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 1
+      {{- if and (not $pg) (include "grif.mssqlAG" .) }}
+      # The availability group: the wait, then up to 30 s (listing) and 180 s (its pass) per replica, and a minute.
+      activeDeadlineSeconds: {{ add (int $m.databaseWaitSeconds) (mul 210 (int .Values.mssql.availabilityGroup.replicas)) 60 }}
+      {{- else }}
       activeDeadlineSeconds: 600
+      {{- end }}
       template:
         metadata:
           labels:
@@ -81,6 +86,45 @@ spec:
               volumeMounts:
                 - name: backup
                   mountPath: /backup
+                  {{- else }}
+                  {{- if include "grif.mssqlAG" . }}
+                  {{- include "grif.waitForDatabaseScript" . | nindent 18 }}
+                  # The availability group: each replica keeps its own backup history (msdb). First every replica
+                  # lists the full backups it recorded writing that are still in the folder; the newest are kept
+                  # across the whole group (keepLast, keepDays, onePerDay). Then each deletes the others it recorded
+                  # writing (never another's, nor a file no replica wrote), and the log backups that ended before the
+                  # oldest full backup the group keeps: only once every replica answered, else they're kept this run.
+                  known="" all=1 answered=""
+                  for h in $REPLICA_HOSTS; do
+                    # timeout: a replica that takes the connection but never answers (a hung node) costs 30 s, not
+                    # the run; sqlcmd's own login and query timeouts don't fire then. KILL, as sqlcmd takes SIGTERM
+                    # for Ctrl+C (a warning, and success). Only well-formed rows count as an answer.
+                    rows=$(timeout -s KILL 30 sqlcmd -S "$h,$DB_PORT" -U "$DB_USER" -N -C -b -h -1 -W -v BACKUP_DIR="$BACKUP_DIR" DB_NAME="$DB_NAME" \
+                      -Q "SET NOCOUNT ON; SELECT CONCAT(N'INSERT #known VALUES (N''', REPLACE(f.full_filesystem_path, N'''', N''''''), N''', ''', CONVERT(varchar(23), s.backup_start_date, 126), N''');')
+                      FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_*.bak') f
+                      JOIN msdb.dbo.backupmediafamily m ON m.physical_device_name = f.full_filesystem_path
+                      JOIN msdb.dbo.backupset s ON s.media_set_id = m.media_set_id AND s.type = 'D'
+                      WHERE f.is_directory = 0;
+                      SELECT CONCAT(N'INSERT #knownlog VALUES (N''', REPLACE(f.full_filesystem_path, N'''', N''''''), N''');')
+                      FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_log_*.trn') f
+                      WHERE f.is_directory = 0
+                        AND EXISTS (SELECT 1 FROM msdb.dbo.backupmediafamily m WHERE m.physical_device_name = f.full_filesystem_path)") \
+                      && ! printf '%s\n' "$rows" | grep -v -E '^INSERT #known(log)? VALUES ' | grep -q . \
+                      || { echo "$h didn't answer: log backups kept this run"; all=""; continue; }
+                    answered="$answered $h"
+                    known="$known
+                  $rows"
+                  done
+                  for h in $answered; do
+                    echo "$h:"
+                    timeout -s KILL 180 sqlcmd -S "$h,$DB_PORT" -U "$DB_USER" -N -C -b -h -1 -W \
+                      -v BACKUP_DIR="$BACKUP_DIR" DB_NAME="$DB_NAME" KEEP_LAST="$KEEP_LAST" KEEP_DAYS="$KEEP_DAYS" ALL="$all" \
+                      -Q "SET NOCOUNT ON;
+                  CREATE TABLE #known (path nvarchar(4000), started datetime);
+                  CREATE TABLE #knownlog (path nvarchar(4000));
+                  $known
+                  {{- include "grif.mssqlGroupRetentionSql" . | nindent 18 }} || echo "$h didn't answer: its backups kept this run"
+                  done
                   {{- else }}
                   # A new pod's address may reach SQL Server only seconds after it starts (network policy
                   # controllers admit it late), so wait for it as the migration Job does.
@@ -142,6 +186,7 @@ spec:
                   END;
                   DEALLOCATE oldlog;
                   PRINT CONCAT(N'Deleted ', @n, N' log backup(s) older than every full backup kept.');"
+                  {{- end }}
               env:
                 {{- include "grif.dbEnv" . | nindent 16 }}
                 - name: BACKUP_DIR
@@ -154,6 +199,16 @@ spec:
                   value: {{ $r.onePerDay | default false | quote }}
                 - name: WAIT_SECONDS
                   value: {{ $m.databaseWaitSeconds | quote }}
+                {{- if include "grif.mssqlAG" . }}
+                {{- $ag := .Values.mssql.availabilityGroup }}
+                {{- $hosts := list }}
+                {{- range $i := until (int $ag.replicas) }}
+                {{- $hosts = append $hosts (printf "grif-mssql-%d.%s.%s.svc.cluster.local" $i $ag.headlessServiceName $.Release.Namespace) }}
+                {{- end }}
+                # Each replica by name (the headless Service): every one keeps its own backup history.
+                - name: REPLICA_HOSTS
+                  value: {{ join " " $hosts | quote }}
+                {{- end }}
                 {{- with $m.extraEnv }}
                 {{- toYaml . | nindent 16 }}
                 {{- end }}

@@ -5,6 +5,11 @@ mssql:
     enabled: true
     replicas: 3
     availabilityMode: ASYNCHRONOUS_COMMIT
+  # One NFS export every replica mounts: the backups stay in one place across a failover.
+  backup:
+    nfs:
+      server: 10.0.0.3
+      path: /sqlbackups
 migrations:
   backup:
     # The group needs FULL recovery, so log backups (and the retention that deletes them).

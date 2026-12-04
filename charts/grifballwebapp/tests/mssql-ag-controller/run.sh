@@ -61,5 +61,31 @@ reset
 msg=$(stuck_message)
 check "the message's command speaks as the cluster manager" 1 "$([[ "$msg" == *"sp_set_session_context @key = N'external_cluster', @value = N'yes'"* && "$msg" == *"ALTER AVAILABILITY GROUP [grif] FAILOVER"* ]] && echo 1)"
 
+# --- replica_changes: the group's data replicas against the StatefulSet's (REPLICAS), with the primary ---
+reset; REPLICAS=2
+check "in step: nothing" "" "$(replica_changes 0 grif-mssql-0 grif-mssql-1)"
+REPLICAS=3
+check "scaled up: add the new one" "add 2" "$(replica_changes 0 grif-mssql-0 grif-mssql-1)"
+REPLICAS=4
+check "scaled up by two: add both" "$(printf "add 2\nadd 3")" "$(replica_changes 0 grif-mssql-0 grif-mssql-1)"
+REPLICAS=2
+check "scaled down: remove the extra one" "remove grif-mssql-2" "$(replica_changes 0 grif-mssql-0 grif-mssql-1 grif-mssql-2)"
+check "scaled down, the primary among the removed: keep it, say so" "primary grif-mssql-2" "$(replica_changes 2 grif-mssql-0 grif-mssql-1 grif-mssql-2)"
+check "the witness is not a data replica" "" "$(replica_changes 0 grif-mssql-0 grif-mssql-1 grif-mssql-w-0)"
+check "names it doesn't own are left alone" "" "$(replica_changes 0 grif-mssql-0 grif-mssql-1 other-sql)"
+check "no listing (the query failed): nothing, not every pod added" "" "$(replica_changes 0)"
+
+# --- remove_replica: out of the group, then its data claim (only its data: backups stay) ---
+CALLS=()
+qx() { CALLS+=("qx $2"); [[ "${QX_FAILS:-}" != 1 ]]; }
+api() { CALLS+=("api $1 $2"); }
+reset; QX_FAILS=""; ph=primary-host; remove_replica grif-mssql-2 >/dev/null
+check "removed from the group, then its data claim deleted" \
+  "qx ALTER AVAILABILITY GROUP [grif] REMOVE REPLICA ON N'grif-mssql-2'|api DELETE persistentvolumeclaims/mssql-data-grif-mssql-2" \
+  "$(IFS='|'; echo "${CALLS[*]}")"
+CALLS=(); QX_FAILS=1; remove_replica grif-mssql-2 >/dev/null
+check "SQL Server refused the removal: the claim stays" "qx ALTER AVAILABILITY GROUP [grif] REMOVE REPLICA ON N'grif-mssql-2'" "$(IFS='|'; echo "${CALLS[*]}")"
+QX_FAILS=""
+
 [[ $failures -eq 0 ]] || { echo "$failures failed"; exit 1; }
 echo "all passed"
