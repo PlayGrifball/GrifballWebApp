@@ -129,6 +129,15 @@ remove_replica() {
   api DELETE "persistentvolumeclaims/mssql-data-$1" >/dev/null
 }
 
+# The SQL that puts the primary's SQL login $1 (SID $2, password hash $3) on a secondary: created with that SID when
+# missing; when there and its password differs, the password policy off first (SQL Server refuses a hashed password
+# on a login with CHECK_POLICY on, as the migration Job makes them where it ran while that replica was primary).
+login_copy_sql() {
+  echo "IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'$1') CREATE LOGIN [$1] WITH PASSWORD = $3 HASHED, SID = $2, CHECK_POLICY = OFF;" \
+    "ELSE IF (SELECT password_hash FROM sys.sql_logins WHERE name = N'$1') <> $3" \
+    "BEGIN ALTER LOGIN [$1] WITH CHECK_POLICY = OFF; ALTER LOGIN [$1] WITH PASSWORD = $3 HASHED; END"
+}
+
 # The replica clause for pod $1 in CREATE / ADD REPLICA.
 replica_spec() { echo "N'$STS-$1' WITH (ENDPOINT_URL = N'TCP://$(host "$1"):5022', AVAILABILITY_MODE = $MODE, FAILOVER_MODE = $FM, SEEDING_MODE = AUTOMATIC, SECONDARY_ROLE (ALLOW_CONNECTIONS = ALL))"; }
 
@@ -359,7 +368,7 @@ reconcile() {
     h=$(host "$i")
     while IFS='|' read -r name sid hash; do
       [[ -z "$name" ]] && continue
-      q "$h" "IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'$name') CREATE LOGIN [$name] WITH PASSWORD = $hash HASHED, SID = $sid, CHECK_POLICY = OFF; ELSE ALTER LOGIN [$name] WITH PASSWORD = $hash HASHED" >/dev/null
+      q "$h" "$(login_copy_sql "$name" "$sid" "$hash")" >/dev/null || echo "copying login $name to $STS-$i failed"
     done <<< "$rows"
     for r in $(q "$ph" "SELECT r.name + '|' + m.name FROM sys.server_role_members rm JOIN sys.server_principals r ON r.principal_id = rm.role_principal_id JOIN sys.server_principals m ON m.principal_id = rm.member_principal_id WHERE m.type = 'S' AND m.name NOT LIKE '##%' AND m.name <> 'sa'"); do
       q "$h" "ALTER SERVER ROLE [${r%%|*}] ADD MEMBER [${r##*|}]" >/dev/null

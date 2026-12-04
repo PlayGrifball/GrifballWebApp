@@ -87,5 +87,12 @@ CALLS=(); QX_FAILS=1; remove_replica grif-mssql-2 >/dev/null
 check "SQL Server refused the removal: the claim stays" "qx ALTER AVAILABILITY GROUP [grif] REMOVE REPLICA ON N'grif-mssql-2'" "$(IFS='|'; echo "${CALLS[*]}")"
 QX_FAILS=""
 
+# --- login_copy_sql: a primary's SQL login onto a secondary ---
+reset
+sql=$(login_copy_sql grif_app 0x0102 0xABCD)
+check "creates a missing login with its SID, the hash and no password policy" 1 "$([[ "$sql" == *"CREATE LOGIN [grif_app] WITH PASSWORD = 0xABCD HASHED, SID = 0x0102, CHECK_POLICY = OFF"* ]] && echo 1)"
+check "an existing login (made there by the migration Job, policy on) gets the policy off before the hashed password" 1 "$([[ "$sql" == *"ALTER LOGIN [grif_app] WITH CHECK_POLICY = OFF; ALTER LOGIN [grif_app] WITH PASSWORD = 0xABCD HASHED"* ]] && echo 1)"
+check "and only when its password differs" 1 "$([[ "$sql" == *"ELSE IF (SELECT password_hash FROM sys.sql_logins WHERE name = N'grif_app') <> 0xABCD"* ]] && echo 1)"
+
 [[ $failures -eq 0 ]] || { echo "$failures failed"; exit 1; }
 echo "all passed"
