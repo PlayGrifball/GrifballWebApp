@@ -292,6 +292,138 @@ The chart's SQL Server stops cleanly: a `preStop` hook runs `SHUTDOWN` through `
 SIGTERM, so otherwise it is killed uncleanly and recovers from its log on the next start), and
 `mssql.terminationGracePeriodSeconds` (default 120) gives it time to checkpoint.
 
+### SQL Server availability group
+
+`mssql.availabilityGroup.enabled: true` runs the chart's SQL Server as two or more replicas (up to 9) in an
+availability group. By itself it is a
+[clusterless group](https://learn.microsoft.com/sql/database-engine/availability-groups/windows/read-scale-availability-groups)
+(`CLUSTER_TYPE = NONE`): replication, and **you fail over by hand**. With `automaticFailover.enabled` the controller
+is the group's cluster manager and fails over by itself ([Automatic failover](#automatic-failover)).
+
+```yaml
+mssql:
+  acceptEula: true
+  availabilityGroup:
+    enabled: true
+    replicas: 2
+    automaticFailover:
+      enabled: true
+```
+
+The replicas (and the witness) are kept on different nodes (`podAntiAffinity: required`; `preferred` or `none`
+otherwise; `mssql.affinity`, when set, replaces it). With a node-local storage class (`mssql.persistence.storageClass`,
+e.g. `local-path`) each replica's data stays on its node, and the group, not the volume, keeps a second copy.
+
+SQL Server needs Enterprise or Developer edition for this (the chart's default is Developer, which is licensed
+for non-production only). It needs the chart's own SQL Server (`mssql.enabled`) and gives each replica its own
+data and backup volumes, so `mssql.persistence.existingClaim`, `mssql.backup.existingClaim` and
+`mssql.backup.nfs` can't be used. A database in the group stays in the FULL recovery model, so it needs log backups
+(`migrations.backup.log.enabled`), and it can't be dropped, so not the preview reset (`backend.config.Preview`).
+
+**The volumes are fixed once the group exists.** They are the StatefulSet's `volumeClaimTemplates`, which Kubernetes
+doesn't let a release change: a new `mssql.persistence` or `mssql.backup` size, class or annotation fails the sync
+until it is reverted. To grow one, edit each PVC (`mssql-data-grif-mssql-0`, ...) by hand, where the storage class
+allows expansion, then delete the StatefulSet with `--cascade=orphan` and let the release make it again.
+
+**Turning it on for a running release.** The standalone SQL Server's claims (`mssql.persistence.claimName`,
+`mssql.backup.claimName`) stay, unmounted, while `keepStandaloneVolumes` is true (the default), so nothing is
+pruned. The replicas start empty: take a backup first (the scheduled one, or the migration Job's), restore it on the
+new primary (`migrations.restore`, or by hand), then set `keepStandaloneVolumes: false` to delete the old claims.
+
+**How it works.** `mssql.yaml` becomes a StatefulSet (`grif-mssql-0`, `-1`, ...) with `MSSQL_ENABLE_HADR=1`,
+each replica reachable by name through the headless `sqlserver-replicas` Service. A small controller
+Deployment (`grif-mssql-ag`) reruns this every `controller.intervalSeconds`, so every step is safe to repeat:
+
+1. Makes one certificate on `grif-mssql-0` and copies it to the others. It authenticates the replicas'
+   mirroring endpoints (port 5022) to each other, with no Windows domain.
+2. Creates the group on `grif-mssql-0` (the first primary) and joins the others to it; seeding is automatic.
+3. Adds every new user database to the group (full recovery model and a first full backup, which the group
+   needs). The app's migration Job creates its database on the primary, and it appears on the secondaries.
+4. Copies SQL logins, with their SIDs, passwords and server roles, to the secondaries: logins live in `master`,
+   outside the group, and a database user maps to its login by SID, so without them the app can't sign in
+   after a failover.
+5. Resumes a secondary's databases a failover left suspended.
+6. Labels each pod `grif.playgrifball.com/mssql-role: primary` or `secondary`. The `sqlserver` Service (and
+   `mssql.loadBalancer`) selects the primary, so the app follows a failover with no change; `sqlserver-ro`
+   (`readOnlyService`) selects the secondaries, for reads. With two replicas claiming to be primary (a split
+   brain) it labels none of them primary until you demote one.
+
+The controller needs only to `get` and `patch` pods in the release's namespace (and `delete`, with automatic
+failover), and it reaches the Kubernetes API on 443 and 6443 (`networkPolicy.mssql.apiServerTo`, ipBlocks for the
+control plane, if you restrict it).
+
+#### Automatic failover
+
+`automaticFailover.enabled: true` makes the group `CLUSTER_TYPE = EXTERNAL` (`FAILOVER_MODE = EXTERNAL`) and the
+controller its cluster manager, in place of Pacemaker. It needs `availabilityMode: SYNCHRONOUS_COMMIT`.
+
+- **A witness.** A role change in an `EXTERNAL` group has to be agreed by a majority of its replicas, so with two a
+  survivor alone can't take over. `grif-mssql-w-0` is a third, [configuration-only
+  replica](https://learn.microsoft.com/sql/linux/business-continuity/availability-groups/configure-custom-logic):
+  SQL Server Express (`witness.edition`, free), no user databases, a small volume of its own (`witness.size`) for
+  `master`, where the group's configuration lives. The majority also fences: a primary cut off from the other two
+  can't commit, so nothing is written on the losing side.
+- **A lost primary.** With no replica claiming the primary role for `afterSeconds` (30), the controller promotes
+  one (`ALTER AVAILABILITY GROUP ... FAILOVER`, never the forced kind): the last primary if it is back, else a
+  secondary it last saw synchronized (labelled `grif.playgrifball.com/mssql-synchronized: "true"`), else, with every
+  replica up (all restarted at once, so the labels are gone), the one whose log goes furthest in every database. It
+  moves the `primary` label, so the `sqlserver` Service follows. With none of those it waits for you, and its log
+  prints the command: promoting a replica that may be behind would lose commits.
+- **A primary shutting down** (a drain, an update) hands over first: the controller promotes a synchronized
+  secondary as soon as it sees the pod terminating, and the primary's `preStop` waits (up to half of
+  `mssql.terminationGracePeriodSeconds`) until it is no longer primary before `SHUTDOWN`. A replica is only Ready as
+  the primary or as a synchronized secondary, so a rollout waits for each to catch up before it stops the next.
+- **An old primary coming back** (its node was cut off, not down) still claims the role, with an older group
+  sequence number. The controller restarts its pod; it comes back as a secondary and catches up.
+- **The controller itself** tolerates an unreachable node for 10 seconds, not five minutes, so it moves fast when
+  its own node is lost.
+
+Measured on a three-node cluster with a client writing once a second through `sqlserver`: deleting the primary's
+pod cost one failed write (about 2 s); a primary that stopped answering (its process frozen) about 50 s, most of it
+`afterSeconds`; the frozen primary, woken, was restarted and rejoined with nothing lost. A real node loss behaves
+like the frozen process. Losing the secondary stalled writes about 10 s (the session timeout), then they went on
+with the witness's vote; with the secondary and the witness both frozen, the primary committed nothing until they
+came back. Both replicas killed at once came back unlabelled and the controller promoted one, with no row lost.
+
+SQL Server only takes these role changes from a session that says it is the cluster manager
+(`sp_set_session_context 'external_cluster', 'yes'`), as Pacemaker's agent does; Microsoft's documentation describes
+the custom-logic setup but not that call.
+
+The cluster type is fixed when the group is made: turning `automaticFailover` on for an existing clusterless group
+doesn't change it (the controller says so in its log). Make the group again: a backup of the databases, the
+StatefulSet's volumes deleted, and a restore on the new primary.
+
+**Promoting by hand with automatic failover** (when the controller waits for you): SQL Server refuses the plain
+commands below on this group. Run, on the replica with the latest data:
+
+```sh
+kubectl exec grif-mssql-1 -- sh -c '/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$SA_PASSWORD" -Q "EXEC sp_set_session_context @key = N'"'"'external_cluster'"'"', @value = N'"'"'yes'"'"'; ALTER AVAILABILITY GROUP [grif] FAILOVER"'
+```
+
+It needs the witness or the other replica up (a majority). The controller then moves the labels.
+
+**Failing over by hand** (without `automaticFailover`), from `grif-mssql-0` to `grif-mssql-1` (the commands wait
+for each other; replace `ag` with `mssql.availabilityGroup.name`, `grif` by default):
+
+```sh
+SQL='/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$SA_PASSWORD" -Q'
+# 1. Demote the primary. (It prints error 41104; the role changes regardless.)
+kubectl exec grif-mssql-0 -- sh -c "$SQL 'ALTER AVAILABILITY GROUP [grif] SET (ROLE = SECONDARY)'"
+# 2. Promote the other. Nothing is lost with synchronous commit, and the group was synchronized.
+kubectl exec grif-mssql-1 -- sh -c "$SQL 'ALTER AVAILABILITY GROUP [grif] FORCE_FAILOVER_ALLOW_DATA_LOSS'"
+```
+
+The controller notices within `intervalSeconds`, moves the label, and resumes the old primary's databases.
+If the primary is gone, run the second command on a surviving replica; with asynchronous commit
+(`availabilityMode: ASYNCHRONOUS_COMMIT`) that can lose the last transactions, and the old primary must be
+demoted (command 1) before it rejoins.
+
+**Not covered.** A backup volume shared by the replicas: the migration Job's backup is written to the primary's own
+volume, so after a failover the earlier ones are on the other replica. Scaling `replicas` down: the group still
+lists the removed replicas, and removing them from it is by hand. Losing a replica's volume for good (a dead disk):
+the replica has to be removed from the group and added back by hand. Automatic failover is tested with two
+replicas and the witness.
+
 ### SQLite
 
 `database.provider: sqlite` runs with no database server: the database is a file,

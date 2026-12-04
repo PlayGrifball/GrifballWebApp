@@ -1,0 +1,14 @@
+# SQL Server as a clusterless availability group (mssql.availabilityGroup): three replicas, an asynchronous commit.
+mssql:
+  acceptEula: true
+  availabilityGroup:
+    enabled: true
+    replicas: 3
+    availabilityMode: ASYNCHRONOUS_COMMIT
+migrations:
+  backup:
+    # The group needs FULL recovery, so log backups (and the retention that deletes them).
+    log:
+      enabled: true
+    retention:
+      enabled: true

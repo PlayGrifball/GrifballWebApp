@@ -1,0 +1,387 @@
+{{- /* The SQL Server availability group's parts (mssql.availabilityGroup): the Services between and to the replicas, and the controller that keeps the group going. The replicas themselves are mssql.yaml's StatefulSet. */}}
+{{- if include "grif.mssqlAG" . }}
+{{- $m := .Values.mssql }}
+{{- $ag := $m.availabilityGroup }}
+{{- $c := $ag.controller }}
+{{- $roleLabel := include "grif.mssqlRoleLabel" . }}
+{{- $auto := include "grif.mssqlAGAuto" . }}
+{{- $w := $ag.automaticFailover.witness }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $ag.headlessServiceName }}
+  labels:
+    {{- include "grif.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mssql
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  # Each replica's own name (grif-mssql-0.<this>), which the group's endpoints use. Published before a
+  # replica is ready, so the others can find it while the group forms.
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app: grif-mssql
+  ports:
+    - name: sql
+      port: 1433
+      targetPort: sql
+    - name: hadr
+      port: 5022
+      targetPort: hadr
+---
+{{- if $ag.readOnlyService.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $ag.readOnlyService.name }}
+  labels:
+    {{- include "grif.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mssql
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  type: ClusterIP
+  selector:
+    app: grif-mssql
+    {{ $roleLabel }}: secondary
+  ports:
+    - name: sql
+      port: {{ $m.service.port }}
+      targetPort: sql
+---
+{{- end }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: grif-mssql-ag
+  labels:
+    {{- include "grif.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mssql-ag
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: grif-mssql-ag
+  labels:
+    {{- include "grif.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mssql-ag
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+rules:
+  # The role label on the SQL Server pods; with automatic failover, also restarting an old primary that came
+  # back still claiming the role.
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, patch{{ if $auto }}, delete{{ end }}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: grif-mssql-ag
+  labels:
+    {{- include "grif.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mssql-ag
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: grif-mssql-ag
+subjects:
+  - kind: ServiceAccount
+    name: grif-mssql-ag
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grif-mssql-ag
+  labels:
+    {{- include "grif.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mssql-ag
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+data:
+  controller.sh: |
+    {{- .Files.Get "files/mssql-ag-controller.sh" | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grif-mssql-ag
+  labels:
+    {{- include "grif.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mssql-ag
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: grif-mssql-ag
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: grif-mssql-ag
+        {{- include "grif.podLabels" . | nindent 8 }}
+        app.kubernetes.io/component: mssql-ag
+        {{- with $c.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        # A new script restarts it.
+        checksum/script: {{ .Files.Get "files/mssql-ag-controller.sh" | sha256sum }}
+        {{- with $c.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: grif-mssql-ag
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $m.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: controller
+          image: {{ include "grif.image" (ternary $c.image $m.image (ne (toString $c.image.repository) "")) }}
+          imagePullPolicy: {{ $m.image.pullPolicy }}
+          command: ["bash", "/script/controller.sh"]
+          env:
+            - name: STS
+              value: grif-mssql
+            - name: SVC
+              value: {{ $ag.headlessServiceName | quote }}
+            - name: REPLICAS
+              value: {{ $ag.replicas | quote }}
+            - name: AG
+              value: {{ $ag.name | quote }}
+            - name: MODE
+              value: {{ $ag.availabilityMode | quote }}
+            - name: LABEL
+              value: {{ $roleLabel | quote }}
+            - name: INTERVAL
+              value: {{ $c.intervalSeconds | quote }}
+            {{- if $auto }}
+            - name: AUTO
+              value: "1"
+            - name: AFTER
+              value: {{ $ag.automaticFailover.afterSeconds | quote }}
+            - name: WITNESS
+              value: grif-mssql-w-0
+            - name: WITNESS_SVC
+              value: {{ $w.serviceName | quote }}
+            {{- end }}
+            - name: NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: SA_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "grif.secretName" (dict "secretName" $m.saPassword.secretName "root" .) }}
+                  key: {{ $m.saPassword.key }}
+          {{- with $c.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: script
+              mountPath: /script
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: script
+          configMap:
+            name: grif-mssql-ag
+        - name: tmp
+          emptyDir: {}
+      nodeSelector:
+        {{- toYaml $m.nodeSelector | nindent 8 }}
+      {{- if or $m.tolerations $auto }}
+      tolerations:
+        {{- with $m.tolerations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- if $auto }}
+        # It is the one that fails over, so it leaves a lost node in seconds, not the default five minutes.
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 10
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 10
+        {{- end }}
+      {{- end }}
+{{- if $auto }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $w.serviceName }}
+  labels:
+    {{- include "grif.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mssql-witness
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  # The witness's own name (grif-mssql-w-0.<this>), for the group's endpoints and the controller.
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app: grif-mssql-w
+  ports:
+    - name: sql
+      port: 1433
+      targetPort: sql
+    - name: hadr
+      port: 5022
+      targetPort: hadr
+---
+# The witness: a configuration-only replica (SQL Server Express, no user databases). It keeps the group's
+# configuration in master and is the third vote a role change needs.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: grif-mssql-w
+  labels:
+    {{- include "grif.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mssql-witness
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  replicas: 1
+  serviceName: {{ $w.serviceName }}
+  selector:
+    matchLabels:
+      app: grif-mssql-w
+  volumeClaimTemplates:
+    - metadata:
+        name: mssql-data
+      spec:
+        accessModes:
+          {{- toYaml $m.persistence.accessModes | nindent 10 }}
+        resources:
+          requests:
+            storage: {{ $w.size }}
+        {{- with $m.persistence.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+  template:
+    metadata:
+      labels:
+        app: grif-mssql-w
+        {{- include "grif.podLabels" . | nindent 8 }}
+        app.kubernetes.io/component: mssql-witness
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ $m.terminationGracePeriodSeconds }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $m.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        # As mssql.yaml's: SQL Server (10001) keeps its system files and log in mssql-state/ on the data volume.
+        - name: fix-permissions-data
+          image: {{ include "grif.image" $m.initImage }}
+          imagePullPolicy: {{ $m.initImage.pullPolicy }}
+          command: ["sh", "-c", "mkdir -p /var/opt/mssql/data/mssql-state/.system /var/opt/mssql/data/mssql-state/secrets /var/opt/mssql/data/mssql-state/log && chown -R 10001:0 /var/opt/mssql/data"]
+          securityContext:
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: mssql-data
+              mountPath: /var/opt/mssql/data
+      containers:
+        - name: grif-mssql
+          image: {{ include "grif.image" $m.image }}
+          imagePullPolicy: {{ $m.image.pullPolicy }}
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - sh
+                  - -c
+                  - SQLCMDPASSWORD="$SA_PASSWORD" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -b -Q "SHUTDOWN"
+          ports:
+            - name: sql
+              containerPort: 1433
+            - name: hadr
+              containerPort: 5022
+          env:
+            - name: ACCEPT_EULA
+              value: "Y"
+            - name: MSSQL_ENABLE_HADR
+              value: "1"
+            - name: MSSQL_PID
+              value: {{ $w.edition | quote }}
+            - name: SA_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "grif.secretName" (dict "secretName" $m.saPassword.secretName "root" .) }}
+                  key: {{ $m.saPassword.key }}
+          {{- with $w.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $m.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: mssql-data
+              mountPath: /var/opt/mssql/data
+            - name: mssql-data
+              mountPath: /var/opt/mssql/.system
+              subPath: mssql-state/.system
+            - name: mssql-data
+              mountPath: /var/opt/mssql/secrets
+              subPath: mssql-state/secrets
+            - name: mssql-data
+              mountPath: /var/opt/mssql/log
+              subPath: mssql-state/log
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+      {{- with $m.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $m.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if $m.affinity }}
+      affinity:
+        {{- toYaml $m.affinity | nindent 8 }}
+      {{- else }}
+      {{- with include "grif.mssqlAGAffinity" . | trim }}
+      affinity:
+        {{- . | nindent 8 }}
+      {{- end }}
+      {{- end }}
+{{- end }}
+{{- end }}

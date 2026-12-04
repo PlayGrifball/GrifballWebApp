@@ -1,0 +1,18 @@
+# SQL Server as an availability group with automatic failover (mssql.availabilityGroup.automaticFailover): two
+# replicas and the witness, on node-local volumes.
+mssql:
+  acceptEula: true
+  persistence:
+    storageClass: local-path
+  availabilityGroup:
+    enabled: true
+    replicas: 2
+    automaticFailover:
+      enabled: true
+migrations:
+  backup:
+    # The group needs FULL recovery, so log backups (and the retention that deletes them).
+    log:
+      enabled: true
+    retention:
+      enabled: true

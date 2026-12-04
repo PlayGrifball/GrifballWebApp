@@ -4,10 +4,33 @@
 {{- if and $m.enabled (not (include "grif.postgres" .)) (not (include "grif.sqlite" .)) }}
 {{- $download := .Values.database.logins.app.nativeBackups }}
 {{- $conf := or $m.tls.secretName $download }}
+{{- $ag := $m.availabilityGroup }}
+{{- $agOn := $ag.enabled }}
 {{- if not $m.acceptEula }}
 {{- fail "mssql.acceptEula must be true to run SQL Server (you accept its EULA); or set mssql.enabled false and database.host" }}
 {{- end }}
-{{- if not $m.persistence.existingClaim }}
+{{- if $agOn }}
+{{- if or (lt (int $ag.replicas) 2) (gt (int $ag.replicas) 9) }}
+{{- fail "mssql.availabilityGroup.replicas must be 2 to 9" }}
+{{- end }}
+{{- if or $m.persistence.existingClaim $m.backup.existingClaim $m.backup.nfs.server }}
+{{- fail "mssql.availabilityGroup gives each replica its own volumes: mssql.persistence.existingClaim, mssql.backup.existingClaim and mssql.backup.nfs can't be used" }}
+{{- end }}
+{{- if and $ag.automaticFailover.enabled (ne $ag.availabilityMode "SYNCHRONOUS_COMMIT") }}
+{{- fail "mssql.availabilityGroup.automaticFailover needs availabilityMode SYNCHRONOUS_COMMIT: it only promotes a synchronized secondary" }}
+{{- end }}
+{{- if regexMatch "(?i)^(express|web)$" (toString $m.edition) }}
+{{- fail "mssql.availabilityGroup needs SQL Server Enterprise or Developer edition (mssql.edition), not Express or Web" }}
+{{- end }}
+{{- if and .Values.migrations.enabled (include "grif.managesRecoveryModel" .) (not (include "grif.logBackups" .)) }}
+{{- fail "mssql.availabilityGroup needs log backups (migrations.backup.log.enabled): a database in the group stays in FULL recovery, and without them the migration Job sets SIMPLE, which SQL Server refuses" }}
+{{- end }}
+{{- if include "grif.previewReset" . }}
+{{- fail "mssql.availabilityGroup can't run with the preview reset (backend.config.Preview.Enabled): it drops the database, which SQL Server refuses while the database is in the group" }}
+{{- end }}
+{{- end }}
+{{- $standalone := or (not $agOn) $ag.keepStandaloneVolumes }}
+{{- if and $standalone (not $m.persistence.existingClaim) }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -32,7 +55,7 @@ spec:
 ---
 {{- end }}
 {{- with $m.backup }}
-{{- if and .enabled (not .existingClaim) }}
+{{- if and .enabled (not .existingClaim) $standalone }}
 {{- if .nfs.server }}
 # Not namespaced: named after the namespace, so each release's export is its own.
 apiVersion: v1
@@ -98,6 +121,9 @@ spec:
   type: ClusterIP
   selector:
     app: grif-mssql
+    {{- if $agOn }}
+    {{ include "grif.mssqlRoleLabel" $ }}: primary
+    {{- end }}
   ports:
     - name: sql
       port: {{ $m.service.port }}
@@ -121,6 +147,9 @@ spec:
   type: LoadBalancer
   selector:
     app: grif-mssql
+    {{- if $agOn }}
+    {{ include "grif.mssqlRoleLabel" $ }}: primary
+    {{- end }}
   ports:
     - name: sql
       port: {{ .port }}
@@ -129,26 +158,65 @@ spec:
 {{- end }}
 {{- end }}
 apiVersion: apps/v1
-kind: Deployment
+kind: {{ ternary "StatefulSet" "Deployment" $agOn }}
 metadata:
   name: grif-mssql
   labels:
     {{- include "grif.labels" . | nindent 4 }}
     app.kubernetes.io/component: mssql
-    {{- with include "grif.onDemandLabels" (dict "root" . "component" "mssql" "replicas" 1) | trim }}{{ . | nindent 4 }}{{ end }}
+    {{- with include "grif.onDemandLabels" (dict "root" . "component" "mssql" "replicas" (ternary (int $ag.replicas) 1 $agOn)) | trim }}{{ . | nindent 4 }}{{ end }}
   annotations:
     argocd.argoproj.io/sync-wave: "-2"
 spec:
-  {{- with include "grif.replicas" (dict "root" . "component" "mssql" "replicas" 1) }}
+  {{- with include "grif.replicas" (dict "root" . "component" "mssql" "replicas" (ternary (int $ag.replicas) 1 $agOn)) }}
   {{ . }}
   {{- end }}
   selector:
     matchLabels:
       app: grif-mssql
+  {{- if $agOn }}
+  serviceName: {{ $ag.headlessServiceName }}
+  # Every replica starts at once: the group is made once they're all up, and none waits on another's start.
+  podManagementPolicy: Parallel
+  volumeClaimTemplates:
+    - metadata:
+        name: mssql-data
+        {{- with $m.persistence.annotations }}
+        annotations:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+      spec:
+        accessModes:
+          {{- toYaml $m.persistence.accessModes | nindent 10 }}
+        resources:
+          requests:
+            storage: {{ $m.persistence.size }}
+        {{- with $m.persistence.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+    {{- if $m.backup.enabled }}
+    - metadata:
+        name: backup
+        {{- with $m.backup.annotations }}
+        annotations:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+      spec:
+        accessModes:
+          {{- toYaml $m.backup.accessModes | nindent 10 }}
+        resources:
+          requests:
+            storage: {{ $m.backup.size }}
+        {{- with $m.backup.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+    {{- end }}
+  {{- else }}
   # Stop the old SQL Server before starting the new one: a ReadWriteOnce volume allows every pod on
   # the same node, so a rolling update could run two instances on one set of database files.
   strategy:
     type: Recreate
+  {{- end }}
   template:
     metadata:
       labels:
@@ -247,13 +315,51 @@ spec:
                 command:
                   - sh
                   - -c
+                  {{- if include "grif.mssqlAGAuto" . }}
+                  # A primary first waits (up to half the grace period) for the controller to move the role to a
+                  # synchronized secondary, so a drain or an update fails over without losing anything.
+                  - |
+                    export SQLCMDPASSWORD="$SA_PASSWORD"
+                    i=0
+                    while [ "$i" -lt {{ div $m.terminationGracePeriodSeconds 2 }} ] && /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -h -1 -W -b -Q "SET NOCOUNT ON; SELECT role_desc FROM sys.dm_hadr_availability_replica_states WHERE is_local = 1" | grep -qx PRIMARY; do
+                      sleep 2; i=$((i + 2))
+                    done
+                    /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -b -Q "SHUTDOWN"
+                  {{- else }}
                   - SQLCMDPASSWORD="$SA_PASSWORD" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -b -Q "SHUTDOWN"
+                  {{- end }}
+          {{- if $agOn }}
+          # Ready as the primary, or as a connected secondary whose databases are synchronizing (synchronized, with
+          # automatic failover): a rollout waits for each replica to catch up before it stops the next one.
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - >-
+                  SQLCMDPASSWORD="$SA_PASSWORD" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -h -1 -W -b -l 5 -Q
+                  "SET NOCOUNT ON; SELECT CASE WHEN r.role_desc = 'PRIMARY' THEN 1 WHEN r.role_desc = 'SECONDARY' AND
+                  r.connected_state = 1 AND NOT EXISTS (SELECT 1 FROM sys.dm_hadr_database_replica_states d WHERE
+                  d.is_local = 1 AND d.synchronization_state NOT IN ({{ ternary "2" "1, 2" (eq (include "grif.mssqlAGAuto" .) "true") }})) THEN 1 ELSE 0 END
+                  FROM sys.dm_hadr_availability_replica_states r WHERE r.is_local = 1" | grep -qx 1
+            periodSeconds: 10
+            timeoutSeconds: 15
+            failureThreshold: 3
+          {{- end }}
           ports:
             - name: sql
               containerPort: 1433
+            {{- if $agOn }}
+            - name: hadr
+              containerPort: 5022
+            {{- end }}
           env:
             - name: ACCEPT_EULA
               value: "Y"
+            {{- if $agOn }}
+            - name: MSSQL_ENABLE_HADR
+              value: "1"
+            {{- end }}
             {{- with $m.edition }}
             - name: MSSQL_PID
               value: {{ . | quote }}
@@ -311,6 +417,7 @@ spec:
             {{- toYaml . | nindent 12 }}
             {{- end }}
       volumes:
+        {{- if not $agOn }}
         - name: mssql-data
           persistentVolumeClaim:
             claimName: {{ $m.persistence.existingClaim | default $m.persistence.claimName }}
@@ -318,6 +425,7 @@ spec:
         - name: backup
           persistentVolumeClaim:
             claimName: {{ $m.backup.existingClaim | default $m.backup.claimName }}
+        {{- end }}
         {{- end }}
         - name: tmp
           emptyDir: {}
@@ -351,8 +459,13 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with $m.affinity }}
+      {{- if $m.affinity }}
       affinity:
-        {{- toYaml . | nindent 8 }}
+        {{- toYaml $m.affinity | nindent 8 }}
+      {{- else if $agOn }}
+      {{- with include "grif.mssqlAGAffinity" . | trim }}
+      affinity:
+        {{- . | nindent 8 }}
+      {{- end }}
       {{- end }}
 {{- end }}
