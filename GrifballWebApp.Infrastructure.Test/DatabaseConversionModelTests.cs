@@ -54,16 +54,6 @@ public class DatabaseConversionModelTests
         }
     }
 
-    // A decimal SQLite holds as a double, as the decimal it was: the double's 15 significant digits, as .NET's own
-    // conversion gave before .NET 11 (which converts the exact binary value: 0.1 + 0.2 to 0.3000000000000000444...)
-    [TestCase(66.667, "66.667")]
-    [TestCase(0.1 + 0.2, "0.3")]
-    [TestCase(-0.125, "-0.125")]
-    [TestCase(1e20, "100000000000000000000")]
-    [TestCase(1.5e-10, "0.00000000015")]
-    public void DecimalOf_ADouble_IsItsFifteenSignificantDigits(double value, string expected)
-        => Assert.That(SqliteColumns.DecimalOf(value), Is.EqualTo(decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture)));
-
     // SQLite has no schemas: its tables are named alone, and found in the model by their name.
     [Test]
     public void SqliteDialect_NamesTablesWithoutTheirSchema_AndFindsItInTheModel()

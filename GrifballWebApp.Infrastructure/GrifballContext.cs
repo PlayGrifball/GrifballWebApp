@@ -112,12 +112,13 @@ public class GrifballContext :
 
         // SQLite: text compared as SQL Server's collation does, case-insensitive, by its own NOCASE (which folds
         // ASCII letters only: "É" and "é" differ). It stores TimeSpan and decimal as text, which it can't sum,
-        // sort or compare in a query, so it gets them as numbers: a TimeSpan as its ticks, a decimal as a double.
+        // sort or compare in a query, so it gets them as numbers: a TimeSpan as its ticks, a decimal as a double, read
+        // back as its 15 significant digits (SqliteDecimalConverter; .NET 11's own cast gives the double's exact value).
         if (Database.IsSqlite())
         {
             configurationBuilder.Properties<string>().UseCollation(SqliteCaseInsensitiveCollation);
             configurationBuilder.Properties<TimeSpan>().HaveConversion<TimeSpanToTicksConverter>();
-            configurationBuilder.Properties<decimal>().HaveConversion<double>();
+            configurationBuilder.Properties<decimal>().HaveConversion<SqliteDecimalConverter>();
         }
     }
 
