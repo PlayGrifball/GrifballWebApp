@@ -14,7 +14,9 @@
   </PropertyGroup>
 
   <!-- The compiler an analyzer loads into is the SDK's: an analyzer built against a newer Roslyn than the SDK's is
-       skipped with a warning (CS9057), so this stays at the oldest .NET 10 SDK's (5.0) and Renovate leaves it there -->
+       skipped with a warning (CS9057), so this is never newer than the compiler of the oldest SDK that builds the repository.
+       5.0 is the .NET 10 SDK's; the .NET 11 SDK loads it. It moves by hand only when the analyzer needs a newer Roslyn
+       API, never past the SDK's (DOTNET_VERSION), and Renovate leaves it there -->
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" PrivateAssets="all" />
     <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" Version="4.14.0" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive" />

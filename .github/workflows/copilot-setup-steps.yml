@@ -36,7 +36,7 @@ jobs:
           dotnet-version: '11.0.x'
 
       - name: Install dotnet ef cli tool
-        run: dotnet tool install --global dotnet-ef --version 10.*
+        run: dotnet tool install --global dotnet-ef --version 11.0.0
 
       # The repository's local tools (.config/dotnet-tools.json: the typed SignalR client generator)
       - name: Restore .NET tools
