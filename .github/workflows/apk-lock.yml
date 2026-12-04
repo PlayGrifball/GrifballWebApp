@@ -7,8 +7,9 @@ name: Alpine package lock
 #
 # On Renovate's PRs that change a Dockerfile it runs by itself, on the PR's branch: it first pins any base image left
 # without a digest (pin-image-digests.sh: the .NET major PR moves the .NET images' tags with no digest, and Renovate
-# pins only master's), then re-resolves the lock against the new base, and commits both to the branch. Renovate ignores
-# that commit (gitIgnoredAuthors, renovate.json), so it keeps updating its branch, and this runs again on each update.
+# pins only master's), then, when the server's Dockerfile differs from master's, re-resolves the lock against it, and
+# commits both to the branch. Renovate ignores that commit (gitIgnoredAuthors, renovate.json), so it keeps updating its
+# branch, and this runs again on each update. Not on reopened: reopening is how the commit's checks are run (below).
 #
 # A PR opened or pushed with GITHUB_TOKEN starts no workflows: close and reopen the PR to run its checks.
 
@@ -16,6 +17,7 @@ on:
   schedule:
     - cron: '17 6 * * 1'
   pull_request:
+    types: [ opened, synchronize ]
     branches: [ "master" ]
     paths: [ '**/Dockerfile' ]
   workflow_dispatch:
@@ -25,86 +27,186 @@ on:
         required: false
         default: ''
 
-concurrency:
-  group: ${{ github.workflow }}-${{ inputs.branch || github.head_ref || github.ref_name }}
-  cancel-in-progress: false
+permissions:
+  contents: read
 
 jobs:
-  refresh:
+  # The pins and the lock, uploaded for the commit; nothing written to the repository
+  resolve:
     # Pull requests: Renovate's only, from this repository (their branches take the commit)
     if: >-
       github.event_name != 'pull_request' ||
       (startsWith(github.head_ref, 'renovate/') && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # One run per branch at a time; the release of a lock has its own group (archive)
+    concurrency:
+      group: apk-lock-${{ inputs.branch || github.head_ref || github.ref_name }}
+      cancel-in-progress: false
     permissions:
-      contents: write       # the commit, and the apk-archive release
-      pull-requests: write  # the PR
-    env:
-      BRANCH: ${{ inputs.branch || github.head_ref || '' }}
+      contents: read
+    outputs:
+      sha: ${{ steps.head.outputs.sha }}
+      changed: ${{ steps.changed.outputs.changed }}
+      lock: ${{ steps.changed.outputs.lock }}
+      tag: ${{ steps.changed.outputs.tag }}
+      message: ${{ steps.changed.outputs.message }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.branch || github.head_ref || '' }}
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || inputs.branch || '' }}
+
+      # The commit the pins and lock are made on: the commit job pushes only if the branch is still there
+      - name: Head
+        id: head
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       # Before the lock: it is resolved against the base image the Dockerfile names, pinned
       - name: Pin the base images
         run: .github/scripts/pin-image-digests.sh
 
+      # On a PR, only when the server's Dockerfile differs from master's (pins included): a client-only image update
+      # gets no lock change, which is the weekly run's
+      - name: Server image changed
+        id: server
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "$BASE" ]; then echo "resolve=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          git fetch -q --depth=1 origin "$BASE"
+          if git diff --quiet "$BASE" -- GrifballWebApp.Server/Dockerfile; then
+            echo "resolve=false" >> "$GITHUB_OUTPUT"
+            echo "The server's Dockerfile is master's: the lock is left to the weekly run."
+          else
+            echo "resolve=true" >> "$GITHUB_OUTPUT"
+          fi
+
       # The arm64 base image runs under emulation, for apk to resolve its packages
       - name: Set up QEMU
+        if: steps.server.outputs.resolve == 'true'
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
 
       - name: Resolve the packages
+        if: steps.server.outputs.resolve == 'true'
         run: .github/scripts/apk-lock.sh
 
       - name: Anything new
         id: changed
         run: |
-          if git diff --quiet -- GrifballWebApp.Server/apk.lock; then
-            echo "lock=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "lock=true" >> "$GITHUB_OUTPUT"
-          fi
+          set -euo pipefail
+          lock=GrifballWebApp.Server/apk.lock
           if git diff --quiet; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "The base images are pinned and the lock is current."
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-            git diff
+            exit 0
           fi
+          git diff
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          if git diff --quiet -- "$lock"; then
+            echo "lock=false" >> "$GITHUB_OUTPUT"
+            message='build: pin the base images by digest'
+          else
+            echo "lock=true" >> "$GITHUB_OUTPUT"
+            echo "tag=apk-$(sha256sum "$lock" | cut -c1-12)" >> "$GITHUB_OUTPUT"
+            if git diff --quiet -- ':(glob)**/Dockerfile'; then
+              message='build: update the Alpine package lock'
+            else
+              message='build: pin the base images by digest and update the Alpine package lock'
+            fi
+          fi
+          echo "message=$message" >> "$GITHUB_OUTPUT"
 
-      # Before the lock that names them is pushed: a build of it must find them
+      - name: Upload the changed files
+        if: steps.changed.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apk-lock-changes
+          path: |
+            GrifballWebApp.Server/apk.lock
+            **/Dockerfile
+          retention-days: 1
+
+  # The new lock's release, before the commit that names it: a build of it must find its packages. One run per lock
+  # (two would both draft it), as in docker-publish.yml
+  archive:
+    needs: resolve
+    if: needs.resolve.outputs.lock == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: apk-archive-${{ needs.resolve.outputs.tag }}
+      cancel-in-progress: false
+    permissions:
+      contents: write  # the lock's release
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.resolve.outputs.sha }}
+
+      - name: Download the changed files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: apk-lock-changes
+
       - name: Archive the new packages
-        if: steps.changed.outputs.lock == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TARGET: ${{ github.event.pull_request.base.sha || github.sha }}  # a master commit, not a PR's merge commit
+          # A master commit (on a PR, its base), not a PR's merge commit, as in docker-publish.yml
+          TARGET: ${{ github.event.pull_request.base.sha || github.sha }}
         run: .github/scripts/apk-archive.sh
 
+  commit:
+    needs: [ resolve, archive ]
+    if: >-
+      always() && needs.resolve.result == 'success' && needs.resolve.outputs.changed == 'true' &&
+      (needs.archive.result == 'success' || needs.archive.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write       # the commit
+      pull-requests: write  # the weekly PR
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+
+      - name: Download the changed files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: apk-lock-changes
+
+      # To a branch: only onto the commit resolve read (a lease); if it has moved since (Renovate updated it), the new
+      # head's run makes its own commit, so this one is dropped
       - name: Commit
-        if: steps.changed.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: ${{ inputs.branch || github.head_ref || '' }}
+          SHA: ${{ needs.resolve.outputs.sha }}
+          MESSAGE: ${{ needs.resolve.outputs.message }}
         run: |
           set -euo pipefail
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add GrifballWebApp.Server/apk.lock $(git ls-files ':(glob)**/Dockerfile')
-          if git diff --cached --quiet -- GrifballWebApp.Server/apk.lock; then
-            git commit -q -m 'build: pin the base images by digest'
-          elif git diff --cached --quiet -- ':(glob)**/Dockerfile'; then
-            git commit -q -m 'build: update the Alpine package lock'
-          else
-            git commit -q -m 'build: pin the base images by digest and update the Alpine package lock'
-          fi
+          mapfile -t dockerfiles < <(git ls-files ':(glob)**/Dockerfile')
+          git add GrifballWebApp.Server/apk.lock "${dockerfiles[@]}"
+          git commit -q -m "$MESSAGE"
           if [ -n "$BRANCH" ]; then
-            git push origin "HEAD:refs/heads/$BRANCH"
-            exit 0
+            if git push --force-with-lease="refs/heads/$BRANCH:$SHA" origin "HEAD:refs/heads/$BRANCH"; then exit 0; fi
+            now=$(git ls-remote origin "refs/heads/$BRANCH" | cut -f1)
+            if [ "$now" != "$SHA" ]; then
+              echo "::warning::$BRANCH moved from $SHA to $now while this ran: its new head's run pins and locks it"
+              exit 0
+            fi
+            exit 1
           fi
           git push -f origin HEAD:refs/heads/apk-lock-update
           if [ -z "$(gh pr list --head apk-lock-update --state open --json number --jq '.[].number')" ]; then
-            gh pr create --head apk-lock-update --base master --title 'build: update the Alpine package lock' \
-              --body 'New versions of the backend image'"'"'s Alpine packages (GrifballWebApp.Server/apk.lock), already in the apk-archive release. Opened by apk-lock.yml: close and reopen this PR to run its checks.'
+            gh pr create --head apk-lock-update --base master --title "$MESSAGE" \
+              --body "$MESSAGE: the backend image's base images pinned by digest and/or new versions of its Alpine packages (GrifballWebApp.Server/apk.lock), already in their apk-* release. Opened by apk-lock.yml: close and reopen this PR to run its checks."
           fi

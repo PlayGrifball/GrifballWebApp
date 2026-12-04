@@ -1018,6 +1018,29 @@ elif grep -q '^::error::No digest for mcr.microsoft.com/dotnet/aspnet:12.0-alpin
 then ok "pin-image-digests: an image with no digest fails, naming it, the Dockerfile unchanged"
 else bad "pin-image-digests: no digest"; cat "$work/pin/out"; fi
 
+# Instructions are case-insensitive: a lowercase from is pinned too
+printf 'from mcr.microsoft.com/dotnet/sdk:11.0-alpine as build\nfrom build as publish\n' > "$work/pin/Lower"
+if pin "$work/pin/Lower" > "$work/pin/out" 2>&1 \
+  && [[ "$(cat "$work/pin/Lower")" == "from mcr.microsoft.com/dotnet/sdk:11.0-alpine@$P1 as build"$'\n'"from build as publish" ]]
+then ok "pin-image-digests: a lowercase from is pinned, its stages known"
+else bad "pin-image-digests: lowercase"; cat "$work/pin/out" "$work/pin/Lower"; fi
+
+# An image with no tag: pinning it would drop the implicit :latest, leaving Renovate no tag to follow. Refused.
+printf 'FROM alpine AS a\n' > "$work/pin/Untagged"; cp "$work/pin/Untagged" "$work/pin/untagged.before"; : > "$work/pin/calls"
+if pin "$work/pin/Untagged" > "$work/pin/out" 2>&1; then bad "pin-image-digests: an untagged image passed"
+elif grep -q '^::error::alpine has no tag' "$work/pin/out" && cmp -s "$work/pin/Untagged" "$work/pin/untagged.before" && [[ ! -s "$work/pin/calls" ]]
+then ok "pin-image-digests: an image with no tag fails, naming it, the Dockerfile unchanged"
+else bad "pin-image-digests: untagged"; cat "$work/pin/out" "$work/pin/Untagged"; fi
+
+# A failure in a later file leaves the earlier ones as they were too (every lookup first, then the writes), and no
+# temporary files behind
+printf 'FROM mcr.microsoft.com/dotnet/sdk:11.0-alpine AS build\n' > "$work/pin/First"; cp "$work/pin/First" "$work/pin/first.before"
+mkdir -p "$work/pin/tmp"
+if TMPDIR="$work/pin/tmp" pin "$work/pin/First" "$work/pin/Missing" > "$work/pin/out" 2>&1; then bad "pin-image-digests: a later missing digest passed"
+elif cmp -s "$work/pin/First" "$work/pin/first.before" && cmp -s "$work/pin/Missing" "$work/pin/missing.before" && [[ -z "$(ls -A "$work/pin/tmp")" ]]
+then ok "pin-image-digests: a failure in a later Dockerfile leaves every file unchanged, no temporary files left"
+else bad "pin-image-digests: a later failure"; cat "$work/pin/out" "$work/pin/First"; ls -A "$work/pin/tmp"; fi
+
 ( cd "$work/pin" && git init -q . && mkdir -p sub && cp want sub/Dockerfile && cp want other.Dockerfile && git add sub/Dockerfile other.Dockerfile \
   && sed -i "s/@$P1//" sub/Dockerfile other.Dockerfile && : > calls && PIN_CALLS="$work/pin/calls" PATH="$work/pinbin:$PATH" "$scripts/pin-image-digests.sh" > out 2>&1 ) \
   && diff -q "$work/pin/want" "$work/pin/sub/Dockerfile" > /dev/null && grep -q "sdk:11.0-alpine AS build" "$work/pin/other.Dockerfile" \
