@@ -109,20 +109,24 @@ public class XboxSignInService : IXboxSignInService
 
     public async Task<XboxLinkResult> VerifyWithDiscordAsync(int userId, string accessToken, bool asked = true, CancellationToken ct = default)
     {
-        DiscordXboxConnection? connection;
+        IReadOnlyList<DiscordXboxConnection> connections;
+        _logger.LogInformation("Asking Discord for the connections of user {UserId}, asked {Asked}", userId, asked);
         try
         {
-            connection = await _discord.VerifiedXboxAsync(accessToken, ct);
+            connections = await _discord.VerifiedXboxesAsync(accessToken, ct);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
         {
             _logger.LogWarning(e, "Could not list the Discord connections of user {UserId}", userId);
             return new(DiscordUnavailable);
         }
-        if (connection is null)
+        if (connections.Count == 0)
+        {
+            _logger.LogInformation("Discord has no verified Xbox connection for user {UserId}", userId);
             return new(NoXboxConnection);
+        }
 
-        var proof = await _proofs.ProveDiscordConnection(userId, connection.Id, connection.Name, asked, ct);
+        var proof = await _proofs.ProveDiscordConnections(userId, connections, asked, ct);
         return proof.Outcome is XboxProofOutcome.Verified ? new() : new(proof.Refusal, proof.Outcome is XboxProofOutcome.HeldByAccount);
     }
 

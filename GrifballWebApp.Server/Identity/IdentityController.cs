@@ -247,12 +247,18 @@ public class IdentityController : ControllerBase
     /// </summary>
     private async Task TryProveFromConnectionsAsync(User user, ExternalLoginInfo info, CancellationToken ct)
     {
-        if (user.XboxUserID is not null
-            || info.AuthenticationProperties is not { } properties || !properties.Items.TryGetValue(AskedForConnectionsItem, out var asked) || asked != "true")
-            return;
+        var askedForThem = info.AuthenticationProperties is { } properties
+            && properties.Items.TryGetValue(AskedForConnectionsItem, out var asked) && asked == "true";
         var token = info.AuthenticationTokens?.FirstOrDefault(t => t.Name == "access_token")?.Value;
-        if (token is null || await _userManager.IsLockedOutAsync(user))
+        _logger.LogInformation("Discord sign-in of user {UserId}: main XUID {MainXuid}, asked for connections {AskedForConnections}, holds a token {HasToken}",
+            user.Id, user.XboxUserID, askedForThem, token is not null);
+        if (user.XboxUserID is not null || !askedForThem || token is null)
             return;
+        if (await _userManager.IsLockedOutAsync(user))
+        {
+            _logger.LogInformation("User {UserId} is locked out: their Discord connections are left alone", user.Id);
+            return;
+        }
         try
         {
             await _xbox.VerifyWithDiscordAsync(user.Id, token, asked: false, ct: ct);

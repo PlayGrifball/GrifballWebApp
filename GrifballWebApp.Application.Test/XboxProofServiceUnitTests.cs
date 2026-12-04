@@ -317,6 +317,88 @@ internal sealed class XboxProofServiceUnitTests : ApplicationDbContextTests
         }
     }
 
+    [Test]
+    public async Task ProveDiscordConnections_AStaleFirstConnection_DoesntKeepTheSecondOut()
+    {
+        var user = await Add(User.Seed(userName: "alice"));
+        _xboxUsers.GetsertXboxUserByXuid(999, Arg.Any<CancellationToken>()).ThrowsAsync(new HttpRequestException("Bad Request"));
+        _xboxUsers.GetsertXboxUserByGamertag("Proven", Arg.Any<CancellationToken>())
+            .Returns(async _ => ((XboxUser?)await Context.XboxUsers.FirstAsync(x => x.XboxUserID == Xuid), (string?)null));
+
+        var result = await _service.ProveDiscordConnections(user.Id, [new("999", "Proven"), new(Xuid.ToString(), "Proven")]);
+
+        var saved = await Reload(user.Id);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Outcome, Is.EqualTo(XboxProofOutcome.Verified));
+            Assert.That(saved.XboxUserID, Is.EqualTo(Xuid));
+        }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ProveDiscordConnections_AnAccountSomebodyElseHolds_DoesntKeepAFreeOneOut(bool heldFirst)
+    {
+        var user = await Add(User.Seed(userName: "alice"));
+        await Add(User.Seed(userName: "bob", xboxUserID: 200, passwordHash: "hash"));
+        _xboxUsers.GetsertXboxUserByXuid(200, Arg.Any<CancellationToken>())
+            .Returns(_ => Context.XboxUsers.FirstAsync(x => x.XboxUserID == 200));
+        DiscordXboxConnection held = new("200", "Typed"), free = new(Xuid.ToString(), "Proven");
+
+        var result = await _service.ProveDiscordConnections(user.Id, heldFirst ? [held, free] : [free, held]);
+
+        var saved = await Reload(user.Id);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Outcome, Is.EqualTo(XboxProofOutcome.Verified));
+            Assert.That(saved.XboxUserID, Is.EqualTo(Xuid));
+        }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ProveDiscordConnections_WhenNoneCanBeProved_NamesTheAccountThatHoldsOne(bool heldFirst)
+    {
+        var user = await Add(User.Seed(userName: "alice"));
+        await Add(User.Seed(userName: "bob", xboxUserID: 200, passwordHash: "hash"));
+        _xboxUsers.GetsertXboxUserByXuid(200, Arg.Any<CancellationToken>())
+            .Returns(_ => Context.XboxUsers.FirstAsync(x => x.XboxUserID == 200));
+        // Known by its gamertag, but not looked up again when it comes to proving it
+        var calls = 0;
+        _xboxUsers.GetsertXboxUserByXuid(Xuid, Arg.Any<CancellationToken>())
+            .Returns(_ => ++calls == 1 ? Context.XboxUsers.FirstAsync(x => x.XboxUserID == Xuid) : Task.FromException<XboxUser>(new HttpRequestException("down")));
+        DiscordXboxConnection held = new("200", "Typed"), failing = new(Xuid.ToString(), "Proven");
+
+        var result = await _service.ProveDiscordConnections(user.Id, heldFirst ? [held, failing] : [failing, held]);
+
+        Assert.That(result, Is.EqualTo(new XboxProofResult(XboxProofOutcome.HeldByAccount, XboxProofService.HeldByAccount)));
+    }
+
+    [Test]
+    public async Task ProveDiscordConnections_AMainThatIsAnyOfThem_IsConfirmed()
+    {
+        var user = await Add(User.Seed(userName: "alice", xboxUserID: Xuid));
+        _xboxUsers.GetsertXboxUserByXuid(200, Arg.Any<CancellationToken>())
+            .Returns(_ => Context.XboxUsers.FirstAsync(x => x.XboxUserID == 200));
+
+        var result = await _service.ProveDiscordConnections(user.Id, [new("200", "Typed"), new(Xuid.ToString(), "Proven")]);
+
+        Assert.That(result.Outcome, Is.EqualTo(XboxProofOutcome.Verified));
+    }
+
+    [Test]
+    public async Task ProveDiscordConnections_WhenNoneSettles_SaysWhyTheFirstDidnt()
+    {
+        var user = await Add(User.Seed(userName: "alice"));
+        _xboxUsers.GetsertXboxUserByGamertag("Somebody Else", Arg.Any<CancellationToken>())
+            .Returns(async _ => ((XboxUser?)await Context.XboxUsers.FirstAsync(x => x.XboxUserID == 200), (string?)null));
+        _xboxUsers.GetsertXboxUserByGamertag("Ghost", Arg.Any<CancellationToken>()).ThrowsAsync(new HttpRequestException("down"));
+
+        var result = await _service.ProveDiscordConnections(user.Id, [new("x", "Ghost"), new(Xuid.ToString(), "Somebody Else")]);
+
+        Assert.That(result, Is.EqualTo(new XboxProofResult(XboxProofOutcome.Refused, XboxProofService.StaleConnection)));
+    }
+
     /// <summary>A logger that is listening, as production's is: its log calls run.</summary>
     private sealed class ListeningLogger<T> : Microsoft.Extensions.Logging.ILogger<T>
     {
@@ -327,7 +409,7 @@ internal sealed class XboxProofServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
-    public async Task ProveDiscordConnection_LogsTheShapeOfTheId_WhenListenedTo()
+    public async Task ProveDiscordConnection_LogsWhatItFinds_WhenListenedTo()
     {
         var user = await Add(User.Seed(userName: "alice"));
 
@@ -514,6 +596,13 @@ internal sealed class XboxProofServiceUnitTests : ApplicationDbContextTests
             Assert.That(tied, Is.Null);
         }
     }
+}
+
+internal static class OneDiscordConnection
+{
+    /// <summary>Someone with a single Xbox connection on their Discord.</summary>
+    public static Task<XboxProofResult> ProveDiscordConnection(this XboxProofService service, int userId, string connectionId, string gamertag, bool asked = true)
+        => service.ProveDiscordConnections(userId, [new DiscordXboxConnection(connectionId, gamertag)], asked);
 }
 
 /// <summary>XboxProofService when the database refuses a save part way.</summary>
