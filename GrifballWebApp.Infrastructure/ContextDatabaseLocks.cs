@@ -17,8 +17,8 @@ public sealed class ContextDatabaseLocks(GrifballContext context, TimeProvider? 
         if (context.Database.IsSqlite())
             return Task.CompletedTask;
         return context.Database.IsNpgsql()
-            ? context.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"Event\".\"Seasons\" WHERE \"SeasonID\" = {seasonID} FOR UPDATE", ct)
-            : context.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM [Event].[Seasons] WITH (UPDLOCK, HOLDLOCK) WHERE [SeasonID] = {seasonID}", ct);
+            ? context.Database.ExecuteSqlAsync($"SELECT 1 FROM \"Event\".\"Seasons\" WHERE \"SeasonID\" = {seasonID} FOR UPDATE", ct)
+            : context.Database.ExecuteSqlAsync($"SELECT 1 FROM [Event].[Seasons] WITH (UPDLOCK, HOLDLOCK) WHERE [SeasonID] = {seasonID}", ct);
     }
 
     public async Task<IAsyncDisposable> AcquireQueueLockAsync(TimeSpan? maxWait, CancellationToken ct = default)
