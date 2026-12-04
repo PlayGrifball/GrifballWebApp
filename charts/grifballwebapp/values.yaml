@@ -1043,7 +1043,7 @@ postgres:
     # A new major can't read an older one's files without pg_upgrade: the image keeps them in a
     # <major>/docker folder and refuses to start beside an older major's rather than begin an empty
     # one. Renovate updates the digest.
-    tag: 19-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
+    tag: 18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
     digest: ""
     pullPolicy: IfNotPresent
   # The superuser's (postgres) password. Set when the data folder is first created: changing it in the

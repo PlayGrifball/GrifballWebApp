@@ -144,6 +144,21 @@
       "separateMajorMinor": false
     },
     {
+      "description": "PostgreSQL majors (the chart's postgres image) get their own PR: the backend image's pg_dump and psql (postgresql<major>-client in GrifballWebApp.Server/apk.lock's packages) must be the server's major or newer, or the migration job's backup aborts (server version mismatch). Alpine ships a major's client some time after the server image, so the PR waits for it: move the packages line to it and re-run the Alpine package lock workflow. A new major also can't read an older one's data without pg_upgrade (values.yaml)",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "docker.io/library/postgres",
+        "postgres"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "groupName": "PostgreSQL major",
+      "groupSlug": "postgres-major"
+    },
+    {
       "description": "SonarAnalyzer.CSharp (Directory.Build.props) gets its own PR: analyzers/sonar-main.globalconfig and sonar-tests.globalconfig name the version they were made for and must be regenerated with it (bash .github/scripts/sonar-rules.sh, from the repo root); the scripts tests fail until they are",
       "matchPackageNames": [
         "SonarAnalyzer.CSharp"

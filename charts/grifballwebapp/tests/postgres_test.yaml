@@ -45,8 +45,8 @@ tests:
     template: templates/postgres.yaml
     documentIndex: 3
     asserts:
-      - matchRegex: { path: "spec.template.spec.containers[0].image", pattern: '^docker\.io/library/postgres:19-alpine@sha256:[0-9a-f]{64}$' }
-      - matchRegex: { path: "spec.template.spec.initContainers[0].image", pattern: '^docker\.io/library/postgres:19-alpine@sha256:[0-9a-f]{64}$' }
+      - matchRegex: { path: "spec.template.spec.containers[0].image", pattern: '^docker\.io/library/postgres:18-alpine@sha256:[0-9a-f]{64}$' }
+      - matchRegex: { path: "spec.template.spec.initContainers[0].image", pattern: '^docker\.io/library/postgres:18-alpine@sha256:[0-9a-f]{64}$' }
       - equal: { path: "spec.template.spec.initContainers[0].command", value: ["sh", "-c", "chown -R 70:70 /var/lib/postgresql"] }
       - equal: { path: spec.strategy.type, value: Recreate }
       - equal: { path: "spec.template.spec.containers[0].securityContext.runAsUser", value: 70 }
