@@ -120,7 +120,9 @@ metadata:
     {{- include "grif.labels" . | nindent 4 }}
     app.kubernetes.io/component: mssql-ag
   annotations:
-    argocd.argoproj.io/sync-wave: "-1"
+    # The replicas' wave, not after it: Argo CD waits for a wave to be healthy before the next, and the replicas only
+    # turn ready once this has formed the group.
+    argocd.argoproj.io/sync-wave: "-2"
 spec:
   replicas: 1
   selector:

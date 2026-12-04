@@ -525,3 +525,28 @@ tests:
       - matchRegex:
           path: "spec.jobTemplate.spec.template.spec.containers[0].args[0]"
           pattern: "@base datetime = CASE WHEN N'\\\\\\$\\$\\(ALL\\)' = N'1' THEN \\(SELECT MIN\\(started\\) FROM #plan WHERE gone = 0\\)"
+
+  # Argo CD waits for one sync wave to be healthy before the next. The replicas only turn ready once the controller has
+  # formed the group (their readiness probe), so the controller must come in their wave, not after it.
+  - it: deploys the controller in the replicas' sync wave, so a first sync can't wait on itself
+    templates:
+      - templates/mssql.yaml
+      - templates/mssql-ag.yaml
+    set:
+      mssql.availabilityGroup.automaticFailover.enabled: true
+    asserts:
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "-2"
+        template: templates/mssql.yaml
+        documentSelector: { path: kind, value: StatefulSet }
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "-2"
+        template: templates/mssql-ag.yaml
+        documentSelector: { path: kind, value: Deployment }
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "-2"
+        template: templates/mssql-ag.yaml
+        documentSelector: { path: metadata.name, value: grif-mssql-w }
