@@ -29,7 +29,7 @@ for file in "$@"; do
         stage=""
       fi
       if [[ "$image" != *@* && "$image" != *'$'* && "${image,,}" != scratch && "$stages" != *" ${image,,} "* ]]; then
-        pinned=$(digest "$image")
+        pinned=$(digest "$image") || pinned=""
         [[ "$pinned" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::No digest for $image ($file): '$pinned'" >&2; exit 1; }
         line="$head$image@$pinned$tail"
         echo "$file: $image@$pinned"
