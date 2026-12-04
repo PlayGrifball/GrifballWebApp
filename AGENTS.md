@@ -91,6 +91,11 @@ To run the app without any credentials (Discord, OAuth, Halo), set `Preview:Enab
 update `grifballwebapp.client/openapi.json` and run `npm run generate:api`; after a hub change, regenerate the SignalR
 client. Both are described in [docs/development-setup.md](docs/development-setup.md#tests-and-checks).
 
+`DiscordInterfaces/DiscordInteractionContextGen.cs` is generated too, from NetCord's types: after a NetCord update, build
+`DiscordInterfaceSourceGen` and run it from its output folder (`dotnet build DiscordInterfaceSourceGen`, then
+`dotnet DiscordInterfaceSourceGen.dll` in `DiscordInterfaceSourceGen/bin/Debug/net11.0`; it finds the repository four
+folders up), and commit the file it writes. An unchanged file means the update needs none.
+
 ### Frontend
 
 The client is split into `app/features/<area>`, `app/core` and `app/shared`, with import rules lint enforces
