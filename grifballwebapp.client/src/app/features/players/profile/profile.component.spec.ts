@@ -381,7 +381,9 @@ describe('ProfileComponent', () => {
           multiKills: 8,
           exterminations: 2, damageDealt: null, damageTaken: null, punches: null, roleNote: null, score: null, swordKills: null, tradeNote: null,
           grabs: null, battingAverage: null, scoringAverage: null, combinedAverage: null,
-          allPhasesBattingAverage: null, allPhasesScoringAverage: null, allPhasesCombinedAverage: null
+          allPhasesBattingAverage: null, allPhasesScoringAverage: null, allPhasesCombinedAverage: null,
+          playerPhaseBattingAverage: null, playerPhaseScoringAverage: null, playerPhaseCombinedAverage: null,
+          playerSeasonBattingAverage: null, playerSeasonScoringAverage: null, playerSeasonCombinedAverage: null
         }
       ], regionID: null, regionName: null, profilePicture: 'Emblem', serviceRecord: null
     };

@@ -30,6 +30,8 @@ function stat(id: number, gamertag: string): SeasonPlayerStatDto {
     kdRatio: 2, kdSpread: 25, carrierKills: 6, sprees: 1, multiKills: 2, exterminations: 0, punches: null, roleNote: null, swordKills: null, tradeNote: null, winPercent: 60,
     grabs: null, battingAverage: null, scoringAverage: null, combinedAverage: null,
     allPhasesBattingAverage: null, allPhasesScoringAverage: null, allPhasesCombinedAverage: null,
+    playerPhaseBattingAverage: null, playerPhaseScoringAverage: null, playerPhaseCombinedAverage: null,
+    playerSeasonBattingAverage: null, playerSeasonScoringAverage: null, playerSeasonCombinedAverage: null,
   };
 }
 

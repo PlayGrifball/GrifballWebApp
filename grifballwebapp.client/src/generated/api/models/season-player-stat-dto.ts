@@ -32,6 +32,20 @@ export interface SeasonPlayerStatDto {
   multiKills: number;
 
   /**
+   * The player's averages over every team in this row's phase, as the season leaderboard cards show a traded player; null where they can't be counted, and on a profile.
+   */
+  playerPhaseBattingAverage: number | null;
+  playerPhaseCombinedAverage: number | null;
+  playerPhaseScoringAverage: number | null;
+
+  /**
+   * The player's averages over the whole season (every team, both phases), as the season leaderboard cards show a traded player under All; null where they can't be counted, and on a profile.
+   */
+  playerSeasonBattingAverage: number | null;
+  playerSeasonCombinedAverage: number | null;
+  playerSeasonScoringAverage: number | null;
+
+  /**
    * The stored row, for stored season totals; null for stats from the season's games.
    */
   playerSeasonStatID: number | null;

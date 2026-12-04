@@ -18412,6 +18412,12 @@
           "kills",
           "losses",
           "multiKills",
+          "playerPhaseBattingAverage",
+          "playerPhaseCombinedAverage",
+          "playerPhaseScoringAverage",
+          "playerSeasonBattingAverage",
+          "playerSeasonCombinedAverage",
+          "playerSeasonScoringAverage",
           "playerSeasonStatID",
           "punches",
           "roleNote",
@@ -18577,6 +18583,38 @@
             "nullable": true
           },
           "allPhasesCombinedAverage": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "playerPhaseBattingAverage": {
+            "type": "number",
+            "description": "The player's averages over every team in this row's phase, as the season leaderboard cards show a traded player; null where they can't be counted, and on a profile.",
+            "format": "double",
+            "nullable": true
+          },
+          "playerPhaseScoringAverage": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "playerPhaseCombinedAverage": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "playerSeasonBattingAverage": {
+            "type": "number",
+            "description": "The player's averages over the whole season (every team, both phases), as the season leaderboard cards show a traded player under All; null where they can't be counted, and on a profile.",
+            "format": "double",
+            "nullable": true
+          },
+          "playerSeasonScoringAverage": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "playerSeasonCombinedAverage": {
             "type": "number",
             "format": "double",
             "nullable": true
@@ -20828,6 +20866,12 @@
           "kills",
           "losses",
           "multiKills",
+          "playerPhaseBattingAverage",
+          "playerPhaseCombinedAverage",
+          "playerPhaseScoringAverage",
+          "playerSeasonBattingAverage",
+          "playerSeasonCombinedAverage",
+          "playerSeasonScoringAverage",
           "playerSeasonStatID",
           "punches",
           "roleNote",
@@ -20991,6 +21035,38 @@
             "nullable": true
           },
           "allPhasesCombinedAverage": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "playerPhaseBattingAverage": {
+            "type": "number",
+            "description": "The player's averages over every team in this row's phase, as the season leaderboard cards show a traded player; null where they can't be counted, and on a profile.",
+            "format": "double",
+            "nullable": true
+          },
+          "playerPhaseScoringAverage": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "playerPhaseCombinedAverage": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "playerSeasonBattingAverage": {
+            "type": "number",
+            "description": "The player's averages over the whole season (every team, both phases), as the season leaderboard cards show a traded player under All; null where they can't be counted, and on a profile.",
+            "format": "double",
+            "nullable": true
+          },
+          "playerSeasonScoringAverage": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "playerSeasonCombinedAverage": {
             "type": "number",
             "format": "double",
             "nullable": true

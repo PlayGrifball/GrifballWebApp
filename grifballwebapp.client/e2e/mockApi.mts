@@ -381,6 +381,12 @@ const profileStats = (userID: number, gamertag: string | null): ProfileStatsDto 
       allPhasesBattingAverage: null,
       allPhasesScoringAverage: null,
       allPhasesCombinedAverage: null,
+      playerPhaseBattingAverage: null,
+      playerPhaseScoringAverage: null,
+      playerPhaseCombinedAverage: null,
+      playerSeasonBattingAverage: null,
+      playerSeasonScoringAverage: null,
+      playerSeasonCombinedAverage: null,
       score: null,
       damageDealt: null,
       damageTaken: null,
@@ -434,6 +440,8 @@ const historicalStat = (id: number, gamertag: string, teamID: number, goals: num
   winPercent: 60, goals, kills: 60 + goals, deaths: 40, assists: 5, kdRatio: 1.5, kdSpread: 20 + goals, carrierKills: 4, sprees: 2,
   multiKills: 3, exterminations: 0, punches: null, swordKills: null, grabs: null, battingAverage: null, scoringAverage: null, combinedAverage: null,
   allPhasesBattingAverage: null, allPhasesScoringAverage: null, allPhasesCombinedAverage: null,
+  playerPhaseBattingAverage: null, playerPhaseScoringAverage: null, playerPhaseCombinedAverage: null,
+  playerSeasonBattingAverage: null, playerSeasonScoringAverage: null, playerSeasonCombinedAverage: null,
 });
 const historicalStats = [
   historicalStat(1, 'Legendary', 41, 14), historicalStat(2, 'Old Timer', 41, 9), historicalStat(3, 'Bench Boss', 42, 7),

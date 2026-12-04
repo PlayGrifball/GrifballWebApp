@@ -11,7 +11,9 @@ function stat(id: number, gamertag: string, changes: Partial<SeasonPlayerStatDto
     isCombined: false, source: 'Manual', gamesPlayed: 10, wins: 7, losses: 3, goals: 5, kills: 50, deaths: 25, assists: 4,
     kdRatio: 2, kdSpread: 25, carrierKills: 6, sprees: 1, multiKills: 2, exterminations: 0, punches: null, roleNote: null, swordKills: null, tradeNote: null, winPercent: null,
     grabs: null, battingAverage: null, scoringAverage: null, combinedAverage: null,
-    allPhasesBattingAverage: null, allPhasesScoringAverage: null, allPhasesCombinedAverage: null, ...changes,
+    allPhasesBattingAverage: null, allPhasesScoringAverage: null, allPhasesCombinedAverage: null,
+    playerPhaseBattingAverage: null, playerPhaseScoringAverage: null, playerPhaseCombinedAverage: null,
+    playerSeasonBattingAverage: null, playerSeasonScoringAverage: null, playerSeasonCombinedAverage: null, ...changes,
   };
 }
 
