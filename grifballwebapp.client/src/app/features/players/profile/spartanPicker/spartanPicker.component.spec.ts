@@ -86,11 +86,11 @@ describe('SpartanPickerComponent', () => {
     expect(el().querySelector('.picker-panel')).toBeNull();
   });
 
-  it('says a list with nothing in it is still being collected, not that nothing matches', () => {
+  it('says a list has nothing to choose yet, whatever the reason, not that nothing matches', () => {
     fixture.componentRef.setInput('options', []);
     trigger().click();
     fixture.detectChanges();
-    expect(el().textContent).toContain('still being collected from Halo');
+    expect(el().textContent).toContain('Nothing to choose from yet.');
     expect(el().textContent).not.toContain('Nothing is called that.');
   });
 

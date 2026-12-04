@@ -3,6 +3,7 @@ using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Infrastructure.HaloInfinite;
 using GrifballWebApp.Infrastructure.Jobs;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Quartz;
@@ -16,7 +17,7 @@ public sealed class HaloItemOptions
     public bool Enabled { get; set; } = true;
     /// <summary>Items one run reads: a definition and a picture each.</summary>
     public int ItemsPerRun { get; set; } = 300;
-    /// <summary>Half of what the gateway allows a minute for these reads and the players' armor together.</summary>
+    /// <summary>The gateway allows 120 a minute for these reads, the players' armor and the emblems together.</summary>
     public int ItemsPerMinute { get; set; } = 60;
     /// <summary>Halo's list of items is read again after this long, for the new ones.</summary>
     public TimeSpan ListAgainAfter { get; set; } = TimeSpan.FromDays(1);
@@ -72,7 +73,8 @@ public sealed class HaloItemState
 /// render service has that coating, and once for each coating id: there are thousands of coating items, and the editor
 /// shows one for each id the service can render.
 /// </summary>
-public sealed class HaloItemSource(GrifballContext context, IHaloInfiniteClient halo, ISpartanCatalogSource catalogs, IOptions<HaloItemOptions> options, TimeProvider time, HaloItemState state)
+public sealed class HaloItemSource(GrifballContext context, IHaloInfiniteClient halo, ISpartanCatalogSource catalogs, IOptions<HaloItemOptions> options, TimeProvider time, HaloItemState state,
+    IHostApplicationLifetime lifetime)
 {
     private const string ArmorCoating = "ArmorCoating", WeaponCoating = "WeaponCoating";
 
@@ -138,6 +140,9 @@ public sealed class HaloItemSource(GrifballContext context, IHaloInfiniteClient 
             // The gap is between the starts of two reads: what the last one took of it is not waited again
             if (started is { } last && gap - (time.GetUtcNow() - last) is var left && left > TimeSpan.Zero)
                 await Delay(left, ct);
+            // A run takes minutes: a stopping app does not wait for the rest of it, and what is left stays due
+            if (lifetime.ApplicationStopping.IsCancellationRequested)
+                break;
             started = time.GetUtcNow();
             if (await ReadAsync(item, renderable, report, ct))
                 break;

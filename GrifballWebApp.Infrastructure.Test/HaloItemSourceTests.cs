@@ -2,6 +2,7 @@ using GrifballWebApp.Application.Spartan;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Infrastructure.Spartan;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -40,7 +41,19 @@ public class HaloItemSourceTests : SqliteContextFixture
 
     private readonly FakeCatalogs _catalogs = new();
 
-    private HaloItemSource Source() => new(Context, _halo, _catalogs, Options.Create(_options), _time, _state)
+    private readonly CancellationTokenSource _stopping = new();
+
+    [TearDown]
+    public void DisposeStopping() => _stopping.Dispose();
+
+    private IHostApplicationLifetime Lifetime()
+    {
+        var lifetime = Substitute.For<IHostApplicationLifetime>();
+        lifetime.ApplicationStopping.Returns(_stopping.Token);
+        return lifetime;
+    }
+
+    private HaloItemSource Source() => new(Context, _halo, _catalogs, Options.Create(_options), _time, _state, Lifetime())
     {
         Delay = (wait, _) =>
         {
@@ -319,6 +332,25 @@ public class HaloItemSourceTests : SqliteContextFixture
         await Source().RunAsync();
 
         Assert.That(_waits, Is.EqualTo(waitsMs is { } ms ? new[] { TimeSpan.FromMilliseconds(ms) } : []));
+    }
+
+    [Test]
+    public async Task WhenTheAppIsStopping_TheRunEndsAfterTheReadItIsOn_AndKeepsIt()
+    {
+        Lists(("Inventory/a.json", "ArmorHelmet"), ("Inventory/b.json", "ArmorHelmet"));
+        _halo.GameCmsGetItem(Arg.Any<string>(), string.Empty).Returns(_ =>
+        {
+            _stopping.Cancel();
+            return Ok(new InGameItem());
+        });
+
+        var report = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.Read, Is.EqualTo(1));
+            Assert.That((await Kept()).Count(i => i.CheckedAt != null), Is.EqualTo(1));
+        }
     }
 
     [TestCase("list")]
