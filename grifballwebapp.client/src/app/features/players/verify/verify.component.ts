@@ -11,8 +11,8 @@ import { AccountService } from '@core/auth/account.service';
 import { XboxVerificationComponent } from '../profile/xboxVerification/xboxVerification.component';
 
 /**
- * Where a player proves their gamertag: the Discord bot's /verify and its Verify Gamertag button come here. Gamertags
- * aren't typed. Signed out, it goes to sign-in first and comes back.
+ * Where a player verifies their gamertag: the Discord bot's /verify and its Verify Gamertag button come here.
+ * Signed out, it goes to sign-in first and comes back.
  */
 @Component({
   selector: 'app-verify',

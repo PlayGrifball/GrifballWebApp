@@ -6,9 +6,9 @@ using GrifballWebApp.Server.Commands;
 namespace GrifballWebApp.Server.Matchmaking;
 
 /// <summary>
-/// What the bot says to someone who wants to set their gamertag: it isn't typed any more, it is proven, on the site (Sign in
+/// What the bot says to someone who wants to set their gamertag: where to verify it on the site (Sign in
 /// with Xbox, or the Xbox account connected to their Discord). Behind /verify, the Verify Gamertag button and anywhere the
-/// bot used to ask for a gamertag. Only a sysadmin sets one for someone else (<see cref="DiscordSetGamertag"/>).
+/// bot asks for a gamertag. A sysadmin can set one for someone else (<see cref="DiscordSetGamertag"/>).
 /// </summary>
 public class DiscordVerifyPrompt
 {
@@ -17,7 +17,7 @@ public class DiscordVerifyPrompt
     public DiscordVerifyPrompt(UrlService urls) => _urls = urls;
 
     /// <summary>The words, with the page to verify on.</summary>
-    public string Message => $"Your gamertag is proven, not typed. Verify it here: {_urls.Verify()}";
+    public string Message => $"Verify your gamertag here: {_urls.Verify()}";
 
     /// <summary>Answers an interaction with it, for only the person who asked. Kept, not a temporary reply: the link must outlast five seconds.</summary>
     public async Task Reply(IDiscordInteractionContext context)
