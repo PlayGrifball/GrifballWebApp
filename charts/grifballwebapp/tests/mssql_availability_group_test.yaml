@@ -444,13 +444,49 @@ tests:
       - failedTemplate:
           errorPattern: each replica its own data volume
 
-  - it: deletes a replica's volumes when the group is scaled down (they only hold a copy), keeps them on delete
+  - it: keeps every replica's volumes on a scale (to 0 too) and on delete; the controller removes a scaled-away one's data
     template: templates/mssql.yaml
     documentSelector: { path: kind, value: StatefulSet }
     asserts:
       - equal:
           path: spec.persistentVolumeClaimRetentionPolicy
-          value: { whenScaled: Delete, whenDeleted: Retain }
+          value: { whenScaled: Retain, whenDeleted: Retain }
+
+  - it: lets the controller delete claims (a removed replica's data claim)
+    template: templates/mssql-ag.yaml
+    documentSelector: { path: kind, value: Role }
+    asserts:
+      - contains:
+          path: rules
+          content: { apiGroups: [""], resources: [persistentvolumeclaims], verbs: [delete] }
+
+  - it: sizes retention's deadline for the replicas (the wait, then each one's listing and pass)
+    template: templates/backup-retention.yaml
+    set:
+      migrations.backup.retention.enabled: true
+      mssql.availabilityGroup.replicas: 3
+    asserts:
+      - equal: { path: spec.jobTemplate.spec.activeDeadlineSeconds, value: 990 }
+
+  - it: keeps retention's deadline without the group
+    template: templates/backup-retention.yaml
+    set:
+      migrations.backup.retention.enabled: true
+      mssql.availabilityGroup.enabled: false
+    asserts:
+      - equal: { path: spec.jobTemplate.spec.activeDeadlineSeconds, value: 600 }
+
+  - it: with every replica answering, the primary also deletes chart-named backups no replica recorded (a lost one's)
+    template: templates/backup-retention.yaml
+    set:
+      migrations.backup.retention.enabled: true
+    asserts:
+      - matchRegex:
+          path: "spec.jobTemplate.spec.template.spec.containers[0].args[0]"
+          pattern: "role_desc = N'PRIMARY'[\\s\\S]*N'\\\\\\$\\$\\(ALL\\)' = N'1'"
+      - matchRegex:
+          path: "spec.jobTemplate.spec.template.spec.containers[0].args[0]"
+          pattern: "\\[0-9\\]\\[0-9\\]\\[0-9\\]\\[0-9\\]\\[0-9\\]\\[0-9\\]\\[0-9\\]\\[0-9\\]\\[_\\]\\[0-9\\]\\[0-9\\]\\[0-9\\]\\[0-9\\]\\[0-9\\]\\[0-9\\]\\.bak"
 
   - it: retention visits every replica, and only deletes log backups once it has heard from all of them
     template: templates/backup-retention.yaml
@@ -468,14 +504,14 @@ tests:
       # (killed, as sqlcmd treats SIGTERM as Ctrl+C: a warning and a success.)
       - matchRegex:
           path: "spec.jobTemplate.spec.template.spec.containers[0].args[0]"
-          pattern: 'rows=\$\(timeout -s KILL 60 sqlcmd -S "\$h,\$DB_PORT"'
+          pattern: 'rows=\$\(timeout -s KILL 30 sqlcmd -S "\$h,\$DB_PORT"'
       - matchRegex:
           path: "spec.jobTemplate.spec.template.spec.containers[0].args[0]"
-          pattern: '\n\s*timeout -s KILL 300 sqlcmd -S "\$h,\$DB_PORT"'
+          pattern: '\n\s*timeout -s KILL 180 sqlcmd -S "\$h,\$DB_PORT"'
       # Only well-formed rows go into the SQL; anything else counts as no answer.
       - matchRegex:
           path: "spec.jobTemplate.spec.template.spec.containers[0].args[0]"
-          pattern: "grep -v '\\^INSERT #known VALUES "
+          pattern: "grep -v -E '\\^INSERT #known\\(log\\)\\? VALUES "
       # A replica that didn't answer the listing isn't visited again.
       - matchRegex:
           path: "spec.jobTemplate.spec.template.spec.containers[0].args[0]"

@@ -30,7 +30,12 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 1
+      {{- if and (not $pg) (include "grif.mssqlAG" .) }}
+      # The availability group: the wait, then up to 30 s (listing) and 180 s (its pass) per replica, and a minute.
+      activeDeadlineSeconds: {{ add (int $m.databaseWaitSeconds) (mul 210 (int .Values.mssql.availabilityGroup.replicas)) 60 }}
+      {{- else }}
       activeDeadlineSeconds: 600
+      {{- end }}
       template:
         metadata:
           labels:
@@ -91,15 +96,20 @@ spec:
                   # oldest full backup the group keeps: only once every replica answered, else they're kept this run.
                   known="" all=1 answered=""
                   for h in $REPLICA_HOSTS; do
-                    # timeout: a replica that takes the connection but never answers (a hung node) costs a minute, not
+                    # timeout: a replica that takes the connection but never answers (a hung node) costs 30 s, not
                     # the run; sqlcmd's own login and query timeouts don't fire then. KILL, as sqlcmd takes SIGTERM
                     # for Ctrl+C (a warning, and success). Only well-formed rows count as an answer.
-                    rows=$(timeout -s KILL 60 sqlcmd -S "$h,$DB_PORT" -U "$DB_USER" -N -C -b -h -1 -W -v BACKUP_DIR="$BACKUP_DIR" DB_NAME="$DB_NAME" \
+                    rows=$(timeout -s KILL 30 sqlcmd -S "$h,$DB_PORT" -U "$DB_USER" -N -C -b -h -1 -W -v BACKUP_DIR="$BACKUP_DIR" DB_NAME="$DB_NAME" \
                       -Q "SET NOCOUNT ON; SELECT CONCAT(N'INSERT #known VALUES (N''', REPLACE(f.full_filesystem_path, N'''', N''''''), N''', ''', CONVERT(varchar(23), s.backup_start_date, 126), N''');')
                       FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_*.bak') f
                       JOIN msdb.dbo.backupmediafamily m ON m.physical_device_name = f.full_filesystem_path
                       JOIN msdb.dbo.backupset s ON s.media_set_id = m.media_set_id AND s.type = 'D'
-                      WHERE f.is_directory = 0") && ! printf '%s\n' "$rows" | grep -v '^INSERT #known VALUES ' | grep -q . \
+                      WHERE f.is_directory = 0;
+                      SELECT CONCAT(N'INSERT #knownlog VALUES (N''', REPLACE(f.full_filesystem_path, N'''', N''''''), N''');')
+                      FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_log_*.trn') f
+                      WHERE f.is_directory = 0
+                        AND EXISTS (SELECT 1 FROM msdb.dbo.backupmediafamily m WHERE m.physical_device_name = f.full_filesystem_path)") \
+                      && ! printf '%s\n' "$rows" | grep -v -E '^INSERT #known(log)? VALUES ' | grep -q . \
                       || { echo "$h didn't answer: log backups kept this run"; all=""; continue; }
                     answered="$answered $h"
                     known="$known
@@ -107,10 +117,11 @@ spec:
                   done
                   for h in $answered; do
                     echo "$h:"
-                    timeout -s KILL 300 sqlcmd -S "$h,$DB_PORT" -U "$DB_USER" -N -C -b -h -1 -W \
+                    timeout -s KILL 180 sqlcmd -S "$h,$DB_PORT" -U "$DB_USER" -N -C -b -h -1 -W \
                       -v BACKUP_DIR="$BACKUP_DIR" DB_NAME="$DB_NAME" KEEP_LAST="$KEEP_LAST" KEEP_DAYS="$KEEP_DAYS" ALL="$all" \
                       -Q "SET NOCOUNT ON;
                   CREATE TABLE #known (path nvarchar(4000), started datetime);
+                  CREATE TABLE #knownlog (path nvarchar(4000));
                   $known
                   {{- include "grif.mssqlGroupRetentionSql" . | nindent 18 }} || echo "$h didn't answer: its backups kept this run"
                   done

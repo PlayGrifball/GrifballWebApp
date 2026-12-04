@@ -325,16 +325,21 @@ mountable on several nodes at once: NFS, or ReadWriteMany). Only the primary wri
 through `sqlserver`, and after a failover the new primary writes to the same folder: one place for every full and
 log backup, whichever replica took it, and log backups from any replica form one chain. Otherwise each replica has
 its own backup volume, and the backups are spread over them. Retention (`migrations.backup.retention`) visits every
-replica: each keeps its own backup history (`msdb`) and deletes the files it recorded writing, so files it didn't
-write (another environment's on a shared export) are never touched. It counts only its own toward `keepLast`, so it
-keeps more, never fewer. A log backup goes once it ended before the oldest full backup kept on any replica; with a
-replica not answering, log backups are kept that run.
+replica, as each keeps its own backup history (`msdb`). It ranks the group's full backups together (`keepLast`,
+`keepDays`, `onePerDay` across the group), and each replica deletes only the files it recorded writing, so another
+environment's on a shared export are never touched. A log backup goes once it ended before the oldest full backup the
+group keeps. When every replica answers, the primary also deletes, by the same rules, orphans: backups named as the
+chart names them (`<database>_YYYYMMDD_HHMMSS.bak`, `<database>_log_YYYYMMDD_HHMMSS.trn`) in this release's folder that
+no replica recorded, left by a replica since scaled away or replaced. With a replica not answering, log backups and
+orphans are kept that run, and a replica that takes the connection but never answers costs 30 s.
 
 **Scaling.** Changing `replicas` (2 to 9) adds or removes replicas: the controller adds a new pod to the group once its
-SQL Server is up (it joins and is seeded), and removes one past the last pod. A removed replica's volumes are deleted
-with it (`persistentVolumeClaimRetentionPolicy` `whenScaled: Delete`: they only held a copy), so one added later
-starts empty. Scaling down removes the highest-numbered replicas: if the primary is among them, fail over first (with
-automatic failover the controller does, after `afterSeconds`).
+SQL Server is up (it joins and is seeded), and takes the ones past the last pod out of the group, then deletes their
+data claims (`mssql-data-grif-mssql-<n>`: they only held a copy, and one added later must start empty). Only once SQL
+Server accepted the removal, so never the primary's. Their backup claims (without a shared one) stay, as they may hold
+the only recent backups: copy what you need, then delete them by hand. Scaling the StatefulSet itself (to 0 for
+maintenance, or on-demand) deletes nothing. Scaling down removes the highest-numbered replicas: if the primary is
+among them, fail over first (with automatic failover the controller does, after `afterSeconds`).
 
 **Replacing a replica** whose volume is lost (a dead disk, or a node gone for good with node-local storage): delete
 its claim and its pod (`kubectl delete pvc mssql-data-grif-mssql-1; kubectl delete pod grif-mssql-1`). The pod
@@ -344,12 +349,17 @@ If it was the primary, the group fails over first (automatic failover), or fail 
 **The volumes are fixed once the group exists.** They are the StatefulSet's `volumeClaimTemplates`, which Kubernetes
 doesn't let a release change: a new `mssql.persistence` or `mssql.backup` size, class or annotation fails the sync
 until it is reverted. To grow one, edit each PVC (`mssql-data-grif-mssql-0`, ...) by hand, where the storage class
-allows expansion, then delete the StatefulSet with `--cascade=orphan` and let the release make it again.
+allows expansion, then delete the StatefulSet with `--cascade=orphan` and let the release make it again. Switching
+an existing group between per-replica backups and a shared claim (`mssql.backup.nfs` or `existingClaim`) changes the
+templates too: delete the StatefulSet with `--cascade=orphan` the same way; the old `backup-grif-mssql-<n>` claims
+stay, for you to copy from and delete.
 
-**Turning it on for a running release.** The standalone SQL Server's claims (`mssql.persistence.claimName`,
-`mssql.backup.claimName`) stay, unmounted, while `keepStandaloneVolumes` is true (the default), so nothing is
-pruned. The replicas start empty: take a backup first (the scheduled one, or the migration Job's), restore it on the
-new primary (`migrations.restore`, or by hand), then set `keepStandaloneVolumes: false` to delete the old claims.
+**Turning it on for a running release.** The standalone SQL Server's data claim (`mssql.persistence.claimName`) stays,
+unmounted, while `keepStandaloneVolumes` is true (the default), so nothing is pruned; so does its backup claim
+(`mssql.backup.claimName`), unless the group shares it (`mssql.backup.nfs`: then every replica mounts it, and it stays
+whatever `keepStandaloneVolumes` says). The replicas start empty: take a backup first (the scheduled one, or the
+migration Job's), restore it on the new primary (`migrations.restore`, or by hand), then set
+`keepStandaloneVolumes: false` to delete the old claims.
 
 **How it works.** `mssql.yaml` becomes a StatefulSet (`grif-mssql-0`, `-1`, ...) with `MSSQL_ENABLE_HADR=1`,
 each replica reachable by name through the headless `sqlserver-replicas` Service. A small controller

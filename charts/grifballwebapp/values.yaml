@@ -938,14 +938,14 @@ mssql:
     limits:
       memory: 4Gi
       cpu: "1"
-  # A group of SQL Servers instead of one: a StatefulSet of replicas, each with its own volumes, in a clusterless
-  # availability group (CLUSTER_TYPE = NONE): the primary's databases are copied to every secondary, and the
-  # service Service follows the primary. There is no Pacemaker, so no automatic failover: you fail over by hand
-  # (the README's "SQL Server availability group"). Meant for development; Developer edition is licensed for
-  # non-production only, and readable secondaries and more than one database need Enterprise (Developer has both).
-  # A controller Deployment keeps it going: it creates the group, joins replicas, adds new databases, copies SQL
-  # logins, and labels the primary. Not with an existing mssql.persistence claim, backup.nfs, or mssql.edition
-  # Express or Web.
+  # A group of SQL Servers instead of one: a StatefulSet of replicas, each with its own data volume, in an
+  # availability group: the primary's databases are copied to every secondary, and the service Service follows the
+  # primary. Clusterless (CLUSTER_TYPE = NONE, you fail over by hand) unless automaticFailover is on (the README's
+  # "SQL Server availability group"). Developer edition is licensed for non-production only, and readable
+  # secondaries and more than one database need Enterprise (Developer has both). A controller Deployment keeps it
+  # going: it creates the group, adds and removes replicas as replicas changes, adds new databases, copies SQL logins,
+  # and labels the primary. Backups go to one shared claim every replica mounts (mssql.backup.nfs or existingClaim),
+  # else one per replica. Not with an existing mssql.persistence claim, or mssql.edition Express or Web.
   availabilityGroup:
     enabled: false
     # Replicas (2 up to 9). Pods are named grif-mssql-0, -1, ...; the first starts as the primary.

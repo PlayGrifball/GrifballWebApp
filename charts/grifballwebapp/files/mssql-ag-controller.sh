@@ -21,12 +21,14 @@ host() { echo "$STS-$1.$SVC.$NAMESPACE.svc.cluster.local"; }
 whost() { echo "$WITNESS.$WITNESS_SVC.$NAMESPACE.svc.cluster.local"; }
 pods() { seq 0 $((REPLICAS - 1)); }
 
+# api METHOD <pod> | <resource>/<name> [wget options]: the namespace's pods by default.
 api() {
   local method=$1 path=$2; shift 2
+  [[ "$path" = */* ]] || path="pods/$path"
   wget -q -O - --ca-certificate=/var/run/secrets/kubernetes.io/serviceaccount/ca.crt \
     --header="Authorization: Bearer $(cat /var/run/secrets/kubernetes.io/serviceaccount/token)" \
     --method="$method" --max-redirect=0 "$@" \
-    "https://kubernetes.default.svc/api/v1/namespaces/$NAMESPACE/pods/$path"
+    "https://kubernetes.default.svc/api/v1/namespaces/$NAMESPACE/$path"
 }
 setlabel() { api PATCH "$1" --header="Content-Type: application/merge-patch+json" --body-data="{\"metadata\":{\"labels\":{\"$2\":\"$3\"}}}" >/dev/null; }
 label() { setlabel "$1" "$LABEL" "$2"; }
@@ -104,6 +106,8 @@ pick_candidate() {
 # others) are left alone.
 replica_changes() {
   local primary=$1 name i n; shift
+  # No names: the listing failed (a group always lists its primary), so nothing to change.
+  [[ $# -eq 0 ]] && return 0
   declare -A listed
   for name in "$@"; do
     [[ "$name" =~ ^$STS-([0-9]+)$ ]] || continue
@@ -114,6 +118,15 @@ replica_changes() {
     fi
   done
   for i in $(pods); do [[ -n "${listed[$i]:-}" ]] || echo "add $i"; done
+}
+
+# Takes replica $1 (scaled away) out of the group, then deletes its data claim: it only held a copy, and one added
+# later must start empty. Only once SQL Server accepted the removal, so never the primary's, and never on a scale to
+# 0 (the replica count stays). Its backup claim (without a shared one) is left: it may hold the only backups.
+remove_replica() {
+  echo "Removing replica $1 (past mssql.availabilityGroup.replicas)"
+  qx "$ph" "ALTER AVAILABILITY GROUP [$AG] REMOVE REPLICA ON N'$1'" || { echo "removing $1 failed: its volumes stay"; return 1; }
+  api DELETE "persistentvolumeclaims/mssql-data-$1" >/dev/null
 }
 
 # The replica clause for pod $1 in CREATE / ADD REPLICA.
@@ -268,22 +281,22 @@ reconcile() {
   local ph; ph=$(host "$primary")
 
   # Scaled up or down: the group's list follows the StatefulSet. A new replica is added once its SQL Server is up
-  # (its endpoint exists), and joins on the next pass; a removed one leaves the group (its volumes go with it:
-  # persistentVolumeClaimRetentionPolicy whenScaled Delete, as they only held a copy).
-  local change arg
-  while read -r change arg; do
-    case "$change" in
-      add)
-        [[ " ${up[*]} " = *" $arg "* ]] || continue
-        echo "Adding replica $STS-$arg"
-        qx "$ph" "ALTER AVAILABILITY GROUP [$AG] ADD REPLICA ON $(replica_spec "$arg")" || true ;;
-      remove)
-        echo "Removing replica $arg (past mssql.availabilityGroup.replicas)"
-        qx "$ph" "ALTER AVAILABILITY GROUP [$AG] REMOVE REPLICA ON N'$arg'" || true ;;
-      primary)
-        echo "the primary $arg is past mssql.availabilityGroup.replicas: fail over to another replica first" ;;
-    esac
-  done <<< "$(replica_changes "$primary" $(q "$ph" "SELECT ar.replica_server_name FROM sys.availability_replicas ar JOIN sys.availability_groups g ON g.group_id = ar.group_id WHERE g.name = '$AG'"))"
+  # (its endpoint exists), and joins on the next pass; a removed one leaves the group, then its data claim goes
+  # (remove_replica). Nothing when the listing fails.
+  local change arg listing
+  if listing=$(q "$ph" "SELECT ar.replica_server_name FROM sys.availability_replicas ar JOIN sys.availability_groups g ON g.group_id = ar.group_id WHERE g.name = '$AG'"); then
+    while read -r change arg; do
+      case "$change" in
+        add)
+          [[ " ${up[*]} " = *" $arg "* ]] || continue
+          echo "Adding replica $STS-$arg"
+          qx "$ph" "ALTER AVAILABILITY GROUP [$AG] ADD REPLICA ON $(replica_spec "$arg")" || true ;;
+        remove) remove_replica "$arg" || true ;;
+        primary)
+          echo "the primary $arg is past mssql.availabilityGroup.replicas: fail over to another replica first" ;;
+      esac
+    done <<< "$(replica_changes "$primary" $listing)"
+  fi
 
   if [[ -n "$wup" ]]; then
     # The witness joins once there is a group; adding it needs the primary.

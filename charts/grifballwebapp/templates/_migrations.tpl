@@ -767,14 +767,26 @@ fi
 {{- end }}
 
 {{/*
-The availability group's backup retention, run on each replica after #known (every replica's full backups still in
-the folder, as recorded in its msdb) is filled: ranks the group's full backups as the single-server retention
-ranks one server's, deletes the ones not kept that this replica recorded writing, then this replica's log backups
-that ended before the oldest full backup the group keeps, when every replica answered (ALL).
+The availability group's backup retention, run on each replica after #known and #knownlog are filled (every
+replica's full and log backups still in the folder, as recorded in its msdb): ranks the group's full backups as the
+single-server retention ranks one server's, deletes the ones not kept that this replica recorded writing, then this
+replica's log backups that ended before the oldest full backup the group keeps, when every replica answered (ALL).
+The primary, when every replica answered, also takes on orphans: chart-named backups no replica recorded (written by
+a replica since scaled away or replaced, its msdb lost with it).
 */}}
 {{- define "grif.mssqlGroupRetentionSql" -}}
 DECLARE @path nvarchar(4000), @n int = 0;
 EXEC master.sys.xp_create_subdir N'\$$(BACKUP_DIR)';
+DECLARE @orphans bit = CASE WHEN N'\$$(ALL)' = N'1' AND EXISTS (SELECT 1 FROM sys.dm_hadr_availability_replica_states
+  WHERE is_local = 1 AND role_desc = N'PRIMARY') THEN 1 ELSE 0 END;
+SELECT f.full_filesystem_path AS path, CAST(f.last_write_time AS datetime) AS started
+INTO #orphan
+FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_*.bak') f
+WHERE @orphans = 1 AND f.is_directory = 0
+  AND f.file_or_directory_name = CONCAT(N'\$$(DB_NAME)_', RIGHT(f.file_or_directory_name, 19))
+  AND RIGHT(f.file_or_directory_name, 19) LIKE N'[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][_][0-9][0-9][0-9][0-9][0-9][0-9].bak'
+  AND NOT EXISTS (SELECT 1 FROM #known k WHERE k.path = f.full_filesystem_path);
+INSERT #known SELECT path, started FROM #orphan;
 SELECT path, started,
        CASE WHEN newest > \$$(KEEP_LAST)
                  AND (started < DATEADD(day, -\$$(KEEP_DAYS), SYSDATETIME())
@@ -789,7 +801,8 @@ DECLARE old CURSOR LOCAL FAST_FORWARD FOR
   WHERE p.gone = 1
     AND EXISTS (SELECT 1 FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_*.bak') f
                 WHERE f.full_filesystem_path = p.path AND f.is_directory = 0)
-    AND EXISTS (SELECT 1 FROM msdb.dbo.backupmediafamily m WHERE m.physical_device_name = p.path);
+    AND (EXISTS (SELECT 1 FROM msdb.dbo.backupmediafamily m WHERE m.physical_device_name = p.path)
+         OR EXISTS (SELECT 1 FROM #orphan o WHERE o.path = p.path));
 OPEN old; FETCH NEXT FROM old INTO @path;
 WHILE @@FETCH_STATUS = 0
 BEGIN
@@ -807,12 +820,17 @@ DECLARE oldlog CURSOR LOCAL FAST_FORWARD FOR
   SELECT f.full_filesystem_path
   FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_log_*.trn') f
   WHERE f.is_directory = 0
-    AND EXISTS (SELECT 1 FROM msdb.dbo.backupmediafamily m
-                JOIN msdb.dbo.backupset s ON s.media_set_id = m.media_set_id AND s.type = 'L'
-                WHERE m.physical_device_name = f.full_filesystem_path)
-    AND NOT EXISTS (SELECT 1 FROM msdb.dbo.backupmediafamily m
-                    JOIN msdb.dbo.backupset s ON s.media_set_id = m.media_set_id
-                    WHERE m.physical_device_name = f.full_filesystem_path AND s.backup_finish_date >= @base);
+    AND ((EXISTS (SELECT 1 FROM msdb.dbo.backupmediafamily m
+                  JOIN msdb.dbo.backupset s ON s.media_set_id = m.media_set_id AND s.type = 'L'
+                  WHERE m.physical_device_name = f.full_filesystem_path)
+          AND NOT EXISTS (SELECT 1 FROM msdb.dbo.backupmediafamily m
+                          JOIN msdb.dbo.backupset s ON s.media_set_id = m.media_set_id
+                          WHERE m.physical_device_name = f.full_filesystem_path AND s.backup_finish_date >= @base))
+         /* An orphaned one (the primary, every replica answered): last written before @base. */
+         OR (@orphans = 1 AND f.last_write_time < @base
+             AND f.file_or_directory_name = CONCAT(N'\$$(DB_NAME)_log_', RIGHT(f.file_or_directory_name, 19))
+             AND RIGHT(f.file_or_directory_name, 19) LIKE N'[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][_][0-9][0-9][0-9][0-9][0-9][0-9].trn'
+             AND NOT EXISTS (SELECT 1 FROM #knownlog k WHERE k.path = f.full_filesystem_path)));
 IF @base IS NOT NULL
 BEGIN
   OPEN oldlog; FETCH NEXT FROM oldlog INTO @path;

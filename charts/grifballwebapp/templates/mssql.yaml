@@ -180,10 +180,11 @@ spec:
   serviceName: {{ $ag.headlessServiceName }}
   # Every replica starts at once: the group is made once they're all up, and none waits on another's start.
   podManagementPolicy: Parallel
-  # A replica removed by scaling down takes its volumes with it (they only held a copy; the controller removes it
-  # from the group), so one added later starts empty and is seeded. Deleting the StatefulSet keeps them.
+  # Every claim stays on a scale (to 0 too: Sablier, kubectl scale) and on delete. When replicas is lowered, the
+  # controller deletes a removed replica's data claim itself, once SQL Server has taken it out of the group (never
+  # the primary's); its backup claim stays, as it may hold the only backups.
   persistentVolumeClaimRetentionPolicy:
-    whenScaled: Delete
+    whenScaled: Retain
     whenDeleted: Retain
   volumeClaimTemplates:
     - metadata:
