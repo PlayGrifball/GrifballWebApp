@@ -960,6 +960,10 @@ mssql:
     # Keeps the replicas (and the witness) on different nodes, unless mssql.affinity is set: required, preferred
     # or none.
     podAntiAffinity: required
+    # Keeps the standalone SQL Server's data and backup claims (mssql.persistence.claimName, mssql.backup.claimName)
+    # while the group is on, unmounted: turning the group on for a running release then prunes nothing, and its
+    # data is there to restore from. Set false once it is restored, to delete them.
+    keepStandaloneVolumes: true
     # Off: the group has no cluster manager (CLUSTER_TYPE = NONE) and you fail over by hand. On: CLUSTER_TYPE =
     # EXTERNAL, with the controller as the cluster manager. It promotes a synchronized secondary when the primary
     # has been gone afterSeconds, moves the primary off a pod that is shutting down, and restarts an old primary

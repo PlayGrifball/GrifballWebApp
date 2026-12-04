@@ -8,6 +8,7 @@ release:
 set:
   mssql.acceptEula: true
   mssql.availabilityGroup.enabled: true
+  migrations.backup.log.enabled: true
 tests:
   - it: runs the replicas as a StatefulSet with a volume each and HADR on
     template: templates/mssql.yaml
@@ -32,8 +33,10 @@ tests:
           any: true
       - isNull: { path: spec.strategy }
 
-  - it: has no shared data or backup claim, and no Deployment
+  - it: with keepStandaloneVolumes false, has no shared data or backup claim, and no Deployment
     template: templates/mssql.yaml
+    set:
+      mssql.availabilityGroup.keepStandaloneVolumes: false
     asserts:
       - hasDocuments: { count: 2 }
       - isKind: { of: Service }
@@ -336,3 +339,67 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: needs availabilityMode SYNCHRONOUS_COMMIT
+
+  - it: keeps the standalone data and backup claims (unmounted), so turning the group on prunes nothing
+    template: templates/mssql.yaml
+    asserts:
+      - hasDocuments: { count: 4 }
+      - equal: { path: metadata.name, value: mssql-data-pvc }
+        documentIndex: 0
+      - equal: { path: metadata.name, value: mssql-backup-pvc }
+        documentIndex: 1
+      - notContains:
+          path: spec.template.spec.volumes
+          content: { name: mssql-data }
+          any: true
+        documentSelector: { path: kind, value: StatefulSet }
+
+  - it: fails without log backups (the group needs FULL recovery, which the migration Job would set to SIMPLE)
+    template: templates/mssql.yaml
+    set:
+      migrations.backup.log.enabled: false
+    asserts:
+      - failedTemplate:
+          errorPattern: needs log backups
+
+  - it: fails with the preview reset (it drops the database, which SQL Server refuses in a group)
+    template: templates/mssql.yaml
+    set:
+      backend.config.Preview.Enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: preview reset
+
+  - it: fails with an edition that has no availability groups
+    template: templates/mssql.yaml
+    set:
+      mssql.edition: Express
+    asserts:
+      - failedTemplate:
+          errorPattern: Enterprise or Developer
+
+  - it: a replica is ready as the primary, or as a secondary whose databases are synchronizing (manual)
+    template: templates/mssql.yaml
+    documentSelector: { path: kind, value: StatefulSet }
+    asserts:
+      - matchRegex:
+          path: "spec.template.spec.containers[0].readinessProbe.exec.command[2]"
+          pattern: "role_desc = 'PRIMARY'.*synchronization_state NOT IN \\(1, 2\\)"
+
+  - it: with automatic failover, a secondary is ready only when synchronized, so a rollout waits for it
+    template: templates/mssql.yaml
+    documentSelector: { path: kind, value: StatefulSet }
+    set:
+      mssql.availabilityGroup.automaticFailover.enabled: true
+    asserts:
+      - matchRegex:
+          path: "spec.template.spec.containers[0].readinessProbe.exec.command[2]"
+          pattern: "synchronization_state NOT IN \\(2\\)"
+
+  - it: has no readiness probe without the group
+    template: templates/mssql.yaml
+    documentSelector: { path: kind, value: Deployment }
+    set:
+      mssql.availabilityGroup.enabled: false
+    asserts:
+      - isNull: { path: "spec.template.spec.containers[0].readinessProbe" }

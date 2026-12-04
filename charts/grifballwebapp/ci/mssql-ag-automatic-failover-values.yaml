@@ -9,3 +9,10 @@ mssql:
     replicas: 2
     automaticFailover:
       enabled: true
+migrations:
+  backup:
+    # The group needs FULL recovery, so log backups (and the retention that deletes them).
+    log:
+      enabled: true
+    retention:
+      enabled: true

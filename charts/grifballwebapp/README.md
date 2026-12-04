@@ -317,7 +317,18 @@ e.g. `local-path`) each replica's data stays on its node, and the group, not the
 SQL Server needs Enterprise or Developer edition for this (the chart's default is Developer, which is licensed
 for non-production only). It needs the chart's own SQL Server (`mssql.enabled`) and gives each replica its own
 data and backup volumes, so `mssql.persistence.existingClaim`, `mssql.backup.existingClaim` and
-`mssql.backup.nfs` can't be used.
+`mssql.backup.nfs` can't be used. A database in the group stays in the FULL recovery model, so it needs log backups
+(`migrations.backup.log.enabled`), and it can't be dropped, so not the preview reset (`backend.config.Preview`).
+
+**The volumes are fixed once the group exists.** They are the StatefulSet's `volumeClaimTemplates`, which Kubernetes
+doesn't let a release change: a new `mssql.persistence` or `mssql.backup` size, class or annotation fails the sync
+until it is reverted. To grow one, edit each PVC (`mssql-data-grif-mssql-0`, ...) by hand, where the storage class
+allows expansion, then delete the StatefulSet with `--cascade=orphan` and let the release make it again.
+
+**Turning it on for a running release.** The standalone SQL Server's claims (`mssql.persistence.claimName`,
+`mssql.backup.claimName`) stay, unmounted, while `keepStandaloneVolumes` is true (the default), so nothing is
+pruned. The replicas start empty: take a backup first (the scheduled one, or the migration Job's), restore it on the
+new primary (`migrations.restore`, or by hand), then set `keepStandaloneVolumes: false` to delete the old claims.
 
 **How it works.** `mssql.yaml` becomes a StatefulSet (`grif-mssql-0`, `-1`, ...) with `MSSQL_ENABLE_HADR=1`,
 each replica reachable by name through the headless `sqlserver-replicas` Service. A small controller
@@ -354,12 +365,14 @@ controller its cluster manager, in place of Pacemaker. It needs `availabilityMod
   can't commit, so nothing is written on the losing side.
 - **A lost primary.** With no replica claiming the primary role for `afterSeconds` (30), the controller promotes
   one (`ALTER AVAILABILITY GROUP ... FAILOVER`, never the forced kind): the last primary if it is back, else a
-  secondary it last saw synchronized (labelled `grif.playgrifball.com/mssql-synchronized: "true"`). It moves the
-  `primary` label, so the `sqlserver` Service follows. With none synchronized it waits for you: promoting one would
-  lose commits.
+  secondary it last saw synchronized (labelled `grif.playgrifball.com/mssql-synchronized: "true"`), else, with every
+  replica up (all restarted at once, so the labels are gone), the one whose log goes furthest in every database. It
+  moves the `primary` label, so the `sqlserver` Service follows. With none of those it waits for you, and its log
+  prints the command: promoting a replica that may be behind would lose commits.
 - **A primary shutting down** (a drain, an update) hands over first: the controller promotes a synchronized
   secondary as soon as it sees the pod terminating, and the primary's `preStop` waits (up to half of
-  `mssql.terminationGracePeriodSeconds`) until it is no longer primary before `SHUTDOWN`.
+  `mssql.terminationGracePeriodSeconds`) until it is no longer primary before `SHUTDOWN`. A replica is only Ready as
+  the primary or as a synchronized secondary, so a rollout waits for each to catch up before it stops the next.
 - **An old primary coming back** (its node was cut off, not down) still claims the role, with an older group
   sequence number. The controller restarts its pod; it comes back as a secondary and catches up.
 - **The controller itself** tolerates an unreachable node for 10 seconds, not five minutes, so it moves fast when
@@ -377,6 +390,15 @@ the custom-logic setup but not that call.
 The cluster type is fixed when the group is made: turning `automaticFailover` on for an existing clusterless group
 doesn't change it (the controller says so in its log). Make the group again: a backup of the databases, the
 StatefulSet's volumes deleted, and a restore on the new primary.
+
+**Promoting by hand with automatic failover** (when the controller waits for you): SQL Server refuses the plain
+commands below on this group. Run, on the replica with the latest data:
+
+```sh
+kubectl exec grif-mssql-1 -- sh -c '/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$SA_PASSWORD" -Q "EXEC sp_set_session_context @key = N'"'"'external_cluster'"'"', @value = N'"'"'yes'"'"'; ALTER AVAILABILITY GROUP [grif] FAILOVER"'
+```
+
+It needs the witness or the other replica up (a majority). The controller then moves the labels.
 
 **Failing over by hand** (without `automaticFailover`), from `grif-mssql-0` to `grif-mssql-1` (the commands wait
 for each other; replace `ag` with `mssql.availabilityGroup.name`, `grif` by default):

@@ -632,6 +632,7 @@
             "availabilityMode": { "enum": ["SYNCHRONOUS_COMMIT", "ASYNCHRONOUS_COMMIT"] },
             "headlessServiceName": { "type": "string", "minLength": 1 },
             "podAntiAffinity": { "enum": ["required", "preferred", "none"] },
+            "keepStandaloneVolumes": { "type": "boolean" },
             "automaticFailover": {
               "type": "object",
               "additionalProperties": false,

@@ -1,0 +1,65 @@
+#!/bin/bash
+# Unit tests of files/mssql-ag-controller.sh's decisions (which replica to promote, which role label a replica gets,
+# what it tells a person when it can't promote), with SQL Server and the Kubernetes API stubbed:
+# bash tests/mssql-ag-controller/run.sh
+set -u
+here=$(cd "$(dirname "$0")" && pwd)
+STS=grif-mssql SVC=sqlserver-replicas NAMESPACE=grif-x AG=grif MODE=SYNCHRONOUS_COMMIT
+LABEL=grif.playgrifball.com/mssql-role SA_PASSWORD=x REPLICAS=2 AUTO=1
+# shellcheck source=../../files/mssql-ag-controller.sh
+. "$here/../../files/mssql-ag-controller.sh"
+failures=0
+
+# Stubs: pod labels ("<pod>|<key>" -> value) and each replica's log position per database ("<i>" -> "db|lsn" lines).
+declare -A LABELS LSNS
+getlabel() { echo "${LABELS[$1|$2]:-}"; }
+lsns() { printf '%s' "${LSNS[$1]:-}"; }
+reset() { LABELS=(); LSNS=(); REPLICAS=2; AUTO=1; }
+
+check() {
+  local name=$1 want=$2 got=$3
+  if [[ "$got" == "$want" ]]; then echo "ok: $name"; else echo "FAIL: $name: got '$got', expected '$want'"; failures=$((failures + 1)); fi
+}
+
+# --- pick_candidate: which up replica to promote when none is primary ---
+reset; LABELS[grif-mssql-1|$LABEL]=primary; LABELS[grif-mssql-0|$SYNC_LABEL]=true
+check "the last primary, back, comes first" 1 "$(pick_candidate 0 1)"
+
+reset; LABELS[grif-mssql-1|$SYNC_LABEL]=true; LABELS[grif-mssql-0|$SYNC_LABEL]=false
+check "else a secondary last seen synchronized" 1 "$(pick_candidate 1)"
+
+reset; LABELS[grif-mssql-0|$SYNC_LABEL]=false
+check "never one that wasn't synchronized while another replica is down" "" "$(pick_candidate 0)"
+
+reset; LSNS[0]=$'GrifballWebApp|45000000012300001\nHangfire|9000000001000001'; LSNS[1]=$'GrifballWebApp|45000000012800001\nHangfire|9000000001000001'
+check "every replica up and no labels (all restarted): the one whose log goes furthest" 1 "$(pick_candidate 0 1)"
+
+reset; LSNS[0]=$'A|100\nB|200'; LSNS[1]=$'A|200\nB|100'
+check "no replica ahead in every database: none" "" "$(pick_candidate 0 1)"
+
+reset; LSNS[0]='A|99999999999999999999'; LSNS[1]='A|100000000000000000000'
+check "log positions beyond 64 bits compare as numbers" 1 "$(pick_candidate 0 1)"
+
+reset; REPLICAS=3; LSNS[0]='A|100'; LSNS[1]='A|200'
+check "no labels and a replica down: none (the down one may be ahead)" "" "$(pick_candidate 0 1)"
+
+reset; LSNS[0]=''; LSNS[1]=''
+check "every replica up, no databases yet: the first" 0 "$(pick_candidate 0 1)"
+
+# --- role_label: the label for a replica's role ---
+reset; AUTO=0
+check "manual: PRIMARY" primary "$(role_label PRIMARY)"
+check "manual: SECONDARY" secondary "$(role_label SECONDARY)"
+check "manual: RESOLVING is not a secondary" unknown "$(role_label RESOLVING)"
+check "manual: no role (a failed join) is not a secondary" unknown "$(role_label '')"
+AUTO=1
+check "automatic: RESOLVING keeps its label" "" "$(role_label RESOLVING)"
+check "automatic: SECONDARY" secondary "$(role_label SECONDARY)"
+
+# --- the command it gives a person when it can't promote ---
+reset
+msg=$(stuck_message)
+check "the message's command speaks as the cluster manager" 1 "$([[ "$msg" == *"sp_set_session_context @key = N'external_cluster', @value = N'yes'"* && "$msg" == *"ALTER AVAILABILITY GROUP [grif] FAILOVER"* ]] && echo 1)"
+
+[[ $failures -eq 0 ]] || { echo "$failures failed"; exit 1; }
+echo "all passed"

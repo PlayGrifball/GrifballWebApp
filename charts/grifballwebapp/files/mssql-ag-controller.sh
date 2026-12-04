@@ -49,6 +49,62 @@ IF NOT EXISTS (SELECT 1 FROM sys.database_mirroring_endpoints) CREATE ENDPOINT H
 GRANT CONNECT ON ENDPOINT::Hadr_endpoint TO ag_login"
 }
 
+# The role label for a replica in role $1: primary, secondary, or unknown (no role, RESOLVING, a failed join),
+# which neither Service selects. AUTO: nothing for RESOLVING, so a restarted primary keeps its label until it has a
+# role again (pick_candidate looks for it).
+role_label() {
+  case "$1" in
+    PRIMARY) echo primary ;;
+    SECONDARY) echo secondary ;;
+    *) [[ "$AUTO" = 1 && "$1" = RESOLVING ]] || echo unknown ;;
+  esac
+}
+
+# Each AG database's log position on replica $1, as "db|lsn" lines (a restarted, RESOLVING replica has them too).
+lsns() { q "$(host "$1")" "SELECT CONCAT(DB_NAME(database_id), '|', last_hardened_lsn) FROM sys.dm_hadr_database_replica_states WHERE is_local = 1"; }
+
+# Whether log position $1 >= $2: decimal numbers of any length (an LSN is numeric(25,0)); empty is the lowest.
+lsn_ge() {
+  local a=${1:-} b=${2:-}
+  [[ -z "$b" ]] && return 0
+  [[ -z "$a" ]] && return 1
+  [[ ${#a} -ne ${#b} ]] && { [[ ${#a} -gt ${#b} ]]; return; }
+  [[ ! "$a" < "$b" ]]
+}
+
+# AUTO, no primary: which of the up replicas ($@) to promote, or nothing. The last primary has every commit (it is
+# back, e.g. restarted); else a secondary last seen synchronized. With neither (every pod recreated at once, its
+# labels gone) and every replica up, the one whose log is furthest in every database. Never one that might be
+# behind: that loses commits, so it waits for a person instead.
+pick_candidate() {
+  local i x c db v ok dbs=()
+  for i in "$@"; do [[ "$(getlabel "$STS-$i" "$LABEL")" = primary ]] && { echo "$i"; return; }; done
+  for i in "$@"; do [[ "$(getlabel "$STS-$i" "$SYNC_LABEL")" = true ]] && { echo "$i"; return; }; done
+  [[ $# -eq $REPLICAS ]] || return 0
+  declare -A lsn
+  for i in "$@"; do
+    while IFS='|' read -r db v; do
+      [[ -z "$db" ]] && continue
+      lsn[$i|$db]=$v
+      [[ " ${dbs[*]} " = *" $db "* ]] || dbs+=("$db")
+    done <<< "$(lsns "$i")"
+  done
+  for c in "$@"; do
+    ok=1
+    for db in "${dbs[@]}"; do
+      for x in "$@"; do lsn_ge "${lsn[$c|$db]:-}" "${lsn[$x|$db]:-}" || ok=""; done
+    done
+    [[ -n "$ok" ]] && { echo "$c"; return; }
+  done
+}
+
+# What it tells a person when no replica is safe to promote: the command, as the cluster manager.
+stuck_message() {
+  echo "no primary, and no replica known to be synchronized. Promote the one with the latest data by hand (README," \
+    "Automatic failover): sqlcmd -C -S localhost -U sa -Q \"EXEC sp_set_session_context @key = N'external_cluster'," \
+    "@value = N'yes'; ALTER AVAILABILITY GROUP [$AG] FAILOVER\""
+}
+
 # When the group was first seen with no primary (AUTO), in epoch seconds; empty while it has one.
 NO_PRIMARY_SINCE=""
 
@@ -157,12 +213,10 @@ reconcile() {
     done
     primary=$best
   fi
+  local l
   for i in "${up[@]}"; do
-    if [[ "${roleOf[$i]}" = PRIMARY ]]; then label "$STS-$i" primary
-    elif [[ "${roleOf[$i]}" = SECONDARY || "$AUTO" != 1 ]]; then label "$STS-$i" secondary
-    fi
-    # AUTO: a RESOLVING replica keeps its label until it has a role: a restarted primary is still the one with
-    # every commit.
+    l=$(role_label "${roleOf[$i]}")
+    [[ -n "$l" ]] && label "$STS-$i" "$l"
   done
 
   if [[ "$AUTO" = 1 ]]; then
@@ -177,16 +231,11 @@ reconcile() {
         echo "no primary for $((now - NO_PRIMARY_SINCE))s; failing over after ${AFTER}s"
         return
       fi
-      # The last primary has every commit (it is back, e.g. restarted); else a secondary that was synchronized
-      # when last seen. Never one that wasn't: that loses commits, so it waits for a person instead.
-      local c=""
-      for i in "${up[@]}"; do [[ "$(getlabel "$STS-$i" "$LABEL")" = primary ]] && c=$i; done
-      if [[ -z "$c" ]]; then
-        for i in "${up[@]}"; do [[ "$(getlabel "$STS-$i" "$SYNC_LABEL")" = true ]] && { c=$i; break; }; done
-      fi
+      local c
+      c=$(pick_candidate "${up[@]}")
       [[ -z "$wup" ]] && echo "the witness is down: a promotion needs it unless every replica is up"
       if [[ -z "$c" ]]; then
-        echo "no primary, and no replica known to be synchronized: fail over by hand (see the chart's README)"
+        stuck_message
         return
       fi
       promote "$c"
@@ -266,6 +315,8 @@ reconcile() {
   done
 }
 
+# Sourced (tests/mssql-ag-controller/run.sh): the functions only.
+[[ "${BASH_SOURCE[0]}" != "$0" ]] && return 0
 while true; do
   reconcile
   sleep "${INTERVAL:-20}"

@@ -19,8 +19,18 @@
 {{- if and $ag.automaticFailover.enabled (ne $ag.availabilityMode "SYNCHRONOUS_COMMIT") }}
 {{- fail "mssql.availabilityGroup.automaticFailover needs availabilityMode SYNCHRONOUS_COMMIT: it only promotes a synchronized secondary" }}
 {{- end }}
+{{- if regexMatch "(?i)^(express|web)$" (toString $m.edition) }}
+{{- fail "mssql.availabilityGroup needs SQL Server Enterprise or Developer edition (mssql.edition), not Express or Web" }}
 {{- end }}
-{{- if and (not $agOn) (not $m.persistence.existingClaim) }}
+{{- if and .Values.migrations.enabled (include "grif.managesRecoveryModel" .) (not (include "grif.logBackups" .)) }}
+{{- fail "mssql.availabilityGroup needs log backups (migrations.backup.log.enabled): a database in the group stays in FULL recovery, and without them the migration Job sets SIMPLE, which SQL Server refuses" }}
+{{- end }}
+{{- if include "grif.previewReset" . }}
+{{- fail "mssql.availabilityGroup can't run with the preview reset (backend.config.Preview.Enabled): it drops the database, which SQL Server refuses while the database is in the group" }}
+{{- end }}
+{{- end }}
+{{- $standalone := or (not $agOn) $ag.keepStandaloneVolumes }}
+{{- if and $standalone (not $m.persistence.existingClaim) }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -45,7 +55,7 @@ spec:
 ---
 {{- end }}
 {{- with $m.backup }}
-{{- if and .enabled (not .existingClaim) (not $agOn) }}
+{{- if and .enabled (not .existingClaim) $standalone }}
 {{- if .nfs.server }}
 # Not namespaced: named after the namespace, so each release's export is its own.
 apiVersion: v1
@@ -318,6 +328,24 @@ spec:
                   {{- else }}
                   - SQLCMDPASSWORD="$SA_PASSWORD" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -b -Q "SHUTDOWN"
                   {{- end }}
+          {{- if $agOn }}
+          # Ready as the primary, or as a connected secondary whose databases are synchronizing (synchronized, with
+          # automatic failover): a rollout waits for each replica to catch up before it stops the next one.
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - >-
+                  SQLCMDPASSWORD="$SA_PASSWORD" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -h -1 -W -b -l 5 -Q
+                  "SET NOCOUNT ON; SELECT CASE WHEN r.role_desc = 'PRIMARY' THEN 1 WHEN r.role_desc = 'SECONDARY' AND
+                  r.connected_state = 1 AND NOT EXISTS (SELECT 1 FROM sys.dm_hadr_database_replica_states d WHERE
+                  d.is_local = 1 AND d.synchronization_state NOT IN ({{ ternary "2" "1, 2" (eq (include "grif.mssqlAGAuto" .) "true") }})) THEN 1 ELSE 0 END
+                  FROM sys.dm_hadr_availability_replica_states r WHERE r.is_local = 1" | grep -qx 1
+            periodSeconds: 10
+            timeoutSeconds: 15
+            failureThreshold: 3
+          {{- end }}
           ports:
             - name: sql
               containerPort: 1433
