@@ -381,7 +381,9 @@ controller its cluster manager, in place of Pacemaker. It needs `availabilityMod
 Measured on a three-node cluster with a client writing once a second through `sqlserver`: deleting the primary's
 pod cost one failed write (about 2 s); a primary that stopped answering (its process frozen) about 50 s, most of it
 `afterSeconds`; the frozen primary, woken, was restarted and rejoined with nothing lost. A real node loss behaves
-like the frozen process.
+like the frozen process. Losing the secondary stalled writes about 10 s (the session timeout), then they went on
+with the witness's vote; with the secondary and the witness both frozen, the primary committed nothing until they
+came back. Both replicas killed at once came back unlabelled and the controller promoted one, with no row lost.
 
 SQL Server only takes these role changes from a session that says it is the cluster manager
 (`sp_set_session_context 'external_cluster', 'yes'`), as Pacemaker's agent does; Microsoft's documentation describes
