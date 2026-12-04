@@ -2,7 +2,7 @@
 # release. Written by .github/scripts/apk-lock.sh (apk-lock.yml); change the packages line, not the rest.
 # packages: icu-libs tzdata postgresql18-client opus libsodium
 # alpine: 3.24.4
-# base: mcr.microsoft.com/dotnet/aspnet:11.0-alpine
+# base: mcr.microsoft.com/dotnet/aspnet:11.0-alpine@sha256:d39b72ad1534fa0faf52b488bffb0762df7ba269d120f0338713d4dda2a41bf5
 aarch64 icu-data-en 78.1-r0 3fa1dfb91a081f73c32a46f6ec054196caa37c9fd9569c433ddf6b29415dcf13
 aarch64 icu-libs 78.1-r0 2393882dcf1e3f5be98696665c3468dd0d2a85cd568d50abd232729863df9738
 aarch64 libncursesw 6.6_p20260516-r0 51a7aa4b3ec40b144d0801c0544e0a9f62e2a41d04b6067bb5e95786040741c6
