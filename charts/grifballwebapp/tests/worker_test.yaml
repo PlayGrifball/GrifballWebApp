@@ -339,3 +339,36 @@ tests:
       - notMatchRegex:
           path: metadata.name
           pattern: ^grif-discord$
+
+  - it: refuses worker.discord.enabled false without worker.enabled (the one backend would still run the bot)
+    template: templates/worker.yaml
+    set:
+      worker.discord.enabled: false
+    asserts:
+      - failedTemplate:
+          errorPattern: "worker.discord.enabled false needs worker.enabled"
+
+  - it: renders with worker.discord unset (null), as if enabled
+    template: templates/worker.yaml
+    set:
+      worker.enabled: true
+      worker.discord: null
+      backend.halo.mode: Gateway
+      backend.halo.gateway.url: http://gateway:8080/
+    asserts:
+      - hasDocuments: { count: 2 }
+
+  - it: with worker.discord.enabled false, makes no state claim (grif-discord was its only user)
+    template: templates/backend.yaml
+    set:
+      worker.enabled: true
+      worker.discord.enabled: false
+      backend.halo.mode: Gateway
+      backend.halo.gateway.url: http://gateway:8080/
+    asserts:
+      - notContains:
+          path: kind
+          content: PersistentVolumeClaim
+        documentSelector: { path: metadata.name, value: grif-backend-state, skipEmptyTemplates: true }
+      - hasDocuments: { count: 2 }
+
