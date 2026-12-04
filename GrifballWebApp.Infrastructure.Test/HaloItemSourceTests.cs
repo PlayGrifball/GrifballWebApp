@@ -2,6 +2,7 @@ using GrifballWebApp.Application.Spartan;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Infrastructure.Spartan;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -40,7 +41,19 @@ public class HaloItemSourceTests : SqliteContextFixture
 
     private readonly FakeCatalogs _catalogs = new();
 
-    private HaloItemSource Source() => new(Context, _halo, _catalogs, Options.Create(_options), _time, _state)
+    private readonly CancellationTokenSource _stopping = new();
+
+    [TearDown]
+    public void DisposeStopping() => _stopping.Dispose();
+
+    private IHostApplicationLifetime Lifetime()
+    {
+        var lifetime = Substitute.For<IHostApplicationLifetime>();
+        lifetime.ApplicationStopping.Returns(_stopping.Token);
+        return lifetime;
+    }
+
+    private HaloItemSource Source() => new(Context, _halo, _catalogs, Options.Create(_options), _time, _state, Lifetime())
     {
         Delay = (wait, _) =>
         {
@@ -93,7 +106,7 @@ public class HaloItemSourceTests : SqliteContextFixture
                 ("Inventory/h.json", "Owl", null, "image/png"),
             }));
             Assert.That(_halo.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(IHaloInfiniteClient.GameCmsGetItem)).First().GetArguments()[0], Is.EqualTo("Inventory/h.json"));
-            Assert.That(_waits, Is.EqualTo(new[] { TimeSpan.FromSeconds(2) }));
+            Assert.That(_waits, Is.EqualTo(new[] { TimeSpan.FromSeconds(1) }));
         }
     }
 
@@ -297,6 +310,46 @@ public class HaloItemSourceTests : SqliteContextFixture
             Assert.That(report.Read, Is.EqualTo(1));
             Assert.That((await Kept()).Single().Image, Is.Null);
             await _halo.DidNotReceive().GameCmsGetImage(Arg.Any<string>());
+        }
+    }
+
+    [Test]
+    public void ByDefault_ARunIsFiveMinutesOfReadsAtSixtyAMinute()
+        => Assert.That((new HaloItemOptions().ItemsPerMinute, new HaloItemOptions().ItemsPerRun), Is.EqualTo((60, 300)));
+
+    [TestCase(400, 600)]
+    [TestCase(1500, null)]
+    public async Task TheWaitBetweenTwoReads_IsWhatTheFirstLeftOfTheirGap(int readTakesMs, int? waitsMs)
+    {
+        Lists(("Inventory/a.json", "ArmorHelmet"), ("Inventory/b.json", "ArmorHelmet"));
+        foreach (var path in new[] { "Inventory/a.json", "Inventory/b.json" })
+            _halo.GameCmsGetItem(path, string.Empty).Returns(_ =>
+            {
+                _time.Advance(TimeSpan.FromMilliseconds(readTakesMs));
+                return Ok(new InGameItem());
+            });
+
+        await Source().RunAsync();
+
+        Assert.That(_waits, Is.EqualTo(waitsMs is { } ms ? new[] { TimeSpan.FromMilliseconds(ms) } : []));
+    }
+
+    [Test]
+    public async Task WhenTheAppIsStopping_TheRunEndsAfterTheReadItIsOn_AndKeepsIt()
+    {
+        Lists(("Inventory/a.json", "ArmorHelmet"), ("Inventory/b.json", "ArmorHelmet"));
+        _halo.GameCmsGetItem(Arg.Any<string>(), string.Empty).Returns(_ =>
+        {
+            _stopping.Cancel();
+            return Ok(new InGameItem());
+        });
+
+        var report = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.Read, Is.EqualTo(1));
+            Assert.That((await Kept()).Count(i => i.CheckedAt != null), Is.EqualTo(1));
         }
     }
 

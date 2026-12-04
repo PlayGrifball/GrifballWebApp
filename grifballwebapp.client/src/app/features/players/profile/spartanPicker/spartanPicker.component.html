@@ -30,7 +30,9 @@
         </button>
       }
     </div>
-    @if (shown().length === 0) {
+    @if (options().length === 0) {
+      <p class="hud-muted">Nothing to choose from yet.</p>
+    } @else if (shown().length === 0) {
       <p class="hud-muted">Nothing is called that.</p>
     }
   </div>
