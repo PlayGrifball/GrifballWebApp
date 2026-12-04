@@ -508,7 +508,11 @@ a deploy that skips the Job leaves the backend waiting rather than migrating wit
 **Argo CD.** The Job is a normal resource, not a hook, in sync wave -1: after the chart's Secret and the
 network policies (-3) and the database server and backup volume (-2), before the app (0). The backend
 changes only once the Job has succeeded; if it fails, the sync stops and the running backend is left as
-it was. The same holds on a first sync, where the Job creates the database once the server is up.
+it was. The same holds on a first sync, where the Job creates the database once the server is up. With
+`mssql.availabilityGroup`, the group's controller (and the witness) are in the replicas' wave (-2), not after it:
+the replicas turn ready only once the controller has formed the group, and Argo CD waits for a wave to be healthy
+before applying the next. A replica that can't turn ready (its node down, or a secondary still seeding) also holds
+every later sync at that wave until it does.
 
 **Helm.** Waves don't apply: the Job and the new backend start together, and the backend waits.
 
