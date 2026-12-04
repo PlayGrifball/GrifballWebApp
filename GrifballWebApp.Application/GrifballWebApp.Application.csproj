@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <!-- The XML doc file, next to the server's assembly in every build and the Docker publish: Swagger's
@@ -29,14 +29,14 @@
     <!-- MIT: the schedule recommendations' genetic algorithm (Scheduler) -->
     <PackageReference Include="GeneticSharp" Version="3.1.4" />
     <!-- The chats (GrifChat): Microsoft.Extensions.AI and its tool calls, with no provider (IChatClientFactory's, in Infrastructure) -->
-    <PackageReference Include="Microsoft.Extensions.AI" Version="10.11.0" />
-    <PackageReference Include="Microsoft.Extensions.Caching.Abstractions" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Extensions.AI" Version="11.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Caching.Abstractions" Version="11.0.0" />
     <!-- The chats' askers' questions a minute (Chat/ChatLimits) -->
     <PackageReference Include="System.Threading.RateLimiting" Version="10.0.14" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.14" />
-    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.14" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.14" />
-    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="11.0.0" />
     <!-- The historical import's retries of the Halo pulls (the version Microsoft.Extensions.Http.Polly brings) -->
     <PackageReference Include="Polly" Version="7.2.4" />
     <!-- [TranspilationSource]: the hubs' DTOs, for the typed SignalR client (the server's Teams hub; grifballwebapp.client/src/generated/signalr) -->

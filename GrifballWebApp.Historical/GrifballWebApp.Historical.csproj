@@ -6,7 +6,7 @@
     its database and workbook reader), registered by the Server (AddHistoricalImport). docs/historical-import.md.
   -->
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <!-- Its DTOs' and enums' <summary> comments reach the OpenAPI document (IncludeXmlComments, the server's Program.cs), as the

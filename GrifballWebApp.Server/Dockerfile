@@ -14,7 +14,7 @@
 # package's newest version; .github/scripts/apk-archive.sh publishes one immutable release per lock),
 # and checked against it. apk-lock.yml refreshes the lock. Fetched with curl, HTTPS only (redirects
 # included): Alpine's own wget can't refuse a redirect to http. The SDK image (the build's own) has curl.
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0-alpine@sha256:5562fd626eec39f6f53218f9b7d7856ab7195d51d846568304fbe85071a3b6e6 AS apk
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0-alpine AS apk
 ARG TARGETARCH
 ARG APK_RELEASES=https://github.com/PlayGrifball/GrifballWebApp/releases/download
 COPY GrifballWebApp.Server/apk.lock /apk.lock
@@ -37,7 +37,7 @@ RUN case "$TARGETARCH" in \
 # libdave (Discord voice's end-to-end encryption, which NetCord's voice client loads), built for Alpine by
 # .github/workflows/libdave.yml: downloaded from its release by the lock's version and checked against its sha256
 # (libdave.lock). Fetched with curl, HTTPS only, as above.
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0-alpine@sha256:5562fd626eec39f6f53218f9b7d7856ab7195d51d846568304fbe85071a3b6e6 AS libdave
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0-alpine AS libdave
 ARG TARGETARCH
 ARG LIBDAVE_RELEASES=https://github.com/PlayGrifball/GrifballWebApp/releases/download
 COPY GrifballWebApp.Server/libdave.lock /libdave.lock
@@ -55,7 +55,7 @@ RUN case "$TARGETARCH" in \
  && echo "$sha  /out/libdave.so" | sha256sum -c - > /dev/null \
  || { echo "libdave-$arch.so ($version): download failed or sha256 mismatch" >&2; exit 1; }
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine@sha256:486297ae006e95ee2ee3112a2c03e3d26e41fbbc64b7a29e28e7a18cc36b12bb AS base
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-alpine AS base
 
 # The PostgreSQL client (psql, pg_dump, pg_restore): the Helm chart's migration Job and backups on
 # Postgres (charts/grifballwebapp), as sqlcmd is on SQL Server. Its major version is the newest
@@ -84,7 +84,7 @@ WORKDIR /app
 EXPOSE 5295
 EXPOSE 7210
 
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0-alpine@sha256:5562fd626eec39f6f53218f9b7d7856ab7195d51d846568304fbe85071a3b6e6 AS build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0-alpine AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 #COPY ["grifballwebapp.client/nuget.config", "grifballwebapp.client/"]
@@ -140,7 +140,7 @@ ARG TARGETARCH
 # variable is an MSBuild property.) No analyzers, as in the build stage.
 ENV DebugType=none \
     RunAnalyzers=false
-RUN dotnet tool install --global dotnet-ef --version 10.0.14
+RUN dotnet tool install --global dotnet-ef --version 11.0.0
 ENV PATH="$PATH:/root/.dotnet/tools"
 WORKDIR /src
 RUN case "$TARGETARCH" in \
@@ -215,7 +215,7 @@ RUN mkdir -p /app/master-migrations \
 # for it (charts/grifballwebapp). One static binary; Microsoft publishes no image with a shell. Pinned
 # by checksum: a new version needs both checksums updated (sha256sum of each release asset). Fetched
 # like the apk stage's packages: curl, HTTPS only.
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0-alpine@sha256:5562fd626eec39f6f53218f9b7d7856ab7195d51d846568304fbe85071a3b6e6 AS sqlcmd
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0-alpine AS sqlcmd
 ARG TARGETARCH
 ARG SQLCMD_VERSION=v1.10.0
 RUN case "$TARGETARCH" in \
