@@ -500,7 +500,8 @@ internal sealed class UserMergeServiceUnitTests : ApplicationDbContextTests
     {
         await AddDiscordUser(111);
         var (to, from) = await TwoUsers();
-        Context.Users.Add(User.Seed(userName: "third", discordUserID: 111));
+        // A placeholder: the only other user that can hold it as a main while the source signs in with it
+        Context.Users.Add(User.Seed(userName: "third", isDummyUser: true, discordUserID: 111));
         await Context.SaveChangesAsync();
         await AddLogin(from.Id, "Discord", "111");
 
@@ -592,6 +593,26 @@ internal sealed class UserMergeServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task Merge_StrikesAndMmrAdjustmentsOfTheSource_BecomeTheTargets_ABanStillHolding()
+    {
+        var (to, from) = await TwoUsers();
+        var now = new DateTime(2026, 12, 2, 12, 0, 0, DateTimeKind.Utc);
+        Context.PlayerStrikes.Add(PlayerStrike.Give(from.Id, "Trolling", now, to.Id, StrikeBan.UntilLifted));
+        Context.MmrAdjustments.AddRange(from.AdjustMmr(100, "Missed a result", to.Id, now), from.AdjustMmr(-30, "Smurf", to.Id, now));
+        await Context.SaveChangesAsync();
+
+        await _service.Merge(to.Id, from.Id);
+
+        Context.ChangeTracker.Clear();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await Context.PlayerStrikes.Select(s => s.UserID).ToListAsync(), Is.EqualTo(new[] { to.Id }), "Their ban follows the person");
+            Assert.That(await Context.MmrAdjustments.Select(a => a.UserID).ToListAsync(), Is.EqualTo(new[] { to.Id, to.Id }));
+            Assert.That(await Context.Users.AnyAsync(u => u.Id == from.Id), Is.False);
+        }
+    }
+
+    [Test]
     public async Task Matchmaking_TargetWithoutGames_TakesTheSourcesRecord()
     {
         var (to, from) = await TwoUsers();
@@ -635,6 +656,20 @@ internal sealed class UserMergeServiceUnitTests : ApplicationDbContextTests
             Assert.That(reschedules.Select(x => x.RequestedByUserID), Is.All.EqualTo(to.Id));
             Assert.That(reschedules.Single(x => x.Reason == "late").ApprovedByUserID, Is.EqualTo(to.Id));
         }
+    }
+
+    [Test]
+    public async Task StaffActions_TheSourceMade_MoveToTheTarget()
+    {
+        var (to, from) = await TwoUsers();
+        var at = new DateTime(2026, 12, 2, 10, 0, 0, DateTimeKind.Utc);
+        Context.StaffActions.AddRange(StaffAction.Record(from.Id, at, "Season edited", "theirs"), StaffAction.Record(to.Id, at, "Season edited", "already the target's"));
+        await Context.SaveChangesAsync();
+
+        await _service.Merge(to.Id, from.Id);
+
+        Context.ChangeTracker.Clear();
+        Assert.That(await Context.StaffActions.Select(x => x.ActorUserID).ToListAsync(), Is.All.EqualTo(to.Id), "None is left on the user the merge deletes");
     }
 
     [Test]

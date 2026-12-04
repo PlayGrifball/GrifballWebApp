@@ -1,4 +1,5 @@
 using GrifballWebApp.Application.Database;
+using GrifballWebApp.Application.Identity;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Domain.Shared;
 using Microsoft.EntityFrameworkCore;
@@ -129,6 +130,23 @@ public class UserMergeAuditService
         UndoNote = m.UndoNote,
     });
 
+    /// <summary>The rows back as the manifest had them, and then the two users' sign-ins as their own rules want them.</summary>
+    private async Task PutBack(UserMerge merge, MergeManifest manifest, CancellationToken ct)
+    {
+        _context.AccountRuleDeferred = true;
+        try
+        {
+            await new MergeManifestPlayer(_context).UndoAsync(manifest, ct);
+            var without = await _context.SettleAfterUndo([merge.SourceUserID, merge.TargetUserID], merge.MergedAt, ct);
+            if (without.Count > 0)
+                throw new MergeUndoRefusedException($"Can't undo: it would leave a main account nobody could sign in with ({string.Join(", ", without)}).");
+        }
+        finally
+        {
+            _context.AccountRuleDeferred = false;
+        }
+    }
+
     /// <summary>
     /// Puts back what the merge changed (<see cref="MergeManifestPlayer"/>), in one transaction, and marks it undone.
     /// Refused (<see cref="MergeUndoRefusedException"/>, nothing changed) when it was undone already, when a later merge
@@ -161,7 +179,7 @@ public class UserMergeAuditService
         await _context.StartTransactionAsync(ct);
         try
         {
-            await new MergeManifestPlayer(_context).UndoAsync(manifest, ct);
+            await PutBack(merge, manifest, ct);
             var record = await _context.UserMerges.FirstAsync(m => m.UserMergeID == mergeId, ct);
             // Undone by someone else since it was read: refused, and nothing is put back
             if (record.Undo(_time.GetUtcNow().UtcDateTime, _currentUser.GetCurrentUserId(), note) == UserMergeUndo.AlreadyUndone)

@@ -57,7 +57,7 @@ public class StringMenuInteractionsTests
         // Act
         await _handler.VoteToKick(_discordContext, 1);
         // Assert
-        await _discordContext.AssertSendResponse("You must set your gamertag first");
+        await _discordContext.AssertSendResponse("You need a gamertag first: use /verify");
     }
 
     [Test]

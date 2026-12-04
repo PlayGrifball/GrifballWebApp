@@ -139,6 +139,43 @@ public class ServerLocksUnitTests
     }
 
     [Test]
+    public async Task AWaitPastItsLimit_GivesUp_AndClosesTheConnection()
+    {
+        Held(refusals: int.MaxValue); // Someone else holds it for good
+        await using var context = SqlServer();
+        var maxWait = TimeSpan.FromSeconds(5);
+
+        var acquiring = context.Database.AcquireLockAsync(Name, _time, maxWait, CancellationToken.None);
+        for (var i = 0; i < 100 && _connection.Sent.Count < 1; i++)
+            await Task.Yield();
+        _time.Advance(maxWait);
+
+        using (Assert.EnterMultipleScope())
+        {
+            await Assert.ThatAsync(() => acquiring.WaitAsync(TimeSpan.FromSeconds(30)), Throws.InstanceOf<TimeoutException>());
+            Assert.That(_connection.Closed, Is.EqualTo(1));
+            Assert.That(_connection.Sent.Any(c => c.Sql.Contains("sp_releaseapplock", StringComparison.Ordinal)), Is.False, "It never held the lock");
+        }
+    }
+
+    [Test]
+    public async Task TheQueueLockOfTheUseCases_PastItsWait_IsQueueBusy()
+    {
+        Held(refusals: int.MaxValue);
+        await using var context = SqlServer();
+        var locks = new ContextDatabaseLocks(context, _time);
+        var maxWait = TimeSpan.FromSeconds(5);
+
+        var acquiring = locks.AcquireQueueLockAsync(maxWait);
+        for (var i = 0; i < 100 && _connection.Sent.Count < 1; i++)
+            await Task.Yield();
+        _time.Advance(maxWait);
+
+        await Assert.ThatAsync(() => acquiring.WaitAsync(TimeSpan.FromSeconds(30)),
+            Throws.InstanceOf<GrifballWebApp.Application.Matchmaking.QueueBusyException>().With.Message.EqualTo(GrifballWebApp.Application.Matchmaking.QueueBusyException.Reply));
+    }
+
+    [Test]
     public async Task ANullClock_IsRefused_BeforeTheConnectionIsOpened()
     {
         Held(refusals: 0);

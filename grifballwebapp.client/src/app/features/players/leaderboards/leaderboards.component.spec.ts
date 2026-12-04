@@ -181,7 +181,7 @@ describe('LeaderboardsComponent', () => {
     });
     fixture.detectChanges();
     showTab('Kills');
-    expect(el().querySelector('tbody td:nth-child(4)')!.textContent!.trim()).toBe('30 (1 by vote)');
+    expect(el().querySelector('tbody td:nth-child(4)')!.textContent!.trim()).toBe('30 (1 by vote or staff)');
     showTab('Games played');
     expect(el().querySelector('tbody td:nth-child(4)')!.textContent!.trim()).toBe('30');
   });

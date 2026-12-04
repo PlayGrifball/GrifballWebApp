@@ -26,6 +26,9 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
     public const string LateLeagueRecord = "MMR >= 0 AND Wins >= 0 AND Losses >= 0 AND WinStreak >= 0 AND LossStreak >= 0"
         + " AND (WinStreak = 0 OR LossStreak = 0) AND WinStreak <= Wins AND LossStreak <= Losses";
 
+    /// <summary>Late League low priority lasts from none to <see cref="User.MaxLowPriorityGames"/> games.</summary>
+    public static readonly string LowPriorityGames = $"LowPriorityGames >= 0 AND LowPriorityGames <= {User.MaxLowPriorityGames}";
+
     public void Configure(EntityTypeBuilder<User> entity)
     {
         entity.ToTable("Users", "Auth", tb =>
@@ -35,11 +38,14 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
             tb.HasCheckConstraint("CK_Auth_Users_RegionHasSource", RegionHasSource);
             tb.HasCheckConstraint("CK_Auth_Users_KnownProfilePicture", KnownProfilePicture);
             tb.HasCheckConstraint("CK_Auth_Users_LateLeagueRecord", LateLeagueRecord);
+            tb.HasCheckConstraint("CK_Auth_Users_LowPriorityGames", LowPriorityGames);
         });
 
         entity.Property(e => e.DisplayName).HasMaxLength(User.DisplayNameMaxLength);
         entity.Property(e => e.ProfilePicture).HasDefaultValue(ProfilePictureChoice.Spartan).HasSentinel(ProfilePictureChoice.Spartan);
         entity.Property(e => e.Theme).HasMaxLength(User.ThemeMaxLength);
+        // None by default, in the database too: a row written by a model from before low priority leaves it out
+        entity.Property(e => e.LowPriorityGames).HasDefaultValue(0);
 
         // Worked out from the user name, not stored
         entity.Ignore(e => e.IsImportPlaceholder);

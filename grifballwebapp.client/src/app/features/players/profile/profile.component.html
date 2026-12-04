@@ -52,25 +52,10 @@
     }
 
     @if (accountService.personID() === userID()) {
-      @if (settingGamertag()) {
-      <section class="hud-section hud-panel hud-panel--soft" aria-labelledby="profile-gamertag">
-        <h2 id="profile-gamertag" class="hud-h2">Gamertag</h2>
-        <p>Please set your gamertag to assist with stat tracking</p>
-        <form class="app-form" #form="ngForm" (ngSubmit)="setGamertag()">
-          <mat-form-field appearance="outline" class="app-full-width">
-            <mat-label>Gamertag</mat-label>
-            <input matInput required [(ngModel)]="gamertag" name="gamertag">
-            <app-error-message [control]="form.controls['gamertag']" />
-          </mat-form-field>
-          <button mat-flat-button [disabled]="!form.form.valid">
-            Set Gamertag
-          </button>
-        </form>
-      </section>
-      }
-
       <!-- The owner's own settings: their code loads after the page's, so other visitors never download it; the server still renders them -->
       @defer (on immediate; hydrate on immediate) {
+        <app-xbox-verification [userID]="userID()" />
+
         <section class="hud-section hud-panel hud-panel--soft">
           <app-linked-accounts />
         </section>
@@ -178,7 +163,7 @@
 
           <div class="stat-card hud-panel">
             <span class="hud-label">Games Played</span>
-            <span class="stat-val">{{career.gamesPlayed}}@if (career.gamesDecidedByVote) {<span class="hud-muted text-xs"> ({{career.gamesDecidedByVote}} by vote)</span>}</span>
+            <span class="stat-val">{{career.gamesPlayed}}@if (career.gamesDecidedByVote) {<span class="hud-muted text-xs"> ({{career.gamesDecidedByVote}} by vote or staff)</span>}</span>
             <span class="stat-sub hud-muted">{{career.seasonsCount}} seasons</span>
           </div>
 
@@ -358,7 +343,7 @@
                     }
                   </td>
                   <td><span class="game-pill-sm">{{l.gameVersionName}}</span></td>
-                  <td class="hud-num">{{l.gamesPlayed}}@if (l.gamesDecidedByVote) {<span class="hud-muted"> ({{l.gamesDecidedByVote}} by vote)</span>}</td>
+                  <td class="hud-num">{{l.gamesPlayed}}@if (l.gamesDecidedByVote) {<span class="hud-muted"> ({{l.gamesDecidedByVote}} by vote or staff)</span>}</td>
                   <td class="hud-num font-mono">{{l.wins}}-{{l.losses}}</td>
                   <td class="hud-num font-mono">{{l.winPercent != null ? l.winPercent + '%' : '-'}}</td>
                   <td class="hud-num font-mono hud-accent">{{l.goals}}</td>
@@ -376,7 +361,7 @@
           </table>
         </div>
         @if (lateLeagueByVote()) {
-          <p class="hud-muted vote-note">A game decided by its players' vote counts in GP and W-L only: it has no box score, so no goals, kills or stops.</p>
+          <p class="hud-muted vote-note">A game decided by its players' vote or by staff counts in GP and W-L only: it has no box score, so no goals, kills or stops.</p>
         }
       </section>
     }

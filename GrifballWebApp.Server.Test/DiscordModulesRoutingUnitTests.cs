@@ -101,7 +101,6 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
     private readonly FakeRestRequestHandler _rest = new();
     private readonly List<InteractionCallbackProperties> _callbacks = [];
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(Now));
-    private readonly ISetGamertagService _setGamertag = Substitute.For<ISetGamertagService>();
     private readonly IDiscordGamertagSetter _discordSetter = Substitute.For<IDiscordGamertagSetter>();
     private ServiceProvider? _services;
 
@@ -179,7 +178,6 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
         var vods = new VodService(Db, null!, MsOptions.Create(new YouTubeOptions()), null!);
         var leaderboards = new LeaderboardsService(Db, stats, new MatchmakingStatsService(Db), Substitute.For<IDistributedCache>(), new RecordingLogger<LeaderboardsService>());
         var recentMatches = new DiscordCommandsHandler(lookups, new GrifballWebApp.Application.Tools.HaloTools(Db, new GrifballWebApp.Application.XboxAccounts.XboxAccountService(Db)));
-        _setGamertag.SetGamertag(Arg.Any<int>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns((string?)null);
         _discordSetter.SetGamertagForDiscordUser(Arg.Any<ulong>(), Arg.Any<string?>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns((string?)null);
         var admin = new AdminCommandsHandler(caller, lookups, reschedules,
             new GrifballWebApp.Application.Commissioner.CommissionerDashboardService(reschedules, new GrifballWebApp.Application.EventOrganizer.EventOrganizerService(Db),
@@ -192,11 +190,16 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
             .AddSingleton<ApplicationCommandService<ApplicationCommandContext>>(SlashCommands)
             .AddSingleton(new HelpCommandsHandler(SlashCommands, urls))
             .AddSingleton(admin)
+            .AddSingleton(new LowPriorityCommandsHandler(caller, lookups, new GrifballWebApp.Application.Matchmaking.LowPriorityService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db), MsOptions.Create(new GrifballWebApp.Application.Discord.DiscordOptions()))))
+            .AddSingleton(new LateLeagueStaffCommandsHandler(caller, lookups,
+                new GrifballWebApp.Application.Matchmaking.LateLeagueStaffService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db), new QueueRepository(Db), MsOptions.Create(new GrifballWebApp.Application.Discord.DiscordOptions()), _time),
+                new GrifballWebApp.Application.Matchmaking.PlayerStrikeService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db), _time), new GrifballWebApp.Application.Matchmaking.MmrAdjustmentService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db), _time)))
             .AddSingleton(new PersonalCommandsHandler(caller, lookups, membership, queue, null!, new RegionService(Db),
                 new UserGamertagClaimService(Db, new GamertagMatching(Db), _time, MsOptions.Create(new UserClaimOptions())), signups, seasons,
                 new AvailabilityService(Db), reschedules, urls, new SignupButtonHandler(Db, signups, urls), suggestions))
             .AddSingleton(suggestions)
             .AddSingleton(new BrowseCommandsHandler(leaderboards, new MatchmakingStatsService(Db), new HomeEventsService(new GrifballWebApp.Application.Seasons.SeasonVisibility(Db, _time), _time), new QuickSearchService(Db, new GrifballWebApp.Application.Seasons.SeasonVisibility(Db, _time)), lookups, urls))
+            .AddSingleton(new LateLeagueEventCommandsHandler(new LateLeagueEventService(Db, _time), urls))
             .AddSingleton(new SeasonCommandsHandler(lookups, seasons, new TeamStandingsService(Db), new MatchPlannerService(Db), new GradesService(Db), signups, brackets, urls))
             .AddSingleton(new PlayerCommandsHandler(lookups, caller, new ProfileStatsService(Db, stats, new MatchmakingStatsService(Db)), new ProfileCommendationsService(Db),
                 new DeploymentHistoryService(Db, _time), vods, urls, null!))
@@ -204,7 +207,7 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
             .AddSingleton(new MatchCommandsHandler(lookups, seasonMatches, new MatchDetailsService(Db), urls, null!, null!))
             .AddSingleton(recentMatches)
             .AddSingleton(new UserCommandsHandler(caller, _discordSetter))
-            .AddSingleton(new DiscordSetGamertag(Db, Substitute.For<UserManager<User>>(Substitute.For<IUserStore<User>>(), null, null, null, null, null, null, null, null), _setGamertag, Substitute.For<IUserMergeService>()))
+            .AddSingleton(new DiscordVerifyPrompt(urls))
             .AddSingleton(new MatchmakingButtonHandler(membership, Substitute.For<IServiceScopeFactory>(), Db, null!, null!, new RecordingLogger<MatchmakingButtonHandler>()))
             .AddSingleton(new SignupButtonHandler(Db, signups, urls))
             .AddSingleton(new MatchmakingStringMenuHandler(Db, null!, null!))
@@ -291,6 +294,19 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
     [TestCase("admin claims list", "", "Pending gamertag claims")]
     [TestCase("admin claims approve", "claim={claimA}", "Approved.")]
     [TestCase("admin claims reject", "claim={claimB}|reason=No", "Rejected.")]
+    [TestCase("admin lowpriority list", "", LowPriorityCommandsHandler.NoneOnIt)]
+    [TestCase("admin lowpriority set", "player=Staffer|games=0", "Not on low priority.")]
+    [TestCase("admin lateleague end", "match=id:999|winner=1", LateLeagueStaffCommandsHandler.NoSuchMatch)]
+    [TestCase("admin lateleague cancel", "match=#999|requeue=true", LateLeagueStaffCommandsHandler.NoSuchMatch)]
+    [TestCase("admin lateleague swap", "match=999|player=Staffer|other=Staffer", LateLeagueStaffCommandsHandler.NoSuchMatch)]
+    [TestCase("admin lateleague queue-add", "player=Staffer", "Added to the queue.")]
+    [TestCase("admin lateleague queue-remove", "player=Staffer", "They are not in the queue.")]
+    [TestCase("admin lateleague queue-clear", "", LateLeagueStaffCommandsHandler.QueueWasEmpty)]
+    [TestCase("admin strike give", "player=Staffer|reason=No show|until_lifted=true", "Strike given, banned from the queue until lifted.")]
+    [TestCase("admin strike give", "player=Staffer|reason=No show|hours=2|days=1", LateLeagueStaffCommandsHandler.OneBanOnly)]
+    [TestCase("admin strike lift", "player=Staffer", LateLeagueStaffCommandsHandler.NoBansInForce)]
+    [TestCase("admin strike list", "player=Staffer", LateLeagueStaffCommandsHandler.NoStrikes)]
+    [TestCase("admin rating adjust", "player=Staffer|change=10|reason=Corrected", "MMR 1000 -> 1010 (+10). Wins, losses and streaks are unchanged.")]
     [TestCase("reschedule suggest", "match={match}", "I have no time to suggest for that match: its season has no timeslots left, or it's missing a team.")]
     [TestCase("reschedule pending", "", "Pending reschedules")]
     [TestCase("reschedule decide", "request=999|approve=true|notes=Fine", "Reschedule request not found")]
@@ -309,6 +325,8 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
     [TestCase("leaderboard rank", "player=Staffer", "Staffer: all-time ranks")]
     [TestCase("lateleague seasons", "", "Late League seasons")]
     [TestCase("lateleague season", "season=nonsense", BrowseCommandsHandler.NoSuchLateLeagueSeason)]
+    [TestCase("lateleague event", "", LateLeagueEventCommandsHandler.NoEventsYet)]
+    [TestCase("lateleague event", "event=nonsense", LateLeagueEventCommandsHandler.NoSuchEvent)]
     [TestCase("events", "", "Upcoming events")]
     [TestCase("search", "query=winter", "Search: winter")]
     [TestCase("season list", "", "Seasons")]
@@ -345,17 +363,26 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
         AssertReplied(result, expected);
     }
 
+    private static string VerifyPrompt => new DiscordVerifyPrompt(new GrifballWebApp.Application.UrlService("https://grif.test")).Message;
+
     [Test]
-    public async Task SetGamertag_SetsTheGamertagTyped_ForTheCaller()
+    public async Task Verify_PointsTheCallerToTheSite_WithoutTakingAGamertag()
     {
-        await Seed();
-        var services = Services();
-        var interaction = new SlashCommandInteraction(DiscordInteractionJson.SubCommand("setgamertag", CallerDiscordID, OptionsOf("gamertag=NewTag")), null, SendResponse, Rest());
+        var interaction = new SlashCommandInteraction(DiscordInteractionJson.SubCommand("verify", CallerDiscordID, OptionsOf("")), null, SendResponse, Rest());
 
-        var result = await SlashCommands.ExecuteAsync(new ApplicationCommandContext(interaction, null!), services);
+        var result = await SlashCommands.ExecuteAsync(new ApplicationCommandContext(interaction, null!), Services());
 
-        AssertReplied(result, "Gamertag has been set");
-        await _setGamertag.Received(1).SetGamertag(int.Parse(_seeded["{caller}"]), "NewTag", Arg.Any<CancellationToken>());
+        AssertReplied(result, VerifyPrompt);
+    }
+
+    [Test]
+    public async Task TheVerifyGamertagButton_PointsTheCallerToTheSite()
+    {
+        var interaction = new ButtonInteraction(DiscordInteractionJson.Button("set_gamertag", CallerDiscordID), null, SendResponse, Rest());
+
+        var result = await ButtonModules.ExecuteAsync(new ButtonInteractionContext(interaction, null!), Services());
+
+        AssertReplied(result, VerifyPrompt);
     }
 
     [TestCase("join_queue", "You are already in the Late League queue!")]
@@ -373,22 +400,6 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
         AssertReplied(result, expected);
     }
 
-    [Test]
-    public async Task TheSetGamertagButton_OpensItsModal()
-    {
-        await Seed();
-        var services = Services();
-        var interaction = new ButtonInteraction(DiscordInteractionJson.Button("set_gamertag", CallerDiscordID), null, SendResponse, Rest());
-
-        var result = await ButtonModules.ExecuteAsync(new ButtonInteractionContext(interaction, null!), services);
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(result, Is.Not.InstanceOf<IFailResult>(), (result as IFailResult)?.Message);
-            Assert.That(_callbacks.Single().Type, Is.EqualTo(InteractionCallbackType.Modal));
-        }
-    }
-
     [TestCase("votetokick:999", "This match does not exist")]
     [TestCase("draftpick:{season}:{caller}:0", "Hey <@909090>, This player has not signed up")]
     public async Task AStringMenu_ReachesItsHandlerMethod_WithItsArguments(string customId, string expected)
@@ -400,19 +411,6 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
         var result = await StringMenuModules.ExecuteAsync(new StringMenuInteractionContext(interaction, null!), services);
 
         AssertReplied(result, expected);
-    }
-
-    [Test]
-    public async Task TheSetGamertagModal_SetsTheGamertagInItsTextInput()
-    {
-        await Seed();
-        var services = Services();
-        var interaction = new ModalInteraction(DiscordInteractionJson.Modal("set_gamertag", "gamertag", "NewTag", CallerDiscordID), null, SendResponse, Rest());
-
-        var result = await ModalModules.ExecuteAsync(new ModalInteractionContext(interaction, null!), services);
-
-        AssertReplied(result, "Gamertag has been set");
-        await _setGamertag.Received(1).SetGamertag(int.Parse(_seeded["{caller}"]), "NewTag", Arg.Any<CancellationToken>());
     }
 
     [TestCase("Profile")]

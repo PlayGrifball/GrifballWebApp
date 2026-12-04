@@ -9,13 +9,13 @@ import { MatchmakingPlayerStatDto } from '../models/matchmaking-player-stat-dto'
 export interface MatchmakingQueueDto {
 
   /**
-   * Its games played to a result: reported, or decided by its players' vote.
+   * Its games played to a result: reported, or decided by its players' vote or by staff.
    */
   gameCount: number;
   players: Array<MatchmakingPlayerStatDto>;
 
   /**
-   * Of GrifballWebApp.Application.LateLeague.MatchmakingQueueDto.GameCount, those decided by vote: a result with no box score.
+   * Of GrifballWebApp.Application.LateLeague.MatchmakingQueueDto.GameCount, those decided by vote or by staff: a result with no box score.
    */
   voteDecidedGameCount: number;
 }

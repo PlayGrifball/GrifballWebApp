@@ -66,6 +66,11 @@ export const APP_ROUTES: Routes = [
     title: 'Login'
   },
   {
+    path: 'verify',
+    loadComponent: () => import('./features/players/verify/verify.component').then(m => m.VerifyComponent),
+    title: 'Verify your gamertag'
+  },
+  {
     path: 'register',
     loadComponent: () => import('./features/account/register/register.component').then(m => m.RegisterComponent),
     title: 'Register'
@@ -222,6 +227,23 @@ export const APP_ROUTES: Routes = [
     title: 'Late League'
   },
   {
+    path: 'late-league/events/new',
+    loadComponent: () => import('./features/lateLeague/lateLeagueEventForm/lateLeagueEventForm.component').then(m => m.LateLeagueEventFormComponent),
+    title: 'New Late League event',
+    canActivate: [isStaffGuard]
+  },
+  {
+    path: 'late-league/events/:eventID',
+    loadComponent: () => import('./features/lateLeague/lateLeagueEvent/lateLeagueEvent.component').then(m => m.LateLeagueEventComponent),
+    title: 'Late League event'
+  },
+  {
+    path: 'late-league/events/:eventID/edit',
+    loadComponent: () => import('./features/lateLeague/lateLeagueEventForm/lateLeagueEventForm.component').then(m => m.LateLeagueEventFormComponent),
+    title: 'Edit Late League event',
+    canActivate: [isStaffGuard]
+  },
+  {
     path: 'blog',
     loadComponent: () => import('./features/blog/blogList/blogList.component').then(m => m.BlogListComponent),
     title: 'Blog'
@@ -273,6 +295,13 @@ export const APP_ROUTES: Routes = [
     loadComponent: () => import('./features/league/statFlags/statFlags.component').then(m => m.StatFlagsComponent),
     title: 'Stat Flags',
     // Commissioners or sysadmins, matching the API's role check and the match page's own marker
+    canActivate: [isStaffGuard]
+  },
+  {
+    path: 'audit-log',
+    loadComponent: () => import('./features/admin/auditLog/auditLog.component').then(m => m.AuditLogComponent),
+    title: 'Audit Log',
+    // Commissioners or sysadmins, matching the API's role check
     canActivate: [isStaffGuard]
   },
   {

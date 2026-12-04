@@ -9,7 +9,7 @@ command's subcommands. The handlers are in `GrifballWebApp.Server/Commands`.
 - **Anyone.** Every command for a page the site shows signed out (`[AllowAnonymous]`) works without an account or a
   gamertag.
 - **Personal commands** run as the site account linked to the caller's Discord account. A caller with no account, or no
-  gamertag, gets the Set Gamertag button: the same flow as the queue's (`DiscordCaller`).
+  gamertag, gets the Verify Gamertag button (the bot's link to proving it on the site): the same flow as the queue's (`DiscordCaller`).
 - **Staff commands** need the role the site's endpoint names, held by that linked account. Some are the commissioner's
   alone, as on the site. The bot makes no permission checks of its own. A Discord role grants nothing; only the site's
   Identity roles count.
@@ -56,7 +56,7 @@ test sends every registered command and fails one whose first answer isn't a def
 | `/match info` | A season match: when, result, games |
 | `/match game` | A Halo game by its match ID |
 | `/leaderboard top\|rank` | The all-time boards |
-| `/lateleague seasons\|season` | Late League seasons and their top players |
+| `/lateleague seasons\|season\|event` | Late League seasons and their top players; a Late League event's top 10 (with none named, the current event, else the latest; its autocomplete offers the events that have started) |
 | `/events` | Upcoming signups, drafts and seasons |
 | `/search` | Players, teams and seasons |
 | `/queue status` | The Late League queue's size, and the caller's place in it |
@@ -67,7 +67,7 @@ test sends every registered command and fails one whose first answer isn't a def
 
 | Command | Same as on the site |
 |---|---|
-| `/setgamertag` | Set your gamertag (makes the account if there is none) |
+| `/verify` | Prove your gamertag is yours (a link to the site, which offers Sign in with Xbox and the Xbox account connected to your Discord; typing a gamertag is for sysadmins) |
 | `/queue join\|leave` | The queue page's Join and Leave (also the queue message's buttons) |
 | `/me region` | Profile: region. With no region given, a modal to pick it from (a radio group of the regions and None) |
 | `/me claim\|claims` | Profile: claim a past gamertag, your claims |
@@ -86,6 +86,10 @@ test sends every registered command and fails one whose first answer isn't a def
 | `/admin match report\|forfeit\|undo\|time` | Commissioner |
 | `/admin season generate`, `/admin bracket create\|seed`, `/admin draft lock\|unlock` | Commissioner. Generate and create name their season and are refused once a match is played (on the site too): they replace the matches |
 | `/admin schedule show\|run\|apply` | Commissioner or Sysadmin |
+| `/admin lowpriority set\|list` | Commissioner or Sysadmin. `set` puts a player on Late League low priority for 1 to 50 games (0 takes them off it): the queue matches them only after every player who isn't, each game they play counts one off, and going on it from none forfeits a game (a loss, MMR and streak as one played). Changing the games left forfeits nothing more. The site's Late League page has the same, for staff |
+| `/admin lateleague end\|cancel\|swap\|queue-add\|queue-remove\|queue-clear` | Commissioner or Sysadmin. `match` lists the active matches ("#12: A, B vs C, D"). `end` ends an active match with a `winner` (Home or Away): decided by staff, it counts as a game played, won and lost, with no box score, and moves its players' MMR as a vote-decided match does. `cancel` calls it off, and with `requeue` puts its players still in it back at the front of the queue (those banned excepted). `swap` moves two players of the match, `player` and `other`, to each other's side (both in it, on opposite sides). `queue-add` adds a player by the rules of joining (a gamertag, not in a match, not queued, not banned); `queue-remove` takes one off; `queue-clear` takes everyone off. Each holds the queue's lock, so none races the matchmaking tick. The site's Late League page has the same, for staff |
+| `/admin strike give\|lift\|list` | Commissioner or Sysadmin. `give` records a strike with a required `reason` (up to 500 characters) and, optionally, a ban from the queue: `hours`, or `days` (up to a year), or `until_lifted` (one of them). A ban takes the player off the queue; while it holds they can't join (the button, `/queue join`, the site) and staff can't add them, and they are told when it ends (`<t:...:R>`) and why. `lift` lifts the bans in force on a player; `list` shows their strikes, newest first. A strike without a ban is a warning on record |
+| `/admin rating adjust` | Commissioner or Sysadmin. Moves a player's Late League MMR by `change` (-500 to 500, never below 0 in total) for a required `reason`; kept as history. Their wins, losses and streaks are not touched |
 | `/admin halo pull`, `/admin medals`, `/admin jobs list\|run\|pause`, `/admin claims list\|approve\|reject` | Sysadmin |
 
 A yes/no option left out opens a modal that asks for it, the command's other answers kept: `/reschedule decide` without `approve` (Approve or Reject, with the notes), `/admin bracket create` without `double_elimination` (a checkbox), `/admin jobs pause` without `paused` (Pause or Resume). Given, the command runs as typed.
@@ -127,7 +131,7 @@ Right-click a Discord user, Apps menu. They take the clicked user's linked site 
 |---|---|
 | Profile | `/player profile` for the clicked user. They need a site account with a gamertag |
 | Pull games | `/player pull` for the clicked user's Xbox account. Player, Commissioner or Sysadmin |
-| Set gamertag | A modal asks for the gamertag, then sets it through `/setgamertag`'s service (the agents' `set_user_gamertag`), so the same rules refuse it. Sysadmin. As with `/setgamertag` for oneself, the user's account is used, the one signed in with their Discord, or a new one is made for them (a placeholder linked to them is merged into it); a forced change of a gamertag is the Edit User page |
+| Set gamertag | A modal asks for the gamertag, then sets it through the service of the agents' `set_user_gamertag`, so the same rules refuse it. Sysadmin. The user's account is used, the one signed in with their Discord, or a new one is made for them (a placeholder linked to them is merged into it); a forced change of a gamertag is the Edit User page |
 
 ## Buttons in the chat's replies
 

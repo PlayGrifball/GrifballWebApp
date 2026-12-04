@@ -2391,6 +2391,71 @@
         }
       }
     },
+    "/me/xbox-verification": {
+      "get": {
+        "tags": [
+          "ExternalLogins"
+        ],
+        "summary": "The signed-in user's gamertag, and the ways this server offers to get one.",
+        "operationId": "GetMyXboxVerification",
+        "responses": {
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/XboxVerificationDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/xbox-verification/discord": {
+      "post": {
+        "tags": [
+          "ExternalLogins"
+        ],
+        "summary": "Finishes proving a gamertag with Discord (the link started with the verify purpose): joins this account to the Discord\naccount that signed in, as linking it does, then proves the Xbox account Discord has verified for it.",
+        "operationId": "VerifyMyXboxWithDiscord",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/me/external-logins/link-token": {
       "post": {
         "tags": [
@@ -2401,6 +2466,13 @@
         "parameters": [
           {
             "name": "provider",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "purpose",
             "in": "query",
             "schema": {
               "type": "string"
@@ -2460,6 +2532,53 @@
           },
           "400": {
             "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/account-merges": {
+      "post": {
+        "tags": [
+          "ExternalLogins"
+        ],
+        "summary": "Merges the account a link was refused for into the signed-in one (the link's `mergeToken` says both sign-ins\nwere proven just now), then links that sign-in. Audited, and a sysadmin can undo it.",
+        "operationId": "MergeMyAccounts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/MergeAccountsDto"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2558,6 +2677,53 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "ExternalLogins"
+        ],
+        "summary": "Sysadmin: gives a user a login by its Xbox XUID or Discord user ID, so they can sign in with it, and makes it their main one when asked.",
+        "operationId": "AddUserExternalLogin",
+        "parameters": [
+          {
+            "name": "userID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AddExternalLoginDto"
+                  }
+                ],
+                "description": "A login a sysadmin gives a user: Xbox by its XUID, Discord by its user ID."
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/users/{userID}/external-logins/remove": {
@@ -2565,7 +2731,7 @@
         "tags": [
           "ExternalLogins"
         ],
-        "summary": "Sysadmin: removes one of a user's external logins. Refuses the user's last way to sign in.",
+        "summary": "Sysadmin: removes one of a user's external logins, even their last way to sign in.",
         "operationId": "RemoveUserExternalLogin",
         "parameters": [
           {
@@ -2607,6 +2773,91 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/external-logins/main": {
+      "post": {
+        "tags": [
+          "ExternalLogins"
+        ],
+        "summary": "Makes one of the signed-in user's logins their main Xbox or Discord account: the one the site plays, shows and matches them by.",
+        "operationId": "SetMyMainLogin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ExternalLoginKeyDto"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/{userID}/external-logins/main": {
+      "post": {
+        "tags": [
+          "ExternalLogins"
+        ],
+        "summary": "Sysadmin: makes one of a user's logins their main Xbox or Discord account.",
+        "operationId": "SetUserMainLogin",
+        "parameters": [
+          {
+            "name": "userID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ExternalLoginKeyDto"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3971,11 +4222,18 @@
         "tags": [
           "Identity"
         ],
-        "summary": "Leaves for Discord's sign-in, which comes back to the login page (`/login?callback=true`), and that\npage calls M:GrifballWebApp.Server.Identity.IdentityController.ExternalLoginCallback(System.Boolean,System.Threading.CancellationToken). followUp, the page to go on to, is kept\nonly if it is a path on this site (M:GrifballWebApp.Server.Identity.IdentityController.IsAppRelativePath(System.String)), escaped as one query value.",
+        "summary": "Leaves for the provider's sign-in (provider: Discord, the default, or Xbox), which comes back to\nthe login page (`/login?callback=true`), and that page calls M:GrifballWebApp.Server.Identity.IdentityController.ExternalLoginCallback(System.Boolean,System.Threading.CancellationToken).\nfollowUp, the page to go on to, is kept only if it is a path on this site\n(M:GrifballWebApp.Server.Identity.IdentityController.IsAppRelativePath(System.String)), escaped as one query value.",
         "operationId": "ExternalLogin",
         "parameters": [
           {
             "name": "followUp",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "provider",
             "in": "query",
             "schema": {
               "type": "string"
@@ -3985,6 +4243,16 @@
         "responses": {
           "302": {
             "description": "Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -3994,7 +4262,7 @@
         "tags": [
           "Identity"
         ],
-        "summary": "Finishes a Discord sign-in: the session cookie, or with useCookies false a bearer token.\nDiscord sign-in and the bot know a player by the same Discord id: a first sign-in joins the account the bot already\nlinks to that id, and an account made or signed in here gets that link (GrifballWebApp.Application.Identity.IDiscordAccountLinkService).\nA POST, as it creates the user and signs in: the browser comes back from Discord to the login page (a page\nof the app, not this action), which then calls this with the antiforgery token like any other change.",
+        "summary": "Finishes an external sign-in: the session cookie, or with useCookies false a bearer token. An Xbox\nsign-in finds or makes its account first (M:GrifballWebApp.Server.Identity.IXboxSignInService.PrepareSignInAsync(Microsoft.AspNetCore.Identity.ExternalLoginInfo,System.Threading.CancellationToken)). Discord sign-in and the bot know a player by the same Discord id: a first sign-in joins the account the bot already\nlinks to that id, and an account made or signed in here gets that link (GrifballWebApp.Application.Identity.IDiscordAccountLinkService).\nA POST, as it creates the user and signs in: the browser comes back from Discord to the login page (a page\nof the app, not this action), which then calls this with the antiforgery token like any other change.",
         "operationId": "ExternalLoginCallback",
         "parameters": [
           {
@@ -4637,6 +4905,958 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/late-league/low-priority": {
+      "get": {
+        "tags": [
+          "LateLeague"
+        ],
+        "summary": "The players on low priority, most games left first (staff). A read: a token may call it.",
+        "operationId": "GetLowPriorityPlayers",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LowPriorityPlayerDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/late-league/low-priority/{userID}": {
+      "post": {
+        "tags": [
+          "LateLeague"
+        ],
+        "summary": "Puts a player on low priority for some games (going on it from none forfeits a game, a loss), changes how many are\nleft, or takes them off it (0). Staff. It changes a player's MMR and record (the forfeit): browser only.",
+        "operationId": "SetLowPriority",
+        "parameters": [
+          {
+            "name": "userID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SetLowPriorityRequest"
+                  }
+                ],
+                "description": "The games a player is to play on low priority: 0 takes them off it."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LowPriorityResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/late-league/events": {
+      "get": {
+        "tags": [
+          "LateLeagueEvents"
+        ],
+        "summary": "The events: the current ones, the upcoming ones and the past ones.",
+        "operationId": "GetLateLeagueEvents",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LateLeagueEventListDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "LateLeagueEvents"
+        ],
+        "summary": "Makes an event. Commissioners and sysadmins.",
+        "operationId": "CreateLateLeagueEvent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SaveLateLeagueEventRequest"
+                  }
+                ],
+                "description": "What staff give to make or change a Late League event."
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LateLeagueEventDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/late-league/events/{lateLeagueEventID}": {
+      "get": {
+        "tags": [
+          "LateLeagueEvents"
+        ],
+        "summary": "An event with its standings.",
+        "operationId": "GetLateLeagueEvent",
+        "parameters": [
+          {
+            "name": "lateLeagueEventID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LateLeagueEventDetailDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "LateLeagueEvents"
+        ],
+        "summary": "Changes an event; once it has started its metric, medal and start stay. Commissioners and sysadmins.",
+        "operationId": "EditLateLeagueEvent",
+        "parameters": [
+          {
+            "name": "lateLeagueEventID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SaveLateLeagueEventRequest"
+                  }
+                ],
+                "description": "What staff give to make or change a Late League event."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LateLeagueEventDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/late-league/events/{lateLeagueEventID}/delete": {
+      "post": {
+        "tags": [
+          "LateLeagueEvents"
+        ],
+        "summary": "Deletes an event that has not started. Commissioners and sysadmins.",
+        "operationId": "DeleteLateLeagueEvent",
+        "parameters": [
+          {
+            "name": "lateLeagueEventID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/late-league/events/medals": {
+      "get": {
+        "tags": [
+          "LateLeagueEvents"
+        ],
+        "summary": "The Halo medals a medal event may count. Commissioners and sysadmins.",
+        "operationId": "GetLateLeagueEventMedals",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LateLeagueEventMedalDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/late-league/staff/matches": {
+      "get": {
+        "tags": [
+          "LateLeagueStaff"
+        ],
+        "summary": "The matches being played, oldest first, with their players by side (staff).",
+        "operationId": "GetStaffLateLeagueMatches",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StaffMatchDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/late-league/staff/queue": {
+      "get": {
+        "tags": [
+          "LateLeagueStaff"
+        ],
+        "summary": "The players in the queue, longest queued first (staff).",
+        "operationId": "GetStaffLateLeagueQueue",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StaffQueuedPlayerDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/late-league/staff/matches/{matchID}/end": {
+      "post": {
+        "tags": [
+          "LateLeagueStaff"
+        ],
+        "summary": "Ends the active match with a winner, decided by staff: counted as a game played, won and lost, with no box score.",
+        "operationId": "EndStaffLateLeagueMatch",
+        "parameters": [
+          {
+            "name": "matchID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/EndMatchRequest"
+                  }
+                ],
+                "description": "The side that won."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchEndedDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/late-league/staff/matches/{matchID}/cancel": {
+      "post": {
+        "tags": [
+          "LateLeagueStaff"
+        ],
+        "summary": "Calls the active match off, its players back at the front of the queue when asked.",
+        "operationId": "CancelStaffLateLeagueMatch",
+        "parameters": [
+          {
+            "name": "matchID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/CancelMatchRequest"
+                  }
+                ],
+                "description": "Calling a match off: whether its players go back at the front of the queue."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchEndedDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/late-league/staff/matches/{matchID}/swap": {
+      "post": {
+        "tags": [
+          "LateLeagueStaff"
+        ],
+        "summary": "Swaps two players of the active match between its sides.",
+        "operationId": "SwapStaffLateLeagueMatchPlayers",
+        "parameters": [
+          {
+            "name": "matchID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SwapPlayersRequest"
+                  }
+                ],
+                "description": "Two players to swap between a match's sides."
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/late-league/staff/queue/{userID}/add": {
+      "post": {
+        "tags": [
+          "LateLeagueStaff"
+        ],
+        "summary": "Adds the player to the queue, by the rules of joining it: a gamertag, not in a match, not queued, not banned.",
+        "operationId": "AddStaffLateLeagueQueuePlayer",
+        "parameters": [
+          {
+            "name": "userID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/late-league/staff/queue/{userID}/remove": {
+      "post": {
+        "tags": [
+          "LateLeagueStaff"
+        ],
+        "summary": "Takes the player off the queue.",
+        "operationId": "RemoveStaffLateLeagueQueuePlayer",
+        "parameters": [
+          {
+            "name": "userID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/late-league/staff/queue/clear": {
+      "post": {
+        "tags": [
+          "LateLeagueStaff"
+        ],
+        "summary": "Takes everyone off the queue.",
+        "operationId": "ClearStaffLateLeagueQueue",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueClearedDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/late-league/staff/players/{userID}/strikes": {
+      "get": {
+        "tags": [
+          "LateLeagueStaff"
+        ],
+        "summary": "A player's strikes, newest first.",
+        "operationId": "GetStaffLateLeaguePlayerStrikes",
+        "parameters": [
+          {
+            "name": "userID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlayerStrikeDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "LateLeagueStaff"
+        ],
+        "summary": "Gives a player a strike, with a ban from the queue (for some hours, or until lifted) or without; a ban takes them off the queue.",
+        "operationId": "GiveStaffLateLeaguePlayerStrike",
+        "parameters": [
+          {
+            "name": "userID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/GiveStrikeRequest"
+                  }
+                ],
+                "description": "A strike to give: why, and the ban with it. `BanHours` is for a ban of `ForATime` only."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayerStrikeDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/late-league/staff/strikes/{strikeID}/lift": {
+      "post": {
+        "tags": [
+          "LateLeagueStaff"
+        ],
+        "summary": "Lifts a strike's ban now.",
+        "operationId": "LiftStaffLateLeagueStrikeBan",
+        "parameters": [
+          {
+            "name": "strikeID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/late-league/staff/players/{userID}/mmr-adjustments": {
+      "get": {
+        "tags": [
+          "LateLeagueStaff"
+        ],
+        "summary": "A player's MMR adjustments, newest first.",
+        "operationId": "GetStaffLateLeaguePlayerMmrAdjustments",
+        "parameters": [
+          {
+            "name": "userID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MmrAdjustmentDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "LateLeagueStaff"
+        ],
+        "summary": "Moves a player's MMR up or down for a reason, never below 0; their wins, losses and streaks stay.",
+        "operationId": "AdjustStaffLateLeaguePlayerMmr",
+        "parameters": [
+          {
+            "name": "userID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AdjustMmrRequest"
+                  }
+                ],
+                "description": "An MMR adjustment: how much (negative takes away) and why."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MmrAdjustmentDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5469,6 +6689,93 @@
         }
       }
     },
+    "/spartan/items": {
+      "get": {
+        "tags": [
+          "MyProfile"
+        ],
+        "summary": "Halo's armor and coatings by name, with whether each has a picture, for the Spartan editor.",
+        "operationId": "GetSpartanItems",
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HaloItemDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/spartan/items/{id}/image": {
+      "get": {
+        "tags": [
+          "MyProfile"
+        ],
+        "summary": "A Halo item's small picture.",
+        "operationId": "GetSpartanItemImage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/me/spartan/clear": {
       "post": {
         "tags": [
@@ -5850,73 +7157,6 @@
           },
           "404": {
             "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "Profile"
-        ],
-        "summary": "Sets a player's gamertag. A player may only set their own.",
-        "operationId": "SetGamertag",
-        "parameters": [
-          {
-            "name": "userID",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/SetGamertagRequest"
-                  }
-                ],
-                "description": "A gamertag to set on one's own profile."
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8267,6 +9507,83 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/staff-actions": {
+      "get": {
+        "tags": [
+          "StaffActions"
+        ],
+        "summary": "The log, newest first, a page at a time.",
+        "operationId": "GetStaffActions",
+        "parameters": [
+          {
+            "name": "pageNumber",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "sortDirection",
+            "in": "query",
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/SortDirection"
+                }
+              ]
+            }
+          },
+          {
+            "name": "sortColumn",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginationResultOfStaffActionDto"
                 }
               }
             }
@@ -11014,6 +12331,28 @@
         "type": "string",
         "description": "Where a personal access token works, chosen when it is made and never changed after (a new token instead of\nchanging one's). A token made before this existed has none stored, which deserializes as GrifballWebApp.Server.Mcp.AccessTokenScope.Mcp: what\nevery token did before scopes existed."
       },
+      "AddExternalLoginDto": {
+        "required": [
+          "loginProvider",
+          "main",
+          "providerKey"
+        ],
+        "type": "object",
+        "properties": {
+          "loginProvider": {
+            "type": "string"
+          },
+          "providerKey": {
+            "type": "string"
+          },
+          "main": {
+            "type": "boolean",
+            "description": "Also make it the user's main account of that provider."
+          }
+        },
+        "additionalProperties": false,
+        "description": "A login a sysadmin gives a user: Xbox by its XUID, Discord by its user ID."
+      },
       "AddGamertagHistoryRequest": {
         "required": [
           "firstSeen",
@@ -11074,6 +12413,28 @@
           }
         },
         "additionalProperties": false
+      },
+      "AdjustMmrRequest": {
+        "required": [
+          "change",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "change": {
+            "maximum": 500,
+            "minimum": -500,
+            "type": "integer",
+            "format": "int32"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "description": "An MMR adjustment: how much (negative takes away) and why."
       },
       "AntiforgeryTokenResponse": {
         "required": [
@@ -11617,6 +12978,19 @@
           }
         },
         "additionalProperties": false
+      },
+      "CancelMatchRequest": {
+        "required": [
+          "requeue"
+        ],
+        "type": "object",
+        "properties": {
+          "requeue": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Calling a match off: whether its players go back at the front of the queue."
       },
       "CaptainAddedResponseDto": {
         "required": [
@@ -12827,6 +14201,25 @@
         "additionalProperties": false,
         "description": "A team name's titles across seasons (a team is one season's; the teams that carried a name from season to season\nare counted together), with its latest title-winning team to link to."
       },
+      "EndMatchRequest": {
+        "required": [
+          "winner"
+        ],
+        "type": "object",
+        "properties": {
+          "winner": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MatchedSide"
+              }
+            ],
+            "description": "A side of a GrifballWebApp.Domain.LateLeague.MatchedMatch.",
+            "format": "Enumeration"
+          }
+        },
+        "additionalProperties": false,
+        "description": "The side that won."
+      },
       "Event": {
         "required": [
           "end",
@@ -12898,6 +14291,8 @@
       },
       "ExternalLoginDto": {
         "required": [
+          "canBeMain",
+          "isMain",
           "loginProvider",
           "providerDisplayName",
           "providerKey"
@@ -12912,6 +14307,14 @@
           },
           "providerDisplayName": {
             "type": "string"
+          },
+          "isMain": {
+            "type": "boolean",
+            "description": "The user's main Xbox or Discord account: the one the site plays, shows and matches them by."
+          },
+          "canBeMain": {
+            "type": "boolean",
+            "description": "It can be made the main one (an Xbox or Discord login that isn't)."
           }
         },
         "additionalProperties": false
@@ -13304,6 +14707,40 @@
         },
         "additionalProperties": false
       },
+      "GiveStrikeRequest": {
+        "required": [
+          "ban",
+          "banHours",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "ban": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StrikeBanKind"
+              }
+            ],
+            "description": "What kind of ban a strike carries.",
+            "format": "Enumeration"
+          },
+          "banHours": {
+            "maximum": 8760,
+            "minimum": 1,
+            "type": "integer",
+            "description": "How long a ban of GrifballWebApp.Domain.LateLeague.StrikeBanKind.ForATime lasts, in hours.",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "A strike to give: why, and the ban with it. `BanHours` is for a ban of `ForATime` only."
+      },
       "GradesDto": {
         "required": [
           "letters",
@@ -13360,6 +14797,38 @@
           "Direct"
         ],
         "type": "string"
+      },
+      "HaloItemDto": {
+        "required": [
+          "hasImage",
+          "id",
+          "name",
+          "styleId",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "styleId": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "hasImage": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "description": "A Halo item the editor shows: a helmet, a coating (GrifballWebApp.Application.Spartan.HaloItemDto.StyleId is what the render service calls it), ..."
       },
       "HaloStatusDto": {
         "required": [
@@ -14489,6 +15958,225 @@
         },
         "additionalProperties": false
       },
+      "LateLeagueEventDetailDto": {
+        "required": [
+          "event",
+          "standings"
+        ],
+        "type": "object",
+        "properties": {
+          "event": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LateLeagueEventDto"
+              }
+            ],
+            "description": "A Late League event, as the list and its page show it."
+          },
+          "standings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LateLeagueEventStandingDto"
+            },
+            "description": "The ranked players in order, then those below the minimum."
+          }
+        },
+        "additionalProperties": false,
+        "description": "A Late League event with its standings."
+      },
+      "LateLeagueEventDto": {
+        "required": [
+          "canDelete",
+          "description",
+          "endsAt",
+          "lateLeagueEventID",
+          "medalID",
+          "medalName",
+          "metric",
+          "minGames",
+          "name",
+          "phase",
+          "startsAt"
+        ],
+        "type": "object",
+        "properties": {
+          "lateLeagueEventID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "startsAt": {
+            "type": "string",
+            "description": "When it opens and closes (UTC): a game counts when it started from the first up to, not at, the second.",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "metric": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LateLeagueEventMetric"
+              }
+            ],
+            "description": "What a Late League event ranks its players by, over the queue's games in its window."
+          },
+          "minGames": {
+            "type": "integer",
+            "description": "Games a player needs to be ranked.",
+            "format": "int32"
+          },
+          "medalID": {
+            "type": "integer",
+            "description": "The Halo medal a medal event counts, by Halo's ID, and its name; null for any other metric.",
+            "format": "int64",
+            "nullable": true
+          },
+          "medalName": {
+            "type": "string",
+            "nullable": true
+          },
+          "phase": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LateLeagueEventPhase"
+              }
+            ],
+            "description": "Where a Late League event is in its time."
+          },
+          "canDelete": {
+            "type": "boolean",
+            "description": "Staff may still delete it: it has not started."
+          }
+        },
+        "additionalProperties": false,
+        "description": "A Late League event, as the list and its page show it."
+      },
+      "LateLeagueEventListDto": {
+        "required": [
+          "current",
+          "past",
+          "upcoming"
+        ],
+        "type": "object",
+        "properties": {
+          "current": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LateLeagueEventDto"
+            }
+          },
+          "upcoming": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LateLeagueEventDto"
+            }
+          },
+          "past": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LateLeagueEventDto"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "The Late League events by where they are in their time: the current ones, the upcoming ones soonest first, the past ones latest first."
+      },
+      "LateLeagueEventMedalDto": {
+        "required": [
+          "medalID",
+          "medalName"
+        ],
+        "type": "object",
+        "properties": {
+          "medalID": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "medalName": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "description": "A Halo medal staff may pick for a medal event."
+      },
+      "LateLeagueEventMetric": {
+        "enum": [
+          "Wins",
+          "WinPercent",
+          "Goals",
+          "Kills",
+          "CarrierKills",
+          "KdRatio",
+          "MmrGained",
+          "Medal"
+        ],
+        "type": "string",
+        "description": "What a Late League event ranks its players by, over the queue's games in its window."
+      },
+      "LateLeagueEventPhase": {
+        "enum": [
+          "Upcoming",
+          "Current",
+          "Past"
+        ],
+        "type": "string",
+        "description": "Where a Late League event is in its time."
+      },
+      "LateLeagueEventStandingDto": {
+        "required": [
+          "gamertag",
+          "games",
+          "losses",
+          "rank",
+          "userID",
+          "value",
+          "wins"
+        ],
+        "type": "object",
+        "properties": {
+          "rank": {
+            "type": "integer",
+            "description": "Their place (players with the same value share one: 1, 1, 3); null for a player below the event's minimum number of games, who is listed after the ranked ones.",
+            "format": "int32",
+            "nullable": true
+          },
+          "userID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "gamertag": {
+            "type": "string"
+          },
+          "games": {
+            "type": "integer",
+            "description": "Their games in the window, wins and losses (a game decided by vote counts in these alone).",
+            "format": "int32"
+          },
+          "wins": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "losses": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "value": {
+            "type": "number",
+            "description": "What the event ranks by (its metric): a count, a percent for win percent, a ratio for K/D.",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false,
+        "description": "One player of an event's standings."
+      },
       "LeaderboardFilter": {
         "enum": [
           "LeagueSeason",
@@ -14785,6 +16473,50 @@
         },
         "additionalProperties": false,
         "description": "Newest first. Truncated: the limit was reached, older lines were left out."
+      },
+      "LowPriorityPlayerDto": {
+        "required": [
+          "gamesLeft",
+          "name",
+          "userID"
+        ],
+        "type": "object",
+        "properties": {
+          "userID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string",
+            "description": "The name the site shows for them (GrifballWebApp.Domain.Players.User.Named); null when they have none.",
+            "nullable": true
+          },
+          "gamesLeft": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "A player on Late League low priority, and the games they have left to play on it."
+      },
+      "LowPriorityResultDto": {
+        "required": [
+          "gamesLeft",
+          "mmrForfeited"
+        ],
+        "type": "object",
+        "properties": {
+          "gamesLeft": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "mmrForfeited": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "A low priority set: the games left on it, and the MMR the forfeit going on it took (0 for none)."
       },
       "ManualGamePlayerRequestDto": {
         "required": [
@@ -15214,6 +16946,20 @@
         },
         "additionalProperties": false
       },
+      "MatchEndedDto": {
+        "required": [
+          "requeued"
+        ],
+        "type": "object",
+        "properties": {
+          "requeued": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "A match ended: how many of its players went back in the queue."
+      },
       "MatchGame": {
         "required": [
           "id",
@@ -15274,6 +17020,14 @@
         },
         "additionalProperties": false,
         "description": "brackets-model's MatchGame extends MatchResults (status, opponent1, opponent2), like Match."
+      },
+      "MatchedSide": {
+        "enum": [
+          "Home",
+          "Away"
+        ],
+        "type": "string",
+        "description": "A side of a GrifballWebApp.Domain.LateLeague.MatchedMatch."
       },
       "MatchmakingLadderRankDto": {
         "required": [
@@ -15469,12 +17223,12 @@
         "properties": {
           "gameCount": {
             "type": "integer",
-            "description": "Its games played to a result: reported, or decided by its players' vote.",
+            "description": "Its games played to a result: reported, or decided by its players' vote or by staff.",
             "format": "int32"
           },
           "voteDecidedGameCount": {
             "type": "integer",
-            "description": "Of GrifballWebApp.Application.LateLeague.MatchmakingQueueDto.GameCount, those decided by vote: a result with no box score.",
+            "description": "Of GrifballWebApp.Application.LateLeague.MatchmakingQueueDto.GameCount, those decided by vote or by staff: a result with no box score.",
             "format": "int32"
           },
           "players": {
@@ -15588,6 +17342,19 @@
         },
         "additionalProperties": false,
         "description": "A matchmaking season (a Late League season of the archive): its name, game and when its games were played."
+      },
+      "MergeAccountsDto": {
+        "required": [
+          "token"
+        ],
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "The refused link's `mergeToken`."
+          }
+        },
+        "additionalProperties": false
       },
       "MergeRequest": {
         "required": [
@@ -15894,6 +17661,59 @@
         },
         "additionalProperties": false
       },
+      "MmrAdjustmentDto": {
+        "required": [
+          "adjustmentID",
+          "at",
+          "byName",
+          "byUserID",
+          "change",
+          "mmrAfter",
+          "mmrBefore",
+          "reason",
+          "userID"
+        ],
+        "type": "object",
+        "properties": {
+          "adjustmentID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "userID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "change": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "mmrBefore": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "mmrAfter": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "byUserID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "byName": {
+            "type": "string",
+            "nullable": true
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false,
+        "description": "A staff adjustment of a player's MMR."
+      },
       "MovePlayerToTeamRequestDto": {
         "required": [
           "newCaptainID",
@@ -16155,6 +17975,26 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SeasonListItemDto"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "PaginationResultOfStaffActionDto": {
+        "required": [
+          "results",
+          "totalCount"
+        ],
+        "type": "object",
+        "properties": {
+          "totalCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffActionDto"
             }
           }
         },
@@ -16782,6 +18622,76 @@
         "additionalProperties": false,
         "description": "A profile's season line: the season stats row every page shows (GrifballWebApp.Application.Seasons.SeasonPlayerStatDto),\n            with the season it is of."
       },
+      "PlayerStrikeDto": {
+        "required": [
+          "banEndsAt",
+          "banInForce",
+          "banKind",
+          "givenAt",
+          "givenByName",
+          "givenByUserID",
+          "liftedAt",
+          "liftedByName",
+          "reason",
+          "strikeID",
+          "userID"
+        ],
+        "type": "object",
+        "properties": {
+          "strikeID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "userID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "givenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "givenByUserID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "givenByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "banKind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StrikeBanKind"
+              }
+            ],
+            "description": "What kind of ban a strike carries."
+          },
+          "banEndsAt": {
+            "type": "string",
+            "description": "When a ban for a time ends (UTC); null for no ban and for one until lifted.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "banInForce": {
+            "type": "boolean",
+            "description": "The ban keeps the player out of the queue now."
+          },
+          "liftedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "liftedByName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "A strike of a player, with who gave and lifted it."
+      },
       "PossibleMatchDto": {
         "required": [
           "awayTeam",
@@ -17163,6 +19073,20 @@
         },
         "additionalProperties": false
       },
+      "QueueClearedDto": {
+        "required": [
+          "removed"
+        ],
+        "type": "object",
+        "properties": {
+          "removed": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "The queue cleared: how many spots were taken off it."
+      },
       "QueueLiveDto": {
         "required": [
           "count"
@@ -17179,10 +19103,14 @@
       },
       "QueueStatusDto": {
         "required": [
+          "banEndsAt",
+          "banReason",
+          "banned",
           "count",
           "hasGamertag",
           "inMatch",
           "inQueue",
+          "lowPriorityGames",
           "open",
           "signedIn"
         ],
@@ -17209,6 +19137,26 @@
           },
           "inMatch": {
             "type": "boolean"
+          },
+          "lowPriorityGames": {
+            "type": "integer",
+            "description": "Late League games the signed-in player still has to play on low priority (matched after everyone else); 0 when not on it.",
+            "format": "int32"
+          },
+          "banned": {
+            "type": "boolean",
+            "description": "Staff banned the signed-in player from the queue (a strike): they can't join until it ends or is lifted."
+          },
+          "banEndsAt": {
+            "type": "string",
+            "description": "When the ban ends (UTC); null for a ban until staff lift it, and when not banned.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "banReason": {
+            "type": "string",
+            "description": "Why they are banned (the strike's reason); null when not banned.",
+            "nullable": true
           }
         },
         "additionalProperties": false,
@@ -17816,6 +19764,57 @@
         },
         "additionalProperties": false,
         "description": "What a writer saves of a post."
+      },
+      "SaveLateLeagueEventRequest": {
+        "required": [
+          "description",
+          "endsAt",
+          "medalID",
+          "metric",
+          "minGames",
+          "name",
+          "startsAt"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "startsAt": {
+            "type": "string",
+            "description": "UTC.",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "metric": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LateLeagueEventMetric"
+              }
+            ],
+            "description": "What a Late League event ranks its players by, over the queue's games in its window."
+          },
+          "minGames": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "medalID": {
+            "type": "integer",
+            "description": "Halo's ID of the medal, for the medal metric only.",
+            "format": "int64",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "What staff give to make or change a Late League event."
       },
       "ScheduleConflict": {
         "required": [
@@ -19460,18 +21459,21 @@
         },
         "additionalProperties": false
       },
-      "SetGamertagRequest": {
+      "SetLowPriorityRequest": {
         "required": [
-          "gamertag"
+          "games"
         ],
         "type": "object",
         "properties": {
-          "gamertag": {
-            "type": "string"
+          "games": {
+            "maximum": 50,
+            "minimum": 0,
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false,
-        "description": "A gamertag to set on one's own profile."
+        "description": "The games a player is to play on low priority: 0 takes them off it."
       },
       "SetPausedRequest": {
         "required": [
@@ -20018,9 +22020,12 @@
           "choice",
           "files",
           "hasEquippedSet",
+          "progress",
+          "queuePosition",
           "renderError",
           "renderState",
           "renderedAt",
+          "retryAt",
           "weapon"
         ],
         "type": "object",
@@ -20059,10 +22064,186 @@
           "weapon": {
             "type": "string",
             "nullable": true
+          },
+          "queuePosition": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "retryAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "progress": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpartanProgressDto"
+              }
+            ],
+            "description": "How far a render has got: how many of its pictures and models are made.",
+            "nullable": true
           }
         },
         "additionalProperties": false,
         "description": "What a user's Spartan stands at: their own choice if they made one, and the render of it, with the weapon its stance holds."
+      },
+      "SpartanProgressDto": {
+        "required": [
+          "done",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "done": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "How far a render has got: how many of its pictures and models are made."
+      },
+      "StaffActionDto": {
+        "required": [
+          "action",
+          "actorName",
+          "actorUserID",
+          "link",
+          "occurredAt",
+          "staffActionID",
+          "summary"
+        ],
+        "type": "object",
+        "properties": {
+          "staffActionID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actorUserID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "actorName": {
+            "type": "string",
+            "nullable": true
+          },
+          "action": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "One entry of the staff audit log, as the page shows it."
+      },
+      "StaffMatchDto": {
+        "required": [
+          "away",
+          "home",
+          "matchID",
+          "startedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "matchID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "home": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffMatchPlayerDto"
+            }
+          },
+          "away": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffMatchPlayerDto"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "A match being played, for staff: its sides."
+      },
+      "StaffMatchPlayerDto": {
+        "required": [
+          "kicked",
+          "mmr",
+          "name",
+          "userID"
+        ],
+        "type": "object",
+        "properties": {
+          "userID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string",
+            "description": "The name the site shows for them; null when they have none.",
+            "nullable": true
+          },
+          "mmr": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "kicked": {
+            "type": "boolean",
+            "description": "Voted out of the match."
+          }
+        },
+        "additionalProperties": false,
+        "description": "A player of a match being played."
+      },
+      "StaffQueuedPlayerDto": {
+        "required": [
+          "isLowPriority",
+          "joinedAt",
+          "mmr",
+          "name",
+          "userID"
+        ],
+        "type": "object",
+        "properties": {
+          "userID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "joinedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "mmr": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isLowPriority": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "description": "A player in the queue, for staff."
       },
       "Stage": {
         "required": [
@@ -20387,6 +22568,15 @@
         "description": "A bracket match's or game's state, brackets-model's: sent as its number, as brackets-viewer compares it. The converter\nhere describes it so in the OpenAPI document (NumberEnumSchemaFilter); the one on each property is what sends it so.",
         "format": "int32"
       },
+      "StrikeBanKind": {
+        "enum": [
+          "None",
+          "ForATime",
+          "UntilLifted"
+        ],
+        "type": "string",
+        "description": "What kind of ban a strike carries."
+      },
       "SubmitGamertagClaimRequest": {
         "required": [
           "firstSeen",
@@ -20412,6 +22602,25 @@
           }
         },
         "additionalProperties": false
+      },
+      "SwapPlayersRequest": {
+        "required": [
+          "otherUserID",
+          "userID"
+        ],
+        "type": "object",
+        "properties": {
+          "userID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "otherUserID": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Two players to swap between a match's sides."
       },
       "TeamAvailabilityDto": {
         "required": [
@@ -21939,6 +24148,30 @@
         "additionalProperties": false,
         "description": "One of an Xbox account's saved Halo games: its result for the account's team, and the account's own line."
       },
+      "XboxVerificationDto": {
+        "required": [
+          "discordOffered",
+          "gamertag",
+          "offered"
+        ],
+        "type": "object",
+        "properties": {
+          "offered": {
+            "type": "boolean",
+            "description": "This server offers Sign in with Xbox."
+          },
+          "discordOffered": {
+            "type": "boolean",
+            "description": "This server can also take it from the Xbox account connected to their Discord."
+          },
+          "gamertag": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "A user's gamertag, and the ways this server offers to get one."
+      },
       "XuidLookupStatusDto": {
         "required": [
           "due",
@@ -22056,6 +24289,12 @@
       "name": "LateLeague"
     },
     {
+      "name": "LateLeagueEvents"
+    },
+    {
+      "name": "LateLeagueStaff"
+    },
+    {
       "name": "Leaderboards"
     },
     {
@@ -22102,6 +24341,9 @@
     },
     {
       "name": "Signups"
+    },
+    {
+      "name": "StaffActions"
     },
     {
       "name": "StaffStatFlags"

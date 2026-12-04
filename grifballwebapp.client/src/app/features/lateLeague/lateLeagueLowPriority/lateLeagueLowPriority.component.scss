@@ -1,0 +1,29 @@
+.low-priority {
+  margin-block: 1.5rem;
+}
+
+.low-priority__table {
+  margin-block: 0.75rem;
+}
+
+.low-priority__form,
+.low-priority__picked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.low-priority__games input {
+  width: 5rem;
+  margin-inline-start: 0.5rem;
+}
+
+.low-priority__candidates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

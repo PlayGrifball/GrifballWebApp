@@ -2,11 +2,21 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { Component, input } from '@angular/core';
+import { Component, input, signal } from '@angular/core';
 import { LateLeagueComponent } from './lateLeague.component';
 import { LateLeagueQueueComponent } from './lateLeagueQueue/lateLeagueQueue.component';
+import { LateLeagueLowPriorityComponent } from './lateLeagueLowPriority/lateLeagueLowPriority.component';
+import { LateLeagueStaffMatchesComponent } from './lateLeagueStaffMatches/lateLeagueStaffMatches.component';
+import { LateLeagueStaffQueueComponent } from './lateLeagueStaffQueue/lateLeagueStaffQueue.component';
+import { LateLeaguePlayerToolsComponent } from './lateLeaguePlayerTools/lateLeaguePlayerTools.component';
+import { AccountService } from '@core/auth/account.service';
+import { LateLeagueEventsComponent } from './lateLeagueEvents/lateLeagueEvents.component';
 import type { MatchmakingLadderRankDto, MatchmakingPlayerStatDto, MatchmakingQueueDto, MatchmakingSeasonDto } from '@api/models';
 import { stubSourceButton } from '@shared/testing/stubSourceButton';
+
+/** The events section has its own specs: here it is left out, with its request. */
+@Component({ selector: 'app-late-league-events', template: '' })
+class LateLeagueEventsStubComponent {}
 
 /** The queue has its own specs: here it is left out, with its requests and hub connection. */
 @Component({ selector: 'app-late-league-queue', template: '' })
@@ -14,7 +24,22 @@ class LateLeagueQueueStubComponent {
   readonly showLink = input(true);
 }
 
+/** Low priority has its own specs: here only whether the page shows it. */
+@Component({ selector: 'app-late-league-low-priority', template: '<p class="low-priority-stub">Low priority</p>' })
+class LateLeagueLowPriorityStubComponent {}
+
+/** The staff's other panels have their own specs: here only whether the page shows them. */
+@Component({ selector: 'app-late-league-staff-matches', template: '<p class="staff-matches-stub">Matches</p>' })
+class LateLeagueStaffMatchesStubComponent {}
+
+@Component({ selector: 'app-late-league-staff-queue', template: '<p class="staff-queue-stub">Queue</p>' })
+class LateLeagueStaffQueueStubComponent {}
+
+@Component({ selector: 'app-late-league-player-tools', template: '<p class="player-tools-stub">Players</p>' })
+class LateLeaguePlayerToolsStubComponent {}
+
 describe('LateLeagueComponent', () => {
+  const staff = signal(false);
   let fixture: ComponentFixture<LateLeagueComponent>;
   let http: HttpTestingController;
   const season = (id: number, overrides: Partial<MatchmakingSeasonDto> = {}): MatchmakingSeasonDto => ({
@@ -33,8 +58,13 @@ describe('LateLeagueComponent', () => {
 
   beforeEach(() => {
     stubSourceButton(LateLeagueComponent);
-    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([])] });
-    TestBed.overrideComponent(LateLeagueComponent, { remove: { imports: [LateLeagueQueueComponent] }, add: { imports: [LateLeagueQueueStubComponent] } });
+    staff.set(false);
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([]),
+      { provide: AccountService, useValue: { isEventOrganizer: staff, isSysAdmin: signal(false) } }] });
+    TestBed.overrideComponent(LateLeagueComponent, {
+      remove: { imports: [LateLeagueQueueComponent, LateLeagueLowPriorityComponent, LateLeagueEventsComponent, LateLeagueStaffMatchesComponent, LateLeagueStaffQueueComponent, LateLeaguePlayerToolsComponent] },
+      add: { imports: [LateLeagueQueueStubComponent, LateLeagueLowPriorityStubComponent, LateLeagueEventsStubComponent, LateLeagueStaffMatchesStubComponent, LateLeagueStaffQueueStubComponent, LateLeaguePlayerToolsStubComponent] },
+    });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(LateLeagueComponent);
   });
@@ -83,8 +113,8 @@ describe('LateLeagueComponent', () => {
 
     const facts = section('late-league-queue').querySelector('.facts')!.textContent!;
     expect(facts).toContain('25 games played');
-    expect(facts).toContain('3 decided by vote');
-    expect(sectionRows('late-league-queue').map(r => r[3])).toEqual(['10 (2 by vote)', '10']);
+    expect(facts).toContain('3 decided by vote or staff');
+    expect(sectionRows('late-league-queue').map(r => r[3])).toEqual(['10 (2 by vote or staff)', '10']);
     expect(section('late-league-queue').querySelector('.vote-note')!.textContent).toContain('no box score');
   });
 
@@ -205,5 +235,15 @@ describe('LateLeagueComponent', () => {
     http.expectOne('/api/late-league/seasons/9').flush('gone', { status: 404, statusText: 'Not Found' });
     await fixture.whenStable();
     expect(el().textContent).toContain('That Late League season couldn\'t be loaded.');
+  });
+
+  it('shows the staff panels (matches, queue, players, low priority) to the staff alone', async () => {
+    const panels = ['.staff-matches-stub', '.staff-queue-stub', '.player-tools-stub', '.low-priority-stub'];
+    fixture.detectChanges();
+    await lists({ gameCount: 0, voteDecidedGameCount: 0, players: [] }, []);
+    expect(panels.filter(p => el().querySelector(p))).toEqual([]);
+    staff.set(true);
+    fixture.detectChanges();
+    expect(panels.filter(p => el().querySelector(p))).toEqual(panels);
   });
 });

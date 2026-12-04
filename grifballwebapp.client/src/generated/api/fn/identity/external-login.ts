@@ -10,12 +10,14 @@ import { RequestBuilder } from '../../request-builder';
 
 export interface ExternalLogin$Params {
   followUp?: string;
+  provider?: string;
 }
 
 export function externalLogin(http: HttpClient, rootUrl: string, params?: ExternalLogin$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
   const rb = new RequestBuilder(rootUrl, externalLogin.PATH, 'get');
   if (params) {
     rb.query('followUp', params.followUp, {});
+    rb.query('provider', params.provider, {});
   }
 
   return http.request(

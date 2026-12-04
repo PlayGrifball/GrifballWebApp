@@ -42,6 +42,12 @@ public class UrlService
         return $"{_baseUrl}/blog";
     }
 
+    /// <summary>A Late League event's page.</summary>
+    public string LateLeagueEvent(int lateLeagueEventId)
+    {
+        return $"{_baseUrl}/late-league/events/{lateLeagueEventId}";
+    }
+
     public string Season(int seasonId)
     {
         return $"{_baseUrl}/season/{seasonId}";
@@ -60,6 +66,12 @@ public class UrlService
     public string TeamHistory(int teamId)
     {
         return $"{_baseUrl}/history/team/{teamId}";
+    }
+
+    /// <summary>Where a player proves their gamertag, signing in first.</summary>
+    public string Verify()
+    {
+        return $"{_baseUrl}/login?followUp=/verify";
     }
 
     public string Profile(int userId)

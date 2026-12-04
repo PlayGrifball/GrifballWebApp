@@ -46,8 +46,8 @@ public class QueueMembershipTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(await _membership.Join(1), Is.EqualTo((QueueJoinResult.Joined, 1)));
-            Assert.That(await _membership.Join(2), Is.EqualTo((QueueJoinResult.Joined, 2)));
+            Assert.That(await _membership.Join(1), Is.EqualTo(new QueueJoinOutcome(QueueJoinResult.Joined, 1)));
+            Assert.That(await _membership.Join(2), Is.EqualTo(new QueueJoinOutcome(QueueJoinResult.Joined, 2)));
 
             Assert.That(await _context.QueuedPlayer.Select(x => x.UserID).OrderBy(x => x).ToListAsync(), Is.EqualTo(expected));
             Assert.That(await _context.QueuedPlayer.CountAsync(), Is.EqualTo(2));
@@ -73,7 +73,7 @@ public class QueueMembershipTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(await _membership.JoinByDiscord(800), Is.EqualTo((QueueJoinResult.Joined, 1)));
+            Assert.That(await _membership.JoinByDiscord(800), Is.EqualTo(new QueueJoinOutcome(QueueJoinResult.Joined, 1)));
             Assert.That((await _membership.JoinByDiscord(801)).Result, Is.EqualTo(QueueJoinResult.NoGamertag), "No such user");
             Assert.That(await _context.QueuedPlayer.Select(x => x.UserID).SingleAsync(), Is.EqualTo(8));
             Assert.That(await _membership.LeaveByDiscord(801), Is.EqualTo((QueueLeaveResult.NotInQueue, 0)), "No such user");
@@ -325,7 +325,7 @@ public class QueueControllerTests
 
         using (Assert.EnterMultipleScope())
         {
-            noGamertag.AssertProblem(StatusCodes.Status409Conflict, "You must set your gamertag first");
+            noGamertag.AssertProblem(StatusCodes.Status409Conflict, "You need a gamertag first: use /verify");
             notQueued.AssertProblem(StatusCodes.Status409Conflict, "You are not in the Late League queue.");
             twice.AssertProblem(StatusCodes.Status409Conflict, "You are already in the Late League queue!");
         }

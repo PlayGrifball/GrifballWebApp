@@ -76,6 +76,19 @@ public class PersonalCommandsHandlerActionsUnitTests : SqliteGrifballContextFixt
     }
 
     [Test]
+    public async Task QueueStatus_APlayerOnLowPriority_IsToldForHowManyGames()
+    {
+        _queue.PlayerStateByDiscord((long)DiscordID, Arg.Any<CancellationToken>())
+            .Returns(new QueuePlayerState(1, true, true, false, 2, LowPriorityGames: 3));
+        var discord = new CommandContextRecorder(DiscordID);
+
+        await Handler().QueueStatus(discord.Context);
+
+        Assert.That(discord.Content(), Is.EqualTo("2 players are in the Late League queue.\nYou are in the queue.\n"
+            + "You are on low priority for 3 more games: players who aren't are matched first."));
+    }
+
+    [Test]
     public async Task QueueJoin_JoinsTheQueue_AndRefreshesItsDisplay()
     {
         var (discord, caller) = await Caller();

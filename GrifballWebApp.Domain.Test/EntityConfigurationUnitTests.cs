@@ -251,7 +251,7 @@ public partial class EntityConfigurationUnitTests
             Assert.That(entity.FindCheckConstraint("CK_Matchmaking_MatchedMatches_ActiveHasNoResult")!.Sql,
                 Is.EqualTo("Status <> 1 OR (MatchID IS NULL AND RecordedGameID IS NULL)"));
             Assert.That(entity.FindCheckConstraint("CK_Matchmaking_MatchedMatches_WinnerSideOnlyWhenVoteDecided")!.Sql,
-                Is.EqualTo("(Status = 3 AND WinnerSide IS NOT NULL) OR (Status <> 3 AND WinnerSide IS NULL)"));
+                Is.EqualTo("(Status IN (3, 5) AND WinnerSide IS NOT NULL) OR (Status NOT IN (3, 5) AND WinnerSide IS NULL)"));
             Assert.That(entity.FindCheckConstraint("CK_Matchmaking_MatchedMatches_OneKindOfResult")!.Sql,
                 Is.EqualTo("MatchID IS NULL OR RecordedGameID IS NULL"));
             Assert.That(entity.FindCheckConstraint("CK_Matchmaking_MatchedMatches_ReportedHasResult")!.Sql,

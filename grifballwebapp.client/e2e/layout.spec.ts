@@ -105,6 +105,8 @@ const PAGES: PageCase[] = [
     parts: ['text:app-late-league h1', 'app-late-league .hud-table-wrap', ...QUEUE_PARTS] },
   { name: 'late-league-season', path: '/late-league/3', role: 'player', ready: 'app-late-league table.board tbody tr',
     parts: ['text:app-late-league h1', 'app-late-league .facts', 'app-late-league .hud-table-wrap'] },
+  { name: 'late-league-event', path: '/late-league/events/1', role: 'player', ready: 'app-late-league-event table.board tbody tr',
+    parts: ['text:app-late-league-event h1', 'app-late-league-event .facts', 'app-late-league-event .hud-table-wrap'] },
   // The other variants of the pages above: signed out, as a commissioner, from the archive, a match never pulled
   { name: 'profile-signed-out', sheet: 'profile', path: '/profile/117', role: 'anon', ready: '.profile-card',
     parts: ['.profile-card', '.profile-main > section'] },

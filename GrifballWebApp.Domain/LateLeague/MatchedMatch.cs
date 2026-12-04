@@ -50,10 +50,11 @@ public class MatchedMatch : AuditableEntity
     public MatchedTeam HomeTeam { get; private set; } = null!;
     public MatchedTeam AwayTeam { get; private set; } = null!;
     public DateTime StartedAt { get; private set; } = DateTime.UtcNow;
-    /// <summary>Where the match is in its life; changed through <see cref="Report"/>, <see cref="DecideByVote"/> and
-    /// <see cref="Cancel"/>, which only end an active match.</summary>
+    /// <summary>Where the match is in its life; changed through <see cref="Report"/>, <see cref="DecideByVote"/>,
+    /// <see cref="DecideByStaff"/> and <see cref="Cancel"/>, which only end an active match.</summary>
     public MatchedMatchStatus Status { get; private set; } = MatchedMatchStatus.Active;
-    /// <summary>The side the players voted the winner of a <see cref="MatchedMatchStatus.VoteDecided"/> match; null otherwise
+    /// <summary>The side the players voted (or staff chose) the winner of a <see cref="MatchedMatchStatus.VoteDecided"/> or
+    /// <see cref="MatchedMatchStatus.StaffDecided"/> match; null otherwise
     /// (a reported match's winner is its Halo match's).</summary>
     public MatchedSide? WinnerSide { get; private set; }
     public Match? Match { get; private set; }
@@ -79,14 +80,18 @@ public class MatchedMatch : AuditableEntity
     public static Expression<Func<MatchedMatch, bool>> HasPlayer(int userID)
         => m => m.HomeTeam.Players.Any(p => p.UserID == userID) || m.AwayTeam.Players.Any(p => p.UserID == userID);
 
-    /// <summary>A match played out to a result: reported, or decided by its players' vote (not canceled, not still being
-    /// played). For queries.</summary>
+    /// <summary>A match played out to a result: reported, or decided by its players' vote or by staff (not canceled, not
+    /// still being played). For queries.</summary>
     public static readonly Expression<Func<MatchedMatch, bool>> PlayedToAResult
-        = m => m.Status == MatchedMatchStatus.Reported || m.Status == MatchedMatchStatus.VoteDecided;
+        = m => m.Status == MatchedMatchStatus.Reported || m.Status == MatchedMatchStatus.VoteDecided || m.Status == MatchedMatchStatus.StaffDecided;
 
     /// <summary>A match ended by its players' vote for a winner (<see cref="DecideByVote"/>): played to a result, with no
     /// Halo match on record. For queries.</summary>
     public static readonly Expression<Func<MatchedMatch, bool>> DecidedByVote = m => m.Status == MatchedMatchStatus.VoteDecided;
+
+    /// <summary>A match ended with a winner and no Halo match on record: by its players' vote, or by staff (no box score). For queries.</summary>
+    public static readonly Expression<Func<MatchedMatch, bool>> DecidedWithoutAMatch
+        = m => m.Status == MatchedMatchStatus.VoteDecided || m.Status == MatchedMatchStatus.StaffDecided;
 
     /// <summary>A queue match reported with the Halo Infinite match it was: never an archive game, which has a recorded game
     /// instead (CK_Matchmaking_MatchedMatches_OneKindOfResult). For queries.</summary>
@@ -108,13 +113,35 @@ public class MatchedMatch : AuditableEntity
         Raise(new LateLeagueMatchDecided(this, UserIDsStillIn()));
     }
 
-    /// <summary>The players a vote-decided match counts a win for: the voted winner's side, those still in it (a kicked player
-    /// didn't play it out, so neither wins nor loses it). None for a match not decided by vote. Needs its players loaded;
+    /// <summary>Ends the match with the winner staff chose, no match on record: counted as a vote-decided one is (a game played,
+    /// won and lost, no box score).</summary>
+    public void DecideByStaff(MatchedSide winner)
+    {
+        End(MatchedMatchStatus.StaffDecided);
+        WinnerSide = winner;
+        Raise(new LateLeagueMatchDecided(this, UserIDsStillIn()));
+    }
+
+    /// <summary>
+    /// What the match did to a player's MMR once it was decided: <paramref name="change"/>, gained positive and lost negative,
+    /// kept so an event can add up what a player gained over a time. False for a user who is not a player of the match.
+    /// Needs its players loaded.
+    /// </summary>
+    public bool RecordMmrChange(int userID, int change)
+    {
+        if (PlayerOf(userID) is not { } player)
+            return false;
+        player.RecordMmrChange(change);
+        return true;
+    }
+
+    /// <summary>The players a vote- or staff-decided match counts a win for: the winner's side, those still in it (a kicked player
+    /// didn't play it out, so neither wins nor loses it). None for a match decided otherwise. Needs its players loaded;
     /// <see cref="MatchedPlayer.CountedByVote"/> is the same rule for queries.</summary>
-    public IEnumerable<MatchedPlayer> VoteWinners() => Status is MatchedMatchStatus.VoteDecided ? PlayersStillIn(WinnerSide is MatchedSide.Home ? MatchedSide.Home : MatchedSide.Away) : [];
+    public IEnumerable<MatchedPlayer> VoteWinners() => Status is MatchedMatchStatus.VoteDecided or MatchedMatchStatus.StaffDecided ? PlayersStillIn(WinnerSide is MatchedSide.Home ? MatchedSide.Home : MatchedSide.Away) : [];
 
     /// <summary>The players a vote-decided match counts a loss for: the other side's, those still in it. See <see cref="VoteWinners"/>.</summary>
-    public IEnumerable<MatchedPlayer> VoteLosers() => Status is MatchedMatchStatus.VoteDecided ? PlayersStillIn(WinnerSide is MatchedSide.Home ? MatchedSide.Away : MatchedSide.Home) : [];
+    public IEnumerable<MatchedPlayer> VoteLosers() => Status is MatchedMatchStatus.VoteDecided or MatchedMatchStatus.StaffDecided ? PlayersStillIn(WinnerSide is MatchedSide.Home ? MatchedSide.Away : MatchedSide.Home) : [];
 
     /// <summary>A side's players still in the match: not kicked. A kicked player didn't play it out, so neither wins nor loses
     /// it, and their MMR is not changed. Needs its players loaded; <see cref="MatchedPlayer.InActiveMatch"/> and
@@ -316,6 +343,37 @@ public class MatchedMatch : AuditableEntity
 
     /// <summary>A vote's player is this one: by reference, or by ID once saved.</summary>
     private static bool Is(MatchedPlayer? player, int playerID, MatchedPlayer other) => player == other || (playerID != 0 && playerID == other.Id);
+
+    /// <summary>
+    /// Two players of an active match change sides: each goes to the other's side and their winner votes are cleared (a vote names a side). Both must be in it (not
+    /// kicked), on opposite sides. Needs its players loaded. Refused for a match that is over.
+    /// </summary>
+    public SwapResult SwapPlayers(int userID, int otherUserID)
+    {
+        if (Status is not MatchedMatchStatus.Active)
+            return SwapResult.MatchOver;
+        if (userID == otherUserID)
+            return SwapResult.SamePlayer;
+        var first = PlayerOf(userID);
+        var second = PlayerOf(otherUserID);
+        if (first is null || second is null)
+            return SwapResult.NotAPlayer;
+        if (first.Kicked || second.Kicked)
+            return SwapResult.Kicked;
+        var firstIsHome = HomeTeam.Players.Contains(first);
+        if (firstIsHome == HomeTeam.Players.Contains(second))
+            return SwapResult.SameSide;
+
+        var (from, to) = firstIsHome ? (HomeTeam, AwayTeam) : (AwayTeam, HomeTeam);
+        from.Remove(first);
+        to.Remove(second);
+        to.Take(first);
+        from.Take(second);
+        // A vote names a side, so a swapped player's no longer says what they meant
+        _matchedWinnerVotes.RemoveWhere(v => Is(v.MatchedPlayer, v.MatchedPlayerId, first) || Is(v.MatchedPlayer, v.MatchedPlayerId, second));
+        Raise(new LateLeaguePlayersSwapped(this, userID, otherUserID));
+        return SwapResult.Swapped;
+    }
 
     /// <summary>Calls the match off: nobody won.</summary>
     /// <param name="unannounced">Its announcement on Discord was given up on: its cancellation says so.</param>

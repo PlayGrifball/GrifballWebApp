@@ -97,7 +97,7 @@ public class DraftStringMenuInteractionsTests
         var data = ((InteractionCallbackProperties<InteractionMessageProperties>)cb).Data;
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(data.Content, Is.EqualTo("You must set your gamertag first"));
+            Assert.That(data.Content, Is.EqualTo("You need a gamertag first: use /verify"));
             Assert.That(_handler.Requests.Any(r => r.Method == HttpMethod.Delete), Is.True, "temp response is deleted afterwards");
             Assert.That(ModifiedContents(), Is.Empty);
         }

@@ -11,14 +11,14 @@ namespace GrifballWebApp.Server;
 /// <summary>
 /// The slash commands' logic. <see cref="DiscordCommands"/> is the NetCord module; it only wraps its context and calls this,
 /// so it takes our <see cref="IDiscordApplicationCommandContext"/> and tests can pass a substitute.
-/// /setgamertag goes straight to <see cref="Matchmaking.DiscordSetGamertag"/>, which the modal shares.
+/// /verify goes straight to <see cref="Matchmaking.DiscordVerifyPrompt"/>.
 /// </summary>
 public class DiscordCommandsHandler
 {
     /// <summary>Discord rejects an embed field with no value (400): a zero-width space stands in for "nothing".</summary>
     internal const string EmptyFieldValue = "\u200B";
 
-    public const string NoGamertag = "You must set your gamertag first, or give someone else's gamertag.";
+    public const string NoGamertag = "You have no gamertag yet: use /verify, or give someone else's gamertag.";
 
     private readonly CommandLookups _lookups;
     private readonly HaloTools _halo;

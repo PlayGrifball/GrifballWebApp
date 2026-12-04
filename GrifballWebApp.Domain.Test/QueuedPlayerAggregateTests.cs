@@ -20,6 +20,11 @@ public class QueuedPlayerAggregateTests
     private static readonly int[] expectedArray = new[] { 4, 5, 6 };
     private static readonly int[] expectedArray0 = new[] { 3, 1, 2 };
     private static readonly int[] expectedArray1 = new[] { 3, 2 };
+    private static readonly int[][] RoomForAll = [[3, 4], [5, 6], [1, 2]];
+    private static readonly int[][] NoRoom = [[3, 4, 5, 6]];
+    private static readonly int[][] OneSpotShort = [[3, 4, 5, 6, 1]];
+    private static readonly int[] ExpectedMatchOrder = [2, 3, 4, 1];
+    private static readonly bool[] ExpectedLowPriorityFlags = [false, false, false, true];
 
     [TestCase(false, false, false, QueueJoinResult.NoGamertag)]
     [TestCase(false, true, true, QueueJoinResult.NoGamertag)]
@@ -70,6 +75,8 @@ public class QueuedPlayerAggregateTests
         static bool MakesSpots(Type t) => t == typeof(QueuedPlayer) || t == typeof(QueueJoin) || typeof(IEnumerable<QueuedPlayer>).IsAssignableFrom(t);
         var makers = typeof(QueuedPlayer).GetMethods(BindingFlags.Public | BindingFlags.Static)
             .Where(m => MakesSpots(m.ReturnType))
+            // MatchOrder only orders the spots it is given
+            .Where(m => m.Name != nameof(QueuedPlayer.MatchOrder))
             .Select(m => m.Name)
             .ToList();
 
@@ -78,6 +85,23 @@ public class QueuedPlayerAggregateTests
             Assert.That(makers, Is.EquivalentTo(new[] { nameof(QueuedPlayer.Join), nameof(QueuedPlayer.PutBackAtFront) }));
             Assert.That(typeof(QueuedPlayer).GetConstructors(BindingFlags.Public | BindingFlags.Instance), Is.Empty);
             Assert.That(typeof(QueuedPlayer).GetProperties().Where(p => p.DeclaringType == typeof(QueuedPlayer) && p.SetMethod?.IsPublic == true), Is.Empty);
+        }
+    }
+
+    [Test]
+    public void MatchOrder_PutsLowPriorityLast_ThenLongestQueuedFirst()
+    {
+        var rules = new LateLeagueRules(KFactor: 32, WinThreshold: 3, BonusPerWin: 10, MaxBonus: 20, LossThreshold: 3, PenaltyPerLoss: 10, MaxPenalty: 20);
+        var users = Enumerable.Range(1, 4).Select(id => User.Seed(id: id)).ToList();
+        users[0].SetLowPriority(1, rules); // Joined first, but low priority
+        var queue = users.Select(u => QueuedPlayer.Seed(u, Now.AddMinutes(u.Id))).Reverse().ToList();
+
+        var ordered = QueuedPlayer.MatchOrder(queue).ToList();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ordered.Select(x => x.UserID), Is.EqualTo(ExpectedMatchOrder));
+            Assert.That(ordered.Select(x => x.IsLowPriority), Is.EqualTo(ExpectedLowPriorityFlags));
         }
     }
 
@@ -95,6 +119,28 @@ public class QueuedPlayerAggregateTests
         var matches = QueuedPlayer.MatchUp(queue, 3);
 
         Assert.That(matches.Select(m => m.Select(x => x.UserID)), Is.EqualTo(new[] { expected, expectedArray }), "7 waits for two more");
+    }
+
+    [Test]
+    public void MatchUp_LowPriority_WaitsBehindEveryoneElse()
+    {
+        var rules = new LateLeagueRules(KFactor: 32, WinThreshold: 3, BonusPerWin: 10, MaxBonus: 20, LossThreshold: 3, PenaltyPerLoss: 10, MaxPenalty: 20);
+        // 1 and 2 joined first, on low priority; 3 to 6 after
+        var users = Enumerable.Range(1, 6).Select(id => User.Seed(id: id)).ToList();
+        users[0].SetLowPriority(2, rules);
+        users[1].SetLowPriority(1, rules);
+        var queue = users.Select(u => QueuedPlayer.Seed(u, Now.AddMinutes(u.Id))).ToList();
+
+        var two = QueuedPlayer.MatchUp(queue, 2);
+        var four = QueuedPlayer.MatchUp(queue, 4);
+        var five = QueuedPlayer.MatchUp(queue, 5);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(two.Select(m => m.Select(x => x.UserID)), Is.EqualTo(RoomForAll), "Room for all: they play, last");
+            Assert.That(four.Select(m => m.Select(x => x.UserID)), Is.EqualTo(NoRoom), "No room: they wait");
+            Assert.That(five.Select(m => m.Select(x => x.UserID)), Is.EqualTo(OneSpotShort), "A spot short: the longest queued of them fills it");
+        }
     }
 
     [TestCase(0)]

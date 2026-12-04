@@ -331,6 +331,7 @@ public class Program
     private static void AddDiscordHandlers(IServiceCollection services)
     {
         services.AddTransient<DiscordSetGamertag>();
+        services.AddTransient<DiscordVerifyPrompt>();
         services.AddTransient<GrifballWebApp.Application.Profile.IDiscordGamertagSetter, DiscordSetGamertag>();
         services.AddTransient<MatchmakingButtonHandler>();
         services.AddTransient<MatchmakingStringMenuHandler>();
@@ -350,10 +351,15 @@ public class Program
         services.AddTransient<UserCommandsHandler>();
         services.AddTransient<MatchCommandsHandler>();
         services.AddTransient<BrowseCommandsHandler>();
+        services.AddTransient<LateLeagueEventCommandsHandler>();
         services.AddTransient<PersonalCommandsHandler>();
         services.AddTransient<RescheduleSuggestions>();
         services.AddTransient<AdminCommandsHandler>();
+        services.AddTransient<LowPriorityCommandsHandler>();
+        services.AddTransient<LateLeagueStaffCommandsHandler>();
         services.AddTransient<IExternalLoginService, ExternalLoginService>();
+        services.AddTransient<IXboxSignInService, XboxSignInService>();
+        services.AddHttpClient<IDiscordConnectionsClient, DiscordConnectionsClient>();
     }
 
     /// <summary>
@@ -386,6 +392,9 @@ public class Program
             };
         });
 
+        // "Sign in with Xbox", when the server has a Microsoft app for it
+        authentication.AddXbox(builder.Configuration);
+
         // The MCP server, and the personal access tokens that sign its clients in (on its endpoint only)
         builder.Services.AddGrifMcp(authentication);
 
@@ -396,6 +405,9 @@ public class Program
                 options.ClientId = builder.Configuration.GetValue<string>("Discord:ClientId") ?? throw new Exception("Discord:ClientId is missing");
                 options.ClientSecret = builder.Configuration.GetValue<string>("Discord:ClientSecret") ?? throw new Exception("Discord:ClientSecret is missing");
                 options.SignInScheme = IdentityConstants.ExternalScheme;
+                // The connections of the account, for proving a gamertag from them (ExternalLoginsController.VerifyWithDiscord): only
+                // the external cookie holds them, until the round trip is finished
+                options.SaveTokens = true;
             });
         }
     }

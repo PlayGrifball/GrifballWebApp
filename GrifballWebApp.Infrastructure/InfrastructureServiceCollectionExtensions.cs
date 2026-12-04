@@ -154,6 +154,10 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddOptions<SpartanRenderOptions>().Bind(configuration.GetSection("SpartanRender"));
         services.AddTransient<SpartanArmorMapper>();
         services.AddTransient<SpartanRenderSource>();
+        // The names and pictures of Halo's armor and coatings, for the Spartan editor (HaloItemSource, run by the item job below)
+        services.AddOptions<HaloItemOptions>().Bind(configuration.GetSection("HaloItems"));
+        services.AddSingleton<HaloItemState>();
+        services.AddTransient<HaloItemSource>();
         // A season match's pull from Halo, queued from its page and the agents' tools
         services.AddTransient<ISeasonMatchPulls, SeasonMatchPulls>();
         // An Xbox account's pull from Halo, queued from its page
@@ -169,6 +173,7 @@ public static class InfrastructureServiceCollectionExtensions
             jobs.Add<XboxEmblemJob>(XboxEmblemJob.Definition);
             jobs.Add<XboxArmorJob>(XboxArmorJob.Definition);
             jobs.Add<SpartanRenderJob>(SpartanRenderJob.Definition);
+            jobs.Add<HaloItemJob>(HaloItemJob.Definition);
             // Run from the Jobs page only: it deletes users
             jobs.Add<XboxPlaceholderCleanupJob>(XboxPlaceholderCleanupJob.Definition);
             jobs.Add<ActiveSeasonPullJob>(ActiveSeasonPullJob.Definition);
@@ -178,6 +183,7 @@ public static class InfrastructureServiceCollectionExtensions
             // Discord's: off while Discord is (a preview without a bot)
             jobs.Add<MatchmakingQueueJob>(MatchmakingQueueJob.Definition(enabled: !discordOff));
             jobs.Add<SeasonEventsJob>(SeasonEventsJob.Definition(enabled: !discordOff));
+            jobs.Add<LateLeagueEventAnnouncementJob>(LateLeagueEventAnnouncementJob.Definition(enabled: !discordOff));
             // Started from a page, with an input (OnDemandJobs)
             jobs.AddOnDemand<SeasonMatchPullJob>("season-match-pull", SeasonMatchPullJob.Description);
             jobs.AddOnDemand<XboxAccountPullJob>("xbox-account-pull", XboxAccountPullJob.Description);
@@ -192,6 +198,9 @@ public static class InfrastructureServiceCollectionExtensions
         // The Discord posts of the draft and of Late League's matches: their domain events' handlers, queued on the outbox in the
         // change's own transaction (DraftDiscordPosts, LateLeagueDiscordPosts)
         services.AddDomainEvents(typeof(InfrastructureServiceCollectionExtensions).Assembly);
+        // The staff audit log: what the before-commit handlers of GrifballWebApp.Infrastructure.Audit write, once a commit
+        services.AddScoped<GrifballWebApp.Infrastructure.Jobs.JobScope>();
+        services.AddScoped<GrifballWebApp.Infrastructure.Audit.StaffActionLog>();
         services.AddTransient<IDatabaseLocks, ContextDatabaseLocks>();
         services.AddTransient<ExcelService>();
         // The tabs' gids the historical import links a row's cells with: through the export's service account, where its key is set

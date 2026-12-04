@@ -24,15 +24,15 @@ public sealed record CallerUser(int UserID, long XboxUserID, string Gamertag, IR
 /// <summary>
 /// Who may run a command that isn't open to everyone. The bot has no rules of its own: the caller is the app user linked
 /// to their Discord account, held to the site's roles (the controllers' <c>[Authorize(Roles = ...)]</c>) and then to the
-/// shared service's rules. A Discord user with no account or gamertag gets the Set Gamertag button, the queue's flow.
+/// shared service's rules. A Discord user with no account or gamertag gets the Verify Gamertag button, the queue's flow.
 /// Commands open to everyone on the site (<c>[AllowAnonymous]</c>) don't come here: they need no account.
 /// </summary>
 public class DiscordCaller
 {
-    public const string NoGamertag = "You must set your gamertag first: use the button below, or /setgamertag.";
+    public const string NoGamertag = "Your gamertag must be verified first: use the button below, or /verify.";
 
-    /// <summary>The Set Gamertag button, offered with <see cref="NoGamertag"/>.</summary>
-    private static readonly ActionRowProperties[] SetGamertagButton = [new ActionRowProperties([new ButtonProperties(DiscordButtonContants.SetGamertag, "Set Gamertag", ButtonStyle.Primary)])];
+    /// <summary>The Verify Gamertag button, offered with <see cref="NoGamertag"/>.</summary>
+    private static readonly ActionRowProperties[] SetGamertagButton = [new ActionRowProperties([new ButtonProperties(DiscordButtonContants.SetGamertag, "Verify Gamertag", ButtonStyle.Primary)])];
 
     /// <summary>The roles the site's controllers name.</summary>
     public static class Roles
@@ -62,7 +62,7 @@ public class DiscordCaller
     /// <summary>
     /// Who the agents' tools run as for this Discord user (the bot's chat): their linked site account with its roles, gamertag or
     /// not, or <see cref="ToolCaller.Anonymous"/> when none is linked. Counts as signed in (<see cref="ToolCaller.SignedIn"/>, a
-    /// chat model that is only for one) whenever the account is real, gamertag or not: it exists only through /setgamertag or a
+    /// chat model that is only for one) whenever the account is real, gamertag or not: it exists only through an admin setting it or a
     /// site sign-in with Discord, either of which signs them in on the site too. Only a dummy user (a historical import's
     /// placeholder) doesn't count. The same account a paid reply would be charged to either way, so this only widens who sees
     /// the model, never who may spend.

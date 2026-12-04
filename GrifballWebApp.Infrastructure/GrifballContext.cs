@@ -51,10 +51,12 @@ public class GrifballContext :
     public virtual DbSet<UserSpartan> UserSpartans { get; set; }
     public virtual DbSet<UserSpartanRender> UserSpartanRenders { get; set; }
     public virtual DbSet<UserSpartanFile> UserSpartanFiles { get; set; }
+    public virtual DbSet<HaloItem> HaloItems { get; set; }
     public virtual DbSet<HistoricalSource> HistoricalSources { get; set; }
     public virtual DbSet<HistoricalImportSettings> HistoricalImportSettings { get; set; }
     public virtual DbSet<HistoricalProvenance> HistoricalProvenance { get; set; }
     public virtual DbSet<UserMerge> UserMerges { get; set; }
+    public virtual DbSet<StaffAction> StaffActions { get; set; }
     public virtual DbSet<DuplicateDismissal> DuplicateDismissals { get; set; }
     public virtual DbSet<ChatMonth> ChatMonths { get; set; }
     public virtual DbSet<ChatChoice> ChatChoices { get; set; }
@@ -67,8 +69,11 @@ public class GrifballContext :
     public virtual DbSet<XboxUser> XboxUsers { get; set; }
     public virtual DbSet<Rank> Ranks { get; set; }
     public virtual DbSet<QueuedPlayer> QueuedPlayer { get; set; }
+    public virtual DbSet<PlayerStrike> PlayerStrikes { get; set; }
+    public virtual DbSet<MmrAdjustment> MmrAdjustments { get; set; }
     public virtual DbSet<MatchedMatch> MatchedMatches { get; set; }
     public virtual DbSet<MatchmakingSeason> MatchmakingSeasons { get; set; }
+    public virtual DbSet<LateLeagueEvent> LateLeagueEvents { get; set; }
     public virtual DbSet<MatchmakingPlayerStat> MatchmakingPlayerStats { get; set; }
     public virtual DbSet<MatchmakingLadderRank> MatchmakingLadderRanks { get; set; }
     public virtual DbSet<MatchReschedule> MatchReschedules { get; set; }
@@ -173,12 +178,14 @@ public class GrifballContext :
         builder.ApplyConfiguration(new UserSpartanConfiguration());
         builder.ApplyConfiguration(new UserSpartanRenderConfiguration());
         builder.ApplyConfiguration(new UserSpartanFileConfiguration());
+        builder.ApplyConfiguration(new HaloItemConfiguration());
         builder.ApplyConfiguration(new HistoricalSourceConfiguration());
         builder.ApplyConfiguration(new HistoricalSourceSnapshotConfiguration());
         builder.ApplyConfiguration(new HistoricalImportSettingsConfiguration());
         builder.ApplyConfiguration(new HistoricalProvenanceConfiguration());
         builder.ApplyConfiguration(new HistoricalSeasonReviewConfiguration());
         builder.ApplyConfiguration(new UserMergeConfiguration());
+        builder.ApplyConfiguration(new StaffActionConfiguration());
         builder.ApplyConfiguration(new DuplicateDismissalConfiguration());
         builder.ApplyConfiguration(new StatFlagConfiguration());
         builder.ApplyConfiguration(new BlogPostConfiguration());
@@ -205,10 +212,13 @@ public class GrifballContext :
         builder.ApplyConfiguration(new XboxUserConfiguration());
         builder.ApplyConfiguration(new RankConfiguration());
         builder.ApplyConfiguration(new QueuedPlayerConfiguration());
+        builder.ApplyConfiguration(new PlayerStrikeConfiguration());
+        builder.ApplyConfiguration(new MmrAdjustmentConfiguration());
         builder.ApplyConfiguration(new MatchedPlayerConfiguration());
         builder.ApplyConfiguration(new MatchedTeamConfiguration());
         builder.ApplyConfiguration(new MatchedMatchConfiguration());
         builder.ApplyConfiguration(new MatchmakingSeasonConfiguration());
+        builder.ApplyConfiguration(new LateLeagueEventConfiguration());
         builder.ApplyConfiguration(new MatchmakingPlayerStatConfiguration());
         builder.ApplyConfiguration(new MatchmakingLadderRankConfiguration());
         builder.ApplyConfiguration(new MatchedWinnerVoteConfiguration());
@@ -291,6 +301,9 @@ public class GrifballContext :
             throw new Exception("There is a maximum of 255 transaction layers and somehow you have managed to use them all. Frankly, I am impressed and disgusted.");
         }
     }
+
+    /// <inheritdoc/>
+    public bool AccountRuleDeferred { get; set; }
 
     public virtual async Task CommitTransactionAsync(CancellationToken cancellationToken = default)
     {

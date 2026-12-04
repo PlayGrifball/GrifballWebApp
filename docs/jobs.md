@@ -17,6 +17,7 @@ pauses and run history are shared by every pod and outlive restarts and deploys.
 | `blog-image-cleanup` | Daily, first 20 minutes after a worker first starts with it | Deletes the blog's uploaded images no post holds, a day after they were uploaded (one removed from a post, or uploaded and never saved) |
 | `matchmaking-queue` | Every 10 seconds | Makes matches from the matchmaking queue and announces them (Discord only) |
 | `season-events` | Every 10 seconds | Updates the season announcements in the Discord events channel (Discord only) |
+| `late-league-event-announcements` | Every minute | Announces each Late League event that has started and not ended, and is not announced yet, in the events channel (`Discord:EventsChannel`: name, what it ranks by, window, minimum games, link), once: the post is queued on the outbox in the commit that marks the event announced. With no events channel it only marks them (Discord only) |
 
 Each runs one at a time, on every pod together. A tick missed while no worker was up is skipped for the 10-second
 jobs, and run once when a worker is back for the others.
@@ -95,6 +96,7 @@ itself), and runs once a dead worker's backup has been cleared. SQLite can't be 
 `matchmaking-queue` and the queue buttons (on grif-discord) both make matches (`QueueService.Go`): each run holds the
 `matchmaking-queue` lock in the database (`DatabaseLocks`: an application lock on SQL Server, an advisory lock on
 PostgreSQL), so whichever pod starts one, two never read the same queue and put its players in two matches.
+The staff's changes to the queue, its matches and its players (low priority, strikes, MMR; the Application's `LowPriorityService`, `LateLeagueStaffService`, `PlayerStrikeService`, `MmrAdjustmentService`) take the same lock through `IDatabaseLocks.AcquireQueueLockAsync`, but wait at most 5 seconds for it (the tick holds it across its Halo downloads): then they throw `QueueBusyException`, the Discord commands say to try again, and the site answers 409.
 
 The Discord jobs are off (no trigger) while Discord is, as in a preview without a bot; turned back on, they get their
 default trigger again.

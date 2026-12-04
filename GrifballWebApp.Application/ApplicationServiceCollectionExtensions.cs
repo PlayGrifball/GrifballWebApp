@@ -86,11 +86,19 @@ public static class ApplicationServiceCollectionExtensions
         services.AddTransient<HistoricalProvenanceService>();
 
         services.AddTransient<UserMergeAuditService>();
+        services.AddTransient<GrifballWebApp.Application.Audit.StaffActionService>();
         services.AddTransient<IBracketService, BracketService>();
         services.AddTransient<EventOrganizerService>();
         services.AddTransient<SignupsService>();
         services.AddTransient<SeasonStatsService>();
         services.AddTransient<MatchmakingStatsService>();
+        // Late League's staff controls: low priority, strikes, MMR adjustments, and its matches and queue (each holds the queue's lock, through the IDatabaseLocks port)
+        services.AddScoped<LowPriorityService>();
+        services.AddScoped<LateLeagueStaffService>();
+        services.AddScoped<PlayerStrikeService>();
+        services.AddScoped<MmrAdjustmentService>();
+        services.AddTransient<LateLeagueEventService>();
+        services.AddTransient<LateLeagueEventAnnouncements>();
         services.AddTransient<ProfileStatsService>();
         services.AddTransient<LeaderboardsService>();
         services.AddTransient<TeamPageService>();
@@ -106,6 +114,8 @@ public static class ApplicationServiceCollectionExtensions
         services.AddTransient<RegionService>();
         services.AddTransient<ProfilePictureService>();
         services.AddTransient<Spartan.SpartanService>();
+        // How far the running renders have got: the render job writes it, a profile reads it
+        services.AddSingleton<Spartan.SpartanRenderProgress>();
         services.AddTransient<UserThemeService>();
         services.AddTransient<QuickSearchService>();
         services.AddTransient<TeamService>();
@@ -124,6 +134,9 @@ public static class ApplicationServiceCollectionExtensions
         services.AddTransient<Tools.HaloTools>();
         services.AddTransient<TeamStandingsService>();
         services.AddTransient<ISetGamertagService, SetGamertagService>();
+        services.AddTransient<IXboxProofService, XboxProofService>();
+        services.AddTransient<ISelfMergeService, SelfMergeService>();
+        services.AddTransient<IMainAccountService, MainAccountService>();
         // The defaults of a host with no Discord bot: TryAdd, so the Discord host's own (added before this, in AddDiscord) stands
         Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddTransient<GrifballWebApp.Application.Tools.ISlashCommandCatalog, GrifballWebApp.Application.Tools.NoSlashCommands>(services);
         Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddTransient<IDiscordGamertagSetter, NoDiscordGamertagSetter>(services);

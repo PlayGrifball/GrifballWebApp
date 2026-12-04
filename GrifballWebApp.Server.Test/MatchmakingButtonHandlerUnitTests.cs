@@ -34,7 +34,7 @@ public class MatchmakingButtonHandlerUnitTests : SqliteGrifballContextFixture
 
         await Handler().JoinQueue(context);
 
-        await AssertSent(context, "You must set your gamertag first");
+        await AssertSent(context, "You need a gamertag first: use /verify");
     }
 
     [Test]
@@ -48,23 +48,13 @@ public class MatchmakingButtonHandlerUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
-    public async Task SetGamertag_SendsAModal()
-    {
-        var context = ButtonContext(42);
-
-        await Handler().SetGamertag(context);
-
-        await context.Interaction.Received(1).SendResponseAsync(Arg.Any<InteractionCallbackProperties>());
-    }
-
-    [Test]
     public async Task VoteForWinner_RepliesToSetAGamertag_ForAnUnknownCaller()
     {
         var context = ButtonContext(909090);
 
         await Handler().VoteForWinner(context, matchId: 1, winner: "Home");
 
-        await AssertSent(context, "You must set your gamertag first");
+        await AssertSent(context, "You need a gamertag first: use /verify");
     }
 
     [Test]

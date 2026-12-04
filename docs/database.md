@@ -16,7 +16,7 @@ fails when they differ from it. After a model change, run it with `GRIF_UPDATE_D
 
 ### Auth
 
-Identity (users, roles, claims, logins, tokens), password resets, user merges, the chat's choices and spend, data protection keys (13 tables).
+Identity (users, roles, claims, logins, tokens), password resets, user merges, the staff audit log, the chat's choices and spend, data protection keys (15 tables).
 
 ```mermaid
 erDiagram
@@ -34,6 +34,10 @@ erDiagram
         int LowUserID PK
         int HighUserID PK
     }
+    MmrAdjustments {
+        int MmrAdjustmentID PK
+        int UserID FK
+    }
     PasswordResetLinks {
         int Id PK
         int UserId FK
@@ -44,6 +48,10 @@ erDiagram
     }
     Roles {
         int Id PK
+    }
+    StaffActions {
+        int StaffActionID PK
+        int ActorUserID FK
     }
     UserClaims {
         int Id PK
@@ -85,7 +93,9 @@ erDiagram
     Regions |o--o{ Users : "RegionID"
     Roles ||--o{ RoleClaims : "RoleId"
     Roles ||--o{ UserRoles : "RoleId"
+    Users ||--o{ MmrAdjustments : "UserID"
     Users ||--o{ PasswordResetLinks : "UserId"
+    Users ||--o{ StaffActions : "ActorUserID"
     Users ||--o{ UserClaims : "UserId"
     Users ||--o{ UserLogins : "UserId"
     Users ||--o{ UserRoles : "UserId"
@@ -394,7 +404,7 @@ erDiagram
 
 ### Matchmaking
 
-Late League: the queue, matched matches, votes and ladder (10 tables).
+Late League: the queue, matched matches, votes, ladder and events (12 tables).
 
 ```mermaid
 erDiagram
@@ -402,6 +412,9 @@ erDiagram
         int MatchmakingLadderRankID PK
         int MatchmakingSeasonID FK
         int UserID FK
+    }
+    LateLeagueEvents {
+        int LateLeagueEventID PK
     }
     MatchedKickVotes {
         int MatchId PK, FK
@@ -436,6 +449,10 @@ erDiagram
         int MatchmakingPlayerStatID PK
         int GameVersionID FK
         int MatchmakingSeasonID FK
+        int UserID FK
+    }
+    PlayerStrikes {
+        int PlayerStrikeID PK
         int UserID FK
     }
     QueuedPlayers {
@@ -474,6 +491,7 @@ erDiagram
     Users ||--o{ LadderRanks : "UserID"
     Users ||--o{ MatchedPlayers : "UserID"
     Users ||--o{ PlayerStats : "UserID"
+    Users ||--o{ PlayerStrikes : "UserID"
     Users ||--o| QueuedPlayers : "UserID"
 ```
 
@@ -559,10 +577,13 @@ erDiagram
 
 ### Xbox
 
-Xbox users, past gamertags, XUID lookups, images and equipped armor (8 tables).
+Xbox users, past gamertags, XUID lookups, images and equipped armor (9 tables).
 
 ```mermaid
 erDiagram
+    HaloItems {
+        int Id PK
+    }
     PastGamertags {
         int XboxGamertagHistoryID PK
         long XboxUserID FK
@@ -664,6 +685,7 @@ would only grow:
 | `Xbox.XboxUserArmor` | What each account has equipped in Halo Infinite, rewritten on every change |
 | `Xbox.UserSpartanRenders` | Whether a user's Spartan render is asked for, running, done or failed; bookkeeping the render job rewrites |
 | `Xbox.UserSpartanFiles` | The six rendered files (models and pictures) of a user's Spartan, replaced whole by each render |
+| `Xbox.HaloItems` | Halo Infinite's armor and coatings as the item job read them: Halo's data, whole pictures |
 
 A test (`EveryTable_KeepsHistory_ButTheBackgroundJobsBookkeeping`) fails for any other table without history. This section is about SQL Server and Postgres; SQLite keeps the same history with a few
 differences ([sqlite.md](sqlite.md)).

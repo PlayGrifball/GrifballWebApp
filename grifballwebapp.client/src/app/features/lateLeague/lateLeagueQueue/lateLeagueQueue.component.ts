@@ -1,3 +1,4 @@
+import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LateLeagueQueueStore } from './lateLeagueQueue.store';
@@ -14,7 +15,7 @@ import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
   selector: 'app-late-league-queue',
   templateUrl: 'lateLeagueQueue.component.html',
   styleUrl: 'lateLeagueQueue.component.scss',
-  imports: [RouterLink, SkeletonComponent],
+  imports: [RouterLink, DatePipe, SkeletonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [LateLeagueQueueStore],
 })

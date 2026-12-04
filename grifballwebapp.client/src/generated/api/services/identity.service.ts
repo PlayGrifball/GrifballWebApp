@@ -118,9 +118,10 @@ export class IdentityService extends BaseService {
   static readonly ExternalLoginPath = '/identity/external-login';
 
   /**
-   * Leaves for Discord's sign-in, which comes back to the login page (`/login?callback=true`), and that
-   * page calls M:GrifballWebApp.Server.Identity.IdentityController.ExternalLoginCallback(System.Boolean,System.Threading.CancellationToken). followUp, the page to go on to, is kept
-   * only if it is a path on this site (M:GrifballWebApp.Server.Identity.IdentityController.IsAppRelativePath(System.String)), escaped as one query value.
+   * Leaves for the provider's sign-in (provider: Discord, the default, or Xbox), which comes back to
+   * the login page (`/login?callback=true`), and that page calls M:GrifballWebApp.Server.Identity.IdentityController.ExternalLoginCallback(System.Boolean,System.Threading.CancellationToken).
+   * followUp, the page to go on to, is kept only if it is a path on this site
+   * (M:GrifballWebApp.Server.Identity.IdentityController.IsAppRelativePath(System.String)), escaped as one query value.
    *
    *
    *
@@ -135,9 +136,10 @@ export class IdentityService extends BaseService {
   }
 
   /**
-   * Leaves for Discord's sign-in, which comes back to the login page (`/login?callback=true`), and that
-   * page calls M:GrifballWebApp.Server.Identity.IdentityController.ExternalLoginCallback(System.Boolean,System.Threading.CancellationToken). followUp, the page to go on to, is kept
-   * only if it is a path on this site (M:GrifballWebApp.Server.Identity.IdentityController.IsAppRelativePath(System.String)), escaped as one query value.
+   * Leaves for the provider's sign-in (provider: Discord, the default, or Xbox), which comes back to
+   * the login page (`/login?callback=true`), and that page calls M:GrifballWebApp.Server.Identity.IdentityController.ExternalLoginCallback(System.Boolean,System.Threading.CancellationToken).
+   * followUp, the page to go on to, is kept only if it is a path on this site
+   * (M:GrifballWebApp.Server.Identity.IdentityController.IsAppRelativePath(System.String)), escaped as one query value.
    *
    *
    *
@@ -157,8 +159,8 @@ export class IdentityService extends BaseService {
   static readonly ExternalLoginCallbackPath = '/identity/external-login/callback';
 
   /**
-   * Finishes a Discord sign-in: the session cookie, or with useCookies false a bearer token.
-   * Discord sign-in and the bot know a player by the same Discord id: a first sign-in joins the account the bot already
+   * Finishes an external sign-in: the session cookie, or with useCookies false a bearer token. An Xbox
+   * sign-in finds or makes its account first (M:GrifballWebApp.Server.Identity.IXboxSignInService.PrepareSignInAsync(Microsoft.AspNetCore.Identity.ExternalLoginInfo,System.Threading.CancellationToken)). Discord sign-in and the bot know a player by the same Discord id: a first sign-in joins the account the bot already
    * links to that id, and an account made or signed in here gets that link (GrifballWebApp.Application.Identity.IDiscordAccountLinkService).
    * A POST, as it creates the user and signs in: the browser comes back from Discord to the login page (a page
    * of the app, not this action), which then calls this with the antiforgery token like any other change.
@@ -176,8 +178,8 @@ export class IdentityService extends BaseService {
   }
 
   /**
-   * Finishes a Discord sign-in: the session cookie, or with useCookies false a bearer token.
-   * Discord sign-in and the bot know a player by the same Discord id: a first sign-in joins the account the bot already
+   * Finishes an external sign-in: the session cookie, or with useCookies false a bearer token. An Xbox
+   * sign-in finds or makes its account first (M:GrifballWebApp.Server.Identity.IXboxSignInService.PrepareSignInAsync(Microsoft.AspNetCore.Identity.ExternalLoginInfo,System.Threading.CancellationToken)). Discord sign-in and the bot know a player by the same Discord id: a first sign-in joins the account the bot already
    * links to that id, and an account made or signed in here gets that link (GrifballWebApp.Application.Identity.IDiscordAccountLinkService).
    * A POST, as it creates the user and signs in: the browser comes back from Discord to the login page (a page
    * of the app, not this action), which then calls this with the antiforgery token like any other change.

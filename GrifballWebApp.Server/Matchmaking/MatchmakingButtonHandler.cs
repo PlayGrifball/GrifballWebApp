@@ -73,29 +73,14 @@ public class MatchmakingButtonHandler
         return user;
     }
 
-    public async Task SetGamertag(IDiscordButtonInteractionContext discordContext)
-    {
-        var modal = new ModalProperties(DiscordModalsContants.SetGamertag, "Set Gamertag")
-        {
-            new LabelProperties("Gamertag", new TextInputProperties("gamertag", TextInputStyle.Short)
-            {
-                Required = true,
-                MaxLength = 20,
-            }),
-        };
-
-        await discordContext.Interaction.SendResponseAsync(InteractionCallback.Modal(modal));
-    }
-
-
     /// <summary>Joins the queue on <see cref="QueueMembership"/>'s rules, the site's too.</summary>
     public async Task JoinQueue(IDiscordButtonInteractionContext discordContext)
     {
-        var (result, _) = await _membership.JoinByDiscord((long)discordContext.User.Id);
+        var joined = await _membership.JoinByDiscord((long)discordContext.User.Id);
 
-        if (result is QueueJoinResult.Joined)
+        if (joined.Result is QueueJoinResult.Joined)
             _ = RefreshQueueDisplay();
-        await discordContext.TempResponse(QueueMessages.For(result));
+        await discordContext.TempResponse(QueueMessages.For(joined));
     }
 
     /// <summary>Leaves the queue on <see cref="QueueMembership"/>'s rules, the site's too.</summary>

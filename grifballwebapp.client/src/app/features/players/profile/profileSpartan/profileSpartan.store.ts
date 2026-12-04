@@ -1,11 +1,13 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import type { SpartanCatalog, SpartanChoice, SpartanProfileDto } from '@api/models';
+import type { HaloItemDto, SpartanCatalog, SpartanChoice, SpartanProfileDto } from '@api/models';
 import { MyProfileService } from '@api/services/my-profile.service';
 import { problemText } from '@shared/errorText';
 
 const pollEvery = 30_000;
+/** A running render is looked at more often, for its progress. */
+const pollRenderingEvery = 10_000;
 
 /** The signed-in user's Spartan: what shows (their choice or their equipped set), the render service's catalog to choose from, and the render. One per panel. */
 @Injectable()
@@ -22,6 +24,9 @@ export class ProfileSpartanStore {
   readonly profile = this._profile.asReadonly();
   private readonly _catalog = signal<SpartanCatalog | null>(null);
   readonly catalog = this._catalog.asReadonly();
+  private readonly _items = signal<HaloItemDto[] | null>(null);
+  /** Halo's names and pictures of what the catalog offers; null until loaded. */
+  readonly items = this._items.asReadonly();
   private readonly _busy = signal(false);
   readonly busy = this._busy.asReadonly();
 
@@ -39,7 +44,7 @@ export class ProfileSpartanStore {
   private pollWhileWaiting(profile: SpartanProfileDto): void {
     clearTimeout(this.pollTimer);
     if (profile.renderState === 'Requested' || profile.renderState === 'Rendering')
-      this.pollTimer = setTimeout(() => this.load(), pollEvery);
+      this.pollTimer = setTimeout(() => this.load(), profile.renderState === 'Rendering' ? pollRenderingEvery : pollEvery);
   }
 
   loadCatalog(): void {
@@ -47,6 +52,15 @@ export class ProfileSpartanStore {
     this.api.getSpartanCatalog().subscribe({
       next: catalog => this._catalog.set(catalog),
       error: (error: HttpErrorResponse) => this.snackBar.open(problemText(error, "The Spartan catalog isn't available right now."), 'Close'),
+    });
+  }
+
+  /** Asked each time the editor opens until some are in: they are collected over hours the first time. */
+  loadItems(): void {
+    if (this._items()?.length) return;
+    this.api.getSpartanItems().subscribe({
+      next: items => this._items.set(items),
+      error: (error: HttpErrorResponse) => this.snackBar.open(problemText(error, "Halo's names and pictures aren't available right now."), 'Close'),
     });
   }
 

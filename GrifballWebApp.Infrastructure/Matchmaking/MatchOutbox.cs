@@ -9,6 +9,7 @@ using NetCord.Rest;
 using GrifballWebApp.Infrastructure.Outbox;
 using GrifballWebApp.Application.Discord;
 using GrifballWebApp.Application.Outbox;
+using GrifballWebApp.Application.Matchmaking;
 using GrifballWebApp.Application.Queries;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -97,9 +98,10 @@ public sealed record MatchCreatedPayload(int MatchId, bool MayBePosted);
 public sealed record MatchCreatedResult(ulong MessageId, bool Found);
 
 /// <summary>A match's end post, worked out when it ended (the MMR changes can't be worked out again later).</summary>
-public sealed record MatchEndedPayload(int MatchId, int WinnerId, string Duration, string HomeMmrChanges, string AwayMmrChanges);
+/// <param name="ByStaff">Staff decided it (<see cref="MatchedMatchStatus.StaffDecided"/>): its post says so.</param>
+public sealed record MatchEndedPayload(int MatchId, int WinnerId, string Duration, string HomeMmrChanges, string AwayMmrChanges, bool ByStaff = false);
 
-/// <param name="Unannounced">Canceled because it could not be announced, its players requeued; otherwise by vote or for being stale.</param>
+/// <param name="Unannounced">Canceled because it could not be announced, its players requeued; otherwise by vote, by staff or for being stale.</param>
 public sealed record MatchCanceledPayload(int MatchId, bool Unannounced);
 
 public sealed record ThreadCloseResult(bool NoticeSent);
@@ -342,35 +344,6 @@ public sealed class MatchThreadCloseHandler(IDiscordRestClient discord, TimeProv
     }
 }
 
-/// <summary>Cancels a match nobody could see, and puts its players back in the queue.</summary>
-public static class MatchRequeue
-{
-    /// <summary>
-    /// The match canceled, and its players put back at the front of the queue, in the order they had in it. Their join
-    /// times went with their queue rows, but they were the longest queued (CreateMatches takes those, dealing them out
-    /// home, away, home...), so they go back just ahead of everyone queued now. Not saved; returns how many went back.
-    /// </summary>
-    public static async Task<int> CancelAndRequeueAsync(GrifballContext context, MatchedMatch match, CancellationToken ct)
-    {
-        // Never announced: its cancellation (LateLeagueMatchCanceled's post, queued as it saves) says so
-        match.Cancel(unannounced: true);
-
-        var home = match.HomeTeam.Players.OrderBy(x => x.Id).ToList();
-        var away = match.AwayTeam.Players.OrderBy(x => x.Id).ToList();
-        var stillIn = match.PlayersStillIn().ToHashSet();
-        var inQueueOrder = Enumerable.Range(0, Math.Max(home.Count, away.Count))
-            .SelectMany(i => new[] { home.ElementAtOrDefault(i), away.ElementAtOrDefault(i) })
-            .Where(x => x is not null && stillIn.Contains(x))
-            .Select(x => x!.UserID)
-            .Distinct()
-            .ToList();
-
-        var requeue = QueuedPlayer.PutBackAtFront(inQueueOrder, match.StartedAt, await context.QueuedPlayer.ToListAsync(ct));
-        context.QueuedPlayer.AddRange(requeue);
-        return requeue.Count;
-    }
-}
-
 /// <summary>Matchmaking's posts to the log channel, as they have always read.</summary>
 public static class MatchMessages
 {
@@ -413,7 +386,7 @@ public static class MatchMessages
                 new EmbedProperties()
                 {
                     Title = "Match Ended",
-                    Description = $"Match #{ended.MatchId} has ended. Team {ended.WinnerId} is the winner",
+                    Description = $"Match #{ended.MatchId} has ended. Team {ended.WinnerId} is the winner{(ended.ByStaff ? " (decided by staff)" : "")}",
                     Color = new Color(0, 255, 0), // Green
                     Fields =
                     [

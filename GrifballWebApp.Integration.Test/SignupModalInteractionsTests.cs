@@ -206,7 +206,7 @@ public class SignupModalInteractionsTests
         var reply = ((InteractionCallbackProperties<InteractionMessageProperties>)_callbacks.Single()).Data!;
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(reply.Content, Is.EqualTo("You must set your gamertag first"));
+            Assert.That(reply.Content, Is.EqualTo("You need a gamertag first: use /verify"));
             Assert.That(await _context.SeasonSignups.AnyAsync(), Is.False);
         }
     }

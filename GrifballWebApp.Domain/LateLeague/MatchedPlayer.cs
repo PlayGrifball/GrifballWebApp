@@ -23,6 +23,9 @@ public class MatchedPlayer : AuditableEntity
     public int UserID { get; private set; }
     /// <summary>Voted out of the match by its players (<see cref="MatchedMatch.VoteToKick"/>): no longer in it.</summary>
     public bool Kicked { get; private set; }
+    /// <summary>What the match did to the player's MMR: gained positive, lost negative (<see cref="MatchedMatch.RecordMmrChange"/>).
+    /// Null for a game from before it was kept, or one that changed none (an archive game, a kicked player).</summary>
+    public int? MmrChange { get; private set; }
     public User User { get; private set; } = null!;
     public int MatchedTeamID { get; private set; }
     public MatchedTeam MatchedTeam { get; private set; } = null!;
@@ -35,8 +38,19 @@ public class MatchedPlayer : AuditableEntity
     public IReadOnlyCollection<MatchedKickVote> KickMatchedKickVotes => _kickMatchedKickVotes;
     private readonly HashSet<MatchedKickVote> _kickMatchedKickVotes = [];
 
+    /// <summary>The MMR the match changed for the player (<see cref="MatchedMatch.RecordMmrChange"/>).</summary>
+    internal void RecordMmrChange(int change) => MmrChange = change;
+
     /// <summary>The player becomes another user's (a user merge, <see cref="MatchedMatch.ReassignPlayer"/>).</summary>
     internal void ReassignTo(int userID) => UserID = userID;
+
+    /// <summary>The player moves to the other side of the match (<see cref="MatchedMatch.SwapPlayers"/>).</summary>
+    internal void MoveTo(MatchedTeam team)
+    {
+        MatchedTeam = team;
+        if (team.MatchedTeamId != 0)
+            MatchedTeamID = team.MatchedTeamId;
+    }
 
     /// <summary>Out of the match: a majority of its players voted so (<see cref="MatchedMatch.DecideKick"/>). Once.</summary>
     internal void Kick()
@@ -60,7 +74,8 @@ public class MatchedPlayer : AuditableEntity
 }
 
 /// <summary>
-/// A player's result in a match decided by its players' vote (<see cref="MatchedMatchStatus.VoteDecided"/>): a game played,
+/// A player's result in a match decided by its players' vote (<see cref="MatchedMatchStatus.VoteDecided"/>) or by staff
+/// (<see cref="MatchedMatchStatus.StaffDecided"/>): a game played,
 /// won or lost, with no Halo match on record, so no box score (kills, goals and the rest). Read through
 /// <c>MatchedMatchQueries.VoteResults</c>.
 /// </summary>

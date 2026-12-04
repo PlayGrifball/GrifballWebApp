@@ -17,6 +17,7 @@ public class UserAggregateTests
 
     private static readonly LateLeagueRules Rules = new(KFactor: 32, WinThreshold: 3, BonusPerWin: 10, MaxBonus: 20, LossThreshold: 3, PenaltyPerLoss: 10, MaxPenalty: 20);
     private static readonly int[] expected = new[] { 24, 24, 34, 44, 44 };
+    private static readonly int[] ServedDownToNone = [1, 0, 0];
     private static readonly int[] expectedArray = new[] { 20, 20, 30, 40 };
     private static readonly int[] expectedArray0 = new[] { 1, 2 };
 
@@ -36,6 +37,132 @@ public class UserAggregateTests
             Assert.That(User.Register("bob").DisplayName, Is.Null);
             Assert.Throws<ArgumentException>(() => User.Register(" "), "A user has a user name");
             Assert.Throws<ArgumentException>(() => User.Register("carol", displayName: new string('n', User.DisplayNameMaxLength + 1)), "A display name fits its column");
+        }
+    }
+
+    private static readonly (string, string)[] BothMains = [("Xbox", "10"), ("Discord", "7")];
+    private static readonly (string, string)[] TwoXboxLogins = [("Xbox", "10"), ("Xbox", "30")];
+
+    private static List<(string, string)> LoginsOf(User user) => user.UserLogins.Select(l => (l.LoginProvider, l.ProviderKey)).ToList();
+
+    [Test]
+    public void MainAccounts_AreOnesTheUserSignsInWith_TheRule()
+    {
+        // The columns only say which of a user's logins is the main one: whatever gives a main gives its login
+        var user = User.Register("alice");
+        user.TieToXbox(10);
+        user.LinkDiscord(7);
+        var placeholder = User.ImportPlaceholder("historical:Tag:20", "Tag", 20);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(LoginsOf(user), Is.EquivalentTo(BothMains));
+            Assert.That(user.MainAccountsWithoutALogin(), Is.Empty);
+            Assert.That(placeholder.UserLogins, Is.Empty, "Nobody signs in as a placeholder");
+        }
+    }
+
+    [Test]
+    public void APlaceholderMadeReal_SignsInWithItsMain_AndARealUsersLoginsStayAsTheyAre()
+    {
+        var placeholder = User.ImportPlaceholder("historical:Tag:10", "Tag", 10);
+        var real = User.Register("alice");
+
+        placeholder.BecomeRealUser();
+        placeholder.BecomeRealUser();
+        real.BecomeRealUser();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(LoginsOf(placeholder), Is.EqualTo(new[] { ("Xbox", "10") }));
+            Assert.That(real.UserLogins, Is.Empty);
+        }
+    }
+
+    [Test]
+    public void AMainThatChanges_GivesItsLogin_AndTheOldLoginStays()
+    {
+        var user = User.Register("alice");
+        user.TieToXbox(10);
+
+        user.UntieXbox();
+        user.TieToXbox(30);
+        user.AddLogin("Xbox", "30");
+
+        Assert.That(LoginsOf(user), Is.EquivalentTo(TwoXboxLogins), "Each once: they still sign in with the old one");
+    }
+
+    [Test]
+    public void ALoginIsTaken_NeverFromUnderItsOwnersMain()
+    {
+        var owner = User.Register("alice");
+        owner.TieToXbox(10);
+        var other = User.Register("bob");
+        var login = owner.UserLogins.Single();
+
+        var refused = Assert.Throws<InvalidOperationException>(() => other.TakeLogin(login, owner));
+        var mainBefore = owner.IsMainAccountLogin("Xbox", "10");
+        owner.UntieXbox();
+        other.TakeLogin(login, owner);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refused!.Message, Does.Contain("main account"));
+            Assert.That(mainBefore, Is.True);
+            Assert.That(owner.UserLogins, Is.Empty);
+            Assert.That(other.UserLogins, Is.EqualTo(new[] { login }));
+            Assert.That(login.User, Is.SameAs(other));
+        }
+    }
+
+    [Test]
+    public void AMergeTakesAMainWithItsLogin_OrGivesOne()
+    {
+        var withLogin = User.Register("alice");
+        withLogin.TieToXbox(10);
+        var without = User.ImportPlaceholder("historical:Tag:30", "Tag", 30);
+        var first = User.Register("bob");
+        var second = User.Register("carol");
+        var login = withLogin.UserLogins.Single();
+
+        first.TakeXboxFrom(withLogin, login);
+        second.TakeXboxFrom(without);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(first.UserLogins, Is.EqualTo(new[] { login }));
+            Assert.That(withLogin.UserLogins, Is.Empty);
+            Assert.That(LoginsOf(second), Is.EqualTo(new[] { ("Xbox", "30") }));
+        }
+    }
+
+    [Test]
+    public void APlaceholderTakingAMain_GetsNoSignIn()
+    {
+        var from = User.Register("alice");
+        from.TieToXbox(10);
+        var placeholder = User.ImportPlaceholder("historical:Tag", "Tag", null);
+
+        placeholder.TakeXboxFrom(from, from.UserLogins.Single());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(placeholder.XboxUserID, Is.EqualTo(10));
+            Assert.That(placeholder.UserLogins, Is.Empty, "Nobody signs in as a placeholder");
+        }
+    }
+
+    [Test]
+    public void ALoginThatIsAMain_CantBeLetGo()
+    {
+        var user = User.Register("alice");
+        user.TieToXbox(10);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(user.IsMainAccountLogin("Xbox", "10"), Is.True);
+            Assert.That(user.IsMainAccountLogin("Xbox", "11"), Is.False);
+            Assert.That(user.IsMainAccountLogin("Discord", "10"), Is.False);
         }
     }
 
@@ -282,6 +409,113 @@ public class UserAggregateTests
         }
         Assert.Throws<ArgumentNullException>(() => user.RecordLateLeagueLoss(null!));
         Assert.Throws<ArgumentNullException>(() => user.RecordLateLeagueWin(null!));
+    }
+
+    [Test]
+    public void SetLowPriority_RaisesTheKindOfChange_EvenForAPlayerWithNoMmrToForfeit()
+    {
+        var user = User.Seed(userName: "alice", id: 7);
+        user.SeedLateLeagueRecord(mmr: 0);
+        ((IHasDomainEvents)user).ClearDomainEvents();
+
+        user.SetLowPriority(3, Rules);
+        user.SetLowPriority(5, Rules);
+        user.SetLowPriority(0, Rules);
+
+        Assert.That(((IHasDomainEvents)user).DomainEvents.OfType<LowPriorityChanged>().Select(e => (e.Games, e.MmrForfeited, e.Kind)), Is.EqualTo(new[]
+        {
+            (3, 0, LowPriorityChangeKind.Given), (5, 0, LowPriorityChangeKind.Changed), (0, 0, LowPriorityChangeKind.Lifted),
+        }));
+    }
+
+    [Test]
+    public void SetLowPriority_FromNone_ForfeitsALoss_AndChangingItForfeitsNoMore()
+    {
+        var user = User.Register("alice");
+        user.SeedLateLeagueRecord(wins: 1, winStreak: 1);
+
+        var given = user.SetLowPriority(3, Rules);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(given, Is.EqualTo(new LowPriorityChange(LowPriorityResult.Given, MmrForfeited: 20)), "A loss, as one played");
+            Assert.That(user.LowPriorityGames, Is.EqualTo(3));
+            Assert.That((user.Wins, user.Losses, user.WinStreak, user.LossStreak), Is.EqualTo((1, 1, 0, 1)));
+            Assert.That(user.MMR, Is.EqualTo(User.StartingMMR - 20));
+        }
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(user.SetLowPriority(5, Rules), Is.EqualTo(new LowPriorityChange(LowPriorityResult.Changed, 0)), "Already on it: no second forfeit");
+            Assert.That(user.SetLowPriority(5, Rules), Is.EqualTo(new LowPriorityChange(LowPriorityResult.Unchanged, 0)));
+            Assert.That(user.Losses, Is.EqualTo(1));
+            Assert.That(user.SetLowPriority(0, Rules), Is.EqualTo(new LowPriorityChange(LowPriorityResult.Lifted, 0)));
+            Assert.That(user.LowPriorityGames, Is.Zero);
+            Assert.That(user.SetLowPriority(0, Rules), Is.EqualTo(new LowPriorityChange(LowPriorityResult.Unchanged, 0)), "Nothing to lift");
+        }
+
+        var again = user.SetLowPriority(2, Rules);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(again.Result, Is.EqualTo(LowPriorityResult.Given), "Lifted, then given again: a new penalty");
+            Assert.That(user.Losses, Is.EqualTo(2));
+            Assert.That(() => user.SetLowPriority(-1, Rules), Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(() => user.SetLowPriority(User.MaxLowPriorityGames + 1, Rules), Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(() => user.SetLowPriority(1, null!), Throws.ArgumentNullException);
+        }
+    }
+
+    [Test]
+    public void LateLeagueGames_ServeTheLowPriority_DownToNone()
+    {
+        var user = User.Register("alice");
+        user.SetLowPriority(2, Rules);
+
+        var left = new List<int>();
+        user.RecordLateLeagueWin(Rules);
+        left.Add(user.LowPriorityGames);
+        user.RecordLateLeagueLoss(Rules);
+        left.Add(user.LowPriorityGames);
+        user.RecordLateLeagueWin(Rules);
+        left.Add(user.LowPriorityGames);
+
+        Assert.That(left, Is.EqualTo(ServedDownToNone), "A game played, won or lost, is one served; never below none");
+    }
+
+    [Test]
+    public void ServingAGame_AndAMergeBringingALongerOne_TellThePages()
+    {
+        var player = User.Seed(userName: "alice", id: 7);
+        player.SetLowPriority(2, Rules);
+        ((IHasDomainEvents)player).ClearDomainEvents();
+        player.RecordLateLeagueWin(Rules);
+        var served = ((IHasDomainEvents)player).DomainEvents.OfType<LowPriorityChanged>().ToList();
+
+        var to = User.Seed(userName: "to", id: 8);
+        var from = User.Seed(userName: "from", id: 9);
+        from.SetLowPriority(4, Rules);
+        ((IHasDomainEvents)to).ClearDomainEvents();
+        to.TakeLateLeagueRecordFrom(from);
+        var merged = ((IHasDomainEvents)to).DomainEvents.OfType<LowPriorityChanged>().ToList();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(served.Select(e => (e.Games, e.MmrForfeited, e.Kind)), Is.EqualTo(new[] { (1, 0, LowPriorityChangeKind.Served) }), "A game served: one fewer left");
+            Assert.That(merged.Select(e => (e.Games, e.MmrForfeited, e.Kind)), Is.EqualTo(new[] { (4, 0, LowPriorityChangeKind.Merged) }), "The merge brought the longer one");
+        }
+    }
+
+    [Test]
+    public void TakeLateLeagueRecordFrom_KeepsTheLongerLowPriority()
+    {
+        var to = User.Register("to");
+        to.SetLowPriority(2, Rules);
+        var from = User.Register("from");
+        from.SetLowPriority(4, Rules);
+
+        to.TakeLateLeagueRecordFrom(from);
+
+        Assert.That((to.LowPriorityGames, from.LowPriorityGames), Is.EqualTo((4, 0)), "One person: the penalty they still owe");
     }
 
     [Test]
