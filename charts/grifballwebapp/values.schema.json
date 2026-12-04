@@ -329,6 +329,7 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "enabled": { "type": "boolean" },
             "resources": { "$ref": "#/definitions/k8sObject" }
           }
         }

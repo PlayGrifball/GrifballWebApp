@@ -718,7 +718,10 @@ networkPolicy:
   (the Halo gateway included) and no ingress. `networkPolicy.discord.extraIngress` / `extraEgress` add
   to it; each left unset is the workers' (`networkPolicy.worker.*`), so rules added for the gateway
   when it ran on grif-worker carry over. Its resources are the workers' unless
-  `worker.discord.resources` sets them.
+  `worker.discord.resources` sets them. `worker.discord.enabled: false` leaves it out, for an environment that
+  must never act as the bot (a copy of another environment's data): nothing then logs in to Discord's gateway,
+  `Discord:Token` can be a placeholder (the API and workers still need one to start; their Discord calls fail),
+  and the XUID lookups pause.
 - **grif-backend** then serves the API and the SignalR hub: no Discord gateway (it sends Discord
   messages over REST) and no background services. More than one replica without the worker is refused,
   and so is more than one without `ingressRoute.enabled` and `ingressRoute.hubs.enabled`: SignalR

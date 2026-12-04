@@ -289,3 +289,53 @@ tests:
           path: "spec.template.spec.containers[0].env"
           content: { name: HaloGateway__BaseUrl, value: "http://halo-gateway.halo-gateway.svc:8080/" }
         template: templates/worker.yaml
+
+  - it: runs grif-discord with the workers by default
+    template: templates/worker.yaml
+    set:
+      worker.enabled: true
+      backend.halo.mode: Gateway
+      backend.halo.gateway.url: http://gateway:8080/
+    asserts:
+      - hasDocuments: { count: 2 }
+      - equal: { path: metadata.name, value: grif-discord }
+        documentIndex: 1
+
+  - it: with worker.discord.enabled false, leaves out grif-discord, so no process starts the Discord gateway
+    template: templates/worker.yaml
+    set:
+      worker.enabled: true
+      worker.discord.enabled: false
+      backend.halo.mode: Gateway
+      backend.halo.gateway.url: http://gateway:8080/
+    asserts:
+      - hasDocuments: { count: 1 }
+      - equal: { path: metadata.name, value: grif-worker }
+      - contains:
+          path: "spec.template.spec.containers[0].env"
+          content: { name: App__Role, value: worker }
+
+  - it: with worker.discord.enabled false, the backend still serves the API only
+    template: templates/backend.yaml
+    documentSelector: { path: kind, value: Deployment }
+    set:
+      worker.enabled: true
+      worker.discord.enabled: false
+      backend.halo.mode: Gateway
+      backend.halo.gateway.url: http://gateway:8080/
+    asserts:
+      - contains:
+          path: "spec.template.spec.containers[0].env"
+          content: { name: App__Role, value: api }
+
+  - it: with worker.discord.enabled false, has no grif-discord NetworkPolicy
+    template: templates/networkpolicy.yaml
+    set:
+      worker.enabled: true
+      worker.discord.enabled: false
+      backend.halo.mode: Gateway
+      backend.halo.gateway.url: http://gateway:8080/
+    asserts:
+      - notMatchRegex:
+          path: metadata.name
+          pattern: ^grif-discord$

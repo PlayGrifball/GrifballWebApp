@@ -440,6 +440,10 @@ worker:
   podLabels: {}
   podAnnotations: {}
   discord:
+    # grif-discord, the one process that logs the bot in to Discord's gateway. false leaves it out: nothing starts the
+    # gateway, so an environment that must never act as a bot (a copy of another's data) runs with a placeholder
+    # Discord:Token, which the API and workers still need to start. The XUID lookups run there too, so they pause.
+    enabled: true
     # Empty: the workers' (worker.resources), else the backend's.
     resources: {}
 
