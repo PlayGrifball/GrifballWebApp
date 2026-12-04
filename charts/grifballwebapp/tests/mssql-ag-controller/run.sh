@@ -126,6 +126,7 @@ api() {
   case "$1" in
     GET) [[ -n "${OBJ[$2]:-}" ]] && printf '%s\n' "${OBJ[$2]}" ;;
     DELETE) [[ "$2" = persistentvolumeclaims/* && -n "$PVC_DELETE_FAILS" ]] && return 8; [[ -n "${OBJ[$2]:-}" ]] ;;
+    *) return 0 ;;
   esac
 }
 q() { CALLS+=("q $2"); echo "$LISTED"; }
