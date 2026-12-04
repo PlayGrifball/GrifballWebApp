@@ -87,5 +87,18 @@ CALLS=(); QX_FAILS=1; remove_replica grif-mssql-2 >/dev/null
 check "SQL Server refused the removal: the claim stays" "qx ALTER AVAILABILITY GROUP [grif] REMOVE REPLICA ON N'grif-mssql-2'" "$(IFS='|'; echo "${CALLS[*]}")"
 QX_FAILS=""
 
+# --- login_copy_sql: a primary's SQL login onto a secondary ---
+reset
+sql=$(login_copy_sql grif_app 0x0102 0xABCD 1)
+check "creates a missing login with its SID, the hash and no password policy" 1 "$([[ "$sql" == *"CREATE LOGIN [grif_app] WITH PASSWORD = 0xABCD HASHED, SID = 0x0102, CHECK_POLICY = OFF"* ]] && echo 1)"
+check "an existing login gets expiration and policy off in one statement (policy can't go off while expiration is on), then the hashed password" 1 "$([[ "$sql" == *"ALTER LOGIN [grif_app] WITH CHECK_EXPIRATION = OFF, CHECK_POLICY = OFF; ALTER LOGIN [grif_app] WITH PASSWORD = 0xABCD HASHED"* ]] && echo 1)"
+check "and only when its password differs, a missing hash counting as different" 1 "$([[ "$sql" == *"ELSE IF ISNULL((SELECT password_hash FROM sys.sql_logins WHERE name = N'grif_app'), 0x) <> 0xABCD"* ]] && echo 1)"
+check "a login with another SID here fails loudly, untouched (the database user maps by SID)" 1 "$([[ "$sql" == *"ELSE IF SUSER_SID(N'grif_app') <> 0x0102 RAISERROR("* ]] && echo 1)"
+check "the primary's password policy is put back afterwards" 1 "$([[ "$sql" == *"IF (SELECT is_policy_checked FROM sys.sql_logins WHERE name = N'grif_app') = 0 ALTER LOGIN [grif_app] WITH CHECK_POLICY = ON"* ]] && echo 1)"
+sql=$(login_copy_sql grif_app 0x0102 0xABCD 0)
+check "without a policy on the primary, none is put back" "" "$([[ "$sql" == *"WITH CHECK_POLICY = ON"* ]] && echo 1)"
+sql=$(login_copy_sql "o'brien]x" 0x0102 0xABCD 0)
+check "names are escaped: ' doubled in literals, ] doubled in brackets" 1 "$([[ "$sql" == *"N'o''brien]x'"* && "$sql" == *"[o'brien]]x]"* ]] && echo 1)"
+
 [[ $failures -eq 0 ]] || { echo "$failures failed"; exit 1; }
 echo "all passed"

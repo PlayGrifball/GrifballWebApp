@@ -129,6 +129,23 @@ remove_replica() {
   api DELETE "persistentvolumeclaims/mssql-data-$1" >/dev/null
 }
 
+# The SQL that puts the primary's SQL login $1 (SID $2, password hash $3, password policy $4: 1 on, 0 off) on a
+# secondary. Missing: created with that SID. There with another SID: an error, left alone (its database user maps by
+# SID, and dropping a login in use isn't for a loop to do). There with another password: expiration and policy off
+# first, in one statement (SQL Server refuses a hashed password on a login with CHECK_POLICY on, as the migration Job
+# makes them where it ran while that replica was primary, and the policy can't go off while expiration is on), then
+# the hash. Then the primary's policy back. The name is escaped for literals and brackets.
+login_copy_sql() {
+  local lit=${1//\'/\'\'} id=${1//]/]]}
+  echo "IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'$lit') CREATE LOGIN [$id] WITH PASSWORD = $3 HASHED, SID = $2, CHECK_POLICY = OFF;" \
+    "ELSE IF SUSER_SID(N'$lit') <> $2 RAISERROR(N'login %s has another SID on this replica: drop it here and the controller makes it again', 16, 1, N'$lit');" \
+    "ELSE IF ISNULL((SELECT password_hash FROM sys.sql_logins WHERE name = N'$lit'), 0x) <> $3" \
+    "BEGIN ALTER LOGIN [$id] WITH CHECK_EXPIRATION = OFF, CHECK_POLICY = OFF; ALTER LOGIN [$id] WITH PASSWORD = $3 HASHED; END"
+  if [[ "${4:-0}" = 1 ]]; then
+    echo "; IF (SELECT is_policy_checked FROM sys.sql_logins WHERE name = N'$lit') = 0 ALTER LOGIN [$id] WITH CHECK_POLICY = ON"
+  fi
+}
+
 # The replica clause for pod $1 in CREATE / ADD REPLICA.
 replica_spec() { echo "N'$STS-$1' WITH (ENDPOINT_URL = N'TCP://$(host "$1"):5022', AVAILABILITY_MODE = $MODE, FAILOVER_MODE = $FM, SEEDING_MODE = AUTOMATIC, SECONDARY_ROLE (ALLOW_CONNECTIONS = ALL))"; }
 
@@ -352,17 +369,18 @@ reconcile() {
 
   # SQL logins (and their server roles) live in master, outside the group: copy them, with their SIDs, so a
   # database user still maps to its login after a failover.
-  local rows sid hash
-  rows=$(q "$ph" "SELECT name + '|' + CONVERT(varchar(max), sid, 1) + '|' + CONVERT(varchar(max), password_hash, 1) FROM sys.sql_logins WHERE name NOT LIKE '##%' AND name <> 'sa' AND password_hash IS NOT NULL")
+  local rows sid hash policy role member
+  rows=$(q "$ph" "SELECT name + '|' + CONVERT(varchar(max), sid, 1) + '|' + CONVERT(varchar(max), password_hash, 1) + '|' + CAST(is_policy_checked AS varchar(1)) FROM sys.sql_logins WHERE name NOT LIKE '##%' AND name <> 'sa' AND password_hash IS NOT NULL")
   for i in "${up[@]}"; do
     [[ "$i" = "$primary" ]] && continue
     h=$(host "$i")
-    while IFS='|' read -r name sid hash; do
+    while IFS='|' read -r name sid hash policy; do
       [[ -z "$name" ]] && continue
-      q "$h" "IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'$name') CREATE LOGIN [$name] WITH PASSWORD = $hash HASHED, SID = $sid, CHECK_POLICY = OFF; ELSE ALTER LOGIN [$name] WITH PASSWORD = $hash HASHED" >/dev/null
+      q "$h" "$(login_copy_sql "$name" "$sid" "$hash" "$policy")" >/dev/null || echo "copying login $name to $STS-$i failed"
     done <<< "$rows"
     for r in $(q "$ph" "SELECT r.name + '|' + m.name FROM sys.server_role_members rm JOIN sys.server_principals r ON r.principal_id = rm.role_principal_id JOIN sys.server_principals m ON m.principal_id = rm.member_principal_id WHERE m.type = 'S' AND m.name NOT LIKE '##%' AND m.name <> 'sa'"); do
-      q "$h" "ALTER SERVER ROLE [${r%%|*}] ADD MEMBER [${r##*|}]" >/dev/null
+      role=${r%%|*} member=${r##*|}
+      q "$h" "ALTER SERVER ROLE [${role//]/]]}] ADD MEMBER [${member//]/]]}]" >/dev/null || echo "adding $member to $role on $STS-$i failed"
     done
   done
 }
