@@ -18,7 +18,7 @@ using GrifballWebApp.Application.UserManagement;
 namespace GrifballWebApp.Server.Identity;
 
 [ApiController]
-public class IdentityController : ControllerBase
+public partial class IdentityController : ControllerBase
 {
     /// <summary>The authentication property of a Discord sign-in that asked for the person's connections too (every Discord sign-in does),
     /// so that a player with no gamertag can be given their Xbox account as they come back.</summary>
@@ -247,12 +247,18 @@ public class IdentityController : ControllerBase
     /// </summary>
     private async Task TryProveFromConnectionsAsync(User user, ExternalLoginInfo info, CancellationToken ct)
     {
-        if (user.XboxUserID is not null
-            || info.AuthenticationProperties is not { } properties || !properties.Items.TryGetValue(AskedForConnectionsItem, out var asked) || asked != "true")
-            return;
+        var askedForThem = info.AuthenticationProperties is { } properties
+            && properties.Items.TryGetValue(AskedForConnectionsItem, out var asked) && asked == "true";
         var token = info.AuthenticationTokens?.FirstOrDefault(t => t.Name == "access_token")?.Value;
-        if (token is null || await _userManager.IsLockedOutAsync(user))
+        var hasToken = token is not null;
+        LogDiscordSignIn(user.Id, user.XboxUserID, askedForThem, hasToken);
+        if (user.XboxUserID is not null || !askedForThem || token is null)
             return;
+        if (await _userManager.IsLockedOutAsync(user))
+        {
+            LogLockedOut(user.Id);
+            return;
+        }
         try
         {
             await _xbox.VerifyWithDiscordAsync(user.Id, token, asked: false, ct: ct);
@@ -262,6 +268,12 @@ public class IdentityController : ControllerBase
             _logger.LogWarning(e, "Could not prove the Xbox account of user {UserId} from their Discord connections as they signed in", user.Id);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Discord sign-in of user {UserId}: main XUID {MainXuid}, asked for connections {AskedForConnections}, holds a token {HasToken}")]
+    private partial void LogDiscordSignIn(int userId, long? mainXuid, bool askedForConnections, bool hasToken);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "User {UserId} is locked out: their Discord connections are left alone")]
+    private partial void LogLockedOut(int userId);
 
     /// <summary>The account named as this Discord user when no one can sign in to it yet: not a placeholder, and no login,
     /// password, email or Discord link. Null otherwise.</summary>
