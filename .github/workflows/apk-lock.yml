@@ -3,37 +3,54 @@ name: Alpine package lock
 # Keeps the backend image's Alpine packages current: re-resolves GrifballWebApp.Server/apk.lock against the base image
 # (.github/scripts/apk-lock.sh), publishes the new lock's release of its packages (apk-archive.sh) and opens a PR with
 # the lock. The image installs exactly the lock's packages, so it changes only through such a PR
-# (docs/reproducible-builds.md). Weekly, and by hand: after a base image update, run it on that PR's branch to commit
-# the lock there.
+# (docs/reproducible-builds.md). Weekly, and by hand: run it on a PR's branch to commit the lock there.
+#
+# On Renovate's PRs that change a Dockerfile it runs by itself, on the PR's branch: it first pins any base image left
+# without a digest (pin-image-digests.sh: the .NET major PR moves the .NET images' tags with no digest, and Renovate
+# pins only master's), then re-resolves the lock against the new base, and commits both to the branch. Renovate ignores
+# that commit (gitIgnoredAuthors, renovate.json), so it keeps updating its branch, and this runs again on each update.
 #
 # A PR opened or pushed with GITHUB_TOKEN starts no workflows: close and reopen the PR to run its checks.
 
 on:
   schedule:
     - cron: '17 6 * * 1'
+  pull_request:
+    branches: [ "master" ]
+    paths: [ '**/Dockerfile' ]
   workflow_dispatch:
     inputs:
       branch:
-        description: Commit the lock to this branch (empty for a PR from apk-lock-update)
+        description: Commit the pins and lock to this branch (empty for a PR from apk-lock-update)
         required: false
         default: ''
 
 concurrency:
-  group: ${{ github.workflow }}
+  group: ${{ github.workflow }}-${{ inputs.branch || github.head_ref || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   refresh:
+    # Pull requests: Renovate's only, from this repository (their branches take the commit)
+    if: >-
+      github.event_name != 'pull_request' ||
+      (startsWith(github.head_ref, 'renovate/') && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
-      contents: write       # the lock's commit, and the apk-archive release
+      contents: write       # the commit, and the apk-archive release
       pull-requests: write  # the PR
+    env:
+      BRANCH: ${{ inputs.branch || github.head_ref || '' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.branch || '' }}
+          ref: ${{ inputs.branch || github.head_ref || '' }}
+
+      # Before the lock: it is resolved against the base image the Dockerfile names, pinned
+      - name: Pin the base images
+        run: .github/scripts/pin-image-digests.sh
 
       # The arm64 base image runs under emulation, for apk to resolve its packages
       - name: Set up QEMU
@@ -46,32 +63,42 @@ jobs:
         id: changed
         run: |
           if git diff --quiet -- GrifballWebApp.Server/apk.lock; then
+            echo "lock=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "lock=true" >> "$GITHUB_OUTPUT"
+          fi
+          if git diff --quiet; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "The lock is current."
+            echo "The base images are pinned and the lock is current."
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
-            git diff -- GrifballWebApp.Server/apk.lock
+            git diff
           fi
 
       # Before the lock that names them is pushed: a build of it must find them
       - name: Archive the new packages
-        if: steps.changed.outputs.changed == 'true'
+        if: steps.changed.outputs.lock == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TARGET: ${{ github.sha }}
+          TARGET: ${{ github.event.pull_request.base.sha || github.sha }}  # a master commit, not a PR's merge commit
         run: .github/scripts/apk-archive.sh
 
-      - name: Commit the lock
+      - name: Commit
         if: steps.changed.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          BRANCH: ${{ inputs.branch }}
         run: |
           set -euo pipefail
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add GrifballWebApp.Server/apk.lock
-          git commit -q -m 'build: update the Alpine package lock'
+          git add GrifballWebApp.Server/apk.lock $(git ls-files ':(glob)**/Dockerfile')
+          if git diff --cached --quiet -- GrifballWebApp.Server/apk.lock; then
+            git commit -q -m 'build: pin the base images by digest'
+          elif git diff --cached --quiet -- ':(glob)**/Dockerfile'; then
+            git commit -q -m 'build: update the Alpine package lock'
+          else
+            git commit -q -m 'build: pin the base images by digest and update the Alpine package lock'
+          fi
           if [ -n "$BRANCH" ]; then
             git push origin "HEAD:refs/heads/$BRANCH"
             exit 0

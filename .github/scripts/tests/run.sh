@@ -22,6 +22,7 @@
 #     tag (staging and prod only) and env/<env>/current; test never moves back; a deploy of the same images is reused.
 #   env-run-images.sh: the images a promotion's earlier attempt deployed. env-release.sh: the promotion's release, from
 #     env-deploy.sh's commits, naming the dated tag; a re-run doesn't release twice (gh, docker stubbed).
+#   pin-image-digests.sh: unpinned base images pinned to their tag's digest, the rest left alone (docker stubbed).
 #   workflows.sh (the workflows' wiring: needs, outputs, step order, permissions): the repository's workflows pass, and
 #     copies broken one way each (yq) fail in the check meant to catch it.
 set -euo pipefail
@@ -959,6 +960,69 @@ else bad "regressions: listed $(tr '\n' ' ' < "$work/regout")"; fi
 trx "$work/head.trx" Passed:Kept Passed:Broken Failed:KnownGap 'Passed:ByLeague(&quot;IGL&quot;)' Passed:Skipped Failed:Added
 if regressions && [[ ! -s "$work/regout" ]]; then ok "regressions: the known gaps, a new failing check and a removed one are none"
 else bad "regressions: none expected, listed $(tr '\n' ' ' < "$work/regout")"; fi
+
+
+# pin-image-digests.sh: each unpinned base image pinned to its tag's digest (docker stubbed: a digest per image, each
+# lookup logged); pinned images, earlier stages, build arguments and scratch untouched; a Dockerfile with nothing to pin
+# not rewritten; no digest is an error that leaves the file as it was.
+mkdir -p "$work/pinbin" "$work/pin"
+cat > "$work/pinbin/docker" <<'DOCKER'
+#!/usr/bin/env bash
+[[ "$1 $2 $3 $5" == "buildx imagetools inspect --format" ]] || { echo "unexpected: $*" >&2; exit 2; }
+echo "$4" >> "$PIN_CALLS"
+case "$4" in
+  mcr.microsoft.com/dotnet/sdk:11.0-alpine) printf 'sha256:%064d' 1 ;;
+  mcr.microsoft.com/dotnet/aspnet:11.0-alpine) printf 'sha256:%064d' 2 ;;
+  *) echo "ERROR: $4: not found" >&2; exit 1 ;;
+esac
+DOCKER
+chmod +x "$work/pinbin/docker"
+pin() { PIN_CALLS="$work/pin/calls" PATH="$work/pinbin:$PATH" "$scripts/pin-image-digests.sh" "$@"; }
+P1=$(printf 'sha256:%064d' 1) P2=$(printf 'sha256:%064d' 2) OLD=sha256:$(printf '%064d' 9)
+cat > "$work/pin/Dockerfile" <<DF
+ARG BASE=alpine
+FROM --platform=\$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0-alpine AS build
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-alpine AS base
+FROM node:26-alpine@$OLD AS client
+FROM \$BASE AS fromarg
+FROM scratch AS empty
+FROM Build AS publish
+FROM base AS final
+DF
+cat > "$work/pin/want" <<DF
+ARG BASE=alpine
+FROM --platform=\$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0-alpine@$P1 AS build
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-alpine@$P2 AS base
+FROM node:26-alpine@$OLD AS client
+FROM \$BASE AS fromarg
+FROM scratch AS empty
+FROM Build AS publish
+FROM base AS final
+DF
+: > "$work/pin/calls"
+if pin "$work/pin/Dockerfile" > "$work/pin/out" 2>&1 && diff -u "$work/pin/want" "$work/pin/Dockerfile" > "$work/pin/diff" \
+  && [[ "$(cat "$work/pin/calls")" == $'mcr.microsoft.com/dotnet/sdk:11.0-alpine\nmcr.microsoft.com/dotnet/aspnet:11.0-alpine' ]]
+then ok "pin-image-digests: the unpinned images pinned to their tag's digest; pinned ones, stages, \$ARGs and scratch left alone"
+else bad "pin-image-digests: pinning"; cat "$work/pin/out" "$work/pin/diff" "$work/pin/calls"; fi
+
+touch -d '2000-01-01' "$work/pin/Dockerfile"; : > "$work/pin/calls"
+if pin "$work/pin/Dockerfile" > "$work/pin/out" 2>&1 && [[ ! -s "$work/pin/calls" && ! -s "$work/pin/out" ]] \
+  && [[ "$(date -r "$work/pin/Dockerfile" +%Y)" == 2000 ]]
+then ok "pin-image-digests: an all-pinned Dockerfile: no lookups, not rewritten"
+else bad "pin-image-digests: all pinned"; cat "$work/pin/out" "$work/pin/calls"; fi
+
+printf 'FROM mcr.microsoft.com/dotnet/aspnet:12.0-alpine AS base\n' > "$work/pin/Missing"
+cp "$work/pin/Missing" "$work/pin/missing.before"
+if pin "$work/pin/Missing" > "$work/pin/out" 2>&1; then bad "pin-image-digests: an image with no digest passed"
+elif grep -q '^::error::No digest for mcr.microsoft.com/dotnet/aspnet:12.0-alpine' "$work/pin/out" && cmp -s "$work/pin/Missing" "$work/pin/missing.before"
+then ok "pin-image-digests: an image with no digest fails, naming it, the Dockerfile unchanged"
+else bad "pin-image-digests: no digest"; cat "$work/pin/out"; fi
+
+( cd "$work/pin" && git init -q . && mkdir -p sub && cp want sub/Dockerfile && cp want other.Dockerfile && git add sub/Dockerfile other.Dockerfile \
+  && sed -i "s/@$P1//" sub/Dockerfile other.Dockerfile && : > calls && PIN_CALLS="$work/pin/calls" PATH="$work/pinbin:$PATH" "$scripts/pin-image-digests.sh" > out 2>&1 ) \
+  && diff -q "$work/pin/want" "$work/pin/sub/Dockerfile" > /dev/null && grep -q "sdk:11.0-alpine AS build" "$work/pin/other.Dockerfile" \
+  && ok "pin-image-digests: no arguments: every file named Dockerfile, not other.Dockerfile (as Renovate pins)" \
+  || { bad "pin-image-digests: default files"; cat "$work/pin/out"; }
 
 if [[ "$failures" != 0 ]]; then echo "$failures failure(s)"; exit 1; fi
 echo "All .github/scripts tests passed."

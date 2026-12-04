@@ -6,6 +6,9 @@
     ":enableVulnerabilityAlerts"
   ],
   "npmrc": "allow-remote=all",
+  "gitIgnoredAuthors": [
+    "41898282+github-actions[bot]@users.noreply.github.com"
+  ],
   "schedule": [
     "* 0-5 1 * *"
   ],
@@ -23,7 +26,7 @@
       "versioningTemplate": "semver"
     },
     {
-      "description": "The .NET images (Dockerfile FROM ...:10.0-alpine), looked up in .NET's own release list rather than the image tags: the tags exist from the first preview, the list has a stable 11.0.x only once 11.0 ships (previews like 11.0.0-rc.2 don't match extractVersion). The docker manager's own lookup of these images is off (packageRules). A new .NET major drops the image's digest; the docker manager pins the new tag's in its next run (the digests are for reproducible builds, docs/reproducible-builds.md)",
+      "description": "The .NET images (Dockerfile FROM ...:10.0-alpine), looked up in .NET's own release list rather than the image tags: the tags exist from the first preview, the list has a stable 11.0.x only once 11.0 ships (previews like 11.0.0-rc.2 don't match extractVersion). The docker manager's own lookup of these images is off (packageRules). A new .NET major drops the image's digest (this list has none, and the docker manager pins only master's Dockerfiles); apk-lock.yml pins the new tag's digest on the PR's branch, with the lock, as github-actions[bot], whose commits Renovate ignores (gitIgnoredAuthors) so it keeps updating the branch (the digests are for reproducible builds, docs/reproducible-builds.md)",
       "customType": "regex",
       "managerFilePatterns": [
         "/(^|/)Dockerfile$/"
