@@ -56,7 +56,6 @@ public partial class XboxProofService : IXboxProofService
         + "from its profile you can link your Discord or merge the two. If that account isn't yours, ask a sysadmin.";
     public const string HasAnother = "You already have a gamertag, which stays. To add this Xbox account too, link Xbox under Linked accounts on your profile, then choose which one is your main.";
     public const string HolderNeedsSysadmin = "That Xbox account is on an account only a sysadmin can change. Ask a sysadmin.";
-    public const string StaleConnection = "The Xbox account connected to your Discord is out of date (it shows a gamertag the account no longer has). Reconnect it in Discord (Settings, Connections), or sign in with Xbox instead.";
     public const string ChangedMeanwhile = "That Xbox account was changed just now by another sign-in. Try again.";
     public const string LookupFailed = "Couldn't look up your gamertag just now. Try again in a few minutes.";
 
@@ -180,28 +179,28 @@ public partial class XboxProofService : IXboxProofService
         LogProofStarted(userId, connections.Count, main, asked);
 
         // Every one is looked up before any is proved, so each is in the log even when an earlier one settles it
-        var found = new List<(long? Xuid, string? Refusal)>();
+        var xuids = new List<long>();
         for (var i = 0; i < connections.Count; i++)
         {
             var connection = connections[i];
             LogConnection(i + 1, userId, connection.Id, connection.Gamertag);
-            var verdict = await XuidOfConnection(connection, ct);
-            LogConnectionSettled(i + 1, userId, verdict.Xuid, verdict.Refusal);
-            found.Add(verdict);
+            var xuid = await XuidOfGamertag(connection.Gamertag, ct);
+            LogConnectionSettled(i + 1, userId, xuid);
+            if (xuid is long found && !xuids.Contains(found))
+                xuids.Add(found);
         }
 
-        var xuids = found.Select(f => f.Xuid).OfType<long>().Distinct().ToList();
-        var result = await ProveOneOf(userId, main, xuids, found.Select(f => f.Refusal).FirstOrDefault(r => r is not null), asked, ct);
+        var result = await ProveOneOf(userId, main, xuids, asked, ct);
         LogProofEnded(userId, result.Outcome, result.Refusal);
         return result;
     }
 
     /// <summary>Proves the first of the accounts that isn't somebody else's; when all are, says why, naming another account that holds
     /// one over any other reason. Only one is attempted: a rolled back proof leaves no transaction for another in the same request.</summary>
-    private async Task<XboxProofResult> ProveOneOf(int userId, long? main, List<long> xuids, string? refusal, bool asked, CancellationToken ct)
+    private async Task<XboxProofResult> ProveOneOf(int userId, long? main, List<long> xuids, bool asked, CancellationToken ct)
     {
         if (xuids.Count == 0)
-            return await RefusedWithoutATransaction(XboxProofOutcome.Refused, refusal ?? LookupFailed, ct);
+            return await RefusedWithoutATransaction(XboxProofOutcome.Refused, LookupFailed, ct);
         if (main is long mainXuid)
         {
             // Another account than their main: adding one is their own move (linking Xbox), so a connection changes nothing for them
@@ -240,54 +239,21 @@ public partial class XboxProofService : IXboxProofService
     }
 
     /// <summary>
-    /// The Xbox account of a Discord connection. Discord documents the connection's id only as "id of the connection account". When it
-    /// is a number it is taken for the XUID, and the name alone never settles it (it may be out of date, and someone else's now): the
-    /// account of that XUID has the connection's gamertag, or (renamed since the site last saw it) the gamertag looked up is that same
-    /// XUID; anything else is refused. Only an id that is no number at all is settled by the gamertag Discord verified. The id, the
-    /// gamertag and what each lookup found are logged, to learn what Discord's id is.
+    /// The Xbox account of a Discord connection: the one with the gamertag Discord verified; null when it can't be looked up. The
+    /// connection's id is no XUID (Discord documents it only as "id of the connection account", and gives numbers Xbox doesn't know
+    /// and strings that are no number), so it is logged and never looked up.
     /// </summary>
-    private async Task<(long? Xuid, string? Refusal)> XuidOfConnection(DiscordXboxConnection connection, CancellationToken ct)
+    private async Task<long?> XuidOfGamertag(string gamertag, CancellationToken ct)
     {
-        var (connectionId, gamertag) = connection;
-        var numeric = long.TryParse(connectionId, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var asXuid);
-        var length = connectionId.Length;
-        LogConnectionId(connectionId, numeric, length);
-
-        if (numeric)
-        {
-            var known = await GamertagOf(asXuid, ct);
-            LogIdReadAsXuid(connectionId, known, gamertag);
-            if (known is not null && known.Equals(gamertag, StringComparison.OrdinalIgnoreCase))
-                return (asXuid, null);
-        }
-
-        long? byName;
         try
         {
             var (account, message) = await _xboxUsers.GetsertXboxUserByGamertag(gamertag, ct);
-            byName = account?.XboxUserID;
-            LogGamertagLookup(gamertag, byName, message);
+            LogGamertagLookup(gamertag, account?.XboxUserID, message);
+            return account?.XboxUserID;
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            _logger.LogWarning(e, "Could not look up the gamertag {Gamertag} of Discord Xbox connection {ConnectionId}", gamertag, connectionId);
-            return (null, null);
-        }
-        if (!numeric)
-            return (byName, null);
-        return byName == asXuid ? (asXuid, null) : (null, StaleConnection);
-    }
-
-    /// <summary>The gamertag the site has (or Halo gives) for the XUID; null when it can't be looked up.</summary>
-    private async Task<string?> GamertagOf(long xuid, CancellationToken ct)
-    {
-        try
-        {
-            return (await _xboxUsers.GetsertXboxUserByXuid(xuid, ct)).Gamertag;
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            LogIdIsNoAccount(e, xuid);
+            _logger.LogWarning(e, "Could not look up the gamertag {Gamertag} of a Discord Xbox connection", gamertag);
             return null;
         }
     }
@@ -298,8 +264,8 @@ public partial class XboxProofService : IXboxProofService
     [LoggerMessage(Level = LogLevel.Information, Message = "Discord Xbox connection {Number} of user {UserId}: id {ConnectionId}, gamertag {Gamertag}")]
     private partial void LogConnection(int number, int userId, string connectionId, string gamertag);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Discord Xbox connection {Number} of user {UserId}: settled as XUID {Xuid}, refusal {Refusal}")]
-    private partial void LogConnectionSettled(int number, int userId, long? xuid, string? refusal);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Discord Xbox connection {Number} of user {UserId}: settled as XUID {Xuid}")]
+    private partial void LogConnectionSettled(int number, int userId, long? xuid);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Discord Xbox proof for user {UserId}: XUID {Xuid} is held by user {HolderId}, outcome {Outcome}, refusal {Refusal}")]
     private partial void LogXuidChecked(int userId, long xuid, int? holderId, XboxProofOutcome? outcome, string? refusal);
@@ -307,17 +273,8 @@ public partial class XboxProofService : IXboxProofService
     [LoggerMessage(Level = LogLevel.Information, Message = "Discord Xbox proof for user {UserId}: {Outcome}, refusal {Refusal}")]
     private partial void LogProofEnded(int userId, XboxProofOutcome outcome, string? refusal);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Discord Xbox connection id {ConnectionId}: numeric {Numeric}, {Length} characters")]
-    private partial void LogConnectionId(string connectionId, bool numeric, int length);
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "Discord Xbox connection id {ConnectionId} read as a XUID has gamertag {KnownGamertag}; Discord says {Gamertag}")]
-    private partial void LogIdReadAsXuid(string connectionId, string? knownGamertag, string gamertag);
-
     [LoggerMessage(Level = LogLevel.Information, Message = "Discord Xbox gamertag {Gamertag} is XUID {Xuid}, lookup said {Message}")]
     private partial void LogGamertagLookup(string gamertag, long? xuid, string? message);
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "Discord Xbox connection id {Xuid} is not an Xbox account the site can look up")]
-    private partial void LogIdIsNoAccount(Exception exception, long xuid);
 
     /// <summary>Why the holder can't be merged into the user, or null. Only a placeholder of the import is: an account someone
     /// signs in to is theirs, and owning the Xbox account says nothing about who that is.</summary>

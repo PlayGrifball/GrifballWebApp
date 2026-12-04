@@ -38,9 +38,15 @@ internal sealed class XboxProofServiceUnitTests : ApplicationDbContextTests
         _xboxUsers = Substitute.For<IGetsertXboxUserService>();
         _xboxUsers.GetsertXboxUserByXuid(Xuid, Arg.Any<CancellationToken>())
             .Returns(_ => Context.XboxUsers.FirstAsync(x => x.XboxUserID == Xuid));
+        _xboxUsers.GetsertXboxUserByGamertag(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(async call => ((XboxUser?)await ByGamertag(call.Arg<string>()), (string?)null));
         _service = new XboxProofService(Context, _xboxUsers, new UserMergeService(Context, Substitute.For<ICurrentUserService>()),
             new GamertagMatching(Context), new FakeTimeProvider(Now), NullLogger<XboxProofService>.Instance);
     }
+
+    /// <summary>The site's account with that gamertag, whatever its case, as the database finds it.</summary>
+    private Task<XboxUser?> ByGamertag(string gamertag)
+        => Context.XboxUsers.FirstOrDefaultAsync(x => x.Gamertag.ToLower() == gamertag.ToLower());
 
     private async Task<User> Add(User user)
     {
@@ -318,14 +324,11 @@ internal sealed class XboxProofServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
-    public async Task ProveDiscordConnections_AStaleFirstConnection_DoesntKeepTheSecondOut()
+    public async Task ProveDiscordConnections_AFirstConnectionNobodyHasTheNameOf_DoesntKeepTheSecondOut()
     {
         var user = await Add(User.Seed(userName: "alice"));
-        _xboxUsers.GetsertXboxUserByXuid(999, Arg.Any<CancellationToken>()).ThrowsAsync(new HttpRequestException("Bad Request"));
-        _xboxUsers.GetsertXboxUserByGamertag("Proven", Arg.Any<CancellationToken>())
-            .Returns(async _ => ((XboxUser?)await Context.XboxUsers.FirstAsync(x => x.XboxUserID == Xuid), (string?)null));
 
-        var result = await _service.ProveDiscordConnections(user.Id, [new("999", "Proven"), new(Xuid.ToString(), "Proven")]);
+        var result = await _service.ProveDiscordConnections(user.Id, [new("999", "Ghost"), new("opaque", "Proven")]);
 
         var saved = await Reload(user.Id);
         using (Assert.EnterMultipleScope())
@@ -392,16 +395,19 @@ internal sealed class XboxProofServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
-    public async Task ProveDiscordConnections_WhenNoneSettles_SaysWhyTheFirstDidnt()
+    public async Task ProveDiscordConnections_WhenNoGamertagCanBeLookedUp_SaysToTryAgain()
     {
         var user = await Add(User.Seed(userName: "alice"));
-        _xboxUsers.GetsertXboxUserByGamertag("Somebody Else", Arg.Any<CancellationToken>())
-            .Returns(async _ => ((XboxUser?)await Context.XboxUsers.FirstAsync(x => x.XboxUserID == 200), (string?)null));
-        _xboxUsers.GetsertXboxUserByGamertag("Ghost", Arg.Any<CancellationToken>()).ThrowsAsync(new HttpRequestException("down"));
+        _xboxUsers.GetsertXboxUserByGamertag("Broken", Arg.Any<CancellationToken>()).ThrowsAsync(new HttpRequestException("down"));
 
-        var result = await _service.ProveDiscordConnections(user.Id, [new("x", "Ghost"), new(Xuid.ToString(), "Somebody Else")]);
+        var result = await _service.ProveDiscordConnections(user.Id, [new("x", "Broken"), new(Xuid.ToString(), "Ghost")]);
 
-        Assert.That(result, Is.EqualTo(new XboxProofResult(XboxProofOutcome.Refused, XboxProofService.StaleConnection)));
+        var saved = await Reload(user.Id);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.EqualTo(new XboxProofResult(XboxProofOutcome.Refused, XboxProofService.LookupFailed)));
+            Assert.That(saved.XboxUserID, Is.Null);
+        }
     }
 
     /// <summary>A logger that is listening, as production's is: its log calls run.</summary>
@@ -473,12 +479,15 @@ internal sealed class XboxProofServiceUnitTests : ApplicationDbContextTests
         }
     }
 
-    [Test]
-    public async Task ProveDiscordConnection_AnIdThatIsTheXuidOfItsGamertag_Verifies()
+    // The kinds of id Discord has given (a number Xbox doesn't know, a string), and one that happens to be somebody else's XUID
+    [TestCase("3062927845618463")]
+    [TestCase("XPFwm1WqAWYb1Y48lXEAM1GRsRsKXnzhFd926MeskW4")]
+    [TestCase("200")]
+    public async Task ProveDiscordConnection_TheVerifiedGamertagSettlesIt_WhateverTheId(string id)
     {
         var user = await Add(User.Seed(userName: "alice"));
 
-        var result = await _service.ProveDiscordConnection(user.Id, Xuid.ToString(), "PROVEN");
+        var result = await _service.ProveDiscordConnection(user.Id, id, "PROVEN");
 
         var saved = await Reload(user.Id);
         using (Assert.EnterMultipleScope())
@@ -486,84 +495,7 @@ internal sealed class XboxProofServiceUnitTests : ApplicationDbContextTests
             Assert.That(result.Outcome, Is.EqualTo(XboxProofOutcome.Verified));
             Assert.That(saved.XboxUserID, Is.EqualTo(Xuid));
         }
-        await _xboxUsers.DidNotReceiveWithAnyArgs().GetsertXboxUserByGamertag(default!, default);
-    }
-
-    [Test]
-    public async Task ProveDiscordConnection_ARenamedAccount_IsProvenWhenItsNewNameIsThatSameAccount()
-    {
-        // The site's row still has the old gamertag: Discord's name is the newer word, and the lookup by it lands on the same XUID
-        var user = await Add(User.Seed(userName: "alice"));
-        _xboxUsers.GetsertXboxUserByGamertag("New Name", Arg.Any<CancellationToken>())
-            .Returns(async _ => ((XboxUser?)await Context.XboxUsers.FirstAsync(x => x.XboxUserID == Xuid), (string?)null));
-
-        var result = await _service.ProveDiscordConnection(user.Id, Xuid.ToString(), "New Name");
-
-        var saved = await Reload(user.Id);
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(result.Outcome, Is.EqualTo(XboxProofOutcome.Verified));
-            Assert.That(saved.XboxUserID, Is.EqualTo(Xuid));
-        }
-    }
-
-    [TestCase(false, TestName = "ProveDiscordConnection_ANumericIdTheSiteCantLookUp_IsNeverProvenByItsNameAlone")]
-    [TestCase(true, TestName = "ProveDiscordConnection_ANumericIdTheSiteCantLookUp_NorItsName_IsRefused")]
-    public async Task ProveDiscordConnection_ANumericIdThatCantBeLookedUp_IsRefused(bool nameFailsToo)
-    {
-        // Halo is down, or the id is no account: the name may be someone else's, so it settles nothing by itself
-        var user = await Add(User.Seed(userName: "alice"));
-        _xboxUsers.GetsertXboxUserByXuid(999, Arg.Any<CancellationToken>()).ThrowsAsync(new HttpRequestException("down"));
-        if (nameFailsToo)
-            _xboxUsers.GetsertXboxUserByGamertag("Proven", Arg.Any<CancellationToken>()).ThrowsAsync(new HttpRequestException("down"));
-        else
-            _xboxUsers.GetsertXboxUserByGamertag("Proven", Arg.Any<CancellationToken>())
-                .Returns(async _ => ((XboxUser?)await Context.XboxUsers.FirstAsync(x => x.XboxUserID == Xuid), (string?)null));
-
-        var result = await _service.ProveDiscordConnection(user.Id, "999", "Proven");
-
-        var saved = await Reload(user.Id);
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(result.Outcome, Is.EqualTo(XboxProofOutcome.Refused));
-            Assert.That(saved.XboxUserID, Is.Null);
-        }
-    }
-
-    [TestCase("not-a-number", "Proven")]
-    public async Task ProveDiscordConnection_OtherwiseLooksUpTheGamertagDiscordVerified(string id, string gamertag)
-    {
-        var user = await Add(User.Seed(userName: "alice"));
-        _xboxUsers.GetsertXboxUserByGamertag(gamertag, Arg.Any<CancellationToken>())
-            .Returns(async _ => ((XboxUser?)await Context.XboxUsers.FirstAsync(x => x.XboxUserID == Xuid), (string?)null));
-
-        var result = await _service.ProveDiscordConnection(user.Id, id, gamertag);
-
-        var tied = (await Reload(user.Id)).XboxUserID;
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(result.Outcome, Is.EqualTo(XboxProofOutcome.Verified));
-            Assert.That(tied, Is.EqualTo(Xuid));
-        }
-    }
-
-    [Test]
-    public async Task ProveDiscordConnection_AnIdThatIsAnotherAccountsXuid_IsRefused_NeverFallingBackToTheName()
-    {
-        // The connection's name is stale (it was renamed, or the id is not an Xbox account of theirs): trusting the name
-        // would prove whoever holds it now
-        var user = await Add(User.Seed(userName: "alice"));
-        _xboxUsers.GetsertXboxUserByGamertag("Somebody Else", Arg.Any<CancellationToken>())
-            .Returns(async _ => ((XboxUser?)await Context.XboxUsers.FirstAsync(x => x.XboxUserID == 200), (string?)null));
-
-        var result = await _service.ProveDiscordConnection(user.Id, Xuid.ToString(), "Somebody Else");
-
-        var saved = await Reload(user.Id);
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(result, Is.EqualTo(new XboxProofResult(XboxProofOutcome.Refused, XboxProofService.StaleConnection)));
-            Assert.That(saved.XboxUserID, Is.Null);
-        }
+        await _xboxUsers.DidNotReceive().GetsertXboxUserByXuid(Arg.Is<long>(x => x != Xuid), Arg.Any<CancellationToken>());
     }
 
     [TestCase(null, XboxProofOutcome.Verified, TestName = "ProveDiscordConnection_WhenItMayNotReplace_StillTiesAFreeUser")]
