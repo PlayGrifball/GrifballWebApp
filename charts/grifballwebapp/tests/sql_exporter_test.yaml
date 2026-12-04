@@ -39,6 +39,26 @@ tests:
         documentIndex: 0
       - matchRegex: { path: "data['mssql_io_reads.collector.yml']", pattern: "metric_name: mssql_io_file_read_stall_seconds\n" }
         documentIndex: 0
+      - matchRegex: { path: "data['mssql_io_reads.collector.yml']", pattern: "metric_name: mssql_io_file_read_bytes\n" }
+        documentIndex: 0
+
+  # The IO collectors' series name the server they came from (after an availability-group failover
+  # the same database's counters come from another replica: a series of their own, not a jump or a
+  # reset in the old one), and keep database names whole (a varchar cast cuts them at 30 characters,
+  # and two names alike that far would give duplicate series, failing the scrape).
+  - it: labels the IO collectors' series with the server and full database names
+    documentIndex: 0
+    set:
+      sqlExporter.enabled: true
+    asserts:
+      - matchRegex: { path: "data['mssql_io_reads.collector.yml']", pattern: "SERVERPROPERTY\\('ServerName'\\) AS nvarchar\\(128\\)\\) AS \\[server\\]" }
+      - matchRegex: { path: "data['mssql_io_writes.collector.yml']", pattern: "SERVERPROPERTY\\('ServerName'\\) AS nvarchar\\(128\\)\\) AS \\[server\\]" }
+      - matchRegex: { path: "data['mssql_io_reads.collector.yml']", pattern: "key_labels:\n +- server\n +- db\n +- file_type\n" }
+      - matchRegex: { path: "data['mssql_io_writes.collector.yml']", pattern: "key_labels:\n +- server\n +- db\n +- file_type\n" }
+      - notMatchRegex: { path: "data['mssql_io_reads.collector.yml']", pattern: "key_labels:\n +- db" }
+      - notMatchRegex: { path: "data['mssql_io_writes.collector.yml']", pattern: "key_labels:\n +- db" }
+      - notMatchRegex: { path: "data['mssql_io_reads.collector.yml']", pattern: "(?i)as varchar" }
+      - notMatchRegex: { path: "data['mssql_io_writes.collector.yml']", pattern: "(?i)as varchar" }
 
   - it: uses its own login against an external server, with extra collectors
     set:
