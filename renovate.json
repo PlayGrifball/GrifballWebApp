@@ -75,12 +75,25 @@
   ],
   "packageRules": [
     {
-      "description": "The Roslyn GrifballWebApp.Analyzers builds against is never newer than the compiler of the oldest SDK that builds the repository: an analyzer built against a newer Roslyn than the SDK's is skipped with only a warning (CS9057), and GRIF001 would quietly stop. An older one loads in a newer SDK, so it moves by hand only when the analyzer needs a newer Roslyn API, never past the SDK's (DOTNET_VERSION)",
+      "description": "The Roslyn GrifballWebApp.Analyzers builds against (Microsoft.CodeAnalysis.CSharp, and Microsoft.CodeAnalysis.Analyzers, its RS rules), and the one its tests run it on (GrifballWebApp.Analyzers.Test, the integration tests' AnalyzerTests), is never newer than the compiler of the oldest SDK that builds the repository: an analyzer built against a newer Roslyn than the SDK's is skipped with only a warning (CS9057), and GRIF001 would quietly stop. An older one loads in a newer SDK, so it moves by hand only when the analyzer needs a newer Roslyn API, never past the SDK's (DOTNET_VERSION)",
       "matchFileNames": [
-        "GrifballWebApp.Analyzers/GrifballWebApp.Analyzers.csproj"
+        "GrifballWebApp.Analyzers/GrifballWebApp.Analyzers.csproj",
+        "GrifballWebApp.Analyzers.Test/GrifballWebApp.Analyzers.Test.csproj",
+        "GrifballWebApp.Integration.Test/GrifballWebApp.Integration.Test.csproj"
       ],
       "matchPackageNames": [
-        "Microsoft.CodeAnalysis.CSharp"
+        "Microsoft.CodeAnalysis.CSharp",
+        "Microsoft.CodeAnalysis.Analyzers"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Polly stays on the major Microsoft.Extensions.Http.Polly and Polly.Extensions.Http are built on (7): GrifballWebApp.Application references it at that version, for the historical import's retries. A new major comes with a package of theirs built on it",
+      "matchPackageNames": [
+        "Polly"
+      ],
+      "matchUpdateTypes": [
+        "major"
       ],
       "enabled": false
     },

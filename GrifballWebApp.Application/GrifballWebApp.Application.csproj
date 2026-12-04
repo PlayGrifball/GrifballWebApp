@@ -38,7 +38,7 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.0" />
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="11.0.0" />
     <!-- The historical import's retries of the Halo pulls (the version Microsoft.Extensions.Http.Polly brings) -->
-    <PackageReference Include="Polly" Version="8.9.1" />
+    <PackageReference Include="Polly" Version="7.2.4" />
     <!-- [TranspilationSource]: the hubs' DTOs, for the typed SignalR client (the server's Teams hub; grifballwebapp.client/src/generated/signalr) -->
     <PackageReference Include="Tapper.Attributes" Version="1.15.1" />
   </ItemGroup>
