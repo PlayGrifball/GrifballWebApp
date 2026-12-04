@@ -144,6 +144,16 @@
       "separateMajorMinor": false
     },
     {
+      "description": "Quartz.NET gets its own PR: it checks its tables' columns at startup, so a version whose table scripts (database/tables/tables_<server>.sql) add a column or table needs a migration in each migrations project, the difference between the old and new scripts (AddQuartz, Quartz49). Quartz.Extensions.Hosting and Quartz.Serialization.SystemTextJson move together",
+      "matchPackageNames": [
+        "Quartz",
+        "Quartz.**"
+      ],
+      "groupName": "Quartz",
+      "groupSlug": "quartz",
+      "separateMajorMinor": false
+    },
+    {
       "description": "SonarAnalyzer.CSharp (Directory.Build.props) gets its own PR: analyzers/sonar-main.globalconfig and sonar-tests.globalconfig name the version they were made for and must be regenerated with it (bash .github/scripts/sonar-rules.sh, from the repo root); the scripts tests fail until they are",
       "matchPackageNames": [
         "SonarAnalyzer.CSharp"
