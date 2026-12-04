@@ -6,6 +6,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
 	<OutputType>Exe</OutputType>
+    <!-- A tool run by hand that writes DiscordInterfaces/DiscordInteractionContextGen.cs, not app code: no analyzers (Sonar's
+         rules are errors in main code, Directory.Build.props), so a NetCord update can always regenerate the interfaces.
+         The file it writes is the app's, analysed where it's built. -->
+    <RunAnalyzers>false</RunAnalyzers>
   </PropertyGroup>
 
   <ItemGroup>

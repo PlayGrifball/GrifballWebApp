@@ -91,6 +91,9 @@ jobs:
         for csproj in *.Test/*.Test.csproj; do
           dotnet build "$csproj" --no-restore --configuration Release /p:ExcludeClientProject=true
         done
+        # The Discord interfaces' generator, run by hand after a NetCord update (AGENTS.md, Generated code): no project
+        # references it, so nothing else builds it, and it broke unseen
+        dotnet build DiscordInterfaceSourceGen/DiscordInterfaceSourceGen.csproj --no-restore --configuration Release
       
     - name: Pack the build
       if: env.RUN == 'true'
