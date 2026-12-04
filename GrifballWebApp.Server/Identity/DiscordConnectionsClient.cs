@@ -16,7 +16,7 @@ public interface IDiscordConnectionsClient
 
 /// <inheritdoc/>
 /// <remarks>GET /users/@me/connections: https://docs.discord.com/developers/resources/user</remarks>
-public class DiscordConnectionsClient : IDiscordConnectionsClient
+public partial class DiscordConnectionsClient : IDiscordConnectionsClient
 {
     public const string Endpoint = "https://discord.com/api/v10/users/@me/connections";
     public const string XboxType = "xbox";
@@ -58,16 +58,22 @@ public class DiscordConnectionsClient : IDiscordConnectionsClient
         if (!_logger.IsEnabled(LogLevel.Information))
             return;
         var types = string.Join(", ", connections.Select(c => c.Connection?.Type));
-        _logger.LogInformation("Discord listed {Count} connections, of types: {Types}", connections.Count, types);
+        LogListed(connections.Count, types);
         foreach (var (json, _) in connections.Where(c => c.Connection?.Type == XboxType))
         {
             var fields = json.EnumerateObject()
                 .Where(p => !p.Name.Contains("token", StringComparison.OrdinalIgnoreCase))
                 .ToDictionary(p => p.Name, p => p.Value);
             var entry = JsonSerializer.Serialize(fields);
-            _logger.LogInformation("Discord Xbox connection as Discord gave it: {Connection}", entry);
+            LogXboxEntry(entry);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Discord listed {Count} connections, of types: {Types}")]
+    private partial void LogListed(int count, string types);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Discord Xbox connection as Discord gave it: {Connection}")]
+    private partial void LogXboxEntry(string connection);
 
     private sealed class Connection
     {

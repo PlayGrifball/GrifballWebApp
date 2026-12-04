@@ -46,7 +46,7 @@ public class XboxVerificationDto
 public record XboxLinkResult(string? Refusal = null, bool Conflict = false);
 
 /// <inheritdoc/>
-public class XboxSignInService : IXboxSignInService
+public partial class XboxSignInService : IXboxSignInService
 {
     public const string LinkedToAnotherUser = "This Xbox account is already linked to another Grifball account. Ask an admin to merge the two accounts.";
 
@@ -110,7 +110,7 @@ public class XboxSignInService : IXboxSignInService
     public async Task<XboxLinkResult> VerifyWithDiscordAsync(int userId, string accessToken, bool asked = true, CancellationToken ct = default)
     {
         IReadOnlyList<DiscordXboxConnection> connections;
-        _logger.LogInformation("Asking Discord for the connections of user {UserId}, asked {Asked}", userId, asked);
+        LogAskingDiscord(userId, asked);
         try
         {
             connections = await _discord.VerifiedXboxesAsync(accessToken, ct);
@@ -122,13 +122,19 @@ public class XboxSignInService : IXboxSignInService
         }
         if (connections.Count == 0)
         {
-            _logger.LogInformation("Discord has no verified Xbox connection for user {UserId}", userId);
+            LogNoXboxConnection(userId);
             return new(NoXboxConnection);
         }
 
         var proof = await _proofs.ProveDiscordConnections(userId, connections, asked, ct);
         return proof.Outcome is XboxProofOutcome.Verified ? new() : new(proof.Refusal, proof.Outcome is XboxProofOutcome.HeldByAccount);
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Asking Discord for the connections of user {UserId}, asked {Asked}")]
+    private partial void LogAskingDiscord(int userId, bool asked);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Discord has no verified Xbox connection for user {UserId}")]
+    private partial void LogNoXboxConnection(int userId);
 
     public Task<XboxVerificationDto?> StatusAsync(int userId, CancellationToken ct = default)
         => _context.Users.Where(u => u.Id == userId)
