@@ -28,7 +28,7 @@ alpine=$(sed -n -E 's/^# alpine: ([0-9]+\.[0-9]+).*/\1/p' "$lock")
 locked=$(sed -n -E 's/^# base: //p' "$lock")
 base=$(sed -n -E 's#^FROM (mcr\.microsoft\.com/dotnet/aspnet:[^ ]+) AS base$#\1#p' "$(dirname "$lock")/Dockerfile")
 if [[ "$locked" != "$base" ]]; then
-  echo "::error::$lock was resolved for $locked, but the Dockerfile's base is $base. Run the 'Alpine package lock' workflow on this branch, then close and reopen the PR." >&2
+  echo "::error::$lock was resolved for $locked, but the Dockerfile's base is $base. Run the 'Alpine package lock' workflow on this branch, then push a commit to it (an empty one is fine) to run its checks. Never close a Renovate PR to rerun them: Renovate takes a close as ignoring the update, and closes the PR and deletes its branch." >&2
   exit 1
 fi
 

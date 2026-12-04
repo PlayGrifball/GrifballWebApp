@@ -9,9 +9,12 @@ name: Alpine package lock
 # without a digest (pin-image-digests.sh: the .NET major PR moves the .NET images' tags with no digest, and Renovate
 # pins only master's), then, when the server's Dockerfile differs from master's, re-resolves the lock against it, and
 # commits both to the branch. Renovate ignores that commit (gitIgnoredAuthors, renovate.json), so it keeps updating its
-# branch, and this runs again on each update. Not on reopened: reopening is how the commit's checks are run (below).
+# branch, and this runs again on each update.
 #
-# A PR opened or pushed with GITHUB_TOKEN starts no workflows: close and reopen the PR to run its checks.
+# A commit pushed with GITHUB_TOKEN starts no workflows: to run the PR's checks, push a commit with your own credentials
+# (git commit --allow-empty -m 'ci: run the checks'). Never close and reopen a Renovate PR for it: Renovate takes the
+# close as ignoring the update, then closes the PR and deletes its branch (#679). The weekly apk-lock-update PR is
+# this workflow's own: closing and reopening it is fine.
 
 on:
   schedule:

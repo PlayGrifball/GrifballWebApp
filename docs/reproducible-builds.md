@@ -35,7 +35,9 @@ The same commit builds the same image, byte for byte, anywhere. Every input is p
 - **Base images**: by digest in the Dockerfiles. Renovate keeps the digests current. Its .NET major PR moves the
   .NET images' tags with no digest (it reads .NET's release list, which has none), so `apk-lock.yml` runs on
   Renovate's PRs that change a Dockerfile: it pins any unpinned base image (`pin-image-digests.sh`) and re-resolves
-  the Alpine lock against it, in one commit on the PR's branch. Close and reopen the PR to run its checks.
+  the Alpine lock against it, in one commit on the PR's branch. That commit runs no checks: push an empty commit to the branch
+  (`git commit --allow-empty -m 'ci: run the checks'`). Never close and reopen a Renovate PR to run them: Renovate
+  takes the close as ignoring the update, and closes the PR and deletes its branch.
 - **npm and NuGet packages**: `npm ci` installs exactly `package-lock.json`. NuGet packages and the `dotnet-ef`
   tool are pinned by version, and published NuGet versions never change.
 - **Alpine packages** (backend): by version and sha256 in `GrifballWebApp.Server/apk.lock`. Each lock's packages
