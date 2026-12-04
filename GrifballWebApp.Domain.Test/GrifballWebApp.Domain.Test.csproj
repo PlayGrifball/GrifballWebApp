@@ -3,7 +3,7 @@
   <!-- The domain's own rules, on its types alone: no database, no host, no containers. Tests of the other layers' types are
        in their own unit test projects; anything that needs a database or a host is GrifballWebApp.Integration.Test's. -->
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
