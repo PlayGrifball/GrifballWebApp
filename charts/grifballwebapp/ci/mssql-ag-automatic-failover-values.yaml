@@ -1,5 +1,5 @@
 # SQL Server as an availability group with automatic failover (mssql.availabilityGroup.automaticFailover): two
-# replicas and the witness, on node-local volumes.
+# replicas and the witness, on node-local volumes, with rebuilds (rebuild, nodeMaintenanceWindow) on.
 mssql:
   acceptEula: true
   persistence:
@@ -9,6 +9,14 @@ mssql:
     replicas: 2
     automaticFailover:
       enabled: true
+    # Rebuilding a member by annotation, and a maintenance window that moves members off cordoned nodes with new
+    # volumes (its ClusterRole to read nodes).
+    rebuild:
+      enabled: true
+      deleteBackupClaim: true
+    nodeMaintenanceWindow:
+      inProgress: true
+      reusePVC: false
 migrations:
   backup:
     # The group needs FULL recovery, so log backups (and the retention that deletes them).

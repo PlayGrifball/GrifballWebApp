@@ -990,6 +990,27 @@ mssql:
             cpu: 50m
           limits:
             memory: 2Gi
+    # A replica (or the witness) whose node is lost isn't replaced on its own: like CloudNativePG, it waits for its
+    # node, comes back on its own volume and catches up, and the group fails over meanwhile if it was the primary.
+    # Rebuilding one from nothing, as CloudNativePG's destroy does, on with enabled: annotate its pod
+    #   kubectl annotate pod grif-mssql-1 grif.playgrifball.com/mssql-rebuild=true
+    # and the controller takes it out of the group, deletes its data claim and force-deletes its pod. The StatefulSet
+    # makes it again with an empty volume, on a node it can be scheduled on (with podAntiAffinity required, none while
+    # every node holds a member: it waits), and the controller adds it back and the group seeds it. Never the primary
+    # (fail over first), and only while the group has a primary that answers; its log says why not.
+    rebuild:
+      enabled: false
+      # Also delete a rebuilt replica's own backup claim (backup-grif-mssql-<n>; without a shared one). On node-local
+      # storage the pod can't move while it keeps it, but the backups on it go too.
+      deleteBackupClaim: false
+    # Planned node maintenance, as CloudNativePG's nodeMaintenanceWindow. Outside it, or with reusePVC true, a member
+    # on a drained node waits for the node and comes back on its own volume. With inProgress and reusePVC false, a
+    # member that is down on a cordoned node is rebuilt as above (rebuild.deleteBackupClaim applies): on another node,
+    # with a new volume, seeded from the primary. With automaticFailover the primary of a drained node hands over
+    # first, as for any primary shutting down; without it, fail over by hand before the drain.
+    nodeMaintenanceWindow:
+      inProgress: false
+      reusePVC: true
     # A Service to the secondaries, for reads (their ALLOW_CONNECTIONS is ALL).
     readOnlyService:
       enabled: true

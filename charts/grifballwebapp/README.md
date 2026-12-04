@@ -344,7 +344,9 @@ among them, fail over first (with automatic failover the controller does, after 
 **Replacing a replica** whose volume is lost (a dead disk, or a node gone for good with node-local storage): delete
 its claim and its pod (`kubectl delete pvc mssql-data-grif-mssql-1; kubectl delete pod grif-mssql-1`). The pod
 starts on a new, empty volume, and the controller gives it the certificate and joins it, and the group seeds it.
-If it was the primary, the group fails over first (automatic failover), or fail over by hand.
+If it was the primary, the group fails over first (automatic failover), or fail over by hand. With `rebuild.enabled`
+one annotation does it, and also for a pod stuck on a node that is down ([Lost nodes and
+rebuilds](#lost-nodes-and-rebuilds)).
 
 **The volumes are fixed once the group exists.** They are the StatefulSet's `volumeClaimTemplates`, which Kubernetes
 doesn't let a release change: a new `mssql.persistence` or `mssql.backup` size, class or annotation fails the sync
@@ -383,9 +385,61 @@ Deployment (`grif-mssql-ag`) reruns this every `controller.intervalSeconds`, so 
    (`readOnlyService`) selects the secondaries, for reads. With two replicas claiming to be primary (a split
    brain) it labels none of them primary until you demote one.
 
-The controller needs only to `get` and `patch` pods in the release's namespace (and `delete`, with automatic
-failover), and it reaches the Kubernetes API on 443 and 6443 (`networkPolicy.mssql.apiServerTo`, ipBlocks for the
+The controller needs only to `get` and `patch` pods in the release's namespace and `delete` claims (and `delete` pods,
+with automatic failover or rebuilds; `get` claims, with rebuilds; and, only in a [maintenance
+window](#node-maintenance) that doesn't reuse claims, a ClusterRole to `get` nodes), and it reaches the Kubernetes API on 443 and 6443 (`networkPolicy.mssql.apiServerTo`, ipBlocks for the
 control plane, if you restrict it).
+
+#### Lost nodes and rebuilds
+
+The group follows [CloudNativePG](https://cloudnative-pg.io/)'s model here.
+
+**A lost node is waited for.** A replica (or the witness) whose node goes down isn't replaced by itself: with
+node-local storage its volume can't move, so its pod waits (Terminating, then Pending) for its node. When the node is
+back, the pod starts on its own volume, rejoins the group and catches up from the primary; no reseed. If it was the
+primary, the group fails over meanwhile (automatic failover) and it comes back as a secondary. Nothing is decided on a
+timer: a node that is only rebooting or being upgraded would otherwise cost a full copy of every database.
+
+**Rebuilding a member**, as `kubectl cnpg destroy` does: with `rebuild.enabled: true` (off by default), annotate its
+pod, and the controller rebuilds it from nothing within `controller.intervalSeconds`:
+
+```sh
+kubectl annotate pod grif-mssql-1 grif.playgrifball.com/mssql-rebuild=true
+```
+
+It takes it out of the group (`REMOVE REPLICA`), deletes its data claim (`mssql-data-grif-mssql-1`), then
+force-deletes its pod (its node may be gone). The StatefulSet makes the pod again with a new, empty volume on a node it
+can schedule on, and the controller gives it the certificate, adds it back and the group seeds it. The witness
+(`grif-mssql-w-0`) is rebuilt the same way and comes back as the configuration-only replica. Each step is safe to
+repeat: one that fails (SQL Server refusing the removal, a claim that won't delete) stops the rebuild before the next,
+and the following pass starts again. It rebuilds one member a pass, and it refuses, saying why in its log:
+
+- the primary: fail over first (`automaticFailover` does when the primary's pod is deleted; or by hand);
+- any member while the group has no primary that answers, or the primary is shutting down.
+
+A replica's own backup claim (`backup-grif-mssql-1`, without a shared `mssql.backup.nfs` or `existingClaim`) stays,
+as it may hold the only recent backups, unless `rebuild.deleteBackupClaim: true`. On node-local storage the pod can't
+move while it keeps that claim either, so set it when the node is gone for good. The old volumes are left to their
+storage class's provisioner (a node-local one removes them when the node is back).
+
+**Nowhere to go.** With `podAntiAffinity: required` and only as many schedulable nodes as members (the replicas, plus
+the witness), a rebuilt member has nowhere to go while its old node is out: its pod stays Pending until a node is free
+(the old one back, or a new one). The group runs one copy short meanwhile.
+
+#### Node maintenance
+
+`nodeMaintenanceWindow` is CloudNativePG's setting of the same name. Outside a window (`inProgress: false`, the
+default), or with `reusePVC: true` (the default), a member on a drained node waits for the node, as for a lost one, and
+comes back on its own volume: right for a reboot or an upgrade.
+
+For a node that will be out a long time, or for good, set `inProgress: true` and `reusePVC: false` before you drain
+it. A member that is down on a cordoned node (drained, so its pod stopped, or recreated and Pending on its node-local
+volume) is then rebuilt as above, on another node with a new volume, seeded from the primary, and its old data claim
+is deleted (`rebuild.deleteBackupClaim` applies too). A member still running on a cordoned node is left until the
+drain stops it. The primary: with automatic failover its eviction makes it hand over first, as any primary shutting
+down does, and it is then rebuilt like a secondary; without automatic failover, fail over by hand before the drain.
+Reading nodes needs a ClusterRole (`get` on nodes, nothing else), rendered only for this. Set `inProgress` back to
+false afterwards. The same [Nowhere to go](#lost-nodes-and-rebuilds) caveat applies.
 
 #### Automatic failover
 

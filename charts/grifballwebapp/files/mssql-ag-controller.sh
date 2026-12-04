@@ -2,6 +2,9 @@
 # Reconciles an availability group over the StatefulSet's SQL Servers. Clusterless (CLUSTER_TYPE = NONE) by default;
 # with AUTO=1 it is CLUSTER_TYPE = EXTERNAL and this is its cluster manager: it promotes a synchronized secondary
 # when the primary is gone, with a configuration-only replica (WITNESS) as the third vote.
+# Opt-in, after each pass (rebuilds): rebuilding a member asked for with an annotation on its pod (REBUILD), or one
+# down on a cordoned node during a node maintenance window that doesn't reuse claims (MAINTENANCE), as CloudNativePG
+# does.
 set -u
 SQLCMD=/opt/mssql-tools18/bin/sqlcmd
 PW_SQL=${SA_PASSWORD//\'/\'\'}
@@ -21,14 +24,18 @@ host() { echo "$STS-$1.$SVC.$NAMESPACE.svc.cluster.local"; }
 whost() { echo "$WITNESS.$WITNESS_SVC.$NAMESPACE.svc.cluster.local"; }
 pods() { seq 0 $((REPLICAS - 1)); }
 
-# api METHOD <pod> | <resource>/<name> [wget options]: the namespace's pods by default.
+# api METHOD <pod> | <resource>/<name> | /nodes/<name> [wget options]: the namespace's pods by default; a path
+# starting with / is cluster-scoped.
 api() {
   local method=$1 path=$2; shift 2
-  [[ "$path" = */* ]] || path="pods/$path"
+  if [[ "$path" != /* ]]; then
+    [[ "$path" = */* ]] || path="pods/$path"
+    path="/namespaces/$NAMESPACE/$path"
+  fi
   wget -q -O - --ca-certificate=/var/run/secrets/kubernetes.io/serviceaccount/ca.crt \
     --header="Authorization: Bearer $(cat /var/run/secrets/kubernetes.io/serviceaccount/token)" \
     --method="$method" --max-redirect=0 "$@" \
-    "https://kubernetes.default.svc/api/v1/namespaces/$NAMESPACE/$path"
+    "https://kubernetes.default.svc/api/v1$path"
 }
 setlabel() { api PATCH "$1" --header="Content-Type: application/merge-patch+json" --body-data="{\"metadata\":{\"labels\":{\"$2\":\"$3\"}}}" >/dev/null; }
 label() { setlabel "$1" "$LABEL" "$2"; }
@@ -172,6 +179,104 @@ stuck_message() {
 
 # When the group was first seen with no primary (AUTO), in epoch seconds; empty while it has one.
 NO_PRIMARY_SINCE=""
+
+# Rebuilding a member (REBUILD, MAINTENANCE): reconcile sets these when the group has a healthy primary (one that
+# answers and isn't shutting down): its ordinal, the replicas that answer, and whether the witness does.
+HEALTHY=""
+UP=()
+WUP=""
+
+# One line of JSON, whatever the API's formatting, so fields can be cut out of it.
+flat() { tr -d '\n\r' | sed 's/[[:space:]][[:space:]]*/ /g'; }
+# The first string field $1 of the JSON on stdin; nothing if none.
+jstr() { grep -o "\"${1//./\\.}\": *\"[^\"]*\"" | head -1 | sed 's/^"[^"]*": *"//; s/"$//'; }
+
+# The group's members this may rebuild: every data replica (the primary too, to say why not) and the witness.
+members() {
+  local i
+  for i in $(pods); do echo "$STS-$i"; done
+  [[ -n "${WITNESS:-}" ]] && echo "$WITNESS"
+  return 0
+}
+
+# Whether member $1's SQL Server answered this pass.
+is_up() {
+  if [[ "$1" = "${WITNESS:-}" ]]; then [[ -n "$WUP" ]]; return; fi
+  [[ " ${UP[*]} " = *" ${1#"$STS"-} "* ]]
+}
+
+# Member $1's node: its pod's ($2, flat JSON), else, for a pod that can't be scheduled, the node its data claim's
+# volume was made on (a node-local volume pins the pod there).
+member_node() {
+  local node
+  node=$(jstr nodeName <<< "$2")
+  [[ -z "$node" ]] && node=$(api GET "persistentvolumeclaims/mssql-data-$1" 2>/dev/null | flat | jstr volume.kubernetes.io/selected-node)
+  echo "$node"
+}
+
+# Why member $1 (its pod's flat JSON $2) is to be rebuilt, or nothing: the rebuild annotation on its pod (REBUILD), or
+# (MAINTENANCE: a node maintenance window without reusing claims) it is down on a cordoned node.
+rebuild_reason() {
+  local node
+  if [[ "${REBUILD:-}" = 1 ]] && grep -q "\"${REBUILD_ANNOTATION//./\\.}\": *\"true\"" <<< "$2"; then
+    echo "asked for ($REBUILD_ANNOTATION on its pod)"
+    return
+  fi
+  [[ "${MAINTENANCE:-}" = 1 ]] || return 0
+  is_up "$1" && return 0
+  node=$(member_node "$1" "$2")
+  [[ -z "$node" ]] && return 0
+  if api GET "/nodes/$node" 2>/dev/null | flat | grep -q '"unschedulable": *true'; then
+    echo "down on the cordoned node $node (node maintenance window, reusePVC false)"
+  fi
+}
+
+# Rebuilds member $1 (for reason $2) from nothing, as CloudNativePG's destroy does: out of the group, then its data
+# claim (and with REBUILD_BACKUP a replica's own backup claim), then its pod, force-deleted (its node may be gone).
+# The StatefulSet makes the pod again, with an empty volume on a node it can schedule on, and the next passes give it
+# the certificate, add it back and seed it (the witness: as the configuration-only replica). Each step is safe to
+# repeat: a failed one stops it, and the next pass starts again.
+rebuild() {
+  local name=$1 ph listed claim
+  ph=$(host "$HEALTHY")
+  echo "Rebuilding $name: $2"
+  listed=$(q "$ph" "SELECT COUNT(*) FROM sys.availability_replicas ar JOIN sys.availability_groups g ON g.group_id = ar.group_id WHERE g.name = '$AG' AND ar.replica_server_name = N'$name'") \
+    || { echo "rebuilding $name: listing the group failed; trying again next pass"; return 1; }
+  if [[ "$listed" != 0 ]]; then
+    qx "$ph" "ALTER AVAILABILITY GROUP [$AG] REMOVE REPLICA ON N'$name'" \
+      || { echo "rebuilding $name: removing it from the group failed; its pod and volumes are left as they are"; return 1; }
+  fi
+  local claims=("mssql-data-$name")
+  [[ "${REBUILD_BACKUP:-}" = 1 && "$name" != "${WITNESS:-}" ]] && claims+=("backup-$name")
+  for claim in "${claims[@]}"; do
+    # Gone already is fine; still there isn't: the pod would come back on the old volume.
+    if ! api DELETE "persistentvolumeclaims/$claim" >/dev/null 2>&1 && api GET "persistentvolumeclaims/$claim" >/dev/null 2>&1; then
+      echo "rebuilding $name: deleting the claim $claim failed; its pod is left"
+      return 1
+    fi
+  done
+  api DELETE "$name" --header="Content-Type: application/json" --body-data='{"kind":"DeleteOptions","apiVersion":"v1","gracePeriodSeconds":0}' >/dev/null 2>&1 \
+    || echo "rebuilding $name: its pod was already gone"
+  echo "$name is out of the group with its data claim deleted; the StatefulSet makes it again, and it is added back and seeded"
+}
+
+# The members asked for or due a rebuild: never the primary, and only while the group has a healthy one. One a pass.
+rebuilds() {
+  [[ "${REBUILD:-}" = 1 || "${MAINTENANCE:-}" = 1 ]] || return 0
+  local name why
+  for name in $(members); do
+    why=$(rebuild_reason "$name" "$(api GET "$name" 2>/dev/null | flat)")
+    [[ -z "$why" ]] && continue
+    if [[ -z "$HEALTHY" ]]; then
+      echo "not rebuilding $name ($why): the group has no healthy primary"
+    elif [[ "$name" = "$STS-$HEALTHY" ]]; then
+      echo "not rebuilding $name ($why): it is the primary; fail over first"
+    else
+      rebuild "$name" "$why"
+      return
+    fi
+  done
+}
 
 # AUTO: promote replica $1 (FAILOVER, never the forced kind) and move the labels.
 promote() {
@@ -366,6 +471,11 @@ reconcile() {
     fi
   fi
 
+  # A healthy primary (one not shutting down): rebuilds, after this pass, may go ahead.
+  if [[ "${REBUILD:-}" = 1 || "${MAINTENANCE:-}" = 1 ]] && ! terminating "$STS-$primary"; then
+    HEALTHY=$primary; UP=("${up[@]}"); WUP=$wup
+  fi
+
   # A secondary's databases stop after a failover until they're resumed.
   for i in "${up[@]}"; do
     [[ "$i" = "$primary" ]] && continue
@@ -404,6 +514,8 @@ reconcile() {
 # Sourced (tests/mssql-ag-controller/run.sh): the functions only.
 [[ "${BASH_SOURCE[0]}" != "$0" ]] && return 0
 while true; do
+  HEALTHY=""; UP=(); WUP=""
   reconcile
+  rebuilds
   sleep "${INTERVAL:-20}"
 done
