@@ -752,7 +752,7 @@ spec:
     {{- end }}
 ---
 {{- end }}
-{{- if .Values.worker.enabled }}
+{{- if include "grif.discordPod" . }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

@@ -63,6 +63,11 @@ Unset, the other kind than the app's: PostgreSQL beside SQL Server or SQLite, SQ
 {{- .Values.onDemand.group | default .Release.Namespace -}}
 {{- end }}
 
+{{/* "true" when grif-discord runs: worker.enabled and worker.discord.enabled (true when unset). */}}
+{{- define "grif.discordPod" -}}
+{{- if and .Values.worker.enabled (dig "discord" "enabled" true .Values.worker) }}true{{ end -}}
+{{- end }}
+
 {{/*
 The components onDemand keeps running, out of the group (a JSON list of app.kubernetes.io/component values):
 onDemand.exclude, plus what the excluded apps need from the chart. The backend (backend) or the Discord bot
@@ -75,6 +80,8 @@ database and Redis. A database kept running keeps its SQL exporter.
 {{- $needs := dict "backend" (list "mssql" "postgres" "redis" "ollama") }}
 {{- if .Values.worker.enabled }}
 {{- $_ := set $needs "worker" (list "mssql" "postgres" "redis") }}
+{{- end }}
+{{- if include "grif.discordPod" . }}
 {{- $_ := set $needs "discord" (list "mssql" "postgres" "redis" "ollama") }}
 {{- end }}
 {{- range $app, $stores := $needs }}
