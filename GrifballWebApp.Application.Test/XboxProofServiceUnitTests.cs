@@ -361,17 +361,22 @@ internal sealed class XboxProofServiceUnitTests : ApplicationDbContextTests
     {
         var user = await Add(User.Seed(userName: "alice"));
         await Add(User.Seed(userName: "bob", xboxUserID: 200, passwordHash: "hash"));
+        // A locked placeholder holds the other: a sysadmin's call, which is the lesser of the two things to say
+        var locked = await Add(User.ImportPlaceholder("historical:Proven", "Proven", Xuid));
+        locked.LockoutEnd = new DateTimeOffset(Now.AddDays(1));
+        await Context.SaveChangesAsync();
         _xboxUsers.GetsertXboxUserByXuid(200, Arg.Any<CancellationToken>())
             .Returns(_ => Context.XboxUsers.FirstAsync(x => x.XboxUserID == 200));
-        // Known by its gamertag, but not looked up again when it comes to proving it
-        var calls = 0;
-        _xboxUsers.GetsertXboxUserByXuid(Xuid, Arg.Any<CancellationToken>())
-            .Returns(_ => ++calls == 1 ? Context.XboxUsers.FirstAsync(x => x.XboxUserID == Xuid) : Task.FromException<XboxUser>(new HttpRequestException("down")));
-        DiscordXboxConnection held = new("200", "Typed"), failing = new(Xuid.ToString(), "Proven");
+        DiscordXboxConnection held = new("200", "Typed"), sysadmins = new(Xuid.ToString(), "Proven");
 
-        var result = await _service.ProveDiscordConnections(user.Id, heldFirst ? [held, failing] : [failing, held]);
+        var result = await _service.ProveDiscordConnections(user.Id, heldFirst ? [held, sysadmins] : [sysadmins, held]);
 
-        Assert.That(result, Is.EqualTo(new XboxProofResult(XboxProofOutcome.HeldByAccount, XboxProofService.HeldByAccount)));
+        var saved = await Reload(user.Id);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.EqualTo(new XboxProofResult(XboxProofOutcome.HeldByAccount, XboxProofService.HeldByAccount)));
+            Assert.That(saved.XboxUserID, Is.Null);
+        }
     }
 
     [Test]
