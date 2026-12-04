@@ -14,19 +14,21 @@
   ],
   "customManagers": [
     {
-      "description": "The dotnet-ef tool the backend image uses to build the migrations bundle. semver versioning, because NuGet versioning reads a bare 10.0.0 as the range >= 10.0.0 and never offers an update",
+      "description": "The dotnet-ef tool, one version everywhere it is installed: the backend image (the migrations bundle), the Copilot agent's setup (copilot-setup-steps.yml) and the development setup docs. The version stops at a backtick (the docs' inline code). semver versioning, because NuGet versioning reads a bare 11.0.0 as the range >= 11.0.0 and never offers an update",
       "customType": "regex",
       "managerFilePatterns": [
-        "/(^|/)Dockerfile$/"
+        "/(^|/)Dockerfile$/",
+        "/^\\.github/workflows/[^/]+\\.ya?ml$/",
+        "/^docs/[^/]+\\.md$/"
       ],
       "matchStrings": [
-        "dotnet tool install --global (?<depName>dotnet-ef) --version (?<currentValue>[^\\s]+)"
+        "dotnet tool install --global (?<depName>dotnet-ef) --version (?<currentValue>[^\\s`]+)"
       ],
       "datasourceTemplate": "nuget",
       "versioningTemplate": "semver"
     },
     {
-      "description": "The .NET images (Dockerfile FROM ...:10.0-alpine), looked up in .NET's own release list rather than the image tags: the tags exist from the first preview, the list has a stable 11.0.x only once 11.0 ships (previews like 11.0.0-rc.2 don't match extractVersion). The docker manager's own lookup of these images is off (packageRules). A new .NET major drops the image's digest (this list has none, and the docker manager pins only master's Dockerfiles); apk-lock.yml pins the new tag's digest on the PR's branch, with the lock, as github-actions[bot], whose commits Renovate ignores (gitIgnoredAuthors) so it keeps updating the branch (the digests are for reproducible builds, docs/reproducible-builds.md)",
+      "description": "The .NET images (Dockerfile FROM ...:<major>.0-alpine), looked up in .NET's own release list rather than the image tags: the tags exist from the first preview, the list has a stable <major>.0.x only once that major ships (previews like 12.0.0-rc.2 don't match extractVersion). The docker manager's own lookup of these images is off (packageRules). A new .NET major drops the image's digest (this list has none, and the docker manager pins only master's Dockerfiles); apk-lock.yml pins the new tag's digest on the PR's branch, with the lock, as github-actions[bot], whose commits Renovate ignores (gitIgnoredAuthors) so it keeps updating the branch (the digests are for reproducible builds, docs/reproducible-builds.md)",
       "customType": "regex",
       "managerFilePatterns": [
         "/(^|/)Dockerfile$/"
@@ -41,7 +43,7 @@
       "autoReplaceStringTemplate": "{{depName}}:{{newValue}}-alpine"
     },
     {
-      "description": "The projects' TargetFramework (net10.0), moved with the images in the .NET major PR",
+      "description": "The projects' TargetFramework (net<major>.0), moved with the images in the .NET major PR",
       "customType": "regex",
       "managerFilePatterns": [
         "/\\.csproj$/"
@@ -56,7 +58,7 @@
       "versioningTemplate": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)$"
     },
     {
-      "description": "The SDK the .NET tests install (DOTNET_VERSION: 10.0.x in dotnet-tests.yml)",
+      "description": "The SDK the .NET tests install (DOTNET_VERSION: <major>.0.x in dotnet-tests.yml)",
       "customType": "regex",
       "managerFilePatterns": [
         "/(^|/)\\.github/workflows/[^/]+\\.ya?ml$/"
@@ -73,7 +75,7 @@
   ],
   "packageRules": [
     {
-      "description": "The Roslyn GrifballWebApp.Analyzers builds against stays at the oldest .NET 10 SDK's compiler: an analyzer built against a newer Roslyn than the SDK's is skipped with only a warning (CS9057), and GRIF001 would quietly stop. It moves by hand with the SDK major",
+      "description": "The Roslyn GrifballWebApp.Analyzers builds against is never newer than the compiler of the oldest SDK that builds the repository: an analyzer built against a newer Roslyn than the SDK's is skipped with only a warning (CS9057), and GRIF001 would quietly stop. An older one loads in a newer SDK, so it moves by hand only when the analyzer needs a newer Roslyn API, never past the SDK's (DOTNET_VERSION)",
       "matchFileNames": [
         "GrifballWebApp.Analyzers/GrifballWebApp.Analyzers.csproj"
       ],
@@ -218,7 +220,7 @@
       "enabled": false
     },
     {
-      "description": ".NET majors get their own PR: the projects' TargetFramework (net10.0) has to move with them, which Renovate can't do. AspNet.Security.OAuth.* and the Serilog hosting/configuration bridges are versioned with .NET; dotnet-ef must match EF Core; the Postgres EF Core provider (Npgsql.EntityFrameworkCore.PostgreSQL) releases one major per EF Core major and targets that .NET, like the SQL Server and SQLite providers, and Npgsql.OpenTelemetry pulls in the matching Npgsql major, so it moves with the provider. Microsoft.EntityFrameworkCore is listed on its own because Microsoft.EntityFrameworkCore.** only matches names with the dot; dotnet-sdk is the CI setup-dotnet version",
+      "description": ".NET majors get their own PR: the projects' TargetFramework (net<major>.0) has to move with them, which Renovate can't do. AspNet.Security.OAuth.* and the Serilog hosting/configuration bridges are versioned with .NET; dotnet-ef must match EF Core; the Postgres EF Core provider (Npgsql.EntityFrameworkCore.PostgreSQL) releases one major per EF Core major and targets that .NET, like the SQL Server and SQLite providers, and Npgsql.OpenTelemetry pulls in the matching Npgsql major, so it moves with the provider. Microsoft.EntityFrameworkCore is listed on its own because Microsoft.EntityFrameworkCore.** only matches names with the dot; dotnet-sdk is the CI setup-dotnet version",
       "matchPackageNames": [
         "Microsoft.AspNetCore.**",
         "Microsoft.EntityFrameworkCore",

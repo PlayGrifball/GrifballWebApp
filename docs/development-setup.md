@@ -5,7 +5,7 @@ How to build and run GrifballWebApp on your own machine. For how the backend is 
 
 ## Tools
 
-- **[.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)**, which comes with Visual Studio 2026 if you
+- **[.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0)**, which comes with Visual Studio 2026 if you
   install that.
 - **An editor.**
   - [Visual Studio 2026](https://visualstudio.microsoft.com/downloads/) (Community is enough) with the
@@ -22,7 +22,7 @@ How to build and run GrifballWebApp on your own machine. For how the backend is 
   [SQL Server 2022 Developer](https://www.microsoft.com/sql-server/sql-server-downloads) installed locally, or
   PostgreSQL, or nothing at all with SQLite ([sqlite.md](sqlite.md)).
   [SSMS](https://learn.microsoft.com/ssms/install/install) is handy for looking at a SQL Server database.
-- **Entity Framework Core tools**, for migrations: `dotnet tool install --global dotnet-ef --version 10.*`
+- **Entity Framework Core tools**, for migrations: `dotnet tool install --global dotnet-ef --version 11.0.0`
   ([docs](https://learn.microsoft.com/ef/core/cli/dotnet)).
 
 Then restore everything:
