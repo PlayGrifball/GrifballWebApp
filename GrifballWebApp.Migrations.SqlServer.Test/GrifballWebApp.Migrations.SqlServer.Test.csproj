@@ -3,7 +3,7 @@
   <!-- GrifballWebApp.Migrations.SqlServer's own types (its design-time context factory): no real database server,
        no host, no containers, no network. A GrifballContext on in-memory or a temp-file SQLite is fine. -->
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

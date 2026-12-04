@@ -145,7 +145,9 @@ public class HistoricalCellCasesTests
     [TestCase("-1,500.5", -1500.5)]
     [TestCase("1, 2", 1)]
     public void LeadingNumber_IsTheNumberTheCellStartsWith(string cell, double expected)
-        => Assert.That(ArchiveCells.LeadingNumber(cell), Is.EqualTo((decimal)expected));
+        // The expected value from its shortest text (1.2), not (decimal)expected: since .NET 11 that is the double's exact
+        // binary value (1.1999999999999999555910790150), which no cell means
+        => Assert.That(ArchiveCells.LeadingNumber(cell), Is.EqualTo(decimal.Parse(expected.ToString(System.Globalization.CultureInfo.InvariantCulture), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture)));
 
     [TestCase("kills: 9")]
     [TestCase("")]

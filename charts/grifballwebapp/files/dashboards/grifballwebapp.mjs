@@ -85,7 +85,9 @@ ts('Memory', 'Working set by pod.', [[`sum by (k8s_pod_name) (dotnet_process_mem
 ts('GC heap and pauses', 'Managed heap after the last collection (left) and time paused for GC per minute (right).', [
   [`sum by (k8s_pod_name) (dotnet_gc_last_collection_heap_size_bytes{${S}})`, 'heap {{k8s_pod_name}}'], [`sum by (k8s_pod_name) (rate(dotnet_gc_pause_time_seconds_total{${S}}[${R}])) * 60`, 'paused {{k8s_pod_name}}']], 'bytes', 8,
   { overrides: [{ matcher: { id: 'byRegexp', options: 'paused.*' }, properties: [{ id: 'unit', value: 's' }, { id: 'custom.axisPlacement', value: 'right' }] }] });
-ts('Thread pool queue', 'Work items waiting for a thread pool thread: a lasting queue means starvation.', [[`sum by (k8s_pod_name) (dotnet_thread_pool_queue_length_total{${S}})`, '{{k8s_pod_name}}']], 'short', 8);
+// .NET 11 reports the queue length as an up-down counter (dotnet_thread_pool_queue_length); .NET 10 as a counter, which
+// Prometheus names with _total: either, so the panel keeps the history from before the upgrade
+ts('Thread pool queue', 'Work items waiting for a thread pool thread: a lasting queue means starvation.', [[`sum by (k8s_pod_name) ({__name__=~"dotnet_thread_pool_queue_length(_total)?",${S}})`, '{{k8s_pod_name}}']], 'short', 8);
 ts('Lock contention', 'Monitor lock contentions per minute.', [[`sum by (k8s_pod_name) (rate(dotnet_monitor_lock_contentions_total{${S}}[${R}])) * 60`, '{{k8s_pod_name}}']], 'short', 8);
 ts('Exceptions by type', 'Exceptions thrown per minute, by type.', [[`topk(10, sum by (error_type) (rate(dotnet_exceptions_total{${S}}[${R}])) * 60)`, '{{error_type}}']], 'short', 8);
 

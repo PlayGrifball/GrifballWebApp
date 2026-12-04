@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using Microsoft.EntityFrameworkCore.Query;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure.Internal;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Migrations;
 
@@ -19,8 +20,9 @@ namespace GrifballWebApp.Infrastructure;
 /// </summary>
 public class PostgresMigrationsSqlGenerator(
     MigrationsSqlGeneratorDependencies dependencies,
-    INpgsqlSingletonOptions npgsqlSingletonOptions)
-    : NpgsqlMigrationsSqlGenerator(dependencies, npgsqlSingletonOptions)
+    INpgsqlSingletonOptions npgsqlSingletonOptions,
+    IQuerySqlGeneratorFactory querySqlGeneratorFactory)
+    : NpgsqlMigrationsSqlGenerator(dependencies, npgsqlSingletonOptions, querySqlGeneratorFactory)
 {
     /// <summary>Postgres's default schema, where a table in no schema of its own is.</summary>
     public const string DefaultSchema = "public";

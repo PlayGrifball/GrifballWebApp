@@ -2109,7 +2109,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (k8s_pod_name) (dotnet_thread_pool_queue_length_total{job=~\"$namespace/.+\"})",
+          "expr": "sum by (k8s_pod_name) ({__name__=~\"dotnet_thread_pool_queue_length(_total)?\",job=~\"$namespace/.+\"})",
           "legendFormat": "{{k8s_pod_name}}",
           "range": true
         }

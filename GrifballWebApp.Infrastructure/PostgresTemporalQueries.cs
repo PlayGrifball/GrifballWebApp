@@ -341,10 +341,9 @@ public class PostgresTemporalQueryCompiler(
         Expression query,
         Dictionary<string, object?> parameters,
         IDiagnosticsLogger<DbLoggerCategory.Query> logger,
-        bool compiledQuery = false,
-        bool generateContextAccessors = false)
+        bool compiledQuery = false)
     {
-        query = base.ExtractParameters(query, parameters, logger, compiledQuery, generateContextAccessors);
+        query = base.ExtractParameters(query, parameters, logger, compiledQuery);
         return compiledQuery ? query : new TemporalParameterizer(parameters, Dialect).Visit(query);
     }
 
