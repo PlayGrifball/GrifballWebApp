@@ -1,3 +1,10 @@
+# sql_exporter's examples/mssql/mssql_standard.collector.yml, with one line changed (CI's "mssql_standard
+# matches upstream" step checks that nothing else differs): mssql_io_stall's database name. Upstream
+# casts it to varchar, which without a length is varchar(30), so two databases alike in their first
+# 30 characters get the same label, sql_exporter sees duplicate series and the whole scrape fails.
+# Here it is DB_NAME's own nvarchar(128), or the database id when DB_NAME returns NULL (a database the
+# login can't see, or one dropped while the query runs).
+#
 # A collector defining standard metrics for Microsoft SQL Server.
 #
 # It is required that the SQL Server user has the following permissions:
@@ -185,7 +192,7 @@ queries:
   - query_name: mssql_io_stall
     query: |
       SELECT
-        cast(DB_Name(a.database_id) as varchar) AS [db],
+        COALESCE(DB_NAME(a.database_id), CONCAT('id:', a.database_id)) AS [db],
         sum(io_stall_read_ms) / 1000.0 AS [read],
         sum(io_stall_write_ms) / 1000.0 AS [write],
         sum(io_stall) / 1000.0 AS io_stall

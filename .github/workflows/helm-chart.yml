@@ -76,15 +76,23 @@ jobs:
       - name: Availability group controller tests
         run: bash "$CHART/tests/mssql-ag-controller/run.sh"
 
-      # files/mssql_standard.collector.yml is sql_exporter's examples/mssql, byte-for-byte: neither its
-      # binary nor its image ships it. Compared at the exporter version values.yaml pins, so a bump
-      # that changes upstream's file fails here instead of drifting; additions go in their own file.
+      # files/mssql_standard.collector.yml is sql_exporter's examples/mssql (neither its binary nor its
+      # image ships it) with one documented change: a header saying so, and mssql_io_stall's database
+      # name kept whole (upstream casts it to varchar(30), so alike names give duplicate series and fail
+      # the scrape). Compared at the exporter version values.yaml pins, with that change applied to
+      # upstream's file, so a bump that changes it fails here instead of drifting, and so does any other
+      # local edit; additions go in their own file.
       - name: mssql_standard matches upstream
         run: |
           set -euo pipefail
           tag=$(sed -n '/^sqlExporter:/,/^[a-z]/s/^ *tag: *\([^@ ]*\).*/\1/p' "$CHART/values.yaml")
-          curl --proto =https -fsSL "https://raw.githubusercontent.com/burningalchemist/sql_exporter/$tag/examples/mssql/mssql_standard.collector.yml" \
-            | diff -u - "$CHART/files/mssql_standard.collector.yml"
+          curl --proto =https -fsSL "https://raw.githubusercontent.com/burningalchemist/sql_exporter/$tag/examples/mssql/mssql_standard.collector.yml" > "$RUNNER_TEMP/upstream.yml"
+          # The header is the file's first 7 lines; the changed line must be there exactly once.
+          old="        cast(DB_Name(a.database_id) as varchar) AS [db],"
+          new="        COALESCE(DB_NAME(a.database_id), CONCAT('id:', a.database_id)) AS [db],"
+          test "$(grep -cxF "$old" "$RUNNER_TEMP/upstream.yml")" = 1 || { echo "::error::upstream's mssql_io_stall line changed: redo the local fix"; exit 1; }
+          awk -v old="$old" -v new="$new" '$0 == old { $0 = new } { print }' "$RUNNER_TEMP/upstream.yml" \
+            | diff -u - <(tail -n +8 "$CHART/files/mssql_standard.collector.yml")
 
       - name: Schema check
         run: |

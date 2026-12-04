@@ -27,11 +27,75 @@ tests:
         documentIndex: 1
       - equal: { path: spec.template.spec.automountServiceAccountToken, value: false }
         documentIndex: 1
-      - matchRegex: { path: "data['sql_exporter.yml']", pattern: 'collectors: \["mssql_standard","mssql_io_writes"\]' }
+      - matchRegex: { path: "data['sql_exporter.yml']", pattern: 'collectors: \["mssql_standard","mssql_io_writes","mssql_io_reads"\]' }
         documentIndex: 0
       - matchRegex: { path: "data['mssql_standard.collector.yml']", pattern: "collector_name: mssql_standard" }
         documentIndex: 0
       - matchRegex: { path: "data['mssql_io_writes.collector.yml']", pattern: "collector_name: mssql_io_writes" }
+        documentIndex: 0
+      - matchRegex: { path: "data['mssql_io_reads.collector.yml']", pattern: "collector_name: mssql_io_reads" }
+        documentIndex: 0
+      - matchRegex: { path: "data['mssql_io_reads.collector.yml']", pattern: "metric_name: mssql_io_file_reads\n" }
+        documentIndex: 0
+      - matchRegex: { path: "data['mssql_io_reads.collector.yml']", pattern: "metric_name: mssql_io_file_read_stall_seconds\n" }
+        documentIndex: 0
+      - matchRegex: { path: "data['mssql_io_reads.collector.yml']", pattern: "metric_name: mssql_io_file_read_bytes\n" }
+        documentIndex: 0
+
+  # The IO collectors' series name the server they came from (after an availability-group failover
+  # the same database's counters come from another replica: a series of their own, not a jump or a
+  # reset in the old one), and keep database names whole (a varchar cast cuts them at 30 characters,
+  # and two names alike that far would give duplicate series, failing the scrape).
+  - it: labels the IO collectors' series with the server and full database names
+    documentIndex: 0
+    set:
+      sqlExporter.enabled: true
+    asserts:
+      - matchRegex: { path: "data['mssql_io_reads.collector.yml']", pattern: "SERVERPROPERTY\\('ServerName'\\) AS nvarchar\\(128\\)\\) AS \\[server\\]" }
+      - matchRegex: { path: "data['mssql_io_writes.collector.yml']", pattern: "SERVERPROPERTY\\('ServerName'\\) AS nvarchar\\(128\\)\\) AS \\[server\\]" }
+      - matchRegex: { path: "data['mssql_io_reads.collector.yml']", pattern: "key_labels:\n +- server\n +- db\n +- file_type\n" }
+      - matchRegex: { path: "data['mssql_io_writes.collector.yml']", pattern: "key_labels:\n +- server\n +- db\n +- file_type\n" }
+      - notMatchRegex: { path: "data['mssql_io_reads.collector.yml']", pattern: "key_labels:\n +- db" }
+      - notMatchRegex: { path: "data['mssql_io_writes.collector.yml']", pattern: "key_labels:\n +- db" }
+      - notMatchRegex: { path: "data['mssql_io_reads.collector.yml']", pattern: "(?i)as varchar" }
+      - notMatchRegex: { path: "data['mssql_io_writes.collector.yml']", pattern: "(?i)as varchar" }
+
+  # Every collector that labels by database keeps the name whole (mssql_standard's mssql_io_stall
+  # included: upstream casts it to a 30-character varchar), and falls back to the database id when
+  # DB_NAME is NULL (a database the login can't see, or one dropped mid-query), so no two databases
+  # share a label and no duplicate series fails the scrape.
+  - it: gives each database its own label in every SQL Server collector
+    documentIndex: 0
+    set:
+      sqlExporter.enabled: true
+    asserts:
+      - notMatchRegex: { path: "data['mssql_standard.collector.yml']", pattern: "(?i)as varchar\\)" }
+      - matchRegex: { path: "data['mssql_standard.collector.yml']", pattern: "COALESCE\\(DB_NAME\\(a\\.database_id\\), CONCAT\\('id:', a\\.database_id\\)\\) AS \\[db\\]" }
+      - matchRegex: { path: "data['mssql_io_reads.collector.yml']", pattern: "COALESCE\\(DB_NAME\\(a\\.database_id\\), CONCAT\\('id:', a\\.database_id\\)\\) AS \\[db\\]" }
+      - matchRegex: { path: "data['mssql_io_writes.collector.yml']", pattern: "COALESCE\\(DB_NAME\\(a\\.database_id\\), CONCAT\\('id:', a\\.database_id\\)\\) AS \\[db\\]" }
+
+  # An extra collector file can't replace a built-in one: the same file name would be the same
+  # ConfigMap key twice, and the same collector_name stops sql_exporter from starting.
+  - it: refuses an extra collector file named like a built-in one
+    set:
+      sqlExporter: { enabled: true, extraCollectorFiles: { mssql_io_reads.collector.yml: "collector_name: my_reads" } }
+    asserts:
+      - failedTemplate: { errorPattern: "sqlExporter.extraCollectorFiles: mssql_io_reads.collector.yml clashes with the chart's mssql_io_reads collector" }
+
+  - it: refuses an extra collector with a built-in collector's name
+    set:
+      sqlExporter: { enabled: true, extraCollectorFiles: { mine.collector.yml: "# mine\ncollector_name: 'mssql_standard'\n" } }
+    asserts:
+      - failedTemplate: { errorPattern: "sqlExporter.extraCollectorFiles: mine.collector.yml clashes with the chart's mssql_standard collector" }
+
+  - it: takes an extra collector that clashes with nothing, and the other provider's names
+    set:
+      database.provider: postgres
+      sqlExporter: { enabled: true, extraCollectorFiles: { mine.collector.yml: "collector_name: mine", mssql_io_reads.collector.yml: "collector_name: mssql_io_reads" } }
+    asserts:
+      - equal: { path: "data['mine.collector.yml']", value: "collector_name: mine\n" }
+        documentIndex: 0
+      - exists: { path: "data['mssql_io_reads.collector.yml']" }
         documentIndex: 0
 
   - it: uses its own login against an external server, with extra collectors

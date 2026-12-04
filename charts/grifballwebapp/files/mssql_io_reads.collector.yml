@@ -1,0 +1,59 @@
+# Reads, their stall and their bytes by server, database and file type (ROWS, LOG, ...), beside
+# mssql_standard (upstream's example with one line fixed, see its header, so additions live here). Stall per read is the
+# disk's latency. A total stall grows with the number of reads (a full backup, a restore, a cold
+# buffer pool) even when each is quick; stall divided by reads doesn't, and bytes divided by reads
+# tells large sequential reads from small random ones.
+#
+# The server label is the instance the exporter reached (SERVERPROPERTY('ServerName')): behind an
+# availability group's listener that changes on a failover, and the counters, which are the new
+# server's since its start, become series of their own rather than a jump in the old ones. The
+# database name stays DB_NAME's nvarchar(128), whole, or the database id when DB_NAME returns NULL
+# (a database the login can't see, or one dropped mid-query): a shorter cast, or one empty label
+# for several databases, would give duplicate series, which fails the scrape.
+#
+# Needs VIEW SERVER STATE and VIEW ANY DEFINITION (sys.master_files), as mssql_standard does.
+collector_name: mssql_io_reads
+
+metrics:
+  - metric_name: mssql_io_file_reads
+    type: counter
+    help: 'Reads per server, database and file type (ROWS, LOG, ...).'
+    key_labels:
+      - server
+      - db
+      - file_type
+    values: [reads]
+    query_ref: mssql_io_file_reads
+  - metric_name: mssql_io_file_read_stall_seconds
+    type: counter
+    help: 'Read stall time in seconds per server, database and file type (ROWS, LOG, ...).'
+    key_labels:
+      - server
+      - db
+      - file_type
+    values: [read_stall]
+    query_ref: mssql_io_file_reads
+  - metric_name: mssql_io_file_read_bytes
+    type: counter
+    help: 'Bytes read per server, database and file type (ROWS, LOG, ...).'
+    key_labels:
+      - server
+      - db
+      - file_type
+    values: [read_bytes]
+    query_ref: mssql_io_file_reads
+
+queries:
+  - query_name: mssql_io_file_reads
+    query: |
+      SELECT
+        CAST(SERVERPROPERTY('ServerName') AS nvarchar(128)) AS [server],
+        COALESCE(DB_NAME(a.database_id), CONCAT('id:', a.database_id)) AS [db],
+        b.type_desc AS [file_type],
+        sum(a.num_of_reads) AS [reads],
+        sum(a.io_stall_read_ms) / 1000.0 AS [read_stall],
+        sum(a.num_of_bytes_read) AS [read_bytes]
+      FROM
+        sys.dm_io_virtual_file_stats(null, null) a
+      INNER JOIN sys.master_files b ON a.database_id = b.database_id AND a.file_id = b.file_id
+      GROUP BY a.database_id, b.type_desc

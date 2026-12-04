@@ -6,6 +6,17 @@
 {{- $user := $x.user | default $login.user }}
 {{- $passwordSecret := $x.password.secretName | default (include "grif.secretName" (dict "secretName" $login.password.secretName "root" .)) }}
 {{- $passwordKey := $x.password.key | default $login.password.key }}
+{{- /* An extra collector file can't stand in for a built-in one: the same file name would be the
+same ConfigMap key twice, and two files with the same collector_name stop sql_exporter. */}}
+{{- $builtIn := ternary (list "pg_standard") (list "mssql_standard" "mssql_io_writes" "mssql_io_reads") (eq (include "grif.postgres" .) "true") }}
+{{- range $name, $content := $x.extraCollectorFiles }}
+{{- $collector := regexReplaceAll "^collector_name:[ \t]*[\"']?" (regexFind "(?m)^collector_name:[ \t]*[\"']?[A-Za-z0-9_.-]+" (toString $content)) "" }}
+{{- range $b := $builtIn }}
+{{- if or (eq $name (printf "%s.collector.yml" $b)) (eq $collector $b) }}
+{{- fail (printf "sqlExporter.extraCollectorFiles: %s clashes with the chart's %s collector (file %s.collector.yml, collector_name %s): give it another file name and collector_name" $name $b $b $b) }}
+{{- end }}
+{{- end }}
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -24,6 +35,8 @@ data:
     {{- .Files.Get "files/mssql_standard.collector.yml" | nindent 4 }}
   mssql_io_writes.collector.yml: |
     {{- .Files.Get "files/mssql_io_writes.collector.yml" | nindent 4 }}
+  mssql_io_reads.collector.yml: |
+    {{- .Files.Get "files/mssql_io_reads.collector.yml" | nindent 4 }}
   {{- end }}
   {{- range $name, $content := $x.extraCollectorFiles }}
   {{ $name }}: |
@@ -56,7 +69,7 @@ spec:
         {{- end }}
       annotations:
         # Restart on a config change, the built-in collectors' included: the exporter reads them only at start.
-        checksum/config: {{ list $x.config (tpl (.Files.Get "files/sql_exporter.yml") .) (.Files.Get "files/mssql_standard.collector.yml") (.Files.Get "files/mssql_io_writes.collector.yml") (.Files.Get "files/pg_standard.collector.yml") $x.extraCollectorFiles | toJson | sha256sum }}
+        checksum/config: {{ list $x.config (tpl (.Files.Get "files/sql_exporter.yml") .) (.Files.Get "files/mssql_standard.collector.yml") (.Files.Get "files/mssql_io_writes.collector.yml") (.Files.Get "files/mssql_io_reads.collector.yml") (.Files.Get "files/pg_standard.collector.yml") $x.extraCollectorFiles | toJson | sha256sum }}
         {{- with $x.podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
