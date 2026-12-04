@@ -90,7 +90,8 @@ export function coatingOptions(styles: string[], items: HaloItemDto[], type: str
   const options = new Map<string, PickerOption>();
   for (const item of items) {
     const value = String(item.styleId);
-    if (item.type === type && known.has(value) && !options.has(value))
+    // Several items share a coating id, and only one of them has the picture kept
+    if (item.type === type && known.has(value) && !options.get(value)?.image)
       options.set(value, { value, name: item.name, image: itemImage(item) });
   }
   return [...options.values()].sort((a, b) => a.name.localeCompare(b.name));
