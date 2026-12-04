@@ -15,8 +15,8 @@ using static GrifballWebApp.Infrastructure.Test.JobsTestData;
 namespace GrifballWebApp.Integration.Test;
 
 /// <summary>
-/// Quartz on the app's database, on whichever provider the run uses: the AddQuartz migration's tables pass Quartz's
-/// schema check, the worker seeds and runs the recurring jobs, a restart keeps a stored trigger, and an API pod's
+/// Quartz on the app's database, on whichever provider the run uses: the AddQuartz and Quartz49 migrations' tables pass
+/// Quartz's schema check, the worker seeds and runs the recurring jobs, a restart keeps a stored trigger, and an API pod's
 /// scheduler changes the store without firing anything.
 /// </summary>
 [TestFixture]
@@ -203,6 +203,32 @@ public class JobsTests
             Assert.That(trigger!.Description, Is.EqualTo("Counts its runs"));
             Assert.That(entry.Succeeded, Is.True);
             Assert.That(runs.Count, Is.EqualTo(1), "Once: the next is an hour away");
+        }
+    }
+
+    // Quartz 4.9's per-trigger run status, in QRTZ_TRIGGER_STATUS (Quartz49): a run is counted there, beside its history
+    [Test]
+    public async Task ARun_IsInItsTriggersRunStatus()
+    {
+        var host = await StartHost(Job(TimeSpan.FromHours(1)));
+        var scheduler = await Scheduler(host);
+        var runs = host.Services.GetRequiredService<Runs>();
+        var history = host.Services.GetRequiredService<IExecutionHistoryStore>();
+        var trigger = new TriggerKey(Key.Name, Key.Group);
+        var query = new TriggerRunStatusQuery { SchedulerName = scheduler.SchedulerName, Triggers = [trigger] };
+
+        Assert.That(await Eventually(() => Task.FromResult(runs.Count > 0)), Is.True, "Due at once, it runs");
+        Assert.That(await Eventually(async () => (await history.QueryTriggerRunStatuses(query)).Items.Count > 0),
+            Is.True, "Its trigger's status is in the database");
+
+        var status = (await history.QueryTriggerRunStatuses(query)).Items.Single();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(status.Trigger, Is.EqualTo(trigger));
+            Assert.That(status.LastResult, Is.EqualTo(JobRunResult.Succeeded));
+            Assert.That(status.RunCount, Is.EqualTo(1));
+            Assert.That(status.FailureCount, Is.Zero);
+            Assert.That(status.ConsecutiveFailures, Is.Zero);
         }
     }
 
