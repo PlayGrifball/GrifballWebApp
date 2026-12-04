@@ -806,8 +806,9 @@ couldn't answer) until it resets.
 chart's or an external one), with the provider's collector: for SQL Server connections, deadlocks,
 errors, page life expectancy, batch requests, IO stalls, memory (`mssql_standard`, sql_exporter's own
 example, kept byte-for-byte and checked against upstream in CI), writes and write stalls per
-database and file type (`mssql_io_writes`) and reads, read stalls and bytes read per database and file
-type (`mssql_io_reads`: stall divided by reads is the read latency, which unlike the total stall doesn't
+server, database and file type (`mssql_io_writes`) and reads, read stalls and bytes read per server,
+database and file type (`mssql_io_reads`; the server label keeps an availability-group failover from
+joining two replicas' counters into one series; stall divided by reads is the read latency, which unlike the total stall doesn't
 grow with how much is read); for PostgreSQL connections by state, database sizes, commits and
 rollbacks, cache hits and reads, deadlocks, conflicts, temporary bytes, locks by mode and the oldest
 open transaction (`pg_standard`). The login
