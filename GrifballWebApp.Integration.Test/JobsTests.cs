@@ -213,11 +213,11 @@ public class JobsTests
         var host = await StartHost(Job(TimeSpan.FromHours(1)));
         var scheduler = await Scheduler(host);
         var runs = host.Services.GetRequiredService<Runs>();
+
+        Assert.That(await Eventually(() => Task.FromResult(runs.Count > 0)), Is.True, "Due at once, it runs");
         var history = host.Services.GetRequiredService<IExecutionHistoryStore>();
         var trigger = new TriggerKey(Key.Name, Key.Group);
         var query = new TriggerRunStatusQuery { SchedulerName = scheduler.SchedulerName, Triggers = [trigger] };
-
-        Assert.That(await Eventually(() => Task.FromResult(runs.Count > 0)), Is.True, "Due at once, it runs");
         Assert.That(await Eventually(async () => (await history.QueryTriggerRunStatuses(query)).Items.Count > 0),
             Is.True, "Its trigger's status is in the database");
 
