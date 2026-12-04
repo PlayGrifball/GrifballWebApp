@@ -30,7 +30,7 @@
     <PackageReference Include="Microsoft.Extensions.Identity.Core" Version="11.0.0" />
     <PackageReference Include="Microsoft.VisualStudio.Azure.Containers.Tools.Targets" Version="1.23.0" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
-    <PackageReference Include="NetCord.Hosting.Services" Version="1.0.0-beta.28" />
+    <PackageReference Include="NetCord.Hosting.Services" Version="1.0.0-beta.31" />
     <PackageReference Include="AspNetCore.HealthChecks.System" Version="9.0.0" />
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.Common" Version="11.0.1" />
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="11.0.0" />

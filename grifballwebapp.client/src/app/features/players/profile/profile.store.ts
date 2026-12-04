@@ -9,8 +9,7 @@ import { liveReload } from '@core/live/liveReload';
 import { LiveTopics } from '@core/live/liveTopics';
 
 /**
- * A player's profile: their gamertag and their stats. The gamertag isn't typed: it is proven (Xbox verification
- * on your own profile). One per profile page (the component provides it).
+ * A player's profile: their gamertag and their stats. One per profile page (the component provides it).
  */
 @Injectable()
 export class ProfileStore {

@@ -103,7 +103,7 @@ locally. On Windows, the `start-env` agent skill's scripts ([.agents/skills/star
 start the database, backend and client this way in one command.
 
 ### Verifying gamertags
-Players don't type their gamertag: they prove it (only a sysadmin sets one for someone else). Two ways, both from the
+Players verify their gamertag (a sysadmin can set one for someone else). Two ways, both from the
 site's `/verify` page, which the Discord bot's `/verify` and Verify Gamertag button link to:
 
 - **Sign in with Xbox**, offered when `Xbox:ClientId` and `Xbox:ClientSecret` are set: a Microsoft app registration
