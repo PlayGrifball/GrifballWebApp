@@ -532,8 +532,6 @@ tests:
     templates:
       - templates/mssql.yaml
       - templates/mssql-ag.yaml
-    set:
-      mssql.availabilityGroup.automaticFailover.enabled: true
     asserts:
       - equal:
           path: metadata.annotations["argocd.argoproj.io/sync-wave"]
@@ -545,8 +543,13 @@ tests:
           value: "-2"
         template: templates/mssql-ag.yaml
         documentSelector: { path: kind, value: Deployment }
+
+  - it: with automatic failover, deploys the witness in the replicas' sync wave too
+    template: templates/mssql-ag.yaml
+    documentSelector: { path: metadata.name, value: grif-mssql-w }
+    set:
+      mssql.availabilityGroup.automaticFailover.enabled: true
+    asserts:
       - equal:
           path: metadata.annotations["argocd.argoproj.io/sync-wave"]
           value: "-2"
-        template: templates/mssql-ag.yaml
-        documentSelector: { path: metadata.name, value: grif-mssql-w }
