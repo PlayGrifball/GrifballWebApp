@@ -577,7 +577,9 @@ public class PostgresHistoryModelTests
                 """CALL public.grif_enable_versioning('"Test"."Tags"');""",
                 """CALL public.grif_enable_versioning('"Logs"');""",
             };
-    private static readonly string[] expectedArray2 = new[] { "Npgsql:CollationDefinition:ci" };
+    // Npgsql 11 marks a model with collations as having their schemas resolved (Npgsql:CollationSchemasResolved), which
+    // its SQL generator reads: the differ keeps it with the rest
+    private static readonly string[] expectedArray2 = new[] { "Npgsql:CollationDefinition:ci", "Npgsql:CollationSchemasResolved" };
     private static readonly string[] expectedArray3 = new[] { "Things", "Animals", "Tags", "Logs" };
     private static readonly string[] expectedArray4 = new[]
             {

@@ -78,7 +78,9 @@ internal sealed class SqliteColumns
         [typeof(ulong)] = (reader, ordinal) => (decimal)reader.GetFieldValue<ulong>(ordinal),
         [typeof(double)] = (reader, ordinal) => reader.GetFieldValue<double>(ordinal),
         [typeof(float)] = (reader, ordinal) => reader.GetFieldValue<float>(ordinal),
-        [typeof(decimal)] = (reader, ordinal) => reader.GetFieldValue<decimal>(ordinal),
+        [typeof(decimal)] = (reader, ordinal) => reader.GetFieldType(ordinal) == typeof(double)
+            ? DecimalOf(reader.GetFieldValue<double>(ordinal))
+            : reader.GetFieldValue<decimal>(ordinal),
         [typeof(TimeSpan)] = (reader, ordinal) => reader.GetFieldValue<TimeSpan>(ordinal),
         [typeof(TimeOnly)] = (reader, ordinal) => reader.GetFieldValue<TimeOnly>(ordinal),
         [typeof(DateOnly)] = (reader, ordinal) => reader.GetFieldValue<DateOnly>(ordinal),
@@ -88,6 +90,14 @@ internal sealed class SqliteColumns
 
     internal static object ReadAs(DbDataReader reader, int ordinal, Type type)
         => Readers.TryGetValue(type, out var read) ? read(reader, ordinal) : reader.GetValue(ordinal);
+
+    /// <summary>
+    /// A decimal SQLite holds as a double (REAL), as the decimal it was: its 15 significant digits (66.667, not
+    /// 66.667000000000001591615728103). Since .NET 11 a double converts to the decimal of its exact binary value; before,
+    /// to its 15 significant digits, which is what the other servers' decimal columns hold.
+    /// </summary>
+    internal static decimal DecimalOf(double value)
+        => decimal.Parse(value.ToString("G15", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture);
 
     /// <summary>
     /// A value read from any server, as EF stores it on SQLite: a DateTime as its text (UTC, the app's:
