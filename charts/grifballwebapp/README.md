@@ -372,7 +372,11 @@ Deployment (`grif-mssql-ag`) reruns this every `controller.intervalSeconds`, so 
    needs). The app's migration Job creates its database on the primary, and it appears on the secondaries.
 4. Copies SQL logins, with their SIDs, passwords and server roles, to the secondaries: logins live in `master`,
    outside the group, and a database user maps to its login by SID, so without them the app can't sign in
-   after a failover.
+   after a failover. Each copy also gets the primary's password policy, expiration and enabled state, so a login
+   disabled on the primary stays disabled after a failover. It only adds: a login dropped or renamed on the primary,
+   or a server role taken away there, is left as it was on the secondaries, so revoke access on every replica (or
+   drop it there and let the controller copy it again). A login with another SID on a secondary is reported in the
+   controller's log and left alone.
 5. Resumes a secondary's databases a failover left suspended.
 6. Labels each pod `grif.playgrifball.com/mssql-role: primary` or `secondary`. The `sqlserver` Service (and
    `mssql.loadBalancer`) selects the primary, so the app follows a failover with no change; `sqlserver-ro`
