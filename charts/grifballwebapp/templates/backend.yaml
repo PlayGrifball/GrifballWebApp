@@ -1,6 +1,7 @@
 {{- $b := .Values.backend -}}
 {{- include "grif.validateSqlite" . }}
-{{- if and $b.persistence.enabled (not $b.persistence.existingClaim) }}
+{{- /* With the workers, only grif-discord mounts it: none when it's left out (worker.discord.enabled false). */}}
+{{- if and $b.persistence.enabled (not $b.persistence.existingClaim) (or (not .Values.worker.enabled) (include "grif.discordPod" .)) }}
 # Grunt's Halo Infinite tokens and account authorization in Direct mode (the backend's working directory).
 apiVersion: v1
 kind: PersistentVolumeClaim

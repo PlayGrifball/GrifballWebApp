@@ -1,3 +1,6 @@
+{{- if and (not .Values.worker.enabled) (not (dig "discord" "enabled" true .Values.worker)) }}
+{{- fail "worker.discord.enabled false needs worker.enabled: without the workers the one backend runs everything, the Discord bot included" }}
+{{- end }}
 {{- if .Values.worker.enabled }}
 {{- $b := .Values.backend -}}
 {{- $w := .Values.worker -}}
@@ -33,6 +36,8 @@ spec:
     {{- end }}
   template:
     {{- include "grif.backendPodTemplate" (dict "root" . "app" "grif-worker" "component" "worker" "role" "worker" "state" false "pod" $pod) | nindent 4 }}
+{{- /* Left out with worker.discord.enabled false: then nothing logs in to Discord. */}}
+{{- if include "grif.discordPod" . }}
 ---
 # grif-discord (App:Role discord): the Discord gateway and the XUID lookups, which must run in one
 # process only. Always one pod, the old one gone before the new one starts (Recreate); it serves no
@@ -56,4 +61,5 @@ spec:
     type: Recreate
   template:
     {{- include "grif.backendPodTemplate" (dict "root" . "app" "grif-discord" "component" "discord" "role" "discord" "state" $b.persistence.enabled "pod" $discordPod) | nindent 4 }}
+{{- end }}
 {{- end }}

@@ -670,3 +670,23 @@ tests:
       - notContains: { path: spec.egress, content: { ports: [{ protocol: TCP, port: 10000 }] }, any: true }
         template: templates/networkpolicy.yaml
         documentSelector: { path: metadata.name, value: grif-migrate }
+
+  - it: with worker.discord.enabled false, excluding discord keeps no database out of the group for it
+    set:
+      onDemand: { enabled: true, exclude: [discord] }
+      worker: { enabled: true, replicas: 1, discord: { enabled: false } }
+      redis.enabled: true
+    asserts:
+      - equal: { path: 'metadata.labels["sablier.group"]', value: grif-x }
+        template: templates/mssql.yaml
+        documentSelector: { path: kind, value: Deployment }
+
+  - it: with grif-discord running, excluding discord keeps the database it needs out of the group
+    set:
+      onDemand: { enabled: true, exclude: [discord] }
+      worker: { enabled: true, replicas: 1 }
+      redis.enabled: true
+    asserts:
+      - notExists: { path: 'metadata.labels["sablier.group"]' }
+        template: templates/mssql.yaml
+        documentSelector: { path: kind, value: Deployment }
