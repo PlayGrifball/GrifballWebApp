@@ -490,7 +490,7 @@ redis:
   enabled: false
   image:
     repository: docker.io/valkey/valkey
-    tag: 9.1.3-alpine@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b
+    tag: 9.2.1-alpine@sha256:3ad5a213cb1bc2fd4a113c89b6248a88655a6bf1dda69519d04e03cd3e3d2742
     digest: ""
     pullPolicy: IfNotPresent
   port: 6379
@@ -538,7 +538,7 @@ ollama:
   image:
     repository: docker.io/ollama/ollama
     # Pinned by digest; Renovate updates it.
-    tag: 0.40.16@sha256:910d0d8107b538fb0894e63163eb195de0cc7aefcbc666dc62d3b18f71124592
+    tag: 0.40.21@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd
     digest: ""
     pullPolicy: IfNotPresent
   port: 11434
@@ -877,7 +877,7 @@ mssql:
     # A major version's channel, pinned by digest so a restart can't upgrade SQL Server: databases
     # are upgraded in place on a newer version's first start and can't go back. Renovate updates the
     # digest.
-    tag: 2025-latest@sha256:245f6b1c8903edae52cb20fa31419cefcde1a49938bb8c3447099011fc871ca3
+    tag: 2025-latest@sha256:05644dad1266ca3d445d1e8f6d2ebb9a6a03df9a39376e0f7b48917356dca9d9
     digest: ""
     pullPolicy: IfNotPresent
   # MSSQL_PID: the edition (Developer, Express, Standard, ... or a product key). Empty: Developer.
@@ -1043,7 +1043,7 @@ postgres:
     # A new major can't read an older one's files without pg_upgrade: the image keeps them in a
     # <major>/docker folder and refuses to start beside an older major's rather than begin an empty
     # one. Renovate updates the digest.
-    tag: 18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
+    tag: 19-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
     digest: ""
     pullPolicy: IfNotPresent
   # The superuser's (postgres) password. Set when the data folder is first created: changing it in the
@@ -1073,7 +1073,7 @@ postgres:
     # Makes the self-signed certificate (PostgreSQL's image has no openssl).
     image:
       repository: docker.io/alpine/openssl
-      tag: 3.5.9@sha256:96e53bf9b9041fdc8a33ea61356688506bbddc368c70d6e8a9acdd28475e8537
+      tag: 3.5.9@sha256:b5d60ce9b9a318fa4efda9b0cd2111fa1e536342072885e8e2ce37c40f653ed9
       digest: ""
       pullPolicy: IfNotPresent
   # Mounted at /var/lib/postgresql; the data is in its <major>/docker folder (the image's PGDATA), so
@@ -1140,7 +1140,7 @@ sqlExporter:
   enabled: false
   image:
     repository: docker.io/burningalchemist/sql_exporter
-    tag: 0.24.12@sha256:528d46d6f6ce3a6f13aaebee39c71220446547c0671218635f42e11d8bce33e3
+    tag: 0.25.0@sha256:1f97b7fb15e139eeb4e0d2d32b015dce0957e9d4a70868e1646b92051c1054ff
     pullPolicy: IfNotPresent
   # The login. Empty: the monitoring login (database.logins), else database.user and
   # database.password. It needs VIEW SERVER STATE and VIEW ANY DEFINITION (SQL Server) or pg_monitor
