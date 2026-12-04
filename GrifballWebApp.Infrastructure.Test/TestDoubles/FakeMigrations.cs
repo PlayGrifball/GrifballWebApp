@@ -62,6 +62,8 @@ internal sealed class FakeMigrationsAssembly(ICurrentDbContext current) : IMigra
     public string? FindMigrationId(string nameOrId) => Migrations.Keys.FirstOrDefault(id => id == nameOrId || id.EndsWith("_" + nameOrId, StringComparison.Ordinal));
 
     public Migration CreateMigration(TypeInfo migrationClass, string activeProvider) => throw new NotSupportedException("The fake migrator runs no migration classes");
+
+    public void AddMigrations(Assembly additionalMigrationsAssembly) => throw new NotSupportedException("The fake migrations are the state's, from no assembly");
 }
 
 internal sealed class FakeHistoryRepository(HistoryRepositoryDependencies dependencies) : SqliteHistoryRepository(dependencies)
