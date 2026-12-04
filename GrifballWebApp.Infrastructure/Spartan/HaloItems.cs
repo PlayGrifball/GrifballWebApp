@@ -15,8 +15,9 @@ public sealed class HaloItemOptions
 {
     public bool Enabled { get; set; } = true;
     /// <summary>Items one run reads: a definition and a picture each.</summary>
-    public int ItemsPerRun { get; set; } = 60;
-    public int ItemsPerMinute { get; set; } = 30;
+    public int ItemsPerRun { get; set; } = 300;
+    /// <summary>Half of what the gateway allows a minute for these reads and the players' armor together.</summary>
+    public int ItemsPerMinute { get; set; } = 60;
     /// <summary>Halo's list of items is read again after this long, for the new ones.</summary>
     public TimeSpan ListAgainAfter { get; set; } = TimeSpan.FromDays(1);
     public TimeSpan RetryFailedAfter { get; set; } = TimeSpan.FromDays(1);
@@ -131,12 +132,13 @@ public sealed class HaloItemSource(GrifballContext context, IHaloInfiniteClient 
     private async Task ReadEachAsync(List<HaloItem> items, Renderable? renderable, HaloItemReport report, CancellationToken ct)
     {
         var gap = TimeSpan.FromMinutes(1) / Math.Max(1, _options.ItemsPerMinute);
-        var first = true;
+        DateTimeOffset? started = null;
         foreach (var item in items)
         {
-            if (!first)
-                await Delay(gap, ct);
-            first = false;
+            // The gap is between the starts of two reads: what the last one took of it is not waited again
+            if (started is { } last && gap - (time.GetUtcNow() - last) is var left && left > TimeSpan.Zero)
+                await Delay(left, ct);
+            started = time.GetUtcNow();
             if (await ReadAsync(item, renderable, report, ct))
                 break;
             await context.SaveChangesAsync(ct);

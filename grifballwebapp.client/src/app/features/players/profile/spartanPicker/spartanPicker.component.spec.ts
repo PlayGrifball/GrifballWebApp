@@ -86,6 +86,14 @@ describe('SpartanPickerComponent', () => {
     expect(el().querySelector('.picker-panel')).toBeNull();
   });
 
+  it('says a list with nothing in it is still being collected, not that nothing matches', () => {
+    fixture.componentRef.setInput('options', []);
+    trigger().click();
+    fixture.detectChanges();
+    expect(el().textContent).toContain('still being collected from Halo');
+    expect(el().textContent).not.toContain('Nothing is called that.');
+  });
+
   it('can be disabled', () => {
     fixture.componentInstance.setDisabledState(true);
     fixture.detectChanges();

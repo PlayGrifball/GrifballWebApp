@@ -93,7 +93,7 @@ public class HaloItemSourceTests : SqliteContextFixture
                 ("Inventory/h.json", "Owl", null, "image/png"),
             }));
             Assert.That(_halo.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(IHaloInfiniteClient.GameCmsGetItem)).First().GetArguments()[0], Is.EqualTo("Inventory/h.json"));
-            Assert.That(_waits, Is.EqualTo(new[] { TimeSpan.FromSeconds(2) }));
+            Assert.That(_waits, Is.EqualTo(new[] { TimeSpan.FromSeconds(1) }));
         }
     }
 
@@ -298,6 +298,27 @@ public class HaloItemSourceTests : SqliteContextFixture
             Assert.That((await Kept()).Single().Image, Is.Null);
             await _halo.DidNotReceive().GameCmsGetImage(Arg.Any<string>());
         }
+    }
+
+    [Test]
+    public void ByDefault_ARunIsFiveMinutesOfReadsAtSixtyAMinute()
+        => Assert.That((new HaloItemOptions().ItemsPerMinute, new HaloItemOptions().ItemsPerRun), Is.EqualTo((60, 300)));
+
+    [TestCase(400, 600)]
+    [TestCase(1500, null)]
+    public async Task TheWaitBetweenTwoReads_IsWhatTheFirstLeftOfTheirGap(int readTakesMs, int? waitsMs)
+    {
+        Lists(("Inventory/a.json", "ArmorHelmet"), ("Inventory/b.json", "ArmorHelmet"));
+        foreach (var path in new[] { "Inventory/a.json", "Inventory/b.json" })
+            _halo.GameCmsGetItem(path, string.Empty).Returns(_ =>
+            {
+                _time.Advance(TimeSpan.FromMilliseconds(readTakesMs));
+                return Ok(new InGameItem());
+            });
+
+        await Source().RunAsync();
+
+        Assert.That(_waits, Is.EqualTo(waitsMs is { } ms ? new[] { TimeSpan.FromMilliseconds(ms) } : []));
     }
 
     [TestCase("list")]
