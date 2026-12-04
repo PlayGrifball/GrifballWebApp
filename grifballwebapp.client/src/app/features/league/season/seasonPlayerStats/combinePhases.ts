@@ -53,10 +53,10 @@ function combine(rows: SeasonPlayerStatDto[]): SeasonPlayerStatDto {
     punches: sumRecorded(rows, p => p.punches),
     swordKills: sumRecorded(rows, p => p.swordKills),
     grabs: sumRecorded(rows, p => p.grabs),
-    // grifball.com's averages need betrayals the rows don't carry: not recounted
-    battingAverage: null,
-    scoringAverage: null,
-    combinedAverage: null,
+    // grifball.com's averages need betrayals the rows don't carry: the server counts them over both phases
+    battingAverage: first.allPhasesBattingAverage,
+    scoringAverage: first.allPhasesScoringAverage,
+    combinedAverage: first.allPhasesCombinedAverage,
   };
 }
 

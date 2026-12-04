@@ -26,6 +26,23 @@ public static class StatMath
         var scoring = grabs > 0 ? Math.Round(100m * goals / grabs, MidpointRounding.AwayFromZero) : 0;
         return (batting, scoring, Math.Round((batting + scoring) / 2, MidpointRounding.AwayFromZero));
     }
+
+    /// <summary>
+    /// grifball.com's averages over several of a player's lines (a season's regular season and playoffs on one team),
+    /// counted from their added-up totals: two lines' averages can't be added or averaged. Null unless every line has its
+    /// averages and they are its own totals' (a stats sheet's can need betrayals the sheet doesn't give).
+    /// </summary>
+    public static (decimal Batting, decimal Scoring, decimal Combined)? GrifballComAveragesOver(IReadOnlyCollection<StatLine> lines)
+    {
+        if (lines.Count == 0 || !lines.All(HasItsOwnAverages))
+            return null;
+        return GrifballComAverages(lines.Sum(l => l.Kills), lines.Sum(l => l.Deaths), lines.Sum(l => l.Betrayals),
+            lines.Sum(l => l.Goals), lines.Sum(l => l.Grabs ?? 0));
+    }
+
+    private static bool HasItsOwnAverages(StatLine line)
+        => line is { Grabs: int grabs, BattingAverage: decimal batting, ScoringAverage: decimal scoring, CombinedAverage: decimal combined }
+            && GrifballComAverages(line.Kills, line.Deaths, line.Betrayals, line.Goals, grabs) == (batting, scoring, combined);
 }
 
 /// <summary>

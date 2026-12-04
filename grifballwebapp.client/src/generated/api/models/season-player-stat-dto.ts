@@ -6,6 +6,13 @@
  * A player's totals for one stint of the season (regular season or playoffs), with their team.
  */
 export interface SeasonPlayerStatDto {
+
+  /**
+   * The player's averages over both phases on this team, as the season page shows them under All; null where they can't be counted, and on a profile.
+   */
+  allPhasesBattingAverage: number | null;
+  allPhasesCombinedAverage: number | null;
+  allPhasesScoringAverage: number | null;
   assists: number;
   battingAverage: number | null;
   carrierKills: number;

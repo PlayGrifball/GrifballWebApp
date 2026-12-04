@@ -8,6 +8,13 @@ import { SeasonInfoDto } from '../models/season-info-dto';
  *             with the season it is of.
  */
 export interface PlayerSeasonStatDetailDto {
+
+  /**
+   * The player's averages over both phases on this team, as the season page shows them under All; null where they can't be counted, and on a profile.
+   */
+  allPhasesBattingAverage: number | null;
+  allPhasesCombinedAverage: number | null;
+  allPhasesScoringAverage: number | null;
   assists: number;
   battingAverage: number | null;
   carrierKills: number;

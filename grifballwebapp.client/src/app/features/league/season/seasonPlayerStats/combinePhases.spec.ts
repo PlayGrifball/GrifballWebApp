@@ -6,7 +6,8 @@ function stat(changes: Partial<SeasonPlayerStatDto> = {}): SeasonPlayerStatDto {
     playerSeasonStatID: 1, userID: 101, gamertag: 'Alpha', teamID: 40, teamName: 'Relentless', stintIndex: 1, isPlayoffs: false,
     isCombined: false, source: 'Matches', gamesPlayed: 10, wins: 7, losses: 3, goals: 5, kills: 50, deaths: 25, assists: 4,
     kdRatio: 2, kdSpread: 25, carrierKills: 6, sprees: 1, multiKills: 2, exterminations: 0, punches: null, roleNote: null, swordKills: null, tradeNote: null, winPercent: 70,
-    grabs: null, battingAverage: null, scoringAverage: null, combinedAverage: null, ...changes,
+    grabs: null, battingAverage: null, scoringAverage: null, combinedAverage: null,
+    allPhasesBattingAverage: null, allPhasesScoringAverage: null, allPhasesCombinedAverage: null, ...changes,
   };
 }
 
@@ -24,15 +25,24 @@ describe('combinePhases', () => {
     }));
   });
 
-  it("leaves grifball.com's averages out of a combined line, and keeps a single row as it is", () => {
+  it("gives a combined line the server's averages over both phases, and keeps a single row as it is", () => {
     const single = stat({ userID: 102, gamertag: 'Bravo', battingAverage: 60, scoringAverage: 70, combinedAverage: 65, grabs: 10 });
+    const together = { allPhasesBattingAverage: 54, allPhasesScoringAverage: 60, allPhasesCombinedAverage: 57 };
     const lines = combinePhases([
       single,
+      stat({ battingAverage: 67, scoringAverage: 50, combinedAverage: 59, grabs: 10, ...together }),
+      stat({ isPlayoffs: true, battingAverage: 25, scoringAverage: 80, combinedAverage: 53, grabs: 5, ...together }),
+    ]);
+    expect(lines.find(l => l.userID === 102)).toBe(single);
+    expect(lines.find(l => l.userID === 101)).toEqual(jasmine.objectContaining({ grabs: 15, battingAverage: 54, scoringAverage: 60, combinedAverage: 57 }));
+  });
+
+  it("leaves a combined line's averages empty when the server can't count them", () => {
+    const [line] = combinePhases([
       stat({ battingAverage: 60, grabs: 10 }),
       stat({ isPlayoffs: true, battingAverage: 50, grabs: 3 }),
     ]);
-    expect(lines.find(l => l.userID === 102)).toBe(single);
-    expect(lines.find(l => l.userID === 101)).toEqual(jasmine.objectContaining({ grabs: 13, battingAverage: null, scoringAverage: null, combinedAverage: null }));
+    expect(line).toEqual(jasmine.objectContaining({ grabs: 13, battingAverage: null, scoringAverage: null, combinedAverage: null }));
   });
 
   it('keeps the role note, and leaves the ratios empty when no game or death is recorded', () => {

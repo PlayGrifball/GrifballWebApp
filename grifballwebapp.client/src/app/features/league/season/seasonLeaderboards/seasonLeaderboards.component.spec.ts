@@ -26,7 +26,8 @@ function stat(id: number, gamertag: string, changes: Partial<SeasonPlayerStatDto
     playerSeasonStatID: id, userID: id + 100, gamertag, teamID: 40, teamName: 'Relentless', stintIndex: 1, isPlayoffs: false,
     isCombined: false, source: 'Matches', gamesPlayed: 10, wins: 7, losses: 3, goals: 5, kills: 50, deaths: 25, assists: 4,
     kdRatio: 2, kdSpread: 25, carrierKills: 6, sprees: 1, multiKills: 2, exterminations: 0, punches: null, roleNote: null, swordKills: null, tradeNote: null, winPercent: 70,
-    grabs: null, battingAverage: null, scoringAverage: null, combinedAverage: null, ...changes,
+    grabs: null, battingAverage: null, scoringAverage: null, combinedAverage: null,
+    allPhasesBattingAverage: null, allPhasesScoringAverage: null, allPhasesCombinedAverage: null, ...changes,
   };
 }
 
@@ -117,6 +118,25 @@ describe('SeasonLeaderboardsComponent', () => {
     expect(cardTitles()).toContain('Batting avg');
     const goalsCard = el().querySelector('section[aria-labelledby="lb-card-goals"]')!;
     expect(goalsCard.querySelectorAll('.lb-row')).toHaveSize(15);
+  });
+
+  it("ranks a player of both phases on the averages cards under All, by the server's averages over both", () => {
+    const together = { allPhasesBattingAverage: 54, allPhasesScoringAverage: 60, allPhasesCombinedAverage: 57 };
+    seasons.getSeasonPlayerStats.and.returnValue(of([
+      stat(1, 'PlayoffTeam', { gamesPlayed: 8, grabs: 10, battingAverage: 67, scoringAverage: 50, combinedAverage: 59, ...together }),
+      stat(1, 'PlayoffTeam', { isPlayoffs: true, gamesPlayed: 3, grabs: 5, battingAverage: 25, scoringAverage: 80, combinedAverage: 53, ...together }),
+      stat(2, 'MissedPlayoffs', { gamesPlayed: 10, grabs: 10, battingAverage: 40, scoringAverage: 30, combinedAverage: 35,
+        allPhasesBattingAverage: 40, allPhasesScoringAverage: 30, allPhasesCombinedAverage: 35 }),
+    ]));
+    fixture.detectChanges();
+
+    const battingCard = el().querySelector('section[aria-labelledby="lb-card-battingAverage"]')!;
+    const rows = Array.from(battingCard.querySelectorAll('.lb-row')).map(r => [
+      r.querySelector('.lb-row__rank')!.textContent!.trim(),
+      r.querySelector('.lb-row__player')!.textContent!.trim(),
+    ]);
+    expect(rows).toEqual([['1', 'PlayoffTeam'], ['2', 'MissedPlayoffs']]);
+    expect(battingCard.textContent).toContain('54');
   });
 
   it('filters by phase while preserving phase on Full table links, resets on season change, and shows empty states', () => {

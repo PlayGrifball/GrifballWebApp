@@ -16547,6 +16547,9 @@
       },
       "PlayerSeasonStatDetailDto": {
         "required": [
+          "allPhasesBattingAverage",
+          "allPhasesCombinedAverage",
+          "allPhasesScoringAverage",
           "assists",
           "battingAverage",
           "carrierKills",
@@ -16718,6 +16721,22 @@
             "nullable": true
           },
           "combinedAverage": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "allPhasesBattingAverage": {
+            "type": "number",
+            "description": "The player's averages over both phases on this team, as the season page shows them under All; null where they can't be counted, and on a profile.",
+            "format": "double",
+            "nullable": true
+          },
+          "allPhasesScoringAverage": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "allPhasesCombinedAverage": {
             "type": "number",
             "format": "double",
             "nullable": true
@@ -18790,6 +18809,9 @@
       },
       "SeasonPlayerStatDto": {
         "required": [
+          "allPhasesBattingAverage",
+          "allPhasesCombinedAverage",
+          "allPhasesScoringAverage",
           "assists",
           "battingAverage",
           "carrierKills",
@@ -18954,6 +18976,22 @@
             "nullable": true
           },
           "combinedAverage": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "allPhasesBattingAverage": {
+            "type": "number",
+            "description": "The player's averages over both phases on this team, as the season page shows them under All; null where they can't be counted, and on a profile.",
+            "format": "double",
+            "nullable": true
+          },
+          "allPhasesScoringAverage": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "allPhasesCombinedAverage": {
             "type": "number",
             "format": "double",
             "nullable": true

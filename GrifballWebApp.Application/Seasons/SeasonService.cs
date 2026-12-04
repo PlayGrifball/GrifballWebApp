@@ -200,11 +200,20 @@ public class SeasonService
     }
 
     /// <summary>Every player's stats of the season (regular season and playoffs, each team), most goals first:
-    /// from its games where it has them, otherwise the totals stored for it (<see cref="SeasonStatsService"/>).</summary>
+    /// from its games where it has them, otherwise the totals stored for it (<see cref="SeasonStatsService"/>). Each row
+    /// has the player's averages over both phases on its team, which the client can't count (they need betrayals).</summary>
     public async Task<List<SeasonPlayerStatDto>> GetSeasonPlayerStats(int seasonID, int? teamID = null, CancellationToken ct = default)
     {
-        var lines = await _stats.GetAsync(seasonID: seasonID, ct: ct);
-        return lines.Where(l => teamID is null || l.TeamID == teamID).Select(SeasonPlayerStatDto.From<SeasonPlayerStatDto>)
+        var lines = (await _stats.GetAsync(seasonID: seasonID, ct: ct)).Where(l => teamID is null || l.TeamID == teamID).ToList();
+        var allPhases = lines.GroupBy(l => (l.UserID, l.TeamID))
+            .ToDictionary(g => g.Key, g => StatMath.GrifballComAveragesOver(g.ToList()));
+        return lines.Select(l =>
+            {
+                var row = SeasonPlayerStatDto.From<SeasonPlayerStatDto>(l);
+                if (allPhases[(l.UserID, l.TeamID)] is { } averages)
+                    (row.AllPhasesBattingAverage, row.AllPhasesScoringAverage, row.AllPhasesCombinedAverage) = averages;
+                return row;
+            })
             .OrderByDescending(s => s.Goals)
             .ThenByDescending(s => s.Kills)
             .ThenBy(s => s.Gamertag)

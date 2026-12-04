@@ -95,6 +95,10 @@ public class SeasonPlayerStatDto
     public decimal? BattingAverage { get; set; }
     public decimal? ScoringAverage { get; set; }
     public decimal? CombinedAverage { get; set; }
+    /// <summary>The player's averages over both phases on this team, as the season page shows them under All; null where they can't be counted, and on a profile.</summary>
+    public decimal? AllPhasesBattingAverage { get; set; }
+    public decimal? AllPhasesScoringAverage { get; set; }
+    public decimal? AllPhasesCombinedAverage { get; set; }
 
     /// <summary>The row of a stat line, for the season page and (with its season) a profile: the one mapping of a
     /// <see cref="SeasonStatLine"/>.</summary>
