@@ -123,12 +123,12 @@ describe('SeasonLeaderboardsComponent', () => {
   });
 
   it("ranks a player of both phases on the averages cards under All, by the server's averages over both", () => {
-    const together = { allPhasesBattingAverage: 54, allPhasesScoringAverage: 60, allPhasesCombinedAverage: 57 };
+    const together = { playerSeasonBattingAverage: 54, playerSeasonScoringAverage: 60, playerSeasonCombinedAverage: 57 };
     seasons.getSeasonPlayerStats.and.returnValue(of([
       stat(1, 'PlayoffTeam', { gamesPlayed: 8, grabs: 10, battingAverage: 67, scoringAverage: 50, combinedAverage: 59, ...together }),
       stat(1, 'PlayoffTeam', { isPlayoffs: true, gamesPlayed: 3, grabs: 5, battingAverage: 25, scoringAverage: 80, combinedAverage: 53, ...together }),
       stat(2, 'MissedPlayoffs', { gamesPlayed: 10, grabs: 10, battingAverage: 40, scoringAverage: 30, combinedAverage: 35,
-        allPhasesBattingAverage: 40, allPhasesScoringAverage: 30, allPhasesCombinedAverage: 35 }),
+        playerPhaseBattingAverage: 40, playerPhaseScoringAverage: 30, playerPhaseCombinedAverage: 35 }),
     ]));
     fixture.detectChanges();
 
