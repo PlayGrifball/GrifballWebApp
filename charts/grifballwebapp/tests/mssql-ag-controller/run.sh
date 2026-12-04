@@ -95,10 +95,21 @@ check "an existing login gets expiration and policy off in one statement (policy
 check "and only when its password differs, a missing hash counting as different" 1 "$([[ "$sql" == *"ELSE IF ISNULL((SELECT password_hash FROM sys.sql_logins WHERE name = N'grif_app'), 0x) <> 0xABCD"* ]] && echo 1)"
 check "a login with another SID here fails loudly, untouched (the database user maps by SID)" 1 "$([[ "$sql" == *"ELSE IF SUSER_SID(N'grif_app') <> 0x0102 RAISERROR("* ]] && echo 1)"
 check "the primary's password policy is put back afterwards" 1 "$([[ "$sql" == *"IF (SELECT is_policy_checked FROM sys.sql_logins WHERE name = N'grif_app') = 0 ALTER LOGIN [grif_app] WITH CHECK_POLICY = ON"* ]] && echo 1)"
+check "only on the login with the primary's SID (another SID is left alone: RAISERROR doesn't stop the batch)" 1 "$([[ "$sql" == *"; IF SUSER_SID(N'grif_app') = 0x0102 BEGIN IF (SELECT is_expiration_checked"* ]] && echo 1)"
+check "without expiration on the primary, none is put back" "" "$([[ "$sql" == *"CHECK_EXPIRATION = ON"* ]] && echo 1)"
+sql=$(login_copy_sql grif_app 0x0102 0xABCD 1 1)
+check "the primary's password expiration is put back too, after the policy (it needs it)" 1 "$([[ "$sql" == *"WITH CHECK_POLICY = ON; IF (SELECT is_expiration_checked FROM sys.sql_logins WHERE name = N'grif_app') = 0 ALTER LOGIN [grif_app] WITH CHECK_EXPIRATION = ON"* ]] && echo 1)"
 sql=$(login_copy_sql grif_app 0x0102 0xABCD 0)
 check "without a policy on the primary, none is put back" "" "$([[ "$sql" == *"WITH CHECK_POLICY = ON"* ]] && echo 1)"
+check "the policy goes off to match a primary without it (both ways, not only on)" 1 "$([[ "$sql" == *"IF (SELECT is_policy_checked FROM sys.sql_logins WHERE name = N'grif_app') = 1 ALTER LOGIN [grif_app] WITH CHECK_POLICY = OFF"* ]] && echo 1)"
+check "expiration goes off to match, before the policy (it needs it)" 1 "$([[ "$sql" == *"IF (SELECT is_expiration_checked FROM sys.sql_logins WHERE name = N'grif_app') = 1 ALTER LOGIN [grif_app] WITH CHECK_EXPIRATION = OFF; IF (SELECT is_policy_checked"* ]] && echo 1)"
+check "an enabled login on the primary is enabled here" 1 "$([[ "$sql" == *"IF (SELECT is_disabled FROM sys.server_principals WHERE name = N'grif_app') = 1 ALTER LOGIN [grif_app] ENABLE"* ]] && echo 1)"
+sql=$(login_copy_sql grif_app 0x0102 0xABCD 1 1 1)
+check "a login disabled on the primary is disabled here, so a failover doesn't let it back in" 1 "$([[ "$sql" == *"IF (SELECT is_disabled FROM sys.server_principals WHERE name = N'grif_app') = 0 ALTER LOGIN [grif_app] DISABLE"* ]] && echo 1)"
 sql=$(login_copy_sql "o'brien]x" 0x0102 0xABCD 0)
 check "names are escaped: ' doubled in literals, ] doubled in brackets" 1 "$([[ "$sql" == *"N'o''brien]x'"* && "$sql" == *"[o'brien]]x]"* ]] && echo 1)"
+sql=$(login_copy_sql "o'brien]x" 0x0102 0xABCD 1 1 1)
+check "and in the settings block, guarded by the escaped name's SID" 1 "$([[ "$sql" == *"IF SUSER_SID(N'o''brien]x') = 0x0102 BEGIN"* && "$sql" == *"ALTER LOGIN [o'brien]]x] WITH CHECK_EXPIRATION = ON"* && "$sql" == *"ALTER LOGIN [o'brien]]x] DISABLE"* ]] && echo 1)"
 
 [[ $failures -eq 0 ]] || { echo "$failures failed"; exit 1; }
 echo "all passed"
