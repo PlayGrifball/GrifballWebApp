@@ -452,13 +452,13 @@ tests:
           path: spec.persistentVolumeClaimRetentionPolicy
           value: { whenScaled: Retain, whenDeleted: Retain }
 
-  - it: lets the controller delete claims (a removed replica's data claim)
+  - it: lets the controller read and delete claims (a removed replica's data claim, again after a failed delete)
     template: templates/mssql-ag.yaml
     documentSelector: { path: kind, value: Role }
     asserts:
       - contains:
           path: rules
-          content: { apiGroups: [""], resources: [persistentvolumeclaims], verbs: [delete] }
+          content: { apiGroups: [""], resources: [persistentvolumeclaims], verbs: [get, delete] }
 
   - it: sizes retention's deadline for the replicas (the wait, then each one's listing and pass)
     template: templates/backup-retention.yaml
@@ -554,7 +554,7 @@ tests:
           path: metadata.annotations["argocd.argoproj.io/sync-wave"]
           value: "-2"
 
-  - it: renders nothing for rebuilds by default (no ClusterRole, no rebuild settings, the Role as before)
+  - it: renders nothing for rebuilds by default (no ClusterRole, no rebuild settings, pods as before)
     template: templates/mssql-ag.yaml
     asserts:
       - notExists:
@@ -570,7 +570,7 @@ tests:
           path: rules
           value:
             - { apiGroups: [""], resources: [pods], verbs: [get, patch] }
-            - { apiGroups: [""], resources: [persistentvolumeclaims], verbs: [delete] }
+            - { apiGroups: [""], resources: [persistentvolumeclaims], verbs: [get, delete] }
         documentSelector: { path: kind, value: Role }
       - containsDocument: { kind: ClusterRole, apiVersion: rbac.authorization.k8s.io/v1 }
         not: true
@@ -638,6 +638,7 @@ tests:
   - it: in a maintenance window without reusing claims, reads nodes through a ClusterRole limited to get
     template: templates/mssql-ag.yaml
     set:
+      mssql.availabilityGroup.rebuild.deleteBackupClaim: true
       mssql.availabilityGroup.nodeMaintenanceWindow.inProgress: true
       mssql.availabilityGroup.nodeMaintenanceWindow.reusePVC: false
     asserts:
@@ -674,3 +675,22 @@ tests:
       mssql.availabilityGroup.nodeMaintenanceWindow.reusePvc: false
     asserts:
       - failedTemplate: {}
+
+  - it: refuses a maintenance window without reusing claims that would keep a replica's own backup claim
+    template: templates/mssql-ag.yaml
+    set:
+      mssql.availabilityGroup.nodeMaintenanceWindow.inProgress: true
+      mssql.availabilityGroup.nodeMaintenanceWindow.reusePVC: false
+    asserts:
+      - failedTemplate:
+          errorPattern: nodeMaintenanceWindow.reusePVC false needs mssql.availabilityGroup.rebuild.deleteBackupClaim true
+
+  - it: allows it with a shared backup claim (no backup claim of its own to keep)
+    template: templates/mssql-ag.yaml
+    set:
+      mssql.availabilityGroup.nodeMaintenanceWindow.inProgress: true
+      mssql.availabilityGroup.nodeMaintenanceWindow.reusePVC: false
+      mssql.backup.existingClaim: shared-backups
+    asserts:
+      - equal: { path: "rules[0].resources", value: [nodes] }
+        documentSelector: { path: kind, value: ClusterRole }

@@ -10,6 +10,9 @@
 {{- $maint := and $ag.nodeMaintenanceWindow.inProgress (not $ag.nodeMaintenanceWindow.reusePVC) }}
 {{- /* Each replica has a backup claim of its own (no shared one). */}}
 {{- $ownBackup := and $m.backup.enabled (not (or $m.backup.nfs.server $m.backup.existingClaim)) }}
+{{- if and $maint $ownBackup (not $ag.rebuild.deleteBackupClaim) }}
+{{- fail "mssql.availabilityGroup.nodeMaintenanceWindow.reusePVC false needs mssql.availabilityGroup.rebuild.deleteBackupClaim true while each replica has its own backup claim (no mssql.backup.nfs or existingClaim): that claim's volume would keep a rebuilt replica on its cordoned node" }}
+{{- end }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -81,10 +84,10 @@ rules:
     resources: [pods]
     verbs: [get, patch{{ if or $auto $rebuild $maint }}, delete{{ end }}]
   # A replica taken out of the group by a lower replicas, or rebuilt: its data claim (mssql-data-grif-mssql-<n>).
-  # Rebuilds also read it: whether a delete went through, and the node a node-local volume is on.
+  # Read to find one a failed delete left (and, for a rebuild, the node a node-local volume is on).
   - apiGroups: [""]
     resources: [persistentvolumeclaims]
-    verbs: [{{ if or $rebuild $maint }}get, {{ end }}delete]
+    verbs: [get, delete]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
