@@ -45,8 +45,8 @@ internal sealed class XboxProofServiceUnitTests : ApplicationDbContextTests
     }
 
     /// <summary>The site's account with that gamertag, whatever its case, as the database finds it.</summary>
-    private Task<XboxUser?> ByGamertag(string gamertag)
-        => Context.XboxUsers.FirstOrDefaultAsync(x => x.Gamertag.ToLower() == gamertag.ToLower());
+    private async Task<XboxUser?> ByGamertag(string gamertag)
+        => (await Context.XboxUsers.ToListAsync()).Find(x => string.Equals(x.Gamertag, gamertag, StringComparison.OrdinalIgnoreCase));
 
     private async Task<User> Add(User user)
     {
