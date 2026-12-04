@@ -122,8 +122,10 @@ export class SeasonPlayerStatsComponent {
     this.teamID();
     return this.initialPhase() ?? 'all';
   });
+  /** Effective phase: tournaments have no phase split, so always 'all'. */
+  private readonly activePhase = computed<StatPhase>(() => this.hidePhases() ? 'all' : this.phase());
   /** The phase column, for one phase's rows: All adds the phases together. */
-  readonly showPhase = computed(() => this.phase() !== 'all');
+  readonly showPhase = computed(() => this.activePhase() !== 'all');
   /** Once per load: a keystroke in the filter does not regroup the rows. */
   private readonly combined = computed(() => combinePhases(this.stats()));
   readonly query = linkedSignal(() => {
@@ -198,7 +200,7 @@ export class SeasonPlayerStatsComponent {
   readonly phases = STAT_PHASES;
 
   private readonly inPhase = computed(() =>
-    filterStatsByPhase(this.stats(), this.combined(), this.hidePhases() ? 'all' : this.phase()));
+    filterStatsByPhase(this.stats(), this.combined(), this.activePhase()));
 
   readonly rankedRows = computed<RankedStatRow[]>(() => {
     const inPhase = this.inPhase();

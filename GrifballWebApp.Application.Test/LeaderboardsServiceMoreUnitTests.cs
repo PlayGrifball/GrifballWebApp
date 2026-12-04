@@ -26,9 +26,9 @@ namespace GrifballWebApp.Application.Test;
 internal sealed class LeaderboardsServiceMoreUnitTests : ApplicationDbContextTests
 {
     private const int HaloInfiniteGameVersionID = 6; // GameVersionConfiguration seeds this through HasData
-    private const string CareersKey = "leaderboards:careers:all";
+    private const string CareersKey = "leaderboards:v2:careers:all";
     private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
-    private static readonly string[] CachedKeys = [CareersKey, "leaderboards:rings:all"];
+    private static readonly string[] CachedKeys = [CareersKey, "leaderboards:v2:rings:all"];
 
     private IDistributedCache _cache = null!;
     private LeaderboardsService _service = null!;
@@ -87,7 +87,7 @@ internal sealed class LeaderboardsServiceMoreUnitTests : ApplicationDbContextTes
             ],
         };
         var cached = JsonSerializer.SerializeToUtf8Bytes(boards, WebJson);
-        _cache.GetAsync($"leaderboards:boards:{formatKey}", Arg.Any<CancellationToken>()).Returns(cached);
+        _cache.GetAsync($"leaderboards:v2:boards:{formatKey}", Arg.Any<CancellationToken>()).Returns(cached);
 
         var result = await _service.GetAsync(formats);
 

@@ -1,5 +1,5 @@
 import type { SeasonPlayerStatDto } from '@api/models';
-import { combinePhases } from './combinePhases';
+import { combineByUser, combinePhases } from './combinePhases';
 
 function stat(changes: Partial<SeasonPlayerStatDto> = {}): SeasonPlayerStatDto {
   return {
@@ -91,5 +91,39 @@ describe('combinePhases', () => {
       stat({ teamID: 41, teamName: 'Blue', isPlayoffs: true, goals: 4 }),
     ]);
     expect(lines.map(l => [l.teamID, l.goals])).toEqual([[41, 7], [40, 2]]);
+  });
+});
+
+describe('combineByUser', () => {
+  it('merges a traded or subbed player across teams, preferring a rostered team and nulling cross-team averages', () => {
+    const lines = combineByUser([
+      stat({ userID: 1, teamID: null, teamName: null, goals: 4, kills: 10, deaths: 5, gamesPlayed: 2, roleNote: 'Sub' }),
+      stat({ userID: 1, teamID: 41, teamName: 'Blue', stintIndex: 2, goals: 6, kills: 20, deaths: 15, gamesPlayed: 3, allPhasesBattingAverage: 60 }),
+      stat({ userID: 2, gamertag: 'Bravo', teamID: 42, teamName: 'Green', goals: 15, kills: 30, deaths: 10, gamesPlayed: 5 }),
+    ]);
+    expect(lines.map(l => [l.userID, l.goals, l.gamesPlayed])).toEqual([[2, 15, 5], [1, 10, 5]]);
+    expect(lines[1]).toEqual(jasmine.objectContaining({
+      teamID: 41,
+      teamName: 'Blue',
+      kdRatio: 1.5,
+      roleNote: 'Sub',
+      battingAverage: null,
+      scoringAverage: null,
+      combinedAverage: null,
+    }));
+  });
+
+  it('keeps server all-phase averages when all rows for a user are on the same team', () => {
+    const together = { allPhasesBattingAverage: 54, allPhasesScoringAverage: 60, allPhasesCombinedAverage: 57 };
+    const [line] = combineByUser([
+      stat({ userID: 1, teamID: 40, grabs: 10, ...together }),
+      stat({ userID: 1, teamID: 40, isPlayoffs: true, grabs: 5, ...together }),
+    ]);
+    expect(line).toEqual(jasmine.objectContaining({
+      grabs: 15,
+      battingAverage: 54,
+      scoringAverage: 60,
+      combinedAverage: 57,
+    }));
   });
 });

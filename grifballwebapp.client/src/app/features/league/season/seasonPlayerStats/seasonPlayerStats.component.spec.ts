@@ -426,6 +426,16 @@ describe('SeasonPlayerStatsComponent', () => {
       fixture.componentInstance.onColumnSort(fixture.componentInstance.visibleTableColumns().find(c => c.basicSort == null)!);
       expect(fixture.componentInstance.sort()).toBeNull();
     });
+
+    it('hides the Phase column when hidePhases is true even if initialPhase is set', async () => {
+      fixture.componentRef.setInput('leaderboard', true);
+      fixture.componentRef.setInput('hidePhases', true);
+      fixture.componentRef.setInput('initialPhase', 'playoffs');
+      await load(40, [stat(1, 'Alpha', { isPlayoffs: false, goals: 10 })]);
+
+      expect(fixture.componentInstance.showPhase()).toBeFalse();
+      expect(headers()).not.toContain('Phase');
+    });
   });
 });
 

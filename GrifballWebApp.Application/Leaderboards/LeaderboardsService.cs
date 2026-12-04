@@ -35,7 +35,7 @@ public class LeaderboardsService
     private const int CardPlayersShown = 50;
     private const int MinRateGames = 50;
     private const int TeamsShown = 100;
-    private const string CacheKey = "leaderboards";
+    private const string CacheKey = "leaderboards:v2";
     private static readonly TimeSpan CacheFor = TimeSpan.FromMinutes(5);
     private static readonly LeaderboardFilter[] AllFormats = [LeaderboardFilter.LeagueSeason, LeaderboardFilter.Tournament, LeaderboardFilter.LateLeague];
 
@@ -485,6 +485,12 @@ public class LeaderboardsService
     private static string PercentText(decimal val) => $"{val.ToString(CultureInfo.InvariantCulture)}%";
     private static string SpreadText(decimal val) => val > 0 ? $"+{(long)val}" : ((long)val).ToString(CultureInfo.InvariantCulture);
 
+    /// <summary>
+    /// All-time card totals beyond <see cref="CareerTotals.AcrossGames"/>: intentionally aggregates sprees, multi-kills,
+    /// exterminations, punches, sword kills, and grabs across the selected formats' games. Grab averages only include lines
+    /// whose own averages match their totals (<see cref="StatMath.HasItsOwnAverages"/>), so partial-grab match lines and
+    /// sheets with unrecorded betrayals don't skew Scoring/Batting avg or inflate <c>GrabGames</c>.
+    /// </summary>
     private static PlayerBoardMetrics ExtraTotals(List<StatLine> lines)
     {
         var stopGames = lines.Where(s => s.RecordsCarrierKills).Sum(s => s.GamesWithStats);
@@ -492,17 +498,11 @@ public class LeaderboardsService
         int? swordKills = lines.Any(s => s.SwordKills.HasValue) ? lines.Sum(s => s.SwordKills ?? 0) : null;
         var grabLines = lines.Where(s => s.Grabs.HasValue).ToList();
         int? grabs = grabLines.Count > 0 ? grabLines.Sum(s => s.Grabs!.Value) : null;
-        var grabGames = grabLines.Sum(s => s.GamesWithStats);
+        var averageLines = lines.Where(StatMath.HasItsOwnAverages).ToList();
+        var grabGames = averageLines.Sum(s => s.GamesWithStats);
         decimal? bat = null, score = null, comb = null;
-        if (grabs is > 0)
-        {
-            (bat, score, comb) = StatMath.GrifballComAverages(
-                grabLines.Sum(s => s.Kills),
-                grabLines.Sum(s => s.Deaths),
-                grabLines.Sum(s => s.Betrayals),
-                grabLines.Sum(s => s.Goals),
-                grabs.Value);
-        }
+        if (averageLines.Sum(s => s.Grabs ?? 0) > 0 && StatMath.GrifballComAveragesOver(averageLines) is { } averages)
+            (bat, score, comb) = averages;
         return new PlayerBoardMetrics(
             lines.Sum(s => s.Sprees),
             lines.Sum(s => s.MultiKills),

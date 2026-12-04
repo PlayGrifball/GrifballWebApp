@@ -45,7 +45,7 @@
             <div class="lb-card__scroll hud-lb-card__scroll" tabindex="0" role="region" [attr.aria-label]="card.metric.label + ' leaderboard'"> <!-- //NOSONAR(S6845): a scrollable region, focusable so a keyboard can scroll it -->
               @if (card.rows.length > 0) {
                 <ol class="lb-list hud-lb-list">
-                  @for (item of card.rows; track item.entry.row.userID + '-' + item.entry.row.isPlayoffs + '-' + item.entry.row.stintIndex + '-' + item.entry.row.teamID) {
+                  @for (item of card.rows; track item.entry.row.userID) {
                     @let p = item.entry.row;
                     <li class="lb-row hud-lb-row" [class.lb-row--unranked]="item.entry.rank == null">
                       <span class="lb-row__rank hud-lb-row__rank">
@@ -54,7 +54,7 @@
                       <div class="lb-row__who hud-lb-row__who">
                         <a class="lb-row__player hud-lb-row__entity hud-text-link" [routerLink]="['/profile', p.userID]" [title]="p.gamertag">{{p.gamertag}}</a>
                         <div class="lb-row__meta hud-lb-row__meta hud-muted">
-                          @if (p.teamID) {<a class="lb-row__team hud-text-link" [routerLink]="['/season', shownSeasonID(), 'team', p.teamID]" [title]="p.teamName ?? ''">{{p.teamName}}</a>} @else {No team}@if (item.entry.subLabel) { · {{item.entry.subLabel}}}@if (p.tradeNote) { · {{p.tradeNote}}} · {{p.gamesPlayed}} GP
+                          @for (team of item.teams; track team.teamID ?? 'none'; let last = $last) {@if (team.teamID) {<a class="lb-row__team hud-text-link" [routerLink]="['/season', shownSeasonID(), 'team', team.teamID]" [title]="team.teamName ?? ''">{{team.teamName}}</a>} @else {No team}@if (!last) { · }}@if (item.entry.subLabel) { · {{item.entry.subLabel}}}@if (p.tradeNote) { · {{p.tradeNote}}} · {{p.gamesPlayed}} GP
                         </div>
                       </div>
                       <span class="lb-row__val hud-lb-row__val">{{item.valueText}}</span>

@@ -4,10 +4,9 @@ import type { SeasonSummaryDto } from '@api/models';
 import { BackfilledBannerComponent, DataNoticeComponent } from '@shared/dataNotice/dataNotice.component';
 import { describePage, PageDescription } from '@shared/pageMeta';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
-import { combinePhases } from '../seasonPlayerStats/combinePhases';
+import { combineByUser } from '../seasonPlayerStats/combinePhases';
 import {
   CARD_METRICS,
-  filterStatsByPhase,
   formatMetricValue,
   hasBallStats,
   hasGrabStats,
@@ -23,8 +22,14 @@ import { SeasonLeaderboardsStore } from './seasonLeaderboards.store';
 
 export const SEASON_CARD_LIMIT = 15;
 
+export interface LeaderboardTeamRef {
+  teamID: number | null;
+  teamName: string | null;
+}
+
 export interface SeasonLeaderboardCardRow {
   entry: RankedStatRow;
+  teams: LeaderboardTeamRef[];
   valueText: string;
 }
 
@@ -88,15 +93,32 @@ export class SeasonLeaderboardsComponent {
 
   readonly phases = STAT_PHASES;
 
-  private readonly combined = computed(() => combinePhases(this.stats()));
   private readonly showBall = computed(() => hasBallStats(this.stats()));
   private readonly showGrabs = computed(() => hasGrabStats(this.stats()));
 
-  private readonly inPhase = computed(() =>
-    filterStatsByPhase(this.stats(), this.combined(), this.isTournament() ? 'all' : this.phase()));
+  private readonly activePhase = computed<StatPhase>(() => this.isTournament() ? 'all' : this.phase());
+
+  private readonly phaseRows = computed(() => {
+    const phase = this.activePhase();
+    const all = this.stats();
+    return phase === 'all' ? all : all.filter(p => p.isPlayoffs === (phase === 'playoffs'));
+  });
+
+  private readonly teamsByUser = computed(() => {
+    const map = new Map<number, LeaderboardTeamRef[]>();
+    for (const row of this.phaseRows()) {
+      const list = map.get(row.userID) ?? [];
+      if (!list.some(t => t.teamID === row.teamID))
+        list.push({ teamID: row.teamID, teamName: row.teamName });
+      map.set(row.userID, list);
+    }
+    return map;
+  });
+
+  private readonly inPhase = computed(() => combineByUser(this.phaseRows()));
 
   readonly activePhaseQueryParam = computed<StatPhase | undefined>(() => {
-    const p = this.isTournament() ? 'all' : this.phase();
+    const p = this.activePhase();
     return p !== 'all' ? p : undefined;
   });
 
@@ -105,6 +127,7 @@ export class SeasonLeaderboardsComponent {
     if (rows.length === 0)
       return [];
     const query = this.query().trim().toLowerCase();
+    const teamsByUser = this.teamsByUser();
     const metrics = CARD_METRICS.filter(m =>
       (!m.requiresBall || this.showBall()) && (!m.requiresGrabs || this.showGrabs()));
 
@@ -115,11 +138,15 @@ export class SeasonLeaderboardsComponent {
       }))
       .map(metric => {
         const ranked = rankSeasonStats(rows, metric.id, 'desc');
-        const filtered = query ? ranked.filter(r => matchesStatQuery(r.row, query)) : ranked;
+        const filtered = query
+          ? ranked.filter(r => matchesStatQuery(r.row, query)
+              || (teamsByUser.get(r.row.userID)?.some(t => t.teamName?.toLowerCase().includes(query)) ?? false))
+          : ranked;
         return {
           metric,
           rows: filtered.slice(0, SEASON_CARD_LIMIT).map(entry => ({
             entry,
+            teams: teamsByUser.get(entry.row.userID) ?? [{ teamID: entry.row.teamID, teamName: entry.row.teamName }],
             valueText: formatMetricValue(entry, metric.id),
           })),
         };

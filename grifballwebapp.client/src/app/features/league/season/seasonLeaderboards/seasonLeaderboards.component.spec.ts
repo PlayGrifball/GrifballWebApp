@@ -296,4 +296,37 @@ describe('SeasonLeaderboardsComponent', () => {
     expect(cardTitles()).toEqual([]);
     expect(el().textContent).toContain('No player stats recorded for this phase yet.');
   });
+
+  it('merges traded and subbed stints by userID on cards, checks 5 GP rate eligibility on combined GP, and filters across all teams', () => {
+    seasons.getSeasonPlayerStats.and.returnValue(of([
+      stat(1, 'Traded', { userID: 201, teamID: 40, teamName: 'Red', goals: 10, kills: 30, deaths: 15, gamesPlayed: 3 }),
+      stat(2, 'Traded', { userID: 201, teamID: 41, teamName: 'Blue', stintIndex: 2, goals: 10, kills: 30, deaths: 15, gamesPlayed: 3, tradeNote: 'From Red' }),
+      stat(3, 'Steady', { userID: 202, teamID: 42, teamName: 'Green', goals: 15, kills: 30, deaths: 20, kdRatio: 1.5, gamesPlayed: 6 }),
+    ]));
+    fixture.detectChanges();
+
+    const goalsCard = el().querySelector('section[aria-labelledby="lb-card-goals"]')!;
+    const goalRows = Array.from(goalsCard.querySelectorAll('.lb-row'));
+    expect(goalRows).toHaveSize(2);
+    expect(goalRows[0].querySelector('.lb-row__player')!.textContent!.trim()).toBe('Traded');
+    expect(goalRows[0].querySelector('.lb-row__val')!.textContent!.trim()).toBe('20');
+    expect(goalRows[0].textContent).toContain('Red');
+    expect(goalRows[0].textContent).toContain('Blue');
+    expect(goalRows[0].textContent).toContain('6 GP');
+
+    // Combined 3 + 3 = 6 GP meets MIN_RATE_GAMES = 5 on rate cards (K/D 2.0 vs Steady 1.5)
+    const kdCard = el().querySelector('section[aria-labelledby="lb-card-kdRatio"]')!;
+    const kdRows = Array.from(kdCard.querySelectorAll('.lb-row'));
+    expect(kdRows.map(r => [r.querySelector('.lb-row__rank')!.textContent!.trim(), r.querySelector('.lb-row__player')!.textContent!.trim()])).toEqual([
+      ['1', 'Traded'],
+      ['2', 'Steady'],
+    ]);
+
+    // Searching by the first team name still finds the merged player
+    const input = el().querySelector<HTMLInputElement>('.lb-search')!;
+    input.value = 'Red';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(Array.from(goalsCard.querySelectorAll('.lb-row')).map(r => r.querySelector('.lb-row__player')!.textContent!.trim())).toEqual(['Traded']);
+  });
 });

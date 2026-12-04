@@ -127,7 +127,7 @@ public class LeaderboardsCacheTests
 
         // Under the app's prefix, on the pods' one connection
         var redis = await podA.GetRequiredService<AppRedis>().ConnectAsync();
-        Assert.That(await redis.GetDatabase().KeyExistsAsync($"{settings["SignalR:RedisChannelPrefix"]}:leaderboards:boards:all"), Is.True);
+        Assert.That(await redis.GetDatabase().KeyExistsAsync($"{settings["SignalR:RedisChannelPrefix"]}:leaderboards:v2:boards:all"), Is.True);
     }
 
     [Test]

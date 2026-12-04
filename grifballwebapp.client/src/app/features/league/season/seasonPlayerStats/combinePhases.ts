@@ -19,20 +19,22 @@ function sumRecorded(rows: SeasonPlayerStatDto[], pick: (p: SeasonPlayerStatDto)
 
 const sum = (rows: SeasonPlayerStatDto[], pick: (p: SeasonPlayerStatDto) => number) => rows.reduce((a, p) => a + pick(p), 0);
 
-/** One player's rows for one team (their regular season and playoffs) as one line. */
+/** One player's rows (for one team, or across teams when merged by user) as one line. */
 function combine(rows: SeasonPlayerStatDto[]): SeasonPlayerStatDto {
   if (rows.length === 1)
     return rows[0];
   const [first] = rows;
+  const primary = rows.find(p => p.teamID != null) ?? first;
+  const sameTeam = rows.every(r => r.teamID === first.teamID);
   const gamesPlayed = sum(rows, p => p.gamesPlayed);
   const wins = sum(rows, p => p.wins);
   const kills = sum(rows, p => p.kills);
   const deaths = sum(rows, p => p.deaths);
   return {
-    ...first,
+    ...primary,
     playerSeasonStatID: null,
-    isPlayoffs: false,
-    isCombined: true,
+    isPlayoffs: rows.every(p => p.isPlayoffs),
+    isCombined: rows.some(p => p.isCombined) || rows.some(p => p.isPlayoffs !== first.isPlayoffs),
     tradeNote: rows.find(p => p.tradeNote)?.tradeNote ?? null,
     roleNote: rows.find(p => p.roleNote)?.roleNote ?? null,
     gamesPlayed,
@@ -53,10 +55,10 @@ function combine(rows: SeasonPlayerStatDto[]): SeasonPlayerStatDto {
     punches: sumRecorded(rows, p => p.punches),
     swordKills: sumRecorded(rows, p => p.swordKills),
     grabs: sumRecorded(rows, p => p.grabs),
-    // grifball.com's averages need betrayals the rows don't carry: the server counts them over both phases
-    battingAverage: first.allPhasesBattingAverage,
-    scoringAverage: first.allPhasesScoringAverage,
-    combinedAverage: first.allPhasesCombinedAverage,
+    // grifball.com's averages need betrayals the rows don't carry: the server counts them per (user, team) over both phases
+    battingAverage: sameTeam ? first.allPhasesBattingAverage : null,
+    scoringAverage: sameTeam ? first.allPhasesScoringAverage : null,
+    combinedAverage: sameTeam ? first.allPhasesCombinedAverage : null,
   };
 }
 
@@ -67,14 +69,10 @@ function compareOrdinal(a: string, b: string): number {
   return a < b ? -1 : 1;
 }
 
-/**
- * A player's regular season and playoffs as one line per team they played for, most goals first (then kills, then
- * gamertag), as the server orders a phase.
- */
-export function combinePhases(rows: SeasonPlayerStatDto[]): SeasonPlayerStatDto[] {
-  const groups = new Map<string, SeasonPlayerStatDto[]>();
+function groupAndCombine<K>(rows: SeasonPlayerStatDto[], keyOf: (p: SeasonPlayerStatDto) => K): SeasonPlayerStatDto[] {
+  const groups = new Map<K, SeasonPlayerStatDto[]>();
   for (const p of rows) {
-    const key = `${p.userID}-${p.teamID}`;
+    const key = keyOf(p);
     const group = groups.get(key);
     if (group)
       group.push(p);
@@ -83,4 +81,19 @@ export function combinePhases(rows: SeasonPlayerStatDto[]): SeasonPlayerStatDto[
   }
   return [...groups.values()].map(combine)
     .sort((a, b) => b.goals - a.goals || b.kills - a.kills || compareOrdinal(a.gamertag, b.gamertag));
+}
+
+/**
+ * A player's regular season and playoffs as one line per team they played for, most goals first (then kills, then
+ * gamertag), as the server orders a phase.
+ */
+export function combinePhases(rows: SeasonPlayerStatDto[]): SeasonPlayerStatDto[] {
+  return groupAndCombine(rows, p => `${p.userID}-${p.teamID}`);
+}
+
+/**
+ * Merges a phase's rows by `userID` (combining traded/subbed team stints into one line per player) for season leaderboard cards.
+ */
+export function combineByUser(rows: SeasonPlayerStatDto[]): SeasonPlayerStatDto[] {
+  return groupAndCombine(rows, p => p.userID);
 }

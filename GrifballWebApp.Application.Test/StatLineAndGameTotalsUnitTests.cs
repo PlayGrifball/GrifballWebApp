@@ -212,6 +212,33 @@ internal sealed class StatLineAndGameTotalsUnitTests
         Assert.That(StatMath.GrifballComAveragesOver([regular, playoffs]), Is.Null);
     }
 
+    [Test]
+    public void HasItsOwnAverages_IsTrueOnlyWhenEveryGameRecordedGrabsAndAveragesMatchTotals()
+    {
+        var fullGames = GamesLine(5, kills: 30, deaths: 20, betrayals: 0, goals: 5, grabs: 10, recordingGrabs: 5);
+        var partialGames = GamesLine(5, kills: 30, deaths: 20, betrayals: 0, goals: 5, grabs: 10, recordingGrabs: 4);
+        var storedMatching = NewLine();
+        storedMatching.SetStored(PlayerSeasonStat.Seed(new StatSheetTotals
+        {
+            Gamertag = "Match", GamesPlayed = 5, Kills = 30, Deaths = 20, Betrayals = 0, Goals = 5,
+            ExtendedMetricsJson = """{"grabs":10,"battingAverage":60,"scoringAverage":50,"combinedAverage":55}""",
+        }, gameVersionID: 1), "Halo 3", "halo3");
+        var storedHiddenBetrayals = NewLine();
+        storedHiddenBetrayals.SetStored(PlayerSeasonStat.Seed(new StatSheetTotals
+        {
+            Gamertag = "Hidden", GamesPlayed = 5, Kills = 30, Deaths = 20, Betrayals = 0, Goals = 5,
+            ExtendedMetricsJson = """{"grabs":10,"battingAverage":65,"scoringAverage":50,"combinedAverage":58}""",
+        }, gameVersionID: 1), "Halo 3", "halo3");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(StatMath.HasItsOwnAverages(fullGames), Is.True);
+            Assert.That(StatMath.HasItsOwnAverages(partialGames), Is.False);
+            Assert.That(StatMath.HasItsOwnAverages(storedMatching), Is.True);
+            Assert.That(StatMath.HasItsOwnAverages(storedHiddenBetrayals), Is.False);
+        }
+    }
+
     [TestCase(0, 0, 0, 0, 0, 0, 0, 0, TestName = "GrifballComAverages_NothingToCountOver_IsZero")]
     [TestCase(62, 53, 2, 0, 6, 55, 0, 28, TestName = "GrifballComAverages_AHalfRoundsUp_AsTheSiteShowedIt")]
     [TestCase(100, 107, 8, 1, 5, 50, 20, 35, TestName = "GrifballComAverages_BattingLeavesBetrayalsOutOfTheLives")]

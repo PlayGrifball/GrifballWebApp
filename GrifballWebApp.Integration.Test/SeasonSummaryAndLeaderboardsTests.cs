@@ -1,6 +1,8 @@
 using GrifballWebApp.Infrastructure;
 using GrifballWebApp.Server.Leaderboards;
 using GrifballWebApp.Server.Seasons;
+using GrifballWebApp.Domain.Archive;
+using GrifballWebApp.Domain.Halo;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Domain.Shared;
@@ -843,14 +845,14 @@ public class SeasonSummaryAndLeaderboardsTests
                 Gamertag = "Carrier", GamesPlayed = 50, Wins = 35, Losses = 15,
                 Goals = 75, Kills = 300, Deaths = 200, Betrayals = 2,
                 Punches = 25, SwordKills = 14,
-                ExtendedMetricsJson = """{"grabs":100}""",
+                ExtendedMetricsJson = """{"grabs":100,"battingAverage":60,"scoringAverage":75,"combinedAverage":68}""",
             }),
             PlayerSeasonStat.FromSheet(season.SeasonID, sprinter.Id, 1, new StatSheetTotals
             {
                 Gamertag = "Sprinter", GamesPlayed = 49, Wins = 40, Losses = 9,
                 Goals = 98, Kills = 240, Deaths = 100, Betrayals = 0,
                 Punches = 5, SwordKills = 4,
-                ExtendedMetricsJson = """{"grabs":110}""",
+                ExtendedMetricsJson = """{"grabs":110,"battingAverage":71,"scoringAverage":89,"combinedAverage":80}""",
             })
         );
         await _context.SaveChangesAsync();
@@ -879,6 +881,60 @@ public class SeasonSummaryAndLeaderboardsTests
             }));
             Assert.That(byId["scoringAverage"].Leaders.Select(r => r.Gamertag), Is.EqualTo(ExpectedCarrierOnly),
                 "Average boards enforce MinRateGames = 50 on GrabGames");
+        }
+    }
+
+    [Test]
+    public async Task Leaderboards_StatBoards_ExcludesPartialGrabGamesAndMismatchedSheetAverages_FromGrabAverages()
+    {
+        var fullSeason = await AddSeason("Halo 3 Full Grabs", 2010, historical: false);
+        var partialSeason = await AddSeason("Halo 3 Partial Grabs", 2011, historical: false);
+        var sheetSeason = await AddSeason("Halo 3 Hidden Betrayals", 2009, historical: true);
+        var clean = await AddUser("Clean");
+        var partial = await AddUser("Partial");
+        var hiddenBetrayals = await AddUser("Hidden");
+
+        // Clean: 50 full-grab games -> 50 GrabGames, batting=60, scoring=50, combined=55
+        for (var i = 0; i < 50; i++)
+        {
+            var game = RecordedGame.Seed($"clean/{i}", gameVersionID: 1, seasonID: fullSeason.SeasonID);
+            var side = game.SeedSide(0, outcome: Outcomes.Won);
+            game.SeedPlayer(new RecordedPlayerLine(clean.Id, 0, "Clean", 6, 4, 0) { Goals = 1, Grabs = 2 }, side);
+            _context.RecordedGames.Add(game);
+        }
+
+        // Partial: 50 games in season, only 10 record grabs -> 20 grabs count on Grabs board, but 0 GrabGames so excluded from averages
+        for (var i = 0; i < 50; i++)
+        {
+            var game = RecordedGame.Seed($"partial/{i}", gameVersionID: 1, seasonID: partialSeason.SeasonID);
+            var side = game.SeedSide(0, outcome: Outcomes.Won);
+            game.SeedPlayer(new RecordedPlayerLine(partial.Id, 0, "Partial", 6, 4, 0) { Goals = 4, Grabs = i < 10 ? 2 : null }, side);
+            _context.RecordedGames.Add(game);
+        }
+
+        // Hidden: stored sheet with 60 GP and battingAverage relying on unrecorded betrayals -> excluded from averages
+        _context.PlayerSeasonStats.Add(PlayerSeasonStat.FromSheet(sheetSeason.SeasonID, hiddenBetrayals.Id, 1, new StatSheetTotals
+        {
+            Gamertag = "Hidden", GamesPlayed = 60, Wins = 40, Losses = 20,
+            Goals = 120, Kills = 300, Deaths = 200, Betrayals = 0,
+            ExtendedMetricsJson = """{"grabs":100,"battingAverage":65,"scoringAverage":120,"combinedAverage":93}""",
+        }));
+        await _context.SaveChangesAsync();
+
+        var boards = await NewLeaderboardsController().GetLeaderboards(null, CancellationToken.None);
+        var byId = boards.StatBoards.ToDictionary(b => b.Id);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(byId["grabs"].Leaders.Select(r => (r.Gamertag, r.ValueText)), Is.EqualTo(new[]
+            {
+                ("Hidden", "100"),
+                ("Clean", "100"),
+                ("Partial", "20"),
+            }));
+            Assert.That(byId["battingAverage"].Leaders.Select(r => (r.Gamertag, r.ValueText)), Is.EqualTo(new[] { ("Clean", "60") }));
+            Assert.That(byId["scoringAverage"].Leaders.Select(r => (r.Gamertag, r.ValueText)), Is.EqualTo(new[] { ("Clean", "50") }));
+            Assert.That(byId["combinedAverage"].Leaders.Select(r => (r.Gamertag, r.ValueText)), Is.EqualTo(new[] { ("Clean", "55") }));
         }
     }
 }

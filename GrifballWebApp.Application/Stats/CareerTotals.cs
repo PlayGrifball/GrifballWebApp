@@ -40,7 +40,8 @@ public static class StatMath
             lines.Sum(l => l.Goals), lines.Sum(l => l.Grabs ?? 0));
     }
 
-    private static bool HasItsOwnAverages(StatLine line)
+    /// <summary>True when the line has grifball.com averages matching its own totals (every game recorded grabs, and no hidden betrayals).</summary>
+    public static bool HasItsOwnAverages(StatLine line)
         => line is { Grabs: int grabs, BattingAverage: decimal batting, ScoringAverage: decimal scoring, CombinedAverage: decimal combined }
             && GrifballComAverages(line.Kills, line.Deaths, line.Betrayals, line.Goals, grabs) == (batting, scoring, combined);
 }
@@ -48,8 +49,10 @@ public static class StatMath
 /// <summary>
 /// Career totals over stat lines, seasons' (<see cref="SeasonStatsService"/>) and Late League's alike, for a profile and the
 /// leaderboards.
-/// Within one game everything is totalled; across games what every game counts alike (games, wins, kills, deaths, assists)
-/// and goals and carrier stops, a career's whatever the game; medals and the rest mean something different in each game.
+/// Within one game everything is totalled; across games <see cref="AcrossGames"/> includes what every game counts alike
+/// (games, wins, kills, deaths, assists) plus goals and carrier stops, leaving per-game medals and weapon stats to
+/// <see cref="ByGame"/> on profiles. The all-time leaderboard cards (<see cref="Leaderboards.LeaderboardsService"/>)
+/// separately aggregate sprees, multi-kills, exterminations, punches, sword kills, and grabs across the selected formats.
 /// </summary>
 public static class CareerTotals
 {
