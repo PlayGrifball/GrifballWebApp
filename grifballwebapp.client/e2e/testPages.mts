@@ -18,7 +18,7 @@ export const PUBLIC = [
   '/match/00000000-0000-0000-0000-000000000000',
   '/reschedule-request/31', '/no-such-page',
   // A season backfilled from the historical archive: its banner, champions, stats and what-is-missing notices
-  '/season/5', '/season/5?tab=schedule', '/season/5?tab=bracket', '/season/5/teams', '/season/5/team/41',
+  '/season/5', '/season/5?tab=schedule', '/season/5?tab=bracket', '/season/5/teams', '/season/5/leaderboards', '/season/5/team/41',
   '/seasons', '/leaderboards',
   // A franchise across seasons (the team page's history link), and Late League: the queue and an archived season
   '/history/team/1', '/late-league', '/late-league/3', '/late-league/events/1',
@@ -143,6 +143,14 @@ export async function openPlayerSearch(page: Page, query = 'old'): Promise<Locat
   return list;
 }
 
+/** Picks one of the leaderboards' table boards: its table is the one shown, headed by `column`. */
+async function showBoard(page: Page, board: string, column: string): Promise<Locator> {
+  await pickTab(page.getByRole('group', { name: 'Leaderboard' }), board);
+  const table = page.locator('app-leaderboards .hud-table-wrap');
+  await expect(table.locator('thead')).toContainText(column);
+  return table;
+}
+
 /** The match page's box score on one game (its tab), as a commissioner sees it: the game's Edit and Unreport. */
 async function showGame(page: Page, game: number): Promise<void> {
   await page.getByRole('button', { name: `Game ${game}`, exact: true }).click();
@@ -216,14 +224,6 @@ async function closeQuickSearch(page: Page): Promise<void> {
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Quick search' })).toHaveCount(0);
   await expect(page.locator('header').getByRole('button', { name: 'Search', exact: true })).toBeFocused();
-}
-
-/** Picks one of the leaderboards' boards: its table is the one shown, headed by `column`. */
-async function showBoard(page: Page, board: string, column: string): Promise<Locator> {
-  await pickTab(page.getByRole('group', { name: 'Leaderboard' }), board);
-  const table = page.locator('app-leaderboards .hud-table-wrap');
-  await expect(table.locator('thead')).toContainText(column);
-  return table;
 }
 
 /** Opens one of the Telemetry page's tabs (the page is on Overview). */
@@ -332,10 +332,9 @@ export const OVERLAYS: Overlay[] = [
     },
     close: closeQuickSearch,
   },
-  // The leaderboards: each board (Championships is the page as it opens), one format's goals, the player search's
-  // suggestions (two players of one name, labelled Current gamertag and Archive), the standing of the player picked,
-  // and a search that finds nobody
-  ...([['Dynasties', 'Team'], ['Goals', 'Goals'], ['Kills', 'Kills'], ['Games played', 'Games played'], ['Carrier stops', 'Carrier stops']] as const)
+  // The leaderboards: Leaderboard Cards is the page as it opens, plus each full table board, one format's goals,
+  // the player search's suggestions, the player spotlight, and a search that finds nobody
+  ...([['Championships', 'Titles'], ['Dynasties', 'Team'], ['Goals', 'Goals'], ['Kills', 'Kills'], ['Games played', 'Games played'], ['Carrier stops', 'Carrier stops']] as const)
     .map(([board, column]): Overlay => ({
       name: `leaderboards, ${board}`, role: 'anon', path: '/leaderboards', sheet: 'leaderboards',
       parts: [HEADING, TABS, 'app-leaderboards .hud-table-wrap'],
@@ -424,7 +423,7 @@ export const OVERLAYS: Overlay[] = [
     setup: page => search(page.locator('.seasons-filter--search input'), 'zzzz', page.getByText('No seasons match.')),
     close: null,
   },
-  // A season's player stats (the archive's season 5, which has them): a phase, sorted by goals, and none matching
+  // A season's player stats (the archive's season 5, on Overview): a phase, sorted by goals, and none matching
   {
     name: 'season stats, playoffs', role: 'player', path: '/season/5', sheet: 'season-archive',
     parts: [HEADING, TABS, `${SEASON_STATS} .hud-table-wrap`],
@@ -443,9 +442,51 @@ export const OVERLAYS: Overlay[] = [
       await pickTab(page.getByRole('group', { name: 'Phase' }), 'Regular season');
       await page.locator(SEASON_STATS).getByRole('button', { name: 'Goals', exact: true }).click();
       const table = page.locator(`${SEASON_STATS} .hud-table-wrap`);
-      await expect(table.locator('th[aria-sort]').filter({ hasText: 'Goals' })).not.toHaveAttribute('aria-sort', 'none');
+      await expect(table.getByRole('columnheader', { name: 'Goals', exact: true })).not.toHaveAttribute('aria-sort', 'none');
       return table;
     },
+    close: null,
+  },
+  {
+    name: 'season stats, columns preset', role: 'player', path: '/season/5', sheet: 'season-archive',
+    parts: [HEADING, TABS, `${SEASON_STATS} .hud-table-wrap`],
+    setup: async page => {
+      await page.locator(SEASON_STATS).getByRole('combobox', { name: 'Columns' }).click();
+      await page.getByRole('option', { name: 'Scoring & Ball' }).click();
+      const table = page.locator(`${SEASON_STATS} .hud-table-wrap`);
+      await expect(table.getByRole('columnheader', { name: 'Goals/G', exact: true })).toBeVisible();
+      await expect(table.getByRole('columnheader', { name: 'W-L', exact: true })).toHaveCount(0);
+      return table;
+    },
+    close: null,
+  },
+  {
+    name: 'season leaderboards, regular season', role: 'player', path: '/season/5/leaderboards', sheet: 'season-archive',
+    parts: [HEADING, TABS, 'app-season-leaderboards .lb-grid'],
+    setup: async page => {
+      await pickTab(page.getByRole('group', { name: 'Phase' }), 'Regular season');
+      const grid = page.locator('app-season-leaderboards .lb-grid');
+      await expect(grid).toContainText('Legendary');
+      return grid;
+    },
+    close: null,
+  },
+  {
+    name: 'season leaderboards, full table jump', role: 'player', path: '/season/5/leaderboards', sheet: 'season-archive',
+    parts: [HEADING, TABS, `${SEASON_STATS} .hud-table-wrap`],
+    setup: async page => {
+      await page.locator('section[aria-labelledby="lb-card-goals"] .lb-card__more').click();
+      await expect(page).toHaveURL(/\/season\/5\?rankBy=goals#season-players$/);
+      const table = page.locator(`${SEASON_STATS} .hud-table-wrap`);
+      await expect(table.getByRole('columnheader', { name: '#' })).toBeVisible();
+      return table;
+    },
+    close: null,
+  },
+  {
+    name: 'leaderboards, cards search', role: 'player', path: '/leaderboards', sheet: 'leaderboards',
+    parts: [HEADING, 'app-leaderboards .hud-lb-grid'],
+    setup: page => search(page.getByRole('searchbox', { name: 'Filter players by gamertag' }), 'zzzz', page.locator('app-leaderboards .hud-lb-empty').first()),
     close: null,
   },
   {

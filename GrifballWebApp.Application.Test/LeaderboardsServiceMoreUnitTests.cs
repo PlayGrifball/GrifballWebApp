@@ -26,9 +26,9 @@ namespace GrifballWebApp.Application.Test;
 internal sealed class LeaderboardsServiceMoreUnitTests : ApplicationDbContextTests
 {
     private const int HaloInfiniteGameVersionID = 6; // GameVersionConfiguration seeds this through HasData
-    private const string CareersKey = "leaderboards:careers:all";
+    private const string CareersKey = "leaderboards:v2:careers:all";
     private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
-    private static readonly string[] CachedKeys = [CareersKey, "leaderboards:rings:all"];
+    private static readonly string[] CachedKeys = [CareersKey, "leaderboards:v2:rings:all"];
 
     private IDistributedCache _cache = null!;
     private LeaderboardsService _service = null!;
@@ -75,9 +75,19 @@ internal sealed class LeaderboardsServiceMoreUnitTests : ApplicationDbContextTes
             KillLeaders = [new MetricLeaderDto { Rank = 1, UserID = 2, Gamertag = "Bob", StatValue = 100 }],
             GamesPlayedLeaders = [new MetricLeaderDto { Rank = 1, UserID = 1, Gamertag = "Alice", StatValue = 10 }],
             CarrierStopLeaders = [new MetricLeaderDto { Rank = 2, UserID = 2, Gamertag = "Bob", StatValue = 4 }],
+            StatBoards =
+            [
+                new StatLeaderboardDto
+                {
+                    Id = "goals",
+                    Title = "Goals",
+                    IsRate = false,
+                    Leaders = [new StatLeaderRowDto { Rank = 1, UserID = 1, Gamertag = "Alice", Value = 12, ValueText = "12", GamesPlayed = 10, GamesDecidedByVote = 1, SeasonsCount = 2 }],
+                },
+            ],
         };
         var cached = JsonSerializer.SerializeToUtf8Bytes(boards, WebJson);
-        _cache.GetAsync($"leaderboards:boards:{formatKey}", Arg.Any<CancellationToken>()).Returns(cached);
+        _cache.GetAsync($"leaderboards:v2:boards:{formatKey}", Arg.Any<CancellationToken>()).Returns(cached);
 
         var result = await _service.GetAsync(formats);
 
@@ -93,6 +103,9 @@ internal sealed class LeaderboardsServiceMoreUnitTests : ApplicationDbContextTes
             Assert.That(result.KillLeaders.Single().Gamertag, Is.EqualTo("Bob"));
             Assert.That(result.GamesPlayedLeaders.Single().StatValue, Is.EqualTo(10));
             Assert.That(result.CarrierStopLeaders.Single().Rank, Is.EqualTo(2));
+            var statBoard = result.StatBoards.Single();
+            Assert.That((statBoard.Id, statBoard.Title, statBoard.IsRate), Is.EqualTo(("goals", "Goals", false)));
+            Assert.That((statBoard.Leaders.Single().Gamertag, statBoard.Leaders.Single().Value, statBoard.Leaders.Single().ValueText), Is.EqualTo(("Alice", 12m, "12")));
         }
         await _cache.DidNotReceive().SetAsync(Arg.Any<string>(), Arg.Any<byte[]>(), Arg.Any<DistributedCacheEntryOptions>(), Arg.Any<CancellationToken>());
     }

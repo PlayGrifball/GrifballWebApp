@@ -1,10 +1,33 @@
 @if (visible()) {
 <div class="stats-controls">
-  <div class="hud-tabs" role="group" aria-label="Phase">
-    @for (p of phases; track p.id) {
-      <button type="button" class="hud-tab" [class.hud-tab--active]="phase() === p.id" [attr.aria-pressed]="phase() === p.id" (click)="phase.set(p.id)">{{p.title}}</button>
-    }
-  </div>
+  @if (showPhaseButtons()) {
+    <div class="hud-tabs" role="group" aria-label="Phase">
+      @for (p of phases; track p.id) {
+        <button type="button" class="hud-tab" [class.hud-tab--active]="phase() === p.id" [attr.aria-pressed]="phase() === p.id" (click)="phase.set(p.id)">{{p.title}}</button>
+      }
+    </div>
+  }
+  @if (leaderboard()) {
+    <div class="stats-dropdowns">
+      <mat-form-field appearance="outline" class="stats-select" subscriptSizing="dynamic">
+        <mat-label>Rank by</mat-label>
+        <mat-select [value]="activeMetric()" (selectionChange)="setMetric($event.value)">
+          @for (m of availableMetrics(); track m.id) {
+            <mat-option [value]="m.id">{{m.label}}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" class="stats-select" subscriptSizing="dynamic">
+        <mat-label>Columns</mat-label>
+        <mat-select [value]="selectedPreset()" (selectionChange)="selectedPreset.set($event.value)">
+          @for (preset of columnPresets; track preset.id) {
+            <mat-option [value]="preset.id">{{preset.label}}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    </div>
+  }
   <input type="search" class="stats-search" placeholder="Filter by gamertag or team" aria-label="Filter players by gamertag or team" [value]="query()" (input)="search($event)">
 </div>
 
@@ -13,6 +36,9 @@
   <table class="stats-table">
     <thead>
       <tr>
+        @if (showRank()) {
+          <th scope="col" class="hud-num">#</th>
+        }
         <th scope="col">Player</th>
         @if (showTeam()) {
           <th scope="col">Team</th>
@@ -20,81 +46,67 @@
         @if (showPhase()) {
           <th scope="col">Phase</th>
         }
-        <th scope="col" class="hud-num" [attr.aria-sort]="headers().gamesPlayed.ariaSort">
-          <button type="button" class="hud-cell-btn stats-sort" (click)="sortBy('gamesPlayed')">GP<span class="stats-sort__dir" aria-hidden="true">{{headers().gamesPlayed.arrow}}</span></button>
-        </th>
-        <th scope="col" class="hud-num">W-L</th>
-        <th scope="col" class="hud-num" [attr.aria-sort]="headers().goals.ariaSort">
-          <button type="button" class="hud-cell-btn stats-sort" (click)="sortBy('goals')">Goals<span class="stats-sort__dir" aria-hidden="true">{{headers().goals.arrow}}</span></button>
-        </th>
-        <th scope="col" class="hud-num" [attr.aria-sort]="headers().kills.ariaSort">
-          <button type="button" class="hud-cell-btn stats-sort" (click)="sortBy('kills')">K<span class="stats-sort__dir" aria-hidden="true">{{headers().kills.arrow}}</span></button>
-        </th>
-        <th scope="col" class="hud-num">D</th>
-        <th scope="col" class="hud-num">K/D</th>
-        <th scope="col" class="hud-num">Stops</th>
-        @if (showBall()) {
-          <th scope="col" class="hud-num">Punches</th>
-          <th scope="col" class="hud-num">Sword</th>
-        }
-        @if (showGrabs()) {
-          <th scope="col" class="hud-num">Grabs</th>
-          <th scope="col" class="hud-num">Bat Avg</th>
-          <th scope="col" class="hud-num">Score Avg</th>
-          <th scope="col" class="hud-num">Comb Avg</th>
+        @for (col of visibleTableColumns(); track col.id) {
+          @let colSort = colSortHeader(col);
+          @if (colSortable(col)) {
+            <th scope="col" class="hud-num" [class.stats-col--active]="colActive(col)" [attr.aria-sort]="colSort.ariaSort">
+              <button type="button" class="hud-cell-btn stats-sort" [attr.aria-label]="colSortLabel(col)" (click)="onColumnSort(col)">{{col.label}}<span class="stats-sort__dir" aria-hidden="true">{{colSort.arrow}}</span></button>
+            </th>
+          } @else {
+            <th scope="col" class="hud-num">{{col.label}}</th>
+          }
         }
       </tr>
     </thead>
     <tbody>
-      @for (p of shown(); track p.userID + '-' + p.isPlayoffs + '-' + p.stintIndex + '-' + p.teamID) {
-        <tr>
+      @for (entry of rankedRows(); track entry.row.userID + '-' + entry.row.isPlayoffs + '-' + entry.row.stintIndex + '-' + entry.row.teamID) {
+        @let p = entry.row;
+        <tr [class.stats-row--unranked]="showRank() && entry.rank == null">
+          @if (showRank()) {
+            <td class="hud-num">@if (entry.rank != null) {{{entry.rank}}} @else {<span aria-hidden="true">-</span><span class="visually-hidden">Unranked</span>}</td>
+          }
           <td>
-            <a [routerLink]="['/profile', p.userID]">{{p.gamertag}}</a>
+            <a class="hud-text-link" [routerLink]="['/profile', p.userID]">{{p.gamertag}}</a>
             @if (!showTeam() && p.tradeNote) {
               <span class="stats-note">{{p.tradeNote}}</span>
+            }
+            @if (!showTeam() && entry.subLabel) {
+              <span class="stats-note">{{entry.subLabel}}</span>
             }
           </td>
           @if (showTeam()) {
             <td>
               @if (p.teamID) {
-                <a [routerLink]="['/season', seasonID(), 'team', p.teamID]">{{p.teamName}}</a>
+                <a class="hud-text-link" [routerLink]="['/season', seasonID(), 'team', p.teamID]">{{p.teamName}}</a>
               } @else {
                 <span class="hud-muted">No team</span>
               }
               @if (p.tradeNote) {
                 <span class="stats-note">{{p.tradeNote}}</span>
               }
+              @if (entry.subLabel) {
+                <span class="stats-note">{{entry.subLabel}}</span>
+              }
             </td>
           }
           @if (showPhase()) {
             <td>{{p.isPlayoffs ? 'Playoffs' : 'Regular'}}</td>
           }
-          <td class="hud-num">{{p.gamesPlayed}}</td>
-          <td class="hud-num">{{p.wins}}-{{p.losses}}</td>
-          <td class="hud-num">{{p.goals}}</td>
-          <td class="hud-num">{{p.kills}}</td>
-          <td class="hud-num">{{p.deaths}}</td>
-          <td class="hud-num">{{p.kdRatio ?? '-'}}</td>
-          <td class="hud-num">{{p.carrierKills}}</td>
-          @if (showBall()) {
-            <td class="hud-num">{{p.punches ?? '-'}}</td>
-            <td class="hud-num">{{p.swordKills ?? '-'}}</td>
-          }
-          @if (showGrabs()) {
-            <td class="hud-num">{{p.grabs ?? '-'}}</td>
-            <td class="hud-num">{{p.battingAverage ?? '-'}}</td>
-            <td class="hud-num">{{p.scoringAverage ?? '-'}}</td>
-            <td class="hud-num">{{p.combinedAverage ?? '-'}}</td>
+          @for (col of visibleTableColumns(); track col.id) {
+            <td class="hud-num" [class.stats-col--active]="colActive(col)">{{col.value(entry)}}</td>
           }
         </tr>
       }
     </tbody>
   </table>
   @if (!loaded()) {
-    <app-skeleton label="player stats" shape="table" [header]="false" [count]="10" [columns]="6" />
+    <app-skeleton label="player stats" shape="table" [header]="false" [count]="10" [columns]="showRank() ? 8 : 6" />
   }
-  @if (loaded() && shown().length === 0) {
+  @if (loaded() && rankedRows().length === 0) {
     <p class="hud-muted stats-empty">No players match.</p>
   }
 </div>
+@if (hasUnrankedRateRows()) {
+  <p class="hud-muted stats-rate-note">Minimum 5 games played to rank on rate stats. Players under 5 GP are listed unranked at the bottom.</p>
+}
 }

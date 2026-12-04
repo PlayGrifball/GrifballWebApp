@@ -15,6 +15,30 @@ public class LeaderboardsDto
     public List<MetricLeaderDto> KillLeaders { get; set; } = [];
     public List<MetricLeaderDto> GamesPlayedLeaders { get; set; } = [];
     public List<MetricLeaderDto> CarrierStopLeaders { get; set; } = [];
+    /// <summary>Career stat leaderboards matching the Season Leaderboards cards (Top 50 each, 50 GP minimum on rate stats).</summary>
+    public List<StatLeaderboardDto> StatBoards { get; set; } = [];
+}
+
+/// <summary>One career stat board shown as a card on the All-Time Leaderboards Cards tab.</summary>
+public class StatLeaderboardDto
+{
+    public required string Id { get; set; }
+    public required string Title { get; set; }
+    public bool IsRate { get; set; }
+    public List<StatLeaderRowDto> Leaders { get; set; } = [];
+}
+
+/// <summary>A player's ranked row on a <see cref="StatLeaderboardDto"/> card.</summary>
+public class StatLeaderRowDto : IRanked
+{
+    public int Rank { get; set; }
+    public int UserID { get; set; }
+    public required string Gamertag { get; set; }
+    public decimal Value { get; set; }
+    public required string ValueText { get; set; }
+    public int GamesPlayed { get; set; }
+    public int GamesDecidedByVote { get; set; }
+    public int SeasonsCount { get; set; }
 }
 
 /// <summary>A player's championships.</summary>

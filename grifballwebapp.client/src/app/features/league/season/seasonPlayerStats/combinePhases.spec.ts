@@ -1,12 +1,15 @@
 import type { SeasonPlayerStatDto } from '@api/models';
-import { combinePhases } from './combinePhases';
+import { combineByUser, combinePhases } from './combinePhases';
 
 function stat(changes: Partial<SeasonPlayerStatDto> = {}): SeasonPlayerStatDto {
   return {
     playerSeasonStatID: 1, userID: 101, gamertag: 'Alpha', teamID: 40, teamName: 'Relentless', stintIndex: 1, isPlayoffs: false,
     isCombined: false, source: 'Matches', gamesPlayed: 10, wins: 7, losses: 3, goals: 5, kills: 50, deaths: 25, assists: 4,
     kdRatio: 2, kdSpread: 25, carrierKills: 6, sprees: 1, multiKills: 2, exterminations: 0, punches: null, roleNote: null, swordKills: null, tradeNote: null, winPercent: 70,
-    grabs: null, battingAverage: null, scoringAverage: null, combinedAverage: null, ...changes,
+    grabs: null, battingAverage: null, scoringAverage: null, combinedAverage: null,
+    allPhasesBattingAverage: null, allPhasesScoringAverage: null, allPhasesCombinedAverage: null,
+    playerPhaseBattingAverage: null, playerPhaseScoringAverage: null, playerPhaseCombinedAverage: null,
+    playerSeasonBattingAverage: null, playerSeasonScoringAverage: null, playerSeasonCombinedAverage: null, ...changes,
   };
 }
 
@@ -24,15 +27,24 @@ describe('combinePhases', () => {
     }));
   });
 
-  it("leaves grifball.com's averages out of a combined line, and keeps a single row as it is", () => {
+  it("gives a combined line the server's averages over both phases, and keeps a single row as it is", () => {
     const single = stat({ userID: 102, gamertag: 'Bravo', battingAverage: 60, scoringAverage: 70, combinedAverage: 65, grabs: 10 });
+    const together = { allPhasesBattingAverage: 54, allPhasesScoringAverage: 60, allPhasesCombinedAverage: 57 };
     const lines = combinePhases([
       single,
+      stat({ battingAverage: 67, scoringAverage: 50, combinedAverage: 59, grabs: 10, ...together }),
+      stat({ isPlayoffs: true, battingAverage: 25, scoringAverage: 80, combinedAverage: 53, grabs: 5, ...together }),
+    ]);
+    expect(lines.find(l => l.userID === 102)).toBe(single);
+    expect(lines.find(l => l.userID === 101)).toEqual(jasmine.objectContaining({ grabs: 15, battingAverage: 54, scoringAverage: 60, combinedAverage: 57 }));
+  });
+
+  it("leaves a combined line's averages empty when the server can't count them", () => {
+    const [line] = combinePhases([
       stat({ battingAverage: 60, grabs: 10 }),
       stat({ isPlayoffs: true, battingAverage: 50, grabs: 3 }),
     ]);
-    expect(lines.find(l => l.userID === 102)).toBe(single);
-    expect(lines.find(l => l.userID === 101)).toEqual(jasmine.objectContaining({ grabs: 13, battingAverage: null, scoringAverage: null, combinedAverage: null }));
+    expect(line).toEqual(jasmine.objectContaining({ grabs: 13, battingAverage: null, scoringAverage: null, combinedAverage: null }));
   });
 
   it('keeps the role note, and leaves the ratios empty when no game or death is recorded', () => {
@@ -81,5 +93,38 @@ describe('combinePhases', () => {
       stat({ teamID: 41, teamName: 'Blue', isPlayoffs: true, goals: 4 }),
     ]);
     expect(lines.map(l => [l.teamID, l.goals])).toEqual([[41, 7], [40, 2]]);
+  });
+});
+
+describe('combineByUser', () => {
+  it("merges a traded or subbed player across teams in a phase, preferring a rostered team, with the server's averages over that phase", () => {
+    const inPhase = { playerPhaseBattingAverage: 50, playerPhaseScoringAverage: 60, playerPhaseCombinedAverage: 55 };
+    const lines = combineByUser([
+      stat({ userID: 1, teamID: null, teamName: null, goals: 4, kills: 10, deaths: 5, gamesPlayed: 2, roleNote: 'Sub', ...inPhase }),
+      stat({ userID: 1, teamID: 41, teamName: 'Blue', stintIndex: 2, goals: 6, kills: 20, deaths: 15, gamesPlayed: 3, allPhasesBattingAverage: 60, ...inPhase }),
+      stat({ userID: 2, gamertag: 'Bravo', teamID: 42, teamName: 'Green', goals: 15, kills: 30, deaths: 10, gamesPlayed: 5 }),
+    ]);
+    expect(lines.map(l => [l.userID, l.goals, l.gamesPlayed])).toEqual([[2, 15, 5], [1, 10, 5]]);
+    expect(lines[1]).toEqual(jasmine.objectContaining({
+      teamID: 41,
+      teamName: 'Blue',
+      kdRatio: 1.5,
+      roleNote: 'Sub',
+      battingAverage: 50,
+      scoringAverage: 60,
+      combinedAverage: 55,
+    }));
+  });
+
+  it("gives a player of both phases the server's averages over the whole season, across teams or on one", () => {
+    const season = { playerSeasonBattingAverage: 58, playerSeasonScoringAverage: 55, playerSeasonCombinedAverage: 57 };
+    const [traded, stayed] = combineByUser([
+      stat({ userID: 1, teamID: 40, goals: 9, grabs: 10, allPhasesBattingAverage: 60, ...season }),
+      stat({ userID: 1, teamID: 41, isPlayoffs: true, goals: 9, grabs: 5, allPhasesBattingAverage: 80, ...season }),
+      stat({ userID: 2, gamertag: 'Bravo', teamID: 40, goals: 1, grabs: 10, playerSeasonBattingAverage: 54, playerSeasonScoringAverage: 60, playerSeasonCombinedAverage: 57 }),
+      stat({ userID: 2, gamertag: 'Bravo', teamID: 40, isPlayoffs: true, goals: 1, grabs: 5, playerSeasonBattingAverage: 54, playerSeasonScoringAverage: 60, playerSeasonCombinedAverage: 57 }),
+    ]);
+    expect(traded).toEqual(jasmine.objectContaining({ userID: 1, grabs: 15, battingAverage: 58, scoringAverage: 55, combinedAverage: 57 }));
+    expect(stayed).toEqual(jasmine.objectContaining({ userID: 2, grabs: 15, battingAverage: 54, scoringAverage: 60, combinedAverage: 57 }));
   });
 });

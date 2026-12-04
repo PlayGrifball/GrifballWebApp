@@ -44,7 +44,13 @@ class StubTeamStandings { readonly seasonID = input<number>(); readonly loaded =
 @Component({ selector: 'app-season-this-week', template: '' })
 class StubThisWeek { readonly seasonID = input<number>(); }
 @Component({ selector: 'app-season-player-stats', template: '' })
-class StubPlayerStats { readonly seasonID = input<number>(); }
+class StubPlayerStats {
+  readonly seasonID = input<number>();
+  readonly leaderboard = input(false);
+  readonly hidePhases = input(false);
+  readonly initialMetric = input<string | null>(null);
+  readonly initialPhase = input<string | null>(null);
+}
 
 describe('SeasonComponent', () => {
   let fixture: ComponentFixture<SeasonComponent>;
@@ -366,7 +372,70 @@ describe('SeasonComponent', () => {
       expect(Array.from(el().querySelectorAll('.season-meta__pill')).map(p => p.textContent!.trim())).toEqual(['2010', 'AGLA', 'Halo 3', 'Pro']);
       expect(el().querySelector('app-season-champions')!.textContent).toContain('Relentless');
       expect(el().querySelector('app-season-awards')!.textContent).toContain('Captain R');
-      expect(el().querySelector('app-season-player-stats')).not.toBeNull();
+      const stats = fixture.debugElement.query(By.directive(StubPlayerStats)).componentInstance as StubPlayerStats;
+      expect(stats.leaderboard()).toBeTrue();
+      expect(stats.hidePhases()).toBeFalse();
+      expect(Array.from(el().querySelectorAll('app-season-tabs a')).map(a => a.textContent!.trim())).toContain('Leaderboards');
+
+      fixture.componentRef.setInput('rankBy', 'kills');
+      fixture.componentRef.setInput('phase', 'playoffs');
+      fixture.detectChanges();
+      expect(stats.initialMetric()).toBe('kills');
+      expect(stats.initialPhase()).toBe('playoffs');
+
+      fixture.componentRef.setInput('phase', 'regular');
+      fixture.detectChanges();
+      expect(stats.initialPhase()).toBe('regular');
+
+      fixture.componentRef.setInput('phase', 'all');
+      fixture.detectChanges();
+      expect(stats.initialPhase()).toBe('all');
+
+      fixture.componentRef.setInput('rankBy', 'not-a-metric');
+      fixture.componentRef.setInput('phase', 'bogus');
+      fixture.detectChanges();
+      expect(stats.initialMetric()).toBeNull();
+      expect(stats.initialPhase()).toBeNull();
+    });
+
+    it('scrolls to #season-players once summary arrives for rankBy and resets when cleared or tab changes', () => {
+      const pending = new Subject<SeasonSummaryDto>();
+      summaries.get.and.returnValue(pending);
+      const scrollSpy = spyOn(HTMLElement.prototype, 'scrollIntoView');
+
+      fixture.componentRef.setInput('rankBy', 'kills');
+      fixture.detectChanges();
+      expect(scrollSpy).not.toHaveBeenCalled();
+
+      pending.next(seasonSummary(5, { playerStatCount: 12 }));
+      fixture.detectChanges();
+      expect(scrollSpy).toHaveBeenCalledTimes(1);
+
+      // Same rankBy on next detection cycle does not re-scroll
+      fixture.detectChanges();
+      expect(scrollSpy).toHaveBeenCalledTimes(1);
+
+      // Switching away from overview and back re-scrolls; changing rankBy scrolls for the new metric
+      fixture.componentRef.setInput('tab', 'schedule');
+      fixture.detectChanges();
+      fixture.componentRef.setInput('tab', null);
+      fixture.detectChanges();
+      expect(scrollSpy).toHaveBeenCalledTimes(2);
+
+      fixture.componentRef.setInput('rankBy', 'goals');
+      fixture.detectChanges();
+      expect(scrollSpy).toHaveBeenCalledTimes(3);
+
+      // Clearing rankBy resets scrolled state without scrolling
+      fixture.componentRef.setInput('rankBy', null);
+      fixture.detectChanges();
+      expect(scrollSpy).toHaveBeenCalledTimes(3);
+    });
+
+    it('hides the Leaderboards tab when a season has no player stats', () => {
+      summaries.get.and.returnValue(of(seasonSummary(5, { playerStatCount: 0 })));
+      fixture.detectChanges();
+      expect(Array.from(el().querySelectorAll('app-season-tabs a')).map(a => a.textContent!.trim())).not.toContain('Leaderboards');
     });
 
     it('says the results were not recorded in place of this week', () => {

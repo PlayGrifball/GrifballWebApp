@@ -157,6 +157,88 @@ internal sealed class StatLineAndGameTotalsUnitTests
         Assert.That((line.Grabs, line.BattingAverage, line.ScoringAverage, line.CombinedAverage), Is.EqualTo(((int?)6, (decimal?)null, (decimal?)null, (decimal?)null)));
     }
 
+    private static SeasonStatLine GamesLine(int played, int kills, int deaths, int betrayals, int goals, int grabs, int recordingGrabs)
+    {
+        var line = NewLine();
+        line.SetGames(new GameTotals { UserID = 1, Played = played, Kills = kills, Deaths = deaths, Betrayals = betrayals, Goals = goals, Grabs = grabs, RecordingGrabs = recordingGrabs }, null);
+        return line;
+    }
+
+    [Test]
+    public void GrifballComAveragesOver_RegularSeasonAndPlayoffs_CountsFromTheAddedUpTotals()
+    {
+        // (67, 50, 59) and (25, 80, 53) on their own; over 70 kills, 70 deaths, 10 betrayals, 9 goals and 15 grabs together
+        var regular = GamesLine(8, kills: 60, deaths: 40, betrayals: 10, goals: 5, grabs: 10, recordingGrabs: 8);
+        var playoffs = GamesLine(3, kills: 10, deaths: 30, betrayals: 0, goals: 4, grabs: 5, recordingGrabs: 3);
+
+        Assert.That(StatMath.GrifballComAveragesOver([regular, playoffs]), Is.EqualTo(((decimal, decimal, decimal)?)(54m, 60m, 57m)));
+    }
+
+    [Test]
+    public void GrifballComAveragesOver_OneLine_IsItsOwnAverages()
+    {
+        var regular = GamesLine(8, kills: 60, deaths: 40, betrayals: 10, goals: 5, grabs: 10, recordingGrabs: 8);
+
+        Assert.That(StatMath.GrifballComAveragesOver([regular]), Is.EqualTo(((decimal, decimal, decimal)?)(67m, 50m, 59m)));
+    }
+
+    [Test]
+    public void GrifballComAveragesOver_ALineWithoutAverages_IsNull()
+    {
+        var regular = GamesLine(8, kills: 60, deaths: 40, betrayals: 10, goals: 5, grabs: 10, recordingGrabs: 8);
+        // A playoff game without grabs: the line has no averages
+        var playoffs = GamesLine(3, kills: 10, deaths: 30, betrayals: 0, goals: 4, grabs: 5, recordingGrabs: 2);
+
+        Assert.That(StatMath.GrifballComAveragesOver([regular, playoffs]), Is.Null);
+    }
+
+    [Test]
+    public void GrifballComAveragesOver_AStoredLineWhoseAveragesArentItsTotals_IsNull()
+    {
+        // The sheet's batting average counts betrayals it doesn't give (60 kills in 90 lives, not 100)
+        var stored = PlayerSeasonStat.Seed(new StatSheetTotals
+        {
+            Gamertag = "Grif",
+            GamesPlayed = 8,
+            Kills = 60,
+            Deaths = 40,
+            Goals = 5,
+            ExtendedMetricsJson = """{"grabs":10,"battingAverage":67,"scoringAverage":50,"combinedAverage":59}""",
+        }, gameVersionID: 1, teamID: 10);
+        var regular = NewLine();
+        regular.SetStored(stored, "Halo 3", "halo3");
+        var playoffs = GamesLine(3, kills: 10, deaths: 30, betrayals: 0, goals: 4, grabs: 5, recordingGrabs: 3);
+
+        Assert.That(StatMath.GrifballComAveragesOver([regular, playoffs]), Is.Null);
+    }
+
+    [Test]
+    public void HasItsOwnAverages_IsTrueOnlyWhenEveryGameRecordedGrabsAndAveragesMatchTotals()
+    {
+        var fullGames = GamesLine(5, kills: 30, deaths: 20, betrayals: 0, goals: 5, grabs: 10, recordingGrabs: 5);
+        var partialGames = GamesLine(5, kills: 30, deaths: 20, betrayals: 0, goals: 5, grabs: 10, recordingGrabs: 4);
+        var storedMatching = NewLine();
+        storedMatching.SetStored(PlayerSeasonStat.Seed(new StatSheetTotals
+        {
+            Gamertag = "Match", GamesPlayed = 5, Kills = 30, Deaths = 20, Betrayals = 0, Goals = 5,
+            ExtendedMetricsJson = """{"grabs":10,"battingAverage":60,"scoringAverage":50,"combinedAverage":55}""",
+        }, gameVersionID: 1), "Halo 3", "halo3");
+        var storedHiddenBetrayals = NewLine();
+        storedHiddenBetrayals.SetStored(PlayerSeasonStat.Seed(new StatSheetTotals
+        {
+            Gamertag = "Hidden", GamesPlayed = 5, Kills = 30, Deaths = 20, Betrayals = 0, Goals = 5,
+            ExtendedMetricsJson = """{"grabs":10,"battingAverage":65,"scoringAverage":50,"combinedAverage":58}""",
+        }, gameVersionID: 1), "Halo 3", "halo3");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(StatMath.HasItsOwnAverages(fullGames), Is.True);
+            Assert.That(StatMath.HasItsOwnAverages(partialGames), Is.False);
+            Assert.That(StatMath.HasItsOwnAverages(storedMatching), Is.True);
+            Assert.That(StatMath.HasItsOwnAverages(storedHiddenBetrayals), Is.False);
+        }
+    }
+
     [TestCase(0, 0, 0, 0, 0, 0, 0, 0, TestName = "GrifballComAverages_NothingToCountOver_IsZero")]
     [TestCase(62, 53, 2, 0, 6, 55, 0, 28, TestName = "GrifballComAverages_AHalfRoundsUp_AsTheSiteShowedIt")]
     [TestCase(100, 107, 8, 1, 5, 50, 20, 35, TestName = "GrifballComAverages_BattingLeavesBetrayalsOutOfTheLives")]

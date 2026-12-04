@@ -41,6 +41,11 @@ export const APP_ROUTES: Routes = [
     title: 'Team'
   },
   {
+    path: 'season/:seasonID/leaderboards',
+    loadComponent: () => import('./features/league/season/seasonLeaderboards/seasonLeaderboards.component').then(m => m.SeasonLeaderboardsComponent),
+    title: 'Leaderboards'
+  },
+  {
     path: 'season/:seasonID/playergrades',
     loadComponent: () => import('./features/league/season/playerGrades/playerGrades.component').then(m => m.PlayerGradesComponent),
     title: 'Player Grades'

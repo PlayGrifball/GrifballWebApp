@@ -16193,7 +16193,8 @@
           "gamesPlayedLeaders",
           "goalLeaders",
           "killLeaders",
-          "ringLeaders"
+          "ringLeaders",
+          "statBoards"
         ],
         "type": "object",
         "properties": {
@@ -16232,6 +16233,13 @@
             "items": {
               "$ref": "#/components/schemas/MetricLeaderDto"
             }
+          },
+          "statBoards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatLeaderboardDto"
+            },
+            "description": "Career stat leaderboards matching the Season Leaderboards cards (Top 50 each, 50 GP minimum on rate stats)."
           }
         },
         "additionalProperties": false,
@@ -18379,6 +18387,9 @@
       },
       "PlayerSeasonStatDetailDto": {
         "required": [
+          "allPhasesBattingAverage",
+          "allPhasesCombinedAverage",
+          "allPhasesScoringAverage",
           "assists",
           "battingAverage",
           "carrierKills",
@@ -18401,6 +18412,12 @@
           "kills",
           "losses",
           "multiKills",
+          "playerPhaseBattingAverage",
+          "playerPhaseCombinedAverage",
+          "playerPhaseScoringAverage",
+          "playerSeasonBattingAverage",
+          "playerSeasonCombinedAverage",
+          "playerSeasonScoringAverage",
           "playerSeasonStatID",
           "punches",
           "roleNote",
@@ -18550,6 +18567,54 @@
             "nullable": true
           },
           "combinedAverage": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "allPhasesBattingAverage": {
+            "type": "number",
+            "description": "The player's averages over both phases on this team, as the season page shows them under All; null where they can't be counted, and on a profile.",
+            "format": "double",
+            "nullable": true
+          },
+          "allPhasesScoringAverage": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "allPhasesCombinedAverage": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "playerPhaseBattingAverage": {
+            "type": "number",
+            "description": "The player's averages over every team in this row's phase, as the season leaderboard cards show a traded player; null where they can't be counted, and on a profile.",
+            "format": "double",
+            "nullable": true
+          },
+          "playerPhaseScoringAverage": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "playerPhaseCombinedAverage": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "playerSeasonBattingAverage": {
+            "type": "number",
+            "description": "The player's averages over the whole season (every team, both phases), as the season leaderboard cards show a traded player under All; null where they can't be counted, and on a profile.",
+            "format": "double",
+            "nullable": true
+          },
+          "playerSeasonScoringAverage": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "playerSeasonCombinedAverage": {
             "type": "number",
             "format": "double",
             "nullable": true
@@ -20781,6 +20846,9 @@
       },
       "SeasonPlayerStatDto": {
         "required": [
+          "allPhasesBattingAverage",
+          "allPhasesCombinedAverage",
+          "allPhasesScoringAverage",
           "assists",
           "battingAverage",
           "carrierKills",
@@ -20798,6 +20866,12 @@
           "kills",
           "losses",
           "multiKills",
+          "playerPhaseBattingAverage",
+          "playerPhaseCombinedAverage",
+          "playerPhaseScoringAverage",
+          "playerSeasonBattingAverage",
+          "playerSeasonCombinedAverage",
+          "playerSeasonScoringAverage",
           "playerSeasonStatID",
           "punches",
           "roleNote",
@@ -20945,6 +21019,54 @@
             "nullable": true
           },
           "combinedAverage": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "allPhasesBattingAverage": {
+            "type": "number",
+            "description": "The player's averages over both phases on this team, as the season page shows them under All; null where they can't be counted, and on a profile.",
+            "format": "double",
+            "nullable": true
+          },
+          "allPhasesScoringAverage": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "allPhasesCombinedAverage": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "playerPhaseBattingAverage": {
+            "type": "number",
+            "description": "The player's averages over every team in this row's phase, as the season leaderboard cards show a traded player; null where they can't be counted, and on a profile.",
+            "format": "double",
+            "nullable": true
+          },
+          "playerPhaseScoringAverage": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "playerPhaseCombinedAverage": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "playerSeasonBattingAverage": {
+            "type": "number",
+            "description": "The player's averages over the whole season (every team, both phases), as the season leaderboard cards show a traded player under All; null where they can't be counted, and on a profile.",
+            "format": "double",
+            "nullable": true
+          },
+          "playerSeasonScoringAverage": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "playerSeasonCombinedAverage": {
             "type": "number",
             "format": "double",
             "nullable": true
@@ -22433,6 +22555,81 @@
         ],
         "type": "string",
         "description": "A plain rule a GrifballWebApp.Domain.Archive.StatFlag is found by: conservative thresholds, each one in one place - fixed ones in\nStatFlagThresholds, the team size and accuracy ones configurable (StatFlagOptions, fourth review), both in the\nApplication's StatFlagService - not spread through the checks."
+      },
+      "StatLeaderRowDto": {
+        "required": [
+          "gamertag",
+          "gamesDecidedByVote",
+          "gamesPlayed",
+          "rank",
+          "seasonsCount",
+          "userID",
+          "value",
+          "valueText"
+        ],
+        "type": "object",
+        "properties": {
+          "rank": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "userID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "gamertag": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number",
+            "format": "double"
+          },
+          "valueText": {
+            "type": "string"
+          },
+          "gamesPlayed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "gamesDecidedByVote": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "seasonsCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "A player's ranked row on a GrifballWebApp.Application.Leaderboards.StatLeaderboardDto card."
+      },
+      "StatLeaderboardDto": {
+        "required": [
+          "id",
+          "isRate",
+          "leaders",
+          "title"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "isRate": {
+            "type": "boolean"
+          },
+          "leaders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatLeaderRowDto"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "One career stat board shown as a card on the All-Time Leaderboards Cards tab."
       },
       "Status": {
         "enum": [

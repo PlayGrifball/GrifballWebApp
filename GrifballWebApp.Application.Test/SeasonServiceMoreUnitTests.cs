@@ -254,6 +254,64 @@ internal sealed class SeasonServiceMoreUnitTests : ApplicationDbContextTests
             Assert.That(one.Exterminations, Is.EqualTo(1));
             Assert.That(one.Punches, Is.EqualTo(4));
             Assert.That(one.SwordKills, Is.EqualTo(7));
+            Assert.That(one.AllPhasesBattingAverage, Is.Null);
+        }
+    }
+
+    [Test]
+    public async Task GetSeasonPlayerStats_RegularSeasonAndPlayoffsOnATeam_BothRowsHaveTheirAveragesTogether()
+    {
+        await SeedSeasons();
+        // User 3 on Alpha Team, their second stint: (60, 50, 55) in the regular season, (25, 80, 53) in the playoffs, (50, 60, 55) together
+        Context.AddRange(
+            PlayerSeasonStat.Seed(Totals("Three", 5, 60) with { Deaths = 40, ExtendedMetricsJson = """{"grabs":10,"battingAverage":60,"scoringAverage":50,"combinedAverage":55}""" },
+                seasonID: EndedSeasonID, userID: 3, gameVersionID: HaloInfinite, teamID: AlphaTeamID, stintIndex: 2),
+            PlayerSeasonStat.Seed(Totals("Three", 4, 10) with { Deaths = 30, ExtendedMetricsJson = """{"grabs":5,"battingAverage":25,"scoringAverage":80,"combinedAverage":53}""" },
+                seasonID: EndedSeasonID, userID: 3, gameVersionID: HaloInfinite, teamID: AlphaTeamID, stintIndex: 2, isPlayoffs: true));
+        await Context.SaveChangesAsync();
+
+        var alpha = (await _service.GetSeasonPlayerStats(EndedSeasonID, teamID: AlphaTeamID))
+            .Select(s => (s.IsPlayoffs, s.BattingAverage, s.AllPhasesBattingAverage, s.AllPhasesScoringAverage, s.AllPhasesCombinedAverage));
+
+        Assert.That(alpha, Is.EquivalentTo(new (bool, decimal?, decimal?, decimal?, decimal?)[]
+        {
+            (false, 60m, 50m, 60m, 55m),
+            (true, 25m, 50m, 60m, 55m),
+        }));
+    }
+
+    [Test]
+    public async Task GetSeasonPlayerStats_ATradedPlayer_HasTheirAveragesOverEveryTeamInAPhaseAndTheSeason()
+    {
+        await SeedSeasons();
+        Context.Users.Add(User.Seed(userName: "four", id: 4));
+        await Context.SaveChangesAsync();
+        // User 4: (60, 50, 55) for zulu, then (25, 80, 53) for Alpha Team in the regular season; (80, 40, 60) in its playoffs
+        Context.AddRange(
+            PlayerSeasonStat.Seed(Totals("Four", 5, 60) with { Deaths = 40, ExtendedMetricsJson = """{"grabs":10,"battingAverage":60,"scoringAverage":50,"combinedAverage":55}""" },
+                seasonID: EndedSeasonID, userID: 4, gameVersionID: HaloInfinite, teamID: ZuluTeamID),
+            PlayerSeasonStat.Seed(Totals("Four", 4, 10) with { Deaths = 30, ExtendedMetricsJson = """{"grabs":5,"battingAverage":25,"scoringAverage":80,"combinedAverage":53}""" },
+                seasonID: EndedSeasonID, userID: 4, gameVersionID: HaloInfinite, teamID: AlphaTeamID, stintIndex: 2),
+            PlayerSeasonStat.Seed(Totals("Four", 2, 40) with { Deaths = 10, ExtendedMetricsJson = """{"grabs":5,"battingAverage":80,"scoringAverage":40,"combinedAverage":60}""" },
+                seasonID: EndedSeasonID, userID: 4, gameVersionID: HaloInfinite, teamID: AlphaTeamID, isPlayoffs: true));
+        await Context.SaveChangesAsync();
+
+        var four = (await _service.GetSeasonPlayerStats(EndedSeasonID)).Where(s => s.UserID == 4)
+            .Select(s => (s.TeamID, s.IsPlayoffs, s.AllPhasesBattingAverage, s.PlayerPhaseBattingAverage, s.PlayerPhaseScoringAverage,
+                s.PlayerSeasonBattingAverage, s.PlayerSeasonScoringAverage, s.PlayerSeasonCombinedAverage));
+        // Alpha Team alone, as its team page asks: still counted over both teams
+        var alphaOnly = (await _service.GetSeasonPlayerStats(EndedSeasonID, teamID: AlphaTeamID)).Single(s => s.UserID == 4 && !s.IsPlayoffs);
+
+        using (Assert.EnterMultipleScope())
+        {
+            // Over both teams in the regular season: 70 kills in 140 lives, 9 goals in 15 grabs. The season: 110 in 190, 11 in 20
+            Assert.That(four, Is.EquivalentTo(new (int?, bool, decimal?, decimal?, decimal?, decimal?, decimal?, decimal?)[]
+            {
+                (ZuluTeamID, false, 60m, 50m, 60m, 58m, 55m, 57m),
+                (AlphaTeamID, false, 56m, 50m, 60m, 58m, 55m, 57m),
+                (AlphaTeamID, true, 56m, 80m, 40m, 58m, 55m, 57m),
+            }));
+            Assert.That((alphaOnly.PlayerPhaseBattingAverage, alphaOnly.PlayerSeasonBattingAverage), Is.EqualTo(((decimal?)50m, (decimal?)58m)));
         }
     }
 }

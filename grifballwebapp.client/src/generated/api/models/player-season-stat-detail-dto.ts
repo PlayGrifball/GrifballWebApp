@@ -8,6 +8,13 @@ import { SeasonInfoDto } from '../models/season-info-dto';
  *             with the season it is of.
  */
 export interface PlayerSeasonStatDetailDto {
+
+  /**
+   * The player's averages over both phases on this team, as the season page shows them under All; null where they can't be counted, and on a profile.
+   */
+  allPhasesBattingAverage: number | null;
+  allPhasesCombinedAverage: number | null;
+  allPhasesScoringAverage: number | null;
   assists: number;
   battingAverage: number | null;
   carrierKills: number;
@@ -34,6 +41,20 @@ export interface PlayerSeasonStatDetailDto {
   kills: number;
   losses: number;
   multiKills: number;
+
+  /**
+   * The player's averages over every team in this row's phase, as the season leaderboard cards show a traded player; null where they can't be counted, and on a profile.
+   */
+  playerPhaseBattingAverage: number | null;
+  playerPhaseCombinedAverage: number | null;
+  playerPhaseScoringAverage: number | null;
+
+  /**
+   * The player's averages over the whole season (every team, both phases), as the season leaderboard cards show a traded player under All; null where they can't be counted, and on a profile.
+   */
+  playerSeasonBattingAverage: number | null;
+  playerSeasonCombinedAverage: number | null;
+  playerSeasonScoringAverage: number | null;
 
   /**
    * The stored row, for stored season totals; null for stats from the season's games.

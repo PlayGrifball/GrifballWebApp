@@ -26,13 +26,33 @@ public static class StatMath
         var scoring = grabs > 0 ? Math.Round(100m * goals / grabs, MidpointRounding.AwayFromZero) : 0;
         return (batting, scoring, Math.Round((batting + scoring) / 2, MidpointRounding.AwayFromZero));
     }
+
+    /// <summary>
+    /// grifball.com's averages over several of a player's lines (a season's regular season and playoffs on one team),
+    /// counted from their added-up totals: two lines' averages can't be added or averaged. Null unless every line has its
+    /// averages and they are its own totals' (a stats sheet's can need betrayals the sheet doesn't give).
+    /// </summary>
+    public static (decimal Batting, decimal Scoring, decimal Combined)? GrifballComAveragesOver(IReadOnlyCollection<StatLine> lines)
+    {
+        if (lines.Count == 0 || !lines.All(HasItsOwnAverages))
+            return null;
+        return GrifballComAverages(lines.Sum(l => l.Kills), lines.Sum(l => l.Deaths), lines.Sum(l => l.Betrayals),
+            lines.Sum(l => l.Goals), lines.Sum(l => l.Grabs ?? 0));
+    }
+
+    /// <summary>True when the line has grifball.com averages matching its own totals (every game recorded grabs, and no hidden betrayals).</summary>
+    public static bool HasItsOwnAverages(StatLine line)
+        => line is { Grabs: int grabs, BattingAverage: decimal batting, ScoringAverage: decimal scoring, CombinedAverage: decimal combined }
+            && GrifballComAverages(line.Kills, line.Deaths, line.Betrayals, line.Goals, grabs) == (batting, scoring, combined);
 }
 
 /// <summary>
 /// Career totals over stat lines, seasons' (<see cref="SeasonStatsService"/>) and Late League's alike, for a profile and the
 /// leaderboards.
-/// Within one game everything is totalled; across games what every game counts alike (games, wins, kills, deaths, assists)
-/// and goals and carrier stops, a career's whatever the game; medals and the rest mean something different in each game.
+/// Within one game everything is totalled; across games <see cref="AcrossGames"/> includes what every game counts alike
+/// (games, wins, kills, deaths, assists) plus goals and carrier stops, leaving per-game medals and weapon stats to
+/// <see cref="ByGame"/> on profiles. The all-time leaderboard cards (<see cref="Leaderboards.LeaderboardsService"/>)
+/// separately aggregate sprees, multi-kills, exterminations, punches, sword kills, and grabs across the selected formats.
 /// </summary>
 public static class CareerTotals
 {

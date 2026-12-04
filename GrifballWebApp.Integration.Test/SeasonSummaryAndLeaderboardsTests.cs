@@ -1,6 +1,8 @@
 using GrifballWebApp.Infrastructure;
 using GrifballWebApp.Server.Leaderboards;
 using GrifballWebApp.Server.Seasons;
+using GrifballWebApp.Domain.Archive;
+using GrifballWebApp.Domain.Halo;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Domain.Shared;
@@ -375,8 +377,96 @@ public class SeasonSummaryAndLeaderboardsTests
             Assert.That(leagues.GoalLeaders.Single().StatValue, Is.EqualTo(6));
             Assert.That(tournaments.GoalLeaders.Single().StatValue, Is.EqualTo(4));
             Assert.That(lateLeague.GoalLeaders, Is.Empty, "No Late League games");
+            Assert.That(all.StatBoards.First(b => b.Id == "goals").Leaders.Single().Value, Is.EqualTo(10m));
+            Assert.That(leagues.StatBoards.First(b => b.Id == "goals").Leaders.Single().Value, Is.EqualTo(6m));
+            Assert.That(tournaments.StatBoards.First(b => b.Id == "goals").Leaders.Single().Value, Is.EqualTo(4m));
+            Assert.That(lateLeague.StatBoards, Is.Empty, "No Late League games");
             Assert.That(tournamentRank.Goals.StatValue, Is.EqualTo(4));
             Assert.That(tournamentRank.GamesPlayed.StatValue, Is.EqualTo(10));
+        }
+    }
+
+    private static readonly string[] ExpectedWinsTieBreak = ["HalfGrab", "Alpha", "Zulu"];
+
+    [Test]
+    public async Task Leaderboards_StatBoards_OmitsAllZeroBoards_AndHandlesPartialExtrasAndTieBreaks()
+    {
+        var zeroAll = await AddUser("ZeroAll");
+        var zeroEven = await AddUser("ZeroEven");
+        var bTie = await AddUser("Zulu");
+        var aTie = await AddUser("Alpha");
+        var halfGrab = await AddUser("HalfGrab");
+        var season1 = await AddSeason("Extras S1", 2020, historical: true);
+        var season2 = await AddSeason("Extras S2", 2021, historical: true);
+
+        // ZeroAll & ZeroEven have 50+ GP with 0 goals/kills/wins/stops -> all-zero boards omit those cards;
+        // ZeroAll also has {"grabs":0} to exercise grabs == 0 with grabLines.Count > 0.
+        _context.PlayerSeasonStats.AddRange(
+            PlayerSeasonStat.Seed(
+                new StatSheetTotals { Gamertag = "ZeroAll", GamesPlayed = 55, Wins = 0, Losses = 55, Kills = 0, Deaths = 10, Goals = 0, Assists = 0, CarrierKills = 0, Punches = 0, SwordKills = 0, ExtendedMetricsJson = """{"grabs":0}""" },
+                season1.SeasonID, zeroAll.Id, 1),
+            PlayerSeasonStat.Seed(
+                new StatSheetTotals { Gamertag = "ZeroEven", GamesPlayed = 50, Wins = 0, Losses = 50, Kills = 5, Deaths = 5, Goals = 0, Assists = 0, CarrierKills = 0, Punches = 5 },
+                season1.SeasonID, zeroEven.Id, 1),
+            // Same Kills, Wins, Goals -> Alpha beats Zulu by ordinal gamertag tie-breaker; Punches combined with null row in season2
+            PlayerSeasonStat.Seed(
+                new StatSheetTotals { Gamertag = "Zulu", GamesPlayed = 50, Wins = 10, Kills = 40, Deaths = 20, Goals = 12, Punches = 8, SwordKills = null, CarrierKills = 10 },
+                season1.SeasonID, bTie.Id, 1),
+            PlayerSeasonStat.Seed(
+                new StatSheetTotals { Gamertag = "Zulu", GamesPlayed = 5, Wins = 0, Kills = 0, Deaths = 0, Goals = 0, Punches = null, SwordKills = 3 },
+                season2.SeasonID, bTie.Id, 1),
+            PlayerSeasonStat.Seed(
+                new StatSheetTotals { Gamertag = "Alpha", GamesPlayed = 50, Wins = 10, Kills = 40, Deaths = 20, Goals = 12, Punches = 4, SwordKills = null, CarrierKills = 10 },
+                season1.SeasonID, aTie.Id, 1),
+            // HalfGrab has 60 GP total (only 30 with grabs): included in grabs count, excluded from grab averages (< 50 grab games)
+            PlayerSeasonStat.Seed(
+                new StatSheetTotals { Gamertag = "HalfGrab", GamesPlayed = 30, Wins = 15, Kills = 60, Deaths = 30, Goals = 20, ExtendedMetricsJson = """{"grabs":25}""" },
+                season1.SeasonID, halfGrab.Id, 1),
+            PlayerSeasonStat.Seed(
+                new StatSheetTotals { Gamertag = "HalfGrab", GamesPlayed = 30, Wins = 15, Kills = 60, Deaths = 30, Goals = 20 },
+                season2.SeasonID, halfGrab.Id, 1));
+        await _context.SaveChangesAsync();
+
+        var boards = await NewLeaderboardsController().GetLeaderboards(null, CancellationToken.None);
+        var byId = boards.StatBoards.ToDictionary(b => b.Id);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(byId["wins"].Leaders.Select(l => l.Gamertag).ToArray(),
+                Is.EqualTo(ExpectedWinsTieBreak), "Wins tie-break: HalfGrab on 30, then Alpha before Zulu");
+            Assert.That(byId["kdSpread"].Leaders.First(l => l.Gamertag == "ZeroEven").ValueText, Is.EqualTo("0"), "0 K/D spread formats without +");
+            Assert.That(byId["punches"].Leaders.First(l => l.Gamertag == "Zulu").Value, Is.EqualTo(8m), "Null punches in season 2 merges cleanly");
+            Assert.That(byId["swordKills"].Leaders.Single().Value, Is.EqualTo(3m));
+            Assert.That(byId["grabs"].Leaders.Single().Gamertag, Is.EqualTo("HalfGrab"), "ZeroAll with grabs=0 is excluded; HalfGrab shows total grabs");
+            Assert.That(byId.ContainsKey("battingAverage"), Is.False, "HalfGrab has only 30 grab games (< 50)");
+            Assert.That(byId.ContainsKey("scoringAverage"), Is.False);
+            Assert.That(byId.ContainsKey("combinedAverage"), Is.False);
+        }
+    }
+
+    [Test]
+    public async Task Leaderboards_StatBoards_OmitsWinPercentBoard_WhenAllQualifiedPlayersHaveZeroWins_AndCapsAt50()
+    {
+        var season = await AddSeason("AllZeroWinsAndCap", 2022, historical: true);
+        for (var i = 1; i <= 52; i++)
+        {
+            var u = await AddUser($"Player{i:D2}");
+            _context.PlayerSeasonStats.Add(PlayerSeasonStat.Seed(
+                new StatSheetTotals { Gamertag = $"Player{i:D2}", GamesPlayed = 55, Wins = 0, Losses = 55, Kills = i, Deaths = 0, Goals = i, CarrierKills = 0, Punches = 0 },
+                season.SeasonID, u.Id, 1));
+        }
+        await _context.SaveChangesAsync();
+
+        var boards = await NewLeaderboardsController().GetLeaderboards(null, CancellationToken.None);
+        var byId = boards.StatBoards.ToDictionary(b => b.Id);
+
+        using (Assert.EnterMultipleScope())
+        {
+            // All 52 players qualify (55 >= 50 GP) and have 0 wins (WinPercent == 0m) and 0 stops/G (StopsPerGame == 0.00m) -> rows.All(r => r.Value == 0)
+            Assert.That(byId.ContainsKey("winPercent"), Is.False, "All-zero rate board omitted");
+            Assert.That(byId.ContainsKey("stopsPerGame"), Is.False, "All-zero stops/game board omitted");
+            Assert.That(byId.ContainsKey("kdRatio"), Is.False, "0 deaths yields null K/D ratio");
+            Assert.That(byId["goals"].Leaders, Has.Count.EqualTo(50), "Top 50 cap applied");
         }
     }
 
@@ -668,5 +758,183 @@ public class SeasonSummaryAndLeaderboardsTests
         var results = await controller.SearchPlayers("Swe", CancellationToken.None);
 
         Assert.That(results.Select(r => (r.UserID, r.Name, r.PastGamertag)), Is.EqualTo(new[] { (many.Id, "Many Names Now", (string?)"Sweaty0") }));
+    }
+
+    private static readonly string[] ExpectedPrimaryStatBoardIds =
+    [
+        "goals", "goalsPerGame", "kills", "killsPerGame", "kdRatio", "kdSpread",
+        "carrierKills", "stopsPerGame", "assists", "gamesPlayed", "wins", "winPercent",
+        "sprees", "multiKills", "exterminations",
+    ];
+
+    private static readonly string[] ExpectedAceSolid = ["Ace", "Solid"];
+    private static readonly string[] ExpectedCarrierOnly = ["Carrier"];
+
+    [Test]
+    public async Task Leaderboards_StatBoards_IncludesAllPrimaryMetrics_AppliesFiftyGameMinimum_AndOmitsEmptyConditionals()
+    {
+        var season = await AddSeason("Fall League 2014", 2014, historical: true);
+        var ace = await AddUser("Ace");
+        var solid = await AddUser("Solid");
+        var cameo = await AddUser("Cameo");
+
+        _context.PlayerSeasonStats.AddRange(
+            PlayerSeasonStat.FromSheet(season.SeasonID, ace.Id, 1, new StatSheetTotals
+            {
+                Gamertag = "Ace", GamesPlayed = 60, Wins = 48, Losses = 12,
+                Goals = 120, Kills = 600, Deaths = 300, Assists = 72, CarrierKills = 90,
+                Sprees = 4, MultiKills = 9, Exterminations = 2,
+            }),
+            PlayerSeasonStat.FromSheet(season.SeasonID, solid.Id, 1, new StatSheetTotals
+            {
+                Gamertag = "Solid", GamesPlayed = 50, Wins = 25, Losses = 25,
+                Goals = 50, Kills = 150, Deaths = 300, Assists = 25, CarrierKills = 30,
+                Sprees = 1, MultiKills = 3, Exterminations = 1,
+            }),
+            PlayerSeasonStat.FromSheet(season.SeasonID, cameo.Id, 1, new StatSheetTotals
+            {
+                Gamertag = "Cameo", GamesPlayed = 49, Wins = 49, Losses = 0,
+                Goals = 120, Kills = 490, Deaths = 70, Assists = 12, CarrierKills = 50,
+            })
+        );
+        await _context.SaveChangesAsync();
+
+        var boards = await NewLeaderboardsController().GetLeaderboards(null, CancellationToken.None);
+        var byId = boards.StatBoards.ToDictionary(b => b.Id);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(byId.Keys, Is.EquivalentTo(ExpectedPrimaryStatBoardIds),
+                "All 15 primary boards present; conditional ball/grab boards omitted when unrecorded");
+
+            // Total board includes cameo and assigns competition tie ranks for 120 goals (Ace + Cameo tie #1, Solid #3)
+            var goals = byId["goals"].Leaders;
+            Assert.That(goals.Select(r => (r.Gamertag, r.Rank, r.ValueText)), Is.EqualTo(new[]
+            {
+                ("Ace", 1, "120"),
+                ("Cameo", 1, "120"),
+                ("Solid", 3, "50"),
+            }));
+
+            // Rate boards enforce the 50-game minimum (Cameo has 49 GP, excluded even with highest per-game rate)
+            Assert.That(byId["goalsPerGame"].Leaders.Select(r => r.Gamertag), Is.EqualTo(ExpectedAceSolid));
+            Assert.That(byId["winPercent"].Leaders.Select(r => (r.Gamertag, r.ValueText)), Is.EqualTo(new[]
+            {
+                ("Ace", "80%"),
+                ("Solid", "50%"),
+            }));
+            Assert.That(byId["kdSpread"].Leaders.Select(r => (r.Gamertag, r.ValueText)), Is.EqualTo(new[]
+            {
+                ("Cameo", "+420"),
+                ("Ace", "+300"),
+                ("Solid", "-150"),
+            }));
+        }
+    }
+
+    [Test]
+    public async Task Leaderboards_StatBoards_IncludesConditionalBallAndGrabStats_WhenRecorded()
+    {
+        var season = await AddSeason("Classic 2011", 2011, historical: true);
+        var carrier = await AddUser("Carrier");
+        var sprinter = await AddUser("Sprinter");
+
+        _context.PlayerSeasonStats.AddRange(
+            PlayerSeasonStat.FromSheet(season.SeasonID, carrier.Id, 1, new StatSheetTotals
+            {
+                Gamertag = "Carrier", GamesPlayed = 50, Wins = 35, Losses = 15,
+                Goals = 75, Kills = 300, Deaths = 200, Betrayals = 2,
+                Punches = 25, SwordKills = 14,
+                ExtendedMetricsJson = """{"grabs":100,"battingAverage":60,"scoringAverage":75,"combinedAverage":68}""",
+            }),
+            PlayerSeasonStat.FromSheet(season.SeasonID, sprinter.Id, 1, new StatSheetTotals
+            {
+                Gamertag = "Sprinter", GamesPlayed = 49, Wins = 40, Losses = 9,
+                Goals = 98, Kills = 240, Deaths = 100, Betrayals = 0,
+                Punches = 5, SwordKills = 4,
+                ExtendedMetricsJson = """{"grabs":110,"battingAverage":71,"scoringAverage":89,"combinedAverage":80}""",
+            })
+        );
+        await _context.SaveChangesAsync();
+
+        var boards = await NewLeaderboardsController().GetLeaderboards(null, CancellationToken.None);
+        var byId = boards.StatBoards.ToDictionary(b => b.Id);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(byId.ContainsKey("punches"), Is.True);
+            Assert.That(byId.ContainsKey("swordKills"), Is.True);
+            Assert.That(byId.ContainsKey("grabs"), Is.True);
+            Assert.That(byId.ContainsKey("battingAverage"), Is.True);
+            Assert.That(byId.ContainsKey("scoringAverage"), Is.True);
+            Assert.That(byId.ContainsKey("combinedAverage"), Is.True);
+
+            Assert.That(byId["punches"].Leaders.Select(r => (r.Gamertag, r.ValueText)), Is.EqualTo(new[]
+            {
+                ("Carrier", "25"),
+                ("Sprinter", "5"),
+            }));
+            Assert.That(byId["grabs"].Leaders.Select(r => (r.Gamertag, r.ValueText)), Is.EqualTo(new[]
+            {
+                ("Sprinter", "110"),
+                ("Carrier", "100"),
+            }));
+            Assert.That(byId["scoringAverage"].Leaders.Select(r => r.Gamertag), Is.EqualTo(ExpectedCarrierOnly),
+                "Average boards enforce MinRateGames = 50 on GrabGames");
+        }
+    }
+
+    [Test]
+    public async Task Leaderboards_StatBoards_ExcludesPartialGrabGamesAndMismatchedSheetAverages_FromGrabAverages()
+    {
+        var fullSeason = await AddSeason("Halo 3 Full Grabs", 2010, historical: false);
+        var partialSeason = await AddSeason("Halo 3 Partial Grabs", 2011, historical: false);
+        var sheetSeason = await AddSeason("Halo 3 Hidden Betrayals", 2009, historical: true);
+        var clean = await AddUser("Clean");
+        var partial = await AddUser("Partial");
+        var hiddenBetrayals = await AddUser("Hidden");
+
+        // Clean: 50 full-grab games -> 50 GrabGames, batting=60, scoring=50, combined=55
+        for (var i = 0; i < 50; i++)
+        {
+            var game = RecordedGame.Seed($"clean/{i}", gameVersionID: 1, seasonID: fullSeason.SeasonID);
+            var side = game.SeedSide(0, outcome: Outcomes.Won);
+            game.SeedPlayer(new RecordedPlayerLine(clean.Id, 0, "Clean", 6, 4, 0) { Goals = 1, Grabs = 2 }, side);
+            _context.RecordedGames.Add(game);
+        }
+
+        // Partial: 50 games in season, only 10 record grabs -> 20 grabs count on Grabs board, but 0 GrabGames so excluded from averages
+        for (var i = 0; i < 50; i++)
+        {
+            var game = RecordedGame.Seed($"partial/{i}", gameVersionID: 1, seasonID: partialSeason.SeasonID);
+            var side = game.SeedSide(0, outcome: Outcomes.Won);
+            game.SeedPlayer(new RecordedPlayerLine(partial.Id, 0, "Partial", 6, 4, 0) { Goals = 4, Grabs = i < 10 ? 2 : null }, side);
+            _context.RecordedGames.Add(game);
+        }
+
+        // Hidden: stored sheet with 60 GP and battingAverage relying on unrecorded betrayals -> excluded from averages
+        _context.PlayerSeasonStats.Add(PlayerSeasonStat.FromSheet(sheetSeason.SeasonID, hiddenBetrayals.Id, 1, new StatSheetTotals
+        {
+            Gamertag = "Hidden", GamesPlayed = 60, Wins = 40, Losses = 20,
+            Goals = 120, Kills = 300, Deaths = 200, Betrayals = 0,
+            ExtendedMetricsJson = """{"grabs":100,"battingAverage":65,"scoringAverage":120,"combinedAverage":93}""",
+        }));
+        await _context.SaveChangesAsync();
+
+        var boards = await NewLeaderboardsController().GetLeaderboards(null, CancellationToken.None);
+        var byId = boards.StatBoards.ToDictionary(b => b.Id);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(byId["grabs"].Leaders.Select(r => (r.Gamertag, r.ValueText)), Is.EqualTo(new[]
+            {
+                ("Hidden", "100"),
+                ("Clean", "100"),
+                ("Partial", "20"),
+            }));
+            Assert.That(byId["battingAverage"].Leaders.Select(r => (r.Gamertag, r.ValueText)), Is.EqualTo(new[] { ("Clean", "60") }));
+            Assert.That(byId["scoringAverage"].Leaders.Select(r => (r.Gamertag, r.ValueText)), Is.EqualTo(new[] { ("Clean", "50") }));
+            Assert.That(byId["combinedAverage"].Leaders.Select(r => (r.Gamertag, r.ValueText)), Is.EqualTo(new[] { ("Clean", "55") }));
+        }
     }
 }

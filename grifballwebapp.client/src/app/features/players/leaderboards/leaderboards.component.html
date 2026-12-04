@@ -33,61 +33,111 @@
   </div>
 
   @if (boards(); as b) {
-    <!-- Scrolls sideways on phones: focusable, so it scrolls with the keyboard too -->
-    <div class="hud-table-wrap" tabindex="0" role="region" [attr.aria-label]="tableLabel()"> <!-- //NOSONAR(S6845): a scrollable region, focusable so a keyboard can scroll it -->
-      @switch (board()) {
-        @case ('rings') {
-          <table class="board board--titles">
-            <thead><tr><th scope="col" class="hud-num">#</th><th scope="col">Player</th><th scope="col" class="hud-num">Titles</th><th scope="col">Seasons won</th></tr></thead>
-            <tbody>
-              @for (p of b.ringLeaders; track p.userID) {
-                <tr [class.board__row--highlighted]="spotlight()?.userID === p.userID">
-                  <td class="hud-num">{{p.rank}}</td>
-                  <td><a class="board__entity" [routerLink]="['/profile', p.userID]" [title]="p.gamertag">{{p.gamertag}}</a></td>
-                  <td class="hud-num">{{p.ringsCount}}</td>
-                  <td class="board__titles">@for (title of p.titles; track title.seasonID + title.tier; let last = $last) {<span class="board__title-item"><a [routerLink]="['/season', title.seasonID]"><span class="board__title-name">{{title.seasonName}}</span> ({{title.tier}})</a>@if (!last) {<span class="board__title-sep">, </span>}</span>}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
+    @if (board() === 'cards') {
+      <div class="lb-controls">
+        <input type="search" class="lb-search" placeholder="Filter by gamertag" aria-label="Filter players by gamertag" [value]="cardsQuery()" (input)="searchCards($event)">
+      </div>
+
+      @if (statCards().length > 0) {
+        <div class="hud-lb-grid">
+          @for (card of statCards(); track card.id) {
+            <section [id]="'alltime-card-' + card.id" class="hud-lb-card hud-panel hud-panel--chamfer" [attr.aria-labelledby]="'alltime-title-' + card.id">
+              <header class="lb-card__head hud-lb-card__head">
+                <div class="lb-card__title-wrap">
+                  <h2 [id]="'alltime-title-' + card.id" class="hud-lb-card__title">{{card.title}}</h2>
+                  @if (card.isRate) {
+                    <span class="hud-label lb-card__badge">Min 50 GP</span>
+                  }
+                </div>
+                @if (card.tableBoard; as tb) {
+                  <button type="button" class="hud-more lb-card__more" (click)="board.set(tb)">Full table<span class="visually-hidden"> for {{card.title}}</span> <span aria-hidden="true">&gt;</span></button>
+                }
+              </header>
+              <div class="lb-card__scroll hud-lb-card__scroll" tabindex="0" role="region" [attr.aria-label]="card.title + ' leaderboard'"> <!-- //NOSONAR(S6845): a scrollable region, focusable so a keyboard can scroll it -->
+                @if (card.filteredLeaders.length > 0) {
+                  <ol class="hud-lb-list">
+                    @for (r of card.filteredLeaders; track r.userID) {
+                      <li class="hud-lb-row" [class.board__row--highlighted]="spotlight()?.userID === r.userID">
+                        <span class="hud-lb-row__rank">{{r.rank}}</span>
+                        <div class="hud-lb-row__who">
+                          <a class="hud-lb-row__entity hud-text-link" [routerLink]="['/profile', r.userID]" [title]="r.gamertag">{{r.gamertag}}</a>
+                          <div class="hud-lb-row__meta hud-muted">{{r.gamesPlayed}} GP · {{r.seasonsCount}} {{r.seasonsCount === 1 ? 'Season' : 'Seasons'}}</div>
+                        </div>
+                        <span class="hud-lb-row__val">{{r.valueText}}</span>
+                      </li>
+                    }
+                  </ol>
+                } @else {
+                  <p class="hud-muted hud-lb-empty">No players match.</p>
+                }
+              </div>
+            </section>
+          }
+        </div>
+
+        @if (hasRateCard()) {
+          <p class="hud-muted lb-rate-note">Rate cards (per-game, K/D, Win %, averages) require at least 50 games played to rank.</p>
         }
-        @case ('dynasties') {
-          <table class="board board--titles">
-            <thead><tr><th scope="col" class="hud-num">#</th><th scope="col">Team</th><th scope="col" class="hud-num">Titles</th><th scope="col" class="hud-num">Seasons</th><th scope="col">Seasons won</th></tr></thead>
-            <tbody>
-              @for (t of b.dynasties; track t.latestTeamID) {
-                <tr>
-                  <td class="hud-num">{{t.rank}}</td>
-                  <td><a class="board__entity" [routerLink]="['/history', 'team', t.latestTeamID]" [title]="t.teamName">{{t.teamName}}</a></td>
-                  <td class="hud-num">{{t.championshipsCount}}</td>
-                  <td class="hud-num">{{t.seasonsActive}}</td>
-                  <td class="board__titles">@for (title of t.titles; track title.seasonID + title.tier; let last = $last) {<span class="board__title-item"><a [routerLink]="['/season', title.seasonID, 'team', title.teamID]"><span class="board__title-name">{{title.seasonName}}</span> ({{title.tier}})</a>@if (!last) {<span class="board__title-sep">, </span>}</span>}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        }
-        @default {
-          @if (metric(); as m) {
-            <table class="board">
-              <thead><tr><th scope="col" class="hud-num">#</th><th scope="col">Player</th><th scope="col" class="hud-num">{{m.title}}</th><th scope="col" class="hud-num">Games</th>@if (m.showPerGame) {<th scope="col" class="hud-num">Per game</th>}<th scope="col" class="hud-num">Seasons</th></tr></thead>
+      } @else {
+        <p class="hud-empty">No stat leaderboards available for the selected formats.</p>
+      }
+    } @else {
+      <!-- Scrolls sideways on phones: focusable, so it scrolls with the keyboard too -->
+      <div class="hud-table-wrap" tabindex="0" role="region" [attr.aria-label]="tableLabel()"> <!-- //NOSONAR(S6845): a scrollable region, focusable so a keyboard can scroll it -->
+        @switch (board()) {
+          @case ('rings') {
+            <table class="board board--titles">
+              <thead><tr><th scope="col" class="hud-num">#</th><th scope="col">Player</th><th scope="col" class="hud-num">Titles</th><th scope="col">Seasons won</th></tr></thead>
               <tbody>
-                @for (p of m.leaders; track p.userID) {
+                @for (p of b.ringLeaders; track p.userID) {
                   <tr [class.board__row--highlighted]="spotlight()?.userID === p.userID">
                     <td class="hud-num">{{p.rank}}</td>
                     <td><a class="board__entity" [routerLink]="['/profile', p.userID]" [title]="p.gamertag">{{p.gamertag}}</a></td>
-                    <td class="hud-num">{{p.statValue}}</td>
-                    <td class="hud-num">{{p.gamesPlayed}}@if (p.perGame != null && p.gamesDecidedByVote) {<span class="hud-muted"> ({{p.gamesDecidedByVote}} by vote or staff)</span>}</td>
-                    @if (m.showPerGame) {<td class="hud-num">{{p.perGameText}}</td>}
-                    <td class="hud-num">{{p.seasonsCount}}</td>
+                    <td class="hud-num">{{p.ringsCount}}</td>
+                    <td class="board__titles">@for (title of p.titles; track title.seasonID + title.tier; let last = $last) {<span class="board__title-item"><a [routerLink]="['/season', title.seasonID]"><span class="board__title-name">{{title.seasonName}}</span> ({{title.tier}})</a>@if (!last) {<span class="board__title-sep">, </span>}</span>}</td>
                   </tr>
                 }
               </tbody>
             </table>
           }
+          @case ('dynasties') {
+            <table class="board board--titles">
+              <thead><tr><th scope="col" class="hud-num">#</th><th scope="col">Team</th><th scope="col" class="hud-num">Titles</th><th scope="col" class="hud-num">Seasons</th><th scope="col">Seasons won</th></tr></thead>
+              <tbody>
+                @for (t of b.dynasties; track t.latestTeamID) {
+                  <tr>
+                    <td class="hud-num">{{t.rank}}</td>
+                    <td><a class="board__entity" [routerLink]="['/history', 'team', t.latestTeamID]" [title]="t.teamName">{{t.teamName}}</a></td>
+                    <td class="hud-num">{{t.championshipsCount}}</td>
+                    <td class="hud-num">{{t.seasonsActive}}</td>
+                    <td class="board__titles">@for (title of t.titles; track title.seasonID + title.tier; let last = $last) {<span class="board__title-item"><a [routerLink]="['/season', title.seasonID, 'team', title.teamID]"><span class="board__title-name">{{title.seasonName}}</span> ({{title.tier}})</a>@if (!last) {<span class="board__title-sep">, </span>}</span>}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+          @default {
+            @if (metric(); as m) {
+              <table class="board">
+                <thead><tr><th scope="col" class="hud-num">#</th><th scope="col">Player</th><th scope="col" class="hud-num">{{m.title}}</th><th scope="col" class="hud-num">Games</th>@if (m.showPerGame) {<th scope="col" class="hud-num">Per game</th>}<th scope="col" class="hud-num">Seasons</th></tr></thead>
+                <tbody>
+                  @for (p of m.leaders; track p.userID) {
+                    <tr [class.board__row--highlighted]="spotlight()?.userID === p.userID">
+                      <td class="hud-num">{{p.rank}}</td>
+                      <td><a class="board__entity" [routerLink]="['/profile', p.userID]" [title]="p.gamertag">{{p.gamertag}}</a></td>
+                      <td class="hud-num">{{p.statValue}}</td>
+                      <td class="hud-num">{{p.gamesPlayed}}@if (p.perGame != null && p.gamesDecidedByVote) {<span class="hud-muted"> ({{p.gamesDecidedByVote}} by vote or staff)</span>}</td>
+                      @if (m.showPerGame) {<td class="hud-num">{{p.perGameText}}</td>}
+                      <td class="hud-num">{{p.seasonsCount}}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
+          }
         }
-      }
-    </div>
+      </div>
+    }
   } @else if (loaded()) {
     <p class="hud-muted">The leaderboards couldn't be loaded.</p>
   } @else {

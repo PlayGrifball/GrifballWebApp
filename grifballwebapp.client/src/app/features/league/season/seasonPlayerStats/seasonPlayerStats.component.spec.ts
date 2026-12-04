@@ -10,7 +10,10 @@ function stat(id: number, gamertag: string, changes: Partial<SeasonPlayerStatDto
     playerSeasonStatID: id, userID: id + 100, gamertag, teamID: 40, teamName: 'Relentless', stintIndex: 1, isPlayoffs: false,
     isCombined: false, source: 'Manual', gamesPlayed: 10, wins: 7, losses: 3, goals: 5, kills: 50, deaths: 25, assists: 4,
     kdRatio: 2, kdSpread: 25, carrierKills: 6, sprees: 1, multiKills: 2, exterminations: 0, punches: null, roleNote: null, swordKills: null, tradeNote: null, winPercent: null,
-    grabs: null, battingAverage: null, scoringAverage: null, combinedAverage: null, ...changes,
+    grabs: null, battingAverage: null, scoringAverage: null, combinedAverage: null,
+    allPhasesBattingAverage: null, allPhasesScoringAverage: null, allPhasesCombinedAverage: null,
+    playerPhaseBattingAverage: null, playerPhaseScoringAverage: null, playerPhaseCombinedAverage: null,
+    playerSeasonBattingAverage: null, playerSeasonScoringAverage: null, playerSeasonCombinedAverage: null, ...changes,
   };
 }
 
@@ -124,6 +127,10 @@ describe('SeasonPlayerStatsComponent', () => {
 
       click('GP');
       expect(fixture.componentInstance.shown().map(p => p.gamesPlayed)).toEqual([12, 10]);
+
+      click('GP');
+      click('GP');
+      expect(header('GP').getAttribute('aria-sort')).toBe('descending');
     });
 
     it('sorts the combined rows under All', () => {
@@ -226,12 +233,223 @@ describe('SeasonPlayerStatsComponent', () => {
       expect(headers()).not.toContain('Bat Avg');
     });
   });
+
+  describe('leaderboard mode', () => {
+    async function loadLeaderboard(rows: SeasonPlayerStatDto[], hidePhases = false): Promise<void> {
+      fixture.componentRef.setInput('leaderboard', true);
+      fixture.componentRef.setInput('hidePhases', hidePhases);
+      await load(40, rows);
+    }
+
+    it('shows the # rank column, Rank by and Columns dropdowns side by side, all stats, and sub labels', async () => {
+      await loadLeaderboard([
+        stat(1, 'Alpha', { goals: 10, kills: 80, assists: 12, sprees: 4, multiKills: 3, exterminations: 1, gamesPlayed: 10 }),
+        stat(2, 'Bravo', { teamID: null, teamName: null, goals: 10, kills: 60, gamesPlayed: 6 }),
+        stat(3, 'Charlie', { goals: 4, kills: 20, gamesPlayed: 3, roleNote: 'Sub' }),
+      ]);
+
+      expect(headers().slice(0, 4)).toEqual(['#', 'Player', 'Team', 'GP']);
+      expect(headers()).toContain('Goals/G');
+      expect(headers()).toContain('Win %');
+      expect(headers()).toContain('Exterms');
+      expect(el().querySelectorAll('.stats-dropdowns mat-select')).toHaveSize(2);
+
+      const ranks = Array.from(el().querySelectorAll('tbody tr')).map(r => r.querySelector('td')!.textContent!.trim());
+      expect(ranks).toEqual(['1', '1', '3']);
+      expect(el().querySelectorAll('tbody tr')[1].textContent).toContain('Sub');
+      expect(el().querySelectorAll('tbody tr')[2].textContent).toContain('Sub');
+    });
+
+    it('puts under-5-GP players at the bottom unranked when ranking by a rate stat and shows the rate note', async () => {
+      await loadLeaderboard([
+        stat(1, 'SubStar', { gamesPlayed: 2, goals: 8, kills: 50, deaths: 5, kdRatio: 10 }),
+        stat(2, 'Starter', { gamesPlayed: 8, goals: 16, kills: 80, deaths: 40, kdRatio: 2 }),
+      ]);
+
+      fixture.componentInstance.setMetric('kdRatio');
+      fixture.detectChanges();
+
+      expect(players()).toEqual(['Starter', 'SubStar']);
+      const ranks = Array.from(el().querySelectorAll('tbody tr')).map(r => r.querySelector('td')!.textContent!.trim());
+      expect(ranks).toEqual(['1', '-Unranked']);
+      expect(el().querySelector('.stats-rate-note')!.textContent).toContain('Minimum 5 games played');
+    });
+
+    it('filters columns via the preset dropdown while keeping the ranked metric column visible', async () => {
+      await loadLeaderboard([stat(1, 'Alpha', { sprees: 5, exterminations: 2 })]);
+
+      fixture.componentInstance.selectedPreset.set('scoring');
+      fixture.detectChanges();
+      expect(headers()).toContain('Goals/G');
+      expect(headers()).not.toContain('W-L');
+      expect(headers()).not.toContain('K');
+      expect(headers()).not.toContain('Exterms');
+
+      fixture.componentInstance.selectedPreset.set('combat');
+      fixture.detectChanges();
+      expect(headers()).toContain('K');
+      expect(headers()).not.toContain('Goals');
+      expect(headers()).not.toContain('W-L');
+
+      fixture.componentInstance.selectedPreset.set('rates');
+      fixture.detectChanges();
+      expect(headers()).toContain('Win %');
+      expect(headers()).not.toContain('Goals');
+      expect(headers()).not.toContain('K');
+
+      fixture.componentInstance.setMetric('exterminations');
+      fixture.detectChanges();
+      expect(headers().some(h => h.startsWith('Exterms'))).toBeTrue();
+    });
+
+    it('supports interactive Rank by and Columns dropdowns and clicking metric headers to sort and flip direction', async () => {
+      await loadLeaderboard([
+        stat(1, 'Alpha', { goals: 10, kills: 30, wins: 5, losses: 5, gamesPlayed: 10 }),
+        stat(2, 'Bravo', { goals: 4, kills: 90, wins: 2, losses: 8, gamesPlayed: 10 }),
+      ]);
+
+      const selects = el().querySelectorAll<HTMLElement>('mat-select .mat-mdc-select-trigger');
+      // Open Rank by dropdown and pick Kills
+      selects[0].click();
+      fixture.detectChanges();
+      const killOpt = Array.from(document.querySelectorAll<HTMLElement>('mat-option')).find(o => o.textContent!.trim() === 'Kills')!;
+      killOpt.click();
+      fixture.detectChanges();
+      expect(players()).toEqual(['Bravo', 'Alpha']);
+
+      // Click Kills header to flip ascending, then W-L header to rank by Wins
+      const headerBtn = (prefix: string) => Array.from(el().querySelectorAll('thead th button')).find(b => b.textContent!.trim().startsWith(prefix)) as HTMLButtonElement;
+      headerBtn('K').click();
+      fixture.detectChanges();
+      expect(players()).toEqual(['Alpha', 'Bravo']);
+      expect(fixture.componentInstance.sortDirection()).toBe('asc');
+
+      headerBtn('W-L').click();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.activeMetric()).toBe('wins');
+      expect(players()).toEqual(['Alpha', 'Bravo']);
+
+      // Ranking by losses keeps W-L aria-label clear
+      fixture.componentInstance.setMetric('losses');
+      fixture.detectChanges();
+      expect(headerBtn('W-L').getAttribute('aria-label')).toBe('W-L, ranked by Losses');
+      headerBtn('W-L').click();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.sortDirection()).toBe('asc');
+
+      // Open Columns dropdown and choose Core
+      selects[1].click();
+      fixture.detectChanges();
+      const coreOpt = Array.from(document.querySelectorAll<HTMLElement>('mat-option')).find(o => o.textContent!.trim() === 'Core')!;
+      coreOpt.click();
+      fixture.detectChanges();
+      expect(headers()).not.toContain('Exterms');
+    });
+
+    it('hides the rate note when filtering hides all under-5-GP players and formats 0 GP rates as -', async () => {
+      await loadLeaderboard([
+        stat(1, 'SubStar', { gamesPlayed: 0, goals: 0, kills: 0, deaths: 0, kdRatio: null }),
+        stat(2, 'Starter', { gamesPlayed: 8, goals: 16, kills: 80, deaths: 40, kdRatio: 2 }),
+      ]);
+
+      fixture.componentInstance.setMetric('goalsPerGame');
+      fixture.detectChanges();
+      expect(el().querySelector('.stats-rate-note')).not.toBeNull();
+      expect(el().querySelectorAll('tbody tr')[1].textContent).toContain('-');
+
+      const input = el().querySelector<HTMLInputElement>('.stats-search')!;
+      input.value = 'Starter';
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(el().querySelector('.stats-rate-note')).toBeNull();
+    });
+
+    it('hides phase tabs when hidePhases is true', async () => {
+      await loadLeaderboard([stat(1, 'Alpha')], true);
+      expect(el().querySelector('[aria-label="Phase"]')).toBeNull();
+    });
+  });
+
+  describe('initialMetric, initialPhase, and reset on route changes', () => {
+    it('starts ranked by initialMetric and initialPhase, falls back when unavailable, and resets sortDirection when metric changes', async () => {
+      fixture.componentRef.setInput('leaderboard', true);
+      fixture.componentRef.setInput('initialMetric', 'punches');
+      fixture.componentRef.setInput('initialPhase', 'playoffs');
+      await load(41, [
+        stat(1, 'GoalLeader', { goals: 12, kills: 20, isPlayoffs: true }),
+        stat(2, 'KillLeader', { goals: 3, kills: 90, isPlayoffs: true }),
+        stat(3, 'RegOnly', { goals: 99, kills: 99, isPlayoffs: false }),
+      ]);
+
+      // punches is unavailable on this season -> falls back to goals
+      expect(fixture.componentInstance.activeMetric()).toBe('goals');
+      expect(players()).toEqual(['GoalLeader', 'KillLeader']);
+
+      // Flip sort direction twice (desc -> asc -> desc), then change initialMetric -> direction resets to desc
+      fixture.componentInstance.sortBy('goals');
+      fixture.detectChanges();
+      expect(fixture.componentInstance.sortDirection()).toBe('asc');
+      fixture.componentInstance.sortByMetric('goals');
+      fixture.detectChanges();
+      expect(fixture.componentInstance.sortDirection()).toBe('desc');
+
+      fixture.componentRef.setInput('initialMetric', 'kills');
+      fixture.detectChanges();
+      expect(fixture.componentInstance.activeMetric()).toBe('kills');
+      expect(fixture.componentInstance.sortDirection()).toBe('desc');
+      expect(players()).toEqual(['KillLeader', 'GoalLeader']);
+    });
+
+    it('keeps ball and grab metrics and columns in leaderboard mode, falls back on unknown preset, and resets state on team change', async () => {
+      fixture.componentRef.setInput('leaderboard', true);
+      fixture.componentRef.setInput('hidePhases', true);
+      fixture.componentRef.setInput('initialPhase', 'playoffs');
+      await load(42, [
+        stat(1, 'Alpha', { isPlayoffs: false, punches: 15, swordKills: 4, grabs: 12, battingAverage: 55, scoringAverage: 70, combinedAverage: 62.5 }),
+        stat(2, 'SubPlayer', { isPlayoffs: true, roleNote: 'Sub', punches: 2, swordKills: 1, grabs: 20, battingAverage: 60, scoringAverage: 80, combinedAverage: 70 }),
+      ], 40);
+
+      expect(fixture.componentInstance.availableMetrics().some(m => m.id === 'punches')).toBeTrue();
+      expect(fixture.componentInstance.availableMetrics().some(m => m.id === 'grabs')).toBeTrue();
+      expect(players()).toEqual(['Alpha', 'SubPlayer']);
+      expect(el().querySelectorAll('tbody tr')[1].textContent).toContain('Sub');
+
+      fixture.componentInstance.selectedPreset.set('unknown' as never);
+      fixture.componentInstance.setMetric('punches');
+      fixture.detectChanges();
+      expect(headers().some(h => h.startsWith('Punches'))).toBeTrue();
+      expect(headers()).toContain('Grabs');
+
+      // Switch to a non-leaderboard basic mode and confirm sortByMetric/metricHeader are harmless and non-basic columns ignore clicks
+      fixture.componentRef.setInput('leaderboard', false);
+      fixture.detectChanges();
+      fixture.componentInstance.sortByMetric('kills');
+      expect(fixture.componentInstance.metricHeader('goals').ariaSort).toBe('none');
+      fixture.componentInstance.onColumnSort(fixture.componentInstance.visibleTableColumns().find(c => c.basicSort == null)!);
+      expect(fixture.componentInstance.sort()).toBeNull();
+    });
+
+    it('hides the Phase column when hidePhases is true even if initialPhase is set', async () => {
+      fixture.componentRef.setInput('leaderboard', true);
+      fixture.componentRef.setInput('hidePhases', true);
+      fixture.componentRef.setInput('initialPhase', 'playoffs');
+      await load(40, [stat(1, 'Alpha', { isPlayoffs: false, goals: 10 })]);
+
+      expect(fixture.componentInstance.showPhase()).toBeFalse();
+      expect(headers()).not.toContain('Phase');
+    });
+  });
 });
 
 describe('SeasonPlayerStatsComponent failing', () => {
-  it('shows an empty table when the stats cannot be loaded', async () => {
+  let http: HttpTestingController;
+  beforeEach(() => {
     TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([])] });
-    const http = TestBed.inject(HttpTestingController);
+    http = TestBed.inject(HttpTestingController);
+  });
+  afterEach(() => http.verify());
+
+  it('shows an empty table when the stats cannot be loaded', async () => {
     const fixture = TestBed.createComponent(SeasonPlayerStatsComponent);
     fixture.componentRef.setInput('seasonID', 3);
     fixture.detectChanges();
@@ -243,8 +461,6 @@ describe('SeasonPlayerStatsComponent failing', () => {
   });
 
   it("shows nothing for a team whose stats cannot be loaded", async () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([])] });
-    const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(SeasonPlayerStatsComponent);
     fixture.componentRef.setInput('seasonID', 3);
     fixture.componentRef.setInput('teamID', 9);

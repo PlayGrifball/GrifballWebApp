@@ -200,17 +200,38 @@ public class SeasonService
     }
 
     /// <summary>Every player's stats of the season (regular season and playoffs, each team), most goals first:
-    /// from its games where it has them, otherwise the totals stored for it (<see cref="SeasonStatsService"/>).</summary>
+    /// from its games where it has them, otherwise the totals stored for it (<see cref="SeasonStatsService"/>). Each row
+    /// has the player's averages over the rows the client puts together (both phases on its team; every team in its phase;
+    /// the whole season), which the client can't count (they need betrayals). Counted over every team's rows, whatever
+    /// <paramref name="teamID"/> keeps.</summary>
     public async Task<List<SeasonPlayerStatDto>> GetSeasonPlayerStats(int seasonID, int? teamID = null, CancellationToken ct = default)
     {
         var lines = await _stats.GetAsync(seasonID: seasonID, ct: ct);
-        return lines.Where(l => teamID is null || l.TeamID == teamID).Select(SeasonPlayerStatDto.From<SeasonPlayerStatDto>)
+        var onTeam = AveragesBy(lines, l => (l.UserID, l.TeamID));
+        var inPhase = AveragesBy(lines, l => (l.UserID, l.IsPlayoffs));
+        var inSeason = AveragesBy(lines, l => l.UserID);
+        return lines.Where(l => teamID is null || l.TeamID == teamID).Select(l =>
+            {
+                var row = SeasonPlayerStatDto.From<SeasonPlayerStatDto>(l);
+                var team = onTeam[(l.UserID, l.TeamID)];
+                var phase = inPhase[(l.UserID, l.IsPlayoffs)];
+                var season = inSeason[l.UserID];
+                (row.AllPhasesBattingAverage, row.AllPhasesScoringAverage, row.AllPhasesCombinedAverage) = (team?.Batting, team?.Scoring, team?.Combined);
+                (row.PlayerPhaseBattingAverage, row.PlayerPhaseScoringAverage, row.PlayerPhaseCombinedAverage) = (phase?.Batting, phase?.Scoring, phase?.Combined);
+                (row.PlayerSeasonBattingAverage, row.PlayerSeasonScoringAverage, row.PlayerSeasonCombinedAverage) = (season?.Batting, season?.Scoring, season?.Combined);
+                return row;
+            })
             .OrderByDescending(s => s.Goals)
             .ThenByDescending(s => s.Kills)
             .ThenBy(s => s.Gamertag)
             .ThenBy(s => s.IsPlayoffs)
             .ToList();
     }
+
+    /// <summary>grifball.com's averages of each group of lines (<see cref="StatMath.GrifballComAveragesOver"/>).</summary>
+    private static Dictionary<TKey, (decimal Batting, decimal Scoring, decimal Combined)?> AveragesBy<TKey>(List<SeasonStatLine> lines, Func<SeasonStatLine, TKey> key)
+        where TKey : notnull
+        => lines.GroupBy(key).ToDictionary(g => g.Key, g => StatMath.GrifballComAveragesOver(g.ToList()));
 
     /// <summary>
     /// The season list: every season <paramref name="viewer"/> may see (<see cref="SeasonVisibility.Visible"/>: started or

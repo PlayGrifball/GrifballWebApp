@@ -51,7 +51,7 @@
   }
   }
 
-  <app-season-tabs [seasonID]="shownSeasonID()" [active]="view()" />
+  <app-season-tabs [seasonID]="shownSeasonID()" [active]="view()" [showLeaderboards]="summary() == null || summary()!.playerStatCount > 0" />
 
   @if (formatNotice(); as notice) {
     <app-data-notice [message]="notice" />
@@ -133,9 +133,9 @@
         <app-season-awards [awards]="summary()!.awards" [seasonID]="shownSeasonID()" />
       }
       @if (summary()?.playerStatCount) {
-        <section class="hud-section" aria-labelledby="season-players">
+        <section #seasonPlayersSection class="hud-section" aria-labelledby="season-players">
           <h2 id="season-players" class="hud-h2">Player stats</h2>
-          <app-season-player-stats [seasonID]="shownSeasonID()" />
+          <app-season-player-stats [seasonID]="shownSeasonID()" [leaderboard]="true" [hidePhases]="isTournament()" [initialMetric]="rankByMetric()" [initialPhase]="initialPhase()" />
         </section>
       }
       @if (shownSeasonID()) {

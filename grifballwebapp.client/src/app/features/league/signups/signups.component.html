@@ -4,7 +4,7 @@
   <h1 id="tableLabel" class="hud-title">Signups</h1>
 </div>
 
-<app-season-tabs [seasonID]="shownSeasonID()" active="signups" />
+<app-season-tabs [seasonID]="shownSeasonID()" active="signups" [showLeaderboards]="summary() == null || summary()!.playerStatCount > 0" />
 
 @if (noSignups()) {
 <app-data-notice message="Signups weren't recorded for this season." [sourceUrl]="summary()?.historicalSourceUrl" />

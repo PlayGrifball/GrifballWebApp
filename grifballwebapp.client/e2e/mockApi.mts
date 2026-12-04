@@ -378,6 +378,15 @@ const profileStats = (userID: number, gamertag: string | null): ProfileStatsDto 
       battingAverage: null,
       scoringAverage: null,
       combinedAverage: null,
+      allPhasesBattingAverage: null,
+      allPhasesScoringAverage: null,
+      allPhasesCombinedAverage: null,
+      playerPhaseBattingAverage: null,
+      playerPhaseScoringAverage: null,
+      playerPhaseCombinedAverage: null,
+      playerSeasonBattingAverage: null,
+      playerSeasonScoringAverage: null,
+      playerSeasonCombinedAverage: null,
       score: null,
       damageDealt: null,
       damageTaken: null,
@@ -430,6 +439,9 @@ const historicalStat = (id: number, gamertag: string, teamID: number, goals: num
   tradeNote: null, roleNote: null, stintIndex: 1, isPlayoffs, isCombined: false, source: 'Manual', gamesPlayed: 10, wins: 6, losses: 4,
   winPercent: 60, goals, kills: 60 + goals, deaths: 40, assists: 5, kdRatio: 1.5, kdSpread: 20 + goals, carrierKills: 4, sprees: 2,
   multiKills: 3, exterminations: 0, punches: null, swordKills: null, grabs: null, battingAverage: null, scoringAverage: null, combinedAverage: null,
+  allPhasesBattingAverage: null, allPhasesScoringAverage: null, allPhasesCombinedAverage: null,
+  playerPhaseBattingAverage: null, playerPhaseScoringAverage: null, playerPhaseCombinedAverage: null,
+  playerSeasonBattingAverage: null, playerSeasonScoringAverage: null, playerSeasonCombinedAverage: null,
 });
 const historicalStats = [
   historicalStat(1, 'Legendary', 41, 14), historicalStat(2, 'Old Timer', 41, 9), historicalStat(3, 'Bench Boss', 42, 7),
@@ -715,6 +727,26 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
               killLeaders: [leader(1, 117, 'MasterChief117', 640, 21.33)],
               gamesPlayedLeaders: [leader(1, 501, 'Legendary', 30, null)],
               carrierStopLeaders: [leader(1, 501, 'Legendary', 45, 1.5)],
+              statBoards: [
+                {
+                  id: 'goals',
+                  title: 'Goals',
+                  isRate: false,
+                  leaders: [
+                    { rank: 1, userID: 501, gamertag: 'Legendary', value: 120, valueText: '120', gamesPlayed: 30, gamesDecidedByVote: 0, seasonsCount: 4 },
+                    { rank: 2, userID: 117, gamertag: 'MasterChief117', value: 88, valueText: '88', gamesPlayed: 30, gamesDecidedByVote: 0, seasonsCount: 3 },
+                    ...Array.from({ length: 10 }, (_, i) => ({
+                      rank: i + 3, userID: 600 + i, gamertag: `VetScorer${i + 1}`, value: 70 - i * 4, valueText: `${70 - i * 4}`,
+                      gamesPlayed: 55, gamesDecidedByVote: 0, seasonsCount: 2,
+                    })),
+                  ],
+                },
+                { id: 'goalsPerGame', title: 'Goals / Game', isRate: true, leaders: [{ rank: 1, userID: 501, gamertag: 'Legendary', value: 4, valueText: '4.00', gamesPlayed: 30, gamesDecidedByVote: 0, seasonsCount: 4 }] },
+                { id: 'kills', title: 'Kills', isRate: false, leaders: [{ rank: 1, userID: 117, gamertag: 'MasterChief117', value: 640, valueText: '640', gamesPlayed: 30, gamesDecidedByVote: 0, seasonsCount: 3 }] },
+                { id: 'gamesPlayed', title: 'Games played', isRate: false, leaders: [{ rank: 1, userID: 501, gamertag: 'Legendary', value: 30, valueText: '30', gamesPlayed: 30, gamesDecidedByVote: 0, seasonsCount: 4 }] },
+                { id: 'carrierKills', title: 'Carrier stops', isRate: false, leaders: [{ rank: 1, userID: 501, gamertag: 'Legendary', value: 45, valueText: '45', gamesPlayed: 30, gamesDecidedByVote: 0, seasonsCount: 4 }] },
+                { id: 'sprees', title: 'Sprees', isRate: false, leaders: [{ rank: 1, userID: 117, gamertag: 'MasterChief117', value: 24, valueText: '24', gamesPlayed: 30, gamesDecidedByVote: 0, seasonsCount: 3 }] },
+              ],
             }),
     // Format: Tournament alone: the tournaments' titles and games only
     '/api/leaderboards?formats=Tournament': answer('getLeaderboards', {
@@ -725,6 +757,9 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
               killLeaders: [leader(1, 12, 'Banshee Bri', 140, 14)],
               gamesPlayedLeaders: [leader(1, 12, 'Banshee Bri', 10, null)],
               carrierStopLeaders: [leader(1, 117, 'MasterChief117', 12, 1.2)],
+              statBoards: [
+                { id: 'goals', title: 'Goals', isRate: false, leaders: [{ rank: 1, userID: 12, gamertag: 'Banshee Bri', value: 31, valueText: '31', gamesPlayed: 10, gamesDecidedByVote: 0, seasonsCount: 2 }] },
+              ],
             }),
     '/api/leaderboards/player-rank': answer('getPlayerRank', {
               userID: 501,

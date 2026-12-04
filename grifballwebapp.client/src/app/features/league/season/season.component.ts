@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, numberAttribute } from '@angular/core';
+import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, ElementRef, inject, input, numberAttribute, OnInit, viewChild } from '@angular/core';
 import { RouterModule } from '@angular/router';
 import { ScheduleListComponent } from "./scheduleList/scheduleList.component";
 import { PlayoffBracketComponent } from './playoffBracket/playoffBracket.component';
@@ -17,6 +17,7 @@ import { fromRequiredApiDate } from '@shared/apiDates';
 import { SeasonChampionsComponent } from './seasonChampions/seasonChampions.component';
 import { SeasonAwardsComponent } from './seasonAwards/seasonAwards.component';
 import { SeasonPlayerStatsComponent } from './seasonPlayerStats/seasonPlayerStats.component';
+import { type LeaderboardMetric, METRIC_MAP, type StatPhase } from './seasonPlayerStats/seasonLeaderboard';
 import { VodListComponent } from '@shared/vodList/vodList.component';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { SeasonStore } from './season.store';
@@ -87,6 +88,20 @@ export class SeasonComponent implements OnInit {
 
   /** The ?tab= query parameter. */
   readonly tab = input<string | null | undefined>();
+  /** Optional ?rankBy= query parameter passed from a Season Leaderboard card. */
+  readonly rankBy = input<string | null | undefined>();
+  readonly rankByMetric = computed<LeaderboardMetric | null>(() => {
+    const m = this.rankBy() as LeaderboardMetric | null | undefined;
+    return m && METRIC_MAP.has(m) ? m : null;
+  });
+  /** Optional ?phase= query parameter passed from a Season Leaderboard card. */
+  readonly phase = input<string | null | undefined>();
+  readonly initialPhase = computed<StatPhase | null>(() => {
+    const p = this.phase();
+    return p === 'all' || p === 'regular' || p === 'playoffs' ? p : null;
+  });
+  private readonly seasonPlayersSection = viewChild<ElementRef<HTMLElement>>('seasonPlayersSection');
+  private scrolledForRankBy: string | null = null;
   readonly view = computed<SeasonView>(() => {
     const tab = this.tab();
     return tab === 'schedule' || tab === 'bracket' ? tab : 'overview';
@@ -141,6 +156,20 @@ export class SeasonComponent implements OnInit {
     describePage(() => {
       const summary = this.summary();
       return summary ? describeSeason(summary) : null;
+    });
+    afterRenderEffect(() => {
+      const metric = this.rankByMetric();
+      const section = this.seasonPlayersSection()?.nativeElement;
+      if (!metric || !section) {
+        this.scrolledForRankBy = null;
+        return;
+      }
+      const key = `${this.shownSeasonID()}:${metric}`;
+      if (this.scrolledForRankBy === key)
+        return;
+      this.scrolledForRankBy = key;
+      const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      section.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
     });
   }
 

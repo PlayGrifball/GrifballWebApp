@@ -7,7 +7,7 @@
   <h1 class="hud-title">Player Grades</h1>
 </div>
 
-<app-season-tabs [seasonID]="seasonID()" active="grades" />
+<app-season-tabs [seasonID]="seasonID()" active="grades" [showLeaderboards]="summary() == null || summary()!.playerStatCount > 0" />
 
 @if (noMatches()) {
   <app-data-notice message="Player grades come from a season's Halo Infinite matches, and none were recorded for this season." [sourceUrl]="summary()?.historicalSourceUrl" />

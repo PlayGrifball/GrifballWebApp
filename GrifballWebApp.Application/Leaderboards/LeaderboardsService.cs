@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using GrifballWebApp.Application.Seasons;
@@ -31,8 +32,10 @@ public enum LeaderboardFilter
 public class LeaderboardsService
 {
     private const int PlayersShown = 100;
+    private const int CardPlayersShown = 50;
+    private const int MinRateGames = 50;
     private const int TeamsShown = 100;
-    private const string CacheKey = "leaderboards";
+    private const string CacheKey = "leaderboards:v2";
     private static readonly TimeSpan CacheFor = TimeSpan.FromMinutes(5);
     private static readonly LeaderboardFilter[] AllFormats = [LeaderboardFilter.LeagueSeason, LeaderboardFilter.Tournament, LeaderboardFilter.LateLeague];
 
@@ -238,8 +241,9 @@ public class LeaderboardsService
             var careers = new List<PlayerCareer>();
             foreach (var player in stats.GroupBy(s => s.UserID))
             {
-                var name = names.GetValueOrDefault(player.Key) ?? player.First().Gamertag;
-                careers.Add(new PlayerCareer(player.Key, name, CareerTotals.AcrossGames(player)));
+                var lines = player.ToList();
+                var name = names.GetValueOrDefault(player.Key) ?? lines[0].Gamertag;
+                careers.Add(new PlayerCareer(player.Key, name, CareerTotals.AcrossGames(lines), ExtraTotals(lines)));
             }
 
             return new CareersData(names, careers);
@@ -375,12 +379,13 @@ public class LeaderboardsService
             KillLeaders = Leaders(careers.AcrossGames, c => c.Kills, c => StatMath.PerGame(c.Kills, c.GamesWithStats), c => c.KdRatio is decimal kd ? $"{kd} K/D" : null),
             GamesPlayedLeaders = Leaders(careers.AcrossGames, c => c.GamesPlayed, _ => null, c => Seasons(c.SeasonsCount)),
             CarrierStopLeaders = Leaders(careers.AcrossGames, c => c.CarrierKills ?? 0, c => c.StopsPerGame, c => $"{c.GamesPlayed} GP"),
+            StatBoards = BuildStatBoards(careers.AcrossGames),
         };
     }
 
     /// <summary>Ranks a board sorted most first, in standard competition ranking: ties share a rank, and the next rank skips
     /// as many places as were tied (1, 1, 3).</summary>
-    private static void AssignRanks<T>(List<T> list, Func<T, long> getValue) where T : IRanked
+    private static void AssignRanks<T>(List<T> list, Func<T, decimal> getValue) where T : IRanked
     {
         var rank = 1;
         for (var i = 0; i < list.Count; i++)
@@ -389,6 +394,127 @@ public class LeaderboardsService
                 rank = i + 1;
             list[i].Rank = rank;
         }
+    }
+
+    private sealed record StatBoardSpec(
+        string Id,
+        string Title,
+        bool IsRate,
+        Func<PlayerCareer, decimal?> Value,
+        Func<decimal, string> Format);
+
+    private static readonly StatBoardSpec[] StatBoardSpecs =
+    [
+        new("goals", "Goals", false, p => Positive(p.Totals.Goals), IntText),
+        new("goalsPerGame", "Goals / Game", true, p => MinGames(p.Totals.GamesWithStats, p.Totals.GoalsPerGame), RateText),
+        new("kills", "Kills", false, p => Positive(p.Totals.Kills), IntText),
+        new("killsPerGame", "Kills / Game", true, p => MinGames(p.Totals.GamesWithStats, StatMath.PerGame(p.Totals.Kills, p.Totals.GamesWithStats)), RateText),
+        new("kdRatio", "K/D", true, p => MinGames(p.Totals.GamesWithStats, p.Totals.KdRatio), DecimalText),
+        new("kdSpread", "K/D Spread (+/-)", false, p => MinGames(p.Totals.GamesWithStats, p.Totals.KdSpread, 1), SpreadText),
+        new("carrierKills", "Carrier stops", false, p => Positive(p.Totals.CarrierKills), IntText),
+        new("stopsPerGame", "Stops / Game", true, p => MinGames(p.Extra?.StopGames ?? p.Totals.GamesWithStats, p.Totals.StopsPerGame), RateText),
+        new("assists", "Assists", false, p => Positive(p.Totals.Assists), IntText),
+        new("gamesPlayed", "Games played", false, p => Positive(p.Totals.GamesPlayed), IntText),
+        new("wins", "Wins", false, p => Positive(p.Totals.Wins), IntText),
+        new("winPercent", "Win %", true, p => MinGames(p.Totals.GamesPlayed, p.Totals.WinPercent), PercentText),
+        new("sprees", "Sprees", false, p => Positive(p.Extra?.Sprees), IntText),
+        new("multiKills", "MultiKills", false, p => Positive(p.Extra?.MultiKills), IntText),
+        new("exterminations", "Exterminations", false, p => Positive(p.Extra?.Exterminations), IntText),
+        new("punches", "Punches", false, p => Positive(p.Extra?.Punches), IntText),
+        new("swordKills", "Sword kills", false, p => Positive(p.Extra?.SwordKills), IntText),
+        new("grabs", "Grabs", false, p => Positive(p.Extra?.Grabs), IntText),
+        new("battingAverage", "Batting avg", true, p => GrabRate(p.Extra, e => e.BattingAverage), DecimalText),
+        new("scoringAverage", "Scoring avg", true, p => GrabRate(p.Extra, e => e.ScoringAverage), DecimalText),
+        new("combinedAverage", "Combined avg", true, p => GrabRate(p.Extra, e => e.CombinedAverage), DecimalText),
+    ];
+
+    private static List<StatLeaderboardDto> BuildStatBoards(List<PlayerCareer> players)
+    {
+        var boards = new List<StatLeaderboardDto>(StatBoardSpecs.Length);
+        foreach (var spec in StatBoardSpecs)
+        {
+            var board = BuildOneStatBoard(spec, players);
+            if (board is not null)
+                boards.Add(board);
+        }
+        return boards;
+    }
+
+    private static StatLeaderboardDto? BuildOneStatBoard(StatBoardSpec spec, List<PlayerCareer> players)
+    {
+        var rows = players
+            .Select(p => (Player: p, Value: spec.Value(p)))
+            .Where(x => x.Value.HasValue)
+            .OrderByDescending(x => x.Value!.Value)
+            .ThenByDescending(x => x.Player.Totals.Goals.GetValueOrDefault())
+            .ThenByDescending(x => x.Player.Totals.Kills)
+            .ThenBy(x => x.Player.Gamertag, StringComparer.Ordinal)
+            .Take(CardPlayersShown)
+            .Select(x => new StatLeaderRowDto
+            {
+                UserID = x.Player.UserID,
+                Gamertag = x.Player.Gamertag,
+                Value = x.Value!.Value,
+                ValueText = spec.Format(x.Value.Value),
+                GamesPlayed = x.Player.Totals.GamesPlayed,
+                GamesDecidedByVote = x.Player.Totals.GamesDecidedByVote,
+                SeasonsCount = x.Player.Totals.SeasonsCount,
+            })
+            .ToList();
+
+        if (rows.Count == 0 || rows.All(r => r.Value == 0))
+            return null;
+
+        AssignRanks(rows, r => r.Value);
+        return new StatLeaderboardDto
+        {
+            Id = spec.Id,
+            Title = spec.Title,
+            IsRate = spec.IsRate,
+            Leaders = rows,
+        };
+    }
+
+    private static decimal? Positive(long? val) => val is > 0 ? val.Value : null;
+    private static decimal? MinGames(int games, decimal? val, int min = MinRateGames) => games >= min ? val : null;
+    private static decimal? GrabRate(PlayerBoardMetrics? extra, Func<PlayerBoardMetrics, decimal?> pick) =>
+        extra is { GrabGames: >= MinRateGames } ? pick(extra) : null;
+    private static string IntText(decimal val) => ((long)val).ToString(CultureInfo.InvariantCulture);
+    private static string RateText(decimal val) => val.ToString("0.00", CultureInfo.InvariantCulture);
+    private static string DecimalText(decimal val) => val.ToString(CultureInfo.InvariantCulture);
+    private static string PercentText(decimal val) => $"{val.ToString(CultureInfo.InvariantCulture)}%";
+    private static string SpreadText(decimal val) => val > 0 ? $"+{(long)val}" : ((long)val).ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// All-time card totals beyond <see cref="CareerTotals.AcrossGames"/>: intentionally aggregates sprees, multi-kills,
+    /// exterminations, punches, sword kills, and grabs across the selected formats' games. Grab averages only include lines
+    /// whose own averages match their totals (<see cref="StatMath.HasItsOwnAverages"/>), so partial-grab match lines and
+    /// sheets with unrecorded betrayals don't skew Scoring/Batting avg or inflate <c>GrabGames</c>.
+    /// </summary>
+    private static PlayerBoardMetrics ExtraTotals(List<StatLine> lines)
+    {
+        var stopGames = lines.Where(s => s.RecordsCarrierKills).Sum(s => s.GamesWithStats);
+        int? punches = lines.Any(s => s.Punches.HasValue) ? lines.Sum(s => s.Punches ?? 0) : null;
+        int? swordKills = lines.Any(s => s.SwordKills.HasValue) ? lines.Sum(s => s.SwordKills ?? 0) : null;
+        var grabLines = lines.Where(s => s.Grabs.HasValue).ToList();
+        int? grabs = grabLines.Count > 0 ? grabLines.Sum(s => s.Grabs!.Value) : null;
+        var averageLines = lines.Where(StatMath.HasItsOwnAverages).ToList();
+        var grabGames = averageLines.Sum(s => s.GamesWithStats);
+        decimal? bat = null, score = null, comb = null;
+        if (averageLines.Sum(s => s.Grabs ?? 0) > 0 && StatMath.GrifballComAveragesOver(averageLines) is { } averages)
+            (bat, score, comb) = averages;
+        return new PlayerBoardMetrics(
+            lines.Sum(s => s.Sprees),
+            lines.Sum(s => s.MultiKills),
+            lines.Sum(s => s.Exterminations),
+            stopGames,
+            punches,
+            swordKills,
+            grabs,
+            grabGames,
+            bat,
+            score,
+            comb);
     }
 
     private static List<MetricLeaderDto> Leaders(List<PlayerCareer> players, Func<GameCareerSummaryDto, long> value,
@@ -416,7 +542,20 @@ public class LeaderboardsService
         return leaders;
     }
 
-    private sealed record PlayerCareer(int UserID, string Gamertag, GameCareerSummaryDto Totals);
+    private sealed record PlayerBoardMetrics(
+        int Sprees,
+        int MultiKills,
+        int Exterminations,
+        int StopGames,
+        int? Punches,
+        int? SwordKills,
+        int? Grabs,
+        int GrabGames,
+        decimal? BattingAverage,
+        decimal? ScoringAverage,
+        decimal? CombinedAverage);
+
+    private sealed record PlayerCareer(int UserID, string Gamertag, GameCareerSummaryDto Totals, PlayerBoardMetrics? Extra = null);
 
     /// <summary>What <see cref="Careers"/> is made from, as it is cached: its lookups and rankings are made again on reading.</summary>
     private sealed record CareersData(Dictionary<int, string?> Names, List<PlayerCareer> AcrossGames);

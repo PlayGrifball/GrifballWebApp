@@ -4,6 +4,7 @@
 import { DynastyDto } from '../models/dynasty-dto';
 import { MetricLeaderDto } from '../models/metric-leader-dto';
 import { RingLeaderDto } from '../models/ring-leader-dto';
+import { StatLeaderboardDto } from '../models/stat-leaderboard-dto';
 
 /**
  * The all-time leaderboards: titles, and career totals over every season's stats.
@@ -15,4 +16,9 @@ export interface LeaderboardsDto {
   goalLeaders: Array<MetricLeaderDto>;
   killLeaders: Array<MetricLeaderDto>;
   ringLeaders: Array<RingLeaderDto>;
+
+  /**
+   * Career stat leaderboards matching the Season Leaderboards cards (Top 50 each, 50 GP minimum on rate stats).
+   */
+  statBoards: Array<StatLeaderboardDto>;
 }

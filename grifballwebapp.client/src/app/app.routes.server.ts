@@ -17,6 +17,7 @@ export const serverRoutes: ServerRoute[] = [
     'season/:seasonID/teams',
     'season/:seasonID/draft',
     'season/:seasonID/team/:teamID',
+    'season/:seasonID/leaderboards',
     'season/:seasonID/playergrades',
     'seasonmatch/:seasonMatchID',
     'match/:matchID',

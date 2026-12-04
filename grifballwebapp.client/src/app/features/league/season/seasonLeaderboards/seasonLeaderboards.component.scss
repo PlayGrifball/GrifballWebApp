@@ -1,0 +1,13 @@
+:host { display: block; }
+.leaderboards-kicker { text-decoration: none; &:hover, &:focus-visible { text-decoration: underline; } }
+.lb-controls { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
+.lb-search { min-width: 260px; min-height: var(--hud-input-height); padding: 10px 14px; border: 1px solid var(--hud-control-outline); background: var(--hud-input); color: var(--hud-text); font-size: var(--hud-text-table); }
+.lb-card__head { min-height: 56px; }
+.lb-card__title-wrap { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.lb-card__badge { color: var(--hud-muted); }
+.lb-card__more { align-self: center; white-space: nowrap; min-width: 44px; min-height: 44px; }
+.lb-card__scroll { max-height: 440px; }
+.lb-row--unranked .lb-row__rank { color: var(--hud-muted); opacity: 0.72; }
+.lb-row__team { display: inline; }
+.lb-rate-note { margin: 14px 0 0; font-size: var(--hud-text-sm); }
+@media (max-width: 600px) { .lb-search { min-width: 0; width: 100%; } }
