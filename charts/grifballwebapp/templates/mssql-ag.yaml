@@ -6,6 +6,13 @@
 {{- $roleLabel := include "grif.mssqlRoleLabel" . }}
 {{- $auto := include "grif.mssqlAGAuto" . }}
 {{- $w := $ag.automaticFailover.witness }}
+{{- $rebuild := $ag.rebuild.enabled }}
+{{- $maint := and $ag.nodeMaintenanceWindow.inProgress (not $ag.nodeMaintenanceWindow.reusePVC) }}
+{{- /* Each replica has a backup claim of its own (no shared one). */}}
+{{- $ownBackup := and $m.backup.enabled (not (or $m.backup.nfs.server $m.backup.existingClaim)) }}
+{{- if and $maint $ownBackup (not $ag.rebuild.deleteBackupClaim) }}
+{{- fail "mssql.availabilityGroup.nodeMaintenanceWindow.reusePVC false needs mssql.availabilityGroup.rebuild.deleteBackupClaim true while each replica has its own backup claim (no mssql.backup.nfs or existingClaim): that claim's volume would keep a rebuilt replica on its cordoned node" }}
+{{- end }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -72,14 +79,15 @@ metadata:
     argocd.argoproj.io/sync-wave: "-2"
 rules:
   # The role label on the SQL Server pods; with automatic failover, also restarting an old primary that came
-  # back still claiming the role.
+  # back still claiming the role; with rebuilds (rebuild, nodeMaintenanceWindow), force-deleting a rebuilt member.
   - apiGroups: [""]
     resources: [pods]
-    verbs: [get, patch{{ if $auto }}, delete{{ end }}]
-  # A replica taken out of the group by a lower replicas: its data claim (mssql-data-grif-mssql-<n>).
+    verbs: [get, patch{{ if or $auto $rebuild $maint }}, delete{{ end }}]
+  # A replica taken out of the group by a lower replicas, or rebuilt: its data claim (mssql-data-grif-mssql-<n>).
+  # Read to find one a failed delete left (and, for a rebuild, the node a node-local volume is on).
   - apiGroups: [""]
     resources: [persistentvolumeclaims]
-    verbs: [delete]
+    verbs: [get, delete]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -99,6 +107,42 @@ subjects:
     name: grif-mssql-ag
     namespace: {{ .Release.Namespace }}
 ---
+{{- if $maint }}
+# A node maintenance window without reusing claims: whether a member's node is cordoned. Nodes are cluster-scoped, so
+# a ClusterRole (named for the namespace: one release per namespace), reading nodes only.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: grif-mssql-ag-{{ .Release.Namespace }}
+  labels:
+    {{- include "grif.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mssql-ag
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+rules:
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: grif-mssql-ag-{{ .Release.Namespace }}
+  labels:
+    {{- include "grif.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mssql-ag
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: grif-mssql-ag-{{ .Release.Namespace }}
+subjects:
+  - kind: ServiceAccount
+    name: grif-mssql-ag
+    namespace: {{ .Release.Namespace }}
+---
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -184,6 +228,22 @@ spec:
               value: grif-mssql-w-0
             - name: WITNESS_SVC
               value: {{ $w.serviceName | quote }}
+            {{- end }}
+            {{- if $rebuild }}
+            - name: REBUILD
+              value: "1"
+            {{- end }}
+            {{- if $maint }}
+            - name: MAINTENANCE
+              value: "1"
+            {{- end }}
+            {{- if or $rebuild $maint }}
+            - name: REBUILD_ANNOTATION
+              value: grif.playgrifball.com/mssql-rebuild
+            {{- if and $ag.rebuild.deleteBackupClaim $ownBackup }}
+            - name: REBUILD_BACKUP
+              value: "1"
+            {{- end }}
             {{- end }}
             - name: NAMESPACE
               valueFrom:

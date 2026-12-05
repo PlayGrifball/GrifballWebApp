@@ -2,6 +2,9 @@
 # Reconciles an availability group over the StatefulSet's SQL Servers. Clusterless (CLUSTER_TYPE = NONE) by default;
 # with AUTO=1 it is CLUSTER_TYPE = EXTERNAL and this is its cluster manager: it promotes a synchronized secondary
 # when the primary is gone, with a configuration-only replica (WITNESS) as the third vote.
+# Opt-in, after each pass (rebuilds): rebuilding a member asked for with an annotation on its pod (REBUILD), or one
+# down on a cordoned node during a node maintenance window that doesn't reuse claims (MAINTENANCE), as CloudNativePG
+# does.
 set -u
 SQLCMD=/opt/mssql-tools18/bin/sqlcmd
 PW_SQL=${SA_PASSWORD//\'/\'\'}
@@ -21,14 +24,18 @@ host() { echo "$STS-$1.$SVC.$NAMESPACE.svc.cluster.local"; }
 whost() { echo "$WITNESS.$WITNESS_SVC.$NAMESPACE.svc.cluster.local"; }
 pods() { seq 0 $((REPLICAS - 1)); }
 
-# api METHOD <pod> | <resource>/<name> [wget options]: the namespace's pods by default.
+# api METHOD <pod> | <resource>/<name> | /nodes/<name> [wget options]: the namespace's pods by default; a path
+# starting with / is cluster-scoped.
 api() {
   local method=$1 path=$2; shift 2
-  [[ "$path" = */* ]] || path="pods/$path"
+  if [[ "$path" != /* ]]; then
+    [[ "$path" = */* ]] || path="pods/$path"
+    path="/namespaces/$NAMESPACE/$path"
+  fi
   wget -q -O - --ca-certificate=/var/run/secrets/kubernetes.io/serviceaccount/ca.crt \
     --header="Authorization: Bearer $(cat /var/run/secrets/kubernetes.io/serviceaccount/token)" \
     --method="$method" --max-redirect=0 "$@" \
-    "https://kubernetes.default.svc/api/v1/namespaces/$NAMESPACE/$path"
+    "https://kubernetes.default.svc/api/v1$path"
 }
 setlabel() { api PATCH "$1" --header="Content-Type: application/merge-patch+json" --body-data="{\"metadata\":{\"labels\":{\"$2\":\"$3\"}}}" >/dev/null; }
 label() { setlabel "$1" "$LABEL" "$2"; }
@@ -123,10 +130,13 @@ replica_changes() {
 # Takes replica $1 (scaled away) out of the group, then deletes its data claim: it only held a copy, and one added
 # later must start empty. Only once SQL Server accepted the removal, so never the primary's, and never on a scale to
 # 0 (the replica count stays). Its backup claim (without a shared one) is left: it may hold the only backups.
+# A claim that fails to delete is reported, and sweep_claims tries again on the next passes.
 remove_replica() {
   echo "Removing replica $1 (past mssql.availabilityGroup.replicas)"
   qx "$ph" "ALTER AVAILABILITY GROUP [$AG] REMOVE REPLICA ON N'$1'" || { echo "removing $1 failed: its volumes stay"; return 1; }
-  api DELETE "persistentvolumeclaims/mssql-data-$1" >/dev/null
+  api_call DELETE "persistentvolumeclaims/mssql-data-$1" >/dev/null
+  [[ $? -eq 2 ]] && { echo "deleting its data claim mssql-data-$1 failed; trying again next pass"; return 1; }
+  return 0
 }
 
 # The SQL that puts the primary's SQL login $1 (SID $2, password hash $3; password policy $4, expiration $5 and
@@ -172,6 +182,183 @@ stuck_message() {
 
 # When the group was first seen with no primary (AUTO), in epoch seconds; empty while it has one.
 NO_PRIMARY_SINCE=""
+
+# Rebuilding a member (REBUILD, MAINTENANCE): reconcile sets these when the group has a healthy primary (one that
+# answers and isn't shutting down): its ordinal, the replicas that answer, and whether the witness does.
+HEALTHY=""
+UP=()
+WUP=""
+
+# One line of JSON, whatever the API's formatting, so fields can be cut out of it.
+flat() { tr -d '\n\r' | sed 's/[[:space:]][[:space:]]*/ /g'; }
+# The first string field $1 of the JSON on stdin; nothing if none.
+jstr() { grep -o "\"${1//./\\.}\": *\"[^\"]*\"" | head -1 | sed 's/^"[^"]*": *"//; s/"$//'; }
+
+# api_call METHOD <path> [wget options]: as api, with its answer told apart: 0 done (the object on stdout), 1 not
+# found (404: the API's Status), 2 any other failure (no answer, a refusal, a timeout).
+api_call() {
+  local out
+  if out=$(api "$@" --content-on-error 2>/dev/null); then printf '%s\n' "$out"; return 0; fi
+  flat <<< "$out" | grep -q '"kind": *"Status".*"code": *404' && return 1
+  return 2
+}
+
+# The group's members this may rebuild: every data replica (the primary too, to say why not) and the witness.
+members() {
+  local i
+  for i in $(pods); do echo "$STS-$i"; done
+  [[ -n "${WITNESS:-}" ]] && echo "$WITNESS"
+  return 0
+}
+
+# Whether member $1's SQL Server answered this pass.
+is_up() {
+  if [[ "$1" = "${WITNESS:-}" ]]; then [[ -n "$WUP" ]]; return; fi
+  [[ " ${UP[*]} " = *" ${1#"$STS"-} "* ]]
+}
+
+# Whether a pod (flat JSON $1) asks to be rebuilt (REBUILD and the annotation "true").
+rebuild_requested() { [[ "${REBUILD:-}" = 1 ]] && grep -q "\"${REBUILD_ANNOTATION//./\\.}\": *\"true\"" <<< "$1"; }
+
+# Why member $1 is to be rebuilt, or nothing; its pod is $2 (flat JSON, or "gone"). The rebuild annotation on its pod
+# (REBUILD); or (MAINTENANCE: a node maintenance window without reusing claims) it is down and stopped on a cordoned
+# node: not answering, and its pod gone, terminating or not scheduled (a drained pod, or its replacement Pending on
+# a node-local volume). A pod still running there is left until the drain stops it: one failed probe is not enough.
+rebuild_reason() {
+  local node
+  if rebuild_requested "$2"; then
+    echo "asked for ($REBUILD_ANNOTATION on its pod)"
+    return
+  fi
+  [[ "${MAINTENANCE:-}" = 1 ]] || return 0
+  is_up "$1" && return 0
+  [[ "$2" = gone ]] || node=$(jstr nodeName <<< "$2")
+  # A pod on a node and not terminating is running (or starting) there.
+  [[ -n "${node:-}" && "$2" != *'"deletionTimestamp"'* ]] && return 0
+  # Its node: the pod's, else the one its data claim's volume was made on (a node-local volume pins the pod there).
+  [[ -z "${node:-}" ]] && node=$(api_call GET "persistentvolumeclaims/mssql-data-$1" | flat | jstr volume.kubernetes.io/selected-node)
+  [[ -z "$node" ]] && return 0
+  if api_call GET "/nodes/$node" | flat | grep -q '"unschedulable": *true'; then
+    echo "down on the cordoned node $node (node maintenance window, reusePVC false)"
+  fi
+}
+
+# Why the group isn't ready to lose member $1 for a rebuild, or nothing: every other data replica must be in the
+# group, connected, and have every database synchronized (SYNCHRONIZING with asynchronous commit, which never gets
+# further), and the witness in it and connected. So a member being rebuilt (or added, or seeded) holds back the next:
+# the primary is never left as the only copy. The primary's view, as name|availability mode|connected|databases in a
+# good state|databases lines.
+group_not_ready() {
+  local target=$1 states=2 rows name mode conn ok total i
+  [[ "$MODE" = SYNCHRONOUS_COMMIT ]] || states="1, 2"
+  rows=$(q "$(host "$HEALTHY")" "SELECT CONCAT(ar.replica_server_name, '|', ar.availability_mode, '|', ISNULL(ars.connected_state, 0), '|', (SELECT COUNT(*) FROM sys.dm_hadr_database_replica_states drs WHERE drs.replica_id = ar.replica_id AND drs.synchronization_state IN ($states)), '|', (SELECT COUNT(*) FROM sys.availability_databases_cluster adc WHERE adc.group_id = g.group_id)) FROM sys.availability_replicas ar JOIN sys.availability_groups g ON g.group_id = ar.group_id LEFT JOIN sys.dm_hadr_availability_replica_states ars ON ars.replica_id = ar.replica_id WHERE g.name = '$AG'") \
+    || { echo "the group's state can't be read"; return; }
+  declare -A seen
+  while IFS='|' read -r name mode conn ok total; do
+    [[ -z "$name" ]] && continue
+    seen[$name]=1
+    [[ "$name" = "$target" || "$name" = "$STS-$HEALTHY" ]] && continue
+    [[ "$conn" = 1 ]] || { echo "$name is not connected"; return; }
+    [[ "$mode" = 4 || "$ok" = "$total" ]] || { echo "$name is not synchronized"; return; }
+  done <<< "$rows"
+  [[ -n "${seen[$STS-$HEALTHY]:-}" ]] || { echo "the group's state can't be read"; return; }
+  for i in $(pods); do
+    [[ "$STS-$i" = "$target" || -n "${seen[$STS-$i]:-}" ]] || { echo "$STS-$i is not in the group"; return; }
+  done
+  if [[ -n "${WITNESS:-}" && "$WITNESS" != "$target" && -z "${seen[$WITNESS]:-}" ]]; then echo "$WITNESS is not in the group"; fi
+}
+
+# Rebuilds member $1 (for reason $2) from nothing, as CloudNativePG's destroy does: out of the group, then its data
+# claim (and with REBUILD_BACKUP a replica's own backup claim), then its pod, force-deleted (its node may be gone).
+# The StatefulSet makes the pod again, with an empty volume on a node it can schedule on, and the next passes give it
+# the certificate, add it back and seed it (the witness: as the configuration-only replica). Each step is safe to
+# repeat: a failed one stops it, and the next pass starts again. Gone already (404) counts as done.
+rebuild() {
+  local name=$1 ph listed claim
+  ph=$(host "$HEALTHY")
+  echo "Rebuilding $name: $2"
+  listed=$(q "$ph" "SELECT COUNT(*) FROM sys.availability_replicas ar JOIN sys.availability_groups g ON g.group_id = ar.group_id WHERE g.name = '$AG' AND ar.replica_server_name = N'$name'") \
+    || { echo "rebuilding $name: listing the group failed; trying again next pass"; return 1; }
+  if [[ "$listed" != 0 ]]; then
+    qx "$ph" "ALTER AVAILABILITY GROUP [$AG] REMOVE REPLICA ON N'$name'" \
+      || { echo "rebuilding $name: removing it from the group failed; its pod and volumes are left as they are"; return 1; }
+  fi
+  local claims=("mssql-data-$name")
+  [[ "${REBUILD_BACKUP:-}" = 1 && "$name" != "${WITNESS:-}" ]] && claims+=("backup-$name")
+  for claim in "${claims[@]}"; do
+    # Still there, the pod would come back on the old volume.
+    api_call DELETE "persistentvolumeclaims/$claim" >/dev/null
+    [[ $? -eq 2 ]] && { echo "rebuilding $name: deleting the claim $claim failed; its pod is left, trying again next pass"; return 1; }
+  done
+  api_call DELETE "$name" --header="Content-Type: application/json" --body-data='{"kind":"DeleteOptions","apiVersion":"v1","gracePeriodSeconds":0}' >/dev/null
+  case $? in
+    1) echo "rebuilding $name: its pod was already gone" ;;
+    2) echo "rebuilding $name: force-deleting its pod failed; trying again next pass"; return 1 ;;
+    *) ;;
+  esac
+  echo "$name is out of the group with its data claim deleted; the StatefulSet makes it again, and it is added back and seeded"
+}
+
+# The members asked for or due a rebuild: never the primary, only while the group has a healthy one, and only once
+# every other member is in the group and synchronized (group_not_ready). One a pass.
+rebuilds() {
+  [[ "${REBUILD:-}" = 1 || "${MAINTENANCE:-}" = 1 ]] || return 0
+  local name pod why rc
+  for name in $(members); do
+    pod=$(api_call GET "$name"); rc=$?
+    pod=$(flat <<< "$pod")
+    case $rc in
+      1) pod=gone ;;
+      2) echo "rebuilds: reading the pod $name failed; trying again next pass"; continue ;;
+      *) ;;
+    esac
+    why=$(rebuild_reason "$name" "$pod")
+    [[ -z "$why" ]] && continue
+    if [[ -z "$HEALTHY" ]]; then
+      echo "not rebuilding $name ($why): the group has no healthy primary"
+    elif [[ "$name" = "$STS-$HEALTHY" ]]; then
+      echo "not rebuilding $name ($why): it is the primary; fail over first"
+    else
+      local wait
+      wait=$(group_not_ready "$name")
+      if [[ -n "$wait" ]]; then
+        echo "not rebuilding $name ($why) yet: $wait"
+      else
+        rebuild "$name" "$why"
+      fi
+      return
+    fi
+  done
+}
+
+# Adds replica $1, which the group lacks, once its SQL Server is up (up: reconcile's), unless it is marked for a
+# rebuild: one removed with its claim not yet deleted would come back on its old data.
+add_member() {
+  [[ " ${up[*]} " = *" $1 "* ]] || return 0
+  if rebuild_requested "$(api_call GET "$STS-$1" | flat)"; then
+    echo "not adding $STS-$1 back: it is marked for a rebuild"
+    return 0
+  fi
+  echo "Adding replica $STS-$1"
+  qx "$ph" "ALTER AVAILABILITY GROUP [$AG] ADD REPLICA ON $(replica_spec "$1")" || true
+}
+
+# A data claim of a replica past the replicas (REPLICAS up to the most, 9) that is no longer in the group (names $@,
+# the primary's listing): one whose delete failed after its removal (remove_replica), deleted on a later pass, so a
+# later scale-up starts empty. Nothing when the listing failed.
+sweep_claims() {
+  [[ $# -eq 0 ]] && return 0
+  local n claim
+  for ((n = REPLICAS; n < 9; n++)); do
+    [[ " $* " = *" $STS-$n "* ]] && continue
+    claim="mssql-data-$STS-$n"
+    api_call GET "persistentvolumeclaims/$claim" >/dev/null || continue
+    echo "Deleting $claim: $STS-$n was scaled away and left the group"
+    api_call DELETE "persistentvolumeclaims/$claim" >/dev/null
+    [[ $? -eq 2 ]] && echo "deleting $claim failed; trying again next pass"
+  done
+  return 0
+}
 
 # AUTO: promote replica $1 (FAILOVER, never the forced kind) and move the labels.
 promote() {
@@ -318,15 +505,13 @@ reconcile() {
   if listing=$(q "$ph" "SELECT ar.replica_server_name FROM sys.availability_replicas ar JOIN sys.availability_groups g ON g.group_id = ar.group_id WHERE g.name = '$AG'"); then
     while read -r change arg; do
       case "$change" in
-        add)
-          [[ " ${up[*]} " = *" $arg "* ]] || continue
-          echo "Adding replica $STS-$arg"
-          qx "$ph" "ALTER AVAILABILITY GROUP [$AG] ADD REPLICA ON $(replica_spec "$arg")" || true ;;
+        add) add_member "$arg" ;;
         remove) remove_replica "$arg" || true ;;
         primary)
           echo "the primary $arg is past mssql.availabilityGroup.replicas: fail over to another replica first" ;;
       esac
     done <<< "$(replica_changes "$primary" $listing)"
+    sweep_claims $listing
   fi
 
   if [[ -n "$wup" ]]; then
@@ -364,6 +549,11 @@ reconcile() {
       fi
       return
     fi
+  fi
+
+  # A healthy primary (one not shutting down): rebuilds, after this pass, may go ahead.
+  if [[ "${REBUILD:-}" = 1 || "${MAINTENANCE:-}" = 1 ]] && ! terminating "$STS-$primary"; then
+    HEALTHY=$primary; UP=("${up[@]}"); WUP=$wup
   fi
 
   # A secondary's databases stop after a failover until they're resumed.
@@ -404,6 +594,8 @@ reconcile() {
 # Sourced (tests/mssql-ag-controller/run.sh): the functions only.
 [[ "${BASH_SOURCE[0]}" != "$0" ]] && return 0
 while true; do
+  HEALTHY=""; UP=(); WUP=""
   reconcile
+  rebuilds
   sleep "${INTERVAL:-20}"
 done

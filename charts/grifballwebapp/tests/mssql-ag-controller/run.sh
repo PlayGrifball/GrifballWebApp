@@ -1,6 +1,7 @@
 #!/bin/bash
 # Unit tests of files/mssql-ag-controller.sh's decisions (which replica to promote, which role label a replica gets,
-# what it tells a person when it can't promote), with SQL Server and the Kubernetes API stubbed:
+# what it tells a person when it can't promote, which member to rebuild), with SQL Server and the Kubernetes API
+# stubbed:
 # bash tests/mssql-ag-controller/run.sh
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -20,6 +21,11 @@ check() {
   local name=$1 want=$2 got=$3
   if [[ "$got" == "$want" ]]; then echo "ok: $name"; else echo "FAIL: $name: got '$got', expected '$want'"; failures=$((failures + 1)); fi
 }
+
+# --- api: the URL it calls (wget stubbed to print it) ---
+check "a pod name: the namespace's pods" https://kubernetes.default.svc/api/v1/namespaces/grif-x/pods/grif-mssql-1 "$(wget() { echo "${*: -1}"; }; api GET grif-mssql-1 2>/dev/null)"
+check "a resource/name: in the namespace" https://kubernetes.default.svc/api/v1/namespaces/grif-x/persistentvolumeclaims/x "$(wget() { echo "${*: -1}"; }; api GET persistentvolumeclaims/x 2>/dev/null)"
+check "a path from /: cluster-scoped" https://kubernetes.default.svc/api/v1/nodes/node-a "$(wget() { echo "${*: -1}"; }; api GET /nodes/node-a 2>/dev/null)"
 
 # --- pick_candidate: which up replica to promote when none is primary ---
 reset; LABELS[grif-mssql-1|$LABEL]=primary; LABELS[grif-mssql-0|$SYNC_LABEL]=true
@@ -75,18 +81,6 @@ check "the witness is not a data replica" "" "$(replica_changes 0 grif-mssql-0 g
 check "names it doesn't own are left alone" "" "$(replica_changes 0 grif-mssql-0 grif-mssql-1 other-sql)"
 check "no listing (the query failed): nothing, not every pod added" "" "$(replica_changes 0)"
 
-# --- remove_replica: out of the group, then its data claim (only its data: backups stay) ---
-CALLS=()
-qx() { CALLS+=("qx $2"); [[ "${QX_FAILS:-}" != 1 ]]; }
-api() { CALLS+=("api $1 $2"); }
-reset; QX_FAILS=""; ph=primary-host; remove_replica grif-mssql-2 >/dev/null
-check "removed from the group, then its data claim deleted" \
-  "qx ALTER AVAILABILITY GROUP [grif] REMOVE REPLICA ON N'grif-mssql-2'|api DELETE persistentvolumeclaims/mssql-data-grif-mssql-2" \
-  "$(IFS='|'; echo "${CALLS[*]}")"
-CALLS=(); QX_FAILS=1; remove_replica grif-mssql-2 >/dev/null
-check "SQL Server refused the removal: the claim stays" "qx ALTER AVAILABILITY GROUP [grif] REMOVE REPLICA ON N'grif-mssql-2'" "$(IFS='|'; echo "${CALLS[*]}")"
-QX_FAILS=""
-
 # --- login_copy_sql: a primary's SQL login onto a secondary ---
 reset
 sql=$(login_copy_sql grif_app 0x0102 0xABCD 1)
@@ -110,6 +104,229 @@ sql=$(login_copy_sql "o'brien]x" 0x0102 0xABCD 0)
 check "names are escaped: ' doubled in literals, ] doubled in brackets" 1 "$([[ "$sql" == *"N'o''brien]x'"* && "$sql" == *"[o'brien]]x]"* ]] && echo 1)"
 sql=$(login_copy_sql "o'brien]x" 0x0102 0xABCD 1 1 1)
 check "and in the settings block, guarded by the escaped name's SID" 1 "$([[ "$sql" == *"IF SUSER_SID(N'o''brien]x') = 0x0102 BEGIN"* && "$sql" == *"ALTER LOGIN [o'brien]]x] WITH CHECK_EXPIRATION = ON"* && "$sql" == *"ALTER LOGIN [o'brien]]x] DISABLE"* ]] && echo 1)"
+
+# --- rebuilds: a member rebuilt on request (REBUILD) or off a cordoned node (MAINTENANCE), never the primary ---
+# Stubs: the API's objects by path (pretty-printed, as the API serves wget); a missing one answers 404 with a Status
+# (its body only with --content-on-error, as wget), ERR["<method> <path>"] fails without an answer (the API down, a
+# timeout); the group's listing (LISTED) and health (HEALTH: name|availability mode|connected|databases in a good
+# state|databases); and every call made.
+declare -A OBJ ERR
+# The calls go to a file: most are made in command substitutions (subshells), which an array wouldn't see.
+CALLS_LOG=$(mktemp)
+trap 'rm -f "$CALLS_LOG"' EXIT
+record() { printf '%s\n' "$*" >>"$CALLS_LOG"; }
+# Every call, one a line; and joined with |.
+call_lines() { cat "$CALLS_LOG"; }
+all_calls() { local IFS='|' lines; mapfile -t lines <"$CALLS_LOG"; echo "${lines[*]}"; }
+HEALTH=()
+NOT_FOUND='{"kind": "Status", "apiVersion": "v1", "metadata": {}, "status": "Failure", "reason": "NotFound", "code": 404}'
+api() {
+  record "api $1 $2"
+  [[ -n "${ERR[$1 $2]:-}" ]] && return 4
+  case "$1" in
+    GET|DELETE)
+      if [[ -z "${OBJ[$2]:-}" ]]; then
+        [[ " $* " = *" --content-on-error "* ]] && printf '%s\n' "$NOT_FOUND"
+        return 8
+      fi
+      if [[ "$1" = GET ]]; then printf '%s\n' "${OBJ[$2]}"; else unset "OBJ[$2]"; fi ;;
+    *) return 0 ;;
+  esac
+}
+q() {
+  record "q $2"
+  case "$2" in
+    *"availability_databases_cluster"*) printf '%s\n' "${HEALTH[@]}" ;;
+    *) echo "$LISTED" ;;
+  esac
+}
+qx() { record "qx $2"; [[ "${QX_FAILS:-}" != 1 ]]; }
+pod_json() { # name node [annotation value] [deletionTimestamp]
+  local del=""
+  [[ -n "${4:-}" ]] && del="\"deletionTimestamp\": \"$4\","
+  printf '{\n  "kind": "Pod",\n  "metadata": {\n    "name": "%s",%s\n    "annotations": {\n      "grif.playgrifball.com/mssql-rebuild": "%s"\n    },\n    "managedFields": [{"fieldsV1": {"f:spec": {"f:nodeName": {}}}}]\n  },\n  "spec": {\n    "nodeName": "%s"\n  }\n}' "$1" "$del" "${3:-false}" "$2"
+}
+pending_pod_json() { printf '{"kind": "Pod", "metadata": {"name": "%s"}, "spec": {}, "status": {"phase": "Pending"}}' "$1"; }
+claim_json() { printf '{\n  "metadata": {\n    "annotations": {\n      "volume.kubernetes.io/selected-node": "%s"\n    }\n  }\n}' "$1"; }
+node_json() { # name unschedulable
+  printf '{\n  "kind": "Node",\n  "metadata": {"name": "%s"},\n  "spec": {\n    "unschedulable": %s\n  }\n}' "$1" "$2"
+}
+rb_reset() {
+  OBJ=(); ERR=(); : >"$CALLS_LOG"; LISTED=1; QX_FAILS=""
+  REPLICAS=2 AUTO=1 WITNESS=grif-mssql-w-0 REBUILD=1 MAINTENANCE="" REBUILD_BACKUP="" MODE=SYNCHRONOUS_COMMIT
+  REBUILD_ANNOTATION=grif.playgrifball.com/mssql-rebuild
+  HEALTHY=0 UP=(0 1) WUP=1
+  HEALTH=("grif-mssql-0|1|1|2|2" "grif-mssql-1|1|1|2|2" "grif-mssql-w-0|4|1|0|0")
+  OBJ[grif-mssql-0]=$(pod_json grif-mssql-0 node-a); OBJ[grif-mssql-1]=$(pod_json grif-mssql-1 node-b)
+  OBJ[grif-mssql-w-0]=$(pod_json grif-mssql-w-0 node-c)
+  OBJ[/nodes/node-a]=$(node_json node-a false); OBJ[/nodes/node-b]=$(node_json node-b false); OBJ[/nodes/node-c]=$(node_json node-c false)
+  OBJ[persistentvolumeclaims/mssql-data-grif-mssql-1]=$(claim_json node-b); OBJ[persistentvolumeclaims/mssql-data-grif-mssql-w-0]=$(claim_json node-c)
+  OBJ[persistentvolumeclaims/backup-grif-mssql-1]=x
+}
+# The calls that change something (deletes, SQL other than the listing).
+changes() { local c out=(); while IFS= read -r c; do [[ "$c" = "api GET"* || "$c" = "q SELECT"* ]] || out+=("$c"); done <"$CALLS_LOG"; (IFS='|'; echo "${out[*]}"); }
+# rebuilds in this shell (the calls are kept), its log in OUT.
+run_rebuilds() { local log; log=$(mktemp); rebuilds >"$log"; OUT=$(<"$log"); rm -f "$log"; }
+REBUILT1="qx ALTER AVAILABILITY GROUP [grif] REMOVE REPLICA ON N'grif-mssql-1'|api DELETE persistentvolumeclaims/mssql-data-grif-mssql-1|api DELETE grif-mssql-1"
+REBUILTW="qx ALTER AVAILABILITY GROUP [grif] REMOVE REPLICA ON N'grif-mssql-w-0'|api DELETE persistentvolumeclaims/mssql-data-grif-mssql-w-0|api DELETE grif-mssql-w-0"
+annotate() { OBJ[$1]=$(pod_json "$1" "$2" true); }
+
+rb_reset; REBUILD=""; annotate grif-mssql-1 node-b; run_rebuilds
+check "off by default: nothing read, nothing done" "" "$(all_calls)$OUT"
+
+rb_reset; run_rebuilds
+check "no annotation: nothing done" "" "$(changes)"
+
+rb_reset; annotate grif-mssql-1 node-b; run_rebuilds
+check "annotated: out of the group, its data claim, then its pod force-deleted (in that order)" "$REBUILT1" "$(changes)"
+check "and says why, and that it is done" 1 "$([[ "$OUT" == *"Rebuilding grif-mssql-1: asked for (grif.playgrifball.com/mssql-rebuild on its pod)"* && "$OUT" == *"grif-mssql-1 is out of the group"* ]] && echo 1)"
+check "the force-delete has no grace period" 1 "$([[ "$(declare -f rebuild)" == *'"gracePeriodSeconds":0'* ]] && echo 1)"
+
+rb_reset; annotate grif-mssql-1 node-b; REBUILD_BACKUP=1; run_rebuilds
+check "with deleteBackupClaim, its own backup claim goes too" \
+  "qx ALTER AVAILABILITY GROUP [grif] REMOVE REPLICA ON N'grif-mssql-1'|api DELETE persistentvolumeclaims/mssql-data-grif-mssql-1|api DELETE persistentvolumeclaims/backup-grif-mssql-1|api DELETE grif-mssql-1" \
+  "$(changes)"
+
+rb_reset; annotate grif-mssql-1 node-b; LISTED=0; HEALTH=("grif-mssql-0|1|1|2|2" "grif-mssql-w-0|4|1|0|0"); run_rebuilds
+check "already out of the group (a pass that stopped half way): the claim and pod only" \
+  "api DELETE persistentvolumeclaims/mssql-data-grif-mssql-1|api DELETE grif-mssql-1" "$(changes)"
+
+rb_reset; annotate grif-mssql-1 node-b; unset "OBJ[persistentvolumeclaims/mssql-data-grif-mssql-1]"; run_rebuilds
+check "its claim already gone (404): goes on to the pod" "$REBUILT1" "$(changes)"
+
+rb_reset; annotate grif-mssql-1 node-b; QX_FAILS=1; run_rebuilds
+check "SQL Server refuses the removal: the claim and pod stay" "qx ALTER AVAILABILITY GROUP [grif] REMOVE REPLICA ON N'grif-mssql-1'" "$(changes)"
+
+rb_reset; annotate grif-mssql-1 node-b; ERR[DELETE persistentvolumeclaims/mssql-data-grif-mssql-1]=1; run_rebuilds
+check "the claim can't be deleted (not a 404): the pod stays (it would come back on the old volume)" \
+  "qx ALTER AVAILABILITY GROUP [grif] REMOVE REPLICA ON N'grif-mssql-1'|api DELETE persistentvolumeclaims/mssql-data-grif-mssql-1" "$(changes)"
+check "and says so" 1 "$([[ "$OUT" == *"deleting the claim mssql-data-grif-mssql-1 failed"* ]] && echo 1)"
+
+rb_reset; annotate grif-mssql-1 node-b; ERR[DELETE grif-mssql-1]=1; run_rebuilds
+check "the pod can't be force-deleted (not a 404): says so, not that it is done" 1 \
+  "$([[ "$OUT" == *"force-deleting its pod failed"* && "$OUT" != *"already gone"* && "$OUT" != *"is out of the group"* ]] && echo 1)"
+
+rb_reset; annotate grif-mssql-1 node-b; ERR[GET grif-mssql-1]=1; run_rebuilds
+check "its pod can't be read: nothing done this pass" "" "$(changes)"
+
+rb_reset; annotate grif-mssql-0 node-a; run_rebuilds
+check "the primary annotated: refused, nothing done" "" "$(changes)"
+check "and says why" 1 "$([[ "$OUT" == *"not rebuilding grif-mssql-0 (asked for"*"it is the primary; fail over first"* ]] && echo 1)"
+
+rb_reset; HEALTHY=""; annotate grif-mssql-1 node-b; run_rebuilds
+check "no healthy primary: refused, nothing done" "" "$(changes)"
+check "and says why" 1 "$([[ "$OUT" == *"not rebuilding grif-mssql-1 (asked for"*"the group has no healthy primary"* ]] && echo 1)"
+
+# --- rebuilds wait for the rest of the group: every other member listed and synchronized ---
+rb_reset; REPLICAS=3; UP=(0 1 2); annotate grif-mssql-1 node-b
+HEALTH=("grif-mssql-0|1|1|2|2" "grif-mssql-1|1|1|2|2" "grif-mssql-2|1|1|1|2" "grif-mssql-w-0|4|1|0|0"); run_rebuilds
+check "another replica not synchronized (still seeding): refused" "" "$(changes)"
+check "and says which" 1 "$([[ "$OUT" == *"not rebuilding grif-mssql-1 (asked for"*"grif-mssql-2 is not synchronized"* ]] && echo 1)"
+
+rb_reset; REPLICAS=3; UP=(0 1 2); annotate grif-mssql-1 node-b
+HEALTH=("grif-mssql-0|1|1|2|2" "grif-mssql-1|1|1|2|2" "grif-mssql-w-0|4|1|0|0"); run_rebuilds
+check "another replica not in the group yet (a rebuild a pass ago): refused" "" "$(changes)"
+check "and says which" 1 "$([[ "$OUT" == *"grif-mssql-2 is not in the group"* ]] && echo 1)"
+
+rb_reset; REPLICAS=3; UP=(0 1 2); annotate grif-mssql-1 node-b
+HEALTH=("grif-mssql-0|1|1|2|2" "grif-mssql-1|1|1|2|2" "grif-mssql-2|1|0|2|2" "grif-mssql-w-0|4|1|0|0"); run_rebuilds
+check "another replica disconnected: refused" "" "$(changes)"
+
+rb_reset; annotate grif-mssql-1 node-b; HEALTH=("grif-mssql-0|1|1|2|2" "grif-mssql-1|1|1|2|2" "grif-mssql-w-0|4|0|0|0"); run_rebuilds
+check "the witness disconnected: refused" "" "$(changes)"
+
+rb_reset; annotate grif-mssql-1 node-b; HEALTH=("grif-mssql-0|1|1|2|2" "grif-mssql-1|1|0|0|2" "grif-mssql-w-0|4|1|0|0"); run_rebuilds
+check "the member being rebuilt may itself be down or behind" "$REBUILT1" "$(changes)"
+
+rb_reset; annotate grif-mssql-1 node-b; HEALTH=(); run_rebuilds
+check "the health query failed or listed nothing: refused" "" "$(changes)"
+
+rb_reset; annotate grif-mssql-1 node-b; run_rebuilds
+check "synchronous commit: only SYNCHRONIZED databases count" 1 "$([[ "$(all_calls)" == *"synchronization_state IN (2)"* ]] && echo 1)"
+rb_reset; MODE=ASYNCHRONOUS_COMMIT; annotate grif-mssql-1 node-b; run_rebuilds
+check "asynchronous commit: SYNCHRONIZING is as good as it gets" 1 "$([[ "$(all_calls)" == *"synchronization_state IN (1, 2)"* ]] && echo 1)"
+
+rb_reset; annotate grif-mssql-w-0 node-c; run_rebuilds
+check "the witness: out of the group, its claim and pod (no backup claim)" "$REBUILTW" "$(changes)"
+rb_reset; annotate grif-mssql-w-0 node-c; REBUILD_BACKUP=1; run_rebuilds
+check "the witness has no backup claim to delete" 0 "$(changes | grep -c backup-)"
+
+rb_reset; annotate grif-mssql-1 node-b; annotate grif-mssql-w-0 node-c; run_rebuilds
+check "one a pass" 0 "$(changes | grep -c 'w-0')"
+
+# --- add_member: the reconcile's add of a replica the group lacks ---
+rb_reset; ph=primary-host; up=(0 1); add_member 1 >/dev/null
+check "up and not marked: added" "qx ALTER AVAILABILITY GROUP [grif] ADD REPLICA ON $(replica_spec 1)" "$(changes)"
+rb_reset; ph=primary-host; up=(0); add_member 1 >/dev/null
+check "not up: not added yet" "" "$(changes)"
+rb_reset; ph=primary-host; up=(0 1); annotate grif-mssql-1 node-b; out=$(add_member 1; changes)
+check "marked for a rebuild (removed, its claim not deleted yet): not added back on its old data" "" "$(changes)"
+check "and says so" 1 "$([[ "$out" == *"not adding grif-mssql-1 back: it is marked for a rebuild"* ]] && echo 1)"
+rb_reset; ph=primary-host; up=(0 1); REBUILD=""; annotate grif-mssql-1 node-b; add_member 1 >/dev/null
+check "rebuilds off: the annotation means nothing" "qx ALTER AVAILABILITY GROUP [grif] ADD REPLICA ON $(replica_spec 1)" "$(changes)"
+
+# --- MAINTENANCE (nodeMaintenanceWindow inProgress, reusePVC false) ---
+maint() { rb_reset; REBUILD=""; MAINTENANCE=1; UP=(0); OBJ[/nodes/node-b]=$(node_json node-b true); }
+maint; OBJ[grif-mssql-1]=$(pod_json grif-mssql-1 node-b false 2026-01-01T00:00:00Z); run_rebuilds
+check "maintenance: down and Terminating on a cordoned node (drained): rebuilt" "$REBUILT1" "$(changes)"
+check "and says why" 1 "$([[ "$OUT" == *"down on the cordoned node node-b"* ]] && echo 1)"
+
+maint; OBJ[grif-mssql-1]=$(pending_pod_json grif-mssql-1); run_rebuilds
+check "maintenance: drained and recreated, Pending on its volume's cordoned node: rebuilt" "$REBUILT1" "$(changes)"
+
+maint; unset "OBJ[grif-mssql-1]"; run_rebuilds
+check "maintenance: its pod gone, its volume on a cordoned node: rebuilt" \
+  "qx ALTER AVAILABILITY GROUP [grif] REMOVE REPLICA ON N'grif-mssql-1'|api DELETE persistentvolumeclaims/mssql-data-grif-mssql-1|api DELETE grif-mssql-1" "$(changes)"
+
+maint; run_rebuilds
+check "maintenance: not answering but its pod still running on the cordoned node (not drained yet): left" "" "$(changes)"
+
+maint; ERR[GET grif-mssql-1]=1; run_rebuilds
+check "maintenance: its pod can't be read (not a 404): left" "" "$(changes)"
+
+maint; UP=(0 1); OBJ[grif-mssql-1]=$(pod_json grif-mssql-1 node-b false 2026-01-01T00:00:00Z); run_rebuilds
+check "maintenance: still answering while it stops: left" "" "$(changes)"
+
+maint; OBJ[/nodes/node-b]=$(node_json node-b false); OBJ[grif-mssql-1]=$(pending_pod_json grif-mssql-1); run_rebuilds
+check "maintenance: down on a schedulable node (a restart, a lost node): left to come back" "" "$(changes)"
+
+rb_reset; REBUILD=""; UP=(0); OBJ[/nodes/node-b]=$(node_json node-b true); OBJ[grif-mssql-1]=$(pending_pod_json grif-mssql-1); run_rebuilds
+check "no maintenance window (or reusePVC true): a replica on a cordoned node waits for it" "" "$(all_calls)"
+
+maint; UP=(1); HEALTHY=1; OBJ[grif-mssql-0]=$(pod_json grif-mssql-0 node-a); OBJ[/nodes/node-a]=$(node_json node-a false); run_rebuilds
+check "maintenance: never the primary (up, on its cordoned node)" "" "$(changes)"
+
+maint; WUP=""; OBJ[/nodes/node-c]=$(node_json node-c true); OBJ[grif-mssql-w-0]=$(pending_pod_json grif-mssql-w-0); run_rebuilds
+check "maintenance: the witness down and Pending on a cordoned node is rebuilt" "$REBUILTW" "$(changes)"
+
+rb_reset; AUTO=0; WITNESS=""; annotate grif-mssql-w-0 node-c; HEALTH=("grif-mssql-0|1|1|2|2" "grif-mssql-1|1|1|2|2"); run_rebuilds
+check "without automatic failover there is no witness to rebuild" "" "$(changes)"
+
+# --- remove_replica: out of the group, then its data claim (only its data: backups stay) ---
+rb_reset; ph=primary-host; OBJ[persistentvolumeclaims/mssql-data-grif-mssql-2]=x; remove_replica grif-mssql-2 >/dev/null
+check "removed from the group, then its data claim deleted" \
+  "qx ALTER AVAILABILITY GROUP [grif] REMOVE REPLICA ON N'grif-mssql-2'|api DELETE persistentvolumeclaims/mssql-data-grif-mssql-2" "$(changes)"
+rb_reset; ph=primary-host; QX_FAILS=1; OBJ[persistentvolumeclaims/mssql-data-grif-mssql-2]=x; remove_replica grif-mssql-2 >/dev/null
+check "SQL Server refused the removal: the claim stays" "qx ALTER AVAILABILITY GROUP [grif] REMOVE REPLICA ON N'grif-mssql-2'" "$(changes)"
+rb_reset; ph=primary-host; OBJ[persistentvolumeclaims/mssql-data-grif-mssql-2]=x; ERR[DELETE persistentvolumeclaims/mssql-data-grif-mssql-2]=1
+out=$(remove_replica grif-mssql-2); rc=$?
+check "its claim can't be deleted: says so and fails" "1|1" "$rc|$([[ "$out" == *"deleting its data claim mssql-data-grif-mssql-2 failed"* ]] && echo 1)"
+
+# --- sweep_claims: a scaled-away replica's data claim a failed delete left, deleted on a later pass ---
+rb_reset; OBJ[persistentvolumeclaims/mssql-data-grif-mssql-2]=x; out=$(sweep_claims grif-mssql-0 grif-mssql-1 grif-mssql-w-0; changes)
+check "past the replicas and out of the group: deleted" "api DELETE persistentvolumeclaims/mssql-data-grif-mssql-2" "${out##*$'\n'}"
+check "and says so" 1 "$([[ "$out" == *"Deleting mssql-data-grif-mssql-2"* ]] && echo 1)"
+rb_reset; OBJ[persistentvolumeclaims/mssql-data-grif-mssql-2]=x; sweep_claims grif-mssql-0 grif-mssql-1 grif-mssql-2 >/dev/null
+check "past the replicas but still in the group (removal pending): kept" "" "$(changes)"
+rb_reset; sweep_claims grif-mssql-0 grif-mssql-1 >/dev/null
+check "within the replicas: never looked at" 0 "$(call_lines | grep -c 'mssql-data-grif-mssql-[01]')"
+check "past them, up to the most replicas (9)" "api GET persistentvolumeclaims/mssql-data-grif-mssql-8" "$(call_lines | tail -1)"
+rb_reset; sweep_claims >/dev/null
+check "no listing (the query failed): nothing" "" "$(all_calls)"
+
+# --- jstr: a field of the API's JSON, compact or pretty ---
+check "jstr reads compact JSON" node-b "$(jstr nodeName <<< '{"spec":{"nodeName":"node-b"}}')"
+check "jstr skips managed fields' names" node-b "$(flat <<< "$(pod_json grif-mssql-1 node-b)" | jstr nodeName)"
 
 [[ $failures -eq 0 ]] || { echo "$failures failed"; exit 1; }
 echo "all passed"

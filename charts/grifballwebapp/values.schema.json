@@ -652,6 +652,22 @@
                 }
               }
             },
+            "rebuild": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "deleteBackupClaim": { "type": "boolean" }
+              }
+            },
+            "nodeMaintenanceWindow": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "inProgress": { "type": "boolean" },
+                "reusePVC": { "type": "boolean" }
+              }
+            },
             "readOnlyService": {
               "type": "object",
               "additionalProperties": false,
