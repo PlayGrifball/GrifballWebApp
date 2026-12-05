@@ -192,6 +192,80 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
         Assert.That(error!.Message, Does.StartWith(throws ? "Halo couldn't be asked" : "Halo is throttling"));
     }
 
+    [Test]
+    public async Task RefreshAll_WaitsAsLongAsHaloAsks_WhenThatIsLonger()
+    {
+        await AddAccounts();
+        Answers(First, new HaloApiResultContainer<List<GruntUser>, HaloApiErrorContainer>(null!,
+            new HaloApiErrorContainer { Code = 429, RetryAfter = TimeSpan.FromMinutes(30) }), Users(First, "New Name"));
+        Answers(Second, Users(Second, "Same"));
+
+        await Service().RefreshAllAsync();
+
+        Assert.That(_waits, Does.Contain(TimeSpan.FromMinutes(30)));
+    }
+
+    [TestCase("nothing")]
+    [TestCase("unauthorized")]
+    [TestCase("forbidden")]
+    [TestCase("timeout")]
+    public async Task RefreshAll_NoUsableAnswer_IsAFailedBatch_NotSplit(string how)
+    {
+        await AddAccounts();
+        _halo.Users(Arg.Any<IEnumerable<string>>()).Returns(_ => how switch
+        {
+            "unauthorized" => Error(401),
+            "forbidden" => Error(403),
+            "timeout" => throw new TaskCanceledException("timed out"),
+            _ => null!,
+        });
+
+        var error = await Assert.ThrowsAsync<GamertagRefreshException>(() => Service(batchSize: 2).RefreshAllAsync());
+
+        Assert.That(error!.Message, Does.StartWith("1 batches"));
+        await _halo.ReceivedWithAnyArgs(1).Users(default!);
+    }
+
+    [Test]
+    public async Task RefreshAll_Cancelled_StopsWithTheCancellation()
+    {
+        await AddAccounts();
+        using var stop = new CancellationTokenSource();
+        _halo.Users(Arg.Any<IEnumerable<string>>()).Returns<HaloApiResultContainer<List<GruntUser>, HaloApiErrorContainer>>(_ =>
+        {
+            stop.Cancel();
+            throw new TaskCanceledException("stopping");
+        });
+
+        await Assert.ThrowsAsync<TaskCanceledException>(() => Service().RefreshAllAsync(stop.Token));
+    }
+
+    [Test]
+    public async Task RefreshAll_AUserWithNoGamertagOrNoXuid_IsMissing()
+    {
+        await AddAccounts();
+        _halo.Users(Arg.Any<IEnumerable<string>>()).Returns(new HaloApiResultContainer<List<GruntUser>, HaloApiErrorContainer>(
+            [new GruntUser { xuid = First.ToString(), gamertag = " " }, new GruntUser { xuid = "none", gamertag = "Someone" }], null!));
+
+        var report = await Service(batchSize: 2).RefreshAllAsync();
+
+        Assert.That((report.Checked, report.Missing), Is.EqualTo((0, 2)));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task Check_AGamertagNobodyHolds_IsUnknown(bool answered)
+    {
+        await AddAccounts();
+        _halo.UserByGamertag("Nobody").Returns(answered
+            ? new HaloApiResultContainer<GruntUser, HaloApiErrorContainer>(null!, new HaloApiErrorContainer { Code = 404 })
+            : null!);
+
+        var error = await Assert.ThrowsAsync<GamertagClaimException>(() => Service().CheckAsync("Nobody"));
+
+        Assert.That(error!.Message, Is.EqualTo(GamertagRefreshService.Unknown));
+    }
+
     [TestCase(429)]
     [TestCase(500)]
     public async Task RefreshAll_ABatchThatCantBeAsked_FailsTheRun_KeepingTheRest(int code)
