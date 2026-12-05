@@ -596,4 +596,18 @@ public class StandingsParserTests
         Assert.That(teams.Select(t => (t.TeamName, t.Wins, t.Losses, t.Rank)),
             Is.EqualTo(new[] { ("Uncle Scorefester", (int?)11, (int?)4, (int?)1), ("Low IQ", (int?)11, (int?)4, (int?)2) }));
     }
+
+    [Test]
+    public void CaptainRows_SummaryCellsAreDropped_WhileRealPlayersAreKept()
+    {
+        var sheet = Sheet(
+            ["", "", "", "", "W", "L"],
+            ["Alpha", "Total", "totally batty", "Season Totals", "5", "1"],
+            ["", "Captain", "", "", "", ""]);
+
+        var teams = StandingsParser.Parse(sheet, new StandingsTab { Sheet = "Roster", Layout = StandingsLayout.CaptainRows })!;
+
+        Assert.That(teams.Select(t => (t.TeamName, t.Captain, string.Join(",", t.Roster))),
+            Is.EqualTo(new[] { ("Alpha", (string?)null, "totally batty") }));
+    }
 }

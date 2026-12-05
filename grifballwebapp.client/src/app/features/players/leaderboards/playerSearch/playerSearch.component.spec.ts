@@ -150,9 +150,14 @@ describe('PlayerSearchComponent', () => {
     expect(submitted).toEqual(['abc']);
   });
 
-  it('picks a suggestion with the mouse, filling the box and closing the list', () => {
+  it('picks a suggestion with primary mouse button, ignoring right-click, filling the box and closing the list', () => {
     showResults();
-    options()[1].dispatchEvent(new Event('mousedown'));
+    options()[1].dispatchEvent(new MouseEvent('mousedown', { button: 2, bubbles: true }));
+    fixture.detectChanges();
+    expect(picked).toEqual([]);
+    expect(list().hidden).toBeFalse();
+
+    options()[1].dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true }));
     fixture.detectChanges();
     expect(picked).toEqual([found[1]]);
     expect(input().value).toBe('Silva');
@@ -233,7 +238,19 @@ describe('PlayerSearchComponent', () => {
     expect(onlyMatch([p(1, 'Resume'), p(2, 'Résumé')], 'resume')?.userID).toBe(1);
   });
 
-  it('closes the list on Escape and on blur at once, and reopens it with the arrow keys', () => {
+  it('closes the list as focus moves to a button, and gives focus back to the box on Escape from the list', () => {
+    showResults();
+    input().dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: fixture.nativeElement.querySelector('.search__clear') }));
+    fixture.detectChanges();
+    expect(list().hidden).toBeTrue();
+
+    key('ArrowDown');
+    const focus = spyOn(input(), 'focus');
+    list().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(focus).toHaveBeenCalled();
+  });
+
+  it('closes the list on Escape and on focusout outside the search box, and reopens it with the arrow keys', () => {
     showResults();
     key('ArrowDown');
     key('Escape');
@@ -242,7 +259,7 @@ describe('PlayerSearchComponent', () => {
 
     key('ArrowDown');
     expect(list().hidden).toBeFalse();
-    input().dispatchEvent(new Event('blur'));
+    input().dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body }));
     fixture.detectChanges();
     expect(list().hidden).toBeTrue();
   });
@@ -251,5 +268,31 @@ describe('PlayerSearchComponent', () => {
     expect(key('ArrowDown').defaultPrevented).toBeFalse();
     expect(key('a').defaultPrevented).toBeFalse();
     expect(list().hidden).toBeTrue();
+  });
+
+  it('keeps the dropdown open when focus moves into the list (e.g. clicking its scrollbar) without stealing focus back', () => {
+    showResults();
+    const focusSpy = spyOn(input(), 'focus');
+
+    input().dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: list() }));
+    fixture.detectChanges();
+    expect(list().hidden).toBeFalse();
+    expect(focusSpy).not.toHaveBeenCalled();
+
+    list().dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
+    fixture.detectChanges();
+    expect(list().hidden).toBeTrue();
+  });
+
+  it('scrolls the active option into view when navigating with arrow keys, including after Escape', () => {
+    showResults();
+    const scrollSpy = spyOn(options()[0], 'scrollIntoView');
+
+    key('Escape');
+    expect(list().hidden).toBeTrue();
+
+    key('ArrowDown');
+    expect(list().hidden).toBeFalse();
+    expect(scrollSpy).toHaveBeenCalledWith({ block: 'nearest' });
   });
 });

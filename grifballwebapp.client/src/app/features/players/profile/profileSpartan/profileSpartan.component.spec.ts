@@ -180,7 +180,7 @@ describe('ProfileSpartanComponent', () => {
 
   it('shows its render in the showcase, from the user\'s own URLs', async () => {
     await load(profile({ files: ['neutral-body', 'glb'], renderedAt: '2026-11-20T10:00:00Z' }));
-    expect(el().querySelector('img')!.getAttribute('src')).toBe('/api/users/21/spartan/neutral-body?v=2026-11-20T10%3A00%3A00Z');
+    expect(el().querySelector('img')).toBeNull();
     await fixture.whenStable();
     expect(shown).toEqual(['/api/users/21/spartan/glb?v=2026-11-20T10%3A00%3A00Z']);
   });

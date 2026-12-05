@@ -515,4 +515,35 @@ public class StatsTableParserTests
     }
 
     private static readonly string[] RealPlayersWithSummaryWords = ["Totalitarian", "Total Attacker", "TotalCRAZYJOE14", "Average Joe"];
+    private static readonly string[] OnlyTotallyBatty = ["totally batty"];
+
+    [Test]
+    public void Standings_SummaryCaptainOrRosterEntry_IsSkipped()
+    {
+        var config = new HistoricalSourceConfig
+        {
+            Tables =
+            [
+                new()
+                {
+                    Sheet = "Player_Stats",
+                    StandingsSheet = "Standings",
+                    Game = "halo4",
+                    SeasonColumn = "season_id",
+                    Seasons = new() { ["s1"] = new() { Name = "Season 1", Year = 2020 } },
+                },
+            ],
+        };
+        var workbook = Workbook(
+            ("Player_Stats", [Row("season_id", "gamertag", "team", "games played", "goals"), Row("s1", "Ace", "Red", 5, 10)]),
+            ("Standings", [Row("season_id", "team_name", "captain", "roster"), Row("s1", "Red", "Total", "Total, totally batty, Season Totals")]));
+
+        var team = Seasons(Build(config, workbook)).Single().Teams.Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(team.Captain, Is.Null);
+            Assert.That(team.Roster, Is.EqualTo(OnlyTotallyBatty));
+        }
+    }
 }

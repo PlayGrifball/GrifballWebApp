@@ -70,4 +70,50 @@ public class HistoricalKeysTests
 
     [Test]
     public void DummyUserName_HasThePrefix() => Assert.That(HistoricalKeys.DummyUserName(" Old  Tag"), Is.EqualTo("historical:Old Tag"));
+
+    [TestCase("Total")]
+    [TestCase("Totals:")]
+    [TestCase("Totals: Team A")]
+    [TestCase("Total: Regular Season")]
+    [TestCase("Sub-Total")]
+    [TestCase("Sub-Totals")]
+    [TestCase("Grand-Total")]
+    [TestCase("Team Average")]
+    [TestCase("Season Totals")]
+    [TestCase("Total Kills")]
+    [TestCase("Team Stats")]
+    [TestCase("GrandTotal")]
+    [TestCase("TeamTotal")]
+    [TestCase("LeagueAverage:")]
+    [TestCase("TeamTotals (A)")]
+    [TestCase("Totals for Team A")]
+    [TestCase("Total for Team A")]
+    [TestCase("Total - Regular Season")]
+    public void IsTotalsLabel_SummaryLabels_AreTrue(string label)
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(HistoricalKeys.IsTotalsLabel(label), Is.True);
+            Assert.That(HistoricalKeys.IsPlayerTag(label), Is.False);
+        }
+    }
+
+    [TestCase("TotalKills")]
+    [TestCase("TotalScore")]
+    [TestCase("TeamStats")]
+    [TestCase("Total Attacker")]
+    [TestCase("TotalCrazy Joe")]
+    [TestCase("totally batty")]
+    [TestCase("Player Total")]
+    [TestCase("Total-Kaos")]
+    [TestCase("Average-Joe")]
+    [TestCase("Total For Life")]
+    public void IsTotalsLabel_ValidGamertags_AreFalse(string tag)
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(HistoricalKeys.IsTotalsLabel(tag), Is.False);
+            Assert.That(HistoricalKeys.IsPlayerTag(tag), Is.True);
+        }
+    }
 }

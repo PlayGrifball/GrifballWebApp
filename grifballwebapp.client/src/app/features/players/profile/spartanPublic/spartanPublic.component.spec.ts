@@ -38,8 +38,13 @@ describe('SpartanPublicComponent', () => {
 
   it('shows another user\'s Spartan in 3D, without signing in as them', async () => {
     await answer(profile({ files: ['neutral-body', 'glb'] }));
-    expect((fixture.nativeElement as HTMLElement).querySelector('img')!.getAttribute('src')).toBe('/api/users/1014/spartan/neutral-body');
+    expect((fixture.nativeElement as HTMLElement).querySelector('img')).toBeNull();
     expect(shown).toEqual(['/api/users/1014/spartan/glb']);
+  });
+
+  it('shows nothing when there is no 3D model', async () => {
+    await answer(profile({ files: ['neutral-body'] }));
+    expect((fixture.nativeElement as HTMLElement).querySelector('section')).toBeNull();
   });
 
   it('shows nothing for a user who has not rendered', async () => {

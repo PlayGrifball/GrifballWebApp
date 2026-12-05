@@ -141,11 +141,11 @@ public static partial class LadderParser
     }
 
     /// <summary>A gamertag: not empty, not the bot's unnamed sign-up ("LateLeague#4522"), not a header repeated
-    /// ("Gamertag", "Players", "`") and not a totals row ("Total", "Totals").</summary>
+    /// ("Gamertag", "Players", "`") and not a summary/totals row.</summary>
     public static bool IsPlayer(string gamertag)
-        => gamertag.Length > 0 && !BotSignupRegex().IsMatch(gamertag) && !NotAPlayer.Contains(ArchiveCells.HeaderKey(gamertag).TrimEnd(':'));
+        => SeasonStatsParser.IsPlayerTag(gamertag) && !BotSignupRegex().IsMatch(gamertag) && !NotAPlayer.Contains(ArchiveCells.HeaderKey(gamertag).TrimEnd(':'));
 
-    private static readonly HashSet<string> NotAPlayer = new(StringComparer.Ordinal) { "gamertag", "gamertags", "player", "players", "`", "total", "totals" };
+    private static readonly HashSet<string> NotAPlayer = new(StringComparer.Ordinal) { "gamertag", "gamertags", "player", "players", "`" };
 
     /// <summary>"(2) Bronze" is division 2 of league Bronze; anything else is the league as written.</summary>
     private static (string? Division, string? League) League(string text)

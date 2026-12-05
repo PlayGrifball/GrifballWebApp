@@ -1,5 +1,6 @@
 using GrifballWebApp.Application.LateLeague;
 using GrifballWebApp.Application.Leaderboards;
+using GrifballWebApp.Application.Search;
 using GrifballWebApp.Application.Stats;
 using GrifballWebApp.Application.Test.TestDoubles;
 using GrifballWebApp.Domain.League;
@@ -128,5 +129,47 @@ internal sealed class LeaderboardsServiceUnitTests : ApplicationDbContextTests
         var result = await _service.SearchPlayersAsync("Chief");
 
         Assert.That(result.Single().UserID, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task SearchPlayersAsync_TwoCharsCapsAtLimit_ThreeOrMoreCharsListsMore()
+    {
+        for (var i = 0; i < QuickSearchService.Limit + 4; i++)
+            Context.Users.Add(User.Seed(userName: $"tot{i}", xboxUser: XboxUser.FromXbox(i + 1, $"TotalPlayer{i:00}"), id: i + 1));
+        await Context.SaveChangesAsync();
+
+        var twoChars = await _service.SearchPlayersAsync("To");
+        var threeChars = await _service.SearchPlayersAsync("Tot");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(twoChars, Has.Length.EqualTo(QuickSearchService.Limit));
+            Assert.That(threeChars, Has.Length.EqualTo(QuickSearchService.Limit + 4));
+        }
+    }
+
+    [Test]
+    public async Task GetPlayerRankAsync_AtThreeOrMoreChars_FindsExactMatchBeyondDefaultLimit()
+    {
+        for (var i = 0; i < QuickSearchService.Limit + 2; i++)
+            Context.Users.Add(User.Seed(userName: $"tot{i}", xboxUser: XboxUser.FromXbox(i + 1, $"TotalPlayer{i:00}"), id: i + 1));
+        Context.Users.Add(User.Seed(userName: "exact", xboxUser: XboxUser.FromXbox(99, "Total"), id: 99));
+        await Context.SaveChangesAsync();
+
+        var rank = await _service.GetPlayerRankAsync("Total", userId: null, formats: null);
+
+        Assert.That(rank?.UserID, Is.EqualTo(99));
+    }
+
+    [Test]
+    public async Task SearchPlayersAsync_ListsNoMoreThanTheBoundForALongerSearch()
+    {
+        for (var i = 0; i < QuickSearchService.ManyLimit + 5; i++)
+            Context.Users.Add(User.Seed(userName: $"many{i}", xboxUser: XboxUser.FromXbox(i + 1, $"ManyPlayer{i:000}"), id: i + 1));
+        await Context.SaveChangesAsync();
+
+        var found = await _service.SearchPlayersAsync("Many");
+
+        Assert.That(found, Has.Length.EqualTo(QuickSearchService.ManyLimit));
     }
 }

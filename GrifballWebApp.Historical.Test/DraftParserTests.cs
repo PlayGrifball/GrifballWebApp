@@ -506,4 +506,23 @@ public class DraftParserTests
     }
 
     private static readonly string[] StackedPicks = ["Dee", "Eee", "Gee", "Hee"];
+
+    [Test]
+    public void Blocks_SummaryCaptainOrPick_IsSkipped()
+    {
+        var sheet = Sheet(
+            ["Captain", "Total"],
+            ["Round One", "Ace"],
+            ["Captain", "totally batty"],
+            ["Round One", "Season Totals"],
+            ["Round Two", "TotalCrazy Joe"]);
+
+        var teams = DraftParser.Parse(sheet, new DraftTab { Sheet = "Sheet1", Layout = DraftLayout.Blocks })!;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Captains(teams), Is.EqualTo(new (string, string?, int?)[] { ("", "totally batty", 1) }));
+            Assert.That(Picks(teams), Is.EqualTo(new (string, string, int, int?)[] { ("", "TotalCrazy Joe", 2, null) }));
+        }
+    }
 }

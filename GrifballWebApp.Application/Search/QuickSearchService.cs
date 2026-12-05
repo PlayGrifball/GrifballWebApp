@@ -21,6 +21,9 @@ public class QuickSearchService
 {
     /// <summary>The most hits of each kind returned.</summary>
     public const int Limit = 8;
+
+    /// <summary>The most players the leaderboards' search lists for three or more characters.</summary>
+    public const int ManyLimit = 25;
     /// <summary>The fewest characters searched for (a year is searched for whatever its length).</summary>
     public const int MinLength = 2;
     /// <summary>The longest query searched for; a longer one is cut to this length.</summary>
@@ -46,15 +49,19 @@ public class QuickSearchService
 
         return new QuickSearchDto
         {
-            Players = await SearchPlayers(q, ct),
+            Players = await SearchPlayers(q, Limit, ct),
             Teams = await SearchTeams(q, viewer, ct),
             Seasons = await SearchSeasons(q, viewer, ct),
         };
     }
 
     /// <summary>The player hits alone, by the same rules: the leaderboards' player search.</summary>
-    public async Task<QuickSearchPlayerDto[]> SearchPlayersAsync(string? query, CancellationToken ct = default)
-        => Clean(query) is { } q ? await SearchPlayers(q, ct) : [];
+    public Task<QuickSearchPlayerDto[]> SearchPlayersAsync(string? query, CancellationToken ct = default)
+        => SearchPlayersAsync(query, Limit, ct);
+
+    /// <summary>The player hits alone, at most <paramref name="limit"/> of them.</summary>
+    public async Task<QuickSearchPlayerDto[]> SearchPlayersAsync(string? query, int limit, CancellationToken ct = default)
+        => Clean(query) is { } q ? await SearchPlayers(q, limit, ct) : [];
 
     /// <summary>The query trimmed and cut to <see cref="MaxLength"/>; null when shorter than <see cref="MinLength"/>.</summary>
     private static string? Clean(string? query)
@@ -71,7 +78,7 @@ public class QuickSearchService
     /// listed by it, never by a past gamertag. A past gamertag that is their current one (normalized as the profile
     /// does, <see cref="HistoricalKeys.Normalize"/>) is not an alias.
     /// </summary>
-    private async Task<QuickSearchPlayerDto[]> SearchPlayers(string q, CancellationToken ct)
+    private async Task<QuickSearchPlayerDto[]> SearchPlayers(string q, int limit, CancellationToken ct)
     {
         // Ranked in the database by the same keys as the merged list below, so the few taken are the first of it
         var current = await _context.Users.AsNoTracking()
@@ -87,7 +94,7 @@ public class QuickSearchService
                 Rank = u.Apply(NameStarts(q)) ? 0 : 1,
             }))
             .OrderBy(u => u.Rank).ThenBy(u => u.Matched).ThenBy(u => u.Id)
-            .Take(Limit)
+            .Take(limit)
             .ToListAsync(ct);
 
         // From the past gamertags holding the query (not every player's history), of players whose current names do
@@ -124,7 +131,7 @@ public class QuickSearchService
             .OrderBy(p => p.Rank)
             .ThenBy(p => p.Dto.PastGamertag ?? p.Dto.MatchedName ?? p.Dto.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(p => p.Dto.UserID)
-            .Take(Limit)
+            .Take(limit)
             .Select(p => p.Dto)
             .ToArray();
 

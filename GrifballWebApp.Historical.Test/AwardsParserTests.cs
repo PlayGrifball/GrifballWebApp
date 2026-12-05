@@ -225,4 +225,18 @@ public class AwardsParserTests
     {
         Assert.That(AwardsParser.Parse(Sheet(["category", "record"], ["A", "B"]), new AwardsTab { Sheet = "Records", Layout = AwardsLayout.Records }), Is.Empty);
     }
+
+    [Test]
+    public void Parse_SummaryWinnersAreSkipped_ForNonTeamAwards()
+    {
+        var sheet = Sheet(["MVP", "Most Kills"], ["Total", "Season Totals"], ["TotalCrazy Joe", "totally batty"]);
+
+        var awards = AwardsParser.Parse(sheet, new AwardsTab { Sheet = "Awards" });
+
+        Assert.That(Winners(awards), Is.EqualTo(new List<(string, string)>
+        {
+            ("MVP", "TotalCrazy Joe"),
+            ("Most Kills", "totally batty"),
+        }));
+    }
 }

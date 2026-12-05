@@ -106,7 +106,7 @@ public static partial class RosterParser
                 : [row[column]];
             foreach (var part in parts)
             {
-                if (columns[column] is null && captains && DraftParser.Player(part) is { Length: > 0 } captain)
+                if (columns[column] is null && captains && DraftParser.Player(part) is { Length: > 0 } captain && SeasonStatsParser.IsPlayerTag(captain))
                     columns[column] = teams.NamedPlayer(captain);
                 teams.Add(part, columns[column], cellAt(column));
             }
