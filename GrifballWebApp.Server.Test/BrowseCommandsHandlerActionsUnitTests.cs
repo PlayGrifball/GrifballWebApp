@@ -26,7 +26,7 @@ public class BrowseCommandsHandlerActionsUnitTests : SqliteGrifballContextFixtur
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(Now));
 
     private BrowseCommandsHandler Handler() => new(
-        new LeaderboardsService(Db, new SeasonStatsService(Db), new MatchmakingStatsService(Db), GrifballWebApp.Infrastructure.Test.HybridCaches.Uncached()),
+        new LeaderboardsService(Db, new SeasonStatsService(Db), new MatchmakingStatsService(Db), GrifballWebApp.Infrastructure.Test.HybridCaches.Uncached(), new GrifballWebApp.Application.Leaderboards.MemoryLeaderboardsGeneration()),
         new MatchmakingStatsService(Db), new HomeEventsService(new GrifballWebApp.Application.Seasons.SeasonVisibility(Db, _time), _time), new QuickSearchService(Db, new GrifballWebApp.Application.Seasons.SeasonVisibility(Db, _time)), new CommandLookups(Db, null!, new GrifballWebApp.Application.XboxAccounts.XboxAccountService(Db), new GrifballWebApp.Application.Seasons.SeasonVisibility(Db)), Urls());
 
     [TestCase(LeaderboardBoard.Kills, LeaderboardFormat.Tournament, "All-time Kills (Tournament)")]

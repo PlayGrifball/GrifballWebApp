@@ -26,9 +26,9 @@ public class LeaderboardsCacheTests
 {
     private static readonly string[] FirstOnly = ["First"];
     private static readonly string[] BothChampions = ["First", "Second"];
-    private const string BoardsKey = "leaderboards:v2:boards:all";
-    private const string CareersKey = "leaderboards:v2:careers:all";
-    private const string RingsKey = "leaderboards:v2:rings:all";
+    private const string BoardsKey = "leaderboards:v3:0:boards:all";
+    private const string CareersKey = "leaderboards:v3:0:careers:all";
+    private const string RingsKey = "leaderboards:v3:0:rings:all";
 
     private IContainer _redis = null!;
     private string _connectionString = null!;
@@ -63,6 +63,8 @@ public class LeaderboardsCacheTests
         .AddTransient<MatchmakingStatsService>()
         .AddTransient<LeaderboardsService>()
         .AddScoped<LeaderboardsCacheInvalidation>()
+        // This process's generation; scaled out, AddAppDistributedCache's Redis one replaces it
+        .AddSingleton<ILeaderboardsGeneration, MemoryLeaderboardsGeneration>()
         .AddAppDistributedCache(new ConfigurationBuilder().AddInMemoryCollection(settings).Build())
         .BuildServiceProvider();
 
@@ -148,25 +150,49 @@ public class LeaderboardsCacheTests
     }
 
     [Test]
-    public async Task With_Redis_a_change_dropped_on_one_pod_shows_on_a_pod_that_had_nothing_cached()
+    public async Task With_Redis_a_change_committed_on_one_pod_shows_on_every_pod_at_once()
     {
         var settings = RedisSettings();
         await using var podA = Pod(settings);
+        await using var podB = Pod(settings);
         var first = await AddChampion("First", 2020);
+        // Both pods have read the boards: pod B holds them in its own memory too
         await RingLeaders(podA);
         await RingsRanked(podA, first);
         await UntilInRedis(podA, settings, BoardsKey, CareersKey, RingsKey);
+        await RingLeaders(podB);
+        await RingsRanked(podB, first);
 
+        // A title committed on pod A (or a worker): pod B's next read is the new generation's
         await AddChampion("Second", 2021);
         await Invalidate(podA);
-        // A pod started since: Redis's entries are older than the drop, so it computes its own
         await using var podC = Pod(settings);
 
         using (Assert.EnterMultipleScope())
         {
+            Assert.That(await RingLeaders(podB), Is.EquivalentTo(BothChampions), "a pod that had them cached");
+            Assert.That(await RingsRanked(podB, first), Is.EqualTo(2));
             Assert.That(await RingLeaders(podA), Is.EquivalentTo(BothChampions));
-            Assert.That(await RingLeaders(podC), Is.EquivalentTo(BothChampions));
-            Assert.That(await RingsRanked(podC, first), Is.EqualTo(2));
+            Assert.That(await RingLeaders(podC), Is.EquivalentTo(BothChampions), "a pod started since");
+        }
+    }
+
+    [Test]
+    public async Task An_asker_that_leaves_still_has_the_boards_computed_and_cached_for_those_waiting()
+    {
+        await using var pod = Pod(new());
+        await AddChampion("First", 2020);
+        using var left = new CancellationTokenSource();
+        await left.CancelAsync();
+
+        // Those who asked meanwhile wait on this computation, on this asker's database context: it isn't abandoned
+        var boards = await pod.GetRequiredService<LeaderboardsService>().GetAsync(null, left.Token);
+        await AddChampion("Second", 2021);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(boards.RingLeaders.Select(r => r.Gamertag), Is.EqualTo(FirstOnly));
+            Assert.That(await RingLeaders(pod), Is.EqualTo(FirstOnly), "kept: the next asker reads it");
         }
     }
 

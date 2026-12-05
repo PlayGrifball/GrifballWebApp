@@ -192,10 +192,12 @@ What the app caches goes through `HybridCache` (`AddAppDistributedCache`): the p
 however many ask for it at the same time, and, when scaled out (`ConnectionStrings:Redis`), Redis behind it so every
 API pod reads the same entries. A Redis that can't be reached is logged and skipped. It holds:
 
-- **The leaderboards** (`LeaderboardsService`): boards, careers and title counts, for 5 minutes, tagged `leaderboards`.
-  `LeaderboardsCacheInvalidation` drops them all, once per save, when a committed domain event changes what they count
-  (`LeaderboardsCache.Changes`: results, stats, titles, games, names). The drop clears this pod's memory and Redis;
-  another pod's own copy lasts until it expires.
+- **The leaderboards** (`LeaderboardsService`): boards, careers and title counts, for 5 minutes, under a generation
+  (`ILeaderboardsGeneration`: a counter in Redis when scaled out, else the process's). `LeaderboardsCacheInvalidation`
+  makes a new one, once per save, when a committed domain event changes what they count (`LeaderboardsCache.Changes`:
+  results, stats, titles, games, names), so every pod's next read computes; a computation that started before the
+  change fills only the old generation's key. A computation isn't cancelled by its first asker leaving: the others
+  waiting on it use that asker's database context.
 - **Spartan render data**: the render service's catalog (5 minutes) and Halo's armor items (a day, a 404 included).
 
 Use `HybridCache.GetOrCreateAsync`, not `IMemoryCache` or `IDistributedCache` directly, for anything new. Keep

@@ -26,7 +26,7 @@ internal sealed class LeaderboardsServiceUnitTests : ApplicationDbContextTests
     [SetUp]
     public void SetUp()
     {
-        _service = new LeaderboardsService(Context, new SeasonStatsService(Context), new MatchmakingStatsService(Context), TestHybridCache.Uncached());
+        _service = new LeaderboardsService(Context, new SeasonStatsService(Context), new MatchmakingStatsService(Context), TestHybridCache.Uncached(), new GrifballWebApp.Application.Leaderboards.MemoryLeaderboardsGeneration());
     }
 
     // GetAsync isn't covered here. Its Compute reads a team's titles as a nested collection (Tiers, for the

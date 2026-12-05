@@ -90,7 +90,7 @@ public class GrifToolsTests
         Options.Create(new YouTubeOptions()), NullLogger<VodService>.Instance);
 
     private LeaderboardsService Leaderboards() => new(_context, new SeasonStatsService(_context), new MatchmakingStatsService(_context),
-        GrifballWebApp.Infrastructure.Test.HybridCaches.InMemory());
+        GrifballWebApp.Infrastructure.Test.HybridCaches.InMemory(), new GrifballWebApp.Application.Leaderboards.MemoryLeaderboardsGeneration());
 
     private PlayerTools PlayerTools(ToolCaller caller) => new(caller,
         new ProfileStatsService(_context, new SeasonStatsService(_context), new MatchmakingStatsService(_context), _time),

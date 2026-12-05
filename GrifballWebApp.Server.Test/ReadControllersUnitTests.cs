@@ -144,7 +144,7 @@ public class ReadControllersUnitTests : SqliteGrifballContextFixture
     {
         var player = await AddUser(5, "Grifter1");
         var controller = new LeaderboardsController(new LeaderboardsService(Db, new SeasonStatsService(Db), new MatchmakingStatsService(Db),
-            GrifballWebApp.Infrastructure.Test.HybridCaches.Uncached()));
+            GrifballWebApp.Infrastructure.Test.HybridCaches.Uncached(), new GrifballWebApp.Application.Leaderboards.MemoryLeaderboardsGeneration()));
 
         var boards = await controller.GetLeaderboards(null, CancellationToken.None);
         var rank = await controller.GetPlayerRank("Grifter1", null, null, CancellationToken.None);

@@ -33,45 +33,55 @@ public class LeaderboardsService
     private const int CardPlayersShown = 50;
     private const int MinRateGames = 50;
     private const int TeamsShown = 100;
-    private const string CacheKey = "leaderboards:v2";
     private static readonly LeaderboardFilter[] AllFormats = [LeaderboardFilter.LeagueSeason, LeaderboardFilter.Tournament, LeaderboardFilter.LateLeague];
 
     private readonly IApplicationDbContext _context;
     private readonly SeasonStatsService _stats;
     private readonly MatchmakingStatsService _matchmaking;
     private readonly HybridCache _cache;
+    private readonly ILeaderboardsGeneration _generation;
     private readonly QuickSearchService _search;
 
-    public LeaderboardsService(IApplicationDbContext context, SeasonStatsService stats, MatchmakingStatsService matchmaking, HybridCache cache)
+    public LeaderboardsService(IApplicationDbContext context, SeasonStatsService stats, MatchmakingStatsService matchmaking, HybridCache cache,
+        ILeaderboardsGeneration generation)
     {
         _context = context;
         _stats = stats;
         _matchmaking = matchmaking;
         _cache = cache;
+        _generation = generation;
         // For its player search, which reads no seasons
         _search = new QuickSearchService(context, new SeasonVisibility(context));
     }
 
     /// <param name="formats">The formats counted, titles and stats alike; null or none: every format.</param>
-    /// <param name="ct">Cancels the read, and a computation for the cache.</param>
+    /// <param name="ct">Cancels the read; a computation for the cache, once started, finishes (see Cached).</param>
     public async Task<LeaderboardsDto> GetAsync(IReadOnlyCollection<LeaderboardFilter>? formats, CancellationToken ct = default)
     {
         var scope = Scope(formats);
-        // Titles and stats change when a result is reported or an import runs: LeaderboardsCacheInvalidation drops the
-        // cached boards then, and the expiry bounds anything it misses
-        return await Cached($"{CacheKey}:boards:{ScopeKey(scope)}", token => Compute(scope, token), ct);
+        // Titles and stats change when a result is reported or an import runs: LeaderboardsCacheInvalidation makes a new
+        // generation then, and the expiry bounds anything it misses
+        return await Cached("boards", scope, token => Compute(scope, token), ct);
     }
 
     /// <summary>
-    /// The value cached under <paramref name="key"/> (tagged <see cref="LeaderboardsCache.Tag"/>), else computed once
-    /// however many ask for it at the same time, and cached for <see cref="LeaderboardsCache.Entry"/>'s expiry. Scaled
-    /// out, the host's HybridCache keeps it in Redis too (its <c>AddAppDistributedCache</c>), so every pod shows the same
-    /// boards and ranks a player on the boards it shows. A Redis that can't be read or written is skipped (HybridCache
-    /// logs it and computes), as with no Redis.
+    /// The value cached under the current generation's key (<see cref="LeaderboardsCache.Key"/>), else computed once
+    /// however many ask for it at the same time, and cached for <see cref="LeaderboardsCache.Expiration"/>. Scaled out,
+    /// the host's HybridCache keeps it in Redis too (its <c>AddAppDistributedCache</c>) and the generation is Redis's, so
+    /// every pod reads the same entries. A Redis that can't be read or written is skipped (logged), and the value
+    /// computed, as with no Redis.
+    /// <para>
+    /// A computation runs on the first asker's database context, and those who ask meanwhile wait for it: so it isn't
+    /// cancelled by the first asker leaving (its context would go with it, under the others), only computed and kept.
+    /// </para>
     /// </summary>
-    private async Task<T> Cached<T>(string key, Func<CancellationToken, Task<T>> compute, CancellationToken ct)
-        => await _cache.GetOrCreateAsync(key, compute, static async (compute, token) => await compute(token),
-            LeaderboardsCache.Entry, LeaderboardsCache.Tags, ct);
+    private async Task<T> Cached<T>(string kind, LeaderboardFilter[] scope, Func<CancellationToken, Task<T>> compute, CancellationToken ct)
+    {
+        if (await _generation.CurrentAsync(ct) is not { } generation)
+            return await compute(ct);
+        return await _cache.GetOrCreateAsync(LeaderboardsCache.Key(generation, kind, ScopeKey(scope)), compute,
+            static async (compute, token) => await compute(token), LeaderboardsCache.Entry, cancellationToken: CancellationToken.None);
+    }
 
     /// <summary>The formats asked for, each once and in order (an unknown one ignored); none: every format.</summary>
     private static LeaderboardFilter[] Scope(IEnumerable<LeaderboardFilter>? formats)
@@ -192,7 +202,7 @@ public class LeaderboardsService
     /// League's games when it has Late League.</summary>
     private async Task<Careers> GetCareersAsync(LeaderboardFilter[] scope, CancellationToken ct)
     {
-        var data = await Cached($"{CacheKey}:careers:{ScopeKey(scope)}", async token =>
+        var data = await Cached("careers", scope, async token =>
         {
             // The names the app shows for users (gamertag, Discord name, display name)
             var names = (await _context.Users.AsNoTracking()
@@ -234,7 +244,7 @@ public class LeaderboardsService
     private async Task<RingCounts> GetRingCountsAsync(LeaderboardFilter[] scope, CancellationToken ct)
     {
         var seasonFormats = SeasonFormats(scope);
-        return await Cached($"{CacheKey}:rings:{ScopeKey(scope)}", async token =>
+        return await Cached("rings", scope, async token =>
         {
             var counts = await _context.Seasons.Championships()
                 .Where(c => seasonFormats.Contains(c.Season.Format))

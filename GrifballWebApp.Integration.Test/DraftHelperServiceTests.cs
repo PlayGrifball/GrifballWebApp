@@ -35,7 +35,7 @@ public class DraftHelperServiceTests
     public async Task TearDown() => await _context.DropDatabaseAndDispose();
 
     private DraftHelperService Service() => new(_context, new LeaderboardsService(_context, new SeasonStatsService(_context), new MatchmakingStatsService(_context),
-        GrifballWebApp.Infrastructure.Test.HybridCaches.InMemory()));
+        GrifballWebApp.Infrastructure.Test.HybridCaches.InMemory(), new GrifballWebApp.Application.Leaderboards.MemoryLeaderboardsGeneration()));
 
     /// <summary>
     /// A past season with Ace (16 of 20 won, the most goals and kills), Mid (10 of 20) and Bench (4 of 20); Rookie never played.

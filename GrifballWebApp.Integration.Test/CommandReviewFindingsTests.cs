@@ -256,7 +256,7 @@ public class CommandReviewFindingsTests
         var stats = new SeasonStatsService(_context);
         var lateLeague = new MatchmakingStatsService(_context);
         var browse = new BrowseCommandsHandler(new LeaderboardsService(_context, stats, lateLeague,
-                GrifballWebApp.Infrastructure.Test.HybridCaches.InMemory()),
+                GrifballWebApp.Infrastructure.Test.HybridCaches.InMemory(), new GrifballWebApp.Application.Leaderboards.MemoryLeaderboardsGeneration()),
             lateLeague, new HomeEventsService(new GrifballWebApp.Application.Seasons.SeasonVisibility(_context)), new QuickSearchService(_context, new GrifballWebApp.Application.Seasons.SeasonVisibility(_context)), _lookups, _urls);
         var discord = new CommandContextRecorder();
 

@@ -122,6 +122,7 @@ public class MessageCreateHandlerConversationUnitTests : SqliteGrifballContextFi
             .AddTransient<GrifballWebApp.Application.Leaderboards.LeaderboardsService>()
             .AddTransient<GrifballWebApp.Application.LateLeague.MatchmakingStatsService>()
             .AddSingleton(GrifballWebApp.Infrastructure.Test.HybridCaches.InMemory())
+            .AddSingleton<GrifballWebApp.Application.Leaderboards.ILeaderboardsGeneration, GrifballWebApp.Application.Leaderboards.MemoryLeaderboardsGeneration>()
             .BuildServiceProvider();
         var chatClients = Substitute.For<IChatClientFactory>();
         chatClients.Available.Returns(_modelConfigured);

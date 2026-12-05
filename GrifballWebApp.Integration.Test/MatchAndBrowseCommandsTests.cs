@@ -46,7 +46,7 @@ public class MatchAndBrowseCommandsTests
         var seasonMatches = new SeasonMatchService(_context, Substitute.For<IDataPullService>(), Substitute.For<IBracketService>(), new ChampionshipService(_context));
         _matches = new MatchCommandsHandler(_lookups, seasonMatches, new MatchDetailsService(_context), urls, null!, null!);
         var leaderboards = new LeaderboardsService(_context, stats, lateLeague,
-            GrifballWebApp.Infrastructure.Test.HybridCaches.InMemory());
+            GrifballWebApp.Infrastructure.Test.HybridCaches.InMemory(), new GrifballWebApp.Application.Leaderboards.MemoryLeaderboardsGeneration());
         _browse = new BrowseCommandsHandler(leaderboards, lateLeague, new HomeEventsService(new GrifballWebApp.Application.Seasons.SeasonVisibility(_context)), new QuickSearchService(_context, new GrifballWebApp.Application.Seasons.SeasonVisibility(_context)), _lookups, urls);
     }
 

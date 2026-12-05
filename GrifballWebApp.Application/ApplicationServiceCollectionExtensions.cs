@@ -100,6 +100,8 @@ public static class ApplicationServiceCollectionExtensions
         services.AddTransient<LateLeagueEventService>();
         services.AddTransient<LateLeagueEventAnnouncements>();
         services.AddTransient<ProfileStatsService>();
+        // The leaderboards cache's generation: this process's unless Infrastructure's Redis (scaled out) is registered
+        services.TryAddSingleton<ILeaderboardsGeneration, MemoryLeaderboardsGeneration>();
         services.AddTransient<LeaderboardsService>();
         services.AddTransient<TeamPageService>();
         services.AddTransient<TeamHistoryService>();

@@ -44,7 +44,7 @@ public class TeamsControllerTests
 
     private GrifballWebApp.Application.Draft.DraftHelperService Helper() => new(_context, new GrifballWebApp.Application.Leaderboards.LeaderboardsService(_context,
         new GrifballWebApp.Application.Stats.SeasonStatsService(_context), new GrifballWebApp.Application.LateLeague.MatchmakingStatsService(_context),
-        GrifballWebApp.Infrastructure.Test.HybridCaches.InMemory()));
+        GrifballWebApp.Infrastructure.Test.HybridCaches.InMemory(), new GrifballWebApp.Application.Leaderboards.MemoryLeaderboardsGeneration()));
 
     [Test]
     public async Task DraftHelper_ThePoolInDetail_AndTheOnDeckTeamsSuggestions_OrNoneWithoutATeam()

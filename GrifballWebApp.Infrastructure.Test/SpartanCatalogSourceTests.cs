@@ -82,7 +82,7 @@ public class SpartanCatalogSourceTests
     }
 
     [Test]
-    public async Task AsksAtTheSameTime_AskTheServiceOnce()
+    public async Task Get_AsksTheServiceOnce_ForAsksAtTheSameTime()
     {
         var answer = new TaskCompletionSource();
         var handler = new Handler(Ok, answer.Task);
