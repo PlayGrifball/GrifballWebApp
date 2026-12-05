@@ -1,7 +1,8 @@
 @if (lineup().length > 0) {
   <section class="team-spartans" [attr.aria-label]="teamName() + '\'s Spartans'">
     <div class="team-spartans__stage" [style.aspect-ratio]="aspect()">
-      <canvas #canvas [attr.aria-label]="teamName() + '\'s Spartans in 3D, side by side'" [class.hidden]="state() === 'unavailable'"></canvas>
+      <!-- A picture of the names listed under it: the section names it, the list says who is in it -->
+      <canvas #canvas aria-hidden="true" [class.hidden]="state() === 'unavailable'"></canvas>
       @switch (state()) {
         @case ('loading') { <p class="hud-muted team-spartans__note" role="status">Loading the Spartans...</p> }
         @case ('unavailable') { <p class="hud-muted team-spartans__note" role="status">The 3D Spartans cannot be shown here.</p> }

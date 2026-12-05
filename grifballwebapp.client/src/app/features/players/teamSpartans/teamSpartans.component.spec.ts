@@ -44,6 +44,7 @@ describe('TeamSpartansComponent', () => {
   let disposed: number;
   let fail: Set<string>;
   let factory: LineupSceneFactory;
+  let lose: () => void;
 
   const grif: LineupPlayer = { userID: 1, gamertag: 'Grif', isCaptain: false };
   const sarge: LineupPlayer = { userID: 2, gamertag: 'Sarge', isCaptain: true };
@@ -62,7 +63,7 @@ describe('TeamSpartansComponent', () => {
       },
       dispose: () => { disposed++; },
     };
-    factory = async (canvas, places) => { made.push({ canvas, places }); return scene; };
+    factory = async (canvas, places, lost) => { made.push({ canvas, places }); lose = lost; return scene; };
     TestBed.configureTestingModule({
       providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([]), { provide: LINEUP_SCENE, useFactory: () => factory }],
     });
@@ -152,7 +153,7 @@ describe('TeamSpartansComponent', () => {
     let release!: () => void;
     const waiting = new Promise<void>(resolve => { release = resolve; });
     const real = factory;
-    factory = async (canvas, places) => { await waiting; return real(canvas, places); };
+    factory = async (canvas, places, lost) => { await waiting; return real(canvas, places, lost); };
     create([grif]);
     await answer({ 1: glb() });
     expect(el().textContent).toContain('Loading the Spartans');
@@ -206,8 +207,8 @@ describe('TeamSpartansComponent', () => {
     let release!: () => void;
     const waiting = new Promise<void>(resolve => { release = resolve; });
     const real = factory;
-    factory = async (canvas, places) => {
-      const scene = await real(canvas, places);
+    factory = async (canvas, places, lost) => {
+      const scene = await real(canvas, places, lost);
       return { ...scene, place: async (index, url, clips) => { await waiting; return scene.place(index, url, clips); } };
     };
     create([grif, sarge]);
@@ -222,11 +223,71 @@ describe('TeamSpartansComponent', () => {
     expect(disposed).toBe(1);
   });
 
+  it('keeps the row as it is when the team is sent again with the same players', async () => {
+    create([grif, sarge]);
+    await answer({ 1: glb(), 2: glb() });
+
+    fixture.componentRef.setInput('players', [{ ...grif }, { ...sarge }]);
+    fixture.detectChanges();
+    await settle();
+
+    http.expectNone(() => true);
+    expect(made).toHaveSize(1);
+    expect(disposed).toBe(0);
+  });
+
+  it('says so, and stands no more, when the browser takes the 3D away', async () => {
+    let release!: () => void;
+    const waiting = new Promise<void>(resolve => { release = resolve; });
+    const real = factory;
+    factory = async (canvas, places, lost) => {
+      const scene = await real(canvas, places, lost);
+      return { ...scene, place: async (index, url, clips) => { await waiting; return scene.place(index, url, clips); } };
+    };
+    create([grif, sarge]);
+    await answer({ 1: glb(), 2: glb() });
+
+    lose();
+    release();
+    await settle();
+
+    expect(el().textContent).toContain('The 3D Spartans cannot be shown here.');
+    expect(placed).toHaveSize(1);
+  });
+
+  it('stands no more Spartans once it has gone away while a model that fails was loading', async () => {
+    let release!: () => void;
+    const waiting = new Promise<void>(resolve => { release = resolve; });
+    fail.add('/api/users/1/spartan/glb');
+    const real = factory;
+    factory = async (canvas, places, lost) => {
+      const scene = await real(canvas, places, lost);
+      return { ...scene, place: async (index, url, clips) => { await waiting; return scene.place(index, url, clips); } };
+    };
+    create([grif, sarge]);
+    await answer({ 1: glb(), 2: glb() });
+
+    fixture.destroy();
+    release();
+    await new Promise<void>(resolve => setTimeout(resolve));
+
+    expect(placed).toEqual([]);
+  });
+
+  it('names no move under a Spartan standing in a pose instead (its model lacks the move)', async () => {
+    factory = async () => ({ place: async () => 'stance', dispose: () => undefined });
+    create([grif]);
+    await answer({ 1: glb() });
+
+    expect(el().querySelector('.team-spartans__move')).toBeNull();
+    expect(el().textContent).not.toContain('stance');
+  });
+
   it('lets go of a row that was made after it went away', async () => {
     let release!: () => void;
     const waiting = new Promise<void>(resolve => { release = resolve; });
     const real = factory;
-    factory = async (canvas, places) => { await waiting; return real(canvas, places); };
+    factory = async (canvas, places, lost) => { await waiting; return real(canvas, places, lost); };
     create([grif]);
     await answer({ 1: glb() });
 

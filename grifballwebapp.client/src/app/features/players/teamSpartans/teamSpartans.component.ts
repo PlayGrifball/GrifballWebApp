@@ -16,6 +16,10 @@ export const dealMoves = (places: number, random: () => number = Math.random): s
   return Array.from({ length: places }, (_, i) => deck[i % deck.length]);
 };
 
+/** The same players, in the same order, as captains or not: a live update of the team that changes none of that keeps the row as it is. */
+export const sameRoster = (a: readonly LineupPlayer[], b: readonly LineupPlayer[]): boolean =>
+  a.length === b.length && a.every((p, i) => p.userID === b[i].userID && p.gamertag === b[i].gamertag && p.isCaptain === b[i].isCaptain);
+
 /**
  * A team's Spartans in 3D, standing side by side (captains in the middle), each doing its own move: no turning, no
  * dragging. Nothing shows when none of the players has a 3D Spartan.
@@ -35,6 +39,8 @@ export class TeamSpartansComponent {
 
   readonly players = input.required<readonly LineupPlayer[]>();
   readonly teamName = input('The team');
+  /** The roster as the row stands it: a new array of the same players (every live push of the team) is no change. */
+  private readonly roster = computed(() => this.players(), { equal: sameRoster });
 
   readonly lineup = this.store.lineup;
   /** The canvas is as wide, to its height, as the row it frames: each place is one column of the names under it. */
@@ -43,11 +49,11 @@ export class TeamSpartansComponent {
   readonly namesWidth = computed(() => `${100 * this.lineup().length / Math.max(this.lineup().length, LINEUP_MIN_PLACES)}%`);
   /** loading until the first Spartan stands; unavailable when the browser cannot draw them (no WebGL). */
   readonly state = signal<'loading' | 'ready' | 'unavailable'>('loading');
-  /** The move each place's Spartan is doing, once it stands. */
+  /** The move each place's Spartan is doing, once it stands; null for one standing in a pose instead (its model lacks the move, or reduced motion). */
   readonly moves = signal<readonly (string | null)[]>([]);
 
   constructor() {
-    this.store.players.use(this.players);
+    this.store.players.use(this.roster);
     // A new roster (or the page going away) lets go of the row shown, and of one still being made
     effect(onCleanup => {
       const lineup = this.lineup();
@@ -70,9 +76,14 @@ export class TeamSpartansComponent {
 
   /** Makes the scene, then stands the Spartans one after another, each showing as soon as its model has loaded. */
   private async stand(canvas: HTMLCanvasElement, lineup: readonly LineupSpartan[], current: () => boolean, made: (scene: LineupScene) => void): Promise<void> {
+    let lost = false;
+    const going = () => current() && !lost;
     let scene: LineupScene;
     try {
-      scene = await this.createScene(canvas, lineup.length);
+      scene = await this.createScene(canvas, lineup.length, () => {
+        lost = true;
+        if (current()) this.state.set('unavailable');
+      });
     } catch {
       if (current()) this.state.set('unavailable');
       return;
@@ -88,13 +99,15 @@ export class TeamSpartansComponent {
       try {
         clip = await scene.place(i, spartan.url, [moves[i], 'stance', 'neutral']);
       } catch {
+        if (!going()) return;
         // A model that cannot be read leaves its place empty; the rest still stand
         continue;
       }
-      if (!current()) return;
+      if (!going()) return;
       this.state.set('ready');
-      this.moves.update(m => m.map((move, j) => j === i ? clip : move));
+      const move = clip === moves[i] ? clip : null;
+      this.moves.update(m => m.map((shown, j) => j === i ? move : shown));
     }
-    if (current() && this.state() === 'loading') this.state.set('unavailable');
+    if (going() && this.state() === 'loading') this.state.set('unavailable');
   }
 }

@@ -23,10 +23,11 @@ export interface LineupScene {
   dispose(): void;
 }
 
-export type LineupSceneFactory = (canvas: HTMLCanvasElement, places: number) => Promise<LineupScene>;
+/** Makes the scene; `lost` is called if the browser takes the canvas's WebGL away (out of GPU memory, say). */
+export type LineupSceneFactory = (canvas: HTMLCanvasElement, places: number, lost: () => void) => Promise<LineupScene>;
 
 /** three.js is loaded here, on first use, so only a page that shows Spartans in 3D pays for it. */
-export const createLineupScene = async (canvas: HTMLCanvasElement, places: number, log: Pick<AppLog, 'warn'>): Promise<LineupScene> => {
+export const createLineupScene = async (canvas: HTMLCanvasElement, places: number, lost: () => void, log: Pick<AppLog, 'warn'>): Promise<LineupScene> => {
   const [THREE, { GLTFLoader }, { RoomEnvironment }] = await Promise.all([
     import('three'),
     import('three/examples/jsm/loaders/GLTFLoader.js'),
@@ -39,7 +40,9 @@ export const createLineupScene = async (canvas: HTMLCanvasElement, places: numbe
   renderer.toneMapping = THREE.NeutralToneMapping;
   const scene = new THREE.Scene();
   const environment = new THREE.PMREMGenerator(renderer);
-  const environmentMap = environment.fromScene(new RoomEnvironment(), 0.04);
+  const room = new RoomEnvironment();
+  const environmentMap = environment.fromScene(room, 0.04);
+  room.dispose();
   scene.environment = environmentMap.texture;
 
   // Straight on, level with the middle of the view: the plane the feet stand on spans exactly the frame's width
@@ -58,6 +61,11 @@ export const createLineupScene = async (canvas: HTMLCanvasElement, places: numbe
   const start = performance.now();
   let drawn = start;
   let disposed = false;
+  let seen = false;
+  /** Draws the row once: all a still row (reduced motion) needs, after a change. */
+  const still = () => {
+    if (!moving && seen && !disposed) renderer.render(scene, camera);
+  };
 
   const resize = () => {
     const { clientWidth, clientHeight } = canvas;
@@ -65,6 +73,7 @@ export const createLineupScene = async (canvas: HTMLCanvasElement, places: numbe
     renderer.setSize(clientWidth, clientHeight, false);
     camera.aspect = clientWidth / clientHeight;
     camera.updateProjectionMatrix();
+    still();
   };
   const frame = () => {
     const now = performance.now();
@@ -77,14 +86,24 @@ export const createLineupScene = async (canvas: HTMLCanvasElement, places: numbe
   const resizer = new ResizeObserver(resize);
   resizer.observe(canvas);
   resize();
-  // Off screen, the row is not drawn: a team of skinned Spartans is too much to animate for nobody
+  // Off screen, the row is not drawn: a team of skinned Spartans is too much to animate for nobody. A still row is
+  // drawn only when something changes, never frame after frame.
   const watcher = new IntersectionObserver(entries => {
     if (disposed) return;
-    const seen = entries.some(e => e.isIntersecting);
+    seen = entries.some(e => e.isIntersecting);
     if (seen) drawn = performance.now();
-    renderer.setAnimationLoop(seen ? frame : null);
+    renderer.setAnimationLoop(seen && moving ? frame : null);
+    still();
   });
   watcher.observe(canvas);
+  // The browser can take the context away (a phone out of GPU memory): stop, and say so rather than show an empty box
+  const onLost = (event: Event) => {
+    event.preventDefault();
+    renderer.setAnimationLoop(null);
+    disposed = true;
+    lost();
+  };
+  canvas.addEventListener('webglcontextlost', onLost);
 
   return {
     async place(index, url, clips) {
@@ -113,16 +132,20 @@ export const createLineupScene = async (canvas: HTMLCanvasElement, places: numbe
       models.push(model);
       mixers.push(mixer);
       blades.push(...swords);
+      still();
       return clip?.name ?? null;
     },
     dispose() {
       disposed = true;
+      canvas.removeEventListener('webglcontextlost', onLost);
       renderer.setAnimationLoop(null);
       resizer.disconnect();
       watcher.disconnect();
       for (const model of models) releaseModel(THREE, scene, model);
       environmentMap.dispose();
       environment.dispose();
+      // The context goes back now, not whenever it is collected: a page that rebuilds the row never piles them up
+      renderer.forceContextLoss();
       renderer.dispose();
     },
   };
@@ -132,6 +155,6 @@ export const LINEUP_SCENE = new InjectionToken<LineupSceneFactory>('LINEUP_SCENE
   providedIn: 'root',
   factory: (): LineupSceneFactory => {
     const log = inject(AppLog);
-    return (canvas, places) => createLineupScene(canvas, places, log);
+    return (canvas, places, lost) => createLineupScene(canvas, places, lost, log);
   },
 });
