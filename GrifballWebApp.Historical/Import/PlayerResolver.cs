@@ -1,5 +1,6 @@
 using GrifballWebApp.Application.Historical;
 using GrifballWebApp.Application.Database;
+using GrifballWebApp.Application.Identity;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
 using Microsoft.EntityFrameworkCore;
@@ -114,7 +115,8 @@ internal sealed class PlayerResolver
         {
             var placeholder = await PlaceholderOf(tag, ct);
             // A placeholder tied to an account already is another account's (refused)
-            if (placeholder is not null && placeholder.TieToXbox(xboxUserId) is XboxTie.Tied)
+            if (placeholder is not null && await _context.CanGivePlaceholder(placeholder, User.XboxLoginProvider, xboxUserId, ct)
+                && placeholder.TieToXbox(xboxUserId) is XboxTie.Tied)
             {
                 await _context.SaveChangesAsync(ct);
                 _provenance?.Changed(placeholder, origin, $"Tied to Xbox account {xboxUserId}: a Waypoint match row has it, and its gamertag history gives {tag} for the season");
@@ -211,7 +213,8 @@ internal sealed class PlayerResolver
             return new Resolution(xboxUser.User.Id, ResolvedBy.GamertagHistory);
         var placeholder = await PlaceholderOf(gamertag, ct);
         // A placeholder tied to an account already is another account's (refused)
-        if (placeholder is not null && placeholder.TieToXbox(xboxUser.XboxUserID) is XboxTie.Tied)
+        if (placeholder is not null && await _context.CanGivePlaceholder(placeholder, User.XboxLoginProvider, xboxUser.XboxUserID, ct)
+            && placeholder.TieToXbox(xboxUser.XboxUserID) is XboxTie.Tied)
         {
             await _context.SaveChangesAsync(ct);
             _provenance?.Changed(placeholder, origin, $"Tied to Xbox account {xboxUser.XboxUserID}: its gamertag history has {gamertag} for the season");

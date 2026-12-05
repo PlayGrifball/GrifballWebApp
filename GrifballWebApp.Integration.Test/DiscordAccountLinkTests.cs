@@ -269,7 +269,8 @@ public class IdentityControllerDiscordLinkTests
                 ? IdentitySignInResult.Failed : IdentitySignInResult.Success);
         _controller = new IdentityController(Substitute.For<ILogger<IdentityController>>(), _userManager, _signInManager,
             Substitute.For<IOptionsMonitor<BearerTokenOptions>>(), TimeProvider.System, Substitute.For<IUserManagementService>(),
-            new DiscordAccountLinkService(_context, Substitute.For<ILogger<DiscordAccountLinkService>>(), Substitute.For<IUserMergeService>()), _xbox);
+            new DiscordAccountLinkService(_context, Substitute.For<ILogger<DiscordAccountLinkService>>(), Substitute.For<IUserMergeService>()), _xbox,
+            IdentityTestHelpers.NewTakeover(_context, _userManager));
         _controller.WithAnonymousUser();
         _controller.HttpContext.RequestServices = new ServiceCollection().AddSingleton(Substitute.For<IAuthenticationService>()).BuildServiceProvider();
     }
@@ -279,6 +280,69 @@ public class IdentityControllerDiscordLinkTests
     {
         _userManager.Dispose();
         await _context.DropDatabaseAndDispose();
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ADiscordSignIn_OfAPlaceholder_TakesItOver(bool useCookies)
+    {
+        _context.DiscordUsers.Add(DiscordUser.FromDiscord(555, "Old Name"));
+        var placeholder = User.ImportPlaceholder("historical:Some Tag", "Some Tag", null);
+        placeholder.LinkDiscord(555);
+        _context.Users.Add(placeholder);
+        await _context.SaveChangesAsync();
+        var users = await _context.Users.CountAsync();
+        SignInFromDiscord("555", "newname");
+
+        var result = await _controller.ExternalLoginCallback(useCookies);
+
+        _context.ChangeTracker.Clear();
+        var taken = await _context.Users.SingleAsync(u => u.Id == placeholder.Id);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.TypeOf<EmptyResult>());
+            Assert.That(await _context.Users.CountAsync(), Is.EqualTo(users), "No second account");
+            Assert.That(taken.IsDummyUser, Is.False);
+            Assert.That(taken.UserName, Is.EqualTo("newname"));
+            Assert.That(taken.DisplayName, Is.EqualTo("Some Tag"));
+            Assert.That(await _userManager.IsInRoleAsync(taken, SiteRoles.Player), Is.True);
+            Assert.That((await _userManager.FindByLoginAsync("Discord", "555"))?.Id, Is.EqualTo(placeholder.Id));
+        }
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ADiscordSignIn_OfALockedOrStaffPlaceholder_DoesNotTakeItOver(bool locked)
+    {
+        _context.DiscordUsers.Add(DiscordUser.FromDiscord(555, "Old Name"));
+        var placeholder = User.ImportPlaceholder("historical:Some Tag", "Some Tag", null);
+        placeholder.LinkDiscord(555);
+        if (locked)
+        {
+            placeholder.LockoutEnabled = true;
+            placeholder.LockoutEnd = DateTimeOffset.UtcNow.AddYears(1);
+        }
+        _context.Users.Add(placeholder);
+        await _context.SaveChangesAsync();
+        if (!locked)
+        {
+            await _userManager.UpdateNormalizedUserNameAsync(placeholder);
+            Assert.That((await _userManager.AddToRoleAsync(placeholder, SiteRoles.Sysadmin)).Succeeded, Is.True);
+        }
+        else
+        {
+            _signInManager.ExternalLoginSignInAsync("Discord", "555", true, true).Returns(IdentitySignInResult.LockedOut);
+        }
+        SignInFromDiscord("555", "newname");
+
+        var result = await _controller.ExternalLoginCallback();
+
+        _context.ChangeTracker.Clear();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.TypeOf<ObjectResult>().Or.TypeOf<BadRequestObjectResult>());
+            Assert.That((await _context.Users.SingleAsync(u => u.Id == placeholder.Id)).IsDummyUser, Is.True);
+        }
     }
 
     private void SignInFromDiscord(string id, string name)

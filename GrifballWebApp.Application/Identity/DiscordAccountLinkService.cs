@@ -23,6 +23,12 @@ public interface IDiscordAccountLinkService
     /// </summary>
     Task<DiscordLinkResult> LinkAsync(User user, string loginProvider, string providerKey, string? discordUsername, CancellationToken ct = default);
 
+    /// <summary>
+    /// A signed-in person proved the sign-in a placeholder holds: the placeholder is merged into them (audited), the login
+    /// with it, their own main accounts kept. False when only a sysadmin may (locked, staff roles, or the records conflict).
+    /// </summary>
+    Task<bool> AbsorbPlaceholderAsync(User user, User placeholder, string loginProvider, CancellationToken ct = default);
+
     /// <summary><see cref="LinkAsync"/> for a backfill that must not stop a sign-in: a failed save is logged and undone.</summary>
     Task<DiscordLinkResult> TryLinkAsync(User user, string loginProvider, string providerKey, string? discordUsername, CancellationToken ct = default);
 
@@ -54,8 +60,11 @@ public class DiscordAccountLinkService : IDiscordAccountLinkService
     private readonly ILogger<DiscordAccountLinkService> _logger;
     private readonly IUserMergeService _merges;
 
-    public DiscordAccountLinkService(IApplicationDbContext context, ILogger<DiscordAccountLinkService> logger, IUserMergeService merges)
+    private readonly TimeProvider _time;
+
+    public DiscordAccountLinkService(IApplicationDbContext context, ILogger<DiscordAccountLinkService> logger, IUserMergeService merges, TimeProvider? time = null)
     {
+        _time = time ?? TimeProvider.System;
         _context = context;
         _logger = logger;
         _merges = merges;
@@ -67,8 +76,8 @@ public class DiscordAccountLinkService : IDiscordAccountLinkService
         return loginProvider == DiscordProvider && long.TryParse(providerKey, out discordUserId);
     }
 
-    /// <summary>A placeholder holding the id (the archive's players lists link them) is no account to sign in as: the
-    /// sign-in makes the person's own, and <see cref="LinkAsync"/> merges the placeholder into it.</summary>
+    /// <summary>The real user the bot links to the id, who has no login for it yet. A placeholder holding it has the login
+    /// itself, and the sign-in takes it over.</summary>
     public async Task<User?> FindBotLinkedUserAsync(string loginProvider, string providerKey, CancellationToken ct = default)
     {
         if (!TryGetDiscordUserId(loginProvider, providerKey, out var discordUserId))
@@ -122,6 +131,30 @@ public class DiscordAccountLinkService : IDiscordAccountLinkService
 
         await _context.SaveChangesAsync(ct);
         return linking is DiscordLinking.AlreadyLinked && !mergedPlaceholder ? DiscordLinkResult.AlreadyLinked : DiscordLinkResult.Linked;
+    }
+
+    public async Task<bool> AbsorbPlaceholderAsync(User user, User placeholder, string loginProvider, CancellationToken ct = default)
+    {
+        if (user.IsDummyUser || !placeholder.IsDummyUser || user.Id == placeholder.Id)
+            return false;
+        // A locked placeholder, or one with staff roles, is a sysadmin's to merge
+        if (placeholder.LockoutEnd > _time.GetUtcNow()
+            || await _context.UserRoles.AnyAsync(r => r.UserId == placeholder.Id && SiteRoles.Staff.Contains(r.Role.Name!), ct))
+            return false;
+        // Their main accounts stay theirs: the placeholder's come only where they have none, else as sign-ins beside them
+        var options = MergeOptions.For(MergeTrigger.DiscordMatch, $"linked its {loginProvider} sign-in", user.Id);
+        options.TransferDiscord = user.DiscordUserID is null;
+        options.TransferXbox = user.XboxUserID is null;
+        try
+        {
+            await _merges.Merge(user.Id, placeholder.Id, options, ct);
+            return true;
+        }
+        catch (MergeConflictException e)
+        {
+            _logger.LogWarning("Placeholder {PlaceholderId} could not be merged into {UserId} as they linked its sign-in: {Reason}", placeholder.Id, user.Id, e.Message);
+            return false;
+        }
     }
 
     public async Task<DiscordLinkResult> TryLinkAsync(User user, string loginProvider, string providerKey, string? discordUsername, CancellationToken ct = default)

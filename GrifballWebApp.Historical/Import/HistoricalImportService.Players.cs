@@ -7,6 +7,8 @@ using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Application.Historical;
 using Microsoft.Extensions.Logging;
 
+using GrifballWebApp.Application.Identity;
+
 namespace GrifballWebApp.Historical.Import;
 
 /// <summary>The players lists (<see cref="HistoricalArchiveInput.Players"/>): Discord IDs and regions.</summary>
@@ -103,6 +105,11 @@ public partial class HistoricalImportService
                 counts.DummyUsersCreated++;
                 _provenance.Created(placeholder, player.Origin, $"Placeholder for {gamertag}: the players list gives a Discord ID and no user has the gamertag");
             }
+        }
+        if (!await _context.CanGivePlaceholder(placeholder, User.DiscordLoginProvider, discordId, ct))
+        {
+            Warn(counts, $"Players lists: someone else signs in with Discord ID {discordId} of {gamertag}; not linked to the placeholder");
+            return placeholder.Id;
         }
         if (placeholder.LinkDiscord(discordId) is DiscordLinking.LinkedToOther)
         {

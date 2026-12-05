@@ -116,7 +116,8 @@ public class DiscordSetGamertag : IDiscordGamertagSetter
         if (placeholder is null)
             newUser.LinkDiscord(discordUser); // a new account has no other Discord to be linked to
         // Signed in on the site with this Discord account already: that account is theirs
-        var signedIn = placeholder is null ? null : await _userManager.FindByLoginAsync("Discord", discordUser.DiscordUserID.ToString());
+        var found = placeholder is null ? null : await _userManager.FindByLoginAsync("Discord", discordUser.DiscordUserID.ToString());
+        var signedIn = found is { IsDummyUser: false } ? found : null; // the placeholder's own login is no sign-in of theirs yet
         if (signedIn is not null)
             newUser = signedIn;
         else if (await CreateAccount(newUser, discordUser) is { } failure)
@@ -151,7 +152,7 @@ public class DiscordSetGamertag : IDiscordGamertagSetter
         await _userManager.AddToRoleAsync(newUser, "Player");
 
         // Linked, they sign in with it already; while a placeholder still holds it, the sign-in comes first and the merge brings the link
-        if (newUser.DiscordUserID is null)
+        if (newUser.DiscordUserID is null && await _userManager.FindByLoginAsync("Discord", discordUser.DiscordUserID.ToString()) is null)
             await _userManager.AddLoginAsync(newUser, new UserLoginInfo("Discord", discordUser.DiscordUserID.ToString(), "Discord"));
 
         // Add claims

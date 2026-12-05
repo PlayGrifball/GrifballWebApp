@@ -82,6 +82,15 @@ public class MainAccountService : IMainAccountService
         // The key as the sign-in gives it: a number written any other way (leading zeros) would never be found
         var key = Key(id);
         var login = await _context.UserLogins.FirstOrDefaultAsync(l => l.LoginProvider == loginProvider && l.ProviderKey == key, ct);
+        // A placeholder's login, wanted as this user's main: making it the main merges the placeholder, the login with it
+        if (login is not null && login.UserId != userId && main
+            && await _context.Users.AnyAsync(u => u.Id == login.UserId && u.IsDummyUser
+                && (loginProvider == Xbox ? u.XboxUserID == id : u.DiscordUserID == id), ct))
+        {
+            var user = await _context.Users.Include(u => u.XboxUser).FirstAsync(u => u.Id == userId, ct);
+            await _context.LoadLogins(user, ct);
+            return loginProvider == Xbox ? await MakeXboxMain(user, id, ct) : await MakeDiscordMain(user, id, ct);
+        }
         if (login is not null && login.UserId != userId)
             return $"That {loginProvider} account is a sign-in of another user ({login.UserId}). Merge the two, or remove it there first.";
         if (login is null)

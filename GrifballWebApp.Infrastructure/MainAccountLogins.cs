@@ -70,7 +70,9 @@ public sealed class MainAccountLogins : SaveChangesInterceptor
     {
         var theirs = login is not null && context.Entry(login).State is not EntityState.Deleted
             && (ReferenceEquals(login.User, user) || (login.User is null && login.UserId == user.Id));
-        if (!theirs)
+        // A placeholder whose account someone else signs in with leaves them that sign-in
+        var anothers = user.IsDummyUser && login is not null && context.Entry(login).State is not EntityState.Deleted;
+        if (!theirs && !anothers)
             throw new MainAccountRuleException($"User {user.Id} would have {provider} {key} as a main account without its sign-in.");
     }
 

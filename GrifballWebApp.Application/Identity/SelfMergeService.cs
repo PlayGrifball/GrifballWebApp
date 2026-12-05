@@ -50,8 +50,9 @@ public class SelfMergeService : ISelfMergeService
 
     public async Task<SelfMergeOffer?> Offer(int userId, string loginProvider, string providerKey, CancellationToken ct = default)
     {
+        // A placeholder is no account of theirs to offer: linking its sign-in takes it in (IDiscordAccountLinkService)
         var otherId = await _context.UserLogins
-            .Where(l => l.LoginProvider == loginProvider && l.ProviderKey == providerKey)
+            .Where(l => l.LoginProvider == loginProvider && l.ProviderKey == providerKey && !l.User.IsDummyUser)
             .Select(l => (int?)l.UserId)
             .FirstOrDefaultAsync(ct);
         if (otherId is not { } other || other == userId)

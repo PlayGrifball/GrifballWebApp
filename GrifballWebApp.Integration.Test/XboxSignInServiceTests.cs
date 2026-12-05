@@ -39,7 +39,8 @@ public class XboxSignInServiceTests
             .Returns(_ => _context.XboxUsers.FirstAsync(x => x.XboxUserID == Xuid));
         var proofs = new XboxProofService(_context, xboxUsers, new UserMergeService(_context, Substitute.For<ICurrentUserService>()),
             new GamertagMatching(_context), TimeProvider.System, NullLogger<XboxProofService>.Instance);
-        _service = new XboxSignInService(_userManager, _context, proofs, NullLogger<XboxSignInService>.Instance, Substitute.For<IDiscordConnectionsClient>());
+        _service = new XboxSignInService(_userManager, _context, proofs, NullLogger<XboxSignInService>.Instance, Substitute.For<IDiscordConnectionsClient>(),
+            IdentityTestHelpers.NewTakeover(_context, _userManager));
     }
 
     [TearDown]
@@ -87,7 +88,7 @@ public class XboxSignInServiceTests
     }
 
     [Test]
-    public async Task AnImportedPlaceholder_IsMergedIntoTheNewAccount()
+    public async Task AnImportedPlaceholder_IsTakenOver()
     {
         var placeholder = User.ImportPlaceholder("historical:Some Tag", "Some Tag", Xuid);
         _context.Users.Add(placeholder);
@@ -98,8 +99,11 @@ public class XboxSignInServiceTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(refusal, Is.Null);
-            Assert.That((await SignedInAs()).XboxUserID, Is.EqualTo(Xuid));
-            Assert.That(await _context.Users.AnyAsync(u => u.Id == placeholder.Id), Is.False);
+            var user = await SignedInAs();
+            Assert.That(user.Id, Is.EqualTo(placeholder.Id), "No second account");
+            Assert.That(user.IsDummyUser, Is.False);
+            Assert.That(user.UserName, Is.EqualTo("SomeTag"));
+            Assert.That(await _userManager.IsInRoleAsync(user, SiteRoles.Player), Is.True);
         }
     }
 
@@ -149,7 +153,7 @@ public class XboxSignInServiceTests
     }
 
     [Test]
-    public async Task ARefusedProof_LeavesNoNewAccount()
+    public async Task ALockedPlaceholder_IsNotTakenOver()
     {
         var placeholder = User.ImportPlaceholder("historical:Some Tag", "Some Tag", Xuid);
         placeholder.LockoutEnd = DateTimeOffset.UtcNow.AddYears(1);
@@ -162,8 +166,9 @@ public class XboxSignInServiceTests
         _context.ChangeTracker.Clear();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(refusal, Is.EqualTo(XboxProofService.HolderNeedsSysadmin));
+            Assert.That(refusal, Is.Null, "Identity's sign-in refuses a locked account");
             Assert.That(await _context.Users.CountAsync(), Is.EqualTo(users));
+            Assert.That(await _context.Users.AnyAsync(u => u.IsDummyUser), Is.True);
         }
     }
 

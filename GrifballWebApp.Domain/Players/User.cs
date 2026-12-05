@@ -54,9 +54,11 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
     /// <summary>
     /// The dummy user the import stands in for a gamertag (<see cref="ImportPlaceholderPrefix"/>): shown by the gamertag (cut
     /// to what a display name holds), and tied to the Xbox account that holds it now when one is known and no user holds
-    /// it. Saved straight to the context, not by Identity, so its normalized name is set here.
+    /// it. Saved straight to the context, not by Identity, so its normalized name is set here. It has the login of that
+    /// Xbox account, for its person to sign in and take it over (<see cref="BecomeRealUser"/>), unless
+    /// <paramref name="signInTaken"/>: someone signs in with the account already.
     /// </summary>
-    public static User ImportPlaceholder(string userName, string gamertag, long? xboxUserID)
+    public static User ImportPlaceholder(string userName, string gamertag, long? xboxUserID, bool signInTaken = false)
     {
         if (PlaceholderGamertagOf(userName) is null)
             throw new ArgumentException($"An import placeholder's user name begins {ImportPlaceholderPrefix}", nameof(userName));
@@ -69,6 +71,8 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
             IsDummyUser = true,
             XboxUserID = xboxUserID,
         };
+        if (!signInTaken)
+            user.SignInWithMains();
         user.Changed();
         return user;
     }
@@ -286,8 +290,8 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
     /// The rule of a user's accounts: <see cref="XboxUserID"/> and <see cref="DiscordUserID"/> only say which of the user's logins
     /// (<see cref="UserLogins"/>) is their main Xbox and Discord account, the one the site plays, shows and matches them by. The
     /// logins are what they sign in with, and there may be several of a provider. So a main account is always one of their
-    /// logins: these are the logins the mains need. A dummy user needs none (nobody signs in as a placeholder) until it is
-    /// made a real one.
+    /// logins: these are the logins the mains need. A dummy user (a placeholder) has them too, so that its person can sign
+    /// in, which makes it theirs; only one whose account someone else signs in with already goes without that login.
     /// <para>The user keeps the rule: whatever gives them a main account gives them its login. Their logins must be loaded for
     /// that, so that one they have already isn't added twice, and an account somebody else signs in with is taken from them first
     /// (<see cref="TakeLogin"/>), never silently. A save that would break the rule is refused (Infrastructure's MainAccountLogins),
@@ -296,8 +300,6 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
     public IReadOnlyList<(string Provider, string Key)> MainAccountLogins()
     {
         var logins = new List<(string, string)>(2);
-        if (IsDummyUser)
-            return logins;
         if (XboxUserID is long xuid)
             logins.Add((XboxLoginProvider, xuid.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         if (DiscordUserID is long discordUserID)
@@ -347,8 +349,8 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
             AddLogin(provider, key);
     }
 
-    /// <summary>A dummy user made a real one (a sysadmin's call): no longer a placeholder a sign-up takes over, and its main accounts
-    /// sign it in. Real already, its logins are as they were.</summary>
+    /// <summary>A dummy user made a real one (a sysadmin's call, or its person signing in): no longer a placeholder, and its main
+    /// accounts sign it in. Real already, its logins are as they were.</summary>
     public void BecomeRealUser()
     {
         var wasDummy = IsDummyUser;
@@ -356,6 +358,20 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         if (wasDummy)
             SignInWithMains();
         Changed();
+    }
+
+    /// <summary>
+    /// The placeholder's person signed in to it: a real user from now on (<see cref="BecomeRealUser"/>), signing in under
+    /// <paramref name="userName"/> instead of the placeholder's name. Refused (thrown) for a real user.
+    /// </summary>
+    public void TakeOver(string userName, string normalizedUserName)
+    {
+        if (!IsDummyUser)
+            throw new InvalidOperationException($"User {Id} is no placeholder to take over");
+        ArgumentException.ThrowIfNullOrWhiteSpace(userName);
+        UserName = userName;
+        NormalizedUserName = normalizedUserName;
+        BecomeRealUser();
     }
 
     /// <summary>Marked a dummy user (a sysadmin's call): an account nobody plays as, which a real one may take over.</summary>
@@ -587,11 +603,9 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
     }
 
     /// <summary>The login of a main account just taken: the one there is moves here, from the source or whoever else had it beside
-    /// their own main; else the user gets one. A dummy user needs none.</summary>
+    /// their own main; else the user gets one.</summary>
     private void TakeTheMainsLogin(UserLogin? login, User from)
     {
-        if (IsDummyUser)
-            return;
         if (login is not null && IsMainAccountLogin(login.LoginProvider, login.ProviderKey))
             TakeLogin(login, from);
         SignInWithMains();

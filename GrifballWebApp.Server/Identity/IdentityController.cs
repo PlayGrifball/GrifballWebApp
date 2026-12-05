@@ -33,12 +33,14 @@ public partial class IdentityController : ControllerBase
     private readonly IUserManagementService _userManagementService;
     private readonly IDiscordAccountLinkService _discordLinks;
     private readonly IXboxSignInService _xbox;
+    private readonly IPlaceholderTakeover _takeover;
     private readonly ILogger<IdentityController> _logger;
 
     public IdentityController(ILogger<IdentityController> logger, UserManager<User> userManager, SignInManager<User> signInManager,
         IOptionsMonitor<BearerTokenOptions> optionsMonitor, TimeProvider timeProvider, IUserManagementService userManagementService,
-        IDiscordAccountLinkService discordLinks, IXboxSignInService xbox)
+        IDiscordAccountLinkService discordLinks, IXboxSignInService xbox, IPlaceholderTakeover takeover)
     {
+        _takeover = takeover;
         _xbox = xbox;
         _logger = logger;
         _discordLinks = discordLinks;
@@ -210,6 +212,14 @@ public partial class IdentityController : ControllerBase
                 return this.BadRequestProblem("Failed to add the Discord login to your existing account");
             }
             existingUser = namesake;
+        }
+
+        // The placeholder of their past seasons holds this sign-in: it is their account from now on. A locked one is left to
+        // the sign-in below, which refuses it
+        if (existingUser is { IsDummyUser: true } && !await _userManager.IsLockedOutAsync(existingUser)
+            && await _takeover.TakeOver(existingUser.Id, info.Principal.FindFirstValue(ClaimTypes.Name), provenXuid: null, ct) is { } notTheirs)
+        {
+            return this.BadRequestProblem(notTheirs);
         }
 
         // Before signing in, as a bearer sign-in writes the response: the bot's Discord link, for an account without one
