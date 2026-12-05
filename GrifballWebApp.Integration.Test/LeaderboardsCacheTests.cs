@@ -26,6 +26,7 @@ public class LeaderboardsCacheTests
 {
     private static readonly string[] FirstOnly = ["First"];
     private static readonly string[] BothChampions = ["First", "Second"];
+    private static readonly string[] CachedKinds = ["boards", "careers", "rings"];
 
     private IContainer _redis = null!;
     private string _connectionString = null!;
@@ -255,7 +256,7 @@ public class LeaderboardsCacheTests
     private static async Task UntilCachedInRedis(ServiceProvider pod, Dictionary<string, string?> settings)
     {
         var generation = await pod.GetRequiredService<ILeaderboardsGeneration>().CurrentAsync(CancellationToken.None);
-        var keys = new[] { "boards", "careers", "rings" }.Select(kind => LeaderboardsCache.Key(generation, kind, "all")).ToArray();
+        var keys = CachedKinds.Select(kind => LeaderboardsCache.Key(generation, kind, "all")).ToArray();
         var redis = (await pod.GetRequiredService<AppRedis>().ConnectAsync()).GetDatabase();
         var prefixed = keys.Select(k => new StackExchange.Redis.RedisKey($"{settings["SignalR:RedisChannelPrefix"]}:{k}")).ToArray();
         for (var tries = 0; tries < 200; tries++)
