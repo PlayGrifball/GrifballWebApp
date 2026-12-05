@@ -82,6 +82,48 @@ public class PlaceholderTakeoverTests
         }
     }
 
+    [Test]
+    public async Task AnAccountThatCantBeSetUp_LeavesThePlaceholderAsItWas()
+    {
+        var placeholder = await Add(User.ImportPlaceholder("historical:One", "One", 100));
+        var player = await _context.Roles.SingleAsync(r => r.Name == SiteRoles.Player);
+        _context.UserRoles.Add(new UserRole { UserId = placeholder.Id, RoleId = player.Id });
+        await _context.SaveChangesAsync();
+        _context.ChangeTracker.Clear();
+        _userManager.Options.User.RequireUniqueEmail = true;
+
+        var refusal = await _takeover.TakeOver(placeholder.Id, "one", null);
+
+        Assert.That(refusal, Is.EqualTo("Failed to set up the account"));
+    }
+
+    [Test]
+    public async Task APlaceholderWithASecondXboxLogin_IsKeptByThePickupCleanup()
+    {
+        var placeholder = await Add(User.ImportPlaceholder("historical:One", "One", 100));
+        _context.UserLogins.Add(new UserLogin { UserId = placeholder.Id, LoginProvider = "Xbox", ProviderKey = "999" });
+        await _context.SaveChangesAsync();
+        _context.ChangeTracker.Clear();
+
+        Assert.That(await new XboxPlaceholderCleanup(_context).RemoveAsync(), Is.Empty);
+    }
+
+    [Test]
+    public async Task APlaceholdersMain_NeedsItsLoginWhenNobodyHasIt_AndItsLoginStaysFromAnotherPlaceholder()
+    {
+        var first = await Add(User.ImportPlaceholder("historical:One", "One", 100));
+        var second = await Add(User.ImportPlaceholder("historical:Two", "Two", null));
+        var login = await _context.UserLogins.SingleAsync(l => l.UserId == first.Id);
+        login.UserId = second.Id;
+        await Assert.ThrowsAsync<MainAccountRuleException>(() => _context.SaveChangesAsync());
+        _context.ChangeTracker.Clear();
+
+        var untied = await _context.Users.SingleAsync(u => u.Id == second.Id);
+        _context.Entry(untied).Property(u => u.DiscordUserID).CurrentValue = 7;
+
+        await Assert.ThrowsAsync<MainAccountRuleException>(() => _context.SaveChangesAsync());
+    }
+
     [TestCase(true)]
     [TestCase(false)]
     public async Task AProvenAccountsPastThatCantBeJoined_UndoesTheTakeover(bool conflict)
