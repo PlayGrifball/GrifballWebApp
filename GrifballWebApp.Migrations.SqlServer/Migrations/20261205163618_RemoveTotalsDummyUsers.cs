@@ -44,6 +44,8 @@ public partial class RemoveTotalsDummyUsers : Migration
               AND [Email] IS NULL
                   AND [PasswordHash] IS NULL
                   AND [LockoutEnd] IS NULL
+                  AND [ModifiedByID] IS NULL
+                  AND ([DisplayName] IS NULL OR UPPER([DisplayName]) = UPPER(SUBSTRING([NormalizedUserName], 12, 30)))
                   AND NOT EXISTS (SELECT 1 FROM [Auth].[UserLogins] x WHERE x.[UserId] = [Auth].[Users].[Id])
                   AND NOT EXISTS (SELECT 1 FROM [Auth].[UserRoles] x WHERE x.[UserId] = [Auth].[Users].[Id])
                   AND NOT EXISTS (SELECT 1 FROM [Auth].[UserClaims] x WHERE x.[UserId] = [Auth].[Users].[Id])
@@ -110,11 +112,6 @@ public partial class RemoveTotalsDummyUsers : Migration
                 DELETE FROM [Auth].[MmrAdjustments]
                 WHERE [UserID] IN (SELECT [Id] FROM #TotalsDummyUsers)
                    OR [ByUserID] IN (SELECT [Id] FROM #TotalsDummyUsers);
-                DELETE FROM [Auth].[PasswordResetLinks] WHERE [UserId] IN (SELECT [Id] FROM #TotalsDummyUsers);
-                DELETE FROM [Auth].[UserClaims] WHERE [UserId] IN (SELECT [Id] FROM #TotalsDummyUsers);
-                DELETE FROM [Auth].[UserLogins] WHERE [UserId] IN (SELECT [Id] FROM #TotalsDummyUsers);
-                DELETE FROM [Auth].[UserRoles] WHERE [UserId] IN (SELECT [Id] FROM #TotalsDummyUsers);
-                DELETE FROM [Auth].[UserTokens] WHERE [UserId] IN (SELECT [Id] FROM #TotalsDummyUsers);
                 DELETE FROM [Auth].[ChatChoices] WHERE [UserID] IN (SELECT [Id] FROM #TotalsDummyUsers);
                 DELETE FROM [Auth].[ChatMonths] WHERE [UserID] IN (SELECT [Id] FROM #TotalsDummyUsers);
 
