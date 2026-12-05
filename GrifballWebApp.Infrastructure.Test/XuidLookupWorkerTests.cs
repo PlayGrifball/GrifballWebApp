@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging.Testing;
 using GrifballWebApp.Application.Historical;
 using GrifballWebApp.Domain.Archive;
+using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Infrastructure.Historical;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -67,6 +68,44 @@ public class XuidLookupWorkerTests : SqliteContextFixture
                 new GruntUser { xuid = $"{100 + gamertags.ToList().IndexOf(gamertag)}", gamertag = gamertag }, null!));
         }
         await Context.SaveChangesAsync();
+    }
+
+    [Test]
+    public async Task RunUntilDone_WhileAnImportIsPending_LooksUpNothing()
+    {
+        await AddPlaceholdersAsync("Alpha");
+        Context.HistoricalImportJobs.Add(HistoricalImportJob.Upload("{}"));
+        await Context.SaveChangesAsync();
+        using var worker = Worker(batchSize: 2);
+
+        var looked = await worker.RunUntilDoneAsync(CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(looked, Is.Zero);
+            Assert.That(await Context.XuidLookups.AnyAsync(), Is.False, "still due once the import ends");
+        }
+        await _halo.DidNotReceiveWithAnyArgs().UserByGamertag(default!);
+    }
+
+    [Test]
+    public async Task RunUntilDone_SettlesThePendingLookupClaimsOfPlaceholdersLinkedSince()
+    {
+        Context.XboxUsers.AddRange(XboxUser.FromXbox(100, "Alpha"), XboxUser.FromXbox(200, "Bravo"), XboxUser.FromXbox(300, "Other"));
+        var same = User.ImportPlaceholder("historical:Alpha", "Alpha", 100);
+        var other = User.ImportPlaceholder("historical:Bravo", "Bravo", 300);
+        Context.Users.AddRange(same, other);
+        await Context.SaveChangesAsync();
+        Context.GamertagClaims.AddRange(GamertagClaim.FromXuidLookup(100, "Alpha", "ALPHA", same.Id, "Alpha", DateTime.UtcNow),
+            GamertagClaim.FromXuidLookup(200, "Bravo", "BRAVO", other.Id, "Bravo", DateTime.UtcNow));
+        await Context.SaveChangesAsync();
+        using var worker = Worker(batchSize: 2);
+
+        await worker.RunUntilDoneAsync(CancellationToken.None);
+
+        Context.ChangeTracker.Clear();
+        var claims = await Context.GamertagClaims.AsNoTracking().OrderBy(c => c.XboxUserID).Select(c => c.Status).ToListAsync();
+        Assert.That(claims, Is.EqualTo(new[] { GamertagClaimStatus.Approved, GamertagClaimStatus.Rejected }));
     }
 
     [Test]

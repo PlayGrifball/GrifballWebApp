@@ -15,6 +15,9 @@ public class GamertagClaim : AuditableEntity
     /// <summary>Why a merge rejected a claim its source made: the account it was merged into has the same one.</summary>
     public const string SameClaimAsMergeTarget = "The same claim was made by the account it was merged into";
 
+    /// <summary>Why a lookup's claim was rejected when its placeholder was linked to an account other than the one found.</summary>
+    public const string TiedToAnotherAccount = "The placeholder was linked to another Xbox account";
+
     /// <summary>For EF. A claim is made by <see cref="Suggest"/>, <see cref="FromXuidLookup"/>, <see cref="FromDiscordMatch"/>
     /// or <see cref="ClaimedByUser(int, long?, string, string, int, DateTime?, DateTime?)"/>, the ways one begins.</summary>
     private GamertagClaim() { }
@@ -175,6 +178,22 @@ public class GamertagClaim : AuditableEntity
         DecidedByUserID = decidedByUserID;
         Raise(new GamertagClaimChanged(this));
         return GamertagClaimDecision.Decided;
+    }
+
+    /// <summary>
+    /// The placeholder was linked to the Xbox account <paramref name="xboxUserID"/> some other way (match data, a sysadmin), which
+    /// answers a pending <see cref="GamertagClaimKind.XuidLookup"/>'s question: approved when it is the account the lookup found,
+    /// rejected when it is another. Nobody decides it. Other kinds, and decided claims, stay as they are. Whether it was settled.
+    /// </summary>
+    public bool PlaceholderTiedTo(long xboxUserID, DateTime decidedAt)
+    {
+        if (Kind is not GamertagClaimKind.XuidLookup || Status is not GamertagClaimStatus.Pending)
+            return false;
+        if (XboxUserID == xboxUserID)
+            Approve(null, decidedAt);
+        else
+            Reject(TiedToAnotherAccount, null, decidedAt);
+        return true;
     }
 
     /// <summary>

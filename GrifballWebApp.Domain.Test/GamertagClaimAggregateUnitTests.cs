@@ -16,6 +16,36 @@ public class GamertagClaimAggregateUnitTests
 
     internal static readonly DateTime At = new(2026, 11, 7, 12, 0, 0, DateTimeKind.Utc);
 
+    [TestCase(10L, GamertagClaimStatus.Approved)]
+    [TestCase(11L, GamertagClaimStatus.Rejected)]
+    public void PlaceholderTiedTo_SettlesAPendingLookup_ByWhetherItIsTheSameAccount(long tiedTo, GamertagClaimStatus expected)
+    {
+        var claim = GamertagClaim.FromXuidLookup(10, "Old Tag", "OLD TAG", 5, "Old Tag", At);
+
+        var settled = claim.PlaceholderTiedTo(tiedTo, At);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(settled, Is.True);
+            Assert.That((claim.Status, claim.DecidedAt, claim.DecidedByUserID), Is.EqualTo((expected, (DateTime?)At, (int?)null)));
+            Assert.That(claim.RejectionReason, Is.EqualTo(expected is GamertagClaimStatus.Rejected ? GamertagClaim.TiedToAnotherAccount : null));
+        }
+    }
+
+    [Test]
+    public void PlaceholderTiedTo_LeavesOtherKindsAndDecidedClaims()
+    {
+        var roster = Pending();
+        var decided = GamertagClaim.FromXuidLookup(10, "Old Tag", "OLD TAG", 5, "Old Tag", At);
+        decided.Reject("no", 7, At);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((roster.PlaceholderTiedTo(10, At), decided.PlaceholderTiedTo(10, At)), Is.EqualTo((false, false)));
+            Assert.That((roster.Status, decided.Status), Is.EqualTo((GamertagClaimStatus.Pending, GamertagClaimStatus.Rejected)));
+        }
+    }
+
     [Test]
     public void Approve_DecidesAPendingClaimOnce()
     {
