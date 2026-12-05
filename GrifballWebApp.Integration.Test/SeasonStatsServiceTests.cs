@@ -62,7 +62,7 @@ public class SeasonStatsServiceTests
         var stats = await seasons.GetSeasonPlayerStats(seeded.Season.SeasonID);
         var summary = (await seasons.GetSeasonSummary(seeded.Season.SeasonID))!;
         var teamStats = await seasons.GetSeasonPlayerStats(seeded.Season.SeasonID, seeded.Home.TeamID);
-        var boards = await new LeaderboardsController(new GrifballWebApp.Application.Leaderboards.LeaderboardsService(_context, new GrifballWebApp.Application.Stats.SeasonStatsService(_context), new GrifballWebApp.Application.LateLeague.MatchmakingStatsService(_context), new Microsoft.Extensions.Caching.Distributed.MemoryDistributedCache(Microsoft.Extensions.Options.Options.Create(new Microsoft.Extensions.Caching.Memory.MemoryDistributedCacheOptions())), Microsoft.Extensions.Logging.Abstractions.NullLogger<GrifballWebApp.Application.Leaderboards.LeaderboardsService>.Instance)).GetLeaderboards(null, CancellationToken.None);
+        var boards = await new LeaderboardsController(new GrifballWebApp.Application.Leaderboards.LeaderboardsService(_context, new GrifballWebApp.Application.Stats.SeasonStatsService(_context), new GrifballWebApp.Application.LateLeague.MatchmakingStatsService(_context), GrifballWebApp.Infrastructure.Test.HybridCaches.InMemory())).GetLeaderboards(null, CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {
@@ -178,7 +178,7 @@ public class SeasonStatsServiceTests
         _context.ChangeTracker.Clear();
 
         var line = (await _service.GetAsync(userID: user.Id)).Single();
-        var boards = await new GrifballWebApp.Application.Leaderboards.LeaderboardsService(_context, _service, new GrifballWebApp.Application.LateLeague.MatchmakingStatsService(_context), new Microsoft.Extensions.Caching.Distributed.MemoryDistributedCache(Microsoft.Extensions.Options.Options.Create(new Microsoft.Extensions.Caching.Memory.MemoryDistributedCacheOptions())), Microsoft.Extensions.Logging.Abstractions.NullLogger<GrifballWebApp.Application.Leaderboards.LeaderboardsService>.Instance).GetAsync(null, CancellationToken.None);
+        var boards = await new GrifballWebApp.Application.Leaderboards.LeaderboardsService(_context, _service, new GrifballWebApp.Application.LateLeague.MatchmakingStatsService(_context), GrifballWebApp.Infrastructure.Test.HybridCaches.InMemory()).GetAsync(null, CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {
