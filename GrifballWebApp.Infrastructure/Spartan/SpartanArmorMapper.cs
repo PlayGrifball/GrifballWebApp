@@ -1,6 +1,6 @@
 using GrifballWebApp.Application.Spartan;
 using GrifballWebApp.Domain.Players;
-using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Caching.Hybrid;
 using Surprenant.Grunt.Core;
 using Surprenant.Grunt.Models;
 using Surprenant.Grunt.Models.HaloInfinite;
@@ -22,11 +22,13 @@ public sealed class HaloAnswerException(string message, TimeSpan? wait = null) :
 /// <summary>
 /// Turns what an Xbox account has equipped (Halo's item paths) into a Spartan the render service can render: an item's title
 /// is the name of its piece, a coating's style id is its coating, an action pose's stance id is its stance. Each item is asked
-/// for once a day, one call after another (the gateway's customization budget is small).
+/// for once a day, one call after another (the gateway's customization budget is small), and once however many renders
+/// want it at the same time; scaled out, the API pods share what was asked (Redis, behind the HybridCache).
 /// </summary>
-public sealed class SpartanArmorMapper(IHaloInfiniteClient halo, IMemoryCache cache)
+public sealed class SpartanArmorMapper(IHaloInfiniteClient halo, HybridCache cache)
 {
     public static readonly TimeSpan ItemLifetime = TimeSpan.FromDays(1);
+    private static readonly HybridCacheEntryOptions ItemEntry = new() { Expiration = ItemLifetime, LocalCacheExpiration = ItemLifetime };
     private static readonly TimeSpan Gap = TimeSpan.FromMilliseconds(500);
 
     /// <summary>Waits between two calls to Halo; replaceable in tests.</summary>
@@ -118,17 +120,20 @@ public sealed class SpartanArmorMapper(IHaloInfiniteClient halo, IMemoryCache ca
         if (string.IsNullOrWhiteSpace(path))
             return null;
         path = path.Trim().TrimStart('/');
-        if (cache.TryGetValue("spartan-item:" + path, out Item? known))
-            return known;
+        // An item Halo doesn't have (404) is kept too, as null; a failed answer throws, so isn't
+        return await cache.GetOrCreateAsync($"spartan-item:{path}", (mapper: this, path),
+            static async (state, token) => await state.mapper.AskHalo(state.path, token), ItemEntry, cancellationToken: ct);
+    }
+
+    private async Task<Item?> AskHalo(string path, CancellationToken ct)
+    {
         await Delay(Gap, ct);
         var response = await halo.GameCmsGetItem(path, string.Empty);
         if (response.Error is { Code: 429 } limited)
             throw new HaloAnswerException($"Halo is throttling (wait {WaitOf(limited)})", WaitOf(limited));
         if (response.Result is null && response.Error is not { Code: 404 })
             throw new HaloAnswerException(response.Error is { Code: not 0 } e ? $"Halo answered {e.Code} for {path}" : $"Halo gave no answer for {path}");
-        var item = response.Result is { } r ? ItemOfResult(r) : null;
-        cache.Set("spartan-item:" + path, item, ItemLifetime);
-        return item;
+        return response.Result is { } r ? ItemOfResult(r) : null;
     }
 
     private static TimeSpan WaitOf(HaloApiErrorContainer limited)

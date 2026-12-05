@@ -19,6 +19,7 @@
          package, not a project reference, so GrifballWebApp.Infrastructure stays out of this layer's tests. -->
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="11.0.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Caching.Hybrid" Version="11.0.1" />
     <PackageReference Include="Microsoft.Extensions.Diagnostics.Testing" Version="11.0.1" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.1" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />

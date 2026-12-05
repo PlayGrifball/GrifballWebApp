@@ -199,7 +199,8 @@ public class Program
         // Cookie sessions must send the antiforgery token with every change (CookieAntiforgeryFilter).
         builder.Services.AddAntiforgery(BrowserAuth.ConfigureAntiforgery);
         builder.Services.AddMemoryCache();
-        // Scaled out (ConnectionStrings:Redis): what every API pod must show alike (the leaderboards) is cached in Redis
+        // HybridCache, what the app caches through (the leaderboards, the Spartan catalog and armor); scaled out
+        // (ConnectionStrings:Redis), Redis behind it, so every API pod shows the same
         builder.Services.AddAppDistributedCache(builder.Configuration);
         builder.Services.AddControllers(options =>
             {

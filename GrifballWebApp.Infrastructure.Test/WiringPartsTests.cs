@@ -6,6 +6,7 @@ using GrifballWebApp.Infrastructure.Jobs;
 using GrifballWebApp.Infrastructure.Redis;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Caching.StackExchangeRedis;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -62,7 +63,19 @@ public class WiringPartsTests : SqliteContextFixture
         {
             Assert.That(options.InstanceName, Is.EqualTo("grif-test:"));
             Assert.That(services.GetRequiredService<IDistributedCache>(), Is.InstanceOf<RedisCache>());
+            Assert.That(services.GetRequiredService<GrifballWebApp.Application.Leaderboards.ILeaderboardsGeneration>(), Is.InstanceOf<RedisLeaderboardsGeneration>(), "every pod reads the one generation");
+            Assert.That(services.GetRequiredService<IOptions<HybridCacheOptions>>().Value.MaximumPayloadBytes, Is.EqualTo(AppDistributedCacheExtensions.MaximumPayloadBytes));
         }
+    }
+
+    [Test]
+    public async Task LeaderboardsGeneration_WithRedis_IsRedissOnTheHostsClock()
+    {
+        await using var services = new ServiceCollection().AddLogging().AddSingleton<TimeProvider>(new Microsoft.Extensions.Time.Testing.FakeTimeProvider())
+            .AddAppDistributedCache(Configuration(("ConnectionStrings:Redis", "redis.test:6379,abortConnect=false")))
+            .BuildServiceProvider();
+
+        Assert.That(services.GetRequiredService<GrifballWebApp.Application.Leaderboards.ILeaderboardsGeneration>(), Is.InstanceOf<RedisLeaderboardsGeneration>());
     }
 
     [Test]

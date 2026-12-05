@@ -186,6 +186,30 @@ relays it to the others watching that draft through the topic's group, so across
 checks the sender may make the move (`DraftDragAccess`) and names them itself. Nothing is saved; a drag not repeated for
 ten seconds expires on the page.
 
+## Caching
+
+What the app caches goes through `HybridCache` (`AddAppDistributedCache`): the process's memory, a value computed once
+however many ask for it at the same time, and, when scaled out (`ConnectionStrings:Redis`), Redis behind it so every
+API pod reads the same entries. A Redis that can't be reached is logged and skipped. It holds:
+
+- **The leaderboards** (`LeaderboardsService`): boards, careers and title counts, for 5 minutes, under a generation
+  (`ILeaderboardsGeneration`: a counter in Redis when scaled out, else the process's). `LeaderboardsCacheInvalidation`
+  makes a new one, once per save, when a committed domain event changes what they count (`LeaderboardsCache.Changes`:
+  results, stats, titles, games, names), so every pod's next read computes; a computation that started before the
+  change fills only the old generation's key, and a pod reading a new generation removes its previous entry. A
+  computation isn't cancelled by its first asker leaving: the others waiting on it use that asker's database context.
+  Redis's counter is counted up without waiting (a save never waits on Redis), starts from the clock's ticks when it's
+  missing (so a Redis restart never repeats a generation), and while Redis is down each process uses its own.
+- **Spartan render data**: the render service's catalog (5 minutes) and Halo's armor items (a day, a 404 included).
+
+HybridCache's own counters (hits and misses in memory and in Redis, computations, waits on one, writes) are exported as
+metrics through the EventCounters instrumentation: `ec.Microsoft-Extensions-HybridCache.*` (for the whole process, every
+cache together). Its failures are logged; it makes no spans, but its Redis commands and a computation's queries are traced.
+
+Use `HybridCache.GetOrCreateAsync`, not `IMemoryCache` or `IDistributedCache` directly, for anything new. Keep
+`IMemoryCache` only for what must stay per process, like a health check's result. Redis's other uses (the SignalR
+backplane, presence, chat waits, ended sessions) coordinate the pods and aren't caches.
+
 ## The frontend
 
 The Angular client has its own boundaries (feature folders, `core`, `shared`), enforced by lint: see

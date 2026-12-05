@@ -2,7 +2,6 @@ using System.Net;
 using System.Text;
 using GrifballWebApp.Application.Spartan;
 using GrifballWebApp.Infrastructure.Spartan;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -21,14 +20,19 @@ public class SpartanCatalogSourceTests
          "poses":[{"name":"Ruthless War Club","stance":-1887947697,"weapon":"Gravity Hammer"}]}
         """;
 
-    private sealed class Handler(Func<HttpResponseMessage> reply) : HttpMessageHandler
+    /// <summary>Answers every request with <paramref name="reply"/>'s, once <paramref name="answer"/> (when given) completes.</summary>
+    private sealed class Handler(Func<HttpResponseMessage> reply, Task? answer = null) : HttpMessageHandler
     {
-        public int Calls { get; private set; }
+        private int _calls;
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        public int Calls => _calls;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            Calls++;
-            return Task.FromResult(reply());
+            Interlocked.Increment(ref _calls);
+            if (answer is not null)
+                await answer;
+            return reply();
         }
     }
 
@@ -37,9 +41,9 @@ public class SpartanCatalogSourceTests
         Content = new StringContent(Json, Encoding.UTF8, "application/json"),
     };
 
-    private static SpartanCatalogSource Source(Handler handler, IMemoryCache? cache = null) => new(
+    private static SpartanCatalogSource Source(Handler handler) => new(
         new InfiniteSpartanRenderClient(new HttpClient(handler) { BaseAddress = new Uri("http://render.test/") }),
-        cache ?? new MemoryCache(new MemoryCacheOptions()), NullLogger<SpartanCatalogSource>.Instance);
+        HybridCaches.InMemory(), NullLogger<SpartanCatalogSource>.Instance);
 
     // Records compare their lists by reference: compare a weapon by its values
     private static readonly IEqualityComparer<GrifballWebApp.Application.Spartan.SpartanCatalogWeapon> WeaponComparer = EqualityComparer<GrifballWebApp.Application.Spartan.SpartanCatalogWeapon>.Create(
@@ -78,6 +82,25 @@ public class SpartanCatalogSourceTests
     }
 
     [Test]
+    public async Task Get_AsksTheServiceOnce_ForAsksAtTheSameTime()
+    {
+        var answer = new TaskCompletionSource();
+        var handler = new Handler(Ok, answer.Task);
+        var source = Source(handler);
+
+        var first = source.Get();
+        var second = source.Get();
+        answer.SetResult();
+        var catalogs = await Task.WhenAll(first, second);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(handler.Calls, Is.EqualTo(1));
+            Assert.That(catalogs, Has.All.Not.Null);
+        }
+    }
+
+    [Test]
     public async Task AServiceThatAnswersWithAnError_GivesNull_AndIsAskedAgainNextTime()
     {
         var handler = new Handler(() => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
@@ -109,7 +132,7 @@ public class SpartanCatalogSourceTests
         await cts.CancelAsync();
         var source = Source(new Handler(() => throw new TaskCanceledException()));
 
-        await Assert.ThrowsAsync<TaskCanceledException>(() => source.Get(cts.Token));
+        await Assert.CatchAsync<OperationCanceledException>(() => source.Get(cts.Token));
     }
 
     [TestCase(null, SpartanRenderServiceExtensions.DefaultBaseAddress)]

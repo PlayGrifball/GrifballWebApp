@@ -19,6 +19,9 @@ public static class MetricsAndTracingExtensions
     /// <summary>Anthropic's SDK: a span per call to its API (the chats' Claude models), without the messages' content.</summary>
     public const string AnthropicSource = "com.anthropic.sdk.csharp";
 
+    /// <summary>HybridCache's EventSource, whose counters are exported (the EventCounters instrumentation).</summary>
+    public const string HybridCacheEventSource = "Microsoft-Extensions-HybridCache";
+
     /// <summary>Meters beyond the instrumentation packages' own.</summary>
     public static readonly string[] AdditionalMeters =
     [
@@ -57,7 +60,10 @@ public static class MetricsAndTracingExtensions
                     .AddNpgsqlInstrumentation()
                     .AddMeter(AdditionalMeters)
                     // quartz.job.execution.*, trigger misfires and acquisition, store round trips
-                    .AddMeter(QuartzInstrumentation.MeterName);
+                    .AddMeter(QuartzInstrumentation.MeterName)
+                    // HybridCache's counters (hits and misses in memory and Redis, computations, waits on one, writes), which it
+                    // publishes only as EventCounters: ec.Microsoft-Extensions-HybridCache.*
+                    .AddEventCountersInstrumentation(options => options.AddEventSources(HybridCacheEventSource));
 
                 if (telemetry.SignalEndpoint("metrics") is { } endpoint)
                 {
