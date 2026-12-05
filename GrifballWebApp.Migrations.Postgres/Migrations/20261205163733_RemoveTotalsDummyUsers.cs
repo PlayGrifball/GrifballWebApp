@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace GrifballWebApp.Migrations.Postgres.Migrations;
 
 /// <inheritdoc />
-public partial class _20261205035157_RemoveTotalsDummyUsers : Migration
+public partial class RemoveTotalsDummyUsers : Migration
 {
     /// <summary>The spreadsheet summary labels imported as players, as placeholders' normalized user names: each label plain, with a
     /// colon, or with a note in parentheses, and the banners that begin with one.</summary>

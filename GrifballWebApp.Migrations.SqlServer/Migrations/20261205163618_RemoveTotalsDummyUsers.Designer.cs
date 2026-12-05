@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace GrifballWebApp.Migrations.SqlServer.Migrations;
 
 [DbContext(typeof(GrifballContext))]
-[Migration("20261205035153_RemoveTotalsDummyUsers")]
-partial class _20261205035153_RemoveTotalsDummyUsers
+[Migration("20261205163618_RemoveTotalsDummyUsers")]
+partial class RemoveTotalsDummyUsers
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)

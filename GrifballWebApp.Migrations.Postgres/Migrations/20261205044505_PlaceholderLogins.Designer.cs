@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace GrifballWebApp.Migrations.Postgres.Migrations;
 
 [DbContext(typeof(GrifballContext))]
-[Migration("20261205035157_RemoveTotalsDummyUsers")]
-partial class _20261205035157_RemoveTotalsDummyUsers
+[Migration("20261205044505_PlaceholderLogins")]
+partial class PlaceholderLogins
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
