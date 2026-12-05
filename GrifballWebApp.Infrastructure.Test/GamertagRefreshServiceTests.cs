@@ -88,6 +88,82 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
         }
     }
 
+    [Test]
+    public async Task RefreshAll_ABatchHaloRefuses_IsSplit_SoOneBadAccountCostsOnlyItself()
+    {
+        await AddAccounts();
+        _halo.Users(Arg.Any<IEnumerable<string>>()).Returns(call =>
+        {
+            var asked = call.Arg<IEnumerable<string>>().ToList();
+            return asked.Contains(First.ToString()) ? Error(400) : Users(Second, "Newer");
+        });
+
+        var report = await Service(batchSize: 2).RefreshAllAsync();
+
+        Assert.That((report.Checked, report.Missing), Is.EqualTo((1, 1)));
+    }
+
+    [Test]
+    public async Task RefreshAll_NeverAsksAboutMadeUpAccounts()
+    {
+        Context.XboxUsers.Add(XboxUser.FromXbox(-5, "Smoke"));
+        await Context.SaveChangesAsync();
+
+        var report = await Service().RefreshAllAsync();
+
+        Assert.That(report.Checked, Is.Zero);
+        await _halo.DidNotReceiveWithAnyArgs().Users(default!);
+    }
+
+    [Test]
+    public async Task RefreshAll_AnUnreachableHalo_CountsAsAFailedBatch()
+    {
+        await AddAccounts();
+        _halo.Users(Arg.Any<IEnumerable<string>>()).Returns<HaloApiResultContainer<List<GruntUser>, HaloApiErrorContainer>>(_ => throw new HttpRequestException("down"));
+
+        var error = await Assert.ThrowsAsync<GamertagRefreshException>(() => Service().RefreshAllAsync());
+
+        Assert.That(error!.Message, Does.StartWith("2 batches"));
+    }
+
+    [Test]
+    public async Task RefreshAll_ANewSpelling_IsStored_ButIsNoRename()
+    {
+        await AddAccounts();
+        Answers(First, Users(First, "OLD NAME"));
+        Answers(Second, Users(Second, "Same"));
+
+        var report = await Service().RefreshAllAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.Renamed, Is.Empty);
+            Assert.That((await Context.XboxUsers.AsNoTracking().SingleAsync(x => x.XboxUserID == First)).Gamertag, Is.EqualTo("OLD NAME"));
+        }
+    }
+
+    [Test]
+    public async Task Check_AnAccountHaloLeavesOut_SaysSo()
+    {
+        await AddAccounts();
+        _halo.Users(Arg.Any<IEnumerable<string>>()).Returns(new HaloApiResultContainer<List<GruntUser>, HaloApiErrorContainer>([], null!));
+
+        var error = await Assert.ThrowsAsync<GamertagClaimException>(() => Service().CheckAsync("Old Name"));
+
+        Assert.That(error!.Message, Is.EqualTo(GamertagRefreshService.NoGamertag));
+    }
+
+    [Test]
+    public async Task Check_AGamertagLookupHaloFails_IsNotCalledUnknown()
+    {
+        await AddAccounts();
+        _halo.UserByGamertag("Nobody").Returns(new HaloApiResultContainer<GruntUser, HaloApiErrorContainer>(null!, new HaloApiErrorContainer { Code = 500 }));
+
+        var error = await Assert.ThrowsAsync<GamertagClaimException>(() => Service().CheckAsync("Nobody"));
+
+        Assert.That(error!.Message, Does.StartWith("Halo couldn't be asked"));
+    }
+
     [TestCase(429)]
     [TestCase(500)]
     public async Task RefreshAll_ABatchThatCantBeAsked_FailsTheRun_KeepingTheRest(int code)

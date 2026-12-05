@@ -1,5 +1,6 @@
 using GrifballWebApp.Infrastructure.Jobs;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Quartz;
 
 namespace GrifballWebApp.Infrastructure.HaloInfinite;
@@ -7,7 +8,7 @@ namespace GrifballWebApp.Infrastructure.HaloInfinite;
 /// <summary>Asks Halo whether any stored Xbox account has been renamed (<see cref="GamertagRefreshService"/>); weekly, or by hand
 /// from the Jobs page.</summary>
 [DisallowConcurrentExecution]
-public sealed partial class GamertagRefreshJob(GamertagRefreshService refresh, ILogger<GamertagRefreshJob> logger) : IJob
+public sealed partial class GamertagRefreshJob(GamertagRefreshService refresh, IOptions<GamertagRefreshOptions> options, ILogger<GamertagRefreshJob> logger) : IJob
 {
     public static readonly JobKey Key = new("gamertag-refresh", RecurringJobs.Group);
 
@@ -22,7 +23,13 @@ public sealed partial class GamertagRefreshJob(GamertagRefreshService refresh, I
 
     public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
     {
+        if (!options.Value.Enabled)
+        {
+            context.Result = "Off (GamertagRefresh:Enabled)";
+            return;
+        }
         var report = await refresh.RefreshAllAsync(cancellationToken);
+        context.Result = $"{report.Checked} accounts checked, {report.Renamed.Count} renamed, {report.Missing} with no gamertag given";
         foreach (var renamed in report.Renamed)
             LogRenamed(logger, renamed.XboxUserID, renamed.Was, renamed.Now);
         LogRefreshed(logger, report.Checked, report.Renamed.Count);

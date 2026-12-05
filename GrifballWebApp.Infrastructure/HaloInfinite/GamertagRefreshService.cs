@@ -12,6 +12,8 @@ namespace GrifballWebApp.Infrastructure.HaloInfinite;
 
 public class GamertagRefreshOptions
 {
+    /// <summary>Off, the job asks Halo nothing (a sysadmin's check of one account still does).</summary>
+    public bool Enabled { get; set; } = true;
     /// <summary>Accounts asked about in one call. Halo counts calls, not accounts; it returned every one of 100.</summary>
     public int BatchSize { get; set; } = 50;
     /// <summary>At most this many calls a minute, spread evenly: Halo's profile limit is about 20, shared with every gamertag lookup.</summary>
@@ -46,6 +48,8 @@ public class CheckGamertagRequest
 public class GamertagRefreshReport
 {
     public int Checked { get; set; }
+    /// <summary>Accounts asked about that Halo gave no gamertag for.</summary>
+    public int Missing { get; set; }
     public List<GamertagCheckDto> Renamed { get; } = [];
     public int FailedBatches { get; set; }
 }
@@ -62,6 +66,8 @@ public class GamertagRefreshService
 {
     public const string Throttled = "Halo is throttling profile lookups; try again in a few minutes.";
     public const string Unknown = "No stored Xbox account is, or was, that.";
+    public const string NoGamertag = "Halo gave no gamertag for that account.";
+    private const string CouldNotAsk = "Halo couldn't be asked: ";
 
     /// <summary>Digits this long are an XUID: no gamertag is.</summary>
     private const int XuidLength = 15;
@@ -82,31 +88,29 @@ public class GamertagRefreshService
     /// <summary>Waits between calls and after a 429; replaceable in tests.</summary>
     public Func<TimeSpan, CancellationToken, Task> Delay { get; set; } = (delay, ct) => Task.Delay(delay, ct);
 
-    /// <summary>Every stored account, a batch at a time, each batch saved as it is answered. Throws
+    /// <summary>Every stored account, in an order of its own each run (a run cut short doesn't always leave the same ones), a batch at a time, each batch saved as it is answered. Throws
     /// <see cref="GamertagRefreshException"/> when some couldn't be asked about.</summary>
     public async Task<GamertagRefreshReport> RefreshAllAsync(CancellationToken ct = default)
     {
-        var ids = await _context.XboxUsers.OrderBy(x => x.XboxUserID).Select(x => x.XboxUserID).ToListAsync(ct);
-        var gap = TimeSpan.FromMinutes(1) / Math.Max(1, _options.CallsPerMinute);
+        // Xbox's own XUIDs only: a preview's made-up players have negative ones
+        var ids = (await _context.XboxUsers.Where(x => x.XboxUserID > 0).Select(x => x.XboxUserID).ToArrayAsync(ct));
+        Random.Shared.Shuffle(ids); // NOSONAR(S2245): an order to work through, nothing secret
         var report = new GamertagRefreshReport();
         var failedInARow = 0;
         var first = true;
         foreach (var batch in ids.Chunk(Math.Max(1, _options.BatchSize)))
         {
             if (!first)
-                await Delay(gap, ct);
+                await Delay(Gap, ct);
             first = false;
-            if (await AskPatientlyAsync(batch, ct) is not { } users)
+            if (await TryBatchAsync(batch, report, ct))
             {
-                report.FailedBatches++;
-                if (++failedInARow >= _options.FailedBatchesInARow)
-                    break;
+                failedInARow = 0;
                 continue;
             }
-            failedInARow = 0;
-            var checks = await ApplyAsync(users, ct);
-            report.Checked += checks.Count;
-            report.Renamed.AddRange(checks.Where(c => c.Renamed));
+            report.FailedBatches++;
+            if (++failedInARow >= _options.FailedBatchesInARow)
+                break;
         }
         if (report.FailedBatches > 0)
             throw new GamertagRefreshException($"{report.FailedBatches} batches of gamertags couldn't be asked about; {report.Checked} accounts checked, {report.Renamed.Count} renamed");
@@ -124,13 +128,16 @@ public class GamertagRefreshService
         var ids = await StoredAsync(text, ct);
         if (ids.Count == 0)
             ids = await HeldOnHaloAsync(text, ct);
-        var response = await _halo.Users(ids.Take(Math.Max(1, _options.BatchSize)).Select(Key));
-        if (response?.Error is { Code: 429 })
+        var answer = await AskAsync(ids.Take(Math.Max(1, _options.BatchSize)).ToArray(), ct);
+        if (answer.Throttled is not null)
             throw new GamertagClaimException(Throttled);
-        if (response?.Result is not { } users)
-            throw new GamertagClaimException("Halo couldn't be asked: " + HaloErrors.Describe(response?.Error?.Message));
-        return await ApplyAsync(users, ct);
+        if (answer.Users is null)
+            throw new GamertagClaimException(CouldNotAsk + answer.Why);
+        var checks = await ApplyAsync(answer.Users, ct);
+        return checks.Count > 0 ? checks : throw new GamertagClaimException(NoGamertag);
     }
+
+    private TimeSpan Gap => TimeSpan.FromMinutes(1) / Math.Max(1, _options.CallsPerMinute);
 
     private static string Key(long xuid) => xuid.ToString(CultureInfo.InvariantCulture);
 
@@ -148,29 +155,97 @@ public class GamertagRefreshService
     {
         if (!XboxUser.IsPossibleGamertag(gamertag))
             throw new GamertagClaimException(Unknown);
-        var response = await _halo.UserByGamertag(gamertag);
+        Surprenant.Grunt.Models.HaloApiResultContainer<GruntUser, Surprenant.Grunt.Models.HaloApiErrorContainer>? response;
+        try
+        {
+            response = await _halo.UserByGamertag(gamertag);
+        }
+        catch (Exception e) when (IsUnreachable(e, ct))
+        {
+            throw new GamertagClaimException(CouldNotAsk + e.Message);
+        }
         if (response?.Error is { Code: 429 })
             throw new GamertagClaimException(Throttled);
+        // Anything but an answer about the gamertag (success, or Halo's 404) says nothing about whose it is
+        if (response?.Result is null && response?.Error is { Code: not 404 and not (>= 200 and < 300) } failed)
+            throw new GamertagClaimException(CouldNotAsk + HaloErrors.Describe(failed.Message));
         if (long.TryParse(response?.Result?.xuid, NumberStyles.None, CultureInfo.InvariantCulture, out var xuid)
             && await _context.XboxUsers.AnyAsync(x => x.XboxUserID == xuid, ct))
             return [xuid];
         throw new GamertagClaimException(Unknown);
     }
 
-    /// <summary>A batch's users, waiting out 429s; null when Halo couldn't answer it.</summary>
-    private async Task<List<GruntUser>?> AskPatientlyAsync(long[] batch, CancellationToken ct)
+    /// <summary>Asks about a batch and stores the answer; false when Halo couldn't be asked. A batch Halo refuses (a 4xx) is
+    /// asked again in halves, so an account it won't take costs only itself.</summary>
+    private async Task<bool> TryBatchAsync(long[] batch, GamertagRefreshReport report, CancellationToken ct)
+    {
+        var answer = await AskPatientlyAsync(batch, ct);
+        if (answer.Refused && batch.Length == 1)
+        {
+            report.Missing++;
+            return true;
+        }
+        if (answer.Refused)
+        {
+            var first = await TryBatchAsync(batch[..(batch.Length / 2)], report, ct);
+            await Delay(Gap, ct);
+            return await TryBatchAsync(batch[(batch.Length / 2)..], report, ct) && first;
+        }
+        if (answer.Users is null)
+            return false;
+        List<GamertagCheckDto> checks;
+        try
+        {
+            checks = await ApplyAsync(answer.Users, ct);
+        }
+        catch (DbUpdateException)
+        {
+            // Someone else renamed one of them meanwhile: the next run asks again
+            _context.ChangeTracker.Clear();
+            return false;
+        }
+        report.Checked += checks.Count;
+        report.Missing += batch.Length - checks.Count;
+        report.Renamed.AddRange(checks.Where(c => c.Renamed));
+        return true;
+    }
+
+    private async Task<Answer> AskPatientlyAsync(long[] batch, CancellationToken ct)
     {
         for (var attempt = 1; ; attempt++)
         {
-            var response = await _halo.Users(batch.Select(Key));
-            if (response?.Error is not { Code: 429 } throttled)
-                return response?.Result;
-            if (attempt >= _options.ThrottledAttempts)
-                return null;
-            var asked = throttled.RetryAfter ?? TimeSpan.Zero;
+            var answer = await AskAsync(batch, ct);
+            if (answer.Throttled is not { } asked || attempt >= _options.ThrottledAttempts)
+                return answer;
             await Delay(asked > _options.ThrottledWait ? asked : _options.ThrottledWait, ct);
         }
     }
+
+    /// <summary>What a call came to: the users; or throttled (how long Halo asked), refused (a 4xx about what was asked), or
+    /// neither: not answered.</summary>
+    private sealed record Answer(List<GruntUser>? Users = null, TimeSpan? Throttled = null, bool Refused = false, string? Why = null);
+
+    private async Task<Answer> AskAsync(long[] batch, CancellationToken ct)
+    {
+        try
+        {
+            var response = await _halo.Users(batch.Select(Key));
+            if (response?.Error is { Code: 429 } throttled)
+                return new(Throttled: throttled.RetryAfter ?? TimeSpan.Zero);
+            if (response?.Result is { } users)
+                return new(users);
+            // 401 and 403 are about who asks, not what
+            var refused = response?.Error?.Code is >= 400 and < 500 and not 401 and not 403;
+            return new(Refused: refused, Why: HaloErrors.Describe(response?.Error?.Message));
+        }
+        catch (Exception e) when (IsUnreachable(e, ct))
+        {
+            return new(Why: e.Message);
+        }
+    }
+
+    private static bool IsUnreachable(Exception e, CancellationToken ct)
+        => e is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested;
 
     /// <summary>Stores what Halo gave: each account's gamertag when it differs, the old one into its history. Saves.</summary>
     private async Task<List<GamertagCheckDto>> ApplyAsync(List<GruntUser> users, CancellationToken ct)
@@ -185,8 +260,10 @@ public class GamertagRefreshService
         foreach (var account in accounts)
         {
             var gamertag = given[account.XboxUserID];
-            var check = new GamertagCheckDto { XboxUserID = account.XboxUserID, Was = account.Gamertag, Now = gamertag, Renamed = account.Gamertag != gamertag };
-            if (check.Renamed)
+            var check = new GamertagCheckDto { XboxUserID = account.XboxUserID, Was = account.Gamertag, Now = gamertag,
+                Renamed = XboxGamertagHistory.Normalize(account.Gamertag) != XboxGamertagHistory.Normalize(gamertag) };
+            // A new spelling alone is stored too (XboxUser.Renamed records no history for it)
+            if (account.Gamertag != gamertag)
                 account.Renamed(gamertag, now);
             checks.Add(check);
         }
