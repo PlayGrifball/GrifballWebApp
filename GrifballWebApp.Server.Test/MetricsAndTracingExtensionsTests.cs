@@ -1,7 +1,10 @@
+using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
 using GrifballWebApp.Application.Chat;
 using GrifballWebApp.Infrastructure.Redis;
 using GrifballWebApp.Server.Telemetry;
 using GrifballWebApp.Server.Voice;
+using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -110,6 +113,32 @@ public class MetricsAndTracingExtensionsTests
     }
 
     /// <summary>The chat's model calls: gen_ai.client.token.usage, gen_ai.client.operation.duration and the stream's chunk times.</summary>
+    /// <summary>
+    /// HybridCache publishes its counters only as EventCounters; the EventCounters instrumentation exports them as
+    /// metrics (ec.Microsoft-Extensions-HybridCache.*), once a refresh (a second) has passed.
+    /// </summary>
+    [Test]
+    public async Task HybridCachesCounters_AreExportedAsMetrics()
+    {
+        var prefix = $"ec.{MetricsAndTracingExtensions.HybridCacheEventSource}.";
+        var published = new ConcurrentBag<string>();
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, _) =>
+        {
+            if (instrument.Name.StartsWith(prefix, StringComparison.Ordinal))
+                published.Add(instrument.Name);
+        };
+        listener.Start();
+        using var provider = Build(new() { ["OTEL_EXPORTER_OTLP_ENDPOINT"] = null }, services => services.AddHybridCache());
+        _ = provider.GetRequiredService<MeterProvider>();
+
+        await provider.GetRequiredService<HybridCache>().GetOrCreateAsync("k", _ => ValueTask.FromResult(1));
+        for (var tries = 0; tries < 100 && !published.Contains(prefix + "total-local-cache-misses"); tries++)
+            await Task.Delay(100);
+
+        Assert.That(published, Does.Contain(prefix + "total-local-cache-misses"));
+    }
+
     [Test]
     public void AdditionalMeters_IncludeTheChats()
     {
