@@ -5,6 +5,31 @@
   </div>
   <p class="hud-lede">An Xbox account's current gamertag, and the gamertags it is known to have gone by.</p>
 
+  <section class="hud-panel hud-form-group pg-check" aria-labelledby="pg-check-title">
+    <h2 id="pg-check-title" class="hud-kicker">Check with Halo</h2>
+    <div class="pg-add__fields">
+      <div class="pg-field">
+        <label for="pg-check">Gamertag or XUID</label>
+        <input id="pg-check" type="text" maxlength="50" [value]="checkAccount()" (input)="setField(checkAccount, $event)" (keyup.enter)="check()">
+      </div>
+    </div>
+    @if (checkError()) {
+      <p class="pg-error" role="alert">{{checkError()}}</p>
+    }
+    @for (c of checks(); track c.xboxUserID) {
+      <p role="status">
+        @if (c.renamed) {
+          {{c.was}} is now {{c.now}} (XUID {{c.xboxUserID}}).
+        } @else {
+          {{c.now}} has not been renamed (XUID {{c.xboxUserID}}).
+        }
+      </p>
+    }
+    <div class="hud-actions">
+      <button type="button" class="hud-btn pg-btn" [disabled]="checking() || !checkAccount().trim()" (click)="check()">Check now</button>
+    </div>
+  </section>
+
   <div class="hud-grid pg-lookup">
     <app-search-box [(value)]="xuidQuery" type="number" label="XUID" />
     <app-search-box [(value)]="useridQuery" type="number" label="User ID" />

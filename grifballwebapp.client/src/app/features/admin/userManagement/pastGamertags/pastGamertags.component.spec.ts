@@ -68,6 +68,20 @@ describe('PastGamertagsComponent', () => {
     expect(el().textContent).toContain('Enter an XUID or a user ID');
   });
 
+  it('checks a gamertag with Halo, says what it found and shows that account', async () => {
+    create();
+    type('pg-check', ' Legendary ');
+    findButton('Check now').click();
+    const check = http.expectOne('/api/past-gamertags/check');
+    expect(check.request.body).toEqual({ account: 'Legendary' });
+    check.flush([{ xboxUserID: 2535400000000117, was: 'Legendary', now: 'Legendary117', renamed: true }]);
+    fixture.detectChanges();
+    http.expectOne(r => r.url === pastGamertagsUrl).flush(account());
+    await settle();
+
+    expect(el().textContent).toContain('Legendary is now Legendary117');
+  });
+
   it('loads by xboxUserID and shows the current gamertag and its history', async () => {
     create({ xboxUserID: 2535400000000117 });
     const req = http.expectOne(r => r.url === pastGamertagsUrl);
