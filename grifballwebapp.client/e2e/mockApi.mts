@@ -223,6 +223,7 @@ const commendations = (userID: number): ProfileCommendationsDto => ({
 
 const profileStats = (userID: number, gamertag: string | null): ProfileStatsDto => ({
   userID,
+  xboxUserID: 2535400000000000 + userID,
   gamertag,
   displayName: gamertag ?? `User ${userID}`,
   isDummyUser: false,
