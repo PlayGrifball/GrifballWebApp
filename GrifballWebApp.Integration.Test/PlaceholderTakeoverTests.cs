@@ -106,8 +106,10 @@ public class PlaceholderTakeoverTests
         var mains = new MainAccountService(_context, Substitute.For<GrifballWebApp.Application.HaloInfinite.IGetsertXboxUserService>(),
             new UserMergeService(_context, Substitute.For<ICurrentUserService>()), new GamertagMatching(_context));
 
-        var besides = await mains.AddLogin(user.Id, "Discord", "7", main: false);
-        _context.ChangeTracker.Clear();
+        // A context of its own, as a request has: a refusal rolls its transaction back, and the context is done with
+        await using var first = _context.NewContextLike();
+        var besides = await new MainAccountService(first, Substitute.For<GrifballWebApp.Application.HaloInfinite.IGetsertXboxUserService>(),
+            new UserMergeService(first, Substitute.For<ICurrentUserService>()), new GamertagMatching(first)).AddLogin(user.Id, "Discord", "7", main: false);
         var refusal = await mains.AddLogin(user.Id, "Discord", "7", main: true);
 
         _context.ChangeTracker.Clear();
