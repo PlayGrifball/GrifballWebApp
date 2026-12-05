@@ -191,10 +191,10 @@ public static partial class HistoricalKeys
     /// <summary>Whether a cell names a player: not blank and not a summary label.</summary>
     public static bool IsPlayerTag(string? value) => !string.IsNullOrWhiteSpace(value) && !IsTotalsLabel(value);
 
-    [GeneratedRegex(@"^\s*(?:(?:(?:grand|sub|team|league|season|combined|overall|playoffs?|regular\s+season)(?:[\s-]+(?=[a-z])|\b)|sub(?=-?totals?\b))?\s*(?:total|average)s?(?:\s+(?:kills|deaths|games|stats|score|cost|per\s+minute|per\s+game))?|team\s+stats)\s*(?:\([^)]*\))?\s*:?\s*$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*(?:(?:(?:grand|sub|team|league|season|combined|overall|playoffs?|regular\s*season)[\s-]*)?(?:total|average)s?(?:\s+(?:kills|deaths|games|stats|score|cost|per\s+minute|per\s+game))?|team\s+stats)\s*(?:\([^)]*\))?\s*:?\s*$", RegexOptions.IgnoreCase)]
     private static partial Regex SummaryLabel();
 
-    [GeneratedRegex(@"^\s*(?:(?:grand|sub|team|league|season|combined|overall|playoffs?|regular\s+season)[\s-]+)?(?:totals?|averages?)(?:\s+(?:stats|for)\b|\s*[:\-]\s*)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*(?:(?:grand|sub|team|league|season|combined|overall|playoffs?|regular\s+season)[\s-]+)?(?:(?:totals?|averages?)(?:\s+stats\b|\s*:|\s+-\s+)|(?:totals|averages)\s+for\b|(?:total|average)\s+for\s+team\b)", RegexOptions.IgnoreCase)]
     private static partial Regex TotalStatsBanner();
 
     [GeneratedRegex(@"[^a-z0-9]+")]

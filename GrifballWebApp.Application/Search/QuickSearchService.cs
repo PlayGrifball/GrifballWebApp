@@ -149,15 +149,19 @@ public class QuickSearchService
             && (ExcludedDummyUserNames.Contains(u.NormalizedUserName)
                 || u.NormalizedUserName.StartsWith("HISTORICAL:TOTAL STATS ")
                 || u.NormalizedUserName.StartsWith("HISTORICAL:TOTALS FOR ")
-                || u.NormalizedUserName.StartsWith("HISTORICAL:TOTAL FOR ")
+                || u.NormalizedUserName.StartsWith("HISTORICAL:TOTAL FOR TEAM ")
                 || u.NormalizedUserName.StartsWith("HISTORICAL:TOTAL - ")
                 || u.NormalizedUserName.StartsWith("HISTORICAL:TOTALS - ")
-                || u.NormalizedUserName.StartsWith("HISTORICAL:TOTAL:")
-                || u.NormalizedUserName.StartsWith("HISTORICAL:TOTALS:")
+                || u.NormalizedUserName.StartsWith("HISTORICAL:TOTAL: ")
+                || u.NormalizedUserName.StartsWith("HISTORICAL:TOTALS: ")
                 || u.NormalizedUserName.StartsWith("HISTORICAL:SUBTOTAL (")
                 || u.NormalizedUserName.StartsWith("HISTORICAL:SUBTOTAL(")
                 || u.NormalizedUserName.StartsWith("HISTORICAL:TOTAL (")
                 || u.NormalizedUserName.StartsWith("HISTORICAL:TOTALS (")));
+
+    /// <summary>The most players listed for a search of three or more characters: far beyond any name searched for, and a bound on
+    /// what an anonymous request can make the server load.</summary>
+    public const int ManyLimit = 100;
 
     private sealed class PlayerCandidate
     {
@@ -182,12 +186,14 @@ public class QuickSearchService
         // Over-fetch in pages so any unseen summary-label dummy rows filtered in memory cannot starve Take(max)
         var results = new List<PlayerCandidate>(max);
         var batchSize = Math.Max(max * 4, 32);
-        for (var skip = 0; results.Count < max; skip += batchSize)
+        var skip = 0;
+        var more = true;
+        while (more && results.Count < max)
         {
             var batch = await query.Skip(skip).Take(batchSize).ToListAsync(ct);
             results.AddRange(batch.Where(u => u.IsRealPlayer).Take(max - results.Count));
-            if (batch.Count < batchSize)
-                break;
+            skip += batchSize;
+            more = batch.Count == batchSize;
         }
         return results;
     }

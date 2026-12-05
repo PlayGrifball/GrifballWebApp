@@ -238,6 +238,18 @@ describe('PlayerSearchComponent', () => {
     expect(onlyMatch([p(1, 'Resume'), p(2, 'Résumé')], 'resume')?.userID).toBe(1);
   });
 
+  it('closes the list as focus moves to a button, and gives focus back to the box on Escape from the list', () => {
+    showResults();
+    input().dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: fixture.nativeElement.querySelector('.search__clear') }));
+    fixture.detectChanges();
+    expect(list().hidden).toBeTrue();
+
+    key('ArrowDown');
+    const focus = spyOn(input(), 'focus');
+    list().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(focus).toHaveBeenCalled();
+  });
+
   it('closes the list on Escape and on focusout outside the search box, and reopens it with the arrow keys', () => {
     showResults();
     key('ArrowDown');

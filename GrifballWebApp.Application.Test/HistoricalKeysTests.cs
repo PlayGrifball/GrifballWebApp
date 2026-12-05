@@ -82,6 +82,13 @@ public class HistoricalKeysTests
     [TestCase("Season Totals")]
     [TestCase("Total Kills")]
     [TestCase("Team Stats")]
+    [TestCase("GrandTotal")]
+    [TestCase("TeamTotal")]
+    [TestCase("LeagueAverage:")]
+    [TestCase("TeamTotals (A)")]
+    [TestCase("Totals for Team A")]
+    [TestCase("Total for Team A")]
+    [TestCase("Total - Regular Season")]
     public void IsTotalsLabel_SummaryLabels_AreTrue(string label)
     {
         using (Assert.EnterMultipleScope())
@@ -98,6 +105,9 @@ public class HistoricalKeysTests
     [TestCase("TotalCrazy Joe")]
     [TestCase("totally batty")]
     [TestCase("Player Total")]
+    [TestCase("Total-Kaos")]
+    [TestCase("Average-Joe")]
+    [TestCase("Total For Life")]
     public void IsTotalsLabel_ValidGamertags_AreFalse(string tag)
     {
         using (Assert.EnterMultipleScope())

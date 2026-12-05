@@ -164,4 +164,16 @@ internal sealed class LeaderboardsServiceUnitTests : ApplicationDbContextTests
 
         Assert.That(rank?.UserID, Is.EqualTo(99));
     }
+
+    [Test]
+    public async Task SearchPlayersAsync_ListsNoMoreThanTheBoundForALongerSearch()
+    {
+        for (var i = 0; i < QuickSearchService.ManyLimit + 5; i++)
+            Context.Users.Add(User.Seed(userName: $"many{i}", xboxUser: XboxUser.FromXbox(i + 1, $"ManyPlayer{i:000}"), id: i + 1));
+        await Context.SaveChangesAsync();
+
+        var found = await _service.SearchPlayersAsync("Many");
+
+        Assert.That(found, Has.Length.EqualTo(QuickSearchService.ManyLimit));
+    }
 }

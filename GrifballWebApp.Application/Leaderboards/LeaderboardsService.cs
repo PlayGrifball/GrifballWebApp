@@ -213,11 +213,12 @@ public class LeaderboardsService
         bool Is(string? name) => string.Equals(name, clean, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>The player suggestions: all matches once 3+ characters are typed, else capped at <see cref="QuickSearchService.Limit"/>.</summary>
+    /// <summary>The player suggestions: up to <see cref="QuickSearchService.ManyLimit"/> once 3+ characters are typed, else
+    /// <see cref="QuickSearchService.Limit"/>.</summary>
     public Task<QuickSearchPlayerDto[]> SearchPlayersAsync(string query, CancellationToken ct = default)
         => _search.SearchPlayersAsync(query, SearchLimitFor(query), ct);
 
-    private static int? SearchLimitFor(string query) => query.Trim().Length >= 3 ? null : QuickSearchService.Limit;
+    private static int SearchLimitFor(string query) => query.Trim().Length >= 3 ? QuickSearchService.ManyLimit : QuickSearchService.Limit;
 
     /// <summary>Every player's career totals across games, of the scope's formats: its season formats' seasons, and Late
     /// League's games when it has Late League.</summary>

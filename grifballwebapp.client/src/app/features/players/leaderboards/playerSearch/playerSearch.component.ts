@@ -44,7 +44,7 @@ export function onlyMatch(found: QuickSearchPlayerDto[], text: string): QuickSea
 })
 export class PlayerSearchComponent {
   private readonly store = inject(PlayerSearchStore);
-  private readonly searchContainer = viewChild<ElementRef<HTMLElement>>('searchContainer');
+  private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('searchInput');
   private readonly searchList = viewChild<ElementRef<HTMLUListElement>>('searchList');
 
   /** The text in the box. */
@@ -95,12 +95,15 @@ export class PlayerSearchComponent {
         return;
       case 'Enter': {
         event.preventDefault();
+        this.focusBox(event);
         const chosen = this.open() ? this.results()[this.active()] : undefined;
         if (chosen) this.pick(chosen);
         else this.submit();
         return;
       }
       case 'Escape':
+        // From the list (it holds focus after a click on its scrollbar) focus goes back to the box before the list hides
+        this.focusBox(event);
         this.close();
         return;
     }
@@ -152,12 +155,17 @@ export class PlayerSearchComponent {
     this.query.set('');
   }
 
-  /** Keeps the dropdown open while focus stays inside the search container (e.g. clicking the list scrollbar). */
+  /** Keeps the dropdown open while focus stays with the box or the list (e.g. clicking the list's scrollbar); the buttons close it. */
   onFocusOut(event: FocusEvent): void {
     const next = event.relatedTarget;
-    if (next instanceof Node && this.searchContainer()?.nativeElement.contains(next))
+    if (next instanceof Node && (next === this.searchInput()?.nativeElement || this.searchList()?.nativeElement.contains(next)))
       return;
     this.close();
+  }
+
+  private focusBox(event: KeyboardEvent): void {
+    if (event.target === this.searchList()?.nativeElement)
+      this.searchInput()?.nativeElement.focus();
   }
 
   /** Closes the list. On blur too: a suggestion is picked on mousedown, which comes before focusout. */

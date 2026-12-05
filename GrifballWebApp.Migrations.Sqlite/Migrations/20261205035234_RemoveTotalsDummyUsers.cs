@@ -7,10 +7,28 @@ namespace GrifballWebApp.Migrations.Sqlite.Migrations;
 /// <inheritdoc />
 public partial class _20261205035234_RemoveTotalsDummyUsers : Migration
 {
+    /// <summary>The spreadsheet summary labels imported as players, as placeholders' normalized user names: each label plain, with a
+    /// colon, or with a note in parentheses, and the banners that begin with one.</summary>
+    private static string LabelFilter()
+    {
+        string[] prefixes = ["", "SUB ", "SUB-", "SUB", "TEAM ", "TEAM", "GRAND ", "GRAND-", "GRAND", "LEAGUE ", "LEAGUE", "SEASON ", "COMBINED ", "OVERALL ", "PLAYOFF ", "PLAYOFFS ", "REGULAR SEASON "];
+        string[] words = ["TOTAL", "TOTALS", "AVERAGE", "AVERAGES"];
+        var labels = prefixes.SelectMany(p => words.Select(w => p + w))
+            .Concat(["TEAM STATS", "TOTAL KILLS", "TOTAL DEATHS", "TOTAL GAMES", "TOTAL STATS", "TOTAL SCORE", "TOTAL COST",
+                "LEAGUE TOTALS PER MINUTE", "LEAGUE TOTALS PER GAME", "TOTALS PER MINUTE", "TOTALS PER GAME"])
+            .ToList();
+        var exact = string.Join(", ", labels.SelectMany(l => new[] { l, l + ":" }).Select(l => $"'HISTORICAL:{l}'"));
+        // A banner's colon or dash is followed by a space: "historical:Total:<xuid>" is an account's own placeholder, not one
+        var starts = labels.SelectMany(l => new[] { l + " (", l + "(", l + ": ", l + " - " })
+            .Concat(["TOTAL STATS ", "TOTALS FOR ", "AVERAGES FOR ", "TOTAL FOR TEAM "])
+            .Concat(prefixes.Where(p => p.Length > 0).Select(p => p + "TOTALS FOR "));
+        return $"UPPER(\"NormalizedUserName\") IN ({exact}) OR " + string.Join(" OR ", starts.Select(s => $"UPPER(\"NormalizedUserName\") LIKE 'HISTORICAL:{s}%'"));
+    }
+
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
     {
-        migrationBuilder.Sql("""
+        migrationBuilder.Sql($$"""
             CREATE TEMP TABLE IF NOT EXISTS "_TotalsDummyUsers" ("Id" INTEGER PRIMARY KEY);
             DELETE FROM "_TotalsDummyUsers";
 
@@ -22,59 +40,18 @@ public partial class _20261205035234_RemoveTotalsDummyUsers : Migration
               AND "DiscordUserID" IS NULL
               AND "NormalizedUserName" IS NOT NULL
               AND (
-                  UPPER("NormalizedUserName") IN (
-                      'HISTORICAL:TOTAL', 'HISTORICAL:TOTALS', 'HISTORICAL:TOTAL:', 'HISTORICAL:TOTALS:',
-                      'HISTORICAL:AVERAGE', 'HISTORICAL:AVERAGES', 'HISTORICAL:AVERAGE:', 'HISTORICAL:AVERAGES:',
-                      'HISTORICAL:SUBTOTAL', 'HISTORICAL:SUBTOTALS', 'HISTORICAL:SUB TOTAL', 'HISTORICAL:SUB TOTALS',
-                      'HISTORICAL:SUB-TOTAL', 'HISTORICAL:SUB-TOTALS', 'HISTORICAL:SUB AVERAGE', 'HISTORICAL:SUB AVERAGES',
-                      'HISTORICAL:SUBAVERAGE', 'HISTORICAL:SUBAVERAGES',
-                      'HISTORICAL:TEAM TOTAL', 'HISTORICAL:TEAM TOTALS', 'HISTORICAL:TEAM AVERAGE', 'HISTORICAL:TEAM AVERAGES',
-                      'HISTORICAL:GRAND TOTAL', 'HISTORICAL:GRAND TOTALS', 'HISTORICAL:GRAND-TOTAL', 'HISTORICAL:GRAND-TOTALS',
-                      'HISTORICAL:GRAND AVERAGE', 'HISTORICAL:GRAND AVERAGES',
-                      'HISTORICAL:LEAGUE TOTAL', 'HISTORICAL:LEAGUE TOTALS', 'HISTORICAL:LEAGUE AVERAGE', 'HISTORICAL:LEAGUE AVERAGES',
-                      'HISTORICAL:LEAGUE AVERAGE:', 'HISTORICAL:LEAGUE AVERAGES:',
-                      'HISTORICAL:LEAGUE TOTALS PER MINUTE', 'HISTORICAL:LEAGUE TOTALS PER GAME',
-                      'HISTORICAL:SEASON TOTAL', 'HISTORICAL:SEASON TOTALS', 'HISTORICAL:SEASON AVERAGE', 'HISTORICAL:SEASON AVERAGES',
-                      'HISTORICAL:COMBINED TOTAL', 'HISTORICAL:COMBINED TOTALS', 'HISTORICAL:COMBINED AVERAGE', 'HISTORICAL:COMBINED AVERAGES',
-                      'HISTORICAL:OVERALL TOTAL', 'HISTORICAL:OVERALL TOTALS', 'HISTORICAL:OVERALL AVERAGE', 'HISTORICAL:OVERALL AVERAGES',
-                      'HISTORICAL:PLAYOFF TOTAL', 'HISTORICAL:PLAYOFF TOTALS', 'HISTORICAL:PLAYOFF AVERAGE', 'HISTORICAL:PLAYOFF AVERAGES',
-                      'HISTORICAL:PLAYOFFS TOTAL', 'HISTORICAL:PLAYOFFS TOTALS', 'HISTORICAL:PLAYOFFS AVERAGE', 'HISTORICAL:PLAYOFFS AVERAGES',
-                      'HISTORICAL:REGULAR SEASON TOTAL', 'HISTORICAL:REGULAR SEASON TOTALS',
-                      'HISTORICAL:REGULAR SEASON AVERAGE', 'HISTORICAL:REGULAR SEASON AVERAGES',
-                      'HISTORICAL:TEAM STATS', 'HISTORICAL:TOTAL KILLS', 'HISTORICAL:TOTAL DEATHS',
-                      'HISTORICAL:TOTAL GAMES', 'HISTORICAL:TOTAL STATS', 'HISTORICAL:TOTAL SCORE', 'HISTORICAL:TOTAL COST'
-                  )
-                  OR UPPER("NormalizedUserName") LIKE 'HISTORICAL:TOTAL STATS %'
-                  OR UPPER("NormalizedUserName") LIKE 'HISTORICAL:TOTAL STATS:%'
-                  OR UPPER("NormalizedUserName") LIKE 'HISTORICAL:TOTALS FOR %'
-                  OR UPPER("NormalizedUserName") LIKE 'HISTORICAL:TOTAL FOR %'
-                  OR UPPER("NormalizedUserName") LIKE 'HISTORICAL:TOTAL:%'
-                  OR UPPER("NormalizedUserName") LIKE 'HISTORICAL:TOTALS:%'
-                  OR UPPER("NormalizedUserName") LIKE 'HISTORICAL:TOTAL - %'
-                  OR UPPER("NormalizedUserName") LIKE 'HISTORICAL:TOTALS - %'
-                  OR UPPER("NormalizedUserName") LIKE 'HISTORICAL:TEAM TOTAL FOR %'
-                  OR UPPER("NormalizedUserName") LIKE 'HISTORICAL:TEAM TOTALS FOR %'
-                  OR UPPER("NormalizedUserName") LIKE 'HISTORICAL:TEAM TOTAL - %'
-                  OR UPPER("NormalizedUserName") LIKE 'HISTORICAL:TEAM TOTALS - %'
-                  OR UPPER("NormalizedUserName") LIKE 'HISTORICAL:TEAM TOTAL:%'
-                  OR UPPER("NormalizedUserName") LIKE 'HISTORICAL:TEAM TOTALS:%'
-                  OR UPPER("NormalizedUserName") LIKE 'HISTORICAL:GRAND TOTAL FOR %'
-                  OR UPPER("NormalizedUserName") LIKE 'HISTORICAL:GRAND TOTALS FOR %'
-                  OR UPPER("NormalizedUserName") LIKE 'HISTORICAL:GRAND TOTAL - %'
-                  OR UPPER("NormalizedUserName") LIKE 'HISTORICAL:GRAND TOTALS - %'
-                  OR UPPER("NormalizedUserName") LIKE 'HISTORICAL:GRAND TOTAL:%'
-                  OR UPPER("NormalizedUserName") LIKE 'HISTORICAL:GRAND TOTALS:%'
-                  OR UPPER("NormalizedUserName") LIKE 'HISTORICAL:SEASON TOTALS FOR %'
-                  OR UPPER("NormalizedUserName") LIKE 'HISTORICAL:SEASON TOTALS - %'
-                  OR UPPER("NormalizedUserName") LIKE 'HISTORICAL:PLAYOFF TOTALS FOR %'
-                  OR UPPER("NormalizedUserName") LIKE 'HISTORICAL:PLAYOFF TOTALS - %'
-                  OR UPPER("NormalizedUserName") LIKE 'HISTORICAL:TOTAL (%'
-                  OR UPPER("NormalizedUserName") LIKE 'HISTORICAL:TOTALS (%'
-                  OR UPPER("NormalizedUserName") LIKE 'HISTORICAL:SUBTOTAL (%'
-                  OR UPPER("NormalizedUserName") LIKE 'HISTORICAL:SUBTOTAL(%'
-                  OR UPPER("NormalizedUserName") LIKE 'HISTORICAL:TEAM TOTAL (%'
-                  OR UPPER("NormalizedUserName") LIKE 'HISTORICAL:TEAM TOTALS (%'
-              );
+{{LabelFilter()}}
+              )
+              AND "Email" IS NULL
+                  AND "PasswordHash" IS NULL
+                  AND "LockoutEnd" IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM "UserLogins" x WHERE x."UserId" = "Users"."Id")
+                  AND NOT EXISTS (SELECT 1 FROM "UserRoles" x WHERE x."UserId" = "Users"."Id")
+                  AND NOT EXISTS (SELECT 1 FROM "UserClaims" x WHERE x."UserId" = "Users"."Id")
+                  AND NOT EXISTS (SELECT 1 FROM "UserTokens" x WHERE x."UserId" = "Users"."Id")
+                  AND NOT EXISTS (SELECT 1 FROM "PasswordResetLinks" x WHERE x."UserId" = "Users"."Id")
+                  AND NOT EXISTS (SELECT 1 FROM "UserMerges" x WHERE x."TargetUserID" = "Users"."Id")
+              ;
 
             UPDATE "Teams"
             SET "CaptainID" = NULL
@@ -95,9 +72,6 @@ public partial class _20261205035234_RemoveTotalsDummyUsers : Migration
             WHERE "RequestedByUserID" IN (SELECT "Id" FROM "_TotalsDummyUsers")
                OR "ApprovedByUserID" IN (SELECT "Id" FROM "_TotalsDummyUsers");
             DELETE FROM "StaffActions" WHERE "ActorUserID" IN (SELECT "Id" FROM "_TotalsDummyUsers");
-            DELETE FROM "HistoricalProvenance"
-            WHERE "Entity" = 'User'
-              AND "EntityKey" IN (SELECT CAST("Id" AS TEXT) FROM "_TotalsDummyUsers");
 
             DELETE FROM "SignupAvailability"
             WHERE "SeasonSignupID" IN (SELECT "SeasonSignupID" FROM "SeasonSignups" WHERE "UserID" IN (SELECT "Id" FROM "_TotalsDummyUsers"));
@@ -115,11 +89,6 @@ public partial class _20261205035234_RemoveTotalsDummyUsers : Migration
             DELETE FROM "StatFlags"
             WHERE "PlayerUserID" IN (SELECT "Id" FROM "_TotalsDummyUsers")
                OR "DismissedByUserID" IN (SELECT "Id" FROM "_TotalsDummyUsers");
-            DELETE FROM "UserMerges"
-            WHERE "SourceUserID" IN (SELECT "Id" FROM "_TotalsDummyUsers")
-               OR "TargetUserID" IN (SELECT "Id" FROM "_TotalsDummyUsers")
-               OR "TriggeredByUserID" IN (SELECT "Id" FROM "_TotalsDummyUsers")
-               OR "UndoneByUserID" IN (SELECT "Id" FROM "_TotalsDummyUsers");
 
             DELETE FROM "PlayerSeasonStats" WHERE "UserID" IN (SELECT "Id" FROM "_TotalsDummyUsers");
             DELETE FROM "PlayerChampionships" WHERE "UserID" IN (SELECT "Id" FROM "_TotalsDummyUsers");
