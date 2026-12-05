@@ -13338,8 +13338,7 @@
           "account": {
             "maxLength": 50,
             "minLength": 1,
-            "type": "string",
-            "description": "An XUID, or a gamertag (the one stored, a past one, or one the account has taken since)."
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -14637,19 +14636,16 @@
             "format": "int64"
           },
           "was": {
-            "type": "string",
-            "description": "The gamertag stored before the check."
+            "type": "string"
           },
           "now": {
-            "type": "string",
-            "description": "The gamertag it has now."
+            "type": "string"
           },
           "renamed": {
             "type": "boolean"
           }
         },
-        "additionalProperties": false,
-        "description": "What Halo said about one account's gamertag."
+        "additionalProperties": false
       },
       "GamertagClaimDto": {
         "required": [

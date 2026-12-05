@@ -129,7 +129,7 @@ public class GamertagRefreshService
         if (ids.Count == 0)
             ids = await HeldOnHaloAsync(text, ct);
         var answer = await AskAsync(ids.Take(Math.Max(1, _options.BatchSize)).ToArray(), ct);
-        if (answer.Throttled is not null)
+        if (answer.Wait is not null)
             throw new GamertagClaimException(Throttled);
         if (answer.Users is null)
             throw new GamertagClaimException(CouldNotAsk + answer.Why);
@@ -212,18 +212,20 @@ public class GamertagRefreshService
 
     private async Task<Answer> AskPatientlyAsync(long[] batch, CancellationToken ct)
     {
-        for (var attempt = 1; ; attempt++)
+        var answer = await AskAsync(batch, ct);
+        var attempts = 1;
+        while (answer.Wait is { } asked && attempts < _options.ThrottledAttempts)
         {
-            var answer = await AskAsync(batch, ct);
-            if (answer.Throttled is not { } asked || attempt >= _options.ThrottledAttempts)
-                return answer;
             await Delay(asked > _options.ThrottledWait ? asked : _options.ThrottledWait, ct);
+            answer = await AskAsync(batch, ct);
+            attempts++;
         }
+        return answer;
     }
 
-    /// <summary>What a call came to: the users; or throttled (how long Halo asked), refused (a 4xx about what was asked), or
+    /// <summary>What a call came to: the users; or throttled (the wait Halo asked for), refused (a 4xx about what was asked), or
     /// neither: not answered.</summary>
-    private sealed record Answer(List<GruntUser>? Users = null, TimeSpan? Throttled = null, bool Refused = false, string? Why = null);
+    private sealed record Answer(List<GruntUser>? Users = null, TimeSpan? Wait = null, bool Refused = false, string? Why = null);
 
     private async Task<Answer> AskAsync(long[] batch, CancellationToken ct)
     {
@@ -231,7 +233,7 @@ public class GamertagRefreshService
         {
             var response = await _halo.Users(batch.Select(Key));
             if (response?.Error is { Code: 429 } throttled)
-                return new(Throttled: throttled.RetryAfter ?? TimeSpan.Zero);
+                return new(Wait: throttled.RetryAfter ?? TimeSpan.Zero);
             if (response?.Result is { } users)
                 return new(users);
             // 401 and 403 are about who asks, not what
