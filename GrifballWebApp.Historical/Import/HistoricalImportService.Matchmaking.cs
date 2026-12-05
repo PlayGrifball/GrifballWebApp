@@ -163,7 +163,7 @@ public partial class HistoricalImportService
         var existing = await _context.MatchmakingLadderRanks.Where(r => r.MatchmakingSeasonID == season.MatchmakingSeasonID)
             .ToDictionaryAsync(r => r.UserID, ct);
         var kept = new HashSet<int>();
-        foreach (var (entry, standing) in group.Entries.SelectMany(e => e.Ladder.Select(s => (Entry: e, Standing: s))).Where(s => !string.IsNullOrWhiteSpace(s.Standing.Gamertag)))
+        foreach (var (entry, standing) in group.Entries.SelectMany(e => e.Ladder.Select(s => (Entry: e, Standing: s))).Where(s => Parsing.SeasonStatsParser.IsPlayerTag(s.Standing.Gamertag)))
         {
             var origin = entry.LadderOrigins.GetValueOrDefault(standing.Gamertag);
             var userId = (await resolver.Resolve(standing.Gamertag, null, ct, origin)).UserId;

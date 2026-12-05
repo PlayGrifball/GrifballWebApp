@@ -23,6 +23,7 @@ public class LadderParserTests
     private static readonly string[] LadderSheetNames = ["S8 Halo 3", "past seasons"];
     private static readonly string[] OnlyB = ["B"];
     private static readonly string[] OnlySeason3 = ["Season 3: Halo 5"];
+    private static readonly string[] OnlyTotallyBatty = ["totally batty"];
 
     [Test]
     public void Parse_TheBotsLadder_ReadsEachPlayerInOrder_WithoutSkillAndTheBotsSignups()
@@ -306,5 +307,20 @@ public class LadderParserTests
             Assert.That(LadderParser.Parse(ladder, Tab, "ll"), Has.Count.EqualTo(1), "nowhere to put them: the ladder alone");
             Assert.That(LadderParser.ParseFinishes(finishes, "ll"), Is.Not.Null);
         }
+    }
+
+    [Test]
+    public void Parse_SummaryRowsAreSkipped_WhileRealPlayersContainingTotalAreKept()
+    {
+        var sheet = Sheet(
+            ["Gamertag", "League", "LP"],
+            ["Season Totals", "Gold", "0"],
+            ["Grand Total", "Gold", "0"],
+            ["Total Stats For Players Who Subbed", "Gold", "0"],
+            ["totally batty", "Gold", "50"]);
+
+        var ladder = LadderParser.Parse(sheet, Tab)!;
+
+        Assert.That(ladder.Select(s => s.Gamertag), Is.EqualTo(OnlyTotallyBatty));
     }
 }

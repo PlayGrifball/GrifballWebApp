@@ -342,7 +342,7 @@ public static partial class SeasonStatsParser
             return null;
         }
         var (gamertag, tradeNote, roleNote) = ArchiveCells.Gamertag(rawGamertag);
-        if (gamertag.Length == 0)
+        if (gamertag.Length == 0 || IsTotalsLabel(gamertag))
         {
             currentTeam = null;
             return null;
@@ -479,7 +479,7 @@ public static partial class SeasonStatsParser
             if (IsTotalsLabel(rawName) || IsRepeatingHeader(rawName, null))
                 continue;
             var (gamertag, tradeNote, roleNote) = ArchiveCells.Gamertag(rawName);
-            if (gamertag.Length == 0)
+            if (gamertag.Length == 0 || IsTotalsLabel(gamertag))
                 continue;
             var team = teams.GetValueOrDefault(HistoricalKeys.Normalize(gamertag)) ?? inferredTeam;
             var player = Player(row, hdr.Cols, gamertag, team, tradeNote, roleNote, 1);
@@ -750,19 +750,11 @@ public static partial class SeasonStatsParser
         return at.Year is >= 2007 and <= 2100 ? DateTime.SpecifyKind(at, DateTimeKind.Utc) : null;
     }
 
-    /// <summary>Whether a cell is a summary label ("Total", "Totals:", "Team Total", "Grand Total", "League Totals", "League Totals per minute", "League Average:", "Average", "Subtotal", "Team Stats", "Total Kills", or a "Total Stats ..." banner) rather than a player whose gamertag merely contains one of those words.</summary>
-    public static bool IsTotalsLabel(string? value)
-        => !string.IsNullOrWhiteSpace(value)
-        && (SummaryKey().IsMatch(ArchiveCells.HeaderKey(value).TrimEnd(':')) || TotalStatsBanner().IsMatch(value));
+    /// <summary>Whether a cell is a summary label rather than a player whose gamertag merely contains a summary word (<see cref="HistoricalKeys.IsTotalsLabel"/>).</summary>
+    public static bool IsTotalsLabel(string? value) => HistoricalKeys.IsTotalsLabel(value);
 
     /// <summary>Whether a cell names a player: not blank and not a summary label.</summary>
-    public static bool IsPlayerTag(string? value) => !string.IsNullOrWhiteSpace(value) && !IsTotalsLabel(value);
-
-    [GeneratedRegex(@"^(?:(?:grand|sub|team|league)?(?:total|average)s?(?:kills|deaths|games|stats|perminute|pergame)?|teamstats)(?:\([^)]*\))?$")]
-    private static partial Regex SummaryKey();
-
-    [GeneratedRegex(@"^\s*total\s+stats\b", RegexOptions.IgnoreCase)]
-    private static partial Regex TotalStatsBanner();
+    public static bool IsPlayerTag(string? value) => HistoricalKeys.IsPlayerTag(value);
 
     [GeneratedRegex(@"^\d+\s*-\s*\d+$")]
     private static partial Regex RecordCell();

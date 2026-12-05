@@ -76,6 +76,46 @@ main > :not(router-outlet):not(:has(> .hud-page)) > h2:first-child {
   margin: 0;
 }
 
+// Global HUD scrollbars across every scrollable region (pages, tables, dropdowns, dialogs, and cards).
+@media (forced-colors: none) {
+  * {
+    &::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+
+    &::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    &::-webkit-scrollbar-thumb {
+      background: color-mix(in srgb, var(--hud-muted) 28%, transparent);
+      border-radius: 999px;
+    }
+
+    &::-webkit-scrollbar-thumb:hover {
+      background: color-mix(in srgb, var(--hud-accent) 48%, transparent);
+    }
+
+    &::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+  }
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--hud-muted) 28%, transparent) transparent;
+  }
+}
+
+@media (forced-colors: active) {
+  * {
+    scrollbar-color: ButtonText Canvas;
+  }
+}
+
 // One visible focus style for everything that can be focused with a keyboard.
 :focus-visible {
   outline: 2px solid var(--hud-accent);
@@ -975,32 +1015,6 @@ main > :not(router-outlet):not(:has(> .hud-page)) {
   scrollbar-gutter: stable;
   margin: 8px -18px 0 0;
   padding: 2px 12px 4px 4px;
-
-  &::-webkit-scrollbar {
-    width: 6px;
-  }
-
-  &::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  &::-webkit-scrollbar-thumb {
-    background: color-mix(in srgb, var(--hud-muted) 28%, transparent);
-    border-radius: 999px;
-  }
-
-  &::-webkit-scrollbar-thumb:hover {
-    background: color-mix(in srgb, var(--hud-accent) 48%, transparent);
-  }
-
-  @supports not selector(::-webkit-scrollbar) {
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(in srgb, var(--hud-muted) 28%, transparent) transparent;
-  }
-
-  @media (forced-colors: active) {
-    scrollbar-color: ButtonText Canvas;
-  }
 
   &:focus-visible {
     outline-offset: -3px;

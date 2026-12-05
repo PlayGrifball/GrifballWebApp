@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, linkedSignal, model, output } from '@angular/core';
+import { afterRenderEffect, ChangeDetectionStrategy, Component, ElementRef, inject, linkedSignal, model, output, viewChild } from '@angular/core';
 import type { QuickSearchPlayerDto } from '@api/models';
 import { playerDetail } from '@core/layout/quickSearch/playerDetail';
 import { PlayerSearchStore } from './playerSearch.store';
@@ -44,6 +44,8 @@ export function onlyMatch(found: QuickSearchPlayerDto[], text: string): QuickSea
 })
 export class PlayerSearchComponent {
   private readonly store = inject(PlayerSearchStore);
+  private readonly searchContainer = viewChild<ElementRef<HTMLElement>>('searchContainer');
+  private readonly searchList = viewChild<ElementRef<HTMLUListElement>>('searchList');
 
   /** The text in the box. */
   readonly query = model('');
@@ -61,6 +63,16 @@ export class PlayerSearchComponent {
   readonly active = linkedSignal({ source: this.results, computation: () => -1 });
   /** What a suggestion says beside the name, as in the toolbar search: current gamertag, archive (and years), or the name matched. */
   readonly detail = playerDetail;
+
+  constructor() {
+    afterRenderEffect(() => {
+      const index = this.active();
+      if (!this.open() || index < 0)
+        return;
+      const option = this.searchList()?.nativeElement.querySelectorAll<HTMLLIElement>('[role="option"]')[index];
+      option?.scrollIntoView({ block: 'nearest' });
+    });
+  }
 
   onInput(value: string): void {
     this.query.set(value);
@@ -92,6 +104,13 @@ export class PlayerSearchComponent {
         this.close();
         return;
     }
+  }
+
+  onOptionMouseDown(player: QuickSearchPlayerDto, event: Event): void {
+    if (event instanceof MouseEvent && event.button !== 0)
+      return;
+    event.stopPropagation();
+    this.pick(player);
   }
 
   pick(player: QuickSearchPlayerDto): void {
@@ -133,7 +152,15 @@ export class PlayerSearchComponent {
     this.query.set('');
   }
 
-  /** Closes the list. On blur too: a suggestion is picked on mousedown, which comes before the blur. */
+  /** Keeps the dropdown open while focus stays inside the search container (e.g. clicking the list scrollbar). */
+  onFocusOut(event: FocusEvent): void {
+    const next = event.relatedTarget;
+    if (next instanceof Node && this.searchContainer()?.nativeElement.contains(next))
+      return;
+    this.close();
+  }
+
+  /** Closes the list. On blur too: a suggestion is picked on mousedown, which comes before focusout. */
   close(): void {
     this.open.set(false);
     this.active.set(-1);

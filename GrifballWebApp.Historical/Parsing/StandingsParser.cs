@@ -129,7 +129,7 @@ public static partial class StandingsParser
         var end = winsCol >= 0 ? winsCol : lossesCol >= 0 ? lossesCol : row.Length;
         var roster = Enumerable.Range(captainCol, Math.Max(0, Math.Min(end, row.Length) - captainCol))
             .Select(c => Gamertag(row[c]))
-            .Where(p => p.Length > 0)
+            .Where(SeasonStatsParser.IsPlayerTag)
             .ToList();
         var wins = winsCol >= 0 ? sheet.Cell(r, winsCol).Trim() : "";
         var losses = lossesCol >= 0 ? sheet.Cell(r, lossesCol).Trim() : "";
@@ -306,7 +306,7 @@ public static partial class StandingsParser
                 Losses = losses,
                 Rank = Place(value(Field.Rank)) ?? (tab.Ranked ? List.Count - _blockStart + 1 : null),
                 Finish = Place(value(Field.Finish)),
-                Roster = roster?.Select(Named).ToList() ?? [],
+                Roster = roster?.Select(Named).Where(SeasonStatsParser.IsPlayerTag).ToList() ?? [],
                 Origin = origin,
             });
         }

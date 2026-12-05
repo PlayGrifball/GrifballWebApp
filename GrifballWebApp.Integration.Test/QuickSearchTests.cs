@@ -286,6 +286,51 @@ public class QuickSearchTests
     }
 
     [Test]
+    public async Task SearchPlayers_WithNullLimit_ReturnsAllMatches_AndExcludesSummaryDummyUsers()
+    {
+        var searchService = new QuickSearchService(_context, new GrifballWebApp.Application.Seasons.SeasonVisibility(_context));
+        _context.Users.AddRange(
+            User.ImportPlaceholder("historical:Total", "Total", null),
+            User.ImportPlaceholder("historical:Season Totals", "Season Totals", null));
+        await _context.SaveChangesAsync();
+
+        var expectedNames = new List<string>();
+        for (var i = 0; i < QuickSearchService.Limit + 3; i++)
+        {
+            var name = $"TotalPlayer{i:00}";
+            await _context.AddUser($"tp{i}", gamertag: name);
+            expectedNames.Add(name);
+        }
+
+        var result = await searchService.SearchPlayersAsync("tot", limit: null, CancellationToken.None);
+
+        Assert.That(result.Select(p => p.Name), Is.EqualTo(expectedNames));
+    }
+
+    [Test]
+    public async Task SearchPlayers_WithLimit_DoesNotStarveWhenSummaryDummyUsersSortFirst()
+    {
+        var searchService = new QuickSearchService(_context, new GrifballWebApp.Application.Seasons.SeasonVisibility(_context));
+        for (var i = 0; i < QuickSearchService.Limit + 2; i++)
+        {
+            var label = $"Totals: Division {i}";
+            _context.Users.Add(User.ImportPlaceholder($"historical:{label}", label, null));
+        }
+        var expectedNames = new List<string>();
+        for (var i = 0; i < QuickSearchService.Limit; i++)
+        {
+            var name = $"TotallyReal{i:00}";
+            await _context.AddUser($"tr{i}", gamertag: name);
+            expectedNames.Add(name);
+        }
+        await _context.SaveChangesAsync();
+
+        var result = await searchService.SearchPlayersAsync("tot", limit: QuickSearchService.Limit, CancellationToken.None);
+
+        Assert.That(result.Select(p => p.Name), Is.EqualTo(expectedNames));
+    }
+
+    [Test]
     public async Task Teams_ByName_OfPublicSeasons_LatestSeasonFirst_WithTheirSeason()
     {
         var captains = 0;

@@ -1,7 +1,8 @@
 <label for="playerSearchInput" class="hud-label">Find player standing</label>
-<div class="search">
+<div #searchContainer class="search" (focusout)="onFocusOut($event)">
   <span class="search__field">
     <input
+      #searchInput
       id="playerSearchInput"
       type="text"
       autocomplete="off"
@@ -14,7 +15,6 @@
       [value]="query()"
       (input)="onInput($any($event.target).value)"
       (keydown)="onKeydown($event)"
-      (blur)="close()"
     />
     @if (query()) {
       <button type="button" class="search__clear" aria-label="Clear search" (click)="clear()">✕</button>
@@ -22,9 +22,9 @@
   </span>
   <button type="button" class="hud-btn" (click)="submit()">Search</button>
 
-  <ul id="playerSearchList" class="search__list" role="listbox" aria-label="Players found" [hidden]="!open()">
+  <ul #searchList id="playerSearchList" class="search__list" tabindex="-1" role="listbox" aria-label="Players found" [hidden]="!open()" (keydown)="onKeydown($event)">
     @for (res of results(); track res.userID; let i = $index) {
-      <li [id]="'playerSearchOption' + i" role="option" [attr.aria-selected]="i === active()" [class.search__option--active]="i === active()" (mousedown)="pick(res)">
+      <li [id]="'playerSearchOption' + i" role="option" [attr.aria-selected]="i === active()" [class.search__option--active]="i === active()" (mousedown)="onOptionMouseDown(res, $event)">
         <strong>{{ res.name }}</strong>
         @let said = detail(res);
         @if (said) {
