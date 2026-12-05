@@ -1,0 +1,9 @@
+# The images deployed to test with this chart (env-deploy.sh), by digest.
+backend:
+  image:
+    repository: ghcr.io/playgrifball/grifballwebappserver
+    tag: test@sha256:ee7be652d8c047a4cc7506c3467d8c059ec082079b6bd49c129e7fdd326b9812
+frontend:
+  image:
+    repository: ghcr.io/playgrifball/grifballwebappclient
+    tag: test@sha256:663e0d5597c9ef1f08c2708ac7293b83728edf1b0be119e37bf3512000030571
