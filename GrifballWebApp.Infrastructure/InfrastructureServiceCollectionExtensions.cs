@@ -140,6 +140,9 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddOptions<XuidLookupOptions>().Bind(configuration.GetSection("XuidLookup"));
         services.AddTransient<XuidLookupService>();
         services.AddSingleton<XuidLookupSignal>();
+        // Renames of stored Xbox accounts, asked of Halo (GamertagRefreshJob, and a sysadmin's check of one)
+        services.AddOptions<GamertagRefreshOptions>().Bind(configuration.GetSection("GamertagRefresh"));
+        services.AddTransient<GamertagRefreshService>();
         services.AddHostedService<XuidLookupWorker>();
         // The gamer pictures and Halo emblems kept for every Xbox account (XboxImageSource, run by the two jobs below)
         services.AddOptions<XboxImagesOptions>().Bind(configuration.GetSection("XboxImages"));
@@ -169,6 +172,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddJobs(configuration, jobs =>
         {
             jobs.Add<XboxPlaceholderJob>(XboxPlaceholderJob.Definition);
+            jobs.Add<GamertagRefreshJob>(GamertagRefreshJob.Definition);
             jobs.Add<XboxGamerPictureJob>(XboxGamerPictureJob.Definition);
             jobs.Add<XboxEmblemJob>(XboxEmblemJob.Definition);
             jobs.Add<XboxArmorJob>(XboxArmorJob.Definition);

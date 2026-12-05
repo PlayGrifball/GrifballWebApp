@@ -132,6 +132,23 @@ public class XboxAccountTests
     }
 
     [Test]
+    public async Task TheCleanup_RemovesAPlaceholderStillShownByAGamertagItsAccountHasSinceLeft()
+    {
+        var renamed = User.Seed(userName: "historical:Before", displayName: "Before", isDummyUser: true, xboxUser: XboxUser.FromXbox(60, "Before"));
+        _context.Users.Add(renamed);
+        await _context.SaveChangesAsync();
+        var account = await _context.XboxUsers.Include(x => x.PastGamertags).SingleAsync(x => x.XboxUserID == 60);
+        account.Renamed("After", DateTime.UtcNow);
+        await _context.SaveChangesAsync();
+        await SeasonMatchTestData.InAPickupGameAsync(_context, 60);
+        _context.ChangeTracker.Clear();
+
+        var removed = await new XboxPlaceholderCleanup(_context).RemoveAsync();
+
+        Assert.That(removed.Select(r => r.UserID), Is.EqualTo(new[] { renamed.Id }));
+    }
+
+    [Test]
     public async Task TheCleanup_RemovesAPickupOnlyPlaceholder_AndKeepsEveryOneTheLeagueNames()
     {
         // 10: only in a pickup game, named by nothing: removed. 11: in a league game. 12: on a team. 13: a real user.

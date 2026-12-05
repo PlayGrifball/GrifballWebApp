@@ -37,6 +37,26 @@ describe('PastGamertagsStore', () => {
     await settle();
   };
 
+  it('checks an account with Halo, keeping what it found, or why it could not', () => {
+    store.query.use(signal(undefined));
+    const found = jasmine.createSpy('found');
+    const checks = [{ xboxUserID: 42, was: 'Then', now: 'Now', renamed: true }];
+
+    store.check('Then', found);
+    const request = http.expectOne('/api/past-gamertags/check');
+    expect(request.request.body).toEqual({ account: 'Then' });
+    expect(store.checking()).toBeTrue();
+    request.flush(checks);
+    expect(found).toHaveBeenCalledWith(checks);
+    expect(store.checks()).toEqual(checks);
+
+    store.check('Nobody', found);
+    http.expectOne('/api/past-gamertags/check').flush(...refused);
+    expect(store.checkError()).toBe('Not a manual row.');
+    expect(store.checks()).toEqual([]);
+    expect(store.checking()).toBeFalse();
+  });
+
   it('looks nothing up without an account', () => {
     store.query.use(signal(undefined));
     TestBed.tick();

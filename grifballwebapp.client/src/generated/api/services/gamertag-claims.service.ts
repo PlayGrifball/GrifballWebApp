@@ -14,9 +14,12 @@ import { addGamertagHistory } from '../fn/gamertag-claims/add-gamertag-history';
 import { AddGamertagHistory$Params } from '../fn/gamertag-claims/add-gamertag-history';
 import { approveGamertagClaim } from '../fn/gamertag-claims/approve-gamertag-claim';
 import { ApproveGamertagClaim$Params } from '../fn/gamertag-claims/approve-gamertag-claim';
+import { checkGamertag } from '../fn/gamertag-claims/check-gamertag';
+import { CheckGamertag$Params } from '../fn/gamertag-claims/check-gamertag';
 import { dismissDuplicate } from '../fn/gamertag-claims/dismiss-duplicate';
 import { DismissDuplicate$Params } from '../fn/gamertag-claims/dismiss-duplicate';
 import { DuplicateSuggestionDto } from '../models/duplicate-suggestion-dto';
+import { GamertagCheckDto } from '../models/gamertag-check-dto';
 import { GamertagClaimDto } from '../models/gamertag-claim-dto';
 import { getDuplicateSuggestions } from '../fn/gamertag-claims/get-duplicate-suggestions';
 import { GetDuplicateSuggestions$Params } from '../fn/gamertag-claims/get-duplicate-suggestions';
@@ -287,6 +290,41 @@ export class GamertagClaimsService extends BaseService {
     const resp = this.addGamertagHistory$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
+  /** Path part for operation `checkGamertag()` */
+  static readonly CheckGamertagPath = '/past-gamertags/check';
+
+  /**
+   * Asks Halo now what gamertag an Xbox account has, by XUID or gamertag, and keeps the old one if it was renamed.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `checkGamertag()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  checkGamertag$Response(params?: CheckGamertag$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<GamertagCheckDto>>> {
+    const obs = checkGamertag(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Asks Halo now what gamertag an Xbox account has, by XUID or gamertag, and keeps the old one if it was renamed.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `checkGamertag$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  checkGamertag(params?: CheckGamertag$Params, context?: HttpContext): Observable<Array<GamertagCheckDto>> {
+    const resp = this.checkGamertag$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<Array<GamertagCheckDto>>): Array<GamertagCheckDto> => r.body)
     );
   }
 

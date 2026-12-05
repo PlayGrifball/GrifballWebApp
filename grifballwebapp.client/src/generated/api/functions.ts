@@ -147,6 +147,8 @@ export type { GetPastGamertags$Params as GetPastGamertags$Params } from './fn/ga
 export { getPastGamertags as getPastGamertags } from './fn/gamertag-claims/get-past-gamertags';
 export type { AddGamertagHistory$Params as AddGamertagHistory$Params } from './fn/gamertag-claims/add-gamertag-history';
 export { addGamertagHistory as addGamertagHistory } from './fn/gamertag-claims/add-gamertag-history';
+export type { CheckGamertag$Params as CheckGamertag$Params } from './fn/gamertag-claims/check-gamertag';
+export { checkGamertag as checkGamertag } from './fn/gamertag-claims/check-gamertag';
 export type { RemoveGamertagHistory$Params as RemoveGamertagHistory$Params } from './fn/gamertag-claims/remove-gamertag-history';
 export { removeGamertagHistory as removeGamertagHistory } from './fn/gamertag-claims/remove-gamertag-history';
 export type { GetGamertagClaims$Params as GetGamertagClaims$Params } from './fn/gamertag-claims/get-gamertag-claims';

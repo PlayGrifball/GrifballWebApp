@@ -3234,6 +3234,73 @@
         }
       }
     },
+    "/past-gamertags/check": {
+      "post": {
+        "tags": [
+          "GamertagClaims"
+        ],
+        "summary": "Asks Halo now what gamertag an Xbox account has, by XUID or gamertag, and keeps the old one if it was renamed.",
+        "operationId": "CheckGamertag",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/CheckGamertagRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GamertagCheckDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/past-gamertags/{historyID}/remove": {
       "post": {
         "tags": [
@@ -13262,6 +13329,20 @@
         "additionalProperties": false,
         "description": "One message of a conversation with the site's chat."
       },
+      "CheckGamertagRequest": {
+        "required": [
+          "account"
+        ],
+        "type": "object",
+        "properties": {
+          "account": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ClaimPreviewDto": {
         "required": [
           "gamertag",
@@ -14537,6 +14618,31 @@
           },
           "name": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "GamertagCheckDto": {
+        "required": [
+          "now",
+          "renamed",
+          "was",
+          "xboxUserID"
+        ],
+        "type": "object",
+        "properties": {
+          "xboxUserID": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "was": {
+            "type": "string"
+          },
+          "now": {
+            "type": "string"
+          },
+          "renamed": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false

@@ -103,6 +103,35 @@ public class XuidLookupService
 
     private IQueryable<User> PlaceholderUsers() => _context.Users.Where(User.IsImportPlaceholderExpression);
 
+    /// <summary>
+    /// Settles the pending lookup claims whose placeholder has been linked to an Xbox account since
+    /// (<see cref="GamertagClaim.PlaceholderTiedTo"/>): nothing is left to decide. Returns how many.
+    /// </summary>
+    public async Task<int> SettleTiedClaimsAsync(CancellationToken ct = default)
+    {
+        var claims = await _context.GamertagClaims.Include(c => c.PlaceholderUser)
+            .Where(c => c.Status == GamertagClaimStatus.Pending && c.Kind == GamertagClaimKind.XuidLookup && c.PlaceholderUser!.XboxUserID != null)
+            .ToListAsync(ct);
+        var now = _time.GetUtcNow().UtcDateTime;
+        var settled = claims.Count(c => c.PlaceholderTiedTo(c.PlaceholderUser!.XboxUserID!.Value, now));
+        // And the other way: those a tie settled whose placeholder has no account again are pending once more
+        var untied = await _context.GamertagClaims
+            .Where(c => c.Status != GamertagClaimStatus.Pending && c.Kind == GamertagClaimKind.XuidLookup && c.DecidedByUserID == null
+                && c.PlaceholderUser!.IsDummyUser && c.PlaceholderUser.XboxUserID == null)
+            .ToListAsync(ct);
+        var reopened = untied.Count(c => c.PlaceholderUntied());
+        if (settled + reopened > 0)
+            await _context.SaveChangesAsync(ct);
+        return settled;
+    }
+
+    /// <summary>
+    /// Whether an import is queued or running. Lookups wait for it: it may yet link a placeholder it has just made, from the
+    /// season's match data, and a lookup meanwhile would claim what is about to be settled.
+    /// </summary>
+    public Task<bool> ImportPendingAsync(CancellationToken ct = default)
+        => _context.HistoricalImportJobs.Where(HistoricalImportJob.Active).AnyAsync(j => j.Kind == HistoricalImportJobKind.Import, ct);
+
     /// <summary>Error of a placeholder whose name can't be a gamertag: recorded as not found without asking Halo.</summary>
     public const string NotAGamertagError = "Not a possible gamertag: not looked up";
 
@@ -318,17 +347,19 @@ public sealed partial class XuidLookupWorker : BackgroundService
     public TimeSpan? PausedFor { get; private set; }
 
     /// <summary>Batches until none is due, or a 429 stops them (<see cref="PausedFor"/>). Returns the lookups made; none while
-    /// <see cref="XuidLookupOptions.Enabled"/> is false.</summary>
+    /// <see cref="XuidLookupOptions.Enabled"/> is false, or while an import is pending. Claims answered since are settled first.</summary>
     public async Task<int> RunUntilDoneAsync(CancellationToken ct)
     {
         var total = 0;
         PausedFor = null;
+        // Asks Xbox nothing, so it runs with the lookups off too
+        await SettleAsync(ct);
         while (true)
         {
             if (!_options.Value.Enabled)
                 return total;
-            await using var scope = _scopes.CreateAsyncScope();
-            var report = await scope.ServiceProvider.GetRequiredService<XuidLookupService>().RunBatchAsync(ct);
+            if (await NextBatchAsync(ct) is not { } report)
+                return total;
             total += report.LookedUp;
             if (report.LookedUp > 0)
                 LogLookups(_logger, report.Found, report.NotFound, report.Failed, report.ClaimsCreated);
@@ -345,6 +376,26 @@ public sealed partial class XuidLookupWorker : BackgroundService
                 return total;
         }
     }
+
+    /// <summary>Settles the claims answered since (<see cref="XuidLookupService.SettleTiedClaimsAsync"/>).</summary>
+    private async Task SettleAsync(CancellationToken ct)
+    {
+        await using var scope = _scopes.CreateAsyncScope();
+        var settled = await scope.ServiceProvider.GetRequiredService<XuidLookupService>().SettleTiedClaimsAsync(ct);
+        if (settled > 0)
+            LogSettled(_logger, settled);
+    }
+
+    /// <summary>Looks up the next batch; null, looking nothing up, while an import is pending.</summary>
+    private async Task<XuidLookupReport?> NextBatchAsync(CancellationToken ct)
+    {
+        await using var scope = _scopes.CreateAsyncScope();
+        var lookups = scope.ServiceProvider.GetRequiredService<XuidLookupService>();
+        return await lookups.ImportPendingAsync(ct) ? null : await lookups.RunBatchAsync(ct);
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "XUID lookups: {Count} claims settled, their placeholders linked since")]
+    private static partial void LogSettled(ILogger logger, int count);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "XUID lookups: {Found} found, {NotFound} not found, {Failed} failed, {Claims} claims")]
     private static partial void LogLookups(ILogger logger, int found, int notFound, int failed, int claims);
