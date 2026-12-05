@@ -4,6 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideRouter } from '@angular/router';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { ProfileIdentityComponent } from './profileIdentity.component';
+import { ProfilePictureRefresh } from '@shared/profilePicture/profilePictureRefresh.service';
 import type { GamertagClaimDto } from '@api/models';
 
 function claim(id: number, changes: Partial<GamertagClaimDto> = {}): GamertagClaimDto {
@@ -119,6 +120,21 @@ describe('ProfileIdentityComponent', () => {
       expect(save.request.body).toEqual({ profilePicture });
       save.flush(null, { status: 204, statusText: 'No Content' });
     }
+  });
+
+  it('shows your own picture anew once it is saved', async () => {
+    const changed = spyOn(TestBed.inject(ProfilePictureRefresh), 'changed').and.resolveTo();
+    fixture.componentRef.setInput('userID', 21);
+    http.expectOne(claimsUrl).flush([]);
+    await settle();
+    const select = el().querySelector<HTMLSelectElement>('#pi-picture')!;
+    select.value = 'Emblem';
+    select.dispatchEvent(new Event('change'));
+    expect(changed).not.toHaveBeenCalled();
+
+    http.expectOne('/api/me/profile-picture').flush(null, { status: 204, statusText: 'No Content' });
+
+    expect(changed).toHaveBeenCalledOnceWith(21);
   });
 
   it('puts the picture select back to what is saved when saving fails', async () => {

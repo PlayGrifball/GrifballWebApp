@@ -6,6 +6,7 @@ import type { SubmitGamertagClaimRequest, ClaimPreviewDto, ProfilePictureChoice 
 import { MyProfileService } from '@api/services/my-profile.service';
 import { problemText } from '@shared/errorText';
 import { resourceView } from '@shared/resourceView';
+import { ProfilePictureRefresh } from '@shared/profilePicture/profilePictureRefresh.service';
 
 /**
  * The signed-in user's identity settings: saving their region and the picture that shows for them, and their gamertag claims (looking a gamertag up,
@@ -15,6 +16,7 @@ import { resourceView } from '@shared/resourceView';
 export class ProfileIdentityStore {
   private readonly api = inject(MyProfileService);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly pictures = inject(ProfilePictureRefresh);
 
   private readonly _savingRegion = signal(false);
   readonly savingRegion = this._savingRegion.asReadonly();
@@ -39,12 +41,14 @@ export class ProfileIdentityStore {
   readonly savingPicture = this._savingPicture.asReadonly();
 
   /** Saves which of the user's Xbox images shows for them; `saved` runs once it is, `failed` when it is not. */
-  setProfilePicture(profilePicture: ProfilePictureChoice, saved: () => void, failed: () => void = () => undefined): void {
+  setProfilePicture(userID: number | null, profilePicture: ProfilePictureChoice, saved: () => void, failed: () => void = () => undefined): void {
     this._savingPicture.set(true);
     this.api.setMyProfilePicture({ body: { profilePicture } }).subscribe({
       next: () => {
         this._savingPicture.set(false);
         this.snackBar.open('Profile picture saved.', 'Close');
+        if (userID !== null)
+          void this.pictures.changed(userID);
         saved();
       },
       error: (error: HttpErrorResponse) => {

@@ -62,7 +62,7 @@ describe('ProfileIdentityStore', () => {
 
   it('saves the profile picture the user chose, and says why it could not', () => {
     const saved = jasmine.createSpy('saved');
-    store.setProfilePicture('GamerPicture', saved);
+    store.setProfilePicture(null, 'GamerPicture', saved);
     expect(store.savingPicture()).toBeTrue();
     const save = http.expectOne({ method: 'POST', url: '/api/me/profile-picture' });
     expect(save.request.body).toEqual({ profilePicture: 'GamerPicture' });
@@ -71,7 +71,7 @@ describe('ProfileIdentityStore', () => {
     expect(saved).toHaveBeenCalledTimes(1);
     expect(snackBar.open).toHaveBeenCalledWith('Profile picture saved.', 'Close');
 
-    store.setProfilePicture('Emblem', saved);
+    store.setProfilePicture(null, 'Emblem', saved);
     http.expectOne('/api/me/profile-picture').flush(...refused);
     expect(saved).toHaveBeenCalledTimes(1);
     expect(snackBar.open).toHaveBeenCalledWith('No.', 'Close');
