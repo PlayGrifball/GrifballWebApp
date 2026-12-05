@@ -202,6 +202,26 @@ describe('TeamSpartansComponent', () => {
     expect(disposed).toBe(2);
   });
 
+  it('stands no more Spartans once it has gone away while one was loading', async () => {
+    let release!: () => void;
+    const waiting = new Promise<void>(resolve => { release = resolve; });
+    const real = factory;
+    factory = async (canvas, places) => {
+      const scene = await real(canvas, places);
+      return { ...scene, place: async (index, url, clips) => { await waiting; return scene.place(index, url, clips); } };
+    };
+    create([grif, sarge]);
+    await answer({ 1: glb(), 2: glb() });
+
+    fixture.destroy();
+    release();
+    await new Promise<void>(resolve => setTimeout(resolve));
+
+    // The one in flight finishes; the next is never asked for
+    expect(placed.length).toBe(1);
+    expect(disposed).toBe(1);
+  });
+
   it('lets go of a row that was made after it went away', async () => {
     let release!: () => void;
     const waiting = new Promise<void>(resolve => { release = resolve; });

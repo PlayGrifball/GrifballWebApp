@@ -41,6 +41,19 @@ describe('createLineupScene', () => {
     spyOn(window, 'matchMedia').and.callFake(query => query.includes('reduced-motion') ? { matches: reduced } as MediaQueryList : matchMedia(query));
   };
 
+  it('draws at the canvas\'s size on screen', async () => {
+    if (!webgl) { pending('This browser has no WebGL.'); return; }
+    // A size as if laid out, without putting it on the page
+    const canvas = document.createElement('canvas');
+    Object.defineProperties(canvas, { clientWidth: { value: 300 }, clientHeight: { value: 100 } });
+
+    const scene = await createLineupScene(canvas, 3, log());
+
+    const ratio = Math.min(window.devicePixelRatio, 2);
+    expect([canvas.width, canvas.height]).toEqual([Math.floor(300 * ratio), Math.floor(100 * ratio)]);
+    scene.dispose();
+  }, 30000);
+
   it('stands each model in its own place, feet on the floor, left to right', async () => {
     if (!webgl) { pending('This browser has no WebGL.'); return; }
     const THREE = await import('three');
