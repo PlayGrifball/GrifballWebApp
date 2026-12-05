@@ -74,10 +74,9 @@ export class TeamSpartansComponent {
     });
   }
 
-  /** Makes the scene, then stands the Spartans one after another, each showing as soon as its model has loaded. */
+  /** Makes the scene, then stands the Spartans in it. */
   private async stand(canvas: HTMLCanvasElement, lineup: readonly LineupSpartan[], current: () => boolean, made: (scene: LineupScene) => void): Promise<void> {
     let lost = false;
-    const going = () => current() && !lost;
     let scene: LineupScene;
     try {
       scene = await this.createScene(canvas, lineup.length, () => {
@@ -93,14 +92,19 @@ export class TeamSpartansComponent {
       return;
     }
     made(scene);
+    await this.fill(scene, lineup, () => current() && !lost);
+  }
+
+  /** Stands the Spartans one after another, each showing as soon as its model has loaded; stops once `going` is false. */
+  private async fill(scene: LineupScene, lineup: readonly LineupSpartan[], going: () => boolean): Promise<void> {
     const moves = dealMoves(lineup.length);
     for (const [i, spartan] of lineup.entries()) {
       let clip: string | null;
       try {
         clip = await scene.place(i, spartan.url, [moves[i], 'stance', 'neutral']);
       } catch {
-        if (!going()) return;
         // A model that cannot be read leaves its place empty; the rest still stand
+        if (!going()) return;
         continue;
       }
       if (!going()) return;
