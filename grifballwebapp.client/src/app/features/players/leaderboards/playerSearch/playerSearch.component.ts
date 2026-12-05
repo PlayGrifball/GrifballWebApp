@@ -158,13 +158,13 @@ export class PlayerSearchComponent {
   /** Keeps the dropdown open while focus stays with the box or the list (e.g. clicking the list's scrollbar); the buttons close it. */
   onFocusOut(event: FocusEvent): void {
     const next = event.relatedTarget;
-    if (next instanceof Node && (next === this.searchInput()?.nativeElement || this.searchList()?.nativeElement.contains(next)))
+    if (next instanceof Node && (this.searchInput()?.nativeElement.contains(next) || this.searchList()?.nativeElement.contains(next)))
       return;
     this.close();
   }
 
   private focusBox(event: KeyboardEvent): void {
-    if (event.target === this.searchList()?.nativeElement)
+    if (event.target instanceof Node && this.searchList()?.nativeElement.contains(event.target))
       this.searchInput()?.nativeElement.focus();
   }
 

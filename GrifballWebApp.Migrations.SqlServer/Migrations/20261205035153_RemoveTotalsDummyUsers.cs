@@ -39,7 +39,7 @@ public partial class _20261205035153_RemoveTotalsDummyUsers : Migration
               AND [DiscordUserID] IS NULL
               AND [NormalizedUserName] IS NOT NULL
               AND (
-{{LabelFilter()}}
+                  {{LabelFilter()}}
               )
               AND [Email] IS NULL
                   AND [PasswordHash] IS NULL
