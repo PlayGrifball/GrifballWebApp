@@ -1,0 +1,150 @@
+import { TestBed } from '@angular/core/testing';
+import { AppLog } from '@core/telemetry/appLog';
+import { movingTriangle, skipHeavyGraphics, triangle, triangleWith, webgl } from '../profile/spartanViewer/testModels.spec';
+import { createLineupScene, LINEUP_SCENE, LINEUP_SPACING, lineupWidth } from './lineupScene';
+
+describe('lineupWidth', () => {
+  it('frames at least three places, so one or two Spartans are not shown huge', () => {
+    expect(lineupWidth(1)).toBeCloseTo(3 * LINEUP_SPACING, 5);
+    expect(lineupWidth(3)).toBeCloseTo(3 * LINEUP_SPACING, 5);
+    expect(lineupWidth(5)).toBeCloseTo(5 * LINEUP_SPACING, 5);
+  });
+});
+
+describe('createLineupScene', () => {
+  const log = () => jasmine.createSpyObj<AppLog>('AppLog', ['warn']);
+  /** Says whether the canvas is on screen, as the browser's IntersectionObserver would. */
+  let onScreen: (seen: boolean) => void;
+  let watched: jasmine.Spy;
+
+  beforeEach(async () => {
+    await skipHeavyGraphics();
+    watched = jasmine.createSpy('disconnect');
+    spyOn(window, 'IntersectionObserver').and.callFake((callback: IntersectionObserverCallback) => {
+      onScreen = seen => callback([{ isIntersecting: seen } as IntersectionObserverEntry], {} as IntersectionObserver);
+      return { observe: () => undefined, unobserve: () => undefined, disconnect: watched, takeRecords: () => [] } as unknown as IntersectionObserver;
+    });
+  });
+
+  const reducedMotion = (reduced: boolean) => {
+    const matchMedia = window.matchMedia.bind(window);
+    spyOn(window, 'matchMedia').and.callFake(query => query.includes('reduced-motion') ? { matches: reduced } as MediaQueryList : matchMedia(query));
+  };
+
+  it('stands each model in its own place, feet on the floor, left to right', async () => {
+    if (!webgl) { pending('This browser has no WebGL.'); return; }
+    const THREE = await import('three');
+    const add = spyOn(THREE.Scene.prototype, 'add').and.callThrough();
+    const scene = await createLineupScene(document.createElement('canvas'), 3, log());
+
+    await scene.place(0, triangle, []);
+    await scene.place(2, triangle, []);
+
+    // The triangle is a metre wide (its middle half a metre in) and stands on y = 0
+    const [left, right] = add.calls.all().slice(-2).map(c => c.args[0].position);
+    expect(left.y).toBeCloseTo(0, 5);
+    expect(left.x).toBeCloseTo(-LINEUP_SPACING - 0.5, 5);
+    expect(right.x).toBeCloseTo(LINEUP_SPACING - 0.5, 5);
+    scene.dispose();
+  }, 30000);
+
+  it('plays the first of the clips asked for that the model has, and none when it has none of them', async () => {
+    if (!webgl) { pending('This browser has no WebGL.'); return; }
+    reducedMotion(false);
+    const scene = await createLineupScene(document.createElement('canvas'), 3, log());
+
+    expect(await scene.place(0, triangleWith('Floss'), ['Twerk', 'Floss', 'stance'])).toBe('Floss');
+    expect(await scene.place(1, triangleWith('Floss'), ['Twerk', 'stance'])).toBeNull();
+    scene.dispose();
+  }, 30000);
+
+  it('stands everyone in their stance, not their move, for a visitor who asked for reduced motion', async () => {
+    if (!webgl) { pending('This browser has no WebGL.'); return; }
+    reducedMotion(true);
+    const scene = await createLineupScene(document.createElement('canvas'), 3, log());
+
+    expect(await scene.place(0, triangleWith('Floss'), ['Floss', 'stance'])).toBeNull();
+    expect(await scene.place(1, triangleWith('stance'), ['Floss', 'stance'])).toBe('stance');
+    scene.dispose();
+  }, 30000);
+
+  it('draws only while the row is on screen', async () => {
+    if (!webgl) { pending('This browser has no WebGL.'); return; }
+    const THREE = await import('three');
+    const loop = spyOn(THREE.WebGLRenderer.prototype, 'setAnimationLoop').and.callThrough();
+    const scene = await createLineupScene(document.createElement('canvas'), 3, log());
+
+    onScreen(true);
+    expect(loop.calls.mostRecent().args[0]).toEqual(jasmine.any(Function));
+    onScreen(false);
+    expect(loop.calls.mostRecent().args[0]).toBeNull();
+
+    scene.dispose();
+    expect(watched).toHaveBeenCalled();
+    // Disposed, it stays stopped
+    onScreen(true);
+    expect(loop.calls.mostRecent().args[0]).toBeNull();
+  }, 30000);
+
+  for (const { motion, reduced, index, x } of [
+    { motion: 'plays each clip on as frames are drawn', reduced: false, index: 0, x: 2.05 },
+    { motion: 'starts each place at its own point of its clip, so two of the same move are not in step', reduced: false, index: 1, x: 2.42 },
+    { motion: 'holds the first frame for a visitor who asked for reduced motion', reduced: true, index: 1, x: 2 },
+  ]) {
+    it(motion, async () => {
+      if (!webgl) { pending('This browser has no WebGL.'); return; }
+      const THREE = await import('three');
+      const add = spyOn(THREE.Scene.prototype, 'add').and.callThrough();
+      reducedMotion(reduced);
+      let now = 1000;
+      spyOn(performance, 'now').and.callFake(() => now);
+      const frames = window.requestAnimationFrame as jasmine.Spy<typeof window.requestAnimationFrame>;
+      const scene = await createLineupScene(document.createElement('canvas'), 3, log());
+      await scene.place(index, movingTriangle(), ['stance']);
+      const shown = add.calls.mostRecent().args[0];
+      onScreen(true);
+
+      now += 50;
+      frames.calls.mostRecent().args[0](now);
+
+      expect(shown.children[0].position.x).toBeCloseTo(x, 5);
+      scene.dispose();
+    }, 30000);
+  }
+
+  it('adds no model that finishes loading after it is disposed, and lets go of those it stood', async () => {
+    if (!webgl) { pending('This browser has no WebGL.'); return; }
+    const THREE = await import('three');
+    const add = spyOn(THREE.Scene.prototype, 'add').and.callThrough();
+    const remove = spyOn(THREE.Scene.prototype, 'remove').and.callThrough();
+    const scene = await createLineupScene(document.createElement('canvas'), 3, log());
+    await scene.place(0, triangle, []);
+    const stood = add.calls.mostRecent().args[0];
+    const before = add.calls.count();
+
+    const late = scene.place(1, triangleWith('Floss'), ['Floss']);
+    scene.dispose();
+
+    expect(await late).toBeNull();
+    expect(add.calls.count()).toBe(before);
+    expect(remove.calls.allArgs().map(a => a[0])).toContain(stood);
+  }, 30000);
+
+  it('refuses a model that is not one', async () => {
+    if (!webgl) { pending('This browser has no WebGL.'); return; }
+    const scene = await createLineupScene(document.createElement('canvas'), 3, log());
+
+    await expectAsync(scene.place(0, 'data:model/gltf+json;base64,e30=', [])).toBeRejected();
+    scene.dispose();
+  }, 30000);
+
+  it('is what the scene token gives by default, logging through the app\'s log', async () => {
+    if (!webgl) { pending('This browser has no WebGL.'); return; }
+    TestBed.overrideProvider(AppLog, { useValue: log() });
+
+    const scene = await TestBed.inject(LINEUP_SCENE)(document.createElement('canvas'), 2);
+
+    expect(await scene.place(0, triangle, [])).toBeNull();
+    scene.dispose();
+  }, 30000);
+});

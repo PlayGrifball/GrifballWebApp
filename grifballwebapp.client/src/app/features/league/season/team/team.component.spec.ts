@@ -1,6 +1,6 @@
 import { DateTime } from 'luxon';
 import { DATE_PIPE_DEFAULT_OPTIONS, DatePipe } from '@angular/common';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { Component, input, signal } from '@angular/core';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -17,6 +17,7 @@ import { AccountService } from '@core/auth/account.service';
 import { TeamAvailabilityComponent } from './teamAvailability/teamAvailability.component';
 import { CalendarSubscribeComponent } from '@shared/calendarSubscribe/calendarSubscribe.component';
 import { stubSourceButton } from '@shared/testing/stubSourceButton';
+import { TeamSpartansComponent } from '../../../players';
 
 /** The season's player stats table (tested on its own): here only what the team page gives it and reads back. */
 @Component({ selector: 'app-season-player-stats', template: '' })
@@ -68,6 +69,8 @@ describe('TeamComponent', () => {
     stubSourceButton(TeamComponent);
     await TestBed.configureTestingModule({
       imports: [TeamComponent],
+      // The 3D row is deferred until it is on screen: a test renders it when it wants it
+      deferBlockBehavior: DeferBlockBehavior.Manual,
       providers: [
         provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([]),
         // Times show in UTC here, so the expected strings hold on any machine's timezone.
@@ -99,6 +102,29 @@ describe('TeamComponent', () => {
   const stats = () => fixture.debugElement.query(By.directive(StubPlayerStats)).componentInstance as StubPlayerStats;
   const rows = () => Array.from(el().querySelectorAll('tr.mat-mdc-row'))
     .map(r => Array.from(r.querySelectorAll('td')).map(td => td.textContent!.trim()));
+
+  it("stands the team's Spartans in 3D for a Halo Infinite season, a draft captain as a captain", async () => {
+    await load({ ...team, players: [...team.players, { teamPlayerID: 3, userID: 0, gamertag: 'No account', draftCaptainOrder: null, draftRound: 3, isCaptain: false, region: null }] }, []);
+    const [row] = await fixture.getDeferBlocks();
+    await row.render(DeferBlockState.Complete);
+    fixture.detectChanges();
+
+    // The row itself is tested on its own: here neither player has a 3D Spartan, so it shows nothing
+    for (const id of [10, 11]) http.expectOne(`/api/users/${id}/spartan`).flush({ files: [] });
+    const spartans = fixture.debugElement.query(By.directive(TeamSpartansComponent)).componentInstance as TeamSpartansComponent;
+    expect(spartans.players()).toEqual([
+      { userID: 10, gamertag: 'Captain Grif', isCaptain: true },
+      { userID: 11, gamertag: 'Simmons', isCaptain: false },
+    ]);
+    expect(spartans.teamName()).toBe('Red Team');
+  });
+
+  it("shows no Spartans in 3D for a season of another game", async () => {
+    await load({ ...team, season: { ...team.season, gameVersionID: 4, gameVersionName: 'Halo 3', gameVersionSlug: 'h3' } }, []);
+
+    expect(await fixture.getDeferBlocks()).toEqual([]);
+    expect(component.lineupPlayers()).toEqual([]);
+  });
 
   it("shows the team's availability to those signed in", async () => {
     const editor = () => fixture.debugElement.query(By.directive(StubTeamAvailability))?.componentInstance as StubTeamAvailability | undefined;

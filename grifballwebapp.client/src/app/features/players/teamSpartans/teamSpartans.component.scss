@@ -1,0 +1,52 @@
+:host {
+  display: block;
+}
+
+.team-spartans {
+  margin-bottom: 24px;
+}
+
+.team-spartans__stage {
+  position: relative;
+  width: 100%;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+
+  &.hidden {
+    visibility: hidden;
+  }
+}
+
+.team-spartans__note {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  pointer-events: none;
+}
+
+.team-spartans__names {
+  display: grid;
+  margin: 4px auto 0;
+  padding: 0;
+  list-style: none;
+  text-align: center;
+
+  li {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.team-spartans__move {
+  font-size: 11px;
+}

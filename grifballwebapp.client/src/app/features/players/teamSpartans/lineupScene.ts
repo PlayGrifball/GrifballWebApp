@@ -1,0 +1,137 @@
+import { inject, InjectionToken } from '@angular/core';
+import { AppLog } from '@core/telemetry/appLog';
+import { applyEnergySwords } from '../profile/spartanViewer/energySword';
+import { keepInView, releaseModel } from '../profile/spartanViewer/spartanScene';
+
+/** Metres between two Spartans' middles: room for a floss or a dab without hitting the next one. */
+export const LINEUP_SPACING = 1.15;
+/** The fewest places the camera frames, so one or two Spartans are not shown huge. */
+export const LINEUP_MIN_PLACES = 3;
+/** Metres of height the view shows, from just under the feet to above the helmets. */
+export const LINEUP_HEIGHT = 2.5;
+
+/** The width the camera frames, in metres; the canvas is this wide to LINEUP_HEIGHT tall, so each place is a column. */
+export const lineupWidth = (places: number): number => Math.max(places, LINEUP_MIN_PLACES) * LINEUP_SPACING;
+
+/** A row of Spartans standing side by side in one canvas, each playing its own clip; the camera stays still. */
+export interface LineupScene {
+  /**
+   * Stands the model in its place (0 is the left end) playing the first of the clips it has, or as it comes when it has
+   * none of them. Gives the clip played (null for none, or when disposing overtook the load).
+   */
+  place(index: number, url: string, clips: readonly string[]): Promise<string | null>;
+  dispose(): void;
+}
+
+export type LineupSceneFactory = (canvas: HTMLCanvasElement, places: number) => Promise<LineupScene>;
+
+/** three.js is loaded here, on first use, so only a page that shows Spartans in 3D pays for it. */
+export const createLineupScene = async (canvas: HTMLCanvasElement, places: number, log: Pick<AppLog, 'warn'>): Promise<LineupScene> => {
+  const [THREE, { GLTFLoader }, { RoomEnvironment }] = await Promise.all([
+    import('three'),
+    import('three/examples/jsm/loaders/GLTFLoader.js'),
+    import('three/examples/jsm/environments/RoomEnvironment.js'),
+  ]);
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  // The same view transform as the profile's viewer and the renders (Khronos PBR Neutral)
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  const scene = new THREE.Scene();
+  const environment = new THREE.PMREMGenerator(renderer);
+  const environmentMap = environment.fromScene(new RoomEnvironment(), 0.04);
+  scene.environment = environmentMap.texture;
+
+  // Straight on, level with the middle of the view: the plane the feet stand on spans exactly the frame's width
+  const width = lineupWidth(places);
+  const camera = new THREE.PerspectiveCamera(30, width / LINEUP_HEIGHT, 0.1, 100);
+  const distance = (LINEUP_HEIGHT / 2) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  camera.position.set(0, LINEUP_HEIGHT / 2 - 0.1, distance);
+  camera.lookAt(0, LINEUP_HEIGHT / 2 - 0.1, 0);
+
+  // A visitor who asked for reduced motion sees everyone still, in their stance
+  const moving = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const loader = new GLTFLoader();
+  const models: InstanceType<typeof THREE.Group>[] = [];
+  const mixers: InstanceType<typeof THREE.AnimationMixer>[] = [];
+  const blades: InstanceType<typeof THREE.ShaderMaterial>[] = [];
+  const start = performance.now();
+  let drawn = start;
+  let disposed = false;
+
+  const resize = () => {
+    const { clientWidth, clientHeight } = canvas;
+    if (clientWidth === 0 || clientHeight === 0) return;
+    renderer.setSize(clientWidth, clientHeight, false);
+    camera.aspect = clientWidth / clientHeight;
+    camera.updateProjectionMatrix();
+  };
+  const frame = () => {
+    const now = performance.now();
+    if (moving) for (const blade of blades) blade.uniforms['time'].value = (now - start) / 1000;
+    // A stalled frame (a model being set up, a hidden tab) does not skip the clips ahead
+    if (moving) for (const mixer of mixers) mixer.update(Math.min((now - drawn) / 1000, 0.1));
+    drawn = now;
+    renderer.render(scene, camera);
+  };
+  const resizer = new ResizeObserver(resize);
+  resizer.observe(canvas);
+  resize();
+  // Off screen, the row is not drawn: a team of skinned Spartans is too much to animate for nobody
+  const watcher = new IntersectionObserver(entries => {
+    if (disposed) return;
+    const seen = entries.some(e => e.isIntersecting);
+    if (seen) drawn = performance.now();
+    renderer.setAnimationLoop(seen ? frame : null);
+  });
+  watcher.observe(canvas);
+
+  return {
+    async place(index, url, clips) {
+      const gltf = await loader.loadAsync(url);
+      const swords = await applyEnergySwords(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log);
+      const model = gltf.scene;
+      if (disposed) {
+        releaseModel(THREE, scene, model);
+        return null;
+      }
+      keepInView(THREE, model);
+      // Feet on the floor, in the middle of its place, measured standing as it was modelled (before a clip moves it)
+      const box = new THREE.Box3().setFromObject(model);
+      const center = box.getCenter(new THREE.Vector3());
+      const x = (index - (places - 1) / 2) * LINEUP_SPACING;
+      model.position.set(x - center.x, -box.min.y, -center.z);
+      const wanted = moving ? clips : ['stance', 'neutral'];
+      const clip = wanted.map(name => gltf.animations.find(c => c.name === name)).find(c => c !== undefined) ?? null;
+      const mixer = new THREE.AnimationMixer(model);
+      if (clip) {
+        // Each starts at its own point of its clip, so two of the same move are not in step
+        mixer.clipAction(clip).play();
+        mixer.update(moving ? index * 0.37 % Math.max(clip.duration, 0.01) : 0);
+      }
+      scene.add(model);
+      models.push(model);
+      mixers.push(mixer);
+      blades.push(...swords);
+      return clip?.name ?? null;
+    },
+    dispose() {
+      disposed = true;
+      renderer.setAnimationLoop(null);
+      resizer.disconnect();
+      watcher.disconnect();
+      for (const model of models) releaseModel(THREE, scene, model);
+      environmentMap.dispose();
+      environment.dispose();
+      renderer.dispose();
+    },
+  };
+};
+
+export const LINEUP_SCENE = new InjectionToken<LineupSceneFactory>('LINEUP_SCENE', {
+  providedIn: 'root',
+  factory: (): LineupSceneFactory => {
+    const log = inject(AppLog);
+    return (canvas, places) => createLineupScene(canvas, places, log);
+  },
+});
