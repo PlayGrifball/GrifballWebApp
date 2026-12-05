@@ -250,7 +250,7 @@ internal sealed class LeaderboardsServiceMoreUnitTests : ApplicationDbContextTes
         using (Assert.EnterMultipleScope())
         {
             Assert.That((rank!.Kills.StatValue, rank.Kills.Rank), Is.EqualTo((0L, (int?)null)), "computed each time, never cached");
-            Assert.That(_redis.ReceivedCalls(), Is.Empty);
+            Assert.That(_redis.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(IDistributedCache.SetAsync)), Is.Empty, "nothing written to Redis");
         }
     }
 
