@@ -131,6 +131,7 @@ public class DiscordSetGamertagUnitTests : SqliteGrifballContextFixture
         {
             placeholder.UnlinkDiscord();
             await Db.SaveChangesAsync();
+            siteAccount.TakeLogin(await Db.UserLogins.SingleAsync(l => l.UserId == placeholder.Id), placeholder);
             siteAccount.LinkDiscord(555555);
             await Db.SaveChangesAsync();
         });

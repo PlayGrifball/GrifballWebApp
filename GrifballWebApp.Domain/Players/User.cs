@@ -606,6 +606,9 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
     /// their own main; else the user gets one.</summary>
     private void TakeTheMainsLogin(UserLogin? login, User from)
     {
+        // The source's own, among its logins loaded, when the caller names none: moved, never made a second time
+        var (provider, key) = MainAccountLogins().FirstOrDefault(m => from.HasLogin(m.Provider, m.Key));
+        login ??= from._userLogins.FirstOrDefault(l => l.LoginProvider == provider && l.ProviderKey == key);
         if (login is not null && IsMainAccountLogin(login.LoginProvider, login.ProviderKey))
             TakeLogin(login, from);
         SignInWithMains();

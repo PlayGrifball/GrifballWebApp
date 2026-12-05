@@ -26,7 +26,7 @@ internal sealed class MainAccountServiceUnitTests : ApplicationDbContextTests
         var xbox = XboxUser.FromXbox(200, "Two");
         var user = User.Seed(userName: "alice");
         Context.XboxUsers.Add(xbox);
-        Context.Users.AddRange(user, User.ImportPlaceholder("historical:Two", "Two", 200));
+        Context.Users.AddRange(user, User.ImportPlaceholder("historical:Two", "Two", 200, signInTaken: true));
         await Context.SaveChangesAsync();
         Context.UserLogins.Add(new UserLogin { UserId = user.Id, LoginProvider = "Xbox", ProviderKey = "200" });
         await Context.SaveChangesAsync();

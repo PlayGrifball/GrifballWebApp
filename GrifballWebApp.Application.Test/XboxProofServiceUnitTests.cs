@@ -279,7 +279,7 @@ internal sealed class XboxProofServiceUnitTests : ApplicationDbContextTests
         Context.UserLogins.Add(new UserLogin { UserId = bob.Id, LoginProvider = "Xbox", ProviderKey = "100" });
         await Context.SaveChangesAsync();
         if (placeholder)
-            await Add(User.ImportPlaceholder("historical:Proven", "Proven", Xuid));
+            await Add(User.ImportPlaceholder("historical:Proven", "Proven", Xuid, signInTaken: true));
 
         var result = await _service.Prove(user.Id, Xuid, asked: false);
 
