@@ -17,13 +17,22 @@ public class RedisLeaderboardsGenerationTests
 {
     private const string Key = "grif:leaderboards:generation";
 
-    private readonly IConnectionMultiplexer _connection = Substitute.For<IConnectionMultiplexer>();
-    private readonly IDatabase _database = Substitute.For<IDatabase>();
-    private readonly FakeLogger<RedisLeaderboardsGeneration> _logger = new();
+    private IConnectionMultiplexer _connection = null!;
+    private IDatabase _database = null!;
+    private FakeLogger<RedisLeaderboardsGeneration> _logger = null!;
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero));
 
     [SetUp]
-    public void SetUp() => _connection.GetDatabase(Arg.Any<int>(), Arg.Any<object?>()).Returns(_database);
+    public void SetUp()
+    {
+        _connection = Substitute.For<IConnectionMultiplexer>();
+        _database = Substitute.For<IDatabase>();
+        _logger = new FakeLogger<RedisLeaderboardsGeneration>();
+        _connection.GetDatabase(Arg.Any<int>(), Arg.Any<object?>()).Returns(_database);
+    }
+
+    [TearDown]
+    public void TearDown() => _connection.Dispose();
 
     private AppRedis Redis() => new(_ => Task.FromResult(_connection));
 
