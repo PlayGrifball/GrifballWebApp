@@ -166,7 +166,7 @@ public class XboxSignInServiceTests
         _context.ChangeTracker.Clear();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(refusal, Is.Null, "Identity's sign-in refuses a locked account");
+            Assert.That(refusal, Is.EqualTo(PlaceholderTakeover.NeedsSysadmin));
             Assert.That(await _context.Users.CountAsync(), Is.EqualTo(users));
             Assert.That(await _context.Users.AnyAsync(u => u.IsDummyUser), Is.True);
         }

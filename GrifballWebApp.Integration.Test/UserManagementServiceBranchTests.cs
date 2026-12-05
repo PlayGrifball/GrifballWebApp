@@ -394,9 +394,14 @@ public class UserManagementServiceBranchTests
         var bob = User.Seed(userName: "bobby");
         _context.Users.AddRange(placeholder, bob);
         await _context.SaveChangesAsync();
+        // Bob had the sign-ins first: the placeholder of an account someone signs in with has none
+        await _context.UserLogins.Where(l => l.UserId == placeholder.Id).ExecuteDeleteAsync();
+        _context.ChangeTracker.Clear();
+        bob = await _context.Users.SingleAsync(u => u.Id == bob.Id);
         bob.AddLogin("Xbox", "20");
         bob.AddLogin("Discord", "8");
         await _context.SaveChangesAsync();
+        placeholder = await _context.Users.Include(u => u.XboxUser).Include(u => u.DiscordUser).SingleAsync(u => u.Id == placeholder.Id);
         NoRoles(placeholder);
         var edit = EditFrom(placeholder, "Old");
         edit.IsDummyUser = false;

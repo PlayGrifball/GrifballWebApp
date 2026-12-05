@@ -318,20 +318,15 @@ public class IdentityControllerDiscordLinkTests
         var placeholder = User.ImportPlaceholder("historical:Some Tag", "Some Tag", null);
         placeholder.LinkDiscord(555);
         if (locked)
-        {
-            placeholder.LockoutEnabled = true;
             placeholder.LockoutEnd = DateTimeOffset.UtcNow.AddYears(1);
-        }
         _context.Users.Add(placeholder);
         await _context.SaveChangesAsync();
         if (!locked)
         {
-            await _userManager.UpdateNormalizedUserNameAsync(placeholder);
-            Assert.That((await _userManager.AddToRoleAsync(placeholder, SiteRoles.Sysadmin)).Succeeded, Is.True);
-        }
-        else
-        {
-            _signInManager.ExternalLoginSignInAsync("Discord", "555", true, true).Returns(IdentitySignInResult.LockedOut);
+            // Straight to the table: Identity's own checks refuse to save a placeholder's user name
+            var sysadmin = await _context.Roles.SingleAsync(r => r.Name == SiteRoles.Sysadmin);
+            _context.UserRoles.Add(new UserRole { UserId = placeholder.Id, RoleId = sysadmin.Id });
+            await _context.SaveChangesAsync();
         }
         SignInFromDiscord("555", "newname");
 
