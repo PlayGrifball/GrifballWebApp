@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using StackExchange.Redis;
 
 namespace GrifballWebApp.Infrastructure.Test;
@@ -86,6 +87,39 @@ public class RedisLeaderboardsGenerationTests
         {
             Assert.That(back, Is.EqualTo(42L));
             Assert.That(_logger.Collector.GetSnapshot().Select(r => r.Level), Is.EqualTo(new[] { LogLevel.Warning, LogLevel.Information }));
+        }
+    }
+
+    [Test]
+    public async Task CurrentAsync_Should_StartFromTheClock_When_RedisHasNoCounter()
+    {
+        _connection.IsConnected.Returns(true);
+        var ticks = _time.GetUtcNow().UtcTicks;
+        _database.StringGetAsync(Key, Arg.Any<CommandFlags>()).Returns(RedisValue.Null, (RedisValue)ticks);
+        await using var redis = Redis();
+
+        var current = await Generation(redis).CurrentAsync(CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(current, Is.EqualTo(ticks), "set if still missing, then read back (another pod may have set it first)");
+            await _database.Received(2).StringGetAsync(Key, Arg.Any<CommandFlags>());
+        }
+    }
+
+    [Test]
+    public async Task CurrentAsync_Should_UseThisProcesssGeneration_When_RedisFails()
+    {
+        _connection.IsConnected.Returns(true);
+        _database.StringGetAsync(Key, Arg.Any<CommandFlags>()).ThrowsAsync(new RedisConnectionException(ConnectionFailureType.SocketFailure, "down"));
+        await using var redis = Redis();
+
+        var current = await Generation(redis).CurrentAsync(CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(current, Is.EqualTo(-1L));
+            Assert.That(_logger.Collector.GetSnapshot().Single().Exception, Is.TypeOf<RedisConnectionException>());
         }
     }
 }

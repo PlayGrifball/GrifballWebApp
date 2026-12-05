@@ -69,6 +69,16 @@ public class WiringPartsTests : SqliteContextFixture
     }
 
     [Test]
+    public async Task LeaderboardsGeneration_WithRedis_IsRedissOnTheHostsClock()
+    {
+        await using var services = new ServiceCollection().AddLogging().AddSingleton<TimeProvider>(new Microsoft.Extensions.Time.Testing.FakeTimeProvider())
+            .AddAppDistributedCache(Configuration(("ConnectionStrings:Redis", "redis.test:6379,abortConnect=false")))
+            .BuildServiceProvider();
+
+        Assert.That(services.GetRequiredService<GrifballWebApp.Application.Leaderboards.ILeaderboardsGeneration>(), Is.InstanceOf<RedisLeaderboardsGeneration>());
+    }
+
+    [Test]
     public void DontRecordThisRun_TakesAJobsRunOutOfTheTraces()
     {
         using var source = new ActivitySource(QuartzInstrumentation.ActivitySourceName);
