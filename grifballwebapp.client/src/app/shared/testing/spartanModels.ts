@@ -21,7 +21,7 @@ export const triangleWith = (clip: string | null): string => {
     accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 0] }, ...(animated ? [{ bufferView: 0, byteOffset: 36, componentType: 5126, count: 1, type: 'SCALAR', min: [0], max: [0] }, { bufferView: 0, byteOffset: 40, componentType: 5126, count: 1, type: 'VEC3' }] : [])],
     ...(animated ? { animations: [{ name: clip, samplers: [{ input: 1, output: 2 }], channels: [{ sampler: 0, target: { node: 0, path: 'translation' } }] }] } : {}),
     bufferViews: [{ buffer: 0, byteLength: 52 }],
-    buffers: [{ byteLength: 52, uri: `data:application/octet-stream;base64,${btoa(String.fromCharCode(...bytes))}` }],
+    buffers: [{ byteLength: 52, uri: `data:application/octet-stream;base64,${btoa(String.fromCodePoint(...bytes))}` }],
   };
   return `data:model/gltf+json;base64,${btoa(JSON.stringify(gltf))}`;
 };
@@ -40,7 +40,7 @@ export const movingTriangle = (): string => {
     ],
     animations: [{ name: 'stance', samplers: [{ input: 1, output: 2 }], channels: [{ sampler: 0, target: { node: 0, path: 'translation' } }] }],
     bufferViews: [{ buffer: 0, byteLength: 68 }],
-    buffers: [{ byteLength: 68, uri: `data:application/octet-stream;base64,${btoa(String.fromCharCode(...bytes))}` }],
+    buffers: [{ byteLength: 68, uri: `data:application/octet-stream;base64,${btoa(String.fromCodePoint(...bytes))}` }],
   };
   return `data:model/gltf+json;base64,${btoa(JSON.stringify(gltf))}`;
 };
