@@ -1,12 +1,10 @@
 using System.Globalization;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using GrifballWebApp.Application.Seasons;
 using GrifballWebApp.Application.Database;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Caching.Hybrid;
 using GrifballWebApp.Application.Extensions;
 using GrifballWebApp.Application.Historical;
 using GrifballWebApp.Application.LateLeague;
@@ -36,23 +34,20 @@ public class LeaderboardsService
     private const int MinRateGames = 50;
     private const int TeamsShown = 100;
     private const string CacheKey = "leaderboards:v2";
-    private static readonly TimeSpan CacheFor = TimeSpan.FromMinutes(5);
     private static readonly LeaderboardFilter[] AllFormats = [LeaderboardFilter.LeagueSeason, LeaderboardFilter.Tournament, LeaderboardFilter.LateLeague];
 
     private readonly IApplicationDbContext _context;
     private readonly SeasonStatsService _stats;
     private readonly MatchmakingStatsService _matchmaking;
-    private readonly IDistributedCache _cache;
-    private readonly ILogger<LeaderboardsService> _logger;
+    private readonly HybridCache _cache;
     private readonly QuickSearchService _search;
 
-    public LeaderboardsService(IApplicationDbContext context, SeasonStatsService stats, MatchmakingStatsService matchmaking, IDistributedCache cache, ILogger<LeaderboardsService> logger)
+    public LeaderboardsService(IApplicationDbContext context, SeasonStatsService stats, MatchmakingStatsService matchmaking, HybridCache cache)
     {
         _context = context;
         _stats = stats;
         _matchmaking = matchmaking;
         _cache = cache;
-        _logger = logger;
         // For its player search, which reads no seasons
         _search = new QuickSearchService(context, new SeasonVisibility(context));
     }
@@ -62,45 +57,21 @@ public class LeaderboardsService
     public async Task<LeaderboardsDto> GetAsync(IReadOnlyCollection<LeaderboardFilter>? formats, CancellationToken ct = default)
     {
         var scope = Scope(formats);
-        // Every season's titles and stats change only when a result is reported or an import runs: a few minutes stale is fine
-        return await Cached($"{CacheKey}:boards:{ScopeKey(scope)}", () => Compute(scope, ct), ct);
+        // Titles and stats change when a result is reported or an import runs: LeaderboardsCacheInvalidation drops the
+        // cached boards then, and the expiry bounds anything it misses
+        return await Cached($"{CacheKey}:boards:{ScopeKey(scope)}", token => Compute(scope, token), ct);
     }
 
     /// <summary>
-    /// The value cached under <paramref name="key"/>, else computed and cached for <see cref="CacheFor"/>. The cache is
-    /// shared by every API pod when scaled out (Redis, the host's <c>AddAppDistributedCache</c>),
-    /// so every pod shows the same boards and ranks a player on the boards it shows. A cache that can't be reached (Redis
-    /// down) is skipped: computed, as with no cache.
+    /// The value cached under <paramref name="key"/> (tagged <see cref="LeaderboardsCache.Tag"/>), else computed once
+    /// however many ask for it at the same time, and cached for <see cref="LeaderboardsCache.Entry"/>'s expiry. Scaled
+    /// out, the host's HybridCache keeps it in Redis too (its <c>AddAppDistributedCache</c>), so every pod shows the same
+    /// boards and ranks a player on the boards it shows. A Redis that can't be read or written is skipped (HybridCache
+    /// logs it and computes), as with no Redis.
     /// </summary>
-    private async Task<T> Cached<T>(string key, Func<Task<T>> compute, CancellationToken ct)
-    {
-        try
-        {
-            if (await _cache.GetAsync(key, ct) is { } cached)
-                return JsonSerializer.Deserialize<T>(cached, CacheJson)!;
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            _logger.LogWarning(e, "Could not read the cached {Key}; computing it", key);
-        }
-
-        var value = await compute();
-        try
-        {
-            await _cache.SetAsync(key, JsonSerializer.SerializeToUtf8Bytes(value, CacheJson),
-                new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = CacheFor }, ct);
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            _logger.LogWarning(e, "Could not cache {Key}", key);
-        }
-        return value;
-    }
-
-    private static readonly JsonSerializerOptions CacheJson = new(JsonSerializerDefaults.Web)
-    {
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-    };
+    private async Task<T> Cached<T>(string key, Func<CancellationToken, Task<T>> compute, CancellationToken ct)
+        => await _cache.GetOrCreateAsync(key, compute, static async (compute, token) => await compute(token),
+            LeaderboardsCache.Entry, LeaderboardsCache.Tags, ct);
 
     /// <summary>The formats asked for, each once and in order (an unknown one ignored); none: every format.</summary>
     private static LeaderboardFilter[] Scope(IEnumerable<LeaderboardFilter>? formats)
@@ -221,12 +192,12 @@ public class LeaderboardsService
     /// League's games when it has Late League.</summary>
     private async Task<Careers> GetCareersAsync(LeaderboardFilter[] scope, CancellationToken ct)
     {
-        var data = await Cached($"{CacheKey}:careers:{ScopeKey(scope)}", async () =>
+        var data = await Cached($"{CacheKey}:careers:{ScopeKey(scope)}", async token =>
         {
             // The names the app shows for users (gamertag, Discord name, display name)
             var names = (await _context.Users.AsNoTracking()
                 .Select(u => new { u.Id, Gamertag = u.XboxUser != null ? u.XboxUser.Gamertag : null, Discord = u.DiscordUser != null ? u.DiscordUser.DiscordUsername : null, u.DisplayName, u.UserName })
-                .ToListAsync(ct))
+                .ToListAsync(token))
                 .ToDictionary(u => u.Id, u => (string?)UserNames.Pick(u.Gamertag, u.Discord, u.DisplayName, u.UserName));
 
             // Each season's stats, from its games or its stored totals (never both for a player's phase of a season), and Late
@@ -234,9 +205,9 @@ public class LeaderboardsService
             var seasonFormats = SeasonFormats(scope);
             var stats = new List<StatLine>();
             if (seasonFormats.Count > 0)
-                stats.AddRange((await _stats.GetAsync(ct: ct)).Where(s => seasonFormats.Contains(s.Season.Format)));
+                stats.AddRange((await _stats.GetAsync(ct: token)).Where(s => seasonFormats.Contains(s.Season.Format)));
             if (scope.Contains(LeaderboardFilter.LateLeague))
-                stats.AddRange(await _matchmaking.GetAsync(ct: ct));
+                stats.AddRange(await _matchmaking.GetAsync(ct: token));
 
             var careers = new List<PlayerCareer>();
             foreach (var player in stats.GroupBy(s => s.UserID))
@@ -263,13 +234,13 @@ public class LeaderboardsService
     private async Task<RingCounts> GetRingCountsAsync(LeaderboardFilter[] scope, CancellationToken ct)
     {
         var seasonFormats = SeasonFormats(scope);
-        return await Cached($"{CacheKey}:rings:{ScopeKey(scope)}", async () =>
+        return await Cached($"{CacheKey}:rings:{ScopeKey(scope)}", async token =>
         {
             var counts = await _context.Seasons.Championships()
                 .Where(c => seasonFormats.Contains(c.Season.Format))
                 .GroupBy(c => c.UserID)
                 .Select(g => new { UserID = g.Key, Count = g.Count() })
-                .ToDictionaryAsync(g => g.UserID, g => g.Count, ct);
+                .ToDictionaryAsync(g => g.UserID, g => g.Count, token);
             return new RingCounts(counts, RankedDescending(counts.Values.Select(v => (long)v)));
         }, ct);
     }

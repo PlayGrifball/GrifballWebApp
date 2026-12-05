@@ -32,8 +32,6 @@ using GrifballWebApp.Infrastructure.Teams;
 using GrifballWebApp.Server.Commands;
 using GrifballWebApp.Server.Matchmaking;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Distributed;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -258,7 +256,7 @@ public class CommandReviewFindingsTests
         var stats = new SeasonStatsService(_context);
         var lateLeague = new MatchmakingStatsService(_context);
         var browse = new BrowseCommandsHandler(new LeaderboardsService(_context, stats, lateLeague,
-                new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions())), NullLogger<LeaderboardsService>.Instance),
+                GrifballWebApp.Infrastructure.Test.HybridCaches.InMemory()),
             lateLeague, new HomeEventsService(new GrifballWebApp.Application.Seasons.SeasonVisibility(_context)), new QuickSearchService(_context, new GrifballWebApp.Application.Seasons.SeasonVisibility(_context)), _lookups, _urls);
         var discord = new CommandContextRecorder();
 

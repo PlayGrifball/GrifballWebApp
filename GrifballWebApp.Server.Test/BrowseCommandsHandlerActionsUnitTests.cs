@@ -6,9 +6,7 @@ using GrifballWebApp.Application.Stats;
 using GrifballWebApp.Domain.LateLeague;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Server.Commands;
-using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Time.Testing;
-using NSubstitute;
 
 namespace GrifballWebApp.Server.Test;
 
@@ -28,7 +26,7 @@ public class BrowseCommandsHandlerActionsUnitTests : SqliteGrifballContextFixtur
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(Now));
 
     private BrowseCommandsHandler Handler() => new(
-        new LeaderboardsService(Db, new SeasonStatsService(Db), new MatchmakingStatsService(Db), Substitute.For<IDistributedCache>(), new RecordingLogger<LeaderboardsService>()),
+        new LeaderboardsService(Db, new SeasonStatsService(Db), new MatchmakingStatsService(Db), GrifballWebApp.Infrastructure.Test.HybridCaches.Uncached()),
         new MatchmakingStatsService(Db), new HomeEventsService(new GrifballWebApp.Application.Seasons.SeasonVisibility(Db, _time), _time), new QuickSearchService(Db, new GrifballWebApp.Application.Seasons.SeasonVisibility(Db, _time)), new CommandLookups(Db, null!, new GrifballWebApp.Application.XboxAccounts.XboxAccountService(Db), new GrifballWebApp.Application.Seasons.SeasonVisibility(Db)), Urls());
 
     [TestCase(LeaderboardBoard.Kills, LeaderboardFormat.Tournament, "All-time Kills (Tournament)")]

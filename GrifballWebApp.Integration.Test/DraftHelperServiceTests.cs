@@ -7,10 +7,6 @@ using GrifballWebApp.Domain.Shared;
 using GrifballWebApp.Infrastructure;
 using GrifballWebApp.Infrastructure.Teams;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Distributed;
-using Microsoft.Extensions.Caching.Memory;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using User = GrifballWebApp.Domain.Players.User;
 
 namespace GrifballWebApp.Integration.Test;
@@ -39,7 +35,7 @@ public class DraftHelperServiceTests
     public async Task TearDown() => await _context.DropDatabaseAndDispose();
 
     private DraftHelperService Service() => new(_context, new LeaderboardsService(_context, new SeasonStatsService(_context), new MatchmakingStatsService(_context),
-        new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions())), NullLogger<LeaderboardsService>.Instance));
+        GrifballWebApp.Infrastructure.Test.HybridCaches.InMemory()));
 
     /// <summary>
     /// A past season with Ace (16 of 20 won, the most goals and kills), Mid (10 of 20) and Bench (4 of 20); Rookie never played.

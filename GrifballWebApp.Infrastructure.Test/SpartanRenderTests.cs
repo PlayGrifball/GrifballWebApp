@@ -12,7 +12,6 @@ using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Infrastructure.Jobs;
 using GrifballWebApp.Infrastructure.Spartan;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
@@ -130,7 +129,7 @@ public class SpartanRenderTests : SqliteContextFixture
 
     private SpartanRenderSource Source()
     {
-        var mapper = new SpartanArmorMapper(_halo, new MemoryCache(new MemoryCacheOptions())) { Delay = (_, _) => Task.CompletedTask };
+        var mapper = new SpartanArmorMapper(_halo, HybridCaches.InMemory()) { Delay = (_, _) => Task.CompletedTask };
         var client = new InfiniteSpartanRenderClient(new HttpClient(_service) { BaseAddress = new Uri("http://render.test/") });
         return new SpartanRenderSource(Context, mapper, _catalogs, client, Options.Create(_options), _time, _throttle, NullLogger<SpartanRenderSource>.Instance, _progress)
         {

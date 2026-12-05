@@ -35,7 +35,7 @@ using GrifballWebApp.Application.UserManagement;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Domain.Shared;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -151,7 +151,7 @@ internal sealed class ApplicationServiceCollectionExtensionsTests
         services.AddScoped(_ => Substitute.For<IDatabaseLocks>());
         services.AddScoped(_ => Substitute.For<ISpartanCatalogSource>());
         services.AddScoped(_ => Substitute.For<ICurrentUserService>());
-        services.AddSingleton(_ => Substitute.For<IDistributedCache>());
+        services.AddSingleton(_ => Substitute.For<HybridCache>());
         services.AddSingleton(_ => Substitute.For<IChatClientFactory>());
 
         Assert.That(() => services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true }).Dispose(), Throws.Nothing);

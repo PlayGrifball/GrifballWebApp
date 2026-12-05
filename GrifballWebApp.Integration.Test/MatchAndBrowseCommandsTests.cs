@@ -16,11 +16,7 @@ using GrifballWebApp.Application.Stats;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Infrastructure;
 using GrifballWebApp.Server.Commands;
-using Microsoft.Extensions.Caching.Distributed;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using NSubstitute;
 
 namespace GrifballWebApp.Integration.Test;
@@ -50,7 +46,7 @@ public class MatchAndBrowseCommandsTests
         var seasonMatches = new SeasonMatchService(_context, Substitute.For<IDataPullService>(), Substitute.For<IBracketService>(), new ChampionshipService(_context));
         _matches = new MatchCommandsHandler(_lookups, seasonMatches, new MatchDetailsService(_context), urls, null!, null!);
         var leaderboards = new LeaderboardsService(_context, stats, lateLeague,
-            new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions())), NullLogger<LeaderboardsService>.Instance);
+            GrifballWebApp.Infrastructure.Test.HybridCaches.InMemory());
         _browse = new BrowseCommandsHandler(leaderboards, lateLeague, new HomeEventsService(new GrifballWebApp.Application.Seasons.SeasonVisibility(_context)), new QuickSearchService(_context, new GrifballWebApp.Application.Seasons.SeasonVisibility(_context)), _lookups, urls);
     }
 

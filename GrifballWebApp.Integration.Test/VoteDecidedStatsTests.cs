@@ -3,10 +3,6 @@ using GrifballWebApp.Domain.Halo;
 using GrifballWebApp.Domain.LateLeague;
 using GrifballWebApp.Domain.Players;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Distributed;
-using Microsoft.Extensions.Caching.Memory;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using GrifballWebApp.Application.LateLeague;
 using GrifballWebApp.Application.Leaderboards;
 using GrifballWebApp.Application.Profile;
@@ -126,7 +122,7 @@ public class VoteDecidedStatsTests
         // The leaderboards: each per-game figure is over the games with a box score, and the board says how many of the games
         // played were decided by vote, so GP and per game add up
         var boards = await new LeaderboardsService(_context, new SeasonStatsService(_context), stats,
-            new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions())), NullLogger<LeaderboardsService>.Instance).GetAsync([LeaderboardFilter.LateLeague]);
+            GrifballWebApp.Infrastructure.Test.HybridCaches.InMemory()).GetAsync([LeaderboardFilter.LateLeague]);
         static (long, int, int, decimal?) Row(MetricLeaderDto l) => (l.StatValue, l.GamesPlayed, l.GamesDecidedByVote, l.PerGame);
         var goals = boards.GoalLeaders.Single(l => l.UserID == users[101]);
         using (Assert.EnterMultipleScope())
