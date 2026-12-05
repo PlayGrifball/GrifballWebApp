@@ -266,6 +266,29 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
         Assert.That(error!.Message, Is.EqualTo(GamertagRefreshService.Unknown));
     }
 
+    [Test]
+    public async Task RefreshAll_AnAnswerWithNeitherUsersNorAnError_IsAFailedBatch_AndAnyOtherExceptionIsNotSwallowed()
+    {
+        await AddAccounts();
+        _halo.Users(Arg.Any<IEnumerable<string>>()).Returns(new HaloApiResultContainer<List<GruntUser>, HaloApiErrorContainer>(null!, null!));
+        await Assert.ThrowsAsync<GamertagRefreshException>(() => Service(batchSize: 2).RefreshAllAsync());
+
+        _halo.Users(Arg.Any<IEnumerable<string>>()).Returns<HaloApiResultContainer<List<GruntUser>, HaloApiErrorContainer>>(_ => throw new InvalidOperationException("a bug"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Service(batchSize: 2).RefreshAllAsync());
+    }
+
+    [TestCase("2535499999999999")]
+    [TestCase("not a number")]
+    public async Task Check_AGamertagHeldByAnAccountTheAppDoesNotKnow_IsUnknown(string xuid)
+    {
+        await AddAccounts();
+        _halo.UserByGamertag("Nobody").Returns(new HaloApiResultContainer<GruntUser, HaloApiErrorContainer>(new GruntUser { xuid = xuid, gamertag = "Nobody" }, null!));
+
+        var error = await Assert.ThrowsAsync<GamertagClaimException>(() => Service().CheckAsync("Nobody"));
+
+        Assert.That(error!.Message, Is.EqualTo(GamertagRefreshService.Unknown));
+    }
+
     [TestCase(429)]
     [TestCase(500)]
     public async Task RefreshAll_ABatchThatCantBeAsked_FailsTheRun_KeepingTheRest(int code)
