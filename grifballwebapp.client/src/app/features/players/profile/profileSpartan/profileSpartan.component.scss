@@ -1,13 +1,24 @@
+.spartan-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+
+  > .hud-muted {
+    margin: 0;
+  }
+}
+
 .spartan-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-  margin-block: 1rem;
 }
 
 .spartan-form {
   display: grid;
   gap: 0.5rem;
+  min-width: 0;
   max-width: 28rem;
 }
 
@@ -18,8 +29,8 @@
 .spartan-progress {
   display: grid;
   gap: 0.25rem;
+  min-width: 0;
   max-width: 28rem;
-  margin-block-end: 1rem;
 
   progress {
     appearance: none;

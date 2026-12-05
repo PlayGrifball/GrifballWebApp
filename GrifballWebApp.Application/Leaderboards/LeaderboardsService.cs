@@ -205,7 +205,7 @@ public class LeaderboardsService
     /// </summary>
     private async Task<(int? UserID, string? Alias)> FindPlayer(string clean, CancellationToken ct)
     {
-        var found = await _search.SearchPlayersAsync(clean, ct);
+        var found = await _search.SearchPlayersAsync(clean, SearchLimitFor(clean), ct);
         var exact = found.Where(p => Is(p.Name) || Is(p.MatchedName) || Is(p.PastGamertag)).ToList();
         var player = exact.Count == 1 ? exact[0] : exact.Count == 0 && found.Length == 1 ? found[0] : null;
         return (player?.UserID, player?.PastGamertag);
@@ -213,9 +213,12 @@ public class LeaderboardsService
         bool Is(string? name) => string.Equals(name, clean, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>The player suggestions: the toolbar search's players, labelled current gamertag or archive the same way.</summary>
+    /// <summary>The player suggestions: up to <see cref="QuickSearchService.ManyLimit"/> once 3+ characters are typed, else
+    /// <see cref="QuickSearchService.Limit"/>.</summary>
     public Task<QuickSearchPlayerDto[]> SearchPlayersAsync(string query, CancellationToken ct = default)
-        => _search.SearchPlayersAsync(query, ct);
+        => _search.SearchPlayersAsync(query, SearchLimitFor(query), ct);
+
+    private static int SearchLimitFor(string query) => query.Trim().Length >= 3 ? QuickSearchService.ManyLimit : QuickSearchService.Limit;
 
     /// <summary>Every player's career totals across games, of the scope's formats: its season formats' seasons, and Late
     /// League's games when it has Late League.</summary>

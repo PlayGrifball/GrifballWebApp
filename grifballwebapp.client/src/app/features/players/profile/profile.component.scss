@@ -7,14 +7,19 @@
   gap: 24px;
 }
 
-.profile-card, .profile-main, .section-header, .trophy-info, .stat-card, .table-season-cell, .team-cell, .profile-facts div {
+.profile-sidebar, .profile-card, .profile-main, .section-header, .trophy-info, .stat-card, .table-season-cell, .team-cell, .profile-facts div {
   display: flex;
   flex-direction: column;
 }
 
-.profile-card {
+.profile-sidebar {
   flex: 1 1 340px;
   max-width: 440px;
+  min-width: 0;
+  gap: 24px;
+}
+
+.profile-card {
   gap: 16px;
 }
 
@@ -181,7 +186,7 @@
 }
 
 @media (max-width: 768px) {
-  .profile-card { max-width: none; }
+  .profile-sidebar { max-width: none; }
   .stat-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 

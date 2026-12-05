@@ -11,13 +11,14 @@ import { SpartanShowcaseComponent } from '../spartanShowcase/spartanShowcase.com
   imports: [SpartanShowcaseComponent],
   template: `
     @if (profile(); as p) {
-      @if (p.files.length) {
-        <section class="hud-section hud-panel hud-panel--soft" aria-label="Spartan">
+      @if (p.files.includes('glb')) {
+        <section class="hud-section hud-panel hud-panel--soft profile-spartan" aria-label="Spartan">
           <app-spartan-showcase [userID]="userID()" [profile]="p" [name]="name()" />
         </section>
       }
     }
   `,
+  styles: `:host { display: contents; }`,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SpartanPublicComponent {

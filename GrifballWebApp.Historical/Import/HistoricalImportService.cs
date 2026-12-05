@@ -2193,18 +2193,18 @@ public partial class HistoricalImportService : IHistoricalImportService
     /// <summary>The title's roster and captain: the record's, or, when it lists no one, those the season's sheets give the team.</summary>
     private static (List<string> Roster, string? Captain) ChampionRoster(SeasonGroup group, ArchiveChampionship championship, Team team)
     {
-        var roster = championship.Roster.Where(r => !string.IsNullOrWhiteSpace(r)).ToList();
-        var captain = championship.Captain;
+        var roster = championship.Roster.Where(Parsing.SeasonStatsParser.IsPlayerTag).ToList();
+        var captain = Parsing.SeasonStatsParser.IsPlayerTag(championship.Captain) ? championship.Captain : null;
         if (roster.Count != 0)
             return (roster, captain);
         var matchingTeams = group.Entries.SelectMany(e => e.Teams)
             .Where(t => string.Equals(CleanTeamName(t.TeamName), team.TeamName, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(t.TeamName.Trim(), championship.Team.Trim(), StringComparison.OrdinalIgnoreCase))
             .ToList();
-        captain ??= matchingTeams.Select(t => t.Captain).FirstOrDefault(c => !string.IsNullOrWhiteSpace(c));
-        if (!string.IsNullOrWhiteSpace(captain))
+        captain ??= matchingTeams.Select(t => t.Captain).FirstOrDefault(Parsing.SeasonStatsParser.IsPlayerTag);
+        if (captain is not null)
             roster.Add(captain);
-        roster.AddRange(matchingTeams.SelectMany(t => t.Roster).Where(r => !string.IsNullOrWhiteSpace(r)));
+        roster.AddRange(matchingTeams.SelectMany(t => t.Roster).Where(Parsing.SeasonStatsParser.IsPlayerTag));
         return (roster, captain);
     }
 
@@ -2226,6 +2226,8 @@ public partial class HistoricalImportService : IHistoricalImportService
                     Skip(counts, $"{group.SourceId} award {award.Name}: no team {award.Winner} in the season");
                 continue;
             }
+            if (!Parsing.SeasonStatsParser.IsPlayerTag(award.Winner))
+                continue;
             var userId = (await resolver.Resolve(award.Winner, null, ct, award.Origin)).UserId;
             winners.Add((new SeasonAwardWinner(award.Name, HistoricalKeys.CleanGamertag(award.Winner), userId, teams.Find(award.Team), award.Value), award.Origin));
         }

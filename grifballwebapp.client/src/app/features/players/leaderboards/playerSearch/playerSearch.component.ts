@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, linkedSignal, model, output } from '@angular/core';
+import { afterRenderEffect, ChangeDetectionStrategy, Component, ElementRef, inject, linkedSignal, model, output, viewChild } from '@angular/core';
 import type { QuickSearchPlayerDto } from '@api/models';
 import { playerDetail } from '@core/layout/quickSearch/playerDetail';
 import { PlayerSearchStore } from './playerSearch.store';
@@ -44,6 +44,8 @@ export function onlyMatch(found: QuickSearchPlayerDto[], text: string): QuickSea
 })
 export class PlayerSearchComponent {
   private readonly store = inject(PlayerSearchStore);
+  private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('searchInput');
+  private readonly searchList = viewChild<ElementRef<HTMLUListElement>>('searchList');
 
   /** The text in the box. */
   readonly query = model('');
@@ -61,6 +63,16 @@ export class PlayerSearchComponent {
   readonly active = linkedSignal({ source: this.results, computation: () => -1 });
   /** What a suggestion says beside the name, as in the toolbar search: current gamertag, archive (and years), or the name matched. */
   readonly detail = playerDetail;
+
+  constructor() {
+    afterRenderEffect(() => {
+      const index = this.active();
+      if (!this.open() || index < 0)
+        return;
+      const option = this.searchList()?.nativeElement.querySelectorAll<HTMLLIElement>('[role="option"]')[index];
+      option?.scrollIntoView({ block: 'nearest' });
+    });
+  }
 
   onInput(value: string): void {
     this.query.set(value);
@@ -83,15 +95,25 @@ export class PlayerSearchComponent {
         return;
       case 'Enter': {
         event.preventDefault();
+        this.focusBox(event);
         const chosen = this.open() ? this.results()[this.active()] : undefined;
         if (chosen) this.pick(chosen);
         else this.submit();
         return;
       }
       case 'Escape':
+        // From the list (it holds focus after a click on its scrollbar) focus goes back to the box before the list hides
+        this.focusBox(event);
         this.close();
         return;
     }
+  }
+
+  onOptionMouseDown(player: QuickSearchPlayerDto, event: Event): void {
+    if (event instanceof MouseEvent && event.button !== 0)
+      return;
+    event.stopPropagation();
+    this.pick(player);
   }
 
   pick(player: QuickSearchPlayerDto): void {
@@ -133,7 +155,20 @@ export class PlayerSearchComponent {
     this.query.set('');
   }
 
-  /** Closes the list. On blur too: a suggestion is picked on mousedown, which comes before the blur. */
+  /** Keeps the dropdown open while focus stays with the box or the list (e.g. clicking the list's scrollbar); the buttons close it. */
+  onFocusOut(event: FocusEvent): void {
+    const next = event.relatedTarget;
+    if (next instanceof Node && (this.searchInput()?.nativeElement.contains(next) || this.searchList()?.nativeElement.contains(next)))
+      return;
+    this.close();
+  }
+
+  private focusBox(event: KeyboardEvent): void {
+    if (event.target instanceof Node && this.searchList()?.nativeElement.contains(event.target))
+      this.searchInput()?.nativeElement.focus();
+  }
+
+  /** Closes the list. On blur too: a suggestion is picked on mousedown, which comes before focusout. */
   close(): void {
     this.open.set(false);
     this.active.set(-1);

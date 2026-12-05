@@ -42,7 +42,7 @@ public static partial class AwardsParser
         {
             if (parsed.Award.IsTeam)
                 named.Add(parsed);
-            else if (Gamertag(parsed.Award.Winner, tab) is { } gamertag)
+            else if (Gamertag(parsed.Award.Winner, tab) is { } gamertag && SeasonStatsParser.IsPlayerTag(gamertag))
                 named.Add(parsed with { Award = parsed.Award with { Winner = gamertag } });
         }
         return named;

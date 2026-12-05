@@ -1,54 +1,69 @@
 <div class="hud-page profile">
 
-  <aside class="profile-card hud-panel hud-panel--chamfer" aria-labelledby="profile-name">
-    <div class="hud-source-line">
-      <span class="hud-kicker">&gt; Service record</span>
-      <app-source-button page="User" [key]="userID()" />
-    </div>
-    <div class="profile-emblem"><app-profile-picture [userID]="userID()" [name]="gamertag() || profileStats()?.displayName" /></div>
-    <h1 id="profile-name" class="profile-name">@if (gamertag() || profileStats()?.displayName; as name) {<ng-container>{{name}}</ng-container>} @else if (statsLoading()) {&nbsp;} @else {<ng-container>Unknown Spartan</ng-container>}</h1>
+  <div class="profile-sidebar">
+    <aside class="profile-card hud-panel hud-panel--chamfer" aria-labelledby="profile-name">
+      <div class="hud-source-line">
+        <span class="hud-kicker">&gt; Service record</span>
+        <app-source-button page="User" [key]="userID()" />
+      </div>
+      <div class="profile-emblem"><app-profile-picture [userID]="userID()" [name]="gamertag() || profileStats()?.displayName" /></div>
+      <h1 id="profile-name" class="profile-name">@if (gamertag() || profileStats()?.displayName; as name) {<ng-container>{{name}}</ng-container>} @else if (statsLoading()) {&nbsp;} @else {<ng-container>Unknown Spartan</ng-container>}</h1>
 
-    <dl class="profile-facts">
-      <div><dt class="hud-label">Gamertag</dt><dd>{{gamertag() ?? 'Not set'}}</dd></div>
-      <div><dt class="hud-label">Service no.</dt><dd>{{userID()}}</dd></div>
-      @if (profileStats()?.regionName) {
-        <div><dt class="hud-label">Region</dt><dd class="profile-region">{{profileStats()!.regionName}}</dd></div>
+      <dl class="profile-facts">
+        <div><dt class="hud-label">Gamertag</dt><dd>{{gamertag() ?? 'Not set'}}</dd></div>
+        <div><dt class="hud-label">Service no.</dt><dd>{{userID()}}</dd></div>
+        @if (profileStats()?.regionName) {
+          <div><dt class="hud-label">Region</dt><dd class="profile-region">{{profileStats()!.regionName}}</dd></div>
+        }
+        @if (activeSpan(); as span) {
+          <div><dt class="hud-label">Active seasons</dt><dd>{{span}}</dd></div>
+        }
+        @if (profileStats()?.isDummyUser) {
+          <div><dt class="hud-label">Status</dt><dd><span class="archival-pill">Historical Archive</span></dd></div>
+        }
+        @if (profileStats()?.championships?.length) {
+          <div><dt class="hud-label">Championships</dt><dd class="hud-gold font-bold">{{profileStats()!.championships.length}} Rings</dd></div>
+        }
+        @if (profileStats()?.pastGamertags?.length) {
+          <div>
+            <dt class="hud-label">Past Gamertags</dt>
+            <dd class="aliases-list">
+              @for (tag of profileStats()!.pastGamertags; track tag) {
+                <span class="alias-pill">{{tag}}</span>
+              }
+            </dd>
+          </div>
+        }
+      </dl>
+      @if (accountService.isSysAdmin() && profileStats()) {
+        <a mat-stroked-button class="profile-edit" [routerLink]="['/usermanagement/edituser', userID()]">Edit user</a>
       }
-      @if (activeSpan(); as span) {
-        <div><dt class="hud-label">Active seasons</dt><dd>{{span}}</dd></div>
-      }
-      @if (profileStats()?.isDummyUser) {
-        <div><dt class="hud-label">Status</dt><dd><span class="archival-pill">Historical Archive</span></dd></div>
-      }
-      @if (profileStats()?.championships?.length) {
-        <div><dt class="hud-label">Championships</dt><dd class="hud-gold font-bold">{{profileStats()!.championships.length}} Rings</dd></div>
-      }
-      @if (profileStats()?.pastGamertags?.length) {
-        <div>
-          <dt class="hud-label">Past Gamertags</dt>
-          <dd class="aliases-list">
-            @for (tag of profileStats()!.pastGamertags; track tag) {
-              <span class="alias-pill">{{tag}}</span>
-            }
-          </dd>
-        </div>
-      }
-    </dl>
-    @if (accountService.isSysAdmin() && profileStats()) {
-      <a mat-stroked-button class="profile-edit" [routerLink]="['/usermanagement/edituser', userID()]">Edit user</a>
+      <app-calendar-subscribe [path]="calendarPath()" description="The matches of this player's teams" />
+    </aside>
+
+    @if (accountService.personID() !== userID()) {
+      <app-spartan-public [userID]="userID()" [name]="gamertag() || profileStats()?.displayName || 'Spartan'" />
     }
-    <app-calendar-subscribe [path]="calendarPath()" description="The matches of this player's teams" />
-  </aside>
+
+    @if (accountService.personID() === userID()) {
+      <!-- Your Spartan: loads in its own chunk right below the service record card -->
+      @defer (on immediate; hydrate on immediate) {
+        <div class="hud-section hud-panel hud-panel--soft profile-spartan">
+          <app-profile-spartan [userID]="userID()" />
+        </div>
+      } @placeholder {
+        <app-skeleton label="your Spartan" shape="block" height="320px" />
+      } @error {
+        <app-data-notice message="Your Spartan couldn't load. Reload the page to try again." />
+      }
+    }
+  </div>
 
   <div class="profile-main">
     @if (profileStats()?.serviceRecord; as serviceRecord) {
       <section class="hud-section hud-panel hud-panel--soft" aria-label="Service record stats">
         <app-service-record [record]="serviceRecord" />
       </section>
-    }
-
-    @if (accountService.personID() !== userID()) {
-      <app-spartan-public [userID]="userID()" [name]="gamertag() || profileStats()?.displayName || 'Spartan'" />
     }
 
     @if (accountService.personID() === userID()) {
@@ -62,10 +77,6 @@
 
         <section class="hud-section hud-panel hud-panel--soft">
           <app-profile-identity [regionID]="profileStats()?.regionID ?? null" [profilePicture]="profileStats()?.profilePicture ?? 'Spartan'" (changed)="store.loadStats()" />
-        </section>
-
-        <section class="hud-section hud-panel hud-panel--soft">
-          <app-profile-spartan [userID]="userID()" />
         </section>
 
         <section class="hud-section hud-panel hud-panel--soft" aria-labelledby="theme-title">

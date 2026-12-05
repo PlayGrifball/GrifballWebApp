@@ -138,7 +138,7 @@ public static partial class DraftParser
     private static string? BlockCaptain(SheetTable sheet, int r, int c)
     {
         var captain = Player(sheet.Cell(r, c + 1));
-        if (!CaptainLabel().IsMatch(sheet.Cell(r, c)) || captain.Length == 0)
+        if (!CaptainLabel().IsMatch(sheet.Cell(r, c)) || !SeasonStatsParser.IsPlayerTag(captain))
             return null;
         return r > 0 && CaptainLabel().IsMatch(sheet.Cell(r - 1, c)) && Player(sheet.Cell(r - 1, c + 1)) == captain ? null : captain;
     }
@@ -152,7 +152,7 @@ public static partial class DraftParser
             var isCaptain = CaptainLabel().IsMatch(sheet.Cell(b, c));
             if (isCaptain && Player(sheet.Cell(b, c + 1)) != captain)
                 break;
-            if (!isCaptain && Round(sheet.Cell(b, c)) is int round && Player(sheet.Cell(b, c + 1)) is { Length: > 0 } pick)
+            if (!isCaptain && Round(sheet.Cell(b, c)) is int round && Player(sheet.Cell(b, c + 1)) is { Length: > 0 } pick && SeasonStatsParser.IsPlayerTag(pick))
                 picks.Add((round, pick, at.Cell(b, c + 1)));
         }
         return picks;

@@ -255,20 +255,29 @@ public static partial class StatsTableParser
             // Or a column per player after the captain (agla_teamindex's p2 to p8)
             Enumerable.Range(0, header.Length).Where(c => PlayerColumnPattern().IsMatch(header[c].Trim())).ToList());
 
-        public ArchiveTeam Team(string[] row, string teamName, Dictionary<string, string>? divisions) => new()
+        public ArchiveTeam Team(string[] row, string teamName, Dictionary<string, string>? divisions)
         {
-            TeamName = teamName,
-            Division = divisions is not null && Value(row, Split) is { } split ? divisions.GetValueOrDefault(split) : Value(row, Division),
-            Rank = IntValue(row, Rank),
-            Wins = IntValue(row, Wins),
-            Losses = IntValue(row, Losses),
-            GoalsFor = IntValue(row, GoalsFor),
-            GoalsAgainst = IntValue(row, GoalsAgainst),
-            Captain = Value(row, Captain),
-            Roster = Roster < 0
-                ? new[] { Value(row, Captain) }.Concat(Players.Select(c => Value(row, c))).OfType<string>().ToList()
-                : Value(row, Roster)?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList() ?? [],
-        };
+            var captain = Value(row, Captain);
+            if (SeasonStatsParser.IsTotalsLabel(captain))
+                captain = null;
+            var roster = (Roster < 0
+                ? new[] { captain }.Concat(Players.Select(c => Value(row, c))).OfType<string>()
+                : Value(row, Roster)?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? Enumerable.Empty<string>())
+                .Where(SeasonStatsParser.IsPlayerTag)
+                .ToList();
+            return new()
+            {
+                TeamName = teamName,
+                Division = divisions is not null && Value(row, Split) is { } split ? divisions.GetValueOrDefault(split) : Value(row, Division),
+                Rank = IntValue(row, Rank),
+                Wins = IntValue(row, Wins),
+                Losses = IntValue(row, Losses),
+                GoalsFor = IntValue(row, GoalsFor),
+                GoalsAgainst = IntValue(row, GoalsAgainst),
+                Captain = captain,
+                Roster = roster,
+            };
+        }
     }
 
     /// <summary>

@@ -21,7 +21,7 @@ public static class ChampionsParser
             if (season.Length == 0 || team.Length == 0)
                 continue;
             var tier = sheet.Cell(r, 2).Trim();
-            var roster = Enumerable.Range(4, 8).Select(c => sheet.Cell(r, c).Trim()).Where(p => p.Length > 0).ToList();
+            var roster = Enumerable.Range(4, 8).Select(c => sheet.Cell(r, c).Trim()).Where(SeasonStatsParser.IsPlayerTag).ToList();
             champions.Add(new ArchiveChampionship
             {
                 SourceId = sourceId,
@@ -69,7 +69,7 @@ public static class ChampionsParser
             if (season.Length == 0 || team.Length == 0)
                 continue;
             var tier = Cell(sheet, r, tierCol);
-            var roster = playerCols.Select(c => Cell(sheet, r, c)).Where(p => p.Length > 0).ToList();
+            var roster = playerCols.Select(c => Cell(sheet, r, c)).Where(SeasonStatsParser.IsPlayerTag).ToList();
             champions.Add(new ArchiveChampionship
             {
                 League = Cell(sheet, r, leagueCol) is { Length: > 0 } l ? l : null,

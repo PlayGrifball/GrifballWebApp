@@ -49,12 +49,15 @@ input {
   right: 0;
   z-index: 50;
   max-height: 280px;
+  overflow-x: hidden;
   overflow-y: auto;
   margin: 0;
   padding: 4px 0;
   list-style: none;
   background: var(--hud-input);
   border: 1px solid var(--hud-border);
+
+  &:focus { outline: none; }
 }
 
 li {

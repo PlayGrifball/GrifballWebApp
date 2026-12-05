@@ -44,18 +44,15 @@ describe('SpartanShowcaseComponent', () => {
     fixture.detectChanges();
   }
 
-  it('shows only the files that exist, from the user\'s own URLs', async () => {
+  it('shows the 3D model from the user\'s own URL without body-shot images', async () => {
     await show(profile({ files: ['neutral-body', 'glb'], renderedAt: '2026-11-20T10:00:00Z' }));
-    const images = Array.from(el().querySelectorAll('img'));
-    expect(images).toHaveSize(1);
-    expect(images[0].getAttribute('src')).toBe('/api/users/21/spartan/neutral-body?v=2026-11-20T10%3A00%3A00Z');
+    expect(el().querySelectorAll('img')).toHaveSize(0);
     expect(shown).toEqual(['/api/users/21/spartan/glb?v=2026-11-20T10%3A00%3A00Z']);
   });
 
-  it('names the Spartan in the alt text and the 3D label', async () => {
+  it('names the Spartan on the 3D label', async () => {
     fixture.componentRef.setInput('name', 'IxGingy');
     await show(profile({ files: ['neutral-body', 'glb'] }));
-    expect(el().querySelector('img')!.getAttribute('alt')).toBe('IxGingy, full body');
     expect(el().querySelector('canvas')!.getAttribute('aria-label')).toBe('IxGingy in 3D');
   });
 
@@ -127,9 +124,9 @@ describe('SpartanShowcaseComponent', () => {
     expect(played.at(-1)).toBe('neutral');
   });
 
-  it('leaves the version out of the addresses while nothing has rendered', async () => {
-    await show(profile({ files: ['neutral-body'] }));
-    expect(el().querySelector('img')!.getAttribute('src')).toBe('/api/users/21/spartan/neutral-body');
+  it('leaves the version out of the address when nothing has rendered yet', async () => {
+    await show(profile({ files: ['glb'] }));
+    expect(shown).toEqual(['/api/users/21/spartan/glb']);
   });
 
   it('shows nothing when nothing has rendered, or the profile has not loaded', async () => {

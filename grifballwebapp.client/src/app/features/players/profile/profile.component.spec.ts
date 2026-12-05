@@ -168,6 +168,27 @@ describe('ProfileComponent', () => {
     expect(fixture.debugElement.query(By.directive(SpartanPublicStubComponent))).not.toBeNull();
   });
 
+  it("places Your Spartan directly below the service record card in the sidebar on your own profile", async () => {
+    personID.set(21);
+    load({ gamertag: 'Sgt Grif' });
+    await renderDeferred(fixture);
+    const page = fixture.nativeElement as HTMLElement;
+    const sidebar = page.querySelector('.profile-sidebar')!;
+    expect(sidebar.firstElementChild!.classList.contains('profile-card')).toBeTrue();
+    expect(sidebar.children[1].querySelector('app-profile-spartan')).not.toBeNull();
+    expect(page.querySelector('.profile-main app-profile-spartan')).toBeNull();
+  });
+
+  it("places another player's Spartan directly below the service record card in the sidebar", () => {
+    personID.set(3);
+    load({ gamertag: 'Sgt Grif' });
+    const page = fixture.nativeElement as HTMLElement;
+    const sidebar = page.querySelector('.profile-sidebar')!;
+    expect(sidebar.firstElementChild!.classList.contains('profile-card')).toBeTrue();
+    expect(sidebar.children[1].tagName.toLowerCase()).toBe('app-spartan-public');
+    expect(page.querySelector('.profile-main app-spartan-public')).toBeNull();
+  });
+
   it("leaves the owner's own Spartan to their settings, so it shows once", async () => {
     personID.set(21);
     load({ gamertag: 'Sgt Grif' });
@@ -578,7 +599,8 @@ describe('ProfileComponent linked accounts', () => {
     personID.set(21);
     const page = render();
     await renderDeferBlocks(fixture, DeferBlockState.Error);
-    expect(page.querySelector('app-data-notice')!.textContent).toContain("Your settings couldn't load. Reload the page to try again.");
+    expect(page.querySelector('.profile-sidebar app-data-notice')!.textContent).toContain("Your Spartan couldn't load. Reload the page to try again.");
+    expect(page.querySelector('.profile-main app-data-notice')!.textContent).toContain("Your settings couldn't load. Reload the page to try again.");
   });
 });
 
