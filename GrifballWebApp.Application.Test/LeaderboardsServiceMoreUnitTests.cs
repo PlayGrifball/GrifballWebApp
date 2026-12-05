@@ -236,23 +236,26 @@ internal sealed class LeaderboardsServiceMoreUnitTests : ApplicationDbContextTes
     }
 
     [Test]
-    public async Task GetPlayerRankAsync_Should_Compute_When_TheGenerationCantBeRead()
+    public async Task GetPlayerRankAsync_Should_RemoveTheEarlierGenerationsEntries_When_ANewGenerationIsRead()
     {
         await SeedTwoPlayersAndATitle();
-        var generation = Substitute.For<ILeaderboardsGeneration>();
-        generation.CurrentAsync(Arg.Any<CancellationToken>()).Returns((long?)null);
-        var service = new LeaderboardsService(Context, new SeasonStatsService(Context), new MatchmakingStatsService(Context), _cache, generation);
-        await service.GetPlayerRankAsync(query: null, userId: 1, formats: null);
-        await Context.PlayerSeasonStats.ExecuteDeleteAsync();
+        await _service.GetPlayerRankAsync(query: null, userId: 1, formats: null);
+        await Invalidation(_generation).Handle(Event(typeof(PlayerSeasonStatsChanged)), CancellationToken.None);
 
-        var rank = await service.GetPlayerRankAsync(query: null, userId: 1, formats: null);
+        await _service.GetPlayerRankAsync(query: null, userId: 1, formats: null);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That((rank!.Kills.StatValue, rank.Kills.Rank), Is.EqualTo((0L, (int?)null)), "computed each time, never cached");
-            Assert.That(_redis.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(IDistributedCache.SetAsync)), Is.Empty, "nothing written to Redis");
+            Assert.That(await Cached(CareersKey), Is.Null, "generation 0's careers gone from this process");
+            Assert.That(await Cached(RingsKey), Is.Null);
+            Assert.That(await Cached("leaderboards:v3:1:careers:all"), Is.Not.Null, "generation 1's kept");
+            await _redis.Received(1).RemoveAsync(CareersKey, Arg.Any<CancellationToken>());
         }
     }
+
+    /// <summary>What the cache holds under the key, without computing anything: null when it holds nothing.</summary>
+    private async Task<object?> Cached(string key) => await _cache.GetOrCreateAsync<object?>(key, _ => ValueTask.FromResult<object?>(null),
+        new HybridCacheEntryOptions { Flags = HybridCacheEntryFlags.DisableUnderlyingData });
 
     [Test]
     public async Task Handle_Should_MakeOneGeneration_When_OneSaveHasManyChanges()

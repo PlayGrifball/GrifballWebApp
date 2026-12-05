@@ -47,8 +47,8 @@ public static class LeaderboardsCache
 /// </summary>
 public interface ILeaderboardsGeneration
 {
-    /// <summary>The current generation; null when it can't be read (Redis down), when the boards are computed, not cached.</summary>
-    Task<long?> CurrentAsync(CancellationToken cancellationToken);
+    /// <summary>The current generation.</summary>
+    Task<long> CurrentAsync(CancellationToken cancellationToken);
 
     /// <summary>Makes a new generation.</summary>
     Task NextAsync(CancellationToken cancellationToken);
@@ -59,7 +59,7 @@ public sealed class MemoryLeaderboardsGeneration : ILeaderboardsGeneration
 {
     private long _generation;
 
-    public Task<long?> CurrentAsync(CancellationToken cancellationToken) => Task.FromResult<long?>(Interlocked.Read(ref _generation));
+    public Task<long> CurrentAsync(CancellationToken cancellationToken) => Task.FromResult(Interlocked.Read(ref _generation));
 
     public Task NextAsync(CancellationToken cancellationToken)
     {

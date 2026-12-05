@@ -1,0 +1,82 @@
+using GrifballWebApp.Infrastructure.Redis;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
+using Microsoft.Extensions.Time.Testing;
+using NSubstitute;
+using StackExchange.Redis;
+
+namespace GrifballWebApp.Infrastructure.Test;
+
+/// <summary>
+/// The leaderboards generation in Redis, on a substituted connection: a change never waits on Redis, and while Redis can't
+/// be reached this process's own generation is used and the outage logged once. Against a real Valkey (a lost counter
+/// never counting again): Integration.Test's LeaderboardsCacheTests.
+/// </summary>
+[TestFixture]
+public class RedisLeaderboardsGenerationTests
+{
+    private const string Key = "grif:leaderboards:generation";
+
+    private readonly IConnectionMultiplexer _connection = Substitute.For<IConnectionMultiplexer>();
+    private readonly IDatabase _database = Substitute.For<IDatabase>();
+    private readonly FakeLogger<RedisLeaderboardsGeneration> _logger = new();
+    private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero));
+
+    [SetUp]
+    public void SetUp() => _connection.GetDatabase(Arg.Any<int>(), Arg.Any<object?>()).Returns(_database);
+
+    private AppRedis Redis() => new(_ => Task.FromResult(_connection));
+
+    private RedisLeaderboardsGeneration Generation(AppRedis redis) => new(redis, Key, _time, _logger);
+
+    [Test]
+    public async Task NextAsync_Should_NotWaitOnRedis_AndStartAMissingCounterFromTheClock()
+    {
+        _connection.IsConnected.Returns(true);
+        await using var redis = Redis();
+
+        await Generation(redis).NextAsync(CancellationToken.None);
+
+        await _database.Received(1).ScriptEvaluateAsync(RedisLeaderboardsGeneration.IncrementScript,
+            Arg.Is<RedisKey[]>(keys => keys.Single() == Key),
+            Arg.Is<RedisValue[]>(values => (long)values.Single() == _time.GetUtcNow().UtcTicks),
+            CommandFlags.FireAndForget);
+    }
+
+    [Test]
+    public async Task CurrentAsync_Should_UseThisProcesssGeneration_AndLogOnce_When_RedisIsDown()
+    {
+        _connection.IsConnected.Returns(false);
+        await using var redis = Redis();
+        var generation = Generation(redis);
+
+        var before = await generation.CurrentAsync(CancellationToken.None);
+        await generation.NextAsync(CancellationToken.None);
+        var after = await generation.CurrentAsync(CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((before, after), Is.EqualTo((-1L, -2L)), "negative: never one of Redis's; a change here still counts");
+            await _database.DidNotReceive().StringGetAsync(Arg.Any<RedisKey>(), Arg.Any<CommandFlags>());
+            Assert.That(_logger.Collector.GetSnapshot().Count(r => r.Level == LogLevel.Warning), Is.EqualTo(1), "an outage, logged once");
+        }
+    }
+
+    [Test]
+    public async Task CurrentAsync_Should_BeRedissCounter_AndSayItsBack_When_RedisAnswersAgain()
+    {
+        _connection.IsConnected.Returns(false, true);
+        _database.StringGetAsync(Key, Arg.Any<CommandFlags>()).Returns((RedisValue)42L);
+        await using var redis = Redis();
+        var generation = Generation(redis);
+
+        await generation.CurrentAsync(CancellationToken.None);
+        var back = await generation.CurrentAsync(CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(back, Is.EqualTo(42L));
+            Assert.That(_logger.Collector.GetSnapshot().Select(r => r.Level), Is.EqualTo(new[] { LogLevel.Warning, LogLevel.Information }));
+        }
+    }
+}

@@ -41,7 +41,7 @@ public static class AppDistributedCacheExtensions
         // The leaderboards cache's generation, so a change one pod (or a worker) commits is every pod's next read
         var generationKey = AppRedisExtensions.Key(configuration, "leaderboards", "generation");
         services.AddSingleton<ILeaderboardsGeneration>(sp => new RedisLeaderboardsGeneration(sp.GetRequiredService<AppRedis>(), generationKey,
-            sp.GetRequiredService<ILogger<RedisLeaderboardsGeneration>>()));
+            sp.GetService<TimeProvider>() ?? TimeProvider.System, sp.GetRequiredService<ILogger<RedisLeaderboardsGeneration>>()));
         return services;
     }
 }

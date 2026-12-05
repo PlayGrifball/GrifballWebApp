@@ -26,9 +26,6 @@ public class LeaderboardsCacheTests
 {
     private static readonly string[] FirstOnly = ["First"];
     private static readonly string[] BothChampions = ["First", "Second"];
-    private const string BoardsKey = "leaderboards:v3:0:boards:all";
-    private const string CareersKey = "leaderboards:v3:0:careers:all";
-    private const string RingsKey = "leaderboards:v3:0:rings:all";
 
     private IContainer _redis = null!;
     private string _connectionString = null!;
@@ -108,7 +105,7 @@ public class LeaderboardsCacheTests
     }
 
     [Test]
-    public async Task Without_Redis_a_change_the_boards_count_shows_at_once()
+    public async Task GetAsync_Should_ShowAChangeAtOnce_When_ItIsCommitted_WithoutRedis()
     {
         await using var pod = Pod(new());
         var first = await AddChampion("First", 2020);
@@ -136,7 +133,7 @@ public class LeaderboardsCacheTests
         var fromA = await RingLeaders(podA);
         var rankedFromA = await RingsRanked(podA, first);
         // Written to Redis in the background, once pod A has its value: under the app's prefix, on the pods' one connection
-        await UntilInRedis(podA, settings, BoardsKey, CareersKey, RingsKey);
+        await UntilCachedInRedis(podA, settings);
         // A result reported after pod A cached the boards: pod B shows what pod A cached, not a newer count of its own
         await AddChampion("Second", 2021);
 
@@ -150,7 +147,7 @@ public class LeaderboardsCacheTests
     }
 
     [Test]
-    public async Task With_Redis_a_change_committed_on_one_pod_shows_on_every_pod_at_once()
+    public async Task GetAsync_Should_ShowAChangeOnEveryPod_When_OnePodCommitsIt()
     {
         var settings = RedisSettings();
         await using var podA = Pod(settings);
@@ -159,13 +156,16 @@ public class LeaderboardsCacheTests
         // Both pods have read the boards: pod B holds them in its own memory too
         await RingLeaders(podA);
         await RingsRanked(podA, first);
-        await UntilInRedis(podA, settings, BoardsKey, CareersKey, RingsKey);
+        await UntilCachedInRedis(podA, settings);
         await RingLeaders(podB);
         await RingsRanked(podB, first);
 
-        // A title committed on pod A (or a worker): pod B's next read is the new generation's
+        // A title committed on pod A (or a worker): pod B's next read is the new generation's, once pod A's count (sent
+        // without waiting, on pod A's connection) has reached Redis
+        var before = await podB.GetRequiredService<ILeaderboardsGeneration>().CurrentAsync(CancellationToken.None);
         await AddChampion("Second", 2021);
         await Invalidate(podA);
+        await UntilGenerationIsNot(podB, before);
         await using var podC = Pod(settings);
 
         using (Assert.EnterMultipleScope())
@@ -178,7 +178,7 @@ public class LeaderboardsCacheTests
     }
 
     [Test]
-    public async Task An_asker_that_leaves_still_has_the_boards_computed_and_cached_for_those_waiting()
+    public async Task GetAsync_Should_ComputeAndCacheTheBoards_When_TheAskerLeaves()
     {
         await using var pod = Pod(new());
         await AddChampion("First", 2020);
@@ -221,9 +221,41 @@ public class LeaderboardsCacheTests
         await scope.ServiceProvider.GetRequiredService<LeaderboardsCacheInvalidation>().Handle(new SeasonChampionsChanged(season), CancellationToken.None);
     }
 
-    /// <summary>Waits (up to 10 seconds) for every key to be in Redis, under the pod's prefix.</summary>
-    private static async Task UntilInRedis(ServiceProvider pod, Dictionary<string, string?> settings, params string[] keys)
+    [Test]
+    public async Task RedisGeneration_Should_NeverCountAGenerationAgain_When_RedisLosesTheCounter()
     {
+        var settings = RedisSettings();
+        await using var pod = Pod(settings);
+        var generation = pod.GetRequiredService<ILeaderboardsGeneration>();
+        await generation.NextAsync(CancellationToken.None);
+        var before = await generation.CurrentAsync(CancellationToken.None);
+
+        // A Redis restarted without its data (no persistence), or flushed
+        var redis = (await pod.GetRequiredService<AppRedis>().ConnectAsync()).GetDatabase();
+        await redis.KeyDeleteAsync($"{settings["SignalR:RedisChannelPrefix"]}:leaderboards:generation");
+        await generation.NextAsync(CancellationToken.None);
+
+        Assert.That(await generation.CurrentAsync(CancellationToken.None), Is.GreaterThan(before), "the entries pods hold of earlier generations stay out of date");
+    }
+
+    /// <summary>Waits (up to 10 seconds) for the pod to read a generation other than <paramref name="before"/>.</summary>
+    private static async Task UntilGenerationIsNot(ServiceProvider pod, long before)
+    {
+        var generation = pod.GetRequiredService<ILeaderboardsGeneration>();
+        for (var tries = 0; tries < 200; tries++)
+        {
+            if (await generation.CurrentAsync(CancellationToken.None) != before)
+                return;
+            await Task.Delay(50);
+        }
+        Assert.Fail($"The generation is still {before}");
+    }
+
+    /// <summary>Waits (up to 10 seconds) for the current generation's boards, careers and titles of every format to be in Redis, under the pod's prefix.</summary>
+    private static async Task UntilCachedInRedis(ServiceProvider pod, Dictionary<string, string?> settings)
+    {
+        var generation = await pod.GetRequiredService<ILeaderboardsGeneration>().CurrentAsync(CancellationToken.None);
+        var keys = new[] { "boards", "careers", "rings" }.Select(kind => LeaderboardsCache.Key(generation, kind, "all")).ToArray();
         var redis = (await pod.GetRequiredService<AppRedis>().ConnectAsync()).GetDatabase();
         var prefixed = keys.Select(k => new StackExchange.Redis.RedisKey($"{settings["SignalR:RedisChannelPrefix"]}:{k}")).ToArray();
         for (var tries = 0; tries < 200; tries++)

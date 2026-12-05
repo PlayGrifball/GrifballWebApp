@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using GrifballWebApp.Application.Seasons;
 using GrifballWebApp.Application.Database;
 using GrifballWebApp.Domain.League;
@@ -74,13 +76,31 @@ public class LeaderboardsService
     /// A computation runs on the first asker's database context, and those who ask meanwhile wait for it: so it isn't
     /// cancelled by the first asker leaving (its context would go with it, under the others), only computed and kept.
     /// </para>
+    /// <para>
+    /// Once a new generation's entry is read, the one before it (of the same boards and formats) is removed, here and in
+    /// Redis, so a stream of changes (an import) doesn't keep a copy of every generation until they expire.
+    /// </para>
     /// </summary>
     private async Task<T> Cached<T>(string kind, LeaderboardFilter[] scope, Func<CancellationToken, Task<T>> compute, CancellationToken ct)
     {
-        if (await _generation.CurrentAsync(ct) is not { } generation)
-            return await compute(ct);
-        return await _cache.GetOrCreateAsync(LeaderboardsCache.Key(generation, kind, ScopeKey(scope)), compute,
+        var generation = await _generation.CurrentAsync(ct);
+        var value = await _cache.GetOrCreateAsync(LeaderboardsCache.Key(generation, kind, ScopeKey(scope)), compute,
             static async (compute, token) => await compute(token), LeaderboardsCache.Entry, cancellationToken: CancellationToken.None);
+        await ForgetEarlierGeneration(kind, ScopeKey(scope), generation);
+        return value;
+    }
+
+    /// <summary>The generation each entry (kind and formats) was last read at, per cache: so a test's cache is its own.</summary>
+    private static readonly ConditionalWeakTable<HybridCache, ConcurrentDictionary<string, long>> LastRead = new();
+
+    private async Task ForgetEarlierGeneration(string kind, string scopeKey, long generation)
+    {
+        var lastRead = LastRead.GetOrCreateValue(_cache);
+        var entry = $"{kind}:{scopeKey}";
+        var previous = lastRead.GetValueOrDefault(entry, generation);
+        lastRead[entry] = generation;
+        if (previous != generation)
+            await _cache.RemoveAsync(LeaderboardsCache.Key(previous, kind, scopeKey), CancellationToken.None);
     }
 
     /// <summary>The formats asked for, each once and in order (an unknown one ignored); none: every format.</summary>

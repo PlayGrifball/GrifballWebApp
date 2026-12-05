@@ -112,7 +112,6 @@ public class MetricsAndTracingExtensionsTests
         }
     }
 
-    /// <summary>The chat's model calls: gen_ai.client.token.usage, gen_ai.client.operation.duration and the stream's chunk times.</summary>
     /// <summary>
     /// HybridCache publishes its counters only as EventCounters; the EventCounters instrumentation exports them as
     /// metrics (ec.Microsoft-Extensions-HybridCache.*), once a refresh (a second) has passed.
@@ -139,6 +138,7 @@ public class MetricsAndTracingExtensionsTests
         Assert.That(published, Does.Contain(prefix + "total-local-cache-misses"));
     }
 
+    /// <summary>The chat's model calls: gen_ai.client.token.usage, gen_ai.client.operation.duration and the stream's chunk times.</summary>
     [Test]
     public void AdditionalMeters_IncludeTheChats()
     {
