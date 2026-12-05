@@ -105,6 +105,42 @@ public class PlaceholderTakeoverTests
     }
 
     [Test]
+    public async Task AnXboxMainSomeoneElseSignsInWith_IsLetGo_AndNoNameGivenUsesTheDisplayName()
+    {
+        var other = await Add(User.Seed(userName: "other"));
+        _context.UserLogins.Add(new UserLogin { UserId = other.Id, LoginProvider = "Xbox", ProviderKey = "100" });
+        await _context.SaveChangesAsync();
+        var placeholder = await Add(User.ImportPlaceholder("historical:One", "One", 100, signInTaken: true));
+        _context.ChangeTracker.Clear();
+
+        var refusal = await _takeover.TakeOver(placeholder.Id, null, null);
+
+        _context.ChangeTracker.Clear();
+        var taken = await _context.Users.SingleAsync(u => u.Id == placeholder.Id);
+        Assert.That((refusal, taken.UserName, taken.XboxUserID), Is.EqualTo(((string?)null, "One", (long?)null)));
+    }
+
+    [Test]
+    public async Task APlaceholdersLogin_AddedToAnotherWithoutMakingItMain_IsRefused_AndThePickupCleanupKeepsAPlaceholderWithAnotherLogin()
+    {
+        var user = await Add(User.Seed(userName: "person"));
+        var placeholder = await Add(User.ImportPlaceholder("historical:One", "One", 100));
+        _context.UserLogins.Add(new UserLogin { UserId = placeholder.Id, LoginProvider = "Discord", ProviderKey = "7" });
+        await _context.SaveChangesAsync();
+        var mains = new MainAccountService(_context, Substitute.For<GrifballWebApp.Application.HaloInfinite.IGetsertXboxUserService>(),
+            Substitute.For<IUserMergeService>(), new GamertagMatching(_context));
+
+        var refusal = await mains.AddLogin(user.Id, "Discord", "7", main: false);
+        var removed = await new XboxPlaceholderCleanup(_context).RemoveAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refusal, Does.Contain("sign-in of another user"));
+            Assert.That(removed, Is.Empty);
+        }
+    }
+
+    [Test]
     public async Task AMainSomeoneElseSignsInWith_StaysTheirs_AndPendingClaimsAreSettled()
     {
         var other = await Add(User.Seed(userName: "other"));

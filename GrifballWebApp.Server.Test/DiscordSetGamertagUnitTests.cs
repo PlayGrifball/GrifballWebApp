@@ -53,6 +53,33 @@ public class DiscordSetGamertagUnitTests : SqliteGrifballContextFixture
         return (placeholder, siteAccount, users);
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task SetGamertagForDiscordUser_ANewAccountWhoseMergeConflicts_StillHasADiscordSignIn(bool placeholderHasTheLogin)
+    {
+        var placeholder = User.ImportPlaceholder("historical:OldTag", "OldTag", null);
+        placeholder.LinkDiscord(DiscordUser.FromDiscord(555555, "NewPlayer"));
+        Db.Users.Add(placeholder);
+        await Db.SaveChangesAsync();
+        if (!placeholderHasTheLogin)
+        {
+            await Db.UserLogins.Where(l => l.UserId == placeholder.Id).ExecuteDeleteAsync();
+            Db.ChangeTracker.Clear();
+        }
+        var merges = Substitute.For<IUserMergeService>();
+        merges.Merge(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<MergeOptions?>(), Arg.Any<CancellationToken>()).ThrowsAsync(new MergeConflictException("Both played."));
+
+        var refusal = await new DiscordSetGamertag(Db, RealUsers(), Substitute.For<ISetGamertagService>(), merges)
+            .SetGamertagForDiscordUser(555555, "NewPlayer", "NewGamertag");
+
+        var made = await Db.Users.AsNoTracking().SingleAsync(u => u.UserName == "NewPlayer");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refusal, Does.Contain("could not be joined"));
+            Assert.That((await Db.UserLogins.AsNoTracking().SingleAsync(l => l.ProviderKey == "555555")).UserId, Is.EqualTo(made.Id));
+        }
+    }
+
     [Test]
     public async Task SetGamertagForDiscordUser_MakesAnAccountForSomeoneWithNone_NamedAfterTheirDiscordUsername()
     {

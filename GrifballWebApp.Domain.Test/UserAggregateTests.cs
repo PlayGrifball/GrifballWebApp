@@ -121,6 +121,26 @@ public class UserAggregateTests
     }
 
     [Test]
+    public void APlaceholderTakingAMain_LeavesAThirdUsersSignInWithThem()
+    {
+        var from = User.ImportPlaceholder("historical:Tag:10", "Tag", 10, signInTaken: true);
+        var third = User.Register("carol");
+        third.AddLogin("Xbox", "10");
+        var login = third.UserLogins.Single();
+        login.UserId = 9;
+        var placeholder = User.ImportPlaceholder("historical:Other", "Other", null);
+
+        placeholder.TakeXboxFrom(from, login);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(placeholder.XboxUserID, Is.EqualTo(10));
+            Assert.That(placeholder.UserLogins, Is.Empty);
+            Assert.That(third.UserLogins, Has.Count.EqualTo(1));
+        }
+    }
+
+    [Test]
     public void AMainThatChanges_GivesItsLogin_AndTheOldLoginStays()
     {
         var user = User.Register("alice");
