@@ -32,6 +32,38 @@ public class GamertagClaimAggregateUnitTests
         }
     }
 
+    [TestCase(10L)]
+    [TestCase(11L)]
+    public void PlaceholderUntied_ReopensWhatATieSettled(long tiedTo)
+    {
+        var claim = GamertagClaim.FromXuidLookup(10, "Old Tag", "OLD TAG", 5, "Old Tag", At);
+        claim.PlaceholderTiedTo(tiedTo, At);
+
+        var reopened = claim.PlaceholderUntied();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(reopened, Is.True);
+            Assert.That((claim.Status, claim.DecidedAt, claim.RejectionReason), Is.EqualTo((GamertagClaimStatus.Pending, (DateTime?)null, (string?)null)));
+        }
+    }
+
+    [Test]
+    public void PlaceholderUntied_LeavesWhatSomebodyDecided()
+    {
+        var pending = GamertagClaim.FromXuidLookup(10, "Old Tag", "OLD TAG", 5, "Old Tag", At);
+        var approved = GamertagClaim.FromXuidLookup(10, "Old Tag", "OLD TAG", 5, "Old Tag", At);
+        approved.Approve(7, At);
+        var rejected = GamertagClaim.FromXuidLookup(10, "Old Tag", "OLD TAG", 5, "Old Tag", At);
+        rejected.Reject("no", null, At);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((pending.PlaceholderUntied(), approved.PlaceholderUntied(), rejected.PlaceholderUntied()), Is.EqualTo((false, false, false)));
+            Assert.That((approved.Status, rejected.Status), Is.EqualTo((GamertagClaimStatus.Approved, GamertagClaimStatus.Rejected)));
+        }
+    }
+
     [Test]
     public void PlaceholderTiedTo_LeavesOtherKindsAndDecidedClaims()
     {

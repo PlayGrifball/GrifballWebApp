@@ -197,6 +197,23 @@ public class GamertagClaim : AuditableEntity
     }
 
     /// <summary>
+    /// The placeholder lost the Xbox account again, so what a tie settled (<see cref="PlaceholderTiedTo"/>) is a question again:
+    /// pending once more, since a decided pair is never suggested again. What somebody decided stands. Whether it was reopened.
+    /// </summary>
+    public bool PlaceholderUntied()
+    {
+        var settledByATie = Kind is GamertagClaimKind.XuidLookup && DecidedByUserID is null
+            && (Status is GamertagClaimStatus.Approved || RejectionReason == TiedToAnotherAccount);
+        if (!settledByATie)
+            return false;
+        Status = GamertagClaimStatus.Pending;
+        DecidedAt = null;
+        RejectionReason = null;
+        Raise(new GamertagClaimChanged(this));
+        return true;
+    }
+
+    /// <summary>
     /// A merge: the pending claim's placeholder was merged into <paramref name="into"/>, so it can't stay as it is. Merged
     /// into another placeholder, it is about that one; merged into a real user, it is approved if it was that user's (made by
     /// them, or about their Xbox account: the placeholder is theirs now) and rejected otherwise (it can't be anyone else's any

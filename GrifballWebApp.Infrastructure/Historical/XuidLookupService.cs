@@ -112,11 +112,16 @@ public class XuidLookupService
         var claims = await _context.GamertagClaims.Include(c => c.PlaceholderUser)
             .Where(c => c.Status == GamertagClaimStatus.Pending && c.Kind == GamertagClaimKind.XuidLookup && c.PlaceholderUser!.XboxUserID != null)
             .ToListAsync(ct);
-        if (claims.Count == 0)
-            return 0;
         var now = _time.GetUtcNow().UtcDateTime;
         var settled = claims.Count(c => c.PlaceholderTiedTo(c.PlaceholderUser!.XboxUserID!.Value, now));
-        await _context.SaveChangesAsync(ct);
+        // And the other way: those a tie settled whose placeholder has no account again are pending once more
+        var untied = await _context.GamertagClaims
+            .Where(c => c.Status != GamertagClaimStatus.Pending && c.Kind == GamertagClaimKind.XuidLookup && c.DecidedByUserID == null
+                && c.PlaceholderUser!.IsDummyUser && c.PlaceholderUser.XboxUserID == null)
+            .ToListAsync(ct);
+        var reopened = untied.Count(c => c.PlaceholderUntied());
+        if (settled + reopened > 0)
+            await _context.SaveChangesAsync(ct);
         return settled;
     }
 
@@ -347,6 +352,8 @@ public sealed partial class XuidLookupWorker : BackgroundService
     {
         var total = 0;
         PausedFor = null;
+        // Asks Xbox nothing, so it runs with the lookups off too
+        await SettleAsync(ct);
         while (true)
         {
             if (!_options.Value.Enabled)
@@ -370,14 +377,20 @@ public sealed partial class XuidLookupWorker : BackgroundService
         }
     }
 
-    /// <summary>Settles the claims answered since, then looks up the next batch; null, looking nothing up, while an import is pending.</summary>
+    /// <summary>Settles the claims answered since (<see cref="XuidLookupService.SettleTiedClaimsAsync"/>).</summary>
+    private async Task SettleAsync(CancellationToken ct)
+    {
+        await using var scope = _scopes.CreateAsyncScope();
+        var settled = await scope.ServiceProvider.GetRequiredService<XuidLookupService>().SettleTiedClaimsAsync(ct);
+        if (settled > 0)
+            LogSettled(_logger, settled);
+    }
+
+    /// <summary>Looks up the next batch; null, looking nothing up, while an import is pending.</summary>
     private async Task<XuidLookupReport?> NextBatchAsync(CancellationToken ct)
     {
         await using var scope = _scopes.CreateAsyncScope();
         var lookups = scope.ServiceProvider.GetRequiredService<XuidLookupService>();
-        var settled = await lookups.SettleTiedClaimsAsync(ct);
-        if (settled > 0)
-            LogSettled(_logger, settled);
         return await lookups.ImportPendingAsync(ct) ? null : await lookups.RunBatchAsync(ct);
     }
 
