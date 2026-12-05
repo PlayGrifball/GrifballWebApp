@@ -98,9 +98,6 @@ internal sealed class LeaderboardsServiceMoreUnitTests : ApplicationDbContextTes
 
         var result = await _service.GetAsync(formats);
 
-
-        var result = await _service.GetAsync(formats);
-
         var ringLeader = result.RingLeaders.Single();
         var dynasty = result.Dynasties.Single();
         var goals = result.GoalLeaders.Single();
@@ -149,9 +146,13 @@ internal sealed class LeaderboardsServiceMoreUnitTests : ApplicationDbContextTes
         _redis.GetAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).ThrowsAsync(new InvalidOperationException("Redis is down"));
 
         var rank = await _service.GetPlayerRankAsync(query: null, userId: 1, formats: null);
+        var written = await WrittenToRedis(CareersKey);
 
-        Assert.That((rank!.Kills.Rank, rank.Kills.StatValue, rank.Rings.StatValue), Is.EqualTo(((int?)1, 100L, 1L)));
-        Assert.That(await WrittenToRedis(CareersKey), Is.True, "written to Redis anyway, for five minutes");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((rank!.Kills.Rank, rank.Kills.StatValue, rank.Rings.StatValue), Is.EqualTo(((int?)1, 100L, 1L)));
+            Assert.That(written, Is.True, "written to Redis anyway, for five minutes");
+        }
     }
 
     [Test]
