@@ -38,4 +38,9 @@ export interface ProfileStatsDto {
    */
   serviceRecord: ServiceRecordDto | null;
   userID: number;
+
+  /**
+   * Their Xbox account (XUID), when they have one.
+   */
+  xboxUserID: number | null;
 }

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal } from '@angular/core';
-import { ProfilePictureRefresh } from './profilePictureRefresh.service';
+import { ProfilePictureRefresh, userPictureUrl, xboxPictureUrl } from './profilePictureRefresh.service';
 
 /**
  * A user's picture in the square the site used to fill with their initial: the image the site shows for them (their Halo
@@ -29,11 +29,12 @@ export class ProfilePictureComponent {
 
   protected readonly src = computed(() => {
     const xboxUserID = this.xboxUserID();
-    if (xboxUserID != null) return `/api/xbox-accounts/${xboxUserID}/profile-picture`;
     const userID = this.userID();
-    if (userID == null) return null;
-    const url = `/api/users/${userID}/profile-picture`;
-    const changed = this.refresh.version(userID);
+    let url: string;
+    if (xboxUserID != null) url = xboxPictureUrl(xboxUserID);
+    else if (userID != null) url = userPictureUrl(userID);
+    else return null;
+    const changed = this.refresh.version(url);
     return changed === null ? url : `${url}?v=${changed}`;
   });
 

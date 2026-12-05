@@ -41,14 +41,14 @@ export class ProfileIdentityStore {
   readonly savingPicture = this._savingPicture.asReadonly();
 
   /** Saves which of the user's Xbox images shows for them; `saved` runs once it is, `failed` when it is not. */
-  setProfilePicture(userID: number | null, profilePicture: ProfilePictureChoice, saved: () => void, failed: () => void = () => undefined): void {
+  setProfilePicture(userID: number | null, xboxUserID: number | null, profilePicture: ProfilePictureChoice, saved: () => void, failed: () => void = () => undefined): void {
     this._savingPicture.set(true);
     this.api.setMyProfilePicture({ body: { profilePicture } }).subscribe({
       next: () => {
         this._savingPicture.set(false);
         this.snackBar.open('Profile picture saved.', 'Close');
         if (userID !== null)
-          void this.pictures.changed(userID);
+          void this.pictures.changed(userID, xboxUserID);
         saved();
       },
       error: (error: HttpErrorResponse) => {

@@ -143,6 +143,7 @@ public class ProfileControllerTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(stats!.UserID, Is.EqualTo(user.Id));
+            Assert.That(stats.XboxUserID, Is.EqualTo(777), "The page refreshes the picture asked for by their Xbox account");
             Assert.That(stats.Gamertag, Is.EqualTo("ChampTag"));
             Assert.That(stats.DisplayName, Is.EqualTo("Spartan Legend"));
             Assert.That(stats.PastGamertags, Is.EqualTo(ChampTagOldOnly));

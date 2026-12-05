@@ -83,6 +83,7 @@ public class ProfileStatsService
         return new ProfileStatsDto
         {
             UserID = user.Id,
+            XboxUserID = user.XboxUserID,
             Gamertag = user.XboxUser?.Gamertag,
             DisplayName = user.DisplayName,
             IsDummyUser = user.IsDummyUser,

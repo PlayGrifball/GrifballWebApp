@@ -6,6 +6,8 @@ namespace GrifballWebApp.Application.Profile;
 public class ProfileStatsDto
 {
     public required int UserID { get; set; }
+    /// <summary>Their Xbox account (XUID), when they have one.</summary>
+    public long? XboxUserID { get; set; }
     public string? Gamertag { get; set; }
     public string? DisplayName { get; set; }
     public bool IsDummyUser { get; set; }

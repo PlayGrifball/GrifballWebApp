@@ -28,6 +28,8 @@ export class ProfileIdentityComponent {
 
   /** The signed-in user, whose settings these are. */
   readonly userID = input<number | null>(null);
+  /** Their Xbox account, when they have one: pictures are asked for by it too. */
+  readonly xboxUserID = input<number | null>(null);
   /** The user's region now (from their profile). */
   readonly regionID = input<number | null>(null);
   /** The image shown for the user now (from their profile). */
@@ -44,7 +46,7 @@ export class ProfileIdentityComponent {
   }
 
   setProfilePicture(select: HTMLSelectElement): void {
-    this.store.setProfilePicture(this.userID(), select.value as ProfilePictureChoice, () => this.changed.emit(), () => (select.value = this.profilePicture()));
+    this.store.setProfilePicture(this.userID(), this.xboxUserID(), select.value as ProfilePictureChoice, () => this.changed.emit(), () => (select.value = this.profilePicture()));
   }
 
   readonly gamertag = signal('');

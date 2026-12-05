@@ -125,6 +125,7 @@ describe('ProfileIdentityComponent', () => {
   it('shows your own picture anew once it is saved', async () => {
     const changed = spyOn(TestBed.inject(ProfilePictureRefresh), 'changed').and.resolveTo();
     fixture.componentRef.setInput('userID', 21);
+    fixture.componentRef.setInput('xboxUserID', 2533274791234);
     http.expectOne(claimsUrl).flush([]);
     await settle();
     const select = el().querySelector<HTMLSelectElement>('#pi-picture')!;
@@ -134,7 +135,7 @@ describe('ProfileIdentityComponent', () => {
 
     http.expectOne('/api/me/profile-picture').flush(null, { status: 204, statusText: 'No Content' });
 
-    expect(changed).toHaveBeenCalledOnceWith(21);
+    expect(changed).toHaveBeenCalledOnceWith(21, 2533274791234);
   });
 
   it('puts the picture select back to what is saved when saving fails', async () => {

@@ -40,6 +40,7 @@ class LinkedAccountsStubComponent {}
 @Component({ selector: 'app-profile-identity', template: '<p>identity</p>' })
 class ProfileIdentityStubComponent {
   readonly userID = input<number | null>(null);
+  readonly xboxUserID = input<number | null>(null);
   readonly regionID = input<number | null>(null);
   readonly profilePicture = input<string>('Emblem');
   readonly changed = output<void>();
@@ -305,6 +306,7 @@ describe('ProfileComponent', () => {
   it('renders championship rings and multi-game career stats when available', () => {
     const stats: ProfileStatsDto = {
       userID: 21,
+      xboxUserID: 2533274791234,
       gamertag: 'MasterChief',
       displayName: 'Master Chief',
       isDummyUser: false,

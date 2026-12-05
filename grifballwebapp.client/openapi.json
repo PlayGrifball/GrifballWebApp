@@ -19131,13 +19131,20 @@
           "regionName",
           "seasons",
           "serviceRecord",
-          "userID"
+          "userID",
+          "xboxUserID"
         ],
         "type": "object",
         "properties": {
           "userID": {
             "type": "integer",
             "format": "int32"
+          },
+          "xboxUserID": {
+            "type": "integer",
+            "description": "Their Xbox account (XUID), when they have one.",
+            "format": "int64",
+            "nullable": true
           },
           "gamertag": {
             "type": "string",
