@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging.Testing;
 using GrifballWebApp.Application.Historical;
 using GrifballWebApp.Domain.Archive;
+using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Infrastructure.Historical;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -67,6 +68,110 @@ public class XuidLookupWorkerTests : SqliteContextFixture
                 new GruntUser { xuid = $"{100 + gamertags.ToList().IndexOf(gamertag)}", gamertag = gamertag }, null!));
         }
         await Context.SaveChangesAsync();
+    }
+
+    [Test]
+    public async Task RunUntilDone_WhileAnImportIsPending_LooksUpNothing()
+    {
+        await AddPlaceholdersAsync("Alpha");
+        Context.HistoricalImportJobs.Add(HistoricalImportJob.Upload("{}"));
+        await Context.SaveChangesAsync();
+        using var worker = Worker(batchSize: 2);
+
+        var looked = await worker.RunUntilDoneAsync(CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(looked, Is.Zero);
+            Assert.That(await Context.XuidLookups.AnyAsync(), Is.False, "still due once the import ends");
+        }
+        await _halo.DidNotReceiveWithAnyArgs().UserByGamertag(default!);
+    }
+
+    private async Task AddJob(HistoricalImportJob job, bool? finished, bool running = false)
+    {
+        Context.HistoricalImportJobs.Add(job);
+        await Context.SaveChangesAsync();
+        if (finished is null && !running)
+            return;
+        var now = new DateTime(2026, 11, 13, 12, 0, 0, DateTimeKind.Utc);
+        var claim = await HistoricalImportJob.ClaimAsync(Context.HistoricalImportJobs, job.HistoricalImportJobID, now);
+        if (finished is bool succeeded)
+            await HistoricalImportJob.FinishAsync(Context.HistoricalImportJobs, job.HistoricalImportJobID, claim!.Value, succeeded, null, null, now.AddMinutes(1));
+    }
+
+    [Test]
+    public async Task RunUntilDone_WhileAnImportRuns_LooksUpNothing()
+    {
+        await AddPlaceholdersAsync("Alpha");
+        await AddJob(HistoricalImportJob.Upload("{}"), finished: null, running: true);
+        using var worker = Worker(batchSize: 2);
+
+        Assert.That(await worker.RunUntilDoneAsync(CancellationToken.None), Is.Zero);
+    }
+
+    [TestCase("finished import")]
+    [TestCase("failed import")]
+    [TestCase("queued refresh")]
+    [TestCase("queued preview")]
+    public async Task RunUntilDone_LooksUpBesideAJobThatLinksNothing(string which)
+    {
+        await AddPlaceholdersAsync("Alpha");
+        await AddJob(which switch
+        {
+            "queued refresh" => HistoricalImportJob.Refresh(),
+            "queued preview" => HistoricalImportJob.Preview(),
+            _ => HistoricalImportJob.Upload("{}"),
+        }, finished: which switch { "finished import" => true, "failed import" => false, _ => null });
+        using var worker = Worker(batchSize: 2);
+
+        Assert.That(await worker.RunUntilDoneAsync(CancellationToken.None), Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task RunUntilDone_Disabled_StillSettles_AndReopensWhenTheLinkIsTakenAway()
+    {
+        Context.XboxUsers.Add(XboxUser.FromXbox(100, "Alpha"));
+        var placeholder = User.ImportPlaceholder("historical:Alpha", "Alpha", 100);
+        Context.Users.Add(placeholder);
+        await Context.SaveChangesAsync();
+        Context.GamertagClaims.Add(GamertagClaim.FromXuidLookup(100, "Alpha", "ALPHA", placeholder.Id, "Alpha", DateTime.UtcNow));
+        await Context.SaveChangesAsync();
+        using var worker = Worker(batchSize: 2, enabled: false);
+
+        await worker.RunUntilDoneAsync(CancellationToken.None);
+        Context.ChangeTracker.Clear();
+        var settled = (await Context.GamertagClaims.AsNoTracking().SingleAsync()).Status;
+        // A sysadmin takes the account off it again, its sign-in with it
+        await Context.UserLogins.Where(l => l.UserId == placeholder.Id).ExecuteDeleteAsync();
+        var untied = await Context.Users.SingleAsync(u => u.Id == placeholder.Id);
+        untied.UntieXbox();
+        await Context.SaveChangesAsync();
+        await worker.RunUntilDoneAsync(CancellationToken.None);
+
+        Context.ChangeTracker.Clear();
+        Assert.That((settled, (await Context.GamertagClaims.AsNoTracking().SingleAsync()).Status),
+            Is.EqualTo((GamertagClaimStatus.Approved, GamertagClaimStatus.Pending)));
+    }
+
+    [Test]
+    public async Task RunUntilDone_SettlesThePendingLookupClaimsOfPlaceholdersLinkedSince()
+    {
+        Context.XboxUsers.AddRange(XboxUser.FromXbox(100, "Alpha"), XboxUser.FromXbox(200, "Bravo"), XboxUser.FromXbox(300, "Other"));
+        var same = User.ImportPlaceholder("historical:Alpha", "Alpha", 100);
+        var other = User.ImportPlaceholder("historical:Bravo", "Bravo", 300);
+        Context.Users.AddRange(same, other);
+        await Context.SaveChangesAsync();
+        Context.GamertagClaims.AddRange(GamertagClaim.FromXuidLookup(100, "Alpha", "ALPHA", same.Id, "Alpha", DateTime.UtcNow),
+            GamertagClaim.FromXuidLookup(200, "Bravo", "BRAVO", other.Id, "Bravo", DateTime.UtcNow));
+        await Context.SaveChangesAsync();
+        using var worker = Worker(batchSize: 2);
+
+        await worker.RunUntilDoneAsync(CancellationToken.None);
+
+        Context.ChangeTracker.Clear();
+        var claims = await Context.GamertagClaims.AsNoTracking().OrderBy(c => c.XboxUserID).Select(c => c.Status).ToListAsync();
+        Assert.That(claims, Is.EqualTo(new[] { GamertagClaimStatus.Approved, GamertagClaimStatus.Rejected }));
     }
 
     [Test]
