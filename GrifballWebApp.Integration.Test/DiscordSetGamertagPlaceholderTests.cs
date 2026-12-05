@@ -89,8 +89,9 @@ public class DiscordSetGamertagPlaceholderTests
         await _context.UserLogins.Where(l => l.UserId == _placeholder.Id).ExecuteDeleteAsync();
         _context.ChangeTracker.Clear();
         var site = User.Seed(userName: "site-account");
-        Assert.That((await _userManager.CreateAsync(site)).Succeeded, Is.True);
-        Assert.That((await _userManager.AddLoginAsync(site, new UserLoginInfo("Discord", DiscordId.ToString(), "Discord"))).Succeeded, Is.True);
+        var created = await _userManager.CreateAsync(site);
+        var signsIn = await _userManager.AddLoginAsync(site, new UserLoginInfo("Discord", DiscordId.ToString(), "Discord"));
+        Assert.That((created.Succeeded, signsIn.Succeeded), Is.EqualTo((true, true)));
         return site;
     }
 

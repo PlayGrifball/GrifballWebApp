@@ -1,0 +1,141 @@
+using GrifballWebApp.Application.Identity;
+using GrifballWebApp.Application.Profile;
+using GrifballWebApp.Domain.Archive;
+using GrifballWebApp.Domain.Players;
+using GrifballWebApp.Domain.Shared;
+using GrifballWebApp.Infrastructure;
+using GrifballWebApp.Server.Identity;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
+using NSubstitute.ExceptionExtensions;
+
+namespace GrifballWebApp.Integration.Test;
+
+/// <summary>Taking over a placeholder, and taking one in when a signed-in person links its sign-in, on the real stores.</summary>
+[TestFixture]
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
+[Parallelizable(ParallelScope.All)]
+public class PlaceholderTakeoverTests
+{
+    private GrifballContext _context;
+    private UserManager<User> _userManager;
+    private IPlaceholderTakeover _takeover;
+
+    [SetUp]
+    public async Task Setup()
+    {
+        _context = await TestDatabase.NewGrifballContext();
+        _userManager = IdentityTestHelpers.NewUserManager(_context);
+        _takeover = IdentityTestHelpers.NewTakeover(_context, _userManager);
+        _context.XboxUsers.Add(XboxUser.FromXbox(100, "One"));
+        _context.DiscordUsers.Add(DiscordUser.FromDiscord(7, "seven"));
+        await _context.SaveChangesAsync();
+    }
+
+    [TearDown]
+    public async Task TearDown()
+    {
+        _userManager.Dispose();
+        await _context.DropDatabaseAndDispose();
+    }
+
+    private async Task<User> Add(User user)
+    {
+        _context.Users.Add(user);
+        await _context.SaveChangesAsync();
+        return user;
+    }
+
+    [Test]
+    public async Task ARealUser_OrNobody_IsLeftAlone()
+    {
+        var real = await Add(User.Seed(userName: "real", normalizedUserName: "REAL"));
+
+        var forReal = await _takeover.TakeOver(real.Id, "other", null);
+        var forNobody = await _takeover.TakeOver(real.Id + 1000, "other", null);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((forReal, forNobody), Is.EqualTo(((string?)null, (string?)null)));
+            Assert.That((await _context.Users.SingleAsync(u => u.Id == real.Id)).UserName, Is.EqualTo("real"));
+        }
+    }
+
+    [Test]
+    public async Task AMainSomeoneElseSignsInWith_StaysTheirs_AndPendingClaimsAreSettled()
+    {
+        var other = await Add(User.Seed(userName: "other"));
+        _context.UserLogins.Add(new UserLogin { UserId = other.Id, LoginProvider = "Discord", ProviderKey = "7" });
+        await _context.SaveChangesAsync();
+        var placeholder = User.ImportPlaceholder("historical:One", "One", 100);
+        await Add(placeholder);
+        await _context.Database.ExecuteSqlRawAsync(TestDatabase.Provider == DatabaseProvider.SqlServer
+            ? "UPDATE [Auth].[Users] SET [DiscordUserID] = 7 WHERE [UserName] = 'historical:One'"
+            : TestDatabase.Provider == DatabaseProvider.Postgres ? "UPDATE \"Auth\".\"Users\" SET \"DiscordUserID\" = 7 WHERE \"UserName\" = 'historical:One'"
+            : "UPDATE \"Users\" SET \"DiscordUserID\" = 7 WHERE \"UserName\" = 'historical:One'");
+        _context.GamertagClaims.Add(GamertagClaim.FromXuidLookup(100, "One", "ONE", placeholder.Id, "One", DateTime.UtcNow));
+        await _context.SaveChangesAsync();
+        _context.ChangeTracker.Clear();
+
+        var refusal = await _takeover.TakeOver(placeholder.Id, "one", 100);
+
+        _context.ChangeTracker.Clear();
+        var taken = await _context.Users.SingleAsync(u => u.Id == placeholder.Id);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refusal, Is.Null);
+            Assert.That((taken.IsDummyUser, taken.DiscordUserID, taken.XboxUserID), Is.EqualTo((false, (long?)null, (long?)100)));
+            Assert.That((await _context.UserLogins.SingleAsync(l => l.ProviderKey == "7")).UserId, Is.EqualTo(other.Id));
+            Assert.That((await _context.GamertagClaims.SingleAsync()).Status, Is.EqualTo(GamertagClaimStatus.Approved));
+        }
+    }
+
+    private DiscordAccountLinkService Links(IUserMergeService? merges = null)
+        => new(_context, NullLogger<DiscordAccountLinkService>.Instance, merges ?? new UserMergeService(_context, Substitute.For<ICurrentUserService>()));
+
+    private static User Placeholder()
+    {
+        var placeholder = User.ImportPlaceholder("historical:Two", "Two", null);
+        placeholder.LinkDiscord(7);
+        return placeholder;
+    }
+
+    [Test]
+    public async Task Absorb_RefusesARealHolder_AndALockedPlaceholder()
+    {
+        var user = await Add(User.Seed(userName: "person"));
+        var real = await Add(User.Seed(userName: "real"));
+        var locked = Placeholder();
+        locked.LockoutEnd = DateTimeOffset.UtcNow.AddYears(1);
+        await Add(locked);
+
+        var ofReal = await Links().AbsorbPlaceholderAsync(user, real, "Discord");
+        var ofLocked = await Links().AbsorbPlaceholderAsync(user, locked, "Discord");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((ofReal, ofLocked), Is.EqualTo((false, false)));
+            Assert.That(await _context.Users.CountAsync(), Is.EqualTo(3));
+        }
+    }
+
+    [Test]
+    public async Task Absorb_AMergeThatConflicts_IsRefused_AndLinkingSaysTheLoginIsAnothers()
+    {
+        var user = await Add(User.Seed(userName: "person", normalizedUserName: "PERSON"));
+        var placeholder = await Add(Placeholder());
+        var merges = Substitute.For<IUserMergeService>();
+        merges.Merge(default, default, default, default).ThrowsAsyncForAnyArgs(new MergeConflictException("Both played."));
+        var service = new ExternalLoginService(_userManager, Links(merges));
+
+        var result = await service.Link(user.Id, new UserLoginInfo("Discord", "7", "Discord"));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.EqualTo(LinkLoginResult.LinkedToAnotherUser));
+            Assert.That((await _userManager.FindByLoginAsync("Discord", "7"))?.Id, Is.EqualTo(placeholder.Id));
+        }
+    }
+}
