@@ -11,7 +11,6 @@ internal sealed class QuickSearchServiceUnitTests : ApplicationDbContextTests
 {
     private static readonly DateTime Now = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
     private static readonly int[] OnlyUserOne = [1];
-    private static readonly string[] OnlyTotalCrazyJoe = ["TotalCrazy Joe"];
     private FakeTimeProvider _time = null!;
     private QuickSearchService _service = null!;
 
@@ -177,35 +176,6 @@ internal sealed class QuickSearchServiceUnitTests : ApplicationDbContextTests
 
         Assert.That(result.Seasons, Has.Length.EqualTo(1));
         Assert.That(result.Seasons[0].SeasonID, Is.EqualTo(1));
-    }
-
-    [Test]
-    public async Task SearchPlayersAsync_ExcludesSummaryDummyUsers_WhileKeepingRealPlayersContainingTotal()
-    {
-        Context.Users.AddRange(
-            User.ImportPlaceholder("historical:Total", "Total", null),
-            User.ImportPlaceholder("historical:Totals", "Totals", null),
-            User.ImportPlaceholder("historical:Season Totals", "Season Totals", null),
-            User.ImportPlaceholder("historical:Total Stats For Players Who Subbed", "Total Stats For Players Who Subbed", null),
-            User.ImportPlaceholder("historical:totally batty", "totally batty", null),
-            User.Seed(userName: "totalcrazy", xboxUser: XboxUser.FromXbox(10, "TotalCrazy Joe"), id: 10));
-        await Context.SaveChangesAsync();
-
-        var result = await _service.SearchPlayersAsync("Total", CancellationToken.None);
-
-        Assert.That(result.Select(p => p.Name), Is.EqualTo(OnlyTotalCrazyJoe));
-    }
-
-    [Test]
-    public async Task SearchPlayersAsync_WithNullLimit_ReturnsAllMatchesBeyondDefaultLimit()
-    {
-        for (var i = 0; i < QuickSearchService.Limit + 4; i++)
-            Context.Users.Add(User.Seed(userName: $"p{i}", xboxUser: XboxUser.FromXbox(i + 1, $"Player{i:00}"), id: i + 1));
-        await Context.SaveChangesAsync();
-
-        var result = await _service.SearchPlayersAsync("Player", limit: null, CancellationToken.None);
-
-        Assert.That(result, Has.Length.EqualTo(QuickSearchService.Limit + 4));
     }
 
     [Test]

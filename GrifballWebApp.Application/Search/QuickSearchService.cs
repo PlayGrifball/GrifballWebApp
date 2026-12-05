@@ -21,6 +21,9 @@ public class QuickSearchService
 {
     /// <summary>The most hits of each kind returned.</summary>
     public const int Limit = 8;
+
+    /// <summary>The most players the leaderboards' search lists for three or more characters.</summary>
+    public const int ManyLimit = 25;
     /// <summary>The fewest characters searched for (a year is searched for whatever its length).</summary>
     public const int MinLength = 2;
     /// <summary>The longest query searched for; a longer one is cut to this length.</summary>
@@ -56,8 +59,8 @@ public class QuickSearchService
     public Task<QuickSearchPlayerDto[]> SearchPlayersAsync(string? query, CancellationToken ct = default)
         => SearchPlayersAsync(query, Limit, ct);
 
-    /// <summary>The player hits alone, capped at <paramref name="limit"/> (null: all matching players).</summary>
-    public async Task<QuickSearchPlayerDto[]> SearchPlayersAsync(string? query, int? limit, CancellationToken ct = default)
+    /// <summary>The player hits alone, at most <paramref name="limit"/> of them.</summary>
+    public async Task<QuickSearchPlayerDto[]> SearchPlayersAsync(string? query, int limit, CancellationToken ct = default)
         => Clean(query) is { } q ? await SearchPlayers(q, limit, ct) : [];
 
     /// <summary>The query trimmed and cut to <see cref="MaxLength"/>; null when shorter than <see cref="MinLength"/>.</summary>
@@ -69,162 +72,30 @@ public class QuickSearchService
         return q.Length < MinLength ? null : q;
     }
 
-    private static readonly string[] ExcludedDummyUserNames =
-    [
-        "HISTORICAL:TOTAL",
-        "HISTORICAL:TOTALS",
-        "HISTORICAL:TOTAL:",
-        "HISTORICAL:TOTALS:",
-        "HISTORICAL:AVERAGE",
-        "HISTORICAL:AVERAGES",
-        "HISTORICAL:AVERAGE:",
-        "HISTORICAL:AVERAGES:",
-        "HISTORICAL:SUBTOTAL",
-        "HISTORICAL:SUBTOTALS",
-        "HISTORICAL:SUB TOTAL",
-        "HISTORICAL:SUB TOTALS",
-        "HISTORICAL:SUB-TOTAL",
-        "HISTORICAL:SUB-TOTALS",
-        "HISTORICAL:SUB AVERAGE",
-        "HISTORICAL:SUB AVERAGES",
-        "HISTORICAL:SUBAVERAGE",
-        "HISTORICAL:SUBAVERAGES",
-        "HISTORICAL:TEAM TOTAL",
-        "HISTORICAL:TEAM TOTALS",
-        "HISTORICAL:TEAM AVERAGE",
-        "HISTORICAL:TEAM AVERAGES",
-        "HISTORICAL:GRAND TOTAL",
-        "HISTORICAL:GRAND TOTALS",
-        "HISTORICAL:GRAND-TOTAL",
-        "HISTORICAL:GRAND-TOTALS",
-        "HISTORICAL:GRAND AVERAGE",
-        "HISTORICAL:GRAND AVERAGES",
-        "HISTORICAL:LEAGUE TOTAL",
-        "HISTORICAL:LEAGUE TOTALS",
-        "HISTORICAL:LEAGUE AVERAGE",
-        "HISTORICAL:LEAGUE AVERAGES",
-        "HISTORICAL:LEAGUE AVERAGE:",
-        "HISTORICAL:LEAGUE AVERAGES:",
-        "HISTORICAL:LEAGUE TOTALS PER MINUTE",
-        "HISTORICAL:LEAGUE TOTALS PER GAME",
-        "HISTORICAL:SEASON TOTAL",
-        "HISTORICAL:SEASON TOTALS",
-        "HISTORICAL:SEASON AVERAGE",
-        "HISTORICAL:SEASON AVERAGES",
-        "HISTORICAL:COMBINED TOTAL",
-        "HISTORICAL:COMBINED TOTALS",
-        "HISTORICAL:COMBINED AVERAGE",
-        "HISTORICAL:COMBINED AVERAGES",
-        "HISTORICAL:OVERALL TOTAL",
-        "HISTORICAL:OVERALL TOTALS",
-        "HISTORICAL:OVERALL AVERAGE",
-        "HISTORICAL:OVERALL AVERAGES",
-        "HISTORICAL:PLAYOFF TOTAL",
-        "HISTORICAL:PLAYOFF TOTALS",
-        "HISTORICAL:PLAYOFF AVERAGE",
-        "HISTORICAL:PLAYOFF AVERAGES",
-        "HISTORICAL:PLAYOFFS TOTAL",
-        "HISTORICAL:PLAYOFFS TOTALS",
-        "HISTORICAL:PLAYOFFS AVERAGE",
-        "HISTORICAL:PLAYOFFS AVERAGES",
-        "HISTORICAL:REGULAR SEASON TOTAL",
-        "HISTORICAL:REGULAR SEASON TOTALS",
-        "HISTORICAL:REGULAR SEASON AVERAGE",
-        "HISTORICAL:REGULAR SEASON AVERAGES",
-        "HISTORICAL:TEAM STATS",
-        "HISTORICAL:TOTAL KILLS",
-        "HISTORICAL:TOTAL DEATHS",
-        "HISTORICAL:TOTAL GAMES",
-        "HISTORICAL:TOTAL STATS",
-        "HISTORICAL:TOTAL SCORE",
-        "HISTORICAL:TOTAL COST",
-    ];
-
-    /// <summary>Excludes dummy placeholders whose normalized user name is a known summary/totals label.</summary>
-    private static Expression<Func<User, bool>> IsNotTotalsPlaceholder() =>
-        u => !(u.IsDummyUser
-            && u.XboxUserID == null
-            && u.DiscordUserID == null
-            && u.NormalizedUserName != null
-            && (ExcludedDummyUserNames.Contains(u.NormalizedUserName)
-                || u.NormalizedUserName.StartsWith("HISTORICAL:TOTAL STATS ")
-                || u.NormalizedUserName.StartsWith("HISTORICAL:TOTALS FOR ")
-                || u.NormalizedUserName.StartsWith("HISTORICAL:TOTAL FOR TEAM ")
-                || u.NormalizedUserName.StartsWith("HISTORICAL:TOTAL - ")
-                || u.NormalizedUserName.StartsWith("HISTORICAL:TOTALS - ")
-                || u.NormalizedUserName.StartsWith("HISTORICAL:TOTAL: ")
-                || u.NormalizedUserName.StartsWith("HISTORICAL:TOTALS: ")
-                || u.NormalizedUserName.StartsWith("HISTORICAL:SUBTOTAL (")
-                || u.NormalizedUserName.StartsWith("HISTORICAL:SUBTOTAL(")
-                || u.NormalizedUserName.StartsWith("HISTORICAL:TOTAL (")
-                || u.NormalizedUserName.StartsWith("HISTORICAL:TOTALS (")));
-
-    /// <summary>The most players listed for a search of three or more characters: far beyond any name searched for, and a bound on
-    /// what an anonymous request can make the server load.</summary>
-    public const int ManyLimit = 100;
-
-    private sealed class PlayerCandidate
-    {
-        public int Id { get; init; }
-        public string? UserName { get; init; }
-        public string Name { get; init; } = "";
-        public bool HasXbox { get; init; }
-        public bool HasDiscord { get; init; }
-        public bool IsDummyUser { get; init; }
-        public string Matched { get; init; } = "";
-        public int Rank { get; init; }
-
-        public bool IsRealPlayer => !(IsDummyUser && !HasXbox && !HasDiscord
-            && HistoricalKeys.IsTotalsLabel(User.PlaceholderGamertagOf(UserName) ?? Name));
-    }
-
-    private static async Task<List<PlayerCandidate>> FetchCurrentPlayersAsync(IQueryable<PlayerCandidate> query, int? limit, CancellationToken ct)
-    {
-        if (limit is not int max)
-            return (await query.ToListAsync(ct)).Where(u => u.IsRealPlayer).ToList();
-
-        // Over-fetch in pages so any unseen summary-label dummy rows filtered in memory cannot starve Take(max)
-        var results = new List<PlayerCandidate>(max);
-        var batchSize = Math.Max(max * 4, 32);
-        var skip = 0;
-        var more = true;
-        while (more && results.Count < max)
-        {
-            var batch = await query.Skip(skip).Take(batchSize).ToListAsync(ct);
-            results.AddRange(batch.Where(u => u.IsRealPlayer).Take(max - results.Count));
-            skip += batchSize;
-            more = batch.Count == batchSize;
-        }
-        return results;
-    }
-
     /// <summary>
     /// Players whose current name (gamertag, Discord name or display name) or a past gamertag holds the query: those
     /// with the name matched starting with it first, then by that name. A player whose current name holds the query is
     /// listed by it, never by a past gamertag. A past gamertag that is their current one (normalized as the profile
     /// does, <see cref="HistoricalKeys.Normalize"/>) is not an alias.
     /// </summary>
-    private async Task<QuickSearchPlayerDto[]> SearchPlayers(string q, int? limit, CancellationToken ct)
+    private async Task<QuickSearchPlayerDto[]> SearchPlayers(string q, int limit, CancellationToken ct)
     {
         // Ranked in the database by the same keys as the merged list below, so the few taken are the first of it
-        var currentQuery = _context.Users.AsNoTracking()
+        var current = await _context.Users.AsNoTracking()
             .Where(NameHolds(q))
-            .Where(IsNotTotalsPlaceholder())
-            .Select(ModelRules.Inline((User u) => new PlayerCandidate
+            .Select(ModelRules.Inline((User u) => new
             {
-                Id = u.Id,
-                UserName = u.UserName,
+                u.Id,
                 Name = u.XboxUser!.Gamertag ?? u.DiscordUser!.DiscordUsername ?? u.DisplayName ?? "",
                 HasXbox = u.XboxUserID != null,
-                HasDiscord = u.DiscordUserID != null,
-                IsDummyUser = u.IsDummyUser,
+                u.IsDummyUser,
                 // The name the query matched: the first starting with it, else the first holding it
                 Matched = u.Apply(NameStartingWith(q, NameHolding(q))),
                 Rank = u.Apply(NameStarts(q)) ? 0 : 1,
             }))
-            .OrderBy(u => u.Rank).ThenBy(u => u.Matched).ThenBy(u => u.Id);
-
-        var current = await FetchCurrentPlayersAsync(currentQuery, limit, ct);
+            .OrderBy(u => u.Rank).ThenBy(u => u.Matched).ThenBy(u => u.Id)
+            .Take(limit)
+            .ToListAsync(ct);
 
         // From the past gamertags holding the query (not every player's history), of players whose current names do
         // not; one row per player below, so a renamer's many aliases take no room
@@ -246,7 +117,7 @@ public class QuickSearchService
             .GroupBy(h => h.Id)
             .Select(g => g.OrderBy(h => h.Rank).ThenBy(h => h.Gamertag, StringComparer.OrdinalIgnoreCase).First());
 
-        var merged = current
+        var players = current
             .Select(u => (u.Rank, Dto: new QuickSearchPlayerDto
             {
                 UserID = u.Id,
@@ -259,9 +130,8 @@ public class QuickSearchService
             .Concat(past.Select(h => (h.Rank, Dto: new QuickSearchPlayerDto { UserID = h.Id, Name = h.Name, PastGamertag = h.Gamertag, Kind = QuickSearchPlayerKind.Xbox })))
             .OrderBy(p => p.Rank)
             .ThenBy(p => p.Dto.PastGamertag ?? p.Dto.MatchedName ?? p.Dto.Name, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(p => p.Dto.UserID);
-
-        var players = (limit is int cap ? merged.Take(cap) : merged)
+            .ThenBy(p => p.Dto.UserID)
+            .Take(limit)
             .Select(p => p.Dto)
             .ToArray();
 
@@ -269,24 +139,19 @@ public class QuickSearchService
         return players;
     }
 
-    /// <summary>The archive players' years, from the seasons they played or won a title in: chunked queries for those listed.</summary>
+    /// <summary>The archive players' years, from the seasons they played or won a title in: one query for those listed.</summary>
     private async Task AddArchiveYears(QuickSearchPlayerDto[] players, CancellationToken ct)
     {
         var archive = players.Where(p => p.Kind == QuickSearchPlayerKind.Archive).Select(p => p.UserID).ToList();
-        if (archive.Count == 0)
-            return;
-
-        var years = new Dictionary<int, string>();
-        foreach (var batch in archive.Chunk(500))
+        if (archive.Count > 0)
         {
-            var starts = await _context.PlayerSeasonStats.AsNoTracking().Where(s => batch.Contains(s.UserID)).Select(s => new { s.UserID, s.Season.SeasonStart })
-                .Concat(_context.Seasons.Championships().Where(c => batch.Contains(c.UserID)).Select(c => new { c.UserID, c.Season.SeasonStart }))
+            var starts = await _context.PlayerSeasonStats.AsNoTracking().Where(s => archive.Contains(s.UserID)).Select(s => new { s.UserID, s.Season.SeasonStart })
+                .Concat(_context.Seasons.Championships().Where(c => archive.Contains(c.UserID)).Select(c => new { c.UserID, c.Season.SeasonStart }))
                 .ToListAsync(ct);
-            foreach (var g in starts.GroupBy(s => s.UserID))
-                years[g.Key] = YearSpan(g.Min(s => s.SeasonStart).Year, g.Max(s => s.SeasonStart).Year);
+            var years = starts.GroupBy(s => s.UserID).ToDictionary(g => g.Key, g => YearSpan(g.Min(s => s.SeasonStart).Year, g.Max(s => s.SeasonStart).Year));
+            foreach (var p in players)
+                p.Years = years.GetValueOrDefault(p.UserID);
         }
-        foreach (var p in players)
-            p.Years = years.GetValueOrDefault(p.UserID);
     }
 
     /// <summary>Whether one of the player's current names starts with the query.</summary>

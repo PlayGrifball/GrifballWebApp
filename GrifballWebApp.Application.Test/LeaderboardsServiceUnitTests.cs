@@ -136,7 +136,7 @@ internal sealed class LeaderboardsServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
-    public async Task SearchPlayersAsync_TwoCharsCapsAtLimit_ThreeOrMoreCharsReturnsAll()
+    public async Task SearchPlayersAsync_TwoCharsCapsAtLimit_ThreeOrMoreCharsListsMore()
     {
         for (var i = 0; i < QuickSearchService.Limit + 4; i++)
             Context.Users.Add(User.Seed(userName: $"tot{i}", xboxUser: XboxUser.FromXbox(i + 1, $"TotalPlayer{i:00}"), id: i + 1));
