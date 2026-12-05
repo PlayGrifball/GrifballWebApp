@@ -177,9 +177,6 @@ public static partial class HistoricalKeys
         };
     }
 
-    /// <summary>A header or label compared loosely: lower case, without whitespace ("Season Totals" is "seasontotals").</summary>
-    public static string HeaderKey(string header) => new(header.Trim().ToLowerInvariant().Where(c => !char.IsWhiteSpace(c)).ToArray());
-
     /// <summary>Whether a cell is a summary label ("Total", "Totals:", "Team Total", "Grand Total", "Season Totals",
     /// "League Totals", "League Totals per minute", "League Average:", "Average", "Subtotal", "Sub-Total", "Team Stats",
     /// "Total Kills", "Total Score", "Total Cost", or a "Total Stats ..." / "Totals for ..." / "Totals: ..." banner) rather
