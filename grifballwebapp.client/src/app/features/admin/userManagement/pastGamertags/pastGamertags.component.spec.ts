@@ -68,6 +68,14 @@ describe('PastGamertagsComponent', () => {
     expect(el().textContent).toContain('Enter an XUID or a user ID');
   });
 
+  it('checks nothing when nothing was typed', () => {
+    create();
+    type('pg-check', '   ');
+    el().querySelector('#pg-check')!.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
+    http.expectNone('/api/past-gamertags/check');
+    expect(findButton('Check now').disabled).toBeTrue();
+  });
+
   it('checks a gamertag with Halo, says what it found and shows that account', async () => {
     create();
     type('pg-check', ' Legendary ');

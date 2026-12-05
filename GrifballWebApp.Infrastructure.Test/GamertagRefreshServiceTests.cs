@@ -164,6 +164,34 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
         Assert.That(error!.Message, Does.StartWith("Halo couldn't be asked"));
     }
 
+    [Test]
+    public async Task RefreshAll_ARenameTheDatabaseRefuses_CountsAsAFailedBatch()
+    {
+        await AddAccounts();
+        await Context.Database.ExecuteSqlRawAsync("CREATE TRIGGER refuse_rename BEFORE UPDATE ON \"XboxUsers\" BEGIN SELECT RAISE(ABORT, 'taken'); END");
+        Answers(First, Users(First, "New Name"));
+        Answers(Second, Users(Second, "Same"));
+
+        var error = await Assert.ThrowsAsync<GamertagRefreshException>(() => Service().RefreshAllAsync());
+
+        Assert.That(error!.Message, Does.StartWith("1 batches"));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task Check_AGamertagLookupThatThrowsOrIsThrottled_SaysSo(bool throws)
+    {
+        await AddAccounts();
+        if (throws)
+            _halo.UserByGamertag("Nobody").Returns<HaloApiResultContainer<GruntUser, HaloApiErrorContainer>>(_ => throw new HttpRequestException("down"));
+        else
+            _halo.UserByGamertag("Nobody").Returns(new HaloApiResultContainer<GruntUser, HaloApiErrorContainer>(null!, new HaloApiErrorContainer { Code = 429 }));
+
+        var error = await Assert.ThrowsAsync<GamertagClaimException>(() => Service().CheckAsync("Nobody"));
+
+        Assert.That(error!.Message, Does.StartWith(throws ? "Halo couldn't be asked" : "Halo is throttling"));
+    }
+
     [TestCase(429)]
     [TestCase(500)]
     public async Task RefreshAll_ABatchThatCantBeAsked_FailsTheRun_KeepingTheRest(int code)
