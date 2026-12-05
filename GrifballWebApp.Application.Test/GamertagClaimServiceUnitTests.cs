@@ -175,6 +175,21 @@ internal sealed class GamertagClaimServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task Approve_XuidLookup_OfAnAccountSomeoneSignsInWith_IsAConflict()
+    {
+        Context.XboxUsers.Add(XboxUser.FromXbox(777, "NewHolder"));
+        var person = User.Seed(userName: "person", id: 7);
+        Context.Users.Add(person);
+        await SeedPlaceholder("OldName", 100);
+        Context.UserLogins.Add(new UserLogin { UserId = 7, LoginProvider = "Xbox", ProviderKey = "777" });
+        var claim = GamertagClaim.FromXuidLookup(777, "OldName", "OLDNAME", 100, "NewHolder", Now);
+        Context.GamertagClaims.Add(claim);
+        await Context.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<GamertagClaimConflictException>(() => _service.Approve(claim.GamertagClaimID, CancellationToken.None));
+    }
+
+    [Test]
     public async Task AddHistory_NoSuchAccount_Throws()
     {
         var request = new AddGamertagHistoryRequest { XboxUserID = 123, Gamertag = "Gamertag" };

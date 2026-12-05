@@ -503,6 +503,9 @@ internal sealed class UserMergeServiceUnitTests : ApplicationDbContextTests
         // A placeholder: the only other user that can hold it as a main while the source signs in with it
         Context.Users.Add(User.Seed(userName: "third", isDummyUser: true, discordUserID: 111));
         await Context.SaveChangesAsync();
+        // The sign-in is the source's alone, as when it had it before the placeholder was made
+        await Context.UserLogins.Where(l => l.ProviderKey == "111").ExecuteDeleteAsync();
+        Context.ChangeTracker.Clear();
         await AddLogin(from.Id, "Discord", "111");
 
         await _service.Merge(to.Id, from.Id);

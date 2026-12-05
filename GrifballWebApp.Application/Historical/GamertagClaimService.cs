@@ -1,4 +1,5 @@
 using GrifballWebApp.Application.Database;
+using GrifballWebApp.Application.Identity;
 using GrifballWebApp.Domain.Archive;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
@@ -222,6 +223,9 @@ public class GamertagClaimService
             // When nobody holds the account the placeholder becomes its user: an import placeholder is tied to none, so
             // that tie (User.TieToXbox) isn't refused either
             var placeholder = await _context.Users.FirstAsync(u => u.Id == placeholderId, ct);
+            if (owner is null && claim.XboxUserID is long tying
+                && !await _context.CanGivePlaceholder(placeholder, User.XboxLoginProvider, tying, ct))
+                throw new GamertagClaimConflictException($"Someone signs in with Xbox account {tying} already; merge by hand.");
             if (!placeholder.IsImportPlaceholder
                 || (owner is null && claim.XboxUserID is long claimXuid && placeholder.TieToXbox(claimXuid) is not XboxTie.Tied))
                 throw new GamertagClaimConflictException($"User {placeholderId} is no longer an unlinked placeholder (historical:<gamertag>); reject the claim or merge by hand.");

@@ -587,9 +587,9 @@ public class UserMergeAuditTests
 
     [TestCase(false)]
     [TestCase(true)]
-    public async Task Undo_OfAPlaceholderMerge_TakesBackTheLoginTheMergeGave(bool discord)
+    public async Task Undo_OfAPlaceholderMerge_GivesThePlaceholderItsLoginBack(bool discord)
     {
-        // The placeholder has no logins: the target's is the one the main-account rule adds as it takes the account
+        // The placeholder's login moves to the target with the account
         var target = User.Seed(userName: "target");
         if (discord)
             _context.DiscordUsers.Add(DiscordUser.FromDiscord(7, "seven"));
@@ -606,11 +606,12 @@ public class UserMergeAuditTests
 
         _context.ChangeTracker.Clear();
         var restored = await _context.Users.SingleAsync(u => u.Id == source.Id);
-        var left = await _context.UserLogins.CountAsync(l => l.UserId == target.Id || l.UserId == source.Id);
+        var onTarget = await _context.UserLogins.CountAsync(l => l.UserId == target.Id);
+        var onSource = await _context.UserLogins.CountAsync(l => l.UserId == source.Id);
         using (Assert.EnterMultipleScope())
         {
             Assert.That(merged, Is.EqualTo(1));
-            Assert.That(left, Is.Zero, "Nobody signs in with it again: it is the placeholder's");
+            Assert.That((onTarget, onSource), Is.EqualTo((0, 1)), "It is the placeholder's again");
             Assert.That(discord ? restored.DiscordUserID : restored.XboxUserID, Is.EqualTo(discord ? 7 : 20));
         }
     }
@@ -635,7 +636,7 @@ public class UserMergeAuditTests
     }
 
     [Test]
-    public async Task Undo_OfAMergeMadeBeforeMergesRecordedLogins_TakesBackTheLoginTheMergeLeft()
+    public async Task Undo_OfAMergeMadeBeforeMergesRecordedLogins_GivesBackTheLoginTheMergeLeft()
     {
         // The migration gave the target a login for what an earlier merge gave it, which that merge's record never heard of
         var target = User.Seed(userName: "target");
@@ -660,7 +661,7 @@ public class UserMergeAuditTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That((await _context.Users.SingleAsync(u => u.Id == source.Id)).XboxUserID, Is.EqualTo(20));
-            Assert.That(await _context.UserLogins.AnyAsync(l => l.ProviderKey == "20"), Is.False, "Nobody signs in with the placeholder's account");
+            Assert.That((await _context.UserLogins.SingleAsync(l => l.ProviderKey == "20")).UserId, Is.EqualTo(source.Id), "It is the placeholder's again");
         }
     }
 

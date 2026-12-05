@@ -310,6 +310,29 @@ internal sealed class HistoricalImportServiceUnitTests : ApplicationDbContextTes
     }
 
     [Test]
+    public async Task Import_AGamertagOfAnAccountSomeoneSignsInWith_KeepsItsPlaceholderUntied_AndMakesNoSecond()
+    {
+        var account = XboxUser.FromXbox(500, "Now");
+        account.RecordPastGamertag("Benchy", null, null, GamertagHistorySource.Manual);
+        var person = User.Seed(userName: "person");
+        var placeholder = User.ImportPlaceholder("historical:Benchy", "Benchy", null);
+        Context.XboxUsers.Add(account);
+        Context.Users.AddRange(person, placeholder);
+        await Context.SaveChangesAsync();
+        Context.UserLogins.Add(new UserLogin { UserId = person.Id, LoginProvider = "Xbox", ProviderKey = "500" });
+        await Context.SaveChangesAsync();
+
+        await _service.Import(Input(Entry("Winter League 2019", "halo3", "AGLA", false, Player("Benchy", team: "Hens", wins: 1, losses: 1))));
+
+        Context.ChangeTracker.Clear();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await Context.Users.CountAsync(u => u.IsDummyUser), Is.EqualTo(1));
+            Assert.That((await Context.PlayerSeasonStats.AsNoTracking().SingleAsync()).UserID, Is.EqualTo(placeholder.Id));
+        }
+    }
+
+    [Test]
     public async Task Import_AStandingsRowOfLossesOnly_IsARecordOfNoWins()
     {
         // A sheet that leaves the Wins cell blank for a team that won nothing

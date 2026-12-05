@@ -55,7 +55,7 @@ public class IdentityControllerActionTests
             .Returns(ci => ci.Arg<Func<Task<bool>>>()());
 
         _controller = new IdentityController(Substitute.For<ILogger<IdentityController>>(), _userManager, _signInManager,
-            _optionsMonitor, new FixedTimeProvider(Now), _userManagementService, _discordLinks, _xbox);
+            _optionsMonitor, new FixedTimeProvider(Now), _userManagementService, _discordLinks, _xbox, Substitute.For<IPlaceholderTakeover>());
     }
 
     // ---------- Login ----------
