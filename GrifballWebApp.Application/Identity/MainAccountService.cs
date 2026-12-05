@@ -84,13 +84,11 @@ public class MainAccountService : IMainAccountService
         var login = await _context.UserLogins.FirstOrDefaultAsync(l => l.LoginProvider == loginProvider && l.ProviderKey == key, ct);
         if (login is not null && login.UserId != userId)
         {
-            // A placeholder's login, wanted as this user's main: making it the main merges the placeholder, the login with it. What
-            // the records say first (CodeQL's cs/user-controlled-bypass)
-            if (!await IsAPlaceholdersMain(login.UserId, loginProvider, id, ct) || !main)
-                return $"That {loginProvider} account is a sign-in of another user ({login.UserId}). Merge the two, or remove it there first.";
-            var user = await _context.Users.Include(u => u.XboxUser).FirstAsync(u => u.Id == userId, ct);
-            await _context.LoadLogins(user, ct);
-            return loginProvider == Xbox ? await MakeXboxMain(user, id, ct) : await MakeDiscordMain(user, id, ct);
+            var anothers = $"That {loginProvider} account is a sign-in of another user ({login.UserId}). Merge the two, or remove it there first.";
+            if (!await IsAPlaceholdersMain(login.UserId, loginProvider, id, ct))
+                return anothers;
+            // A placeholder's login, wanted as this user's main: making it the main merges the placeholder, the login with it
+            return main ? await MakeMainFromPlaceholder(userId, loginProvider, id, ct) : anothers;
         }
         if (login is null)
         {
@@ -98,6 +96,13 @@ public class MainAccountService : IMainAccountService
             await _context.SaveChangesAsync(ct);
         }
         return main ? await SetMainInTransaction(userId, loginProvider, id, ct) : null;
+    }
+
+    private async Task<string?> MakeMainFromPlaceholder(int userId, string loginProvider, long id, CancellationToken ct)
+    {
+        var user = await _context.Users.Include(u => u.XboxUser).FirstAsync(u => u.Id == userId, ct);
+        await _context.LoadLogins(user, ct);
+        return loginProvider == Xbox ? await MakeXboxMain(user, id, ct) : await MakeDiscordMain(user, id, ct);
     }
 
     private Task<bool> IsAPlaceholdersMain(int userId, string loginProvider, long id, CancellationToken ct)
