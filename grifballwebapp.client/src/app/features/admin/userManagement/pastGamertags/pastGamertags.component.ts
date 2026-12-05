@@ -66,6 +66,23 @@ export class PastGamertagsComponent {
     this.store.remove(row.xboxGamertagHistoryID);
   }
 
+  // Checking an account with Halo: one that may have been renamed.
+  readonly checkAccount = signal('');
+  readonly checking = this.store.checking;
+  readonly checks = this.store.checks;
+  readonly checkError = this.store.checkError;
+
+  /** Checks what was typed; when it is one account, the page shows it. */
+  check(): void {
+    const account = this.checkAccount().trim();
+    if (!account || this.checking())
+      return;
+    this.store.check(account, checks => {
+      if (checks.length === 1)
+        this.xuidQuery.set(checks[0].xboxUserID);
+    });
+  }
+
   // The add-a-gamertag form.
   readonly newGamertag = signal('');
   readonly newFirstSeen = signal('');
