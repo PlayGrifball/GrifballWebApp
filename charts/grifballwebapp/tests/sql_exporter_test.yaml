@@ -27,7 +27,7 @@ tests:
         documentIndex: 1
       - equal: { path: spec.template.spec.automountServiceAccountToken, value: false }
         documentIndex: 1
-      - matchRegex: { path: "data['sql_exporter.yml']", pattern: 'collectors: \["mssql_standard","mssql_io_writes","mssql_io_reads"\]' }
+      - matchRegex: { path: "data['sql_exporter.yml']", pattern: 'collectors: \["mssql_standard","mssql_io_writes","mssql_io_reads","mssql_availability_group"\]' }
         documentIndex: 0
       - matchRegex: { path: "data['mssql_standard.collector.yml']", pattern: "collector_name: mssql_standard" }
         documentIndex: 0
@@ -40,6 +40,8 @@ tests:
       - matchRegex: { path: "data['mssql_io_reads.collector.yml']", pattern: "metric_name: mssql_io_file_read_stall_seconds\n" }
         documentIndex: 0
       - matchRegex: { path: "data['mssql_io_reads.collector.yml']", pattern: "metric_name: mssql_io_file_read_bytes\n" }
+        documentIndex: 0
+      - matchRegex: { path: "data['mssql_availability_group.collector.yml']", pattern: "collector_name: mssql_availability_group" }
         documentIndex: 0
 
   # The IO collectors' series name the server they came from (after an availability-group failover
@@ -73,6 +75,58 @@ tests:
       - matchRegex: { path: "data['mssql_standard.collector.yml']", pattern: "COALESCE\\(DB_NAME\\(a\\.database_id\\), CONCAT\\('id:', a\\.database_id\\)\\) AS \\[db\\]" }
       - matchRegex: { path: "data['mssql_io_reads.collector.yml']", pattern: "COALESCE\\(DB_NAME\\(a\\.database_id\\), CONCAT\\('id:', a\\.database_id\\)\\) AS \\[db\\]" }
       - matchRegex: { path: "data['mssql_io_writes.collector.yml']", pattern: "COALESCE\\(DB_NAME\\(a\\.database_id\\), CONCAT\\('id:', a\\.database_id\\)\\) AS \\[db\\]" }
+
+  # The availability group collector: on by default, so it must be quiet on a standalone server (every query asks
+  # IsHadrEnabled first), keep the witness (a configuration-only replica, which holds no databases) out of the
+  # database series and the synchronization health, and label every series with the server it came from.
+  - it: ships the availability group collector, safe on a server without HADR
+    documentIndex: 0
+    set:
+      sqlExporter.enabled: true
+    asserts:
+      - matchRegex: { path: "data['mssql_availability_group.collector.yml']", pattern: "metric_name: mssql_ag_replica_role\n" }
+      - matchRegex: { path: "data['mssql_availability_group.collector.yml']", pattern: "metric_name: mssql_ag_replica_connected\n" }
+      - matchRegex: { path: "data['mssql_availability_group.collector.yml']", pattern: "metric_name: mssql_ag_replica_synchronization_health\n" }
+      - matchRegex: { path: "data['mssql_availability_group.collector.yml']", pattern: "metric_name: mssql_ag_database_synchronization_state\n" }
+      - matchRegex: { path: "data['mssql_availability_group.collector.yml']", pattern: "metric_name: mssql_ag_database_log_send_queue_bytes\n" }
+      - matchRegex: { path: "data['mssql_availability_group.collector.yml']", pattern: "metric_name: mssql_ag_database_redo_queue_bytes\n" }
+      - matchRegex: { path: "data['mssql_availability_group.collector.yml']", pattern: "metric_name: mssql_ag_database_secondary_lag_seconds\n" }
+      - matchRegex: { path: "data['mssql_availability_group.collector.yml']", pattern: "metric_name: mssql_ag_database_commit_lag_seconds\n" }
+      # Both queries check HADR is on.
+      - matchRegex: { path: "data['mssql_availability_group.collector.yml']", pattern: "(?s)query_name: mssql_ag_replicas\n.*WHERE CAST\\(SERVERPROPERTY\\('IsHadrEnabled'\\) AS int\\) = 1\n.*query_name: mssql_ag_databases\n.*WHERE CAST\\(SERVERPROPERTY\\('IsHadrEnabled'\\) AS int\\) = 1\n" }
+      - matchRegex: { path: "data['mssql_availability_group.collector.yml']", pattern: "(?s)query_name: mssql_ag_databases\n.*AND ar\\.availability_mode <> 4\n" }
+      - matchRegex: { path: "data['mssql_availability_group.collector.yml']", pattern: "CASE WHEN ar\\.availability_mode <> 4 THEN rs\\.synchronization_health END" }
+      - matchRegex: { path: "data['mssql_availability_group.collector.yml']", pattern: "SERVERPROPERTY\\('ServerName'\\) AS nvarchar\\(128\\)\\) AS \\[server\\]" }
+      - matchRegex: { path: "data['mssql_availability_group.collector.yml']", pattern: "COALESCE\\(adc\\.database_name, DB_NAME\\(drs\\.database_id\\), CONCAT\\('id:', drs\\.database_id\\)\\) AS \\[db\\]" }
+      - matchRegex: { path: "data['mssql_availability_group.collector.yml']", pattern: "key_labels: \\[server, ag, replica, availability_mode\\]\n" }
+      - matchRegex: { path: "data['mssql_availability_group.collector.yml']", pattern: "key_labels: \\[server, ag, replica, availability_mode, db\\]\n" }
+      - notMatchRegex: { path: "data['mssql_availability_group.collector.yml']", pattern: "(?i)as varchar" }
+
+  - it: leaves the availability group collector out for PostgreSQL
+    documentIndex: 0
+    set:
+      database.provider: postgres
+      sqlExporter.enabled: true
+    asserts:
+      - notExists: { path: "data['mssql_availability_group.collector.yml']" }
+      - matchRegex: { path: "data['sql_exporter.yml']", pattern: 'collectors: \["pg_standard"\]' }
+
+  # With the chart's availability group the exporter reads the sqlserver Service, which selects the primary (the
+  # only replica that sees every other one): no address of its own to follow a failover with.
+  - it: reads the primary through the sqlserver Service with an availability group
+    documentIndex: 1
+    set:
+      sqlExporter.enabled: true
+      mssql.availabilityGroup.enabled: true
+      migrations.backup.log.enabled: true
+    asserts:
+      - contains: { path: "spec.template.spec.containers[0].env", content: { name: DB_HOST, value: sqlserver } }
+
+  - it: refuses an extra collector file named like the availability group collector
+    set:
+      sqlExporter: { enabled: true, extraCollectorFiles: { mine.collector.yml: "collector_name: mssql_availability_group" } }
+    asserts:
+      - failedTemplate: { errorPattern: "sqlExporter.extraCollectorFiles: mine.collector.yml clashes with the chart's mssql_availability_group collector" }
 
   # An extra collector file can't replace a built-in one: the same file name would be the same
   # ConfigMap key twice, and the same collector_name stops sql_exporter from starting.

@@ -159,7 +159,8 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         u.IsDummyUser && u.XboxUserID == null && u.UserName != null && u.UserName.ToUpper().StartsWith(UpperImportPlaceholderPrefix);
 
     /// <summary>
-    /// An Xbox placeholder as it was made (GamertagMatching.EnsureXboxPlaceholdersAsync) and left alone since: a dummy user
+    /// An Xbox placeholder as it was made (GamertagMatching.EnsureXboxPlaceholdersAsync) and left alone since (still shown by the
+    /// gamertag it was made with, though its account has been renamed): a dummy user
     /// named with <see cref="ImportPlaceholderPrefix"/> (any case), holding an Xbox account, shown by that account's gamertag,
     /// with no Discord link, email, password, region or lockout, and never edited (<see cref="ModifiedByID"/> unset). Anything
     /// more (an archive or merge link, a sign-in, a sysadmin's rename or edit) makes it someone's. For queries.
@@ -167,7 +168,8 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
     public static readonly Expression<Func<User, bool>> IsUntouchedXboxPlaceholderExpression = u =>
         u.IsDummyUser && u.XboxUserID != null && u.UserName != null && u.UserName.ToUpper().StartsWith(UpperImportPlaceholderPrefix)
         && u.DiscordUserID == null && u.Email == null && u.PasswordHash == null && u.RegionID == null && u.LockoutEnd == null
-        && u.ModifiedByID == null && (u.DisplayName == null || u.DisplayName == u.XboxUser!.Gamertag);
+        && u.ModifiedByID == null && (u.DisplayName == null || u.DisplayName == u.XboxUser!.Gamertag
+            || u.XboxUser!.PastGamertags.Any(h => h.Gamertag == u.DisplayName));
 #pragma warning restore CA1862
 
     /// <summary>An import placeholder not yet tied to an Xbox account: the one definition, for a loaded user. Inside a

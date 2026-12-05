@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import type { AddGamertagHistoryRequest, PastGamertagDto } from '@api/models';
+import type { AddGamertagHistoryRequest, GamertagCheckDto, PastGamertagDto } from '@api/models';
 import { GamertagClaimsService } from '@api/services/gamertag-claims.service';
 import { nullWhenNotFound } from '@core/http/nullWhenNotFound';
 import { problemText } from '@shared/errorText';
@@ -48,6 +48,14 @@ export class PastGamertagsStore {
   private readonly _addError = signal<string | null>(null);
   readonly addError = this._addError.asReadonly();
 
+  private readonly _checking = signal(false);
+  readonly checking = this._checking.asReadonly();
+  private readonly _checks = signal<GamertagCheckDto[]>([]);
+  /** What the last check with Halo found (none before one, or after one that failed). */
+  readonly checks = this._checks.asReadonly();
+  private readonly _checkError = signal<string | null>(null);
+  readonly checkError = this._checkError.asReadonly();
+
   constructor() {
     // An account's gamertags changed (a rename seen, a row added or removed): the account shown again, in place
     liveReload(() => this.query.value() ? [LiveTopics.staffUsers] : [], () => this.past.reload());
@@ -64,6 +72,26 @@ export class PastGamertagsStore {
       error: (error: HttpErrorResponse) => {
         this._removing.set(null);
         this.snackBar.open(problemText(error, "Couldn't remove that gamertag."), 'Close');
+      },
+    });
+  }
+
+  /** Asks Halo now about an XUID or gamertag; `found` runs with the accounts it checked, and the account shown is looked up again. */
+  check(account: string, found: (checks: GamertagCheckDto[]) => void): void {
+    this._checking.set(true);
+    this._checkError.set(null);
+    this._checks.set([]);
+    this.api.checkGamertag({ body: { account } }).subscribe({
+      next: checks => {
+        this._checking.set(false);
+        this._checks.set(checks);
+        found(checks);
+        if (this.query.value())
+          this.past.reload();
+      },
+      error: (error: HttpErrorResponse) => {
+        this._checking.set(false);
+        this._checkError.set(problemText(error, "Couldn't check with Halo."));
       },
     });
   }

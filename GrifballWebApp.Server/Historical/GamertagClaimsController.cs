@@ -2,6 +2,7 @@ using GrifballWebApp.Domain.Archive;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using GrifballWebApp.Application.Historical;
+using GrifballWebApp.Infrastructure.HaloInfinite;
 using GrifballWebApp.Infrastructure.Historical;
 using GrifballWebApp.Server.Mcp;
 
@@ -27,8 +28,12 @@ public class GamertagClaimsController : ControllerBase
     private readonly XuidLookupSignal _signal;
     private readonly DuplicateSuggestionService? _duplicates;
 
-    public GamertagClaimsController(GamertagClaimService claims, XuidLookupService lookups, XuidLookupSignal signal, DuplicateSuggestionService? duplicates = null)
+    private readonly GamertagRefreshService? _refresh;
+
+    public GamertagClaimsController(GamertagClaimService claims, XuidLookupService lookups, XuidLookupSignal signal, DuplicateSuggestionService? duplicates = null,
+        GamertagRefreshService? refresh = null)
     {
+        _refresh = refresh;
         _claims = claims;
         _lookups = lookups;
         _signal = signal;
@@ -91,6 +96,14 @@ public class GamertagClaimsController : ControllerBase
         var result = await _claims.PastGamertags(xboxUserID, userID, ct);
         return result is null ? this.NotFoundProblem("There is no such Xbox account") : result;
     }
+
+    /// <summary>Asks Halo now what gamertag an Xbox account has, by XUID or gamertag, and keeps the old one if it was renamed.</summary>
+    [HttpPost("past-gamertags/check", Name = "CheckGamertag")]
+    [AllowAccessToken]
+    [ProducesResponseType<List<GamertagCheckDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    public Task<List<GamertagCheckDto>> CheckGamertag([FromBody] CheckGamertagRequest request, CancellationToken ct)
+        => _refresh!.CheckAsync(request.Account, ct);
 
     /// <summary>Removes a past gamertag entry that was added in error.</summary>
     [HttpPost("past-gamertags/{historyID:int}/remove", Name = "RemoveGamertagHistory")]
