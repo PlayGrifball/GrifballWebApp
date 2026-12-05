@@ -107,6 +107,20 @@ describe('ProfileIdentityComponent', () => {
     save.flush(null, { status: 204, statusText: 'No Content' });
   });
 
+  it("offers the Spartan's full body, neutral or in its in-game pose, and saves it", async () => {
+    http.expectOne(claimsUrl).flush([]);
+    await settle();
+    const select = el().querySelector<HTMLSelectElement>('#pi-picture')!;
+    expect(Array.from(select.options).map(o => o.value)).toEqual(['Spartan', 'NeutralBody', 'StanceBody', 'Emblem', 'GamerPicture']);
+    for (const profilePicture of ['NeutralBody', 'StanceBody']) {
+      select.value = profilePicture;
+      select.dispatchEvent(new Event('change'));
+      const save = http.expectOne('/api/me/profile-picture');
+      expect(save.request.body).toEqual({ profilePicture });
+      save.flush(null, { status: 204, statusText: 'No Content' });
+    }
+  });
+
   it('puts the picture select back to what is saved when saving fails', async () => {
     fixture.componentRef.setInput('profilePicture', 'GamerPicture');
     http.expectOne(claimsUrl).flush([]);

@@ -19109,10 +19109,12 @@
         "enum": [
           "Emblem",
           "GamerPicture",
-          "Spartan"
+          "Spartan",
+          "NeutralBody",
+          "StanceBody"
         ],
         "type": "string",
-        "description": "Which image stands for a user on the site: their Spartan headshot, Halo emblem or gamer picture; the others are the fallback when it is not stored."
+        "description": "Which image stands for a user on the site: their Spartan (headshot or full body), Halo emblem or gamer picture; the others are the fallback when it is not stored."
       },
       "ProfileStatsDto": {
         "required": [
