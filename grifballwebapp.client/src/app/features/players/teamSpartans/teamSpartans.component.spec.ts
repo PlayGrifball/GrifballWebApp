@@ -218,7 +218,7 @@ describe('TeamSpartansComponent', () => {
     await new Promise<void>(resolve => setTimeout(resolve));
 
     // The one in flight finishes; the next is never asked for
-    expect(placed.length).toBe(1);
+    expect(placed).toHaveSize(1);
     expect(disposed).toBe(1);
   });
 
