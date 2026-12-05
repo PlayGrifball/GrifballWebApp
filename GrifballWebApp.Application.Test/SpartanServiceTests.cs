@@ -410,6 +410,20 @@ internal sealed class SpartanServiceTests : ApplicationDbContextTests
         }
     }
 
+    [TestCase(ProfilePictureChoice.Spartan, "neutral-head")]
+    [TestCase(ProfilePictureChoice.NeutralBody, "neutral-body")]
+    [TestCase(ProfilePictureChoice.StanceBody, "neutral-body")]
+    [TestCase(ProfilePictureChoice.Emblem, null)]
+    public async Task TheSpartanPicture_ForAChoice_IsTheNearestRenderedFile(ProfilePictureChoice choice, string? file)
+    {
+        await StoreFileAsync("neutral-head", [1], Start.UtcDateTime);
+        await StoreFileAsync("neutral-body", [2], Start.UtcDateTime);
+
+        var shown = await new XboxImageService(Context).GetSpartanPictureAsync(_userId, choice);
+
+        Assert.That(shown?.Name, Is.EqualTo(file));
+    }
+
     [Test]
     public async Task TheSpartanHeadshot_OfARenderWithNoRenderedAt_IsVersionedByTheEpoch()
     {
