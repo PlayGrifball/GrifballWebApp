@@ -30,6 +30,12 @@ export const lineupOrder = <T extends Pick<LineupPlayer, 'isCaptain'>>(players: 
   return [...left.reverse(), ...captains, ...right];
 };
 
+/** The render's time is in the address, so a new render is not shown from the cache of an old one. */
+const modelUrl = (userID: number, renderedAt: string | null): string => {
+  const version = renderedAt ? '?v=' + encodeURIComponent(renderedAt) : '';
+  return `/api/users/${userID}/spartan/glb${version}`;
+};
+
 /** The team's players who have a 3D Spartan, in the order they stand; loaded again when the roster changes. */
 @Injectable()
 export class TeamSpartansStore {
@@ -41,10 +47,7 @@ export class TeamSpartansStore {
     params: () => this.players.value(),
     stream: ({ params }) => params.length === 0 ? of([]) : forkJoin(params.map(player =>
       this.api.getUserSpartan({ userId: player.userID }).pipe(
-        // The render's time is in the address, so a new render is not shown from the cache of an old one
-        map(profile => profile.files.includes('glb')
-          ? { ...player, url: `/api/users/${player.userID}/spartan/glb${profile.renderedAt ? `?v=${encodeURIComponent(profile.renderedAt)}` : ''}` }
-          : null),
+        map(profile => profile.files.includes('glb') ? { ...player, url: modelUrl(player.userID, profile.renderedAt) } : null),
         // One player's Spartan that cannot be read leaves only them out
         catchError(() => of(null)),
       ))).pipe(map(found => lineupOrder(found.filter((s): s is LineupSpartan => s !== null)))),

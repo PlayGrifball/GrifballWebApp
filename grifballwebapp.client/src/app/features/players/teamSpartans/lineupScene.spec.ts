@@ -17,14 +17,24 @@ describe('createLineupScene', () => {
   let onScreen: (seen: boolean) => void;
   let watched: jasmine.Spy;
 
+  const realObserver = window.IntersectionObserver;
+
   beforeEach(async () => {
     await skipHeavyGraphics();
     watched = jasmine.createSpy('disconnect');
-    spyOn(window, 'IntersectionObserver').and.callFake((callback: IntersectionObserverCallback) => {
-      onScreen = seen => callback([{ isIntersecting: seen } as IntersectionObserverEntry], {} as IntersectionObserver);
-      return { observe: () => undefined, unobserve: () => undefined, disconnect: watched, takeRecords: () => [] } as unknown as IntersectionObserver;
-    });
+    const disconnect = watched;
+    window.IntersectionObserver = class {
+      constructor(callback: IntersectionObserverCallback) {
+        onScreen = seen => callback([{ isIntersecting: seen } as IntersectionObserverEntry], this as unknown as IntersectionObserver);
+      }
+      observe(): void { /* the test says when it is on screen */ }
+      unobserve(): void { /* nothing to stop */ }
+      disconnect(): void { disconnect(); }
+      takeRecords(): IntersectionObserverEntry[] { return []; }
+    } as unknown as typeof IntersectionObserver;
   });
+
+  afterEach(() => { window.IntersectionObserver = realObserver; });
 
   const reducedMotion = (reduced: boolean) => {
     const matchMedia = window.matchMedia.bind(window);
@@ -70,20 +80,21 @@ describe('createLineupScene', () => {
 
   it('draws only while the row is on screen', async () => {
     if (!webgl) { pending('This browser has no WebGL.'); return; }
-    const THREE = await import('three');
-    const loop = spyOn(THREE.WebGLRenderer.prototype, 'setAnimationLoop').and.callThrough();
+    const frames = window.requestAnimationFrame as jasmine.Spy<typeof window.requestAnimationFrame>;
+    const cancel = spyOn(window, 'cancelAnimationFrame');
     const scene = await createLineupScene(document.createElement('canvas'), 3, log());
+    const before = frames.calls.count();
 
     onScreen(true);
-    expect(loop.calls.mostRecent().args[0]).toEqual(jasmine.any(Function));
+    expect(frames.calls.count()).toBe(before + 1);
     onScreen(false);
-    expect(loop.calls.mostRecent().args[0]).toBeNull();
+    expect(cancel).toHaveBeenCalled();
 
     scene.dispose();
     expect(watched).toHaveBeenCalled();
     // Disposed, it stays stopped
     onScreen(true);
-    expect(loop.calls.mostRecent().args[0]).toBeNull();
+    expect(frames.calls.count()).toBe(before + 1);
   }, 30000);
 
   for (const { motion, reduced, index, x } of [
