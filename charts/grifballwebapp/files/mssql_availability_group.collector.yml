@@ -7,13 +7,18 @@
 # group has no primary as far as these series go, which is worth an alert either way.
 #
 # A server without HADR (SERVERPROPERTY('IsHadrEnabled') = 0, any standalone SQL Server) returns no rows and no error,
-# so the collector is safe to run everywhere. A configuration-only replica (the witness, CONFIGURATION_ONLY) holds no
-# databases: it has replica series (role, connected) but no synchronization health, which SQL Server rolls up from
-# databases it doesn't have, and no database series.
+# so the collector is safe on by default on SQL Server 2016 or later. Older servers can't compile the queries
+# (secondary_lag_seconds, DATEDIFF_BIG; the HADR check runs only after that) and fail every scrape: leave it out of
+# sqlExporter.collectors there. A configuration-only replica (the witness, CONFIGURATION_ONLY) holds no databases: it
+# has replica series (role, connected; SQL Server reports its role as SECONDARY, so count data secondaries by
+# availability_mode too) but no synchronization health, which SQL Server rolls up from databases it doesn't have, and
+# no database series.
 #
 # The server label is the instance the exporter reached (SERVERPROPERTY('ServerName')): after a failover the same
 # replica's series come from another server, as series of their own. availability_mode is SYNCHRONOUS_COMMIT,
-# ASYNCHRONOUS_COMMIT or CONFIGURATION_ONLY. A value SQL Server leaves NULL (the role of a remote replica that isn't
+# ASYNCHRONOUS_COMMIT or CONFIGURATION_ONLY; changing a replica's mode likewise starts new series. An idle,
+# synchronized synchronous secondary still shows a log send queue of a few tens of KB (60 KB on SQL Server 2025), so
+# alert on growth or size, not on > 0. A value SQL Server leaves NULL (the role of a remote replica that isn't
 # connected, the queues of the primary's own databases) is no sample rather than a zero. Database names come from
 # the group (sys.availability_databases_cluster), else DB_NAME, else the database id, so none share a label.
 #
@@ -24,7 +29,7 @@ collector_name: mssql_availability_group
 metrics:
   - metric_name: mssql_ag_replica_role
     type: gauge
-    help: 'Availability replica role: 0 resolving, 1 primary, 2 secondary.'
+    help: 'Availability replica role: 0 resolving, 1 primary, 2 secondary (the configuration-only witness too).'
     key_labels: [server, ag, replica, availability_mode]
     values: [role]
     query_ref: mssql_ag_replicas
@@ -48,7 +53,7 @@ metrics:
     query_ref: mssql_ag_databases
   - metric_name: mssql_ag_database_log_send_queue_bytes
     type: gauge
-    help: 'Log on the primary not yet sent to this secondary database, in bytes.'
+    help: 'Log on the primary not yet sent to this secondary database, in bytes (tens of KB even when idle and synchronized).'
     key_labels: [server, ag, replica, availability_mode, db]
     values: [log_send_queue]
     query_ref: mssql_ag_databases

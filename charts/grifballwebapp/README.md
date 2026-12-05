@@ -892,11 +892,11 @@ labelled `server` (the instance scraped), `ag`, `replica` and `availability_mode
 
 | Metric | Value |
 | --- | --- |
-| `mssql_ag_replica_role` | 0 resolving, 1 primary, 2 secondary (no sample while a remote replica's role is unknown) |
+| `mssql_ag_replica_role` | 0 resolving, 1 primary, 2 secondary, the witness included (no sample while a remote replica's role is unknown) |
 | `mssql_ag_replica_connected` | 1 connected, 0 disconnected |
 | `mssql_ag_replica_synchronization_health` | 0 not healthy, 1 partially healthy, 2 healthy |
 | `mssql_ag_database_synchronization_state` | 0 not synchronizing, 1 synchronizing, 2 synchronized, 3 reverting, 4 initializing |
-| `mssql_ag_database_log_send_queue_bytes` | log not yet sent to the secondary |
+| `mssql_ag_database_log_send_queue_bytes` | log not yet sent to the secondary (tens of KB even when idle and synchronized) |
 | `mssql_ag_database_redo_queue_bytes` | log the secondary received and hasn't redone |
 | `mssql_ag_database_secondary_lag_seconds` | how far the secondary is behind (`secondary_lag_seconds`) |
 | `mssql_ag_database_commit_lag_seconds` | the primary's last commit time minus the secondary's: what a failover now would lose |
@@ -907,7 +907,9 @@ holds no databases, so no database series and no synchronization health. With `m
 connects to the `sqlserver` Service, which selects the primary: the primary sees every replica, so one scrape covers
 the group, and the exporter follows a failover with the Service. A secondary sees only itself, so a scrape with no
 replica in role 1 means the exporter didn't reach a primary (none, or the Service hasn't followed yet). After a
-failover the series come from the new primary, with its `server` label. Needs SQL Server 2016 or later. CI runs the
+failover the series come from the new primary, with its `server` label; a replica's new `availability_mode` starts new
+series too. Needs SQL Server 2016 or later: an older server fails every scrape of it, so leave it out of
+`sqlExporter.collectors` there. CI runs the
 queries against a standalone server and a group with a witness (`tests/mssql-ag-collector/run.sh`).
 
 ## Network policies

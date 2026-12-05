@@ -86,12 +86,14 @@ EOF
   docker rm -f exporter >/dev/null 2>&1 || true
   docker run -d --name exporter --network "$net" -p 127.0.0.1:19399:9399 -v "$work/config:/config:ro" \
     "$exporter_image" -config.file=/config/sql_exporter.yml -web.listen-address=:9399 >/dev/null
-  local i
+  local i scraped=""
   for i in $(seq 1 30); do
-    if curl -fsS http://127.0.0.1:19399/metrics > "$work/metrics.txt" 2>/dev/null; then break; fi
+    if curl -fsS http://127.0.0.1:19399/metrics > "$work/metrics.txt" 2>/dev/null; then scraped=1; break; fi
     sleep 1
   done
   docker logs exporter > "$work/exporter.log" 2>&1
+  # Without a scrape the checks for absent series would pass on an empty file.
+  [[ -n "$scraped" ]] || { echo "FAIL: sql_exporter on $1 never answered"; cat "$work/exporter.log"; exit 1; }
 }
 has() { grep -qE "$1" "$work/metrics.txt"; }
 
@@ -197,7 +199,7 @@ echo "--- sql_exporter on the primary"
 scrape grif-mssql-0
 grep '^mssql_ag_' "$work/metrics.txt" || true
 for m in replica_role replica_connected replica_synchronization_health database_synchronization_state \
-  database_log_send_queue_bytes database_redo_queue_bytes database_commit_lag_seconds; do
+  database_log_send_queue_bytes database_redo_queue_bytes database_secondary_lag_seconds database_commit_lag_seconds; do
   has "^mssql_ag_$m\{" && ok "mssql_ag_$m" || fail "no mssql_ag_$m series"
 done
 has '^mssql_ag_replica_role\{ag="grif",availability_mode="SYNCHRONOUS_COMMIT",replica="grif-mssql-0",server="grif-mssql-0"\} 1$' \
