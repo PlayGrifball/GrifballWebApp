@@ -5,15 +5,13 @@ using GrifballWebApp.Application.Leaderboards;
 using GrifballWebApp.Application.Search;
 using GrifballWebApp.Application.Stats;
 using GrifballWebApp.Server.Commands;
-using Microsoft.Extensions.Caching.Distributed;
-using NSubstitute;
 
 namespace GrifballWebApp.Server.Test;
 
 /// <summary>
 /// BrowseCommandsHandler's unit tests, on a temp-file SQLite GrifballContext (#402). <see cref="Handler"/> covers the
 /// services that need nothing but it (HomeEventsService, QuickSearchService, MatchmakingStatsService);
-/// <see cref="DeepHandler"/> makes LeaderboardsService real too (IDistributedCache substituted, a miss every time),
+/// <see cref="DeepHandler"/> makes LeaderboardsService real too (its HybridCache keeping nothing, a miss every time),
 /// for Leaderboard and Rank.
 /// </summary>
 [TestFixture]
@@ -24,9 +22,9 @@ public class BrowseCommandsHandlerUnitTests : SqliteGrifballContextFixture
     private BrowseCommandsHandler Handler() => new(null!, new MatchmakingStatsService(Db), new HomeEventsService(new GrifballWebApp.Application.Seasons.SeasonVisibility(Db)), new QuickSearchService(Db, new GrifballWebApp.Application.Seasons.SeasonVisibility(Db)), null!, Urls());
 
     /// <summary>LeaderboardsService real too (IApplicationDbContext/SeasonStatsService/MatchmakingStatsService-backed;
-    /// IDistributedCache substituted, a miss every time), and the player lookup real.</summary>
+    /// its HybridCache keeping nothing, a miss every time), and the player lookup real.</summary>
     private BrowseCommandsHandler DeepHandler() => new(
-        new LeaderboardsService(Db, new SeasonStatsService(Db), new MatchmakingStatsService(Db), Substitute.For<IDistributedCache>(), new RecordingLogger<LeaderboardsService>()),
+        new LeaderboardsService(Db, new SeasonStatsService(Db), new MatchmakingStatsService(Db), GrifballWebApp.Infrastructure.Test.HybridCaches.Uncached(), new GrifballWebApp.Application.Leaderboards.MemoryLeaderboardsGeneration()),
         new MatchmakingStatsService(Db), new HomeEventsService(new GrifballWebApp.Application.Seasons.SeasonVisibility(Db)), new QuickSearchService(Db, new GrifballWebApp.Application.Seasons.SeasonVisibility(Db)), new CommandLookups(Db, null!, new GrifballWebApp.Application.XboxAccounts.XboxAccountService(Db), new GrifballWebApp.Application.Seasons.SeasonVisibility(Db)), Urls());
 
     [Test]

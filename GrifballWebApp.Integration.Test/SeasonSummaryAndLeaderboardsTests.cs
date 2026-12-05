@@ -220,7 +220,7 @@ public class SeasonSummaryAndLeaderboardsTests
         await _context.SeedChampionsAsync(later.SeasonID, "Open", relentless.TeamID, null, null);
         _context.ChangeTracker.Clear();
 
-        var boards = await new LeaderboardsController(new GrifballWebApp.Application.Leaderboards.LeaderboardsService(_context, new GrifballWebApp.Application.Stats.SeasonStatsService(_context), new GrifballWebApp.Application.LateLeague.MatchmakingStatsService(_context), new Microsoft.Extensions.Caching.Distributed.MemoryDistributedCache(Microsoft.Extensions.Options.Options.Create(new Microsoft.Extensions.Caching.Memory.MemoryDistributedCacheOptions())), Microsoft.Extensions.Logging.Abstractions.NullLogger<GrifballWebApp.Application.Leaderboards.LeaderboardsService>.Instance)).GetLeaderboards(null, CancellationToken.None);
+        var boards = await new LeaderboardsController(new GrifballWebApp.Application.Leaderboards.LeaderboardsService(_context, new GrifballWebApp.Application.Stats.SeasonStatsService(_context), new GrifballWebApp.Application.LateLeague.MatchmakingStatsService(_context), GrifballWebApp.Infrastructure.Test.HybridCaches.InMemory(), new GrifballWebApp.Application.Leaderboards.MemoryLeaderboardsGeneration())).GetLeaderboards(null, CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {
@@ -475,7 +475,7 @@ public class SeasonSummaryAndLeaderboardsTests
             _context,
             new GrifballWebApp.Application.Stats.SeasonStatsService(_context),
             new GrifballWebApp.Application.LateLeague.MatchmakingStatsService(_context),
-            new Microsoft.Extensions.Caching.Distributed.MemoryDistributedCache(Microsoft.Extensions.Options.Options.Create(new Microsoft.Extensions.Caching.Memory.MemoryDistributedCacheOptions())), Microsoft.Extensions.Logging.Abstractions.NullLogger<GrifballWebApp.Application.Leaderboards.LeaderboardsService>.Instance));
+            GrifballWebApp.Infrastructure.Test.HybridCaches.InMemory(), new GrifballWebApp.Application.Leaderboards.MemoryLeaderboardsGeneration()));
 
     [Test]
     public async Task Leaderboards_AssignRanks_WithTies_StandardCompetitionRanking()

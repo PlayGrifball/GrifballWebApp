@@ -1,27 +1,28 @@
 using GrifballWebApp.Application.Spartan;
-using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using PlayGrifball.InfiniteSpartanRender.Client;
 
 namespace GrifballWebApp.Infrastructure.Spartan;
 
-/// <summary>The render service's catalog, kept for <see cref="Lifetime"/> so a profile edit does not ask it every time.</summary>
-public sealed class SpartanCatalogSource(InfiniteSpartanRenderClient client, IMemoryCache cache, ILogger<SpartanCatalogSource> logger)
+/// <summary>
+/// The render service's catalog, kept for <see cref="Lifetime"/> so a profile edit does not ask it every time, and asked
+/// once however many want it at the same time. A service that's down isn't kept: the next ask tries again.
+/// </summary>
+public sealed class SpartanCatalogSource(InfiniteSpartanRenderClient client, HybridCache cache, ILogger<SpartanCatalogSource> logger)
     : ISpartanCatalogSource
 {
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(5);
     private const string CacheKey = "spartan-render-catalog";
+    private static readonly HybridCacheEntryOptions Entry = new() { Expiration = Lifetime, LocalCacheExpiration = Lifetime };
 
     public async Task<Application.Spartan.SpartanCatalog?> Get(CancellationToken ct = default)
     {
-        if (cache.TryGetValue(CacheKey, out Application.Spartan.SpartanCatalog? known))
-            return known;
         try
         {
-            var catalog = Map(await client.GetCatalogAsync(ct));
-            cache.Set(CacheKey, catalog, Lifetime);
-            return catalog;
+            return await cache.GetOrCreateAsync(CacheKey, client,
+                static async (client, token) => Map(await client.GetCatalogAsync(token)), Entry, cancellationToken: ct);
         }
         catch (Exception e) when (e is HttpRequestException or SpartanRenderException or TaskCanceledException && !ct.IsCancellationRequested)
         {
@@ -61,6 +62,9 @@ public static class SpartanRenderServiceExtensions
             o.BaseAddress = new Uri(string.IsNullOrWhiteSpace(address) ? DefaultBaseAddress : address.Trim());
             o.ApiKey = configuration[ApiKeyKey];
         });
+        // The catalog's and the armor's HybridCache (the host's AddAppDistributedCache sets its limits, and Redis behind
+        // it), and the health check's memory
+        services.AddHybridCache();
         services.AddMemoryCache();
         services.AddScoped<ISpartanCatalogSource, SpartanCatalogSource>();
         return services;

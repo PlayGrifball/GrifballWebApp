@@ -26,7 +26,6 @@ using GrifballWebApp.Server.UserManagement;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 
@@ -145,7 +144,7 @@ public class ReadControllersUnitTests : SqliteGrifballContextFixture
     {
         var player = await AddUser(5, "Grifter1");
         var controller = new LeaderboardsController(new LeaderboardsService(Db, new SeasonStatsService(Db), new MatchmakingStatsService(Db),
-            Substitute.For<IDistributedCache>(), new RecordingLogger<LeaderboardsService>()));
+            GrifballWebApp.Infrastructure.Test.HybridCaches.Uncached(), new GrifballWebApp.Application.Leaderboards.MemoryLeaderboardsGeneration()));
 
         var boards = await controller.GetLeaderboards(null, CancellationToken.None);
         var rank = await controller.GetPlayerRank("Grifter1", null, null, CancellationToken.None);

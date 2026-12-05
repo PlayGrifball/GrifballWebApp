@@ -26,8 +26,6 @@ using GrifballWebApp.Application.Database;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Caching.Distributed;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -92,7 +90,7 @@ public class GrifToolsTests
         Options.Create(new YouTubeOptions()), NullLogger<VodService>.Instance);
 
     private LeaderboardsService Leaderboards() => new(_context, new SeasonStatsService(_context), new MatchmakingStatsService(_context),
-        new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions())), NullLogger<LeaderboardsService>.Instance);
+        GrifballWebApp.Infrastructure.Test.HybridCaches.InMemory(), new GrifballWebApp.Application.Leaderboards.MemoryLeaderboardsGeneration());
 
     private PlayerTools PlayerTools(ToolCaller caller) => new(caller,
         new ProfileStatsService(_context, new SeasonStatsService(_context), new MatchmakingStatsService(_context), _time),
@@ -522,7 +520,7 @@ public class GrifToolsTests
         => new ServiceCollection()
             .AddApplication(new ConfigurationBuilder().Build())
             .AddLogging()
-            .AddDistributedMemoryCache()
+            .AddSingleton(GrifballWebApp.Infrastructure.Test.HybridCaches.InMemory())
             .AddSingleton<TimeProvider>(_time)
             .AddSingleton<IApplicationDbContext>(_context)
             .AddSingleton(Substitute.For<IDataPullService>())

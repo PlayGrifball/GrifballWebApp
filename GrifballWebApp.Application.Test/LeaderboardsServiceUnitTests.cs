@@ -5,15 +5,12 @@ using GrifballWebApp.Application.Test.TestDoubles;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Domain.Shared;
-using Microsoft.Extensions.Caching.Distributed;
-using Microsoft.Extensions.Logging;
-using NSubstitute;
 
 namespace GrifballWebApp.Application.Test;
 
 /// <summary>
 /// LeaderboardsService against the fake IApplicationDbContext: a player's rank and the search it can be found by.
-/// IDistributedCache is substituted (a miss every time, as BrowseCommandsHandlerUnitTests.DeepHandler does for the
+/// Its HybridCache keeps nothing (a miss every time, as BrowseCommandsHandlerUnitTests.DeepHandler does for the
 /// same service in GrifballWebApp.Server.Test).
 /// </summary>
 [TestFixture]
@@ -29,8 +26,7 @@ internal sealed class LeaderboardsServiceUnitTests : ApplicationDbContextTests
     [SetUp]
     public void SetUp()
     {
-        var cache = Substitute.For<IDistributedCache>();
-        _service = new LeaderboardsService(Context, new SeasonStatsService(Context), new MatchmakingStatsService(Context), cache, Substitute.For<ILogger<LeaderboardsService>>());
+        _service = new LeaderboardsService(Context, new SeasonStatsService(Context), new MatchmakingStatsService(Context), TestHybridCache.Uncached(), new GrifballWebApp.Application.Leaderboards.MemoryLeaderboardsGeneration());
     }
 
     // GetAsync isn't covered here. Its Compute reads a team's titles as a nested collection (Tiers, for the

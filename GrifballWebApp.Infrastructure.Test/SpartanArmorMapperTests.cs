@@ -1,7 +1,7 @@
 using GrifballWebApp.Application.Spartan;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Infrastructure.Spartan;
-using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Caching.Hybrid;
 using NSubstitute;
 using Surprenant.Grunt.Core;
 using Surprenant.Grunt.Models;
@@ -32,12 +32,9 @@ public class SpartanArmorMapperTests
     ], ["111"], [], ["Reflection"]);
 
     private readonly IHaloInfiniteClient _halo = Substitute.For<IHaloInfiniteClient>();
-    private readonly MemoryCache _cache = new(new MemoryCacheOptions());
+    private readonly HybridCache _cache = HybridCaches.InMemory();
     private readonly List<string> _asked = [];
     private readonly List<TimeSpan> _waits = [];
-
-    [TearDown]
-    public void DisposeCache() => _cache.Dispose();
 
     private SpartanArmorMapper Mapper() => new(_halo, _cache)
     {
@@ -308,12 +305,14 @@ public class SpartanArmorMapperTests
 
         var error = await Assert.ThrowsAsync<HaloAnswerException>(() => Mapper().Map(Armor(), Catalog, CancellationToken.None));
         var nothing = await Assert.ThrowsAsync<HaloAnswerException>(() => Mapper().Map(Armor(a => a.CorePath = "cores/none.json"), Catalog, CancellationToken.None));
+        // Not remembered: asked again
+        await Assert.ThrowsAsync<HaloAnswerException>(() => Mapper().Map(Armor(), Catalog, CancellationToken.None));
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(error.Message, Is.EqualTo("Halo answered 500 for cores/mk7.json"));
             Assert.That(nothing.Message, Is.EqualTo("Halo gave no answer for cores/none.json"));
-            Assert.That(_cache.TryGetValue("spartan-item:cores/mk7.json", out _), Is.False);
+            await _halo.Received(2).GameCmsGetItem("cores/mk7.json", string.Empty);
         }
     }
 
