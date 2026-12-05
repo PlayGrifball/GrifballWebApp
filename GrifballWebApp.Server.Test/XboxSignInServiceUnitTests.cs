@@ -58,6 +58,16 @@ public class XboxSignInServiceUnitTests
     }
 
     [Test]
+    public async Task Link_ALoginAnotherUserTookDuringTheProof_IsAConflict()
+    {
+        _userManager.FindByLoginAsync("Xbox", "100").Returns((User?)null, User.Seed(id: 9, userName: "bob"));
+
+        var result = await _service.LinkAsync(5, _info);
+
+        Assert.That(result, Is.EqualTo(new XboxLinkResult(XboxSignInService.LinkedToAnotherUser, Conflict: true)));
+    }
+
+    [Test]
     public async Task Link_ALoginAnotherUserHas_IsAConflict_ProvingNothing()
     {
         _userManager.FindByLoginAsync("Xbox", "100").Returns(User.Seed(id: 9, userName: "bob"));

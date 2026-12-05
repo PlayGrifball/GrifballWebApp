@@ -80,6 +80,25 @@ internal sealed class HistoricalImportPlayersUnitTests : ApplicationDbContextTes
     }
 
     [Test]
+    public async Task ADiscordIdSomeoneSignsInWith_IsNotLinkedToThePlaceholder()
+    {
+        var alpha = await Placeholder("Alpha");
+        var person = User.Seed(userName: "person");
+        Context.Users.Add(person);
+        await Context.SaveChangesAsync();
+        Context.UserLogins.Add(new UserLogin { UserId = person.Id, LoginProvider = "Discord", ProviderKey = "42" });
+        await Context.SaveChangesAsync();
+
+        var report = await _service.Import(Players(new ArchivePlayerInput { Gamertag = "Alpha", DiscordId = "42" }));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.Warnings, Has.Some.EqualTo("Players lists: someone else signs in with Discord ID 42 of Alpha; not linked to the placeholder"));
+            Assert.That((await Context.Users.AsNoTracking().SingleAsync(u => u.Id == alpha.Id)).DiscordUserID, Is.Null);
+        }
+    }
+
+    [Test]
     public async Task ADiscordIdAnotherPlaceholderHas_IsLeftAsItIs()
     {
         await Placeholder("Alpha", discordUserID: 42);

@@ -1,3 +1,4 @@
+using GrifballWebApp.Application.Historical;
 using GrifballWebApp.Application.Identity;
 using GrifballWebApp.Application.Profile;
 using GrifballWebApp.Domain.Archive;
@@ -61,6 +62,46 @@ public class PlaceholderTakeoverTests
             Assert.That((forReal, forNobody), Is.EqualTo(((string?)null, (string?)null)));
             Assert.That((await _context.Users.SingleAsync(u => u.Id == real.Id)).UserName, Is.EqualTo("real"));
         }
+    }
+
+    [Test]
+    public async Task AFailedStep_LeavesThePlaceholderAsItWas()
+    {
+        var placeholder = await Add(User.ImportPlaceholder("historical:One", "One", 100));
+        _context.ChangeTracker.Clear();
+        // Identity refuses to save an account with no email, once it is told to require one
+        _userManager.Options.User.RequireUniqueEmail = true;
+
+        var refusal = await _takeover.TakeOver(placeholder.Id, "one", null);
+
+        _context.ChangeTracker.Clear();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refusal, Is.EqualTo("Failed to add role"));
+            Assert.That((await _context.Users.SingleAsync(u => u.Id == placeholder.Id)).IsDummyUser, Is.True);
+        }
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task AProvenAccountsPastThatCantBeJoined_UndoesTheTakeover(bool conflict)
+    {
+        var account = await _context.XboxUsers.Include(x => x.PastGamertags).SingleAsync(x => x.XboxUserID == 100);
+        account.RecordPastGamertag("Before", null, null, GamertagHistorySource.Manual);
+        var placeholder = await Add(User.ImportPlaceholder("historical:One", "One", 100));
+        await Add(User.ImportPlaceholder("historical:Before", "Before", null));
+        _context.ChangeTracker.Clear();
+        var merges = Substitute.For<IUserMergeService>();
+        merges.Merge(default, default, default, default).ThrowsAsyncForAnyArgs(conflict ? new MergeConflictException("Both played.") : new InvalidOperationException("boom"));
+        var takeover = new PlaceholderTakeover(_userManager, _context, merges, new GamertagMatching(_context), TimeProvider.System, NullLogger<PlaceholderTakeover>.Instance);
+
+        if (conflict)
+            Assert.That(await takeover.TakeOver(placeholder.Id, "one", 100), Does.Contain("could not be merged"));
+        else
+            await Assert.ThrowsAsync<InvalidOperationException>(() => takeover.TakeOver(placeholder.Id, "one", 100));
+
+        _context.ChangeTracker.Clear();
+        Assert.That((await _context.Users.SingleAsync(u => u.Id == placeholder.Id)).IsDummyUser, Is.True);
     }
 
     [Test]
