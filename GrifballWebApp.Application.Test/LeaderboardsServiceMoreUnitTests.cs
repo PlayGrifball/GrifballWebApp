@@ -243,19 +243,19 @@ internal sealed class LeaderboardsServiceMoreUnitTests : ApplicationDbContextTes
         await Invalidation(_generation).Handle(Event(typeof(PlayerSeasonStatsChanged)), CancellationToken.None);
 
         await _service.GetPlayerRankAsync(query: null, userId: 1, formats: null);
+        // Generation 1's kept: with the stats gone, a read is still what was cached
+        await Context.PlayerSeasonStats.ExecuteDeleteAsync();
+        var rank = await _service.GetPlayerRankAsync(query: null, userId: 1, formats: null);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(await Cached(CareersKey), Is.Null, "generation 0's careers gone from this process");
-            Assert.That(await Cached(RingsKey), Is.Null);
-            Assert.That(await Cached("leaderboards:v3:1:careers:all"), Is.Not.Null, "generation 1's kept");
+            // HybridCache's RemoveAsync removes from this process's memory and from Redis alike
             await _redis.Received(1).RemoveAsync(CareersKey, Arg.Any<CancellationToken>());
+            await _redis.Received(1).RemoveAsync(RingsKey, Arg.Any<CancellationToken>());
+            await _redis.DidNotReceive().RemoveAsync(Arg.Is<string>(k => k.StartsWith("leaderboards:v3:1:", StringComparison.Ordinal)), Arg.Any<CancellationToken>());
+            Assert.That((rank!.Kills.StatValue, rank.Kills.Rank), Is.EqualTo((100L, (int?)1)), "generation 1's kept");
         }
     }
-
-    /// <summary>What the cache holds under the key, without computing anything: null when it holds nothing.</summary>
-    private async Task<object?> Cached(string key) => await _cache.GetOrCreateAsync<object?>(key, _ => ValueTask.FromResult<object?>(null),
-        new HybridCacheEntryOptions { Flags = HybridCacheEntryFlags.DisableUnderlyingData });
 
     [Test]
     public async Task Handle_Should_MakeOneGeneration_When_OneSaveHasManyChanges()
