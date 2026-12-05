@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { AppLog } from '@core/telemetry/appLog';
-import { movingTriangle, skipHeavyGraphics, triangle, triangleWith, webgl } from '../profile/spartanViewer/testModels.spec';
+import { movingTriangle, skipHeavyGraphics, triangle, triangleWith, webgl } from '@shared/testing/spartanModels';
 import { createLineupScene, LINEUP_SCENE, LINEUP_SPACING, lineupWidth } from './lineupScene';
 
 describe('lineupWidth', () => {

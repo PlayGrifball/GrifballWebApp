@@ -1,4 +1,4 @@
-/** Test models and set-up for the 3D scenes' tests (the profile's viewer and a team's row of Spartans). */
+/** Test models and set-up for the 3D scenes' tests (a profile's viewer and a team's row of Spartans). */
 
 /**
  * Leaves out the scene's heavy graphics work, the room's reflections and the frames: software WebGL (CI has no GPU) is

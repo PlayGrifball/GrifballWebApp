@@ -3,7 +3,7 @@ import { AppLog } from '@core/telemetry/appLog';
 import { ENERGY_SWORD_EXTENSION } from './energySword';
 import { createSpartanScene, keepInView, releaseModel, SPARTAN_SCENE, SpartanScene, SpartanSceneFactory } from './spartanScene';
 import { SpartanViewerComponent } from './spartanViewer.component';
-import { movingTriangle, skipHeavyGraphics, triangle, triangleWith, webgl } from './testModels.spec';
+import { movingTriangle, skipHeavyGraphics, triangle, triangleWith, webgl } from '@shared/testing/spartanModels';
 
 describe('SpartanViewerComponent', () => {
   let shown: string[];
