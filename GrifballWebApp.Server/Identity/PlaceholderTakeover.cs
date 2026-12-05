@@ -25,7 +25,7 @@ public interface IPlaceholderTakeover
 /// <inheritdoc/>
 public partial class PlaceholderTakeover : IPlaceholderTakeover
 {
-    public const string NeedsSysadmin = "A placeholder account of past seasons has this sign-in, and it is locked or has staff roles. Contact a sysadmin.";
+    public const string NeedsSysadmin = "A placeholder account of past seasons has this sign-in, and it is locked or has roles of its own. Contact a sysadmin.";
 
     private readonly UserManager<User> _userManager;
     private readonly IApplicationDbContext _context;
@@ -48,11 +48,11 @@ public partial class PlaceholderTakeover : IPlaceholderTakeover
     public async Task<string?> TakeOver(int userId, string? name, long? provenXuid, CancellationToken ct = default)
     {
         var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
-        if (user is null || !user.IsDummyUser)
+        if (user is null || !user.IsPlaceholderToTakeOver)
             return null;
         var now = _time.GetUtcNow();
         if (user.LockoutEnd > now
-            || await _context.UserRoles.AnyAsync(r => r.UserId == userId && SiteRoles.Staff.Contains(r.Role.Name!), ct))
+            || await _context.UserRoles.AnyAsync(r => r.UserId == userId && r.Role.Name != SiteRoles.Player, ct))
             return NeedsSysadmin;
 
         var userName = await _userManager.FreeUserName(name ?? user.DisplayName);

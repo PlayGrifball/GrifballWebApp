@@ -174,6 +174,10 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
     /// query lambda use <see cref="IsImportPlaceholderExpression"/>, so it translates to SQL. Not a column. #301.</summary>
     public bool IsImportPlaceholder => IsDummyUser && XboxUserID is null && PlaceholderGamertagOf(UserName) is not null;
 
+    /// <summary>A placeholder of the import, which its person takes over by signing in. A dummy user a sysadmin marked is not one:
+    /// it is an account of its own. Not a column.</summary>
+    public bool IsPlaceholderToTakeOver => IsDummyUser && PlaceholderGamertagOf(UserName) is not null;
+
     /// <summary>The gamertag an import placeholder's user name is for: "historical:Name" is "Name", and so is
     /// "historical:Name:123" (an Xbox account's own placeholder, named after its XUID too when the plain name is taken: the
     /// one suffix the app adds). An archive name keeps its own colons ("historical:Dr:Who" is "Dr:Who"). Null for anyone
@@ -266,7 +270,7 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         if (XboxUserID is not null)
             return XboxTie.TiedToOther;
         XboxUserID = xboxUserID;
-        SignInWithMains();
+        SignInWithMain(XboxLoginProvider);
         Changed();
         return XboxTie.Tied;
     }
@@ -342,6 +346,21 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         _userLogins.Add(login);
     }
 
+    /// <summary>
+    /// A placeholder's sign-in goes to the real account that proved it, though the placeholder keeps the account as its main
+    /// (its records couldn't be merged). Refused (thrown) unless this is a placeholder and <paramref name="real"/> isn't.
+    /// </summary>
+    public void GiveSignInTo(UserLogin login, User real)
+    {
+        ArgumentNullException.ThrowIfNull(login);
+        ArgumentNullException.ThrowIfNull(real);
+        if (!IsDummyUser || real.IsDummyUser)
+            throw new InvalidOperationException($"Only a placeholder's sign-in is given, to a real account (user {Id} to {real.Id})");
+        _userLogins.Remove(login);
+        login.User = real;
+        real._userLogins.Add(login);
+    }
+
     /// <summary>The login of each main account, added where the user has none loaded.</summary>
     private void SignInWithMains()
     {
@@ -403,7 +422,7 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         if (DiscordUserID is not null)
             return DiscordLinking.LinkedToOther;
         DiscordUserID = discordUserID;
-        SignInWithMains();
+        SignInWithMain(DiscordLoginProvider);
         Changed();
         return DiscordLinking.Linked;
     }
@@ -583,7 +602,7 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         // The keys alone, as EF fixes the navigations up from them (either user's may be loaded)
         from.XboxUserID = null;
         XboxUserID = xboxUserID;
-        TakeTheMainsLogin(login, from);
+        TakeTheMainsLogin(login, from, XboxLoginProvider);
         Changed();
         from.Changed();
     }
@@ -597,21 +616,31 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
             return;
         from.DiscordUserID = null;
         DiscordUserID = discordUserID;
-        TakeTheMainsLogin(login, from);
+        TakeTheMainsLogin(login, from, DiscordLoginProvider);
         Changed();
         from.Changed();
     }
 
     /// <summary>The login of a main account just taken: the one there is moves here, from the source or whoever else had it beside
-    /// their own main; else the user gets one.</summary>
-    private void TakeTheMainsLogin(UserLogin? login, User from)
+    /// their own main; else the user gets one. A placeholder never takes a sign-in off a third user: it stays theirs.</summary>
+    private void TakeTheMainsLogin(UserLogin? login, User from, string provider)
     {
         // The source's own, among its logins loaded, when the caller names none: moved, never made a second time
-        var (provider, key) = MainAccountLogins().FirstOrDefault(m => from.HasLogin(m.Provider, m.Key));
+        var key = MainAccountLogins().FirstOrDefault(m => m.Provider == provider).Key;
         login ??= from._userLogins.FirstOrDefault(l => l.LoginProvider == provider && l.ProviderKey == key);
+        if (IsDummyUser && login is not null && login.UserId != from.Id)
+            return;
         if (login is not null && IsMainAccountLogin(login.LoginProvider, login.ProviderKey))
             TakeLogin(login, from);
-        SignInWithMains();
+        SignInWithMain(provider);
+    }
+
+    /// <summary>The login of the provider's main account, added where the user has none loaded. Only that one: a placeholder may
+    /// go without the login of another main, which someone else signs in with.</summary>
+    private void SignInWithMain(string provider)
+    {
+        foreach (var (_, key) in MainAccountLogins().Where(m => m.Provider == provider))
+            AddLogin(provider, key);
     }
 
     /// <summary>

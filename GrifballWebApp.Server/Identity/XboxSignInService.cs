@@ -93,7 +93,7 @@ public partial class XboxSignInService : IXboxSignInService
             return new("That sign-in has no Xbox account");
         var owner = await _userManager.FindByLoginAsync(info.LoginProvider, info.ProviderKey);
         // A placeholder's sign-in doesn't stand in the way: the proof merges the placeholder, its login with it
-        if (owner is not null && owner.Id != userId && !owner.IsDummyUser)
+        if (owner is not null && owner.Id != userId && !owner.IsPlaceholderToTakeOver)
             return new(LinkedToAnotherUser, Conflict: true);
 
         var proof = await _proofs.Prove(userId, xuid, asked: true, ct);

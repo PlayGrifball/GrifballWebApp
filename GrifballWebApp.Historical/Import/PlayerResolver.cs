@@ -114,6 +114,9 @@ internal sealed class PlayerResolver
         foreach (var tag in tags.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             var placeholder = await PlaceholderOf(tag, ct);
+            // Someone signs in with the account: the player's placeholder stays theirs, untied, rather than a second one made
+            if (placeholder is { XboxUserID: null } && !await _context.CanGivePlaceholder(placeholder, User.XboxLoginProvider, xboxUserId, ct))
+                return new Resolution(placeholder.Id, ResolvedBy.Placeholder);
             // A placeholder tied to an account already is another account's (refused)
             if (placeholder is not null && await _context.CanGivePlaceholder(placeholder, User.XboxLoginProvider, xboxUserId, ct)
                 && placeholder.TieToXbox(xboxUserId) is XboxTie.Tied)
@@ -212,6 +215,8 @@ internal sealed class PlayerResolver
         if (xboxUser.User is not null)
             return new Resolution(xboxUser.User.Id, ResolvedBy.GamertagHistory);
         var placeholder = await PlaceholderOf(gamertag, ct);
+        if (placeholder is { XboxUserID: null } && !await _context.CanGivePlaceholder(placeholder, User.XboxLoginProvider, xboxUser.XboxUserID, ct))
+            return new Resolution(placeholder.Id, ResolvedBy.GamertagHistory);
         // A placeholder tied to an account already is another account's (refused)
         if (placeholder is not null && await _context.CanGivePlaceholder(placeholder, User.XboxLoginProvider, xboxUser.XboxUserID, ct)
             && placeholder.TieToXbox(xboxUser.XboxUserID) is XboxTie.Tied)

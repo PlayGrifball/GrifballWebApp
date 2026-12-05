@@ -52,7 +52,8 @@ public class SelfMergeService : ISelfMergeService
     {
         // A placeholder is no account of theirs to offer: linking its sign-in takes it in (IDiscordAccountLinkService)
         var otherId = await _context.UserLogins
-            .Where(l => l.LoginProvider == loginProvider && l.ProviderKey == providerKey && !l.User.IsDummyUser)
+            .Where(l => l.LoginProvider == loginProvider && l.ProviderKey == providerKey
+                && !(l.User.IsDummyUser && l.User.UserName!.StartsWith(User.ImportPlaceholderPrefix)))
             .Select(l => (int?)l.UserId)
             .FirstOrDefaultAsync(ct);
         if (otherId is not { } other || other == userId)

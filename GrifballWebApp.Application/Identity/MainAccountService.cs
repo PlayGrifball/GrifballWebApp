@@ -166,7 +166,7 @@ public class MainAccountService : IMainAccountService
     }
 
     // The login is the user's, so the account is no other real user's main (a main account is always one of its own user's logins):
-    // only a placeholder of the import, which has no logins, may hold it
+    // only a placeholder of the import, whose login the user has then taken over by a merge, may hold it
     private async Task<string?> MakeXboxMain(User user, long xuid, CancellationToken ct)
     {
         if (user.XboxUserID == xuid)

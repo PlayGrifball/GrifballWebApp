@@ -119,7 +119,7 @@ public class ExternalLoginService : IExternalLoginService
 
         var owner = await _userManager.FindByLoginAsync(info.LoginProvider, info.ProviderKey);
         // A placeholder's sign-in, proven by this person: its past is theirs, and the login with it
-        if (owner is { IsDummyUser: true } && owner.Id != user.Id)
+        if (owner is { IsPlaceholderToTakeOver: true } && owner.Id != user.Id)
         {
             if (!await _discordLinks.AbsorbPlaceholderAsync(user, owner, info.LoginProvider))
                 return LinkLoginResult.LinkedToAnotherUser;

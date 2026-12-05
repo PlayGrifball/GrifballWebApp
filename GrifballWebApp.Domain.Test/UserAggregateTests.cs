@@ -95,6 +95,32 @@ public class UserAggregateTests
     }
 
     [Test]
+    public void APlaceholderWithoutOneMainsLogin_GetsOnlyTheLoginOfWhatItIsGiven()
+    {
+        var placeholder = User.ImportPlaceholder("historical:Tag:10", "Tag", 10, signInTaken: true);
+
+        placeholder.LinkDiscord(7);
+
+        Assert.That(LoginsOf(placeholder), Is.EqualTo(new[] { ("Discord", "7") }), "Someone else signs in with the Xbox account");
+    }
+
+    [Test]
+    public void APlaceholdersSignIn_IsGivenOnlyFromAPlaceholderToARealAccount()
+    {
+        var placeholder = User.ImportPlaceholder("historical:Tag:10", "Tag", 10);
+        var real = User.Register("alice");
+        var login = placeholder.UserLogins.Single();
+
+        placeholder.GiveSignInTo(login, real);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((placeholder.UserLogins.Count, LoginsOf(real).Single()), Is.EqualTo((0, ("Xbox", "10"))));
+            Assert.Throws<InvalidOperationException>(() => real.GiveSignInTo(login, User.Register("bob")));
+        }
+    }
+
+    [Test]
     public void AMainThatChanges_GivesItsLogin_AndTheOldLoginStays()
     {
         var user = User.Register("alice");

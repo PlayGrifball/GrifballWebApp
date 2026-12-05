@@ -135,16 +135,18 @@ public class DiscordAccountLinkService : IDiscordAccountLinkService
 
     public async Task<bool> AbsorbPlaceholderAsync(User user, User placeholder, string loginProvider, CancellationToken ct = default)
     {
-        if (user.IsDummyUser || !placeholder.IsDummyUser || user.Id == placeholder.Id)
+        if (user.IsDummyUser || !placeholder.IsPlaceholderToTakeOver || user.Id == placeholder.Id)
             return false;
-        // A locked placeholder, or one with staff roles, is a sysadmin's to merge
+        // A locked placeholder, or one with roles of its own, is a sysadmin's to merge
         if (placeholder.LockoutEnd > _time.GetUtcNow()
-            || await _context.UserRoles.AnyAsync(r => r.UserId == placeholder.Id && SiteRoles.Staff.Contains(r.Role.Name!), ct))
+            || await _context.UserRoles.AnyAsync(r => r.UserId == placeholder.Id && r.Role.Name != SiteRoles.Player, ct))
             return false;
         // Their main accounts stay theirs: the placeholder's come only where they have none, else as sign-ins beside them
         var options = MergeOptions.For(MergeTrigger.DiscordMatch, $"linked its {loginProvider} sign-in", user.Id);
         options.TransferDiscord = user.DiscordUserID is null;
         options.TransferXbox = user.XboxUserID is null;
+        // Only what comes as a main brings its sign-in: the placeholder's other logins were never proved, and go with it
+        options.TransferLogins = false;
         try
         {
             await _merges.Merge(user.Id, placeholder.Id, options, ct);

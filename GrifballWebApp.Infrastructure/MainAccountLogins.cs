@@ -90,6 +90,9 @@ public sealed class MainAccountLogins : SaveChangesInterceptor
     /// are the database's to refuse (its unique index).</summary>
     private static void ThrowIfMovedFromItsMain(User? from, User? to, DbContext context, UserLogin login)
     {
+        // A placeholder's sign-in may go to a real account that proved it (User.GiveSignInTo)
+        if (from is { IsDummyUser: true } && to is { IsDummyUser: false })
+            return;
         if (to?.IsMainAccountLogin(login.LoginProvider, login.ProviderKey) != true)
             ThrowIfMainOf(from, context, login);
     }

@@ -103,6 +103,67 @@ public class PlaceholderTakeoverTests
     }
 
     [Test]
+    public async Task Absorb_BringsNoSignInThatWasNotProved()
+    {
+        _context.XboxUsers.Add(XboxUser.FromXbox(200, "Mine"));
+        var user = await Add(User.Seed(userName: "person", xboxUserID: 200));
+        var placeholder = User.ImportPlaceholder("historical:One", "One", 100);
+        placeholder.LinkDiscord(7);
+        await Add(placeholder);
+
+        var absorbed = await Links().AbsorbPlaceholderAsync(user, placeholder, "Discord");
+
+        _context.ChangeTracker.Clear();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(absorbed, Is.True);
+            Assert.That(await _context.UserLogins.AnyAsync(l => l.ProviderKey == "100"), Is.False, "nobody proved the placeholder's Xbox account");
+            Assert.That((await _context.UserLogins.SingleAsync(l => l.ProviderKey == "7")).UserId, Is.EqualTo(user.Id));
+        }
+    }
+
+    [Test]
+    public async Task ADummyASysadminMarked_IsNotTakenOver()
+    {
+        var marked = User.Seed(userName: "marked", normalizedUserName: "MARKED", xboxUserID: 100);
+        marked.BecomeDummy();
+        await Add(marked);
+
+        var refusal = await _takeover.TakeOver(marked.Id, "other", null);
+
+        _context.ChangeTracker.Clear();
+        var after = await _context.Users.SingleAsync(u => u.Id == marked.Id);
+        Assert.That((refusal, after.IsDummyUser, after.UserName), Is.EqualTo(((string?)null, true, "marked")));
+    }
+
+    [Test]
+    public async Task APlaceholderWithARoleOfItsOwn_IsNotTakenOver()
+    {
+        var placeholder = await Add(User.ImportPlaceholder("historical:One", "One", 100));
+        var role = await _context.Roles.FirstAsync(r => r.Name != SiteRoles.Player);
+        _context.UserRoles.Add(new UserRole { UserId = placeholder.Id, RoleId = role.Id });
+        await _context.SaveChangesAsync();
+
+        var refusal = await _takeover.TakeOver(placeholder.Id, "one", null);
+
+        Assert.That(refusal, Is.EqualTo(PlaceholderTakeover.NeedsSysadmin));
+    }
+
+    [Test]
+    public async Task APlaceholdersSignIn_GivenToARealAccount_IsSaved()
+    {
+        var placeholder = await Add(User.ImportPlaceholder("historical:One", "One", 100));
+        var real = await Add(User.Seed(userName: "real"));
+        var login = await _context.UserLogins.SingleAsync(l => l.UserId == placeholder.Id);
+
+        placeholder.GiveSignInTo(login, real);
+        await _context.SaveChangesAsync();
+
+        _context.ChangeTracker.Clear();
+        Assert.That((await _context.UserLogins.SingleAsync(l => l.ProviderKey == "100")).UserId, Is.EqualTo(real.Id));
+    }
+
+    [Test]
     public async Task Absorb_RefusesARealHolder_AndALockedPlaceholder()
     {
         var user = await Add(User.Seed(userName: "person"));
