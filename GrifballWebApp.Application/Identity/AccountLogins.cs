@@ -36,6 +36,16 @@ public static class AccountLogins
     }
 
     /// <summary>
+    /// Whether a placeholder can be given the account as a main without anyone losing a sign-in: nobody else signs in with
+    /// it. Loads the placeholder's logins, which the tie that follows needs.
+    /// </summary>
+    public static async Task<bool> CanGivePlaceholder(this IApplicationDbContext context, User placeholder, string loginProvider, long accountId, CancellationToken ct = default)
+    {
+        await context.LoadLogins(placeholder, ct);
+        return await context.LoginOf(loginProvider, accountId.ToString(CultureInfo.InvariantCulture), ct) is not { } login || login.UserId == placeholder.Id;
+    }
+
+    /// <summary>
     /// A sysadmin gives the account to the user: whoever else signs in with it loses that sign-in to them (cleared as their main
     /// first, by the caller). The user's logins are loaded.
     /// </summary>
@@ -67,8 +77,8 @@ public static class AccountLogins
     /// <summary>
     /// After an undo put a merge's two users back as they were: each signs in with their main accounts again. A login of an
     /// account the undo gave back, made after the merge and still on the other user, is one the merge left that its record never
-    /// had (a record from before merges recorded them): it follows the account, to a real user, and goes when a placeholder holds
-    /// it. Returns the main accounts a real user of the two still can't sign in with.
+    /// had (a record from before merges recorded them): it follows the account. Returns the main accounts a real user of the two
+    /// still can't sign in with.
     /// </summary>
     public static async Task<List<string>> SettleAfterUndo(this IApplicationDbContext context, IReadOnlyCollection<int> userIds, DateTime mergedAt, CancellationToken ct = default)
     {
@@ -81,7 +91,7 @@ public static class AccountLogins
         await context.SaveChangesAsync(ct);
 
         var without = new List<string>();
-        foreach (var user in users)
+        foreach (var user in users.Where(u => !u.IsDummyUser))
         {
             await context.LoadLogins(user, ct);
             without.AddRange(user.MainAccountsWithoutALogin().Select(m => $"{m.Provider} {m.Key} of user {user.Id}"));
@@ -89,7 +99,7 @@ public static class AccountLogins
         return without;
     }
 
-    /// <summary>The accounts a user holds as mains, a placeholder's too (which signs in with none).</summary>
+    /// <summary>The accounts a user holds as mains.</summary>
     public static IEnumerable<(string Provider, string Key)> AccountsOf(User user)
     {
         if (user.XboxUserID is long xuid)
@@ -103,16 +113,12 @@ public static class AccountLogins
         var login = await context.LoginOf(provider, key, ct);
         if (login is null)
         {
-            if (!holder.IsDummyUser)
-                holder.AddLogin(provider, key);
+            holder.AddLogin(provider, key);
             return;
         }
         var other = users.FirstOrDefault(u => u.Id == login.UserId && u != holder);
         if (other is null || login.CreatedAt < mergedAt || other.IsMainAccountLogin(provider, key))
             return;
-        if (holder.IsDummyUser)
-            context.UserLogins.Remove(login);
-        else
-            holder.TakeLogin(login, other);
+        holder.TakeLogin(login, other);
     }
 }

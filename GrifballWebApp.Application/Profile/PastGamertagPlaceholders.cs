@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GrifballWebApp.Application.Profile;
 
-internal static class PastGamertagPlaceholders
+public static class PastGamertagPlaceholders
 {
     /// <summary>
     /// Placeholders (historical:&lt;gamertag&gt;) of gamertags the user's Xbox account is known to have had are merged

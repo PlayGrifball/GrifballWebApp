@@ -154,17 +154,39 @@ public class MainAccountLoginsTests
     }
 
     [Test]
-    public async Task APlaceholder_HasNoLogin_UntilItIsMadeARealAccount()
+    public async Task APlaceholder_HasTheLoginOfItsMain_ForItsPersonToSignIn()
     {
         var placeholder = User.ImportPlaceholder("historical:One", "One", 100);
         _context.Users.Add(placeholder);
         await _context.SaveChangesAsync();
-        Assert.That(await LoginsOf(placeholder), Is.Empty, "Nobody signs in as a placeholder");
+        Assert.That(await LoginsOf(placeholder), Is.EqualTo(new[] { ("Xbox", "100") }));
 
+        placeholder.LinkDiscord(7);
+        await _context.SaveChangesAsync();
         placeholder.BecomeRealUser();
         await _context.SaveChangesAsync();
 
-        Assert.That(await LoginsOf(placeholder), Is.EqualTo(new[] { ("Xbox", "100") }));
+        Assert.That(await LoginsOf(placeholder), Is.EqualTo(new[] { ("Discord", "7"), ("Xbox", "100") }));
+    }
+
+    [Test]
+    public async Task APlaceholderOfAnAccountSomeoneSignsInWith_LeavesThemTheSignIn()
+    {
+        var person = User.Seed(userName: "person", xboxUserID: 100);
+        _context.Users.Add(person);
+        await _context.SaveChangesAsync();
+        person.UntieXbox();
+        await _context.SaveChangesAsync();
+
+        var placeholder = User.ImportPlaceholder("historical:One", "One", 100, signInTaken: true);
+        _context.Users.Add(placeholder);
+        await _context.SaveChangesAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await LoginsOf(person), Is.EqualTo(new[] { ("Xbox", "100") }));
+            Assert.That(await LoginsOf(placeholder), Is.Empty);
+        }
     }
 
     [Test]
@@ -181,7 +203,7 @@ public class MainAccountLoginsTests
     }
 
     [Test]
-    public async Task TheMigration_GivesExistingRealAccountsTheirLogins_AndPlaceholdersNone()
+    public async Task TheMigrations_GiveExistingAccountsTheirLogins_PlaceholdersToo()
     {
         var real = User.Seed(userName: "real", xboxUserID: 100, discordUserID: 7);
         var placeholder = User.ImportPlaceholder("historical:Two", "Two", 200);
@@ -202,7 +224,7 @@ public class MainAccountLoginsTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(await LoginsOf(real), Is.EqualTo(new[] { ("Discord", "7"), ("Xbox", "100") }));
-            Assert.That(await LoginsOf(placeholder), Is.Empty);
+            Assert.That(await LoginsOf(placeholder), Is.EqualTo(new[] { ("Xbox", "200") }));
         }
     }
 

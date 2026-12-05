@@ -116,7 +116,8 @@ public class DiscordSetGamertag : IDiscordGamertagSetter
         if (placeholder is null)
             newUser.LinkDiscord(discordUser); // a new account has no other Discord to be linked to
         // Signed in on the site with this Discord account already: that account is theirs
-        var signedIn = placeholder is null ? null : await _userManager.FindByLoginAsync("Discord", discordUser.DiscordUserID.ToString());
+        var found = placeholder is null ? null : await _userManager.FindByLoginAsync("Discord", discordUser.DiscordUserID.ToString());
+        var signedIn = found is { IsDummyUser: false } ? found : null; // the placeholder's own login is no sign-in of theirs yet
         if (signedIn is not null)
             newUser = signedIn;
         else if (await CreateAccount(newUser, discordUser) is { } failure)
@@ -136,9 +137,23 @@ public class DiscordSetGamertag : IDiscordGamertagSetter
         }
         catch (MergeConflictException e)
         {
+            await GiveTheDiscordSignIn(placeholder, newUser);
             return "Their account was made, but their past records could not be joined to it: "
                 + e.Message + " Merge them on the site.";
         }
+    }
+
+    /// <summary>The account just made keeps a way in: the Discord sign-in the placeholder held is theirs, though its records
+    /// couldn't be joined.</summary>
+    private async Task GiveTheDiscordSignIn(Domain.Players.User placeholder, Domain.Players.User newUser)
+    {
+        var key = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{placeholder.DiscordUserID}");
+        if (await _context.LoginOf(Domain.Players.User.DiscordLoginProvider, key) is not { } login || login.UserId != placeholder.Id)
+            return;
+        await _context.LoadLogins(placeholder);
+        await _context.LoadLogins(newUser);
+        placeholder.GiveSignInTo(login, newUser);
+        await _context.SaveChangesAsync();
     }
 
     /// <summary>A new account for the Discord user, a Player, signed in with their Discord. The refusal when it can't be made.</summary>
@@ -151,7 +166,7 @@ public class DiscordSetGamertag : IDiscordGamertagSetter
         await _userManager.AddToRoleAsync(newUser, "Player");
 
         // Linked, they sign in with it already; while a placeholder still holds it, the sign-in comes first and the merge brings the link
-        if (newUser.DiscordUserID is null)
+        if (newUser.DiscordUserID is null && await _userManager.FindByLoginAsync("Discord", discordUser.DiscordUserID.ToString()) is null)
             await _userManager.AddLoginAsync(newUser, new UserLoginInfo("Discord", discordUser.DiscordUserID.ToString(), "Discord"));
 
         // Add claims

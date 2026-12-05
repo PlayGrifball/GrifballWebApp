@@ -83,12 +83,22 @@ public class DiscordSetGamertagPlaceholderTests
         await _setGamertag.Received(1).SetGamertag(person.Id, "ActiveHate", Arg.Any<CancellationToken>());
     }
 
+    /// <summary>An account that signs in with the Discord the placeholder holds, which then has no sign-in of its own.</summary>
+    private async Task<User> ASiteAccountSignedInWithTheDiscord()
+    {
+        await _context.UserLogins.Where(l => l.UserId == _placeholder.Id).ExecuteDeleteAsync();
+        _context.ChangeTracker.Clear();
+        var site = User.Seed(userName: "site-account");
+        var created = await _userManager.CreateAsync(site);
+        var signsIn = await _userManager.AddLoginAsync(site, new UserLoginInfo("Discord", DiscordId.ToString(), "Discord"));
+        Assert.That((created.Succeeded, signsIn.Succeeded), Is.EqualTo((true, true)));
+        return site;
+    }
+
     [Test]
     public async Task APlaceholdersDiscord_WithASiteAccountSignedInWithIt_IsMergedIntoThatAccount()
     {
-        var site = User.Seed(userName: "site-account");
-        await _userManager.CreateAsync(site);
-        await _userManager.AddLoginAsync(site, new UserLoginInfo("Discord", DiscordId.ToString(), "Discord"));
+        var site = await ASiteAccountSignedInWithTheDiscord();
 
         var refusal = await _sut.SetGamertagForDiscordUser(DiscordId, "activehate", "ActiveHate");
 
@@ -106,9 +116,7 @@ public class DiscordSetGamertagPlaceholderTests
     [Test]
     public async Task APlaceholderThatCantBeMerged_KeepsItsDiscord_AndSaysWhy()
     {
-        var site = User.Seed(userName: "site-account");
-        await _userManager.CreateAsync(site);
-        await _userManager.AddLoginAsync(site, new UserLoginInfo("Discord", DiscordId.ToString(), "Discord"));
+        var site = await ASiteAccountSignedInWithTheDiscord();
         var season = Season.Seed(seasonName: "S1").WithDates(seasonStart: DateTime.UtcNow, seasonEnd: DateTime.UtcNow.AddDays(1));
         _context.Seasons.Add(season);
         await _context.SaveChangesAsync();

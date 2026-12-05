@@ -63,6 +63,28 @@ public class ExternalLoginsControllerDatabaseTests
     }
 
     [Test]
+    public async Task LinkingAPlaceholdersSignIn_MergesThePlaceholderIn()
+    {
+        var user = await NewUser("alice");
+        _context.DiscordUsers.Add(DiscordUser.FromDiscord(111, "alice"));
+        var placeholder = User.ImportPlaceholder("historical:Some Tag", "Some Tag", null);
+        placeholder.LinkDiscord(111);
+        _context.Users.Add(placeholder);
+        await _context.SaveChangesAsync();
+        var service = new ExternalLoginService(_userManager, new DiscordAccountLinkService(_context, Substitute.For<ILogger<DiscordAccountLinkService>>(),
+            new UserMergeService(_context, Substitute.For<GrifballWebApp.Domain.Shared.ICurrentUserService>())));
+
+        var result = await service.Link(user.Id, new UserLoginInfo("Discord", "111", "Discord"));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.EqualTo(LinkLoginResult.AlreadyLinked).Or.EqualTo(LinkLoginResult.Linked));
+            Assert.That((await _userManager.FindByLoginAsync("Discord", "111"))?.Id, Is.EqualTo(user.Id));
+            Assert.That(await _context.Users.AnyAsync(u => u.Id == placeholder.Id), Is.False);
+        }
+    }
+
+    [Test]
     public async Task LinkCallback_AddsLoginToSignedInUser()
     {
         var user = await NewUser("alice");

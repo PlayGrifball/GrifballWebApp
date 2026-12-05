@@ -1,4 +1,5 @@
 using GrifballWebApp.Application.Database;
+using GrifballWebApp.Application.Identity;
 using GrifballWebApp.Domain.Archive;
 using GrifballWebApp.Domain.LateLeague;
 using GrifballWebApp.Domain.League;
@@ -77,7 +78,10 @@ public class GamertagMatching
             }
         }
         var holder = xboxUser is null ? null : await _context.Users.FirstOrDefaultAsync(u => u.XboxUserID == xboxUser.XboxUserID, ct);
-        var user = User.ImportPlaceholder(userName, gamertag, xboxUser is not null && holder is null ? xboxUser.XboxUserID : null);
+        var tied = xboxUser is not null && holder is null ? (long?)xboxUser.XboxUserID : null;
+        var key = tied is long xuid ? AccountLogins.XboxKey(xuid) : null;
+        var signInTaken = key is not null && await _context.LoginOf(User.XboxLoginProvider, key, ct) is not null;
+        var user = User.ImportPlaceholder(userName, gamertag, tied, signInTaken);
         _context.Users.Add(user);
         await _context.SaveChangesAsync(ct);
         return (user, true);

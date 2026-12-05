@@ -58,7 +58,7 @@ public class UserAggregateTests
         {
             Assert.That(LoginsOf(user), Is.EquivalentTo(BothMains));
             Assert.That(user.MainAccountsWithoutALogin(), Is.Empty);
-            Assert.That(placeholder.UserLogins, Is.Empty, "Nobody signs in as a placeholder");
+            Assert.That(LoginsOf(placeholder), Is.EqualTo(new[] { ("Xbox", "20") }), "Its person signs in with it to take it over");
         }
     }
 
@@ -76,6 +76,67 @@ public class UserAggregateTests
         {
             Assert.That(LoginsOf(placeholder), Is.EqualTo(new[] { ("Xbox", "10") }));
             Assert.That(real.UserLogins, Is.Empty);
+        }
+    }
+
+    [Test]
+    public void TakingOverAPlaceholder_MakesItARealUser_UnderTheNewName_AndRefusesARealUser()
+    {
+        var placeholder = User.ImportPlaceholder("historical:Tag:10", "Tag", 10);
+
+        placeholder.TakeOver("tag", "TAG");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((placeholder.IsDummyUser, placeholder.UserName, placeholder.NormalizedUserName), Is.EqualTo((false, "tag", "TAG")));
+            Assert.That(LoginsOf(placeholder), Is.EqualTo(new[] { ("Xbox", "10") }));
+            Assert.Throws<InvalidOperationException>(() => placeholder.TakeOver("again", "AGAIN"));
+        }
+    }
+
+    [Test]
+    public void APlaceholderWithoutOneMainsLogin_GetsOnlyTheLoginOfWhatItIsGiven()
+    {
+        var placeholder = User.ImportPlaceholder("historical:Tag:10", "Tag", 10, signInTaken: true);
+
+        placeholder.LinkDiscord(7);
+
+        Assert.That(LoginsOf(placeholder), Is.EqualTo(new[] { ("Discord", "7") }), "Someone else signs in with the Xbox account");
+    }
+
+    [Test]
+    public void APlaceholdersSignIn_IsGivenOnlyFromAPlaceholderToARealAccount()
+    {
+        var placeholder = User.ImportPlaceholder("historical:Tag:10", "Tag", 10);
+        var real = User.Register("alice");
+        var login = placeholder.UserLogins.Single();
+
+        placeholder.GiveSignInTo(login, real);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((placeholder.UserLogins.Count, LoginsOf(real).Single()), Is.EqualTo((0, ("Xbox", "10"))));
+            Assert.Throws<InvalidOperationException>(() => real.GiveSignInTo(login, User.Register("bob")));
+        }
+    }
+
+    [Test]
+    public void APlaceholderTakingAMain_LeavesAThirdUsersSignInWithThem()
+    {
+        var from = User.ImportPlaceholder("historical:Tag:10", "Tag", 10, signInTaken: true);
+        var third = User.Register("carol");
+        third.AddLogin("Xbox", "10");
+        var login = third.UserLogins.Single();
+        login.UserId = 9;
+        var placeholder = User.ImportPlaceholder("historical:Other", "Other", null);
+
+        placeholder.TakeXboxFrom(from, login);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(placeholder.XboxUserID, Is.EqualTo(10));
+            Assert.That(placeholder.UserLogins, Is.Empty);
+            Assert.That(third.UserLogins, Has.Count.EqualTo(1));
         }
     }
 
@@ -137,7 +198,7 @@ public class UserAggregateTests
     }
 
     [Test]
-    public void APlaceholderTakingAMain_GetsNoSignIn()
+    public void APlaceholderTakingAMain_TakesItsSignIn()
     {
         var from = User.Register("alice");
         from.TieToXbox(10);
@@ -148,7 +209,7 @@ public class UserAggregateTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(placeholder.XboxUserID, Is.EqualTo(10));
-            Assert.That(placeholder.UserLogins, Is.Empty, "Nobody signs in as a placeholder");
+            Assert.That(LoginsOf(placeholder), Is.EqualTo(new[] { ("Xbox", "10") }));
         }
     }
 

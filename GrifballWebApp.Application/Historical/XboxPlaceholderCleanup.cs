@@ -1,5 +1,6 @@
 using System.Data;
 using GrifballWebApp.Application.Database;
+using GrifballWebApp.Application.Identity;
 using GrifballWebApp.Domain.Players;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,7 +17,8 @@ public sealed record RemovedPlaceholder(int UserID, string Gamertag);
 /// region, lockout, rename or edit);</item>
 /// <item>its Xbox account played in no league game (<see cref="GamertagMatching.LeagueXuids"/>);</item>
 /// <item>nothing in the database names it: no foreign key to it, and no key-less user column (a merge's, a dismissal's, an
-/// audit column) holds its ID (<see cref="UserReferences"/>).</item>
+/// audit column) holds its ID (<see cref="UserReferences"/>). The login of its own Xbox account, which every placeholder has, is
+/// part of it and goes with it; any other login names it.</item>
 /// </list>
 /// They are checked and deleted a batch at a time, each batch in a serializable transaction, so nothing written meanwhile can
 /// slip between the check and the delete: a writer waits, or the transaction fails. Any failure stops the run and is thrown
@@ -48,10 +50,23 @@ public sealed class XboxPlaceholderCleanup
     private async Task<HashSet<int>> Named(List<int> ids, CancellationToken ct)
     {
         var named = new HashSet<int>();
-        var columns = UserReferences.ForeignKeys(_context.Model).Select(k => k.Properties[0]).Concat(UserReferences.KeylessColumns(_context.Model));
+        var columns = UserReferences.ForeignKeys(_context.Model).Select(k => k.Properties[0])
+            .Where(p => !(p.DeclaringType.ClrType == typeof(UserLogin) && p.Name == nameof(UserLogin.UserId)))
+            .Concat(UserReferences.KeylessColumns(_context.Model));
+        named.UnionWith(await WithAnotherLogin(ids, ct));
         foreach (var column in columns)
             named.UnionWith(await UserReferences.NamedIn(_context, column, ids, ct));
         return named;
+    }
+
+    /// <summary>Which of <paramref name="ids"/> have a login besides their own Xbox account's.</summary>
+    private async Task<List<int>> WithAnotherLogin(List<int> ids, CancellationToken ct)
+    {
+        var logins = await _context.UserLogins.AsNoTracking().Where(l => ids.Contains(l.UserId))
+            .Select(l => new { l.UserId, l.LoginProvider, l.ProviderKey, l.User.XboxUserID })
+            .ToListAsync(ct);
+        return logins.Where(l => l.LoginProvider != User.XboxLoginProvider || l.XboxUserID is not long xuid || l.ProviderKey != AccountLogins.XboxKey(xuid))
+            .Select(l => l.UserId).ToList();
     }
 
     /// <summary>Removes every such placeholder. Returns the ones removed.</summary>
