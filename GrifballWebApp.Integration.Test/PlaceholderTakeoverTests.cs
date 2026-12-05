@@ -98,6 +98,27 @@ public class PlaceholderTakeoverTests
     }
 
     [Test]
+    public async Task APlaceholdersDiscord_AddedAsAnothersMain_MergesThePlaceholderIn()
+    {
+        var user = await Add(User.Seed(userName: "person"));
+        var placeholder = await Add(Placeholder());
+        _context.ChangeTracker.Clear();
+        var mains = new MainAccountService(_context, Substitute.For<GrifballWebApp.Application.HaloInfinite.IGetsertXboxUserService>(),
+            new UserMergeService(_context, Substitute.For<ICurrentUserService>()), new GamertagMatching(_context));
+
+        var refusal = await mains.AddLogin(user.Id, "Discord", "7", main: true);
+
+        _context.ChangeTracker.Clear();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refusal, Is.Null);
+            Assert.That((await _context.Users.SingleAsync(u => u.Id == user.Id)).DiscordUserID, Is.EqualTo(7));
+            Assert.That((await _context.UserLogins.SingleAsync(l => l.ProviderKey == "7")).UserId, Is.EqualTo(user.Id));
+            Assert.That(await _context.Users.AnyAsync(u => u.Id == placeholder.Id), Is.False);
+        }
+    }
+
+    [Test]
     public async Task APlaceholderWithASecondXboxLogin_IsKeptByThePickupCleanup()
     {
         var placeholder = await Add(User.ImportPlaceholder("historical:One", "One", 100));

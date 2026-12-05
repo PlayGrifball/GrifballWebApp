@@ -31,14 +31,12 @@ internal sealed class PlayerResolverSignInTests : ApplicationDbContextTests
         return placeholder;
     }
 
-    [TestCase(false, false)]
-    [TestCase(false, true)]
-    [TestCase(true, false)]
-    [TestCase(true, true)]
-    public async Task APlaceholder_IsTiedUnlessSomeoneSignsInWithTheAccount(bool someoneSignsIn, bool byHistory)
+    [Test]
+    public async Task APlaceholder_IsTiedUnlessSomeoneSignsInWithTheAccount([Values] bool someoneSignsIn, [Values] bool byHistory, [Values] bool noted)
     {
         var placeholder = await Seed(someoneSignsIn, byHistory);
-        var resolver = new PlayerResolver(Context, seasonId: 0, windowStart: new DateTime(2019, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var provenance = noted ? new HistoricalProvenanceLog(Context, TimeProvider.System, null, null) : null;
+        var resolver = new PlayerResolver(Context, seasonId: 0, windowStart: new DateTime(2019, 1, 1, 0, 0, 0, DateTimeKind.Utc), provenance: provenance);
 
         // A sheet's gamertag goes by the account's history; a Waypoint row names the account itself
         var resolution = await resolver.Resolve("Benchy", byHistory ? null : Xuid, CancellationToken.None);
