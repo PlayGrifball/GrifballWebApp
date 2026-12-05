@@ -55,9 +55,11 @@ public partial class XboxSignInService : IXboxSignInService
     private readonly IXboxProofService _proofs;
     private readonly ILogger<XboxSignInService> _logger;
     private readonly IDiscordConnectionsClient _discord;
+    private readonly IPlaceholderTakeover _takeover;
 
-    public XboxSignInService(UserManager<User> userManager, IApplicationDbContext context, IXboxProofService proofs, ILogger<XboxSignInService> logger, IDiscordConnectionsClient discord)
+    public XboxSignInService(UserManager<User> userManager, IApplicationDbContext context, IXboxProofService proofs, ILogger<XboxSignInService> logger, IDiscordConnectionsClient discord, IPlaceholderTakeover takeover)
     {
+        _takeover = takeover;
         _discord = discord;
         _userManager = userManager;
         _context = context;
@@ -73,8 +75,11 @@ public partial class XboxSignInService : IXboxSignInService
         if (await _userManager.FindByLoginAsync(info.LoginProvider, info.ProviderKey) is { } known)
         {
             // A locked account is left as it is: the sign-in refuses it
-            if (!await _userManager.IsLockedOutAsync(known))
-                await ProveAfterSignIn(known.Id, xuid, ct);
+            if (await _userManager.IsLockedOutAsync(known))
+                return null;
+            if (known.IsDummyUser)
+                return await _takeover.TakeOver(known.Id, info.Principal.FindFirstValue(ClaimTypes.Name), xuid, ct);
+            await ProveAfterSignIn(known.Id, xuid, ct);
             return null;
         }
 
@@ -87,7 +92,8 @@ public partial class XboxSignInService : IXboxSignInService
         if (!long.TryParse(info.ProviderKey, out var xuid))
             return new("That sign-in has no Xbox account");
         var owner = await _userManager.FindByLoginAsync(info.LoginProvider, info.ProviderKey);
-        if (owner is not null && owner.Id != userId)
+        // A placeholder's sign-in doesn't stand in the way: the proof merges the placeholder, its login with it
+        if (owner is not null && owner.Id != userId && !owner.IsPlaceholderToTakeOver)
             return new(LinkedToAnotherUser, Conflict: true);
 
         var proof = await _proofs.Prove(userId, xuid, asked: true, ct);
@@ -95,7 +101,10 @@ public partial class XboxSignInService : IXboxSignInService
             return new(proof.Refusal, proof.Outcome is XboxProofOutcome.HeldByAccount);
 
         // Their main account is their login already (User.MainAccountLogins): added here for one more beside the main they have
-        if (owner is null && await _userManager.FindByLoginAsync(info.LoginProvider, info.ProviderKey) is null)
+        var now = await _userManager.FindByLoginAsync(info.LoginProvider, info.ProviderKey);
+        if (now is not null && now.Id != userId)
+            return new(LinkedToAnotherUser, Conflict: true);
+        if (now is null)
         {
             var user = await _userManager.FindByIdAsync(userId.ToString());
             if (user is null || !(await _userManager.AddLoginAsync(user, info)).Succeeded)
@@ -153,7 +162,7 @@ public partial class XboxSignInService : IXboxSignInService
     /// <summary>A first Xbox sign-in: a new player named after the gamertag, with the login, and the account as their main. All or nothing.</summary>
     private async Task<string?> RegisterAsync(ExternalLoginInfo info, long xuid, CancellationToken ct)
     {
-        var name = await FreeUserName(info.Principal.FindFirstValue(ClaimTypes.Name));
+        var name = await _userManager.FreeUserName(info.Principal.FindFirstValue(ClaimTypes.Name));
         await _context.StartTransactionAsync(ct);
         var user = User.Register(name);
         if (await CreateAsync(user, info) is { } failure)
@@ -178,19 +187,5 @@ public partial class XboxSignInService : IXboxSignInService
         if (!(await _userManager.AddToRoleAsync(user, SiteRoles.Player)).Succeeded)
             return "Failed to add role";
         return (await _userManager.AddLoginAsync(user, info)).Succeeded ? null : "Failed to add login";
-    }
-
-    /// <summary>The gamertag as a user name (the characters Identity allows), numbered when it is taken.</summary>
-    private async Task<string> FreeUserName(string? gamertag)
-    {
-        var allowed = _userManager.Options.User.AllowedUserNameCharacters;
-        var stem = new string((gamertag ?? "").Where(c => string.IsNullOrEmpty(allowed) || allowed.Contains(c)).ToArray());
-        if (stem.Length == 0)
-            stem = "player";
-        var name = stem;
-        var number = 1;
-        while (await _userManager.FindByNameAsync(name) is not null)
-            name = stem + ++number;
-        return name;
     }
 }

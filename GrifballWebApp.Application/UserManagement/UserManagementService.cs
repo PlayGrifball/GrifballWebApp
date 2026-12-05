@@ -386,7 +386,7 @@ public class UserManagementService : IUserManagementService
 
     /// <summary>
     /// A sysadmin's tie: the Xbox account becomes the user's in place of any they had, and is taken from whoever held it, as main
-    /// or sign-in. To a placeholder, which nobody signs in as, whoever signed in with it no longer does.
+    /// or sign-in.
     /// <see cref="User.TieToXbox(XboxUser)"/> refuses an account another holds and a user tied to another; here the sysadmin settles
     /// each by untying it.
     /// </summary>
@@ -396,11 +396,7 @@ public class UserManagementService : IUserManagementService
             holder.UntieXbox();
         if (user.XboxUserID != xboxUser.XboxUserID)
             user.UntieXbox();
-        var key = AccountLogins.XboxKey(xboxUser.XboxUserID);
-        if (user.IsDummyUser)
-            await _context.RemoveSignIn(User.XboxLoginProvider, key, besides: user.Id, ct: ct);
-        else
-            await _context.TakeSignIn(user, User.XboxLoginProvider, key, ct);
+        await _context.TakeSignIn(user, User.XboxLoginProvider, AccountLogins.XboxKey(xboxUser.XboxUserID), ct);
         user.TieToXbox(xboxUser);
     }
 }

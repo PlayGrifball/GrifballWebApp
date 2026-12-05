@@ -359,6 +359,7 @@ public class Program
         services.AddTransient<LateLeagueStaffCommandsHandler>();
         services.AddTransient<IExternalLoginService, ExternalLoginService>();
         services.AddTransient<IXboxSignInService, XboxSignInService>();
+        services.AddTransient<IPlaceholderTakeover, PlaceholderTakeover>();
         services.AddHttpClient<IDiscordConnectionsClient, DiscordConnectionsClient>();
     }
 

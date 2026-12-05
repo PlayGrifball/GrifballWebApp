@@ -33,12 +33,14 @@ public partial class IdentityController : ControllerBase
     private readonly IUserManagementService _userManagementService;
     private readonly IDiscordAccountLinkService _discordLinks;
     private readonly IXboxSignInService _xbox;
+    private readonly IPlaceholderTakeover _takeover;
     private readonly ILogger<IdentityController> _logger;
 
     public IdentityController(ILogger<IdentityController> logger, UserManager<User> userManager, SignInManager<User> signInManager,
         IOptionsMonitor<BearerTokenOptions> optionsMonitor, TimeProvider timeProvider, IUserManagementService userManagementService,
-        IDiscordAccountLinkService discordLinks, IXboxSignInService xbox)
+        IDiscordAccountLinkService discordLinks, IXboxSignInService xbox, IPlaceholderTakeover takeover)
     {
+        _takeover = takeover;
         _xbox = xbox;
         _logger = logger;
         _discordLinks = discordLinks;
@@ -212,6 +214,11 @@ public partial class IdentityController : ControllerBase
             existingUser = namesake;
         }
 
+        if (await TakeOverPlaceholderAsync(existingUser, info, ct) is { } notTheirs)
+        {
+            return this.BadRequestProblem(notTheirs);
+        }
+
         // Before signing in, as a bearer sign-in writes the response: the bot's Discord link, for an account without one
         if (existingUser is not null)
         {
@@ -230,6 +237,13 @@ public partial class IdentityController : ControllerBase
         }
         return await RegisterExternalAsync(info, ct);
     }
+
+    /// <summary>The placeholder of their past seasons holds this sign-in: it is their account from now on. A locked one is left to
+    /// the sign-in, which refuses it. Returns why it can't be theirs, or null.</summary>
+    private async Task<string?> TakeOverPlaceholderAsync(User? user, ExternalLoginInfo info, CancellationToken ct)
+        => user is { IsDummyUser: true } && !await _userManager.IsLockedOutAsync(user)
+            ? await _takeover.TakeOver(user.Id, info.Principal.FindFirstValue(ClaimTypes.Name), provenXuid: null, ct)
+            : null;
 
     /// <summary>An Xbox sign-in: its account made ready, then signed in like any other login.</summary>
     private async Task<IActionResult> SignInWithXboxAsync(ExternalLoginInfo info, CancellationToken ct)

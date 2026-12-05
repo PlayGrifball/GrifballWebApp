@@ -7,6 +7,8 @@ using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Application.Historical;
 using Microsoft.Extensions.Logging;
 
+using GrifballWebApp.Application.Identity;
+
 namespace GrifballWebApp.Historical.Import;
 
 /// <summary>The players lists (<see cref="HistoricalArchiveInput.Players"/>): Discord IDs and regions.</summary>
@@ -16,7 +18,7 @@ public partial class HistoricalImportService
     /// Each player's Discord ID and region, in one transaction after the seasons:
     /// <list type="bullet">
     /// <item>No site user has the Discord ID: it is linked to the gamertag's placeholder (made if need be), so signing in
-    /// with Discord later merges the placeholder into the new account (DiscordAccountLinkService) instead of making a second.</item>
+    /// with Discord later takes the placeholder over (PlaceholderTakeover) instead of making a second account.</item>
     /// <item>A signed-up user has it: the gamertag's placeholder is merged into them (audited, DiscordMatch) when the gamertag
     /// fits them (their Xbox account has or had it, or they have none); otherwise a pending DiscordMatch claim.</item>
     /// <item>A Discord ID given for more than one gamertag never links or merges: claims where its user is known, and a warning.</item>
@@ -103,6 +105,11 @@ public partial class HistoricalImportService
                 counts.DummyUsersCreated++;
                 _provenance.Created(placeholder, player.Origin, $"Placeholder for {gamertag}: the players list gives a Discord ID and no user has the gamertag");
             }
+        }
+        if (!await _context.CanGivePlaceholder(placeholder, User.DiscordLoginProvider, discordId, ct))
+        {
+            Warn(counts, $"Players lists: someone else signs in with Discord ID {discordId} of {gamertag}; not linked to the placeholder");
+            return placeholder.Id;
         }
         if (placeholder.LinkDiscord(discordId) is DiscordLinking.LinkedToOther)
         {

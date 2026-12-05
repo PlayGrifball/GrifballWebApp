@@ -70,7 +70,9 @@ public sealed class MainAccountLogins : SaveChangesInterceptor
     {
         var theirs = login is not null && context.Entry(login).State is not EntityState.Deleted
             && (ReferenceEquals(login.User, user) || (login.User is null && login.UserId == user.Id));
-        if (!theirs)
+        // A placeholder whose account someone else signs in with leaves them that sign-in
+        var anothers = user.IsDummyUser && login is not null && context.Entry(login).State is not EntityState.Deleted;
+        if (!theirs && !anothers)
             throw new MainAccountRuleException($"User {user.Id} would have {provider} {key} as a main account without its sign-in.");
     }
 
@@ -88,6 +90,9 @@ public sealed class MainAccountLogins : SaveChangesInterceptor
     /// are the database's to refuse (its unique index).</summary>
     private static void ThrowIfMovedFromItsMain(User? from, User? to, DbContext context, UserLogin login)
     {
+        // A placeholder's sign-in may go to a real account that proved it (User.GiveSignInTo)
+        if (from is { IsDummyUser: true } && to is { IsDummyUser: false })
+            return;
         if (to?.IsMainAccountLogin(login.LoginProvider, login.ProviderKey) != true)
             ThrowIfMainOf(from, context, login);
     }
