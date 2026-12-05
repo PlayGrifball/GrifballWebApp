@@ -147,8 +147,8 @@ public class DiscordSetGamertag : IDiscordGamertagSetter
     /// couldn't be joined.</summary>
     private async Task GiveTheDiscordSignIn(Domain.Players.User placeholder, Domain.Players.User newUser)
     {
-        var key = placeholder.DiscordUserID?.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        if (key is null || await _context.LoginOf(Domain.Players.User.DiscordLoginProvider, key) is not { } login || login.UserId != placeholder.Id)
+        var key = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{placeholder.DiscordUserID}");
+        if (await _context.LoginOf(Domain.Players.User.DiscordLoginProvider, key) is not { } login || login.UserId != placeholder.Id)
             return;
         await _context.LoadLogins(placeholder);
         await _context.LoadLogins(newUser);

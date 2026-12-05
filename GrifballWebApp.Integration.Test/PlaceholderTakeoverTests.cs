@@ -106,11 +106,14 @@ public class PlaceholderTakeoverTests
         var mains = new MainAccountService(_context, Substitute.For<GrifballWebApp.Application.HaloInfinite.IGetsertXboxUserService>(),
             new UserMergeService(_context, Substitute.For<ICurrentUserService>()), new GamertagMatching(_context));
 
+        var besides = await mains.AddLogin(user.Id, "Discord", "7", main: false);
+        _context.ChangeTracker.Clear();
         var refusal = await mains.AddLogin(user.Id, "Discord", "7", main: true);
 
         _context.ChangeTracker.Clear();
         using (Assert.EnterMultipleScope())
         {
+            Assert.That(besides, Does.Contain("sign-in of another user"), "Only as their main is it taken from the placeholder");
             Assert.That(refusal, Is.Null);
             Assert.That((await _context.Users.SingleAsync(u => u.Id == user.Id)).DiscordUserID, Is.EqualTo(7));
             Assert.That((await _context.UserLogins.SingleAsync(l => l.ProviderKey == "7")).UserId, Is.EqualTo(user.Id));
