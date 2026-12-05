@@ -1183,7 +1183,7 @@ sqlExporter:
   # works before the app's database exists.
   dsnOptions: ""
   # Collectors the target runs, from the files below. Empty: the provider's, mssql_standard,
-  # mssql_io_writes and mssql_io_reads, or pg_standard.
+  # mssql_io_writes, mssql_io_reads and mssql_availability_group (no rows without HADR), or pg_standard.
   collectors: []
   # More collector files (name.collector.yml: content), beside the provider's. A file or collector_name
   # the same as one of the provider's built-in collectors fails the render.

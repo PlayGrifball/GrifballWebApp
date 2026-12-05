@@ -875,7 +875,7 @@ database id when `DB_NAME` returns NULL, so alike names can't give duplicate ser
 server, database and file type (`mssql_io_writes`) and reads, read stalls and bytes read per server,
 database and file type (`mssql_io_reads`; the server label keeps an availability-group failover from
 joining two replicas' counters into one series; stall divided by reads is the read latency, which unlike the total stall doesn't
-grow with how much is read); for PostgreSQL connections by state, database sizes, commits and
+grow with how much is read) and availability group health (`mssql_availability_group`, below); for PostgreSQL connections by state, database sizes, commits and
 rollbacks, cache hits and reads, deadlocks, conflicts, temporary bytes, locks by mode and the oldest
 open transaction (`pg_standard`). The login
 defaults to the monitoring login (`database.logins`), else `database`'s; one only needs `VIEW SERVER
@@ -884,6 +884,31 @@ STATE` and `VIEW ANY DEFINITION` on SQL Server, `pg_monitor` on PostgreSQL (`sql
 `dsnOptions` says otherwise. `sqlExporter.serviceMonitor` adds a
 Prometheus Operator ServiceMonitor; `extraCollectorFiles` and `collectors` add queries of your own (a file or `collector_name` the same as a
 built-in collector's fails the render).
+
+**Availability groups.** `mssql_availability_group` reads `sys.dm_hadr_availability_replica_states`,
+`sys.availability_replicas`, `sys.availability_groups` and `sys.dm_hadr_database_replica_states`. Every series is
+labelled `server` (the instance scraped), `ag`, `replica` and `availability_mode` (`SYNCHRONOUS_COMMIT`,
+`ASYNCHRONOUS_COMMIT` or `CONFIGURATION_ONLY`), and the database series `db` too:
+
+| Metric | Value |
+| --- | --- |
+| `mssql_ag_replica_role` | 0 resolving, 1 primary, 2 secondary (no sample while a remote replica's role is unknown) |
+| `mssql_ag_replica_connected` | 1 connected, 0 disconnected |
+| `mssql_ag_replica_synchronization_health` | 0 not healthy, 1 partially healthy, 2 healthy |
+| `mssql_ag_database_synchronization_state` | 0 not synchronizing, 1 synchronizing, 2 synchronized, 3 reverting, 4 initializing |
+| `mssql_ag_database_log_send_queue_bytes` | log not yet sent to the secondary |
+| `mssql_ag_database_redo_queue_bytes` | log the secondary received and hasn't redone |
+| `mssql_ag_database_secondary_lag_seconds` | how far the secondary is behind (`secondary_lag_seconds`) |
+| `mssql_ag_database_commit_lag_seconds` | the primary's last commit time minus the secondary's: what a failover now would lose |
+
+A server without HADR (`SERVERPROPERTY('IsHadrEnabled')` 0, any standalone one) returns no rows, so it is on by
+default. A configuration-only replica (the [witness](#automatic-failover)) has role and connection series only: it
+holds no databases, so no database series and no synchronization health. With `mssql.availabilityGroup` the exporter
+connects to the `sqlserver` Service, which selects the primary: the primary sees every replica, so one scrape covers
+the group, and the exporter follows a failover with the Service. A secondary sees only itself, so a scrape with no
+replica in role 1 means the exporter didn't reach a primary (none, or the Service hasn't followed yet). After a
+failover the series come from the new primary, with its `server` label. Needs SQL Server 2016 or later. CI runs the
+queries against a standalone server and a group with a witness (`tests/mssql-ag-collector/run.sh`).
 
 ## Network policies
 
