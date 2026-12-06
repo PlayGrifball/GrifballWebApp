@@ -168,14 +168,15 @@ internal sealed class PlayerResolverUnitTests : ApplicationDbContextTests
     }
 
     [Test]
-    public async Task Resolve_ASheetGamertagOnlyAFlaggedAccountHas_IsNoHolder()
+    public async Task Resolve_ASheetGamertagOnlyAFlaggedAccountHas_IsStillItsUser()
     {
-        Context.Users.Add(User.Seed(userName: "a", xboxUser: XboxUser.FromXbox(1, "Shadow S16")));
+        var user = User.Seed(userName: "a", xboxUser: XboxUser.FromXbox(1, "Shadow S16"));
+        Context.Users.Add(user);
         Context.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.First(1, SeasonStart, resolved: false));
         await Context.SaveChangesAsync();
 
         var resolution = await Resolver().Resolve("Shadow S16", null, CancellationToken.None);
 
-        Assert.That(resolution.By, Is.EqualTo(ResolvedBy.NewPlaceholder));
+        Assert.That(resolution, Is.EqualTo(new Resolution(user.Id, ResolvedBy.CurrentGamertag)));
     }
 }

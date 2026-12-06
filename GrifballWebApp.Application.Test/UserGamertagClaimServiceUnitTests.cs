@@ -127,7 +127,7 @@ internal sealed class UserGamertagClaimServiceUnitTests : ApplicationDbContextTe
     }
 
     [Test]
-    public async Task Preview_AGamertagOnlyAFlaggedAccountOfAnotherUserHas_IsNotRefusedForIt()
+    public async Task Preview_AGamertagOnlyAFlaggedAccountOfAnotherUserHas_IsStillRefused()
     {
         await ClaimantAndPlaceholder();
         Context.Users.Add(User.Seed(userName: "other", xboxUser: XboxUser.FromXbox(9, "OldName")));
@@ -136,7 +136,23 @@ internal sealed class UserGamertagClaimServiceUnitTests : ApplicationDbContextTe
 
         var preview = await _service.Preview(1, "OldName");
 
-        Assert.That(preview.Refusal, Is.Null, "Its stored gamertag is stale: not the user's holding it now");
+        Assert.That(preview.Refusal, Does.StartWith("That gamertag belongs to another user's Xbox account"), "It had the name, and no other account has it now");
+    }
+
+    [Test]
+    public async Task Preview_AFlaggedAccountOfAnotherUserAndTheClaimantsOwnAccountHaveIt_IsNotRefused()
+    {
+        var claimant = User.Seed(userName: "claimant", xboxUser: XboxUser.FromXbox(8, "OldName"), id: 1);
+        Context.Users.Add(claimant);
+        await Context.SaveChangesAsync();
+        Context.Users.Add(User.ImportPlaceholder("historical:OldName", "OldName", null));
+        Context.Users.Add(User.Seed(userName: "other", xboxUser: XboxUser.FromXbox(9, "OldName")));
+        Context.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.First(9, Now, resolved: false));
+        await Context.SaveChangesAsync();
+
+        var preview = await _service.Preview(1, "OldName");
+
+        Assert.That(preview.Refusal, Is.Null, "The account that holds it now is the claimant's");
     }
 
     [Test]

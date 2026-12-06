@@ -517,13 +517,14 @@ internal sealed class GamertagMatchingUnitTests : ApplicationDbContextTests
     }
 
     [Test]
-    public async Task RealUserOfAsync_OnlyAFlaggedAccountHasIt_IsNobody()
+    public async Task RealUserOfAsync_OnlyAFlaggedAccountHasIt_IsStillItsUser()
     {
-        Context.Users.Add(User.Seed(userName: "a", xboxUser: XboxUser.FromXbox(1, "Shadow S16")));
+        var user = User.Seed(userName: "a", xboxUser: XboxUser.FromXbox(1, "Shadow S16"));
+        Context.Users.Add(user);
         await Context.SaveChangesAsync();
         await Flag(1);
 
-        Assert.That(await _matching.RealUserOfAsync("Shadow S16", CancellationToken.None), Is.Null);
+        Assert.That((await _matching.RealUserOfAsync("Shadow S16", CancellationToken.None))?.Id, Is.EqualTo(user.Id));
     }
 
     [Test]

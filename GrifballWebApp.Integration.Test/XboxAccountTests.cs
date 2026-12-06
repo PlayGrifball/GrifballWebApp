@@ -314,6 +314,7 @@ public class XboxAccountTests
     {
         _context.XboxUsers.AddRange(XboxUser.FromXbox(1, "Same Name"), XboxUser.FromXbox(2, "Same Name"), XboxUser.FromXbox(3, "Same Other"));
         await _context.SaveChangesAsync();
+        await Game(new DateTime(2026, 10, 2, 20, 0, 0, DateTimeKind.Utc), 1, 5, Outcomes.Won);
         await Flag(1);
         await Flag(3);
 

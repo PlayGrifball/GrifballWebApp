@@ -43,16 +43,30 @@ internal sealed class DuplicateSuggestionServiceUnitTests : ApplicationDbContext
     }
 
     [Test]
-    public async Task List_DoesNotSuggestAPlaceholderForAnAccountWhoseGamertagIsStale()
+    public async Task List_AFlaggedAccountNobodyElseHasTheGamertagOf_IsStillSuggestedForThePlaceholder()
     {
         var placeholder = Placeholder("Shadow Striker");
-        Real("Shadow Striker", 1);
+        var flagged = Real("Shadow Striker", 1);
         Context.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.First(1, Now.UtcDateTime, resolved: false));
         await Context.SaveChangesAsync();
 
         var suggestions = await _service.List();
 
-        Assert.That(suggestions.Select(s => s.SourceUserID), Does.Not.Contain(placeholder.Id));
+        Assert.That(suggestions.Select(s => (s.SourceUserID, s.TargetUserID)), Is.EqualTo(new[] { (placeholder.Id, flagged.Id) }));
+    }
+
+    [Test]
+    public async Task List_AFlaggedAccountAnotherHasTheGamertagOf_IsNotSuggested_TheHolderIs()
+    {
+        var placeholder = Placeholder("Shadow Striker");
+        Real("Shadow Striker", 1);
+        var holder = Real("Shadow Striker", 2);
+        Context.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.First(1, Now.UtcDateTime, resolved: false));
+        await Context.SaveChangesAsync();
+
+        var suggestions = await _service.List();
+
+        Assert.That(suggestions.Select(s => (s.SourceUserID, s.TargetUserID)), Is.EqualTo(new[] { (placeholder.Id, holder.Id) }));
     }
 
     [Test]

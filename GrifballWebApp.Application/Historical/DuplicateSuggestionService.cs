@@ -157,11 +157,11 @@ public partial class DuplicateSuggestionService
     /// <summary>The placeholders and the users with an Xbox account, by the gamertag each goes by.</summary>
     private async Task<List<Candidate>> CandidatesAsync(CancellationToken ct)
     {
-        // An account Halo no longer resolves goes by no gamertag: its stale one would suggest merges with whoever has it now
-        var stale = _context.NoLongerResolving();
+        // An account Halo no longer resolves goes by no gamertag when another account has it (that one does); alone, it still goes by it
+        var holding = _context.XboxUsers.UnlessAnotherHoldsTheGamertag(_context).Select(x => x.XboxUserID);
         var users = await _context.Users.AsNoTracking()
             .Where(u => u.IsDummyUser || u.XboxUserID != null)
-            .Select(u => new { u.Id, u.IsDummyUser, u.UserName, u.DisplayName, u.XboxUserID, Gamertag = u.XboxUser != null && u.XboxUserID != null && !stale.Contains(u.XboxUserID.Value) ? u.XboxUser.Gamertag : null })
+            .Select(u => new { u.Id, u.IsDummyUser, u.UserName, u.DisplayName, u.XboxUserID, Gamertag = u.XboxUser != null && u.XboxUserID != null && holding.Contains(u.XboxUserID.Value) ? u.XboxUser.Gamertag : null })
             .ToListAsync(ct);
         return users
             .Select(u => new { u.Id, u.IsDummyUser, HasXbox = u.XboxUserID != null, Gamertag = u.IsDummyUser ? PlaceholderGamertag(u.UserName, u.DisplayName) : u.Gamertag })

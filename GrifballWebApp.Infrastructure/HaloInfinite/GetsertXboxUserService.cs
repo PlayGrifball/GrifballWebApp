@@ -60,6 +60,9 @@ public class GetsertXboxUserService : IGetsertXboxUserService
             // against alike on both databases; reading renames from the row history alone would mean two sources with
             // different shapes for one question.
             renamed.Renamed(response.Result.gamertag, _timeProvider.GetUtcNow().UtcDateTime);
+            // Halo has just resolved the account, so it is no longer one Halo cannot resolve (when it was checked stays)
+            var unresolved = await _grifballContext.XboxUserGamertagChecks.FirstOrDefaultAsync(c => c.XboxUserID == xboxUserID && c.NoLongerResolves, ct);
+            unresolved?.Checked(unresolved.CheckedAt, resolved: true);
             await _grifballContext.SaveChangesAsync(ct);
             return (renamed, null);
         }
