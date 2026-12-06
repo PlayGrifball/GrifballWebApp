@@ -150,7 +150,7 @@ public class ConvertCommandTests
         }
     }
 
-    // SqlClient reports a cancelled command as a SqlException: once the caller has stopped the conversion, whatever it
+    // SqlClient reports a canceled command as a SqlException: once the caller has stopped the conversion, whatever it
     // throws is the stop
     [Test]
     public async Task Command_WhenStopped_ReturnsAs130WhateverTheStopThrew()
@@ -163,7 +163,7 @@ public class ConvertCommandTests
             async (_, _, _) =>
             {
                 await cancellation.CancelAsync();
-                throw new InvalidOperationException("Operation cancelled by user.");
+                throw new InvalidOperationException("Operation canceled by user.");
             },
             cancellation.Token);
 

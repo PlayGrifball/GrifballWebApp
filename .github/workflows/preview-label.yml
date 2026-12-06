@@ -6,7 +6,7 @@ name: Preview label
 #  - slots 1..DISCORD_SLOTS run with Discord, each against its own bot and test server (GrifballWebAppPreview<N>);
 #  - the rest, up to SLOTS, run without Discord;
 #  - past SLOTS, a PR keeps its label and waits.
-# Every run rebalances all of them, whatever triggered it (a PR labelled or unlabelled `preview`, reopened or closed, or a
+# Every run rebalances all of them, whatever triggered it (a PR labeled or unlabeled `preview`, reopened or closed, or a
 # preview-slot-<N> label added or removed by hand, which this puts right within seconds; its own label changes use
 # GITHUB_TOKEN, which starts no workflow, so it never triggers itself):
 #  1. Each open `preview` PR keeps the slot it holds. A slot label on a PR without `preview` (or a closed one) goes.

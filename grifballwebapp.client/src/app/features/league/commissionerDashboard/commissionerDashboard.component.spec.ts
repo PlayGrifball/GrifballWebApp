@@ -229,7 +229,7 @@ describe('CommissionerDashboardComponent', () => {
       httpTestingController.expectOne('/api/commissioner-dashboard').flush(empty);
     });
 
-    it('does not reload when the dialog is cancelled', () => {
+    it('does not reload when the dialog is canceled', () => {
       const ref = jasmine.createSpyObj('MatDialogRef', ['afterClosed']);
       ref.afterClosed.and.returnValue(of(false));
       spyOn(component['dialog'], 'open').and.returnValue(ref);

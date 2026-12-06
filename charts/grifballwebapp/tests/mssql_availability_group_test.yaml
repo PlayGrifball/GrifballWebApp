@@ -70,7 +70,7 @@ tests:
       - equal: { path: spec.clusterIP, value: None }
       - equal: { path: spec.publishNotReadyAddresses, value: true }
 
-  - it: limits the controller to labelling pods
+  - it: limits the controller to labeling pods
     template: templates/mssql-ag.yaml
     documentSelector:
       path: kind

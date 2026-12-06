@@ -68,7 +68,7 @@ public class XboxUser : AuditableEntity
     public IReadOnlyCollection<MatchParticipant> MatchParticipants => _matchParticipants;
     private readonly HashSet<MatchParticipant> _matchParticipants = [];
 
-    /// <summary>The gamertags it had before: one per gamertag (compared normalised), made and changed only here. Its methods
+    /// <summary>The gamertags it had before: one per gamertag (compared normalized), made and changed only here. Its methods
     /// need them loaded (XboxUserQueries.WithPastGamertags): an account whose history wasn't loaded finds none of them.</summary>
     public IReadOnlyCollection<XboxGamertagHistory> PastGamertags => _pastGamertags;
     private readonly List<XboxGamertagHistory> _pastGamertags = [];

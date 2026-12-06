@@ -158,7 +158,7 @@ test.describe('session', () => {
     expect(after.displayName).toBe(displayName);
   });
 
-  test('the theme dialog applies a colour, "Reset to Archive Vault" puts the default back, and Close closes it', async ({ page, consoleErrors: _watching }) => {
+  test('the theme dialog applies a color, "Reset to Archive Vault" puts the default back, and Close closes it', async ({ page, consoleErrors: _watching }) => {
     const variable = (name: string) => page.evaluate(n => getComputedStyle(document.documentElement).getPropertyValue(n).trim().toLowerCase(), name);
     // On a phone, where the dialog takes the whole screen
     await page.setViewportSize({ width: 360, height: 640 });

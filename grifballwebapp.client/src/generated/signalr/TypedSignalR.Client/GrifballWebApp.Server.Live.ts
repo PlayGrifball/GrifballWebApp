@@ -11,7 +11,7 @@ import type { PresenceSnapshot, DraftDrag, DraftDragSeen } from '../GrifballWebA
 export type ILiveHubServer = {
     /**
     * Watches  (LiveTopics' names) until  or the connection ends. Returns those
-    * refused: one the caller may not see (a season not announced yet, a staff page's), one not spelt as the app spells it,
+    * refused: one the caller may not see (a season not announced yet, a staff page's), one not spelled as the app spells it,
     * or one past .
     * @param topics Transpiled from System.Collections.Generic.List<string>
     * @returns Transpiled from System.Threading.Tasks.Task<System.Collections.Generic.List<string>>

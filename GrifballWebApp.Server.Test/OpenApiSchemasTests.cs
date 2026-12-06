@@ -387,7 +387,7 @@ public sealed class Leveled
 }
 
 /// <summary>An enum the API sends as its name (the global JsonStringEnumConverter).</summary>
-public enum Colour { Red, Blue }
+public enum Color { Red, Blue }
 
 /// <summary>
 /// An enum the API sends as its number is described so in the OpenAPI document (NumberEnumSchemaFilter), and every
@@ -397,7 +397,7 @@ public enum Colour { Red, Blue }
 public class NumberEnumSchemaFilterTests
 {
     private static readonly int[] LevelNumbers = [1, 5];
-    private static readonly string[] ColourNames = ["Red", "Blue"];
+    private static readonly string[] ColorNames = ["Red", "Blue"];
 
     private static OpenApiSchema NamesSchema(params string[] names)
         => new() { Type = JsonSchemaType.String, Enum = [.. names.Select(n => (JsonNode)JsonValue.Create(n)!)] };
@@ -423,16 +423,16 @@ public class NumberEnumSchemaFilterTests
     [Test]
     public void LeavesAnEnumSentAsItsName_AndAnyOtherType()
     {
-        var colour = NamesSchema("Red", "Blue");
+        var color = NamesSchema("Red", "Blue");
         var text = new OpenApiSchema { Type = JsonSchemaType.String };
 
-        new NumberEnumSchemaFilter().Apply(colour, Context(typeof(Colour)));
+        new NumberEnumSchemaFilter().Apply(color, Context(typeof(Color)));
         new NumberEnumSchemaFilter().Apply(text, Context(typeof(string)));
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(colour.Type, Is.EqualTo(JsonSchemaType.String));
-            Assert.That(colour.Enum!.Select(v => v.GetValue<string>()), Is.EqualTo(ColourNames));
+            Assert.That(color.Type, Is.EqualTo(JsonSchemaType.String));
+            Assert.That(color.Enum!.Select(v => v.GetValue<string>()), Is.EqualTo(ColorNames));
             Assert.That(text.Type, Is.EqualTo(JsonSchemaType.String));
             Assert.That(text.Enum, Is.Null);
         }

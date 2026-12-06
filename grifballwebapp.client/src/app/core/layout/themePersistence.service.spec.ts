@@ -136,7 +136,7 @@ describe('ThemePersistence', () => {
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
   });
 
-  it('does not keep or save a half-typed colour', async () => {
+  it('does not keep or save a half-typed color', async () => {
     personID.set(1);
     create();
     TestBed.tick();

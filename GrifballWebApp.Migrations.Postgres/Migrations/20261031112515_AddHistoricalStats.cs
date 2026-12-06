@@ -1015,7 +1015,7 @@ namespace GrifballWebApp.Migrations.Postgres.Migrations
             migrationBuilder.Sql("CALL public.grif_enable_versioning('\"Xbox\".\"PastGamertags\"');");
             // The renames the XboxUsers table's history already holds: each account's earlier gamertags, from when the first
             // version with it began to when the last one ended ('-infinity', the start of rows history was added to, is unknown).
-            // Gamertags are normalised as the app does (HistoricalKeys): trimmed, runs of whitespace made one space, upper-cased
+            // Gamertags are normalized as the app does (HistoricalKeys): trimmed, runs of whitespace made one space, upper-cased
             // (in the "C" collation: regular expressions refuse the case-insensitive one).
             migrationBuilder.Sql("""
                 INSERT INTO "Xbox"."PastGamertags" ("XboxUserID", "Gamertag", "NormalizedGamertag", "FirstSeen", "LastSeen", "Source", "CreatedAt", "ModifiedAt")

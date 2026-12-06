@@ -102,7 +102,7 @@ public class SeasonStatsService
     /// <summary>
     /// The totals of the games that count for seasons (<see cref="PlayerGameStatsQuery"/>: Waypoint and recorded games in
     /// season matches' series, and recorded games of a season outside any), by player, season,
-    /// phase (a bracket match is a playoff one) and team, totalled in the database. A stat a game doesn't record is left
+    /// phase (a bracket match is a playoff one) and team, totaled in the database. A stat a game doesn't record is left
     /// out of the total; one no game records is null. The lines' Season is a stub with its ID until <see cref="GetAsync"/>
     /// loads the seasons.
     /// </summary>

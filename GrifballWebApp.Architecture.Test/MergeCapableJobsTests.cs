@@ -113,7 +113,7 @@ public class MergeCapableJobsTests
     /// recursively, through <paramref name="edgesByType"/> (what each type names) and <paramref name="implementationsOf"/>
     /// (an interface or abstract type followed to every one of its implementations - any one reaching it is enough).
     /// <paramref name="visited"/> both stops a cycle (two types depending on each other, neither reaching the merge
-    /// service) and memoises: reachability doesn't depend on the path taken to a type, so one already ruled out
+    /// service) and memoizes: reachability doesn't depend on the path taken to a type, so one already ruled out
     /// needn't be walked again.
     /// </summary>
     private static bool Reaches(string typeName, IReadOnlyDictionary<string, List<string>> edgesByType,

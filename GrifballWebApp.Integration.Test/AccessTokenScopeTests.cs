@@ -20,7 +20,7 @@ namespace GrifballWebApp.Integration.Test;
 /// A personal access token's scope (<see cref="AccessTokenScope"/>) and read-only flag against the real
 /// <see cref="ServerProgram"/> in preview mode: which surfaces a token opens, a read-only token's writes, and the
 /// endpoints no token may ever call (<see cref="DenyAccessTokenAttribute"/>). <see cref="McpServerTests"/> keeps the
-/// MCP-only behaviour this builds on. Non-parallelizable because Program.Main swaps the static Serilog logger.
+/// MCP-only behavior this builds on. Non-parallelizable because Program.Main swaps the static Serilog logger.
 /// </summary>
 [TestFixture]
 [FixtureLifeCycle(LifeCycle.InstancePerTestCase)]

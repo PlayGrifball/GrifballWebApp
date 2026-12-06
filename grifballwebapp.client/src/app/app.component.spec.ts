@@ -130,7 +130,7 @@ class StubToolbarComponent {
   readonly showMenu = input<boolean>();
 }
 
-describe('AppComponent behaviour', () => {
+describe('AppComponent behavior', () => {
   let fixture: ComponentFixture<AppComponent>;
   let component: AppComponent;
   let api: jasmine.SpyObj<SeasonService>;

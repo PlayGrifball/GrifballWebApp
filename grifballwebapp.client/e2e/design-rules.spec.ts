@@ -14,7 +14,7 @@ import { closeOverlay, mockBackend, open, OVERLAYS, ROUTES, settled } from './te
 //  - nothing spills out of the page horizontally, or out of an open overlay's own box
 //  - no two sibling interactive elements, or sibling text boxes, overlap
 //
-// Third-party markup (brackets-viewer, the date/time and colour pickers) is narrowly excluded where
+// Third-party markup (brackets-viewer, the date/time and color pickers) is narrowly excluded where
 // noted below, the same way a11y.spec.ts excludes it from specific axe rules.
 
 const SIZES = [

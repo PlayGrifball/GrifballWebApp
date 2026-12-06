@@ -264,10 +264,10 @@ public class HaloGatewayModeUnitTests
     public async Task AccountStatus_CallerCancels_Throws()
     {
         var handler = new StubHandler(_ => throw new TaskCanceledException());
-        using var cancelled = new CancellationTokenSource();
-        await cancelled.CancelAsync();
+        using var canceled = new CancellationTokenSource();
+        await canceled.CancelAsync();
 
-        await Assert.ThrowsAsync(Is.InstanceOf<OperationCanceledException>(), () => AccountStatus(handler).GetAsync(cancelled.Token));
+        await Assert.ThrowsAsync(Is.InstanceOf<OperationCanceledException>(), () => AccountStatus(handler).GetAsync(canceled.Token));
     }
 
     private static HaloGatewayAccountStatus AccountStatus(StubHandler handler, string baseUrl = "http://gw.test:8080/")

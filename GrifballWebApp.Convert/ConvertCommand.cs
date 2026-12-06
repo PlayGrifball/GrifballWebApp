@@ -82,7 +82,7 @@ public static partial class ConvertCommand
             await convert(source, target, cancellationToken);
             return 0;
         }
-        // Whatever the stop surfaced as: SqlClient reports a cancelled command as a SqlException, not an
+        // Whatever the stop surfaced as: SqlClient reports a canceled command as a SqlException, not an
         // OperationCanceledException
         catch (Exception) when (cancellationToken.IsCancellationRequested)
         {

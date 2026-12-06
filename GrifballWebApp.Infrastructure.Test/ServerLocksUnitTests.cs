@@ -105,7 +105,7 @@ public class ServerLocksUnitTests
         }
     }
 
-    /// <summary>sp_getapplock's errors (-2 cancelled, -3 deadlock, -999 bad call) are turned into an error on the server, by
+    /// <summary>sp_getapplock's errors (-2 canceled, -3 deadlock, -999 bad call) are turned into an error on the server, by
     /// the SQL sent: C# reads only "granted" (0 or more) or "held" (-1), so without this guard an error would be retried
     /// forever.</summary>
     [Test]
@@ -120,7 +120,7 @@ public class ServerLocksUnitTests
     }
 
     [Test]
-    public async Task ACancelledWait_StopsTrying_AndClosesTheConnection()
+    public async Task ACanceledWait_StopsTrying_AndClosesTheConnection()
     {
         using var stop = new CancellationTokenSource();
         _connection.Answer = _ =>

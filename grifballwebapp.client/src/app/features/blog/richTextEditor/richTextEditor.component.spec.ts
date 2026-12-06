@@ -57,7 +57,7 @@ describe('RichTextEditorComponent', () => {
     expect(text().textContent).toBe('Hello');
   });
 
-  it('bolds and italicises the selection, and shows the buttons pressed', async () => {
+  it('bolds and italicizes the selection, and shows the buttons pressed', async () => {
     selectAll();
 
     button('Bold').click();

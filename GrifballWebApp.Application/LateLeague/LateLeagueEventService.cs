@@ -8,7 +8,7 @@ namespace GrifballWebApp.Application.LateLeague;
 /// <summary>
 /// Late League events: time-boxed leaderboards over the queue's games. Everyone reads them, upcoming ones too; staff (the
 /// controller's role check) make, change and delete them. A player's place is worked out from the games when it is read: the
-/// queue's matches (in no matchmaking season) played to a result that started in the event's window, totalled as the
+/// queue's matches (in no matchmaking season) played to a result that started in the event's window, totaled as the
 /// Late League stats are (<see cref="PlayerGameStatsQuery.Matchmaking"/>), so a game decided by vote counts as a game, a win or a loss only.
 /// </summary>
 public class LateLeagueEventService

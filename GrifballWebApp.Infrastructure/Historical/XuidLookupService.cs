@@ -332,7 +332,7 @@ public sealed partial class XuidLookupWorker : BackgroundService
 
     /// <summary>
     /// Waits before the next run: after a throttled one, its <see cref="PausedFor"/> (at least PollInterval), which a signal
-    /// doesn't cut short (Halo's or the gateway budget's Retry-After); otherwise up to PollInterval, or until signalled.
+    /// doesn't cut short (Halo's or the gateway budget's Retry-After); otherwise up to PollInterval, or until signaled.
     /// </summary>
     public async Task WaitForNextRunAsync(CancellationToken ct)
     {

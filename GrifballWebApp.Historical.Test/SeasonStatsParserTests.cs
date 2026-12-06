@@ -377,7 +377,7 @@ public class SeasonStatsParserTests
     }
 
     [Test]
-    public void AveragesPerGame_AreTotalledOverTheGames_AndAverageLifeInSecondsIsRead()
+    public void AveragesPerGame_AreTotaledOverTheGames_AndAverageLifeInSecondsIsRead()
     {
         var workbook = SheetWorkbook.Read(Workbook(
             ("Stats",

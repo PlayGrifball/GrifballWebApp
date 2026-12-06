@@ -312,7 +312,7 @@ public class CommandLookupsUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
-    public async Task TeamChoices_ReturnsMatchingTeams_LabelledWithTheirSeason()
+    public async Task TeamChoices_ReturnsMatchingTeams_LabeledWithTheirSeason()
     {
         var season = await AddSeason("Winter 2026");
         await AddTeam(season, "Grifters");

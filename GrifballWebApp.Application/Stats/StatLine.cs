@@ -19,7 +19,7 @@ public abstract class StatLine
     public string? GameVersionName { get; set; }
     public string? GameVersionSlug { get; set; }
 
-    /// <summary>Totalled from the games in the app (true), or the totals stored for a player with no game data.</summary>
+    /// <summary>Totaled from the games in the app (true), or the totals stored for a player with no game data.</summary>
     public bool FromMatches { get; set; }
     public int UserID { get; set; }
     public required string Gamertag { get; set; }
@@ -156,7 +156,7 @@ public abstract class StatLine
     }
 }
 
-/// <summary>A player's games of one season (or matchmaking season), phase and team, totalled in the database: each stat
+/// <summary>A player's games of one season (or matchmaking season), phase and team, totaled in the database: each stat
 /// with how many of the games record it.</summary>
 public class GameTotals
 {

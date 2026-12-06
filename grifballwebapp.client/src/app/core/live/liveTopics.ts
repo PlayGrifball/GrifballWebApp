@@ -1,5 +1,5 @@
 /**
- * What a page shows, by name: the server's LiveTopics (GrifballWebApp.Application/Live/LiveTopics.cs), spelt the same.
+ * What a page shows, by name: the server's LiveTopics (GrifballWebApp.Application/Live/LiveTopics.cs), spelled the same.
  * A page watches the topics of what it shows (liveReload) and loads it again when one changes.
  */
 export const LiveTopics = {

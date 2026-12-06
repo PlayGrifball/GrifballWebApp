@@ -670,7 +670,7 @@ namespace GrifballWebApp.Migrations.SqlServer.Migrations
                 onDelete: ReferentialAction.Restrict);
             // The renames the XboxUsers table's own history already holds: each account's earlier gamertags, from when the
             // first version with it began to when the last one ended. Read from the history table itself: FOR SYSTEM_TIME leaves out
-            // versions that lasted no time at all (two renames in one transaction's time). Gamertags are normalised as the app
+            // versions that lasted no time at all (two renames in one transaction's time). Gamertags are normalized as the app
             // does (HistoricalKeys): every run of whitespace (spaces, tabs, line breaks) made one space (each space marked <>, the
             // marks between two spaces taken out: gamertags have no < or >), trimmed, upper-cased.
             migrationBuilder.Sql("""

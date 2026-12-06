@@ -85,7 +85,7 @@ describe('browser tracing', () => {
       expect(sentSpans().map(s => [s.status, s.attributes['http.response.status_code']])).toEqual([['error', 502], ['unset', 404]]);
     });
 
-    it('marks a call the browser cancelled (no answer while hidden) as cancelled, not an error', () => {
+    it('marks a call the browser canceled (no answer while hidden) as canceled, not an error', () => {
       spyOnProperty(Document.prototype, 'visibilityState', 'get').and.returnValue('hidden');
 
       http.get('/api/a').subscribe({ error: () => undefined });
@@ -162,7 +162,7 @@ describe('browser tracing', () => {
       expect(ended.name).toBe('navigation');
     });
 
-    it('end a navigation a guard refused as cancelled, and one that failed as an error', async () => {
+    it('end a navigation a guard refused as canceled, and one that failed as an error', async () => {
       await router.navigateByUrl('/refused');
       await router.navigateByUrl('/broken').catch(() => undefined);
       telemetry.flush();

@@ -3,14 +3,14 @@ import { AppLog } from '@core/telemetry/appLog';
 import { applyEnergySwords } from '../profile/spartanViewer/energySword';
 import { keepInView, releaseModel } from '../profile/spartanViewer/spartanScene';
 
-/** Metres between two Spartans' middles: room for a floss or a dab without hitting the next one. */
+/** Meters between two Spartans' middles: room for a floss or a dab without hitting the next one. */
 export const LINEUP_SPACING = 1.15;
 /** The fewest places the camera frames, so one or two Spartans are not shown huge. */
 export const LINEUP_MIN_PLACES = 3;
-/** Metres of height the view shows, from just under the feet to above the helmets. */
+/** Meters of height the view shows, from just under the feet to above the helmets. */
 export const LINEUP_HEIGHT = 2.5;
 
-/** The width the camera frames, in metres; the canvas is this wide to LINEUP_HEIGHT tall, so each place is a column. */
+/** The width the camera frames, in meters; the canvas is this wide to LINEUP_HEIGHT tall, so each place is a column. */
 export const lineupWidth = (places: number): number => Math.max(places, LINEUP_MIN_PLACES) * LINEUP_SPACING;
 
 /** A row of Spartans standing side by side in one canvas, each playing its own clip; the camera stays still. */
@@ -115,7 +115,7 @@ export const createLineupScene = async (canvas: HTMLCanvasElement, places: numbe
         return null;
       }
       keepInView(THREE, model);
-      // Feet on the floor, in the middle of its place, measured standing as it was modelled (before a clip moves it)
+      // Feet on the floor, in the middle of its place, measured standing as it was modeled (before a clip moves it)
       const box = new THREE.Box3().setFromObject(model);
       const center = box.getCenter(new THREE.Vector3());
       const x = (index - (places - 1) / 2) * LINEUP_SPACING;

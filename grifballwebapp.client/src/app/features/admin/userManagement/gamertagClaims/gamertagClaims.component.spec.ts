@@ -73,7 +73,7 @@ describe('GamertagClaimsComponent', () => {
     expect(el().querySelector('.hud-table-wrap')!.getAttribute('tabindex')).toBe('0');
   });
 
-  /** Each row's cells: the column name each is labelled with (the narrow screens' cards show it), the gamertag's none. */
+  /** Each row's cells: the column name each is labeled with (the narrow screens' cards show it), the gamertag's none. */
   const labels = (row: Element) => Array.from(row.querySelectorAll('td')).map(td => td.getAttribute('data-label'));
   const headers = () => Array.from(el().querySelectorAll('thead th')).map(th => th.textContent!.trim());
 
@@ -87,7 +87,7 @@ describe('GamertagClaimsComponent', () => {
     ]);
     // Every season is listed, in the gamertag's own cell
     expect(rows()[0].querySelectorAll('td')[0].querySelectorAll('app-season-links a')).toHaveSize(12);
-    // The gamertag heads its card; every other field is labelled with its column's header
+    // The gamertag heads its card; every other field is labeled with its column's header
     expect(labels(rows()[0])).toEqual([null, ...headers().slice(1)]);
 
     // Without the Decision column too (a decided claim)

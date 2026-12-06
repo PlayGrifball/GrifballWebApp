@@ -1497,7 +1497,7 @@ public class HistoricalImportServiceTests
     }
 
     [Test]
-    public async Task Import_ComparesCurrentGamertagsNormalised()
+    public async Task Import_ComparesCurrentGamertagsNormalized()
     {
         var spaced = User.Seed(userName: "spaced", xboxUser: XboxUser.FromXbox(1, " Shadow   S16 "));
         var other = User.Seed(userName: "other", xboxUser: XboxUser.FromXbox(2, "ShadowS16"));

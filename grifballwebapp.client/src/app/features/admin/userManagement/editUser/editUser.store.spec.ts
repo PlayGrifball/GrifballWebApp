@@ -45,7 +45,7 @@ describe('EditUserStore', () => {
     expect(store.loaded()!.rawLockoutEnd).toBe('9999-12-31T23:59:59.9999999+00:00');
   });
 
-  it('drops the last user for another, cancelling their request, and keeps none for no such user', async () => {
+  it('drops the last user for another, canceling their request, and keeps none for no such user', async () => {
     const userID = signal(5);
     store.userID.use(userID);
     TestBed.tick();
@@ -76,7 +76,7 @@ describe('EditUserStore', () => {
     TestBed.tick();
     const late = http.expectOne('/api/users/5');
     userID.set(0);
-    // Synchronous: right after a cancelled load, whenStable would wait on it
+    // Synchronous: right after a canceled load, whenStable would wait on it
     TestBed.tick();
     expect(store.firstLoad()).toBeFalse();
     // Its answer, if it still comes, is not the page's

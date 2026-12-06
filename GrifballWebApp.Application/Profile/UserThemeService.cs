@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GrifballWebApp.Application.Profile;
 
-/// <summary>The colours and font a player chose for the site: the seed colours (#rgb or #rrggbb), the font, and the era
+/// <summary>The colors and font a player chose for the site: the seed colors (#rgb or #rrggbb), the font, and the era
 /// of the preset they started from (empty for none).</summary>
 public class UserThemeDto
 {

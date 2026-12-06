@@ -700,7 +700,7 @@ public class SeasonSummaryAndLeaderboardsTests
     }
 
     [Test]
-    public async Task Leaderboards_SearchAndRank_FollowTheToolbarSearch_LabellingTwoPlayersOfOneName_AndPickingNeither()
+    public async Task Leaderboards_SearchAndRank_FollowTheToolbarSearch_LabelingTwoPlayersOfOneName_AndPickingNeither()
     {
         // An Xbox account that holds the gamertag now, and an archive player of the same name (their seasons give the years)
         var season = await AddSeason("Twin League 2010", 2010, historical: true);

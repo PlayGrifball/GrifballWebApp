@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace GrifballWebApp.Domain.Players;
 
 /// <summary>
-/// A gamertag ONE Xbox account (XUID) had before: its renames. Another Xbox account of the same person is not modelled
+/// A gamertag ONE Xbox account (XUID) had before: its renames. Another Xbox account of the same person is not modeled
 /// (a user has one Xbox account). <see cref="FirstSeen"/> and <see cref="LastSeen"/> bound when the account is known to
 /// have used it (UTC; null when unknown), which is what lets a historical season's gamertag be matched to the account
 /// that had it then rather than to whoever holds it now. Part of its account: made and changed only through it

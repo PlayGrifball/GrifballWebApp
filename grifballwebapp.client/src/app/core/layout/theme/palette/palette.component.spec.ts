@@ -23,7 +23,7 @@ describe('PaletteComponent', () => {
     return fixture;
   }
 
-  it('starts the picker at the current CSS colour of the palette', () => {
+  it('starts the picker at the current CSS color of the palette', () => {
     const fixture = create('secondary');
     expect(fixture.componentInstance.color.value).toBe('#8e0003');
   });
@@ -44,14 +44,14 @@ describe('PaletteComponent', () => {
   ];
 
   for (const [name, key] of signals) {
-    it(`writes picked colours to the ${String(key)} theme signal`, () => {
+    it(`writes picked colors to the ${String(key)} theme signal`, () => {
       const fixture = create(name);
       fixture.componentInstance.color.setValue('#abcdef');
       expect((theming[key] as () => string)()).toBe('#abcdef');
     });
   }
 
-  it('ignores colours for an unknown palette name', () => {
+  it('ignores colors for an unknown palette name', () => {
     const before = theming.primary();
     const fixture = create('unknown' as palette);
     fixture.componentInstance.color.setValue('#abcdef');

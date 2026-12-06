@@ -47,7 +47,7 @@ public class DatabaseLocksTests
     }
 
     [Test]
-    public async Task A_cancelled_wait_stops_waiting_and_leaves_the_lock_to_its_holder()
+    public async Task A_canceled_wait_stops_waiting_and_leaves_the_lock_to_its_holder()
     {
         await using var other = _context.NewContextLike();
         var held = await _context.Database.AcquireLockAsync("test-lock");
@@ -57,7 +57,7 @@ public class DatabaseLocksTests
 
         await held.DisposeAsync();
         await using (await other.Database.AcquireLockAsync("test-lock").WaitAsync(TimeSpan.FromSeconds(30)))
-            Assert.That(await other.Users.CountAsync(), Is.Zero, "The cancelled wait left the context usable");
+            Assert.That(await other.Users.CountAsync(), Is.Zero, "The canceled wait left the context usable");
     }
 
     [Test]

@@ -32,7 +32,7 @@ describe('SeedOrderingDialogComponent', () => {
   });
 });
 
-describe('SeedOrderingDialogComponent behaviour', () => {
+describe('SeedOrderingDialogComponent behavior', () => {
   let fixture: ComponentFixture<SeedOrderingDialogComponent>;
   let component: SeedOrderingDialogComponent;
   let http: HttpTestingController;

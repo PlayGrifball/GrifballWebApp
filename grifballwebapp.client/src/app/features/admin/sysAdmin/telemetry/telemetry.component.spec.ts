@@ -81,7 +81,7 @@ describe('TelemetryComponent', () => {
 
   const el = () => fixture.nativeElement as HTMLElement;
   /** The select its <label> names by the label's text. */
-  const labelled = (text: string) => [...el().querySelectorAll<HTMLLabelElement>('label.tm-field')]
+  const labeled = (text: string) => [...el().querySelectorAll<HTMLLabelElement>('label.tm-field')]
     .find(l => l.querySelector('.hud-label')?.textContent?.trim() === text)!.querySelector<HTMLSelectElement>('select')!;
   const text = (e: Element | null) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim();
   const button = (label: string) => Array.from(el().querySelectorAll<HTMLButtonElement>('button')).find(b => text(b) === label)!;
@@ -139,7 +139,7 @@ describe('TelemetryComponent', () => {
     create();
     await open();
 
-    const select = labelled('Last');
+    const select = labeled('Last');
     select.value = '1440';
     select.dispatchEvent(new Event('change'));
     const again = await request('/api/telemetry/metrics');
@@ -308,7 +308,7 @@ describe('TelemetryComponent', () => {
       return r.request.params;
     };
     const select = (label: string, value: string) => {
-      const s = labelled(label);
+      const s = labeled(label);
       s.value = value;
       s.dispatchEvent(new Event('change'));
     };

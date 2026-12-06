@@ -139,7 +139,7 @@ the Discord bot; there is no separate archive API. What makes it imported is `Se
   `GET /api/seasons/{seasonID}/summary` (the season page). Every DTO of or about a season carries `SeasonInfoDto`, projected in
   one place (`Seasons/SeasonInfoDto.cs`).
 - **Stats**: `SeasonStatsService` is the only reader of season player stats, for the season page, team page, profiles and
-  leaderboards. A player's phase of a season (regular season or playoffs) is totalled from its games where the app has
+  leaderboards. A player's phase of a season (regular season or playoffs) is totaled from its games where the app has
   them (`PlayerGameStatsQuery`: Waypoint matches and recorded MCC games), otherwise from the sheet's stored totals
   (`PlayerSeasonStat`), never both. Career totals are `CareerTotals`, over seasons and Late League alike.
 - **Late League** is matchmaking (random, skill-matched sides, like the queue), not a season: the import makes each

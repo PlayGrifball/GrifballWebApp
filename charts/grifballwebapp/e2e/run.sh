@@ -580,7 +580,7 @@ conn=$(kubectl -n "$ns" get "$job" -o jsonpath='{.spec.template.spec.containers[
 db_secret=$(kubectl -n "$ns" get "$job" -o jsonpath='{.spec.template.spec.containers[0].env[?(@.name=="DB_PASSWORD")].valueFrom.secretKeyRef.name}')
 db_key=$(kubectl -n "$ns" get "$job" -o jsonpath='{.spec.template.spec.containers[0].env[?(@.name=="DB_PASSWORD")].valueFrom.secretKeyRef.key}')
 echo "Rolling $latest back to $previous with the image's bundle"
-# Labelled as the migration Job so the network policies let it reach the database.
+# Labeled as the migration Job so the network policies let it reach the database.
 kubectl -n "$ns" run rollback --image="$image" --restart=Never --labels=app=grif-migrate --overrides="$(cat <<EOF
 {"spec": {"containers": [{"name": "rollback", "image": "$image", "command": ["$bundle", "$previous"],
   "env": [{"name": "DB_PASSWORD", "valueFrom": {"secretKeyRef": {"name": "$db_secret", "key": "$db_key"}}},

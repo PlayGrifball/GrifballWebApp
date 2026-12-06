@@ -75,6 +75,6 @@
 
   <div class="hud-actions">
     <button mat-flat-button type="submit" [disabled]="saving() || blocked() || !valid()">Save game</button>
-    <button mat-stroked-button type="button" (click)="cancelled.emit()" [disabled]="saving()">Cancel</button>
+    <button mat-stroked-button type="button" (click)="canceled.emit()" [disabled]="saving()">Cancel</button>
   </div>
 </form>

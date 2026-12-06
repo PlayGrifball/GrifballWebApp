@@ -126,7 +126,7 @@ public class SpartanCatalogSourceTests
     }
 
     [Test]
-    public async Task ACancelledAsk_StaysCancelled_InsteadOfLookingLikeADownService()
+    public async Task ACanceledAsk_StaysCanceled_InsteadOfLookingLikeADownService()
     {
         using var cts = new CancellationTokenSource();
         await cts.CancelAsync();

@@ -71,7 +71,7 @@ public class SeasonPlayerStatDto
     public int StintIndex { get; set; }
     public bool IsPlayoffs { get; set; }
     public bool IsCombined { get; set; }
-    /// <summary>Matches (totalled from the season's games) or Recorded (season totals stored, e.g. a historical sheet's).</summary>
+    /// <summary>Matches (totaled from the season's games) or Recorded (season totals stored, e.g. a historical sheet's).</summary>
     public string Source { get; set; } = "";
     public int GamesPlayed { get; set; }
     public int Wins { get; set; }

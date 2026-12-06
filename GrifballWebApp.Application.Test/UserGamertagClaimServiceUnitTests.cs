@@ -14,7 +14,7 @@ namespace GrifballWebApp.Application.Test;
 /// A user's claims of their own past gamertags: the preview (what the claim would merge, or why it can't be made), the
 /// submission (its refusals, the daily limit, the pending claim it makes) and the user's list. The refusals' Xbox-account
 /// checks compare gamertags with their spaces taken out in SQL (REPLACE, which on SQLite loses the column's NOCASE
-/// collation), so the seeded gamertags here are spelt in the case the claim gives.
+/// collation), so the seeded gamertags here are spelled in the case the claim gives.
 /// </summary>
 [TestFixture]
 internal sealed class UserGamertagClaimServiceUnitTests : ApplicationDbContextTests

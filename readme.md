@@ -47,7 +47,7 @@ All of them run on Kubernetes from the [Helm chart](charts/grifballwebapp/README
 - **Backend:** .NET 10, ASP.NET Core, SignalR, Entity Framework Core on SQL Server, PostgreSQL or SQLite, Quartz,
   OpenTelemetry, and [Grunt](https://github.com/PlayGrifball/grunt) for Halo Infinite. Domain-driven design inside
   Clean Architecture layers: see [docs/architecture.md](docs/architecture.md).
-- **Frontend:** Angular with Angular Material, Tailwind CSS and Luxon, organised by feature: see
+- **Frontend:** Angular with Angular Material, Tailwind CSS and Luxon, organized by feature: see
   [docs/frontend.md](docs/frontend.md).
 
 ## Docs

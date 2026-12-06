@@ -21,7 +21,7 @@ editor instead of reusing one whose FormGroup is still the last game's -->
 <!-- The form's code (form fields, selects, checkboxes) loads only when a commissioner opens it -->
 @defer (on immediate) {
 <app-manual-game-editor [form]="initialForm" [editing]="target" [match]="match()" [slots]="slots()" [gameVersions]="gameVersions()"
-  [saving]="saving()" [blocked]="blocked()" (saved)="save($event)" (cancelled)="cancel()" />
+  [saving]="saving()" [blocked]="blocked()" (saved)="save($event)" (canceled)="cancel()" />
 } @placeholder {
 <app-skeleton label="the game form" shape="block" height="420px" />
 } @error {

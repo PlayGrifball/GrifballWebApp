@@ -201,12 +201,12 @@ internal sealed class ScheduleServiceRecommendUnitTests : ApplicationDbContextTe
     }
 
     [Test]
-    public async Task Recommend_CancelledWhileRunning_StopsAndThrows()
+    public async Task Recommend_CanceledWhileRunning_StopsAndThrows()
     {
         await SeedSeason();
         using var cts = new CancellationTokenSource();
 
-        // Cancelled from the first generation's report: whether or not the GA stops there, the run ends in the cancellation
+        // Canceled from the first generation's report: whether or not the GA stops there, the run ends in the cancellation
         await Assert.ThrowsAsync<OperationCanceledException>(() => _service.Recommend(SeasonID,
             new ScheduleRunOptions { MaxGenerations = 20, TimeBudget = null }, (_, _) => cts.Cancel(), cts.Token));
     }

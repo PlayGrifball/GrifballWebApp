@@ -27,7 +27,7 @@ public class LoggingExtensionsUnitTests
     }
 
     [Test]
-    public void ConfigureLogging_SinkFromConfiguration_HonoursMinimumLevelOverrides()
+    public void ConfigureLogging_SinkFromConfiguration_HonorsMinimumLevelOverrides()
     {
         var key = Guid.NewGuid().ToString("N");
         var configuration = Configuration(new(ConfiguredSinkSettings(key))

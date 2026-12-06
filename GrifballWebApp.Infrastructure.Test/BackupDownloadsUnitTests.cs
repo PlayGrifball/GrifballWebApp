@@ -224,13 +224,13 @@ public class BackupDownloadsUnitTests
             Directory.Delete(directory, recursive: true);
         }
 
-        // Cancelled by the caller (the browser went away): that's not the worker being gone.
-        var cancelledDirectory = NewDirectory();
-        var cancelled = ApiPod(new FakeWorker(_ => throw new TaskCanceledException()), Protection(), cancelledDirectory);
+        // Canceled by the caller (the browser went away): that's not the worker being gone.
+        var canceledDirectory = NewDirectory();
+        var canceled = ApiPod(new FakeWorker(_ => throw new TaskCanceledException()), Protection(), canceledDirectory);
         using var cancel = new CancellationTokenSource();
         await cancel.CancelAsync();
-        await Assert.CatchAsync<OperationCanceledException>(() => cancelled.OpenAsync(backup, cancel.Token));
-        Directory.Delete(cancelledDirectory, recursive: true);
+        await Assert.CatchAsync<OperationCanceledException>(() => canceled.OpenAsync(backup, cancel.Token));
+        Directory.Delete(canceledDirectory, recursive: true);
     }
 
     [Test]

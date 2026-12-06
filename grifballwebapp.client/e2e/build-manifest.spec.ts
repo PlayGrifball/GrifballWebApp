@@ -76,7 +76,7 @@ test.describe('build manifest', () => {
     expect(checkPage(page(body), manifest, SITE)).toEqual([]);
   });
 
-  test('the loader is recognised only as afterFirstPaint writes it', () => {
+  test('the loader is recognized only as afterFirstPaint writes it', () => {
     const loader = 'let started = false; const start = () => { if (!started) { started = true; '
       + 'import(new URL("main-A.js", document.baseURI).href).then(() => import(new URL("chunk-B.js", document.baseURI).href)); } }; '
       + 'requestAnimationFrame(() => setTimeout(start)); setTimeout(start, 1000);';

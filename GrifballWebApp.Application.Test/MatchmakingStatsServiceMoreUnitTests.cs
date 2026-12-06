@@ -11,7 +11,7 @@ namespace GrifballWebApp.Application.Test;
 /// <summary>
 /// MatchmakingStatsService's "fromGames" path (PlayerGameStatsQuery.Matchmaking), which MatchmakingStatsServiceUnitTests
 /// leaves out: an archive game of a matchmaking season (a recorded game) and the Discord queue's match decided by vote,
-/// totalled per player, the games winning over a stored row of the same season. The queue's Waypoint (reported) matches
+/// totaled per player, the games winning over a stored row of the same season. The queue's Waypoint (reported) matches
 /// need a whole Halo match seeded and are Integration.Test's.
 /// </summary>
 [TestFixture]

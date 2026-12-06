@@ -238,7 +238,7 @@ try {
                 throw "Cannot ask before dropping the database (non-interactive session). Pass -Force to drop it without asking."
             }
             if ($answer -ne 'yes') {
-                throw "Database reset cancelled. Nothing was changed."
+                throw "Database reset canceled. Nothing was changed."
             }
         }
     }
