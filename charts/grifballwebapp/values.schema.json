@@ -690,6 +690,7 @@
                     "digest": { "type": "string" }
                   }
                 },
+                "priorityClassName": { "type": "string" },
                 "intervalSeconds": { "type": "integer", "minimum": 1 },
                 "resources": { "$ref": "#/definitions/k8sObject" },
                 "podAnnotations": { "$ref": "#/definitions/stringMap" },
@@ -705,6 +706,7 @@
         },
         "downloadSizeLimit": { "type": ["string", "integer"] },
         "terminationGracePeriodSeconds": { "type": "integer", "minimum": 30 },
+        "priorityClassName": { "type": "string" },
         "service": {
           "type": "object",
           "additionalProperties": false,

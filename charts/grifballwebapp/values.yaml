@@ -918,6 +918,11 @@ mssql:
   downloadSizeLimit: 8Gi
   # Time SQL Server gets to checkpoint and stop on a pod shutdown (a preStop SHUTDOWN) before it is killed.
   terminationGracePeriodSeconds: 120
+  # The PriorityClass of SQL Server's pods (the standalone Deployment, the availability group's replicas and its
+  # witness): a higher one than the app's keeps the database from being among the first pods evicted when a node
+  # runs short of memory, and lets it preempt others to be scheduled. The class must exist. Empty: none (the
+  # cluster's default).
+  priorityClassName: ""
   persistence:
     existingClaim: ""
     claimName: mssql-data-pvc
@@ -1028,6 +1033,8 @@ mssql:
         repository: ""
         tag: ""
         digest: ""
+      # Its PriorityClass; empty uses mssql.priorityClassName (it promotes a replica when the primary is lost).
+      priorityClassName: ""
       # Seconds between reconciles.
       intervalSeconds: 20
       resources:

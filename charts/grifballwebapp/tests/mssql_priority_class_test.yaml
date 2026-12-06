@@ -1,0 +1,72 @@
+suite: mssql priority class
+templates:
+  - templates/mssql.yaml
+  - templates/mssql-ag.yaml
+release:
+  namespace: grif-x
+set:
+  mssql.acceptEula: true
+tests:
+  - it: sets none by default
+    template: templates/mssql.yaml
+    documentSelector: { path: kind, value: Deployment }
+    asserts:
+      - notExists: { path: spec.template.spec.priorityClassName }
+
+  - it: sets mssql.priorityClassName on the standalone SQL Server
+    template: templates/mssql.yaml
+    documentSelector: { path: kind, value: Deployment }
+    set:
+      mssql.priorityClassName: database-critical
+    asserts:
+      - equal: { path: spec.template.spec.priorityClassName, value: database-critical }
+
+  - it: and on the availability group's replicas
+    template: templates/mssql.yaml
+    documentSelector: { path: kind, value: StatefulSet }
+    set:
+      mssql.priorityClassName: database-critical
+      mssql.availabilityGroup.enabled: true
+      migrations.backup.log.enabled: true
+      migrations.backup.retention.enabled: true
+    asserts:
+      - equal: { path: spec.template.spec.priorityClassName, value: database-critical }
+
+  - it: and on the witness and the controller (automatic failover needs both)
+    template: templates/mssql-ag.yaml
+    set:
+      mssql.priorityClassName: database-critical
+      mssql.availabilityGroup.enabled: true
+      mssql.availabilityGroup.automaticFailover.enabled: true
+      migrations.backup.log.enabled: true
+      migrations.backup.retention.enabled: true
+    asserts:
+      - equal: { path: spec.template.spec.priorityClassName, value: database-critical }
+        documentSelector: { path: kind, value: StatefulSet }
+      - equal: { path: spec.template.spec.priorityClassName, value: database-critical }
+        documentSelector: { path: kind, value: Deployment }
+
+  - it: the controller's own priorityClassName wins over SQL Server's
+    template: templates/mssql-ag.yaml
+    documentSelector: { path: kind, value: Deployment }
+    set:
+      mssql.priorityClassName: database-critical
+      mssql.availabilityGroup.controller.priorityClassName: controller-class
+      mssql.availabilityGroup.enabled: true
+      migrations.backup.log.enabled: true
+      migrations.backup.retention.enabled: true
+    asserts:
+      - equal: { path: spec.template.spec.priorityClassName, value: controller-class }
+
+  - it: none on the availability group's pods by default
+    template: templates/mssql-ag.yaml
+    set:
+      mssql.availabilityGroup.enabled: true
+      mssql.availabilityGroup.automaticFailover.enabled: true
+      migrations.backup.log.enabled: true
+      migrations.backup.retention.enabled: true
+    asserts:
+      - notExists: { path: spec.template.spec.priorityClassName }
+        documentSelector: { path: kind, value: StatefulSet }
+      - notExists: { path: spec.template.spec.priorityClassName }
+        documentSelector: { path: kind, value: Deployment }

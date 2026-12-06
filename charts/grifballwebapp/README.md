@@ -222,7 +222,10 @@ selected provider's runs - so switching is the one value (a new release; the cha
 between providers):
 
 - **The chart's SQL Server** (`mssql.enabled: true`, the default): data on `mssql.persistence`, backups on
-  `mssql.backup` (a claim from a storage class, an NFS export, or an existing claim).
+  `mssql.backup` (a claim from a storage class, an NFS export, or an existing claim). `mssql.priorityClassName`
+  (empty by default) gives its pods a PriorityClass - the availability group's replicas and witness too, and its
+  controller unless `mssql.availabilityGroup.controller.priorityClassName` names another - so a node short of
+  memory evicts lower-priority pods before the database. The class must exist.
 - **The chart's PostgreSQL** (`database.provider: postgres`; `postgres.enabled` is true by default):
   PostgreSQL 18 (Alpine, pinned by digest) as its own user on a read-only root, data on
   `postgres.persistence` (its `<major>/docker` folder, so a new major refuses the old data rather than
