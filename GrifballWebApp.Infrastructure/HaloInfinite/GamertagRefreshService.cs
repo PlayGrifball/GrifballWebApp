@@ -190,37 +190,49 @@ public partial class GamertagRefreshService
         ids = ids.Take(Math.Max(1, _options.BatchSize)).ToList();
         // An account Halo returns a server error for is asked about alone, whatever else the name found: it would fail the others'
         var broken = await _context.XboxUserGamertagChecks.Where(c => c.HaloErrors && ids.Contains(c.XboxUserID)).Select(c => c.XboxUserID).ToListAsync(ct);
-        var checks = new List<GamertagCheckDto>();
-        var unresolved = 0;
-        var stillBroken = false;
-        var asked = false;
+        var tally = new CheckTally();
         var rest = ids.Except(broken).ToArray();
         var groups = broken.Select(b => new[] { b }).ToList();
         if (rest.Length > 0)
             groups.Insert(0, rest);
         foreach (var asking in groups)
         {
-            if (asked)
+            if (tally.Asked)
                 await Delay(Gap, ct);
-            asked = true;
-            var answer = await AskAsync(asking, ct);
-            if (answer.ServerError && broken.Contains(asking[0]))
-            {
-                await StampAsync([(asking[0], Outcome.Broken)], _time.GetUtcNow().UtcDateTime, ct);
-                stillBroken = true;
-                continue;
-            }
-            if (answer.Wait is not null)
-                throw new GamertagClaimException(Throttled);
-            if (answer.Users is null)
-                throw new GamertagClaimException(CouldNotAsk + answer.Why);
-            var applied = await ApplyAsync(answer.Users, ct);
-            checks.AddRange(applied.Checks);
-            unresolved += applied.Unresolved;
+            tally.Asked = true;
+            await CheckGroupAsync(asking, broken.Contains(asking[0]), tally, ct);
         }
-        if (checks.Count > 0)
-            return checks;
-        throw new GamertagClaimException(stillBroken ? HaloReturnsAnError : unresolved > 0 ? NoLongerResolvesOnHalo : NoGamertag);
+        if (tally.Checks.Count > 0)
+            return tally.Checks;
+        throw new GamertagClaimException(tally.StillBroken ? HaloReturnsAnError : tally.Unresolved > 0 ? NoLongerResolvesOnHalo : NoGamertag);
+    }
+
+    private sealed class CheckTally
+    {
+        public List<GamertagCheckDto> Checks { get; } = [];
+        public int Unresolved { get; set; }
+        public bool StillBroken { get; set; }
+        public bool Asked { get; set; }
+    }
+
+    /// <summary>One call of a check: a batch of accounts, or one with HaloErrors asked alone (a server error for it again only moves
+    /// its check time).</summary>
+    private async Task CheckGroupAsync(long[] asking, bool isBroken, CheckTally tally, CancellationToken ct)
+    {
+        var answer = await AskAsync(asking, ct);
+        if (isBroken && answer.ServerError)
+        {
+            await StampAsync([(asking[0], Outcome.Broken)], _time.GetUtcNow().UtcDateTime, ct);
+            tally.StillBroken = true;
+            return;
+        }
+        if (answer.Wait is not null)
+            throw new GamertagClaimException(Throttled);
+        if (answer.Users is null)
+            throw new GamertagClaimException(CouldNotAsk + answer.Why);
+        var applied = await ApplyAsync(answer.Users, ct);
+        tally.Checks.AddRange(applied.Checks);
+        tally.Unresolved += applied.Unresolved;
     }
 
     private TimeSpan Gap => TimeSpan.FromMinutes(1) / Math.Max(1, _options.CallsPerMinute);
