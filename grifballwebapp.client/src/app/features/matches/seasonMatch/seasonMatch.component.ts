@@ -23,8 +23,7 @@ import { StatFlagsNoticeComponent } from './statFlagsNotice/statFlagsNotice.comp
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { DataNoticeComponent } from '@shared/dataNotice/dataNotice.component';
 import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.component';
-import { ChartComponent } from '@shared/charts/chart.component';
-import { describeSides, flowGames, headToHeadOption, seriesFlowOption, seriesSideStats } from '../matchCharts';
+import { SeriesChartsComponent } from './seriesCharts/seriesCharts.component';
 
 export const actionPrompts: Record<MatchAction, string> = {
   HomeForfeit: 'The home team forfeits and the away team wins.',
@@ -124,7 +123,7 @@ function seasonMatchResult(match: SeasonMatchPageDto, home: string, away: string
         SkeletonComponent,
         DataNoticeComponent,
         SourceButtonComponent,
-        ChartComponent,
+        SeriesChartsComponent,
     ],
     templateUrl: './seasonMatch.component.html',
     styleUrl: './seasonMatch.component.scss',
@@ -198,21 +197,6 @@ export class SeasonMatchComponent {
     }
     return tabs;
   });
-
-  /** The home and away teams' names, as the charts' legends give them. */
-  readonly homeName = computed(() => this.seasonMatch()?.homeTeamName ?? 'Home');
-  readonly awayName = computed(() => this.seasonMatch()?.awayTeamName ?? 'Away');
-  /** The series game by game with both scores: the series flow chart, from two games. */
-  readonly flow = computed(() => flowGames(this.seasonMatch()?.reportedGames ?? []));
-  readonly flowChart = computed(() => this.flow().length >= 2 ? seriesFlowOption(this.flow(), this.homeName(), this.awayName()) : null);
-  readonly flowLabel = computed(() => describeSides('Series flow', this.flow(), this.homeName(), this.awayName()));
-  /** The sides' totals on the scoreboard shown (a game, or the series), for the head to head chart. */
-  readonly sideStats = computed(() => {
-    const board = this.activeScoreboard();
-    return board && (board.homePlayers.length || board.awayPlayers.length) ? seriesSideStats(board.homePlayers, board.awayPlayers) : [];
-  });
-  readonly headToHeadChart = computed(() => this.sideStats().length ? headToHeadOption(this.sideStats(), this.homeName(), this.awayName()) : null);
-  readonly headToHeadLabel = computed(() => describeSides(`Head to head, ${this.activeScoreboard()?.title ?? ''}`, this.sideStats(), this.homeName(), this.awayName()));
 
   readonly activeScoreboard = computed(() => {
     const match = this.seasonMatch();

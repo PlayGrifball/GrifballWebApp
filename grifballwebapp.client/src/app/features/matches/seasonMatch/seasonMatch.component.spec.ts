@@ -478,7 +478,7 @@ describe('SeasonMatchComponent reporting', () => {
         { seriesGameID: 502, matchNumber: 2, matchID: 'g-2', homeScore: 0, awayScore: 3, homePlayers: [grif], awayPlayers: [grif] },
       ],
     }));
-    const label = (title: string) => Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.lobby-chart'))
+    const label = (title: string) => Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.series-chart'))
       .find(c => c.querySelector('h3')!.textContent!.includes(title))?.querySelector('app-chart')?.getAttribute('aria-label');
     expect(label('Series flow')).toBe('Series flow, Reds against Blues: Game 1 3 to 1, Game 2 0 to 3');
     component.selectedGameTab.set(1);
@@ -488,9 +488,8 @@ describe('SeasonMatchComponent reporting', () => {
 
   it('draws no series flow for a single game', () => {
     load(page({ reportedGames: [{ seriesGameID: 501, matchNumber: 1, matchID: 'g-1', homeScore: 5, awayScore: 3, homePlayers: [], awayPlayers: [] }] }));
-    expect(component.flowChart()).toBeNull();
-    expect(component.headToHeadChart()).toBeNull();
-    expect((fixture.nativeElement as HTMLElement).querySelector('.lobby-charts')).toBeNull();
+    const charts = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.series-chart h3')).map(h => h.textContent);
+    expect(charts).toEqual([]);
   });
 
   const manualGame = (overrides: Partial<ReportedGameDto> = {}): ReportedGameDto => ({
