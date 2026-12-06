@@ -36,6 +36,16 @@ export function typed<K extends Operation>(operation: K, body: MockAnswer<Answer
   return body;
 }
 
+/** A career in one game (or across games, without one) for the charts' mock: games, kills, goals, carrier stops; half its games won. */
+function chartCareer(game: string | null, games: number, kills: number, goals: number, stops: number) {
+  return {
+    gameVersionID: null, gameVersionName: game, gameVersionSlug: game ? game.toLowerCase().replaceAll(' ', '') : null, gamesPlayed: games,
+    gamesDecidedByVote: 0, wins: games / 2, losses: games / 2, kills, deaths: kills / 2, assists: games, goals, carrierKills: stops, punches: null,
+    ballKills: null, betrayals: null, damageDealt: null, damageTaken: null, exterminations: null, goalsPerGame: null, hammerKills: null, kdRatio: 2,
+    kdSpread: kills / 2, multiKills: null, score: null, seasonsCount: 2, sprees: null, stopsPerGame: null, swordKills: null, winPercent: 50,
+  };
+}
+
 /** A route's answer, checked against what `operation` answers in the generated client: a mock can't drift from the API. */
 function answer<K extends Operation>(operation: K, body: MockAnswer<AnswerOf<K>>): MockRoute {
   return { operation, body };
@@ -991,6 +1001,32 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     // A franchise's seasons, from its team of this season (the team page's "Franchise history" link)
     '/api/teams/1/history': answer('history', teamHistory),
     '/api/late-league/low-priority': answer('getLowPriorityPlayers', [{ userID: 7, name: 'Leaver', gamesLeft: 3 }]),
+    // The charts' own reads (#599): the league as one career and the top players by game, a player's nights and MMR, a
+    // season's race, the season before's signups, and Late League's last nights
+    '/api/leaderboards/charts': answer('getLeaderboardCharts', {
+              league: chartCareer(null, 400, 3000, 600, 900),
+              leagueByGame: [chartCareer('Halo 3', 150, 1200, 240, 300), chartCareer('Halo Infinite', 250, 1800, 360, 600)],
+              leaders: [
+                { userID: 501, gamertag: 'Legendary', byGame: [chartCareer('Halo 3', 30, 300, 80, 40), chartCareer('Halo Infinite', 20, 200, 40, 30)] },
+                { userID: 117, gamertag: 'MasterChief117', byGame: [chartCareer('Halo Infinite', 40, 420, 60, 70)] },
+              ],
+            }),
+    '/api/users/117/activity': answer('getPlayerActivity', [{ date: '2026-10-07', games: 4 }, { date: '2026-10-14', games: 6 }, { date: '2026-10-21', games: 3 }]),
+    '/api/users/999/activity': answer('getPlayerActivity', []),
+    '/api/users/117/mmr-history': answer('getMmrHistory', { start: 1000, current: 1040, points: [
+              { at: '2026-10-07T01:00:00Z', mmr: 1025, change: 25, kind: 'Game' },
+              { at: '2026-10-14T01:00:00Z', mmr: 1055, change: 30, kind: 'Adjustment' },
+              { at: '2026-10-21T01:00:00Z', mmr: 1040, change: -15, kind: 'Game' },
+            ] }),
+    '/api/users/999/mmr-history': answer('getMmrHistory', { start: 1000, current: 1000, points: [] }),
+    '/api/seasons/12/standings/race': answer('getStandingsRace', {
+              weeks: [1, 2, 3],
+              teams: teams.map(([teamID, name], i) => ({ teamID, teamName: name, places: [((i + 1) % teams.length) + 1, i + 1, i + 1], wins: [1, 2, 7 - i - (i > 2 ? 1 : 0)].map(w => Math.max(0, w - i)) })),
+            }),
+    '/api/seasons/12/signups/previous': answer('getPreviousSignups', { seasonID: 11, seasonName: 'Summer Smash', timestamps: ['2026-05-01T18:00:00Z', '2026-05-02T18:00:00Z', '2026-05-04T18:00:00Z'] }),
+    '/api/late-league/activity': answer('getLateLeagueActivity', [
+              { date: '2026-10-20', matches: 6, players: 14 }, { date: '2026-10-22', matches: 9, players: 18 }, { date: '2026-10-27', matches: 4, players: 10 },
+            ]),
     '/api/late-league/queue': answer('getLateLeagueQueue', { gameCount: 96, voteDecidedGameCount: 0, players: lateLeaguePlayers(null) }),
     '/api/late-league/seasons': answer('getLateLeagueSeasons', lateLeagueSeasons),
     '/api/late-league/seasons/3': answer('getLateLeagueSeason', { season: lateLeagueSeasons[0], players: lateLeaguePlayers(lateLeagueSeasons[0]), ladder: lateLeagueLadder }),

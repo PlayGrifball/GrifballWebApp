@@ -120,8 +120,11 @@ internal sealed class LeaderboardsServiceUnitTests : ApplicationDbContextTests
         // The top goals (the lowest IDs), games played (all tied: the lowest IDs again) and kills (the highest IDs); nobody has
         // a stop. The players in the middle are on no board's top
         var expected = Enumerable.Range(1, shown).Concat(Enumerable.Range(count - shown + 1, shown));
-        Assert.That(charts.Leaders.Select(l => l.UserID), Is.EqualTo(expected));
-        Assert.That((charts.Leaders[0].Gamertag, charts.Leaders[1].Gamertag), Is.EqualTo(("Named", "P2")));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(charts.Leaders.Select(l => l.UserID), Is.EqualTo(expected));
+            Assert.That((charts.Leaders[0].Gamertag, charts.Leaders[1].Gamertag), Is.EqualTo(("Named", "P2")));
+        }
     }
 
     [Test]
