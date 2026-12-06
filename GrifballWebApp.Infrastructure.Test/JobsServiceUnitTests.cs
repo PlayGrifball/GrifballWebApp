@@ -175,10 +175,12 @@ public class JobsServiceUnitTests
         Assert.That(result.DisplayName(), Is.EqualTo(name));
     }
 
+    private static readonly string[] EveryResultName = ["Succeeded", "Failed", "Canceled", "Skipped"];
+
     [Test]
     public void JobRunResultNames_CoverEveryResult()
     {
-        Assert.That(Enum.GetValues<JobRunResult>().Select(r => r.DisplayName()), Is.EquivalentTo(new[] { "Succeeded", "Failed", "Canceled", "Skipped" }));
+        Assert.That(Enum.GetValues<JobRunResult>().Select(r => r.DisplayName()), Is.EquivalentTo(EveryResultName));
     }
 
     [Test]
