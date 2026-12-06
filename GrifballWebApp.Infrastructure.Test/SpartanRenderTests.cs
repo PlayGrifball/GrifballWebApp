@@ -753,6 +753,26 @@ public class SpartanRenderTests : SqliteContextFixture
         }
     }
 
+    [Test]
+    public async Task ARenderMissingBothItsPoseAndACoating_KeepsTheFirstReason_AlsoWhenHaloCannotBeReached()
+    {
+        _catalogs = new FakeCatalogs(WithGrifballWeapons);
+        var (userId, xuid) = await UserAsync(Choice);
+        await EquipAsync(xuid, weaponCoatings: """{"WeaponGravityHammer":"coatings/hammer.json"}""");
+        _halo.GameCmsGetItem("poses/p.json", string.Empty).Returns(
+            Task.FromException<HaloApiResultContainer<InGameItem, HaloApiErrorContainer>>(new HttpRequestException("No route to Halo")));
+        _halo.GameCmsGetItem("coatings/hammer.json", string.Empty).Returns(new HaloApiResultContainer<InGameItem, HaloApiErrorContainer>(
+            null!, new HaloApiErrorContainer { Code = 503 }));
+
+        await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await RenderOf(userId)).Error, Is.EqualTo("Rendered without all that is equipped: No route to Halo"));
+            Assert.That(_throttle.Remaining(Start), Is.Null);
+        }
+    }
+
     private void PoseUnanswered()
         => _halo.GameCmsGetItem("poses/p.json", string.Empty).Returns(new HaloApiResultContainer<InGameItem, HaloApiErrorContainer>(
             null!, new HaloApiErrorContainer { Code = 503 }));
