@@ -1015,16 +1015,42 @@ public class SpartanRenderTests : SqliteContextFixture
     }
 
     [Test]
-    public async Task ARenderThatTakesTooLong_FailsAsTooSlow()
+    public async Task ARenderThatTakesTooLong_IsTriedAgainLater()
     {
         _options = new SpartanRenderOptions { Timeout = TimeSpan.FromMilliseconds(50) };
         _service.Hangs = true;
         var (userId, _) = await UserAsync(Choice);
 
-        await Source().RunAsync();
+        var report = await Source().RunAsync();
 
         var render = await RenderOf(userId);
-        Assert.That((render.State, render.Error), Is.EqualTo((UserSpartanRenderState.Failed, "The render took too long")));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((report.Failed, report.Retrying), Is.EqualTo((0, 1)));
+            Assert.That((render.State, render.RequestedAt, render.Error), Is.EqualTo((UserSpartanRenderState.Requested, Start.UtcDateTime + _options.RetryAfter, "The render took too long")));
+        }
+    }
+
+    [Test]
+    public async Task ARenderThatFailedForTakingTooLong_IsAskedForAgain_WithoutAnyChange()
+    {
+        var (chosen, _) = await UserAsync(Choice, UserSpartanRenderState.Failed);
+        var (equipped, _) = await UserAsync(null, UserSpartanRenderState.Failed);
+        var (refused, _) = await UserAsync(Choice, UserSpartanRenderState.Failed);
+        foreach (var render in await Context.UserSpartanRenders.ToListAsync())
+            render.Error = render.UserId == refused ? "The render service could not render this Spartan" : "The render took too long";
+        await Context.SaveChangesAsync();
+        _catalogs = new FakeCatalogs(null);
+
+        var report = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.Marked, Is.EqualTo(2));
+            Assert.That((await RenderOf(chosen)).State, Is.EqualTo(UserSpartanRenderState.Requested));
+            Assert.That((await RenderOf(equipped)).State, Is.EqualTo(UserSpartanRenderState.Requested));
+            Assert.That((await RenderOf(refused)).State, Is.EqualTo(UserSpartanRenderState.Failed));
+        }
     }
 
     [Test]

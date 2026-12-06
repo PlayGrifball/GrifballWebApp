@@ -119,7 +119,8 @@ public sealed class SpartanRenderSource(
 
     /// <summary>
     /// Renders are asked for the users who show their equipped set and have none yet, and again when the armor job saw the set
-    /// change since the last one (a failed render too: its problem may have been the set).
+    /// change since the last one (a failed render too: its problem may have been the set). A render marked failed for taking
+    /// too long is asked for again as it is.
     /// </summary>
     private async Task<int> AskAgainForChangedSetsAsync(CancellationToken ct)
     {
@@ -134,13 +135,15 @@ public sealed class SpartanRenderSource(
         foreach (var userId in missing)
             context.UserSpartanRenders.Add(new UserSpartanRender { UserId = userId, State = UserSpartanRenderState.Requested, RequestedAt = now });
 
+        // Taking too long is passing: such a render is retried, and one still marked failed for it is picked up here
         var stale = await context.UserSpartanRenders
-            .Where(r => !context.UserSpartans.Any(s => s.UserId == r.UserId))
-            .Where(r => (r.State == UserSpartanRenderState.Done && r.RenderedAt != null
-                    && context.Users.Any(u => u.Id == r.UserId && context.XboxUserArmor.Any(a => a.XboxUserID == u.XboxUserID && a.ChangedAt > r.RenderedAt)))
-                || (r.State == UserSpartanRenderState.Failed
-                    && context.Users.Any(u => u.Id == r.UserId && context.XboxUserArmor.Any(a => a.XboxUserID == u.XboxUserID
-                        && a.Status != XboxUserArmorStatus.NotFound && a.CoreId != null && a.ChangedAt > r.RequestedAt))))
+            .Where(r => (r.State == UserSpartanRenderState.Failed && r.Error == TooLongText)
+                || (!context.UserSpartans.Any(s => s.UserId == r.UserId)
+                    && ((r.State == UserSpartanRenderState.Done && r.RenderedAt != null
+                            && context.Users.Any(u => u.Id == r.UserId && context.XboxUserArmor.Any(a => a.XboxUserID == u.XboxUserID && a.ChangedAt > r.RenderedAt)))
+                        || (r.State == UserSpartanRenderState.Failed
+                            && context.Users.Any(u => u.Id == r.UserId && context.XboxUserArmor.Any(a => a.XboxUserID == u.XboxUserID
+                                && a.Status != XboxUserArmorStatus.NotFound && a.CoreId != null && a.ChangedAt > r.RequestedAt))))))
             .ToListAsync(ct);
         foreach (var render in stale)
         {
@@ -181,6 +184,11 @@ public sealed class SpartanRenderSource(
                 entry.State = EntityState.Detached;
             return await RetryLaterAsync(render, asked, "The render could not be saved", ct);
         }
+        catch (OperationCanceledException e) when (!ct.IsCancellationRequested)
+        {
+            logger.LogWarning(e, "The render for user {UserId} took too long", render.UserId);
+            return await RetryLaterAsync(render, asked, TooLongText, ct);
+        }
         catch (Exception e) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning(e, "The render for user {UserId} failed", render.UserId);
@@ -194,9 +202,10 @@ public sealed class SpartanRenderSource(
             throttle.Wait(time.GetUtcNow(), w);
     }
 
+    private const string TooLongText = "The render took too long";
+
     private static string FailureText(Exception e) => e switch
     {
-        OperationCanceledException => "The render took too long",
         SpartanRenderException or InvalidOperationException => e.Message,
         _ => "The render failed",
     };
