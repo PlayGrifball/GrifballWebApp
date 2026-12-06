@@ -839,11 +839,8 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
             Assert.That(await HistoryOf(First), Is.EqualTo(OldName));
             Assert.That(_waits, Is.EqualTo(new[] { TimeSpan.FromSeconds(12) }), "The re-ask waits its turn after the main loop's call");
         }
-        Received.InOrder(() =>
-        {
-            _halo.Users(Arg.Is<IEnumerable<string>>(x => x.Single() == Second.ToString()));
-            _halo.Users(Arg.Is<IEnumerable<string>>(x => x.Single() == First.ToString()));
-        });
+        var order = _halo.ReceivedCalls().Select(c => ((IEnumerable<string>)c.GetArguments()[0]!).Single()).ToList();
+        Assert.That(order, Is.EqualTo(new[] { Second.ToString(), First.ToString() }), "The re-ask comes after the main loop");
     }
 
     [Test]
@@ -902,11 +899,11 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
 
         await Service(batchSize: 2).RefreshAllAsync();
 
-        var said = _log.Collector.GetSnapshot().Select(r => r.Message).ToList();
+        var said = _log.Collector.GetSnapshot().Select(r => r.Message ?? "").ToList();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(said, Has.Some.Matches<string>(m => m.Contains("1 accounts") && m.Contains("server error")));
-            Assert.That(said, Has.None.Contain(First.ToString()).And.None.Contain("Old Name").And.None.Contain(Second.ToString()));
+            Assert.That(said.Any(m => m.Contains("1 accounts") && m.Contains("server error")), Is.True);
+            Assert.That(said.Any(m => m.Contains(First.ToString()) || m.Contains(Second.ToString()) || m.Contains("Old Name")), Is.False);
         }
     }
 
