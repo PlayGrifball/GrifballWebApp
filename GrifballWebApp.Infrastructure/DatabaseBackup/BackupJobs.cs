@@ -234,9 +234,9 @@ public sealed class BackupRuns(OnDemandJobs jobs, IDataProtectionProvider protec
             return new BackupExportStatus(ExportState.None);
         var metrics = Metrics(run);
         var (started, finished) = Times(run);
-        return run.Result == JobRunResultNames.Succeeded
-            ? new BackupExportStatus(ExportState.Succeeded, Text(metrics, ProviderMetric), started, finished, Number(metrics, TablesMetric), Number(metrics, RowsMetric))
-            : new BackupExportStatus(ExportState.Failed, Text(metrics, ProviderMetric), started, finished, Message: run.Error ?? run.Summary);
+        if (run.Result != JobRunResultNames.Succeeded)
+            return new BackupExportStatus(ExportState.Failed, Text(metrics, ProviderMetric), started, finished, Message: run.Error ?? run.Summary);
+        return new BackupExportStatus(ExportState.Succeeded, Text(metrics, ProviderMetric), started, finished, Number(metrics, TablesMetric), Number(metrics, RowsMetric));
     }
 
     /// <summary>The format's backup, while it can be fetched; null when there's none.</summary>
