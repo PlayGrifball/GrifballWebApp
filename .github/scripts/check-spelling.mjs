@@ -7,7 +7,7 @@
 // spellings something outside the app owns (an HTML attribute, a library's or GitHub's own names, migrations already
 // on master), each where it is; an entry that no longer allows anything fails too, so the list stays exact.
 //
-// banned.txt, one per line: <British> <American>. The British side is lowercase letters, optionally with (a|b) or (a|b)? groups
+// banned.txt, one per line: <British> <American>, the American as the error names it (its base form). The British side is lowercase letters, optionally with (a|b) or (a|b)? groups
 // for its endings. It is found in any case (colour, Colour, COLOUR) and inside names (badColour, isCancelledBy).
 // A leading ^ means only at the start of a word or name part (grey and isGrey, not ogrey), a trailing $ only at its end
 // (spelt, not spelter).
@@ -86,11 +86,15 @@ for (const file of files) {
   });
 }
 
+// Workflow commands: a property escapes % CR LF : and , (a path may hold them), a message % CR LF.
+const message = s => s.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
+const property = s => message(s).replaceAll(':', '%3A').replaceAll(',', '%2C');
+
 for (const f of found)
-  console.log(`::error file=${f.file},line=${f.line},title=British spelling::"${f.word}": American English spells ${f.british} as ${f.american}`);
+  console.log(`::error file=${property(f.file)},line=${f.line},title=British spelling::"${f.word}" is British spelling; use the American (${f.american})`);
 const stale = allowed.filter(a => !a.used);
 for (const a of stale)
-  console.log(`::error file=${configDir}allowed.txt,line=${a.n},title=Spelling allowance unused::nothing it allows is left; remove it: ${a.text}`);
+  console.log(`::error file=${configDir}allowed.txt,line=${a.n},title=Spelling allowance unused::nothing it allows is left; remove it: ${message(a.text)}`);
 
 if (found.length || stale.length) {
   console.log(`\n${found.length} British spelling(s), ${stale.length} unused allowance(s).`);

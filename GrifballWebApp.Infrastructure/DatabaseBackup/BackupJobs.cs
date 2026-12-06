@@ -216,7 +216,7 @@ public sealed class BackupRuns(OnDemandJobs jobs, IDataProtectionProvider protec
             return new BackupDownloadStatus(ExportState.None, name);
         var metrics = Metrics(run);
         var (started, finished) = Times(run);
-        if (run.Result != nameof(JobRunResult.Succeeded))
+        if (run.Result != JobRunResultNames.Succeeded)
             return new BackupDownloadStatus(ExportState.Failed, name, started, finished, Message: run.Error ?? run.Summary);
         // Kept as long as this says: after it, as if none was made
         if (finished + ReadyFor <= time.GetUtcNow())
@@ -234,7 +234,7 @@ public sealed class BackupRuns(OnDemandJobs jobs, IDataProtectionProvider protec
             return new BackupExportStatus(ExportState.None);
         var metrics = Metrics(run);
         var (started, finished) = Times(run);
-        return run.Result == nameof(JobRunResult.Succeeded)
+        return run.Result == JobRunResultNames.Succeeded
             ? new BackupExportStatus(ExportState.Succeeded, Text(metrics, ProviderMetric), started, finished, Number(metrics, TablesMetric), Number(metrics, RowsMetric))
             : new BackupExportStatus(ExportState.Failed, Text(metrics, ProviderMetric), started, finished, Message: run.Error ?? run.Summary);
     }
@@ -243,7 +243,7 @@ public sealed class BackupRuns(OnDemandJobs jobs, IDataProtectionProvider protec
     public async Task<ReadyBackup?> ReadyAsync(BackupFormat format, CancellationToken ct = default)
     {
         var status = await jobs.Status<DatabaseBackupJob>(DatabaseBackupJob.RunName(format), ct);
-        if (status.State != OnDemandJobState.Idle || status.LastRun is not { Result: nameof(JobRunResult.Succeeded) } run)
+        if (status.State != OnDemandJobState.Idle || status.LastRun is not { Result: JobRunResultNames.Succeeded } run)
             return null;
         if (Times(run).Finished + ReadyFor <= time.GetUtcNow())
             return null;

@@ -1,2 +1,2 @@
-const color = 'gray'; // a greyhound, ogrey, the cancellation
+const color = 'gray'; // a greyhound, the cancellation
 <label for="x">Labels</label>

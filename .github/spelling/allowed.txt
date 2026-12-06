@@ -5,12 +5,13 @@
 # The checker's own examples, and its tests' inputs
 .github/scripts/check-spelling.mjs	.*
 .github/scripts/tests/fixtures/spelling/**	.*
+.github/scripts/tests/run.sh	"analyser" is British spelling
 
 # HTML's attribute
 **	aria-labelledby
 
-# Angular's TestRequest.cancelled; Quartz's JobRunResult.Cancelled (shown as Canceled: JobRunResultNames)
-**/*.spec.ts	\.cancelled\b
+# Angular's TestRequest.cancelled (expect(r.cancelled), !r.cancelled); Quartz's JobRunResult.Cancelled (shown as Canceled: JobRunResultNames)
+**/*.spec.ts	expect\(\w+\.cancelled\)|!\w+\.cancelled\b
 **	JobRunResult\.Cancelled
 
 # GitHub Actions' cancelled() and a step's or run's cancelled outcome
@@ -18,6 +19,9 @@
 .github/workflows/*.yml	== 'cancelled'
 .github/scripts/close-stuck-report.sh	failed, cancelled, skipped
 .github/scripts/tests/run.sh	report "\$stuck" cancelled
+
+# SqlClient's message for a canceled command, as a test fakes it
+GrifballWebApp.Convert.Test/ConvertCommandTests.cs	Operation cancelled by user\.
 
 # A VOD title's word for a called-off match, as people write it
 GrifballWebApp.Historical/Parsing/WaypointMatchParser.cs	"cancelled"

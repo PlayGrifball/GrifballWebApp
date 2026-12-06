@@ -1064,13 +1064,16 @@ git -C "$sp" add -A
 if spell; then ok "check-spelling: American, allowed, binary and ignored files pass"
 else bad "check-spelling: a clean repository failed:"; sed 's/^/  | /' "$work/out"; fi
 cp "$here/fixtures/spelling/bad.ts" "$sp/" # new, not yet added: still read
+cp "$here/fixtures/spelling/odd.ts" "$sp/odd,name:x.ts" # its annotation escapes the comma and colon
 if spell; then bad "check-spelling: British spellings passed"
 else
   sed -n 's/^::error file=\([^,]*\),line=\([0-9]*\),title=British spelling::"\([A-Za-z]*\)".*/\1:\2 \3/p' "$work/out" > "$work/listed"
   if diff -u "$here/fixtures/spelling/bad.expect" "$work/listed" > "$work/diff"; then ok "check-spelling: each British spelling, any case, inside names, not inside an allowance"
   else bad "check-spelling listed:"; cat "$work/diff"; fi
+  grep -qF 'title=British spelling::"analyser" is British spelling; use the American (analyze)' "$work/out" \
+    && ok "check-spelling: names the word found and the American spelling" || { bad "check-spelling: message:"; sed 's/^/  | /' "$work/out"; }
 fi
-rm "$sp/bad.ts"
+rm "$sp/bad.ts" "$sp/odd,name:x.ts"
 cp "$here/fixtures/spelling/allowed-stale.txt" "$sp/.github/spelling/allowed.txt"
 if spell; then bad "check-spelling: an unused allowance passed"
 elif grep -q '^::error file=.github/spelling/allowed.txt,line=4,title=Spelling allowance unused::' "$work/out"; then ok "check-spelling: an unused allowance fails"

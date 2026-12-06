@@ -163,7 +163,7 @@ public class ConvertCommandTests
             async (_, _, _) =>
             {
                 await cancellation.CancelAsync();
-                throw new InvalidOperationException("Operation canceled by user.");
+                throw new InvalidOperationException("Operation cancelled by user.");
             },
             cancellation.Token);
 
