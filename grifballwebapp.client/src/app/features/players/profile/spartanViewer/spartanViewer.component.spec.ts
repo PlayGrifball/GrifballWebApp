@@ -403,7 +403,7 @@ describe('createSpartanScene', () => {
 
     // The triangle (a metre along x, the model's front, and up) turned to face the camera: its middle is half a metre
     // towards the camera and up, and the camera looks straight at it from in front
-    const target = aim.calls.all().filter(c => c.object instanceof THREE.PerspectiveCamera).at(-1)!.args[0] as InstanceType<typeof THREE.Vector3>;
+    const target = aim.calls.all().filter(c => c.object instanceof THREE.PerspectiveCamera).at(-1)!.args[0] as unknown as InstanceType<typeof THREE.Vector3>;
     expect(target.toArray().map(v => +v.toFixed(5))).toEqual([0, 0.5, 0.5]);
     expect(cameraOf().position.x).toBeCloseTo(0, 5);
     expect(cameraOf().position.y).toBeCloseTo(0.5, 5);
