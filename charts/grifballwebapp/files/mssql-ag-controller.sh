@@ -11,12 +11,45 @@ PW_SQL=${SA_PASSWORD//\'/\'\'}
 AUTO=${AUTO:-0}
 if [[ "$AUTO" = 1 ]]; then CT=EXTERNAL; FM=EXTERNAL; else CT=NONE; FM=MANUAL; fi
 SYNC_LABEL="${LABEL%role}synchronized"
+# q <host> <sql>: the query's rows, trimmed. On failure (sqlcmd's exit code) it logs the step (STEP, else where it
+# was called from) and SQL Server's errors (sqlcmd_errors), never the output: it can hold result rows (password
+# hashes, SIDs, keys) or, from a crashing sqlcmd, anything.
 q() {
   local out rc
   out=$("$SQLCMD" -C -S "$1" -U sa -P "$SA_PASSWORD" -y 0 -b -l 10 -Q "SET NOCOUNT ON; $2" 2>&1); rc=$?
-  if [[ $rc -ne 0 ]]; then echo "$out" >&2; return $rc; fi
+  if [[ $rc -ne 0 ]]; then
+    local f=1 errors
+    [[ "${FUNCNAME[1]:-}" = qx ]] && f=2
+    errors=$(sqlcmd_errors <<< "$out")
+    printf '%s on %s failed (sqlcmd exit %s)%s\n' "${STEP:-"query from ${FUNCNAME[f]:-main} line ${BASH_LINENO[f - 1]}"}" \
+      "$1" "$rc" "${errors:+: $errors}" >&2
+    return $rc
+  fi
   # -y 0 keeps long values whole (and prints no header); -h -1 can't go with it.
   printf '%s\n' "$out" | sed 's/[[:space:]]*$//; s/^[[:space:]]*//' | sed '/^$/d'
+}
+# SQL Server's and sqlcmd's error messages in sqlcmd's output on stdin, for the log, on one line: the first three,
+# each cut to 200 characters, with hex values (hashes, SIDs, keys) and the sa password redacted. Nothing else of the
+# output: no result rows, statements or crash dumps.
+sqlcmd_errors() {
+  local line text=0 n=0 out=()
+  while IFS= read -r line; do
+    line=${line%$'\r'}
+    if [[ $text = 1 ]]; then text=0
+    elif [[ "$line" =~ ^Msg\ [0-9]+,\ Level\ [0-9]+ ]]; then n=$((n + 1)); text=1
+    elif [[ "$line" = "Sqlcmd: "* ]]; then n=$((n + 1))
+    else continue
+    fi
+    [[ $n -gt 3 ]] && { out+=("(more not shown)"); break; }
+    if [[ -n "${SA_PASSWORD:-}" ]]; then
+      line=${line//"${PW_SQL:-$SA_PASSWORD}"/<redacted>}
+      line=${line//"$SA_PASSWORD"/<redacted>}
+    fi
+    line=$(sed 's/0[xX][0-9A-Fa-f]\{1,\}/0x<redacted>/g; s/[0-9A-Fa-f]\{16,\}/<redacted>/g' <<< "$line")
+    out+=("${line:0:200}")
+  done
+  local IFS=' '
+  echo "${out[*]}"
 }
 # As the group's cluster manager: SQL Server refuses role changes on an EXTERNAL group from any other session.
 qx() { q "$1" "EXEC sp_set_session_context @key = N'external_cluster', @value = N'yes'; $2"; }
@@ -50,8 +83,8 @@ key_hex() { q "$1" "SELECT CONVERT(varchar(max), CERTPRIVATEKEY(CERT_ID('ag_cert
 endpoint() {
   local src=$1 h=$2 role=$3 cert key
   if [[ "$(q "$h" "SELECT COUNT(*) FROM sys.certificates WHERE name = 'ag_cert'")" != 1 ]]; then
-    cert=$(cert_hex "$src") && key=$(key_hex "$src") || return
-    q "$h" "IF NOT EXISTS (SELECT 1 FROM sys.symmetric_keys WHERE name = '##MS_DatabaseMasterKey##') CREATE MASTER KEY ENCRYPTION BY PASSWORD = '$PW_SQL'; CREATE CERTIFICATE ag_cert FROM BINARY = $cert WITH PRIVATE KEY (BINARY = $key, DECRYPTION BY PASSWORD = '$PW_SQL')" || return
+    cert=$(STEP="reading the certificate" cert_hex "$src") && key=$(STEP="reading the certificate's key" key_hex "$src") || return
+    STEP="copying the certificate to $h" q "$h" "IF NOT EXISTS (SELECT 1 FROM sys.symmetric_keys WHERE name = '##MS_DatabaseMasterKey##') CREATE MASTER KEY ENCRYPTION BY PASSWORD = '$PW_SQL'; CREATE CERTIFICATE ag_cert FROM BINARY = $cert WITH PRIVATE KEY (BINARY = $key, DECRYPTION BY PASSWORD = '$PW_SQL')" || return
   fi
   q "$h" "IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = 'ag_login') CREATE LOGIN ag_login FROM CERTIFICATE ag_cert;
 IF NOT EXISTS (SELECT 1 FROM sys.database_mirroring_endpoints) CREATE ENDPOINT Hadr_endpoint STATE = STARTED AS TCP (LISTENER_PORT = 5022) FOR DATABASE_MIRRORING (ROLE = $role, AUTHENTICATION = CERTIFICATE ag_cert, ENCRYPTION = REQUIRED ALGORITHM AES);
@@ -575,18 +608,18 @@ reconcile() {
   # database user still maps to its login after a failover.
   # Fields split on CHAR(31) (unit separator), which no name holds, and rows read whole (names may have spaces).
   local rows roles sid hash policy expiration disabled role member us=$'\x1f'
-  rows=$(q "$ph" "SELECT CONCAT(name, CHAR(31), CONVERT(varchar(max), sid, 1), CHAR(31), CONVERT(varchar(max), password_hash, 1), CHAR(31), CAST(is_policy_checked AS int), CHAR(31), CAST(is_expiration_checked AS int), CHAR(31), CAST(is_disabled AS int)) FROM sys.sql_logins WHERE name NOT LIKE '##%' AND name <> 'sa' AND password_hash IS NOT NULL")
-  roles=$(q "$ph" "SELECT CONCAT(r.name, CHAR(31), m.name) FROM sys.server_role_members rm JOIN sys.server_principals r ON r.principal_id = rm.role_principal_id JOIN sys.server_principals m ON m.principal_id = rm.member_principal_id WHERE m.type = 'S' AND m.name NOT LIKE '##%' AND m.name <> 'sa'")
+  rows=$(STEP="reading the primary's logins" q "$ph" "SELECT CONCAT(name, CHAR(31), CONVERT(varchar(max), sid, 1), CHAR(31), CONVERT(varchar(max), password_hash, 1), CHAR(31), CAST(is_policy_checked AS int), CHAR(31), CAST(is_expiration_checked AS int), CHAR(31), CAST(is_disabled AS int)) FROM sys.sql_logins WHERE name NOT LIKE '##%' AND name <> 'sa' AND password_hash IS NOT NULL")
+  roles=$(STEP="reading the primary's server roles" q "$ph" "SELECT CONCAT(r.name, CHAR(31), m.name) FROM sys.server_role_members rm JOIN sys.server_principals r ON r.principal_id = rm.role_principal_id JOIN sys.server_principals m ON m.principal_id = rm.member_principal_id WHERE m.type = 'S' AND m.name NOT LIKE '##%' AND m.name <> 'sa'")
   for i in "${up[@]}"; do
     [[ "$i" = "$primary" ]] && continue
     h=$(host "$i")
     while IFS="$us" read -r name sid hash policy expiration disabled; do
       [[ -z "$name" ]] && continue
-      q "$h" "$(login_copy_sql "$name" "$sid" "$hash" "$policy" "$expiration" "$disabled")" >/dev/null || echo "copying login $name to $STS-$i failed"
+      STEP="copying login $name to $STS-$i" q "$h" "$(login_copy_sql "$name" "$sid" "$hash" "$policy" "$expiration" "$disabled")" >/dev/null
     done <<< "$rows"
     while IFS="$us" read -r role member; do
       [[ -z "$role" ]] && continue
-      q "$h" "ALTER SERVER ROLE [${role//]/]]}] ADD MEMBER [${member//]/]]}]" >/dev/null || echo "adding $member to $role on $STS-$i failed"
+      STEP="adding $member to $role on $STS-$i" q "$h" "ALTER SERVER ROLE [${role//]/]]}] ADD MEMBER [${member//]/]]}]" >/dev/null
     done <<< "$roles"
   done
 }

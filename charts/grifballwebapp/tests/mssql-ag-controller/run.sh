@@ -105,6 +105,51 @@ check "names are escaped: ' doubled in literals, ] doubled in brackets" 1 "$([[ 
 sql=$(login_copy_sql "o'brien]x" 0x0102 0xABCD 1 1 1)
 check "and in the settings block, guarded by the escaped name's SID" 1 "$([[ "$sql" == *"IF SUSER_SID(N'o''brien]x') = 0x0102 BEGIN"* && "$sql" == *"ALTER LOGIN [o'brien]]x] WITH CHECK_EXPIRATION = ON"* && "$sql" == *"ALTER LOGIN [o'brien]]x] DISABLE"* ]] && echo 1)"
 
+# --- q: a failed query logs the step and SQL Server's error, never its output, hashes, SIDs or statements ---
+# A stand-in sqlcmd ($FAKE_SQLCMD_MODE): "crash" prints its whole command line (the statement, the password) and a
+# result row, then aborts as a crashing sqlcmd does; "error" prints a SQL Server error quoting hex values.
+FAKE_SQLCMD=$(mktemp)
+cat >"$FAKE_SQLCMD" <<'EOF'
+#!/bin/bash
+case "$FAKE_SQLCMD_MODE" in
+  crash)
+    echo "$*"
+    printf 'grif_app\x1f0x0102030405060708090A0B0C0D0E0F10\x1f0x0200AABBCCDDEEFF00112233445566778899\x1f1\n'
+    echo "double free or corruption (out)" >&2
+    exit 134 ;;
+  error)
+    printf '%s\n' "Msg 102, Level 15, State 1, Server h, Line 1" \
+      "Incorrect syntax near '0x0200AABBCCDDEEFF00112233445566778899' and 0200AABBCCDDEEFF00112233445566778899." >&2
+    exit 1 ;;
+esac
+EOF
+chmod +x "$FAKE_SQLCMD"
+real_sqlcmd=$SQLCMD; SQLCMD=$FAKE_SQLCMD; SA_PASSWORD=Sa-Pa55word PW_SQL=Sa-Pa55word
+login_sql=$(login_copy_sql grif_app 0x0102030405060708090A0B0C0D0E0F10 0x0200AABBCCDDEEFF00112233445566778899 1)
+log=$(FAKE_SQLCMD_MODE=crash STEP="copying login grif_app to grif-mssql-1" q h "$login_sql" 2>&1 >/dev/null); rc=$?
+check "a crashing login copy fails with sqlcmd's exit code" 134 "$rc"
+check "and logs no password hash" "" "$([[ "$log" == *AABBCCDDEEFF* ]] && echo leaked)"
+check "no SID" "" "$([[ "$log" == *0405060708090A0B* ]] && echo leaked)"
+check "no CREATE or ALTER LOGIN statement" "" "$([[ "$log" == *"CREATE LOGIN"* || "$log" == *"ALTER LOGIN"* || "$log" == *HASHED* ]] && echo leaked)"
+check "no result row" "" "$([[ "$log" == *grif_app$'\x1f'* ]] && echo leaked)"
+check "no password" "" "$([[ "$log" == *Sa-Pa55word* ]] && echo leaked)"
+check "but says which step failed, and how" 1 "$([[ "$log" == *"copying login grif_app to grif-mssql-1"* && "$log" == *"exit 134"* ]] && echo 1)"
+log=$(FAKE_SQLCMD_MODE=error q h "SELECT 1" 2>&1 >/dev/null)
+check "SQL Server's error is logged" 1 "$([[ "$log" == *"Msg 102, Level 15"* && "$log" == *"Incorrect syntax near"* ]] && echo 1)"
+check "with hex values in it redacted" "" "$([[ "$log" == *AABBCCDDEEFF* ]] && echo leaked)"
+check "without a step: where it was called from" 1 "$([[ "$log" == *"line "* ]] && echo 1)"
+log=$(SA_PASSWORD="pw'x9"; PW_SQL=${SA_PASSWORD//\'/\'\'}; sqlcmd_errors <<< $'Msg 1, Level 16, State 1, Server h, Line 1\nnear \'pw\'\'x9\' or pw\'x9')
+check "the sa password, plain or escaped for SQL, is redacted from errors" 1 "$([[ "$log" == *near* && "$log" != *x9* ]] && echo 1)"
+log=$(sqlcmd_errors <<< "$(printf 'Msg 1, Level 16, State 1, Server h, Line 1\n%0500d\n' 0)")
+check "an error line is truncated" 1 "$([[ -n "$log" && ${#log} -lt 400 ]] && echo 1)"
+log=$(for n in $(seq 20); do printf 'Msg %s, Level 16, State 1, Server h, Line 1\nmessage %s.\n' "$n" "$n"; done | sqlcmd_errors)
+check "and only the first few errors" 1 "$([[ "$log" == *"message 1."* && "$log" != *"message 20."* ]] && echo 1)"
+log=$(printf 'Sqlcmd: Error: Microsoft ODBC Driver 18 for SQL Server : Login timeout expired.\n' | sqlcmd_errors)
+check "sqlcmd's own errors (a connection that fails) are kept" 1 "$([[ "$log" == *"Login timeout expired"* ]] && echo 1)"
+
+check "the reconcile names the login copy as its step" 1 "$([[ "$(declare -f reconcile)" == *'STEP="copying login $name to $STS-$i" q'* ]] && echo 1)"
+SQLCMD=$real_sqlcmd; SA_PASSWORD=x PW_SQL=x
+
 # --- rebuilds: a member rebuilt on request (REBUILD) or off a cordoned node (MAINTENANCE), never the primary ---
 # Stubs: the API's objects by path (pretty-printed, as the API serves wget); a missing one answers 404 with a Status
 # (its body only with --content-on-error, as wget), ERR["<method> <path>"] fails without an answer (the API down, a
@@ -113,7 +158,7 @@ check "and in the settings block, guarded by the escaped name's SID" 1 "$([[ "$s
 declare -A OBJ ERR
 # The calls go to a file: most are made in command substitutions (subshells), which an array wouldn't see.
 CALLS_LOG=$(mktemp)
-trap 'rm -f "$CALLS_LOG"' EXIT
+trap 'rm -f "$CALLS_LOG" "$FAKE_SQLCMD"' EXIT
 record() { printf '%s\n' "$*" >>"$CALLS_LOG"; }
 # Every call, one a line; and joined with |.
 call_lines() { cat "$CALLS_LOG"; }
