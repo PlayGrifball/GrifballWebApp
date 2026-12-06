@@ -578,13 +578,92 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
     public async Task RefreshAll_ASaveThatFails_SaysWhy()
     {
         await AddAccounts();
-        await Context.Database.ExecuteSqlRawAsync("CREATE TRIGGER refuse_rename BEFORE UPDATE ON \"XboxUsers\" BEGIN SELECT RAISE(ABORT, 'taken'); END");
+        await Context.Database.ExecuteSqlRawAsync("CREATE TRIGGER refuse_rename BEFORE UPDATE ON \"XboxUsers\" BEGIN SELECT RAISE(ABORT, 'duplicate key value is (2535400000000001, NEW NAME)'); END");
         Answers(First, Users(First, "New Name"));
         Answers(Second, Users(Second, "Same"));
 
         var error = await Assert.ThrowsAsync<GamertagRefreshException>(() => Service().RefreshAllAsync());
 
-        AssertFailureSaid(error!, "the save failed on a concurrent change: ");
-        Assert.That(error!.Message, Does.Contain("taken"));
+        AssertFailureSaid(error!, "the save failed on a concurrent change");
+        Assert.That(error!.Message, Does.Not.Contain("NEW NAME").And.Not.Contain(First.ToString()).And.Not.Contain("duplicate key"));
+        Assert.That(_log.Collector.GetSnapshot().Select(r => r.Message), Has.None.Contain("NEW NAME"));
+    }
+
+    private async Task StampRace(Func<GamertagRefreshService, Task> run, bool failEveryTime = false)
+    {
+        await AddAccounts();
+        Answers(First, Users(First, "New Name"));
+        Answers(Second, Users(Second, "Same"));
+        if (failEveryTime)
+            await Context.Database.ExecuteSqlRawAsync("CREATE TRIGGER refuse_stamp BEFORE INSERT ON \"XboxUserGamertagChecks\" BEGIN SELECT RAISE(ABORT, 'duplicate'); END");
+        var raced = false;
+        var service = Service();
+        service.BeforeSavingStamps = async _ =>
+        {
+            if (raced || failEveryTime)
+                return;
+            raced = true;
+            // Another writer stamps the account first
+            await using var other = CreateContext();
+            other.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.First(First, Now.AddDays(-1)));
+            await other.SaveChangesAsync();
+        };
+
+        await run(service);
+    }
+
+    [Test]
+    public async Task RefreshAll_AStampThatLosesARace_IsRetried_AndNoRenameIsLost()
+    {
+        await StampRace(s => s.RefreshAllAsync());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await Stamps(), Is.EqualTo(new Dictionary<long, DateTime> { [First] = Now, [Second] = Now }));
+            Assert.That((await Context.XboxUsers.AsNoTracking().SingleAsync(x => x.XboxUserID == First)).Gamertag, Is.EqualTo("New Name"));
+        }
+    }
+
+    [Test]
+    public async Task Check_AStampThatLosesARace_DoesNotFailTheCheck()
+    {
+        await AddAccounts();
+        Answers(First, Users(First, "New Name"));
+        var raced = false;
+        var service = Service();
+        service.BeforeSavingStamps = async _ =>
+        {
+            if (raced)
+                return;
+            raced = true;
+            await using var other = CreateContext();
+            other.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.First(First, Now.AddDays(-1)));
+            await other.SaveChangesAsync();
+        };
+
+        var checks = await service.CheckAsync("Old Name");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(checks.Single().Now, Is.EqualTo("New Name"));
+            Assert.That(await Stamps(), Is.EqualTo(new Dictionary<long, DateTime> { [First] = Now }));
+        }
+    }
+
+    [Test]
+    public async Task AStampThatCannotBeSaved_IsGivenUpOn_WithoutFailingTheCheckOrLosingTheRename()
+    {
+        await StampRace(async s =>
+        {
+            var report = await s.RefreshAllAsync();
+            Assert.That(report.FailedBatches, Is.Zero);
+        }, failEveryTime: true);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await Stamps(), Is.Empty);
+            Assert.That((await Context.XboxUsers.AsNoTracking().SingleAsync(x => x.XboxUserID == First)).Gamertag, Is.EqualTo("New Name"));
+            Assert.That(_log.Collector.GetSnapshot().Count(r => r.Level == LogLevel.Warning), Is.EqualTo(2), "One warning for each account's batch, with the count");
+        }
     }
 }

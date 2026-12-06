@@ -95,6 +95,9 @@ public partial class GamertagRefreshService
     /// <summary>Waits between calls and after a 429; replaceable in tests.</summary>
     public Func<TimeSpan, CancellationToken, Task> Delay { get; set; } = (delay, ct) => Task.Delay(delay, ct);
 
+    /// <summary>Called after the check stamps are read and before they are saved; replaceable in tests, to be another writer's.</summary>
+    public Func<CancellationToken, Task> BeforeSavingStamps { get; set; } = _ => Task.CompletedTask;
+
     /// <summary>Every stored account, in an order of its own each run (a run cut short doesn't always leave the same ones), a batch at a time, each batch saved as it is answered. Throws
     /// <see cref="GamertagRefreshException"/> when some couldn't be asked about.</summary>
     public async Task<GamertagRefreshReport> RefreshAllAsync(CancellationToken ct = default)
@@ -207,11 +210,11 @@ public partial class GamertagRefreshService
         {
             applied = await ApplyAsync(answer.Users, ct);
         }
-        catch (DbUpdateException e)
+        catch (DbUpdateException)
         {
             // Someone else renamed one of them meanwhile: the next run asks again
             _context.ChangeTracker.Clear();
-            return Failed(batch, report, $"the save failed on a concurrent change: {e.GetBaseException().Message}");
+            return Failed(batch, report, "the save failed on a concurrent change");
         }
         var checks = applied.Checks;
         report.Checked += checks.Count;
@@ -288,10 +291,10 @@ public partial class GamertagRefreshService
             .ToDictionary(g => g.Key, g => g.FirstOrDefault(u => IsGamertag(u.gamertag))?.gamertag);
         var ids = given.Keys.ToList();
         var accounts = await _context.XboxUsers.WithPastGamertags().Where(x => ids.Contains(x.XboxUserID)).OrderBy(x => x.XboxUserID).ToListAsync(ct);
-        var stamps = await _context.XboxUserGamertagChecks.Where(c => ids.Contains(c.XboxUserID)).ToDictionaryAsync(c => c.XboxUserID, ct);
         var now = _time.GetUtcNow().UtcDateTime;
         var checks = new List<GamertagCheckDto>();
         var unresolved = 0;
+        var answered = new List<(long XboxUserID, bool Resolved)>();
         foreach (var account in accounts)
         {
             var gamertag = given[account.XboxUserID];
@@ -306,14 +309,51 @@ public partial class GamertagRefreshService
                     account.Renamed(gamertag, now);
                 checks.Add(check);
             }
-            // Bookkeeping, saved with the batch: an account Halo answered for is stamped whether or not it changed
-            if (stamps.TryGetValue(account.XboxUserID, out var stamp))
-                stamp.Checked(now, gamertag is not null);
-            else
-                _context.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.First(account.XboxUserID, now, gamertag is not null));
+            answered.Add((account.XboxUserID, gamertag is not null));
         }
         await _context.SaveChangesAsync(ct);
         _context.ChangeTracker.Clear();
+        await StampAsync(answered, now, ct);
         return new Applied(checks, unresolved);
     }
+
+    /// <summary>Stamps each account Halo answered for, whether or not it changed, apart from the renames: bookkeeping must not sink
+    /// them or fail a check. A stamp another writer made first (the key is taken) is read again and updated; a second failure
+    /// is given up on, said once with the count.</summary>
+    private async Task StampAsync(List<(long XboxUserID, bool Resolved)> answered, DateTime now, CancellationToken ct)
+    {
+        if (answered.Count == 0)
+            return;
+        var ids = answered.Select(a => a.XboxUserID).ToList();
+        for (var attempt = 1; ; attempt++)
+        {
+            var stamps = await _context.XboxUserGamertagChecks.Where(c => ids.Contains(c.XboxUserID)).ToDictionaryAsync(c => c.XboxUserID, ct);
+            foreach (var (xboxUserID, resolved) in answered)
+            {
+                if (stamps.TryGetValue(xboxUserID, out var stamp))
+                    stamp.Checked(now, resolved);
+                else
+                    _context.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.First(xboxUserID, now, resolved));
+            }
+            await BeforeSavingStamps(ct);
+            try
+            {
+                await _context.SaveChangesAsync(ct);
+                _context.ChangeTracker.Clear();
+                return;
+            }
+            catch (DbUpdateException)
+            {
+                _context.ChangeTracker.Clear();
+                if (attempt >= 2)
+                {
+                    LogStampsNotSaved(answered.Count);
+                    return;
+                }
+            }
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Gamertag refresh: the checks of {Count} accounts could not be stamped")]
+    private partial void LogStampsNotSaved(int count);
 }

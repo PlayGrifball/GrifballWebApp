@@ -9,8 +9,10 @@ namespace GrifballWebApp.Migrations.SqlServer.Migrations;
 public partial class StopRenamingToUnknown : Migration
 {
     /// <summary>The weekly gamertag refresh once took Halo's "Unknown" (what it says for an account it cannot resolve) for a
-    /// rename. Each account now called that, with a detected rename in its history, gets the gamertag of the latest such
-    /// row back, and that row goes. Does nothing without such accounts, and nothing the second time.</summary>
+    /// rename. Each account now called that gets back the gamertag it last had: the history row seen last (any source, never one
+    /// named Unknown, ties by id), deleted when the rename created it (a detected rename); with none to restore it is left as it is.
+    /// Every account called Unknown is marked as no longer resolving, and the detected renames to Unknown are removed from
+    /// the history. Does nothing without such accounts, and nothing the second time.</summary>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.CreateTable(
@@ -35,23 +37,27 @@ public partial class StopRenamingToUnknown : Migration
             });
 
         migrationBuilder.Sql("""
-            CREATE TABLE #UnknownGamertags ([XboxUserID] bigint NOT NULL PRIMARY KEY, [HistoryID] int NOT NULL, [Gamertag] nvarchar(50) NOT NULL);
+            CREATE TABLE #UnknownGamertags ([XboxUserID] bigint NOT NULL PRIMARY KEY, [HistoryID] int NULL, [Gamertag] nvarchar(max) NULL);
 
             INSERT INTO #UnknownGamertags ([XboxUserID], [HistoryID], [Gamertag])
             SELECT u.[XboxUserID], h.[XboxGamertagHistoryID], h.[Gamertag]
             FROM [Xbox].[XboxUsers] u
-            JOIN [Xbox].[PastGamertags] h ON h.[XboxUserID] = u.[XboxUserID]
-            WHERE UPPER(LTRIM(RTRIM(u.[Gamertag]))) = 'UNKNOWN'
-              AND h.[Source] = 1
-              AND h.[XboxGamertagHistoryID] = (
-                  SELECT MAX(x.[XboxGamertagHistoryID]) FROM [Xbox].[PastGamertags] x WHERE x.[XboxUserID] = u.[XboxUserID] AND x.[Source] = 1
-              );
+            OUTER APPLY (
+                SELECT TOP 1 x.[XboxGamertagHistoryID], x.[Gamertag]
+                FROM [Xbox].[PastGamertags] x
+                WHERE x.[XboxUserID] = u.[XboxUserID] AND x.[NormalizedGamertag] <> 'UNKNOWN'
+                ORDER BY CASE WHEN x.[LastSeen] IS NULL THEN 1 ELSE 0 END, x.[LastSeen] DESC, x.[XboxGamertagHistoryID] DESC
+            ) h
+            WHERE UPPER(LTRIM(RTRIM(u.[Gamertag]))) = 'UNKNOWN';
 
             UPDATE [Xbox].[XboxUsers]
             SET [Gamertag] = (SELECT t.[Gamertag] FROM #UnknownGamertags t WHERE t.[XboxUserID] = [Xbox].[XboxUsers].[XboxUserID])
-            WHERE [XboxUserID] IN (SELECT [XboxUserID] FROM #UnknownGamertags);
+            WHERE [XboxUserID] IN (SELECT [XboxUserID] FROM #UnknownGamertags WHERE [HistoryID] IS NOT NULL);
 
-            DELETE FROM [Xbox].[PastGamertags] WHERE [XboxGamertagHistoryID] IN (SELECT [HistoryID] FROM #UnknownGamertags);
+            DELETE FROM [Xbox].[PastGamertags]
+            WHERE [Source] = 1 AND [XboxGamertagHistoryID] IN (SELECT [HistoryID] FROM #UnknownGamertags WHERE [HistoryID] IS NOT NULL);
+
+            DELETE FROM [Xbox].[PastGamertags] WHERE [Source] = 1 AND [NormalizedGamertag] = 'UNKNOWN';
 
             INSERT INTO [Xbox].[XboxUserGamertagChecks] ([XboxUserID], [CheckedAt], [NoLongerResolves])
             SELECT t.[XboxUserID], SYSUTCDATETIME(), 1 FROM #UnknownGamertags t
