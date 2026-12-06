@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { AppLog } from '@core/telemetry/appLog';
 import { movingTriangle, skipHeavyGraphics, triangle, triangleWith, webgl } from '@shared/testing/spartanModels';
-import { createLineupScene, LINEUP_SCENE, LINEUP_SPACING, lineupWidth } from './lineupScene';
+import { createLineupScene, LINEUP_SCENE, LINEUP_SPACING, lineupWidth, shrinkTextures, textureSize } from './lineupScene';
 
 describe('lineupWidth', () => {
   it('frames at least three places, so one or two Spartans are not shown huge', () => {
@@ -11,9 +11,67 @@ describe('lineupWidth', () => {
   });
 });
 
+describe('textureSize', () => {
+  it('keeps textures at half the Spartan\'s height on screen, a power of two from 128 to 512', () => {
+    expect(textureSize(100)).toBe(128);
+    expect(textureSize(511)).toBe(128);
+    expect(textureSize(512)).toBe(256);
+    expect(textureSize(1023)).toBe(256);
+    expect(textureSize(1024)).toBe(512);
+    expect(textureSize(4000)).toBe(512);
+  });
+});
+
+describe('shrinkTextures', () => {
+  const bitmap = async (width: number, height: number) => createImageBitmap(new ImageData(width, height));
+
+  it('scales every texture larger than the size down to it, keeping its shape, the sword blade\'s too, and lets go of the full size one', async () => {
+    const THREE = await import('three');
+    const big = await bitmap(64, 16);
+    const map = new THREE.Texture(big);
+    const blade = new THREE.Texture(await bitmap(32, 32));
+    const small = new THREE.Texture(await bitmap(8, 8));
+    const smallImage = small.image;
+    const material = new THREE.MeshStandardMaterial({ map, normalMap: small });
+    const shader = new THREE.ShaderMaterial({ uniforms: { palette: { value: blade } } });
+    const root = new THREE.Group().add(new THREE.Mesh(new THREE.BufferGeometry(), material), new THREE.Mesh(new THREE.BufferGeometry(), [shader]));
+    const versions = [map.version, blade.version, small.version];
+
+    await shrinkTextures(THREE, root, 16);
+
+    expect([map.image.width, map.image.height]).toEqual([16, 4]);
+    expect([blade.image.width, blade.image.height]).toEqual([16, 16]);
+    expect(small.image).toBe(smallImage);
+    expect([map.version, blade.version, small.version]).toEqual([versions[0] + 1, versions[1] + 1, versions[2]]);
+    // A closed bitmap has no size left
+    expect(big.width).toBe(0);
+  });
+
+  it('leaves a texture with no picture be', async () => {
+    const THREE = await import('three');
+    const empty = new THREE.Texture();
+    const root = new THREE.Group().add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ map: empty })));
+
+    await shrinkTextures(THREE, root, 16);
+
+    expect(empty.version).toBe(0);
+  });
+});
+
 describe('createLineupScene', () => {
   const log = () => jasmine.createSpyObj<AppLog>('AppLog', ['warn']);
   const none = () => undefined;
+  /** The triangle with a size × size picture on it. */
+  const texturedTriangle = (size: number): string => {
+    const gltf = JSON.parse(atob(triangle.split(',')[1]));
+    const picture = document.createElement('canvas');
+    picture.width = picture.height = size;
+    gltf.images = [{ uri: picture.toDataURL('image/png') }];
+    gltf.textures = [{ source: 0 }];
+    gltf.materials = [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }];
+    gltf.meshes[0].primitives[0].material = 0;
+    return `data:model/gltf+json;base64,${btoa(JSON.stringify(gltf))}`;
+  };
   /** Says whether the canvas is on screen, as the browser's IntersectionObserver would. */
   let onScreen: (seen: boolean) => void;
   let watched: jasmine.Spy;
@@ -191,6 +249,22 @@ describe('createLineupScene', () => {
     expect(await late).toBeNull();
     expect(add.calls.count()).toBe(before);
     expect(remove.calls.allArgs().map(a => a[0])).toContain(stood);
+  }, 30000);
+
+  it('stands a model with its textures scaled down to its size on screen', async () => {
+    if (!webgl) { pending('This browser has no WebGL.'); return; }
+    const THREE = await import('three');
+    const add = spyOn(THREE.Scene.prototype, 'add').and.callThrough();
+    const canvas = document.createElement('canvas');
+    // 200 pixels tall: at up to twice as many device pixels, a Spartan well under 512 of them, so 128
+    Object.defineProperties(canvas, { clientWidth: { value: 600 }, clientHeight: { value: 200 } });
+    const scene = await createLineupScene(canvas, 3, none, log());
+
+    await scene.place(0, texturedTriangle(256), []);
+
+    const mesh = add.calls.mostRecent().args[0].children[0] as unknown as { material: { map: { image: { width: number } } } };
+    expect(mesh.material.map.image.width).toBe(128);
+    scene.dispose();
   }, 30000);
 
   it('refuses a model that is not one', async () => {
