@@ -10,6 +10,8 @@ describe('ChartComponent', () => {
     series: [{ type: 'bar', data: [3, 5], itemStyle: { color: colors.accent } }],
   });
 
+  const svg = (f: ComponentFixture<ChartComponent>) => (f.nativeElement as HTMLElement).querySelector('svg');
+
   function create(engine: () => Promise<ChartEngine> = loadCharts): ComponentFixture<ChartComponent> {
     TestBed.configureTestingModule({ providers: [{ provide: CHART_ENGINE, useValue: engine }] });
     const fixture = TestBed.createComponent(ChartComponent);
@@ -20,14 +22,17 @@ describe('ChartComponent', () => {
     fixture.detectChanges();
     return fixture;
   }
-  async function drawn(fixture: ComponentFixture<ChartComponent>): Promise<void> {
-    for (let i = 0; i < 5; i++) {
+  /** Waits until the chart shows what `shows` looks for (ECharts loads and draws after the first render), up to two seconds. */
+  async function drawn(fixture: ComponentFixture<ChartComponent>, shows: (svg: SVGElement) => boolean = () => true): Promise<void> {
+    for (let i = 0; i < 100; i++) {
       await fixture.whenStable();
-      await new Promise(resolve => setTimeout(resolve));
       fixture.detectChanges();
+      const drawing = svg(fixture);
+      if (drawing && shows(drawing)) return;
+      await new Promise(resolve => setTimeout(resolve, 20));
     }
+    fail('the chart was not drawn as expected');
   }
-  const svg = (f: ComponentFixture<ChartComponent>) => (f.nativeElement as HTMLElement).querySelector('svg');
 
   afterEach(() => {
     document.documentElement.style.removeProperty('--hud-accent');
@@ -45,9 +50,8 @@ describe('ChartComponent', () => {
 
   it('draws the chart in SVG, in the theme\'s accent', async () => {
     const fixture = create();
-    await drawn(fixture);
-    expect(svg(fixture)).not.toBeNull();
     const accent = getComputedStyle(document.documentElement).getPropertyValue('--hud-accent').trim() || '#E8922D';
+    await drawn(fixture, drawing => drawing.innerHTML.toLowerCase().includes(`fill="${accent.toLowerCase()}"`));
     expect(svg(fixture)!.innerHTML.toLowerCase()).toContain(`fill="${accent.toLowerCase()}"`);
   });
 
@@ -55,7 +59,7 @@ describe('ChartComponent', () => {
     const fixture = create();
     await drawn(fixture);
     document.documentElement.style.setProperty('--hud-accent', '#7CCBFF');
-    await drawn(fixture);
+    await drawn(fixture, drawing => drawing.innerHTML.toLowerCase().includes('fill="#7ccbff"'));
     expect(svg(fixture)!.innerHTML.toLowerCase()).toContain('fill="#7ccbff"');
   });
 
@@ -63,7 +67,7 @@ describe('ChartComponent', () => {
     const fixture = create();
     await drawn(fixture);
     fixture.componentRef.setInput('option', ((colors) => ({ ...bars(colors), xAxis: { type: 'category', data: ['Zed', 'Yan'] } })) as ChartOption);
-    await drawn(fixture);
+    await drawn(fixture, drawing => drawing.textContent!.includes('Zed'));
     expect(svg(fixture)!.textContent).toContain('Zed');
   });
 
