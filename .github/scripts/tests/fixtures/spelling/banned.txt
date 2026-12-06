@@ -1,0 +1,5 @@
+# The checker tests' word list (tests/run.sh)
+colour color
+^grey(s)?$ gray
+cancell(ed|ing) canceled
+labell(ed|ing) labeled

@@ -1,0 +1,27 @@
+# British spellings something outside the app owns, each where it is: <path glob><TAB><regular expression>. A hit is
+# allowed when it lies inside a match of the expression (.github/scripts/check-spelling.mjs); an entry that allows
+# nothing fails the check.
+
+# The checker's own examples, and its tests' inputs
+.github/scripts/check-spelling.mjs	.*
+.github/scripts/tests/fixtures/spelling/**	.*
+
+# HTML's attribute
+**	aria-labelledby
+
+# Angular's TestRequest.cancelled; Quartz's JobRunResult.Cancelled (shown as Canceled: JobRunResultNames)
+**/*.spec.ts	\.cancelled\b
+**	JobRunResult\.Cancelled
+
+# GitHub Actions' cancelled() and a step's or run's cancelled outcome
+.github/**	cancelled\(\)
+.github/workflows/*.yml	== 'cancelled'
+.github/scripts/close-stuck-report.sh	failed, cancelled, skipped
+.github/scripts/tests/run.sh	report "\$stuck" cancelled
+
+# A VOD title's word for a called-off match, as people write it
+GrifballWebApp.Historical/Parsing/WaypointMatchParser.cs	"cancelled"
+
+# Comments in migrations already on master, which are never edited (the Migrations workflow)
+GrifballWebApp.Migrations.Postgres/Migrations/20261031112515_AddHistoricalStats.cs	normalised
+GrifballWebApp.Migrations.SqlServer/Migrations/20261031112508_AddHistoricalStats.cs	normalised

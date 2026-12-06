@@ -1,0 +1,36 @@
+name: Spelling
+
+# American English only: every text file in the repository is read for the British spellings in
+# .github/spelling/banned.txt (.github/scripts/check-spelling.mjs), each found an error on its line. The few that
+# something outside the app owns are listed where they are in .github/spelling/allowed.txt. Every pull request (no
+# path filter, so the check always reports). The checker's tests run with the other scripts' (.github/scripts/tests/run.sh,
+# in the Migrations workflow).
+on:
+  pull_request:
+    branches: [ "master" ]
+  push:
+    branches: [ "master" ]
+  workflow_dispatch:
+
+permissions: {}
+
+# A newer push to a PR replaces its run still going; every other run is its own group.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  american-english:
+    name: American English
+    runs-on: ubuntu-latest
+    # A hung job fails after this rather than GitHub's 6 hours (seconds usually)
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: No British spellings
+        run: node .github/scripts/check-spelling.mjs .
