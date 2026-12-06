@@ -601,7 +601,7 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
             await Context.Database.ExecuteSqlRawAsync("CREATE TRIGGER refuse_stamp BEFORE INSERT ON \"XboxUserGamertagChecks\" BEGIN SELECT RAISE(ABORT, 'duplicate'); END");
         var raced = false;
         var service = Service();
-        service.BeforeSavingStamps = async _ =>
+        service.BeforeSavingStamps = async ct =>
         {
             if (raced || failEveryTime)
                 return;
@@ -609,7 +609,7 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
             // Another writer stamps the account first
             await using var other = CreateContext();
             other.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.First(First, Now.AddDays(-1)));
-            await other.SaveChangesAsync();
+            await other.SaveChangesAsync(ct);
         };
 
         await run(service);
@@ -634,14 +634,14 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
         Answers(First, Users(First, "New Name"));
         var raced = false;
         var service = Service();
-        service.BeforeSavingStamps = async _ =>
+        service.BeforeSavingStamps = async ct =>
         {
             if (raced)
                 return;
             raced = true;
             await using var other = CreateContext();
             other.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.First(First, Now.AddDays(-1)));
-            await other.SaveChangesAsync();
+            await other.SaveChangesAsync(ct);
         };
 
         var checks = await service.CheckAsync("Old Name");

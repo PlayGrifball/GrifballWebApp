@@ -325,7 +325,7 @@ public partial class GamertagRefreshService
         if (answered.Count == 0)
             return;
         var ids = answered.Select(a => a.XboxUserID).ToList();
-        for (var attempt = 1; ; attempt++)
+        for (var attempt = 1; attempt <= 2; attempt++)
         {
             var stamps = await _context.XboxUserGamertagChecks.Where(c => ids.Contains(c.XboxUserID)).ToDictionaryAsync(c => c.XboxUserID, ct);
             foreach (var (xboxUserID, resolved) in answered)
@@ -345,13 +345,9 @@ public partial class GamertagRefreshService
             catch (DbUpdateException)
             {
                 _context.ChangeTracker.Clear();
-                if (attempt >= 2)
-                {
-                    LogStampsNotSaved(answered.Count);
-                    return;
-                }
             }
         }
+        LogStampsNotSaved(answered.Count);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Gamertag refresh: the checks of {Count} accounts could not be stamped")]
