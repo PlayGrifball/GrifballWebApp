@@ -1,4 +1,12 @@
-using System.ComponentModel.DataAnnotations;
+            else if (answer.ServerError || answer.Refused)
+            {
+                // Asked again next month, not next week; a refusal is no error of Halo's, so it is not counted as one
+                await StampAsync([(xuid, Outcome.Broken)], _time.GetUtcNow().UtcDateTime, ct);
+                if (answer.ServerError)
+                    run.Report.Broken++;
+            }
+            else
+                break; // throttled, unreachable, or about who asks (401, 403): nothing more to ask nowusing System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using GrifballWebApp.Application.Historical;
 using GrifballWebApp.Application.Queries;
@@ -116,33 +124,45 @@ public partial class GamertagRefreshService
         Random.Shared.Shuffle(ids); // NOSONAR(S2245): an order to work through, nothing secret
         var run = new Run(new GamertagRefreshReport());
         var report = run.Report;
-        var failedInARow = 0;
-        var gaveUp = false;
-        foreach (var batch in ids.Chunk(Math.Max(1, _options.BatchSize)))
-        {
-            if (run.Asked)
-                await Delay(Gap, ct);
-            run.InBatch = false;
-            if (await TryBatchAsync(batch, run, ct))
-            {
-                failedInARow = 0;
-                continue;
-            }
-            report.FailedBatches++;
-            if (++failedInARow >= _options.FailedBatchesInARow)
-            {
-                gaveUp = true;
-                break;
-            }
-        }
+        var gaveUp = await AskInBatchesAsync(ids, run, ct);
         // Halo is down or throttling when the run gave up: the re-asks wait for the next one
         if (!gaveUp)
+        {
             await AskBrokenAgainAsync(run, ct);
+            await ProveAsync(run, ct);
+        }
+        DiscardUnproven(run);
         if (report.Broken > 0)
             LogBrokenAccounts(report.Broken);
         if (report.FailedBatches > 0)
             throw new GamertagRefreshException($"{report.FailedBatches} batches of gamertags couldn't be asked about; {report.Checked} accounts checked, {report.Renamed.Count} renamed. First failure: {report.FirstFailure}");
         return report;
+    }
+
+    /// <summary>Asks about the accounts a batch at a time, a call each turn; true when the run gave up (too many batches in a row
+    /// failed or unproven): Halo is down or throttling.</summary>
+    private async Task<bool> AskInBatchesAsync(long[] ids, Run run, CancellationToken ct)
+    {
+        var failedInARow = 0;
+        foreach (var batch in ids.Chunk(Math.Max(1, _options.BatchSize)))
+        {
+            if (run.Asked)
+                await Delay(Gap, ct);
+            run.Outage = false;
+            var done = await TryBatchAsync(batch, run, ct);
+            // A batch whose broken accounts are not proven yet (nothing has answered since their errors) counts toward the
+            // failures in a row, not as a failed batch: the next answer proves them
+            if (done && run.Candidates.Count == 0)
+            {
+                failedInARow = 0;
+                continue;
+            }
+            if (!done)
+                run.Report.FailedBatches++;
+            if (++failedInARow >= _options.FailedBatchesInARow)
+                return true;
+        }
+        return false;
     }
 
     /// <summary>The accounts Halo returns a server error for, asked about again alone once their last check is old enough. A real
@@ -273,24 +293,32 @@ public partial class GamertagRefreshService
         throw new GamertagClaimException(Unknown);
     }
 
-    /// <summary>What one run knows: its report, and whether it has asked Halo anything yet (so the next call waits its turn), had
-    /// an answer from it at all, and had one for the batch in hand (an outage is the failing of everything, not of one account).</summary>
+    /// <summary>What one run knows: its report, whether it has asked Halo anything yet (so the next call waits its turn), and the
+    /// accounts Halo may be failing for alone, which only a later answer proves.</summary>
     private sealed class Run(GamertagRefreshReport report)
     {
         public GamertagRefreshReport Report { get; } = report;
         public bool Asked { get; set; }
-        public bool Answered { get; set; }
-        public bool InBatch { get; set; }
+        /// <summary>Accounts that got a server error twice alone: marked broken once a later call (of any account) is answered.</summary>
+        public List<long> Candidates { get; } = [];
+        public string? CandidateWhy { get; set; }
+        /// <summary>An account Halo answered for in this run, asked again when nothing else is left to prove the candidates.</summary>
+        public long? ProofXuid { get; set; }
+        /// <summary>The batch in hand looks like an outage: its remaining asks are given up.</summary>
+        public bool Outage { get; set; }
     }
+
+    /// <summary>Levels of a split in a row whose two halves both failed, after which the batch is taken for an outage: one such
+    /// level may be two broken accounts in different halves, the next is Halo down. Bounds the calls an outage costs.</summary>
+    private const int OutageLevels = 2;
 
     /// <summary>Asks about a batch and stores the answer; false when Halo couldn't be asked. A batch Halo refuses (a 4xx), or
     /// answers with a server error (a 5xx, or no answer from an unreachable gateway), is asked again in halves, so one account
-    /// Halo won't answer for costs only itself. Halves are not split on when both fail with no answer anywhere in the batch yet:
-    /// Halo is simply down, and the batch fails.</summary>
+    /// Halo won't answer for costs only itself.</summary>
     private async Task<bool> TryBatchAsync(long[] batch, Run run, CancellationToken ct)
-        => await ResolveAsync(batch, await AskPatientlyAsync(batch, run, ct), run, ct);
+        => await ResolveAsync(batch, await AskPatientlyAsync(batch, run, ct), run, 0, ct);
 
-    private async Task<bool> ResolveAsync(long[] batch, Answer answer, Run run, CancellationToken ct)
+    private async Task<bool> ResolveAsync(long[] batch, Answer answer, Run run, int bothFailed, CancellationToken ct)
     {
         if (answer.Users is { } users)
             return await ApplyBatchAsync(batch, users, run, ct);
@@ -309,19 +337,25 @@ public partial class GamertagRefreshService
             if (answers[i].Users is { } halfUsers)
                 done &= await ApplyBatchAsync(halves[i], halfUsers, run, ct);
         }
-        if (!run.InBatch && answers.All(a => a.Failing))
+        // Halo answering for either half says it is up, and the other half has an account it fails for; both failing again and
+        // again says it is not
+        var levels = answers.All(a => a.Failing) ? bothFailed + 1 : 0;
+        if (levels >= OutageLevels)
+        {
+            run.Outage = true;
             return Failed(batch, run.Report, answers[0].Why);
-        for (var i = 0; i < halves.Length; i++)
+        }
+        for (var i = 0; i < halves.Length && !run.Outage; i++)
         {
             if (answers[i].Users is null)
-                done &= await ResolveAsync(halves[i], answers[i], run, ct);
+                done &= await ResolveAsync(halves[i], answers[i], run, levels, ct);
         }
-        return done;
+        return done && !run.Outage;
     }
 
     /// <summary>One account that Halo didn't give an answer for. A 4xx is its own refusal (no gamertag given). A server error twice
-    /// in a row (a repeat, not a throttle), once Halo has answered about anything, means Halo errors for that account alone: it is
-    /// marked broken, which is no failure of the batch.</summary>
+    /// in a row (a repeat, not a throttle) makes it a candidate for broken: marked once a later call is answered, which says Halo
+    /// is up and fails for this account alone; an outage answers nothing, and nothing is marked.</summary>
     private async Task<bool> ResolveOneAsync(long[] batch, Answer answer, Run run, CancellationToken ct)
     {
         if (answer.Refused)
@@ -340,16 +374,47 @@ public partial class GamertagRefreshService
             run.Report.Missing++;
             return true;
         }
-        if (!again.ServerError || !(run.InBatch || run.Answered))
+        if (!again.ServerError)
             return Failed(batch, run.Report, again.Why);
-        await StampAsync([(batch[0], Outcome.Broken)], _time.GetUtcNow().UtcDateTime, ct);
-        run.Report.Broken++;
+        if (!run.Candidates.Contains(batch[0]))
+            run.Candidates.Add(batch[0]);
+        run.CandidateWhy ??= again.Why;
         return true;
+    }
+
+    /// <summary>A call was answered (users, or a refusal of what was asked): Halo is up, so the accounts that got a server error
+    /// before it, asked alone twice, are broken.</summary>
+    private async Task ProveAsync(Run run, CancellationToken ct)
+    {
+        if (run.Candidates.Count == 0 || run.ProofXuid is not { } proof)
+            return;
+        await Delay(Gap, ct);
+        await AskPatientlyAsync([proof], run, ct);
+    }
+
+    private async Task CommitCandidatesAsync(Run run, CancellationToken ct)
+    {
+        if (run.Candidates.Count == 0)
+            return;
+        var now = _time.GetUtcNow().UtcDateTime;
+        await StampAsync(run.Candidates.Select(c => (c, Outcome.Broken)).ToList(), now, ct);
+        run.Report.Broken += run.Candidates.Count;
+        run.Candidates.Clear();
+    }
+
+    /// <summary>Candidates nothing answered after: nothing is marked, and the run fails (Halo failed, not the accounts).</summary>
+    private void DiscardUnproven(Run run)
+    {
+        if (run.Candidates.Count == 0)
+            return;
+        run.Report.FailedBatches++;
+        Failed(run.Candidates.ToArray(), run.Report, run.CandidateWhy ?? "Halo gave no answer");
+        run.Candidates.Clear();
     }
 
     private async Task<bool> ApplyBatchAsync(long[] batch, List<GruntUser> users, Run run, CancellationToken ct)
     {
-        run.Answered = run.InBatch = true;
+        run.ProofXuid ??= batch[0];
         Applied applied;
         try
         {
@@ -391,7 +456,12 @@ public partial class GamertagRefreshService
             answer = await AskAsync(batch, ct);
             attempts++;
         }
-        return answer.Wait is null ? answer : answer with { Why = $"Halo throttled the profile lookup {attempts} times" };
+        if (answer.Wait is not null)
+            return answer with { Why = $"Halo throttled the profile lookup {attempts} times" };
+        // Halo is up: the accounts it failed for alone before this call are broken
+        if (answer.Users is not null || answer.Refused)
+            await CommitCandidatesAsync(run, ct);
+        return answer;
     }
 
     /// <summary>What a call came to: the users; or throttled (the wait Halo asked for), refused (a 4xx about what was asked), a
