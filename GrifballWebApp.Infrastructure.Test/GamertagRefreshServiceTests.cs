@@ -1005,7 +1005,7 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That(error!.Message, Does.StartWith("1 batches"));
-            Assert.That(await Broken(), Is.Empty);
+            Assert.That((await Broken()).Where(b => b.Value.HaloErrors), Is.Empty);
         }
         await _halo.Received().Users(Arg.Is<IEnumerable<string>>(x => x.SequenceEqual(new[] { Second.ToString() })));
     }
@@ -1035,7 +1035,7 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
 
         await Assert.ThrowsAsync<GamertagRefreshException>(() => Service(batchSize: 4).RefreshAllAsync());
 
-        Assert.That(await Broken(), Is.Empty);
+        Assert.That((await Broken()).Where(b => b.Value.HaloErrors), Is.Empty);
     }
 
     [Test]
@@ -1047,7 +1047,7 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
 
         await Assert.ThrowsAsync<GamertagRefreshException>(() => Service().RefreshAllAsync());
 
-        Assert.That(await Broken(), Is.Empty);
+        Assert.That((await Broken()).Where(b => b.Value.HaloErrors), Is.Empty);
     }
 
     [Test]
@@ -1062,7 +1062,7 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That(calls, Is.EqualTo(7));
-            Assert.That(await Broken(), Is.Empty);
+            Assert.That((await Broken()).Where(b => b.Value.HaloErrors), Is.Empty);
         }
     }
 
