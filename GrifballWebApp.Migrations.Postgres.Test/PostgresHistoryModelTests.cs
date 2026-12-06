@@ -401,7 +401,7 @@ public class PostgresHistoryModelTests
     public void Differ_RenamingAnEntityAndItsTable_DropsAndCreatesBoth()
     {
         using var before = new WithHistory();
-        using var after = new WithHistoryRelabelled();
+        using var after = new WithHistoryRelabeled();
         var differ = new HistoryMigrationsModelDiffer(after.GetService<IMigrationsModelDiffer>());
 
         var operations = differ.GetDifferences(Relational(before), Relational(after));
@@ -806,7 +806,7 @@ public class PostgresHistoryModelTests
 
     private sealed class WithHistoryAndCollation() : HistoryTestContext(true, collation: true);
 
-    private sealed class WithHistoryRelabelled() : HistoryTestContext(true, tag: "Label", tags: "Labels");
+    private sealed class WithHistoryRelabeled() : HistoryTestContext(true, tag: "Label", tags: "Labels");
 
     private sealed class WithHistoryAndNote() : HistoryTestContext(true, note: true);
 

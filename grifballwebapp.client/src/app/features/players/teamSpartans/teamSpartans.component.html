@@ -1,7 +1,7 @@
 @if (lineup().length > 0) {
   <section class="team-spartans" [attr.aria-label]="teamName() + '\'s Spartans'">
     <div class="team-spartans__stage" [style.aspect-ratio]="aspect()">
-      <!-- Unlabelled on purpose: the section names the row, and the list under it says who is in it -->
+      <!-- Unlabeled on purpose: the section names the row, and the list under it says who is in it -->
       <canvas #canvas [class.hidden]="state() === 'unavailable'"></canvas>
       @switch (state()) {
         @case ('loading') { <p class="hud-muted team-spartans__note" role="status">Loading the Spartans...</p> }

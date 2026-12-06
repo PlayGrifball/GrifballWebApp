@@ -144,6 +144,10 @@ const PAGES: PageCase[] = [
     parts: ['text:app-season-edit h1', 'app-season-edit section.hud-panel'] },
   { name: 'season-availability', sheet: 'season-editor', path: '/seasonAvailability/12', role: 'admin', ready: 'app-season-availability mtx-datetimepicker-toggle',
     parts: ['text:app-season-availability h1'] },
+  { name: 'blog-editor', path: '/blog/new', role: 'admin', ready: 'app-rich-text-editor .ProseMirror',
+    parts: ['text:app-blog-editor h1', 'app-rich-text-editor'] },
+  { name: 'late-league-event-form', path: '/late-league/events/new', role: 'admin', ready: 'app-late-league-event-form mat-select',
+    parts: ['text:app-late-league-event-form h1', 'app-late-league-event-form form'] },
   { name: 'excel', path: '/excel/1xGrifballAutumnBrawl2026/Week%203', role: 'admin', ready: 'app-excel form', parts: ['text:app-excel h1'] },
   { name: 'excel-blank', sheet: 'excel', path: '/excel', role: 'admin', ready: 'app-excel form', parts: ['text:app-excel h1'] },
   { name: 'sysadmin', path: '/sysadmin', role: 'admin', ready: 'app-sys-admin a.hud-card', parts: ['text:app-sys-admin h1', 'app-sys-admin .hud-grid'] },
@@ -323,7 +327,7 @@ for (const { name, path, role, ready, parts, sheet } of PAGES) {
 
 // The gamertag claims page (#308): a claim with a long list of seasons once widened the Gamertag column until every
 // other column was off to the side. Its tables now fit their box at every size: on a wide screen every column shows
-// and none takes more than its share; narrower, each claim is a card of labelled fields.
+// and none takes more than its share; narrower, each claim is a card of labeled fields.
 test('gamertag claims tables show every column, or a card per claim', async ({ page }) => {
   await mockBackend(page, 'admin');
   const problems: string[] = [];
@@ -350,7 +354,7 @@ test('gamertag claims tables show every column, or a card per claim', async ({ p
             if (heads.length > 3 && r.width > box.width * 0.45) out.push(`${name}: ${th.textContent} is ${Math.round(r.width)}px of ${Math.round(box.width)}px`);
           }
         } else {
-          // Cards: each field labelled, inside the box
+          // Cards: each field labeled, inside the box
           for (const td of wrap.querySelectorAll('td')) {
             const r = td.getBoundingClientRect();
             if (r.left < box.left - 1 || r.right > box.right + 1) out.push(`${name}: a ${td.dataset['label'] ?? 'heading'} field sticks out`);

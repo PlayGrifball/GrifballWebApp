@@ -19,7 +19,7 @@ const DEFAULT_LEAGUE_ID = 1;
 export const DAYS: DayOfWeek[] = ['Monday', 'Tuesday', 'Wednesday'];
 export const TIMES = ['19:00:00', '20:00:00', '21:00:00', '22:00:00'];
 
-/** Far-future season dates: never the current season, and easy to recognise in a date picker. */
+/** Far-future season dates: never the current season, and easy to recognize in a date picker. */
 export const FUTURE = {
   draftStart: '2099-01-05T18:00:00Z',
   seasonStart: '2099-01-10T18:00:00Z',

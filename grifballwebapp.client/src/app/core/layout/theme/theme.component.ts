@@ -10,7 +10,7 @@ import { AppLog } from '../../telemetry/appLog';
 
 @Component({
     selector: 'app-theme',
-    // Rendered on the server with the site's colours: the browser draws it again with the visitor's
+    // Rendered on the server with the site's colors: the browser draws it again with the visitor's
     host: { ngSkipHydration: 'true' },
     imports: [
         PaletteComponent,
@@ -67,7 +67,7 @@ export class ThemeComponent implements OnInit {
     this.resets.update(n => n + 1);
   }
 
-  /** Back to the Archive Vault colours and font. */
+  /** Back to the Archive Vault colors and font. */
   reset(): void {
     this.themingService.reset();
     this.resets.update(n => n + 1);

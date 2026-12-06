@@ -214,7 +214,7 @@ jobs:
       # preview-label.yml may have removed the label since this run started (over the cap), and a label removed by
       # GITHUB_TOKEN doesn't trigger preview-cleanup.yml. Check after building and just before pushing.
       - name: Check the preview label is still on the PR
-        id: still-labelled
+        id: still-labeled
         if: env.PUBLISH == 'true' && github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -232,7 +232,7 @@ jobs:
       # Push frontend image (re-uses local builder cache from build step above)
       - name: Push Docker image for frontend
         id: push
-        if: env.PUBLISH == 'true' && steps.still-labelled.outputs.push != 'false'
+        if: env.PUBLISH == 'true' && steps.still-labeled.outputs.push != 'false'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: grifballwebapp.client
@@ -415,7 +415,7 @@ jobs:
       # preview-label.yml may have removed the label since this run started (over the cap), and a label removed by
       # GITHUB_TOKEN doesn't trigger preview-cleanup.yml. Check after building and just before pushing.
       - name: Check the preview label is still on the PR
-        id: still-labelled
+        id: still-labeled
         if: env.PUBLISH == 'true' && github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -433,7 +433,7 @@ jobs:
       # Push backend image (re-uses local builder cache from build step above)
       - name: Push Docker image for backend
         id: push
-        if: env.PUBLISH == 'true' && steps.still-labelled.outputs.push != 'false'
+        if: env.PUBLISH == 'true' && steps.still-labeled.outputs.push != 'false'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -618,7 +618,7 @@ jobs:
   # has to stay API-compatible for the seconds between the two.
   # :test only moves forward: master's runs go side by side and finish in any order, and a run (or a rerun) of an older
   # commit finishing last would otherwise put :test back on older images. No concurrency group (a pending job there is
-  # cancelled by the next, which may be the newest commit's): each run moves :test only to a newer commit, then checks
+  # canceled by the next, which may be the newest commit's): each run moves :test only to a newer commit, then checks
   # again that no older run's retag landed after its own, so the newest commit's images end up on :test.
   release:
     needs: [build-frontend, build-backend]
@@ -668,7 +668,7 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$BACKEND_DIGEST" && test -n "$FRONTEND_DIGEST"
-          # Image references are lowercase; IMAGE_NAME_* keep the org's capitalisation.
+          # Image references are lowercase; IMAGE_NAME_* keep the org's capitalization.
           BACKEND="${BACKEND,,}"; FRONTEND="${FRONTEND,,}"
           echo "backend=$BACKEND@$BACKEND_DIGEST" >> "$GITHUB_OUTPUT"
           echo "frontend=$FRONTEND@$FRONTEND_DIGEST" >> "$GITHUB_OUTPUT"

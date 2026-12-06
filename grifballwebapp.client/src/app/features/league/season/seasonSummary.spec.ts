@@ -46,9 +46,9 @@ describe('SeasonSummaryService', () => {
 
   it('asks again when every page stopped listening before it arrived', () => {
     const first = service.get(6).subscribe();
-    const cancelled = http.expectOne('/api/seasons/6/summary');
+    const canceled = http.expectOne('/api/seasons/6/summary');
     first.unsubscribe();
-    expect(cancelled.cancelled).toBeTrue();
+    expect(canceled.cancelled).toBeTrue();
     service.get(6).subscribe();
     http.expectOne('/api/seasons/6/summary').flush({ seasonName: 'Six' });
   });

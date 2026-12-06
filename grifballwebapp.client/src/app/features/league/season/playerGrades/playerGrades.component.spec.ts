@@ -441,7 +441,7 @@ describe('PlayerGradesComponent rendering', () => {
       ['Grif', 'S+', 'A', 'B-', 'C', 'D+', 'E', 'F-', 'A+', 'S', '3.00', 'B+']);
   });
 
-  it('colours each grade cell by its letter and leaves the gamertag plain', () => {
+  it('colors each grade cell by its letter and leaves the gamertag plain', () => {
     const toHex = (c: HTMLElement) => {
       const m = /rgb\((\d+), (\d+), (\d+)\)/.exec(c.style.background);
       return m ? '#' + m.slice(1).map(n => Number(n).toString(16).padStart(2, '0')).join('').toUpperCase() : '';

@@ -268,7 +268,7 @@ a.hud-kicker {
 }
 
 // ---------------------------------------------------------------------------
-// Forms: titled groups of labelled fields, each group a panel
+// Forms: titled groups of labeled fields, each group a panel
 // ---------------------------------------------------------------------------
 
 .hud-form {
@@ -354,7 +354,7 @@ a.hud-kicker {
   background: var(--hud-well);
 }
 
-// Objective-style card: a link or block with a coloured top rule.
+// Objective-style card: a link or block with a colored top rule.
 .hud-card {
   padding: 26px;
   background: var(--hud-panel-faint);
@@ -502,7 +502,7 @@ a.hud-card:hover { background: var(--hud-panel-soft); border-color: var(--hud-bo
 .hud-stat-neg { color: var(--hud-red, #E5484D) !important; }
 
 // ---------------------------------------------------------------------------
-// Team colours (match lobby, schedules)
+// Team colors (match lobby, schedules)
 // ---------------------------------------------------------------------------
 
 .hud-vs {
@@ -696,6 +696,12 @@ body {
 
 .mdc-text-field--outlined:not(.mdc-text-field--disabled) { background: var(--hud-input); }
 
+// A Material field in a row of other controls (a filter bar, a toolbar): as tall as the site's inputs, not Material's 56px.
+.mat-mdc-form-field.hud-field-inline {
+  --mat-form-field-container-height: var(--hud-input-height);
+  --mat-form-field-container-vertical-padding: calc((var(--hud-input-height) - 24px) / 2);
+}
+
 // Material's own CSS for the outlined text field's wrapper (.mdc-text-field--outlined) sets its
 // horizontal padding with a max() of an unthemed corner-radius token, which loses to a later,
 // equal-specificity Material rule here (likely from a third override chain inside its compiled
@@ -707,7 +713,7 @@ body {
   padding-inline: 16px !important;
 }
 
-// Fields with a suffix (the colour picker's toggle button) want no padding on that side, so their
+// Fields with a suffix (the color picker's toggle button) want no padding on that side, so their
 // icon sits where Material placed it.
 .mat-mdc-form-field-has-icon-suffix .mdc-text-field--outlined {
   padding-right: 0 !important;
@@ -826,8 +832,8 @@ main > :not(router-outlet):not(:has(> .hud-page)) {
   .mtx-calendar-header-ampm { min-height: 24px; min-width: 24px; }
 }
 
-// The colour picker's (@acrodata/color-picker) labels under its inputs (HEX, R, G, B, A): #969696
-// on white is 2.9:1; this grey is 5.3:1.
+// The color picker's (@acrodata/color-picker) labels under its inputs (HEX, R, G, B, A): #969696
+// on white is 2.9:1; this gray is 5.3:1.
 .cdk-overlay-container .color-input-field span { color: #6b6b6b; }
 
 // A table row fades in as it is made (a new page of rows): [animate.enter]="rowEnter()" on the row (the home page,

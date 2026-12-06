@@ -135,7 +135,9 @@ public class SpartanService(IApplicationDbContext context, ISpartanCatalogSource
     {
         if (!await context.Users.AnyAsync(u => u.Id == userId, ct))
             return false;
-        await AskForRender(userId, time.GetUtcNow().UtcDateTime, ct);
+        var render = await AskForRender(userId, time.GetUtcNow().UtcDateTime, ct);
+        // Asked for by hand: made anew even when the Spartan is the one the files already show
+        render.LoadoutKey = null;
         await context.SaveChangesAsync(ct);
         return true;
     }
@@ -144,16 +146,17 @@ public class SpartanService(IApplicationDbContext context, ISpartanCatalogSource
         => context.UserSpartanFiles.Where(f => f.UserId == userId && f.Name == name)
             .Select(f => new SpartanFileDto(f.ContentType, f.Content, f.Render.RenderedAt)).FirstOrDefaultAsync(ct);
 
-    private async Task AskForRender(int userId, DateTime now, CancellationToken ct)
+    private async Task<Domain.Players.UserSpartanRender> AskForRender(int userId, DateTime now, CancellationToken ct)
     {
         var render = await context.UserSpartanRenders.FirstOrDefaultAsync(r => r.UserId == userId, ct);
         if (render is null)
         {
-            context.UserSpartanRenders.Add(new UserSpartanRender { UserId = userId, State = UserSpartanRenderState.Requested, RequestedAt = now });
-            return;
+            render = new Domain.Players.UserSpartanRender { UserId = userId };
+            context.UserSpartanRenders.Add(render);
         }
         render.State = UserSpartanRenderState.Requested;
         render.RequestedAt = now;
         render.Error = null;
+        return render;
     }
 }

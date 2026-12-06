@@ -10,8 +10,8 @@ namespace GrifballWebApp.Historical.Parsing;
 /// A season's draft (<see cref="DraftTab"/>) read into <see cref="ArchiveTeam"/>s with their captain, their captain's place in
 /// the draft order and their picks by round. Two layouts:
 /// <list type="bullet">
-/// <item>A board (<see cref="DraftLayout.Board"/>): a row labelled "Team Name" with a team per column (blank: the team is
-/// its captain's, which the archive's builder finds; a column with neither name nor captain ends it), and below it rows labelled Captain and 1st Round, Round 2, Second
+/// <item>A board (<see cref="DraftLayout.Board"/>): a row labeled "Team Name" with a team per column (blank: the team is
+/// its captain's, which the archive's builder finds; a column with neither name nor captain ends it), and below it rows labeled Captain and 1st Round, Round 2, Second
 /// Round, "Duo/1st Round" (each team's pick in its column), up to the next Team Name row. Other rows (grades, records,
 /// a "Player 2" roster) are skipped. A row of numbers just above a round's row numbers that round's picks. A row can
 /// hold more than one board side by side, each starting at its label, when the label's column has a Captain row. A sheet

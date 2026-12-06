@@ -16,7 +16,7 @@ export const PHONE_WIDTH = 700;
  * all as they are (the canvas has no size yet, so nothing to go by). On a phone, at most 256 for one Spartan and 128 for a row: full size, a
  * phone runs out of memory after two Spartans. Elsewhere, and below that cap, the Spartan's height
  * on screen in device pixels, as a power of two from 128 to 512 (the renders' own size), since a texture covers one
- * piece of armour, a small part of the Spartan. Worked out once, as the Spartan loads: a phone turned or a window made
+ * piece of armor, a small part of the Spartan. Worked out once, as the Spartan loads: a phone turned or a window made
  * larger afterwards keeps it.
  */
 export const textureSize = (windowWidth: number, spartans: number, spartanPixels: number): number | null => {
@@ -47,7 +47,7 @@ const sourcesOf = (THREE: Three, root: InstanceType<Three['Object3D']>): Set<Ins
 
 /**
  * Scales each of the model's pictures larger than `size` down to it, before it is ever drawn, and lets go of the full
- * size one. Their data is kept as it is (no premultiplied alpha, no colour conversion): many are masks and normals. A
+ * size one. Their data is kept as it is (no premultiplied alpha, no color conversion): many are masks and normals. A
  * picture that cannot be scaled (the browser short of memory) is kept as it is: the Spartan still stands.
  */
 export const shrinkTextures = async (THREE: Three, root: InstanceType<Three['Object3D']>, size: number, log: Pick<AppLog, 'warn'>): Promise<void> => {

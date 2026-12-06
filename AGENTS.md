@@ -110,6 +110,13 @@ The client is split into `app/features/<area>`, `app/core` and `app/shared`, wit
 - Reactive forms; lazy-loaded feature routes; `NgOptimizedImage` for static images; no `any` (use `unknown`).
 - When Angular has a migration schematic for a change, use it rather than converting by hand.
 
+### Spelling
+
+American English everywhere: page text, names, tests, comments and docs (color, honor, center, canceled, labeled,
+analyze, organize). The Spelling workflow fails on the British spellings in `.github/spelling/banned.txt`. Only a name
+something outside the app owns (an HTML attribute, a library's or GitHub's own name) goes in
+`.github/spelling/allowed.txt`, where it is.
+
 ### Git
 
 - Start from an up-to-date `origin/master` (`git fetch` first; `origin` is

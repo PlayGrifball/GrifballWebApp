@@ -234,8 +234,8 @@ public class HistoricalImportWorkerImportUnitTests : SqliteContextFixture
     private async Task<int> QueueUploadAsync() => await Queue(HistoricalImportJob.Upload(
         JsonSerializer.Serialize(new HistoricalArchiveInput { Seasons = new UnifiedArchive() }, HistoricalArchiveInput.JsonOptions)));
 
-    /// <summary>An import that says it started, then runs until its token is cancelled.</summary>
-    private TaskCompletionSource ImportRunsUntilCancelled()
+    /// <summary>An import that says it started, then runs until its token is canceled.</summary>
+    private TaskCompletionSource ImportRunsUntilCanceled()
     {
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _import.Run(Arg.Any<HistoricalArchiveInput>(), Arg.Any<HistoricalImportRunOptions>(), Arg.Any<Func<HistoricalImportProgress, Task>?>(), Arg.Any<CancellationToken>())
@@ -254,7 +254,7 @@ public class HistoricalImportWorkerImportUnitTests : SqliteContextFixture
         var time = new FakeTimeProvider(new DateTimeOffset(2026, 11, 13, 12, 0, 0, TimeSpan.Zero));
         using var worker = Worker(time, new HistoricalImportWorkerOptions { StaleAfter = TimeSpan.FromMinutes(3) });
         var jobId = await QueueUploadAsync();
-        var started = ImportRunsUntilCancelled();
+        var started = ImportRunsUntilCanceled();
 
         var running = worker.RunNextAsync(CancellationToken.None);
         await started.Task.WaitAsync(TimeSpan.FromSeconds(60));
@@ -276,7 +276,7 @@ public class HistoricalImportWorkerImportUnitTests : SqliteContextFixture
     public async Task AShutdownDuringAJob_StopsIt_LeavingItRunningForTheNextStart()
     {
         var jobId = await QueueUploadAsync();
-        var started = ImportRunsUntilCancelled();
+        var started = ImportRunsUntilCanceled();
         using var shutdown = new CancellationTokenSource();
 
         var running = _worker.RunNextAsync(shutdown.Token);

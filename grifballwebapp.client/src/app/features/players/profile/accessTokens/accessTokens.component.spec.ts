@@ -3,7 +3,8 @@ import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { AccessTokensComponent } from './accessTokens.component';
-import type { AccessTokenDto, AccessTokenScope } from '@api/models';
+import type { AccessTokenDto } from '@api/models';
+import { chooseOption, optionLabels, selectedText } from '@shared/testing/matSelect';
 
 const listUrl = '/api/identity/access-tokens';
 
@@ -43,18 +44,19 @@ describe('AccessTokensComponent', () => {
     fixture.detectChanges();
   }
 
-  // The lifetime and scope <select>s bind with [ngValue] (so the form keeps a number and a real AccessTokenScope,
-  // not strings off the DOM), which Angular tracks by an internal id rather than the option's literal attribute, so
-  // the form's own control is what a test drives, same as a user picking an option would end up setting it to.
-  function setDays(days: number): void {
-    fixture.componentInstance.form.controls.days.setValue(days);
-    fixture.detectChanges();
-  }
+  const select = (id: string) => el().querySelector(id)!;
+  const labelOf = (id: string) => el().querySelector(id)!.closest('mat-form-field')!.querySelector('mat-label')!.textContent!.trim();
 
-  function setScope(scope: AccessTokenScope): void {
-    fixture.componentInstance.form.controls.scope.setValue(scope);
-    fixture.detectChanges();
-  }
+  it('offers the lifetimes and scopes, labeled, 90 days and the MCP server picked', async () => {
+    http.expectOne(listUrl).flush([]);
+    await settle();
+
+    expect(['#at-name', '#at-days', '#at-scope'].map(labelOf)).toEqual(['Name', 'Lasts', 'Where']);
+    expect(await selectedText(fixture, select('#at-days'))).toBe('90 days');
+    expect(await selectedText(fixture, select('#at-scope'))).toBe('MCP server (AI agents)');
+    expect(optionLabels(fixture, select('#at-days'))).toEqual(['30 days', '90 days', '365 days']);
+    expect(optionLabels(fixture, select('#at-scope'))).toEqual(['MCP server (AI agents)', 'REST API', 'Both']);
+  });
 
   it('lists your tokens with their dates, scope and read-only flag, and marks an expired one', async () => {
     http.expectOne(listUrl).flush([token('a', { scope: 'Both', readOnly: true }), token('b', { name: 'Old', expiresAt: '2020-01-01T00:00:00Z' })]);
@@ -121,8 +123,8 @@ describe('AccessTokensComponent', () => {
   it('makes a token for the lifetime, scope and read-only flag picked, and says why one was refused', async () => {
     http.expectOne(listUrl).flush([]);
     await settle();
-    setDays(365);
-    setScope('Api');
+    chooseOption(fixture, select('#at-days'), '365 days');
+    chooseOption(fixture, select('#at-scope'), 'REST API');
     el().querySelector<HTMLInputElement>('#at-readonly input')!.click();
     fixture.detectChanges();
     typeName('Desktop');
@@ -141,7 +143,7 @@ describe('AccessTokensComponent', () => {
   it('leaves out the Claude Code command for a token scoped to the REST API only', async () => {
     http.expectOne(listUrl).flush([]);
     await settle();
-    setScope('Api');
+    chooseOption(fixture, select('#at-scope'), 'REST API');
     typeName('Script');
 
     button('Make a token').click();

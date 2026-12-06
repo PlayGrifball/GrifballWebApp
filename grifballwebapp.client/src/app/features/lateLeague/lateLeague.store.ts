@@ -18,7 +18,7 @@ export class LateLeagueStore {
   /** The route's season (null: Late League as a whole): the component's. */
   readonly seasonID = new StoreInput<number | null>();
 
-  /** A season's players (with a season); the request still on its way is cancelled when it changes. */
+  /** A season's players (with a season); the request still on its way is canceled when it changes. */
   private readonly season = resourceView(rxResource({
     params: () => this.seasonID.value() ?? undefined,
     stream: ({ params: matchmakingSeasonID }) => this.api.getLateLeagueSeason({ matchmakingSeasonID }),

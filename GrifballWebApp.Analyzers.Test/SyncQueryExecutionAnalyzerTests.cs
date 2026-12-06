@@ -159,7 +159,7 @@ public class SyncQueryExecutionAnalyzerTests
     }
 
     [Test]
-    public async Task ACompilationWithoutLinq_IsNotAnalysed()
+    public async Task ACompilationWithoutLinq_IsNotAnalyzed()
     {
         Assert.That(await Compilations.DiagnoseWithoutReferences("public class C { public async System.Threading.Tasks.Task M() { } }"), Is.Empty);
     }

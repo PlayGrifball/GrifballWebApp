@@ -1,4 +1,4 @@
-/** One filled pixel of a sprite: its column and row, and its colour. */
+/** One filled pixel of a sprite: its column and row, and its color. */
 export interface SpritePixel {
   readonly x: number;
   readonly y: number;
@@ -13,8 +13,8 @@ export const SPRITE_SIZE = 16;
 /** Where the drawing's top left sits in the grid (it is 14 by 16). */
 const OFFSET_X = 1;
 
-/** The colours of the sprite's letters in its drawing below. */
-const COLOURS: Readonly<Record<string, string>> = {
+/** The colors of the sprite's letters in its drawing below. */
+const COLORS: Readonly<Record<string, string>> = {
   B: '#7a5a08', // methane tank, dark edge
   c: '#e9dccd', // methane tank, cream
   W: '#fcfcfc', // highlight, and the whites of his eyes
@@ -23,10 +23,10 @@ const COLOURS: Readonly<Record<string, string>> = {
   a: '#e6a80f', // gold
   d: '#c98a00', // gold, shaded
   K: '#4a3131', // brown, in the shadows
-  D: '#3e3e42', // dark grey: his outline
-  M: '#59595d', // grey, shaded
-  g: '#7a7a7e', // grey
-  L: '#bdbdc0', // grey, lit (the rebreather)
+  D: '#3e3e42', // dark gray: his outline
+  M: '#59595d', // gray, shaded
+  g: '#7a7a7e', // gray
+  L: '#bdbdc0', // gray, lit (the rebreather)
   k: '#222226', // near black (the vents)
   r: '#c4122a', // eyes
   v: '#8fd0ff', // the vents, as he talks
@@ -64,7 +64,7 @@ function pixels(frame: FlipyapFrame): SpritePixel[] {
   const changes = FRAME_ROWS[frame];
   return IDLE.flatMap((idle, y) =>
     [...(changes[y] ?? idle)].flatMap((letter, column) =>
-      letter === '.' ? [] : [{ x: column + OFFSET_X, y, fill: COLOURS[letter] }]));
+      letter === '.' ? [] : [{ x: column + OFFSET_X, y, fill: COLORS[letter] }]));
 }
 
 /** Every frame's filled pixels, drawn once (a sprite is small: 16 by 16). */

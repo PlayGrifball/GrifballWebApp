@@ -391,7 +391,7 @@ describe('createSpartanScene', () => {
     scene.dispose();
   }, 30000);
 
-  it('centres the view on the model where it stands', async () => {
+  it('centers the view on the model where it stands', async () => {
     if (!webgl) { pending('This browser has no WebGL.'); return; }
     const THREE = await import('three');
     // The controls aim the camera at what it turns about, each time they update
@@ -401,7 +401,7 @@ describe('createSpartanScene', () => {
 
     await scene.show(triangle);
 
-    // The triangle (a metre along x, the model's front, and up) turned to face the camera: its middle is half a metre
+    // The triangle (a meter along x, the model's front, and up) turned to face the camera: its middle is half a meter
     // towards the camera and up, and the camera looks straight at it from in front
     const target = aim.calls.all().filter(c => c.object instanceof THREE.PerspectiveCamera).at(-1)!.args[0] as unknown as InstanceType<typeof THREE.Vector3>;
     expect(target.toArray().map(v => +v.toFixed(5))).toEqual([0, 0.5, 0.5]);

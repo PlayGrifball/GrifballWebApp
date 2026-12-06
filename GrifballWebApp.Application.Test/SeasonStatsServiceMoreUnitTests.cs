@@ -10,7 +10,7 @@ namespace GrifballWebApp.Application.Test;
 
 /// <summary>
 /// SeasonStatsService.GetAsync's games path (FromMatchesAsync over PlayerGameStatsQuery.Query), which
-/// SeasonStatsServiceUnitTests leaves out: a recorded game of a season outside any series, totalled per player, phase and
+/// SeasonStatsServiceUnitTests leaves out: a recorded game of a season outside any series, totaled per player, phase and
 /// team, and the stored rows its games cover (the same phase, or a combined row) left out. A season match's Waypoint games
 /// need a whole Halo match seeded and are GradesServiceUnitTests' and Integration.Test's.
 /// </summary>

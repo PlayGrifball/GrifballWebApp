@@ -59,7 +59,7 @@ describe('TeamStandingsStore', () => {
     expect(store.teamStandings()).toEqual([]);
   });
 
-  it("loads the season's standings, cancelling the last season's", async () => {
+  it("loads the season's standings, canceling the last season's", async () => {
     const seasonID = signal(2);
     store.seasonID.use(seasonID);
     TestBed.tick();

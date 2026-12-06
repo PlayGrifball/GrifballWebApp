@@ -49,7 +49,7 @@ public static class StatMath
 /// <summary>
 /// Career totals over stat lines, seasons' (<see cref="SeasonStatsService"/>) and Late League's alike, for a profile and the
 /// leaderboards.
-/// Within one game everything is totalled; across games <see cref="AcrossGames"/> includes what every game counts alike
+/// Within one game everything is totaled; across games <see cref="AcrossGames"/> includes what every game counts alike
 /// (games, wins, kills, deaths, assists) plus goals and carrier stops, leaving per-game medals and weapon stats to
 /// <see cref="ByGame"/> on profiles. The all-time leaderboard cards (<see cref="Leaderboards.LeaderboardsService"/>)
 /// separately aggregate sprees, multi-kills, exterminations, punches, sword kills, and grabs across the selected formats.

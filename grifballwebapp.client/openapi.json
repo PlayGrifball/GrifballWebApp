@@ -6035,7 +6035,7 @@
         "tags": [
           "Leaderboards"
         ],
-        "summary": "The player suggestions, by the toolbar search's rules: current name or past gamertag, each labelled current gamertag or archive.",
+        "summary": "The player suggestions, by the toolbar search's rules: current name or past gamertag, each labeled current gamertag or archive.",
         "operationId": "SearchPlayers",
         "parameters": [
           {
@@ -7085,7 +7085,7 @@
                     "$ref": "#/components/schemas/UserThemeDto"
                   }
                 ],
-                "description": "The colours and font a player chose for the site: the seed colours (#rgb or #rrggbb), the font, and the era\n            of the preset they started from (empty for none)."
+                "description": "The colors and font a player chose for the site: the seed colors (#rgb or #rrggbb), the font, and the era\n            of the preset they started from (empty for none)."
               }
             }
           }
@@ -14514,7 +14514,7 @@
           },
           "goals": {
             "type": "integer",
-            "description": "Goals, added up across games on the all-games row too, as carrier stops are (medals are only totalled per game).",
+            "description": "Goals, added up across games on the all-games row too, as carrier stops are (medals are only totaled per game).",
             "format": "int64",
             "nullable": true
           },
@@ -17268,7 +17268,7 @@
           },
           "source": {
             "type": "string",
-            "description": "Matches (totalled from its games) or Recorded (totals stored, e.g. a historical sheet's)."
+            "description": "Matches (totaled from its games) or Recorded (totals stored, e.g. a historical sheet's)."
           },
           "gamesPlayed": {
             "type": "integer",
@@ -17932,7 +17932,7 @@
           },
           "result": {
             "type": "string",
-            "description": "Succeeded, Failed, Cancelled or Skipped."
+            "description": "Succeeded, Failed, Canceled or Skipped."
           },
           "error": {
             "type": "string",
@@ -18592,7 +18592,7 @@
           },
           "source": {
             "type": "string",
-            "description": "Matches (totalled from the season's games) or Recorded (season totals stored, e.g. a historical sheet's)."
+            "description": "Matches (totaled from the season's games) or Recorded (season totals stored, e.g. a historical sheet's)."
           },
           "gamesPlayed": {
             "type": "integer",
@@ -21053,7 +21053,7 @@
           },
           "source": {
             "type": "string",
-            "description": "Matches (totalled from the season's games) or Recorded (season totals stored, e.g. a historical sheet's)."
+            "description": "Matches (totaled from the season's games) or Recorded (season totals stored, e.g. a historical sheet's)."
           },
           "gamesPlayed": {
             "type": "integer",
@@ -23975,7 +23975,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "The colours and font a player chose for the site: the seed colours (#rgb or #rrggbb), the font, and the era\n            of the preset they started from (empty for none)."
+        "description": "The colors and font a player chose for the site: the seed colors (#rgb or #rrggbb), the font, and the era\n            of the preset they started from (empty for none)."
       },
       "ViewerDataDto": {
         "required": [

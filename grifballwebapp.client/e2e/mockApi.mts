@@ -181,7 +181,7 @@ const commissionerDashboard: CommissionerDashboardDto = {
     requestedByGamertag: 'Grifmeister', requestedByUserID: 30, requestedAt: '2026-10-27T15:20:00Z', status: 'Pending', discordThreadID: null,
     canApprove: true, whyNotApprovable: null },
   { matchRescheduleID: 9, seasonMatchID: 34, homeCaptain: 'Red Rampage', awayCaptain: 'Blue Bombers',
-    originalScheduledTime: '2026-10-28T01:00:00Z', newScheduledTime: '2026-11-01T01:00:00Z', reason: 'Two of us are travelling',
+    originalScheduledTime: '2026-10-28T01:00:00Z', newScheduledTime: '2026-11-01T01:00:00Z', reason: 'Two of us are traveling',
     requestedByGamertag: 'Sarge Prime', requestedByUserID: 10, requestedAt: '2026-10-27T18:00:00Z', status: 'Pending', discordThreadID: '1300000000000000009',
     canApprove: false, whyNotApprovable: 'This match already has a result.' }],
   overdueMatches: [{ seasonMatchID: 33, homeCaptain: 'Gravity Wells', awayCaptain: 'Sticky Situation', scheduledTime: '2026-10-27T00:30:00Z', hoursOverdue: 65 }],
@@ -1118,7 +1118,7 @@ const vodReview = [
     matchNote: 'Zero Logic vs Spank\'s Life Coaches: not teams of Summer Smash' },
   { vodID: 5, youTubeVideoID: 'HhxZZ_MqDfA', title: 'PlayGrifball: Intramural Customs (Part 2)', publishedAt: '2026-06-30T00:00:00Z', durationSeconds: 11155,
     seasonID: null, seasonName: null, seasonMatchID: null, teams: [], description: null, publishedAtIsApproximate: false, matchStatus: 'NeedsReview',
-    matchNote: 'No season or teams recognised' },
+    matchNote: 'No season or teams recognized' },
 ];
 
 /**

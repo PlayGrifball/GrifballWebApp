@@ -56,7 +56,7 @@ export const createSpartanScene = async (canvas: HTMLCanvasElement, log: Pick<Ap
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  // The renders' view transform (Khronos PBR Neutral): saturated colours, the blade's blue among them, stay saturated
+  // The renders' view transform (Khronos PBR Neutral): saturated colors, the blade's blue among them, stay saturated
   renderer.toneMapping = THREE.NeutralToneMapping;
   const scene = new THREE.Scene();
   const environment = new THREE.PMREMGenerator(renderer);

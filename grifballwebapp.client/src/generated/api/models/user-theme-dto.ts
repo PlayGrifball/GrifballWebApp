@@ -3,7 +3,7 @@
 
 
 /**
- * The colours and font a player chose for the site: the seed colours (#rgb or #rrggbb), the font, and the era
+ * The colors and font a player chose for the site: the seed colors (#rgb or #rrggbb), the font, and the era
  *             of the preset they started from (empty for none).
  */
 export interface UserThemeDto {

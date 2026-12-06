@@ -5,7 +5,7 @@
 @use "./styles/fonts";
 @use "./styles/hud-tokens";
 @use "./styles/hud";
-// The M3 theme ($theme, below) and its button, datepicker and icon colour classes
+// The M3 theme ($theme, below) and its button, datepicker and icon color classes
 @use "./../m3-theme" as *;
 // Plus imports for other components in your app.
 
@@ -25,7 +25,7 @@ html, body { height: 100%; }
 body { margin: 0; font-family: var(--hud-font); }
 
 html {
-  // Material 3 system colours, mapped onto the Archive Vault tokens (styles/_hud-tokens.scss).
+  // Material 3 system colors, mapped onto the Archive Vault tokens (styles/_hud-tokens.scss).
   --mat-sys-primary: var(--hud-accent);
   --mat-sys-surface-tint: transparent;
   --mat-sys-on-primary: var(--hud-on-accent);

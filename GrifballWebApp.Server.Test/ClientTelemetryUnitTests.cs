@@ -118,7 +118,7 @@ public class ClientTelemetryUnitTests
             {
                 TraceId = TraceId, SpanId = "b7ad6b7169203331", ParentSpanId = "a7ad6b7169203331", Name = "GET", Kind = "client",
                 Start = 1_793_684_837_000.5, End = 1_793_684_837_042.25, Status = "error",
-                Attributes = Attributes("""{"http.request.method":"GET","url.path":"/api/Identity/Reset?token=s3cret&page=2","http.response.status_code":502,"grif.cancelled":false,"grif.aborted":true,"grif.ratio":0.25}"""),
+                Attributes = Attributes("""{"http.request.method":"GET","url.path":"/api/Identity/Reset?token=s3cret&page=2","http.response.status_code":502,"grif.canceled":false,"grif.aborted":true,"grif.ratio":0.25}"""),
             },
         ],
         Logs =
@@ -182,7 +182,7 @@ public class ClientTelemetryUnitTests
             Assert.That(span["status"]!["code"]!.GetValue<int>(), Is.EqualTo(2));
             Assert.That(Attribute(span["attributes"], "url.path")["stringValue"]!.GetValue<string>(), Is.EqualTo("/api/Identity/Reset?token=REDACTED&page=2"));
             Assert.That(Attribute(span["attributes"], "http.response.status_code")["intValue"]!.GetValue<string>(), Is.EqualTo("502"));
-            Assert.That(Attribute(span["attributes"], "grif.cancelled")["boolValue"]!.GetValue<bool>(), Is.False);
+            Assert.That(Attribute(span["attributes"], "grif.canceled")["boolValue"]!.GetValue<bool>(), Is.False);
             Assert.That(Attribute(span["attributes"], "grif.aborted")["boolValue"]!.GetValue<bool>(), Is.True);
             Assert.That(Attribute(span["attributes"], "grif.ratio")["doubleValue"]!.GetValue<double>(), Is.EqualTo(0.25));
 

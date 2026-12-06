@@ -138,7 +138,7 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
     public bool IsDummyUser { get; private set; }
     /// <summary>Which Xbox image shows for the user: their Spartan headshot unless they chose another (<see cref="ChooseProfilePicture"/>).</summary>
     public ProfilePictureChoice ProfilePicture { get; private set; } = ProfilePictureChoice.Spartan;
-    /// <summary>The colours and font the user chose for the site (<see cref="ChooseTheme"/>), as JSON the Application validates; null until they chose.</summary>
+    /// <summary>The colors and font the user chose for the site (<see cref="ChooseTheme"/>), as JSON the Application validates; null until they chose.</summary>
     public string? Theme { get; private set; }
     public const int ThemeMaxLength = 500;
 
@@ -472,7 +472,7 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         return RegionChoice.Set;
     }
 
-    /// <summary>The theme (colours and font) the user chose, or null to go back to the site's own. Returns false when it was that already.</summary>
+    /// <summary>The theme (colors and font) the user chose, or null to go back to the site's own. Returns false when it was that already.</summary>
     public bool ChooseTheme(string? theme)
     {
         if (theme is { Length: > ThemeMaxLength })

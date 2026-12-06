@@ -32,7 +32,7 @@ export function onlyMatch(found: QuickSearchPlayerDto[], text: string): QuickSea
 }
 
 /**
- * The player search: the toolbar search's players (current name or past gamertag), each labelled as it labels them, to
+ * The player search: the toolbar search's players (current name or past gamertag), each labeled as it labels them, to
  * pick from by mouse or keyboard.
  */
 @Component({

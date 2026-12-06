@@ -6,7 +6,7 @@ describe('ManualGameEditorComponent', () => {
   let fixture: ComponentFixture<ManualGameEditorComponent>;
   let form: ManualGameForm;
   let saved: ManualGameForm[];
-  let cancelled: number;
+  let canceled: number;
 
   beforeEach(() => {
     fixture = TestBed.createComponent(ManualGameEditorComponent);
@@ -14,9 +14,9 @@ describe('ManualGameEditorComponent', () => {
     fixture.componentRef.setInput('form', form);
     fixture.componentRef.setInput('editing', 41);
     saved = [];
-    cancelled = 0;
+    canceled = 0;
     fixture.componentInstance.saved.subscribe(value => saved.push(value));
-    fixture.componentInstance.cancelled.subscribe(() => cancelled++);
+    fixture.componentInstance.canceled.subscribe(() => canceled++);
     fixture.detectChanges();
   });
 
@@ -84,9 +84,9 @@ describe('ManualGameEditorComponent', () => {
     expect(saved[0].players[0]).toEqual(jasmine.objectContaining({ played: true, kills: 0, deaths: 0, assists: 0, goals: 0 }));
   });
 
-  it('says it is cancelled, and sends nothing while a save or the page is busy', async () => {
+  it('says it is canceled, and sends nothing while a save or the page is busy', async () => {
     button('Cancel').click();
-    expect(cancelled).toBe(1);
+    expect(canceled).toBe(1);
 
     await type('homeTeamScore', '3');
     await type('awayTeamScore', '5');

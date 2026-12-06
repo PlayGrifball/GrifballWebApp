@@ -1,24 +1,28 @@
 <section class="pi-block" aria-labelledby="pi-region-heading">
   <h2 id="pi-region-heading" class="hud-h2">Region</h2>
-  <label class="pi-label" for="pi-region">Where you play from</label>
-  <select id="pi-region" class="pi-input" [disabled]="savingRegion()" (change)="setRegion($any($event.target).value)">
-    <option value="" [selected]="regionID() === null">Not set</option>
-    @for (r of regions; track r.regionID) {
-      <option [value]="r.regionID" [selected]="r.regionID === regionID()">{{r.regionName}}</option>
-    }
-  </select>
+  <mat-form-field appearance="outline" class="pi-select" subscriptSizing="dynamic">
+    <mat-label>Where you play from</mat-label>
+    <mat-select id="pi-region" [value]="regionID()" [canSelectNullableOptions]="true" [disabled]="savingRegion()" (selectionChange)="setRegion($event.value)">
+      <mat-option [value]="null">Not set</mat-option>
+      @for (r of regions; track r.regionID) {
+        <mat-option [value]="r.regionID">{{r.regionName}}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
 </section>
 
 <section class="pi-block" aria-labelledby="pi-picture-heading">
   <h2 id="pi-picture-heading" class="hud-h2">Profile picture</h2>
-  <label class="pi-label" for="pi-picture">What shows next to your name</label>
-  <select id="pi-picture" class="pi-input" [disabled]="savingPicture()" (change)="setProfilePicture(pictureSelect)" #pictureSelect>
-    <option value="Spartan" [selected]="profilePicture() === 'Spartan'">My Spartan's headshot</option>
-    <option value="NeutralBody" [selected]="profilePicture() === 'NeutralBody'">My Spartan, full body (neutral pose)</option>
-    <option value="StanceBody" [selected]="profilePicture() === 'StanceBody'">My Spartan, full body (in-game pose)</option>
-    <option value="Emblem" [selected]="profilePicture() === 'Emblem'">My Halo emblem</option>
-    <option value="GamerPicture" [selected]="profilePicture() === 'GamerPicture'">My gamer picture</option>
-  </select>
+  <mat-form-field appearance="outline" class="pi-select" subscriptSizing="dynamic">
+    <mat-label>What shows next to your name</mat-label>
+    <mat-select id="pi-picture" [value]="profilePicture()" [disabled]="savingPicture()" (selectionChange)="setProfilePicture($event.source)">
+      <mat-option value="Spartan">My Spartan's headshot</mat-option>
+      <mat-option value="NeutralBody">My Spartan, full body (neutral pose)</mat-option>
+      <mat-option value="StanceBody">My Spartan, full body (in-game pose)</mat-option>
+      <mat-option value="Emblem">My Halo emblem</mat-option>
+      <mat-option value="GamerPicture">My gamer picture</mat-option>
+    </mat-select>
+  </mat-form-field>
   <p class="hud-muted">If the one you pick is missing, another shows: for a full body, your Spartan in the neutral pose, then its headshot; then your emblem, then your gamer picture.</p>
 </section>
 

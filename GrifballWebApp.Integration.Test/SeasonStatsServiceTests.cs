@@ -150,7 +150,7 @@ public class SeasonStatsServiceTests
     }
 
     [Test]
-    public async Task GoalsAndScoresPastAnInt_AreTotalledNotOverflowed()
+    public async Task GoalsAndScoresPastAnInt_AreTotaledNotOverflowed()
     {
         // Custom modes keep their own counts in the score, in the hundreds of millions per game
         const int huge = 2_000_000_000;

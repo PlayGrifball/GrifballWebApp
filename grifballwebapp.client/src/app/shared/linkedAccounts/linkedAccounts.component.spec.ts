@@ -7,6 +7,7 @@ import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { LinkedAccountsComponent, LinkedLogins } from './linkedAccounts.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { BROWSER_NAVIGATE, mergeOfferOf } from './linkedAccounts.store';
+import { chooseOption, optionLabels, selectedText } from '../testing/matSelect';
 
 describe('LinkedAccountsComponent', () => {
   let fixture: ComponentFixture<LinkedAccountsComponent>;
@@ -270,6 +271,27 @@ describe('LinkedAccountsComponent', () => {
 
       expect(status()).toBe('Added the Discord login');
       expect(component.addForm.controls.key.value).toBe('');
+    });
+
+    it('offers a sysadmin the providers, Xbox picked, and adds a login of the one chosen', async () => {
+      create(15);
+      http.expectOne('/api/users/15/external-logins').flush({ hasPassword: true, logins: [] });
+      fixture.detectChanges();
+      const provider = el().querySelector('.linked-add mat-select')!;
+      // Named by the label that shows, not by an aria-label saying something else
+      expect(provider.hasAttribute('aria-label')).toBeFalse();
+      expect(provider.closest('mat-form-field')!.querySelector('mat-label')!.textContent!.trim()).toBe('Add a login');
+      expect(await selectedText(fixture, provider)).toBe('Xbox (XUID)');
+      expect(optionLabels(fixture, provider)).toEqual(['Xbox (XUID)', 'Discord (user ID)']);
+
+      chooseOption(fixture, provider, 'Discord (user ID)');
+      component.addForm.patchValue({ key: '777' });
+      component.add();
+
+      const req = http.expectOne({ method: 'POST', url: '/api/users/15/external-logins' });
+      expect(req.request.body).toEqual({ loginProvider: 'Discord', providerKey: '777', main: true });
+      req.flush(null, { status: 204, statusText: 'No Content' });
+      http.expectOne('/api/users/15/external-logins').flush({ hasPassword: true, logins: [] });
     });
 
     it('adds no login for yourself: that is a sysadmin\'s, for someone else', () => {

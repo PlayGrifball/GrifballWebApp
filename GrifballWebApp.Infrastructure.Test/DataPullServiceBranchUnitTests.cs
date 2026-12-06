@@ -30,7 +30,7 @@ public class DataPullServiceBranchUnitTests
     }
 
     [Test]
-    public async Task DownloadRecentMatchesForPlayers_CancelledToken_Throws()
+    public async Task DownloadRecentMatchesForPlayers_CanceledToken_Throws()
     {
         using var cts = new CancellationTokenSource();
         await cts.CancelAsync();

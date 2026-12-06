@@ -17,11 +17,15 @@
   background: color-mix(in srgb, var(--hud-accent) 25%, transparent);
 }
 
-.pick {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+// The pickers' labels sit on their outline, half above it: room for them, also between a phone's rows
+.toolbar {
+  row-gap: 12px;
+  padding-top: 12px;
 }
+
+.pick--block { width: 160px; }
+.pick--size { width: 140px; }
+.pick--font { width: 220px; }
 
 .grow {
   display: flex;
@@ -29,7 +33,6 @@
   flex-direction: column;
 }
 
-select,
 input {
   min-height: 32px;
   padding: 4px 8px;
@@ -37,11 +40,6 @@ input {
   color: inherit;
   background: var(--hud-panel-soft);
   border: 1px solid var(--hud-muted);
-}
-
-option {
-  color: CanvasText;
-  background: Canvas;
 }
 
 .file {

@@ -197,7 +197,7 @@ API pod reads the same entries. A Redis that can't be reached is logged and skip
   makes a new one, once per save, when a committed domain event changes what they count (`LeaderboardsCache.Changes`:
   results, stats, titles, games, names), so every pod's next read computes; a computation that started before the
   change fills only the old generation's key, and a pod reading a new generation removes its previous entry. A
-  computation isn't cancelled by its first asker leaving: the others waiting on it use that asker's database context.
+  computation isn't canceled by its first asker leaving: the others waiting on it use that asker's database context.
   Redis's counter is counted up without waiting (a save never waits on Redis), starts from the clock's ticks when it's
   missing (so a Redis restart never repeats a generation), and while Redis is down each process uses its own.
 - **Spartan render data**: the render service's catalog (5 minutes) and Halo's armor items (a day, a 404 included).

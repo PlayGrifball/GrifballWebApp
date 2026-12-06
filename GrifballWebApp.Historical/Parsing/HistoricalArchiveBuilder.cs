@@ -716,7 +716,7 @@ public sealed partial class HistoricalArchiveBuilder
     }
 
     /// <summary>The season's spelling of its teams (its stats' and its standings' so far) and of its players' gamertags (by
-    /// normalised gamertag): what standings and awards put their names in.</summary>
+    /// normalized gamertag): what standings and awards put their names in.</summary>
     private static (List<string> Teams, Dictionary<string, string> Players) Spellings(List<ArchiveSeason> season, ArchiveSeason regular)
     {
         var teams = season.SelectMany(s => s.Players).Select(p => p.TeamName).OfType<string>().Concat(regular.Teams.Select(t => t.TeamName))

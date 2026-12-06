@@ -141,8 +141,8 @@ internal sealed class PlayerResolver
         if (fromHistory is not null)
             return fromHistory;
 
-        // Compared normalised (trimmed, inner whitespace collapsed; case by collation and upper-casing): the spaces are
-        // taken out in SQL to find the candidates, then the normalised forms compared
+        // Compared normalized (trimmed, inner whitespace collapsed; case by collation and upper-casing): the spaces are
+        // taken out in SQL to find the candidates, then the normalized forms compared
         var compact = gamertag.Replace(" ", "");
         var current = (await _context.XboxUsers.Where(x => x.Gamertag.Replace(" ", "") == compact && x.User != null)
                 .Select(x => new { x.XboxUserID, x.Gamertag, UserId = x.User!.Id }).ToListAsync(ct))

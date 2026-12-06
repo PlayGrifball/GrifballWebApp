@@ -152,6 +152,38 @@ public class JobsServiceUnitTests
     }
 
     [Test]
+    public async Task Overview_ACanceledLastRun_IsSpelledTheAmericanWay()
+    {
+        _scheduler.QueryJobs(Arg.Any<JobQuery>(), Arg.Any<CancellationToken>()).Returns(new PagedResult<JobHeader>([HeaderOf(Key)], false));
+        _scheduler.GetTrigger(Arg.Any<TriggerKey>(), Arg.Any<CancellationToken>()).Returns(Job(TimeSpan.FromHours(1)).DefaultTrigger(DateTimeOffset.UtcNow));
+        _scheduler.GetTriggerState(Arg.Any<TriggerKey>(), Arg.Any<CancellationToken>()).Returns(TriggerState.Normal);
+        var status = new JobRunStatus(SchedulerName, Key, DateTimeOffset.UtcNow, JobRunResult.Cancelled);
+        _history.QueryJobRunStatuses(Arg.Any<JobRunStatusQuery>(), Arg.Any<CancellationToken>()).Returns(new PagedResult<JobRunStatus>([status], false));
+
+        var dto = (await Service().Overview()).Jobs.Single();
+
+        Assert.That(dto.Status!.LastResult, Is.EqualTo("Canceled"));
+    }
+
+    // The pages show these names as they are, so they are American English whatever Quartz calls them.
+    [TestCase(JobRunResult.Succeeded, "Succeeded")]
+    [TestCase(JobRunResult.Failed, "Failed")]
+    [TestCase(JobRunResult.Cancelled, "Canceled")]
+    [TestCase(JobRunResult.Skipped, "Skipped")]
+    public void JobRunResultNames_AreAmericanEnglish(JobRunResult result, string name)
+    {
+        Assert.That(result.DisplayName(), Is.EqualTo(name));
+    }
+
+    private static readonly string[] EveryResultName = ["Succeeded", "Failed", "Canceled", "Skipped"];
+
+    [Test]
+    public void JobRunResultNames_CoverEveryResult()
+    {
+        Assert.That(Enum.GetValues<JobRunResult>().Select(r => r.DisplayName()), Is.EquivalentTo(EveryResultName));
+    }
+
+    [Test]
     public async Task History_OrdersNewestFirst()
     {
         var older = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);

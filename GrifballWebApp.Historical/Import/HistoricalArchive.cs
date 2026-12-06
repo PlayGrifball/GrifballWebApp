@@ -339,7 +339,7 @@ public class CatalogSource
 {
     public required string Id { get; init; }
     public string? Url { get; init; }
-    /// <summary>The source's name in the catalog, what a season's link to it is labelled.</summary>
+    /// <summary>The source's name in the catalog, what a season's link to it is labeled.</summary>
     public string? Title { get; init; }
 }
 

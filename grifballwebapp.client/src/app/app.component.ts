@@ -91,7 +91,7 @@ export class AppComponent implements OnDestroy, OnInit, AfterViewInit {
   /** The sidenav (and its menu button) is only needed for links that do not fit in the toolbar. */
   readonly showMenu = computed(() => this.overflowNavLinks().length > 0);
 
-  // The theme is set on the document in the browser; the server renders the stylesheet's colours.
+  // The theme is set on the document in the browser; the server renders the stylesheet's colors.
   setTheme = this.isBrowser && effect(() => {
     this.themingService.setEra(this.themingService.era());
     this.themingService.setFont(this.themingService.font());

@@ -30,7 +30,7 @@ describe('applyEnergySwords', () => {
     return { THREE, root, halfA, halfB, plain, armor, bladeMaterial, blades, loaded, warned };
   }
 
-  it('draws a blade material with its shader, once for every mesh that shares it, and leaves the armour alone', async () => {
+  it('draws a blade material with its shader, once for every mesh that shares it, and leaves the armor alone', async () => {
     const { THREE, halfA, halfB, plain, armor, blades } = await setup(blade());
 
     expect(blades).toHaveSize(1);
@@ -60,7 +60,7 @@ describe('applyEnergySwords', () => {
     expect(u['time'].value).toBe(0);
   });
 
-  it('reads the palette as colour and the masks and flow maps as data', async () => {
+  it('reads the palette as color and the masks and flow maps as data', async () => {
     const { THREE, blades } = await setup(blade());
     const u = blades[0].uniforms;
 

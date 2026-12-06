@@ -2,6 +2,8 @@ import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormControl, FormGroup, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 import type { PlayerStrikeDto, QuickSearchPlayerDto, StrikeBanKind } from '@api/models';
 import { SearchBoxComponent } from '@shared/searchBox/searchBox.component';
@@ -20,7 +22,7 @@ export type BanChoice = 'none' | 'hours' | 'days' | 'untilLifted';
   selector: 'app-late-league-player-tools',
   templateUrl: 'lateLeaguePlayerTools.component.html',
   styleUrl: 'lateLeaguePlayerTools.component.scss',
-  imports: [ReactiveFormsModule, RouterLink, DatePipe, SearchBoxComponent, SkeletonComponent],
+  imports: [ReactiveFormsModule, RouterLink, DatePipe, MatFormFieldModule, MatSelectModule, SearchBoxComponent, SkeletonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [LateLeaguePlayerToolsStore],
 })

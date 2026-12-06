@@ -41,7 +41,7 @@ describe('ThemingService', () => {
     expect(service.definedThemes).toContain(SPARTAN_HUD);
   });
 
-  it('resets the picker to the Archive Vault colours and font', () => {
+  it('resets the picker to the Archive Vault colors and font', () => {
     service.applyTheme(SPARTAN_HUD);
     service.font.set('Roboto');
     expect(service.primary()).toBe(SPARTAN_HUD.primary);
@@ -181,7 +181,7 @@ describe('ThemingService', () => {
     expect(() => service.setFont('Arial')).not.toThrow();
   });
 
-  it('sets the seed colour at once and its tonal palette once the colour utilities load', async () => {
+  it('sets the seed color at once and its tonal palette once the color utilities load', async () => {
     const mockRoot = document.createElement('html');
     spyOn(document, 'querySelector').and.returnValue(mockRoot);
 

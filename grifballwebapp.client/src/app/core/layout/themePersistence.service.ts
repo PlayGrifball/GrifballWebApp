@@ -8,7 +8,7 @@ import { THEME_FONTS, ThemeSettings, ThemingService } from './theming.service';
 /** Where this device keeps the theme, so it shows when nobody is signed in and before the account's has loaded. */
 export const THEME_STORAGE_KEY = 'themeSettings';
 
-/** How long a change waits for another before it is saved to the account (the colour picker changes it many times a second). */
+/** How long a change waits for another before it is saved to the account (the color picker changes it many times a second). */
 export const THEME_SAVE_DELAY_MS = 800;
 
 const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
@@ -18,10 +18,10 @@ export function parseThemeSettings(value: unknown): ThemeSettings | null {
   if (typeof value !== 'object' || value === null)
     return null;
   const v = value as Record<string, unknown>;
-  const colours = [v['primary'], v['secondary'], v['tertiary'], v['neutral'], v['neutralVariant'], v['error']];
+  const colors = [v['primary'], v['secondary'], v['tertiary'], v['neutral'], v['neutralVariant'], v['error']];
   if (typeof v['era'] !== 'string' || !/^[a-z0-9-]{0,32}$/.test(v['era'])
     || typeof v['font'] !== 'string' || !THEME_FONTS.includes(v['font'])
-    || !colours.every(c => typeof c === 'string' && HEX.test(c)))
+    || !colors.every(c => typeof c === 'string' && HEX.test(c)))
     return null;
   return {
     era: v['era'], font: v['font'],

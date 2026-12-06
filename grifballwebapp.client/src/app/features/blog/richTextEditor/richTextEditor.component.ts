@@ -1,7 +1,9 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { MatSelectModule } from '@angular/material/select';
 import { Editor } from '@tiptap/core';
 import type { Transaction } from '@tiptap/pm/state';
 import { catchError, concatMap, filter, finalize, from, Observable, of, take, tap, toArray } from 'rxjs';
@@ -34,7 +36,7 @@ const NOTHING: Selection = { bold: false, italic: false, fontSize: '', fontFamil
  */
 @Component({
   selector: 'app-rich-text-editor',
-  imports: [MatButtonModule, MatIconModule],
+  imports: [MatButtonModule, MatFormFieldModule, MatIconModule, MatSelectModule],
   templateUrl: './richTextEditor.component.html',
   styleUrl: './richTextEditor.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

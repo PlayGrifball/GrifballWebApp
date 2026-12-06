@@ -85,14 +85,14 @@ describe('browser tracing', () => {
       expect(sentSpans().map(s => [s.status, s.attributes['http.response.status_code']])).toEqual([['error', 502], ['unset', 404]]);
     });
 
-    it('marks a call the browser cancelled (no answer while hidden) as cancelled, not an error', () => {
+    it('marks a call the browser canceled (no answer while hidden) as canceled, not an error', () => {
       spyOnProperty(Document.prototype, 'visibilityState', 'get').and.returnValue('hidden');
 
       http.get('/api/a').subscribe({ error: () => undefined });
       backend.expectOne('/api/a').error(new ProgressEvent('abort'));
       telemetry.flush();
 
-      expect(sentSpans()[0]).toEqual(jasmine.objectContaining({ status: 'unset', attributes: jasmine.objectContaining({ 'grif.cancelled': true }) }));
+      expect(sentSpans()[0]).toEqual(jasmine.objectContaining({ status: 'unset', attributes: jasmine.objectContaining({ 'grif.canceled': true }) }));
     });
 
     it('marks a call that failed without an HTTP error an error', () => {
@@ -162,13 +162,13 @@ describe('browser tracing', () => {
       expect(ended.name).toBe('navigation');
     });
 
-    it('end a navigation a guard refused as cancelled, and one that failed as an error', async () => {
+    it('end a navigation a guard refused as canceled, and one that failed as an error', async () => {
       await router.navigateByUrl('/refused');
       await router.navigateByUrl('/broken').catch(() => undefined);
       telemetry.flush();
 
       const [refused, broken] = sentSpans();
-      expect(refused).toEqual(jasmine.objectContaining({ name: 'navigation', status: 'unset', attributes: jasmine.objectContaining({ 'grif.cancelled': true }) }));
+      expect(refused).toEqual(jasmine.objectContaining({ name: 'navigation', status: 'unset', attributes: jasmine.objectContaining({ 'grif.canceled': true }) }));
       expect(broken).toEqual(jasmine.objectContaining({ name: 'navigation', status: 'error' }));
     });
   });

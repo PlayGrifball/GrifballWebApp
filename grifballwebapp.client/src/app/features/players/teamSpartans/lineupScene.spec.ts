@@ -64,8 +64,8 @@ describe('createLineupScene', () => {
     await scene.place(0, triangle, []);
     await scene.place(2, triangle, []);
 
-    // The triangle, a metre along x (the model's front), turned to face the camera runs a metre towards it: its middle
-    // is on its place's line, half a metre forward, and it stands on y = 0
+    // The triangle, a meter along x (the model's front), turned to face the camera runs a meter towards it: its middle
+    // is on its place's line, half a meter forward, and it stands on y = 0
     const [left, right] = add.calls.all().slice(-2).map(c => c.args[0].position);
     expect(left.y).toBeCloseTo(0, 5);
     expect(left.x).toBeCloseTo(-LINEUP_SPACING, 5);

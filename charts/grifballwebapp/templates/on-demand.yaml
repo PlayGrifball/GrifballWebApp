@@ -14,7 +14,7 @@
 {{- range $middlewares }}
 ---
 # On demand (onDemand): Sablier's Traefik plugin, on {{ .routes }} ({{ .strategy }}). A visit starts the group (the
-# Deployments labelled grif.onDemandLabels) and renews its session; sessionDuration after the last one, Sablier
+# Deployments labeled grif.onDemandLabels) and renews its session; sessionDuration after the last one, Sablier
 # stops them all.
 apiVersion: traefik.io/v1alpha1
 kind: Middleware

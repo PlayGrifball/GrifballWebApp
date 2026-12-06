@@ -35,7 +35,7 @@ describe('textureSize', () => {
 describe('boundsOf', () => {
   it('measures a skinned model where its bones put it, before it has ever been drawn', async () => {
     const THREE = await import('three');
-    // One triangle bound to one bone, which stands it two metres to the right
+    // One triangle bound to one bone, which stands it two meters to the right
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
     geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 4));

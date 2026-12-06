@@ -9,7 +9,7 @@ namespace GrifballWebApp.Application.Live;
 /// <summary>
 /// Who may watch a topic (<see cref="LiveTopics"/>): what they may see. A season's topics, and its matches' and teams', only for one
 /// they may see (one not announced yet: staff alone, #435), so a change never tells the public a hidden season exists; the
-/// staff's topics only for staff. A topic not spelt as the app spells it is no topic. The rest carry no data that isn't
+/// staff's topics only for staff. A topic not spelled as the app spells it is no topic. The rest carry no data that isn't
 /// public (a notice, or the queue's size; the home page's events are built per viewer), so they are anyone's.
 /// </summary>
 public class LiveTopicAccess(SeasonVisibility visibility, IApplicationDbContext context)

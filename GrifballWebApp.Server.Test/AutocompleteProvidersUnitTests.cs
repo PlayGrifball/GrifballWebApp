@@ -92,7 +92,7 @@ public class AutocompleteProvidersUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
-    public async Task GamertagAutocomplete_OffersAPastGamertag_LabelledAsOne_AfterTheCurrentOnes_SentAsTheAccountsXUID()
+    public async Task GamertagAutocomplete_OffersAPastGamertag_LabeledAsOne_AfterTheCurrentOnes_SentAsTheAccountsXUID()
     {
         var renamed = XboxUser.FromXbox(7001, "Brand New");
         renamed.RecordPastGamertag("Old Grif", null, null, GamertagHistorySource.Manual);
@@ -195,7 +195,7 @@ public class AutocompleteProvidersUnitTests : SqliteGrifballContextFixture
         var choices = (await new GamertagAutocomplete(new CommandLookups(Db, null!, new GrifballWebApp.Application.XboxAccounts.XboxAccountService(Db), new GrifballWebApp.Application.Seasons.SeasonVisibility(Db)))
             .GetChoicesAsync(Typed("Foo B"), null!))!.ToList();
 
-        Assert.That(choices.Select(c => (c.Name, c.StringValue)), Is.EqualTo(new[] { ("Foo  Bar", "id:7201") }), "listed, unlabelled: no alias");
+        Assert.That(choices.Select(c => (c.Name, c.StringValue)), Is.EqualTo(new[] { ("Foo  Bar", "id:7201") }), "listed, unlabeled: no alias");
     }
 
     [Test]

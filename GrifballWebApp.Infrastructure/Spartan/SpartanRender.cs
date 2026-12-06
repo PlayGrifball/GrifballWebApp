@@ -25,6 +25,8 @@ public class SpartanRenderOptions
     public TimeSpan RenderingExpiresAfter { get; set; } = TimeSpan.FromHours(2);
     /// <summary>A render that hit a passing problem (Halo or the render service not answering) is tried again after this long.</summary>
     public TimeSpan RetryAfter { get; set; } = TimeSpan.FromMinutes(10);
+    /// <summary>A render that failed for taking too long is asked for again this long after it did: each try holds the job up to <see cref="Timeout"/>.</summary>
+    public TimeSpan TimedOutRetryAfter { get; set; } = TimeSpan.FromHours(1);
 }
 
 public sealed class SpartanRenderReport
@@ -119,7 +121,8 @@ public sealed class SpartanRenderSource(
 
     /// <summary>
     /// Renders are asked for the users who show their equipped set and have none yet, and again when the armor job saw the set
-    /// change since the last one (a failed render too: its problem may have been the set).
+    /// change since the last one (a failed render too: its problem may have been the set). A render that failed for taking
+    /// too long is asked for again as it is.
     /// </summary>
     private async Task<int> AskAgainForChangedSetsAsync(CancellationToken ct)
     {
@@ -134,13 +137,16 @@ public sealed class SpartanRenderSource(
         foreach (var userId in missing)
             context.UserSpartanRenders.Add(new UserSpartanRender { UserId = userId, State = UserSpartanRenderState.Requested, RequestedAt = now });
 
+        // A render that took too long is a failure, but a passing one: it is asked for again after a wait, behind those already waiting
+        var timedOutBefore = now - _options.TimedOutRetryAfter;
         var stale = await context.UserSpartanRenders
-            .Where(r => !context.UserSpartans.Any(s => s.UserId == r.UserId))
-            .Where(r => (r.State == UserSpartanRenderState.Done && r.RenderedAt != null
-                    && context.Users.Any(u => u.Id == r.UserId && context.XboxUserArmor.Any(a => a.XboxUserID == u.XboxUserID && a.ChangedAt > r.RenderedAt)))
-                || (r.State == UserSpartanRenderState.Failed
-                    && context.Users.Any(u => u.Id == r.UserId && context.XboxUserArmor.Any(a => a.XboxUserID == u.XboxUserID
-                        && a.Status != XboxUserArmorStatus.NotFound && a.CoreId != null && a.ChangedAt > r.RequestedAt))))
+            .Where(r => (r.State == UserSpartanRenderState.Failed && r.Error == TooLongText && r.RequestedAt <= timedOutBefore)
+                || (!context.UserSpartans.Any(s => s.UserId == r.UserId)
+                    && ((r.State == UserSpartanRenderState.Done && r.RenderedAt != null
+                            && context.Users.Any(u => u.Id == r.UserId && context.XboxUserArmor.Any(a => a.XboxUserID == u.XboxUserID && a.ChangedAt > r.RenderedAt)))
+                        || (r.State == UserSpartanRenderState.Failed
+                            && context.Users.Any(u => u.Id == r.UserId && context.XboxUserArmor.Any(a => a.XboxUserID == u.XboxUserID
+                                && a.Status != XboxUserArmorStatus.NotFound && a.CoreId != null && a.ChangedAt > r.RequestedAt))))))
             .ToListAsync(ct);
         foreach (var render in stale)
         {
@@ -181,6 +187,12 @@ public sealed class SpartanRenderSource(
                 entry.State = EntityState.Detached;
             return await RetryLaterAsync(render, asked, "The render could not be saved", ct);
         }
+        catch (TaskCanceledException e) when (e.InnerException is TimeoutException && !ct.IsCancellationRequested)
+        {
+            // One request that timed out, not the whole render
+            logger.LogWarning(e, "A request for user {UserId}'s render timed out", render.UserId);
+            return await RetryLaterAsync(render, asked, "Halo or the render service did not answer in time", ct);
+        }
         catch (Exception e) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning(e, "The render for user {UserId} failed", render.UserId);
@@ -194,9 +206,11 @@ public sealed class SpartanRenderSource(
             throttle.Wait(time.GetUtcNow(), w);
     }
 
+    private const string TooLongText = "The render took too long";
+
     private static string FailureText(Exception e) => e switch
     {
-        OperationCanceledException => "The render took too long",
+        OperationCanceledException => TooLongText,
         SpartanRenderException or InvalidOperationException => e.Message,
         _ => "The render failed",
     };
@@ -211,8 +225,10 @@ public sealed class SpartanRenderSource(
         var stance = plan.Stance;
         var key = KeyOf(choice, stance, plan.Weapon, plan.WeaponCoating, plan.ExtraPoses, plan.WeaponCoatings);
         var have = await context.UserSpartanFiles.CountAsync(f => f.UserId == render.UserId, ct);
-        if (render.LoadoutKey == key && have == (stance is null ? 3 : 6))
+        if (render.LoadoutKey == key && have == (stance is null ? 3 : 5))
         {
+            if (plan.Unanswered is { } missing)
+                return await RetryLaterAsync(render, asked, IncompleteText(missing), ct);
             render.State = UserSpartanRenderState.Done;
             render.RenderedAt = time.GetUtcNow().UtcDateTime;
             render.Error = null;
@@ -247,13 +263,21 @@ public sealed class SpartanRenderSource(
         await context.UserSpartanRenders.Where(r => r.UserId == render.UserId).ExecuteUpdateAsync(u => u
             .SetProperty(r => r.State, r => r.RequestedAt == asked ? UserSpartanRenderState.Done : UserSpartanRenderState.Requested)
             .SetProperty(r => r.RenderedAt, renderedAt)
-            .SetProperty(r => r.LoadoutKey, key)
+            // A key forgotten while this rendered ("Render again") stays forgotten, so the next run renders anew
+            .SetProperty(r => r.LoadoutKey, r => r.RequestedAt != asked && r.LoadoutKey == null ? null : key)
             .SetProperty(r => r.Weapon, plan.Weapon)
             .SetProperty(r => r.Error, (string?)null), ct);
+        // The pictures are kept, but without something the player has equipped: asked for again, along with saving the files
+        var outcome = plan.Unanswered is { } unanswered ? await RetryLaterAsync(render, asked, IncompleteText(unanswered), ct) : Outcome.Done;
         await transaction.CommitAsync(ct);
         await context.Entry(render).ReloadAsync(ct);
-        return Outcome.Done;
+        return outcome;
     }
+
+    private static string IncompleteText(string why) => $"Rendered without all that is equipped: {why}";
+
+    /// <summary>Why Halo gave no answer for something equipped that the render being planned goes without; null when it answered.</summary>
+    private string? _unanswered;
 
     private async Task<Outcome> NothingToRenderAsync(UserSpartanRender render, DateTime asked, string problem, bool passing, CancellationToken ct)
     {
@@ -293,8 +317,11 @@ public sealed class SpartanRenderSource(
     {
         var text = Cut(error);
         _lastError = text;
+        // The wait before a timed-out render is asked for again counts from when it failed
+        var since = text == TooLongText ? time.GetUtcNow().UtcDateTime : asked;
         await context.UserSpartanRenders.Where(r => r.UserId == render.UserId && r.RequestedAt == asked)
             .ExecuteUpdateAsync(u => u
+                .SetProperty(r => r.RequestedAt, since)
                 .SetProperty(r => r.State, UserSpartanRenderState.Failed)
                 .SetProperty(r => r.Error, text), ct);
         await ReloadAsync(render, ct);
@@ -310,7 +337,7 @@ public sealed class SpartanRenderSource(
     }
 
     private sealed record Plan(SpartanChoice? Choice, int? Stance, string? Problem = null, bool Passing = false, string? Weapon = null, string? WeaponCoating = null,
-        IReadOnlyList<int>? ExtraPoses = null, IReadOnlyDictionary<string, string>? WeaponCoatings = null);
+        IReadOnlyList<int>? ExtraPoses = null, IReadOnlyDictionary<string, string>? WeaponCoatings = null, string? Unanswered = null);
 
     /// <summary>Grifball's own weapons: every model also carries the poses that hold them, each weapon in the player's coating for it.</summary>
     internal static readonly string[] ExtraPoseWeapons = ["Gravity Hammer", "Energy Sword"];
@@ -336,10 +363,11 @@ public sealed class SpartanRenderSource(
         var problems = SpartanChoiceValidator.Validate(choice, catalog);
         if (problems.Count > 0)
             return new(null, null, string.Join("; ", problems));
+        _unanswered = null;
         var pose = await PoseOfAsync(armor, ct);
         var (held, heldCoating) = await WeaponOfAsync(armor, pose.WeaponTagId, choice, catalog, true, ct);
         var (extra, extraCoatings) = await ExtrasAsync(armor, choice, catalog, true, ct);
-        return new(choice, pose.Stance, Weapon: held, WeaponCoating: heldCoating, ExtraPoses: extra, WeaponCoatings: extraCoatings);
+        return new(choice, pose.Stance, Weapon: held, WeaponCoating: heldCoating, ExtraPoses: extra, WeaponCoatings: extraCoatings, Unanswered: _unanswered);
     }
 
     // The poses that hold Grifball's weapons, and each of those weapons' coatings
@@ -357,7 +385,8 @@ public sealed class SpartanRenderSource(
         return (poses, coatings);
     }
 
-    // The user's own Spartan needs nothing from Halo but the pose they have equipped: without it, only the neutral pose is made
+    // The user's own Spartan needs nothing from Halo but the pose they have equipped: without an answer, only the neutral pose
+    // is made for now
     private async Task<SpartanPose> PoseOfAsync(XboxUserArmor? armor, CancellationToken ct)
     {
         if (armor is null)
@@ -366,10 +395,17 @@ public sealed class SpartanRenderSource(
         {
             return await mapper.PoseOf(armor, ct);
         }
-        catch (HttpRequestException) when (!ct.IsCancellationRequested)
+        catch (HttpRequestException e) when (!ct.IsCancellationRequested)
         {
+            Unanswered(e);
             return new(null, null);
         }
+    }
+
+    private void Unanswered(HttpRequestException e)
+    {
+        Throttle((e as HaloAnswerException)?.Wait);
+        _unanswered ??= e.Message;
     }
 
     // The weapon the pose holds, and its coating
@@ -391,8 +427,9 @@ public sealed class SpartanRenderSource(
             var equipped = await mapper.WeaponCoatingOf(armor, weapon.CoreType, ct);
             return equipped is not null && weapon.Coatings.Contains(equipped, StringComparer.Ordinal) ? equipped : null;
         }
-        catch (HttpRequestException) when (tolerant && !ct.IsCancellationRequested)
+        catch (HttpRequestException e) when (tolerant && !ct.IsCancellationRequested)
         {
+            Unanswered(e);
             return null;
         }
     }

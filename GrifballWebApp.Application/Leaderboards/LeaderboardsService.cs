@@ -74,7 +74,7 @@ public class LeaderboardsService
     /// computed, as with no Redis.
     /// <para>
     /// A computation runs on the first asker's database context, and those who ask meanwhile wait for it: so it isn't
-    /// cancelled by the first asker leaving (its context would go with it, under the others), only computed and kept.
+    /// canceled by the first asker leaving (its context would go with it, under the others), only computed and kept.
     /// </para>
     /// <para>
     /// Once a new generation's entry is read, the one before it (of the same boards and formats) is removed, here and in

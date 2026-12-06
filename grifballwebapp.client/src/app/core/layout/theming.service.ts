@@ -16,7 +16,7 @@ type Theme = {
 /** The fonts the theme editor offers (the server accepts the same list). */
 export const THEME_FONTS: readonly string[] = ['Rajdhani', 'Roboto', 'sans-serif'];
 
-/** The default theme: the seed colours of the Archive Vault design (see styles/_hud-tokens.scss). */
+/** The default theme: the seed colors of the Archive Vault design (see styles/_hud-tokens.scss). */
 export const ARCHIVE_VAULT = {
   name: 'Archive Vault',
   era: '',
@@ -42,7 +42,7 @@ export const SPARTAN_HUD = {
   font: 'Rajdhani',
 } as const satisfies Theme;
 
-/** What a player chooses: the colours and font the picker edits, and the era of the preset they started from. */
+/** What a player chooses: the colors and font the picker edits, and the era of the preset they started from. */
 export type ThemeSettings = {
   era: string;
   font: string;
@@ -64,7 +64,7 @@ export type ShadeApplied = {
 })
 export class ThemingService {
   private readonly log = inject(AppLog);
-  // Archive Vault is the default theme. The picker edits these seed colours: the accent
+  // Archive Vault is the default theme. The picker edits these seed colors: the accent
   // (primary), gold (tertiary) and team red (error) follow them, see styles/_hud-tokens.scss.
   era = signal<string>(ARCHIVE_VAULT.era);
   font = signal<string>(ARCHIVE_VAULT.font);
@@ -143,7 +143,7 @@ export class ThemingService {
     },
   ];
 
-  /** Puts the picker back to the Archive Vault colours and font. */
+  /** Puts the picker back to the Archive Vault colors and font. */
   reset(): void {
     this.applyTheme(ARCHIVE_VAULT);
   }
@@ -225,8 +225,8 @@ export class ThemingService {
   }
 
   /**
-   * Sets a seed colour (which the Spartan HUD accent, gold and red follow at once), then its tonal
-   * palette (--<color>-0 to -100, for the picker's tiles and Tailwind's palette classes). The colour
+   * Sets a seed color (which the Spartan HUD accent, gold and red follow at once), then its tonal
+   * palette (--<color>-0 to -100, for the picker's tiles and Tailwind's palette classes). The color
    * utilities that make the palette are loaded on first use, so they are not in the initial bundle.
    */
   private async setShade(color: string, hex: string): Promise<void> {

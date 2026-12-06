@@ -199,7 +199,7 @@ public static partial class StandingsParser
 
     private static List<ArchiveTeam> ByColumn(SheetTable sheet, int namesRow, int labelColumn, StandingsTab tab, string? sourceId)
     {
-        var rows = LabelledRows(sheet, namesRow, labelColumn);
+        var rows = LabeledRows(sheet, namesRow, labelColumn);
         var teams = new Teams(tab);
         var names = sheet.Rows[namesRow];
         // A team's standing: its record or its rank (not a final place, which only the playoff teams have)
@@ -225,9 +225,9 @@ public static partial class StandingsParser
         return teams.List;
     }
 
-    /// <summary>A team-per-column block's labelled rows: below its names, up to the next block's names row; and above them
+    /// <summary>A team-per-column block's labeled rows: below its names, up to the next block's names row; and above them
     /// (a chart's "Season Standings" over "Team Name:") when no block is above it. Never another block's.</summary>
-    private static Dictionary<Field, int> LabelledRows(SheetTable sheet, int namesRow, int labelColumn)
+    private static Dictionary<Field, int> LabeledRows(SheetTable sheet, int namesRow, int labelColumn)
     {
         bool IsNamesRow(int r) => FieldOf(sheet.Cell(r, labelColumn)) == Field.Team;
         var rows = new Dictionary<Field, int>();

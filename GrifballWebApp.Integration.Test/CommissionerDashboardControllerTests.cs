@@ -80,7 +80,7 @@ public class CommissionerDashboardControllerTests
     }
 
     [Test]
-    public async Task GetDashboardData_SummarisesPendingAndOverdue()
+    public async Task GetDashboardData_SummarizesPendingAndOverdue()
     {
         await SeedOverdueAndPending();
 

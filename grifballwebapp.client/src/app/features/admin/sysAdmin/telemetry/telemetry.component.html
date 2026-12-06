@@ -15,14 +15,14 @@
       <button type="button" class="hud-tab" [class.hud-tab--active]="tab() === 'traces'" [attr.aria-pressed]="tab() === 'traces'" (click)="tab.set('traces')">Traces</button>
     </div>
     <div class="tm-controls">
-      <label class="tm-field">
-        <span class="hud-label">Last</span>
-        <select class="tm-input" [value]="minutes()" (change)="setMinutes($any($event.target).value)">
+      <mat-form-field appearance="outline" class="hud-field-inline tm-select" subscriptSizing="dynamic">
+        <mat-label>Last</mat-label>
+        <mat-select [value]="minutes()" (selectionChange)="setMinutes($event.value)">
           @for (r of ranges; track r.minutes) {
-            <option [value]="r.minutes" [selected]="r.minutes === minutes()">{{r.label}}</option>
+            <mat-option [value]="r.minutes">{{r.label}}</mat-option>
           }
-        </select>
-      </label>
+        </mat-select>
+      </mat-form-field>
       <button type="button" class="hud-btn" (click)="refresh()">Refresh</button>
     </div>
   </div>
@@ -96,14 +96,14 @@
             <input type="search" class="tm-input tm-search" placeholder="Text in the line (any case)" aria-label="Search the log lines" maxlength="200"
                    [value]="searchDraft()" (input)="searchDraft.set($any($event.target).value)">
             <button type="submit" class="hud-btn">Search</button>
-            <label class="tm-field">
-              <span class="hud-label">Lines</span>
-              <select class="tm-input" (change)="setLimit($any($event.target).value)">
+            <mat-form-field appearance="outline" class="hud-field-inline tm-select" subscriptSizing="dynamic">
+              <mat-label>Lines</mat-label>
+              <mat-select [value]="limit()" (selectionChange)="setLimit($event.value)">
                 @for (n of [200, 500, 1000]; track n) {
-                  <option [value]="n" [selected]="n === limit()">{{n}}</option>
+                  <mat-option [value]="n">{{n}}</mat-option>
                 }
-              </select>
-            </label>
+              </mat-select>
+            </mat-form-field>
           </form>
           @if (traceFilter()) {
             <p class="tm-chip">

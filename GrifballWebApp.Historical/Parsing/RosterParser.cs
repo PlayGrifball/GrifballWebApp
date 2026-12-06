@@ -11,8 +11,8 @@ namespace GrifballWebApp.Historical.Parsing;
 /// gamertag, <see cref="HistoricalKeys.Normalize"/>). Two layouts:
 /// <list type="bullet">
 /// <item>A table (TeamInfo): a header with "Team Name" (or "Team", "Team Names") and "Player Name" (or "Player", "Gamertag"), a row per player.</item>
-/// <item>A draft sheet (Draft, Draft Sheet, Teams): a row labelled "Team Name" with a team per column, and below it rows
-/// labelled Captain, Player 2, 1st Round, ... with each team's player in its column. Other rows (grades, records) are
+/// <item>A draft sheet (Draft, Draft Sheet, Teams): a row labeled "Team Name" with a team per column, and below it rows
+/// labeled Captain, Player 2, 1st Round, ... with each team's player in its column. Other rows (grades, records) are
 /// skipped (blank rows aren't read: a block runs to the next Team Name row). A row can hold more than one block side by side, each starting at its label.</item>
 /// </list>
 /// A team with no name (a blank cell over its column) is named after its captain, as schedules call teams. A player on

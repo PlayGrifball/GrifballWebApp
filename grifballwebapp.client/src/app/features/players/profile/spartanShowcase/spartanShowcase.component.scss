@@ -4,4 +4,10 @@
   align-items: center;
   gap: 0.5rem;
   margin-block: 1rem 0;
+  // The label sits on the outline, half above it
+  padding-top: 8px;
+}
+
+.spartan-pose {
+  width: min(100%, 280px);
 }

@@ -23,6 +23,8 @@
 #   env-run-images.sh: the images a promotion's earlier attempt deployed. env-release.sh: the promotion's release, from
 #     env-deploy.sh's commits, naming the dated tag; a re-run doesn't release twice (gh, docker stubbed).
 #   pin-image-digests.sh: unpinned base images pinned to their tag's digest, the rest left alone (docker stubbed).
+#   check-spelling.mjs: American English only; British spellings, in any case and inside names, fail where they are,
+#     but not inside an allowance; an unused allowance fails, and so does a listed path outside the repository.
 #   workflows.sh (the workflows' wiring: needs, outputs, step order, permissions): the repository's workflows pass, and
 #     copies broken one way each (yq) fail in the check meant to catch it.
 set -euo pipefail
@@ -421,7 +423,7 @@ if report "$stuck" failure && grep -q 'conclusion=failure' "$work/patched"
 then ok "close-stuck-report: and their failure"; else bad "close-stuck-report: failure not set:"; cat "$work/out" "$work/patched"; fi
 # Concurrency cancels a PR's older run: its tests didn't pass
 if report "$stuck" cancelled && grep -q 'conclusion=failure' "$work/patched"
-then ok "close-stuck-report: a cancelled test step is a failure"; else bad "close-stuck-report: cancelled not a failure:"; cat "$work/out" "$work/patched"; fi
+then ok "close-stuck-report: a canceled test step is a failure"; else bad "close-stuck-report: canceled not a failure:"; cat "$work/out" "$work/patched"; fi
 if report "$done" success && [[ ! -s "$work/patched" ]] && grep -q 'nothing stuck' "$work/out"
 then ok "close-stuck-report: completed reports are left alone"; else bad "close-stuck-report: touched completed ones:"; cat "$work/out" "$work/patched"; fi
 # GitHub's reads lag the run the reporter just created: an empty list right after its 404 is read again
@@ -1046,6 +1048,39 @@ else bad "pin-image-digests: a later failure"; cat "$work/pin/out" "$work/pin/Fi
   && diff -q "$work/pin/want" "$work/pin/sub/Dockerfile" > /dev/null && grep -q "sdk:11.0-alpine AS build" "$work/pin/other.Dockerfile" \
   && ok "pin-image-digests: no arguments: every file named Dockerfile, not other.Dockerfile (as Renovate pins)" \
   || { bad "pin-image-digests: default files"; cat "$work/pin/out"; }
+
+# check-spelling.mjs: in a repository with fixtures/spelling's word list, what is clean, allowed, binary or ignored
+# passes; each British spelling fails on its own line, in any case and inside names; an allowance left unused fails.
+sp=$work/spelling
+spell() { (cd "$sp" && git ls-files -z --cached --others --exclude-standard | node "$scripts/check-spelling.mjs") > "$work/out" 2>&1; }
+git init -q -b master "$sp"
+mkdir -p "$sp/.github/spelling" "$sp/lib/vendor"
+cp "$here/fixtures/spelling/banned.txt" "$here/fixtures/spelling/allowed.txt" "$sp/.github/spelling/"
+cp "$here/fixtures/spelling/clean.ts" "$here/fixtures/spelling/page.html" "$sp/"
+cp "$here/fixtures/spelling/lib/vendor/theirs.js" "$sp/lib/vendor/"
+{ printf '\0'; cat "$here/fixtures/spelling/bad.ts"; } > "$sp/binary.bin"
+cp "$here/fixtures/spelling/bad.ts" "$sp/ignored.ts"; echo ignored.ts > "$sp/.gitignore"
+git -C "$sp" add -A
+if spell; then ok "check-spelling: American, allowed, binary and ignored files pass"
+else bad "check-spelling: a clean repository failed:"; sed 's/^/  | /' "$work/out"; fi
+cp "$here/fixtures/spelling/bad.ts" "$sp/" # new, not yet added: still read
+cp "$here/fixtures/spelling/odd.ts" "$sp/odd,name:x.ts" # its annotation escapes the comma and colon
+if spell; then bad "check-spelling: British spellings passed"
+else
+  sed -n 's/^::error file=\([^,]*\),line=\([0-9]*\),title=British spelling::"\([A-Za-z]*\)".*/\1:\2 \3/p' "$work/out" > "$work/listed"
+  if diff -u "$here/fixtures/spelling/bad.expect" "$work/listed" > "$work/diff"; then ok "check-spelling: each British spelling, any case, inside names, not inside an allowance"
+  else bad "check-spelling listed:"; cat "$work/diff"; fi
+  grep -qF 'title=British spelling::"analyser" is British spelling; use the American (analyze)' "$work/out" \
+    && ok "check-spelling: names the word found and the American spelling" || { bad "check-spelling: message:"; sed 's/^/  | /' "$work/out"; }
+fi
+rm "$sp/bad.ts" "$sp/odd,name:x.ts"
+cp "$here/fixtures/spelling/allowed-stale.txt" "$sp/.github/spelling/allowed.txt"
+if spell; then bad "check-spelling: an unused allowance passed"
+elif grep -q '^::error file=.github/spelling/allowed.txt,line=4,title=Spelling allowance unused::' "$work/out"; then ok "check-spelling: an unused allowance fails"
+else bad "check-spelling: unused allowance:"; sed 's/^/  | /' "$work/out"; fi
+if (cd "$sp" && printf 'clean.ts\0../outside.ts\0' | node "$scripts/check-spelling.mjs") > "$work/out" 2>&1; then bad "check-spelling: a path outside the repository passed"
+elif grep -q 'paths outside the repository: ../outside.ts$' "$work/out"; then ok "check-spelling: a path outside the repository fails"
+else bad "check-spelling: outside path:"; sed 's/^/  | /' "$work/out"; fi
 
 if [[ "$failures" != 0 ]]; then echo "$failures failure(s)"; exit 1; fi
 echo "All .github/scripts tests passed."

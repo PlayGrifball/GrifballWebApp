@@ -1,4 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import type { SeasonListItemDto } from '@api/models';
 import { seasonFormatLabel, seasonFormats } from '@shared/seasonFormats';
@@ -9,7 +12,7 @@ import { SeasonsStore } from './seasons.store';
 /** Every season so far, the current ones included, filterable by league, game, format and year. */
 @Component({
   selector: 'app-seasons',
-  imports: [RouterLink, SkeletonComponent],
+  imports: [RouterLink, MatFormFieldModule, MatInputModule, MatSelectModule, SkeletonComponent],
   templateUrl: './seasons.component.html',
   styleUrl: './seasons.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -38,7 +41,7 @@ export class SeasonsComponent {
   readonly selectedFormat = signal<SeasonFormat | null>(null);
   readonly selectedYear = signal<number | null>(null);
   readonly formats = seasonFormats;
-  /** A season's format label: tournaments are labelled, a league season is not. */
+  /** A season's format label: tournaments are labeled, a league season is not. */
   readonly formatLabel = (s: SeasonListItemDto) => s.format && s.format !== 'LeagueSeason' ? seasonFormatLabel(s.format) : null;
   readonly query = signal('');
 
@@ -81,24 +84,23 @@ export class SeasonsComponent {
     });
   }
 
-  setLeague(event: Event): void {
-    this.selectedLeague.set(optionValue(event));
+  setLeague(leagueID: number | null): void {
+    this.selectedLeague.set(leagueID);
     this.filtered();
   }
 
-  setGame(event: Event): void {
-    this.selectedGame.set(optionValue(event));
+  setGame(gameVersionID: number | null): void {
+    this.selectedGame.set(gameVersionID);
     this.filtered();
   }
 
-  setFormat(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value;
-    this.selectedFormat.set(value === '' ? null : value as SeasonFormat);
+  setFormat(format: SeasonFormat | null): void {
+    this.selectedFormat.set(format);
     this.filtered();
   }
 
-  setYear(event: Event): void {
-    this.selectedYear.set(optionValue(event));
+  setYear(year: number | null): void {
+    this.selectedYear.set(year);
     this.filtered();
   }
 
@@ -124,10 +126,5 @@ export class SeasonsComponent {
 function idParam(value: string | undefined): number | null {
   const id = Number(value);
   return value !== undefined && value !== '' && Number.isInteger(id) ? id : null;
-}
-
-function optionValue(event: Event): number | null {
-  const value = (event.target as HTMLSelectElement).value;
-  return value === '' ? null : Number(value);
 }
 

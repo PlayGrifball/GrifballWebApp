@@ -78,7 +78,7 @@ public class MatchmakingPlayerStatDto
     public int? GameVersionID { get; set; }
     public string? GameVersionName { get; set; }
     public string? GameVersionSlug { get; set; }
-    /// <summary>Matches (totalled from its games) or Recorded (totals stored, e.g. a historical sheet's).</summary>
+    /// <summary>Matches (totaled from its games) or Recorded (totals stored, e.g. a historical sheet's).</summary>
     public string Source { get; set; } = "";
     public int GamesPlayed { get; set; }
     /// <summary>Of <see cref="GamesPlayed"/>, the games decided by their players' vote: in the record, with no box score.</summary>

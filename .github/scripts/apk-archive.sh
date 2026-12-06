@@ -11,7 +11,7 @@
 # archives (apk-* releases, and apk-archive, the single release before these).
 # --check only reads: it writes tag=<the lock's release> and published=true|false to $GITHUB_OUTPUT. The apk-check job
 # runs it on every build, so only a build whose lock has no release yet waits in that tag's concurrency group to make
-# it. GitHub cancels a job waiting in a group when another one queues, so one group every build joined cancelled builds.
+# it. GitHub cancels a job waiting in a group when another one queues, so one group every build joined canceled builds.
 # Env: GH_TOKEN (contents: write; read for --check), GITHUB_REPOSITORY, TARGET (the commit a new release's tag points
 # at: a master commit, which GitHub signed, so the tag shows as Verified).
 set -euo pipefail

@@ -54,7 +54,7 @@ public class GetsertXboxUserService : IGetsertXboxUserService
         {
             // The name it had goes into its gamertag history (XboxUser.Renamed). XboxUsers' own row history has the old name
             // too, but the gamertag history is the one place every way of knowing a past gamertag meets (renames, approved
-            // claims, sysadmins' entries), normalised and bounded by LastSeen, which the import and set-gamertag match
+            // claims, sysadmins' entries), normalized and bounded by LastSeen, which the import and set-gamertag match
             // against alike on both databases; reading renames from the row history alone would mean two sources with
             // different shapes for one question.
             renamed.Renamed(response.Result.gamertag, _timeProvider.GetUtcNow().UtcDateTime);

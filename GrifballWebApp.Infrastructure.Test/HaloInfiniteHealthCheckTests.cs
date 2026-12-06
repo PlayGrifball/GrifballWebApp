@@ -217,8 +217,8 @@ public class HaloInfiniteHealthCheckTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Status, Is.EqualTo(HealthStatus.Degraded));
-            Assert.That(result.Description, Does.Contain("cancelled"));
-            Assert.That(next.Status, Is.EqualTo(HealthStatus.Healthy), "the cancelled run left no cached result");
+            Assert.That(result.Description, Does.Contain("canceled"));
+            Assert.That(next.Status, Is.EqualTo(HealthStatus.Healthy), "the canceled run left no cached result");
         }
     }
 

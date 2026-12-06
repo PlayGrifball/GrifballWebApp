@@ -190,7 +190,7 @@ public class JobsService
             Running = running.Select(r => new JobRunningDto { FireInstanceID = r.FireInstanceId, StartedAt = r.FireTimeUtc.UtcDateTime, Node = r.SchedulerInstanceId }).ToList(),
             Status = status is null ? null : new JobStatusDto
             {
-                LastResult = status.LastResult.ToString(),
+                LastResult = status.LastResult.DisplayName(),
                 LastRunAt = status.LastFiredAtUtc.UtcDateTime,
                 LastDurationMs = status.LastDuration.TotalMilliseconds,
                 LastSucceededAt = status.LastSucceededAtUtc?.UtcDateTime,
@@ -212,7 +212,7 @@ public class JobsService
         {
             FiredAt = r.FiredAtUtc.UtcDateTime,
             DurationMs = r.Duration.TotalMilliseconds,
-            Result = r.EffectiveResult.ToString(),
+            Result = r.EffectiveResult.DisplayName(),
             Error = r.ExceptionMessage ?? r.Summary,
             Node = r.SchedulerInstanceId,
             Manual = r.Manual,

@@ -100,7 +100,7 @@ export class LeaderboardsService extends BaseService {
   static readonly SearchPlayersPath = '/leaderboards/players';
 
   /**
-   * The player suggestions, by the toolbar search's rules: current name or past gamertag, each labelled current gamertag or archive.
+   * The player suggestions, by the toolbar search's rules: current name or past gamertag, each labeled current gamertag or archive.
    *
    *
    *
@@ -115,7 +115,7 @@ export class LeaderboardsService extends BaseService {
   }
 
   /**
-   * The player suggestions, by the toolbar search's rules: current name or past gamertag, each labelled current gamertag or archive.
+   * The player suggestions, by the toolbar search's rules: current name or past gamertag, each labeled current gamertag or archive.
    *
    *
    *

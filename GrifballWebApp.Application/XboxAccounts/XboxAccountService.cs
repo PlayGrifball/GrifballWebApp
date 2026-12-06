@@ -66,7 +66,7 @@ public class XboxAccountService
 
     /// <summary>
     /// As <see cref="FindByGamertagAsync"/>, by current gamertags alone: what a slash command's typed gamertag finds. A past
-    /// gamertag is found only when picked from the option's list, labelled as one (<see cref="SearchAsync"/>).
+    /// gamertag is found only when picked from the option's list, labeled as one (<see cref="SearchAsync"/>).
     /// </summary>
     public Task<(long XboxUserID, string Gamertag)?> FindByCurrentGamertagAsync(string gamertag, CancellationToken ct = default)
         => FindAsync(gamertag, pastToo: false, ct);
@@ -140,7 +140,7 @@ public class XboxAccountService
             .OrderBy(h => h.Rank).ThenBy(h => h.Gamertag, StringComparer.OrdinalIgnoreCase).ThenBy(h => h.XboxUserID)
             .Take(limit - current.Count)
             // A past gamertag that is the current one in another case or spacing is no alias: the account is listed by its
-            // current gamertag, unlabelled
+            // current gamertag, unlabeled
             .Select(h => new XboxAccountChoice(h.XboxUserID, h.Current,
                 h.NormalizedGamertag == XboxGamertagHistory.Normalize(h.Current) ? null : h.Gamertag));
         return [.. current, .. past];

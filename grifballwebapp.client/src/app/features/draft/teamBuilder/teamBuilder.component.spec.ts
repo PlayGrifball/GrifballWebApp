@@ -144,7 +144,7 @@ describe('TeamBuilderComponent', () => {
     expect(new Set([loaded, moved, helper()!.draftKey()]).size).toBe(3);
   });
 
-  it('watches the draft only once the page initialises, in the pass that sets its season', () => {
+  it('watches the draft only once the page initializes, in the pass that sets its season', () => {
     // Created but not yet drawn: the season isn't set yet, so there is nothing to watch
     expect(live.active).toEqual([]);
 
@@ -938,7 +938,7 @@ describe('TeamBuilderComponent', () => {
       expect(mockDraft.getTeams.calls.count()).toBe(loads);
     });
 
-    it('applies only the latest reload; an older one still loading is cancelled', () => {
+    it('applies only the latest reload; an older one still loading is canceled', () => {
       const older = new Subject<TeamResponseDto[]>();
       mockDraft.getTeams.and.returnValue(older);
       component.load();

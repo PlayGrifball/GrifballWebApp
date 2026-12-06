@@ -101,7 +101,7 @@ public class DatabaseLocksSqliteTests
     }
 
     [Test]
-    public async Task AcquireLockAsync_Sqlite_CancelledWhileWaiting_IsACancellation_NotATimeout()
+    public async Task AcquireLockAsync_Sqlite_CanceledWhileWaiting_IsACancellation_NotATimeout()
     {
         await using var context = SqliteContext();
         var database = context.Database;
@@ -167,7 +167,7 @@ public class DatabaseLocksSqliteTests
     }
 
     [Test]
-    public async Task AcquireLockAsync_Sqlite_Cancelled_StopsWaiting()
+    public async Task AcquireLockAsync_Sqlite_Canceled_StopsWaiting()
     {
         await using var context = SqliteContext();
         var database = context.Database;
