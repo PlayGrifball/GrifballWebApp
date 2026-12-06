@@ -90,7 +90,7 @@ internal sealed class LeaderboardsServiceUnitTests : ApplicationDbContextTests
             Assert.That(charts.LeagueByGame.Select(g => (g.GameVersionID, g.GamesPlayed)), Is.EqualTo(new[] { ((int?)HaloInfiniteGameVersionID, 15) }));
             Assert.That(charts.Leaders.Select(l => l.UserID), Is.EqualTo(new[] { userA.Id, userB.Id }));
             Assert.That(charts.Leaders[0].ByGame.Single().Kills, Is.EqualTo(100));
-            Assert.That(charts.Leaders[1].Gamertag, Is.Not.Empty);
+            Assert.That(charts.Leaders[1].ByGame.Single().Kills, Is.EqualTo(20));
         }
     }
 

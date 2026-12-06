@@ -35,20 +35,16 @@ public class LateLeagueActivityService
     public async Task<List<LateLeagueNightDto>> GetAsync(int days, CancellationToken ct = default)
     {
         var since = _time.GetUtcNow().UtcDateTime.AddDays(-Math.Clamp(days, 1, MaxDays));
-        var matches = await _context.MatchedMatches.AsNoTracking()
-            .Where(m => m.StartedAt >= since && m.Status != MatchedMatchStatus.Canceled)
-            .Select(m => new
-            {
-                m.Id,
-                m.StartedAt,
-                Players = m.HomeTeam.Players.Where(p => !p.Kicked).Select(p => p.UserID)
-                    .Concat(m.AwayTeam.Players.Where(p => !p.Kicked).Select(p => p.UserID)).ToList(),
-            })
-            .ToListAsync(ct);
+        var played = _context.MatchedMatches.AsNoTracking().Where(m => m.StartedAt >= since && m.Status != MatchedMatchStatus.Canceled);
+        var matches = await played.Select(m => new { m.Id, m.StartedAt }).ToListAsync(ct);
+        // Each side's players still in the match, a query a side
+        var home = await played.SelectMany(m => m.HomeTeam.Players.Where(p => !p.Kicked), (m, p) => new { m.Id, p.UserID }).ToListAsync(ct);
+        var away = await played.SelectMany(m => m.AwayTeam.Players.Where(p => !p.Kicked), (m, p) => new { m.Id, p.UserID }).ToListAsync(ct);
+        var players = home.Concat(away).ToLookup(p => p.Id, p => p.UserID);
         return matches
             .GroupBy(m => ScheduleService.NightOf(m.StartedAt))
             .OrderBy(g => g.Key)
-            .Select(g => new LateLeagueNightDto { Date = g.Key, Matches = g.Count(), Players = g.SelectMany(m => m.Players).Distinct().Count() })
+            .Select(g => new LateLeagueNightDto { Date = g.Key, Matches = g.Count(), Players = g.SelectMany(m => players[m.Id]).Distinct().Count() })
             .ToList();
     }
 }
