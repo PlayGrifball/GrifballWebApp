@@ -117,6 +117,10 @@ case "$FAKE_SQLCMD_MODE" in
     printf 'grif_app\x1f0x0102030405060708090A0B0C0D0E0F10\x1f0x0200AABBCCDDEEFF00112233445566778899\x1f1\n'
     echo "double free or corruption (out)" >&2
     exit 134 ;;
+  hang)
+    # A server that takes the login and never answers the query: sqlcmd gives up after -t seconds, else waits.
+    for ((i = 1; i < $#; i++)); do [[ "${!i}" = -t ]] && { echo "Sqlcmd: Error: Query timeout expired." >&2; exit 1; }; done
+    sleep 20; exit 0 ;;
   error)
     printf '%s\n' "Msg 102, Level 15, State 1, Server h, Line 1" \
       "Incorrect syntax near '0x0200AABBCCDDEEFF00112233445566778899' and 0200AABBCCDDEEFF00112233445566778899." >&2
@@ -155,6 +159,9 @@ check "but a hash, a SID and a bare hex run with a letter are still blanked" 1 "
 
 check "the reconcile names its login and role copy steps without the host (q names it)" 1 "$([[ "$(declare -f reconcile)" == *'STEP="copying login $name" q'* && "$(declare -f reconcile)" == *'STEP="adding $member to $role" q'* ]] && echo 1)"
 check "and the certificate copy" 1 "$([[ "$(declare -f endpoint)" == *'STEP="copying the certificate" q'* ]] && echo 1)"
+SECONDS=0; log=$(FAKE_SQLCMD_MODE=hang QUERY_TIMEOUT=5 q h "SELECT 1" 2>&1 >/dev/null); rc=$?
+check "QUERY_TIMEOUT: a query that never answers fails in time (sqlcmd -t), not waits" "1|1" "$((rc != 0))|$((SECONDS < 10))"
+check "and says so" 1 "$([[ "$log" == *"Query timeout expired"* ]] && echo 1)"
 SQLCMD=$real_sqlcmd; SA_PASSWORD=x PW_SQL=x
 
 # --- rebuilds: a member rebuilt on request (REBUILD) or off a cordoned node (MAINTENANCE), never the primary ---
@@ -399,8 +406,8 @@ check "connected again: its state is cleared" "" "$WITNESS_BAD_SINCE$WITNESS_LAS
 w_reset; QX_FAILS=1; run_wr 1; NOW=1120; run_wr 1
 check "re-pointing refused: its pod restarted in the same pass" "$SETROLE|$DELW" "$(changes)"
 
-w_reset; WSTATE="1|NULL"; run_wr ""; NOW=1120; run_wr ""
-check "not answering (logins time out) on a Running pod: restarted, nothing asked of it" "$DELW" "$(changes)"
+w_reset; WSTATE="0|NULL"; run_wr ""; NOW=1120; run_wr ""
+check "not answering (logins time out), the primary not seeing it connected either, on a Running pod: restarted, nothing asked of it" "$DELW" "$(changes)"
 
 w_reset; OBJ[grif-mssql-w-0]=$(running_pod_json grif-mssql-w-0 Pending); run_wr ""; NOW=1120; run_wr ""
 check "its pod not Running (starting, unscheduled): left to the StatefulSet" "" "$(changes)"
@@ -417,8 +424,31 @@ check "never a data replica" 0 "$(changes | tr '|' '\n' | grep -c 'grif-mssql-[0
 w_reset; WITNESS=""; run_wr 1; NOW=1120; run_wr 1
 check "no witness (manual failover): nothing" "" "$(all_calls)"
 
-w_reset; run_wr 1; NOW=1120; run_wr 1
-check "the reconcile checks the witness each pass once there is a primary" 1 "$([[ "$(declare -f reconcile)" == *'witness_recovery "$ph" "$wup"'* ]] && echo 1)"
+
+w_reset; WSTATE="1|NULL"; run_wr ""; NOW=1120; run_wr ""; NOW=1800; run_wr ""
+check "not answering the controller, but connected as the primary sees it (the controller's own network): never restarted" "" "$(changes)"
+w_reset; WSTATE="1|10054"; run_wr ""; NOW=1120; run_wr ""
+check "connected with an old error: never restarted" "" "$(changes)"
+
+check "the restart has a 10 s grace period (its preStop SHUTDOWN can't log in)" 1 "$([[ "$(declare -f witness_recovery)" == *'api_call DELETE "$WITNESS" --header="Content-Type: application/json" --body-data='"'"'{"kind":"DeleteOptions","apiVersion":"v1","gracePeriodSeconds":10}'"'"''* ]] && echo 1)"
+check "its statements have a query timeout" 1 "$([[ "$(declare -f witness_recovery)" == *'QUERY_TIMEOUT=30 qx "$(whost)"'* && "$(declare -f witness_recovery)" == *'QUERY_TIMEOUT=30 q "$ph"'* ]] && echo 1)"
+
+# The reconcile: the witness's answer to SELECT 1 apart from its endpoint's setup; recovery after the failover steps.
+rec=$(declare -f reconcile)
+check "the reconcile probes the witness with a query timeout, and keeps the answer apart from the endpoint" 1 "$([[ "$rec" == *'QUERY_TIMEOUT=10 q "$(whost)" "SELECT 1"'* && "$rec" == *'wprobe=1'* && "$rec" == *'witness_recovery "$ph" "$wprobe"'* ]] && echo 1)"
+check "and recovers the witness only after the handover, promotion and labels" 1 "$(r=${rec#*'terminating "$STS-$primary"'}; [[ "$r" == *'witness_recovery "$ph" "$wprobe"'* && "${rec%%'witness_recovery "$ph" "$wprobe"'*}" == *'setlabel "$STS-$i" "$SYNC_LABEL" "$sync"'* ]] && echo 1)"
+check "every query to the witness has a query timeout (a hung witness never stops the loop)" "" "$(declare -f reconcile witness_recovery | grep -E '(q|qx|endpoint .*) "\$\(whost\)"' | grep -v QUERY_TIMEOUT)"
+
+# No primary (promotion needs the witness's vote): a Running witness that doesn't answer is restarted, rate-limited.
+w_reset; run_wr_noprimary() { local log; log=$(mktemp); witness_recovery "" "$1" >"$log"; OUT=$(<"$log"); rm -f "$log"; }
+run_wr_noprimary ""; NOW=1120; run_wr_noprimary ""
+check "no primary, the witness not answering on a Running pod: restarted (nothing asked of SQL Server)" "$DELW" "$(changes)"
+check "and says why" 1 "$([[ "$OUT" == *"there is no primary"* ]] && echo 1)"
+: >"$CALLS_LOG"; NOW=1300; run_wr_noprimary ""
+check "and not again within ten minutes" "" "$(changes)"
+w_reset; run_wr_noprimary 1; NOW=1120; run_wr_noprimary 1
+check "no primary, the witness answering: left alone" "" "$(all_calls)"
+check "the reconcile's no-primary path does it after its promotion attempt" 1 "$(r=${rec#*'promote "$c"'}; [[ "$r" == *'witness_recovery "" "$wprobe"'* ]] && echo 1)"
 
 # --- remove_replica: out of the group, then its data claim (only its data: backups stay) ---
 rb_reset; ph=primary-host; OBJ[persistentvolumeclaims/mssql-data-grif-mssql-2]=x; remove_replica grif-mssql-2 >/dev/null

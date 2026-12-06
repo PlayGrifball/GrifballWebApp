@@ -13,10 +13,12 @@ if [[ "$AUTO" = 1 ]]; then CT=EXTERNAL; FM=EXTERNAL; else CT=NONE; FM=MANUAL; fi
 SYNC_LABEL="${LABEL%role}synchronized"
 # q <host> <sql>: the query's rows, trimmed. On failure (sqlcmd's exit code) it logs the step (STEP, else where it
 # was called from) and SQL Server's errors (sqlcmd_errors), never the output: it can hold result rows (password
-# hashes, SIDs, keys) or, from a crashing sqlcmd, anything.
+# hashes, SIDs, keys) or, from a crashing sqlcmd, anything. With QUERY_TIMEOUT (seconds) a query that doesn't answer
+# fails then (sqlcmd -t); without it sqlcmd waits as long as it takes.
 q() {
-  local out rc
-  out=$("$SQLCMD" -C -S "$1" -U sa -P "$SA_PASSWORD" -y 0 -b -l 10 -Q "SET NOCOUNT ON; $2" 2>&1); rc=$?
+  local out rc t=()
+  [[ -n "${QUERY_TIMEOUT:-}" ]] && t=(-t "$QUERY_TIMEOUT")
+  out=$("$SQLCMD" -C -S "$1" -U sa -P "$SA_PASSWORD" -y 0 -b -l 10 "${t[@]}" -Q "SET NOCOUNT ON; $2" 2>&1); rc=$?
   if [[ $rc -ne 0 ]]; then
     local f=1 errors
     [[ "${FUNCNAME[1]:-}" = qx ]] && f=2
@@ -407,26 +409,36 @@ sweep_claims() {
 
 # The witness's recovery (AUTO). After a failover the witness can keep its session pointed at the old primary: it times
 # out every 40 s and never connects to the new one, and its memory grows until SQL Server runs out and stops answering.
-# So when, for WITNESS_RECOVERY_AFTER seconds (120), the primary ($1) sees it disconnected with a connection error
-# other than -1 (-1 is an idle connection, not a failure), or it doesn't answer ($2 empty), while its pod is Running:
-# first it is told to take the secondary role again, on the witness, as its cluster manager (SET (ROLE = SECONDARY),
-# documented for distributed groups only: none is documented to re-point a configuration-only replica, so a try);
-# if that is refused, or it is still stuck at the next attempt, its pod is deleted and the StatefulSet makes it again.
-# At most one attempt every WITNESS_RECOVERY_INTERVAL seconds (600). Only ever the witness: never a data replica.
+# So when, for WITNESS_RECOVERY_AFTER seconds (120), while its pod is Running, either the primary ($1) sees it
+# disconnected with a connection error other than -1 (-1 is an idle connection, not a failure), or it doesn't answer
+# the controller's SELECT 1 ($2 empty) and the primary doesn't see it connected either: first, if it answers, it is
+# told to take the secondary role again, on the witness, as its cluster manager (SET (ROLE = SECONDARY), documented
+# for distributed groups only: none is documented to re-point a configuration-only replica, so a try); if that is
+# refused, or it is still stuck at the next attempt, its pod is deleted (a 10 s grace period: its preStop's SHUTDOWN
+# can't log in either) and the StatefulSet makes it again. A witness the primary sees connected is never touched.
+# With no primary ($1 empty: promotion needs the witness's vote) only "doesn't answer" counts, and only the restart.
+# At most one attempt every WITNESS_RECOVERY_INTERVAL seconds (600); its statements time out after 30 s, and reconcile
+# runs it after the failover steps, so a hung witness never holds them up. Only ever the witness: never a data replica.
 WITNESS_BAD_SINCE=""
 WITNESS_ACTED_AT=""
 WITNESS_LAST_ACTION=""
 now_s() { date +%s; }
 witness_recovery() {
-  local ph=$1 wup=$2 state conn err why="" now pod after=${WITNESS_RECOVERY_AFTER:-120} interval=${WITNESS_RECOVERY_INTERVAL:-600}
+  local ph=$1 answers=$2 state="" conn="" err="" why="" now pod after=${WITNESS_RECOVERY_AFTER:-120} interval=${WITNESS_RECOVERY_INTERVAL:-600}
   [[ -n "${WITNESS:-}" ]] || return 0
-  state=$(q "$ph" "SELECT CONCAT(ISNULL(rs.connected_state, 0), '|', ISNULL(CAST(rs.last_connect_error_number AS varchar(12)), 'NULL')) FROM sys.dm_hadr_availability_replica_states rs JOIN sys.availability_replicas ar ON ar.replica_id = rs.replica_id JOIN sys.availability_groups g ON g.group_id = ar.group_id WHERE g.name = '$AG' AND ar.replica_server_name = N'$WITNESS'") \
-    || return 0
-  IFS='|' read -r conn err <<< "$state"
-  if [[ -z "$wup" ]]; then
-    why="it doesn't answer"
-  elif [[ "$conn" = 0 && -n "$err" && "$err" != NULL && "$err" != -1 ]]; then
+  if [[ -n "$ph" ]]; then
+    state=$(QUERY_TIMEOUT=30 q "$ph" "SELECT CONCAT(ISNULL(rs.connected_state, 0), '|', ISNULL(CAST(rs.last_connect_error_number AS varchar(12)), 'NULL')) FROM sys.dm_hadr_availability_replica_states rs JOIN sys.availability_replicas ar ON ar.replica_id = rs.replica_id JOIN sys.availability_groups g ON g.group_id = ar.group_id WHERE g.name = '$AG' AND ar.replica_server_name = N'$WITNESS'") \
+      || return 0
+    IFS='|' read -r conn err <<< "$state"
+  fi
+  if [[ "$conn" = 1 ]]; then
+    :
+  elif [[ -z "$ph" ]]; then
+    [[ -z "$answers" ]] && why="it doesn't answer, and there is no primary (promotion needs its vote)"
+  elif [[ -n "$err" && "$err" != NULL && "$err" != -1 ]]; then
     why="the primary sees it disconnected with connection error $err"
+  elif [[ -z "$answers" ]]; then
+    why="it doesn't answer, and the primary sees it disconnected"
   fi
   if [[ -z "$why" ]]; then WITNESS_BAD_SINCE=""; WITNESS_LAST_ACTION=""; return 0; fi
   # A pod that isn't Running (starting, unscheduled, gone) is the StatefulSet's to bring back.
@@ -443,14 +455,14 @@ witness_recovery() {
     return 0
   fi
   WITNESS_ACTED_AT=$now
-  if [[ -n "$wup" && "$WITNESS_LAST_ACTION" != role ]]; then
+  if [[ -n "$ph" && -n "$answers" && "$WITNESS_LAST_ACTION" != role ]]; then
     echo "Re-pointing the witness $WITNESS ($why): SET (ROLE = SECONDARY) on it, so it connects to the current primary"
-    if qx "$(whost)" "ALTER AVAILABILITY GROUP [$AG] SET (ROLE = SECONDARY)"; then WITNESS_LAST_ACTION=role; return 0; fi
+    if QUERY_TIMEOUT=30 qx "$(whost)" "ALTER AVAILABILITY GROUP [$AG] SET (ROLE = SECONDARY)"; then WITNESS_LAST_ACTION=role; return 0; fi
     echo "re-pointing the witness $WITNESS was refused; restarting it instead"
   fi
   echo "Restarting the witness $WITNESS ($why): deleting its pod, which the StatefulSet makes again"
   WITNESS_LAST_ACTION=restart
-  api_call DELETE "$WITNESS" >/dev/null
+  api_call DELETE "$WITNESS" --header="Content-Type: application/json" --body-data='{"kind":"DeleteOptions","apiVersion":"v1","gracePeriodSeconds":10}' >/dev/null
   [[ $? -eq 2 ]] && echo "restarting the witness $WITNESS failed; trying again in ${interval}s"
   return 0
 }
@@ -475,8 +487,9 @@ reconcile() {
     if q "$h" "SELECT 1" >/dev/null; then up+=("$i"); fi
   done
   [[ ${#up[@]} -eq 0 ]] && { echo "no SQL Server is up"; return; }
-  local wup=""
-  if [[ "$AUTO" = 1 ]] && q "$(whost)" "SELECT 1" >/dev/null; then wup=1; fi
+  # wprobe: the witness answers a query (10 s at most); wup: and its endpoint is set up (below).
+  local wup="" wprobe=""
+  if [[ "$AUTO" = 1 ]] && QUERY_TIMEOUT=10 q "$(whost)" "SELECT 1" >/dev/null; then wup=1; wprobe=1; fi
 
   # Certificate: made once, then copied to every replica; it authenticates the mirroring endpoints.
   local src=""
@@ -492,7 +505,7 @@ reconcile() {
     endpoint "$(host "$src")" "$(host "$i")" ALL || return
   done
   # The witness holds no databases (Express): its endpoint is a witness's.
-  if [[ -n "$wup" ]]; then endpoint "$(host "$src")" "$(whost)" WITNESS || wup=""; fi
+  if [[ -n "$wup" ]]; then QUERY_TIMEOUT=30 endpoint "$(host "$src")" "$(whost)" WITNESS || wup=""; fi
 
   # The group: created on the first replica, joined by the others.
   local replicas="" exists=""
@@ -581,11 +594,11 @@ reconcile() {
       local c
       c=$(pick_candidate "${up[@]}")
       [[ -z "$wup" ]] && echo "the witness is down: a promotion needs it unless every replica is up"
-      if [[ -z "$c" ]]; then
-        stuck_message
-        return
+      if [[ -z "$c" ]]; then stuck_message; fi
+      if [[ -z "$c" ]] || ! promote "$c"; then
+        # No promotion: if it lacks the witness's vote, a witness that doesn't answer on a Running pod is restarted.
+        witness_recovery "" "$wprobe"
       fi
-      promote "$c"
       return
     fi
     NO_PRIMARY_SINCE=""
@@ -615,12 +628,10 @@ reconcile() {
       echo "Adding the witness $WITNESS"
       qx "$ph" "ALTER AVAILABILITY GROUP [$AG] ADD REPLICA ON N'$WITNESS' WITH (ENDPOINT_URL = N'TCP://$(whost):5022', AVAILABILITY_MODE = CONFIGURATION_ONLY)" || true
     fi
-    if [[ "$(q "$(whost)" "SELECT COUNT(*) FROM sys.availability_groups WHERE name = '$AG'")" != 1 ]]; then
-      q "$(whost)" "ALTER AVAILABILITY GROUP [$AG] JOIN WITH (CLUSTER_TYPE = $CT)" || true
+    if [[ "$(QUERY_TIMEOUT=30 q "$(whost)" "SELECT COUNT(*) FROM sys.availability_groups WHERE name = '$AG'")" != 1 ]]; then
+      QUERY_TIMEOUT=30 q "$(whost)" "ALTER AVAILABILITY GROUP [$AG] JOIN WITH (CLUSTER_TYPE = $CT)" || true
     fi
   fi
-  # A witness stuck on an old primary (after a failover) or no longer answering: re-pointed, else restarted.
-  if [[ "$AUTO" = 1 ]]; then witness_recovery "$ph" "$wup"; fi
 
   if [[ "$AUTO" = 1 ]]; then
     # Which secondaries have every commit (connected, every database SYNCHRONIZED), as the primary sees it.
@@ -686,6 +697,10 @@ reconcile() {
       STEP="adding $member to $role" q "$h" "ALTER SERVER ROLE [${role//]/]]}] ADD MEMBER [${member//]/]]}]" >/dev/null
     done <<< "$roles"
   done
+
+  # A witness stuck on an old primary (after a failover) or no longer answering: re-pointed, else restarted. Last,
+  # after the handover, promotion and labels, so a hung witness never holds them up.
+  if [[ "$AUTO" = 1 ]]; then witness_recovery "$ph" "$wprobe"; fi
 }
 
 # Sourced (tests/mssql-ag-controller/run.sh): the functions only.

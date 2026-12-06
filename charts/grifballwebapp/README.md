@@ -481,13 +481,26 @@ controller its cluster manager, in place of Pacemaker. It needs `availabilityMod
   sequence number. The controller restarts its pod; it comes back as a secondary and catches up.
 - **A witness stuck on the old primary.** After an unplanned failover the witness can keep its session pointed at
   the old primary: it times out every 40 seconds and never connects to the new one, and its memory grows until SQL
-  Server runs out (error 701) and stops taking logins. Once the primary has seen it disconnected with a connection
-  error other than `-1` for two minutes (`-1` means idle, not failed), or it hasn't answered for two minutes, and its pod
-  is Running, the controller first runs `ALTER AVAILABILITY GROUP ... SET (ROLE = SECONDARY)` on the witness as its
-  cluster manager. Microsoft documents that statement for distributed groups and documents no way to re-point a
-  configuration-only replica, so the controller only tries it. If that's refused, or the witness is still stuck at
-  the next attempt, the controller deletes the witness's pod and the StatefulSet makes it again. It makes at most one attempt every ten minutes, logs each decision, and never touches the data replicas.
-  The primary's view of the witness is the `mssql_ag_replica_last_connect_error` series.
+  Server runs out (error 701) and stops taking logins. The controller recovers it when its pod is Running and, for two
+  minutes, either of these holds:
+  - the primary sees the witness disconnected with a connection error other than `-1` (`-1` means idle, not failed);
+  - the witness doesn't answer the controller and the primary doesn't see it connected either.
+
+  A witness the primary sees connected is never touched: the controller alone losing it (its own network) is not a
+  witness problem. To recover it, the controller first runs `ALTER AVAILABILITY GROUP ... SET (ROLE = SECONDARY)` on
+  the witness as its cluster manager. Microsoft documents that statement for distributed groups and documents no way
+  to re-point a configuration-only replica, so this is only a try. If it's refused, or the witness is still stuck at
+  the next attempt, the controller deletes the witness's pod with a 10-second grace period, and the StatefulSet makes it
+  again.
+
+  With no primary, a promotion may need the witness's vote. So when the controller couldn't promote and the witness
+  doesn't answer on a Running pod, the same rate-limited restart applies. The witness holds no user data, and one that
+  doesn't answer gives no vote anyway, so a restart can't make things worse.
+
+  The controller makes at most one attempt every ten minutes and logs each decision. Its queries to the witness time
+  out (30 seconds; the probe, 10), and the recovery runs after the handover, promotion and labels, so a hung witness
+  never holds them up. It never touches the data replicas. The primary's view of the witness is the
+  `mssql_ag_replica_last_connect_error` series.
 - **The controller itself** tolerates an unreachable node for 10 seconds, not five minutes, so it moves fast when
   its own node is lost.
 
