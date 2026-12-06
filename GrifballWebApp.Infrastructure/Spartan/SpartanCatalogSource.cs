@@ -14,7 +14,9 @@ public sealed class SpartanCatalogSource(InfiniteSpartanRenderClient client, Hyb
     : ISpartanCatalogSource
 {
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(5);
-    private const string CacheKey = "spartan-render-catalog";
+    // Named for the catalog's shape: a catalog kept by an app that did not know the body options (the cache is shared through Redis
+    // across a rolling deploy) would read back without them, and the render job would skip the renders asked for again for bodies
+    private const string CacheKey = "spartan-render-catalog-bodies";
     private static readonly HybridCacheEntryOptions Entry = new() { Expiration = Lifetime, LocalCacheExpiration = Lifetime };
 
     public async Task<Application.Spartan.SpartanCatalog?> Get(CancellationToken ct = default)
@@ -35,7 +37,7 @@ public sealed class SpartanCatalogSource(InfiniteSpartanRenderClient client, Hyb
         [.. catalog.Cores.Select(c => new Application.Spartan.SpartanCatalogCore(c.Name,
             [.. c.Regions.Select(r => new Application.Spartan.SpartanCatalogRegion(r.Kind, r.Key, r.Region,
                 [.. r.Pieces.Select(p => new Application.Spartan.SpartanCatalogPiece(p.Permutation, p.Name))]))],
-            c.Body is { } b ? new SpartanCatalogBody([.. b.BodyTypes], [.. b.LeftArm], [.. b.RightArm], [.. b.LeftLeg], [.. b.RightLeg]) : null))],
+            c.Body is { } b ? new Application.Spartan.SpartanCatalogBody([.. b.BodyTypes], [.. b.LeftArm], [.. b.RightArm], [.. b.LeftLeg], [.. b.RightLeg]) : null))],
         [.. catalog.Coatings],
         [.. catalog.PendingCores],
         [.. catalog.Visors],

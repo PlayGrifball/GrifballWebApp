@@ -4,6 +4,7 @@ using SpartanCatalogRegion = GrifballWebApp.Application.Spartan.SpartanCatalogRe
 using SpartanCatalogPiece = GrifballWebApp.Application.Spartan.SpartanCatalogPiece;
 using SpartanCatalogWeapon = GrifballWebApp.Application.Spartan.SpartanCatalogWeapon;
 using SpartanCatalogPose = GrifballWebApp.Application.Spartan.SpartanCatalogPose;
+using SpartanCatalogBody = GrifballWebApp.Application.Spartan.SpartanCatalogBody;
 using System.Net;
 using System.Text;
 using System.Text.Json;
