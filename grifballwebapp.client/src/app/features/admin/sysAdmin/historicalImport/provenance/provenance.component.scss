@@ -21,25 +21,18 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 8px 12px;
+  // The fields' labels sit on their outline, half above it
+  padding-top: 8px;
   margin: 12px 0;
 }
 
-.pv-label {
-  font-size: 13px;
-  color: var(--hud-muted);
+.pv-field {
+  width: min(100%, 300px);
 }
 
-.pv-select,
-.pv-input {
-  min-height: 44px;
-  max-width: 100%;
-  padding: 0 8px;
-  border: 1px solid var(--hud-control-outline);
-  background: var(--hud-input);
-  color: var(--hud-text);
-  font: inherit;
-  font-size: 14px;
+.pv-field--key {
+  width: min(100%, 180px);
 }
 
 .pv-list {

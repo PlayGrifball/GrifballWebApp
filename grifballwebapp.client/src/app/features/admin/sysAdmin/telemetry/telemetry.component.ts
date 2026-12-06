@@ -143,8 +143,8 @@ export class TelemetryComponent implements OnInit {
       this.store.reloadTraces();
   }
 
-  setMinutes(value: string): void {
-    this.minutes.set(Number(value));
+  setMinutes(minutes: number): void {
+    this.minutes.set(minutes);
   }
 
   toggleLevel(level: LogLevel): void {
@@ -156,8 +156,8 @@ export class TelemetryComponent implements OnInit {
     this.search.set(this.searchDraft().trim());
   }
 
-  setLimit(value: string): void {
-    this.limit.set(Number(value));
+  setLimit(limit: number): void {
+    this.limit.set(limit);
   }
 
   toggleLine(entry: LogEntryDto): void {

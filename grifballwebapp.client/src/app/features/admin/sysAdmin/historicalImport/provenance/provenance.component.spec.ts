@@ -1,8 +1,9 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import type { HistoricalProvenanceDto } from '@api/models';
-import { kindLabel, ProvenanceComponent } from './provenance.component';
+import { kindLabel, ProvenanceComponent, ProvenanceEntities } from './provenance.component';
 import { ProvenanceStore } from './provenance.store';
+import { chooseOption, optionLabels } from '@shared/testing/matSelect';
 
 const row = (over: Partial<HistoricalProvenanceDto> = {}): HistoricalProvenanceDto => ({
   historicalProvenanceID: 1, entity: 'User', entityKey: '4182', kind: 'Created', recordedAt: '2026-11-28T12:00:00Z',
@@ -40,9 +41,10 @@ describe('ProvenanceComponent', () => {
     component.lookUp();
     expect(component.query()).toBeNull();
 
-    const entity = el().querySelector('#pv-entity') as HTMLSelectElement;
-    entity.value = 'Team';
-    entity.dispatchEvent(new Event('change'));
+    const entity = el().querySelector('#pv-entity')!;
+    expect(entity.closest('mat-form-field')!.querySelector('mat-label')!.textContent!.trim()).toBe('Type');
+    expect(optionLabels(fixture, entity)).toEqual([...ProvenanceEntities]);
+    chooseOption(fixture, entity, 'Team');
     const key = el().querySelector('#pv-key') as HTMLInputElement;
     key.value = ' 7 ';
     key.dispatchEvent(new Event('input'));

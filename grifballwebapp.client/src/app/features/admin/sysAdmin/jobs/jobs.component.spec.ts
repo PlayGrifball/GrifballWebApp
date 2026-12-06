@@ -6,6 +6,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { durationText, JobsComponent, splitInterval } from './jobs.component';
 import { intervalText, JOBS_POLL_MS } from './jobs.store';
 import type { JobDto, JobRunDto, JobsOverviewDto, JobStatusDto } from '@api/models';
+import { chooseOption, optionLabels, selectedText } from '@shared/testing/matSelect';
 
 function status(changes: Partial<JobStatusDto> = {}): JobStatusDto {
   return {
@@ -142,7 +143,10 @@ describe('JobsComponent', () => {
     const runRows = Array.from(panel.querySelectorAll('[aria-label="Recent runs"] tbody tr')).map(r => Array.from(r.querySelectorAll('td')).map(text));
     expect(runRows.map(r => [r[1], r[2], r[4]])).toEqual([['180 ms', 'Succeeded', 'Schedule'], ['180 ms', 'FailedThe sheet went private', 'Run now']]);
     expect((panel.querySelector<HTMLInputElement>('input[aria-label="Interval"]')!).value).toBe('1');
-    expect((panel.querySelector<HTMLSelectElement>('.jb-schedule select')!).value).toBe('days');
+    const unitList = panel.querySelector('.jb-schedule mat-select')!;
+    expect(await selectedText(fixture, unitList)).toBe('days');
+    expect(unitList.closest('mat-form-field')!.querySelector('mat-label')!.textContent!.trim()).toBe('Unit');
+    expect(optionLabels(fixture, unitList)).toEqual(['seconds', 'minutes', 'hours', 'days']);
     expect(button('Save').disabled).toBeTrue();
     expect(button('Reset to default (every 1 day)')).toBeTruthy();
   });
@@ -206,28 +210,27 @@ describe('JobsComponent', () => {
     await load([job('historical-refresh', { intervalSeconds: 86400 }), job('xbox-placeholders', { intervalSeconds: 600 })]);
     await details('historical-refresh');
     const interval = () => el().querySelector<HTMLInputElement>('input[aria-label="Interval"]')!;
-    const unit = () => el().querySelector<HTMLSelectElement>('.jb-schedule select')!;
+    const unit = () => el().querySelector('.jb-schedule mat-select')!;
+    const typed = async () => [interval().value, await selectedText(fixture, unit())];
     interval().value = '120';
     interval().dispatchEvent(new Event('input'));
-    unit().value = 'minutes';
-    unit().dispatchEvent(new Event('change'));
+    chooseOption(fixture, unit(), 'minutes');
     await settle();
 
     await details('xbox-placeholders');
-    expect([interval().value, unit().value]).toEqual(['10', 'minutes']);
+    expect(await typed()).toEqual(['10', 'minutes']);
 
     await details('historical-refresh');
-    expect([interval().value, unit().value]).toEqual(['120', 'minutes']);
+    expect(await typed()).toEqual(['120', 'minutes']);
 
     // Set back to its schedule, the edit isn't kept
     interval().value = '1';
     interval().dispatchEvent(new Event('input'));
-    unit().value = 'days';
-    unit().dispatchEvent(new Event('change'));
+    chooseOption(fixture, unit(), 'days');
     await settle();
     await details('xbox-placeholders');
     await details('historical-refresh');
-    expect([interval().value, unit().value]).toEqual(['1', 'days']);
+    expect(await typed()).toEqual(['1', 'days']);
   });
 
   it('keeps no draft of an interval left untouched: a schedule changed meanwhile shows when the job opens again', async () => {
@@ -244,7 +247,7 @@ describe('JobsComponent', () => {
 
     await details('historical-refresh');
     expect(el().querySelector<HTMLInputElement>('input[aria-label="Interval"]')!.value).toBe('6');
-    expect(el().querySelector<HTMLSelectElement>('.jb-schedule select')!.value).toBe('hours');
+    expect(await selectedText(fixture, el().querySelector('.jb-schedule mat-select')!)).toBe('hours');
   });
 
   it('changes how often a job runs, and resets it', async () => {
@@ -254,9 +257,7 @@ describe('JobsComponent', () => {
     const input = el().querySelector<HTMLInputElement>('input[aria-label="Interval"]')!;
     input.value = '12';
     input.dispatchEvent(new Event('input'));
-    const unit = el().querySelector<HTMLSelectElement>('.jb-schedule select')!;
-    unit.value = 'hours';
-    unit.dispatchEvent(new Event('change'));
+    chooseOption(fixture, el().querySelector('.jb-schedule mat-select')!, 'hours');
     await settle();
     button('Save').click();
     await answer('/api/jobs/recurring/historical-refresh/interval', { intervalSeconds: 43200 });
@@ -288,7 +289,7 @@ describe('JobsComponent', () => {
     await settle();
 
     expect(el().querySelector<HTMLInputElement>('input[aria-label="Interval"]')!.value).toBe('10');
-    expect(el().querySelector<HTMLSelectElement>('.jb-schedule select')!.value).toBe('minutes');
+    expect(await selectedText(fixture, el().querySelector('.jb-schedule mat-select')!)).toBe('minutes');
   });
 
   it('resets a job without a default to a minute', async () => {
@@ -302,15 +303,13 @@ describe('JobsComponent', () => {
     await settle();
 
     expect(el().querySelector<HTMLInputElement>('input[aria-label="Interval"]')!.value).toBe('1');
-    expect(el().querySelector<HTMLSelectElement>('.jb-schedule select')!.value).toBe('minutes');
+    expect(await selectedText(fixture, el().querySelector('.jb-schedule mat-select')!)).toBe('minutes');
   });
 
   it('refuses an interval under 5 seconds', async () => {
     await load([job('historical-refresh')]);
     await details('historical-refresh');
-    const unit = el().querySelector<HTMLSelectElement>('.jb-schedule select')!;
-    unit.value = 'seconds';
-    unit.dispatchEvent(new Event('change'));
+    chooseOption(fixture, el().querySelector('.jb-schedule mat-select')!, 'seconds');
     const input = el().querySelector<HTMLInputElement>('input[aria-label="Interval"]')!;
     input.value = '2';
     input.dispatchEvent(new Event('input'));

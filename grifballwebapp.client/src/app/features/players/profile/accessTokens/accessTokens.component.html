@@ -8,27 +8,27 @@
   </p>
 
   <form class="at-form" [formGroup]="form" (ngSubmit)="create()">
-    <div class="at-field">
-      <label class="at-label" for="at-name">Name</label>
-      <input id="at-name" class="at-input" type="text" maxlength="100" autocomplete="off" placeholder="Claude Code" formControlName="name">
-    </div>
-    <div class="at-field">
-      <label class="at-label" for="at-days">Lasts</label>
-      <select id="at-days" class="at-input" formControlName="days">
+    <mat-form-field appearance="outline" class="hud-field-inline at-field" subscriptSizing="dynamic">
+      <mat-label>Name</mat-label>
+      <input matInput id="at-name" type="text" maxlength="100" autocomplete="off" placeholder="Claude Code" formControlName="name">
+    </mat-form-field>
+    <mat-form-field appearance="outline" class="hud-field-inline at-field at-field--days" subscriptSizing="dynamic">
+      <mat-label>Lasts</mat-label>
+      <mat-select id="at-days" formControlName="days">
         @for (d of lifetimes; track d) {
-          <option [ngValue]="d">{{d}} days</option>
+          <mat-option [value]="d">{{d}} days</mat-option>
         }
-      </select>
-    </div>
-    <div class="at-field">
-      <label class="at-label" for="at-scope">Where</label>
-      <select id="at-scope" class="at-input" formControlName="scope">
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" class="hud-field-inline at-field" subscriptSizing="dynamic">
+      <mat-label>Where</mat-label>
+      <mat-select id="at-scope" formControlName="scope">
         @for (s of scopes; track s.value) {
-          <option [ngValue]="s.value">{{s.label}}</option>
+          <mat-option [value]="s.value">{{s.label}}</mat-option>
         }
-      </select>
-    </div>
-    <div class="at-field at-field--checkbox">
+      </mat-select>
+    </mat-form-field>
+    <div class="at-checkbox">
       <mat-checkbox id="at-readonly" formControlName="readOnly">Read-only</mat-checkbox>
     </div>
     <button type="submit" class="hud-btn at-btn" [disabled]="!canCreate()">Make a token</button>

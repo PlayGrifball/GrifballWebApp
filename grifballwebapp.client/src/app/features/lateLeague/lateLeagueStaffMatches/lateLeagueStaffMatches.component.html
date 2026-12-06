@@ -41,22 +41,26 @@
             }
           </div>
           <div class="staff-match__swap">
-            <label>Swap
-              <select (change)="pick(m.matchID, 'home', $event)" [attr.aria-label]="'Home player to swap in match ' + m.matchID">
-                <option value="">Home player</option>
+            <span>Swap</span>
+            <mat-form-field appearance="outline" class="hud-field-inline staff-match__pick" subscriptSizing="dynamic">
+              <mat-select placeholder="Home player" [value]="swaps()[m.matchID]?.home ?? null" [canSelectNullableOptions]="true"
+                          (selectionChange)="pick(m.matchID, 'home', $event.value)" [aria-label]="'Home player to swap in match ' + m.matchID">
+                <mat-option [value]="null">Home player</mat-option>
                 @for (p of m.home; track p.userID) {
-                  @if (!p.kicked) {<option [value]="p.userID" [selected]="swaps()[m.matchID]?.home === p.userID">{{nameOf(p)}}</option>}
+                  @if (!p.kicked) {<mat-option [value]="p.userID">{{nameOf(p)}}</mat-option>}
                 }
-              </select>
-            </label>
-            <label>with
-              <select (change)="pick(m.matchID, 'away', $event)" [attr.aria-label]="'Away player to swap in match ' + m.matchID">
-                <option value="">Away player</option>
+              </mat-select>
+            </mat-form-field>
+            <span>with</span>
+            <mat-form-field appearance="outline" class="hud-field-inline staff-match__pick" subscriptSizing="dynamic">
+              <mat-select placeholder="Away player" [value]="swaps()[m.matchID]?.away ?? null" [canSelectNullableOptions]="true"
+                          (selectionChange)="pick(m.matchID, 'away', $event.value)" [aria-label]="'Away player to swap in match ' + m.matchID">
+                <mat-option [value]="null">Away player</mat-option>
                 @for (p of m.away; track p.userID) {
-                  @if (!p.kicked) {<option [value]="p.userID" [selected]="swaps()[m.matchID]?.away === p.userID">{{nameOf(p)}}</option>}
+                  @if (!p.kicked) {<mat-option [value]="p.userID">{{nameOf(p)}}</mat-option>}
                 }
-              </select>
-            </label>
+              </mat-select>
+            </mat-form-field>
             <button type="button" class="hud-btn" [disabled]="busy() || !canSwap(m.matchID)" (click)="swap(m.matchID)">Swap sides</button>
           </div>
         </article>

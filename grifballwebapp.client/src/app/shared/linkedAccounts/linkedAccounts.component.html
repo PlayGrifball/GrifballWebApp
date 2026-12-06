@@ -49,13 +49,13 @@
 
   @if (userID() !== undefined) {
     <form class="linked-add" [formGroup]="addForm" (ngSubmit)="add()">
-      <label>
-        <span>Add a login</span>
-        <select formControlName="provider" aria-label="Provider">
-          <option value="Xbox">Xbox (XUID)</option>
-          <option value="Discord">Discord (user ID)</option>
-        </select>
-      </label>
+      <mat-form-field appearance="outline" class="hud-field-inline linked-add__provider" subscriptSizing="dynamic">
+        <mat-label>Add a login</mat-label>
+        <mat-select formControlName="provider" aria-label="Provider">
+          <mat-option value="Xbox">Xbox (XUID)</mat-option>
+          <mat-option value="Discord">Discord (user ID)</mat-option>
+        </mat-select>
+      </mat-form-field>
       <input type="text" inputmode="numeric" maxlength="20" autocomplete="off" aria-label="The account's ID" placeholder="ID"
              formControlName="key">
       <mat-checkbox formControlName="main">Make it the main one</mat-checkbox>

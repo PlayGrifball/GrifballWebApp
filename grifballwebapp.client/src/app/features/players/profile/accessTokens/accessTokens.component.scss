@@ -5,35 +5,24 @@
 .at-form {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   gap: 12px 16px;
+  // The fields' labels sit on their outline, half above it
+  padding-top: 8px;
   margin: 12px 0;
 }
 
 .at-field {
+  width: min(100%, 300px);
+}
+
+.at-field--days {
+  width: min(100%, 160px);
+}
+
+.at-checkbox {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.at-field--checkbox {
-  flex-direction: row;
   align-items: center;
-}
-
-.at-label {
-  font-size: var(--hud-text-sm);
-  color: var(--hud-muted);
-}
-
-.at-input {
-  min-height: var(--hud-input-height);
-  min-width: 240px;
-  padding: 0 12px;
-  font-size: var(--hud-text-table);
-  border: 1px solid var(--hud-border);
-  background: transparent;
-  color: inherit;
 }
 
 .at-btn {

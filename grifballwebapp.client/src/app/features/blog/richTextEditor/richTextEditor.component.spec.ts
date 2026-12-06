@@ -1,7 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Observable, of, Subject, throwError } from 'rxjs';
-import { MAX_IMAGE_BYTES, RichTextDocument } from '../richText';
+import { FONT_FAMILIES, FONT_SIZES, MAX_IMAGE_BYTES, RichTextDocument } from '../richText';
 import { RichTextEditorComponent } from './richTextEditor.component';
+import { chooseOption, optionLabels, selectedText } from '@shared/testing/matSelect';
 
 const hello = '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Hello"}]}]}';
 
@@ -82,6 +83,57 @@ describe('RichTextEditorComponent', () => {
     component.font('');
 
     expect(markTypes()).toEqual([]);
+  });
+
+  /** A toolbar list, by its label. */
+  const picker = (label: string) => Array.from(element.querySelectorAll('.toolbar mat-form-field'))
+    .find(f => f.querySelector('mat-label')!.textContent!.trim() === label)!.querySelector<HTMLElement>('mat-select')!;
+  const frame = () => new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
+
+  /** Picks from a toolbar list as a user does: the list takes the focus from the text, and the text gets it back. */
+  async function pickFrom(label: string, option: string): Promise<void> {
+    picker(label).focus();
+    chooseOption(fixture, picker(label), option);
+    await frame();
+    await fixture.whenStable();
+  }
+
+  it('offers the block styles, sizes and fonts, each labelled, showing what the cursor is in', async () => {
+    expect(optionLabels(fixture, picker('Style'))).toEqual(['Text', 'Heading 1', 'Heading 2', 'Heading 3']);
+    expect(optionLabels(fixture, picker('Size'))).toEqual(['Normal', ...FONT_SIZES.map(o => o.label)]);
+    expect(optionLabels(fixture, picker('Font'))).toEqual(['Site font', ...FONT_FAMILIES.map(o => o.label)]);
+    expect([await selectedText(fixture, picker('Style')), await selectedText(fixture, picker('Size')), await selectedText(fixture, picker('Font'))])
+      .toEqual(['Text', 'Normal', 'Site font']);
+  });
+
+  it('applies a size and a font picked from the lists to the text that was selected, and gives it the focus back', async () => {
+    // "He" of "Hello"
+    component['editor']!.commands.setTextSelection({ from: 1, to: 3 });
+
+    await pickFrom('Size', 'Huge');
+    await pickFrom('Font', 'Georgia');
+
+    const sized = text().querySelector<HTMLElement>('span[style]')!;
+    expect(sized.textContent).toBe('He');
+    expect(sized.style.fontSize).toBe('3rem');
+    expect(sized.style.fontFamily).toContain('Georgia');
+    expect(document.activeElement).toBe(text());
+    expect(await selectedText(fixture, picker('Size'))).toBe('Huge');
+
+    await pickFrom('Size', 'Normal');
+    await pickFrom('Font', 'Site font');
+    expect(markTypes()).toEqual([]);
+  });
+
+  it('turns the block into the style picked from the list', async () => {
+    selectAll();
+
+    await pickFrom('Style', 'Heading 2');
+    expect(text().querySelector('h2')!.textContent).toBe('Hello');
+    expect(await selectedText(fixture, picker('Style'))).toBe('Heading 2');
+
+    await pickFrom('Style', 'Text');
+    expect(text().querySelector('h2')).toBeNull();
   });
 
   it('links the selection, removes the link, and refuses another kind of address', async () => {
