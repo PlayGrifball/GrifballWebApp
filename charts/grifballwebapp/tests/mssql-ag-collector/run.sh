@@ -7,7 +7,7 @@
 #      configuration-only witness (Express). From the primary: a row for each replica, the primary's role 1, the
 #      secondary's 2, both connected; database rows for both data replicas, synchronized, and none for the witness,
 #      which also has no synchronization health. From the secondary: only its own row. sql_exporter turns the rows
-#      into the documented series.
+#      into the documented series, the witness's last connect error -1 once its connection is idle.
 # Needs Docker, yq (mikefarah) and curl. The SQL Server image is the one values.yaml pins (mssql.image), the exporter's
 # sqlExporter.image.
 #   bash charts/grifballwebapp/tests/mssql-ag-collector/run.sh
@@ -161,11 +161,11 @@ sleep 3
 echo "--- from the primary (grif-mssql-0)"
 rows=$(sql grif-mssql-0 monitor "$replicas_q")
 echo "$rows"
-# server|ag|replica|availability_mode|role|connected|synchronization_health
-grep -qx 'grif-mssql-0|grif|grif-mssql-0|SYNCHRONOUS_COMMIT|1|1|2' <<<"$rows" && ok "the primary: role 1, connected, healthy" || fail "the primary's row"
-grep -qx 'grif-mssql-0|grif|grif-mssql-1|SYNCHRONOUS_COMMIT|2|1|2' <<<"$rows" && ok "the secondary: role 2, connected, healthy" || fail "the secondary's row"
+# server|ag|replica|availability_mode|role|connected|synchronization_health|last_connect_error
+grep -qE '^grif-mssql-0\|grif\|grif-mssql-0\|SYNCHRONOUS_COMMIT\|1\|1\|2\|[^|]*$' <<<"$rows" && ok "the primary: role 1, connected, healthy" || fail "the primary's row"
+grep -qE '^grif-mssql-0\|grif\|grif-mssql-1\|SYNCHRONOUS_COMMIT\|2\|1\|2\|[^|]*$' <<<"$rows" && ok "the secondary: role 2, connected, healthy" || fail "the secondary's row"
 if grep -q '|grif-mssql-w-0|' <<<"$rows"; then
-  grep -qE '^grif-mssql-0\|grif\|grif-mssql-w-0\|CONFIGURATION_ONLY\|[^|]*\|[^|]*\|NULL$' <<<"$rows" \
+  grep -qE '^grif-mssql-0\|grif\|grif-mssql-w-0\|CONFIGURATION_ONLY\|[^|]*\|[^|]*\|NULL\|[^|]*$' <<<"$rows" \
     && ok "the witness: CONFIGURATION_ONLY, no synchronization health" || fail "the witness's row"
 else
   ok "the witness has no replica state row"
@@ -195,10 +195,26 @@ if out=$(sql grif-mssql-w-0 monitor "$databases_q" 2>&1); then
 else fail "the database query failed on the witness: $out"; fi
 sql grif-mssql-w-0 monitor "$replicas_q" >/dev/null 2>&1 && ok "the replica query runs on the witness" || fail "the replica query failed on the witness"
 
+echo "--- the witness's connection, idle"
+# The primary's connection to the witness goes idle after 60 seconds with nothing to send: DISCONNECTED, with
+# last_connect_error_number -1. Up to three minutes for it; without it, the series is still checked for a number.
+witness_error() {
+  sql grif-mssql-0 sa "SELECT ISNULL(CAST(rs.last_connect_error_number AS varchar(12)), 'NULL') FROM sys.dm_hadr_availability_replica_states rs JOIN sys.availability_replicas ar ON ar.replica_id = rs.replica_id WHERE ar.replica_server_name = N'grif-mssql-w-0'"
+}
+idle=""
+for i in $(seq 1 90); do [[ "$(witness_error)" = -1 ]] && { idle=1; break; }; sleep 2; done
+if [[ -n "$idle" ]]; then ok "the witness's connection went idle (-1)"; else echo "note: the witness's connection didn't go idle in time (last_connect_error_number $(witness_error))"; fi
+
 echo "--- sql_exporter on the primary"
 scrape grif-mssql-0
 grep '^mssql_ag_' "$work/metrics.txt" || true
-for m in replica_role replica_connected replica_synchronization_health database_synchronization_state \
+witness_series='^mssql_ag_replica_last_connect_error\{ag="grif",availability_mode="CONFIGURATION_ONLY",replica="grif-mssql-w-0",server="grif-mssql-0"\}'
+if [[ -n "$idle" ]]; then
+  has "$witness_series -1\$" && ok "the witness's last connect error series is -1 (idle)" || fail "the witness's last connect error series isn't -1"
+else
+  has "$witness_series -?[0-9]+\$" && ok "the witness's last connect error series has a number" || fail "no last connect error series for the witness"
+fi
+for m in replica_role replica_connected replica_synchronization_health replica_last_connect_error database_synchronization_state \
   database_log_send_queue_bytes database_redo_queue_bytes database_secondary_lag_seconds database_commit_lag_seconds; do
   has "^mssql_ag_$m\{" && ok "mssql_ag_$m" || fail "no mssql_ag_$m series"
 done
