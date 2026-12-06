@@ -419,7 +419,7 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
     {
         await AddAccounts();
         Answers(First, new HaloApiResultContainer<List<GruntUser>, HaloApiErrorContainer>([], null!));
-        Answers(Second, Error(503));
+        Answers(Second, Error(429));
 
         await Assert.ThrowsAsync<GamertagRefreshException>(() => Service().RefreshAllAsync());
 
@@ -883,6 +883,9 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
     public async Task RefreshAll_WhenTheRunGaveUp_DoesNotReAskBrokenAccounts()
     {
         await AddAccounts();
+        Context.XboxUsers.Add(XboxUser.FromXbox(2535400000000003, "Third"));
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
         await StampBroken(First, Now.AddDays(-40));
         _halo.Users(Arg.Any<IEnumerable<string>>()).Returns(Error(429));
 
