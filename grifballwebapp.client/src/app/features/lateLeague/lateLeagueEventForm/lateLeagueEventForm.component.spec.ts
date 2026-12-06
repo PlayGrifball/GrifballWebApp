@@ -4,6 +4,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import type { LateLeagueEventDto } from '@api/models';
 import { LateLeagueEventFormComponent, optionalID } from './lateLeagueEventForm.component';
+import { METRIC_OPTIONS } from '../lateLeagueEventText';
+import { chooseOption, optionLabels, selectedText } from '@shared/testing/matSelect';
 
 const event = (overrides: Partial<LateLeagueEventDto> = {}): LateLeagueEventDto => ({
   lateLeagueEventID: 4, name: 'Winter wins', description: 'Most wins', startsAt: '2026-12-01T20:00:00Z', endsAt: '2026-12-08T20:00:00Z',
@@ -16,12 +18,16 @@ describe('LateLeagueEventFormComponent', () => {
   let http: HttpTestingController;
   let navigate: jasmine.Spy;
   const el = () => fixture.nativeElement as HTMLElement;
-  const input = (formControlName: string) => el().querySelector(`[formcontrolname="${formControlName}"]`) as HTMLInputElement & HTMLSelectElement;
+  const input = (formControlName: string) => el().querySelector<HTMLInputElement>(`[formcontrolname="${formControlName}"]`)!;
   const type = (formControlName: string, value: string) => {
     const control = input(formControlName);
     control.value = value;
-    control.dispatchEvent(new Event(control.tagName === 'SELECT' ? 'change' : 'input'));
+    control.dispatchEvent(new Event('input'));
   };
+  const select = (formControlName: string) => el().querySelector(`mat-select[formcontrolname="${formControlName}"]`)!;
+  const choose = (formControlName: string, label: string) => chooseOption(fixture, select(formControlName), label);
+  const picked = (formControlName: string) => selectedText(fixture, select(formControlName));
+  const disabled = (formControlName: string) => select(formControlName).getAttribute('aria-disabled') === 'true';
 
   function create(eventID?: string): void {
     TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([])] });
@@ -49,12 +55,13 @@ describe('LateLeagueEventFormComponent', () => {
       await loaded();
     });
 
-    it('starts empty, as a new event', () => {
+    it('starts empty, as a new event', async () => {
       expect(el().querySelector('h1')!.textContent!.trim()).toBe('New event');
       expect(input('name').value).toBe('');
-      expect(input('metric').value).toBe('Wins');
+      expect(await picked('metric')).toBe('Wins');
+      expect(optionLabels(fixture, select('metric'))).toEqual(METRIC_OPTIONS.map(o => o.label));
       expect(el().querySelector('button[type="submit"]')!.textContent).toContain('Make event');
-      expect(el().querySelector('select[formcontrolname="medalID"]')).toBeNull();
+      expect(select('medalID')).toBeNull();
     });
 
     it('makes nothing until it has a name and both times', () => {
@@ -109,26 +116,26 @@ describe('LateLeagueEventFormComponent', () => {
     });
 
     it('asks for the medal of a medal event, from the list, and drops it when the metric changes', async () => {
-      type('metric', 'Medal');
-      fixture.detectChanges();
-      const options = Array.from(el().querySelectorAll('select[formcontrolname="medalID"] option')).map(o => o.textContent!.trim());
-      expect(options).toEqual(['Pick a medal', 'Killing Spree', 'Pancake']);
+      choose('metric', 'Medal');
+      expect(await picked('medalID')).toBe('Pick a medal');
+      expect(optionLabels(fixture, select('medalID'))).toEqual(['Pick a medal', 'Killing Spree', 'Pancake']);
 
       type('name', 'Medals');
       type('startsAt', '2026-12-01T20:00');
       type('endsAt', '2026-12-08T20:00');
-      (el().querySelector('select[formcontrolname="medalID"]') as HTMLSelectElement).selectedIndex = 2;
-      el().querySelector('select[formcontrolname="medalID"]')!.dispatchEvent(new Event('change'));
-      fixture.detectChanges();
+      choose('medalID', 'Pancake');
+      choose('medalID', 'Pick a medal');
+      expect(fixture.componentInstance.form.controls.medalID.value).toBeNull();
+      expect(await picked('medalID')).toBe('Pick a medal');
+      choose('medalID', 'Pancake');
       (el().querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
       const made = http.expectOne('/api/late-league/events');
       expect(made.request.body).toEqual(jasmine.objectContaining({ metric: 'Medal', medalID: 8, description: null }));
       made.flush(event());
       await fixture.whenStable();
 
-      type('metric', 'Kills');
-      fixture.detectChanges();
-      expect(el().querySelector('select[formcontrolname="medalID"]')).toBeNull();
+      choose('metric', 'Kills');
+      expect(select('medalID')).toBeNull();
     });
 
     it('says why a save was refused, and stays', async () => {
@@ -180,7 +187,7 @@ describe('LateLeagueEventFormComponent', () => {
       expect(input('startsAt').value).toBe('2026-12-01T15:00');
       expect(input('endsAt').value).toBe('2026-12-08T15:00');
       expect(input('minGames').value).toBe('3');
-      expect(input('metric').disabled).toBeFalse();
+      expect(disabled('metric')).toBeFalse();
       expect(el().querySelector('.hud-muted')).toBeNull();
 
       type('name', 'Renamed');
@@ -203,16 +210,16 @@ describe('LateLeagueEventFormComponent', () => {
       create('4');
       await loaded(event({ metric: 'Medal', medalID: 8, medalName: 'Pancake' }));
 
-      expect(input('metric').value).toBe('Medal');
-      expect(input('medalID').selectedOptions[0].textContent!.trim()).toBe('Pancake');
+      expect(await picked('metric')).toBe('Medal');
+      expect(await picked('medalID')).toBe('Pancake');
     });
 
     it('keeps the metric, the medal and the start of an event that has started', async () => {
       create('4');
       await loaded(event({ phase: 'Current', canDelete: false, metric: 'Medal', medalID: 7, medalName: 'Killing Spree' }));
 
-      expect(input('metric').disabled).toBeTrue();
-      expect(input('medalID').disabled).toBeTrue();
+      expect(disabled('metric')).toBeTrue();
+      expect(disabled('medalID')).toBeTrue();
       expect(input('startsAt').disabled).toBeTrue();
       expect(input('endsAt').disabled).toBeFalse();
       expect(el().textContent).toContain('This event has started');

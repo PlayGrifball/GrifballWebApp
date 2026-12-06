@@ -1,5 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatSelect, MatSelectModule } from '@angular/material/select';
 import type { ProfilePictureChoice } from '@api/models';
 import { REGIONS } from '@shared/regions';
 import { SeasonLinksComponent } from '@shared/seasonLinks/seasonLinks.component';
@@ -17,7 +19,7 @@ function apiDay(value: string): string | null {
  */
 @Component({
   selector: 'app-profile-identity',
-  imports: [DatePipe, SeasonLinksComponent, SkeletonComponent],
+  imports: [DatePipe, MatFormFieldModule, MatSelectModule, SeasonLinksComponent, SkeletonComponent],
   templateUrl: './profileIdentity.component.html',
   styleUrl: './profileIdentity.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -41,11 +43,12 @@ export class ProfileIdentityComponent {
   readonly savingRegion = this.store.savingRegion;
   readonly savingPicture = this.store.savingPicture;
 
-  setRegion(value: string): void {
-    this.store.setRegion(value ? Number(value) : null, () => this.changed.emit());
+  setRegion(regionID: number | null): void {
+    this.store.setRegion(regionID, () => this.changed.emit());
   }
 
-  setProfilePicture(select: HTMLSelectElement): void {
+  /** Saves the picture picked; the list goes back to what is saved when that fails. */
+  setProfilePicture(select: MatSelect): void {
     this.store.setProfilePicture(this.userID(), this.xboxUserID(), select.value as ProfilePictureChoice, () => this.changed.emit(), () => (select.value = this.profilePicture()));
   }
 

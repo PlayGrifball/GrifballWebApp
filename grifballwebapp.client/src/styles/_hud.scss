@@ -696,6 +696,12 @@ body {
 
 .mdc-text-field--outlined:not(.mdc-text-field--disabled) { background: var(--hud-input); }
 
+// A Material field in a row of other controls (a filter bar, a toolbar): as tall as the site's inputs, not Material's 56px.
+.mat-mdc-form-field.hud-field-inline {
+  --mat-form-field-container-height: var(--hud-input-height);
+  --mat-form-field-container-vertical-padding: calc((var(--hud-input-height) - 24px) / 2);
+}
+
 // Material's own CSS for the outlined text field's wrapper (.mdc-text-field--outlined) sets its
 // horizontal padding with a max() of an unthemed corner-radius token, which loses to a later,
 // equal-specificity Material rule here (likely from a third override chain inside its compiled

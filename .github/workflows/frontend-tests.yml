@@ -651,6 +651,24 @@ jobs:
         archive: false
         retention-days: 30
 
+    - name: Upload the late-league-event-form screenshots
+      id: sheet_late_league_event_form
+      if: ${{ !cancelled() && steps.sheets.outcome == 'success' }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        path: grifballwebapp.client/screenshots/late-league-event-form.png
+        archive: false
+        retention-days: 30
+
+    - name: Upload the blog-editor screenshots
+      id: sheet_blog_editor
+      if: ${{ !cancelled() && steps.sheets.outcome == 'success' }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        path: grifballwebapp.client/screenshots/blog-editor.png
+        archive: false
+        retention-days: 30
+
     - name: Upload the theme-dialog screenshots
       id: sheet_theme_dialog
       if: ${{ !cancelled() && steps.sheets.outcome == 'success' }}
@@ -786,6 +804,8 @@ jobs:
         SHEET_PLAYER_GRADES: ${{ steps.sheet_player_grades.outputs.artifact-url }}
         SHEET_LATE_LEAGUE: ${{ steps.sheet_late_league.outputs.artifact-url }}
         SHEET_LATE_LEAGUE_SEASON: ${{ steps.sheet_late_league_season.outputs.artifact-url }}
+        SHEET_LATE_LEAGUE_EVENT_FORM: ${{ steps.sheet_late_league_event_form.outputs.artifact-url }}
+        SHEET_BLOG_EDITOR: ${{ steps.sheet_blog_editor.outputs.artifact-url }}
         SHEET_THEME_DIALOG: ${{ steps.sheet_theme_dialog.outputs.artifact-url }}
         SHEET_HISTORICAL_IMPORT: ${{ steps.sheet_historical_import.outputs.artifact-url }}
         SHEET_JOBS: ${{ steps.sheet_jobs.outputs.artifact-url }}
@@ -802,7 +822,7 @@ jobs:
         for page in home home-signed-out season season-schedule season-bracket season-archive match match-commissioner \
             profile signup signups login user-management gamertag-claims season-manager season-editor \
             commissioner-dashboard seasons leaderboards season-teams season-teams-archive draft-board team \
-            team-history match-details player-grades late-league late-league-season theme-dialog historical-import \
+            team-history match-details player-grades late-league late-league-season late-league-event-form blog-editor theme-dialog historical-import \
             jobs telemetry database-backup infinite-client excel reschedule-request not-found toolbar-signed-in; do
           var="SHEET_$(echo "$page" | tr 'a-z-' 'A-Z_')"
           # A sheet that was not made (its test failed before its first screenshot) has no link

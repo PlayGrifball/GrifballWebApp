@@ -47,14 +47,15 @@
       <label class="player-tools__reason">Reason
         <textarea rows="2" [attr.maxlength]="maxReason" formControlName="reason"></textarea>
       </label>
-      <label>Ban from the queue
-        <select formControlName="ban">
-          <option value="none">No ban</option>
-          <option value="hours">For some hours</option>
-          <option value="days">For some days</option>
-          <option value="untilLifted">Until lifted</option>
-        </select>
-      </label>
+      <mat-form-field appearance="outline" class="hud-field-inline player-tools__ban" subscriptSizing="dynamic">
+        <mat-label>Ban from the queue</mat-label>
+        <mat-select formControlName="ban">
+          <mat-option value="none">No ban</mat-option>
+          <mat-option value="hours">For some hours</mat-option>
+          <mat-option value="days">For some days</mat-option>
+          <mat-option value="untilLifted">Until lifted</mat-option>
+        </mat-select>
+      </mat-form-field>
       @if (asksAmount()) {
         <label>{{strikeForm.controls.ban.value === 'hours' ? 'Hours' : 'Days'}}
           <input type="number" min="1" [attr.max]="maxAmount()" formControlName="amount" />

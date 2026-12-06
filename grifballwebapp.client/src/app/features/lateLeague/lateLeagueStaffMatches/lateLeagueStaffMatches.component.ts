@@ -1,5 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 import type { StaffMatchPlayerDto } from '@api/models';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
@@ -31,7 +33,7 @@ export const ACTION_WORDS: Record<MatchAction, { question: string; yes: string }
   selector: 'app-late-league-staff-matches',
   templateUrl: 'lateLeagueStaffMatches.component.html',
   styleUrl: 'lateLeagueStaffMatches.component.scss',
-  imports: [RouterLink, DatePipe, SkeletonComponent],
+  imports: [RouterLink, DatePipe, MatFormFieldModule, MatSelectModule, SkeletonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [LateLeagueStaffMatchesStore],
 })
@@ -77,9 +79,8 @@ export class LateLeagueStaffMatchesComponent {
   }
 
   /** The player picked on a side of a match to swap (none for the empty choice). */
-  pick(matchID: number, side: 'home' | 'away', event: Event): void {
-    const value = Number.parseInt((event.target as HTMLSelectElement).value, 10);
-    this.swaps.update(all => ({ ...all, [matchID]: { ...all[matchID], [side]: Number.isNaN(value) ? undefined : value } }));
+  pick(matchID: number, side: 'home' | 'away', userID: number | null): void {
+    this.swaps.update(all => ({ ...all, [matchID]: { ...all[matchID], [side]: userID ?? undefined } }));
   }
 
   /** Both sides have a player picked. */

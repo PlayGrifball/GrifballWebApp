@@ -6,6 +6,7 @@ import { provideRouter } from '@angular/router';
 import { LiveService } from '@core/live/live.service';
 import type { StaffMatchDto } from '@api/models';
 import { LateLeagueStaffMatchesComponent } from './lateLeagueStaffMatches.component';
+import { chooseOption, optionLabels, selectedText } from '@shared/testing/matSelect';
 
 describe('LateLeagueStaffMatchesComponent', () => {
   let fixture: ComponentFixture<LateLeagueStaffMatchesComponent>;
@@ -21,12 +22,8 @@ describe('LateLeagueStaffMatchesComponent', () => {
   const text = () => el().textContent!.replace(/\s+/g, ' ');
   const buttonNamed = (name: string) => Array.from(el().querySelectorAll('button')).find(b => b.textContent!.trim() === name)!;
   const list = () => http.expectOne('/api/late-league/staff/matches');
-  const selectIn = (label: string) => el().querySelector<HTMLSelectElement>(`select[aria-label^="${label}"]`)!;
-  const choose = (select: HTMLSelectElement, value: string) => {
-    select.value = value;
-    select.dispatchEvent(new Event('change'));
-    fixture.detectChanges();
-  };
+  const selectIn = (side: string) => el().querySelector(`mat-select[aria-label^="${side}"]`)!;
+  const choose = (select: Element, label: string) => chooseOption(fixture, select, label);
 
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -131,15 +128,17 @@ describe('LateLeagueStaffMatchesComponent', () => {
     expect(text()).toContain('1 player back at the front of the queue.');
   });
 
-  it('swaps the two players picked, one of each side, and never offers a kicked one', () => {
+  it('swaps the two players picked, one of each side, and never offers a kicked one', async () => {
     list().flush([match]);
     fixture.detectChanges();
-    expect(Array.from(selectIn('Home').options).map(o => o.textContent!.trim())).toEqual(['Home player', 'Alice']);
+    expect(optionLabels(fixture, selectIn('Home'))).toEqual(['Home player', 'Alice']);
+    expect(await selectedText(fixture, selectIn('Home'))).toBe('Home player');
+    expect(selectIn('Away').getAttribute('aria-label')).toBe('Away player to swap in match 12');
     expect(buttonNamed('Swap sides').disabled).toBeTrue();
 
-    choose(selectIn('Home'), '1');
+    choose(selectIn('Home'), 'Alice');
     expect(buttonNamed('Swap sides').disabled).toBeTrue();
-    choose(selectIn('Away'), '4');
+    choose(selectIn('Away'), 'Dave');
     expect(buttonNamed('Swap sides').disabled).toBeFalse();
     buttonNamed('Swap sides').click();
 
@@ -150,14 +149,15 @@ describe('LateLeagueStaffMatchesComponent', () => {
     fixture.detectChanges();
     expect(text()).toContain('Swapped the two players in match #12.');
     expect(buttonNamed('Swap sides').disabled).toBeTrue();
+    expect(await selectedText(fixture, selectIn('Home'))).toBe('Home player');
   });
 
   it('does not swap with a side left empty, or after a player is unpicked', () => {
     list().flush([match]);
     fixture.detectChanges();
     fixture.componentInstance.swap(12);
-    choose(selectIn('Home'), '1');
-    choose(selectIn('Home'), '');
+    choose(selectIn('Home'), 'Alice');
+    choose(selectIn('Home'), 'Home player');
     expect(fixture.componentInstance.canSwap(12)).toBeFalse();
   });
 

@@ -149,6 +149,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
+  // The unit's label sits on its outline, half above it
+  padding-top: 8px;
 }
 
 .jb-field {
@@ -169,6 +171,10 @@
 
 input.jb-input {
   width: 6em;
+}
+
+.jb-unit {
+  width: 160px;
 }
 
 .jb-list {
