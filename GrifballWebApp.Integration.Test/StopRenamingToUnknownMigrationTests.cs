@@ -61,12 +61,15 @@ public class StopRenamingToUnknownMigrationTests
             Assert.That(await GamertagOf(2535400000000001), Is.EqualTo("Real One"));
             Assert.That(await HistoryOf(2535400000000001), Is.Empty);
             Assert.That(await GamertagOf(2535400000000002), Is.EqualTo("Second Name"));
-            Assert.That(await HistoryOf(2535400000000002), Is.EqualTo(new[] { "First Name" }));
+            Assert.That(await HistoryOf(2535400000000002), Is.EqualTo(new List<string> { "First Name" }));
             Assert.That(await GamertagOf(2535400000000003), Is.EqualTo("Unknown"));
-            Assert.That(await HistoryOf(2535400000000003), Is.EqualTo(new[] { "Manual Name" }));
+            Assert.That(await HistoryOf(2535400000000003), Is.EqualTo(new List<string> { "Manual Name" }));
             Assert.That(await GamertagOf(2535400000000004), Is.EqualTo("unknown"));
+            Assert.That(await _context.XboxUserGamertagChecks.AsNoTracking().OrderBy(c => c.XboxUserID).Select(c => new { c.XboxUserID, c.NoLongerResolves }).ToListAsync(),
+                Is.EqualTo(new[] { new { XboxUserID = 2535400000000001, NoLongerResolves = true }, new { XboxUserID = 2535400000000002, NoLongerResolves = true } }),
+                "Only the accounts put back are marked as no longer resolving");
             Assert.That(await GamertagOf(2535400000000005), Is.EqualTo("New Ordinary"));
-            Assert.That(await HistoryOf(2535400000000005), Is.EqualTo(new[] { "Old Ordinary" }));
+            Assert.That(await HistoryOf(2535400000000005), Is.EqualTo(new List<string> { "Old Ordinary" }));
         }
     }
 }

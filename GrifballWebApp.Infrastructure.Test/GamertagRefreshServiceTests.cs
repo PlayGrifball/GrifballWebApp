@@ -389,18 +389,6 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
     }
 
     [Test]
-    public async Task RefreshAll_DoesNotStampAnAccountHaloGaveNoGamertagFor_OrABatchThatFailed()
-    {
-        await AddAccounts();
-        Answers(First, Users(First, "Unknown"));
-        Answers(Second, Error(503));
-
-        await Assert.ThrowsAsync<GamertagRefreshException>(() => Service().RefreshAllAsync());
-
-        Assert.That(await Stamps(), Is.Empty);
-    }
-
-    [Test]
     public async Task RefreshAll_ABatchWhoseSaveFails_IsNotStamped_ButTheOthersAre()
     {
         await AddAccounts();
@@ -429,13 +417,173 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
     }
 
     [Test]
-    public async Task Check_AnAccountHaloGaveNoGamertagFor_IsNotStamped()
+    public async Task RefreshAll_DoesNotStampAnAccountHaloLeftOut_OrABatchThatFailed()
     {
         await AddAccounts();
-        Answers(First, Users(First, "Unknown"));
+        Answers(First, new HaloApiResultContainer<List<GruntUser>, HaloApiErrorContainer>([], null!));
+        Answers(Second, Error(503));
+
+        await Assert.ThrowsAsync<GamertagRefreshException>(() => Service().RefreshAllAsync());
+
+        Assert.That(await Stamps(), Is.Empty);
+    }
+
+    [Test]
+    public async Task Check_AnAccountHaloLeftOut_IsNotStamped()
+    {
+        await AddAccounts();
+        Answers(First, new HaloApiResultContainer<List<GruntUser>, HaloApiErrorContainer>([], null!));
 
         await Assert.ThrowsAsync<GamertagClaimException>(() => Service().CheckAsync("Old Name"));
 
         Assert.That(await Stamps(), Is.Empty);
+    }
+
+    private async Task<Dictionary<long, bool>> Flags()
+        => await Context.XboxUserGamertagChecks.AsNoTracking().ToDictionaryAsync(c => c.XboxUserID, c => c.NoLongerResolves);
+
+    [TestCase("Unknown")]
+    [TestCase(" unknown ")]
+    [TestCase("")]
+    [TestCase("   ")]
+    public async Task RefreshAll_UnknownOrBlank_MarksTheAccountNoLongerResolving_KeepsItsGamertag_AndStamps(string said)
+    {
+        await AddAccounts();
+        Answers(First, Users(First, said));
+        Answers(Second, Users(Second, "Same"));
+
+        await Service().RefreshAllAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await Flags(), Is.EqualTo(new Dictionary<long, bool> { [First] = true, [Second] = false }));
+            Assert.That(await Stamps(), Is.EqualTo(new Dictionary<long, DateTime> { [First] = Now, [Second] = Now }));
+            Assert.That((await Context.XboxUsers.AsNoTracking().SingleAsync(x => x.XboxUserID == First)).Gamertag, Is.EqualTo("Old Name"));
+            Assert.That(await HistoryOf(First), Is.Empty);
+        }
+    }
+
+    [Test]
+    public async Task RefreshAll_ARealAnswer_ClearsTheFlag_AndRenamesNormally()
+    {
+        await AddAccounts();
+        Context.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.First(First, Now.AddDays(-7), resolved: false));
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+        Answers(First, Users(First, "New Name"));
+        Answers(Second, Users(Second, "Same"));
+
+        await Service().RefreshAllAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await Flags(), Is.EqualTo(new Dictionary<long, bool> { [First] = false, [Second] = false }));
+            Assert.That((await Context.XboxUsers.AsNoTracking().SingleAsync(x => x.XboxUserID == First)).Gamertag, Is.EqualTo("New Name"));
+            Assert.That(await HistoryOf(First), Is.EqualTo(OldName));
+        }
+    }
+
+    [Test]
+    public async Task RefreshAll_AFailedBatch_LeavesTheFlagAlone()
+    {
+        await AddAccounts();
+        Context.XboxUserGamertagChecks.AddRange(XboxUserGamertagCheck.First(First, Now.AddDays(-7), resolved: false), XboxUserGamertagCheck.First(Second, Now.AddDays(-7)));
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+        Answers(First, Error(503));
+        Answers(Second, Error(429));
+
+        await Assert.ThrowsAsync<GamertagRefreshException>(() => Service().RefreshAllAsync());
+
+        Assert.That(await Flags(), Is.EqualTo(new Dictionary<long, bool> { [First] = true, [Second] = false }));
+    }
+
+    [Test]
+    public async Task Check_Unknown_MarksTheAccount_KeepsItsGamertag_AndSaysItNoLongerResolves()
+    {
+        await AddAccounts();
+        Answers(First, Users(First, "Unknown"));
+
+        var error = await Assert.ThrowsAsync<GamertagClaimException>(() => Service().CheckAsync("Old Name"));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(error!.Message, Is.EqualTo(GamertagRefreshService.NoLongerResolvesOnHalo));
+            Assert.That(await Flags(), Is.EqualTo(new Dictionary<long, bool> { [First] = true }));
+            Assert.That(await Stamps(), Is.EqualTo(new Dictionary<long, DateTime> { [First] = Now }));
+            Assert.That((await Context.XboxUsers.AsNoTracking().SingleAsync(x => x.XboxUserID == First)).Gamertag, Is.EqualTo("Old Name"));
+        }
+    }
+
+    [Test]
+    public async Task Check_ARealAnswer_ClearsTheFlag()
+    {
+        await AddAccounts();
+        Context.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.First(First, Now.AddDays(-7), resolved: false));
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+        Answers(First, Users(First, "Old Name"));
+
+        await Service().CheckAsync("Old Name");
+
+        Assert.That(await Flags(), Is.EqualTo(new Dictionary<long, bool> { [First] = false }));
+    }
+
+    private void AssertFailureSaid(GamertagRefreshException error, string reason)
+    {
+        var said = _log.Collector.GetSnapshot().Where(r => r.Level == LogLevel.Warning).ToList();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(error.Message, Does.Contain("First failure: ").And.Contain(reason));
+            Assert.That(said, Is.Not.Empty);
+            Assert.That(said[0].Message, Does.Contain(reason).And.Contain("1 accounts").And.Not.Contain(First.ToString()));
+        }
+    }
+
+    [Test]
+    public async Task RefreshAll_ABatchThrottledEveryTime_SaysSoAndHowManyTimes()
+    {
+        await AddAccounts();
+        _halo.Users(Arg.Any<IEnumerable<string>>()).Returns(Error(429));
+
+        var error = await Assert.ThrowsAsync<GamertagRefreshException>(() => Service().RefreshAllAsync());
+
+        AssertFailureSaid(error!, "throttled the profile lookup 2 times");
+    }
+
+    [Test]
+    public async Task RefreshAll_ABatchHaloAnswersWithAnError_SaysWhatHaloSaid()
+    {
+        await AddAccounts();
+        _halo.Users(Arg.Any<IEnumerable<string>>()).Returns(new HaloApiResultContainer<List<GruntUser>, HaloApiErrorContainer>(null!, new HaloApiErrorContainer { Code = 503, Message = "gateway down" }));
+
+        var error = await Assert.ThrowsAsync<GamertagRefreshException>(() => Service().RefreshAllAsync());
+
+        AssertFailureSaid(error!, "gateway down");
+    }
+
+    [Test]
+    public async Task RefreshAll_AnUnreachableHalo_SaysSo()
+    {
+        await AddAccounts();
+        _halo.Users(Arg.Any<IEnumerable<string>>()).Returns<HaloApiResultContainer<List<GruntUser>, HaloApiErrorContainer>>(_ => throw new HttpRequestException("connection refused"));
+
+        var error = await Assert.ThrowsAsync<GamertagRefreshException>(() => Service().RefreshAllAsync());
+
+        AssertFailureSaid(error!, "could not be reached: connection refused");
+    }
+
+    [Test]
+    public async Task RefreshAll_ASaveThatFails_SaysWhy()
+    {
+        await AddAccounts();
+        await Context.Database.ExecuteSqlRawAsync("CREATE TRIGGER refuse_rename BEFORE UPDATE ON \"XboxUsers\" BEGIN SELECT RAISE(ABORT, 'taken'); END");
+        Answers(First, Users(First, "New Name"));
+        Answers(Second, Users(Second, "Same"));
+
+        var error = await Assert.ThrowsAsync<GamertagRefreshException>(() => Service().RefreshAllAsync());
+
+        AssertFailureSaid(error!, "the save failed on a concurrent change: ");
+        Assert.That(error!.Message, Does.Contain("taken"));
     }
 }

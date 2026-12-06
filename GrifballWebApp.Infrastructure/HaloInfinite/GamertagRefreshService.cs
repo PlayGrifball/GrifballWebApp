@@ -71,6 +71,7 @@ public partial class GamertagRefreshService
     public const string Throttled = "Halo is throttling profile lookups; try again in a few minutes.";
     public const string Unknown = "No stored Xbox account is, or was, that.";
     public const string NoGamertag = "Halo gave no gamertag for that account.";
+    public const string NoLongerResolvesOnHalo = "Halo says that account no longer resolves: it gave no gamertag (Unknown), and the gamertag stored is kept.";
     private const string CouldNotAsk = "Halo couldn't be asked: ";
 
     /// <summary>Digits this long are an XUID: no gamertag is.</summary>
@@ -139,8 +140,10 @@ public partial class GamertagRefreshService
             throw new GamertagClaimException(Throttled);
         if (answer.Users is null)
             throw new GamertagClaimException(CouldNotAsk + answer.Why);
-        var checks = await ApplyAsync(answer.Users, ct);
-        return checks.Count > 0 ? checks : throw new GamertagClaimException(NoGamertag);
+        var applied = await ApplyAsync(answer.Users, ct);
+        if (applied.Checks.Count > 0)
+            return applied.Checks;
+        throw new GamertagClaimException(applied.Unresolved > 0 ? NoLongerResolvesOnHalo : NoGamertag);
     }
 
     private TimeSpan Gap => TimeSpan.FromMinutes(1) / Math.Max(1, _options.CallsPerMinute);
@@ -199,10 +202,10 @@ public partial class GamertagRefreshService
         }
         if (answer.Users is null)
             return Failed(batch, report, answer.Why ?? "Halo gave no answer");
-        List<GamertagCheckDto> checks;
+        Applied applied;
         try
         {
-            checks = await ApplyAsync(answer.Users, ct);
+            applied = await ApplyAsync(answer.Users, ct);
         }
         catch (DbUpdateException e)
         {
@@ -210,6 +213,7 @@ public partial class GamertagRefreshService
             _context.ChangeTracker.Clear();
             return Failed(batch, report, $"the save failed on a concurrent change: {e.GetBaseException().Message}");
         }
+        var checks = applied.Checks;
         report.Checked += checks.Count;
         report.Missing += batch.Length - checks.Count;
         report.Renamed.AddRange(checks.Where(c => c.Renamed));
@@ -267,38 +271,49 @@ public partial class GamertagRefreshService
     private static bool IsUnreachable(Exception e, CancellationToken ct)
         => e is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested;
 
-    /// <summary>Halo says "Unknown" for an account it cannot resolve: that is no gamertag, and no rename.</summary>
+    /// <summary>Halo says "Unknown" (or nothing) for an account it cannot resolve: that is no gamertag, and no rename.</summary>
     private static bool IsGamertag(string? gamertag)
         => !string.IsNullOrWhiteSpace(gamertag) && !string.Equals(gamertag.Trim(), "Unknown", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Stores what Halo gave: each account's gamertag when it differs, the old one into its history, and when each was checked. Saves.</summary>
-    private async Task<List<GamertagCheckDto>> ApplyAsync(List<GruntUser> users, CancellationToken ct)
+    /// <summary>What was stored: the accounts Halo gave a gamertag for, and how many it answered for without one.</summary>
+    private sealed record Applied(List<GamertagCheckDto> Checks, int Unresolved);
+
+    /// <summary>Stores what Halo gave: each account's gamertag when it differs, the old one into its history, and when each was
+    /// checked. An account Halo answered for without a gamertag keeps its own, and is marked as no longer resolving. Saves.</summary>
+    private async Task<Applied> ApplyAsync(List<GruntUser> users, CancellationToken ct)
     {
-        var given = users.Where(u => IsGamertag(u.gamertag) && long.TryParse(u.xuid, out _))
+        // Null: Halo answered without a gamertag (a real one in another entry for the account wins)
+        var given = users.Where(u => long.TryParse(u.xuid, out _))
             .GroupBy(u => long.Parse(u.xuid, CultureInfo.InvariantCulture))
-            .ToDictionary(g => g.Key, g => g.First().gamertag);
+            .ToDictionary(g => g.Key, g => g.FirstOrDefault(u => IsGamertag(u.gamertag))?.gamertag);
         var ids = given.Keys.ToList();
         var accounts = await _context.XboxUsers.WithPastGamertags().Where(x => ids.Contains(x.XboxUserID)).OrderBy(x => x.XboxUserID).ToListAsync(ct);
         var stamps = await _context.XboxUserGamertagChecks.Where(c => ids.Contains(c.XboxUserID)).ToDictionaryAsync(c => c.XboxUserID, ct);
         var now = _time.GetUtcNow().UtcDateTime;
         var checks = new List<GamertagCheckDto>();
+        var unresolved = 0;
         foreach (var account in accounts)
         {
             var gamertag = given[account.XboxUserID];
-            var check = new GamertagCheckDto { XboxUserID = account.XboxUserID, Was = account.Gamertag, Now = gamertag,
-                Renamed = XboxGamertagHistory.Normalize(account.Gamertag) != XboxGamertagHistory.Normalize(gamertag) };
-            // A new spelling alone is stored too (XboxUser.Renamed records no history for it)
-            if (account.Gamertag != gamertag)
-                account.Renamed(gamertag, now);
-            checks.Add(check);
+            if (gamertag is null)
+                unresolved++;
+            else
+            {
+                var check = new GamertagCheckDto { XboxUserID = account.XboxUserID, Was = account.Gamertag, Now = gamertag,
+                    Renamed = XboxGamertagHistory.Normalize(account.Gamertag) != XboxGamertagHistory.Normalize(gamertag) };
+                // A new spelling alone is stored too (XboxUser.Renamed records no history for it)
+                if (account.Gamertag != gamertag)
+                    account.Renamed(gamertag, now);
+                checks.Add(check);
+            }
             // Bookkeeping, saved with the batch: an account Halo answered for is stamped whether or not it changed
             if (stamps.TryGetValue(account.XboxUserID, out var stamp))
-                stamp.Checked(now);
+                stamp.Checked(now, gamertag is not null);
             else
-                _context.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.First(account.XboxUserID, now));
+                _context.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.First(account.XboxUserID, now, gamertag is not null));
         }
         await _context.SaveChangesAsync(ct);
         _context.ChangeTracker.Clear();
-        return checks;
+        return new Applied(checks, unresolved);
     }
 }

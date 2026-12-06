@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace GrifballWebApp.Migrations.SqlServer.Migrations;
 
 [DbContext(typeof(GrifballContext))]
-[Migration("20261206083300_StopRenamingToUnknown")]
+[Migration("20261206084432_StopRenamingToUnknown")]
 partial class StopRenamingToUnknown
 {
     /// <inheritdoc />
@@ -5290,6 +5290,9 @@ partial class StopRenamingToUnknown
 
                 b.Property<DateTime>("CheckedAt")
                     .HasColumnType("datetime2");
+
+                b.Property<bool>("NoLongerResolves")
+                    .HasColumnType("bit");
 
                 b.HasKey("XboxUserID");
 

@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace GrifballWebApp.Migrations.Postgres.Migrations;
 
 [DbContext(typeof(GrifballContext))]
-[Migration("20261206083430_StopRenamingToUnknown")]
+[Migration("20261206084558_StopRenamingToUnknown")]
 partial class StopRenamingToUnknown
 {
     /// <inheritdoc />
@@ -8919,6 +8919,9 @@ partial class StopRenamingToUnknown
 
                 b.Property<DateTime>("CheckedAt")
                     .HasColumnType("timestamp with time zone");
+
+                b.Property<bool>("NoLongerResolves")
+                    .HasColumnType("boolean");
 
                 b.HasKey("XboxUserID");
 

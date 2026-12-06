@@ -19,7 +19,8 @@ public partial class StopRenamingToUnknown : Migration
             columns: table => new
             {
                 XboxUserID = table.Column<long>(type: "INTEGER", nullable: false),
-                CheckedAt = table.Column<DateTime>(type: "TEXT", nullable: false)
+                CheckedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
+                NoLongerResolves = table.Column<bool>(type: "INTEGER", nullable: false)
             },
             constraints: table =>
             {
@@ -52,6 +53,12 @@ public partial class StopRenamingToUnknown : Migration
             WHERE "XboxUserID" IN (SELECT "XboxUserID" FROM "_UnknownGamertags");
 
             DELETE FROM "PastGamertags" WHERE "XboxGamertagHistoryID" IN (SELECT "HistoryID" FROM "_UnknownGamertags");
+
+            INSERT INTO "XboxUserGamertagChecks" ("XboxUserID", "CheckedAt", "NoLongerResolves")
+            SELECT t."XboxUserID", strftime('%Y-%m-%d %H:%M:%f', 'now'), 1 FROM "_UnknownGamertags" t
+            WHERE NOT EXISTS (SELECT 1 FROM "XboxUserGamertagChecks" c WHERE c."XboxUserID" = t."XboxUserID");
+
+            UPDATE "XboxUserGamertagChecks" SET "NoLongerResolves" = 1 WHERE "XboxUserID" IN (SELECT "XboxUserID" FROM "_UnknownGamertags");
 
             DROP TABLE "_UnknownGamertags";
             """);

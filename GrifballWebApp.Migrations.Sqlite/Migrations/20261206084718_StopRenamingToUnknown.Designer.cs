@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace GrifballWebApp.Migrations.Sqlite.Migrations;
 
 [DbContext(typeof(GrifballContext))]
-[Migration("20261206083553_StopRenamingToUnknown")]
+[Migration("20261206084718_StopRenamingToUnknown")]
 partial class StopRenamingToUnknown
 {
     /// <inheritdoc />
@@ -9225,6 +9225,9 @@ partial class StopRenamingToUnknown
 
                 b.Property<DateTime>("CheckedAt")
                     .HasColumnType("TEXT");
+
+                b.Property<bool>("NoLongerResolves")
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("XboxUserID");
 
