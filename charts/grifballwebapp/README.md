@@ -465,8 +465,8 @@ controller its cluster manager, in place of Pacemaker. It needs `availabilityMod
   replica](https://learn.microsoft.com/sql/linux/business-continuity/availability-groups/configure-custom-logic):
   SQL Server Express (`witness.edition`, free), no user databases, a small volume of its own (`witness.size`) for
   `master`, where the group's configuration lives, and environment variables of its own (`witness.extraEnv`;
-  `mssql.extraEnv` is the replicas' only). The majority also fences: a primary cut off from the other two
-  can't commit, so nothing is written on the losing side.
+  `mssql.extraEnv` is the replicas' only; neither may repeat a variable the chart sets, or the render fails). The
+  majority also fences: a primary cut off from the other two can't commit, so nothing is written on the losing side.
 - **A lost primary.** With no replica claiming the primary role for `afterSeconds` (30), the controller promotes
   one (`ALTER AVAILABILITY GROUP ... FAILOVER`, never the forced kind): the last primary if it is back, else a
   secondary it last saw synchronized (labelled `grif.playgrifball.com/mssql-synchronized: "true"`), else, with every
@@ -623,7 +623,8 @@ can be paused with `suspend: true` (`migrations.backup.scheduled.suspend`, `migr
 it stays, runnable by hand with `kubectl create job --from=cronjob/grif-backup` (or `grif-backup-retention`).
 Every CronJob's schedule (these, and the log backups below) is in `migrations.backup.timeZone`, an IANA name such as `Etc/UTC`
 set as the CronJob's `spec.timeZone`. Empty, the default, sets none: schedules then follow the kube-controller-manager's
-local time zone, which isn't necessarily UTC.
+local time zone, which isn't necessarily UTC. The schema refuses a value not shaped like a zone name (an offset
+such as `UTC+1`: use `Etc/GMT-1`), but not a misspelt one, which the API server rejects at apply, failing the sync.
 
 **Log backups and the recovery model** (SQL Server). With the chart's own SQL Server, the Job sets the
 database's recovery model on every deploy; an external server's is left to its owner. SIMPLE by default, where SQL Server truncates the log itself and a restore goes back to a full

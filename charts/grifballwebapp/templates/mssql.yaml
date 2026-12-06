@@ -380,6 +380,10 @@ spec:
                 secretKeyRef:
                   name: {{ include "grif.secretName" (dict "secretName" $m.saPassword.secretName "root" .) }}
                   key: {{ $m.saPassword.key }}
+            {{- $builtin := list "ACCEPT_EULA" "SA_PASSWORD" }}
+            {{- if $agOn }}{{ $builtin = append $builtin "MSSQL_ENABLE_HADR" }}{{ end }}
+            {{- if $m.edition }}{{ $builtin = append $builtin "MSSQL_PID" }}{{ end }}
+            {{- include "grif.checkExtraEnv" (dict "env" $m.extraEnv "builtin" $builtin "value" "mssql.extraEnv") }}
             {{- with $m.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

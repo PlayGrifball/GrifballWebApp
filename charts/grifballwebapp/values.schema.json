@@ -847,7 +847,7 @@
           "properties": {
             "enabled": { "type": "boolean" },
             "directory": { "type": "string" },
-            "timeZone": { "type": "string" },
+            "timeZone": { "type": "string", "pattern": "^(|GMT[+-]0|[A-Za-z][A-Za-z0-9_]*(/[A-Za-z0-9_+-]+)*)$" },
             "volume": {
               "type": "object",
               "additionalProperties": false,

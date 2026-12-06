@@ -413,6 +413,7 @@ spec:
                 secretKeyRef:
                   name: {{ include "grif.secretName" (dict "secretName" $m.saPassword.secretName "root" .) }}
                   key: {{ $m.saPassword.key }}
+            {{- include "grif.checkExtraEnv" (dict "env" $w.extraEnv "builtin" (list "ACCEPT_EULA" "MSSQL_ENABLE_HADR" "MSSQL_PID" "SA_PASSWORD") "value" "mssql.availabilityGroup.automaticFailover.witness.extraEnv") }}
             {{- with $w.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

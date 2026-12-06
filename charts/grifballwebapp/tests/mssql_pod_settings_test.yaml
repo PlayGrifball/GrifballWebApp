@@ -85,4 +85,53 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].env
           content: { name: MSSQL_MEMORY_LIMIT_MB, value: "1024" }
+      - lengthEqual: { path: "spec.template.spec.containers[0].env", count: 5 }
       - equal: { path: "spec.template.spec.containers[0].env[0].name", value: ACCEPT_EULA }
+      - equal: { path: "spec.template.spec.containers[0].env[3].name", value: SA_PASSWORD }
+      - equal: { path: "spec.template.spec.containers[0].env[4].name", value: MSSQL_MEMORY_LIMIT_MB }
+
+  - it: refuses a witness extraEnv that repeats a variable the chart sets
+    template: templates/mssql-ag.yaml
+    set:
+      mssql.availabilityGroup.enabled: true
+      mssql.availabilityGroup.automaticFailover.enabled: true
+      mssql.availabilityGroup.automaticFailover.witness.extraEnv:
+        - { name: MSSQL_PID, value: Developer }
+      migrations.backup.log.enabled: true
+      migrations.backup.retention.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "mssql.availabilityGroup.automaticFailover.witness.extraEnv sets MSSQL_PID, which the chart sets"
+
+  - it: refuses an mssql.extraEnv that repeats a variable the chart sets
+    template: templates/mssql.yaml
+    set:
+      mssql.extraEnv:
+        - { name: SA_PASSWORD, value: x }
+    asserts:
+      - failedTemplate:
+          errorPattern: "mssql.extraEnv sets SA_PASSWORD, which the chart sets"
+
+  - it: with the availability group, MSSQL_ENABLE_HADR is the chart's too
+    template: templates/mssql.yaml
+    set:
+      mssql.availabilityGroup.enabled: true
+      migrations.backup.log.enabled: true
+      migrations.backup.retention.enabled: true
+      mssql.extraEnv:
+        - { name: MSSQL_ENABLE_HADR, value: "0" }
+    asserts:
+      - failedTemplate:
+          errorPattern: "mssql.extraEnv sets MSSQL_ENABLE_HADR"
+
+  - it: takes MSSQL_PID in mssql.extraEnv when mssql.edition is empty (the chart sets none)
+    template: templates/mssql.yaml
+    documentSelector: { path: kind, value: Deployment }
+    set:
+      mssql.edition: ""
+      mssql.extraEnv:
+        - { name: MSSQL_PID, value: Developer }
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: MSSQL_PID, value: Developer }

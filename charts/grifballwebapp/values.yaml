@@ -995,7 +995,8 @@ mssql:
             cpu: 50m
           limits:
             memory: 2Gi
-        # More environment variables for its SQL Server (mssql.extraEnv is the replicas' only).
+        # More environment variables for its SQL Server (mssql.extraEnv is the replicas' only). Not ACCEPT_EULA,
+        # MSSQL_ENABLE_HADR, MSSQL_PID or SA_PASSWORD: the chart sets them (edition above), and the render fails.
         extraEnv: []
     # A replica (or the witness) whose node is lost isn't replaced on its own: like CloudNativePG, it waits for its
     # node, comes back on its own volume and catches up, and the group fails over meanwhile if it was the primary.
@@ -1057,6 +1058,8 @@ mssql:
     runAsNonRoot: true
     runAsUser: 10001
     runAsGroup: 10001
+  # More environment variables for SQL Server. Not one the chart sets (ACCEPT_EULA, SA_PASSWORD; MSSQL_PID with
+  # edition, MSSQL_ENABLE_HADR with the availability group): the render fails, as a duplicate would be rejected.
   extraEnv: []
   # More volumes on SQL Server's container - e.g. a folder of backups to restore from, mounted
   # read-only (RESTORE ... FROM DISK reads it on SQL Server's side; migrations.restore).
@@ -1257,7 +1260,9 @@ migrations:
     directory: ""
     # The time zone the backup CronJobs' schedules below are in (scheduled, log, retention: the chart's only
     # CronJobs), set as their spec.timeZone: an IANA name such as Etc/UTC or America/New_York. Empty: none is
-    # set, and the schedules follow the kube-controller-manager's local time zone, not necessarily UTC.
+    # set, and the schedules follow the kube-controller-manager's local time zone, not necessarily UTC. The schema
+    # refuses what isn't shaped like a zone name (an offset such as UTC+1 or +01:00: use Etc/GMT-1); a misspelt
+    # name (Europe/Londn) still renders, and the API server then rejects the CronJobs, failing the whole sync.
     timeZone: ""
     # PostgreSQL only: the backup volume. pg_dump runs in the chart's pods (the Job's backup step, the
     # CronJobs below), so they mount it, as the backend image's user (1654): their fsGroup makes a

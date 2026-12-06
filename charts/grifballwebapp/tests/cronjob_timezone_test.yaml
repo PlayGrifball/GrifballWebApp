@@ -34,3 +34,38 @@ tests:
       - templates/backup-retention.yaml
     asserts:
       - equal: { path: spec.timeZone, value: America/New_York }
+
+  - it: takes an offset zone under Etc
+    template: templates/backup-scheduled.yaml
+    set:
+      migrations.backup.timeZone: Etc/GMT+1
+    asserts:
+      - equal: { path: spec.timeZone, value: Etc/GMT+1 }
+
+  - it: takes a name with several parts
+    template: templates/backup-scheduled.yaml
+    set:
+      migrations.backup.timeZone: America/Argentina/Buenos_Aires
+    asserts:
+      - equal: { path: spec.timeZone, value: America/Argentina/Buenos_Aires }
+
+  - it: refuses an offset that isn't a zone name
+    template: templates/backup-scheduled.yaml
+    set:
+      migrations.backup.timeZone: UTC+1
+    asserts:
+      - failedTemplate: {}
+
+  - it: refuses a bare offset
+    template: templates/backup-scheduled.yaml
+    set:
+      migrations.backup.timeZone: "+01:00"
+    asserts:
+      - failedTemplate: {}
+
+  - it: refuses spaces
+    template: templates/backup-scheduled.yaml
+    set:
+      migrations.backup.timeZone: "Europe/London "
+    asserts:
+      - failedTemplate: {}
