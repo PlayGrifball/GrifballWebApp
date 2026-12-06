@@ -7,7 +7,8 @@
 #      configuration-only witness (Express). From the primary: a row for each replica, the primary's role 1, the
 #      secondary's 2, both connected; database rows for both data replicas, synchronized, and none for the witness,
 #      which also has no synchronization health. From the secondary: only its own row. sql_exporter turns the rows
-#      into the documented series, the witness's last connect error -1 once its connection is idle.
+#      into the documented series: the witness's last connect error is no sample while SQL Server has none (NULL), and
+#      once the witness is stopped, the error number SQL Server records.
 # Needs Docker, yq (mikefarah) and curl. The SQL Server image is the one values.yaml pins (mssql.image), the exporter's
 # sqlExporter.image.
 #   bash charts/grifballwebapp/tests/mssql-ag-collector/run.sh
@@ -195,26 +196,27 @@ if out=$(sql grif-mssql-w-0 monitor "$databases_q" 2>&1); then
 else fail "the database query failed on the witness: $out"; fi
 sql grif-mssql-w-0 monitor "$replicas_q" >/dev/null 2>&1 && ok "the replica query runs on the witness" || fail "the replica query failed on the witness"
 
-echo "--- the witness's connection, idle"
-# The primary's connection to the witness goes idle after 60 seconds with nothing to send: DISCONNECTED, with
-# last_connect_error_number -1. Up to three minutes for it; without it, the series is still checked for a number.
+# The primary's last connection error for the witness, as SQL Server has it: a number, or NULL.
 witness_error() {
   sql grif-mssql-0 sa "SELECT ISNULL(CAST(rs.last_connect_error_number AS varchar(12)), 'NULL') FROM sys.dm_hadr_availability_replica_states rs JOIN sys.availability_replicas ar ON ar.replica_id = rs.replica_id WHERE ar.replica_server_name = N'grif-mssql-w-0'"
 }
-idle=""
-for i in $(seq 1 90); do [[ "$(witness_error)" = -1 ]] && { idle=1; break; }; sleep 2; done
-if [[ -n "$idle" ]]; then ok "the witness's connection went idle (-1)"; else echo "note: the witness's connection didn't go idle in time (last_connect_error_number $(witness_error))"; fi
+witness_series='^mssql_ag_replica_last_connect_error\{ag="grif",availability_mode="CONFIGURATION_ONLY",replica="grif-mssql-w-0",server="grif-mssql-0"\}'
+# The witness's last connect error series matches SQL Server's value $1: that number, or no sample for NULL.
+check_witness_error() {
+  if [[ "$1" = NULL ]]; then
+    if has "$witness_series"; then fail "a last connect error sample for the witness, where SQL Server has NULL"; else ok "no last connect error sample for the witness while SQL Server has none (NULL)"; fi
+  else
+    has "$witness_series $1\$" && ok "the witness's last connect error series is $1, as SQL Server has it" || fail "the witness's last connect error series isn't $1"
+  fi
+}
 
 echo "--- sql_exporter on the primary"
+werr=$(witness_error)
+echo "the witness's last_connect_error_number: $werr"
 scrape grif-mssql-0
 grep '^mssql_ag_' "$work/metrics.txt" || true
-witness_series='^mssql_ag_replica_last_connect_error\{ag="grif",availability_mode="CONFIGURATION_ONLY",replica="grif-mssql-w-0",server="grif-mssql-0"\}'
-if [[ -n "$idle" ]]; then
-  has "$witness_series -1\$" && ok "the witness's last connect error series is -1 (idle)" || fail "the witness's last connect error series isn't -1"
-else
-  has "$witness_series -?[0-9]+\$" && ok "the witness's last connect error series has a number" || fail "no last connect error series for the witness"
-fi
-for m in replica_role replica_connected replica_synchronization_health replica_last_connect_error database_synchronization_state \
+check_witness_error "$werr"
+for m in replica_role replica_connected replica_synchronization_health database_synchronization_state \
   database_log_send_queue_bytes database_redo_queue_bytes database_secondary_lag_seconds database_commit_lag_seconds; do
   has "^mssql_ag_$m\{" && ok "mssql_ag_$m" || fail "no mssql_ag_$m series"
 done
@@ -226,6 +228,17 @@ has '^mssql_ag_database_synchronization_state\{ag="grif",availability_mode="SYNC
   && ok "the secondary's database series is 2 (synchronized)" || fail "the secondary's database series"
 if has 'mssql_ag_database_[a-z_]+\{[^}]*replica="grif-mssql-w-0"'; then fail "database series for the witness"; else ok "no database series for the witness"; fi
 if has 'mssql_ag_replica_synchronization_health\{[^}]*replica="grif-mssql-w-0"'; then fail "synchronization health for the witness"; else ok "no synchronization health for the witness"; fi
+if grep -qiE 'level=error' "$work/exporter.log"; then fail "sql_exporter logged errors: $(cat "$work/exporter.log")"; else ok "sql_exporter: no errors"; fi
+
+echo "--- the witness stopped: the primary records a connection error"
+docker stop grif-mssql-w-0 >/dev/null
+werr=NULL
+for i in $(seq 1 60); do werr=$(witness_error); [[ "$werr" != NULL ]] && break; sleep 2; done
+echo "the witness's last_connect_error_number: $werr"
+[[ "$werr" =~ ^-?[0-9]+$ ]] && ok "SQL Server has a connection error number for the stopped witness" || fail "no connection error number for the stopped witness"
+scrape grif-mssql-0
+grep '^mssql_ag_replica_last_connect_error' "$work/metrics.txt" || true
+check_witness_error "$werr"
 if grep -qiE 'level=error' "$work/exporter.log"; then fail "sql_exporter logged errors: $(cat "$work/exporter.log")"; else ok "sql_exporter: no errors"; fi
 
 if [[ $failures -gt 0 ]]; then echo "$failures failed"; exit 1; fi

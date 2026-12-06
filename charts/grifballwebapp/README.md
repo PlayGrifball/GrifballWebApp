@@ -903,7 +903,7 @@ labelled `server` (the instance scraped), `ag`, `replica` and `availability_mode
 | `mssql_ag_replica_role` | 0 resolving, 1 primary, 2 secondary, the witness included (no sample while a remote replica's role is unknown) |
 | `mssql_ag_replica_connected` | 1 connected, 0 disconnected |
 | `mssql_ag_replica_synchronization_health` | 0 not healthy, 1 partially healthy, 2 healthy |
-| `mssql_ag_replica_last_connect_error` | the replica connection's last error number (`last_connect_error_number`): `-1` is an idle connection, not a failure (over 60 seconds with nothing to send; the witness, a configuration-only replica, reads disconnected and `-1` whenever idle); any other number is a real failure (certificate, login, network); no sample when there is none |
+| `mssql_ag_replica_last_connect_error` | the replica connection's last error number (`last_connect_error_number`): `-1` is an idle connection, not a failure (over 60 seconds with nothing to send, which the witness, a configuration-only replica, can be: it then reads disconnected, with `-1`); any other number is a real failure (certificate, login, network); no sample while there is none (NULL) |
 | `mssql_ag_database_synchronization_state` | 0 not synchronizing, 1 synchronizing, 2 synchronized, 3 reverting, 4 initializing |
 | `mssql_ag_database_log_send_queue_bytes` | log not yet sent to the secondary (tens of KB even when idle and synchronized) |
 | `mssql_ag_database_redo_queue_bytes` | log the secondary received and hasn't redone |

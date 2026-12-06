@@ -12,7 +12,7 @@
 # sqlExporter.collectors there. A configuration-only replica (the witness, CONFIGURATION_ONLY) holds no databases: it
 # has replica series (role, connected; SQL Server reports its role as SECONDARY, so count data secondaries by
 # availability_mode too) but no synchronization health, which SQL Server rolls up from databases it doesn't have, and
-# no database series. Its connection from the primary goes idle with nothing to send, so it reads disconnected with
+# no database series. Its connection from the primary can go idle with nothing to send: then it reads disconnected with
 # last_connect_error_number -1 (mssql_ag_replica_last_connect_error): -1 is idle, any other number a real failure.
 #
 # The server label is the instance the exporter reached (SERVERPROPERTY('ServerName')): after a failover the same
@@ -48,7 +48,7 @@ metrics:
     query_ref: mssql_ag_replicas
   - metric_name: mssql_ag_replica_last_connect_error
     type: gauge
-    help: 'Last connection error number of the availability replica (last_connect_error_number): -1 is an idle connection (over 60 seconds with nothing to send; a configuration-only witness, disconnected, always reads -1), any other number a real failure (certificate, login, network). No sample when there is none.'
+    help: 'Last connection error number of the availability replica (last_connect_error_number): -1 is an idle connection (over 60 seconds with nothing to send, as a configuration-only witness can be: disconnected, not failed), any other number a real failure (certificate, login, network). No sample while there is none (NULL).'
     key_labels: [server, ag, replica, availability_mode]
     values: [last_connect_error]
     query_ref: mssql_ag_replicas
