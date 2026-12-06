@@ -1015,7 +1015,7 @@ public class SpartanRenderTests : SqliteContextFixture
     }
 
     [Test]
-    public async Task ARenderThatTakesTooLong_IsTriedAgainLater()
+    public async Task ARenderThatTakesTooLong_Fails_AndIsTriedAgainOnALaterRun()
     {
         _options = new SpartanRenderOptions { Timeout = TimeSpan.FromMilliseconds(50) };
         _service.Hangs = true;
@@ -1026,8 +1026,19 @@ public class SpartanRenderTests : SqliteContextFixture
         var render = await RenderOf(userId);
         using (Assert.EnterMultipleScope())
         {
-            Assert.That((report.Failed, report.Retrying), Is.EqualTo((0, 1)));
-            Assert.That((render.State, render.RequestedAt, render.Error), Is.EqualTo((UserSpartanRenderState.Requested, Start.UtcDateTime + _options.RetryAfter, "The render took too long")));
+            Assert.That((report.Failed, report.Retrying), Is.EqualTo((1, 0)));
+            Assert.That((render.State, render.Error), Is.EqualTo((UserSpartanRenderState.Failed, "The render took too long")));
+        }
+
+        _options = new SpartanRenderOptions();
+        _service.Hangs = false;
+
+        var later = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((later.Marked, later.Done), Is.EqualTo((1, 1)));
+            Assert.That((await RenderOf(userId)).State, Is.EqualTo(UserSpartanRenderState.Done));
         }
     }
 

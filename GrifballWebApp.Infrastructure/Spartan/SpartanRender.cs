@@ -119,7 +119,7 @@ public sealed class SpartanRenderSource(
 
     /// <summary>
     /// Renders are asked for the users who show their equipped set and have none yet, and again when the armor job saw the set
-    /// change since the last one (a failed render too: its problem may have been the set). A render marked failed for taking
+    /// change since the last one (a failed render too: its problem may have been the set). A render that failed for taking
     /// too long is asked for again as it is.
     /// </summary>
     private async Task<int> AskAgainForChangedSetsAsync(CancellationToken ct)
@@ -135,7 +135,7 @@ public sealed class SpartanRenderSource(
         foreach (var userId in missing)
             context.UserSpartanRenders.Add(new UserSpartanRender { UserId = userId, State = UserSpartanRenderState.Requested, RequestedAt = now });
 
-        // Taking too long is passing: such a render is retried, and one still marked failed for it is picked up here
+        // A render that took too long is a failure, but a passing one: a later run asks for it again, behind those already waiting
         var stale = await context.UserSpartanRenders
             .Where(r => (r.State == UserSpartanRenderState.Failed && r.Error == TooLongText)
                 || (!context.UserSpartans.Any(s => s.UserId == r.UserId)
@@ -184,11 +184,6 @@ public sealed class SpartanRenderSource(
                 entry.State = EntityState.Detached;
             return await RetryLaterAsync(render, asked, "The render could not be saved", ct);
         }
-        catch (OperationCanceledException e) when (!ct.IsCancellationRequested)
-        {
-            logger.LogWarning(e, "The render for user {UserId} took too long", render.UserId);
-            return await RetryLaterAsync(render, asked, TooLongText, ct);
-        }
         catch (Exception e) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning(e, "The render for user {UserId} failed", render.UserId);
@@ -206,6 +201,7 @@ public sealed class SpartanRenderSource(
 
     private static string FailureText(Exception e) => e switch
     {
+        OperationCanceledException => TooLongText,
         SpartanRenderException or InvalidOperationException => e.Message,
         _ => "The render failed",
     };
