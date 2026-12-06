@@ -946,12 +946,11 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
     public async Task Check_AnAccountWithHaloErrors_IsAskedAlone_NotAmongTheOthersTheNameFinds()
     {
         const long Third = 2535400000000003;
-        var past = XboxUser.FromXbox(First, "Shared");
-        past.Renamed("Other", Now.AddDays(-9));
-        Context.XboxUsers.AddRange(past, XboxUser.FromXbox(Third, "Shared"));
+        // Neither holds the name (Halo no longer resolves either), so a check of it finds both
+        Context.XboxUsers.AddRange(XboxUser.FromXbox(First, "Shared"), XboxUser.FromXbox(Third, "Shared"));
+        Context.XboxUserGamertagChecks.AddRange(XboxUserGamertagCheck.FirstBroken(First, Now.AddDays(-2)), XboxUserGamertagCheck.First(Third, Now.AddDays(-2), resolved: false));
         await Context.SaveChangesAsync();
         Context.ChangeTracker.Clear();
-        await StampBroken(First, Now.AddDays(-2));
         _halo.Users(Arg.Any<IEnumerable<string>>()).Returns(call =>
             call.Arg<IEnumerable<string>>().Contains(First.ToString()) ? Error(500) : Users(Third, "Shared"));
 
