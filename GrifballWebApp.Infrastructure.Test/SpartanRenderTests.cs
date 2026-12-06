@@ -1300,7 +1300,7 @@ public class SpartanRenderTests : SqliteContextFixture
 
         await Source().RunAsync();
 
-        var sent = _service.Loadouts.Select(l => JsonDocument.Parse(l).RootElement).ToList();
+        var sent = _service.Loadouts.Select(l => JsonElement.Parse(l)).ToList();
         using (Assert.EnterMultipleScope())
         {
             Assert.That(sent, Has.Count.EqualTo(3));
