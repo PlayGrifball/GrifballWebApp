@@ -10,8 +10,11 @@ import { BaseService } from '../base-service';
 import { ApiConfiguration } from '../api-configuration';
 import { StrictHttpResponse } from '../strict-http-response';
 
+import { getStandingsRace } from '../fn/team-standings/get-standings-race';
+import { GetStandingsRace$Params } from '../fn/team-standings/get-standings-race';
 import { getTeamStandings } from '../fn/team-standings/get-team-standings';
 import { GetTeamStandings$Params } from '../fn/team-standings/get-team-standings';
+import { StandingsRaceDto } from '../models/standings-race-dto';
 import { TeamStandingDto } from '../models/team-standing-dto';
 
 @Injectable({ providedIn: 'root' })
@@ -52,6 +55,41 @@ export class TeamStandingsService extends BaseService {
     const resp = this.getTeamStandings$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<Array<TeamStandingDto>>): Array<TeamStandingDto> => r.body)
+    );
+  }
+
+  /** Path part for operation `getStandingsRace()` */
+  static readonly GetStandingsRacePath = '/seasons/{seasonID}/standings/race';
+
+  /**
+   * A season's standings week by week: each team's place and wins after every week of its regular season.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getStandingsRace()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getStandingsRace$Response(params: GetStandingsRace$Params, context?: HttpContext): Observable<StrictHttpResponse<StandingsRaceDto>> {
+    const obs = getStandingsRace(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * A season's standings week by week: each team's place and wins after every week of its regular season.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getStandingsRace$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getStandingsRace(params: GetStandingsRace$Params, context?: HttpContext): Observable<StandingsRaceDto> {
+    const resp = this.getStandingsRace$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<StandingsRaceDto>): StandingsRaceDto => r.body)
     );
   }
 

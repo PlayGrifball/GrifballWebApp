@@ -10,10 +10,13 @@ import { BaseService } from '../base-service';
 import { ApiConfiguration } from '../api-configuration';
 import { StrictHttpResponse } from '../strict-http-response';
 
+import { getLeaderboardCharts } from '../fn/leaderboards/get-leaderboard-charts';
+import { GetLeaderboardCharts$Params } from '../fn/leaderboards/get-leaderboard-charts';
 import { getLeaderboards } from '../fn/leaderboards/get-leaderboards';
 import { GetLeaderboards$Params } from '../fn/leaderboards/get-leaderboards';
 import { getPlayerRank } from '../fn/leaderboards/get-player-rank';
 import { GetPlayerRank$Params } from '../fn/leaderboards/get-player-rank';
+import { LeaderboardChartsDto } from '../models/leaderboard-charts-dto';
 import { LeaderboardsDto } from '../models/leaderboards-dto';
 import { PlayerAllTimeRankDto } from '../models/player-all-time-rank-dto';
 import { QuickSearchPlayerDto } from '../models/quick-search-player-dto';
@@ -58,6 +61,45 @@ export class LeaderboardsService extends BaseService {
     const resp = this.getLeaderboards$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<LeaderboardsDto>): LeaderboardsDto => r.body)
+    );
+  }
+
+  /** Path part for operation `getLeaderboardCharts()` */
+  static readonly GetLeaderboardChartsPath = '/leaderboards/charts';
+
+  /**
+   * What the charts draw: the league as a whole (every line of the formats as one career: its per-game rates are the
+   * average player's), by game and across games, and the careers by game of the top players of the goals, kills, games
+   * and carrier stops boards.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getLeaderboardCharts()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getLeaderboardCharts$Response(params?: GetLeaderboardCharts$Params, context?: HttpContext): Observable<StrictHttpResponse<LeaderboardChartsDto>> {
+    const obs = getLeaderboardCharts(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * What the charts draw: the league as a whole (every line of the formats as one career: its per-game rates are the
+   * average player's), by game and across games, and the careers by game of the top players of the goals, kills, games
+   * and carrier stops boards.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getLeaderboardCharts$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getLeaderboardCharts(params?: GetLeaderboardCharts$Params, context?: HttpContext): Observable<LeaderboardChartsDto> {
+    const resp = this.getLeaderboardCharts$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<LeaderboardChartsDto>): LeaderboardChartsDto => r.body)
     );
   }
 

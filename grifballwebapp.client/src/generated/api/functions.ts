@@ -233,6 +233,8 @@ export type { GetLowPriorityPlayers$Params as GetLowPriorityPlayers$Params } fro
 export { getLowPriorityPlayers as getLowPriorityPlayers } from './fn/late-league/get-low-priority-players';
 export type { SetLowPriority$Params as SetLowPriority$Params } from './fn/late-league/set-low-priority';
 export { setLowPriority as setLowPriority } from './fn/late-league/set-low-priority';
+export type { GetLateLeagueActivity$Params as GetLateLeagueActivity$Params } from './fn/late-league-activity/get-late-league-activity';
+export { getLateLeagueActivity as getLateLeagueActivity } from './fn/late-league-activity/get-late-league-activity';
 export type { GetLateLeagueEvents$Params as GetLateLeagueEvents$Params } from './fn/late-league-events/get-late-league-events';
 export { getLateLeagueEvents as getLateLeagueEvents } from './fn/late-league-events/get-late-league-events';
 export type { CreateLateLeagueEvent$Params as CreateLateLeagueEvent$Params } from './fn/late-league-events/create-late-league-event';
@@ -273,6 +275,8 @@ export type { AdjustStaffLateLeaguePlayerMmr$Params as AdjustStaffLateLeaguePlay
 export { adjustStaffLateLeaguePlayerMmr as adjustStaffLateLeaguePlayerMmr } from './fn/late-league-staff/adjust-staff-late-league-player-mmr';
 export type { GetLeaderboards$Params as GetLeaderboards$Params } from './fn/leaderboards/get-leaderboards';
 export { getLeaderboards as getLeaderboards } from './fn/leaderboards/get-leaderboards';
+export type { GetLeaderboardCharts$Params as GetLeaderboardCharts$Params } from './fn/leaderboards/get-leaderboard-charts';
+export { getLeaderboardCharts as getLeaderboardCharts } from './fn/leaderboards/get-leaderboard-charts';
 export type { GetPlayerRank$Params as GetPlayerRank$Params } from './fn/leaderboards/get-player-rank';
 export { getPlayerRank as getPlayerRank } from './fn/leaderboards/get-player-rank';
 export type { SearchPlayers$Params as SearchPlayers$Params } from './fn/leaderboards/search-players';
@@ -331,6 +335,10 @@ export type { GetProfileStats$Params as GetProfileStats$Params } from './fn/prof
 export { getProfileStats as getProfileStats } from './fn/profile/get-profile-stats';
 export type { GetCommendations$Params as GetCommendations$Params } from './fn/profile/get-commendations';
 export { getCommendations as getCommendations } from './fn/profile/get-commendations';
+export type { GetPlayerActivity$Params as GetPlayerActivity$Params } from './fn/profile-charts/get-player-activity';
+export { getPlayerActivity as getPlayerActivity } from './fn/profile-charts/get-player-activity';
+export type { GetMmrHistory$Params as GetMmrHistory$Params } from './fn/profile-charts/get-mmr-history';
+export { getMmrHistory as getMmrHistory } from './fn/profile-charts/get-mmr-history';
 export type { GetQueueStatus$Params as GetQueueStatus$Params } from './fn/queue/get-queue-status';
 export { getQueueStatus as getQueueStatus } from './fn/queue/get-queue-status';
 export type { JoinQueue$Params as JoinQueue$Params } from './fn/queue/join-queue';
@@ -379,6 +387,8 @@ export type { GetSeasonPlayerStats$Params as GetSeasonPlayerStats$Params } from 
 export { getSeasonPlayerStats as getSeasonPlayerStats } from './fn/season/get-season-player-stats';
 export type { GetSeasonList$Params as GetSeasonList$Params } from './fn/season/get-season-list';
 export { getSeasonList as getSeasonList } from './fn/season/get-season-list';
+export type { GetPreviousSignups$Params as GetPreviousSignups$Params } from './fn/season-history/get-previous-signups';
+export { getPreviousSignups as getPreviousSignups } from './fn/season-history/get-previous-signups';
 export type { GetSeasonMatchPage$Params as GetSeasonMatchPage$Params } from './fn/season-match/get-season-match-page';
 export { getSeasonMatchPage as getSeasonMatchPage } from './fn/season-match/get-season-match-page';
 export type { ReportMatch$Params as ReportMatch$Params } from './fn/season-match/report-match';
@@ -455,6 +465,8 @@ export type { AreCaptainsLocked$Params as AreCaptainsLocked$Params } from './fn/
 export { areCaptainsLocked as areCaptainsLocked } from './fn/teams/are-captains-locked';
 export type { GetTeamStandings$Params as GetTeamStandings$Params } from './fn/team-standings/get-team-standings';
 export { getTeamStandings as getTeamStandings } from './fn/team-standings/get-team-standings';
+export type { GetStandingsRace$Params as GetStandingsRace$Params } from './fn/team-standings/get-standings-race';
+export { getStandingsRace as getStandingsRace } from './fn/team-standings/get-standings-race';
 export type { GetTelemetryStatus$Params as GetTelemetryStatus$Params } from './fn/telemetry/get-telemetry-status';
 export { getTelemetryStatus as getTelemetryStatus } from './fn/telemetry/get-telemetry-status';
 export type { GetTelemetryMetrics$Params as GetTelemetryMetrics$Params } from './fn/telemetry/get-telemetry-metrics';
