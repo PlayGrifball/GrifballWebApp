@@ -126,14 +126,14 @@ EOF
 chmod +x "$FAKE_SQLCMD"
 real_sqlcmd=$SQLCMD; SQLCMD=$FAKE_SQLCMD; SA_PASSWORD=Sa-Pa55word PW_SQL=Sa-Pa55word
 login_sql=$(login_copy_sql grif_app 0x0102030405060708090A0B0C0D0E0F10 0x0200AABBCCDDEEFF00112233445566778899 1)
-log=$(FAKE_SQLCMD_MODE=crash STEP="copying login grif_app to grif-mssql-1" q h "$login_sql" 2>&1 >/dev/null); rc=$?
+log=$(FAKE_SQLCMD_MODE=crash STEP="copying login grif_app" q grif-mssql-1.svc "$login_sql" 2>&1 >/dev/null); rc=$?
 check "a crashing login copy fails with sqlcmd's exit code" 134 "$rc"
 check "and logs no password hash" "" "$([[ "$log" == *AABBCCDDEEFF* ]] && echo leaked)"
 check "no SID" "" "$([[ "$log" == *0405060708090A0B* ]] && echo leaked)"
 check "no CREATE or ALTER LOGIN statement" "" "$([[ "$log" == *"CREATE LOGIN"* || "$log" == *"ALTER LOGIN"* || "$log" == *HASHED* ]] && echo leaked)"
 check "no result row" "" "$([[ "$log" == *grif_app$'\x1f'* ]] && echo leaked)"
 check "no password" "" "$([[ "$log" == *Sa-Pa55word* ]] && echo leaked)"
-check "but says which step failed, and how" 1 "$([[ "$log" == *"copying login grif_app to grif-mssql-1"* && "$log" == *"exit 134"* ]] && echo 1)"
+check "but says which step failed, on which host (once), and how" 1 "$([[ "$log" == *"copying login grif_app on grif-mssql-1.svc failed (sqlcmd exit 134)"* && "${log#*grif-mssql-1}" != *grif-mssql-1* ]] && echo 1)"
 log=$(FAKE_SQLCMD_MODE=error q h "SELECT 1" 2>&1 >/dev/null)
 check "SQL Server's error is logged" 1 "$([[ "$log" == *"Msg 102, Level 15"* && "$log" == *"Incorrect syntax near"* ]] && echo 1)"
 check "with hex values in it redacted" "" "$([[ "$log" == *AABBCCDDEEFF* ]] && echo leaked)"
@@ -146,8 +146,15 @@ log=$(for n in $(seq 20); do printf 'Msg %s, Level 16, State 1, Server h, Line 1
 check "and only the first few errors" 1 "$([[ "$log" == *"message 1."* && "$log" != *"message 20."* ]] && echo 1)"
 log=$(printf 'Sqlcmd: Error: Microsoft ODBC Driver 18 for SQL Server : Login timeout expired.\n' | sqlcmd_errors)
 check "sqlcmd's own errors (a connection that fails) are kept" 1 "$([[ "$log" == *"Login timeout expired"* ]] && echo 1)"
+log=$(sqlcmd_errors <<< $'Msg 1478, Level 16, State 211, Server h, Line 1\nThe mirror database has insufficient transaction log data (LSN 37000000056800001).')
+check "log positions (long decimal runs) are kept" 1 "$([[ "$log" == *37000000056800001* ]] && echo 1)"
+log=$(sqlcmd_errors <<< 'Sqlcmd: Error: Microsoft ODBC Driver 18 for SQL Server : TCP Provider: Error code 0x2749.')
+check "short hex codes (a socket error) are kept" 1 "$([[ "$log" == *"Error code 0x2749"* ]] && echo 1)"
+log=$(sqlcmd_errors <<< $'Msg 15025, Level 16, State 1, Server h, Line 1\nhash 0x0200AABBCCDDEEFF00112233445566778899 sid 0x0102030405060708090A0B0C0D0E0F10 bare 0102030405060708090A0B0C0D0E0F10 dec 1234567890123456789.')
+check "but a hash, a SID and a bare hex run with a letter are still blanked" 1 "$([[ "$log" != *AABBCCDD* && "$log" != *05060708090A* && "$log" == *"dec 1234567890123456789."* ]] && echo 1)"
 
-check "the reconcile names the login copy as its step" 1 "$([[ "$(declare -f reconcile)" == *'STEP="copying login $name to $STS-$i" q'* ]] && echo 1)"
+check "the reconcile names its login and role copy steps without the host (q names it)" 1 "$([[ "$(declare -f reconcile)" == *'STEP="copying login $name" q'* && "$(declare -f reconcile)" == *'STEP="adding $member to $role" q'* ]] && echo 1)"
+check "and the certificate copy" 1 "$([[ "$(declare -f endpoint)" == *'STEP="copying the certificate" q'* ]] && echo 1)"
 SQLCMD=$real_sqlcmd; SA_PASSWORD=x PW_SQL=x
 
 # --- rebuilds: a member rebuilt on request (REBUILD) or off a cordoned node (MAINTENANCE), never the primary ---

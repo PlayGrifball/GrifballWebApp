@@ -29,8 +29,8 @@ q() {
   printf '%s\n' "$out" | sed 's/[[:space:]]*$//; s/^[[:space:]]*//' | sed '/^$/d'
 }
 # SQL Server's and sqlcmd's error messages in sqlcmd's output on stdin, for the log, on one line: the first three,
-# each cut to 200 characters, with hex values (hashes, SIDs, keys) and the sa password redacted. Nothing else of the
-# output: no result rows, statements or crash dumps.
+# each cut to 200 characters, with long hex values (hashes, SIDs, keys: redact_hex) and the sa password redacted.
+# Nothing else of the output: no result rows, statements or crash dumps.
 sqlcmd_errors() {
   local line text=0 n=0 out=()
   while IFS= read -r line; do
@@ -45,11 +45,23 @@ sqlcmd_errors() {
       line=${line//"${PW_SQL:-$SA_PASSWORD}"/<redacted>}
       line=${line//"$SA_PASSWORD"/<redacted>}
     fi
-    line=$(sed 's/0[xX][0-9A-Fa-f]\{1,\}/0x<redacted>/g; s/[0-9A-Fa-f]\{16,\}/<redacted>/g' <<< "$line")
+    line=$(redact_hex "$line")
     out+=("${line:0:200}")
   done
   local IFS=' '
   echo "${out[*]}"
+}
+# $1 with each run of 16 or more hex digits that is a 0x value or has a letter in it (a hash, a SID, a key) replaced
+# by <redacted>. Shorter codes (Error code 0x2749) and decimal numbers (log positions) stay.
+redact_hex() {
+  local rest=$1 kept="" m
+  while [[ "$rest" =~ [0-9A-Fa-f]{16,} ]]; do
+    m=${BASH_REMATCH[0]}
+    kept+=${rest%%"$m"*}
+    rest=${rest#*"$m"}
+    if [[ "$kept" = *0[xX] || "$m" = *[A-Fa-f]* ]]; then kept+="<redacted>"; else kept+=$m; fi
+  done
+  echo "$kept$rest"
 }
 # As the group's cluster manager: SQL Server refuses role changes on an EXTERNAL group from any other session.
 qx() { q "$1" "EXEC sp_set_session_context @key = N'external_cluster', @value = N'yes'; $2"; }
@@ -84,7 +96,7 @@ endpoint() {
   local src=$1 h=$2 role=$3 cert key
   if [[ "$(q "$h" "SELECT COUNT(*) FROM sys.certificates WHERE name = 'ag_cert'")" != 1 ]]; then
     cert=$(STEP="reading the certificate" cert_hex "$src") && key=$(STEP="reading the certificate's key" key_hex "$src") || return
-    STEP="copying the certificate to $h" q "$h" "IF NOT EXISTS (SELECT 1 FROM sys.symmetric_keys WHERE name = '##MS_DatabaseMasterKey##') CREATE MASTER KEY ENCRYPTION BY PASSWORD = '$PW_SQL'; CREATE CERTIFICATE ag_cert FROM BINARY = $cert WITH PRIVATE KEY (BINARY = $key, DECRYPTION BY PASSWORD = '$PW_SQL')" || return
+    STEP="copying the certificate" q "$h" "IF NOT EXISTS (SELECT 1 FROM sys.symmetric_keys WHERE name = '##MS_DatabaseMasterKey##') CREATE MASTER KEY ENCRYPTION BY PASSWORD = '$PW_SQL'; CREATE CERTIFICATE ag_cert FROM BINARY = $cert WITH PRIVATE KEY (BINARY = $key, DECRYPTION BY PASSWORD = '$PW_SQL')" || return
   fi
   q "$h" "IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = 'ag_login') CREATE LOGIN ag_login FROM CERTIFICATE ag_cert;
 IF NOT EXISTS (SELECT 1 FROM sys.database_mirroring_endpoints) CREATE ENDPOINT Hadr_endpoint STATE = STARTED AS TCP (LISTENER_PORT = 5022) FOR DATABASE_MIRRORING (ROLE = $role, AUTHENTICATION = CERTIFICATE ag_cert, ENCRYPTION = REQUIRED ALGORITHM AES);
@@ -615,11 +627,11 @@ reconcile() {
     h=$(host "$i")
     while IFS="$us" read -r name sid hash policy expiration disabled; do
       [[ -z "$name" ]] && continue
-      STEP="copying login $name to $STS-$i" q "$h" "$(login_copy_sql "$name" "$sid" "$hash" "$policy" "$expiration" "$disabled")" >/dev/null
+      STEP="copying login $name" q "$h" "$(login_copy_sql "$name" "$sid" "$hash" "$policy" "$expiration" "$disabled")" >/dev/null
     done <<< "$rows"
     while IFS="$us" read -r role member; do
       [[ -z "$role" ]] && continue
-      STEP="adding $member to $role on $STS-$i" q "$h" "ALTER SERVER ROLE [${role//]/]]}] ADD MEMBER [${member//]/]]}]" >/dev/null
+      STEP="adding $member to $role" q "$h" "ALTER SERVER ROLE [${role//]/]]}] ADD MEMBER [${member//]/]]}]" >/dev/null
     done <<< "$roles"
   done
 }
