@@ -24,6 +24,15 @@
 
     <app-season-tabs [seasonID]="seasonID()" active="teams" />
 
+    <!-- The team's Spartans in 3D (three.js and the models load only once this is on screen) -->
+    @if (lineupPlayers().length > 0) {
+        @defer (on viewport) {
+            <app-team-spartans [players]="lineupPlayers()" [teamName]="team()!.teamName" />
+        } @placeholder {
+            <div class="team-spartans-placeholder"></div>
+        }
+    }
+
     <div class="team-layout">
         <aside class="hud-section team-side">
             @if (teamFirstLoad()) {

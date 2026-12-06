@@ -1,0 +1,22 @@
+@if (lineup().length > 0) {
+  <section class="team-spartans" [attr.aria-label]="teamName() + '\'s Spartans'">
+    <div class="team-spartans__stage" [style.aspect-ratio]="aspect()">
+      <!-- Unlabelled on purpose: the section names the row, and the list under it says who is in it -->
+      <canvas #canvas [class.hidden]="state() === 'unavailable'"></canvas>
+      @switch (state()) {
+        @case ('loading') { <p class="hud-muted team-spartans__note" role="status">Loading the Spartans...</p> }
+        @case ('unavailable') { <p class="hud-muted team-spartans__note" role="status">The 3D Spartans cannot be shown here.</p> }
+      }
+    </div>
+    <ol class="team-spartans__names" [style.width]="namesWidth()" [style.grid-template-columns]="'repeat(' + lineup().length + ', 1fr)'">
+      @for (spartan of lineup(); track spartan.userID; let i = $index) {
+        <li>
+          <a class="hud-text-link" [routerLink]="['/profile', spartan.userID]">{{spartan.gamertag}}</a>
+          @if (moves()[i]; as move) {
+            <span class="hud-label team-spartans__move">{{move}}</span>
+          }
+        </li>
+      }
+    </ol>
+  </section>
+}

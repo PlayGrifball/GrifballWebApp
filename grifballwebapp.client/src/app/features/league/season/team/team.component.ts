@@ -18,6 +18,7 @@ import { TeamStore } from './team.store';
 import { AccountService } from '@core/auth/account.service';
 import { TeamAvailabilityComponent } from './teamAvailability/teamAvailability.component';
 import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.component';
+import { TeamSpartansComponent } from '../../../players';
 
 /** The team as search results and link previews show it: its name and season, record, titles and roster. */
 export function describeTeam(team: TeamDto): PageDescription {
@@ -53,6 +54,7 @@ export function describeTeam(team: TeamDto): PageDescription {
         CalendarSubscribeComponent,
         SkeletonComponent,
         SourceButtonComponent,
+        TeamSpartansComponent,
     ],
     templateUrl: './team.component.html',
     styleUrl: './team.component.scss',
@@ -80,6 +82,18 @@ export class TeamComponent {
   readonly noMatches = computed(() => {
     const team = this.team();
     return !!team && (team.season.isHistorical || team.season.hasEnded) && this.matchesLoaded() && this.matchCount() === 0;
+  });
+
+  /**
+   * The players whose Spartans stand in a row at the top, in 3D: only for a Halo Infinite season, the one game the
+   * Spartans are rendered from. A draft captain counts as a captain.
+   */
+  readonly lineupPlayers = computed(() => {
+    const team = this.team();
+    if (team?.season.gameVersionSlug !== 'infinite') return [];
+    return team.players
+      .filter(p => !!p.userID)
+      .map(p => ({ userID: p.userID, gamertag: p.gamertag || 'Unknown Spartan', isCaptain: p.isCaptain || p.draftCaptainOrder != null }));
   });
 
   /** The team's availability is shown to those signed in (its API is theirs alone); it says who may change it. */

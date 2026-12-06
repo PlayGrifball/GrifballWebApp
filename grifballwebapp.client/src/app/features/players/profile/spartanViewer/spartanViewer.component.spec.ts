@@ -3,17 +3,7 @@ import { AppLog } from '@core/telemetry/appLog';
 import { ENERGY_SWORD_EXTENSION } from './energySword';
 import { createSpartanScene, keepInView, releaseModel, SPARTAN_SCENE, SpartanScene, SpartanSceneFactory } from './spartanScene';
 import { SpartanViewerComponent } from './spartanViewer.component';
-
-/**
- * Leaves out the scene's heavy graphics work, the room's reflections and the frames: software WebGL (CI has no GPU) is
- * still at it seconds after a test ends, and the browser freezes meanwhile, in whatever test runs then. That fails that
- * test on its timeout, or the run when Karma drops the browser. These tests check what the scene does, not its pixels.
- */
-async function skipHeavyGraphics(): Promise<void> {
-  const THREE = await import('three');
-  spyOn(THREE.PMREMGenerator.prototype, 'fromScene').and.callFake(() => new THREE.WebGLCubeRenderTarget(1));
-  spyOn(window, 'requestAnimationFrame').and.returnValue(0);
-}
+import { movingTriangle, skipHeavyGraphics, triangle, triangleWith, webgl } from '@shared/testing/spartanModels';
 
 describe('SpartanViewerComponent', () => {
   let shown: string[];
@@ -202,7 +192,6 @@ describe('releaseModel', () => {
   });
 
   it('is what the scene token gives by default, logging through the app\'s log', async () => {
-    const webgl = (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
     if (!webgl) { pending('This browser has no WebGL.'); return; }
     TestBed.overrideProvider(AppLog, { useValue: jasmine.createSpyObj<AppLog>('AppLog', ['warn']) });
     const canvas = document.createElement('canvas');
@@ -216,24 +205,6 @@ describe('releaseModel', () => {
 });
 
 describe('createSpartanScene', () => {
-  const webgl = (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
-
-  // A one-triangle glTF, as a data address
-  const triangleWith = (clip: string | null): string => {
-    const bytes = new Uint8Array(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 5, 0, 0]).buffer);
-    const animated = clip !== null;
-    const gltf = {
-      asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
-      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
-      accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 0] }, ...(animated ? [{ bufferView: 0, byteOffset: 36, componentType: 5126, count: 1, type: 'SCALAR', min: [0], max: [0] }, { bufferView: 0, byteOffset: 40, componentType: 5126, count: 1, type: 'VEC3' }] : [])],
-      ...(animated ? { animations: [{ name: clip, samplers: [{ input: 1, output: 2 }], channels: [{ sampler: 0, target: { node: 0, path: 'translation' } }] }] } : {}),
-      bufferViews: [{ buffer: 0, byteLength: 52 }],
-      buffers: [{ byteLength: 52, uri: `data:application/octet-stream;base64,${btoa(String.fromCharCode(...bytes))}` }],
-    };
-    return `data:model/gltf+json;base64,${btoa(JSON.stringify(gltf))}`;
-  };
-  const triangle = triangleWith(null);
-
   beforeEach(skipHeavyGraphics);
 
   it('shows a model and lets go of it, where the browser can draw WebGL', async () => {
@@ -290,24 +261,6 @@ describe('createSpartanScene', () => {
     expect(stop).toHaveBeenCalledTimes(1);
     scene.dispose();
   }, 30000);
-
-  // The triangle with a clip that moves it from 2 to 3 over a second
-  const movingTriangle = (): string => {
-    const bytes = new Uint8Array(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 2, 0, 0, 3, 0, 0]).buffer);
-    const gltf = {
-      asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
-      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
-      accessors: [
-        { bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 0] },
-        { bufferView: 0, byteOffset: 36, componentType: 5126, count: 2, type: 'SCALAR', min: [0], max: [1] },
-        { bufferView: 0, byteOffset: 44, componentType: 5126, count: 2, type: 'VEC3' },
-      ],
-      animations: [{ name: 'stance', samplers: [{ input: 1, output: 2 }], channels: [{ sampler: 0, target: { node: 0, path: 'translation' } }] }],
-      bufferViews: [{ buffer: 0, byteLength: 68 }],
-      buffers: [{ byteLength: 68, uri: `data:application/octet-stream;base64,${btoa(String.fromCharCode(...bytes))}` }],
-    };
-    return `data:model/gltf+json;base64,${btoa(JSON.stringify(gltf))}`;
-  };
 
   for (const { motion, reduced, after, x } of [
     { motion: 'plays the clip on as frames are drawn', reduced: false, after: 50, x: 2.05 },
