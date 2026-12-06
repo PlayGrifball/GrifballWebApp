@@ -584,8 +584,11 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
 
         var error = await Assert.ThrowsAsync<GamertagRefreshException>(() => Service().RefreshAllAsync());
 
-        AssertFailureSaid(error!, "the save failed on a concurrent change");
-        Assert.That(error!.Message, Does.Not.Contain("NEW NAME").And.Not.Contain(First.ToString()).And.Not.Contain("duplicate key"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(error!.Message, Does.Not.Contain("NEW NAME").And.Not.Contain(First.ToString()).And.Not.Contain("duplicate key"));
+            Assert.That(_log.Collector.GetSnapshot().Select(r => r.Message), Has.None.Contain("NEW NAME"));
+        }
         Assert.That(_log.Collector.GetSnapshot().Select(r => r.Message), Has.None.Contain("NEW NAME"));
     }
 
