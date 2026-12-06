@@ -11,8 +11,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace GrifballWebApp.Migrations.Sqlite.Migrations;
 
 [DbContext(typeof(GrifballContext))]
-[Migration("20261206082750_AddXboxUserGamertagChecks")]
-partial class AddXboxUserGamertagChecks
+[Migration("20261206083553_StopRenamingToUnknown")]
+partial class StopRenamingToUnknown
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)

@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace GrifballWebApp.Migrations.SqlServer.Migrations;
 
 [DbContext(typeof(GrifballContext))]
-[Migration("20261206081823_StopRenamingToUnknown")]
+[Migration("20261206083300_StopRenamingToUnknown")]
 partial class StopRenamingToUnknown
 {
     /// <inheritdoc />
@@ -5283,6 +5283,19 @@ partial class StopRenamingToUnknown
                 b.ToTable("XboxUserArmor", "Xbox");
             });
 
+        modelBuilder.Entity("GrifballWebApp.Domain.Players.XboxUserGamertagCheck", b =>
+            {
+                b.Property<long>("XboxUserID")
+                    .HasColumnType("bigint");
+
+                b.Property<DateTime>("CheckedAt")
+                    .HasColumnType("datetime2");
+
+                b.HasKey("XboxUserID");
+
+                b.ToTable("XboxUserGamertagChecks", "Xbox");
+            });
+
         modelBuilder.Entity("GrifballWebApp.Domain.Players.XboxUserImage", b =>
             {
                 b.Property<long>("XboxUserID")
@@ -6972,6 +6985,17 @@ partial class StopRenamingToUnknown
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.Players.XboxUserArmor", b =>
+            {
+                b.HasOne("GrifballWebApp.Domain.Players.XboxUser", "XboxUser")
+                    .WithMany()
+                    .HasForeignKey("XboxUserID")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("XboxUser");
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.Players.XboxUserGamertagCheck", b =>
             {
                 b.HasOne("GrifballWebApp.Domain.Players.XboxUser", "XboxUser")
                     .WithMany()

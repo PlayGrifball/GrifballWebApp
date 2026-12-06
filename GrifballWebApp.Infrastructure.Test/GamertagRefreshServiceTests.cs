@@ -395,7 +395,7 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
         Answers(First, Users(First, "Unknown"));
         Answers(Second, Error(503));
 
-        Assert.ThrowsAsync<GamertagRefreshException>(() => Service().RefreshAllAsync());
+        await Assert.ThrowsAsync<GamertagRefreshException>(() => Service().RefreshAllAsync());
 
         Assert.That(await Stamps(), Is.Empty);
     }
@@ -408,7 +408,7 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
         Answers(First, Users(First, "New Name"));
         Answers(Second, Users(Second, "Same"));
 
-        Assert.ThrowsAsync<GamertagRefreshException>(() => Service().RefreshAllAsync());
+        await Assert.ThrowsAsync<GamertagRefreshException>(() => Service().RefreshAllAsync());
 
         Assert.That(await Stamps(), Is.EqualTo(new Dictionary<long, DateTime> { [Second] = Now }));
     }
@@ -434,7 +434,7 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
         await AddAccounts();
         Answers(First, Users(First, "Unknown"));
 
-        Assert.ThrowsAsync<GamertagClaimException>(() => Service().CheckAsync("Old Name"));
+        await Assert.ThrowsAsync<GamertagClaimException>(() => Service().CheckAsync("Old Name"));
 
         Assert.That(await Stamps(), Is.Empty);
     }

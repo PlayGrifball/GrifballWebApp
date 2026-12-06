@@ -1,3 +1,4 @@
+using System;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -12,6 +13,26 @@ public partial class StopRenamingToUnknown : Migration
     /// row back, and that row goes. Does nothing without such accounts, and nothing the second time.</summary>
     protected override void Up(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.CreateTable(
+            name: "XboxUserGamertagChecks",
+            schema: "Xbox",
+            columns: table => new
+            {
+                XboxUserID = table.Column<long>(type: "INTEGER", nullable: false),
+                CheckedAt = table.Column<DateTime>(type: "TEXT", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_XboxUserGamertagChecks", x => x.XboxUserID);
+                table.ForeignKey(
+                    name: "FK_XboxUserGamertagChecks_XboxUsers_XboxUserID",
+                    column: x => x.XboxUserID,
+                    principalSchema: "Xbox",
+                    principalTable: "XboxUsers",
+                    principalColumn: "XboxUserID",
+                    onDelete: ReferentialAction.Cascade);
+            });
+
         migrationBuilder.Sql("""
             CREATE TEMP TABLE IF NOT EXISTS "_UnknownGamertags" ("XboxUserID" INTEGER PRIMARY KEY, "HistoryID" INTEGER NOT NULL, "Gamertag" TEXT NOT NULL);
             DELETE FROM "_UnknownGamertags";
@@ -39,6 +60,8 @@ public partial class StopRenamingToUnknown : Migration
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
-        // The gamertags put back are not renamed to "Unknown" again on downgrade.
+        migrationBuilder.DropTable(
+            name: "XboxUserGamertagChecks",
+            schema: "Xbox");
     }
 }

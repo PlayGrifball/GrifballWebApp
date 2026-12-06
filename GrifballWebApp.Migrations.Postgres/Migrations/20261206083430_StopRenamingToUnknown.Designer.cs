@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace GrifballWebApp.Migrations.Postgres.Migrations;
 
 [DbContext(typeof(GrifballContext))]
-[Migration("20261206082630_AddXboxUserGamertagChecks")]
-partial class AddXboxUserGamertagChecks
+[Migration("20261206083430_StopRenamingToUnknown")]
+partial class StopRenamingToUnknown
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
