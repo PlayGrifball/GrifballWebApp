@@ -1,12 +1,4 @@
-            else if (answer.ServerError || answer.Refused)
-            {
-                // Asked again next month, not next week; a refusal is no error of Halo's, so it is not counted as one
-                await StampAsync([(xuid, Outcome.Broken)], _time.GetUtcNow().UtcDateTime, ct);
-                if (answer.ServerError)
-                    run.Report.Broken++;
-            }
-            else
-                break; // throttled, unreachable, or about who asks (401, 403): nothing more to ask nowusing System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using GrifballWebApp.Application.Historical;
 using GrifballWebApp.Application.Queries;
@@ -183,13 +175,15 @@ public partial class GamertagRefreshService
                 if (await ApplyBatchAsync([xuid], answer.Users, run, ct) && answer.Users.Any(u => u.xuid == Key(xuid)))
                     run.Report.Recovered++;
             }
-            else if (answer.ServerError)
+            else if (answer.ServerError || answer.Refused)
             {
+                // Asked again next month, not next week; a refusal is no error of Halo's, so it is not counted as one
                 await StampAsync([(xuid, Outcome.Broken)], _time.GetUtcNow().UtcDateTime, ct);
-                run.Report.Broken++;
+                if (answer.ServerError)
+                    run.Report.Broken++;
             }
-            else if (answer.Wait is not null || answer.Unreachable)
-                break;
+            else
+                break; // throttled, unreachable, or about who asks (401, 403): nothing more to ask now
         }
     }
 
