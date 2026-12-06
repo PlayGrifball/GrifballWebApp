@@ -47,6 +47,13 @@
     </mat-form-field>
   </div>
 
+  @if (historyChart(); as chart) {
+    <section class="seasons-history hud-panel hud-panel--soft" aria-labelledby="seasons-history">
+      <h2 id="seasons-history" class="seasons-history__title">Through the years</h2>
+      <app-chart [option]="chart" [label]="historyLabel()" height="320px" />
+    </section>
+  }
+
   @if (waiting()) {
     <app-skeleton label="seasons" shape="cards" [count]="6" height="170px" cardWidth="440px" />
   }

@@ -2,10 +2,13 @@ import { axis } from '@shared/charts/chartTheme';
 import type { ChartOption } from '@shared/charts/chart.component';
 
 /** A season's size, as the season history gives it. */
-export type SeasonSize = { start: string; gameVersionName: string | null; players: number; teams: number };
+export type SeasonSize = { start: string; gameVersionName: string | null; players: number };
+
+/** Players a year by game, as playersByYear gives them. */
+export type PlayersByYear = { years: string[]; games: string[]; players: Map<string, number[]> };
 
 /** Players a year by game: the years in order (gaps filled), the games, and each game's players a year. */
-export function playersByYear(seasons: readonly SeasonSize[]): { years: string[]; games: string[]; players: Map<string, number[]> } {
+export function playersByYear(seasons: readonly SeasonSize[]): PlayersByYear {
   if (seasons.length === 0) return { years: [], games: [], players: new Map() };
   const yearOf = (s: SeasonSize) => new Date(s.start).getUTCFullYear();
   const first = Math.min(...seasons.map(yearOf));
@@ -19,7 +22,7 @@ export function playersByYear(seasons: readonly SeasonSize[]): { years: string[]
 }
 
 /** Grifball through the years: player-seasons a year, stacked by game. */
-export function leagueHistoryOption(data: { years: string[]; games: string[]; players: Map<string, number[]> }): ChartOption {
+export function leagueHistoryOption(data: PlayersByYear): ChartOption {
   return colors => ({
     tooltip: { trigger: 'axis' },
     legend: { type: 'scroll' },
@@ -31,4 +34,10 @@ export function leagueHistoryOption(data: { years: string[]; games: string[]; pl
       data: data.players.get(game)!,
     })),
   });
+}
+
+/** The years in words: each year's players across its games. */
+export function describeHistory(data: PlayersByYear): string {
+  const totals = data.years.map((year, i) => year + ' ' + data.games.reduce((total, game) => total + data.players.get(game)![i], 0));
+  return `Players a year across ${data.games.join(', ')}: ${totals.join(', ')}`;
 }
