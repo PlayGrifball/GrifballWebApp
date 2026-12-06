@@ -232,7 +232,6 @@ public class ReadControllersUnitTests : SqliteGrifballContextFixture
 
         var activity = await profile.GetPlayerActivity(player.Id, CancellationToken.None);
         var mmr = await profile.GetMmrHistory(player.Id, CancellationToken.None);
-        var history = await seasons.GetSeasonHistory(CancellationToken.None);
         var previous = await seasons.GetPreviousSignups(season.SeasonID, CancellationToken.None);
         var race = await new TeamStandingsController(new TeamStandingsService(Db)).GetStandingsRace(season.SeasonID, CancellationToken.None);
         var nights = await new LateLeagueActivityController(new LateLeagueActivityService(Db, _time)).GetLateLeagueActivity(30, CancellationToken.None);
@@ -241,7 +240,6 @@ public class ReadControllersUnitTests : SqliteGrifballContextFixture
         {
             Assert.That(activity.Value, Is.Empty);
             Assert.That(mmr.Value!.Points, Is.Empty);
-            Assert.That(history.Select(h => (h.SeasonID, h.Teams, h.Players)), Is.EqualTo(new[] { (season.SeasonID, 2, 1) }));
             Assert.That(previous.Result, Is.TypeOf<NoContentResult>());
             Assert.That(race.Weeks, Is.Empty);
             Assert.That(nights, Is.Empty);

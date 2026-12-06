@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace GrifballWebApp.Server.Seasons;
 
-/// <summary>Seasons as the charts compare them: the league through the years, and the season before a season.</summary>
+/// <summary>A season's past as its charts compare it: the season of its league before it.</summary>
 [ApiController]
 public class SeasonHistoryController : ControllerBase
 {
@@ -14,13 +14,6 @@ public class SeasonHistoryController : ControllerBase
     {
         _history = history;
     }
-
-    /// <summary>Every season the caller may see, oldest first, with how many teams and players it had.</summary>
-    [AllowAnonymous]
-    [HttpGet("seasons/history", Name = "GetSeasonHistory")]
-    [ProducesResponseType<List<SeasonSizeDto>>(StatusCodes.Status200OK)]
-    public Task<List<SeasonSizeDto>> GetSeasonHistory(CancellationToken ct)
-        => _history.GetAsync(SeasonVisibility.For(User), ct);
 
     /// <summary>The season of the same league before this one that had signups, with when they were made; 204 when there is none.</summary>
     [AllowAnonymous]

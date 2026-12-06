@@ -7,8 +7,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace GrifballWebApp.Application.Test;
 
-/// <summary>SeasonHistoryService against the fake IApplicationDbContext: the seasons a viewer may see with their sizes, and
-/// the season before a season with its signups.</summary>
+/// <summary>SeasonHistoryService against the fake IApplicationDbContext: the season before a season, with its signups.</summary>
 [TestFixture]
 [FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 internal sealed class SeasonHistoryServiceUnitTests : ApplicationDbContextTests
@@ -36,32 +35,6 @@ internal sealed class SeasonHistoryServiceUnitTests : ApplicationDbContextTests
         Context.Seasons.Add(season);
         await Context.SaveChangesAsync();
         return season;
-    }
-
-    [Test]
-    public async Task GetAsync_GivesTheSeasonsOldestFirst_WithTheirTeamsAndPlayers_HidingUnannouncedOnesFromThePublic()
-    {
-        var later = await AddSeason(2, startsInDays: -10);
-        var earlier = await AddSeason(1, startsInDays: -100);
-        await AddSeason(3, startsInDays: 60, announced: false);
-        var team = Team.Seed("Reds", seasonID: later.SeasonID, teamID: 10);
-        Context.Teams.AddRange(team, Team.Seed("Blues", seasonID: later.SeasonID, teamID: 11));
-        await Context.SaveChangesAsync();
-        Context.AddRange(TeamPlayer.Seed(teamID: 10, userID: 1), TeamPlayer.Seed(teamID: 10, userID: 2));
-        // The earlier season has stat rows but no rosters (an archive season): 3 players
-        foreach (var user in new[] { 3, 4, 5 })
-            Context.Add(PlayerSeasonStat.Seed(new StatSheetTotals { Gamertag = $"P{user}", GamesPlayed = 1 }, seasonID: earlier.SeasonID, userID: user));
-        await Context.SaveChangesAsync();
-
-        var shown = await _service.GetAsync(SeasonViewer.Public);
-        var staff = await _service.GetAsync(SeasonViewer.Staff);
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(shown.Select(s => (s.SeasonID, s.Teams, s.Players)), Is.EqualTo(new[] { (1, 0, 3), (2, 2, 2) }));
-            Assert.That(shown[1].Start, Is.EqualTo(Now.AddDays(-10)));
-            Assert.That(staff.Select(s => s.SeasonID), Is.EqualTo(new[] { 1, 2, 3 }));
-        }
     }
 
     [Test]

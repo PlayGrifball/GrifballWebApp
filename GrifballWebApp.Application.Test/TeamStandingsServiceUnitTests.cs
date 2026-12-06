@@ -15,6 +15,7 @@ internal sealed class TeamStandingsServiceUnitTests : ApplicationDbContextTests
     private static readonly string[] RecordsOrderOfDivisions = ["West Winner", "East Winner", "East Second"];
     private static readonly string[] RecordsOrderOfAFewRanked = ["Best", "Middle", "Seeded Fifth"];
     private static readonly string[] TournamentByFinish = ["Champion", "Runner-up", "Unplaced"];
+    private static readonly int[] WeeksOneAndThree = [1, 3];
     private TeamStandingsService _service = null!;
 
     [SetUp]
@@ -245,7 +246,7 @@ internal sealed class TeamStandingsServiceUnitTests : ApplicationDbContextTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(race.Weeks, Is.EqualTo(new[] { 1, 3 }));
+            Assert.That(race.Weeks, Is.EqualTo(WeeksOneAndThree));
             Assert.That(race.Teams.Select(t => (t.TeamName, string.Join(",", t.Places), string.Join(",", t.Wins))), Is.EqualTo(new[]
             {
                 // After week 1 Gamma (0-0) is above Alpha (0-1); after week 3 Alpha (2-1) leads
