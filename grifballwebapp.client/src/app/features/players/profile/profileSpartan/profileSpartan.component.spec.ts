@@ -369,7 +369,7 @@ describe('ProfileSpartanComponent', () => {
     ];
     const armor = { helmet: hidden, l_shoulder_pad: hidden };
     await openWith(profile({ choice: { core: 'Mark VII', armor, parts: null, coating: null, visor: null, disableDamage: true, weaponCoatings: null, ...noBody } }),
-      { ...catalog, cores: [{ name: 'Mark VII', regions }] });
+      { ...catalog, cores: [{ name: 'Mark VII', regions, body: null }] });
     expect(trigger('#spartan-helmet').textContent).toContain('Your current pick');
     expect(savedArmor()).toEqual(armor);
   });
