@@ -189,6 +189,7 @@ q() {
   record "q $2"
   case "$2" in
     *"availability_databases_cluster"*) printf '%s\n' "${HEALTH[@]}" ;;
+    *"last_connect_error_number"*) echo "$WSTATE" ;;
     *) echo "$LISTED" ;;
   esac
 }
@@ -353,6 +354,71 @@ check "maintenance: the witness down and Pending on a cordoned node is rebuilt" 
 
 rb_reset; AUTO=0; WITNESS=""; annotate grif-mssql-w-0 node-c; HEALTH=("grif-mssql-0|1|1|2|2" "grif-mssql-1|1|1|2|2"); run_rebuilds
 check "without automatic failover there is no witness to rebuild" "" "$(changes)"
+
+# --- witness_recovery: a witness stuck on an old primary's connection (after a failover) is re-pointed, else restarted ---
+# The primary's view of the witness (WSTATE: connected|last_connect_error_number), whether it answers ($2), the clock
+# (NOW). Only the witness is ever touched.
+now_s() { echo "$NOW"; }
+running_pod_json() { printf '{"kind": "Pod", "metadata": {"name": "%s"}, "spec": {"nodeName": "node-c"}, "status": {"phase": "%s"}}' "$1" "${2:-Running}"; }
+w_reset() {
+  rb_reset; WITNESS_SVC=sqlserver-witness; NOW=1000; WSTATE="0|10054"; WITNESS_BAD_SINCE=""; WITNESS_ACTED_AT=""; WITNESS_LAST_ACTION=""
+  OBJ[grif-mssql-w-0]=$(running_pod_json grif-mssql-w-0)
+}
+# witness_recovery in this shell (its state is kept), its log in OUT.
+run_wr() { local log; log=$(mktemp); witness_recovery primary-host "$1" >"$log"; OUT=$(<"$log"); rm -f "$log"; }
+SETROLE="qx ALTER AVAILABILITY GROUP [grif] SET (ROLE = SECONDARY)"
+DELW="api DELETE grif-mssql-w-0"
+
+w_reset; WSTATE="0|-1"; run_wr 1
+check "idle (disconnected, -1): left alone" "" "$(changes)$WITNESS_BAD_SINCE"
+w_reset; WSTATE="1|NULL"; run_wr 1
+check "connected: left alone" "" "$(changes)$WITNESS_BAD_SINCE"
+w_reset; WSTATE="0|NULL"; run_wr 1
+check "disconnected without an error yet: left alone" "" "$(changes)"
+
+w_reset; run_wr 1
+check "stuck (disconnected, error 10054), first seen: nothing yet" "" "$(changes)"
+check "and says it waits" 1 "$([[ "$OUT" == *"grif-mssql-w-0"*"10054"* ]] && echo 1)"
+NOW=1119; run_wr 1
+check "still stuck, under two minutes: nothing yet" "" "$(changes)"
+NOW=1120; run_wr 1
+check "stuck for two minutes: told to take the secondary role again, on the witness only" "$SETROLE" "$(changes)"
+check "on the witness's host, as its cluster manager" 1 "$([[ "$(declare -f witness_recovery)" == *'qx "$(whost)" "ALTER AVAILABILITY GROUP [$AG] SET (ROLE = SECONDARY)"'* ]] && echo 1)"
+check "and says so" 1 "$([[ "$OUT" == *"Re-pointing the witness grif-mssql-w-0"* ]] && echo 1)"
+: >"$CALLS_LOG"; NOW=1300; run_wr 1
+check "still stuck after that, within ten minutes: nothing (rate limit)" "" "$(changes)"
+check "and says when it tries again" 1 "$([[ "$OUT" == *"next recovery after"* ]] && echo 1)"
+: >"$CALLS_LOG"; NOW=1720; run_wr 1
+check "still stuck ten minutes on: its pod restarted (re-pointing didn't do it)" "$DELW" "$(changes)"
+check "and says so" 1 "$([[ "$OUT" == *"Restarting the witness grif-mssql-w-0"* ]] && echo 1)"
+: >"$CALLS_LOG"; NOW=1800; run_wr 1
+check "and not again within ten minutes" "" "$(changes)"
+WSTATE="1|NULL"; NOW=1900; run_wr 1
+check "connected again: its state is cleared" "" "$WITNESS_BAD_SINCE$WITNESS_LAST_ACTION"
+
+w_reset; QX_FAILS=1; run_wr 1; NOW=1120; run_wr 1
+check "re-pointing refused: its pod restarted in the same pass" "$SETROLE|$DELW" "$(changes)"
+
+w_reset; WSTATE="1|NULL"; run_wr ""; NOW=1120; run_wr ""
+check "not answering (logins time out) on a Running pod: restarted, nothing asked of it" "$DELW" "$(changes)"
+
+w_reset; OBJ[grif-mssql-w-0]=$(running_pod_json grif-mssql-w-0 Pending); run_wr ""; NOW=1120; run_wr ""
+check "its pod not Running (starting, unscheduled): left to the StatefulSet" "" "$(changes)"
+
+w_reset; unset "OBJ[grif-mssql-w-0]"; run_wr ""; NOW=1120; run_wr ""
+check "its pod gone: left to the StatefulSet" "" "$(changes)"
+
+w_reset; ERR[DELETE grif-mssql-w-0]=1; QX_FAILS=1; run_wr 1; NOW=1120; run_wr 1
+check "a failed restart says so" 1 "$([[ "$OUT" == *"restarting the witness grif-mssql-w-0 failed"* ]] && echo 1)"
+
+w_reset; NOW=1000; run_wr 1; NOW=1120; run_wr 1; NOW=1720; run_wr 1
+check "never a data replica" 0 "$(changes | tr '|' '\n' | grep -c 'grif-mssql-[0-9]')"
+
+w_reset; WITNESS=""; run_wr 1; NOW=1120; run_wr 1
+check "no witness (manual failover): nothing" "" "$(all_calls)"
+
+w_reset; run_wr 1; NOW=1120; run_wr 1
+check "the reconcile checks the witness each pass once there is a primary" 1 "$([[ "$(declare -f reconcile)" == *'witness_recovery "$ph" "$wup"'* ]] && echo 1)"
 
 # --- remove_replica: out of the group, then its data claim (only its data: backups stay) ---
 rb_reset; ph=primary-host; OBJ[persistentvolumeclaims/mssql-data-grif-mssql-2]=x; remove_replica grif-mssql-2 >/dev/null

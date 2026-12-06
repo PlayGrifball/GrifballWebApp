@@ -79,7 +79,8 @@ metadata:
     argocd.argoproj.io/sync-wave: "-2"
 rules:
   # The role label on the SQL Server pods; with automatic failover, also restarting an old primary that came
-  # back still claiming the role; with rebuilds (rebuild, nodeMaintenanceWindow), force-deleting a rebuilt member.
+  # back still claiming the role, and restarting a stuck witness; with rebuilds (rebuild, nodeMaintenanceWindow),
+  # force-deleting a rebuilt member.
   - apiGroups: [""]
     resources: [pods]
     verbs: [get, patch{{ if or $auto $rebuild $maint }}, delete{{ end }}]

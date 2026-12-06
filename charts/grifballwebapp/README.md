@@ -479,6 +479,15 @@ controller its cluster manager, in place of Pacemaker. It needs `availabilityMod
   the primary or as a synchronized secondary, so a rollout waits for each to catch up before it stops the next.
 - **An old primary coming back** (its node was cut off, not down) still claims the role, with an older group
   sequence number. The controller restarts its pod; it comes back as a secondary and catches up.
+- **A witness stuck on the old primary.** After an unplanned failover the witness can keep its session pointed at
+  the old primary: it times out every 40 seconds and never connects to the new one, and its memory grows until SQL
+  Server runs out (error 701) and stops taking logins. Once the primary has seen it disconnected with a connection
+  error other than `-1` for two minutes (`-1` means idle, not failed), or it hasn't answered for two minutes, and its pod
+  is Running, the controller first runs `ALTER AVAILABILITY GROUP ... SET (ROLE = SECONDARY)` on the witness as its
+  cluster manager. Microsoft documents that statement for distributed groups and documents no way to re-point a
+  configuration-only replica, so the controller only tries it. If that's refused, or the witness is still stuck at
+  the next attempt, the controller deletes the witness's pod and the StatefulSet makes it again. It makes at most one attempt every ten minutes, logs each decision, and never touches the data replicas.
+  The primary's view of the witness is the `mssql_ag_replica_last_connect_error` series.
 - **The controller itself** tolerates an unreachable node for 10 seconds, not five minutes, so it moves fast when
   its own node is lost.
 

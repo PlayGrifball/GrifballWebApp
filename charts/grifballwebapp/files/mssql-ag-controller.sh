@@ -405,6 +405,56 @@ sweep_claims() {
   return 0
 }
 
+# The witness's recovery (AUTO). After a failover the witness can keep its session pointed at the old primary: it times
+# out every 40 s and never connects to the new one, and its memory grows until SQL Server runs out and stops answering.
+# So when, for WITNESS_RECOVERY_AFTER seconds (120), the primary ($1) sees it disconnected with a connection error
+# other than -1 (-1 is an idle connection, not a failure), or it doesn't answer ($2 empty), while its pod is Running:
+# first it is told to take the secondary role again, on the witness, as its cluster manager (SET (ROLE = SECONDARY),
+# documented for distributed groups only: none is documented to re-point a configuration-only replica, so a try);
+# if that is refused, or it is still stuck at the next attempt, its pod is deleted and the StatefulSet makes it again.
+# At most one attempt every WITNESS_RECOVERY_INTERVAL seconds (600). Only ever the witness: never a data replica.
+WITNESS_BAD_SINCE=""
+WITNESS_ACTED_AT=""
+WITNESS_LAST_ACTION=""
+now_s() { date +%s; }
+witness_recovery() {
+  local ph=$1 wup=$2 state conn err why="" now pod after=${WITNESS_RECOVERY_AFTER:-120} interval=${WITNESS_RECOVERY_INTERVAL:-600}
+  [[ -n "${WITNESS:-}" ]] || return 0
+  state=$(q "$ph" "SELECT CONCAT(ISNULL(rs.connected_state, 0), '|', ISNULL(CAST(rs.last_connect_error_number AS varchar(12)), 'NULL')) FROM sys.dm_hadr_availability_replica_states rs JOIN sys.availability_replicas ar ON ar.replica_id = rs.replica_id JOIN sys.availability_groups g ON g.group_id = ar.group_id WHERE g.name = '$AG' AND ar.replica_server_name = N'$WITNESS'") \
+    || return 0
+  IFS='|' read -r conn err <<< "$state"
+  if [[ -z "$wup" ]]; then
+    why="it doesn't answer"
+  elif [[ "$conn" = 0 && -n "$err" && "$err" != NULL && "$err" != -1 ]]; then
+    why="the primary sees it disconnected with connection error $err"
+  fi
+  if [[ -z "$why" ]]; then WITNESS_BAD_SINCE=""; WITNESS_LAST_ACTION=""; return 0; fi
+  # A pod that isn't Running (starting, unscheduled, gone) is the StatefulSet's to bring back.
+  pod=$(api_call GET "$WITNESS" | flat)
+  if ! grep -q '"phase": *"Running"' <<< "$pod"; then WITNESS_BAD_SINCE=""; return 0; fi
+  now=$(now_s)
+  WITNESS_BAD_SINCE=${WITNESS_BAD_SINCE:-$now}
+  if ((now - WITNESS_BAD_SINCE < after)); then
+    echo "the witness $WITNESS looks stuck ($why) for $((now - WITNESS_BAD_SINCE))s; recovering it after ${after}s"
+    return 0
+  fi
+  if [[ -n "$WITNESS_ACTED_AT" ]] && ((now - WITNESS_ACTED_AT < interval)); then
+    echo "the witness $WITNESS is still stuck ($why); next recovery after $((WITNESS_ACTED_AT + interval - now))s"
+    return 0
+  fi
+  WITNESS_ACTED_AT=$now
+  if [[ -n "$wup" && "$WITNESS_LAST_ACTION" != role ]]; then
+    echo "Re-pointing the witness $WITNESS ($why): SET (ROLE = SECONDARY) on it, so it connects to the current primary"
+    if qx "$(whost)" "ALTER AVAILABILITY GROUP [$AG] SET (ROLE = SECONDARY)"; then WITNESS_LAST_ACTION=role; return 0; fi
+    echo "re-pointing the witness $WITNESS was refused; restarting it instead"
+  fi
+  echo "Restarting the witness $WITNESS ($why): deleting its pod, which the StatefulSet makes again"
+  WITNESS_LAST_ACTION=restart
+  api_call DELETE "$WITNESS" >/dev/null
+  [[ $? -eq 2 ]] && echo "restarting the witness $WITNESS failed; trying again in ${interval}s"
+  return 0
+}
+
 # AUTO: promote replica $1 (FAILOVER, never the forced kind) and move the labels.
 promote() {
   local c=$1 i
@@ -569,6 +619,8 @@ reconcile() {
       q "$(whost)" "ALTER AVAILABILITY GROUP [$AG] JOIN WITH (CLUSTER_TYPE = $CT)" || true
     fi
   fi
+  # A witness stuck on an old primary (after a failover) or no longer answering: re-pointed, else restarted.
+  if [[ "$AUTO" = 1 ]]; then witness_recovery "$ph" "$wup"; fi
 
   if [[ "$AUTO" = 1 ]]; then
     # Which secondaries have every commit (connected, every database SYNCHRONIZED), as the primary sees it.
