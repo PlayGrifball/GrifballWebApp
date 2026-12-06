@@ -1,4 +1,5 @@
 using DiscordInterface.Generated;
+using GrifballWebApp.Server.Profile;
 using GrifballWebApp.Application;
 using GrifballWebApp.Application.Matchmaking;
 using GrifballWebApp.Application.Notifications;
@@ -118,6 +119,7 @@ public class Program
         builder.AddHaloInfinite(haloSettings, retryDelayCalculator);
 
         builder.Services.AddSpartanRender(builder.Configuration);
+        builder.Services.AddSpartanModelCompression();
 
         // Last: drops the hosted services this role doesn't run (the workers' and the discord process's).
         builder.Services.ApplyAppRole(role);
@@ -462,6 +464,8 @@ public class Program
         // Forwarded headers first: everything after sees the real client address and scheme.
         app.UseForwardedHeaders();
         app.UseRequestTelemetry();
+        // Only a Spartan's 3D model is compressed (SpartanModelCompression)
+        app.UseResponseCompression();
 
         app.UseExceptionHandler();
         // An error answered without a body (an empty 401/403/404/405, the auth middleware's too) gets a ProblemDetails one

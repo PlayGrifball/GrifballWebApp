@@ -11,6 +11,7 @@ import { RequestBuilder } from '../../request-builder';
 export interface GetUserSpartanFile$Png$Params {
   userId: number;
   name: string;
+  v?: string;
 }
 
 export function getUserSpartanFile$Png(http: HttpClient, rootUrl: string, params: GetUserSpartanFile$Png$Params, context?: HttpContext): Observable<StrictHttpResponse<Blob>> {
@@ -18,6 +19,7 @@ export function getUserSpartanFile$Png(http: HttpClient, rootUrl: string, params
   if (params) {
     rb.path('userId', params.userId, {});
     rb.path('name', params.name, {});
+    rb.query('v', params.v, {});
   }
 
   return http.request(

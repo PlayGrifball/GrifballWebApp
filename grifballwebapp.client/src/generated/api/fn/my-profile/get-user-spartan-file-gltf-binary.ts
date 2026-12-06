@@ -11,6 +11,7 @@ import { RequestBuilder } from '../../request-builder';
 export interface GetUserSpartanFile$GltfBinary$Params {
   userId: number;
   name: string;
+  v?: string;
 }
 
 export function getUserSpartanFile$GltfBinary(http: HttpClient, rootUrl: string, params: GetUserSpartanFile$GltfBinary$Params, context?: HttpContext): Observable<StrictHttpResponse<Blob>> {
@@ -18,6 +19,7 @@ export function getUserSpartanFile$GltfBinary(http: HttpClient, rootUrl: string,
   if (params) {
     rb.path('userId', params.userId, {});
     rb.path('name', params.name, {});
+    rb.query('v', params.v, {});
   }
 
   return http.request(

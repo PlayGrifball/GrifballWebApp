@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { AppLog } from '@core/telemetry/appLog';
-import { movingTriangle, skipHeavyGraphics, triangle, triangleWith, webgl } from '@shared/testing/spartanModels';
+import { movingTriangle, skipHeavyGraphics, texturedTriangle, triangle, triangleWith, webgl } from '@shared/testing/spartanModels';
 import { createLineupScene, LINEUP_SCENE, LINEUP_SPACING, lineupWidth } from './lineupScene';
 
 describe('lineupWidth', () => {
@@ -64,13 +64,38 @@ describe('createLineupScene', () => {
     await scene.place(0, triangle, []);
     await scene.place(2, triangle, []);
 
-    // The triangle is a meter wide (its middle half a meter in) and stands on y = 0
+    // The triangle, a meter along x (the model's front), turned to face the camera runs a meter towards it: its middle
+    // is on its place's line, half a meter forward, and it stands on y = 0
     const [left, right] = add.calls.all().slice(-2).map(c => c.args[0].position);
     expect(left.y).toBeCloseTo(0, 5);
-    expect(left.x).toBeCloseTo(-LINEUP_SPACING - 0.5, 5);
-    expect(right.x).toBeCloseTo(LINEUP_SPACING - 0.5, 5);
+    expect(left.x).toBeCloseTo(-LINEUP_SPACING, 5);
+    expect(right.x).toBeCloseTo(LINEUP_SPACING, 5);
+    expect(left.z).toBeCloseTo(-0.5, 5);
     scene.dispose();
   }, 30000);
+
+  for (const { clip, facing, turn } of [
+    { clip: 'Floss', facing: 'faces the camera', turn: -Math.PI / 2 },
+    { clip: 'Twerk', facing: 'turns its back to the camera', turn: Math.PI / 2 },
+  ]) {
+    it(`stands a Spartan doing the ${clip} so it ${facing} (a model's front is its +x)`, async () => {
+      if (!webgl) { pending('This browser has no WebGL.'); return; }
+      const THREE = await import('three');
+      const add = spyOn(THREE.Scene.prototype, 'add').and.callThrough();
+      const matchMedia = window.matchMedia.bind(window);
+      spyOn(window, 'matchMedia').and.callFake(query => query.includes('reduced-motion') ? { matches: false } as MediaQueryList : matchMedia(query));
+      const scene = await createLineupScene(document.createElement('canvas'), 3, none, log());
+
+      await scene.place(0, triangleWith(clip), [clip]);
+
+      const model = add.calls.mostRecent().args[0];
+      expect(model.rotation.y).toBeCloseTo(turn, 5);
+      // Its front, turned, points at the camera (+z) or away
+      const front = new THREE.Vector3(1, 0, 0).applyEuler(model.rotation);
+      expect(front.z).toBeCloseTo(clip === 'Twerk' ? -1 : 1, 5);
+      scene.dispose();
+    }, 30000);
+  }
 
   it('plays the first of the clips asked for that the model has, and none when it has none of them', async () => {
     if (!webgl) { pending('This browser has no WebGL.'); return; }
@@ -192,6 +217,41 @@ describe('createLineupScene', () => {
     expect(add.calls.count()).toBe(before);
     expect(remove.calls.allArgs().map(a => a[0])).toContain(stood);
   }, 30000);
+
+  it('stands a model with its textures scaled down to its size on screen', async () => {
+    if (!webgl) { pending('This browser has no WebGL.'); return; }
+    const THREE = await import('three');
+    const add = spyOn(THREE.Scene.prototype, 'add').and.callThrough();
+    const canvas = document.createElement('canvas');
+    // 200 pixels tall: a Spartan under 256 device pixels at up to 2x, so 128
+    Object.defineProperties(canvas, { clientWidth: { value: 600 }, clientHeight: { value: 200 } });
+    const scene = await createLineupScene(canvas, 3, none, log());
+
+    await scene.place(0, texturedTriangle(256), []);
+
+    const mesh = add.calls.mostRecent().args[0].children[0] as unknown as { material: { map: { image: { width: number } } } };
+    expect(mesh.material.map.image.width).toBe(128);
+    scene.dispose();
+  }, 30000);
+
+  for (const { screen, width, kept } of [
+    { screen: 'a desktop', width: 1200, kept: 256 },
+    { screen: 'a phone', width: 390, kept: 128 },
+  ]) {
+    it(`keeps a model's textures at ${kept} while the canvas has no size yet, on ${screen}`, async () => {
+      if (!webgl) { pending('This browser has no WebGL.'); return; }
+      const THREE = await import('three');
+      spyOnProperty(window, 'innerWidth').and.returnValue(width);
+      const add = spyOn(THREE.Scene.prototype, 'add').and.callThrough();
+      const scene = await createLineupScene(document.createElement('canvas'), 3, none, log());
+
+      await scene.place(0, texturedTriangle(256), []);
+
+      const mesh = add.calls.mostRecent().args[0].children[0] as unknown as { material: { map: { image: { width: number } } } };
+      expect(mesh.material.map.image.width).toBe(kept);
+      scene.dispose();
+    }, 30000);
+  }
 
   it('refuses a model that is not one', async () => {
     if (!webgl) { pending('This browser has no WebGL.'); return; }

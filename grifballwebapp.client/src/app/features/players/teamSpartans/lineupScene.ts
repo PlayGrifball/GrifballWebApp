@@ -2,16 +2,23 @@ import { inject, InjectionToken } from '@angular/core';
 import { AppLog } from '@core/telemetry/appLog';
 import { applyEnergySwords } from '../profile/spartanViewer/energySword';
 import { keepInView, releaseModel } from '../profile/spartanViewer/spartanScene';
+import { boundsOf, FACING_CAMERA, shrinkTextures, textureSize } from '../profile/spartanViewer/spartanModel';
 
 /** Meters between two Spartans' middles: room for a floss or a dab without hitting the next one. */
 export const LINEUP_SPACING = 1.15;
 /** The fewest places the camera frames, so one or two Spartans are not shown huge. */
 export const LINEUP_MIN_PLACES = 3;
-/** Meters of height the view shows, from just under the feet to above the helmets. */
-export const LINEUP_HEIGHT = 2.5;
+/** Meters of height the view shows, from just under the feet to above a waving hand. */
+export const LINEUP_HEIGHT = 2.7;
 
 /** The width the camera frames, in meters; the canvas is this wide to LINEUP_HEIGHT tall, so each place is a column. */
 export const lineupWidth = (places: number): number => Math.max(places, LINEUP_MIN_PLACES) * LINEUP_SPACING;
+
+/** The moves the row shows from behind: the Spartan turns its back to the camera. */
+export const FROM_BEHIND: ReadonlySet<string> = new Set(['Twerk']);
+
+/** About how tall a Spartan stands, in meters: the share of the view's height one takes up. */
+const SPARTAN_HEIGHT = 2.1;
 
 /** A row of Spartans standing side by side in one canvas, each playing its own clip; the camera stays still. */
 export interface LineupScene {
@@ -110,18 +117,23 @@ export const createLineupScene = async (canvas: HTMLCanvasElement, places: numbe
       const gltf = await loader.loadAsync(url);
       const swords = await applyEnergySwords(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log);
       const model = gltf.scene;
+      const size = textureSize(window.innerWidth, places, canvas.clientHeight * renderer.getPixelRatio() * SPARTAN_HEIGHT / LINEUP_HEIGHT);
+      if (!disposed && size !== null) await shrinkTextures(THREE, model, size, log);
       if (disposed) {
         releaseModel(THREE, scene, model);
         return null;
       }
       keepInView(THREE, model);
+      const wanted = moving ? clips : ['stance', 'neutral'];
+      const clip = wanted.map(name => gltf.animations.find(c => c.name === name)).find(c => c !== undefined) ?? null;
+      // A model's front is its +x: turned a quarter to face the camera (+z), or the other way, back on, for a move
+      // seen from behind
+      model.rotation.y = clip && FROM_BEHIND.has(clip.name) ? FACING_CAMERA + Math.PI : FACING_CAMERA;
       // Feet on the floor, in the middle of its place, measured standing as it was modeled (before a clip moves it)
-      const box = new THREE.Box3().setFromObject(model);
+      const box = boundsOf(THREE, model);
       const center = box.getCenter(new THREE.Vector3());
       const x = (index - (places - 1) / 2) * LINEUP_SPACING;
       model.position.set(x - center.x, -box.min.y, -center.z);
-      const wanted = moving ? clips : ['stance', 'neutral'];
-      const clip = wanted.map(name => gltf.animations.find(c => c.name === name)).find(c => c !== undefined) ?? null;
       const mixer = new THREE.AnimationMixer(model);
       if (clip) {
         // Each starts at its own point of its clip, so two of the same move are not in step
