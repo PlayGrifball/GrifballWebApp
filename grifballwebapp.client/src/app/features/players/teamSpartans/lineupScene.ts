@@ -7,8 +7,8 @@ import { keepInView, releaseModel } from '../profile/spartanViewer/spartanScene'
 export const LINEUP_SPACING = 1.15;
 /** The fewest places the camera frames, so one or two Spartans are not shown huge. */
 export const LINEUP_MIN_PLACES = 3;
-/** Metres of height the view shows, from just under the feet to above the helmets. */
-export const LINEUP_HEIGHT = 2.5;
+/** Metres of height the view shows, from just under the feet to above a waving hand. */
+export const LINEUP_HEIGHT = 2.7;
 
 /** The width the camera frames, in metres; the canvas is this wide to LINEUP_HEIGHT tall, so each place is a column. */
 export const lineupWidth = (places: number): number => Math.max(places, LINEUP_MIN_PLACES) * LINEUP_SPACING;
@@ -82,6 +82,20 @@ export const shrinkTextures = async (THREE: Three, root: InstanceType<Three['Obj
     image.close?.();
     source.needsUpdate = true;
   }));
+};
+
+/**
+ * Where a skinned model is, as its bones place it. A skinned mesh is measured through its skeleton's matrices, which are
+ * worked out only as a frame is drawn: before the first, they are all zero, and the box is not where the model stands.
+ */
+export const boundsOf = (THREE: Three, model: InstanceType<Three['Object3D']>): InstanceType<Three['Box3']> => {
+  model.updateMatrixWorld(true);
+  model.traverse(object => {
+    if (!(object instanceof THREE.SkinnedMesh)) return;
+    object.skeleton.update();
+    object.computeBoundingBox();
+  });
+  return new THREE.Box3().setFromObject(model);
 };
 
 /** A row of Spartans standing side by side in one canvas, each playing its own clip; the camera stays still. */
@@ -194,7 +208,7 @@ export const createLineupScene = async (canvas: HTMLCanvasElement, places: numbe
       // seen from behind
       model.rotation.y = clip && FROM_BEHIND.has(clip.name) ? Math.PI / 2 : -Math.PI / 2;
       // Feet on the floor, in the middle of its place, measured standing as it was modelled (before a clip moves it)
-      const box = new THREE.Box3().setFromObject(model);
+      const box = boundsOf(THREE, model);
       const center = box.getCenter(new THREE.Vector3());
       const x = (index - (places - 1) / 2) * LINEUP_SPACING;
       model.position.set(x - center.x, -box.min.y, -center.z);

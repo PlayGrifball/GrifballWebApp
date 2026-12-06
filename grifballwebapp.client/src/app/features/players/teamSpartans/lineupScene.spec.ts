@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { AppLog } from '@core/telemetry/appLog';
 import { movingTriangle, skipHeavyGraphics, triangle, triangleWith, webgl } from '@shared/testing/spartanModels';
-import { createLineupScene, LINEUP_SCENE, LINEUP_SPACING, lineupWidth, PHONE_WIDTH, shrinkTextures, textureSize } from './lineupScene';
+import { boundsOf, createLineupScene, LINEUP_SCENE, LINEUP_SPACING, lineupWidth, PHONE_WIDTH, shrinkTextures, textureSize } from './lineupScene';
 
 describe('lineupWidth', () => {
   it('frames at least three places, so one or two Spartans are not shown huge', () => {
@@ -30,6 +30,27 @@ describe('textureSize', () => {
   it('says nothing before the canvas has a size', () => {
     expect(textureSize(0, 0)).toBeNull();
     expect(textureSize(1200, 0)).toBeNull();
+  });
+});
+
+describe('boundsOf', () => {
+  it('measures a skinned model where its bones put it, before it has ever been drawn', async () => {
+    const THREE = await import('three');
+    // One triangle bound to one bone, which stands it two metres to the right
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
+    geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 4));
+    geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], 4));
+    const bone = new THREE.Bone();
+    const mesh = new THREE.SkinnedMesh(geometry, new THREE.MeshBasicMaterial());
+    const model = new THREE.Group().add(bone, mesh);
+    mesh.bind(new THREE.Skeleton([bone]));
+    bone.position.x = 2;
+
+    const box = boundsOf(THREE, model);
+
+    expect(box.min.x).toBeCloseTo(2, 5);
+    expect(box.max.x).toBeCloseTo(3, 5);
   });
 });
 
