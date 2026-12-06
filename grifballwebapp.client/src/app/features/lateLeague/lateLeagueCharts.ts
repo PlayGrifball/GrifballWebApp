@@ -1,5 +1,5 @@
 import type { MatchmakingLadderRankDto } from '@api/models';
-import { axis } from '@shared/charts/chartTheme';
+import { axis, escapeHtml } from '@shared/charts/chartTheme';
 import type { ChartOption } from '@shared/charts/chart.component';
 import { withAlpha } from '@shared/charts/hudColors';
 
@@ -45,7 +45,7 @@ export function ladderOption(tiers: readonly LadderTier[], mine: string | null):
       formatter: (params: unknown) => {
         const tier = tiers[(params as { dataIndex: number }[])[0].dataIndex];
         const mmr = tier.averageMmr == null ? '' : `<br>Average MMR ${tier.averageMmr}`;
-        return `<b>${tier.tier}</b>: ${tier.players} players${mmr}`;
+        return `<b>${escapeHtml(tier.tier)}</b>: ${tier.players} players${mmr}`;
       },
     },
     grid: { top: 36, bottom: 8, left: 8, right: 16, containLabel: true },

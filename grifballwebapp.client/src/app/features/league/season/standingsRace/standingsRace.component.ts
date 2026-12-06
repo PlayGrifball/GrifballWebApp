@@ -4,8 +4,9 @@ import { describeRace, standingsRaceOption } from './standingsRace';
 import { StandingsRaceStore } from './standingsRace.store';
 
 /**
- * The season's standings week by week, as a bump chart: who climbed and who fell, ending in the table above. Shown from
- * two weeks of results; nothing for a season without them (its records from its spreadsheet).
+ * The regular season's standings week by week, as a bump chart: who climbed and who fell. Its matches only (the bracket
+ * comes after it) and ties by name, so where it ends can differ from the standings, which count the bracket too. Shown
+ * from two weeks of results; nothing for a season without them (its records from its spreadsheet).
  */
 @Component({
   selector: 'app-standings-race',
@@ -14,11 +15,15 @@ import { StandingsRaceStore } from './standingsRace.store';
     @if (view(); as v) {
       <section class="hud-section hud-panel hud-panel--soft standings-race" aria-labelledby="standings-race">
         <h2 id="standings-race" class="hud-h2">Standings race</h2>
+        <p class="hud-muted standings-race__note">The regular season, week by week.</p>
         <app-chart [option]="v.option" [label]="v.label" [height]="v.height" />
       </section>
     }
   `,
-  styles: `.standings-race { padding: 16px 18px 8px; }`,
+  styles: `
+    .standings-race { padding: 16px 18px 8px; }
+    .standings-race__note { margin: 0; }
+  `,
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [StandingsRaceStore],
 })

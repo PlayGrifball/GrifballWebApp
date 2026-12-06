@@ -29,13 +29,18 @@ public class LateLeagueActivityService
     }
 
     /// <summary>
-    /// The nights of the last <paramref name="days"/> (1 to <see cref="MaxDays"/>) Late League played a match on (one not
-    /// canceled), oldest first: how many matches, and how many players were in them (not voted out).
+    /// The nights of the last <paramref name="days"/> (1 to <see cref="MaxDays"/>, tonight one of them) Late League decided
+    /// a match on, oldest first: how many matches, and how many players were in them (not voted out). A match still being
+    /// played isn't counted yet: it may yet be canceled.
     /// </summary>
     public async Task<List<LateLeagueNightDto>> GetAsync(int days, CancellationToken ct = default)
     {
-        var since = _time.GetUtcNow().UtcDateTime.AddDays(-Math.Clamp(days, 1, MaxDays));
-        var played = _context.MatchedMatches.AsNoTracking().Where(m => m.StartedAt >= since && m.Status != MatchedMatchStatus.Canceled);
+        var now = _time.GetUtcNow().UtcDateTime;
+        var nights = Math.Clamp(days, 1, MaxDays);
+        // Whole nights: from the first night's start, a day more than asked read and the night before it dropped
+        var firstNight = ScheduleService.NightOf(now).AddDays(1 - nights);
+        var since = now.AddDays(-nights - 1);
+        var played = _context.MatchedMatches.AsNoTracking().Where(MatchedMatch.PlayedToAResult).Where(m => m.StartedAt >= since);
         var matches = await played.Select(m => new { m.Id, m.StartedAt }).ToListAsync(ct);
         // Each side's players still in the match, a query a side
         var home = await played.SelectMany(m => m.HomeTeam.Players.Where(p => !p.Kicked), (m, p) => new { m.Id, p.UserID }).ToListAsync(ct);
@@ -43,6 +48,7 @@ public class LateLeagueActivityService
         var players = home.Concat(away).ToLookup(p => p.Id, p => p.UserID);
         return matches
             .GroupBy(m => ScheduleService.NightOf(m.StartedAt))
+            .Where(g => g.Key >= firstNight)
             .OrderBy(g => g.Key)
             .Select(g => new LateLeagueNightDto { Date = g.Key, Matches = g.Count(), Players = g.SelectMany(m => players[m.Id]).Distinct().Count() })
             .ToList();

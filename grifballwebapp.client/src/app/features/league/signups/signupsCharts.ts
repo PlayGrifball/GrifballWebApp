@@ -1,6 +1,7 @@
 import type { DayOfWeek, SignupResponseDto } from '@api/models';
 import { axis, fade } from '@shared/charts/chartTheme';
 import type { ChartOption } from '@shared/charts/chart.component';
+import { toLeagueInput } from '@shared/leagueTime';
 
 /** The week as the availability chart lists it, Monday first. */
 export const WEEK: DayOfWeek[] = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -65,10 +66,10 @@ export function availabilityOption(data: Availability, total: number): ChartOpti
   });
 }
 
-/** Signups added up day by day from the first: day N's value is how many had signed up by the end of it. */
+/** Signups added up day by day (league time) from the first: day N's value is how many had signed up by the end of it. */
 export function cumulativeByDay(timestamps: readonly string[]): number[] {
   if (timestamps.length === 0) return [];
-  const days = timestamps.map(t => Math.floor(Date.parse(t) / 86_400_000));
+  const days = timestamps.map(t => Math.floor(Date.parse(toLeagueInput(t).slice(0, 10) + 'T00:00:00Z') / 86_400_000));
   const first = Math.min(...days);
   const perDay = new Array<number>(Math.max(...days) - first + 1).fill(0);
   for (const day of days) perDay[day - first]++;

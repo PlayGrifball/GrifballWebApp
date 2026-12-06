@@ -98,6 +98,25 @@ internal sealed class ProfileChartsServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task GetMmrHistoryAsync_StartsAgainFromAnAdjustmentsOwnValues_PastAChangeNotKept()
+    {
+        // A low-priority penalty took 20 before the adjustment, and isn't kept: the adjustment says it went 980 to 1010
+        var game = MatchedMatch.Start([1], [2], Utc(10, 1, 1));
+        game.RecordMmrChange(1, 25);
+        Context.MatchedMatches.Add(game);
+        Context.MmrAdjustments.Add(MmrAdjustment.Record(1, 30, 980, 1010, "Missed a result", 2, Utc(10, 2, 1)));
+        var later = MatchedMatch.Start([1], [2], Utc(10, 3, 1));
+        later.RecordMmrChange(1, 30);
+        Context.MatchedMatches.Add(later);
+        await Context.SaveChangesAsync();
+
+        var history = await _service.GetMmrHistoryAsync(1);
+
+        // From 1040 now: 1010 after the adjustment (its own after), 980 before it, so 955 before the first game
+        Assert.That((history!.Start, string.Join(",", history.Points.Select(p => p.Mmr))), Is.EqualTo((955, "980,1010,1040")));
+    }
+
+    [Test]
     public async Task GetMmrHistoryAsync_StartsAndEndsAtTheMmrNow_WithoutChanges_AndIsNullForNoSuchUser()
     {
         var history = await _service.GetMmrHistoryAsync(2);

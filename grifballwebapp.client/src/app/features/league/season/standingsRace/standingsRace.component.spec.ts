@@ -33,7 +33,7 @@ describe('StandingsRaceComponent', () => {
       { teamID: 1, teamName: 'Reds', places: [2, 1], wins: [0, 2] },
       { teamID: 2, teamName: 'Blues', places: [1, 2], wins: [1, 1] },
     ] });
-    expect(chart()!.getAttribute('aria-label')).toBe('Standings after each of 2 weeks: Reds #2, #1; Blues #1, #2');
+    expect(chart()!.getAttribute('aria-label')).toBe('Regular-season standings after each of 2 weeks: Reds #2, #1; Blues #1, #2');
     expect((chart()!.querySelector('.chart__box') as HTMLElement).style.height).toBe('280px');
   });
 

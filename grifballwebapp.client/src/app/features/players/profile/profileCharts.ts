@@ -73,8 +73,9 @@ export function careerArcOption(seasons: readonly CareerSeason[]): ChartOption {
 
 /** A career's totals, as far as the play style chart reads them (a GameCareerSummaryDto). */
 export type CareerRates = {
-  gamesPlayed: number; wins: number; losses: number; kills: number; assists: number;
-  goals: number | null; carrierKills: number | null; punches: number | null;
+  gamesPlayed: number; gamesDecidedByVote: number; wins: number; losses: number; kills: number; assists: number; punches: number | null;
+  /** The server's goals and carrier stops a game, over the games that keep them (null: none do). */
+  goalsPerGame: number | null; stopsPerGame: number | null;
 };
 
 /** A spoke of the play style chart: the player's rate, the league's, and how they compare (50: average, 100: twice). */
@@ -83,14 +84,19 @@ export type StyleSpoke = { name: string; player: number; league: number; score: 
 /**
  * How a player plays, against the league as a whole: each rate a game (and win percentage) as a share of the league's,
  * 50 the league's average and 100 twice it or more. A stat the player's games or the league's don't keep is left out.
+ * Rates are a game with a box score, as the server counts them: goals and carrier stops are its own (over the games that
+ * keep them), and kills, assists and punches leave out the games decided by vote, which have no box score.
  */
 export function playStyle(player: CareerRates, league: CareerRates): StyleSpoke[] {
-  const perGame = (total: number | null, career: CareerRates) => total == null || career.gamesPlayed === 0 ? null : total / career.gamesPlayed;
+  const perGame = (total: number | null, career: CareerRates) => {
+    const boxScores = career.gamesPlayed - career.gamesDecidedByVote;
+    return total == null || boxScores <= 0 ? null : total / boxScores;
+  };
   const winRate = (career: CareerRates) => career.wins + career.losses === 0 ? null : 100 * career.wins / (career.wins + career.losses);
   const spokes: [string, number | null, number | null][] = [
     ['Kills / G', perGame(player.kills, player), perGame(league.kills, league)],
-    ['Goals / G', perGame(player.goals, player), perGame(league.goals, league)],
-    ['Carrier stops / G', perGame(player.carrierKills, player), perGame(league.carrierKills, league)],
+    ['Goals / G', player.goalsPerGame, league.goalsPerGame],
+    ['Carrier stops / G', player.stopsPerGame, league.stopsPerGame],
     ['Assists / G', perGame(player.assists, player), perGame(league.assists, league)],
     ['Punches / G', perGame(player.punches, player), perGame(league.punches, league)],
     ['Win %', winRate(player), winRate(league)],

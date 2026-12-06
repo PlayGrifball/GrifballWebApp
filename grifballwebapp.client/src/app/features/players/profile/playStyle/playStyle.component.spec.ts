@@ -10,8 +10,8 @@ function career(changes: Partial<GameCareerSummaryDto> = {}): GameCareerSummaryD
   return {
     gameVersionID: null, gameVersionName: null, gameVersionSlug: null, gamesPlayed: 10, gamesDecidedByVote: 0, wins: 5, losses: 5, kills: 100,
     deaths: 50, assists: 20, goals: 10, carrierKills: 30, punches: null, ballKills: null, betrayals: null, damageDealt: null, damageTaken: null,
-    exterminations: null, goalsPerGame: null, hammerKills: null, kdRatio: null, kdSpread: 0, multiKills: null, score: null, seasonsCount: 1,
-    sprees: null, stopsPerGame: null, swordKills: null, winPercent: null, ...changes,
+    exterminations: null, goalsPerGame: 1, hammerKills: null, kdRatio: null, kdSpread: 0, multiKills: null, score: null, seasonsCount: 1,
+    sprees: null, stopsPerGame: 3, swordKills: null, winPercent: null, ...changes,
   };
 }
 
@@ -64,7 +64,7 @@ describe('PlayStyleComponent', () => {
   });
 
   it('draws nothing for a player with under three rates to show', async () => {
-    fixture.componentRef.setInput('career', career({ gamesPlayed: 0, wins: 0, losses: 0 }));
+    fixture.componentRef.setInput('career', career({ gamesPlayed: 0, wins: 0, losses: 0, goalsPerGame: null, stopsPerGame: null }));
     await answer(charts);
     expect(label()).toBeUndefined();
   });

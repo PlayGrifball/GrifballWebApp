@@ -38,7 +38,7 @@ export function standingsRaceOption(weeks: readonly number[], teams: readonly Ra
   };
 }
 
-/** The race in words: each team's place week by week. */
+/** The race in words: each team's place week by week through the regular season. */
 export function describeRace(weeks: readonly number[], teams: readonly RaceTeam[]): string {
-  return `Standings after each of ${weeks.length} weeks: ` + teams.map(t => t.teamName + ' ' + t.places.map(p => `#${p}`).join(', ')).join('; ');
+  return `Regular-season standings after each of ${weeks.length} weeks: ` + teams.map(t => t.teamName + ' ' + t.places.map(p => `#${p}`).join(', ')).join('; ');
 }

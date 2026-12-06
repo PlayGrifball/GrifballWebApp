@@ -55,10 +55,10 @@ public class TeamStandingsService
     }
 
     /// <summary>
-    /// The season's standings after each week of its regular season (not its bracket), from its decided matches: a week is
-    /// seven days from the season's start, a match is in the week it was scheduled for, and the teams are placed by wins,
-    /// then losses, then name, as the standings place them (a forfeit a loss). Empty for a season without such a match (one
-    /// whose records come from its spreadsheet).
+    /// The season's standings after each week of its regular season, from its decided matches: a week is seven days from
+    /// the season's start, a match is in the week it was scheduled for, and the teams are placed by wins, then losses, then
+    /// name (a forfeit a loss). The bracket isn't in it, though the standings count it, so its last week can differ from
+    /// them. Empty for a season without such a match (one whose records come from its spreadsheet).
     /// </summary>
     public async Task<StandingsRaceDto> GetRaceAsync(int seasonID, CancellationToken ct = default)
     {

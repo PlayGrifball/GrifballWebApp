@@ -85,6 +85,15 @@ describe('ChartComponent', () => {
     expect(clicks).toEqual([{ seriesName: 'series0', name: 'B', dataIndex: 1, value: 5 }]);
   });
 
+  it('says so in its box when ECharts can\'t be loaded', async () => {
+    const fixture = create(() => Promise.reject(new Error('chunk gone')));
+    await fixture.whenStable();
+    await new Promise(resolve => setTimeout(resolve));
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('.chart__failed')!.textContent).toContain('The chart couldn\'t load.');
+    expect(svg(fixture)).toBeNull();
+  });
+
   it('lets go of the chart when it is destroyed, even before ECharts has loaded', async () => {
     let release!: (engine: ChartEngine) => void;
     let made = 0;

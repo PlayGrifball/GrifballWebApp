@@ -25,7 +25,7 @@ internal sealed class LateLeagueActivityServiceUnitTests : ApplicationDbContextT
     private static DateTime Utc(int day, int hour) => new(2026, 11, day, hour, 0, 0, DateTimeKind.Utc);
 
     [Test]
-    public async Task GetAsync_CountsEachNightsMatchesAndPlayers_LeavingOutCanceledMatchesAndOlderNights()
+    public async Task GetAsync_CountsEachNightsDecidedMatchesAndPlayers_LeavingOutOthersAndOlderNights()
     {
         // Nov 20, 9 PM and 11:30 PM Eastern (02:00 and 04:30 UTC on the 21st), and 1 AM Eastern (06:00 UTC), all Nov 20's night;
         // Nov 25 a match and a canceled one; Oct 1, outside the 30 days asked for
@@ -35,8 +35,12 @@ internal sealed class LateLeagueActivityServiceUnitTests : ApplicationDbContextT
         var other = MatchedMatch.Start([1], [2], Utc(26, 1));
         var canceled = MatchedMatch.Start([3], [4], Utc(26, 2));
         canceled.Cancel();
+        // Still being played: not counted until it is decided
+        var active = MatchedMatch.Start([5], [6], Utc(26, 3));
         var old = MatchedMatch.Start([1], [2], new DateTime(2026, 10, 2, 1, 0, 0, DateTimeKind.Utc));
-        Context.MatchedMatches.AddRange(first, second, late, other, canceled, old);
+        foreach (var decided in new[] { first, second, late, other })
+            decided.DecideByStaff(MatchedSide.Home);
+        Context.MatchedMatches.AddRange(first, second, late, other, canceled, active, old);
         await Context.SaveChangesAsync();
 
         var nights = await _service.GetAsync(days: 30);
@@ -52,11 +56,30 @@ internal sealed class LateLeagueActivityServiceUnitTests : ApplicationDbContextT
     public async Task GetAsync_ReadsTheClock_WhenGivenNone()
     {
         // A match well inside the last day, by the real clock
-        Context.MatchedMatches.Add(MatchedMatch.Start([1], [2], DateTime.UtcNow.AddMinutes(-30)));
+        var match = MatchedMatch.Start([1], [2], DateTime.UtcNow.AddMinutes(-30));
+        match.DecideByStaff(MatchedSide.Home);
+        Context.MatchedMatches.Add(match);
         await Context.SaveChangesAsync();
 
         var nights = await new LateLeagueActivityService(Context).GetAsync(days: 2);
 
         Assert.That(nights.Sum(n => n.Matches), Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task GetAsync_CountsWholeNights_FromTheFirstNightsStart()
+    {
+        // Now is Nov 30 noon UTC (7 AM Eastern): the night now is Nov 30's, so the last 2 nights are Nov 29's and 30's. A game
+        // of Nov 28's night, though inside the last 48 hours, is a night cut short: left out
+        var counted = MatchedMatch.Start([1], [2], Utc(30, 2));
+        var before = MatchedMatch.Start([1], [2], Utc(29, 2));
+        counted.DecideByStaff(MatchedSide.Home);
+        before.DecideByStaff(MatchedSide.Home);
+        Context.MatchedMatches.AddRange(counted, before);
+        await Context.SaveChangesAsync();
+
+        var nights = await _service.GetAsync(days: 2);
+
+        Assert.That(nights.Select(n => n.Date), Is.EqualTo(new[] { new DateOnly(2026, 11, 29) }));
     }
 }

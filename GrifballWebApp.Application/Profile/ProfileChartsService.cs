@@ -80,8 +80,13 @@ public class ProfileChartsService
 
     /// <summary>
     /// The user's Late League MMR over time: each decided game's change and each staff adjustment, in order, worked back
-    /// from the MMR they have now. Games from before changes were kept add nothing. Null for no such user.
+    /// from the MMR they have now, and from each adjustment's own before and after (which are kept). Null for no such user.
     /// </summary>
+    /// <remarks>
+    /// What isn't kept can't be drawn: a game from before changes were kept, the MMR a low-priority penalty forfeits, an
+    /// account merge's averaging. Anchoring at each adjustment keeps such a gap to the stretch it is in. A game is placed when
+    /// it started (when it was decided isn't kept), so an adjustment made while it was played can come out after it.
+    /// </remarks>
     public async Task<MmrHistoryDto?> GetMmrHistoryAsync(int userID, CancellationToken ct = default)
     {
         var current = await _context.Users.AsNoTracking()
@@ -98,21 +103,23 @@ public class ProfileChartsService
             .SelectMany(m => m.AwayTeam.Players.Where(p => p.UserID == userID && !p.Kicked && p.MmrChange != null),
                 (m, p) => new { m.StartedAt, Change = p.MmrChange!.Value });
         var games = (await home.ToListAsync(ct)).Concat(await away.ToListAsync(ct))
-            .Select(g => (At: g.StartedAt, Change: g.Change, Kind: MmrChangeKind.Game));
+            .Select(g => (At: g.StartedAt, Change: g.Change, Kind: MmrChangeKind.Game, Before: (int?)null, After: (int?)null));
         // An adjustment's change is what it did (MMR never goes below 0), not what was asked for
         var adjustments = (await _context.MmrAdjustments.AsNoTracking()
                 .Where(a => a.UserID == userID)
                 .Select(a => new { a.At, a.MmrBefore, a.MmrAfter })
                 .ToListAsync(ct))
-            .Select(a => (a.At, Change: a.MmrAfter - a.MmrBefore, Kind: MmrChangeKind.Adjustment));
+            .Select(a => (a.At, Change: a.MmrAfter - a.MmrBefore, Kind: MmrChangeKind.Adjustment, Before: (int?)a.MmrBefore, After: (int?)a.MmrAfter));
 
         var changes = games.Concat(adjustments).OrderBy(c => c.At).ThenBy(c => c.Kind).ToList();
         var points = new MmrPointDto[changes.Count];
         var mmr = current.Value;
         for (var i = changes.Count - 1; i >= 0; i--)
         {
-            points[i] = new MmrPointDto { At = changes[i].At, Mmr = mmr, Change = changes[i].Change, Kind = changes[i].Kind };
-            mmr -= changes[i].Change;
+            var change = changes[i];
+            // An adjustment says what the MMR was on either side of it: the walk back starts again from there
+            points[i] = new MmrPointDto { At = change.At, Mmr = change.After ?? mmr, Change = change.Change, Kind = change.Kind };
+            mmr = change.Before ?? mmr - change.Change;
         }
         return new MmrHistoryDto { Start = mmr, Current = current.Value, Points = [.. points] };
     }

@@ -23,6 +23,6 @@ describe('standingsRace', () => {
   });
 
   it('says the race in words', () => {
-    expect(describeRace([1, 3], teams)).toBe('Standings after each of 2 weeks: Reds & Co #2, #1; Blues #1, #2');
+    expect(describeRace([1, 3], teams)).toBe('Regular-season standings after each of 2 weeks: Reds & Co #2, #1; Blues #1, #2');
   });
 });

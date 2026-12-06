@@ -46,6 +46,11 @@ describe('signupsCharts', () => {
   });
 
   describe('cumulativeByDay', () => {
+    it('counts a day in league time, so an evening\'s signups are that day\'s', () => {
+      // 8 PM and 11 PM Eastern on Jan 5 (01:00 and 04:00 UTC on the 6th), then noon Eastern on the 6th
+      expect(cumulativeByDay(['2026-01-06T01:00:00Z', '2026-01-06T04:00:00Z', '2026-01-06T17:00:00Z'])).toEqual([2, 3]);
+    });
+
     it('adds the signups up day by day from the first, a day with none keeping the total', () => {
       expect(cumulativeByDay(['2026-01-03T10:00:00Z', '2026-01-01T10:00:00Z', '2026-01-01T23:00:00Z'])).toEqual([2, 2, 3]);
       expect(cumulativeByDay([])).toEqual([]);

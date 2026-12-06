@@ -41,8 +41,8 @@ function chartCareer(game: string | null, games: number, kills: number, goals: n
   return {
     gameVersionID: null, gameVersionName: game, gameVersionSlug: game ? game.toLowerCase().replaceAll(' ', '') : null, gamesPlayed: games,
     gamesDecidedByVote: 0, wins: games / 2, losses: games / 2, kills, deaths: kills / 2, assists: games, goals, carrierKills: stops, punches: null,
-    ballKills: null, betrayals: null, damageDealt: null, damageTaken: null, exterminations: null, goalsPerGame: null, hammerKills: null, kdRatio: 2,
-    kdSpread: kills / 2, multiKills: null, score: null, seasonsCount: 2, sprees: null, stopsPerGame: null, swordKills: null, winPercent: 50,
+    ballKills: null, betrayals: null, damageDealt: null, damageTaken: null, exterminations: null, goalsPerGame: Math.round(100 * goals / games) / 100, hammerKills: null, kdRatio: 2,
+    kdSpread: kills / 2, multiKills: null, score: null, seasonsCount: 2, sprees: null, stopsPerGame: Math.round(100 * stops / games) / 100, swordKills: null, winPercent: 50,
   };
 }
 

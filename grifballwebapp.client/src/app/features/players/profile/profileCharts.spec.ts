@@ -63,19 +63,28 @@ describe('profileCharts', () => {
 
   describe('playStyle', () => {
     const career = (changes: Partial<CareerRates> = {}): CareerRates =>
-      ({ gamesPlayed: 10, wins: 5, losses: 5, kills: 100, assists: 20, goals: 10, carrierKills: 30, punches: null, ...changes });
+      ({ gamesPlayed: 10, gamesDecidedByVote: 0, wins: 5, losses: 5, kills: 100, assists: 20, punches: null, goalsPerGame: 1, stopsPerGame: 3, ...changes });
 
     it('scores each rate against the league\'s, 50 its average and 100 twice it or more, leaving out what isn\'t kept', () => {
-      const spokes = playStyle(career({ kills: 200, goals: 5, wins: 8, losses: 2 }), career({ gamesPlayed: 100, kills: 1000, goals: 100, carrierKills: 300, assists: 200 }));
+      const spokes = playStyle(career({ kills: 200, goalsPerGame: 0.5, wins: 8, losses: 2 }), career({ gamesPlayed: 100, kills: 1000, assists: 200 }));
       expect(spokes.map(s => [s.name, s.score])).toEqual([
         ['Kills / G', 100], ['Goals / G', 25], ['Carrier stops / G', 50], ['Assists / G', 50], ['Win %', 80],
       ]);
       expect(spokes[0]).toEqual(jasmine.objectContaining({ player: 20, league: 10 }));
     });
 
+    it('counts kills, assists and punches over games with a box score, as the server counts goals and stops a game', () => {
+      // Half the player's games were decided by vote: no box score, so their 100 kills came in 5 games
+      const spokes = playStyle(career({ gamesDecidedByVote: 5, punches: 10 }), career({ punches: 10 }));
+      expect(spokes.find(s => s.name === 'Kills / G')!.player).toBe(20);
+      expect(spokes.find(s => s.name === 'Punches / G')).toEqual(jasmine.objectContaining({ player: 2, league: 1 }));
+      expect(spokes.find(s => s.name === 'Goals / G')!.player).toBe(1);
+    });
+
     it('leaves out a rate the league has none of, and a player without games has no rates', () => {
-      expect(playStyle(career(), career({ goals: 0 })).map(s => s.name)).not.toContain('Goals / G');
-      expect(playStyle(career({ gamesPlayed: 0, wins: 0, losses: 0 }), career())).toEqual([]);
+      expect(playStyle(career(), career({ goalsPerGame: 0 })).map(s => s.name)).not.toContain('Goals / G');
+      expect(playStyle(career({ stopsPerGame: null }), career()).map(s => s.name)).not.toContain('Carrier stops / G');
+      expect(playStyle(career({ gamesPlayed: 0, wins: 0, losses: 0, goalsPerGame: null, stopsPerGame: null }), career())).toEqual([]);
     });
   });
 

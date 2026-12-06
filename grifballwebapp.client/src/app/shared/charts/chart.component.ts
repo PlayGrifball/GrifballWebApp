@@ -3,7 +3,7 @@ import type { EChartsOption } from 'echarts';
 import type { ECharts } from 'echarts/core';
 import { themeOption } from './chartTheme';
 import { HudColors, readHudColors } from './hudColors';
-import { CHART_ENGINE } from './loadCharts';
+import { CHART_ENGINE, ChartEngine } from './loadCharts';
 
 /** A chart's option, made from the theme's colors, so the chart can be drawn again in a new theme. */
 export type ChartOption = (colors: HudColors) => EChartsOption;
@@ -19,10 +19,15 @@ export type ChartClick = { seriesName?: string; name: string; dataIndex: number;
  */
 @Component({
   selector: 'app-chart',
-  template: `<div #box class="chart__box" [style.height]="height()"></div>`,
+  template: `
+    <div #box class="chart__box" [style.height]="height()">
+      @if (failed()) {<p class="chart__failed">The chart couldn't load. Reload the page to try again.</p>}
+    </div>
+  `,
   styles: `
     :host { display: block; }
     .chart__box { width: 100%; }
+    .chart__failed { margin: 0; padding: 16px; color: var(--hud-muted); }
   `,
   host: { role: 'img', '[attr.aria-label]': 'label()' },
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -38,6 +43,8 @@ export class ChartComponent {
   readonly label = input.required<string>();
   /** The chart's height, as CSS. */
   readonly height = input('340px');
+  /** ECharts couldn't be loaded (its code gone after a deploy, the network down): the box says so. */
+  readonly failed = signal(false);
   /** A click on a data point (a bar, a slice, a point). */
   readonly pointClick = output<ChartClick>();
 
@@ -51,7 +58,13 @@ export class ChartComponent {
     });
 
     afterNextRender(async () => {
-      const engine = await this.engine();
+      let engine: ChartEngine;
+      try {
+        engine = await this.engine();
+      } catch {
+        this.failed.set(true);
+        return;
+      }
       if (destroyed) return;
       const element = this.box().nativeElement;
       const chart = engine.init(element);
