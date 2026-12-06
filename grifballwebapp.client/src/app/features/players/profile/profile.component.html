@@ -245,6 +245,10 @@
       @if (statsLoading()) {
         <app-skeleton label="season history" shape="table" [count]="6" [columns]="8" />
       } @else if (filteredSeasons().length > 0) {
+        @if (careerArc(); as arc) {
+          <app-chart class="profile-chart" [option]="arc" height="320px"
+                     [label]="'Career arc: K/D, goals per game and win percentage over ' + careerSeasons().length + ' seasons, as in the table below'" />
+        }
         <div class="hud-table-wrap" tabindex="0" role="region" aria-label="Season by season stats"> <!-- //NOSONAR(S6845): a scrollable region, focusable so a keyboard can scroll it -->
           <table class="season-table" aria-label="Player season records">
             <thead>

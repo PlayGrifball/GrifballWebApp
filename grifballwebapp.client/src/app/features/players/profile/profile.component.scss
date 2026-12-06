@@ -198,3 +198,8 @@ a.season-name, a.team-name, a.trophy-team {
 }
 // League and game labels open the season list filtered by them
 :is(.league-pill, .game-pill, .game-pill-sm, .league-sub) a { color: inherit; text-decoration: none; &:hover { text-decoration: underline; } }
+
+/* A chart above a section's table or cards. */
+.profile-chart {
+  margin: 8px 0 20px;
+}
