@@ -617,6 +617,9 @@ rarely changes is rarely backed up. `migrations.backup.scheduled.enabled` adds a
 database that doesn't exist yet is skipped. With SQL Server, like retention, it mounts nothing. Either CronJob
 can be paused with `suspend: true` (`migrations.backup.scheduled.suspend`, `migrations.backup.retention.suspend`):
 it stays, runnable by hand with `kubectl create job --from=cronjob/grif-backup` (or `grif-backup-retention`).
+Every CronJob's schedule (these, and the log backups below) is in `cronJobTimeZone`, an IANA name such as `Etc/UTC`
+set as the CronJob's `spec.timeZone`. Empty, the default, sets none: schedules then follow the kube-controller-manager's
+local time zone, which isn't necessarily UTC.
 
 **Log backups and the recovery model** (SQL Server). With the chart's own SQL Server, the Job sets the
 database's recovery model on every deploy; an external server's is left to its owner. SIMPLE by default, where SQL Server truncates the log itself and a restore goes back to a full

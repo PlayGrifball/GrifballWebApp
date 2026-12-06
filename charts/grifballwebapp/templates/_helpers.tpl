@@ -1,3 +1,10 @@
+{{/* A CronJob's spec.timeZone line (cronJobTimeZone), with its newline; nothing when it's empty. */}}
+{{- define "grif.cronJobTimeZone" -}}
+{{- with .Values.cronJobTimeZone }}
+  timeZone: {{ . | quote }}
+{{- end }}
+{{- end }}
+
 {{/* Labels on every object. Selectors use only app: <name>, which stays stable across chart versions. */}}
 {{- define "grif.labels" -}}
 app.kubernetes.io/name: {{ .Chart.Name }}

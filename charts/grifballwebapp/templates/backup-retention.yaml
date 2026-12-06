@@ -23,6 +23,7 @@ metadata:
     app.kubernetes.io/component: backup-retention
 spec:
   schedule: {{ $r.schedule | quote }}
+  {{- include "grif.cronJobTimeZone" . }}
   suspend: {{ $r.suspend | default false }}
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 1

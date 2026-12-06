@@ -19,6 +19,11 @@ defaultServiceAccount:
 
 imagePullSecrets: []
 
+# The time zone every CronJob's schedule is in (spec.timeZone): an IANA name such as Etc/UTC or
+# America/New_York. Empty: none is set, and schedules follow the kube-controller-manager's local time zone,
+# which is the node's or the container's and not necessarily UTC.
+cronJobTimeZone: ""
+
 # The database the backend and its migrations use: SQL Server or PostgreSQL (provider), the chart's
 # own (mssql.enabled, postgres.enabled) or any other one; or SQLite, a file on the backend's state volume.
 database:
@@ -1285,8 +1290,8 @@ migrations:
     # nothing pending the Job writes none, so without this a database that rarely changes schema is
     # rarely backed up. Same folder and file names as the pre-migration backups (so retention above
     # covers both), then verified: SQL Server's copy-only and checksummed (RESTORE VERIFYONLY);
-    # PostgreSQL's pg_dump -Fc (pg_restore --list). The schedule is in the cluster's time zone (UTC
-    # unless set); keep it before retention's.
+    # PostgreSQL's pg_dump -Fc (pg_restore --list). The schedule is in cronJobTimeZone (empty: the
+    # kube-controller-manager's local time zone); keep it before retention's.
     scheduled:
       enabled: false
       schedule: "0 3 * * *"

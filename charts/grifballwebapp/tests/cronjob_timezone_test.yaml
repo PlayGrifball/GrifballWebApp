@@ -1,0 +1,36 @@
+suite: CronJob time zone
+templates:
+  - templates/backup-scheduled.yaml
+  - templates/backup-log.yaml
+  - templates/backup-retention.yaml
+release:
+  namespace: grif-x
+set:
+  mssql.acceptEula: true
+  migrations.backup.scheduled.enabled: true
+  migrations.backup.retention.enabled: true
+  migrations.backup.log.enabled: true
+tests:
+  - it: sets no time zone by default (the controller manager's local time)
+    asserts:
+      - isKind: { of: CronJob }
+      - notExists: { path: spec.timeZone }
+
+  - it: sets cronJobTimeZone on every CronJob
+    set:
+      cronJobTimeZone: Etc/UTC
+    asserts:
+      - isKind: { of: CronJob }
+      - equal: { path: spec.timeZone, value: Etc/UTC }
+
+  - it: with PostgreSQL too
+    set:
+      database.provider: postgres
+      postgres.enabled: true
+      migrations.backup.log.enabled: false
+      cronJobTimeZone: America/New_York
+    templates:
+      - templates/backup-scheduled.yaml
+      - templates/backup-retention.yaml
+    asserts:
+      - equal: { path: spec.timeZone, value: America/New_York }

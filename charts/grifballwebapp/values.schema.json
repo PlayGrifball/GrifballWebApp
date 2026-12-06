@@ -117,6 +117,7 @@
       "properties": { "manage": { "type": "boolean" } }
     },
     "imagePullSecrets": { "$ref": "#/definitions/k8sList" },
+    "cronJobTimeZone": { "type": "string" },
     "database": {
       "type": "object",
       "additionalProperties": false,
