@@ -1,4 +1,3 @@
-    XboxUsers ||--o{ XboxUserGamertagChecks : "XboxUserID"
 # Database
 
 The app runs on SQL Server (the default), PostgreSQL or SQLite, all from one EF Core model: the entities and their
@@ -624,6 +623,7 @@ erDiagram
     Users ||--o| XuidLookups : "UserID"
     XboxUsers ||--o{ PastGamertags : "XboxUserID"
     XboxUsers ||--o{ XboxUserArmor : "XboxUserID"
+    XboxUsers ||--o{ XboxUserGamertagChecks : "XboxUserID"
     XboxUsers ||--o{ XboxUserImages : "XboxUserID"
 ```
 

@@ -195,6 +195,7 @@ internal sealed class FakeApplicationDbContext :
         builder.ApplyConfiguration(new XuidLookupConfiguration());
         builder.ApplyConfiguration(new XboxUserImageConfiguration());
         builder.ApplyConfiguration(new XboxUserArmorConfiguration());
+        builder.ApplyConfiguration(new XboxUserGamertagCheckConfiguration());
         builder.ApplyConfiguration(new UserSpartanConfiguration());
         builder.ApplyConfiguration(new UserSpartanRenderConfiguration());
         builder.ApplyConfiguration(new UserSpartanFileConfiguration());
