@@ -25,6 +25,8 @@ public class SpartanRenderOptions
     public TimeSpan RenderingExpiresAfter { get; set; } = TimeSpan.FromHours(2);
     /// <summary>A render that hit a passing problem (Halo or the render service not answering) is tried again after this long.</summary>
     public TimeSpan RetryAfter { get; set; } = TimeSpan.FromMinutes(10);
+    /// <summary>A render that failed for taking too long is asked for again this long after it did: each try holds the job up to <see cref="Timeout"/>.</summary>
+    public TimeSpan TimedOutRetryAfter { get; set; } = TimeSpan.FromHours(1);
 }
 
 public sealed class SpartanRenderReport
@@ -119,7 +121,8 @@ public sealed class SpartanRenderSource(
 
     /// <summary>
     /// Renders are asked for the users who show their equipped set and have none yet, and again when the armor job saw the set
-    /// change since the last one (a failed render too: its problem may have been the set).
+    /// change since the last one (a failed render too: its problem may have been the set). A render that failed for taking
+    /// too long is asked for again as it is.
     /// </summary>
     private async Task<int> AskAgainForChangedSetsAsync(CancellationToken ct)
     {
@@ -134,13 +137,16 @@ public sealed class SpartanRenderSource(
         foreach (var userId in missing)
             context.UserSpartanRenders.Add(new UserSpartanRender { UserId = userId, State = UserSpartanRenderState.Requested, RequestedAt = now });
 
+        // A render that took too long is a failure, but a passing one: it is asked for again after a wait, behind those already waiting
+        var timedOutBefore = now - _options.TimedOutRetryAfter;
         var stale = await context.UserSpartanRenders
-            .Where(r => !context.UserSpartans.Any(s => s.UserId == r.UserId))
-            .Where(r => (r.State == UserSpartanRenderState.Done && r.RenderedAt != null
-                    && context.Users.Any(u => u.Id == r.UserId && context.XboxUserArmor.Any(a => a.XboxUserID == u.XboxUserID && a.ChangedAt > r.RenderedAt)))
-                || (r.State == UserSpartanRenderState.Failed
-                    && context.Users.Any(u => u.Id == r.UserId && context.XboxUserArmor.Any(a => a.XboxUserID == u.XboxUserID
-                        && a.Status != XboxUserArmorStatus.NotFound && a.CoreId != null && a.ChangedAt > r.RequestedAt))))
+            .Where(r => (r.State == UserSpartanRenderState.Failed && r.Error == TooLongText && r.RequestedAt <= timedOutBefore)
+                || (!context.UserSpartans.Any(s => s.UserId == r.UserId)
+                    && ((r.State == UserSpartanRenderState.Done && r.RenderedAt != null
+                            && context.Users.Any(u => u.Id == r.UserId && context.XboxUserArmor.Any(a => a.XboxUserID == u.XboxUserID && a.ChangedAt > r.RenderedAt)))
+                        || (r.State == UserSpartanRenderState.Failed
+                            && context.Users.Any(u => u.Id == r.UserId && context.XboxUserArmor.Any(a => a.XboxUserID == u.XboxUserID
+                                && a.Status != XboxUserArmorStatus.NotFound && a.CoreId != null && a.ChangedAt > r.RequestedAt))))))
             .ToListAsync(ct);
         foreach (var render in stale)
         {
@@ -181,6 +187,12 @@ public sealed class SpartanRenderSource(
                 entry.State = EntityState.Detached;
             return await RetryLaterAsync(render, asked, "The render could not be saved", ct);
         }
+        catch (TaskCanceledException e) when (e.InnerException is TimeoutException && !ct.IsCancellationRequested)
+        {
+            // One request that timed out, not the whole render
+            logger.LogWarning(e, "A request for user {UserId}'s render timed out", render.UserId);
+            return await RetryLaterAsync(render, asked, "Halo or the render service did not answer in time", ct);
+        }
         catch (Exception e) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning(e, "The render for user {UserId} failed", render.UserId);
@@ -194,9 +206,11 @@ public sealed class SpartanRenderSource(
             throttle.Wait(time.GetUtcNow(), w);
     }
 
+    private const string TooLongText = "The render took too long";
+
     private static string FailureText(Exception e) => e switch
     {
-        OperationCanceledException => "The render took too long",
+        OperationCanceledException => TooLongText,
         SpartanRenderException or InvalidOperationException => e.Message,
         _ => "The render failed",
     };
@@ -303,8 +317,11 @@ public sealed class SpartanRenderSource(
     {
         var text = Cut(error);
         _lastError = text;
+        // The wait before a timed-out render is asked for again counts from when it failed
+        var since = text == TooLongText ? time.GetUtcNow().UtcDateTime : asked;
         await context.UserSpartanRenders.Where(r => r.UserId == render.UserId && r.RequestedAt == asked)
             .ExecuteUpdateAsync(u => u
+                .SetProperty(r => r.RequestedAt, since)
                 .SetProperty(r => r.State, UserSpartanRenderState.Failed)
                 .SetProperty(r => r.Error, text), ct);
         await ReloadAsync(render, ct);
