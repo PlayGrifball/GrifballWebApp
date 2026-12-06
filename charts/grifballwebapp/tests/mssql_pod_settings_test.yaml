@@ -1,0 +1,137 @@
+suite: mssql pod settings (priority class, witness env)
+templates:
+  - templates/mssql.yaml
+  - templates/mssql-ag.yaml
+release:
+  namespace: grif-x
+set:
+  mssql.acceptEula: true
+tests:
+  - it: sets none by default
+    template: templates/mssql.yaml
+    documentSelector: { path: kind, value: Deployment }
+    asserts:
+      - notExists: { path: spec.template.spec.priorityClassName }
+
+  - it: sets mssql.priorityClassName on the standalone SQL Server
+    template: templates/mssql.yaml
+    documentSelector: { path: kind, value: Deployment }
+    set:
+      mssql.priorityClassName: database-critical
+    asserts:
+      - equal: { path: spec.template.spec.priorityClassName, value: database-critical }
+
+  - it: and on the availability group's replicas
+    template: templates/mssql.yaml
+    documentSelector: { path: kind, value: StatefulSet }
+    set:
+      mssql.priorityClassName: database-critical
+      mssql.availabilityGroup.enabled: true
+      migrations.backup.log.enabled: true
+      migrations.backup.retention.enabled: true
+    asserts:
+      - equal: { path: spec.template.spec.priorityClassName, value: database-critical }
+
+  - it: and on the witness and the controller (automatic failover needs both)
+    template: templates/mssql-ag.yaml
+    set:
+      mssql.priorityClassName: database-critical
+      mssql.availabilityGroup.enabled: true
+      mssql.availabilityGroup.automaticFailover.enabled: true
+      migrations.backup.log.enabled: true
+      migrations.backup.retention.enabled: true
+    asserts:
+      - equal: { path: spec.template.spec.priorityClassName, value: database-critical }
+        documentSelector: { path: kind, value: StatefulSet }
+      - equal: { path: spec.template.spec.priorityClassName, value: database-critical }
+        documentSelector: { path: kind, value: Deployment }
+
+  - it: the controller's own priorityClassName wins over SQL Server's
+    template: templates/mssql-ag.yaml
+    documentSelector: { path: kind, value: Deployment }
+    set:
+      mssql.priorityClassName: database-critical
+      mssql.availabilityGroup.controller.priorityClassName: controller-class
+      mssql.availabilityGroup.enabled: true
+      migrations.backup.log.enabled: true
+      migrations.backup.retention.enabled: true
+    asserts:
+      - equal: { path: spec.template.spec.priorityClassName, value: controller-class }
+
+  - it: none on the availability group's pods by default
+    template: templates/mssql-ag.yaml
+    set:
+      mssql.availabilityGroup.enabled: true
+      mssql.availabilityGroup.automaticFailover.enabled: true
+      migrations.backup.log.enabled: true
+      migrations.backup.retention.enabled: true
+    asserts:
+      - notExists: { path: spec.template.spec.priorityClassName }
+        documentSelector: { path: kind, value: StatefulSet }
+      - notExists: { path: spec.template.spec.priorityClassName }
+        documentSelector: { path: kind, value: Deployment }
+
+  - it: the witness takes extraEnv of its own, after the chart's
+    template: templates/mssql-ag.yaml
+    documentSelector: { path: kind, value: StatefulSet }
+    set:
+      mssql.availabilityGroup.enabled: true
+      mssql.availabilityGroup.automaticFailover.enabled: true
+      mssql.availabilityGroup.automaticFailover.witness.extraEnv:
+        - { name: MSSQL_MEMORY_LIMIT_MB, value: "1024" }
+      migrations.backup.log.enabled: true
+      migrations.backup.retention.enabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: MSSQL_MEMORY_LIMIT_MB, value: "1024" }
+      - lengthEqual: { path: "spec.template.spec.containers[0].env", count: 5 }
+      - equal: { path: "spec.template.spec.containers[0].env[0].name", value: ACCEPT_EULA }
+      - equal: { path: "spec.template.spec.containers[0].env[3].name", value: SA_PASSWORD }
+      - equal: { path: "spec.template.spec.containers[0].env[4].name", value: MSSQL_MEMORY_LIMIT_MB }
+
+  - it: refuses a witness extraEnv that repeats a variable the chart sets
+    template: templates/mssql-ag.yaml
+    set:
+      mssql.availabilityGroup.enabled: true
+      mssql.availabilityGroup.automaticFailover.enabled: true
+      mssql.availabilityGroup.automaticFailover.witness.extraEnv:
+        - { name: MSSQL_PID, value: Developer }
+      migrations.backup.log.enabled: true
+      migrations.backup.retention.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "mssql.availabilityGroup.automaticFailover.witness.extraEnv sets MSSQL_PID, which the chart sets"
+
+  - it: refuses an mssql.extraEnv that repeats a variable the chart sets
+    template: templates/mssql.yaml
+    set:
+      mssql.extraEnv:
+        - { name: SA_PASSWORD, value: x }
+    asserts:
+      - failedTemplate:
+          errorPattern: "mssql.extraEnv sets SA_PASSWORD, which the chart sets"
+
+  - it: with the availability group, MSSQL_ENABLE_HADR is the chart's too
+    template: templates/mssql.yaml
+    set:
+      mssql.availabilityGroup.enabled: true
+      migrations.backup.log.enabled: true
+      migrations.backup.retention.enabled: true
+      mssql.extraEnv:
+        - { name: MSSQL_ENABLE_HADR, value: "0" }
+    asserts:
+      - failedTemplate:
+          errorPattern: "mssql.extraEnv sets MSSQL_ENABLE_HADR"
+
+  - it: takes MSSQL_PID in mssql.extraEnv when mssql.edition is empty (the chart sets none)
+    template: templates/mssql.yaml
+    documentSelector: { path: kind, value: Deployment }
+    set:
+      mssql.edition: ""
+      mssql.extraEnv:
+        - { name: MSSQL_PID, value: Developer }
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: MSSQL_PID, value: Developer }

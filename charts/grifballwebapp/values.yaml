@@ -913,6 +913,11 @@ mssql:
   downloadSizeLimit: 8Gi
   # Time SQL Server gets to checkpoint and stop on a pod shutdown (a preStop SHUTDOWN) before it is killed.
   terminationGracePeriodSeconds: 120
+  # The PriorityClass of SQL Server's pods (the standalone Deployment, the availability group's replicas and its
+  # witness): a higher one than the app's keeps the database from being among the first pods evicted when a node
+  # runs short of memory, and lets it preempt others to be scheduled. The class must exist. Empty: none (the
+  # cluster's default).
+  priorityClassName: ""
   persistence:
     existingClaim: ""
     claimName: mssql-data-pvc
@@ -990,6 +995,9 @@ mssql:
             cpu: 50m
           limits:
             memory: 2Gi
+        # More environment variables for its SQL Server (mssql.extraEnv is the replicas' only). Not ACCEPT_EULA,
+        # MSSQL_ENABLE_HADR, MSSQL_PID or SA_PASSWORD: the chart sets them (edition above), and the render fails.
+        extraEnv: []
     # A replica (or the witness) whose node is lost isn't replaced on its own: like CloudNativePG, it waits for its
     # node, comes back on its own volume and catches up, and the group fails over meanwhile if it was the primary.
     # Rebuilding one from nothing, as CloudNativePG's destroy does, on with enabled: annotate its pod
@@ -1023,6 +1031,8 @@ mssql:
         repository: ""
         tag: ""
         digest: ""
+      # Its PriorityClass; empty uses mssql.priorityClassName (it promotes a replica when the primary is lost).
+      priorityClassName: ""
       # Seconds between reconciles.
       intervalSeconds: 20
       resources:
@@ -1048,6 +1058,8 @@ mssql:
     runAsNonRoot: true
     runAsUser: 10001
     runAsGroup: 10001
+  # More environment variables for SQL Server. Not one the chart sets (ACCEPT_EULA, SA_PASSWORD; MSSQL_PID with
+  # edition, MSSQL_ENABLE_HADR with the availability group): the render fails, as a duplicate would be rejected.
   extraEnv: []
   # More volumes on SQL Server's container - e.g. a folder of backups to restore from, mounted
   # read-only (RESTORE ... FROM DISK reads it on SQL Server's side; migrations.restore).
@@ -1246,6 +1258,12 @@ migrations:
     # PostgreSQL: a folder in the volume below, which the chart's pods mount at /backup (pg_dump writes
     # the file there), created if missing. Empty: /backup/<namespace>.
     directory: ""
+    # The time zone the backup CronJobs' schedules below are in (scheduled, log, retention: the chart's only
+    # CronJobs), set as their spec.timeZone: an IANA name such as Etc/UTC or America/New_York. Empty: none is
+    # set, and the schedules follow the kube-controller-manager's local time zone, not necessarily UTC. The schema
+    # refuses what isn't shaped like a zone name (an offset such as UTC+1 or +01:00: use Etc/GMT-1); a misspelt
+    # name (Europe/Londn) still renders, and the API server then rejects the CronJobs, failing the whole sync.
+    timeZone: ""
     # PostgreSQL only: the backup volume. pg_dump runs in the chart's pods (the Job's backup step, the
     # CronJobs below), so they mount it, as the backend image's user (1654): their fsGroup makes a
     # provisioned volume writable by it; an NFS export has to allow it. SQL Server writes its own
@@ -1285,8 +1303,8 @@ migrations:
     # nothing pending the Job writes none, so without this a database that rarely changes schema is
     # rarely backed up. Same folder and file names as the pre-migration backups (so retention above
     # covers both), then verified: SQL Server's copy-only and checksummed (RESTORE VERIFYONLY);
-    # PostgreSQL's pg_dump -Fc (pg_restore --list). The schedule is in the cluster's time zone (UTC
-    # unless set); keep it before retention's.
+    # PostgreSQL's pg_dump -Fc (pg_restore --list). The schedule is in timeZone above (empty: the
+    # kube-controller-manager's local time zone); keep it before retention's.
     scheduled:
       enabled: false
       schedule: "0 3 * * *"

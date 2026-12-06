@@ -1,3 +1,20 @@
+{{/* Fails when an extraEnv list repeats a variable the chart sets itself (a duplicate env entry, which server-side
+   apply rejects). dict "env" <the list> "builtin" <the chart's names> "value" <the value's path, for the message>. */}}
+{{- define "grif.checkExtraEnv" -}}
+{{- range .env }}
+{{- if has .name $.builtin }}
+{{- fail (printf "%s sets %s, which the chart sets itself: set it through the chart's own value instead (README)" $.value .name) }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/* A CronJob's spec.timeZone line (migrations.backup.timeZone), with its newline; nothing when it's empty. */}}
+{{- define "grif.cronJobTimeZone" -}}
+{{- with .Values.migrations.backup.timeZone }}
+  timeZone: {{ . | quote }}
+{{- end }}
+{{- end }}
+
 {{/* Labels on every object. Selectors use only app: <name>, which stays stable across chart versions. */}}
 {{- define "grif.labels" -}}
 app.kubernetes.io/name: {{ .Chart.Name }}

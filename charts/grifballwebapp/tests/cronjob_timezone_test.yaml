@@ -1,0 +1,71 @@
+suite: CronJob time zone
+templates:
+  - templates/backup-scheduled.yaml
+  - templates/backup-log.yaml
+  - templates/backup-retention.yaml
+release:
+  namespace: grif-x
+set:
+  mssql.acceptEula: true
+  migrations.backup.scheduled.enabled: true
+  migrations.backup.retention.enabled: true
+  migrations.backup.log.enabled: true
+tests:
+  - it: sets no time zone by default (the controller manager's local time)
+    asserts:
+      - isKind: { of: CronJob }
+      - notExists: { path: spec.timeZone }
+
+  - it: sets migrations.backup.timeZone on every CronJob (all three are backup ones)
+    set:
+      migrations.backup.timeZone: Etc/UTC
+    asserts:
+      - isKind: { of: CronJob }
+      - equal: { path: spec.timeZone, value: Etc/UTC }
+
+  - it: with PostgreSQL too
+    set:
+      database.provider: postgres
+      postgres.enabled: true
+      migrations.backup.log.enabled: false
+      migrations.backup.timeZone: America/New_York
+    templates:
+      - templates/backup-scheduled.yaml
+      - templates/backup-retention.yaml
+    asserts:
+      - equal: { path: spec.timeZone, value: America/New_York }
+
+  - it: takes an offset zone under Etc
+    template: templates/backup-scheduled.yaml
+    set:
+      migrations.backup.timeZone: Etc/GMT+1
+    asserts:
+      - equal: { path: spec.timeZone, value: Etc/GMT+1 }
+
+  - it: takes a name with several parts
+    template: templates/backup-scheduled.yaml
+    set:
+      migrations.backup.timeZone: America/Argentina/Buenos_Aires
+    asserts:
+      - equal: { path: spec.timeZone, value: America/Argentina/Buenos_Aires }
+
+  - it: refuses an offset that isn't a zone name
+    template: templates/backup-scheduled.yaml
+    set:
+      migrations.backup.timeZone: UTC+1
+    asserts:
+      - failedTemplate: {}
+
+  - it: refuses a bare offset
+    template: templates/backup-scheduled.yaml
+    set:
+      migrations.backup.timeZone: "+01:00"
+    asserts:
+      - failedTemplate: {}
+
+  - it: refuses spaces
+    template: templates/backup-scheduled.yaml
+    set:
+      migrations.backup.timeZone: "Europe/London "
+    asserts:
+      - failedTemplate: {}

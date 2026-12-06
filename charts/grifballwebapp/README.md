@@ -222,7 +222,10 @@ selected provider's runs - so switching is the one value (a new release; the cha
 between providers):
 
 - **The chart's SQL Server** (`mssql.enabled: true`, the default): data on `mssql.persistence`, backups on
-  `mssql.backup` (a claim from a storage class, an NFS export, or an existing claim).
+  `mssql.backup` (a claim from a storage class, an NFS export, or an existing claim). `mssql.priorityClassName`
+  (empty by default) gives its pods a PriorityClass - the availability group's replicas and witness too, and its
+  controller unless `mssql.availabilityGroup.controller.priorityClassName` names another - so a node short of
+  memory evicts lower-priority pods before the database. The class must exist.
 - **The chart's PostgreSQL** (`database.provider: postgres`; `postgres.enabled` is true by default):
   PostgreSQL 18 (Alpine, pinned by digest) as its own user on a read-only root, data on
   `postgres.persistence` (its `<major>/docker` folder, so a new major refuses the old data rather than
@@ -461,8 +464,9 @@ controller its cluster manager, in place of Pacemaker. It needs `availabilityMod
   survivor alone can't take over. `grif-mssql-w-0` is a third, [configuration-only
   replica](https://learn.microsoft.com/sql/linux/business-continuity/availability-groups/configure-custom-logic):
   SQL Server Express (`witness.edition`, free), no user databases, a small volume of its own (`witness.size`) for
-  `master`, where the group's configuration lives. The majority also fences: a primary cut off from the other two
-  can't commit, so nothing is written on the losing side.
+  `master`, where the group's configuration lives, and environment variables of its own (`witness.extraEnv`;
+  `mssql.extraEnv` is the replicas' only; neither may repeat a variable the chart sets, or the render fails). The
+  majority also fences: a primary cut off from the other two can't commit, so nothing is written on the losing side.
 - **A lost primary.** With no replica claiming the primary role for `afterSeconds` (30), the controller promotes
   one (`ALTER AVAILABILITY GROUP ... FAILOVER`, never the forced kind): the last primary if it is back, else a
   secondary it last saw synchronized (labeled `grif.playgrifball.com/mssql-synchronized: "true"`), else, with every
@@ -475,6 +479,28 @@ controller its cluster manager, in place of Pacemaker. It needs `availabilityMod
   the primary or as a synchronized secondary, so a rollout waits for each to catch up before it stops the next.
 - **An old primary coming back** (its node was cut off, not down) still claims the role, with an older group
   sequence number. The controller restarts its pod; it comes back as a secondary and catches up.
+- **A witness stuck on the old primary.** After an unplanned failover the witness can keep its session pointed at
+  the old primary: it times out every 40 seconds and never connects to the new one, and its memory grows until SQL
+  Server runs out (error 701) and stops taking logins. The controller recovers it when its pod is Running and, for two
+  minutes, either of these holds:
+  - the primary sees the witness disconnected with a connection error other than `-1` (`-1` means idle, not failed);
+  - the witness doesn't answer the controller and the primary doesn't see it connected either.
+
+  A witness the primary sees connected is never touched: the controller alone losing it (its own network) is not a
+  witness problem. To recover it, the controller first runs `ALTER AVAILABILITY GROUP ... SET (ROLE = SECONDARY)` on
+  the witness as its cluster manager. Microsoft documents that statement for distributed groups and documents no way
+  to re-point a configuration-only replica, so this is only a try. If it's refused, or the witness is still stuck at
+  the next attempt, the controller deletes the witness's pod with a 10-second grace period, and the StatefulSet makes it
+  again.
+
+  With no primary, a promotion may need the witness's vote. So when the controller couldn't promote and the witness
+  doesn't answer on a Running pod, the same rate-limited restart applies. The witness holds no user data, and one that
+  doesn't answer gives no vote anyway, so a restart can't make things worse.
+
+  The controller makes at most one attempt every ten minutes and logs each decision. Its queries to the witness time
+  out (30 seconds; the probe, 10), and the recovery runs after the handover, promotion and labels, so a hung witness
+  never holds them up. It never touches the data replicas. The primary's view of the witness is the
+  `mssql_ag_replica_last_connect_error` series.
 - **The controller itself** tolerates an unreachable node for 10 seconds, not five minutes, so it moves fast when
   its own node is lost.
 
@@ -617,6 +643,10 @@ rarely changes is rarely backed up. `migrations.backup.scheduled.enabled` adds a
 database that doesn't exist yet is skipped. With SQL Server, like retention, it mounts nothing. Either CronJob
 can be paused with `suspend: true` (`migrations.backup.scheduled.suspend`, `migrations.backup.retention.suspend`):
 it stays, runnable by hand with `kubectl create job --from=cronjob/grif-backup` (or `grif-backup-retention`).
+Every CronJob's schedule (these, and the log backups below) is in `migrations.backup.timeZone`, an IANA name such as `Etc/UTC`
+set as the CronJob's `spec.timeZone`. Empty, the default, sets none: schedules then follow the kube-controller-manager's
+local time zone, which isn't necessarily UTC. The schema refuses a value not shaped like a zone name (an offset
+such as `UTC+1`: use `Etc/GMT-1`), but not a misspelt one, which the API server rejects at apply, failing the sync.
 
 **Log backups and the recovery model** (SQL Server). With the chart's own SQL Server, the Job sets the
 database's recovery model on every deploy; an external server's is left to its owner. SIMPLE by default, where SQL Server truncates the log itself and a restore goes back to a full
@@ -895,6 +925,7 @@ labeled `server` (the instance scraped), `ag`, `replica` and `availability_mode`
 | `mssql_ag_replica_role` | 0 resolving, 1 primary, 2 secondary, the witness included (no sample while a remote replica's role is unknown) |
 | `mssql_ag_replica_connected` | 1 connected, 0 disconnected |
 | `mssql_ag_replica_synchronization_health` | 0 not healthy, 1 partially healthy, 2 healthy |
+| `mssql_ag_replica_last_connect_error` | the replica connection's last error number (`last_connect_error_number`): `-1` is an idle connection, not a failure (over 60 seconds with nothing to send, which the witness, a configuration-only replica, can be: it then reads disconnected, with `-1`); any other number is a real failure (certificate, login, network); no sample while there is none (NULL) |
 | `mssql_ag_database_synchronization_state` | 0 not synchronizing, 1 synchronizing, 2 synchronized, 3 reverting, 4 initializing |
 | `mssql_ag_database_log_send_queue_bytes` | log not yet sent to the secondary (tens of KB even when idle and synchronized) |
 | `mssql_ag_database_redo_queue_bytes` | log the secondary received and hasn't redone |

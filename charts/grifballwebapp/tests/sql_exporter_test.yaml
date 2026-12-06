@@ -87,6 +87,10 @@ tests:
       - matchRegex: { path: "data['mssql_availability_group.collector.yml']", pattern: "metric_name: mssql_ag_replica_role\n" }
       - matchRegex: { path: "data['mssql_availability_group.collector.yml']", pattern: "metric_name: mssql_ag_replica_connected\n" }
       - matchRegex: { path: "data['mssql_availability_group.collector.yml']", pattern: "metric_name: mssql_ag_replica_synchronization_health\n" }
+      - matchRegex: { path: "data['mssql_availability_group.collector.yml']", pattern: "metric_name: mssql_ag_replica_last_connect_error\n" }
+      # -1 is an idle connection (the witness, always), not a failure: the help says so.
+      - matchRegex: { path: "data['mssql_availability_group.collector.yml']", pattern: "(?s)metric_name: mssql_ag_replica_last_connect_error\n.*help: '[^\n]*-1 [^\n]*idle" }
+      - matchRegex: { path: "data['mssql_availability_group.collector.yml']", pattern: "rs.last_connect_error_number AS \\[last_connect_error\\]" }
       - matchRegex: { path: "data['mssql_availability_group.collector.yml']", pattern: "metric_name: mssql_ag_database_synchronization_state\n" }
       - matchRegex: { path: "data['mssql_availability_group.collector.yml']", pattern: "metric_name: mssql_ag_database_log_send_queue_bytes\n" }
       - matchRegex: { path: "data['mssql_availability_group.collector.yml']", pattern: "metric_name: mssql_ag_database_redo_queue_bytes\n" }

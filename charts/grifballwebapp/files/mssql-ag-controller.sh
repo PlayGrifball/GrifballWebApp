@@ -11,12 +11,59 @@ PW_SQL=${SA_PASSWORD//\'/\'\'}
 AUTO=${AUTO:-0}
 if [[ "$AUTO" = 1 ]]; then CT=EXTERNAL; FM=EXTERNAL; else CT=NONE; FM=MANUAL; fi
 SYNC_LABEL="${LABEL%role}synchronized"
+# q <host> <sql>: the query's rows, trimmed. On failure (sqlcmd's exit code) it logs the step (STEP, else where it
+# was called from) and SQL Server's errors (sqlcmd_errors), never the output: it can hold result rows (password
+# hashes, SIDs, keys) or, from a crashing sqlcmd, anything. With QUERY_TIMEOUT (seconds) a query that doesn't answer
+# fails then (sqlcmd -t); without it sqlcmd waits as long as it takes.
 q() {
-  local out rc
-  out=$("$SQLCMD" -C -S "$1" -U sa -P "$SA_PASSWORD" -y 0 -b -l 10 -Q "SET NOCOUNT ON; $2" 2>&1); rc=$?
-  if [[ $rc -ne 0 ]]; then echo "$out" >&2; return $rc; fi
+  local out rc t=()
+  [[ -n "${QUERY_TIMEOUT:-}" ]] && t=(-t "$QUERY_TIMEOUT")
+  out=$("$SQLCMD" -C -S "$1" -U sa -P "$SA_PASSWORD" -y 0 -b -l 10 "${t[@]}" -Q "SET NOCOUNT ON; $2" 2>&1); rc=$?
+  if [[ $rc -ne 0 ]]; then
+    local f=1 errors
+    [[ "${FUNCNAME[1]:-}" = qx ]] && f=2
+    errors=$(sqlcmd_errors <<< "$out")
+    printf '%s on %s failed (sqlcmd exit %s)%s\n' "${STEP:-"query from ${FUNCNAME[f]:-main} line ${BASH_LINENO[f - 1]}"}" \
+      "$1" "$rc" "${errors:+: $errors}" >&2
+    return $rc
+  fi
   # -y 0 keeps long values whole (and prints no header); -h -1 can't go with it.
   printf '%s\n' "$out" | sed 's/[[:space:]]*$//; s/^[[:space:]]*//' | sed '/^$/d'
+}
+# SQL Server's and sqlcmd's error messages in sqlcmd's output on stdin, for the log, on one line: the first three,
+# each cut to 200 characters, with long hex values (hashes, SIDs, keys: redact_hex) and the sa password redacted.
+# Nothing else of the output: no result rows, statements or crash dumps.
+sqlcmd_errors() {
+  local line text=0 n=0 out=()
+  while IFS= read -r line; do
+    line=${line%$'\r'}
+    if [[ $text = 1 ]]; then text=0
+    elif [[ "$line" =~ ^Msg\ [0-9]+,\ Level\ [0-9]+ ]]; then n=$((n + 1)); text=1
+    elif [[ "$line" = "Sqlcmd: "* ]]; then n=$((n + 1))
+    else continue
+    fi
+    [[ $n -gt 3 ]] && { out+=("(more not shown)"); break; }
+    if [[ -n "${SA_PASSWORD:-}" ]]; then
+      line=${line//"${PW_SQL:-$SA_PASSWORD}"/<redacted>}
+      line=${line//"$SA_PASSWORD"/<redacted>}
+    fi
+    line=$(redact_hex "$line")
+    out+=("${line:0:200}")
+  done
+  local IFS=' '
+  echo "${out[*]}"
+}
+# $1 with each run of 16 or more hex digits that is a 0x value or has a letter in it (a hash, a SID, a key) replaced
+# by <redacted>. Shorter codes (Error code 0x2749) and decimal numbers (log positions) stay.
+redact_hex() {
+  local rest=$1 kept="" m
+  while [[ "$rest" =~ [0-9A-Fa-f]{16,} ]]; do
+    m=${BASH_REMATCH[0]}
+    kept+=${rest%%"$m"*}
+    rest=${rest#*"$m"}
+    if [[ "$kept" = *0[xX] || "$m" = *[A-Fa-f]* ]]; then kept+="<redacted>"; else kept+=$m; fi
+  done
+  echo "$kept$rest"
 }
 # As the group's cluster manager: SQL Server refuses role changes on an EXTERNAL group from any other session.
 qx() { q "$1" "EXEC sp_set_session_context @key = N'external_cluster', @value = N'yes'; $2"; }
@@ -50,8 +97,8 @@ key_hex() { q "$1" "SELECT CONVERT(varchar(max), CERTPRIVATEKEY(CERT_ID('ag_cert
 endpoint() {
   local src=$1 h=$2 role=$3 cert key
   if [[ "$(q "$h" "SELECT COUNT(*) FROM sys.certificates WHERE name = 'ag_cert'")" != 1 ]]; then
-    cert=$(cert_hex "$src") && key=$(key_hex "$src") || return
-    q "$h" "IF NOT EXISTS (SELECT 1 FROM sys.symmetric_keys WHERE name = '##MS_DatabaseMasterKey##') CREATE MASTER KEY ENCRYPTION BY PASSWORD = '$PW_SQL'; CREATE CERTIFICATE ag_cert FROM BINARY = $cert WITH PRIVATE KEY (BINARY = $key, DECRYPTION BY PASSWORD = '$PW_SQL')" || return
+    cert=$(STEP="reading the certificate" cert_hex "$src") && key=$(STEP="reading the certificate's key" key_hex "$src") || return
+    STEP="copying the certificate" q "$h" "IF NOT EXISTS (SELECT 1 FROM sys.symmetric_keys WHERE name = '##MS_DatabaseMasterKey##') CREATE MASTER KEY ENCRYPTION BY PASSWORD = '$PW_SQL'; CREATE CERTIFICATE ag_cert FROM BINARY = $cert WITH PRIVATE KEY (BINARY = $key, DECRYPTION BY PASSWORD = '$PW_SQL')" || return
   fi
   q "$h" "IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = 'ag_login') CREATE LOGIN ag_login FROM CERTIFICATE ag_cert;
 IF NOT EXISTS (SELECT 1 FROM sys.database_mirroring_endpoints) CREATE ENDPOINT Hadr_endpoint STATE = STARTED AS TCP (LISTENER_PORT = 5022) FOR DATABASE_MIRRORING (ROLE = $role, AUTHENTICATION = CERTIFICATE ag_cert, ENCRYPTION = REQUIRED ALGORITHM AES);
@@ -360,6 +407,66 @@ sweep_claims() {
   return 0
 }
 
+# The witness's recovery (AUTO). After a failover the witness can keep its session pointed at the old primary: it times
+# out every 40 s and never connects to the new one, and its memory grows until SQL Server runs out and stops answering.
+# So when, for WITNESS_RECOVERY_AFTER seconds (120), while its pod is Running, either the primary ($1) sees it
+# disconnected with a connection error other than -1 (-1 is an idle connection, not a failure), or it doesn't answer
+# the controller's SELECT 1 ($2 empty) and the primary doesn't see it connected either: first, if it answers, it is
+# told to take the secondary role again, on the witness, as its cluster manager (SET (ROLE = SECONDARY), documented
+# for distributed groups only: none is documented to re-point a configuration-only replica, so a try); if that is
+# refused, or it is still stuck at the next attempt, its pod is deleted (a 10 s grace period: its preStop's SHUTDOWN
+# can't log in either) and the StatefulSet makes it again. A witness the primary sees connected is never touched.
+# With no primary ($1 empty: promotion needs the witness's vote) only "doesn't answer" counts, and only the restart.
+# At most one attempt every WITNESS_RECOVERY_INTERVAL seconds (600); its statements time out after 30 s, and reconcile
+# runs it after the failover steps, so a hung witness never holds them up. Only ever the witness: never a data replica.
+WITNESS_BAD_SINCE=""
+WITNESS_ACTED_AT=""
+WITNESS_LAST_ACTION=""
+now_s() { date +%s; }
+witness_recovery() {
+  local ph=$1 answers=$2 state="" conn="" err="" why="" now pod after=${WITNESS_RECOVERY_AFTER:-120} interval=${WITNESS_RECOVERY_INTERVAL:-600}
+  [[ -n "${WITNESS:-}" ]] || return 0
+  if [[ -n "$ph" ]]; then
+    state=$(QUERY_TIMEOUT=30 q "$ph" "SELECT CONCAT(ISNULL(rs.connected_state, 0), '|', ISNULL(CAST(rs.last_connect_error_number AS varchar(12)), 'NULL')) FROM sys.dm_hadr_availability_replica_states rs JOIN sys.availability_replicas ar ON ar.replica_id = rs.replica_id JOIN sys.availability_groups g ON g.group_id = ar.group_id WHERE g.name = '$AG' AND ar.replica_server_name = N'$WITNESS'") \
+      || return 0
+    IFS='|' read -r conn err <<< "$state"
+  fi
+  if [[ "$conn" = 1 ]]; then
+    :
+  elif [[ -z "$ph" ]]; then
+    [[ -z "$answers" ]] && why="it doesn't answer, and there is no primary (promotion needs its vote)"
+  elif [[ -n "$err" && "$err" != NULL && "$err" != -1 ]]; then
+    why="the primary sees it disconnected with connection error $err"
+  elif [[ -z "$answers" ]]; then
+    why="it doesn't answer, and the primary sees it disconnected"
+  fi
+  if [[ -z "$why" ]]; then WITNESS_BAD_SINCE=""; WITNESS_LAST_ACTION=""; return 0; fi
+  # A pod that isn't Running (starting, unscheduled, gone) is the StatefulSet's to bring back.
+  pod=$(api_call GET "$WITNESS" | flat)
+  if ! grep -q '"phase": *"Running"' <<< "$pod"; then WITNESS_BAD_SINCE=""; return 0; fi
+  now=$(now_s)
+  WITNESS_BAD_SINCE=${WITNESS_BAD_SINCE:-$now}
+  if ((now - WITNESS_BAD_SINCE < after)); then
+    echo "the witness $WITNESS looks stuck ($why) for $((now - WITNESS_BAD_SINCE))s; recovering it after ${after}s"
+    return 0
+  fi
+  if [[ -n "$WITNESS_ACTED_AT" ]] && ((now - WITNESS_ACTED_AT < interval)); then
+    echo "the witness $WITNESS is still stuck ($why); next recovery after $((WITNESS_ACTED_AT + interval - now))s"
+    return 0
+  fi
+  WITNESS_ACTED_AT=$now
+  if [[ -n "$ph" && -n "$answers" && "$WITNESS_LAST_ACTION" != role ]]; then
+    echo "Re-pointing the witness $WITNESS ($why): SET (ROLE = SECONDARY) on it, so it connects to the current primary"
+    if QUERY_TIMEOUT=30 qx "$(whost)" "ALTER AVAILABILITY GROUP [$AG] SET (ROLE = SECONDARY)"; then WITNESS_LAST_ACTION=role; return 0; fi
+    echo "re-pointing the witness $WITNESS was refused; restarting it instead"
+  fi
+  echo "Restarting the witness $WITNESS ($why): deleting its pod, which the StatefulSet makes again"
+  WITNESS_LAST_ACTION=restart
+  api_call DELETE "$WITNESS" --header="Content-Type: application/json" --body-data='{"kind":"DeleteOptions","apiVersion":"v1","gracePeriodSeconds":10}' >/dev/null
+  [[ $? -eq 2 ]] && echo "restarting the witness $WITNESS failed; trying again in ${interval}s"
+  return 0
+}
+
 # AUTO: promote replica $1 (FAILOVER, never the forced kind) and move the labels.
 promote() {
   local c=$1 i
@@ -380,8 +487,9 @@ reconcile() {
     if q "$h" "SELECT 1" >/dev/null; then up+=("$i"); fi
   done
   [[ ${#up[@]} -eq 0 ]] && { echo "no SQL Server is up"; return; }
-  local wup=""
-  if [[ "$AUTO" = 1 ]] && q "$(whost)" "SELECT 1" >/dev/null; then wup=1; fi
+  # wprobe: the witness answers a query (10 s at most); wup: and its endpoint is set up (below).
+  local wup="" wprobe=""
+  if [[ "$AUTO" = 1 ]] && QUERY_TIMEOUT=10 q "$(whost)" "SELECT 1" >/dev/null; then wup=1; wprobe=1; fi
 
   # Certificate: made once, then copied to every replica; it authenticates the mirroring endpoints.
   local src=""
@@ -397,7 +505,7 @@ reconcile() {
     endpoint "$(host "$src")" "$(host "$i")" ALL || return
   done
   # The witness holds no databases (Express): its endpoint is a witness's.
-  if [[ -n "$wup" ]]; then endpoint "$(host "$src")" "$(whost)" WITNESS || wup=""; fi
+  if [[ -n "$wup" ]]; then QUERY_TIMEOUT=30 endpoint "$(host "$src")" "$(whost)" WITNESS || wup=""; fi
 
   # The group: created on the first replica, joined by the others.
   local replicas="" exists=""
@@ -486,11 +594,11 @@ reconcile() {
       local c
       c=$(pick_candidate "${up[@]}")
       [[ -z "$wup" ]] && echo "the witness is down: a promotion needs it unless every replica is up"
-      if [[ -z "$c" ]]; then
-        stuck_message
-        return
+      if [[ -z "$c" ]]; then stuck_message; fi
+      if [[ -z "$c" ]] || ! promote "$c"; then
+        # No promotion: if it lacks the witness's vote, a witness that doesn't answer on a Running pod is restarted.
+        witness_recovery "" "$wprobe"
       fi
-      promote "$c"
       return
     fi
     NO_PRIMARY_SINCE=""
@@ -520,8 +628,8 @@ reconcile() {
       echo "Adding the witness $WITNESS"
       qx "$ph" "ALTER AVAILABILITY GROUP [$AG] ADD REPLICA ON N'$WITNESS' WITH (ENDPOINT_URL = N'TCP://$(whost):5022', AVAILABILITY_MODE = CONFIGURATION_ONLY)" || true
     fi
-    if [[ "$(q "$(whost)" "SELECT COUNT(*) FROM sys.availability_groups WHERE name = '$AG'")" != 1 ]]; then
-      q "$(whost)" "ALTER AVAILABILITY GROUP [$AG] JOIN WITH (CLUSTER_TYPE = $CT)" || true
+    if [[ "$(QUERY_TIMEOUT=30 q "$(whost)" "SELECT COUNT(*) FROM sys.availability_groups WHERE name = '$AG'")" != 1 ]]; then
+      QUERY_TIMEOUT=30 q "$(whost)" "ALTER AVAILABILITY GROUP [$AG] JOIN WITH (CLUSTER_TYPE = $CT)" || true
     fi
   fi
 
@@ -575,20 +683,24 @@ reconcile() {
   # database user still maps to its login after a failover.
   # Fields split on CHAR(31) (unit separator), which no name holds, and rows read whole (names may have spaces).
   local rows roles sid hash policy expiration disabled role member us=$'\x1f'
-  rows=$(q "$ph" "SELECT CONCAT(name, CHAR(31), CONVERT(varchar(max), sid, 1), CHAR(31), CONVERT(varchar(max), password_hash, 1), CHAR(31), CAST(is_policy_checked AS int), CHAR(31), CAST(is_expiration_checked AS int), CHAR(31), CAST(is_disabled AS int)) FROM sys.sql_logins WHERE name NOT LIKE '##%' AND name <> 'sa' AND password_hash IS NOT NULL")
-  roles=$(q "$ph" "SELECT CONCAT(r.name, CHAR(31), m.name) FROM sys.server_role_members rm JOIN sys.server_principals r ON r.principal_id = rm.role_principal_id JOIN sys.server_principals m ON m.principal_id = rm.member_principal_id WHERE m.type = 'S' AND m.name NOT LIKE '##%' AND m.name <> 'sa'")
+  rows=$(STEP="reading the primary's logins" q "$ph" "SELECT CONCAT(name, CHAR(31), CONVERT(varchar(max), sid, 1), CHAR(31), CONVERT(varchar(max), password_hash, 1), CHAR(31), CAST(is_policy_checked AS int), CHAR(31), CAST(is_expiration_checked AS int), CHAR(31), CAST(is_disabled AS int)) FROM sys.sql_logins WHERE name NOT LIKE '##%' AND name <> 'sa' AND password_hash IS NOT NULL")
+  roles=$(STEP="reading the primary's server roles" q "$ph" "SELECT CONCAT(r.name, CHAR(31), m.name) FROM sys.server_role_members rm JOIN sys.server_principals r ON r.principal_id = rm.role_principal_id JOIN sys.server_principals m ON m.principal_id = rm.member_principal_id WHERE m.type = 'S' AND m.name NOT LIKE '##%' AND m.name <> 'sa'")
   for i in "${up[@]}"; do
     [[ "$i" = "$primary" ]] && continue
     h=$(host "$i")
     while IFS="$us" read -r name sid hash policy expiration disabled; do
       [[ -z "$name" ]] && continue
-      q "$h" "$(login_copy_sql "$name" "$sid" "$hash" "$policy" "$expiration" "$disabled")" >/dev/null || echo "copying login $name to $STS-$i failed"
+      STEP="copying login $name" q "$h" "$(login_copy_sql "$name" "$sid" "$hash" "$policy" "$expiration" "$disabled")" >/dev/null
     done <<< "$rows"
     while IFS="$us" read -r role member; do
       [[ -z "$role" ]] && continue
-      q "$h" "ALTER SERVER ROLE [${role//]/]]}] ADD MEMBER [${member//]/]]}]" >/dev/null || echo "adding $member to $role on $STS-$i failed"
+      STEP="adding $member to $role" q "$h" "ALTER SERVER ROLE [${role//]/]]}] ADD MEMBER [${member//]/]]}]" >/dev/null
     done <<< "$roles"
   done
+
+  # A witness stuck on an old primary (after a failover) or no longer answering: re-pointed, else restarted. Last,
+  # after the handover, promotion and labels, so a hung witness never holds them up.
+  if [[ "$AUTO" = 1 ]]; then witness_recovery "$ph" "$wprobe"; fi
 }
 
 # Sourced (tests/mssql-ag-controller/run.sh): the functions only.

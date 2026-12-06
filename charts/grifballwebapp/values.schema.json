@@ -647,7 +647,8 @@
                     "edition": { "type": "string", "minLength": 1 },
                     "serviceName": { "type": "string", "minLength": 1 },
                     "size": { "$ref": "#/definitions/storageSize" },
-                    "resources": { "$ref": "#/definitions/k8sObject" }
+                    "resources": { "$ref": "#/definitions/k8sObject" },
+                    "extraEnv": { "$ref": "#/definitions/k8sList" }
                   }
                 }
               }
@@ -689,6 +690,7 @@
                     "digest": { "type": "string" }
                   }
                 },
+                "priorityClassName": { "type": "string" },
                 "intervalSeconds": { "type": "integer", "minimum": 1 },
                 "resources": { "$ref": "#/definitions/k8sObject" },
                 "podAnnotations": { "$ref": "#/definitions/stringMap" },
@@ -704,6 +706,7 @@
         },
         "downloadSizeLimit": { "type": ["string", "integer"] },
         "terminationGracePeriodSeconds": { "type": "integer", "minimum": 30 },
+        "priorityClassName": { "type": "string" },
         "service": {
           "type": "object",
           "additionalProperties": false,
@@ -844,6 +847,7 @@
           "properties": {
             "enabled": { "type": "boolean" },
             "directory": { "type": "string" },
+            "timeZone": { "type": "string", "pattern": "^(|GMT[+-]0|[A-Za-z][A-Za-z0-9_]*(/[A-Za-z0-9_+-]+)*)$" },
             "volume": {
               "type": "object",
               "additionalProperties": false,

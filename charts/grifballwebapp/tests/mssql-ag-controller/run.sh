@@ -105,6 +105,65 @@ check "names are escaped: ' doubled in literals, ] doubled in brackets" 1 "$([[ 
 sql=$(login_copy_sql "o'brien]x" 0x0102 0xABCD 1 1 1)
 check "and in the settings block, guarded by the escaped name's SID" 1 "$([[ "$sql" == *"IF SUSER_SID(N'o''brien]x') = 0x0102 BEGIN"* && "$sql" == *"ALTER LOGIN [o'brien]]x] WITH CHECK_EXPIRATION = ON"* && "$sql" == *"ALTER LOGIN [o'brien]]x] DISABLE"* ]] && echo 1)"
 
+# --- q: a failed query logs the step and SQL Server's error, never its output, hashes, SIDs or statements ---
+# A stand-in sqlcmd ($FAKE_SQLCMD_MODE): "crash" prints its whole command line (the statement, the password) and a
+# result row, then aborts as a crashing sqlcmd does; "error" prints a SQL Server error quoting hex values.
+FAKE_SQLCMD=$(mktemp)
+cat >"$FAKE_SQLCMD" <<'EOF'
+#!/bin/bash
+case "$FAKE_SQLCMD_MODE" in
+  crash)
+    echo "$*"
+    printf 'grif_app\x1f0x0102030405060708090A0B0C0D0E0F10\x1f0x0200AABBCCDDEEFF00112233445566778899\x1f1\n'
+    echo "double free or corruption (out)" >&2
+    exit 134 ;;
+  hang)
+    # A server that takes the login and never answers the query: sqlcmd gives up after -t seconds, else waits.
+    for ((i = 1; i < $#; i++)); do [[ "${!i}" = -t ]] && { echo "Sqlcmd: Error: Query timeout expired." >&2; exit 1; }; done
+    sleep 20; exit 0 ;;
+  error)
+    printf '%s\n' "Msg 102, Level 15, State 1, Server h, Line 1" \
+      "Incorrect syntax near '0x0200AABBCCDDEEFF00112233445566778899' and 0200AABBCCDDEEFF00112233445566778899." >&2
+    exit 1 ;;
+esac
+EOF
+chmod +x "$FAKE_SQLCMD"
+real_sqlcmd=$SQLCMD; SQLCMD=$FAKE_SQLCMD; SA_PASSWORD=Sa-Pa55word PW_SQL=Sa-Pa55word
+login_sql=$(login_copy_sql grif_app 0x0102030405060708090A0B0C0D0E0F10 0x0200AABBCCDDEEFF00112233445566778899 1)
+log=$(FAKE_SQLCMD_MODE=crash STEP="copying login grif_app" q grif-mssql-1.svc "$login_sql" 2>&1 >/dev/null); rc=$?
+check "a crashing login copy fails with sqlcmd's exit code" 134 "$rc"
+check "and logs no password hash" "" "$([[ "$log" == *AABBCCDDEEFF* ]] && echo leaked)"
+check "no SID" "" "$([[ "$log" == *0405060708090A0B* ]] && echo leaked)"
+check "no CREATE or ALTER LOGIN statement" "" "$([[ "$log" == *"CREATE LOGIN"* || "$log" == *"ALTER LOGIN"* || "$log" == *HASHED* ]] && echo leaked)"
+check "no result row" "" "$([[ "$log" == *grif_app$'\x1f'* ]] && echo leaked)"
+check "no password" "" "$([[ "$log" == *Sa-Pa55word* ]] && echo leaked)"
+check "but says which step failed, on which host (once), and how" 1 "$([[ "$log" == *"copying login grif_app on grif-mssql-1.svc failed (sqlcmd exit 134)"* && "${log#*grif-mssql-1}" != *grif-mssql-1* ]] && echo 1)"
+log=$(FAKE_SQLCMD_MODE=error q h "SELECT 1" 2>&1 >/dev/null)
+check "SQL Server's error is logged" 1 "$([[ "$log" == *"Msg 102, Level 15"* && "$log" == *"Incorrect syntax near"* ]] && echo 1)"
+check "with hex values in it redacted" "" "$([[ "$log" == *AABBCCDDEEFF* ]] && echo leaked)"
+check "without a step: where it was called from" 1 "$([[ "$log" == *"line "* ]] && echo 1)"
+log=$(SA_PASSWORD="pw'x9"; PW_SQL=${SA_PASSWORD//\'/\'\'}; sqlcmd_errors <<< $'Msg 1, Level 16, State 1, Server h, Line 1\nnear \'pw\'\'x9\' or pw\'x9')
+check "the sa password, plain or escaped for SQL, is redacted from errors" 1 "$([[ "$log" == *near* && "$log" != *x9* ]] && echo 1)"
+log=$(sqlcmd_errors <<< "$(printf 'Msg 1, Level 16, State 1, Server h, Line 1\n%0500d\n' 0)")
+check "an error line is truncated" 1 "$([[ -n "$log" && ${#log} -lt 400 ]] && echo 1)"
+log=$(for n in $(seq 20); do printf 'Msg %s, Level 16, State 1, Server h, Line 1\nmessage %s.\n' "$n" "$n"; done | sqlcmd_errors)
+check "and only the first few errors" 1 "$([[ "$log" == *"message 1."* && "$log" != *"message 20."* ]] && echo 1)"
+log=$(printf 'Sqlcmd: Error: Microsoft ODBC Driver 18 for SQL Server : Login timeout expired.\n' | sqlcmd_errors)
+check "sqlcmd's own errors (a connection that fails) are kept" 1 "$([[ "$log" == *"Login timeout expired"* ]] && echo 1)"
+log=$(sqlcmd_errors <<< $'Msg 1478, Level 16, State 211, Server h, Line 1\nThe mirror database has insufficient transaction log data (LSN 37000000056800001).')
+check "log positions (long decimal runs) are kept" 1 "$([[ "$log" == *37000000056800001* ]] && echo 1)"
+log=$(sqlcmd_errors <<< 'Sqlcmd: Error: Microsoft ODBC Driver 18 for SQL Server : TCP Provider: Error code 0x2749.')
+check "short hex codes (a socket error) are kept" 1 "$([[ "$log" == *"Error code 0x2749"* ]] && echo 1)"
+log=$(sqlcmd_errors <<< $'Msg 15025, Level 16, State 1, Server h, Line 1\nhash 0x0200AABBCCDDEEFF00112233445566778899 sid 0x0102030405060708090A0B0C0D0E0F10 bare 0102030405060708090A0B0C0D0E0F10 dec 1234567890123456789.')
+check "but a hash, a SID and a bare hex run with a letter are still blanked" 1 "$([[ "$log" != *AABBCCDD* && "$log" != *05060708090A* && "$log" == *"dec 1234567890123456789."* ]] && echo 1)"
+
+check "the reconcile names its login and role copy steps without the host (q names it)" 1 "$([[ "$(declare -f reconcile)" == *'STEP="copying login $name" q'* && "$(declare -f reconcile)" == *'STEP="adding $member to $role" q'* ]] && echo 1)"
+check "and the certificate copy" 1 "$([[ "$(declare -f endpoint)" == *'STEP="copying the certificate" q'* ]] && echo 1)"
+SECONDS=0; log=$(FAKE_SQLCMD_MODE=hang QUERY_TIMEOUT=5 q h "SELECT 1" 2>&1 >/dev/null); rc=$?
+check "QUERY_TIMEOUT: a query that never answers fails in time (sqlcmd -t), not waits" "1|1" "$((rc != 0))|$((SECONDS < 10))"
+check "and says so" 1 "$([[ "$log" == *"Query timeout expired"* ]] && echo 1)"
+SQLCMD=$real_sqlcmd; SA_PASSWORD=x PW_SQL=x
+
 # --- rebuilds: a member rebuilt on request (REBUILD) or off a cordoned node (MAINTENANCE), never the primary ---
 # Stubs: the API's objects by path (pretty-printed, as the API serves wget); a missing one answers 404 with a Status
 # (its body only with --content-on-error, as wget), ERR["<method> <path>"] fails without an answer (the API down, a
@@ -113,7 +172,7 @@ check "and in the settings block, guarded by the escaped name's SID" 1 "$([[ "$s
 declare -A OBJ ERR
 # The calls go to a file: most are made in command substitutions (subshells), which an array wouldn't see.
 CALLS_LOG=$(mktemp)
-trap 'rm -f "$CALLS_LOG"' EXIT
+trap 'rm -f "$CALLS_LOG" "$FAKE_SQLCMD"' EXIT
 record() { printf '%s\n' "$*" >>"$CALLS_LOG"; }
 # Every call, one a line; and joined with |.
 call_lines() { cat "$CALLS_LOG"; }
@@ -137,6 +196,7 @@ q() {
   record "q $2"
   case "$2" in
     *"availability_databases_cluster"*) printf '%s\n' "${HEALTH[@]}" ;;
+    *"last_connect_error_number"*) echo "$WSTATE" ;;
     *) echo "$LISTED" ;;
   esac
 }
@@ -301,6 +361,94 @@ check "maintenance: the witness down and Pending on a cordoned node is rebuilt" 
 
 rb_reset; AUTO=0; WITNESS=""; annotate grif-mssql-w-0 node-c; HEALTH=("grif-mssql-0|1|1|2|2" "grif-mssql-1|1|1|2|2"); run_rebuilds
 check "without automatic failover there is no witness to rebuild" "" "$(changes)"
+
+# --- witness_recovery: a witness stuck on an old primary's connection (after a failover) is re-pointed, else restarted ---
+# The primary's view of the witness (WSTATE: connected|last_connect_error_number), whether it answers ($2), the clock
+# (NOW). Only the witness is ever touched.
+now_s() { echo "$NOW"; }
+running_pod_json() { printf '{"kind": "Pod", "metadata": {"name": "%s"}, "spec": {"nodeName": "node-c"}, "status": {"phase": "%s"}}' "$1" "${2:-Running}"; }
+w_reset() {
+  rb_reset; WITNESS_SVC=sqlserver-witness; NOW=1000; WSTATE="0|10054"; WITNESS_BAD_SINCE=""; WITNESS_ACTED_AT=""; WITNESS_LAST_ACTION=""
+  OBJ[grif-mssql-w-0]=$(running_pod_json grif-mssql-w-0)
+}
+# witness_recovery in this shell (its state is kept), its log in OUT.
+run_wr() { local log; log=$(mktemp); witness_recovery primary-host "$1" >"$log"; OUT=$(<"$log"); rm -f "$log"; }
+SETROLE="qx ALTER AVAILABILITY GROUP [grif] SET (ROLE = SECONDARY)"
+DELW="api DELETE grif-mssql-w-0"
+
+w_reset; WSTATE="0|-1"; run_wr 1
+check "idle (disconnected, -1): left alone" "" "$(changes)$WITNESS_BAD_SINCE"
+w_reset; WSTATE="1|NULL"; run_wr 1
+check "connected: left alone" "" "$(changes)$WITNESS_BAD_SINCE"
+w_reset; WSTATE="0|NULL"; run_wr 1
+check "disconnected without an error yet: left alone" "" "$(changes)"
+
+w_reset; run_wr 1
+check "stuck (disconnected, error 10054), first seen: nothing yet" "" "$(changes)"
+check "and says it waits" 1 "$([[ "$OUT" == *"grif-mssql-w-0"*"10054"* ]] && echo 1)"
+NOW=1119; run_wr 1
+check "still stuck, under two minutes: nothing yet" "" "$(changes)"
+NOW=1120; run_wr 1
+check "stuck for two minutes: told to take the secondary role again, on the witness only" "$SETROLE" "$(changes)"
+check "on the witness's host, as its cluster manager" 1 "$([[ "$(declare -f witness_recovery)" == *'qx "$(whost)" "ALTER AVAILABILITY GROUP [$AG] SET (ROLE = SECONDARY)"'* ]] && echo 1)"
+check "and says so" 1 "$([[ "$OUT" == *"Re-pointing the witness grif-mssql-w-0"* ]] && echo 1)"
+: >"$CALLS_LOG"; NOW=1300; run_wr 1
+check "still stuck after that, within ten minutes: nothing (rate limit)" "" "$(changes)"
+check "and says when it tries again" 1 "$([[ "$OUT" == *"next recovery after"* ]] && echo 1)"
+: >"$CALLS_LOG"; NOW=1720; run_wr 1
+check "still stuck ten minutes on: its pod restarted (re-pointing didn't do it)" "$DELW" "$(changes)"
+check "and says so" 1 "$([[ "$OUT" == *"Restarting the witness grif-mssql-w-0"* ]] && echo 1)"
+: >"$CALLS_LOG"; NOW=1800; run_wr 1
+check "and not again within ten minutes" "" "$(changes)"
+WSTATE="1|NULL"; NOW=1900; run_wr 1
+check "connected again: its state is cleared" "" "$WITNESS_BAD_SINCE$WITNESS_LAST_ACTION"
+
+w_reset; QX_FAILS=1; run_wr 1; NOW=1120; run_wr 1
+check "re-pointing refused: its pod restarted in the same pass" "$SETROLE|$DELW" "$(changes)"
+
+w_reset; WSTATE="0|NULL"; run_wr ""; NOW=1120; run_wr ""
+check "not answering (logins time out), the primary not seeing it connected either, on a Running pod: restarted, nothing asked of it" "$DELW" "$(changes)"
+
+w_reset; OBJ[grif-mssql-w-0]=$(running_pod_json grif-mssql-w-0 Pending); run_wr ""; NOW=1120; run_wr ""
+check "its pod not Running (starting, unscheduled): left to the StatefulSet" "" "$(changes)"
+
+w_reset; unset "OBJ[grif-mssql-w-0]"; run_wr ""; NOW=1120; run_wr ""
+check "its pod gone: left to the StatefulSet" "" "$(changes)"
+
+w_reset; ERR[DELETE grif-mssql-w-0]=1; QX_FAILS=1; run_wr 1; NOW=1120; run_wr 1
+check "a failed restart says so" 1 "$([[ "$OUT" == *"restarting the witness grif-mssql-w-0 failed"* ]] && echo 1)"
+
+w_reset; NOW=1000; run_wr 1; NOW=1120; run_wr 1; NOW=1720; run_wr 1
+check "never a data replica" 0 "$(changes | tr '|' '\n' | grep -c 'grif-mssql-[0-9]')"
+
+w_reset; WITNESS=""; run_wr 1; NOW=1120; run_wr 1
+check "no witness (manual failover): nothing" "" "$(all_calls)"
+
+
+w_reset; WSTATE="1|NULL"; run_wr ""; NOW=1120; run_wr ""; NOW=1800; run_wr ""
+check "not answering the controller, but connected as the primary sees it (the controller's own network): never restarted" "" "$(changes)"
+w_reset; WSTATE="1|10054"; run_wr ""; NOW=1120; run_wr ""
+check "connected with an old error: never restarted" "" "$(changes)"
+
+check "the restart has a 10 s grace period (its preStop SHUTDOWN can't log in)" 1 "$([[ "$(declare -f witness_recovery)" == *'api_call DELETE "$WITNESS" --header="Content-Type: application/json" --body-data='"'"'{"kind":"DeleteOptions","apiVersion":"v1","gracePeriodSeconds":10}'"'"''* ]] && echo 1)"
+check "its statements have a query timeout" 1 "$([[ "$(declare -f witness_recovery)" == *'QUERY_TIMEOUT=30 qx "$(whost)"'* && "$(declare -f witness_recovery)" == *'QUERY_TIMEOUT=30 q "$ph"'* ]] && echo 1)"
+
+# The reconcile: the witness's answer to SELECT 1 apart from its endpoint's setup; recovery after the failover steps.
+rec=$(declare -f reconcile)
+check "the reconcile probes the witness with a query timeout, and keeps the answer apart from the endpoint" 1 "$([[ "$rec" == *'QUERY_TIMEOUT=10 q "$(whost)" "SELECT 1"'* && "$rec" == *'wprobe=1'* && "$rec" == *'witness_recovery "$ph" "$wprobe"'* ]] && echo 1)"
+check "and recovers the witness only after the handover, promotion and labels" 1 "$(r=${rec#*'terminating "$STS-$primary"'}; [[ "$r" == *'witness_recovery "$ph" "$wprobe"'* && "${rec%%'witness_recovery "$ph" "$wprobe"'*}" == *'setlabel "$STS-$i" "$SYNC_LABEL" "$sync"'* ]] && echo 1)"
+check "every query to the witness has a query timeout (a hung witness never stops the loop)" "" "$(declare -f reconcile witness_recovery | grep -E '(q|qx|endpoint .*) "\$\(whost\)"' | grep -v QUERY_TIMEOUT)"
+
+# No primary (promotion needs the witness's vote): a Running witness that doesn't answer is restarted, rate-limited.
+w_reset; run_wr_noprimary() { local log; log=$(mktemp); witness_recovery "" "$1" >"$log"; OUT=$(<"$log"); rm -f "$log"; }
+run_wr_noprimary ""; NOW=1120; run_wr_noprimary ""
+check "no primary, the witness not answering on a Running pod: restarted (nothing asked of SQL Server)" "$DELW" "$(changes)"
+check "and says why" 1 "$([[ "$OUT" == *"there is no primary"* ]] && echo 1)"
+: >"$CALLS_LOG"; NOW=1300; run_wr_noprimary ""
+check "and not again within ten minutes" "" "$(changes)"
+w_reset; run_wr_noprimary 1; NOW=1120; run_wr_noprimary 1
+check "no primary, the witness answering: left alone" "" "$(all_calls)"
+check "the reconcile's no-primary path does it after its promotion attempt" 1 "$(r=${rec#*'promote "$c"'}; [[ "$r" == *'witness_recovery "" "$wprobe"'* ]] && echo 1)"
 
 # --- remove_replica: out of the group, then its data claim (only its data: backups stay) ---
 rb_reset; ph=primary-host; OBJ[persistentvolumeclaims/mssql-data-grif-mssql-2]=x; remove_replica grif-mssql-2 >/dev/null
