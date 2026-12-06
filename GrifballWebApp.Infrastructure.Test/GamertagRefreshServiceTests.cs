@@ -413,6 +413,7 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
         {
             Assert.That(await Stamps(), Is.EqualTo(new Dictionary<long, DateTime> { [First] = Now }));
             Assert.That(await HistoryOf(First), Is.EqualTo(OldName));
+            Assert.That((await Context.XboxUserGamertagChecks.AsNoTracking().Include(c => c.XboxUser).SingleAsync()).XboxUser.Gamertag, Is.EqualTo("New Name"));
         }
     }
 

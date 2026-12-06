@@ -201,7 +201,7 @@ public partial class GamertagRefreshService
             return await TryBatchAsync(batch[(batch.Length / 2)..], report, ct) && first;
         }
         if (answer.Users is null)
-            return Failed(batch, report, answer.Why ?? "Halo gave no answer");
+            return Failed(batch, report, answer.Why);
         Applied applied;
         try
         {
@@ -247,7 +247,7 @@ public partial class GamertagRefreshService
 
     /// <summary>What a call came to: the users; or throttled (the wait Halo asked for), refused (a 4xx about what was asked), or
     /// neither: not answered.</summary>
-    private sealed record Answer(List<GruntUser>? Users = null, TimeSpan? Wait = null, bool Refused = false, string? Why = null);
+    private sealed record Answer(List<GruntUser>? Users = null, TimeSpan? Wait = null, bool Refused = false, string Why = "Halo gave no answer");
 
     private async Task<Answer> AskAsync(long[] batch, CancellationToken ct)
     {
