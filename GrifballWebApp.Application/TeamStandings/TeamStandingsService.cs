@@ -77,36 +77,41 @@ public class TeamStandingsService
         if (matches.Count == 0)
             return new StandingsRaceDto();
 
-        static bool Won(SeasonMatchResult? r) => r == SeasonMatchResult.Won;
-        static bool Lost(SeasonMatchResult? r) => r is SeasonMatchResult.Loss or SeasonMatchResult.Forfeit;
         var weekOf = matches.ToLookup(m => Math.Max(1, (int)Math.Floor((m.Time - start.Value).TotalDays / 7) + 1));
         var weeks = weekOf.Select(w => w.Key).Order().ToList();
-        var wins = teams.ToDictionary(t => t.TeamID, _ => 0);
-        var losses = teams.ToDictionary(t => t.TeamID, _ => 0);
+        var records = teams.ToDictionary(t => t.TeamID, t => new RaceRecord(t.TeamName));
         var race = teams.ToDictionary(t => t.TeamID, t => new StandingsRaceTeamDto { TeamID = t.TeamID, TeamName = t.TeamName });
         foreach (var week in weeks)
         {
             foreach (var m in weekOf[week])
             {
-                if (wins.ContainsKey(m.Home))
-                {
-                    wins[m.Home] += Won(m.HomeTeamResult) ? 1 : 0;
-                    losses[m.Home] += Lost(m.HomeTeamResult) ? 1 : 0;
-                }
-                if (wins.ContainsKey(m.Away))
-                {
-                    wins[m.Away] += Won(m.AwayTeamResult) ? 1 : 0;
-                    losses[m.Away] += Lost(m.AwayTeamResult) ? 1 : 0;
-                }
+                records.GetValueOrDefault(m.Home)?.Count(m.HomeTeamResult);
+                records.GetValueOrDefault(m.Away)?.Count(m.AwayTeamResult);
             }
-            var placed = teams.OrderByDescending(t => wins[t.TeamID]).ThenBy(t => losses[t.TeamID]).ThenBy(t => t.TeamName, StringComparer.OrdinalIgnoreCase).ToList();
+            var placed = records.OrderByDescending(r => r.Value.Wins).ThenBy(r => r.Value.Losses)
+                .ThenBy(r => r.Value.TeamName, StringComparer.OrdinalIgnoreCase).ToList();
             for (var i = 0; i < placed.Count; i++)
             {
-                var team = race[placed[i].TeamID];
-                team.Places.Add(i + 1);
-                team.Wins.Add(wins[placed[i].TeamID]);
+                race[placed[i].Key].Places.Add(i + 1);
+                race[placed[i].Key].Wins.Add(placed[i].Value.Wins);
             }
         }
         return new StandingsRaceDto { Weeks = weeks, Teams = race.Values.OrderBy(t => t.Places[^1]).ToList() };
+    }
+
+    /// <summary>A team's record as the race counts it, week by week: a forfeit a loss, a bye neither.</summary>
+    private sealed class RaceRecord(string teamName)
+    {
+        public string TeamName { get; } = teamName;
+        public int Wins { get; private set; }
+        public int Losses { get; private set; }
+
+        public void Count(SeasonMatchResult? result)
+        {
+            if (result == SeasonMatchResult.Won)
+                Wins++;
+            else if (result is SeasonMatchResult.Loss or SeasonMatchResult.Forfeit)
+                Losses++;
+        }
     }
 }
