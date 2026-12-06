@@ -294,7 +294,7 @@ public class SpartanEndpointsUnitTests : SqliteGrifballContextFixture
         await StoreHeadshotAsync(user.Id, Start.UtcDateTime, "neutral-body");
         var controller = Profile(null);
 
-        var result = await controller.SpartanFile(user.Id, "neutral-body", CancellationToken.None);
+        var result = await controller.SpartanFile(user.Id, "neutral-body", null, CancellationToken.None);
 
         var file = (FileContentResult)result;
         using (Assert.EnterMultipleScope())
@@ -304,14 +304,37 @@ public class SpartanEndpointsUnitTests : SqliteGrifballContextFixture
         }
     }
 
+    [TestCase("2026-11-26T12:00:00Z", "public, max-age=31536000, immutable", TestName = "SpartanFile_IsKeptForGood_AtAnAddressNamingItsRender")]
+    [TestCase("2026-11-26T12:00:00.0000000Z", "public, max-age=31536000, immutable", TestName = "SpartanFile_IsKeptForGood_AtAnAddressNamingItsRender_WithTicks")]
+    [TestCase("2026-11-25T12:00:00Z", "public, max-age=300", TestName = "SpartanFile_IsKeptFiveMinutes_AtAnAddressNamingAnotherRender")]
+    [TestCase("not-a-time", "public, max-age=300", TestName = "SpartanFile_IsKeptFiveMinutes_AtAnAddressNamingNoTime")]
+    public async Task SpartanFile_CacheControl_ByTheRenderItsAddressNames(string version, string cacheControl)
+    {
+        var user = await UserAsync();
+        await StoreHeadshotAsync(user.Id, Start.UtcDateTime, "glb");
+        var controller = Profile(null);
+
+        var result = await controller.SpartanFile(user.Id, "glb", version, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.TypeOf<FileContentResult>());
+            Assert.That(controller.Response.Headers.CacheControl.ToString(), Is.EqualTo(cacheControl));
+        }
+    }
+
+    [Test]
+    public void IsRenderOf_IsFalse_ForAFileWithNoRenderTime()
+        => Assert.That(MyProfileController.IsRenderOf("2026-11-26T12:00:00Z", null), Is.False);
+
     [Test]
     public async Task SpartanFile_IsNotFound_ForANameItDoesNotKnow_OrAFileNotRenderedYet()
     {
         var user = await UserAsync();
         await StoreHeadshotAsync(user.Id, Start.UtcDateTime, "secret-name");
 
-        var unknownName = await Profile(null).SpartanFile(user.Id, "secret-name", CancellationToken.None);
-        var notRendered = await Profile(null).SpartanFile(user.Id, "glb", CancellationToken.None);
+        var unknownName = await Profile(null).SpartanFile(user.Id, "secret-name", null, CancellationToken.None);
+        var notRendered = await Profile(null).SpartanFile(user.Id, "glb", null, CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {

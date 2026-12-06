@@ -25,8 +25,8 @@ public enum SetSpartanOutcome { Saved, Invalid, CatalogUnavailable, NoSuchUser }
 
 public sealed record SetSpartanResult(SetSpartanOutcome Outcome, IReadOnlyList<string> Problems);
 
-/// <summary>A rendered file of a user's Spartan.</summary>
-public sealed record SpartanFileDto(string ContentType, byte[] Content);
+/// <summary>A rendered file of a user's Spartan, and when its render was made (null for none recorded).</summary>
+public sealed record SpartanFileDto(string ContentType, byte[] Content, DateTime? RenderedAt = null);
 
 /// <summary>
 /// A user's Spartan on their profile: the one they have equipped in Halo Infinite unless they choose another (checked against
@@ -142,7 +142,7 @@ public class SpartanService(IApplicationDbContext context, ISpartanCatalogSource
 
     public Task<SpartanFileDto?> File(int userId, string name, CancellationToken ct = default)
         => context.UserSpartanFiles.Where(f => f.UserId == userId && f.Name == name)
-            .Select(f => new SpartanFileDto(f.ContentType, f.Content)).FirstOrDefaultAsync(ct);
+            .Select(f => new SpartanFileDto(f.ContentType, f.Content, f.Render.RenderedAt)).FirstOrDefaultAsync(ct);
 
     private async Task AskForRender(int userId, DateTime now, CancellationToken ct)
     {

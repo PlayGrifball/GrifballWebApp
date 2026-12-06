@@ -1,4 +1,5 @@
 using GrifballWebApp.Application.Profile;
+using System.Globalization;
 using GrifballWebApp.Application.Spartan;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -175,13 +176,25 @@ public class MyProfileController : ControllerBase
     [HttpGet("users/{userId:int}/spartan/{name}", Name = "GetUserSpartanFile")]
     [ProducesResponseType<FileResult>(StatusCodes.Status200OK, "image/png", "model/gltf-binary")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
-    public async Task<IActionResult> SpartanFile([FromRoute] int userId, [FromRoute] string name, CancellationToken ct)
+    public async Task<IActionResult> SpartanFile([FromRoute] int userId, [FromRoute] string name, [FromQuery] string? v, CancellationToken ct)
     {
         if (!SpartanService.FileNames.Contains(name) || await _spartans.File(userId, name, ct) is not { } file)
             return this.NotFoundProblem("There is no such file");
-        Response.Headers.CacheControl = "public, max-age=300";
+        Response.Headers.CacheControl = IsRenderOf(v, file.RenderedAt) ? ForeverCached : "public, max-age=300";
         return File(file.Content, file.ContentType);
     }
+
+    /// <summary>
+    /// An address that names the render it is of (`?v=` its time, as the profile gives it) is only ever that render's
+    /// file: a new render has a new address, so it can be kept for good. One naming another render (an old page) or
+    /// none is kept a few minutes, as before.
+    /// </summary>
+    internal static bool IsRenderOf(string? version, DateTime? renderedAt)
+        => renderedAt is { } rendered
+            && DateTime.TryParse(version, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var named)
+            && named == DateTime.SpecifyKind(rendered, DateTimeKind.Utc);
+
+    private const string ForeverCached = "public, max-age=31536000, immutable";
 
     private const string NotSignedIn = "You must be signed in";
     private const string CatalogDown = "The Spartan render service is not available right now";
