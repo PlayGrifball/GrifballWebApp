@@ -290,7 +290,7 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
         Assert.That(error!.Message, Is.EqualTo(GamertagRefreshService.Unknown));
     }
 
-    [TestCase(500)]
+    [TestCase(429)]
     public async Task RefreshAll_ABatchThatCantBeAsked_FailsTheRun_KeepingTheRest(int code)
     {
         await AddAccounts();
