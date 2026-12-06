@@ -1,0 +1,50 @@
+using GrifballWebApp.Application.LateLeague;
+using GrifballWebApp.Application.Test.TestDoubles;
+using GrifballWebApp.Domain.LateLeague;
+using GrifballWebApp.Domain.Players;
+using Microsoft.Extensions.Time.Testing;
+
+namespace GrifballWebApp.Application.Test;
+
+/// <summary>LateLeagueActivityService against the fake IApplicationDbContext: Late League's matches and players night by night.</summary>
+[TestFixture]
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
+internal sealed class LateLeagueActivityServiceUnitTests : ApplicationDbContextTests
+{
+    private static readonly DateTime Now = new(2026, 11, 30, 12, 0, 0, DateTimeKind.Utc);
+    private LateLeagueActivityService _service = null!;
+
+    [SetUp]
+    public async Task SetUp()
+    {
+        _service = new LateLeagueActivityService(Context, new FakeTimeProvider(Now));
+        Context.Users.AddRange(Enumerable.Range(1, 6).Select(i => User.Seed(userName: $"u{i}", id: i)));
+        await Context.SaveChangesAsync();
+    }
+
+    private static DateTime Utc(int day, int hour) => new(2026, 11, day, hour, 0, 0, DateTimeKind.Utc);
+
+    [Test]
+    public async Task GetAsync_CountsEachNightsMatchesAndPlayers_LeavingOutCanceledMatchesAndOlderNights()
+    {
+        // Nov 20, 9 PM and 11:30 PM Eastern (02:00 and 04:30 UTC on the 21st), and 1 AM Eastern (06:00 UTC), all Nov 20's night;
+        // Nov 25 a match and a canceled one; Oct 1, outside the 30 days asked for
+        var first = MatchedMatch.Start([1, 2], [3, 4], Utc(21, 2));
+        var second = MatchedMatch.Start([1, 5], [3, 6], Utc(21, 4));
+        var late = MatchedMatch.Start([2], [4], Utc(21, 6));
+        var other = MatchedMatch.Start([1], [2], Utc(26, 1));
+        var canceled = MatchedMatch.Start([3], [4], Utc(26, 2));
+        canceled.Cancel();
+        var old = MatchedMatch.Start([1], [2], new DateTime(2026, 10, 2, 1, 0, 0, DateTimeKind.Utc));
+        Context.MatchedMatches.AddRange(first, second, late, other, canceled, old);
+        await Context.SaveChangesAsync();
+
+        var nights = await _service.GetAsync(days: 30);
+
+        Assert.That(nights.Select(n => (n.Date, n.Matches, n.Players)), Is.EqualTo(new[]
+        {
+            (new DateOnly(2026, 11, 20), 3, 6),
+            (new DateOnly(2026, 11, 25), 1, 2),
+        }));
+    }
+}

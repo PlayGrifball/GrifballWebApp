@@ -1,3 +1,5 @@
+using GrifballWebApp.Application.Profile;
+
 namespace GrifballWebApp.Application.Leaderboards;
 
 /// <summary>A row of a board, ranked in standard competition ranking (ties share a rank).</summary>
@@ -117,4 +119,25 @@ public class MetricRankDetail
     public int TotalRanked { get; set; }
     public long StatValue { get; set; }
     public string? SecondaryText { get; set; }
+}
+
+/// <summary>What the charts of the leaderboards and profiles draw: the league as a whole, and the top players by game.</summary>
+public class LeaderboardChartsDto
+{
+    /// <summary>The league's totals: every line of the formats as one career, so its per-game rates are the average
+    /// player's. Null without a line.</summary>
+    public GameCareerSummaryDto? League { get; set; }
+    /// <summary>The league's totals in each game, as <see cref="League"/>.</summary>
+    public List<GameCareerSummaryDto> LeagueByGame { get; set; } = [];
+    /// <summary>The players at the top of the goals, kills, games played and carrier stops boards, by user ID, each with
+    /// their career in each game.</summary>
+    public List<PlayerByGameDto> Leaders { get; set; } = [];
+}
+
+/// <summary>A player's career in each game they played.</summary>
+public class PlayerByGameDto
+{
+    public int UserID { get; set; }
+    public required string Gamertag { get; set; }
+    public List<GameCareerSummaryDto> ByGame { get; set; } = [];
 }

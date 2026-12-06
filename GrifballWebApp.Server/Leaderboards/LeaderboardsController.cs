@@ -26,6 +26,19 @@ public class LeaderboardsController : ControllerBase
     public Task<LeaderboardsDto> GetLeaderboards([FromQuery] LeaderboardFilter[]? formats, CancellationToken ct)
         => _leaderboards.GetAsync(formats, ct);
 
+    /// <summary>
+    /// What the charts draw: the league as a whole (every line of the formats as one career: its per-game rates are the
+    /// average player's), by game and across games, and the careers by game of the top players of the goals, kills, games
+    /// and carrier stops boards.
+    /// </summary>
+    /// <param name="formats">The formats counted (repeat the parameter for several); none: every format.</param>
+    /// <param name="ct">Canceled when the caller goes away.</param>
+    [AllowAnonymous]
+    [HttpGet("leaderboards/charts", Name = "GetLeaderboardCharts")]
+    [ProducesResponseType<LeaderboardChartsDto>(StatusCodes.Status200OK)]
+    public Task<LeaderboardChartsDto> GetLeaderboardCharts([FromQuery] LeaderboardFilter[]? formats, CancellationToken ct)
+        => _leaderboards.GetChartsAsync(formats, ct);
+
     /// <summary>Finds a player's rank across championships and all tracked metrics.</summary>
     /// <param name="query">A gamertag, current or past, looked up when <paramref name="userID"/> is left out.</param>
     /// <param name="userID">The player's user ID.</param>

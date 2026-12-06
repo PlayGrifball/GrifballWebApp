@@ -28,6 +28,16 @@ public partial class ScheduleService
     // Found once: the scheduler converts times many times a generation
     private static readonly TimeZoneInfo League = TimeZoneInfo.FindSystemTimeZoneById(LeagueTimeZoneId);
 
+    /// <summary>The hours after midnight a night of games runs on: a game then is the evening before's.</summary>
+    public const int NightRunsOnHours = 5;
+
+    /// <summary>
+    /// The night a game at <paramref name="utc"/> was played on, in league time: its date, but before
+    /// <see cref="NightRunsOnHours"/> in the morning the day before's (a game at 1 AM is the previous night's).
+    /// </summary>
+    public static DateOnly NightOf(DateTime utc)
+        => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), League).AddHours(-NightRunsOnHours));
+
     /// <summary>A league wall-clock time (the GA's, which picks the season's weekly timeslots) as UTC, the time matches are kept in.</summary>
     public static DateTime ToUtc(DateTime leagueTime)
     {

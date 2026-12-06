@@ -147,12 +147,14 @@ public class ReadControllersUnitTests : SqliteGrifballContextFixture
             GrifballWebApp.Infrastructure.Test.HybridCaches.Uncached(), new GrifballWebApp.Application.Leaderboards.MemoryLeaderboardsGeneration()));
 
         var boards = await controller.GetLeaderboards(null, CancellationToken.None);
+        var charts = await controller.GetLeaderboardCharts(null, CancellationToken.None);
         var rank = await controller.GetPlayerRank("Grifter1", null, null, CancellationToken.None);
         var found = await controller.SearchPlayers("Grif", CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(boards.GoalLeaders, Is.Empty);
+            Assert.That((charts.League, charts.Leaders), Is.EqualTo(((GameCareerSummaryDto?)null, new List<PlayerByGameDto>())));
             Assert.That((rank.Value!.UserID, rank.Value.Gamertag), Is.EqualTo((player.Id, "Grifter1")));
             Assert.That(found.Select(p => p.UserID), Is.EqualTo(new[] { player.Id }));
         }
@@ -218,6 +220,34 @@ public class ReadControllersUnitTests : SqliteGrifballContextFixture
             Assert.That(grades.Totals, Is.Empty);
             Assert.That(events.Select(e => (e.SeasonID, e.EventType)), Is.EqualTo(new[] { (season.SeasonID, EventType.Season) }));
         }
+    }
+
+    [Test]
+    public async Task Charts_ProfileSeasonsAndLateLeague_AndAnUnknownUserIsNotFound()
+    {
+        var player = await AddUser(5, "Grifter1");
+        var (season, _, _) = await RunningSeason(player.Id);
+        var profile = new ProfileChartsController(new ProfileChartsService(Db));
+        var seasons = new SeasonHistoryController(new GrifballWebApp.Application.Seasons.SeasonHistoryService(Db, new GrifballWebApp.Application.Seasons.SeasonVisibility(Db, _time)));
+
+        var activity = await profile.GetPlayerActivity(player.Id, CancellationToken.None);
+        var mmr = await profile.GetMmrHistory(player.Id, CancellationToken.None);
+        var history = await seasons.GetSeasonHistory(CancellationToken.None);
+        var previous = await seasons.GetPreviousSignups(season.SeasonID, CancellationToken.None);
+        var race = await new TeamStandingsController(new TeamStandingsService(Db)).GetStandingsRace(season.SeasonID, CancellationToken.None);
+        var nights = await new LateLeagueActivityController(new LateLeagueActivityService(Db, _time)).GetLateLeagueActivity(30, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(activity.Value, Is.Empty);
+            Assert.That(mmr.Value!.Points, Is.Empty);
+            Assert.That(history.Select(h => (h.SeasonID, h.Teams, h.Players)), Is.EqualTo(new[] { (season.SeasonID, 2, 1) }));
+            Assert.That(previous.Result, Is.TypeOf<NoContentResult>());
+            Assert.That(race.Weeks, Is.Empty);
+            Assert.That(nights, Is.Empty);
+        }
+        (await profile.GetPlayerActivity(999, CancellationToken.None)).AssertProblem(StatusCodes.Status404NotFound, "There is no such user");
+        (await profile.GetMmrHistory(999, CancellationToken.None)).AssertProblem(StatusCodes.Status404NotFound, "There is no such user");
     }
 
     [Test]

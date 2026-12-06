@@ -1,0 +1,119 @@
+using GrifballWebApp.Application.Database;
+using GrifballWebApp.Application.Scheduler;
+using Microsoft.EntityFrameworkCore;
+
+namespace GrifballWebApp.Application.Profile;
+
+/// <summary>A night a player played Halo matches on (<see cref="ScheduleService.NightOf"/>), and how many.</summary>
+public class ActivityDayDto
+{
+    public DateOnly Date { get; set; }
+    public int Games { get; set; }
+}
+
+/// <summary>What moved a player's Late League MMR.</summary>
+public enum MmrChangeKind
+{
+    /// <summary>A Late League game, won or lost.</summary>
+    Game = 1,
+    /// <summary>A staff adjustment.</summary>
+    Adjustment = 2,
+}
+
+/// <summary>A player's Late League MMR after a game or an adjustment.</summary>
+public class MmrPointDto
+{
+    public DateTime At { get; set; }
+    /// <summary>The MMR after the change.</summary>
+    public int Mmr { get; set; }
+    /// <summary>How much it moved: up positive, down negative.</summary>
+    public int Change { get; set; }
+    public MmrChangeKind Kind { get; set; }
+}
+
+/// <summary>A player's Late League MMR over time: where it started, each change in order, and where it is now.</summary>
+public class MmrHistoryDto
+{
+    /// <summary>The MMR before the first change kept (the current MMR when there is none).</summary>
+    public int Start { get; set; }
+    public int Current { get; set; }
+    public List<MmrPointDto> Points { get; set; } = [];
+}
+
+/// <summary>What a profile's charts draw beyond its stats: the nights a player played on, and their MMR over time.</summary>
+public class ProfileChartsService
+{
+    private readonly IApplicationDbContext _context;
+
+    public ProfileChartsService(IApplicationDbContext context)
+    {
+        _context = context;
+    }
+
+    /// <summary>
+    /// The nights the user played Halo Infinite matches on (their Xbox account's, kept in the app), oldest first, with how
+    /// many. None for a user without an Xbox account; null for no such user.
+    /// </summary>
+    public async Task<List<ActivityDayDto>?> GetActivityAsync(int userID, CancellationToken ct = default)
+    {
+        var user = await _context.Users.AsNoTracking()
+            .Where(u => u.Id == userID)
+            .Select(u => new { u.XboxUserID })
+            .FirstOrDefaultAsync(ct);
+        if (user is null)
+            return null;
+        if (user.XboxUserID is not { } xboxUserID)
+            return [];
+
+        var starts = await _context.HaloMatchParticipants
+            .AsNoTracking()
+            .Where(p => p.XboxUserID == xboxUserID && p.MatchTeam.Match.StartTime != null)
+            .Select(p => new { p.MatchID, Start = p.MatchTeam.Match.StartTime!.Value })
+            .Distinct()
+            .ToListAsync(ct);
+        return starts
+            .GroupBy(s => ScheduleService.NightOf(s.Start))
+            .OrderBy(g => g.Key)
+            .Select(g => new ActivityDayDto { Date = g.Key, Games = g.Count() })
+            .ToList();
+    }
+
+    /// <summary>
+    /// The user's Late League MMR over time: each decided game's change and each staff adjustment, in order, worked back
+    /// from the MMR they have now. Games from before changes were kept add nothing. Null for no such user.
+    /// </summary>
+    public async Task<MmrHistoryDto?> GetMmrHistoryAsync(int userID, CancellationToken ct = default)
+    {
+        var current = await _context.Users.AsNoTracking()
+            .Where(u => u.Id == userID)
+            .Select(u => (int?)u.MMR)
+            .FirstOrDefaultAsync(ct);
+        if (current is null)
+            return null;
+
+        var home = _context.MatchedMatches.AsNoTracking()
+            .SelectMany(m => m.HomeTeam.Players.Where(p => p.UserID == userID && !p.Kicked && p.MmrChange != null),
+                (m, p) => new { m.StartedAt, Change = p.MmrChange!.Value });
+        var away = _context.MatchedMatches.AsNoTracking()
+            .SelectMany(m => m.AwayTeam.Players.Where(p => p.UserID == userID && !p.Kicked && p.MmrChange != null),
+                (m, p) => new { m.StartedAt, Change = p.MmrChange!.Value });
+        var games = (await home.ToListAsync(ct)).Concat(await away.ToListAsync(ct))
+            .Select(g => (At: g.StartedAt, Change: g.Change, Kind: MmrChangeKind.Game));
+        // An adjustment's change is what it did (MMR never goes below 0), not what was asked for
+        var adjustments = (await _context.MmrAdjustments.AsNoTracking()
+                .Where(a => a.UserID == userID)
+                .Select(a => new { a.At, a.MmrBefore, a.MmrAfter })
+                .ToListAsync(ct))
+            .Select(a => (a.At, Change: a.MmrAfter - a.MmrBefore, Kind: MmrChangeKind.Adjustment));
+
+        var changes = games.Concat(adjustments).OrderBy(c => c.At).ThenBy(c => c.Kind).ToList();
+        var points = new MmrPointDto[changes.Count];
+        var mmr = current.Value;
+        for (var i = changes.Count - 1; i >= 0; i--)
+        {
+            points[i] = new MmrPointDto { At = changes[i].At, Mmr = mmr, Change = changes[i].Change, Kind = changes[i].Kind };
+            mmr -= changes[i].Change;
+        }
+        return new MmrHistoryDto { Start = mmr, Current = current.Value, Points = [.. points] };
+    }
+}
