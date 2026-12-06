@@ -36,7 +36,7 @@ describe('textureSize', () => {
 describe('shrinkTextures', () => {
   const bitmap = async (width: number, height: number) => createImageBitmap(new ImageData(width, height));
   const warnings = () => jasmine.createSpyObj<AppLog>('AppLog', ['warn']);
-  const mesh = (THREE: typeof import('three'), material: InstanceType<typeof import('three').Material>) => new THREE.Mesh(new THREE.BufferGeometry(), material);
+  const mesh = (THREE: typeof import('three'), material: InstanceType<typeof import('three').Material> | InstanceType<typeof import('three').Material>[]) => new THREE.Mesh(new THREE.BufferGeometry(), material);
 
   it('scales every picture larger than the size down to it, keeping its shape, and lets go of the full size one', async () => {
     const THREE = await import('three');
@@ -70,15 +70,18 @@ describe('shrinkTextures', () => {
     expect(clone.image.width).toBe(16);
   });
 
-  it('leaves the energy sword blade\'s pictures as they are: its palette is looked up a row at a time', async () => {
+  it('leaves the energy sword blade\'s pictures as they are (its palette is looked up a row at a time), not the rest of its mesh\'s', async () => {
     const THREE = await import('three');
     const palette = new THREE.Texture(await bitmap(64, 8));
     const image = palette.image;
-    const root = new THREE.Group().add(mesh(THREE, new THREE.ShaderMaterial({ uniforms: { palette: { value: palette } } })));
+    const hilt = new THREE.Texture(await bitmap(64, 64));
+    const blade = new THREE.ShaderMaterial({ uniforms: { palette: { value: palette } } });
+    const root = new THREE.Group().add(mesh(THREE, [blade, new THREE.MeshBasicMaterial({ map: hilt })]));
 
     await shrinkTextures(THREE, root, 16, warnings());
 
     expect(palette.image).toBe(image);
+    expect(hilt.image.width).toBe(16);
   });
 
   it('keeps a picture it cannot scale (the browser short of memory) full size, and says so', async () => {
