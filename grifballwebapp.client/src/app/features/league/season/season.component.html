@@ -128,6 +128,7 @@
           }
         </aside>
       </div>
+      <app-standings-race [seasonID]="shownSeasonID()" />
       }
       @if (summary()?.awards?.length) {
         <app-season-awards [awards]="summary()!.awards" [seasonID]="shownSeasonID()" />

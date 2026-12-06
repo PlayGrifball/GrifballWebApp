@@ -230,10 +230,14 @@
       } @else {
         <p class="hud-muted empty-state">No career match stats recorded for this selection.</p>
       }
+      <app-play-style [career]="activeCareer()" [game]="selectedGame()" [name]="gamertag() || profileStats()?.displayName || 'Player'" />
     </section>
 
     <!-- Deployment history: each team the player was on, its record and finish -->
     <app-deployment-history [userID]="userID()" [game]="selectedGame()" />
+
+    <!-- The nights the player played Halo Infinite matches on -->
+    <app-activity-calendar [userID]="userID()" />
 
     <!-- Chronological Season History Table -->
     <section class="hud-section hud-panel hud-panel--soft" aria-labelledby="seasons-heading">
@@ -378,6 +382,7 @@
         @if (lateLeagueByVote()) {
           <p class="hud-muted vote-note">A game decided by its players' vote or by staff counts in GP and W-L only: it has no box score, so no goals, kills or stops.</p>
         }
+        <app-mmr-history [userID]="userID()" />
       </section>
     }
 

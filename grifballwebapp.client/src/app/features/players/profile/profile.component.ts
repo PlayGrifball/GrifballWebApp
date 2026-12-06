@@ -26,6 +26,9 @@ import { activeYearSpan } from '@shared/eras';
 import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.component';
 import { ChartComponent } from '@shared/charts/chart.component';
 import { careerArcOption, careerSeasons } from './profileCharts';
+import { PlayStyleComponent } from './playStyle/playStyle.component';
+import { MmrHistoryComponent } from './mmrHistory/mmrHistory.component';
+import { ActivityCalendarComponent } from './activityCalendar/activityCalendar.component';
 
 /** The player as search results and link previews show them: their gamertag, seasons and championships. */
 export function describeProfile(profile: ProfileStatsDto): PageDescription | null {
@@ -70,6 +73,9 @@ export function describeProfile(profile: ProfileStatsDto): PageDescription | nul
     DataNoticeComponent,
     SourceButtonComponent,
     ChartComponent,
+    PlayStyleComponent,
+    MmrHistoryComponent,
+    ActivityCalendarComponent,
   ],
   templateUrl: './profile.component.html',
   styleUrl: './profile.component.scss',

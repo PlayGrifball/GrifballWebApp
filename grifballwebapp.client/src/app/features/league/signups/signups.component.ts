@@ -6,6 +6,7 @@ import { SeasonTabsComponent } from '../season/seasonTabs/seasonTabs.component';
 import { DataNoticeComponent } from '@shared/dataNotice/dataNotice.component';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { ChartComponent } from '@shared/charts/chart.component';
+import { plural } from '@shared/pageMeta';
 import { availability, availabilityOption, cumulativeByDay, describeAvailability, signupsOverTimeOption } from './signupsCharts';
 import { missing } from '../season/seasonSummary';
 import { SignupsStore } from './signups.store';
@@ -41,8 +42,17 @@ export class SignupsComponent {
   readonly availabilityLabel = computed(() => describeAvailability(this.availability(), this.signUps().length));
   /** Signups coming in day by day, for the chart over time. */
   readonly overTime = computed(() => cumulativeByDay(this.signUps().map(s => s.timestamp)));
-  readonly overTimeChart = computed(() => signupsOverTimeOption(this.overTime(), null, null));
-  readonly overTimeLabel = computed(() => `Signups over ${this.overTime().length} days since the first, ${this.signUps().length} in all`);
+  /** The season before's signups day by day, when there is one. */
+  private readonly previousOverTime = computed(() => {
+    const previous = this.store.previous();
+    return previous ? cumulativeByDay(previous.timestamps) : null;
+  });
+  readonly overTimeChart = computed(() => signupsOverTimeOption(this.overTime(), this.previousOverTime(), this.store.previous()?.seasonName ?? null));
+  readonly overTimeLabel = computed(() => {
+    const previous = this.store.previous();
+    const before = previous ? `; ${previous.seasonName} had ${previous.timestamps.length}` : '';
+    return `Signups over ${plural(this.overTime().length, 'day')} since the first, ${this.signUps().length} in all${before}`;
+  });
 
   public displayedColumns: string[] = ['personName', 'timestamp', 'teamName', 'willCaptain', 'requiresAssistanceDrafting'];
   /** The :seasonID of the route (0: the current season). Angular keeps this page when only it changes, so a new one

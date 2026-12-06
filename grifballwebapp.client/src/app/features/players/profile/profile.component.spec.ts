@@ -1,11 +1,14 @@
 import { ComponentFixture, DeferBlockState, TestBed } from '@angular/core/testing';
 import { input, output, signal, WritableSignal } from '@angular/core';
+import { PlayStyleComponent } from './playStyle/playStyle.component';
+import { MmrHistoryComponent } from './mmrHistory/mmrHistory.component';
+import { ActivityCalendarComponent } from './activityCalendar/activityCalendar.component';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { describeProfile, ProfileComponent } from './profile.component';
-import type { ProfileStatsDto } from '@api/models';
+import type { GameCareerSummaryDto, ProfileStatsDto } from '@api/models';
 import { seasonInfo } from '@shared/testing/seasonInfo.stub';
 import { AccountService } from '@core/auth/account.service';
 import { Component } from '@angular/core';
@@ -27,6 +30,18 @@ import { renderDeferBlocks } from '@shared/testing/renderDeferBlocks';
 import { stubSourceButton } from '@shared/testing/stubSourceButton';
 
 // The verification prompt (xboxVerification.component.spec.ts).
+/** The profile's charts that load their own data (tested on their own): here only what the page gives them. */
+@Component({ selector: 'app-play-style', template: '' })
+class PlayStyleStubComponent {
+  readonly career = input<GameCareerSummaryDto | null>();
+  readonly game = input<string>();
+  readonly name = input<string>();
+}
+@Component({ selector: 'app-mmr-history', template: '' })
+class MmrHistoryStubComponent { readonly userID = input<number>(); }
+@Component({ selector: 'app-activity-calendar', template: '' })
+class ActivityCalendarStubComponent { readonly userID = input<number>(); }
+
 @Component({ selector: 'app-xbox-verification', template: '' })
 class XboxVerificationStubComponent {
   readonly userID = input.required<number>();
@@ -89,8 +104,8 @@ describe('ProfileComponent', () => {
       .overrideProvider(MatSnackBar, { useValue: snackBar })
       .overrideComponent(ProfileComponent, { remove: { imports: [DeploymentHistoryComponent] }, add: { imports: [StubDeploymentHistoryComponent] } })
       .overrideComponent(ProfileComponent, {
-        remove: { imports: [LinkedAccountsComponent, XboxVerificationComponent, ProfileIdentityComponent, AccessTokensComponent, ProfileSpartanComponent, SpartanPublicComponent, VodListComponent, ProfileCommendationsComponent] },
-        add: { imports: [LinkedAccountsStubComponent, XboxVerificationStubComponent, ProfileIdentityStubComponent, AccessTokensStubComponent, ProfileSpartanStubComponent, SpartanPublicStubComponent, StubVodListComponent, StubProfileCommendationsComponent] },
+        remove: { imports: [LinkedAccountsComponent, XboxVerificationComponent, ProfileIdentityComponent, AccessTokensComponent, ProfileSpartanComponent, SpartanPublicComponent, VodListComponent, ProfileCommendationsComponent, PlayStyleComponent, MmrHistoryComponent, ActivityCalendarComponent] },
+        add: { imports: [LinkedAccountsStubComponent, XboxVerificationStubComponent, ProfileIdentityStubComponent, AccessTokensStubComponent, ProfileSpartanStubComponent, SpartanPublicStubComponent, StubVodListComponent, StubProfileCommendationsComponent, PlayStyleStubComponent, MmrHistoryStubComponent, ActivityCalendarStubComponent] },
       })
       .compileComponents();
 
@@ -203,6 +218,18 @@ describe('ProfileComponent', () => {
     load({ gamertag: 'Sgt Grif' });
     const panel = fixture.debugElement.query(By.directive(StubProfileCommendationsComponent)).componentInstance as StubProfileCommendationsComponent;
     expect(panel.userID()).toBe(21);
+  });
+
+  it('gives the play style chart the career and game chosen, and the calendar the player', () => {
+    load({ gamertag: 'Sgt Grif' });
+    const style = fixture.debugElement.query(By.directive(PlayStyleStubComponent)).componentInstance as PlayStyleStubComponent;
+    expect([style.game(), style.name()]).toEqual(['all', 'Sgt Grif']);
+    expect(style.career()).toBe(component.activeCareer());
+    component.selectGame('halo3');
+    fixture.detectChanges();
+    expect(style.game()).toBe('halo3');
+    const calendar = fixture.debugElement.query(By.directive(ActivityCalendarStubComponent)).componentInstance as ActivityCalendarStubComponent;
+    expect(calendar.userID()).toBe(21);
   });
 
   it("hides the commendations, which are Halo Infinite medals, while another game's era is chosen", () => {
@@ -478,8 +505,8 @@ describe('ProfileComponent linked accounts', () => {
     })
       .overrideComponent(ProfileComponent, { remove: { imports: [DeploymentHistoryComponent] }, add: { imports: [StubDeploymentHistoryComponent] } })
       .overrideComponent(ProfileComponent, {
-        remove: { imports: [LinkedAccountsComponent, XboxVerificationComponent, ProfileIdentityComponent, AccessTokensComponent, ProfileSpartanComponent, SpartanPublicComponent, VodListComponent, ProfileCommendationsComponent] },
-        add: { imports: [LinkedAccountsStubComponent, XboxVerificationStubComponent, ProfileIdentityStubComponent, AccessTokensStubComponent, ProfileSpartanStubComponent, SpartanPublicStubComponent, StubVodListComponent, StubProfileCommendationsComponent] },
+        remove: { imports: [LinkedAccountsComponent, XboxVerificationComponent, ProfileIdentityComponent, AccessTokensComponent, ProfileSpartanComponent, SpartanPublicComponent, VodListComponent, ProfileCommendationsComponent, PlayStyleComponent, MmrHistoryComponent, ActivityCalendarComponent] },
+        add: { imports: [LinkedAccountsStubComponent, XboxVerificationStubComponent, ProfileIdentityStubComponent, AccessTokensStubComponent, ProfileSpartanStubComponent, SpartanPublicStubComponent, StubVodListComponent, StubProfileCommendationsComponent, PlayStyleStubComponent, MmrHistoryStubComponent, ActivityCalendarStubComponent] },
       })
       .compileComponents();
     http = TestBed.inject(HttpTestingController);
@@ -629,8 +656,8 @@ describe('ProfileComponent: region and identity', () => {
       .overrideProvider(MatSnackBar, { useValue: jasmine.createSpyObj('MatSnackBar', ['open']) })
       .overrideComponent(ProfileComponent, { remove: { imports: [DeploymentHistoryComponent] }, add: { imports: [StubDeploymentHistoryComponent] } })
       .overrideComponent(ProfileComponent, {
-        remove: { imports: [LinkedAccountsComponent, XboxVerificationComponent, ProfileIdentityComponent, AccessTokensComponent, ProfileSpartanComponent, SpartanPublicComponent, VodListComponent, ProfileCommendationsComponent] },
-        add: { imports: [LinkedAccountsStubComponent, XboxVerificationStubComponent, ProfileIdentityStubComponent, AccessTokensStubComponent, ProfileSpartanStubComponent, SpartanPublicStubComponent, StubVodListComponent, StubProfileCommendationsComponent] },
+        remove: { imports: [LinkedAccountsComponent, XboxVerificationComponent, ProfileIdentityComponent, AccessTokensComponent, ProfileSpartanComponent, SpartanPublicComponent, VodListComponent, ProfileCommendationsComponent, PlayStyleComponent, MmrHistoryComponent, ActivityCalendarComponent] },
+        add: { imports: [LinkedAccountsStubComponent, XboxVerificationStubComponent, ProfileIdentityStubComponent, AccessTokensStubComponent, ProfileSpartanStubComponent, SpartanPublicStubComponent, StubVodListComponent, StubProfileCommendationsComponent, PlayStyleStubComponent, MmrHistoryStubComponent, ActivityCalendarStubComponent] },
       })
       .compileComponents();
     http = TestBed.inject(HttpTestingController);

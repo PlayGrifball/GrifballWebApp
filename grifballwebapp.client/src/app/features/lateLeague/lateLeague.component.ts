@@ -10,6 +10,7 @@ import { AccountService } from '@core/auth/account.service';
 import { LateLeagueEventsComponent } from './lateLeagueEvents/lateLeagueEvents.component';
 import type { MatchmakingLadderRankDto, MatchmakingPlayerStatDto } from '@api/models';
 import { ChartComponent } from '@shared/charts/chart.component';
+import { LateLeagueActivityComponent } from './lateLeagueActivity/lateLeagueActivity.component';
 import { ladderOption, ladderTiers, tierOf } from './lateLeagueCharts';
 import { LateLeagueStore } from './lateLeague.store';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
@@ -22,7 +23,7 @@ import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.compone
  */
 @Component({
   selector: 'app-late-league',
-  imports: [RouterLink, DatePipe, NgTemplateOutlet, LateLeagueQueueComponent, LateLeagueLowPriorityComponent, LateLeagueEventsComponent, LateLeagueStaffMatchesComponent, LateLeagueStaffQueueComponent, LateLeaguePlayerToolsComponent, SkeletonComponent, SourceButtonComponent, ChartComponent],
+  imports: [RouterLink, DatePipe, NgTemplateOutlet, LateLeagueQueueComponent, LateLeagueLowPriorityComponent, LateLeagueEventsComponent, LateLeagueStaffMatchesComponent, LateLeagueStaffQueueComponent, LateLeaguePlayerToolsComponent, SkeletonComponent, SourceButtonComponent, ChartComponent, LateLeagueActivityComponent],
   templateUrl: './lateLeague.component.html',
   styleUrl: './lateLeague.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

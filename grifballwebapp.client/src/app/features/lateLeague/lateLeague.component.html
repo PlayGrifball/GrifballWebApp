@@ -111,6 +111,7 @@
 
     <section class="hud-section" aria-labelledby="late-league-queue">
       <h2 id="late-league-queue" class="hud-h2">Current Late League</h2>
+      <app-late-league-activity />
       @if (queue(); as q) {
         <p class="hud-muted facts">
           <span>{{q.gameCount}} games played</span>

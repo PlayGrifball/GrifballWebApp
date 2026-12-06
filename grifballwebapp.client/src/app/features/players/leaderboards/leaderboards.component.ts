@@ -1,5 +1,6 @@
 import { formatNumber } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, LOCALE_ID, OnInit, signal, viewChild } from '@angular/core';
+import { ByGameChartComponent } from './byGameChart/byGameChart.component';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
@@ -44,7 +45,7 @@ const isMetric = (board: Board): board is MetricBoard => board in METRICS;
 /** The all-time leaderboards over every season: full tables per core board plus a Cards view of all career stats. */
 @Component({
   selector: 'app-leaderboards',
-  imports: [MatFormFieldModule, MatSelectModule, RouterLink, PlayerSearchComponent, PlayerSpotlightComponent, SkeletonComponent],
+  imports: [ByGameChartComponent, MatFormFieldModule, MatSelectModule, RouterLink, PlayerSearchComponent, PlayerSpotlightComponent, SkeletonComponent],
   templateUrl: './leaderboards.component.html',
   styleUrl: './leaderboards.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
