@@ -211,8 +211,10 @@ public sealed class SpartanRenderSource(
         var stance = plan.Stance;
         var key = KeyOf(choice, stance, plan.Weapon, plan.WeaponCoating, plan.ExtraPoses, plan.WeaponCoatings);
         var have = await context.UserSpartanFiles.CountAsync(f => f.UserId == render.UserId, ct);
-        if (render.LoadoutKey == key && have == (stance is null ? 3 : 6))
+        if (render.LoadoutKey == key && have == (stance is null ? 3 : 5))
         {
+            if (plan.PoseMissed)
+                return await RetryLaterAsync(render, asked, PoseMissedText, ct);
             render.State = UserSpartanRenderState.Done;
             render.RenderedAt = time.GetUtcNow().UtcDateTime;
             render.Error = null;
@@ -250,10 +252,14 @@ public sealed class SpartanRenderSource(
             .SetProperty(r => r.LoadoutKey, key)
             .SetProperty(r => r.Weapon, plan.Weapon)
             .SetProperty(r => r.Error, (string?)null), ct);
+        // The pictures are kept, but without the pose the player has equipped: it is asked for again, with the files saved
+        var outcome = plan.PoseMissed ? await RetryLaterAsync(render, asked, PoseMissedText, ct) : Outcome.Done;
         await transaction.CommitAsync(ct);
         await context.Entry(render).ReloadAsync(ct);
-        return Outcome.Done;
+        return outcome;
     }
+
+    private const string PoseMissedText = "Rendered without the in-game pose: Halo did not answer";
 
     private async Task<Outcome> NothingToRenderAsync(UserSpartanRender render, DateTime asked, string problem, bool passing, CancellationToken ct)
     {
@@ -310,7 +316,7 @@ public sealed class SpartanRenderSource(
     }
 
     private sealed record Plan(SpartanChoice? Choice, int? Stance, string? Problem = null, bool Passing = false, string? Weapon = null, string? WeaponCoating = null,
-        IReadOnlyList<int>? ExtraPoses = null, IReadOnlyDictionary<string, string>? WeaponCoatings = null);
+        IReadOnlyList<int>? ExtraPoses = null, IReadOnlyDictionary<string, string>? WeaponCoatings = null, bool PoseMissed = false);
 
     /// <summary>Grifball's own weapons: every model also carries the poses that hold them, each weapon in the player's coating for it.</summary>
     internal static readonly string[] ExtraPoseWeapons = ["Gravity Hammer", "Energy Sword"];
@@ -336,10 +342,10 @@ public sealed class SpartanRenderSource(
         var problems = SpartanChoiceValidator.Validate(choice, catalog);
         if (problems.Count > 0)
             return new(null, null, string.Join("; ", problems));
-        var pose = await PoseOfAsync(armor, ct);
+        var (pose, missed) = await PoseOfAsync(armor, ct);
         var (held, heldCoating) = await WeaponOfAsync(armor, pose.WeaponTagId, choice, catalog, true, ct);
         var (extra, extraCoatings) = await ExtrasAsync(armor, choice, catalog, true, ct);
-        return new(choice, pose.Stance, Weapon: held, WeaponCoating: heldCoating, ExtraPoses: extra, WeaponCoatings: extraCoatings);
+        return new(choice, pose.Stance, Weapon: held, WeaponCoating: heldCoating, ExtraPoses: extra, WeaponCoatings: extraCoatings, PoseMissed: missed);
     }
 
     // The poses that hold Grifball's weapons, and each of those weapons' coatings
@@ -357,18 +363,20 @@ public sealed class SpartanRenderSource(
         return (poses, coatings);
     }
 
-    // The user's own Spartan needs nothing from Halo but the pose they have equipped: without it, only the neutral pose is made
-    private async Task<SpartanPose> PoseOfAsync(XboxUserArmor? armor, CancellationToken ct)
+    // The user's own Spartan needs nothing from Halo but the pose they have equipped: without an answer, only the neutral pose
+    // is made for now (Missed)
+    private async Task<(SpartanPose Pose, bool Missed)> PoseOfAsync(XboxUserArmor? armor, CancellationToken ct)
     {
         if (armor is null)
-            return new(null, null);
+            return (new(null, null), false);
         try
         {
-            return await mapper.PoseOf(armor, ct);
+            return (await mapper.PoseOf(armor, ct), false);
         }
-        catch (HttpRequestException) when (!ct.IsCancellationRequested)
+        catch (HttpRequestException e) when (!ct.IsCancellationRequested)
         {
-            return new(null, null);
+            Throttle((e as HaloAnswerException)?.Wait);
+            return (new(null, null), true);
         }
     }
 

@@ -359,6 +359,18 @@ internal sealed class SpartanServiceTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task RequestRender_ForgetsWhatTheFilesShow_SoTheSameSpartanIsRenderedAnew()
+    {
+        Context.UserSpartanRenders.Add(new UserSpartanRender { UserId = _userId, State = UserSpartanRenderState.Done, RequestedAt = Start.UtcDateTime, LoadoutKey = "made" });
+        await Context.SaveChangesAsync();
+
+        await Service().RequestRender(_userId);
+
+        Context.ChangeTracker.Clear();
+        Assert.That((await Context.UserSpartanRenders.SingleAsync()).LoadoutKey, Is.Null);
+    }
+
+    [Test]
     public async Task RequestRender_IsFalseForNoSuchUser() => Assert.That(await Service().RequestRender(9999), Is.False);
 
     private async Task StoreFileAsync(string name, byte[] content, DateTime? renderedAt = null)
