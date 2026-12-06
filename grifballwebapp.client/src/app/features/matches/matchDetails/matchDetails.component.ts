@@ -7,6 +7,8 @@ import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { describePage, pageDate, PageDescription } from '@shared/pageMeta';
 import { formatSeconds, MatchDetailsDto, MatchDetailsTeamDto } from './matchDetailsDto';
 import { MatchDetailsStore } from './matchDetails.store';
+import { ChartComponent } from '@shared/charts/chart.component';
+import { describeSides, headToHeadOption, matchSideStats } from '../matchCharts';
 import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.component';
 
 /** A team's name on the page: its season team's, or Infinite's side when the game was not reported. */
@@ -47,7 +49,7 @@ export function describeMatch(match: MatchDetailsDto): PageDescription {
  */
 @Component({
   selector: 'app-match-details',
-  imports: [ProfilePictureComponent, RouterModule, DatePipe, DecimalPipe, ToDatePipe, SkeletonComponent, SourceButtonComponent],
+  imports: [ProfilePictureComponent, RouterModule, DatePipe, DecimalPipe, ToDatePipe, SkeletonComponent, SourceButtonComponent, ChartComponent],
   templateUrl: './matchDetails.component.html',
   styleUrl: './matchDetails.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -64,6 +66,19 @@ export class MatchDetailsComponent {
 
   /** The two sides for the scoreboard: the first team on the left (red), the second on the right (blue). */
   readonly sides = computed(() => this.details()?.teams ?? []);
+  /** The two teams' totals stat by stat, for the head to head chart (a match of two teams only). */
+  readonly sideStats = computed(() => {
+    const [first, second] = this.sides();
+    return first && second && this.sides().length === 2 ? matchSideStats(first.players, second.players) : [];
+  });
+  readonly headToHeadChart = computed(() => {
+    const [first, second] = this.sides();
+    return this.sideStats().length ? headToHeadOption(this.sideStats(), teamName(first), teamName(second)) : null;
+  });
+  readonly headToHeadLabel = computed(() => {
+    const [first, second] = this.sides();
+    return this.sideStats().length ? describeSides('Head to head', this.sideStats(), teamName(first), teamName(second)) : '';
+  });
 
   readonly teamName = teamName;
   readonly formatSeconds = formatSeconds;

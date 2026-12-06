@@ -469,6 +469,30 @@ describe('SeasonMatchComponent reporting', () => {
     expect(rows.map(r => r.children[1].textContent!.trim())).toEqual(['4', '2']);
   });
 
+  it('draws the series flow from two scored games, and the head to head of the scoreboard shown', () => {
+    const grif = { userID: 1, gamertag: 'Grif', kills: 4, deaths: 2, assists: 1, bombScores: 2, score: null };
+    load(page({
+      homeTeamName: 'Reds', awayTeamName: 'Blues',
+      reportedGames: [
+        { seriesGameID: 501, matchNumber: 1, matchID: 'g-1', homeScore: 3, awayScore: 1, homePlayers: [grif], awayPlayers: [{ ...grif, kills: 1 }] },
+        { seriesGameID: 502, matchNumber: 2, matchID: 'g-2', homeScore: 0, awayScore: 3, homePlayers: [grif], awayPlayers: [grif] },
+      ],
+    }));
+    const label = (title: string) => Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.lobby-chart'))
+      .find(c => c.querySelector('.lobby-chart__title')!.textContent!.includes(title))?.querySelector('app-chart')?.getAttribute('aria-label');
+    expect(label('Series flow')).toBe('Series flow, Reds against Blues: Game 1 3 to 1, Game 2 0 to 3');
+    component.selectedGameTab.set(1);
+    fixture.detectChanges();
+    expect(label('Head to head')).toBe('Head to head, Game 1, Reds against Blues: Goals 2 to 2, Kills 4 to 1, Deaths 2 to 2, Assists 1 to 1');
+  });
+
+  it('draws no series flow for a single game', () => {
+    load(page({ reportedGames: [{ seriesGameID: 501, matchNumber: 1, matchID: 'g-1', homeScore: 5, awayScore: 3, homePlayers: [], awayPlayers: [] }] }));
+    expect(component.flowChart()).toBeNull();
+    expect(component.headToHeadChart()).toBeNull();
+    expect((fixture.nativeElement as HTMLElement).querySelector('.lobby-charts')).toBeNull();
+  });
+
   const manualGame = (overrides: Partial<ReportedGameDto> = {}): ReportedGameDto => ({
     seriesGameID: 51, matchNumber: 1, matchID: null, recordedGameID: 41, homeScore: 5, awayScore: 2, homePlayers: [], awayPlayers: [],
     isManual: true, gameVersionID: 1, gameVersionName: 'Halo 3', map: 'Foundry', gametype: null, playedAt: '2026-01-10T20:30:00Z',

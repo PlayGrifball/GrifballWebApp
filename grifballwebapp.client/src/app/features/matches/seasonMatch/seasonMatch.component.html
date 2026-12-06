@@ -151,6 +151,22 @@
             <app-box-score side="away" [teamName]="match?.awayTeamName ?? null" [score]="board.awayScore" [players]="board.awayPlayers" [heading]="board.title" />
           </div>
         </div>
+        @if (flowChart() || headToHeadChart()) {
+          <div class="lobby-charts">
+            @if (flowChart(); as chart) {
+              <div class="lobby-chart hud-panel hud-panel--soft">
+                <h3 class="lobby-chart__title">Series flow</h3>
+                <app-chart [option]="chart" [label]="flowLabel()" height="280px" />
+              </div>
+            }
+            @if (headToHeadChart(); as chart) {
+              <div class="lobby-chart hud-panel hud-panel--soft">
+                <h3 class="lobby-chart__title">Head to head · {{ board.title }}</h3>
+                <app-chart [option]="chart" [label]="headToHeadLabel()" height="280px" />
+              </div>
+            }
+          </div>
+        }
       }
       <!-- Entering a game by hand, and editing or deleting one (from the box score above) -->
       <app-manual-games #manualGames [seasonMatchID]="seasonMatchID()" [match]="match" [homeRoster]="store.homeRoster()" [awayRoster]="store.awayRoster()"
