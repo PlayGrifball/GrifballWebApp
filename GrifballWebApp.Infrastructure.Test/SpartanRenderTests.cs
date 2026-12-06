@@ -773,6 +773,24 @@ public class SpartanRenderTests : SqliteContextFixture
         }
     }
 
+    [Test]
+    public async Task AHaloRequestThatTimesOut_IsNotASlowRender_AndIsTriedAgainLater()
+    {
+        var (userId, xuid) = await UserAsync();
+        await EquipAsync(xuid);
+        _halo.GameCmsGetItem("cores/mk7.json", string.Empty).Returns(Task.FromException<HaloApiResultContainer<InGameItem, HaloApiErrorContainer>>(
+            new TaskCanceledException("The request timed out", new TimeoutException())));
+
+        var report = await Source().RunAsync();
+
+        var render = await RenderOf(userId);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((report.Failed, report.Retrying), Is.EqualTo((0, 1)));
+            Assert.That((render.State, render.Error), Is.EqualTo((UserSpartanRenderState.Requested, "Halo or the render service did not answer in time")));
+        }
+    }
+
     private void PoseUnanswered()
         => _halo.GameCmsGetItem("poses/p.json", string.Empty).Returns(new HaloApiResultContainer<InGameItem, HaloApiErrorContainer>(
             null!, new HaloApiErrorContainer { Code = 503 }));
@@ -1015,7 +1033,7 @@ public class SpartanRenderTests : SqliteContextFixture
     }
 
     [Test]
-    public async Task ARenderThatTakesTooLong_Fails_AndIsTriedAgainOnALaterRun()
+    public async Task ARenderThatTakesTooLong_Fails_AndIsTriedAgainAfterAWait_EachTime()
     {
         _options = new SpartanRenderOptions { Timeout = TimeSpan.FromMilliseconds(50) };
         _service.Hangs = true;
@@ -1030,6 +1048,17 @@ public class SpartanRenderTests : SqliteContextFixture
             Assert.That((render.State, render.Error), Is.EqualTo((UserSpartanRenderState.Failed, "The render took too long")));
         }
 
+        var atOnce = await Source().RunAsync();
+
+        Assert.That((atOnce.Marked, atOnce.Waiting), Is.EqualTo((0, 0)), "it does not take the renderer again straight away");
+
+        _time.Advance(_options.TimedOutRetryAfter);
+        var again = await Source().RunAsync();
+
+        Assert.That((again.Marked, again.Failed), Is.EqualTo((1, 1)));
+        Assert.That((await Source().RunAsync()).Marked, Is.Zero, "the wait starts over from the last try");
+
+        _time.Advance(_options.TimedOutRetryAfter);
         _options = new SpartanRenderOptions();
         _service.Hangs = false;
 
@@ -1045,9 +1074,10 @@ public class SpartanRenderTests : SqliteContextFixture
     [Test]
     public async Task ARenderThatFailedForTakingTooLong_IsAskedForAgain_WithoutAnyChange()
     {
-        var (chosen, _) = await UserAsync(Choice, UserSpartanRenderState.Failed);
-        var (equipped, _) = await UserAsync(null, UserSpartanRenderState.Failed);
-        var (refused, _) = await UserAsync(Choice, UserSpartanRenderState.Failed);
+        var longAgo = Start.UtcDateTime.AddDays(-1);
+        var (chosen, _) = await UserAsync(Choice, UserSpartanRenderState.Failed, requestedAt: longAgo);
+        var (equipped, _) = await UserAsync(null, UserSpartanRenderState.Failed, requestedAt: longAgo);
+        var (refused, _) = await UserAsync(Choice, UserSpartanRenderState.Failed, requestedAt: longAgo);
         foreach (var render in await Context.UserSpartanRenders.ToListAsync())
             render.Error = render.UserId == refused ? "The render service could not render this Spartan" : "The render took too long";
         await Context.SaveChangesAsync();
