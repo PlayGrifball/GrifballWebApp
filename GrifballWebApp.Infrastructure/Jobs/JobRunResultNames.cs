@@ -8,17 +8,9 @@ namespace GrifballWebApp.Infrastructure.Jobs;
 /// </summary>
 internal static class JobRunResultNames
 {
-    public const string Succeeded = "Succeeded";
-    public const string Failed = "Failed";
+    public const string Succeeded = nameof(JobRunResult.Succeeded);
     public const string Canceled = "Canceled";
-    public const string Skipped = "Skipped";
 
-    public static string DisplayName(this JobRunResult result) => result switch
-    {
-        JobRunResult.Succeeded => Succeeded,
-        JobRunResult.Failed => Failed,
-        JobRunResult.Cancelled => Canceled,
-        JobRunResult.Skipped => Skipped,
-        _ => result.ToString(),
-    };
+    public static string DisplayName(this JobRunResult result) =>
+        result is JobRunResult.Cancelled ? Canceled : result.ToString();
 }
