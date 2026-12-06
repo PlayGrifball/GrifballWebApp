@@ -211,8 +211,10 @@ public sealed class SpartanRenderSource(
         var stance = plan.Stance;
         var key = KeyOf(choice, stance, plan.Weapon, plan.WeaponCoating, plan.ExtraPoses, plan.WeaponCoatings);
         var have = await context.UserSpartanFiles.CountAsync(f => f.UserId == render.UserId, ct);
-        if (render.LoadoutKey == key && have == (stance is null ? 3 : 6))
+        if (render.LoadoutKey == key && have == (stance is null ? 3 : 5))
         {
+            if (plan.Unanswered is { } missing)
+                return await RetryLaterAsync(render, asked, IncompleteText(missing), ct);
             render.State = UserSpartanRenderState.Done;
             render.RenderedAt = time.GetUtcNow().UtcDateTime;
             render.Error = null;
@@ -247,13 +249,21 @@ public sealed class SpartanRenderSource(
         await context.UserSpartanRenders.Where(r => r.UserId == render.UserId).ExecuteUpdateAsync(u => u
             .SetProperty(r => r.State, r => r.RequestedAt == asked ? UserSpartanRenderState.Done : UserSpartanRenderState.Requested)
             .SetProperty(r => r.RenderedAt, renderedAt)
-            .SetProperty(r => r.LoadoutKey, key)
+            // A key forgotten while this rendered ("Render again") stays forgotten, so the next run renders anew
+            .SetProperty(r => r.LoadoutKey, r => r.RequestedAt != asked && r.LoadoutKey == null ? null : key)
             .SetProperty(r => r.Weapon, plan.Weapon)
             .SetProperty(r => r.Error, (string?)null), ct);
+        // The pictures are kept, but without something the player has equipped: asked for again, along with saving the files
+        var outcome = plan.Unanswered is { } unanswered ? await RetryLaterAsync(render, asked, IncompleteText(unanswered), ct) : Outcome.Done;
         await transaction.CommitAsync(ct);
         await context.Entry(render).ReloadAsync(ct);
-        return Outcome.Done;
+        return outcome;
     }
+
+    private static string IncompleteText(string why) => $"Rendered without all that is equipped: {why}";
+
+    /// <summary>Why Halo gave no answer for something equipped that the render being planned goes without; null when it answered.</summary>
+    private string? _unanswered;
 
     private async Task<Outcome> NothingToRenderAsync(UserSpartanRender render, DateTime asked, string problem, bool passing, CancellationToken ct)
     {
@@ -310,7 +320,7 @@ public sealed class SpartanRenderSource(
     }
 
     private sealed record Plan(SpartanChoice? Choice, int? Stance, string? Problem = null, bool Passing = false, string? Weapon = null, string? WeaponCoating = null,
-        IReadOnlyList<int>? ExtraPoses = null, IReadOnlyDictionary<string, string>? WeaponCoatings = null);
+        IReadOnlyList<int>? ExtraPoses = null, IReadOnlyDictionary<string, string>? WeaponCoatings = null, string? Unanswered = null);
 
     /// <summary>Grifball's own weapons: every model also carries the poses that hold them, each weapon in the player's coating for it.</summary>
     internal static readonly string[] ExtraPoseWeapons = ["Gravity Hammer", "Energy Sword"];
@@ -336,10 +346,11 @@ public sealed class SpartanRenderSource(
         var problems = SpartanChoiceValidator.Validate(choice, catalog);
         if (problems.Count > 0)
             return new(null, null, string.Join("; ", problems));
+        _unanswered = null;
         var pose = await PoseOfAsync(armor, ct);
         var (held, heldCoating) = await WeaponOfAsync(armor, pose.WeaponTagId, choice, catalog, true, ct);
         var (extra, extraCoatings) = await ExtrasAsync(armor, choice, catalog, true, ct);
-        return new(choice, pose.Stance, Weapon: held, WeaponCoating: heldCoating, ExtraPoses: extra, WeaponCoatings: extraCoatings);
+        return new(choice, pose.Stance, Weapon: held, WeaponCoating: heldCoating, ExtraPoses: extra, WeaponCoatings: extraCoatings, Unanswered: _unanswered);
     }
 
     // The poses that hold Grifball's weapons, and each of those weapons' coatings
@@ -357,7 +368,8 @@ public sealed class SpartanRenderSource(
         return (poses, coatings);
     }
 
-    // The user's own Spartan needs nothing from Halo but the pose they have equipped: without it, only the neutral pose is made
+    // The user's own Spartan needs nothing from Halo but the pose they have equipped: without an answer, only the neutral pose
+    // is made for now
     private async Task<SpartanPose> PoseOfAsync(XboxUserArmor? armor, CancellationToken ct)
     {
         if (armor is null)
@@ -366,10 +378,17 @@ public sealed class SpartanRenderSource(
         {
             return await mapper.PoseOf(armor, ct);
         }
-        catch (HttpRequestException) when (!ct.IsCancellationRequested)
+        catch (HttpRequestException e) when (!ct.IsCancellationRequested)
         {
+            Unanswered(e);
             return new(null, null);
         }
+    }
+
+    private void Unanswered(HttpRequestException e)
+    {
+        Throttle((e as HaloAnswerException)?.Wait);
+        _unanswered ??= e.Message;
     }
 
     // The weapon the pose holds, and its coating
@@ -391,8 +410,9 @@ public sealed class SpartanRenderSource(
             var equipped = await mapper.WeaponCoatingOf(armor, weapon.CoreType, ct);
             return equipped is not null && weapon.Coatings.Contains(equipped, StringComparer.Ordinal) ? equipped : null;
         }
-        catch (HttpRequestException) when (tolerant && !ct.IsCancellationRequested)
+        catch (HttpRequestException e) when (tolerant && !ct.IsCancellationRequested)
         {
+            Unanswered(e);
             return null;
         }
     }

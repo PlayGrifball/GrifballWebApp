@@ -437,7 +437,7 @@ public class SpartanRenderTests : SqliteContextFixture
     }
 
     [Test]
-    public async Task AChoice_IsRenderedWhenHaloCannotAnswerForAnEquippedWeaponCoating_ThatWeaponInItsDefault()
+    public async Task AChoice_IsRenderedWhenHaloCannotAnswerForAnEquippedWeaponCoating_ThatWeaponInItsDefault_UntilHaloAnswers()
     {
         _catalogs = new FakeCatalogs(WithGrifballWeapons);
         var (userId, xuid) = await UserAsync(Choice);
@@ -450,9 +450,22 @@ public class SpartanRenderTests : SqliteContextFixture
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That((report.Done, report.Failed, report.Retrying), Is.EqualTo((1, 0, 0)));
+            Assert.That((report.Done, report.Failed, report.Retrying), Is.EqualTo((0, 0, 1)));
             Assert.That(_service.Loadouts.Single(), Does.Not.Contain("Gravity Hammer\":"));
             Assert.That(await FileNamesOf(userId), Is.Not.Empty);
+            Assert.That((await RenderOf(userId)).State, Is.EqualTo(UserSpartanRenderState.Requested));
+        }
+
+        Serve("coatings/hammer.json", style: 8);
+        _time.Advance(_options.RetryAfter);
+
+        var answered = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((answered.Done, answered.Retrying), Is.EqualTo((1, 0)));
+            Assert.That(_service.Loadouts[^1], Does.Contain("\"Gravity Hammer\":\"8\""));
+            Assert.That((await RenderOf(userId)).State, Is.EqualTo(UserSpartanRenderState.Done));
         }
     }
 
@@ -517,6 +530,29 @@ public class SpartanRenderTests : SqliteContextFixture
             Assert.That(_service.Requests, Is.Empty);
             Assert.That((await RenderOf(userId)).LoadoutKey, Is.EqualTo(key));
             Assert.That((await RenderOf(userId)).State, Is.EqualTo(UserSpartanRenderState.Done));
+        }
+    }
+
+    [Test]
+    public async Task AStancedRenderAlreadyMade_ForTheSameSpartan_IsDoneWithoutAskingTheService()
+    {
+        var (userId, xuid) = await UserAsync(Choice);
+        await EquipAsync(xuid);
+        Serve("poses/p.json", stance: 77);
+        await Source().RunAsync();
+        var render = await Context.UserSpartanRenders.SingleAsync();
+        render.State = UserSpartanRenderState.Requested;
+        await Context.SaveChangesAsync();
+        _service.Requests.Clear();
+
+        var report = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.Done, Is.EqualTo(1));
+            Assert.That(_service.Requests, Is.Empty);
+            Assert.That((await RenderOf(userId)).State, Is.EqualTo(UserSpartanRenderState.Done));
+            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(5));
         }
     }
 
@@ -647,22 +683,99 @@ public class SpartanRenderTests : SqliteContextFixture
     }
 
     [Test]
-    public async Task AUsersOwnChoice_IsRenderedWhileHaloIsDown_WithoutTheirStance()
+    public async Task AUsersOwnChoice_IsRenderedWhileHaloIsDown_WithoutTheirStance_AndAskedForAgain()
     {
         var (userId, xuid) = await UserAsync(Choice);
         await EquipAsync(xuid);
-        _halo.GameCmsGetItem("poses/p.json", string.Empty).Returns(new HaloApiResultContainer<InGameItem, HaloApiErrorContainer>(
-            null!, new HaloApiErrorContainer { Code = 503 }));
+        PoseUnanswered();
 
         var report = await Source().RunAsync();
 
+        var render = await RenderOf(userId);
         using (Assert.EnterMultipleScope())
         {
-            Assert.That((report.Done, report.Failed, report.Retrying), Is.EqualTo((1, 0, 0)));
+            Assert.That((report.Done, report.Failed, report.Retrying), Is.EqualTo((0, 0, 1)));
             Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(3));
+            Assert.That((render.State, render.RequestedAt, render.RenderedAt), Is.EqualTo((UserSpartanRenderState.Requested, Start.UtcDateTime + _options.RetryAfter, (DateTime?)Start.UtcDateTime)));
+            Assert.That(render.Error, Is.EqualTo("Rendered without all that is equipped: Halo answered 503 for poses/p.json"));
             await _halo.DidNotReceive().GameCmsGetItem("cores/mk7.json", string.Empty);
         }
     }
+
+    [Test]
+    public async Task ARenderMissingItsPose_WaitsWithoutRenderingAgain_UntilHaloAnswers_ThenGetsThePose()
+    {
+        var (userId, xuid) = await UserAsync(Choice);
+        await EquipAsync(xuid);
+        PoseUnanswered();
+        await Source().RunAsync();
+        _service.Requests.Clear();
+        _time.Advance(_options.RetryAfter);
+
+        var still = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((still.Done, still.Retrying), Is.EqualTo((0, 1)));
+            Assert.That(_service.Requests, Is.Empty, "the same Spartan is not rendered twice while the pose is unknown");
+            Assert.That((await RenderOf(userId)).State, Is.EqualTo(UserSpartanRenderState.Requested));
+        }
+
+        Serve("poses/p.json", stance: 77);
+        _time.Advance(_options.RetryAfter);
+
+        var answered = await Source().RunAsync();
+
+        var render = await RenderOf(userId);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((answered.Done, answered.Retrying), Is.EqualTo((1, 0)));
+            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(5));
+            Assert.That((render.State, render.Error), Is.EqualTo((UserSpartanRenderState.Done, (string?)null)));
+        }
+    }
+
+    [Test]
+    public async Task HaloThrottling_TheLookForAChoicesPose_HoldsTheThrottle_AndTheRetryWaitsForIt()
+    {
+        var (userId, xuid) = await UserAsync(Choice);
+        await EquipAsync(xuid);
+        var wait = TimeSpan.FromHours(1);
+        _halo.GameCmsGetItem("poses/p.json", string.Empty).Returns(new HaloApiResultContainer<InGameItem, HaloApiErrorContainer>(
+            null!, new HaloApiErrorContainer { Code = 429, RetryAfter = wait }));
+
+        await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_throttle.Remaining(Start), Is.EqualTo(wait));
+            Assert.That((await RenderOf(userId)).RequestedAt, Is.EqualTo(Start.UtcDateTime + wait));
+        }
+    }
+
+    [Test]
+    public async Task ARenderMissingBothItsPoseAndACoating_KeepsTheFirstReason_AlsoWhenHaloCannotBeReached()
+    {
+        _catalogs = new FakeCatalogs(WithGrifballWeapons);
+        var (userId, xuid) = await UserAsync(Choice);
+        await EquipAsync(xuid, weaponCoatings: """{"WeaponGravityHammer":"coatings/hammer.json"}""");
+        _halo.GameCmsGetItem("poses/p.json", string.Empty).Returns(
+            Task.FromException<HaloApiResultContainer<InGameItem, HaloApiErrorContainer>>(new HttpRequestException("No route to Halo")));
+        _halo.GameCmsGetItem("coatings/hammer.json", string.Empty).Returns(new HaloApiResultContainer<InGameItem, HaloApiErrorContainer>(
+            null!, new HaloApiErrorContainer { Code = 503 }));
+
+        await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await RenderOf(userId)).Error, Is.EqualTo("Rendered without all that is equipped: No route to Halo"));
+            Assert.That(_throttle.Remaining(Start), Is.Null);
+        }
+    }
+
+    private void PoseUnanswered()
+        => _halo.GameCmsGetItem("poses/p.json", string.Empty).Returns(new HaloApiResultContainer<InGameItem, HaloApiErrorContainer>(
+            null!, new HaloApiErrorContainer { Code = 503 }));
 
     [Test]
     public async Task AFailureWhileStoringTheFiles_PutsTheRenderBack_AndTheNextUserStillRenders()
@@ -937,6 +1050,35 @@ public class SpartanRenderTests : SqliteContextFixture
             Assert.That(after.State, Is.EqualTo(UserSpartanRenderState.Requested));
             Assert.That(after.RenderedAt, Is.EqualTo(Start.UtcDateTime));
             Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(3));
+        }
+    }
+
+    [Test]
+    public async Task RenderAgainAskedWhileItRenders_RendersAnewOnTheNextRun()
+    {
+        var (userId, _) = await UserAsync(Choice);
+        var first = true;
+        _service.OnRequest = () =>
+        {
+            if (!first)
+                return;
+            first = false;
+            // As SpartanService.RequestRender leaves the row
+            var render = Context.UserSpartanRenders.Single();
+            render.RequestedAt = Start.UtcDateTime;
+            render.LoadoutKey = null;
+            Context.SaveChanges();
+        };
+        await Source().RunAsync();
+        _service.Requests.Clear();
+
+        var report = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.Done, Is.EqualTo(1));
+            Assert.That(_service.Requests, Is.Not.Empty);
+            Assert.That((await RenderOf(userId)).LoadoutKey, Has.Length.EqualTo(64));
         }
     }
 
