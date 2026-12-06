@@ -1,3 +1,4 @@
+    XboxUsers ||--o{ XboxUserGamertagChecks : "XboxUserID"
 # Database
 
 The app runs on SQL Server (the default), PostgreSQL or SQLite, all from one EF Core model: the entities and their
@@ -577,7 +578,7 @@ erDiagram
 
 ### Xbox
 
-Xbox users, past gamertags, XUID lookups, images and equipped armor (9 tables).
+Xbox users, past gamertags, XUID lookups, images and equipped armor (10 tables).
 
 ```mermaid
 erDiagram
@@ -599,6 +600,9 @@ erDiagram
         int UserId PK, FK
     }
     XboxUserArmor {
+        long XboxUserID PK, FK
+    }
+    XboxUserGamertagChecks {
         long XboxUserID PK, FK
     }
     XboxUserImages {
@@ -683,6 +687,7 @@ would only grow:
 | `Xbox.XuidLookups` | The XUID lookup's retry queue (the claims it makes keep their history) |
 | `Xbox.XboxUserImages` | The gamer pictures and emblems the image jobs keep: whole images, rewritten when one changes |
 | `Xbox.XboxUserArmor` | What each account has equipped in Halo Infinite, rewritten on every change |
+| `Xbox.XboxUserGamertagChecks` | When the gamertag refresh last got an answer from Halo for each account, and whether Halo still resolves it; rewritten on every check |
 | `Xbox.UserSpartanRenders` | Whether a user's Spartan render is asked for, running, done or failed; bookkeeping the render job rewrites |
 | `Xbox.UserSpartanFiles` | The six rendered files (models and pictures) of a user's Spartan, replaced whole by each render |
 | `Xbox.HaloItems` | Halo Infinite's armor and coatings as the item job read them: Halo's data, whole pictures |
