@@ -37,7 +37,7 @@ describe('PlayoffBracketComponent', () => {
   });
 });
 
-describe('PlayoffBracketComponent behaviour', () => {
+describe('PlayoffBracketComponent behavior', () => {
   let fixture: ComponentFixture<PlayoffBracketComponent>;
   let component: PlayoffBracketComponent;
   let http: HttpTestingController;

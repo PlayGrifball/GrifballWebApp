@@ -14,7 +14,7 @@ public static class CommandReplies
     internal const int DescriptionLimit = 4096;
     internal const int FieldLimit = 1024;
 
-    /// <summary>The colour of the bot's embeds: the queue embed's blue.</summary>
+    /// <summary>The color of the bot's embeds: the queue embed's blue.</summary>
     public static readonly Color Blue = new(88, 101, 242);
 
     public static Task Defer(this IDiscordInteractionContext context, bool ephemeral)

@@ -4,7 +4,7 @@ import { HubConnectionBuilder, HubConnectionState, type HubConnection, type IStr
 import type { ChatActionDto, ChatConfirmDto, ChatModelsDto, ChatRequestDto, ChatTurnDto } from '@api/models';
 import { AuthSession } from '@core/auth/authSession.service';
 import {
-  CANCELLED, CHAT_HUB_URL, CHAT_STORAGE_KEY, CONFIRMED, ChatStore, FAILED, HISTORY_LIMIT, MAX_HISTORY_MESSAGE_LENGTH, NOT_CONNECTED, STOP_SPEND_RELOAD_MS, chatErrorText,
+  CANCELED, CHAT_HUB_URL, CHAT_STORAGE_KEY, CONFIRMED, ChatStore, FAILED, HISTORY_LIMIT, MAX_HISTORY_MESSAGE_LENGTH, NOT_CONNECTED, STOP_SPEND_RELOAD_MS, chatErrorText,
 } from './chat.store';
 
 describe('ChatStore', () => {
@@ -416,7 +416,7 @@ describe('ChatStore', () => {
       store.confirm(false);
 
       expect((connection.stream.calls.mostRecent().args as [string, ChatConfirmDto])[1].approved).toBeFalse();
-      expect(store.turns().at(-2)).toEqual(turn(false, CANCELLED));
+      expect(store.turns().at(-2)).toEqual(turn(false, CANCELED));
     });
 
     it('answers nothing when nothing waits, while an answer is on its way, or without a connection', async () => {

@@ -94,7 +94,7 @@ public class VodMatcher
             return new VodMatch(VodMatchStatus.Auto, candidates[0].SeasonID, null, [], $"Season named in the title: {candidates[0].Name}");
         return candidates.Count == 1
             ? new VodMatch(VodMatchStatus.NeedsReview, candidates[0].SeasonID, null, [], $"No teams in the title; {(explicitSeason ? "named" : "running")}: {candidates[0].Name}")
-            : new VodMatch(VodMatchStatus.NeedsReview, null, null, [], candidates.Count == 0 ? "No season or teams recognised" : $"No teams in the title; {candidates.Count} seasons fit");
+            : new VodMatch(VodMatchStatus.NeedsReview, null, null, [], candidates.Count == 0 ? "No season or teams recognized" : $"No teams in the title; {candidates.Count} seasons fit");
     }
 
     /// <summary>No season has both teams: the one team found, if only one season has one, as the suggestion.</summary>

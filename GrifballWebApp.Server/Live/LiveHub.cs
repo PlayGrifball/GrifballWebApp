@@ -170,7 +170,7 @@ public interface ILiveHubServer
 {
     /// <summary>
     /// Watches <paramref name="topics"/> (LiveTopics' names) until <see cref="Unwatch"/> or the connection ends. Returns those
-    /// refused: one the caller may not see (a season not announced yet, a staff page's), one not spelt as the app spells it,
+    /// refused: one the caller may not see (a season not announced yet, a staff page's), one not spelled as the app spells it,
     /// or one past <see cref="LiveHub.MaxWatched"/>.
     /// </summary>
     Task<List<string>> Watch(List<string> topics);

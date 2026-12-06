@@ -32,7 +32,7 @@ export const FAILED = "The chat couldn't answer just now: try again later.";
 
 /** What the conversation shows for the user's answer to a change waiting for it. */
 export const CONFIRMED = 'Yes, do it.';
-export const CANCELLED = 'No, cancel it.';
+export const CANCELED = 'No, cancel it.';
 
 /** The page a question is asked from: its path (no query or fragment) and title. */
 export interface AskedFrom {
@@ -181,7 +181,7 @@ export class ChatStore {
     if (!waiting || this.asking() || this.connection?.state !== HubConnectionState.Connected)
       return false;
     const history = this.history();
-    this.stream(this.connection, approved ? CONFIRMED : CANCELLED,
+    this.stream(this.connection, approved ? CONFIRMED : CANCELED,
       hub => hub.confirm({ actionId: waiting.id, approved, history, page: page?.path ?? null, pageTitle: page?.title || null }));
     return true;
   }

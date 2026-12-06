@@ -147,14 +147,14 @@ public static partial class AwardsParser
             var rows = row + 1 < sheet.Rows.Count && SeasonOf(row + 1) is null ? new[] { row, row + 1 } : [row];
             foreach (var r in rows)
                 for (var c = 0; c < sheet.Rows[r].Length; c++)
-                    if (Labelled(Text(sheet.Rows[r][c]), tab) is { } award)
+                    if (Labeled(Text(sheet.Rows[r][c]), tab) is { } award)
                         awards.Add(new ParsedAward(season, award with { Origin = at.Cell(r, c) }));
         }
         return awards;
     }
 
     /// <summary>A "MVP: Luxe" cell's award, when its label is one of the tab's and it names a winner; null otherwise.</summary>
-    private static ArchiveAward? Labelled(string cell, AwardsTab tab)
+    private static ArchiveAward? Labeled(string cell, AwardsTab tab)
     {
         var colon = cell.IndexOf(':');
         if (colon <= 0)

@@ -64,7 +64,7 @@ describe('createLineupScene', () => {
     await scene.place(0, triangle, []);
     await scene.place(2, triangle, []);
 
-    // The triangle is a metre wide (its middle half a metre in) and stands on y = 0
+    // The triangle is a meter wide (its middle half a meter in) and stands on y = 0
     const [left, right] = add.calls.all().slice(-2).map(c => c.args[0].position);
     expect(left.y).toBeCloseTo(0, 5);
     expect(left.x).toBeCloseTo(-LINEUP_SPACING - 0.5, 5);

@@ -59,7 +59,7 @@ export interface SeasonPlayerStatDto {
   scoringAverage: number | null;
 
   /**
-   * Matches (totalled from the season's games) or Recorded (season totals stored, e.g. a historical sheet's).
+   * Matches (totaled from the season's games) or Recorded (season totals stored, e.g. a historical sheet's).
    */
   source: string;
   sprees: number;

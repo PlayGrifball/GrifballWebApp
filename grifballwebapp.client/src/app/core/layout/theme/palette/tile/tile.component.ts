@@ -11,13 +11,13 @@ import { ThemingService } from '../../../theming.service';
 })
 export class TileComponent {
   private themingService = inject(ThemingService);
-  // The page's (the server's, rendering it: no colours set there yet)
+  // The page's (the server's, rendering it: no colors set there yet)
   private document = inject(DOCUMENT);
 
   paletteName = input.required<palette>();
   i = input.required<number | null>();
 
-  /** Black or white, whichever reads better on the tile's colour (by its luminance). */
+  /** Black or white, whichever reads better on the tile's color (by its luminance). */
   textColor = computed(() => readableOn(this.hex()));
 
   bg = computed(() => {
@@ -29,7 +29,7 @@ export class TileComponent {
   });
 
   hex: Signal<string | undefined> = computed(() => {
-    this.themingService.shadeApplied(); // read so the colour updates when the shade does
+    this.themingService.shadeApplied(); // read so the color updates when the shade does
     const i = this.i();
     if (i == null)
       return this.document.documentElement.style.getPropertyValue(`--${this.paletteName()}`);
@@ -39,7 +39,7 @@ export class TileComponent {
 }
 
 /**
- * The text colour that reads best on a #rrggbb background: black on light colours, white on dark
+ * The text color that reads best on a #rrggbb background: black on light colors, white on dark
  * ones (WCAG relative luminance; the two give equal contrast at 0.179). White when it is unknown.
  */
 export function readableOn(hex: string | undefined): '#000000' | '#ffffff' {

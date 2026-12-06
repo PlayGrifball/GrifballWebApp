@@ -59,7 +59,7 @@ describe('ProfileIdentityComponent', () => {
     expect(el().textContent).toContain('None yet.');
   });
 
-  it('shows the region, labelled, and saves a new one', async () => {
+  it('shows the region, labeled, and saves a new one', async () => {
     http.expectOne(claimsUrl).flush([]);
     await settle();
     const select = el().querySelector('#pi-region')!;
@@ -76,7 +76,7 @@ describe('ProfileIdentityComponent', () => {
     expect(changed).toBe(1);
   });
 
-  it('shows which picture the user chose, labelled, and saves another', async () => {
+  it('shows which picture the user chose, labeled, and saves another', async () => {
     fixture.componentRef.setInput('profilePicture', 'GamerPicture');
     http.expectOne(claimsUrl).flush([]);
     await settle();

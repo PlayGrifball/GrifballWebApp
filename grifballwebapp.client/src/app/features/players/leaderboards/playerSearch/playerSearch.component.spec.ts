@@ -60,7 +60,7 @@ describe('PlayerSearchComponent', () => {
     fixture.detectChanges();
   };
 
-  it('searches once typing pauses, then lists the players found labelled as the toolbar search labels them', () => {
+  it('searches once typing pauses, then lists the players found labeled as the toolbar search labels them', () => {
     type('S');
     type('Si');
     jasmine.clock().tick(SEARCH_DEBOUNCE_MS - 1);

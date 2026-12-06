@@ -115,8 +115,8 @@ public sealed partial class HistoricalImportWorker : BackgroundService
         }
     }
 
-    /// <summary>Beats the job's heartbeat every third of StaleAfter until <paramref name="ct"/> is cancelled (the job is
-    /// done), or until a beat is refused: then <paramref name="lost"/> is cancelled, which stops the run.</summary>
+    /// <summary>Beats the job's heartbeat every third of StaleAfter until <paramref name="ct"/> is canceled (the job is
+    /// done), or until a beat is refused: then <paramref name="lost"/> is canceled, which stops the run.</summary>
     private async Task HeartbeatAsync(int jobId, DateTime claim, CancellationTokenSource lost, CancellationToken ct)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromTicks(Math.Max(_options.Value.StaleAfter.Ticks / 3, TimeSpan.TicksPerMillisecond)), _time);
@@ -129,7 +129,7 @@ public sealed partial class HistoricalImportWorker : BackgroundService
                 await using var scope = _scopes.CreateAsyncScope();
                 var context = scope.ServiceProvider.GetRequiredService<GrifballContext>();
                 var now = _time.GetUtcNow().UtcDateTime;
-                // Not cancelled with the job: one short update
+                // Not canceled with the job: one short update
                 if (!await HistoricalImportJob.BeatAsync(context.HistoricalImportJobs, jobId, claim, now, CancellationToken.None))
                 {
                     _logger.LogWarning("Historical import job {JobID} was queued again under this run; the run stops", jobId);

@@ -93,10 +93,10 @@ void main() {
 
   float r4 = pow(g.x + g.z, 4.0) * a.y;
   float revEdge = r4 * rev * revealIntensity;
-  vec3 colour = tex(paletteMap, vec2(clamp(level * 0.5, 0.0, 1.0), paletteV), paletteTransform).rgb * paletteHue + revEdge * revealColor;
+  vec3 color = tex(paletteMap, vec2(clamp(level * 0.5, 0.0, 1.0), paletteV), paletteTransform).rgb * paletteHue + revEdge * revealColor;
   float alpha = clamp((r4 + rev) * g.y * (body + edge + revEdge), 0.0, 1.0) * alphaMultiplier;
 
-  gl_FragColor = vec4(colour * emissive, clamp(alpha, 0.0, 1.0));
+  gl_FragColor = vec4(color * emissive, clamp(alpha, 0.0, 1.0));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -136,7 +136,7 @@ export const bladeUniforms = (THREE: Three, ext: EnergySwordExtension, maps: Rec
   };
 };
 
-/** The blade's material: see-through, double-sided, drawn after the opaque armour without writing depth. */
+/** The blade's material: see-through, double-sided, drawn after the opaque armor without writing depth. */
 export const bladeMaterial = (THREE: Three, ext: EnergySwordExtension, maps: Record<Slot, Texture>) =>
   new THREE.ShaderMaterial({
     name: 'energy sword blade',
@@ -186,7 +186,7 @@ export const applyEnergySwords = async (
       return null;
     }
     const maps = Object.fromEntries(SLOTS.map((slot, i) => [slot, loaded[i]])) as Record<Slot, Texture>;
-    // The palette is colour; the rest are masks and flow data
+    // The palette is color; the rest are masks and flow data
     for (const slot of SLOTS) maps[slot].colorSpace = slot === 'Palette' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     return bladeMaterial(THREE, ext, maps);
   }

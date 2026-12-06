@@ -39,7 +39,7 @@ describe('ScheduleListComponent', () => {
   });
 });
 
-describe('ScheduleListComponent behaviour', () => {
+describe('ScheduleListComponent behavior', () => {
   let fixture: ComponentFixture<ScheduleListComponent>;
   let component: ScheduleListComponent;
   let http: HttpTestingController;

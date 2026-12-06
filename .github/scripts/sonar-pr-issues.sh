@@ -2,7 +2,7 @@
 # sonar-pr-issues.sh: fails a pull request that SonarCloud finds any open issue or security hotspot in, listing each.
 #
 # The SonarCloud workflow runs it after `dotnet sonarscanner end`, which only uploads the report: SonarCloud then
-# analyses it in a background task. This waits for that task (its id is ceTaskId in the scanner's report-task.txt),
+# analyzes it in a background task. This waits for that task (its id is ceTaskId in the scanner's report-task.txt),
 # then asks for the PR's open issues and its hotspots still to review, and its new_violations measure (the count
 # SonarCloud's own PR summary shows) as a cross-check. The quality gate is SonarCloud's to set; this holds every PR to
 # zero of each without it, and puts each issue and hotspot on the PR's diff as an annotation.
@@ -49,7 +49,7 @@ while :; do
   sleep "$poll_seconds"
   waited=$((waited + poll_seconds))
 done
-echo "SonarCloud analysed the PR (task $task)."
+echo "SonarCloud analyzed the PR (task $task)."
 
 found=$(mktemp)
 trap 'rm -f "$found"' EXIT

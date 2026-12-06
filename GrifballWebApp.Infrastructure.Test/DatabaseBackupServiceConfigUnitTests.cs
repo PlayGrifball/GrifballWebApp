@@ -137,7 +137,7 @@ public class DatabaseBackupServiceConfigUnitTests
         => Assert.That(() => DatabaseBackupService.Validate(provider, connectionString), Throws.Nothing);
 
     [Test]
-    public void DescribeBackup_OperationCancelled_SaysTheAppStopped()
+    public void DescribeBackup_OperationCanceled_SaysTheAppStopped()
         => Assert.That(DatabaseBackupService.DescribeBackup(new OperationCanceledException()), Is.EqualTo("The app stopped while the backup was being made."));
 
     [Test]
@@ -149,7 +149,7 @@ public class DatabaseBackupServiceConfigUnitTests
         => Assert.That(DatabaseBackupService.Describe(new ConversionException("a table didn't match")), Is.EqualTo("a table didn't match"));
 
     [Test]
-    public void Describe_OperationCancelled_SaysTheTargetWasPutBack()
+    public void Describe_OperationCanceled_SaysTheTargetWasPutBack()
         => Assert.That(DatabaseBackupService.Describe(new OperationCanceledException()), Is.EqualTo("The app stopped during the export; the target was put back as it was."));
 
     [Test]

@@ -60,7 +60,7 @@ public class AppForwardedHeadersTests
     }
 
     [Test]
-    public async Task WithoutConfiguration_NothingIsApplied_TheCurrentProductionBehaviour()
+    public async Task WithoutConfiguration_NothingIsApplied_TheCurrentProductionBehavior()
     {
         var (remoteIp, _, _) = await Send(new(), NginxPod);
         Assert.That(remoteIp, Is.EqualTo(NginxPod), "only loopback is trusted by default, so the nginx pod is reported as the client");

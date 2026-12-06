@@ -21,7 +21,7 @@ using Team = Surprenant.Grunt.Models.HaloInfinite.Team;
 namespace GrifballWebApp.Infrastructure.Test;
 
 /// <summary>
-/// DataPullService saving one game (SaveMatchStats, GetAndSaveMatch) and the medals' catalogue (DownloadMedals), on a
+/// DataPullService saving one game (SaveMatchStats, GetAndSaveMatch) and the medals' catalog (DownloadMedals), on a
 /// real (temp-file SQLite) GrifballContext with Halo substituted: a player who switched teams, bots, medals; the games
 /// Halo didn't give or the app has already; what's refused (an XUID that isn't one, a team the game hasn't); and a save
 /// that fails letting go of only the game.
@@ -283,7 +283,7 @@ public class DataPullServiceSaveTests : SqliteContextFixture
 
     // ---- DownloadMedals ----
 
-    private static MedalMetadataResponse Catalogue() => new()
+    private static MedalMetadataResponse Catalog() => new()
     {
         Types = ["spree", "mode"],
         Difficulties = ["normal", "legendary"],
@@ -295,10 +295,10 @@ public class DataPullServiceSaveTests : SqliteContextFixture
     };
 
     [Test]
-    public async Task DownloadMedals_SavesTheCatalogue_TypesAndDifficultiesNumberedFromOne()
+    public async Task DownloadMedals_SavesTheCatalog_TypesAndDifficultiesNumberedFromOne()
     {
-        var catalogue = Catalogue();
-        _halo.Medals().Returns(new HaloApiResultContainer<MedalMetadataResponse, HaloApiErrorContainer>(catalogue, null!));
+        var catalog = Catalog();
+        _halo.Medals().Returns(new HaloApiResultContainer<MedalMetadataResponse, HaloApiErrorContainer>(catalog, null!));
 
         await _service.DownloadMedals();
 

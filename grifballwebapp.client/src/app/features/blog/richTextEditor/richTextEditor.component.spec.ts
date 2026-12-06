@@ -58,7 +58,7 @@ describe('RichTextEditorComponent', () => {
     expect(text().textContent).toBe('Hello');
   });
 
-  it('bolds and italicises the selection, and shows the buttons pressed', async () => {
+  it('bolds and italicizes the selection, and shows the buttons pressed', async () => {
     selectAll();
 
     button('Bold').click();
@@ -98,7 +98,7 @@ describe('RichTextEditorComponent', () => {
     await fixture.whenStable();
   }
 
-  it('offers the block styles, sizes and fonts, each labelled, showing what the cursor is in', async () => {
+  it('offers the block styles, sizes and fonts, each labeled, showing what the cursor is in', async () => {
     expect(optionLabels(fixture, picker('Style'))).toEqual(['Text', 'Heading 1', 'Heading 2', 'Heading 3']);
     expect(optionLabels(fixture, picker('Size'))).toEqual(['Normal', ...FONT_SIZES.map(o => o.label)]);
     expect(optionLabels(fixture, picker('Font'))).toEqual(['Site font', ...FONT_FAMILIES.map(o => o.label)]);

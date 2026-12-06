@@ -181,11 +181,11 @@ test('a required panel is checked without its zero fill, which data could never 
     assert.ok(!/vector\s*\(/.test(requiredQuery(t.target.expr)), `${t.panel}: still a constant once its zero fill is gone`);
 });
 
-test('a required per-pod panel needs every series labelled with its pod', async () => {
+test('a required per-pod panel needs every series labeled with its pod', async () => {
   const { REQUIRED, seriesFailures } = await checks();
   const cpu = prometheus(dashboard).find(t => t.panel === 'CPU').target;
   assert.deepEqual(seriesFailures(cpu, result({ k8s_pod_name: 'grif-backend-1' }, { k8s_pod_name: 'grif-backend-2' })), []);
-  assert.equal(seriesFailures(cpu, result({})).length, 1, 'an unlabelled series passed');
+  assert.equal(seriesFailures(cpu, result({})).length, 1, 'an unlabeled series passed');
   assert.equal(seriesFailures(cpu, result({ k8s_pod: 'grif-backend-1' })).length, 1, 'a misnamed label passed');
   const perPod = new Set(prometheus(dashboard).filter(t => t.target.legendFormat?.includes('{{k8s_pod_name}}')).map(t => t.panel));
   assert.ok(perPod.size >= 5);

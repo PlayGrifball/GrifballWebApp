@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace GrifballWebApp.Server.Profile;
 
-/// <summary>The theme (colours and font) a signed-in user chose, kept with their account so every device shows it.</summary>
+/// <summary>The theme (colors and font) a signed-in user chose, kept with their account so every device shows it.</summary>
 [ApiController]
 [Authorize]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized, "application/problem+json")]

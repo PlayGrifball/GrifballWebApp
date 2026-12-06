@@ -449,7 +449,7 @@ describe('SeasonMatchComponent reporting', () => {
     expect(board.homePlayers).toEqual([]);
   });
 
-  it('labels the sides home and away with their team names, whatever colour they played', () => {
+  it('labels the sides home and away with their team names, whatever color they played', () => {
     load(page({
       homeTeamName: 'Red Rampage', awayTeamName: 'Blue Bombers',
       reportedGames: [{ seriesGameID: 501, matchNumber: 1, matchID: 'g-1', homeScore: 5, awayScore: 2, homePlayers: [], awayPlayers: [] }],
@@ -870,7 +870,7 @@ describe('SeasonMatchComponent reporting', () => {
     httpMock.expectOne('/api/season-matches/7').flush(page());
   });
 
-  it('records nothing when a forfeit is cancelled', () => {
+  it('records nothing when a forfeit is canceled', () => {
     load(page());
     press('Both Teams Forfeit');
     press('Cancel');

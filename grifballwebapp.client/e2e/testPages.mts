@@ -104,7 +104,7 @@ export async function pickTab(tabs: Locator, name: string): Promise<void> {
   await expect(tab).toHaveAttribute('aria-pressed', 'true');
 }
 
-/** Opens the list of choices labelled `label` and gives it, shown. */
+/** Opens the list of choices labeled `label` and gives it, shown. */
 export async function openList(page: Page, label: string): Promise<Locator> {
   await page.getByRole('combobox', { name: label, exact: true }).click();
   const list = page.getByRole('listbox');

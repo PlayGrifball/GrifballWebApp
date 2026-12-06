@@ -1340,7 +1340,7 @@ public class HistoricalArchiveParsingTests
     }
 
     [Test]
-    public void AStandingsTeamSpeltAlmostAsTheStatsTeam_TakesTheStatsName()
+    public void AStandingsTeamSpelledAlmostAsTheStatsTeam_TakesTheStatsName()
     {
         List<HistoricalSourceContent> sources =
         [

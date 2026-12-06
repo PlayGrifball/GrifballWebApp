@@ -465,7 +465,7 @@ controller its cluster manager, in place of Pacemaker. It needs `availabilityMod
   can't commit, so nothing is written on the losing side.
 - **A lost primary.** With no replica claiming the primary role for `afterSeconds` (30), the controller promotes
   one (`ALTER AVAILABILITY GROUP ... FAILOVER`, never the forced kind): the last primary if it is back, else a
-  secondary it last saw synchronized (labelled `grif.playgrifball.com/mssql-synchronized: "true"`), else, with every
+  secondary it last saw synchronized (labeled `grif.playgrifball.com/mssql-synchronized: "true"`), else, with every
   replica up (all restarted at once, so the labels are gone), the one whose log goes furthest in every database. It
   moves the `primary` label, so the `sqlserver` Service follows. With none of those it waits for you, and its log
   prints the command: promoting a replica that may be behind would lose commits.
@@ -483,7 +483,7 @@ pod cost one failed write (about 2 s); a primary that stopped answering (its pro
 `afterSeconds`; the frozen primary, woken, was restarted and rejoined with nothing lost. A real node loss behaves
 like the frozen process. Losing the secondary stalled writes about 10 s (the session timeout), then they went on
 with the witness's vote; with the secondary and the witness both frozen, the primary committed nothing until they
-came back. Both replicas killed at once came back unlabelled and the controller promoted one, with no row lost.
+came back. Both replicas killed at once came back unlabeled and the controller promoted one, with no row lost.
 
 SQL Server only takes these role changes from a session that says it is the cluster manager
 (`sp_set_session_context 'external_cluster', 'yes'`), as Pacemaker's agent does; Microsoft's documentation describes
@@ -887,7 +887,7 @@ built-in collector's fails the render).
 
 **Availability groups.** `mssql_availability_group` reads `sys.dm_hadr_availability_replica_states`,
 `sys.availability_replicas`, `sys.availability_groups` and `sys.dm_hadr_database_replica_states`. Every series is
-labelled `server` (the instance scraped), `ag`, `replica` and `availability_mode` (`SYNCHRONOUS_COMMIT`,
+labeled `server` (the instance scraped), `ag`, `replica` and `availability_mode` (`SYNCHRONOUS_COMMIT`,
 `ASYNCHRONOUS_COMMIT` or `CONFIGURATION_ONLY`), and the database series `db` too:
 
 | Metric | Value |

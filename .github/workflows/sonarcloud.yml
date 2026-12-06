@@ -26,7 +26,7 @@ env:
 
 jobs:
   # The client's unit tests with coverage, for the analysis below: here rather than taken from frontend-tests.yml, which
-  # skips them on a PR that leaves the client alone, while every PR is analysed (and new code's coverage includes the
+  # skips them on a PR that leaves the client alone, while every PR is analyzed (and new code's coverage includes the
   # client). The analysis waits for it. frontend-tests.yml is what gates on the test results.
   client-coverage:
     name: Client coverage
@@ -130,7 +130,7 @@ jobs:
     # did, which takes root (grifballwebapp.client/Dockerfile); the chart runs it with no privilege escalation and
     # a read-only root filesystem. Moving it to a port above 1024 takes the chart and the image together.
     # No coverage for .github/scripts: CI's own scripts, tested by .github/scripts/tests/run.sh, which reports none.
-    # Not analysed: the migrations EF writes. DiscordInterfaces/DiscordInteractionContextGen.cs, which DiscordInterfaceSourceGen
+    # Not analyzed: the migrations EF writes. DiscordInterfaces/DiscordInteractionContextGen.cs, which DiscordInterfaceSourceGen
     # writes, is: an issue in it is fixed in the generator, and the file regenerated.
     - name: Begin analysis
       run: >
@@ -196,7 +196,7 @@ jobs:
     - name: End analysis
       run: dotnet sonarscanner end /d:sonar.token="$SONAR_TOKEN"
 
-    # The quality gate is SonarCloud's; this holds a PR to zero issues and hotspots without it. SonarCloud analyses the
+    # The quality gate is SonarCloud's; this holds a PR to zero issues and hotspots without it. SonarCloud analyzes the
     # upload in a background task: the script waits for it, then fails on any open issue, any hotspot to review, or a
     # new_violations above 0, one annotation each.
     - name: No SonarCloud issues

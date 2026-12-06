@@ -4,7 +4,7 @@ describe('flipyapSprite', () => {
   const frames: FlipyapFrame[] = ['idle', 'blink', 'talk', 'held'];
   const rows = (frame: FlipyapFrame, y: number) => FRAMES[frame].filter(p => p.y === y).map(p => `${p.x}${p.fill}`).join();
 
-  it('draws each frame inside its grid, with a colour for every pixel', () => {
+  it('draws each frame inside its grid, with a color for every pixel', () => {
     for (const frame of frames) {
       expect(FRAMES[frame].length).withContext(frame).toBeGreaterThan(0);
       for (const { x, y, fill } of FRAMES[frame]) {

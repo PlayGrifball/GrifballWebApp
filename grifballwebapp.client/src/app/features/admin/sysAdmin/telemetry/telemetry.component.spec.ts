@@ -82,7 +82,7 @@ describe('TelemetryComponent', () => {
 
   const el = () => fixture.nativeElement as HTMLElement;
   /** The mat-select its field's label names. */
-  const labelled = (text: string) => [...el().querySelectorAll('mat-form-field')]
+  const labeled = (text: string) => [...el().querySelectorAll('mat-form-field')]
     .find(f => f.querySelector('mat-label')?.textContent?.trim() === text)!.querySelector('mat-select')!;
   const text = (e: Element | null) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim();
   const button = (label: string) => Array.from(el().querySelectorAll<HTMLButtonElement>('button')).find(b => text(b) === label)!;
@@ -140,8 +140,8 @@ describe('TelemetryComponent', () => {
     create();
     await open();
 
-    expect(await selectedText(fixture, labelled('Last'))).toBe('1 h');
-    chooseOption(fixture, labelled('Last'), '24 h');
+    expect(await selectedText(fixture, labeled('Last'))).toBe('1 h');
+    chooseOption(fixture, labeled('Last'), '24 h');
     const again = await request('/api/telemetry/metrics');
     expect(again.request.params.get('minutes')).toBe('1440');
     again.flush(metrics);
@@ -323,7 +323,7 @@ describe('TelemetryComponent', () => {
     expect((await reply('/api/telemetry/logs', noLogs)).getAll('level')).toEqual(['warn']);
     button('warn').click();
     expect((await reply('/api/telemetry/logs', noLogs)).has('level')).toBeFalse();
-    chooseOption(fixture, labelled('Lines'), '500');
+    chooseOption(fixture, labeled('Lines'), '500');
     expect((await reply('/api/telemetry/logs', noLogs)).get('limit')).toBe('500');
     button('Refresh').click();
     await reply('/api/telemetry/logs', noLogs);

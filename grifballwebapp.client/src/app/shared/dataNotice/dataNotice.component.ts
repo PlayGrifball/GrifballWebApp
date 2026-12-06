@@ -45,7 +45,7 @@ export interface SourceLink {
 }
 
 /**
- * The page-level banner of a season backfilled from the historical archive, with its source spreadsheets: each one labelled
+ * The page-level banner of a season backfilled from the historical archive, with its source spreadsheets: each one labeled
  * when the season has several (stats, schedule, champions), else the one "Source spreadsheet".
  */
 @Component({

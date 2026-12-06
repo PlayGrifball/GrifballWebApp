@@ -12,7 +12,7 @@ import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 // Re-exported for this page's own spec, which imports it from here (kept, to not churn an unrelated import).
 export { problemText };
 
-// Every GamertagClaimKind labelled; looked up by the API's kind (a string)
+// Every GamertagClaimKind labeled; looked up by the API's kind (a string)
 const KIND_LABELS: Readonly<Record<string, string>> = {
   RosterMatch: 'Roster match',
   SetGamertag: 'Set gamertag',

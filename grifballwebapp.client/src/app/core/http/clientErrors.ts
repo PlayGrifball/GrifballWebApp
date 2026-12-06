@@ -92,7 +92,7 @@ export function isReportedFailure(error: HttpErrorResponse): boolean {
  * Whether a call with no answer (status 0) is the browser's doing rather than the server's: the page is going
  * away or hidden (a reload or a link out cancels what is in flight), or the browser is offline.
  */
-export function isCancelledByBrowser(leaving: boolean, doc: Pick<Document, 'visibilityState'>, nav: Pick<Navigator, 'onLine'>): boolean {
+export function isCanceledByBrowser(leaving: boolean, doc: Pick<Document, 'visibilityState'>, nav: Pick<Navigator, 'onLine'>): boolean {
   return leaving || doc.visibilityState === 'hidden' || !nav.onLine;
 }
 
@@ -121,7 +121,7 @@ export class ClientErrorReporter {
 
   /** A failed API call, in its own trace (or the page's). The URL's sensitive query values are redacted, in its message too. */
   reportCall(method: string, error: HttpErrorResponse): void {
-    if (!this.canSend() || (error.status === 0 && isCancelledByBrowser(this.leaving, document, navigator)))
+    if (!this.canSend() || (error.status === 0 && isCanceledByBrowser(this.leaving, document, navigator)))
       return;
     this.send({
       kind: 'http',

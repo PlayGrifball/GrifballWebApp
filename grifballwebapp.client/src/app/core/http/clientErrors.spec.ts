@@ -15,7 +15,7 @@ import {
   describeError,
   isReportedFailure,
   pageTraceparent,
-  isCancelledByBrowser,
+  isCanceledByBrowser,
   reportedUrl,
   validTraceparent,
 } from './clientErrors';
@@ -69,10 +69,10 @@ describe('client errors', () => {
   it('takes a call with no answer for the browser\'s doing while the page goes away or hides, or offline', () => {
     const visible = { visibilityState: 'visible' } as Document;
     const online = { onLine: true } as Navigator;
-    expect(isCancelledByBrowser(false, visible, online)).toBeFalse();
-    expect(isCancelledByBrowser(true, visible, online)).toBeTrue();
-    expect(isCancelledByBrowser(false, { visibilityState: 'hidden' } as Document, online)).toBeTrue();
-    expect(isCancelledByBrowser(false, visible, { onLine: false } as Navigator)).toBeTrue();
+    expect(isCanceledByBrowser(false, visible, online)).toBeFalse();
+    expect(isCanceledByBrowser(true, visible, online)).toBeTrue();
+    expect(isCanceledByBrowser(false, { visibilityState: 'hidden' } as Document, online)).toBeTrue();
+    expect(isCanceledByBrowser(false, visible, { onLine: false } as Navigator)).toBeTrue();
   });
 
   it('redacts sensitive query values in an error\'s message and stack', () => {

@@ -1,0 +1,4 @@
+# Allowed in the tests' repositories
+**	aria-labelledby
+**/vendor/*.js	Colour
+gone.ts	colour

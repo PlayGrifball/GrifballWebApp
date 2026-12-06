@@ -247,7 +247,7 @@ public class VodMatchingTests
         {
             Assert.That((named.Status, named.SeasonID), Is.EqualTo((VodMatchStatus.Auto, (int?)Spring24)));
             Assert.That((running.Status, running.SeasonID), Is.EqualTo((VodMatchStatus.NeedsReview, (int?)Spring24)));
-            Assert.That((nothing.Status, nothing.SeasonID, nothing.Note), Is.EqualTo((VodMatchStatus.NeedsReview, (int?)null, "No season or teams recognised")));
+            Assert.That((nothing.Status, nothing.SeasonID, nothing.Note), Is.EqualTo((VodMatchStatus.NeedsReview, (int?)null, "No season or teams recognized")));
             Assert.That((several.Status, several.SeasonID), Is.EqualTo((VodMatchStatus.NeedsReview, (int?)null)));
             Assert.That(several.Note, Does.Contain("2 seasons fit"));
         }

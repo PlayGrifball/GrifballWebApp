@@ -20,8 +20,8 @@ const SIZES = [
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 // Third-party markup the app does not write: the date and time pickers (Angular Material's and
-// @ng-matero/extensions') and the colour picker (@acrodata/color-picker, in @ng-matero/extensions).
-// Each is checked like the rest of the page (colours and sizes are the app's theme) but for these
+// @ng-matero/extensions') and the color picker (@acrodata/color-picker, in @ng-matero/extensions).
+// Each is checked like the rest of the page (colors and sizes are the app's theme) but for these
 // rules, and there only.
 const THIRD_PARTY: { within: string, rules: string[] }[] = [
   { within: 'mat-datepicker-content, mtx-datetimepicker-content', rules: [
@@ -35,14 +35,14 @@ const THIRD_PARTY: { within: string, rules: string[] }[] = [
   ] },
   // The saturation, hue and alpha thumbs, the preview and the format toggles are unnamed buttons
   { within: 'mtx-colorpicker-content', rules: ['button-name'] },
-  // While the colour picker is open, its input's aria-owns names the picker's id, which its
+  // While the color picker is open, its input's aria-owns names the picker's id, which its
   // overlay does not carry (the input is checked with the picker closed)
   { within: 'app-palette input[aria-owns^="mtx-colorpicker-"]', rules: ['aria-valid-attr-value'] },
 ];
 
 /** The page's serious and critical violations as it is now, one line per element. */
 async function scan(page: Page, where: string): Promise<string[]> {
-  // Animations done: an overlay fading in is measured at its final colours
+  // Animations done: an overlay fading in is measured at its final colors
   await settled(page);
   let axe = new AxeBuilder({ page }).withTags(TAGS);
   for (const { within } of THIRD_PARTY)

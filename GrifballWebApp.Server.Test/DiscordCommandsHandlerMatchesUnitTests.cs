@@ -38,7 +38,7 @@ public class DiscordCommandsHandlerMatchesUnitTests : SqliteGrifballContextFixtu
         => ((IEnumerable<EmbedProperties>)discord.EditArgument(nameof(DiscordInterface.Generated.IDiscordMessageOptions.WithEmbeds))!).ToList();
 
     [Test]
-    public async Task RecentMatches_TheCallersOwnGames_AreShownNewestFirst_ColouredByTheirOutcome()
+    public async Task RecentMatches_TheCallersOwnGames_AreShownNewestFirst_ColoredByTheirOutcome()
     {
         // The caller (Discord 42) is tied to Xbox 42
         await AddUser(42, "Grifter1");

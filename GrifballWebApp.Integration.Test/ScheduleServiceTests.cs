@@ -130,7 +130,7 @@ public class ScheduleServiceTests
     }
 
     [Test]
-    public async Task GetTimeRecommendations_CancelledToken_Throws()
+    public async Task GetTimeRecommendations_CanceledToken_Throws()
     {
         await Arrange();
         using var cts = new CancellationTokenSource();
@@ -157,12 +157,12 @@ public class ScheduleServiceTests
     }
 
     [Test]
-    public async Task Recommend_CancelledWhileRunning_StopsTheAlgorithm_AndThrows()
+    public async Task Recommend_CanceledWhileRunning_StopsTheAlgorithm_AndThrows()
     {
         await Arrange();
         using var cts = new CancellationTokenSource();
 
-        // Cancelled from its first generation: the run is stopped, not left to its limit
+        // Canceled from its first generation: the run is stopped, not left to its limit
         Assert.That(async () => await _service.Recommend(SeasonID, new ScheduleRunOptions { MaxGenerations = 1_000_000, TimeBudget = null }, (_, _) => cts.Cancel(), cts.Token),
             Throws.InstanceOf<OperationCanceledException>());
     }

@@ -89,7 +89,7 @@ describe('TeamStore', () => {
     expect(store.matches()).toEqual([]);
   });
 
-  it('drops the last team for another, its matches too, cancelling its requests, and loads again for another season', async () => {
+  it('drops the last team for another, its matches too, canceling its requests, and loads again for another season', async () => {
     const teamID = signal(7);
     const seasonID = signal(2);
     store.teamID.use(teamID);

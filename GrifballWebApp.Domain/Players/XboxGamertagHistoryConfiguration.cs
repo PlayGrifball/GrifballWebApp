@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace GrifballWebApp.Domain.Players;
 
-/// <summary>Past gamertags of one Xbox account (renames); a person's other Xbox accounts are not modelled.</summary>
+/// <summary>Past gamertags of one Xbox account (renames); a person's other Xbox accounts are not modeled.</summary>
 public class XboxGamertagHistoryConfiguration : IEntityTypeConfiguration<XboxGamertagHistory>
 {
     /// <summary>A source the model knows (<see cref="GamertagHistorySource"/>).</summary>

@@ -42,7 +42,7 @@ export function smokeUsers(): [Credentials, Credentials] {
 }
 
 /**
- * Names everything this run creates (`smoke-<runid>-...`), so leftovers are easy to recognise.
+ * Names everything this run creates (`smoke-<runid>-...`), so leftovers are easy to recognize.
  * At most 8 characters: season and team names are limited to 30. From SMOKE_RUN_ID if set (CI
  * passes the workflow run ID, shortened to base 36), otherwise made up once and shared with the
  * workers through the environment.

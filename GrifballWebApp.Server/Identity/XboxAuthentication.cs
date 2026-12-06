@@ -57,7 +57,7 @@ public static class XboxAuthentication
     public const string ErrorParameter = "xboxError";
 
     /// <summary>
-    /// A sign-in that failed (a Microsoft account with no Xbox profile, a child account, cancelled at Microsoft, Xbox down) goes back to
+    /// A sign-in that failed (a Microsoft account with no Xbox profile, a child account, canceled at Microsoft, Xbox down) goes back to
     /// the page that says so: the profile a signed-in player started a link from, else the login page. Left alone, the handler answers
     /// /signin-xbox with a bare error.
     /// </summary>

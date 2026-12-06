@@ -38,7 +38,7 @@ function draftKey(job: JobKey): string {
   return `${job.group}/${job.name}`;
 }
 
-// Every JobState labelled; looked up by the API's state (a string)
+// Every JobState labeled; looked up by the API's state (a string)
 const STATE_LABELS: Readonly<Record<string, string>> = { Scheduled: 'Scheduled', Paused: 'Paused', Off: 'Off', Manual: 'Run by hand', OnDemand: 'On demand', Error: 'Error', Blocked: 'Running' } satisfies Record<JobState, string>;
 
 /**

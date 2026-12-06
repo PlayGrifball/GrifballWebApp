@@ -73,7 +73,7 @@ public class PlayerGameStat
 /// <summary>
 /// Every player game that counts for a season, Halo Infinite and recorded alike, as one query (UNION ALL) the stats
 /// read: the season page, team page, profiles and leaderboards (through <see cref="SeasonStatsService"/>). Translated
-/// to SQL on both databases; filter it before materialising.
+/// to SQL on both databases; filter it before materializing.
 /// </summary>
 public static class PlayerGameStatsQuery
 {

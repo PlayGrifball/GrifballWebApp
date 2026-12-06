@@ -23,7 +23,7 @@ public static class DatabaseLocks
 
     /// <summary>
     /// Waits for the lock <paramref name="name"/>, then holds it until the returned handle is disposed. Not reentrant:
-    /// a second acquire of the same name waits for the first to be released, on any context. Cancelling stops the wait.
+    /// a second acquire of the same name waits for the first to be released, on any context. Canceling stops the wait.
     /// </summary>
     public static Task<IAsyncDisposable> AcquireLockAsync(this DatabaseFacade database, string name, CancellationToken ct = default)
         => database.AcquireLockAsync(name, TimeProvider.System, ct);

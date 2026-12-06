@@ -36,7 +36,7 @@ namespace GrifballWebApp.Infrastructure;
 public static class InfrastructureServiceCollectionExtensions
 {
     /// <summary>
-    /// The database: the context (its saves audited and the outbox signalled), its factory, and the use cases' view of it
+    /// The database: the context (its saves audited and the outbox signaled), its factory, and the use cases' view of it
     /// (<see cref="IApplicationDbContext"/>, the scope's context).
     /// </summary>
     public static IServiceCollection AddGrifballDatabase(this IServiceCollection services)

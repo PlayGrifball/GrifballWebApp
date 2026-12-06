@@ -264,7 +264,7 @@ export class SeasonMatchComponent {
       const match = this.seasonMatch();
       return match ? describeSeasonMatch(match) : null;
     });
-    // Another match: nothing of the previous one stays (its teams would title this page), and its request is cancelled
+    // Another match: nothing of the previous one stays (its teams would title this page), and its request is canceled
     // so a late answer can't land on this one
     effect(onCleanup => {
       const page = this.store.open(this.seasonMatchID());

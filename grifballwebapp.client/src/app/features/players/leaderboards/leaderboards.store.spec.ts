@@ -36,7 +36,7 @@ describe('LeaderboardsStore', () => {
     expect(store.boards()).toEqual(boards);
   });
 
-  it('loads the formats chosen, in order, cancelling the load before; none chosen is every format again', () => {
+  it('loads the formats chosen, in order, canceling the load before; none chosen is every format again', () => {
     store.setFormats(['LateLeague', 'LeagueSeason']);
     const first = boardsRequest();
     expect(store.formats()).toEqual(['LeagueSeason', 'LateLeague']);
@@ -72,7 +72,7 @@ describe('LeaderboardsStore', () => {
     expect(store.spotlightError()).toBe('Failed to load ranking for "Legendary".');
   });
 
-  it('closes the standing, cancelling one still loading, and looks no one up for new formats', () => {
+  it('closes the standing, canceling one still loading, and looks no one up for new formats', () => {
     store.lookUp({ query: 'Legendary', userId: null });
     const pending = rankRequest();
     store.lookUp(null);

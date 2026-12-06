@@ -47,7 +47,7 @@ describe('AccessTokensComponent', () => {
   const select = (id: string) => el().querySelector(id)!;
   const labelOf = (id: string) => el().querySelector(id)!.closest('mat-form-field')!.querySelector('mat-label')!.textContent!.trim();
 
-  it('offers the lifetimes and scopes, labelled, 90 days and the MCP server picked', async () => {
+  it('offers the lifetimes and scopes, labeled, 90 days and the MCP server picked', async () => {
     http.expectOne(listUrl).flush([]);
     await settle();
 

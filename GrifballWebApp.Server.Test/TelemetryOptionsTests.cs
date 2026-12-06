@@ -91,7 +91,7 @@ public class TelemetryOptionsTests
             Assert.That(options.ServiceName, Is.EqualTo("grif-test"));
             Assert.That(options.OtlpEndpoint, Is.EqualTo(new Uri("http://otel-collector:4317")));
             Assert.That(options.Environment, Is.EqualTo("test"));
-            // The deprecated key is normalised to the current one, not sent twice.
+            // The deprecated key is normalized to the current one, not sent twice.
             Assert.That(options.ResourceAttributes.ContainsKey("deployment.environment"), Is.False);
             Assert.That(options.ResourceAttributes["deployment.environment.name"], Is.EqualTo("test"));
         }

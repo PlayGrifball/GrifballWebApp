@@ -10,7 +10,7 @@ import { typed } from './mockApi.mts';
 // ngx-drag-drop uses native HTML5 drag and drop. The drag() helper below uses real
 // pointer input (mouse down, stepped moves, mouse up); Playwright's Chromium turns
 // that into native dragstart/dragover/drop events carrying a real DataTransfer, so
-// no events are synthesised. (locator.dragTo() works as well.)
+// no events are synthesized. (locator.dragTo() works as well.)
 
 const SEASON_ID = 7;
 
@@ -112,7 +112,7 @@ async function poolNames(page: Page): Promise<string[]> {
 
 /**
  * Real pointer drag: press on the source, move in small steps, release over the target
- * (its centre, or `at` relative to its top-left corner). Chromium turns this into native
+ * (its center, or `at` relative to its top-left corner). Chromium turns this into native
  * dragstart/dragenter/dragover/drop events with a real DataTransfer.
  */
 async function drag(source: Locator, target: Locator, at?: { x: number; y: number }): Promise<void> {
@@ -158,7 +158,7 @@ test('moves a drafted player from one team to another', async ({ page }) => {
 test('moves a pick to the end of its own team (intended: picks are not reordered mid-list)', async ({ page }) => {
   const calls = await openTeamBuilder(page);
 
-  // Intended behaviour: re-dropping a pick on its own team moves it to the last round.
+  // Intended behavior: re-dropping a pick on its own team moves it to the last round.
   // The players area deliberately has no placeholder, so a drop never carries an
   // insertion index and the pick is appended.
   await drag(teamPlayer(page, 'Red Team', 'Player Pat'), playersArea(page, 'Red Team'));

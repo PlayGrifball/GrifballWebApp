@@ -6,7 +6,7 @@ import { chooseOption, optionLabels, selectedText } from './matSelect';
 
 @Component({
   imports: [MatFormFieldModule, MatSelectModule],
-  template: `<mat-form-field><mat-label>Colour</mat-label><mat-select><mat-option value="red">Red</mat-option><mat-option value="blue">Blue</mat-option></mat-select></mat-form-field>`,
+  template: `<mat-form-field><mat-label>Color</mat-label><mat-select><mat-option value="red">Red</mat-option><mat-option value="blue">Blue</mat-option></mat-select></mat-form-field>`,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 class HostComponent {}

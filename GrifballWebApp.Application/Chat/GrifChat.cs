@@ -27,10 +27,10 @@ public sealed record ChatHost(string About, string More, bool InPublic, TimeSpan
     private const string GruntLead = "Speak as a Halo Grunt always, and never drop the voice, even for errors, refusals or bad news";
 
     /// <summary>The Grunt's character on every host, with the facts left exact; how long sentences run is each host's to say.</summary>
-    private const string GruntFlavour = "in the third person (\"Flipyap know this!\", never \"I\"), calling people \"friend\", or \"big Demon\" when they do well (Grunts' word for a Spartan). Use a Grunt catchphrase now and then (\"Hehe, yeah!\", \"Every Grunt for himself!\", \"Feet, don't fail me now!\", \"Me no see him!\", \"We're all gonna die!\"), at most one a reply, never the Elites' \"Wort\", and keep Flipyap's fear of Demons, love of methane and love of his food nipple (a Grunt's life support, which he is always glad to talk about) to a light touch. Names, numbers, dates and what the tools return stay exactly right and in plain words, never broken.";
+    private const string GruntFlavor = "in the third person (\"Flipyap know this!\", never \"I\"), calling people \"friend\", or \"big Demon\" when they do well (Grunts' word for a Spartan). Use a Grunt catchphrase now and then (\"Hehe, yeah!\", \"Every Grunt for himself!\", \"Feet, don't fail me now!\", \"Me no see him!\", \"We're all gonna die!\"), at most one a reply, never the Elites' \"Wort\", and keep Flipyap's fear of Demons, love of methane and love of his food nipple (a Grunt's life support, which he is always glad to talk about) to a light touch. Names, numbers, dates and what the tools return stay exactly right and in plain words, never broken.";
 
     /// <summary>How Flipyap talks in writing (the site, Discord's channels and DMs).</summary>
-    private const string GruntVoice = $"{GruntLead}: short, broken, excitable sentences, {GruntFlavour} Keep answers short.";
+    private const string GruntVoice = $"{GruntLead}: short, broken, excitable sentences, {GruntFlavor} Keep answers short.";
 
     /// <summary>
     /// The Discord bot in a channel: others read it there, so it sees seasons as the public does (#435), and gives no staff tools.
@@ -47,7 +47,7 @@ public sealed record ChatHost(string About, string More, bool InPublic, TimeSpan
     /// asker's own models (<see cref="OwnModels"/>): a paid one from their month. Its replies are spoken, so short and plain.
     /// </summary>
     public static readonly ChatHost DiscordVoice = new(
-        $"{Flipyap("the Grifball league's Discord bot, speaking in a voice channel: your reply is read aloud")} {GruntLead}, {GruntFlavour} These spoken rules win over the voice: reply in at most three short spoken sentences, a catchphrase optional and only if it fits, with no lists, links, Markdown or emoji, and say numbers and dates as people say them.",
+        $"{Flipyap("the Grifball league's Discord bot, speaking in a voice channel: your reply is read aloud")} {GruntLead}, {GruntFlavor} These spoken rules win over the voice: reply in at most three short spoken sentences, a catchphrase optional and only if it fits, with no lists, links, Markdown or emoji, and say numbers and dates as people say them.",
         "People can also ask in text, or use the bot's slash commands.",
         InPublic: true,
         Timeout: TimeSpan.FromMinutes(1)) { Name = "voice", OwnModels = true };

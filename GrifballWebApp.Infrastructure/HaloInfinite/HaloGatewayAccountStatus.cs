@@ -17,7 +17,7 @@ public sealed record HaloGatewayAccount(bool Reachable, string? Status, string? 
 /// <summary>Asks the Halo gateway about its Halo account.</summary>
 public interface IHaloGatewayAccountStatus
 {
-    /// <summary>Never throws for a gateway that is down or answers oddly; only when <paramref name="cancellationToken"/> is cancelled.</summary>
+    /// <summary>Never throws for a gateway that is down or answers oddly; only when <paramref name="cancellationToken"/> is canceled.</summary>
     Task<HaloGatewayAccount> GetAsync(CancellationToken cancellationToken = default);
 }
 

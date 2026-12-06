@@ -28,7 +28,7 @@ public class OnDemandRunDto
 {
     public DateTime FiredAt { get; init; }
     public double DurationMs { get; init; }
-    /// <summary>Succeeded, Failed, Cancelled or Skipped.</summary>
+    /// <summary>Succeeded, Failed, Canceled or Skipped.</summary>
     public required string Result { get; init; }
     public string? Error { get; init; }
     /// <summary>What the job reported (its JobRunReport): its summary, and its metrics as JSON. Not sent to pages.</summary>

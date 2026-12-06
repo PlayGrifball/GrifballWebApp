@@ -422,7 +422,7 @@ public class DatabaseConversionTests
     }
 
     // Stopped partway (Ctrl+C, or SIGTERM as Kubernetes stops the pod): 130, the target it created dropped, and no error
-    // logged by the command or the converter, on every server (SqlClient's cancelled command is a SqlException)
+    // logged by the command or the converter, on every server (SqlClient's canceled command is a SqlException)
     [Test]
     public async Task Command_WhenStoppedMidCopy_Returns130AndDropsTheTarget()
     {
