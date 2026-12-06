@@ -1,0 +1,101 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import type { ECharts } from 'echarts/core';
+import { ChartComponent, ChartOption } from './chart.component';
+import { CHART_ENGINE, ChartEngine, loadCharts } from './loadCharts';
+
+describe('ChartComponent', () => {
+  const bars: ChartOption = colors => ({
+    xAxis: { type: 'category', data: ['A', 'B'] },
+    yAxis: { type: 'value' },
+    series: [{ type: 'bar', data: [3, 5], itemStyle: { color: colors.accent } }],
+  });
+
+  function create(engine: () => Promise<ChartEngine> = loadCharts): ComponentFixture<ChartComponent> {
+    TestBed.configureTestingModule({ providers: [{ provide: CHART_ENGINE, useValue: engine }] });
+    const fixture = TestBed.createComponent(ChartComponent);
+    fixture.componentRef.setInput('option', bars);
+    fixture.componentRef.setInput('label', 'Goals by player');
+    fixture.componentRef.setInput('height', '200px');
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    return fixture;
+  }
+  async function drawn(fixture: ComponentFixture<ChartComponent>): Promise<void> {
+    for (let i = 0; i < 5; i++) {
+      await fixture.whenStable();
+      await new Promise(resolve => setTimeout(resolve));
+      fixture.detectChanges();
+    }
+  }
+  const svg = (f: ComponentFixture<ChartComponent>) => (f.nativeElement as HTMLElement).querySelector('svg');
+
+  afterEach(() => {
+    document.documentElement.style.removeProperty('--hud-accent');
+    delete document.documentElement.dataset['themeEra'];
+  });
+
+  it('is one image to screen readers, named by its label, in a box of its height before it is drawn', () => {
+    const fixture = create(() => new Promise(() => undefined));
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.getAttribute('role')).toBe('img');
+    expect(host.getAttribute('aria-label')).toBe('Goals by player');
+    expect((host.querySelector('.chart__box') as HTMLElement).style.height).toBe('200px');
+    expect(svg(fixture)).toBeNull();
+  });
+
+  it('draws the chart in SVG, in the theme\'s accent', async () => {
+    const fixture = create();
+    await drawn(fixture);
+    expect(svg(fixture)).not.toBeNull();
+    const accent = getComputedStyle(document.documentElement).getPropertyValue('--hud-accent').trim() || '#E8922D';
+    expect(svg(fixture)!.innerHTML.toLowerCase()).toContain(`fill="${accent.toLowerCase()}"`);
+  });
+
+  it('draws again in the new theme when the page\'s theme changes', async () => {
+    const fixture = create();
+    await drawn(fixture);
+    document.documentElement.style.setProperty('--hud-accent', '#7CCBFF');
+    await drawn(fixture);
+    expect(svg(fixture)!.innerHTML.toLowerCase()).toContain('fill="#7ccbff"');
+  });
+
+  it('draws again when its option changes', async () => {
+    const fixture = create();
+    await drawn(fixture);
+    fixture.componentRef.setInput('option', ((colors) => ({ ...bars(colors), xAxis: { type: 'category', data: ['Zed', 'Yan'] } })) as ChartOption);
+    await drawn(fixture);
+    expect(svg(fixture)!.textContent).toContain('Zed');
+  });
+
+  it('says which data point was clicked', async () => {
+    let chart: ECharts | undefined;
+    const fixture = create(async () => {
+      const real = await loadCharts();
+      return { init: element => (chart = real.init(element)) };
+    });
+    const clicks: unknown[] = [];
+    fixture.componentInstance.pointClick.subscribe(click => clicks.push(click));
+    await drawn(fixture);
+    // ECharts' own event, as a click on the second bar sends it
+    (chart as unknown as { trigger(name: string, params: unknown): void }).trigger('click', { seriesName: 'series0', name: 'B', dataIndex: 1, value: 5 });
+    expect(clicks).toEqual([{ seriesName: 'series0', name: 'B', dataIndex: 1, value: 5 }]);
+  });
+
+  it('lets go of the chart when it is destroyed, even before ECharts has loaded', async () => {
+    let release!: (engine: ChartEngine) => void;
+    let made = 0;
+    const fixture = create(() => new Promise(resolve => (release = resolve)));
+    fixture.destroy();
+    release({ init: () => { made++; return {} as ECharts; } });
+    await new Promise(resolve => setTimeout(resolve));
+    expect(made).toBe(0);
+  });
+
+  it('disposes of a drawn chart when it is destroyed', async () => {
+    const fixture = create();
+    await drawn(fixture);
+    const box = (fixture.nativeElement as HTMLElement).querySelector('.chart__box') as HTMLElement;
+    fixture.destroy();
+    expect(box.querySelector('svg')).toBeNull();
+  });
+});
