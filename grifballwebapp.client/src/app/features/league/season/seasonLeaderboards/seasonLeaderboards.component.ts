@@ -18,6 +18,7 @@ import {
   type StatPhase,
 } from '../seasonPlayerStats/seasonLeaderboard';
 import { SeasonTabsComponent } from '../seasonTabs/seasonTabs.component';
+import { SeasonChartsComponent } from '../seasonCharts/seasonCharts.component';
 import { SeasonLeaderboardsStore } from './seasonLeaderboards.store';
 
 export const SEASON_CARD_LIMIT = 15;
@@ -57,6 +58,7 @@ export function describeSeasonLeaderboards(summary: SeasonSummaryDto): PageDescr
     BackfilledBannerComponent,
     DataNoticeComponent,
     SkeletonComponent,
+    SeasonChartsComponent,
   ],
   templateUrl: './seasonLeaderboards.component.html',
   styleUrl: './seasonLeaderboards.component.scss',
@@ -98,7 +100,8 @@ export class SeasonLeaderboardsComponent {
 
   private readonly activePhase = computed<StatPhase>(() => this.isTournament() ? 'all' : this.phase());
 
-  private readonly phaseRows = computed(() => {
+  /** The phase's lines as they are, a line per player and team. */
+  readonly phaseRows = computed(() => {
     const phase = this.activePhase();
     const all = this.stats();
     return phase === 'all' ? all : all.filter(p => p.isPlayoffs === (phase === 'playoffs'));
@@ -115,7 +118,19 @@ export class SeasonLeaderboardsComponent {
     return map;
   });
 
-  private readonly inPhase = computed(() => combineByUser(this.phaseRows()));
+  /** The phase's stats, a row per player. */
+  readonly inPhase = computed(() => combineByUser(this.phaseRows()));
+
+  /** The stats the season has: the cards' metrics a player has a value of. */
+  readonly metrics = computed<MetricDefinition[]>(() => {
+    const rows = this.inPhase();
+    return CARD_METRICS
+      .filter(m => (!m.requiresBall || this.showBall()) && (!m.requiresGrabs || this.showGrabs()))
+      .filter(m => rows.some(r => {
+        const v = m.value(r);
+        return v != null && v !== 0;
+      }));
+  });
 
   readonly activePhaseQueryParam = computed<StatPhase | undefined>(() => {
     const p = this.activePhase();
@@ -128,14 +143,8 @@ export class SeasonLeaderboardsComponent {
       return [];
     const query = this.query().trim().toLowerCase();
     const teamsByUser = this.teamsByUser();
-    const metrics = CARD_METRICS.filter(m =>
-      (!m.requiresBall || this.showBall()) && (!m.requiresGrabs || this.showGrabs()));
 
-    return metrics
-      .filter(m => rows.some(r => {
-        const v = m.value(r);
-        return v != null && v !== 0;
-      }))
+    return this.metrics()
       .map(metric => {
         const ranked = rankSeasonStats(rows, metric.id, 'desc');
         const filtered = query

@@ -52,3 +52,8 @@ export function fade(color: string, from = 0.35): { type: 'linear'; x: number; y
 export function chartNumber(value: number): string {
   return Number.isInteger(value) ? value.toLocaleString('en-US') : value.toFixed(2);
 }
+
+/** Text as it may go in a tooltip's HTML (a gamertag or team name is anyone's to choose). */
+export function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+}

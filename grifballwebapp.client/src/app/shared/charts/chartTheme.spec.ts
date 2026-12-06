@@ -1,4 +1,4 @@
-import { axis, chartNumber, fade, themeOption } from './chartTheme';
+import { axis, chartNumber, escapeHtml, fade, themeOption } from './chartTheme';
 import { DEFAULT_HUD_COLORS } from './hudColors';
 
 describe('chartTheme', () => {
@@ -27,5 +27,9 @@ describe('chartTheme', () => {
   it('labels whole numbers as they are and others to two places', () => {
     expect(chartNumber(1200)).toBe('1,200');
     expect(chartNumber(1.236)).toBe('1.24');
+  });
+
+  it('escapes a name for a tooltip\'s HTML', () => {
+    expect(escapeHtml(`<b>Tom & "Jerry"'s</b>`)).toBe('&lt;b&gt;Tom &amp; &quot;Jerry&quot;&#39;s&lt;/b&gt;');
   });
 });
