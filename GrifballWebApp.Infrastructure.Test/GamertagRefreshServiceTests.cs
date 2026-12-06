@@ -211,7 +211,6 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
     [TestCase("nothing")]
     [TestCase("unauthorized")]
     [TestCase("forbidden")]
-    [TestCase("timeout")]
     public async Task RefreshAll_NoUsableAnswer_IsAFailedBatch_NotSplit(string how)
     {
         await AddAccounts();
@@ -219,7 +218,6 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
         {
             "unauthorized" => Error(401),
             "forbidden" => Error(403),
-            "timeout" => throw new TaskCanceledException("timed out"),
             _ => null!,
         });
 
@@ -292,7 +290,6 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
         Assert.That(error!.Message, Is.EqualTo(GamertagRefreshService.Unknown));
     }
 
-    [TestCase(429)]
     [TestCase(500)]
     public async Task RefreshAll_ABatchThatCantBeAsked_FailsTheRun_KeepingTheRest(int code)
     {
@@ -702,5 +699,265 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
         var checks = await Service().CheckAsync("Old Name");
 
         Assert.That(checks.Single().Now, Is.EqualTo("Real Again"));
+    }
+
+    private async Task<Dictionary<long, (bool HaloErrors, bool NoLongerResolves, DateTime? Since, DateTime CheckedAt)>> Broken()
+        => await Context.XboxUserGamertagChecks.AsNoTracking().ToDictionaryAsync(c => c.XboxUserID, c => (c.HaloErrors, c.NoLongerResolves, c.HaloErrorsSince, c.CheckedAt));
+
+    private async Task StampBroken(long xuid, DateTime at)
+    {
+        Context.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.FirstBroken(xuid, at));
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+    }
+
+    /// <summary>Halo answers a server error whenever the broken account is asked about, alone or among others.</summary>
+    private void FirstIsBroken(int code = 500)
+        => _halo.Users(Arg.Any<IEnumerable<string>>()).Returns(call =>
+            call.Arg<IEnumerable<string>>().Contains(First.ToString()) ? Error(code) : Users(Second, "Newer"));
+
+    [TestCase(500)]
+    [TestCase(503)]
+    public async Task RefreshAll_ABatchWithAServerError_IsSplit_AndTheOneAccountItCantAnswerIsMarkedBroken(int code)
+    {
+        await AddAccounts();
+        FirstIsBroken(code);
+
+        var report = await Service(batchSize: 2).RefreshAllAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((report.Checked, report.Broken, report.FailedBatches), Is.EqualTo((1, 1, 0)));
+            Assert.That((await Context.XboxUsers.AsNoTracking().SingleAsync(x => x.XboxUserID == Second)).Gamertag, Is.EqualTo("Newer"));
+            Assert.That(await Broken(), Is.EqualTo(new Dictionary<long, (bool, bool, DateTime?, DateTime)> { [First] = (true, true, Now, Now), [Second] = (false, false, null, Now) }));
+            Assert.That(_waits, Is.EqualTo(new[] { TimeSpan.FromSeconds(12), TimeSpan.FromSeconds(12), TimeSpan.FromSeconds(12) }), "Every call after the first waits its turn");
+        }
+        await _halo.ReceivedWithAnyArgs(4).Users(default!);
+    }
+
+    [Test]
+    public async Task RefreshAll_AFlaggedAccountsNeverDoomsAnotherBatch_OnlyItselfIsLost()
+    {
+        var names = new Dictionary<string, string> { [First.ToString()] = "Old Name", [Second.ToString()] = "Same", ["2535400000000004"] = "Fourth" };
+        const long Third = 2535400000000003;
+        const long Fourth = 2535400000000004;
+        await AddAccounts();
+        Context.XboxUsers.AddRange(XboxUser.FromXbox(Third, "Third"), XboxUser.FromXbox(Fourth, "Fourth"));
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+        _halo.Users(Arg.Any<IEnumerable<string>>()).Returns(call =>
+            call.Arg<IEnumerable<string>>().Contains(Third.ToString()) ? Error(500) : new HaloApiResultContainer<List<GruntUser>, HaloApiErrorContainer>(call.Arg<IEnumerable<string>>().Select(x => new GruntUser { xuid = x, gamertag = names[x] }).ToList(), null!));
+
+        var report = await Service(batchSize: 4).RefreshAllAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((report.Checked, report.Broken, report.FailedBatches), Is.EqualTo((3, 1, 0)));
+            Assert.That((await Broken()).Where(b => b.Value.HaloErrors).Select(b => b.Key), Is.EqualTo(new[] { Third }));
+        }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task RefreshAll_WhenHaloIsSimplyDown_DoesNotSpendACallOnEveryAccount_AndMarksNothing(bool unreachable)
+    {
+        await AddAccounts();
+        Context.XboxUsers.AddRange(XboxUser.FromXbox(2535400000000003, "Third"), XboxUser.FromXbox(2535400000000004, "Fourth"));
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+        _halo.Users(Arg.Any<IEnumerable<string>>()).Returns<HaloApiResultContainer<List<GruntUser>, HaloApiErrorContainer>>(_ =>
+            unreachable ? throw new HttpRequestException("down") : Error(503));
+
+        var error = await Assert.ThrowsAsync<GamertagRefreshException>(() => Service(batchSize: 4).RefreshAllAsync());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(error!.Message, Does.StartWith("1 batches"));
+            Assert.That(await Broken(), Is.Empty);
+            Assert.That(_waits, Is.EqualTo(new[] { TimeSpan.FromSeconds(12), TimeSpan.FromSeconds(12) }));
+        }
+        await _halo.ReceivedWithAnyArgs(3).Users(default!);
+    }
+
+    [Test]
+    public async Task RefreshAll_AnAccountAskedAloneThatFailsOnlyOnce_IsNotBroken()
+    {
+        await AddAccounts();
+        Answers(First, Error(500), Users(First, "New Name"));
+        Answers(Second, Users(Second, "Same"));
+
+        var report = await Service().RefreshAllAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((report.Checked, report.Broken), Is.EqualTo((2, 0)));
+            Assert.That((await Broken()).Values.Select(b => b.HaloErrors), Has.All.False);
+        }
+    }
+
+    [Test]
+    public async Task RefreshAll_WithNoAnswerAnywhereYet_AServerErrorAloneIsNotProofOfABrokenAccount()
+    {
+        Context.XboxUsers.Add(XboxUser.FromXbox(First, "Old Name"));
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+        _halo.Users(Arg.Any<IEnumerable<string>>()).Returns(Error(500));
+
+        await Assert.ThrowsAsync<GamertagRefreshException>(() => Service().RefreshAllAsync());
+
+        Assert.That(await Broken(), Is.Empty);
+    }
+
+    [Test]
+    public async Task RefreshAll_LeavesOutAccountsWithHaloErrors_UntilAMonthHasPassed()
+    {
+        await AddAccounts();
+        await StampBroken(First, Now.AddDays(-29));
+        Answers(Second, Users(Second, "Same"));
+
+        var report = await Service().RefreshAllAsync();
+
+        Assert.That((report.Checked, report.Broken), Is.EqualTo((1, 0)));
+        await _halo.DidNotReceive().Users(Arg.Is<IEnumerable<string>>(x => x.Contains(First.ToString())));
+    }
+
+    [Test]
+    public async Task RefreshAll_AsksABrokenAccountAgainAlone_AfterTheMainLoop_AndARealAnswerClearsBothFlags()
+    {
+        await AddAccounts();
+        await StampBroken(First, Now.AddDays(-31));
+        Answers(First, Users(First, "New Name"));
+        Answers(Second, Users(Second, "Same"));
+
+        var report = await Service(batchSize: 5).RefreshAllAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((report.Checked, report.Renamed.Count, report.Recovered, report.Broken), Is.EqualTo((2, 1, 1, 0)));
+            Assert.That(await Broken(), Is.EqualTo(new Dictionary<long, (bool, bool, DateTime?, DateTime)> { [First] = (false, false, null, Now), [Second] = (false, false, null, Now) }));
+            Assert.That((await Context.XboxUsers.AsNoTracking().SingleAsync(x => x.XboxUserID == First)).Gamertag, Is.EqualTo("New Name"));
+            Assert.That(await HistoryOf(First), Is.EqualTo(OldName));
+            Assert.That(_waits, Is.EqualTo(new[] { TimeSpan.FromSeconds(12) }), "The re-ask waits its turn after the main loop's call");
+        }
+        Received.InOrder(() =>
+        {
+            _halo.Users(Arg.Is<IEnumerable<string>>(x => x.Single() == Second.ToString()));
+            _halo.Users(Arg.Is<IEnumerable<string>>(x => x.Single() == First.ToString()));
+        });
+    }
+
+    [Test]
+    public async Task RefreshAll_ABrokenAccountThatStillErrors_KeepsItsFlags_AndOnlyItsCheckTimeMoves()
+    {
+        await AddAccounts();
+        await StampBroken(First, Now.AddDays(-40));
+        Answers(First, Error(503));
+        Answers(Second, Users(Second, "Same"));
+
+        var report = await Service(batchSize: 5).RefreshAllAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((report.Broken, report.Recovered, report.FailedBatches), Is.EqualTo((1, 0, 0)));
+            Assert.That((await Broken())[First], Is.EqualTo((true, true, (DateTime?)Now.AddDays(-40), Now)));
+        }
+    }
+
+    [TestCase("throttled")]
+    [TestCase("unreachable")]
+    public async Task RefreshAll_AThrottleOrAnOutageDuringTheReAsk_ChangesNothing(string how)
+    {
+        await AddAccounts();
+        await StampBroken(First, Now.AddDays(-40));
+        Answers(Second, Users(Second, "Same"));
+        _halo.Users(Arg.Is<IEnumerable<string>>(x => x.First() == First.ToString()))
+            .Returns<HaloApiResultContainer<List<GruntUser>, HaloApiErrorContainer>>(_ => how == "throttled" ? Error(429) : throw new HttpRequestException("down"));
+
+        var report = await Service(batchSize: 5).RefreshAllAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((report.Broken, report.Recovered, report.FailedBatches), Is.EqualTo((0, 0, 0)));
+            Assert.That((await Broken())[First], Is.EqualTo((true, true, (DateTime?)Now.AddDays(-40), Now.AddDays(-40))));
+        }
+    }
+
+    [Test]
+    public async Task RefreshAll_WhenTheRunGaveUp_DoesNotReAskBrokenAccounts()
+    {
+        await AddAccounts();
+        await StampBroken(First, Now.AddDays(-40));
+        _halo.Users(Arg.Any<IEnumerable<string>>()).Returns(Error(429));
+
+        await Assert.ThrowsAsync<GamertagRefreshException>(() => Service().RefreshAllAsync());
+
+        await _halo.DidNotReceive().Users(Arg.Is<IEnumerable<string>>(x => x.Contains(First.ToString())));
+    }
+
+    [Test]
+    public async Task RefreshAll_LogsCountsOnly_NeverAGamertagOrAnXuid()
+    {
+        await AddAccounts();
+        FirstIsBroken();
+
+        await Service(batchSize: 2).RefreshAllAsync();
+
+        var said = _log.Collector.GetSnapshot().Select(r => r.Message).ToList();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(said, Has.Some.Matches<string>(m => m.Contains("1 accounts") && m.Contains("server error")));
+            Assert.That(said, Has.None.Contain(First.ToString()).And.None.Contain("Old Name").And.None.Contain(Second.ToString()));
+        }
+    }
+
+    [Test]
+    public async Task Check_AnAccountWithHaloErrors_SaysHaloReturnsAnErrorForIt_AndKeepsTheFlags()
+    {
+        await AddAccounts();
+        await StampBroken(First, Now.AddDays(-40));
+        Answers(First, Error(500));
+
+        var error = await Assert.ThrowsAsync<GamertagClaimException>(() => Service().CheckAsync("Old Name"));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(error!.Message, Is.EqualTo(GamertagRefreshService.HaloReturnsAnError));
+            Assert.That((await Broken())[First], Is.EqualTo((true, true, (DateTime?)Now.AddDays(-40), Now)));
+        }
+    }
+
+    [Test]
+    public async Task Check_AnAccountWithHaloErrorsThatHaloNowAnswers_ClearsTheFlags()
+    {
+        await AddAccounts();
+        await StampBroken(First, Now.AddDays(-2));
+        Answers(First, Users(First, "New Name"));
+
+        var checks = await Service().CheckAsync("Old Name");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(checks.Single().Now, Is.EqualTo("New Name"));
+            Assert.That((await Broken())[First], Is.EqualTo((false, false, (DateTime?)null, Now)));
+        }
+    }
+
+    [Test]
+    public async Task Check_AnAccountWithHaloErrors_IsAskedAlone_NotAmongTheOthersTheNameFinds()
+    {
+        const long Third = 2535400000000003;
+        var past = XboxUser.FromXbox(First, "Shared");
+        past.Renamed("Other", Now.AddDays(-9));
+        Context.XboxUsers.AddRange(past, XboxUser.FromXbox(Third, "Shared"));
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+        await StampBroken(First, Now.AddDays(-2));
+        _halo.Users(Arg.Any<IEnumerable<string>>()).Returns(call =>
+            call.Arg<IEnumerable<string>>().Contains(First.ToString()) ? Error(500) : Users(Third, "Shared"));
+
+        var checks = await Service().CheckAsync("Shared");
+
+        Assert.That(checks.Select(c => c.XboxUserID), Is.EqualTo(new[] { Third }));
+        await _halo.DidNotReceive().Users(Arg.Is<IEnumerable<string>>(x => x.Count() > 1));
     }
 }
