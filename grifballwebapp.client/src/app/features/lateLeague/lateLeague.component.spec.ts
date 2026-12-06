@@ -53,14 +53,17 @@ describe('LateLeagueComponent', () => {
     kdRatio: 1.25, kdSpread: 10, carrierKills: 7, ...overrides,
   });
 
+  /** The signed-in user (null: signed out). */
+  const me = signal<number | null>(null);
   const el = () => fixture.nativeElement as HTMLElement;
   const rows = () => Array.from(el().querySelectorAll('tbody tr')).map(r => Array.from(r.querySelectorAll('td')).map(td => td.textContent!.trim()));
 
   beforeEach(() => {
     stubSourceButton(LateLeagueComponent);
     staff.set(false);
+    me.set(null);
     TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([]),
-      { provide: AccountService, useValue: { isEventOrganizer: staff, isSysAdmin: signal(false) } }] });
+      { provide: AccountService, useValue: { isEventOrganizer: staff, isSysAdmin: signal(false), personID: me } }] });
     TestBed.overrideComponent(LateLeagueComponent, {
       remove: { imports: [LateLeagueQueueComponent, LateLeagueLowPriorityComponent, LateLeagueEventsComponent, LateLeagueStaffMatchesComponent, LateLeagueStaffQueueComponent, LateLeaguePlayerToolsComponent] },
       add: { imports: [LateLeagueQueueStubComponent, LateLeagueLowPriorityStubComponent, LateLeagueEventsStubComponent, LateLeagueStaffMatchesStubComponent, LateLeagueStaffQueueStubComponent, LateLeaguePlayerToolsStubComponent] },
@@ -212,6 +215,25 @@ describe('LateLeagueComponent', () => {
       ['-', 'Nothing Given', '-', '-', '-', '-', '-', '-'],
     ]);
     expect(section('late-league-ladder').querySelector('tbody a')!.getAttribute('href')).toBe('/profile/5');
+  });
+
+  it('charts the ladder by league, lowest first, marking the signed-in player\'s league', async () => {
+    const rank = (userID: number, league: string, mmr: number): MatchmakingLadderRankDto => ({
+      userID, gamertag: `P${userID}`, position: null, division: null, league, rank: null, leaguePoints: null, streak: null, mmr, wins: null, losses: null,
+    });
+    me.set(6);
+    fixture.componentRef.setInput('matchmakingSeasonID', '2');
+    fixture.detectChanges();
+    http.expectOne('/api/late-league/seasons/2').flush({
+      season: season(2, { gameCount: 0, playerCount: 0, ladderCount: 3 }),
+      players: [],
+      ladder: [rank(5, 'Diamond', 1500), rank(6, 'Gold 2', 1100), rank(7, 'Gold 1', 1200)],
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(section('late-league-ladder').querySelector('app-chart')!.getAttribute('aria-label'))
+      .toBe('Players by league on the ladder, lowest first: Gold 2, Diamond 1. You finished in Gold.');
   });
 
   it('leaves the ladder out of a season that has none', async () => {

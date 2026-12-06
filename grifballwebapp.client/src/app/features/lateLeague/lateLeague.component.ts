@@ -9,6 +9,8 @@ import { LateLeaguePlayerToolsComponent } from './lateLeaguePlayerTools/lateLeag
 import { AccountService } from '@core/auth/account.service';
 import { LateLeagueEventsComponent } from './lateLeagueEvents/lateLeagueEvents.component';
 import type { MatchmakingLadderRankDto, MatchmakingPlayerStatDto } from '@api/models';
+import { ChartComponent } from '@shared/charts/chart.component';
+import { ladderOption, ladderTiers, tierOf } from './lateLeagueCharts';
 import { LateLeagueStore } from './lateLeague.store';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.component';
@@ -20,7 +22,7 @@ import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.compone
  */
 @Component({
   selector: 'app-late-league',
-  imports: [RouterLink, DatePipe, NgTemplateOutlet, LateLeagueQueueComponent, LateLeagueLowPriorityComponent, LateLeagueEventsComponent, LateLeagueStaffMatchesComponent, LateLeagueStaffQueueComponent, LateLeaguePlayerToolsComponent, SkeletonComponent, SourceButtonComponent],
+  imports: [RouterLink, DatePipe, NgTemplateOutlet, LateLeagueQueueComponent, LateLeagueLowPriorityComponent, LateLeagueEventsComponent, LateLeagueStaffMatchesComponent, LateLeagueStaffQueueComponent, LateLeaguePlayerToolsComponent, SkeletonComponent, SourceButtonComponent, ChartComponent],
   templateUrl: './lateLeague.component.html',
   styleUrl: './lateLeague.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -43,6 +45,13 @@ export class LateLeagueComponent {
   readonly queue = this.store.queue;
   readonly seasons = this.store.seasons;
   readonly detail = this.store.detail;
+  /** The season's ladder by league, for its chart. */
+  readonly tiers = computed(() => ladderTiers(this.detail()?.ladder ?? []));
+  /** The signed-in player's league on the ladder, marked on its chart. */
+  private readonly myTier = computed(() => tierOf(this.detail()?.ladder.find(r => r.userID === this.account.personID())?.league ?? null));
+  readonly ladderChart = computed(() => this.tiers().length > 1 ? ladderOption(this.tiers(), this.myTier()) : null);
+  readonly ladderLabel = computed(() => 'Players by league on the ladder, lowest first: ' + this.tiers().map(t => `${t.tier} ${t.players}`).join(', ')
+    + (this.myTier() ? `. You finished in ${this.myTier()}.` : ''));
   /** What the page shows has loaded, or failed to. */
   readonly loaded = this.store.loaded;
 

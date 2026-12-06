@@ -60,6 +60,9 @@
         <section class="hud-section" aria-labelledby="late-league-ladder">
           <h2 id="late-league-ladder" class="hud-h2">Ladder</h2>
           <p class="hud-muted intro">Where each player finished on the season's ranked ladder, as its spreadsheet records it.</p>
+          @if (ladderChart(); as chart) {
+            <app-chart class="ladder-chart" [option]="chart" [label]="ladderLabel()" height="300px" />
+          }
           <div class="hud-table-wrap" tabindex="0" role="region" aria-label="Ladder"> <!-- //NOSONAR(S6845): a scrollable region, focusable so a keyboard can scroll it -->
             <table class="board">
               <thead>
