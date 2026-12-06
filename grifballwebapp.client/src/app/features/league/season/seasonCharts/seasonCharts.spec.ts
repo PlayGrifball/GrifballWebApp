@@ -54,7 +54,7 @@ describe('seasonCharts', () => {
       const option = carryOption(axes)(colors);
       const series = option.series as { name: string; data: { point: unknown }[] }[];
       expect(series.map(s => [s.name, s.data.length])).toEqual([['Reds & Co', 2], ['No team', 1]]);
-      const tooltip = (option.tooltip as { formatter: (p: unknown) => string }).formatter(series[0].data[0]);
+      const tooltip = (option.tooltip as { formatter: (p: unknown) => string }).formatter({ data: series[0].data[0] });
       expect(tooltip).toContain('&lt;A&gt;');
       expect(tooltip).toContain('Reds &amp; Co');
     });
