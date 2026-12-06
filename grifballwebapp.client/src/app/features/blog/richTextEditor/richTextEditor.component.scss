@@ -17,8 +17,9 @@
   background: color-mix(in srgb, var(--hud-accent) 25%, transparent);
 }
 
-// The pickers' labels sit on their outline, half above it
+// The pickers' labels sit on their outline, half above it: room for them, also between a phone's rows
 .toolbar {
+  row-gap: 12px;
   padding-top: 12px;
 }
 
