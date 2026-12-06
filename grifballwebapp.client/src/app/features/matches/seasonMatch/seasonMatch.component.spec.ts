@@ -479,7 +479,7 @@ describe('SeasonMatchComponent reporting', () => {
       ],
     }));
     const label = (title: string) => Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.lobby-chart'))
-      .find(c => c.querySelector('.lobby-chart__title')!.textContent!.includes(title))?.querySelector('app-chart')?.getAttribute('aria-label');
+      .find(c => c.querySelector('h3')!.textContent!.includes(title))?.querySelector('app-chart')?.getAttribute('aria-label');
     expect(label('Series flow')).toBe('Series flow, Reds against Blues: Game 1 3 to 1, Game 2 0 to 3');
     component.selectedGameTab.set(1);
     fixture.detectChanges();
