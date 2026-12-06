@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 import { msText, TelemetryComponent, waterfall } from './telemetry.component';
 import { formatValue, niceMax } from './lineChart.component';
 import type { LogEntryDto, MetricsDto, SpanDto, TelemetryStatusDto, TraceDto, TraceSummaryDto } from '@api/models';
+import { chooseOption, selectedText } from '@shared/testing/matSelect';
 
 const allOn: TelemetryStatusDto = { serviceName: 'grif-prod', logs: true, metrics: true, traces: true };
 
@@ -80,9 +81,9 @@ describe('TelemetryComponent', () => {
   });
 
   const el = () => fixture.nativeElement as HTMLElement;
-  /** The select its <label> names by the label's text. */
-  const labeled = (text: string) => [...el().querySelectorAll<HTMLLabelElement>('label.tm-field')]
-    .find(l => l.querySelector('.hud-label')?.textContent?.trim() === text)!.querySelector<HTMLSelectElement>('select')!;
+  /** The mat-select its field's label names. */
+  const labeled = (text: string) => [...el().querySelectorAll('mat-form-field')]
+    .find(f => f.querySelector('mat-label')?.textContent?.trim() === text)!.querySelector('mat-select')!;
   const text = (e: Element | null) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim();
   const button = (label: string) => Array.from(el().querySelectorAll<HTMLButtonElement>('button')).find(b => text(b) === label)!;
 
@@ -139,9 +140,8 @@ describe('TelemetryComponent', () => {
     create();
     await open();
 
-    const select = labeled('Last');
-    select.value = '1440';
-    select.dispatchEvent(new Event('change'));
+    expect(await selectedText(fixture, labeled('Last'))).toBe('1 h');
+    chooseOption(fixture, labeled('Last'), '24 h');
     const again = await request('/api/telemetry/metrics');
     expect(again.request.params.get('minutes')).toBe('1440');
     again.flush(metrics);
@@ -307,11 +307,6 @@ describe('TelemetryComponent', () => {
       await settle();
       return r.request.params;
     };
-    const select = (label: string, value: string) => {
-      const s = labeled(label);
-      s.value = value;
-      s.dispatchEvent(new Event('change'));
-    };
     const noLogs = { entries: [], truncated: false };
 
     button('Refresh').click();
@@ -328,7 +323,7 @@ describe('TelemetryComponent', () => {
     expect((await reply('/api/telemetry/logs', noLogs)).getAll('level')).toEqual(['warn']);
     button('warn').click();
     expect((await reply('/api/telemetry/logs', noLogs)).has('level')).toBeFalse();
-    select('Lines', '500');
+    chooseOption(fixture, labeled('Lines'), '500');
     expect((await reply('/api/telemetry/logs', noLogs)).get('limit')).toBe('500');
     button('Refresh').click();
     await reply('/api/telemetry/logs', noLogs);

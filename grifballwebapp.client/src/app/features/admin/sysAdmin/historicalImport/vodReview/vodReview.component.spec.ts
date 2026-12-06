@@ -5,6 +5,7 @@ import { of, Subject, throwError } from 'rxjs';
 import { VodService } from '@api/services/vod.service';
 import type { VodReviewDto } from '@api/models';
 import { suggestion, VodReviewComponent } from './vodReview.component';
+import { chooseOption, optionLabels, selectedText } from '@shared/testing/matSelect';
 
 function review(id: number, changes: Partial<VodReviewDto> = {}): VodReviewDto {
   return {
@@ -107,18 +108,25 @@ describe('VodReviewComponent', () => {
     button('Link VOD 1').click();
     await settle();
     expect(api.getVodLinkSeasons).toHaveBeenCalled();
-    const season = el().querySelector<HTMLSelectElement>('#vr-season')!;
-    expect(el().querySelector('label[for="vr-season"]')).not.toBeNull();
-    expect(season.selectedOptions[0].textContent!.trim()).withContext('The suggestion preselected').toBe('Summer League 2026');
+    const season = el().querySelector('#vr-season')!;
+    expect(season.closest('mat-form-field')!.querySelector('mat-label')!.textContent!.trim()).toBe('Season');
+    expect(await selectedText(fixture, season)).withContext('The suggestion preselected').toBe('Summer League 2026');
+    expect(optionLabels(fixture, season)).toEqual(['Choose a season', 'Summer League 2026', 'Fall League 2026']);
     const boxes = () => Array.from(el().querySelectorAll<HTMLInputElement>('.vr-team input'));
     expect(boxes().map(b => b.checked)).toEqual([true, false]);
 
-    const match = el().querySelector<HTMLSelectElement>('#vr-match')!;
-    match.value = '90';
-    match.dispatchEvent(new Event('change'));
+    const match = el().querySelector('#vr-match')!;
+    expect(await selectedText(fixture, match)).toBe('No match');
+    chooseOption(fixture, match, 'Low IQ vs Reach for the Balls · Oct 3, 2026');
     await settle();
     expect(boxes().map(b => b.checked)).toEqual([true, true]);
 
+    boxes()[0].click();
+    await settle();
+    chooseOption(fixture, match, 'No match');
+    expect(fixture.componentInstance.seasonMatchID()).toBeNull();
+    chooseOption(fixture, match, 'Low IQ vs Reach for the Balls · Oct 3, 2026');
+    await settle();
     boxes()[0].click();
     await settle();
     byText('Save link').click();
@@ -136,16 +144,15 @@ describe('VodReviewComponent', () => {
     expect(byText('Save link').disabled).toBeTrue();
     expect(el().querySelector('#vr-match')).withContext('No season yet').toBeNull();
 
-    const season = el().querySelector<HTMLSelectElement>('#vr-season')!;
-    season.value = '6';
-    season.dispatchEvent(new Event('change'));
+    const season = el().querySelector('#vr-season')!;
+    expect(await selectedText(fixture, season)).toBe('Choose a season');
+    chooseOption(fixture, season, 'Fall League 2026');
     await settle();
     expect(api.getVodLinkOptions).toHaveBeenCalledWith({ seasonID: 6 });
     expect(el().querySelector('.vr-teams')!.textContent).toContain('This season has no teams.');
     expect(byText('Save link').disabled).toBeFalse();
 
-    season.value = '';
-    season.dispatchEvent(new Event('change'));
+    chooseOption(fixture, season, 'Choose a season');
     await settle();
     expect(fixture.componentInstance.seasonID()).toBeNull();
     fixture.componentInstance.save();

@@ -6,6 +6,7 @@ import { provideRouter } from '@angular/router';
 import { provideLuxonDatetimeAdapter } from '@ng-matero/extensions-luxon-adapter';
 import { EditUserComponent } from './editUser.component';
 import { UserResponseDto } from '../userResponseDto';
+import { chooseOption, selectedText } from "@shared/testing/matSelect";
 
 describe('EditUserComponent', () => {
   let fixture: ComponentFixture<EditUserComponent>;
@@ -277,16 +278,14 @@ describe('EditUserComponent', () => {
 
   it("edits the region, which the import then keeps", async () => {
     await load();
-    const select = el().querySelector<HTMLSelectElement>("#eu-region")!;
-    expect(el().querySelector("label[for=\"eu-region\"]")).not.toBeNull();
-    expect(select.selectedOptions[0].textContent!.trim()).toBe("Not set");
-    select.value = "7";
-    select.dispatchEvent(new Event("change"));
+    const select = el().querySelector("#eu-region")!;
+    expect(select.closest("mat-form-field")!.querySelector("mat-label")!.textContent!.trim()).toBe("Region");
+    expect(await selectedText(fixture, select)).toBe("Not set");
+    chooseOption(fixture, select, "Europe");
     expect(component.model().regionID).toBe(7);
-    select.value = "";
-    select.dispatchEvent(new Event("change"));
+    chooseOption(fixture, select, "Not set");
     expect(component.model().regionID).toBeNull();
-    component.setRegion("3");
+    chooseOption(fixture, select, "East North America");
     spyOn(console, 'error');
     component.onSubmit();
     const req = http.expectOne(r => r.method === 'POST' && /^\/api\/users\/\d+$/.test(r.url));

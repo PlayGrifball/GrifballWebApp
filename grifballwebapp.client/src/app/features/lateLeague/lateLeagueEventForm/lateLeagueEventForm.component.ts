@@ -4,6 +4,7 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 import { Router, RouterLink } from '@angular/router';
 import type { LateLeagueEventDto, LateLeagueEventMetric } from '@api/models';
 import { fromLeagueInput, toLeagueInput } from '@shared/leagueTime';
@@ -19,7 +20,7 @@ export function optionalID(value: string | number | undefined): number | undefin
 /** Making a Late League event, or changing one: its name, description, window (typed and shown in league time; the API takes UTC), metric, minimum games and, for a medal event, its medal. */
 @Component({
   selector: 'app-late-league-event-form',
-  imports: [ReactiveFormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, SkeletonComponent],
+  imports: [ReactiveFormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule, SkeletonComponent],
   templateUrl: './lateLeagueEventForm.component.html',
   styleUrl: './lateLeagueEventForm.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

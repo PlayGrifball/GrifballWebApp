@@ -72,8 +72,11 @@ h2 {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
+  // The provider's label sits on its outline, half above it
+  padding-top: 8px;
 
-  label { display: flex; align-items: center; gap: 8px; }
   // As tall as every other input: a finger's tap target
-  input[type="text"], select { min-height: var(--hud-input-height); padding: 0 12px; background: var(--hud-well); color: inherit; border: 1px solid var(--hud-border); }
+  input[type="text"] { min-height: var(--hud-input-height); padding: 0 12px; background: var(--hud-well); color: inherit; border: 1px solid var(--hud-border); }
 }
+
+.linked-add__provider { width: min(100%, 240px); }

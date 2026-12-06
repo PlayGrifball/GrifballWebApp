@@ -3,6 +3,8 @@ import { Location, isPlatformBrowser } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatSelectModule } from '@angular/material/select';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
 import type { ExternalLoginDto, ExternalProviderDto, LinkedLoginsDto } from '@api/models';
@@ -21,7 +23,7 @@ export type LinkedLogins = LinkedLoginsDto;
  */
 @Component({
   selector: 'app-linked-accounts',
-  imports: [MatButtonModule, MatCheckboxModule, ReactiveFormsModule, SkeletonComponent],
+  imports: [MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatSelectModule, ReactiveFormsModule, SkeletonComponent],
   templateUrl: './linkedAccounts.component.html',
   styleUrl: './linkedAccounts.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

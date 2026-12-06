@@ -54,6 +54,21 @@ A new rule above gets a case there.
 A deliberate exception is disabled on the line with the reason:
 `<!-- eslint-disable-next-line @angular-eslint/template/<rule> -- <why> -->`.
 
+## Select boxes
+
+A list of choices is Angular Material's `<mat-select>`, in a `<mat-form-field appearance="outline">` with a
+`<mat-label>` (or an `aria-label` where the row's own text says what it is), never a native `<select>`: the browser draws
+a native select's list itself, out of the theme's reach. Lint fails on one in any template, inline templates included
+(`no-restricted-syntax` in `eslint.config.mjs`), and `verifyTemplates.mjs`, run after ESLint, fails if the rule stops
+catching one. It also searches the source, so one the rule cannot see (inside an ICU expression, or under an
+`eslint-disable`) fails too.
+
+- In a row of other controls (a filter bar, a toolbar), `class="hud-field-inline"` makes the field as tall as the
+  site's other inputs; give it `subscriptSizing="dynamic"` too.
+- A choice whose value is `null` ("All leagues", "Not set") needs `[canSelectNullableOptions]="true"`, or picking it
+  empties the list.
+- Specs open, read and pick from one with `@shared/testing/matSelect`.
+
 ## Components and stores
 
 A component that talks to the server does it through its store: an `@Injectable()` class next to it

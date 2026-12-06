@@ -1,6 +1,8 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatSelectModule } from '@angular/material/select';
 import type { LinkVodRequest, VodReviewDto } from '@api/models';
 import { VodReviewStore } from './vodReview.store';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
@@ -19,7 +21,7 @@ export function suggestion(vod: VodReviewDto): string | null {
  */
 @Component({
   selector: 'app-vod-review',
-  imports: [DatePipe, MatCheckboxModule, SkeletonComponent],
+  imports: [DatePipe, MatCheckboxModule, MatFormFieldModule, MatSelectModule, SkeletonComponent],
   templateUrl: './vodReview.component.html',
   styleUrl: './vodReview.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -71,15 +73,14 @@ export class VodReviewComponent {
     this.editing.set(null);
   }
 
-  chooseSeason(value: string): void {
-    this.seasonID.set(value ? Number(value) : null);
+  chooseSeason(seasonID: number | null): void {
+    this.seasonID.set(seasonID);
     this.seasonMatchID.set(null);
     this.teamIDs.set([]);
   }
 
   /** A match brings its two teams. */
-  chooseMatch(value: string): void {
-    const id = value ? Number(value) : null;
+  chooseMatch(id: number | null): void {
     this.seasonMatchID.set(id);
     const match = this.optionsValue()?.matches.find(m => m.seasonMatchID === id);
     if (match)

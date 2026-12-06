@@ -2,14 +2,18 @@
   <h2 id="pv-heading" class="pv-heading">Where did this come from?</h2>
   <p class="pv-note">The cells of the archive's sheets a row was made from, the ones the latest import read it from, and what changed it. A user's include the placeholders merged into them.</p>
   <form class="pv-form" [formGroup]="form" (ngSubmit)="lookUp()">
-    <label class="pv-label" for="pv-entity">Type</label>
-    <select id="pv-entity" class="pv-select" formControlName="entity">
-      @for (e of entities; track e) {
-        <option [value]="e">{{e}}</option>
-      }
-    </select>
-    <label class="pv-label" for="pv-key">ID</label>
-    <input id="pv-key" formControlName="key" class="pv-input" type="text" autocomplete="off" placeholder="4182" />
+    <mat-form-field appearance="outline" class="hud-field-inline pv-field" subscriptSizing="dynamic">
+      <mat-label>Type</mat-label>
+      <mat-select id="pv-entity" formControlName="entity">
+        @for (e of entities; track e) {
+          <mat-option [value]="e">{{e}}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" class="hud-field-inline pv-field pv-field--key" subscriptSizing="dynamic">
+      <mat-label>ID</mat-label>
+      <input matInput id="pv-key" formControlName="key" type="text" autocomplete="off" placeholder="4182" />
+    </mat-form-field>
     <button type="submit" class="hud-btn hud-btn--primary pv-btn">Look up</button>
   </form>
   @if (query(); as q) {

@@ -6,6 +6,8 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { ProfileIdentityComponent } from './profileIdentity.component';
 import { ProfilePictureRefresh } from '@shared/profilePicture/profilePictureRefresh.service';
 import type { GamertagClaimDto } from '@api/models';
+import { REGIONS } from '@shared/regions';
+import { chooseOption, optionLabels, selectedText } from '@shared/testing/matSelect';
 
 function claim(id: number, changes: Partial<GamertagClaimDto> = {}): GamertagClaimDto {
   return {
@@ -60,13 +62,13 @@ describe('ProfileIdentityComponent', () => {
   it('shows the region, labeled, and saves a new one', async () => {
     http.expectOne(claimsUrl).flush([]);
     await settle();
-    const select = el().querySelector<HTMLSelectElement>('#pi-region')!;
-    expect(el().querySelector('label[for="pi-region"]')).not.toBeNull();
-    expect(select.selectedOptions[0].textContent!.trim()).toBe('East North America');
+    const select = el().querySelector('#pi-region')!;
+    expect(el().querySelector('#pi-region')!.closest('mat-form-field')!.querySelector('mat-label')!.textContent!.trim()).toBe('Where you play from');
+    expect(await selectedText(fixture, select)).toBe('East North America');
+    expect(optionLabels(fixture, select)).toEqual(['Not set', ...REGIONS.map(r => r.regionName)]);
     let changed = 0;
     fixture.componentInstance.changed.subscribe(() => changed++);
-    select.value = '2';
-    select.dispatchEvent(new Event('change'));
+    chooseOption(fixture, select, 'Central North America');
     const save = http.expectOne('/api/me/region');
     expect(save.request.body).toEqual({ regionID: 2 });
     save.flush(null, { status: 204, statusText: 'No Content' });
@@ -78,13 +80,13 @@ describe('ProfileIdentityComponent', () => {
     fixture.componentRef.setInput('profilePicture', 'GamerPicture');
     http.expectOne(claimsUrl).flush([]);
     await settle();
-    const select = el().querySelector<HTMLSelectElement>('#pi-picture')!;
-    expect(el().querySelector('label[for="pi-picture"]')).not.toBeNull();
-    expect(select.selectedOptions[0].textContent!.trim()).toBe('My gamer picture');
+    const select = el().querySelector('#pi-picture')!;
+    expect(el().querySelector('#pi-picture')!.closest('mat-form-field')!.querySelector('mat-label')!.textContent!.trim()).toBe('What shows next to your name');
+    expect(await selectedText(fixture, select)).toBe('My gamer picture');
     let changed = 0;
     fixture.componentInstance.changed.subscribe(() => changed++);
-    select.value = 'Emblem';
-    select.dispatchEvent(new Event('change'));
+    chooseOption(fixture, select, 'My Halo emblem');
+    expect(select.getAttribute('aria-disabled')).withContext('Saving').toBe('true');
     const save = http.expectOne('/api/me/profile-picture');
     expect(save.request.body).toEqual({ profilePicture: 'Emblem' });
     save.flush(null, { status: 204, statusText: 'No Content' });
@@ -94,15 +96,13 @@ describe('ProfileIdentityComponent', () => {
   it("offers the Spartan's headshot first, and it is what shows by default", async () => {
     http.expectOne(claimsUrl).flush([]);
     await settle();
-    const select = el().querySelector<HTMLSelectElement>('#pi-picture')!;
-    const options = Array.from(select.options).map(o => [o.value, o.textContent!.trim()]);
-    expect(options[0]).toEqual(['Spartan', "My Spartan's headshot"]);
-    expect(select.selectedOptions[0].value).toBe('Spartan');
-    select.value = 'Emblem';
-    select.dispatchEvent(new Event('change'));
+    const select = el().querySelector('#pi-picture')!;
+    expect(optionLabels(fixture, select)[0]).toBe("My Spartan's headshot");
+    expect(await selectedText(fixture, select)).toBe("My Spartan's headshot");
+    chooseOption(fixture, select, 'My Halo emblem');
     http.expectOne('/api/me/profile-picture').flush(null, { status: 204, statusText: 'No Content' });
-    select.value = 'Spartan';
-    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    chooseOption(fixture, select, "My Spartan's headshot");
     const save = http.expectOne('/api/me/profile-picture');
     expect(save.request.body).toEqual({ profilePicture: 'Spartan' });
     save.flush(null, { status: 204, statusText: 'No Content' });
@@ -111,14 +111,15 @@ describe('ProfileIdentityComponent', () => {
   it("offers the Spartan's full body, neutral or in its in-game pose, and saves it", async () => {
     http.expectOne(claimsUrl).flush([]);
     await settle();
-    const select = el().querySelector<HTMLSelectElement>('#pi-picture')!;
-    expect(Array.from(select.options).map(o => o.value)).toEqual(['Spartan', 'NeutralBody', 'StanceBody', 'Emblem', 'GamerPicture']);
-    for (const profilePicture of ['NeutralBody', 'StanceBody']) {
-      select.value = profilePicture;
-      select.dispatchEvent(new Event('change'));
+    const select = el().querySelector('#pi-picture')!;
+    expect(optionLabels(fixture, select)).toEqual(["My Spartan's headshot", 'My Spartan, full body (neutral pose)',
+      'My Spartan, full body (in-game pose)', 'My Halo emblem', 'My gamer picture']);
+    for (const [label, profilePicture] of [['My Spartan, full body (neutral pose)', 'NeutralBody'], ['My Spartan, full body (in-game pose)', 'StanceBody']]) {
+      chooseOption(fixture, select, label);
       const save = http.expectOne('/api/me/profile-picture');
       expect(save.request.body).toEqual({ profilePicture });
       save.flush(null, { status: 204, statusText: 'No Content' });
+      fixture.detectChanges();
     }
   });
 
@@ -128,9 +129,7 @@ describe('ProfileIdentityComponent', () => {
     fixture.componentRef.setInput('xboxUserID', 2533274791234);
     http.expectOne(claimsUrl).flush([]);
     await settle();
-    const select = el().querySelector<HTMLSelectElement>('#pi-picture')!;
-    select.value = 'Emblem';
-    select.dispatchEvent(new Event('change'));
+    chooseOption(fixture, el().querySelector('#pi-picture')!, 'My Halo emblem');
     expect(changed).not.toHaveBeenCalled();
 
     http.expectOne('/api/me/profile-picture').flush(null, { status: 204, statusText: 'No Content' });
@@ -142,25 +141,25 @@ describe('ProfileIdentityComponent', () => {
     fixture.componentRef.setInput('profilePicture', 'GamerPicture');
     http.expectOne(claimsUrl).flush([]);
     await settle();
-    const select = el().querySelector<HTMLSelectElement>('#pi-picture')!;
-    select.value = 'Emblem';
-    select.dispatchEvent(new Event('change'));
+    const select = el().querySelector('#pi-picture')!;
+    chooseOption(fixture, select, 'My Halo emblem');
+    expect(await selectedText(fixture, select)).toBe('My Halo emblem');
     http.expectOne('/api/me/profile-picture').flush({ title: 'No.' }, { status: 400, statusText: 'Bad Request' });
-    expect(select.value).toBe('GamerPicture');
+    expect(await selectedText(fixture, select)).toBe('My gamer picture');
   });
 
   it('clears the region, and says when it cannot be saved', async () => {
     http.expectOne(claimsUrl).flush([]);
     await settle();
-    const select = el().querySelector<HTMLSelectElement>('#pi-region')!;
-    select.value = '';
-    select.dispatchEvent(new Event('change'));
+    const select = el().querySelector('#pi-region')!;
+    chooseOption(fixture, select, 'Not set');
     const clear = http.expectOne('/api/me/region');
     expect(clear.request.body).toEqual({ regionID: null });
     clear.flush(null, { status: 204, statusText: 'No Content' });
     expect(snackBar.open).toHaveBeenCalledWith('Region cleared.', 'Close');
-    select.value = '1';
-    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(await selectedText(fixture, select)).toBe('Not set');
+    chooseOption(fixture, select, 'West North America');
     http.expectOne('/api/me/region').flush('There is no such region', { status: 400, statusText: 'Bad Request' });
     expect(snackBar.open).toHaveBeenCalledWith('There is no such region', 'Close');
   });

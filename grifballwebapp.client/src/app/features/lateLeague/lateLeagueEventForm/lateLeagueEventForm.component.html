@@ -31,11 +31,11 @@
         </mat-form-field>
         <mat-form-field appearance="outline">
           <mat-label>Ranked by</mat-label>
-          <select matNativeControl formControlName="metric">
+          <mat-select formControlName="metric">
             @for (option of metrics; track option.value) {
-              <option [value]="option.value">{{option.label}}</option>
+              <mat-option [value]="option.value">{{option.label}}</mat-option>
             }
-          </select>
+          </mat-select>
         </mat-form-field>
         <mat-form-field appearance="outline">
           <mat-label>Minimum games to be ranked</mat-label>
@@ -46,12 +46,12 @@
       @if (isMedal()) {
         <mat-form-field appearance="outline">
           <mat-label>Medal</mat-label>
-          <select matNativeControl formControlName="medalID">
-            <option [ngValue]="null">Pick a medal</option>
+          <mat-select formControlName="medalID" [canSelectNullableOptions]="true">
+            <mat-option [value]="null">Pick a medal</mat-option>
             @for (medal of medals(); track medal.medalID) {
-              <option [ngValue]="medal.medalID">{{medal.medalName}}</option>
+              <mat-option [value]="medal.medalID">{{medal.medalName}}</mat-option>
             }
-          </select>
+          </mat-select>
         </mat-form-field>
         @if (medalsFailed()) {
           <div class="hud-empty hud-empty--error" role="alert">Failed to load the medals</div>

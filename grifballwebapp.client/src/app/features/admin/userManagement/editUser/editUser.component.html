@@ -62,15 +62,15 @@
           <app-error-message [control]="userForm.controls['gamertag']" />
         </mat-form-field>
 
-        <div class="eu-region">
-          <label class="eu-region-label" for="eu-region">Region</label>
-          <select id="eu-region" class="eu-region-select" (change)="setRegion($any($event.target).value)">
-            <option value="" [selected]="model().regionID == null">Not set</option>
+        <mat-form-field appearance="outline">
+          <mat-label>Region</mat-label>
+          <mat-select id="eu-region" [value]="model().regionID ?? null" [canSelectNullableOptions]="true" (selectionChange)="setRegion($event.value)">
+            <mat-option [value]="null">Not set</mat-option>
             @for (r of regions; track r.regionID) {
-              <option [value]="r.regionID" [selected]="r.regionID === model().regionID">{{r.regionName}}</option>
+              <mat-option [value]="r.regionID">{{r.regionName}}</mat-option>
             }
-          </select>
-        </div>
+          </mat-select>
+        </mat-form-field>
       </div>
     </section>
 

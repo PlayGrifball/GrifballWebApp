@@ -1,4 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatSelectModule } from '@angular/material/select';
 import type { SpartanProfileDto } from '@api/models';
 import { SpartanViewerComponent } from '../spartanViewer/spartanViewer.component';
 
@@ -11,7 +13,7 @@ export interface SpartanPose {
 /** A user's rendered Spartan: the pictures and the 3D model that anyone can turn around. */
 @Component({
   selector: 'app-spartan-showcase',
-  imports: [SpartanViewerComponent],
+  imports: [MatFormFieldModule, MatSelectModule, SpartanViewerComponent],
   templateUrl: './spartanShowcase.component.html',
   styleUrl: './spartanShowcase.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -57,7 +59,7 @@ export class SpartanShowcaseComponent {
     if (!this.poses().some(p => p.clip === this.picked())) this.picked.set(null);
   }
 
-  choose(event: Event): void {
-    this.picked.set((event.target as HTMLSelectElement).value);
+  choose(clip: string): void {
+    this.picked.set(clip);
   }
 }
