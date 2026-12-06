@@ -83,6 +83,7 @@
                 <h2 id="team-stats" class="hud-h2">Player stats</h2>
             }
             <app-season-player-stats #stats class="team-stats" [class.team-stats--shown]="stats.hasRows()" [seasonID]="seasonID()" [teamID]="teamID()" />
+            <app-team-share [players]="stats.stats()" />
 
             <h2 id="team-matches" class="hud-h2">Matches</h2>
             @if (matchesFirstLoad()) {

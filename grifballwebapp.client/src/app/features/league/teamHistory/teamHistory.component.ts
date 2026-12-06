@@ -1,6 +1,8 @@
-import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, computed } from '@angular/core';
 import { RouterModule } from '@angular/router';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
+import { ChartComponent } from '@shared/charts/chart.component';
+import { franchiseOption, franchiseSeasons } from '../teamCharts';
 import type { TeamHistoryDto, TeamHistorySeasonDto, TeamPagePlayerDto } from '@api/models';
 import { describePage, PageDescription, plural } from '@shared/pageMeta';
 import { TeamHistoryStore } from './teamHistory.store';
@@ -24,7 +26,7 @@ export function describeTeamHistory(history: TeamHistoryDto): PageDescription {
  */
 @Component({
   selector: 'app-team-history',
-  imports: [RouterModule, SkeletonComponent],
+  imports: [RouterModule, SkeletonComponent, ChartComponent],
   templateUrl: './teamHistory.component.html',
   styleUrl: './teamHistory.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -39,6 +41,11 @@ export class TeamHistoryComponent {
   readonly history = this.store.history;
   readonly loaded = this.store.loaded;
   readonly failed = this.store.failed;
+  /** The franchise season by season, oldest first, for its chart: from two seasons. */
+  readonly chartSeasons = computed(() => franchiseSeasons(this.history()?.seasons ?? []));
+  readonly chart = computed(() => this.chartSeasons().length >= 2 ? franchiseOption(this.chartSeasons()) : null);
+  readonly chartLabel = computed(() => 'Record by season: ' + this.chartSeasons()
+    .map(s => `${s.name} ${s.wins}-${s.losses}${s.titles.length ? ', champions' : ''}`).join('; '));
 
   constructor() {
     this.store.teamID.use(this.teamID);
