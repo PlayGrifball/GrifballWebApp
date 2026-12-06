@@ -6,6 +6,9 @@ import type { HaloItemDto, SpartanCatalog, SpartanProfileDto } from '@api/models
 import { SPARTAN_SCENE, SpartanScene } from '../spartanViewer/spartanScene';
 import { ProfileSpartanComponent } from './profileSpartan.component';
 
+/** A choice with the default body (Medium, no prosthetics). */
+const noBody = { bodyType: null, leftArm: null, rightArm: null, leftLeg: null, rightLeg: null };
+
 const stateUrl = '/api/me/spartan';
 const items: HaloItemDto[] = [
   { id: 1, type: 'ArmorCoating', name: 'Ashen', styleId: 3, hasImage: true },
@@ -23,8 +26,8 @@ const catalog: SpartanCatalog = {
       { key: 'helmet', kind: 'REGION', region: 1, pieces: [{ name: 'Eod', permutation: 1 }, { name: null, permutation: 2 }] },
       { key: 'wheel', kind: 'OTHER', region: 2, pieces: [{ name: 'Round', permutation: 1 }] },
       { key: 'unnamed', kind: 'REGION', region: 3, pieces: [{ name: null, permutation: 1 }] },
-    ] },
-    { name: 'Mark V', regions: [] },
+    ], body: { bodyTypes: ['Small', 'Medium', 'Large'], leftArm: ['None', 'Extremity', 'Half', 'Full'], rightArm: ['None', 'Full'], leftLeg: ['None', 'Full'], rightLeg: ['None'] } },
+    { name: 'Mark V', regions: [], body: null },
   ],
   weapons: [
     { name: 'VK78 Commando Rifle', coreType: 'WeaponCommando', tags: [-40348340], coatings: ['5', '6'] },
@@ -103,7 +106,7 @@ describe('ProfileSpartanComponent', () => {
   });
 
   it('says the chosen Spartan shows, and offers going back to the equipped set', async () => {
-    await load(profile({ choice: { core: 'Mark VII', armor: null, parts: null, coating: null, visor: null, disableDamage: false, weaponCoatings: null } }));
+    await load(profile({ choice: { core: 'Mark VII', armor: null, parts: null, coating: null, visor: null, disableDamage: false, weaponCoatings: null, ...noBody } }));
     expect(text()).toContain('Showing the Spartan you chose.');
     button('Use my equipped set')!.click();
     http.expectOne({ method: 'POST', url: '/api/me/spartan/clear' }).flush(null, { status: 204, statusText: 'No Content' });
@@ -153,7 +156,7 @@ describe('ProfileSpartanComponent', () => {
     http.expectOne('/api/spartan/catalog').flush({ ...catalog, cores: [{ name: 'Mark VII', regions: [
       { key: 'l_hand', kind: 'REGION', region: 1, pieces: [{ name: 'Grip', permutation: 1 }] },
       { key: 'r_hand', kind: 'REGION', region: 2, pieces: [{ name: 'Grip', permutation: 1 }] },
-    ] }] });
+    ], body: null }] });
     http.expectOne('/api/spartan/items').flush([]);
     await fixture.whenStable();
     fixture.detectChanges();
@@ -186,7 +189,7 @@ describe('ProfileSpartanComponent', () => {
   });
 
   it('opens the chooser with what is chosen now, after loading the catalog', async () => {
-    await load(profile({ choice: { core: 'Mark VII', armor: { helmet: 'Eod' }, parts: null, coating: '3', visor: 'Mirror', disableDamage: true, weaponCoatings: null } }));
+    await load(profile({ choice: { core: 'Mark VII', armor: { helmet: 'Eod' }, parts: null, coating: '3', visor: 'Mirror', disableDamage: true, weaponCoatings: null, ...noBody } }));
     button('Choose a Spartan')!.click();
     fixture.detectChanges();
     expect(text()).toContain('Loading what you can choose from');
@@ -224,14 +227,43 @@ describe('ProfileSpartanComponent', () => {
     button('Save')!.click();
     fixture.detectChanges();
     const save = http.expectOne({ method: 'POST', url: stateUrl });
-    expect(save.request.body).toEqual({ core: 'Mark VII', armor: { helmet: 'Eod' }, parts: null, coating: '3', visor: 'Mirror', disableDamage: false, weaponCoatings: null });
+    expect(save.request.body).toEqual({ core: 'Mark VII', armor: { helmet: 'Eod' }, parts: null, coating: '3', visor: 'Mirror', disableDamage: false, weaponCoatings: null, ...noBody });
     save.flush('', { status: 200, statusText: 'OK' });
     http.expectOne({ method: 'GET', url: stateUrl }).flush(profile());
     expect(el().querySelector('form')).toBeNull();
   });
 
+  it('offers the body options the core has, under names a player knows, and saves the picked ones', async () => {
+    await openForm(profile());
+    pick('#spartan-core', 'Mark VII');
+    expect(offered('#spartan-body-bodyType')).toEqual(['', 'Small', 'Large']);
+    expect(offered('#spartan-body-leftArm')).toEqual(['', 'Extremity', 'Half', 'Full']);
+    expect(text()).toContain('Prosthetic forearm and hand');
+    expect(el().querySelector('#spartan-body-rightLeg')).toBeNull();
+    pick('#spartan-body-bodyType', 'Large');
+    pick('#spartan-body-leftArm', 'Half');
+    pick('#spartan-body-leftLeg', 'Full');
+    expect(trigger('#spartan-body-leftLeg').textContent).toContain('Prosthetic leg');
+    button('Save')!.click();
+    const save = http.expectOne({ method: 'POST', url: stateUrl });
+    expect(save.request.body).toEqual(jasmine.objectContaining({ bodyType: 'Large', leftArm: 'Half', rightArm: null, leftLeg: 'Full', rightLeg: null }));
+    save.flush('', { status: 200, statusText: 'OK' });
+    http.expectOne({ method: 'GET', url: stateUrl }).flush(profile());
+  });
+
+  it('opens with the saved body, and leaves it out for a core that cannot show it', async () => {
+    await openForm(profile({ choice: { core: 'Mark VII', armor: null, parts: null, coating: null, visor: null, disableDamage: true, weaponCoatings: null, ...noBody, bodyType: 'Small', rightArm: 'Full' } }));
+    expect(picked('#spartan-body-bodyType')).toBe('Small');
+    expect(picked('#spartan-body-rightArm')).toBe('Full');
+    expect(picked('#spartan-body-leftArm')).toBe('');
+    pick('#spartan-core', 'Mark V');
+    expect(el().querySelector('#spartan-body-bodyType')).toBeNull();
+    button('Save')!.click();
+    expect(http.expectOne({ method: 'POST', url: stateUrl }).request.body).toEqual(jasmine.objectContaining(noBody));
+  });
+
   it('offers a coating for the weapon its stance holds and for the hammer and sword, and keeps those chosen for other weapons', async () => {
-    await openForm(profile({ weapon: 'VK78 Commando Rifle', choice: { core: 'Mark VII', armor: null, parts: null, coating: null, visor: null, disableDamage: true, weaponCoatings: { 'Other Gun': '3' } } }));
+    await openForm(profile({ weapon: 'VK78 Commando Rifle', choice: { core: 'Mark VII', armor: null, parts: null, coating: null, visor: null, disableDamage: true, weaponCoatings: { 'Other Gun': '3' }, ...noBody } }));
     expect(offered('#spartan-coating-VK78-Commando-Rifle')).toEqual(['', '5', '6']);
     expect(text()).toContain('VK78 Commando Rifle coating');
     expect(text()).toContain('Gravity Hammer coating');
@@ -246,7 +278,7 @@ describe('ProfileSpartanComponent', () => {
   });
 
   it('drops a weapon coating when Equipped in Halo is picked', async () => {
-    await openForm(profile({ weapon: 'VK78 Commando Rifle', choice: { core: 'Mark VII', armor: null, parts: null, coating: null, visor: null, disableDamage: true, weaponCoatings: { 'VK78 Commando Rifle': '5' } } }));
+    await openForm(profile({ weapon: 'VK78 Commando Rifle', choice: { core: 'Mark VII', armor: null, parts: null, coating: null, visor: null, disableDamage: true, weaponCoatings: { 'VK78 Commando Rifle': '5' }, ...noBody } }));
     expect(picked('#spartan-coating-VK78-Commando-Rifle')).toBe('5');
     pick('#spartan-coating-VK78-Commando-Rifle', '');
     fixture.componentInstance.save();
@@ -276,7 +308,7 @@ describe('ProfileSpartanComponent', () => {
 
   it('keeps the saved parts only while the core is the same', async () => {
     const parts = [{ region: 'helmet', permutation: 3 }] as never;
-    await openForm(profile({ choice: { core: 'Mark VII', armor: null, parts, coating: null, visor: null, disableDamage: false, weaponCoatings: null } }));
+    await openForm(profile({ choice: { core: 'Mark VII', armor: null, parts, coating: null, visor: null, disableDamage: false, weaponCoatings: null, ...noBody } }));
     button('Save')!.click();
     const same = http.expectOne({ method: 'POST', url: stateUrl });
     expect(same.request.body.parts).toEqual(parts);
@@ -291,7 +323,7 @@ describe('ProfileSpartanComponent', () => {
 
   const twoHelmetCores: SpartanCatalog = { ...catalog, cores: ['Mark VII', 'Chimera'].map(name => ({ name, regions: [
     { key: 'helmet', kind: 'REGION', region: 1, pieces: [{ name: 'Eod', permutation: 1 }, { name: 'Owl', permutation: 2 }] },
-  ] })) };
+  ], body: null })) };
 
   async function openWith(p: SpartanProfileDto, offeredCatalog: SpartanCatalog): Promise<void> {
     await load(p);
@@ -322,7 +354,7 @@ describe('ProfileSpartanComponent', () => {
   });
 
   it('keeps a piece picked after the editor was opened again', async () => {
-    await openWith(profile({ choice: { core: 'Mark VII', armor: { helmet: 'Eod' }, parts: null, coating: null, visor: null, disableDamage: true, weaponCoatings: null } }), twoHelmetCores);
+    await openWith(profile({ choice: { core: 'Mark VII', armor: { helmet: 'Eod' }, parts: null, coating: null, visor: null, disableDamage: true, weaponCoatings: null, ...noBody } }), twoHelmetCores);
     button('Choose a Spartan')!.click();
     fixture.detectChanges();
     pick('#spartan-helmet', 'Owl');
@@ -336,7 +368,7 @@ describe('ProfileSpartanComponent', () => {
       { key: 'helmet', kind: 'REGION', region: 2, pieces: [{ name: 'Eod', permutation: 1 }, { name: hidden, permutation: 2 }] },
     ];
     const armor = { helmet: hidden, l_shoulder_pad: hidden };
-    await openWith(profile({ choice: { core: 'Mark VII', armor, parts: null, coating: null, visor: null, disableDamage: true, weaponCoatings: null } }),
+    await openWith(profile({ choice: { core: 'Mark VII', armor, parts: null, coating: null, visor: null, disableDamage: true, weaponCoatings: null, ...noBody } }),
       { ...catalog, cores: [{ name: 'Mark VII', regions }] });
     expect(trigger('#spartan-helmet').textContent).toContain('Your current pick');
     expect(savedArmor()).toEqual(armor);
@@ -375,7 +407,7 @@ describe('ProfileSpartanComponent', () => {
   });
 
   it('clears the choice from the component and closes the form', async () => {
-    await openForm(profile({ choice: { core: 'Mark VII', armor: null, parts: null, coating: null, visor: null, disableDamage: false, weaponCoatings: null } }));
+    await openForm(profile({ choice: { core: 'Mark VII', armor: null, parts: null, coating: null, visor: null, disableDamage: false, weaponCoatings: null, ...noBody } }));
     fixture.componentInstance.reset();
     fixture.detectChanges();
     expect(el().querySelector('form')).toBeNull();
