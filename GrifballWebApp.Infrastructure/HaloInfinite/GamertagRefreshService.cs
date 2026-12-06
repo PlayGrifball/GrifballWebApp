@@ -158,7 +158,7 @@ public partial class GamertagRefreshService
         if (text.Length >= XuidLength && long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var xuid))
             return await _context.XboxUsers.Where(x => x.XboxUserID == xuid).Select(x => x.XboxUserID).ToListAsync(ct);
         var normalized = XboxGamertagHistory.Normalize(text);
-        var current = await _context.XboxUsers.Where(x => x.Gamertag == text).Select(x => x.XboxUserID).ToListAsync(ct);
+        var current = await _context.XboxUsers.Where(x => x.Gamertag == text).UnlessAnotherHoldsTheGamertag(_context).Select(x => x.XboxUserID).ToListAsync(ct);
         var past = await _context.XboxUsers.PastGamertags().Where(h => h.NormalizedGamertag == normalized).Select(h => h.XboxUserID).ToListAsync(ct);
         return current.Union(past).ToList();
     }

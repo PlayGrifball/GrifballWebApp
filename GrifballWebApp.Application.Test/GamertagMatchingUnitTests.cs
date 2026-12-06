@@ -496,6 +496,36 @@ internal sealed class GamertagMatchingUnitTests : ApplicationDbContextTests
         Assert.That(await _matching.RealUserOfAsync("Shadow S16", CancellationToken.None), Is.Null);
     }
 
+    private async Task Flag(long xuid)
+    {
+        Context.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.First(xuid, new DateTime(2026, 12, 1, 12, 0, 0, DateTimeKind.Utc), resolved: false));
+        await Context.SaveChangesAsync();
+    }
+
+    [Test]
+    public async Task RealUserOfAsync_AFlaggedAccountWithTheSameGamertag_IsNoHolder_TheOtherOneIs()
+    {
+        var stale = User.Seed(userName: "a", xboxUser: XboxUser.FromXbox(1, "Shadow S16"));
+        var holder = User.Seed(userName: "b", xboxUser: XboxUser.FromXbox(2, "Shadow S16"));
+        Context.Users.AddRange(stale, holder);
+        await Context.SaveChangesAsync();
+        await Flag(1);
+
+        var found = await _matching.RealUserOfAsync("Shadow S16", CancellationToken.None);
+
+        Assert.That(found?.Id, Is.EqualTo(holder.Id));
+    }
+
+    [Test]
+    public async Task RealUserOfAsync_OnlyAFlaggedAccountHasIt_IsNobody()
+    {
+        Context.Users.Add(User.Seed(userName: "a", xboxUser: XboxUser.FromXbox(1, "Shadow S16")));
+        await Context.SaveChangesAsync();
+        await Flag(1);
+
+        Assert.That(await _matching.RealUserOfAsync("Shadow S16", CancellationToken.None), Is.Null);
+    }
+
     [Test]
     public async Task RealUserOfAsync_OnlyAnAccountsHistoryHasIt_IsThatAccountsUser()
     {

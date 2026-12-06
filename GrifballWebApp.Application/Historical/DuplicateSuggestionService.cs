@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using GrifballWebApp.Application.Database;
+using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Domain.Shared;
 using Microsoft.EntityFrameworkCore;
@@ -156,9 +157,11 @@ public partial class DuplicateSuggestionService
     /// <summary>The placeholders and the users with an Xbox account, by the gamertag each goes by.</summary>
     private async Task<List<Candidate>> CandidatesAsync(CancellationToken ct)
     {
+        // An account Halo no longer resolves goes by no gamertag: its stale one would suggest merges with whoever has it now
+        var stale = _context.NoLongerResolving();
         var users = await _context.Users.AsNoTracking()
             .Where(u => u.IsDummyUser || u.XboxUserID != null)
-            .Select(u => new { u.Id, u.IsDummyUser, u.UserName, u.DisplayName, u.XboxUserID, Gamertag = u.XboxUser != null ? u.XboxUser.Gamertag : null })
+            .Select(u => new { u.Id, u.IsDummyUser, u.UserName, u.DisplayName, u.XboxUserID, Gamertag = u.XboxUser != null && u.XboxUserID != null && !stale.Contains(u.XboxUserID.Value) ? u.XboxUser.Gamertag : null })
             .ToListAsync(ct);
         return users
             .Select(u => new { u.Id, u.IsDummyUser, HasXbox = u.XboxUserID != null, Gamertag = u.IsDummyUser ? PlaceholderGamertag(u.UserName, u.DisplayName) : u.Gamertag })

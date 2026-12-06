@@ -669,4 +669,38 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
             Assert.That(_log.Collector.GetSnapshot().Count(r => r.Level == LogLevel.Warning), Is.EqualTo(2), "One warning for each account's batch, with the count");
         }
     }
+
+    [Test]
+    public async Task Check_AGamertagAFlaggedAccountAndAnotherHave_ChecksTheOneThatHoldsIt()
+    {
+        const long Third = 2535400000000003;
+        await AddAccounts();
+        Context.XboxUsers.Add(XboxUser.FromXbox(Third, "Old Name"));
+        Context.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.First(First, Now.AddDays(-7), resolved: false));
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+        Answers(Third, Users(Third, "Old Name"));
+
+        var checks = await Service().CheckAsync("Old Name");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(checks.Select(c => c.XboxUserID), Is.EqualTo(new[] { Third }));
+            await _halo.DidNotReceive().Users(Arg.Is<IEnumerable<string>>(x => x.Contains(First.ToString())));
+        }
+    }
+
+    [Test]
+    public async Task Check_AGamertagOnlyAFlaggedAccountHas_StillChecksIt()
+    {
+        await AddAccounts();
+        Context.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.First(First, Now.AddDays(-7), resolved: false));
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+        Answers(First, Users(First, "Real Again"));
+
+        var checks = await Service().CheckAsync("Old Name");
+
+        Assert.That(checks.Single().Now, Is.EqualTo("Real Again"));
+    }
 }

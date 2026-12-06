@@ -43,6 +43,19 @@ internal sealed class DuplicateSuggestionServiceUnitTests : ApplicationDbContext
     }
 
     [Test]
+    public async Task List_DoesNotSuggestAPlaceholderForAnAccountWhoseGamertagIsStale()
+    {
+        var placeholder = Placeholder("Shadow Striker");
+        Real("Shadow Striker", 1);
+        Context.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.First(1, Now.UtcDateTime, resolved: false));
+        await Context.SaveChangesAsync();
+
+        var suggestions = await _service.List();
+
+        Assert.That(suggestions.Select(s => s.SourceUserID), Does.Not.Contain(placeholder.Id));
+    }
+
+    [Test]
     public async Task List_SuggestsASuffixedTag_AndATypo_ButNotShortNamesOrTwoAccounts()
     {
         var suffix = Placeholder("Shadow Striker");

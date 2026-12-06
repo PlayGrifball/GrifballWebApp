@@ -127,6 +127,19 @@ internal sealed class UserGamertagClaimServiceUnitTests : ApplicationDbContextTe
     }
 
     [Test]
+    public async Task Preview_AGamertagOnlyAFlaggedAccountOfAnotherUserHas_IsNotRefusedForIt()
+    {
+        await ClaimantAndPlaceholder();
+        Context.Users.Add(User.Seed(userName: "other", xboxUser: XboxUser.FromXbox(9, "OldName")));
+        Context.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.First(9, Now, resolved: false));
+        await Context.SaveChangesAsync();
+
+        var preview = await _service.Preview(1, "OldName");
+
+        Assert.That(preview.Refusal, Is.Null, "Its stored gamertag is stale: not the user's holding it now");
+    }
+
+    [Test]
     public async Task Preview_AGamertagTheClaimantsOwnAccountHas_IsNotRefusedForIt()
     {
         var xbox = XboxUser.FromXbox(9, "OldName");

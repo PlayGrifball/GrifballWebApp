@@ -26,6 +26,8 @@ public class GetsertXboxUserService : IGetsertXboxUserService
         var xboxUser = await _grifballContext.XboxUsers
             .Include(x => x.User) // Include user so we know if the gamertag is already associated with a user
             .Where(x => x.Gamertag == gamertag)
+            // An account Halo no longer resolves is not who holds the gamertag now: Halo says who does
+            .HoldingTheirGamertag(_grifballContext)
             .FirstOrDefaultAsync(ct);
 
         if (xboxUser is not null)

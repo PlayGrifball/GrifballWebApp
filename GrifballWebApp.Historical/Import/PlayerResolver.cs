@@ -145,6 +145,8 @@ internal sealed class PlayerResolver
         // taken out in SQL to find the candidates, then the normalized forms compared
         var compact = gamertag.Replace(" ", "");
         var current = (await _context.XboxUsers.Where(x => x.Gamertag.Replace(" ", "") == compact && x.User != null)
+                // An account Halo no longer resolves is no holder of its stale gamertag
+                .HoldingTheirGamertag(_context)
                 .Select(x => new { x.XboxUserID, x.Gamertag, UserId = x.User!.Id }).ToListAsync(ct))
             .OrderBy(x => x.XboxUserID)
             .FirstOrDefault(x => HistoricalKeys.Normalize(x.Gamertag) == normalized);
