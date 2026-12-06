@@ -83,15 +83,10 @@
   color: var(--hud-heading);
 }
 
-.vr-select {
-  min-height: 44px;
-  max-width: 100%;
-  padding: 0 8px;
-  border: 1px solid var(--hud-control-outline);
-  background: var(--hud-input);
-  color: var(--hud-text);
-  font: inherit;
-  font-size: 14px;
+.vr-field {
+  width: min(100%, 520px);
+  // The label sits on the outline, half above it
+  margin-top: 8px;
 }
 
 .vr-teams {

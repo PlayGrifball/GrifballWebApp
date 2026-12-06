@@ -482,7 +482,7 @@ public class UserMergeAuditTests
     }
 
     [Test]
-    public async Task List_IsNewestFirst_AndGetSummarisesTheTables()
+    public async Task List_IsNewestFirst_AndGetSummarizesTheTables()
     {
         await GiveThePlaceholderEverything();
         var other = User.Seed(userName: "historical:Other", normalizedUserName: "HISTORICAL:OTHER", isDummyUser: true);

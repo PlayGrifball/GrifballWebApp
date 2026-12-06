@@ -246,7 +246,7 @@ describe('SeasonEditComponent', () => {
     fixture.detectChanges();
 
     fixture.componentRef.setInput('seasonID', '0');
-    // Synchronous: right after a cancelled load, whenStable would wait on it
+    // Synchronous: right after a canceled load, whenStable would wait on it
     fixture.detectChanges();
     late.next(season());
     fixture.detectChanges();

@@ -26,21 +26,25 @@
           </div>
           @if (editing()?.vodID === vod.vodID) {
             <div class="vr-editor">
-              <label class="vr-label" for="vr-season">Season</label>
-              <select #seasonSelect id="vr-season" class="vr-select" (change)="chooseSeason(seasonSelect.value)">
-                <option value="">Choose a season</option>
-                @for (s of seasonRows(); track s.seasonID) {
-                  <option [value]="s.seasonID" [selected]="s.seasonID === seasonID()">{{s.seasonName}}</option>
-                }
-              </select>
-              @if (optionsValue(); as options) {
-                <label class="vr-label" for="vr-match">Match (optional)</label>
-                <select #matchSelect id="vr-match" class="vr-select" (change)="chooseMatch(matchSelect.value)">
-                  <option value="">No match</option>
-                  @for (m of options.matches; track m.seasonMatchID) {
-                    <option [value]="m.seasonMatchID" [selected]="m.seasonMatchID === seasonMatchID()">{{m.label}}</option>
+              <mat-form-field appearance="outline" class="vr-field" subscriptSizing="dynamic">
+                <mat-label>Season</mat-label>
+                <mat-select id="vr-season" [value]="seasonID()" [canSelectNullableOptions]="true" (selectionChange)="chooseSeason($event.value)">
+                  <mat-option [value]="null">Choose a season</mat-option>
+                  @for (s of seasonRows(); track s.seasonID) {
+                    <mat-option [value]="s.seasonID">{{s.seasonName}}</mat-option>
                   }
-                </select>
+                </mat-select>
+              </mat-form-field>
+              @if (optionsValue(); as options) {
+                <mat-form-field appearance="outline" class="vr-field" subscriptSizing="dynamic">
+                  <mat-label>Match (optional)</mat-label>
+                  <mat-select id="vr-match" [value]="seasonMatchID()" [canSelectNullableOptions]="true" (selectionChange)="chooseMatch($event.value)">
+                    <mat-option [value]="null">No match</mat-option>
+                    @for (m of options.matches; track m.seasonMatchID) {
+                      <mat-option [value]="m.seasonMatchID">{{m.label}}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
                 <fieldset class="vr-teams">
                   <legend class="vr-label">Teams</legend>
                   @for (t of options.teams; track t.teamID) {

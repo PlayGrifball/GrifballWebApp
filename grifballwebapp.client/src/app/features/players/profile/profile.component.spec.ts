@@ -32,7 +32,7 @@ class XboxVerificationStubComponent {
   readonly userID = input.required<number>();
 }
 
-// The linked-accounts section loads its own data; its behaviour is covered by its own spec.
+// The linked-accounts section loads its own data; its behavior is covered by its own spec.
 @Component({ selector: 'app-linked-accounts', template: '<p>linked accounts</p>' })
 class LinkedAccountsStubComponent {}
 

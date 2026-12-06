@@ -28,7 +28,7 @@ export interface MatchmakingPlayerStatDto {
   matchmakingSeasonName: string | null;
 
   /**
-   * Matches (totalled from its games) or Recorded (totals stored, e.g. a historical sheet's).
+   * Matches (totaled from its games) or Recorded (totals stored, e.g. a historical sheet's).
    */
   source: string;
   userID: number;

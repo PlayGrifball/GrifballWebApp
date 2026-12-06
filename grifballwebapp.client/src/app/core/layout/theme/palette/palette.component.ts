@@ -26,7 +26,7 @@ import { AppLog } from '../../../telemetry/appLog';
 export class PaletteComponent implements OnInit {
   private readonly log = inject(AppLog);
   private themingService = inject(ThemingService);
-  // The page's (the server's, rendering it: no colours set there yet)
+  // The page's (the server's, rendering it: no colors set there yet)
   private document = inject(DOCUMENT);
 
   paletteName = input.required<palette>();

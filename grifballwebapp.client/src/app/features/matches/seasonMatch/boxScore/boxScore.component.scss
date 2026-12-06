@@ -6,7 +6,7 @@
     display: flex; align-items: center; gap: 10px; padding: 8px 14px;
     background: var(--hud-panel-soft); border: 1px solid var(--hud-hairline); border-left: 3px solid transparent;
   }
-  // The page's home and away colours (the lobby banners'), not the in-game team's
+  // The page's home and away colors (the lobby banners'), not the in-game team's
   &--home &-header { border-left-color: var(--hud-red); }
   &--away &-header { border-left-color: var(--hud-blue); }
   &--home &-side { color: var(--hud-red-text); }

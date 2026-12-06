@@ -112,7 +112,7 @@ public class HealthCheckExtensionsTests
     }
 
     [Test]
-    public async Task ConfiguredPaths_AreMapped_AndRecognised()
+    public async Task ConfiguredPaths_AreMapped_AndRecognized()
     {
         await using var app = await StartApp(await ReachableDatabase(), discordConnected: true, maxAllocatedMegabytes: NoMemoryLimitMegabytes, settings: new Dictionary<string, string?>
         {

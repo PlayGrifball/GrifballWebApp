@@ -42,7 +42,7 @@ describe('BoxScoreComponent', () => {
     await TestBed.configureTestingModule({ imports: [BoxScoreComponent], providers: [provideRouter([])] }).compileComponents();
   });
 
-  it('heads the home side as home, in the home colours, with its team and score', () => {
+  it('heads the home side as home, in the home colors, with its team and score', () => {
     create('home', [line()]);
     expect(header()).toBe('Home Red Rampage 5');
     expect(el().querySelector('.scoreboard-team--home')).not.toBeNull();

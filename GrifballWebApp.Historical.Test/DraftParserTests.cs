@@ -164,7 +164,7 @@ public class DraftParserTests
     [Test]
     public void Board_ARowOfTheSameNumbers_IsNoPicksNumbers()
     {
-        // An unlabelled row of anything else (a grade, a count) is no round's numbers: picks are numbered once each
+        // An unlabeled row of anything else (a grade, a count) is no round's numbers: picks are numbered once each
         var sheet = Sheet(
             ["Team Name:", "Alpha", "Bravo"],
             ["Captain", "Ace", "Bee"],

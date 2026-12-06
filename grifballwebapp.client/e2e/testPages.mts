@@ -104,6 +104,14 @@ export async function pickTab(tabs: Locator, name: string): Promise<void> {
   await expect(tab).toHaveAttribute('aria-pressed', 'true');
 }
 
+/** Opens the list of choices labeled `label` and gives it, shown. */
+export async function openList(page: Page, label: string): Promise<Locator> {
+  await page.getByRole('combobox', { name: label, exact: true }).click();
+  const list = page.getByRole('listbox');
+  await expect(list).toBeVisible();
+  return list;
+}
+
 /** A state's screenshots' folder name: its name, lower case, words joined by dashes. */
 export function slug(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -409,7 +417,7 @@ export const OVERLAYS: Overlay[] = [
         const halo3 = results.filter(s => s.gameVersionID === 1);
         return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(typed('getSeasonList', { totalCount: halo3.length, results: halo3 })) });
       });
-      await page.locator('.seasons-filters select').nth(1).selectOption({ label: 'Halo 3' });
+      await (await openList(page, 'Game')).getByRole('option', { name: 'Halo 3' }).click();
       const cards = page.locator('.season-card');
       await expect(cards).toHaveCount(1);
       return cards.first();
@@ -1059,6 +1067,11 @@ export const OVERLAYS: Overlay[] = [
     },
     close: null,
   },
+  // Lists of choices open: themed like the rest of the site
+  { name: 'seasons, year list', role: 'player', path: '/seasons', sheet: 'seasons', setup: page => openList(page, 'Year') },
+  { name: 'profile, picture list', role: 'player', path: '/profile/117', sheet: 'profile', setup: page => openList(page, 'What shows next to your name') },
+  { name: 'new event, metric list', role: 'admin', path: '/late-league/events/new', sheet: 'late-league-event-form', setup: page => openList(page, 'Ranked by') },
+  { name: 'blog editor, size list', role: 'admin', path: '/blog/new', sheet: 'blog-editor', setup: page => openList(page, 'Size') },
   {
     name: 'reschedule date picker', role: 'admin', path: '/reschedule-request/31', sheet: 'reschedule-request',
     setup: async page => {

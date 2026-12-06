@@ -3,6 +3,9 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 import type { AccessTokenDto, AccessTokenScope } from '@api/models';
 import { AccessTokensStore } from './accessTokens.store';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
@@ -24,7 +27,7 @@ export const TOKEN_SCOPES: ReadonlyArray<{ value: AccessTokenScope; label: strin
  */
 @Component({
   selector: 'app-access-tokens',
-  imports: [DatePipe, MatCheckboxModule, ReactiveFormsModule, SkeletonComponent],
+  imports: [DatePipe, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatSelectModule, ReactiveFormsModule, SkeletonComponent],
   templateUrl: './accessTokens.component.html',
   styleUrl: './accessTokens.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

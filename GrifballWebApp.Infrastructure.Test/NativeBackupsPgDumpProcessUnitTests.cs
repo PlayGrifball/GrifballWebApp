@@ -60,7 +60,7 @@ public class NativeBackupsPgDumpProcessUnitTests
     }
 
     [Test]
-    public async Task PgDumpAsync_CancelledWhileRunning_KillsTheProcess()
+    public async Task PgDumpAsync_CanceledWhileRunning_KillsTheProcess()
     {
         var fake = FakePgDump("sleep 30");
 

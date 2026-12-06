@@ -71,10 +71,10 @@ public class VodAggregateTests
             Assert.That(vod.IsVisible, Is.True);
         }
 
-        vod.Rematch(VodMatchStatus.NeedsReview, null, null, [], "Nothing recognised");
+        vod.Rematch(VodMatchStatus.NeedsReview, null, null, [], "Nothing recognized");
         using (Assert.EnterMultipleScope())
         {
-            Assert.That((vod.MatchStatus, vod.SeasonID, vod.SeasonMatchID, vod.MatchNote), Is.EqualTo((VodMatchStatus.NeedsReview, (int?)null, (int?)null, "Nothing recognised")));
+            Assert.That((vod.MatchStatus, vod.SeasonID, vod.SeasonMatchID, vod.MatchNote), Is.EqualTo((VodMatchStatus.NeedsReview, (int?)null, (int?)null, "Nothing recognized")));
             Assert.That(vod.Teams, Is.Empty);
         }
     }

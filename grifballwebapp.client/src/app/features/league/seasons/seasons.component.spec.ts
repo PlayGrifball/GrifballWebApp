@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 import { SeasonsComponent } from './seasons.component';
 import type { SeasonListItemDto } from '@api/models';
 import { seasonInfo } from '@shared/testing/seasonInfo.stub';
+import { chooseOption, optionLabels, selectedText } from '@shared/testing/matSelect';
 
 function season(seasonID: number, changes: Partial<SeasonListItemDto> = {}): SeasonListItemDto {
   return { ...seasonInfo(seasonID), teamCount: 4, playerCount: 20, champions: [], teamNames: [], ...changes };
@@ -35,6 +36,8 @@ describe('SeasonsComponent', () => {
 
   const el = () => fixture.nativeElement as HTMLElement;
   const names = () => Array.from(el().querySelectorAll('.season-card__name')).map(a => a.textContent!.trim());
+  /** The filters, in order: league, game, format, year. */
+  const selects = () => Array.from(el().querySelectorAll('mat-select'));
 
   it('lists every season, linked, with its current badge, champions and spreadsheet', () => {
     expect(names()).toEqual(['Autumn Brawl', 'Summer League 2010', 'Respawn Fall Series']);
@@ -45,28 +48,33 @@ describe('SeasonsComponent', () => {
   });
 
   it('offers the leagues and games there are seasons of', () => {
-    const [leagues, games] = Array.from(el().querySelectorAll('select')).map(s => Array.from(s.options).map(o => o.textContent!.trim()));
-    expect(leagues).toEqual(['All leagues', 'AGLA', 'GWL']);
-    expect(games).toEqual(['All games', 'Halo 3', 'Halo Infinite']);
+    const [leagues, games] = selects();
+    expect(optionLabels(fixture, leagues)).toEqual(['All leagues', 'AGLA', 'GWL']);
+    expect(optionLabels(fixture, games)).toEqual(['All games', 'Halo 3', 'Halo Infinite']);
+  });
+
+  it('shows every filter at All until one is chosen', async () => {
+    const shown: string[] = [];
+    for (const select of selects())
+      shown.push(await selectedText(fixture, select));
+    expect(shown).toEqual(['All leagues', 'All games', 'All formats', 'All years']);
   });
 
   it('asks for the seasons of the chosen league and game, and all again', () => {
-    const [league, game] = Array.from(el().querySelectorAll('select'));
-    league.value = '2';
-    league.dispatchEvent(new Event('change'));
+    const [league, game] = selects();
+    chooseOption(fixture, league, 'GWL');
     http.expectOne(r => r.params.get('leagueID') === '2' && !r.params.has('gameVersionID')).flush({ totalCount: 1, results: [all[2]] });
-    game.value = '6';
-    game.dispatchEvent(new Event('change'));
+    chooseOption(fixture, game, 'Halo Infinite');
     http.expectOne(r => r.params.get('leagueID') === '2' && r.params.get('gameVersionID') === '6').flush({ totalCount: 0, results: [] });
     fixture.detectChanges();
     expect(names()).toEqual([]);
     expect(el().textContent).toContain('No seasons match.');
-    expect(el().querySelectorAll('select')[0].options.length).withContext('The options stay those of every season').toBe(3);
+    expect(optionLabels(fixture, league)).withContext('The options stay those of every season').toHaveSize(3);
 
-    league.value = '';
-    league.dispatchEvent(new Event('change'));
+    chooseOption(fixture, league, 'All leagues');
     http.expectOne(r => !r.params.has('leagueID') && r.params.get('gameVersionID') === '6').flush({ totalCount: 1, results: [all[0]] });
     fixture.detectChanges();
+    expect(fixture.componentInstance.selectedLeague()).toBeNull();
     expect(names()).toEqual(['Autumn Brawl']);
   });
 
@@ -76,13 +84,11 @@ describe('SeasonsComponent', () => {
   });
 
   it('asks for the seasons of the chosen format, and every format again', () => {
-    const format = el().querySelectorAll('select')[2];
-    expect(Array.from(format.options).map(o => o.textContent!.trim())).toEqual(['All formats', 'League season', 'Tournament']);
-    format.value = 'Tournament';
-    format.dispatchEvent(new Event('change'));
+    const format = selects()[2];
+    expect(optionLabels(fixture, format)).toEqual(['All formats', 'League season', 'Tournament']);
+    chooseOption(fixture, format, 'Tournament');
     http.expectOne(r => r.params.get('format') === 'Tournament').flush({ totalCount: 0, results: [] });
-    format.value = '';
-    format.dispatchEvent(new Event('change'));
+    chooseOption(fixture, format, 'All formats');
     http.expectOne(r => !r.params.has('format')).flush({ totalCount: all.length, results: all });
     fixture.detectChanges();
     expect(names()).toHaveSize(3);
@@ -109,26 +115,22 @@ describe('SeasonsComponent', () => {
   });
 
   it('offers the years there are seasons of, latest first, and asks for the chosen year\'s seasons', () => {
-    const year = el().querySelectorAll('select')[3];
-    expect(Array.from(year.options).map(o => o.textContent!.trim())).toEqual(['All years', '2025', '2010']);
-    year.value = '2010';
-    year.dispatchEvent(new Event('change'));
+    const year = selects()[3];
+    expect(optionLabels(fixture, year)).toEqual(['All years', '2025', '2010']);
+    chooseOption(fixture, year, '2010');
     http.expectOne(r => r.params.get('year') === '2010' && !r.params.has('leagueID')).flush({ totalCount: 1, results: [all[1]] });
     fixture.detectChanges();
     expect(names()).toEqual(['Summer League 2010']);
     expect(fixture.componentInstance.selectedYear()).toBe(2010);
 
-    year.value = '';
-    year.dispatchEvent(new Event('change'));
+    chooseOption(fixture, year, 'All years');
     http.expectOne(r => !r.params.has('year')).flush({ totalCount: all.length, results: all });
     fixture.detectChanges();
     expect(names()).toHaveSize(3);
   });
 
   it('loads a year chosen here once, and again when a link opens another year', () => {
-    const year = el().querySelectorAll('select')[3];
-    year.value = '2010';
-    year.dispatchEvent(new Event('change'));
+    chooseOption(fixture, selects()[3], '2010');
     http.expectOne(r => r.params.get('year') === '2010').flush({ totalCount: 1, results: [all[1]] });
     fixture.componentRef.setInput('year', '2010');
     fixture.detectChanges();
@@ -142,12 +144,10 @@ describe('SeasonsComponent', () => {
   });
 
   it('shows only the latest filters\' list: an older answer is dropped', () => {
-    const [league, game] = Array.from(el().querySelectorAll('select'));
-    league.value = '2';
-    league.dispatchEvent(new Event('change'));
+    const [league, game] = selects();
+    chooseOption(fixture, league, 'GWL');
     const older = http.expectOne(r => r.params.get('leagueID') === '2' && !r.params.has('gameVersionID'));
-    game.value = '1';
-    game.dispatchEvent(new Event('change'));
+    chooseOption(fixture, game, 'Halo 3');
     expect(older.cancelled).toBeTrue();
     http.expectOne(r => r.params.get('leagueID') === '2' && r.params.get('gameVersionID') === '1').flush({ totalCount: 1, results: [all[1]] });
     fixture.detectChanges();
@@ -155,8 +155,8 @@ describe('SeasonsComponent', () => {
   });
 
   it('labels every filter control', () => {
-    for (const control of Array.from(el().querySelectorAll('select, input')))
-      expect(control.closest('label')!.querySelector('.hud-label')!.textContent!.trim()).not.toBe('');
+    expect(Array.from(el().querySelectorAll('mat-select, input'), control => control.closest('mat-form-field')!.querySelector('mat-label')!.textContent!.trim()))
+      .toEqual(['League', 'Game', 'Format', 'Year', 'Search']);
     expect(el().querySelector('app-skeleton')).toBeNull();
   });
 });
@@ -188,7 +188,7 @@ describe('SeasonsComponent failing', () => {
 });
 
 describe('SeasonsComponent opened from a league or game label', () => {
-  it('lists the seasons of the filters in the URL, with every league and game still to choose from', () => {
+  it('lists the seasons of the filters in the URL, with every league and game still to choose from', async () => {
     TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([])] });
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(SeasonsComponent);
@@ -203,15 +203,15 @@ describe('SeasonsComponent opened from a league or game label', () => {
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
-    const [league, , format] = Array.from(el.querySelectorAll('select'));
+    const [league, , format] = Array.from(el.querySelectorAll('mat-select'));
     expect(Array.from(el.querySelectorAll('.season-card__name')).map(a => a.textContent!.trim())).toEqual(['Respawn Fall Series']);
-    expect(league.options).toHaveSize(3);
-    expect(league.value).toBe('2');
-    expect(format.value).toBe('Tournament');
+    expect(await selectedText(fixture, league)).toBe('GWL');
+    expect(await selectedText(fixture, format)).toBe('Tournament');
+    expect(optionLabels(fixture, league)).toHaveSize(3);
     http.verify();
   });
 
-  it('lists the seasons of the year in the URL, with every year still to choose from', () => {
+  it('lists the seasons of the year in the URL, with every year still to choose from', async () => {
     TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([])] });
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(SeasonsComponent);
@@ -225,10 +225,10 @@ describe('SeasonsComponent opened from a league or game label', () => {
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
-    const year = el.querySelectorAll('select')[3];
+    const year = el.querySelectorAll('mat-select')[3];
     expect(Array.from(el.querySelectorAll('.season-card__name')).map(a => a.textContent!.trim())).toEqual(['Summer League 2010']);
-    expect(Array.from(year.options).map(o => o.value)).toEqual(['', '2025', '2010']);
-    expect(year.value).toBe('2010');
+    expect(await selectedText(fixture, year)).toBe('2010');
+    expect(optionLabels(fixture, year)).toEqual(['All years', '2025', '2010']);
     http.verify();
   });
 });

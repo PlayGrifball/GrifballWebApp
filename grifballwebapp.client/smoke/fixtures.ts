@@ -91,7 +91,7 @@ export const withoutScripts = (html: string): string => html.replace(/<script\b[
 
 /**
  * Real pointer drag: press on the source, move in small steps, release over the target (its
- * centre, or `at` from its top-left corner). ngx-drag-drop only accepts drags it started itself,
+ * center, or `at` from its top-left corner). ngx-drag-drop only accepts drags it started itself,
  * from a native dragstart; synthetic DragEvents are ignored as "external" drags.
  */
 export async function drag(source: Locator, target: Locator, at?: { x: number; y: number }): Promise<void> {

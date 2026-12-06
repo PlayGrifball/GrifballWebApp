@@ -779,7 +779,7 @@ public partial class HistoricalImportService : IHistoricalImportService
 
     /// <summary>
     /// Pulls the Waypoint matches not in the database yet through the data pull service. The Halo client retries 429s
-    /// and 5xx itself (its Polly policy, honouring Retry-After); a call that still fails is tried again here with
+    /// and 5xx itself (its Polly policy, honoring Retry-After); a call that still fails is tried again here with
     /// exponential backoff. A match the API doesn't return is missing, which its season's import reports.
     /// </summary>
     private async Task PullWaypointMatches(IEnumerable<SeasonGroup> groups, HistoricalImportReport report, Func<HistoricalImportProgress, Task> progress, int seasons, CancellationToken ct)

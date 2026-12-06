@@ -222,7 +222,7 @@ public class CommandLookups
         return seasons.Select(x => new ApplicationCommandOptionChoiceProperties(ChoiceName(x.SeasonName), ChoiceValue(x.SeasonID))).ToList();
     }
 
-    /// <summary>Teams whose name has <paramref name="input"/>, labelled with their season, newest season first.</summary>
+    /// <summary>Teams whose name has <paramref name="input"/>, labeled with their season, newest season first.</summary>
     public async Task<List<ApplicationCommandOptionChoiceProperties>> TeamChoices(string? input, SeasonViewer viewer = SeasonViewer.Public,
         CancellationToken ct = default)
     {

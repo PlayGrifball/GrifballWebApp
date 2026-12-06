@@ -6,6 +6,7 @@ import { provideRouter } from '@angular/router';
 import type { MmrAdjustmentDto, PlayerStrikeDto, QuickSearchDto } from '@api/models';
 import { LateLeaguePlayerToolsComponent } from './lateLeaguePlayerTools.component';
 import { LateLeaguePlayerToolsStore } from './lateLeaguePlayerTools.store';
+import { chooseOption } from '@shared/testing/matSelect';
 
 describe('LateLeaguePlayerToolsComponent', () => {
   let fixture: ComponentFixture<LateLeaguePlayerToolsComponent>;
@@ -28,11 +29,14 @@ describe('LateLeaguePlayerToolsComponent', () => {
   const strikes = () => http.expectOne('/api/late-league/staff/players/9/strikes');
   const adjustments = () => http.expectOne('/api/late-league/staff/players/9/mmr-adjustments');
   const type = (selector: string, value: string, event = 'input') => {
-    const field = el().querySelector<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(selector)!;
+    const field = el().querySelector<HTMLInputElement | HTMLTextAreaElement>(selector)!;
     field.value = value;
     field.dispatchEvent(new Event(event));
     fixture.detectChanges();
   };
+
+  /** Picks how long the strike's ban lasts. */
+  const ban = (label: string) => chooseOption(fixture, el().querySelector('mat-select[formcontrolname="ban"]')!, label);
 
   /** Finds Alice and picks her, answering her two lists. */
   const pickAlice = (list: PlayerStrikeDto[] = [], history: MmrAdjustmentDto[] = []) => {
@@ -122,7 +126,7 @@ describe('LateLeaguePlayerToolsComponent', () => {
   it('gives a ban of some hours, or of days as hours, needing an amount', () => {
     pickAlice();
     type('textarea', 'No show');
-    type('select', 'hours', 'change');
+    ban('For some hours');
     type('input[type="number"]', '0');
     expect(buttonNamed('Give strike').disabled).toBeTrue();
     type('input[type="number"]', '6');
@@ -136,7 +140,7 @@ describe('LateLeaguePlayerToolsComponent', () => {
     expect(text()).toContain('Alice has a strike and is banned from the queue.');
 
     type('textarea', 'Again');
-    type('select', 'days', 'change');
+    ban('For some days');
     type('input[type="number"]', '2');
     buttonNamed('Give strike').click();
     const days = http.expectOne('/api/late-league/staff/players/9/strikes');
@@ -149,10 +153,10 @@ describe('LateLeaguePlayerToolsComponent', () => {
   it('refuses a ban of more than a year, or gives one until lifted', () => {
     pickAlice();
     type('textarea', 'Trolling');
-    type('select', 'days', 'change');
+    ban('For some days');
     type('input[type="number"]', '366');
     expect(buttonNamed('Give strike').disabled).toBeTrue();
-    type('select', 'untilLifted', 'change');
+    ban('Until lifted');
     expect(el().querySelector('input[type="number"][min="1"]')).toBeNull();
     buttonNamed('Give strike').click();
     const give = http.expectOne('/api/late-league/staff/players/9/strikes');
@@ -174,7 +178,7 @@ describe('LateLeaguePlayerToolsComponent', () => {
   it('keeps what was typed for a strike the API refuses, and clears it once one is saved', () => {
     pickAlice();
     type('textarea', 'No show');
-    type('select', 'hours', 'change');
+    ban('For some hours');
     type('input[type="number"]', '6');
     buttonNamed('Give strike').click();
     http.expectOne('/api/late-league/staff/players/9/strikes').flush({ status: 500, title: 'Error' }, { status: 500, statusText: 'Server Error' });

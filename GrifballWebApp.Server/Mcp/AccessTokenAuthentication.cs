@@ -154,7 +154,7 @@ public class AccessTokenAuthentication : AuthenticationHandler<AuthenticationSch
     /// <summary>
     /// The 401/403 body for every refusal above, <see cref="HandleChallengeAsync"/> and <see cref="DenyAccessTokenFilter"/>,
     /// through <see cref="IProblemDetailsService"/> (registered once, <c>AddProblemDetails</c> in Program) instead of each
-    /// writing its own JSON by hand, so they share whatever the app customises on every problem response (the trace ID).
+    /// writing its own JSON by hand, so they share whatever the app customizes on every problem response (the trace ID).
     /// <see cref="IProblemDetailsService.TryWriteAsync"/>, not <c>WriteAsync</c>: that one throws when no registered
     /// writer can answer the request's <c>Accept</c> header (<c>text/html</c>, or <c>text/event-stream</c> for a hub's
     /// server-sent events fallback), which <see cref="GlobalExceptionHandler"/> would then turn into a 500 - the status

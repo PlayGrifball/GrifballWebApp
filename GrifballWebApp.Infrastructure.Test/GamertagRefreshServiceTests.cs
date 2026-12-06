@@ -227,7 +227,7 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
     }
 
     [Test]
-    public async Task RefreshAll_Cancelled_StopsWithTheCancellation()
+    public async Task RefreshAll_Canceled_StopsWithTheCancellation()
     {
         await AddAccounts();
         using var stop = new CancellationTokenSource();

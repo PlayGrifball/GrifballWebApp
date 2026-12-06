@@ -49,7 +49,7 @@ public class StandingsParserTests
     }
 
     [Test]
-    public void Columns_TwoBlocksStacked_EachReadsItsOwnLabelledRows()
+    public void Columns_TwoBlocksStacked_EachReadsItsOwnLabeledRows()
     {
         var sheet = Sheet(
             ["Team Name:", "Alpha", "Bravo"],
@@ -188,9 +188,9 @@ public class StandingsParserTests
     }
 
     [Test]
-    public void Columns_ATeamPerColumn_TakesTheLabelledRows()
+    public void Columns_ATeamPerColumn_TakesTheLabeledRows()
     {
-        // SL25's Team Chart: a team per column, rows labelled in B
+        // SL25's Team Chart: a team per column, rows labeled in B
         var sheet = Sheet(
             ["7"],
             ["", "HALO INFINITE Spring Bid League 2025"],
@@ -348,7 +348,7 @@ public class StandingsParserTests
     [Test]
     public void Rows_ANoteUnderTheTable_WithoutANumber_IsNoTeam()
     {
-        // WL19's Schedule: a colour key and a heading in the team column, text beside them
+        // WL19's Schedule: a color key and a heading in the team column, text beside them
         var sheet = Sheet(
             ["Team Name", "Abb.", "Wins", "Losses"],
             ["Str8 Griffin", "Str8", "21", "1"],

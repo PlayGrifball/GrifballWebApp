@@ -156,7 +156,7 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
     [TestCase("xbox:07")]
     [TestCase("match:x")]
     [TestCase("whatever:1")]
-    public async Task ATopicNotSpeltAsTheAppSpellsIt_IsNoTopic(string topic)
+    public async Task ATopicNotSpelledAsTheAppSpellsIt_IsNoTopic(string topic)
     {
         await AddSeason(2, announced: true);
 

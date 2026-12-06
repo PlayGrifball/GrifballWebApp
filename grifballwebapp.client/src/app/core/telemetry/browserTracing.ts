@@ -2,7 +2,7 @@ import { HttpErrorResponse, HttpInterceptorFn, HttpResponse } from '@angular/com
 import { ApplicationRef, EnvironmentProviders, inject, makeEnvironmentProviders, provideEnvironmentInitializer } from '@angular/core';
 import { ActivatedRouteSnapshot, NavigationCancel, NavigationEnd, NavigationError, NavigationStart, Router } from '@angular/router';
 import { finalize, tap } from 'rxjs';
-import { isCancelledByBrowser, isReportedFailure, pageTraceparent } from '../http/clientErrors';
+import { isCanceledByBrowser, isReportedFailure, pageTraceparent } from '../http/clientErrors';
 import { redactUrl } from '../http/redactUrl';
 import { BrowserTelemetry, REQUEST_KIND_ATTRIBUTE, TELEMETRY_URL, parseTraceparent } from './browserTelemetry';
 
@@ -49,8 +49,8 @@ export const tracingInterceptor: HttpInterceptorFn = (req, next) => {
           return;
         }
         span.setAttribute('http.response.status_code', error.status);
-        if (error.status === 0 && isCancelledByBrowser(false, document, navigator))
-          span.setAttribute('grif.cancelled', true);
+        if (error.status === 0 && isCanceledByBrowser(false, document, navigator))
+          span.setAttribute('grif.canceled', true);
         else if (isReportedFailure(error))
           span.setStatus('error');
       },
@@ -106,7 +106,7 @@ export function provideBrowserTelemetry(): EnvironmentProviders {
             span.setAttribute('http.route', route);
             void appRef.whenStable().then(() => span.end());
           } else {
-            span.setAttribute('grif.cancelled', event instanceof NavigationCancel);
+            span.setAttribute('grif.canceled', event instanceof NavigationCancel);
             if (event instanceof NavigationError)
               span.setStatus('error');
             span.end();

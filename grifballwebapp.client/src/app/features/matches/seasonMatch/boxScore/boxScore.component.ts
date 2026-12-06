@@ -24,7 +24,7 @@ export function diff(kills: number, deaths: number): string {
 
 /**
  * One side of a match page box score: the team, its score, and a row a player (a game's, or totals over the series)
- * with the side's totals below. Home and away are the season match's, not the in-game team colours.
+ * with the side's totals below. Home and away are the season match's, not the in-game team colors.
  */
 @Component({
   selector: 'app-box-score',

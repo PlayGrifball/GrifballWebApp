@@ -45,7 +45,7 @@ public class OutboxTests
 
         public List<string> DeadLettered { get; } = [];
 
-        public Func<OutboxMessage, TestPayload, OutboxOutcome> Behaviour { get; set; } = (_, _) => OutboxOutcome.Done;
+        public Func<OutboxMessage, TestPayload, OutboxOutcome> Behavior { get; set; } = (_, _) => OutboxOutcome.Done;
 
         public TimeSpan Age { get; set; } = TimeSpan.FromHours(6);
 
@@ -60,7 +60,7 @@ public class OutboxTests
         protected override Task<OutboxOutcome> HandleAsync(OutboxMessage message, TestPayload payload, GrifballContext context, CancellationToken ct)
         {
             Handled.Add(payload.Name);
-            return Task.FromResult(Behaviour(message, payload));
+            return Task.FromResult(Behavior(message, payload));
         }
 
         protected override async Task OnDeadLetteredAsync(OutboxMessage message, TestPayload payload, GrifballContext context, IOutbox outbox, CancellationToken ct)
@@ -159,7 +159,7 @@ public class OutboxTests
     {
         // b's first attempt fails: c, after it in the group, waits; the other group goes ahead.
         var failedOnce = false;
-        _handler.Behaviour = (_, p) =>
+        _handler.Behavior = (_, p) =>
         {
             if (p.Name == "b" && !failedOnce)
             {
@@ -187,7 +187,7 @@ public class OutboxTests
     [Test]
     public async Task Process_FailedAttempt_BacksOffExponentially_UpToTheCap()
     {
-        _handler.Behaviour = (_, _) => throw new HttpRequestException("503");
+        _handler.Behavior = (_, _) => throw new HttpRequestException("503");
         await Enqueue(("a", null));
         await _outbox.RunDueAsync();
         var start = _outbox.Time.Now.UtcDateTime;
@@ -215,7 +215,7 @@ public class OutboxTests
     [Test]
     public async Task Process_AfterTheLastAttempt_DeadLetters_SkipsTheRestOfTheGroup_AndRunsTheHook()
     {
-        _handler.Behaviour = (_, p) => p.Name == "a" ? throw new HttpRequestException("503") : OutboxOutcome.Done;
+        _handler.Behavior = (_, p) => p.Name == "a" ? throw new HttpRequestException("503") : OutboxOutcome.Done;
         await Enqueue(("a", "g"), ("b", "g"), ("c", "g"));
 
         await _outbox.DrainAsync();
@@ -241,7 +241,7 @@ public class OutboxTests
     {
         _handler.Age = TimeSpan.FromSeconds(30);
         _handler.SkipsGroup = false;
-        _handler.Behaviour = (_, p) => p.Name == "a" ? throw new HttpRequestException("503") : OutboxOutcome.Done;
+        _handler.Behavior = (_, p) => p.Name == "a" ? throw new HttpRequestException("503") : OutboxOutcome.Done;
         await Enqueue(("a", "g"), ("b", "g"));
 
         await _outbox.DrainAsync();
@@ -274,7 +274,7 @@ public class OutboxTests
     [Test]
     public async Task Process_ContinueLater_WaitsWithoutCountingAnAttempt_KeepingWhatItSaved()
     {
-        _handler.Behaviour = (m, _) =>
+        _handler.Behavior = (m, _) =>
         {
             if (m.Result is null)
             {
@@ -322,7 +322,7 @@ public class OutboxTests
     [Test]
     public async Task Process_PreviewDiscordDisabledException_SkipsTheMessage()
     {
-        _handler.Behaviour = (_, _) => throw new PreviewDiscordDisabledException("Discord is disabled in preview mode; not sending POST /x");
+        _handler.Behavior = (_, _) => throw new PreviewDiscordDisabledException("Discord is disabled in preview mode; not sending POST /x");
         await Enqueue(("a", null));
 
         await _outbox.DrainAsync();
@@ -499,7 +499,7 @@ public class OutboxTests
         var processor = new OutboxProcessor(scopes.GetRequiredService<IServiceScopeFactory>(), options, Options.Create(_discordOptions), TimeProvider.System, new RecordingLogger<OutboxProcessor>());
         var dispatcher = new OutboxDispatcher(processor, signal, options, TimeProvider.System, logger);
         var sent = new TaskCompletionSource();
-        _handler.Behaviour = (_, _) => { sent.TrySetResult(); return OutboxOutcome.Done; };
+        _handler.Behavior = (_, _) => { sent.TrySetResult(); return OutboxOutcome.Done; };
 
         await dispatcher.StartAsync(CancellationToken.None);
         await Enqueue(("a", null));

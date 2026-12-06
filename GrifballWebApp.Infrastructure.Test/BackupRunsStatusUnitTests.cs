@@ -231,6 +231,17 @@ public class BackupRunsStatusUnitTests
     }
 
     [Test]
+    public async Task ExportStatus_Canceled_IsFailed_WithWhatItReported()
+    {
+        var fired = Now.AddMinutes(-10);
+        LastRun(ExportKey, fired, TimeSpan.FromSeconds(5), JobRunResult.Cancelled, "Stopped after 3 tables", """{"provider":"Postgres"}""");
+
+        var status = await Runs().ExportStatusAsync();
+
+        Assert.That(status, Is.EqualTo(new BackupExportStatus(ExportState.Failed, "Postgres", fired, fired.AddSeconds(5), Message: "Stopped after 3 tables")));
+    }
+
+    [Test]
     public async Task StartDownload_NothingRunning_QueuesTheFormatsRun_InTheBackupsGroup()
     {
         var status = await Runs().StartDownloadAsync(BackupFormat.Dump, "admin", 7);

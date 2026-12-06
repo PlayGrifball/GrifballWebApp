@@ -62,7 +62,7 @@ export class ManualGameEditorComponent implements OnInit {
 
   /** Save the game in the form (it is valid). */
   readonly saved = output<ManualGameForm>();
-  readonly cancelled = output<void>();
+  readonly canceled = output<void>();
 
   private readonly destroyRef = inject(DestroyRef);
 

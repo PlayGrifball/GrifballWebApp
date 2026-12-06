@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 import { ErrorMessageComponent } from '@shared/validation/errorMessage.component';
 import { MtxDatetimepickerModule } from '@ng-matero/extensions/datetimepicker';
 import { UserResponseDto } from '../userResponseDto';
@@ -22,6 +23,7 @@ import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
         FormsModule,
         MatInputModule,
         MatFormFieldModule,
+        MatSelectModule,
         MatButtonModule,
         ErrorMessageComponent,
         MtxDatetimepickerModule,
@@ -52,9 +54,9 @@ export class EditUserComponent {
   });
   readonly regions = REGIONS;
 
-  /** The region select's value: an ID, or "" for none. */
-  setRegion(value: string): void {
-    this.patch({ regionID: value ? Number(value) : null });
+  /** The region picked: an ID, or null for none. */
+  setRegion(regionID: number | null): void {
+    this.patch({ regionID });
   }
 
   /** Form edits replace the model rather than mutating it. */

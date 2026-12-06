@@ -1,0 +1,3 @@
+# Allowed in the tests' repositories
+**	aria-labelledby
+**/vendor/*.js	Colour

@@ -649,7 +649,7 @@ public class JobsTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(await Service(host).Interrupt(fireInstance), Is.True);
-            Assert.That(await Eventually(async () => (await jobs.Status<OnDemandCountingJob>("page-1")).LastRun is { Result: "Cancelled" or "Failed" }), Is.True, "Stopped");
+            Assert.That(await Eventually(async () => (await jobs.Status<OnDemandCountingJob>("page-1")).LastRun is { Result: "Canceled" or "Failed" }), Is.True, "Stopped");
         }
     }
 

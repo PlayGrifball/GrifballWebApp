@@ -377,7 +377,7 @@ public enum StandingsLayout
     Columns,
     /// <summary>A cell per team down the anchor's column, its record in brackets: "ZMD (Zeg) (17-3) (95-46)".</summary>
     List,
-    /// <summary>A team per row with unlabelled roster slots before Wins/Losses and a "Captain" label row beneath each team's captain.</summary>
+    /// <summary>A team per row with unlabeled roster slots before Wins/Losses and a "Captain" label row beneath each team's captain.</summary>
     CaptainRows,
 }
 

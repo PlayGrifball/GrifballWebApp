@@ -1,6 +1,9 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 import type { HistoricalProvenanceDto, HistoricalProvenanceKind } from '@api/models';
 import { ProvenanceQuery, ProvenanceStore } from './provenance.store';
 
@@ -26,7 +29,7 @@ export function kindLabel(kind: HistoricalProvenanceKind): string {
  */
 @Component({
   selector: 'app-provenance',
-  imports: [DatePipe, ReactiveFormsModule],
+  imports: [DatePipe, MatFormFieldModule, MatInputModule, MatSelectModule, ReactiveFormsModule],
   templateUrl: './provenance.component.html',
   styleUrl: './provenance.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

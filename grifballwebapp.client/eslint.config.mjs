@@ -57,6 +57,17 @@ export default [
     files: ['src/**/*.html'],
     rules: { '@angular-eslint/template/eqeqeq': ['error', { allowNullOrUndefined: true }] },
   },
+  // No native <select>: the list it opens is drawn by the browser, which the site's theme can't reach. Angular
+  // Material's mat-select instead (docs/frontend.md). verifyTemplates.mjs checks this still catches one.
+  {
+    files: ['src/**/*.html'],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: 'Element[name=/^select$/i]',
+        message: "No native <select>: the browser draws its list, unthemed. Use Angular Material's <mat-select> (docs/frontend.md).",
+      }],
+    },
+  },
   // The app's code with its types: the rules that need them run only here
   {
     files: ['src/**/*.ts'],

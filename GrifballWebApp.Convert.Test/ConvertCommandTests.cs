@@ -150,7 +150,7 @@ public class ConvertCommandTests
         }
     }
 
-    // SqlClient reports a cancelled command as a SqlException: once the caller has stopped the conversion, whatever it
+    // SqlClient reports a canceled command as a SqlException: once the caller has stopped the conversion, whatever it
     // throws is the stop
     [Test]
     public async Task Command_WhenStopped_ReturnsAs130WhateverTheStopThrew()

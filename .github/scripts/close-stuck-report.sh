@@ -2,7 +2,7 @@
 # Completes a test report's check run that dorny/test-reporter left "in progress": GitHub sometimes answers the
 # reporter's own update with 404 in the seconds after it created the run, the step's continue-on-error carries the job
 # on, and nothing else ever completes the run, so the PR waits on a check that will never finish. Run only when the
-# report step failed or was cancelled: a run of that name still in progress gets the test step's own outcome (success, or failure for
+# report step failed or was canceled: a run of that name still in progress gets the test step's own outcome (success, or failure for
 # anything else: failed, cancelled, skipped); one already completed, or none at all, is left alone. If completing it
 # fails too, so does this, and the job: a red check can be rerun, a pending one only sits there.
 #

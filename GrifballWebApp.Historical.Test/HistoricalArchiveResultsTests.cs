@@ -156,7 +156,7 @@ public class HistoricalArchiveResultsTests
                 [(1, "Our Lady Tuna", Outcomes.Won, null), (2, "Collateral Damage", Outcomes.Lost, null)],
                 [(1, "Our Lady Tunaa", Outcomes.Won, 5), (2, "Collateral Damage", Outcomes.Lost, 2)],
                 [(1, "Our Lady Tuna", Outcomes.Lost, 3), (2, "Collateral Damage", Outcomes.Won, 5)],
-            }), "A side only its title names, spelt another way, takes the season's name (a side with players keeps its label); a partial copy's other side is the team the title names that it is not");
+            }), "A side only its title names, spelled another way, takes the season's name (a side with players keeps its label); a partial copy's other side is the team the title names that it is not");
             Assert.That(build.Warnings, Is.Empty);
         }
     }

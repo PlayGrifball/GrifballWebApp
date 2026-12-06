@@ -29,7 +29,7 @@ describe('MatchDetailsStore', () => {
     expect(store.state()).toBe('loading');
   });
 
-  it('loads the match, and another in its place, cancelling the first', async () => {
+  it('loads the match, and another in its place, canceling the first', async () => {
     const matchID = signal('m-1');
     store.matchID.use(matchID);
     TestBed.tick();

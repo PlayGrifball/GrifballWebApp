@@ -25,6 +25,13 @@
   color: var(--hud-muted);
 }
 
+.pi-select {
+  display: block;
+  width: min(100%, 400px);
+  // The label sits on the outline, half above it
+  margin-top: 8px;
+}
+
 .pi-input {
   min-height: var(--hud-input-height);
   min-width: 240px;

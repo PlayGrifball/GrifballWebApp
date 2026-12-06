@@ -118,13 +118,13 @@ public sealed class HaloInfiniteHealthCheck : IHealthCheck
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             // The caller gave up (e.g. the registration's timeout); nothing is cached.
-            return new HealthCheckResult(context.Registration.FailureStatus, "Halo Infinite check was cancelled");
+            return new HealthCheckResult(context.Registration.FailureStatus, "Halo Infinite check was canceled");
         }
     }
 
     /// <summary>
     /// Probes now, whatever is cached (the Infinite Client page), and caches the result for the health check.
-    /// Throws only <see cref="OperationCanceledException"/>, when <paramref name="cancellationToken"/> is cancelled.
+    /// Throws only <see cref="OperationCanceledException"/>, when <paramref name="cancellationToken"/> is canceled.
     /// </summary>
     public async Task<HaloProbe> ProbeNowAsync(CancellationToken cancellationToken = default)
     {

@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import type { SpartanProfileDto } from '@api/models';
 import { SPARTAN_SCENE, SpartanScene } from '../spartanViewer/spartanScene';
 import { SpartanShowcaseComponent } from './spartanShowcase.component';
+import { chooseOption, optionLabels, selectedText } from '@shared/testing/matSelect';
 
 function profile(changes: Partial<SpartanProfileDto> = {}): SpartanProfileDto {
   return { choice: null, files: [], hasEquippedSet: true, progress: null, queuePosition: null, retryAt: null, renderError: null, renderState: null, renderedAt: null, weapon: null, ...changes };
@@ -24,13 +25,11 @@ describe('SpartanShowcaseComponent', () => {
   });
 
   const el = (): HTMLElement => fixture.nativeElement;
-  const select = (): HTMLSelectElement | null => el().querySelector('select');
-  const options = (): string[] => Array.from(select()?.options ?? []).map(o => o.textContent!.trim());
+  const select = (): Element | null => el().querySelector('mat-select');
+  const options = (): string[] => optionLabels(fixture, select()!);
+  const shownPose = (): Promise<string> => selectedText(fixture, select()!);
   async function choose(label: string): Promise<void> {
-    const s = select()!;
-    s.value = Array.from(s.options).find(o => o.textContent!.trim() === label)!.value;
-    s.dispatchEvent(new Event('change'));
-    fixture.detectChanges();
+    chooseOption(fixture, select()!, label);
     await fixture.whenStable();
   }
 
@@ -61,23 +60,23 @@ describe('SpartanShowcaseComponent', () => {
 
     expect(shown).toEqual(['/api/users/21/spartan/glb?v=2026-11-20T10%3A00%3A00Z']);
     expect(played).toEqual(['stance']);
-    expect(select()!.value).toBe('stance');
+    expect(await shownPose()).toBe('In stance');
     await choose('Neutral pose');
     expect(played).toEqual(['stance', 'neutral']);
-    expect(select()!.value).toBe('neutral');
-    expect(el().querySelector('label[for="spartan-pose-21"]')!.textContent!.trim()).toBe('Pose');
+    expect(await shownPose()).toBe('Neutral pose');
+    expect(el().querySelector('#spartan-pose-21')!.closest('mat-form-field')!.querySelector('mat-label')!.textContent!.trim()).toBe('Pose');
   });
 
   it('opens in neutral when no stance was rendered, or the model lacks it', async () => {
     clips = ['neutral', 'stance', 'Ruthless War Club'];
     await show(profile({ files: ['glb', 'neutral-body'] }));
     expect(played).toEqual(['neutral']);
-    expect(select()!.value).toBe('neutral');
+    expect(await shownPose()).toBe('Neutral pose');
 
     clips = ['neutral', 'Ruthless War Club'];
     await show(profile({ files: ['glb', 'neutral-body', 'stance-body'], renderedAt: '2026-11-21T10:00:00Z' }));
     expect(played.at(-1)).toBe('neutral');
-    expect(select()!.value).toBe('neutral');
+    expect(await shownPose()).toBe('Neutral pose');
   });
 
   it('offers every other pose the model carries, by its name, and poses the model in it', async () => {
@@ -110,7 +109,7 @@ describe('SpartanShowcaseComponent', () => {
     clips = ['neutral', 'stance'];
     await show(profile({ files: ['glb', 'neutral-body', 'stance-body'], renderedAt: '2026-11-21T10:00:00Z' }));
 
-    expect(select()!.value).toBe('stance');
+    expect(await shownPose()).toBe('In stance');
     expect(played.at(-1)).toBe('stance');
   });
 
@@ -120,7 +119,7 @@ describe('SpartanShowcaseComponent', () => {
 
     await show(profile({ files: ['glb', 'neutral-body', 'stance-body'], renderedAt: '2026-11-21T10:00:00Z' }));
 
-    expect(select()!.value).toBe('neutral');
+    expect(await shownPose()).toBe('Neutral pose');
     expect(played.at(-1)).toBe('neutral');
   });
 

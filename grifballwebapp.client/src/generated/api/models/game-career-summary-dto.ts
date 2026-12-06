@@ -22,7 +22,7 @@ export interface GameCareerSummaryDto {
   gamesPlayed: number;
 
   /**
-   * Goals, added up across games on the all-games row too, as carrier stops are (medals are only totalled per game).
+   * Goals, added up across games on the all-games row too, as carrier stops are (medals are only totaled per game).
    */
   goals: number | null;
   goalsPerGame: number | null;

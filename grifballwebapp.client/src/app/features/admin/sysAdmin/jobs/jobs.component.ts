@@ -1,5 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 import type { JobDto } from '@api/models';
 import { JobKey, JobState } from '../../api/jobs';
@@ -36,7 +38,7 @@ function draftKey(job: JobKey): string {
   return `${job.group}/${job.name}`;
 }
 
-// Every JobState labelled; looked up by the API's state (a string)
+// Every JobState labeled; looked up by the API's state (a string)
 const STATE_LABELS: Readonly<Record<string, string>> = { Scheduled: 'Scheduled', Paused: 'Paused', Off: 'Off', Manual: 'Run by hand', OnDemand: 'On demand', Error: 'Error', Blocked: 'Running' } satisfies Record<JobState, string>;
 
 /**
@@ -46,7 +48,7 @@ const STATE_LABELS: Readonly<Record<string, string>> = { Scheduled: 'Scheduled',
  */
 @Component({
   selector: 'app-jobs',
-  imports: [RouterLink, DatePipe, SkeletonComponent],
+  imports: [RouterLink, DatePipe, MatFormFieldModule, MatSelectModule, SkeletonComponent],
   templateUrl: './jobs.component.html',
   styleUrl: './jobs.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -157,8 +159,8 @@ export class JobsComponent {
     this.intervalValue.set(Number(value));
   }
 
-  setIntervalUnit(unit: string): void {
-    this.intervalUnit.set(unit as IntervalUnit);
+  setIntervalUnit(unit: IntervalUnit): void {
+    this.intervalUnit.set(unit);
   }
 
   run(job: JobDto): void {

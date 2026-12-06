@@ -65,7 +65,7 @@ describe('SignupsStore', () => {
     expect(store.firstLoad()).toBeFalse();
   });
 
-  it("drops the last season's signups for a new one, cancelling their request", async () => {
+  it("drops the last season's signups for a new one, canceling their request", async () => {
     const late = new Subject<SignupResponseDto[]>();
     api.getSignups.and.callFake(p => p.seasonID === 3 ? late : of([signup('Simmons')]));
     const seasonID = signal(3);

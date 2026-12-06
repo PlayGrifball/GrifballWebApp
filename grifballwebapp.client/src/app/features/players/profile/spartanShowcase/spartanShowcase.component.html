@@ -3,10 +3,12 @@
     <app-spartan-viewer [url]="fileUrl('glb')" [clip]="pose()" [label]="name() + ' in 3D'" (clipNames)="shown($event)" />
     @if (poses().length > 1) {
       <div class="spartan-actions">
-        <label [for]="'spartan-pose-' + userID()">Pose</label>
-        <select [id]="'spartan-pose-' + userID()" (change)="choose($event)">
-          @for (p of poses(); track p.clip) { <option [value]="p.clip" [selected]="p.clip === pose()">{{p.label}}</option> }
-        </select>
+        <mat-form-field appearance="outline" class="hud-field-inline spartan-pose" subscriptSizing="dynamic">
+          <mat-label>Pose</mat-label>
+          <mat-select [id]="'spartan-pose-' + userID()" [value]="pose()" (selectionChange)="choose($event.value)">
+            @for (p of poses(); track p.clip) { <mat-option [value]="p.clip">{{p.label}}</mat-option> }
+          </mat-select>
+        </mat-form-field>
       </div>
     }
   </div>

@@ -1,6 +1,8 @@
 import { DatePipe, DecimalPipe, KeyValuePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal, type OnInit } from '@angular/core';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 import { LOG_LEVELS, type LogLevel } from '../../api/telemetryQueries';
 import type { LogEntryDto, SpanDto, TraceDto } from '@api/models';
@@ -65,7 +67,7 @@ export function msText(ms: number): string {
  */
 @Component({
   selector: 'app-telemetry',
-  imports: [RouterLink, DatePipe, DecimalPipe, KeyValuePipe, LineChartComponent, SkeletonComponent],
+  imports: [RouterLink, DatePipe, DecimalPipe, KeyValuePipe, LineChartComponent, MatFormFieldModule, MatSelectModule, SkeletonComponent],
   templateUrl: './telemetry.component.html',
   styleUrl: './telemetry.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -143,8 +145,8 @@ export class TelemetryComponent implements OnInit {
       this.store.reloadTraces();
   }
 
-  setMinutes(value: string): void {
-    this.minutes.set(Number(value));
+  setMinutes(minutes: number): void {
+    this.minutes.set(minutes);
   }
 
   toggleLevel(level: LogLevel): void {
@@ -156,8 +158,8 @@ export class TelemetryComponent implements OnInit {
     this.search.set(this.searchDraft().trim());
   }
 
-  setLimit(value: string): void {
-    this.limit.set(Number(value));
+  setLimit(limit: number): void {
+    this.limit.set(limit);
   }
 
   toggleLine(entry: LogEntryDto): void {

@@ -9,15 +9,15 @@
     <mat-icon aria-hidden="true">format_italic</mat-icon>
   </button>
 
-  <label class="pick">
-    <span class="hud-label">Style</span>
-    <select #block (change)="this.block(block.value)">
-      <option value="paragraph" [selected]="selection().block === 'paragraph'">Text</option>
+  <mat-form-field appearance="outline" class="hud-field-inline pick pick--block" subscriptSizing="dynamic">
+    <mat-label>Style</mat-label>
+    <mat-select [value]="selection().block" (selectionChange)="block($event.value)">
+      <mat-option value="paragraph">Text</mat-option>
       @for (level of headings; track level) {
-        <option [value]="'h' + level" [selected]="selection().block === 'h' + level">Heading {{ level }}</option>
+        <mat-option [value]="'h' + level">Heading {{ level }}</mat-option>
       }
-    </select>
-  </label>
+    </mat-select>
+  </mat-form-field>
   <button mat-icon-button type="button" aria-label="Bulleted list" title="Bulleted list" [attr.aria-pressed]="selection().bulletList"
           (mousedown)="$event.preventDefault()" (click)="bulletList()">
     <mat-icon aria-hidden="true">format_list_bulleted</mat-icon>
@@ -27,24 +27,24 @@
     <mat-icon aria-hidden="true">format_list_numbered</mat-icon>
   </button>
 
-  <label class="pick">
-    <span class="hud-label">Size</span>
-    <select #size (change)="this.size(size.value)">
-      <option value="" [selected]="!selection().fontSize">Normal</option>
+  <mat-form-field appearance="outline" class="hud-field-inline pick pick--size" subscriptSizing="dynamic">
+    <mat-label>Size</mat-label>
+    <mat-select [value]="selection().fontSize" (selectionChange)="size($event.value)">
+      <mat-option value="">Normal</mat-option>
       @for (option of sizes; track option.value) {
-        <option [value]="option.value" [selected]="selection().fontSize === option.value">{{ option.label }}</option>
+        <mat-option [value]="option.value">{{ option.label }}</mat-option>
       }
-    </select>
-  </label>
-  <label class="pick">
-    <span class="hud-label">Font</span>
-    <select #font (change)="this.font(font.value)">
-      <option value="" [selected]="!selection().fontFamily">Site font</option>
+    </mat-select>
+  </mat-form-field>
+  <mat-form-field appearance="outline" class="hud-field-inline pick pick--font" subscriptSizing="dynamic">
+    <mat-label>Font</mat-label>
+    <mat-select [value]="selection().fontFamily" (selectionChange)="font($event.value)">
+      <mat-option value="">Site font</mat-option>
       @for (option of fonts; track option.value) {
-        <option [value]="option.value" [selected]="selection().fontFamily === option.value">{{ option.label }}</option>
+        <mat-option [value]="option.value">{{ option.label }}</mat-option>
       }
-    </select>
-  </label>
+    </mat-select>
+  </mat-form-field>
 
   <button mat-icon-button type="button" aria-label="Link" title="Link" [attr.aria-pressed]="!!selection().link"
           [attr.aria-expanded]="linking()" (mousedown)="$event.preventDefault()" (click)="linking.set(!linking())">

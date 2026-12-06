@@ -23,6 +23,10 @@
   flex: 1 1 18rem;
 }
 
+.player-tools__ban {
+  width: min(100%, 240px);
+}
+
 .player-tools__reason textarea {
   display: block;
   width: 100%;

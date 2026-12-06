@@ -5,7 +5,7 @@ namespace GrifballWebApp.Server.Telemetry;
 /// and <c>HealthChecks:ReadyPath</c>; an unset or blank value keeps the default.
 /// </summary>
 /// <remarks>
-/// The same instance maps the endpoints and recognises them, so the trace filter and the request-log
+/// The same instance maps the endpoints and recognizes them, so the trace filter and the request-log
 /// level follow a moved path. The frontend's nginx proxies <c>/api/*</c> to the backend with the prefix
 /// stripped, so whatever is configured here is also public at <c>/api/&lt;path&gt;</c>.
 /// </remarks>

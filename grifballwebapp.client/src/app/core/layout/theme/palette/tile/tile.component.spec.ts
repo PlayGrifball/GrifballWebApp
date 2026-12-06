@@ -26,7 +26,7 @@ describe('TileComponent', () => {
   const tile = () => (fixture.nativeElement as HTMLElement).querySelector('.tile') as HTMLDivElement;
   const lines = () => Array.from(tile().children).map(c => c.textContent!.trim());
 
-  it('shows the seed colour, labelled, with its hex on its own line', () => {
+  it('shows the seed color, labeled, with its hex on its own line', () => {
     fixture.componentRef.setInput('i', null);
     fixture.detectChanges();
 
@@ -66,7 +66,7 @@ describe('TileComponent', () => {
     expect(tile().textContent).toContain('#123456');
   });
 
-  it('picks the readable text colour by luminance', () => {
+  it('picks the readable text color by luminance', () => {
     expect(readableOn('#ffffff')).toBe('#000000');
     expect(readableOn('#7CCBFF')).toBe('#000000'); // the light Spartan HUD blue
     expect(readableOn('#808080')).toBe('#000000');
