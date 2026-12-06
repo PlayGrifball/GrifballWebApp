@@ -278,7 +278,9 @@ describe('LinkedAccountsComponent', () => {
       http.expectOne('/api/users/15/external-logins').flush({ hasPassword: true, logins: [] });
       fixture.detectChanges();
       const provider = el().querySelector('.linked-add mat-select')!;
-      expect(provider.getAttribute('aria-label')).toBe('Provider');
+      // Named by the label that shows, not by an aria-label saying something else
+      expect(provider.hasAttribute('aria-label')).toBeFalse();
+      expect(provider.closest('mat-form-field')!.querySelector('mat-label')!.textContent!.trim()).toBe('Add a login');
       expect(await selectedText(fixture, provider)).toBe('Xbox (XUID)');
       expect(optionLabels(fixture, provider)).toEqual(['Xbox (XUID)', 'Discord (user ID)']);
 

@@ -3,6 +3,8 @@
 // change to the config, angular-eslint or its inline template processor can't turn it off without a failure:
 // `npm run lint` runs it after ESLint. Each case lints a template as a real file of src/app would hold it, and expects
 // an error or none.
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { ESLint } from 'eslint';
 
 const RULE = 'no-restricted-syntax';
@@ -52,4 +54,27 @@ for (const [verdict, name, filePath, code] of files) {
   }
 }
 console.log(`${files.length - failures}/${files.length} template cases as expected`);
+
+// ESLint doesn't see inside an ICU expression, and an eslint-disable comment turns the rule off: the source is searched too
+const NATIVE_SELECT = /<select(?=[\s/>])/i;
+const TEXT_CASES = [
+  [true, 'a select inside an ICU expression', '{count, plural, =0 {<select></select>} other {none}}'],
+  [true, 'a select under an eslint-disable comment', '<!-- eslint-disable -->\n<select\n  id="a"></select>'],
+  [false, 'a mat-select and an element with select in its name', '<mat-select></mat-select><app-select></app-select><select-all />'],
+];
+for (const [found, name, text] of TEXT_CASES) {
+  if (NATIVE_SELECT.test(text) !== found) {
+    failures++;
+    console.error(`FAIL the source search: ${name}`);
+  }
+}
+const src = join(import.meta.dirname, 'src');
+const sources = readdirSync(src, { recursive: true }).filter(path => /\.(html|ts)$/.test(path) && !path.endsWith('.spec.ts'));
+for (const path of sources) {
+  if (NATIVE_SELECT.test(readFileSync(join(src, path), 'utf8'))) {
+    failures++;
+    console.error(`FAIL src/${path} has a native <select>: use <mat-select> (docs/frontend.md)`);
+  }
+}
+console.log(`${sources.length} source files searched for a native <select>`);
 process.exitCode = failures ? 1 : 0;

@@ -60,7 +60,8 @@ A list of choices is Angular Material's `<mat-select>`, in a `<mat-form-field ap
 `<mat-label>` (or an `aria-label` where the row's own text says what it is), never a native `<select>`: the browser draws
 a native select's list itself, out of the theme's reach. Lint fails on one in any template, inline templates included
 (`no-restricted-syntax` in `eslint.config.mjs`), and `verifyTemplates.mjs`, run after ESLint, fails if the rule stops
-catching one.
+catching one. It also searches the source, so one the rule cannot see (inside an ICU expression, or under an
+`eslint-disable`) fails too.
 
 - In a row of other controls (a filter bar, a toolbar), `class="hud-field-inline"` makes the field as tall as the
   site's other inputs; give it `subscriptSizing="dynamic"` too.
