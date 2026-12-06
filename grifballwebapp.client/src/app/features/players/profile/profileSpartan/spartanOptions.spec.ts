@@ -1,5 +1,5 @@
 import type { HaloItemDto, SpartanCatalogRegion } from '@api/models';
-import { coatingOptions, keeping, namedOptions, pieceGroups } from './spartanOptions';
+import { bodyPickers, coatingOptions, keeping, namedOptions, pieceGroups } from './spartanOptions';
 
 const region = (key: string, ...names: (string | null)[]): SpartanCatalogRegion =>
   ({ kind: 'REGION', key, region: 1, pieces: names.map((name, i) => ({ name, permutation: i })) });
@@ -66,5 +66,15 @@ describe('spartanOptions', () => {
     expect(keeping(options, '')).toBe(options);
     expect(keeping(options, '7')).toBe(options);
     expect(keeping(options, '99').map(o => o.value)).toEqual(['99', '7']);
+  });
+
+  it('offers a body control only for a part of the body with an option past the default, and none without a body', () => {
+    const pickers = bodyPickers({ bodyTypes: ['Medium'], leftArm: ['None', 'Extremity', 'Full'], rightArm: ['None'], leftLeg: ['None'], rightLeg: ['None', 'Full'] });
+
+    expect(pickers.map(p => p.id)).toEqual(['leftArm', 'rightLeg']);
+    expect(pickers[0].options.map(o => o.name)).toEqual(['Prosthetic hand', 'Prosthetic arm']);
+    expect(pickers[1]).toEqual(jasmine.objectContaining({ label: 'Right leg', emptyLabel: 'No prosthetic' }));
+    expect(pickers[1].options).toEqual([{ value: 'Full', name: 'Prosthetic leg', image: null }]);
+    expect(bodyPickers(null)).toEqual([]);
   });
 });

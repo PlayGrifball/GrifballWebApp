@@ -61,6 +61,12 @@
           }
         </div>
 
+        <ng-container formGroupName="body">
+          @for (b of bodyPickers(); track b.id) {
+            <app-spartan-picker [inputId]="'spartan-body-' + b.id" [label]="b.label" [emptyLabel]="b.emptyLabel" [options]="b.options" [formControlName]="b.id" />
+          }
+        </ng-container>
+
         <app-spartan-picker inputId="spartan-coating" label="Coating" [options]="armorCoatings()" formControlName="coating" />
         <app-spartan-picker inputId="spartan-visor" label="Visor" [options]="visorOptions()" formControlName="visor" />
 

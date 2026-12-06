@@ -1,4 +1,4 @@
-import type { HaloItemDto, SpartanCatalogRegion } from '@api/models';
+import type { HaloItemDto, SpartanCatalogBody, SpartanCatalogRegion } from '@api/models';
 
 /** One thing the editor offers: what the choice stores, what it is called, and its picture when Halo gave one. */
 export interface PickerOption {
@@ -100,4 +100,40 @@ export function coatingOptions(styles: string[], items: HaloItemDto[], type: str
 /** The options, with the saved value among them even when nothing names it (yet), so saving keeps it. */
 export function keeping(options: PickerOption[], value: string): PickerOption[] {
   return value && !options.some(o => o.value === value) ? [{ value, name: currentPick, image: null }, ...options] : options;
+}
+
+/** One of the body's controls: which choice field it fills, its label, and its options past the default (the empty value). */
+export interface BodyPicker {
+  id: BodyField;
+  label: string;
+  emptyLabel: string;
+  options: PickerOption[];
+}
+
+export type BodyField = 'bodyType' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg';
+
+export const bodyFields: BodyField[] = ['bodyType', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg'];
+
+/** Each body control's label, what its default (Medium, None: the empty value) is called, and what Halo's other options are called. */
+const bodyControls: Record<BodyField, { label: string; emptyLabel: string; names: Record<string, string> }> = {
+  bodyType: { label: 'Body type', emptyLabel: 'Medium', names: { Small: 'Small', Large: 'Large' } },
+  leftArm: { label: 'Left arm', emptyLabel: 'No prosthetic', names: arm() },
+  rightArm: { label: 'Right arm', emptyLabel: 'No prosthetic', names: arm() },
+  leftLeg: { label: 'Left leg', emptyLabel: 'No prosthetic', names: { Full: 'Prosthetic leg' } },
+  rightLeg: { label: 'Right leg', emptyLabel: 'No prosthetic', names: { Full: 'Prosthetic leg' } },
+};
+
+function arm(): Record<string, string> {
+  return { Extremity: 'Prosthetic hand', Half: 'Prosthetic forearm and hand', Full: 'Prosthetic arm' };
+}
+
+/** The body controls a core offers: one for each part of its body with an option past the default, in the render service's order. */
+export function bodyPickers(body: SpartanCatalogBody | null | undefined): BodyPicker[] {
+  if (!body) return [];
+  return bodyFields.flatMap(id => {
+    const { label, emptyLabel, names } = bodyControls[id];
+    const options = body[id === 'bodyType' ? 'bodyTypes' : id].filter(o => o !== 'Medium' && o !== 'None')
+      .map(value => ({ value, name: names[value] ?? value, image: null }));
+    return options.length ? [{ id, label, emptyLabel, options }] : [];
+  });
 }

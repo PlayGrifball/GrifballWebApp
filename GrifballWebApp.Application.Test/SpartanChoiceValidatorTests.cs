@@ -120,4 +120,47 @@ public class SpartanChoiceValidatorTests
         {
             "There is no visor 'Nope'",
         }));
+
+    private static readonly SpartanCatalog WithBodies = new(
+        [
+            new SpartanCatalogCore("Mark VII", [], new SpartanCatalogBody(["Small", "Medium", "Large"], ["None", "Extremity", "Half", "Full"], ["None", "Full"], ["None", "Full"], ["None"])),
+            new SpartanCatalogCore("Yoroi", []),
+        ],
+        [], [], []);
+
+    [Test]
+    public void ABodyOption_MustBeOneTheCoreOffers_AndTheDefaultsAlwaysPass()
+    {
+        var ok = SpartanChoiceValidator.Validate(new SpartanChoice("Mark VII", BodyType: "Large", LeftArm: "Half", RightArm: "Full", LeftLeg: "Full", RightLeg: "None"), WithBodies);
+        var defaults = SpartanChoiceValidator.Validate(new SpartanChoice("Yoroi", BodyType: "Medium", LeftArm: "None", RightArm: "", LeftLeg: null), WithBodies);
+        var notOffered = SpartanChoiceValidator.Validate(new SpartanChoice("Mark VII", RightArm: "Half", RightLeg: "Full"), WithBodies);
+        var noBodies = SpartanChoiceValidator.Validate(new SpartanChoice("Yoroi", BodyType: "Small"), WithBodies);
+        var notHalos = SpartanChoiceValidator.Validate(new SpartanChoice("Mark VII", BodyType: "small"), WithBodies);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ok, Is.Empty);
+            Assert.That(defaults, Is.Empty);
+            Assert.That(notOffered, Is.EqualTo(new List<string> { "The core 'Mark VII' has no right arm 'Half'", "The core 'Mark VII' has no right leg 'Full'" }));
+            Assert.That(noBodies, Is.EqualTo(new List<string> { "The core 'Yoroi' has no body type 'Small'" }), "a core the render service gives no body options for shows the default only");
+            Assert.That(notHalos, Has.Count.EqualTo(1));
+        }
+    }
+
+    [Test]
+    public void AChoicesBody_KeepsOnlyWhatTheCoreOffers_AndNoDefaults()
+    {
+        var choice = new SpartanChoice("Mark VII", BodyType: "Small", LeftArm: "Half", RightArm: "Half", LeftLeg: "None", RightLeg: "Full");
+
+        var kept = choice.WithBodyOf(WithBodies.Cores[0].Body!);
+        var none = choice.WithBodyOf(SpartanCatalogBody.Default);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((kept.BodyType, kept.LeftArm, kept.RightArm, kept.LeftLeg, kept.RightLeg), Is.EqualTo(("Small", "Half", (string?)null, (string?)null, (string?)null)));
+            Assert.That(none.HasChosenBody(), Is.False);
+            Assert.That(kept.HasChosenBody(), Is.True);
+            Assert.That(new SpartanChoice("Mark VII", BodyType: "Medium", LeftArm: "None").HasChosenBody(), Is.False);
+        }
+    }
 }
