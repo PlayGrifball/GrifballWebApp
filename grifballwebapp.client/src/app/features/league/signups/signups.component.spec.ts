@@ -174,6 +174,22 @@ describe('SignupsComponent', () => {
     expect(r[1].slice(3)).toEqual(['false', 'true']);
   });
 
+  it('charts when the signups can play and how they came in, and draws no charts without signups', async () => {
+    api.getSignups.and.returnValue(of([
+      signup('Grif', { timestamp: '2026-01-05T19:00:00Z', timeslots: [{ dayOfWeek: 'Monday', time: '20:00:00', isChecked: true, optionID: 1 }] }),
+      signup('Simmons', { timestamp: '2026-01-07T19:00:00Z', timeslots: [{ dayOfWeek: 'Monday', time: '20:00:00', isChecked: true, optionID: 1 }] }),
+    ]));
+    await render();
+    const label = (id: string) => (fixture.nativeElement as HTMLElement).querySelector(`section[aria-labelledby="${id}"] app-chart`)?.getAttribute('aria-label');
+    expect(label('signup-availability')).toBe('When the 2 signups can play, by day and time. Most can play Monday at 8 PM: 2.');
+    expect(label('signup-over-time')).toBe('Signups over 3 days since the first, 2 in all');
+  });
+
+  it('draws no charts while nobody has signed up', async () => {
+    await render();
+    expect((fixture.nativeElement as HTMLElement).querySelector('.signup-charts')).toBeNull();
+  });
+
   it("shows a player's region beside their name", async () => {
     api.getSignups.and.returnValue(of([signup('Grif', { region: 'Central North America' }), signup('Simmons')]));
     await render();
