@@ -44,8 +44,8 @@ type Picture = ImageBitmapSource & { width: number; height: number; close?: () =
  * The pictures of every texture the model's materials draw with, each once (textures the loader cloned share one). The
  * energy sword blade's are left out: its palette and gradient are looked up a row at a time, and scaled they blend.
  */
-const sourcesOf = (THREE: Three, root: InstanceType<Three['Object3D']>): Set<InstanceType<Three['Source']>> => {
-  const found = new Set<InstanceType<Three['Source']>>();
+const sourcesOf = (THREE: Three, root: InstanceType<Three['Object3D']>): Set<InstanceType<Three['Texture']>['source']> => {
+  const found = new Set<InstanceType<Three['Texture']>['source']>();
   root.traverse(object => {
     if (!(object instanceof THREE.Mesh)) return;
     for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
