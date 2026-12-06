@@ -387,7 +387,7 @@ public sealed class Leveled
 }
 
 /// <summary>An enum the API sends as its name (the global JsonStringEnumConverter).</summary>
-public enum Color { Red, Blue }
+public enum PaintColor { Red, Blue }
 
 /// <summary>
 /// An enum the API sends as its number is described so in the OpenAPI document (NumberEnumSchemaFilter), and every
@@ -426,7 +426,7 @@ public class NumberEnumSchemaFilterTests
         var color = NamesSchema("Red", "Blue");
         var text = new OpenApiSchema { Type = JsonSchemaType.String };
 
-        new NumberEnumSchemaFilter().Apply(color, Context(typeof(Color)));
+        new NumberEnumSchemaFilter().Apply(color, Context(typeof(PaintColor)));
         new NumberEnumSchemaFilter().Apply(text, Context(typeof(string)));
 
         using (Assert.EnterMultipleScope())
