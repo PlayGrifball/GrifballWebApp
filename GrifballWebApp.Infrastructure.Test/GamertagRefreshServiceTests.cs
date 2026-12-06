@@ -683,7 +683,6 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That(checks.Select(c => c.XboxUserID), Is.EqualTo(new[] { Third }));
-        await _halo.Received().Users(Arg.Is<IEnumerable<string>>(x => x.SequenceEqual(new[] { First.ToString() })));
             await _halo.DidNotReceive().Users(Arg.Is<IEnumerable<string>>(x => x.Contains(First.ToString())));
         }
     }
@@ -959,6 +958,7 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
         var checks = await Service().CheckAsync("Shared");
 
         Assert.That(checks.Select(c => c.XboxUserID), Is.EqualTo(new[] { Third }));
+        await _halo.Received().Users(Arg.Is<IEnumerable<string>>(x => x.SequenceEqual(new[] { First.ToString() })));
         await _halo.DidNotReceive().Users(Arg.Is<IEnumerable<string>>(x => x.Count() > 1));
     }
 
