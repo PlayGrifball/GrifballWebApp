@@ -1055,8 +1055,13 @@ public class SpartanRenderTests : SqliteContextFixture
         _time.Advance(_options.TimedOutRetryAfter);
         var again = await Source().RunAsync();
 
-        Assert.That((again.Marked, again.Failed), Is.EqualTo((1, 1)));
-        Assert.That((await Source().RunAsync()).Marked, Is.Zero, "the wait starts over from the last try");
+        var rightAfter = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((again.Marked, again.Failed), Is.EqualTo((1, 1)));
+            Assert.That(rightAfter.Marked, Is.Zero, "the wait starts over from the last try");
+        }
 
         _time.Advance(_options.TimedOutRetryAfter);
         _options = new SpartanRenderOptions();
