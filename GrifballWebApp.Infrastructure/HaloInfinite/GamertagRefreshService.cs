@@ -169,22 +169,28 @@ public partial class GamertagRefreshService
         {
             if (run.Asked)
                 await Delay(Gap, ct);
-            var answer = await AskPatientlyAsync([xuid], run, ct);
-            if (answer.Users is not null)
-            {
-                if (await ApplyBatchAsync([xuid], answer.Users, run, ct) && answer.Users.Any(u => u.xuid == Key(xuid)))
-                    run.Report.Recovered++;
-            }
-            else if (answer.ServerError || answer.Refused)
-            {
-                // Asked again next month, not next week; a refusal is no error of Halo's, so it is not counted as one
-                await StampAsync([(xuid, Outcome.Broken)], _time.GetUtcNow().UtcDateTime, ct);
-                if (answer.ServerError)
-                    run.Report.Broken++;
-            }
-            else
-                break; // throttled, unreachable, or about who asks (401, 403): nothing more to ask now
+            if (!await AskBrokenOnceAsync(xuid, run, ct))
+                break;
         }
+    }
+
+    /// <summary>One re-ask; false when the re-asks should end (throttled, unreachable, or an answer about who asks: 401, 403).</summary>
+    private async Task<bool> AskBrokenOnceAsync(long xuid, Run run, CancellationToken ct)
+    {
+        var answer = await AskPatientlyAsync([xuid], run, ct);
+        if (answer.Users is not null)
+        {
+            if (await ApplyBatchAsync([xuid], answer.Users, run, ct) && answer.Users.Any(u => u.xuid == Key(xuid)))
+                run.Report.Recovered++;
+            return true;
+        }
+        if (!answer.ServerError && !answer.Refused)
+            return false;
+        // Asked again next month, not next week; a refusal is no error of Halo's, so it is not counted as one
+        await StampAsync([(xuid, Outcome.Broken)], _time.GetUtcNow().UtcDateTime, ct);
+        if (answer.ServerError)
+            run.Report.Broken++;
+        return true;
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Gamertag refresh: Halo returns a server error for {Count} accounts asked about alone; they are left out of the regular batches")]
