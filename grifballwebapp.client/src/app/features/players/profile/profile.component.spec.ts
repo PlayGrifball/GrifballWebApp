@@ -463,6 +463,13 @@ describe('ProfileComponent', () => {
     const gamesPlayed = () => Array.from(el.querySelectorAll('.stat-card')).find(c => c.querySelector('.hud-label')!.textContent!.trim() === 'Games Played')!
       .querySelector('.stat-val')!.textContent!.trim();
     expect(gamesPlayed()).toBe('14 (2 by vote or staff)');
+    // One season: no career arc to draw
+    expect(el.querySelector('app-chart.profile-chart')).toBeNull();
+    // A second: the arc, over both
+    fixture.componentInstance.store.loadStats();
+    http.expectOne('/api/users/21/stats').flush({ ...stats, seasons: [...stats.seasons, { ...stats.seasons[0], season: seasonInfo(11, { start: '2026-01-01T00:00:00Z' }) }] });
+    fixture.detectChanges();
+    expect(el.querySelector('app-chart.profile-chart')!.getAttribute('aria-label')).toContain('over 2 seasons');
 
     // A historical season and its team are linked like any other: their own season and team pages
     const seasonLink = el.querySelector('.trophy-season a');

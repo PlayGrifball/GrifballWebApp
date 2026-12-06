@@ -21,6 +21,7 @@ internal sealed class LeaderboardsServiceUnitTests : ApplicationDbContextTests
     // it, so a test reuses the existing row rather than inserting its own (which would violate its unique key and
     // name/slug indexes), as UserManagementServiceUnitTests' WestNorthAmericaRegionID does for Regions.
     private const int HaloInfiniteGameVersionID = 6;
+    private static readonly string[] AliceAndBob = ["Alice", "Bob"];
 
     private LeaderboardsService _service = null!;
 
@@ -91,6 +92,8 @@ internal sealed class LeaderboardsServiceUnitTests : ApplicationDbContextTests
             Assert.That(charts.Leaders.Select(l => l.UserID), Is.EqualTo(new[] { userA.Id, userB.Id }));
             Assert.That(charts.Leaders[0].ByGame.Single().Kills, Is.EqualTo(100));
             Assert.That(charts.Leaders[1].ByGame.Single().Kills, Is.EqualTo(20));
+            // Neither has a name the app shows: their stats' gamertags
+            Assert.That(charts.Leaders.Select(l => l.Gamertag), Is.EqualTo(AliceAndBob));
         }
     }
 
@@ -105,7 +108,7 @@ internal sealed class LeaderboardsServiceUnitTests : ApplicationDbContextTests
         var count = 2 * shown + 5;
         for (var i = 1; i <= count; i++)
         {
-            Context.Users.Add(User.Seed(userName: $"p{i}", id: i));
+            Context.Users.Add(User.Seed(userName: $"p{i}", displayName: i == 1 ? "Named" : null, id: i));
             await Context.SaveChangesAsync();
             Context.Add(PlayerSeasonStat.Seed(new StatSheetTotals { Gamertag = $"P{i}", GamesPlayed = 10, Kills = i, Deaths = 10, Goals = count + 1 - i, CarrierKills = 0 },
                 seasonID: season.SeasonID, userID: i, gameVersionID: HaloInfiniteGameVersionID));
@@ -118,6 +121,7 @@ internal sealed class LeaderboardsServiceUnitTests : ApplicationDbContextTests
         // a stop. The players in the middle are on no board's top
         var expected = Enumerable.Range(1, shown).Concat(Enumerable.Range(count - shown + 1, shown));
         Assert.That(charts.Leaders.Select(l => l.UserID), Is.EqualTo(expected));
+        Assert.That((charts.Leaders[0].Gamertag, charts.Leaders[1].Gamertag), Is.EqualTo(("Named", "P2")));
     }
 
     [Test]

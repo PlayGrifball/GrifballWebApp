@@ -303,7 +303,8 @@ public class LeaderboardsService
                     .Select(p => new PlayerByGameDto
                     {
                         UserID = p.UserID,
-                        Gamertag = names.GetValueOrDefault(p.UserID) ?? p.Lines[0].Gamertag,
+                        // The name the app shows for them; a user with none (a bare login) by their stats' gamertag
+                        Gamertag = names.GetValueOrDefault(p.UserID) is { Length: > 0 } name ? name : p.Lines[0].Gamertag,
                         ByGame = CareerTotals.ByGame(p.Lines),
                     })
                     .ToList(),

@@ -21,10 +21,8 @@ describe('hudColors', () => {
     });
 
     it('falls back to the default theme for a token the page doesn\'t set', () => {
-      element.style.setProperty('--hud-accent', '');
-      const colors = readHudColors(element);
-      expect(colors.gold).toBe(getComputedStyle(element).getPropertyValue('--hud-gold').trim() || DEFAULT_HUD_COLORS.gold);
-      expect(colors.accent).not.toBe('');
+      // An element out of the page has no styles at all
+      expect(readHudColors(document.createElement('div'))).toEqual(DEFAULT_HUD_COLORS);
     });
   });
 

@@ -85,8 +85,9 @@ public class TeamStandingsService
         {
             foreach (var m in weekOf[week])
             {
-                records.GetValueOrDefault(m.Home)?.Count(m.HomeTeamResult);
-                records.GetValueOrDefault(m.Away)?.Count(m.AwayTeamResult);
+                // A season match is between two of the season's teams
+                records[m.Home].Count(m.HomeTeamResult!.Value);
+                records[m.Away].Count(m.AwayTeamResult!.Value);
             }
             var placed = records.OrderByDescending(r => r.Value.Wins).ThenBy(r => r.Value.Losses)
                 .ThenBy(r => r.Value.TeamName, StringComparer.OrdinalIgnoreCase).ToList();
@@ -99,18 +100,19 @@ public class TeamStandingsService
         return new StandingsRaceDto { Weeks = weeks, Teams = race.Values.OrderBy(t => t.Places[^1]).ToList() };
     }
 
-    /// <summary>A team's record as the race counts it, week by week: a forfeit a loss, a bye neither.</summary>
+    /// <summary>A team's record as the race counts it, week by week: a forfeit a loss. Its matches are decided regular-season
+    /// matches between two teams, so never a BYE (a bracket's).</summary>
     private sealed class RaceRecord(string teamName)
     {
         public string TeamName { get; } = teamName;
         public int Wins { get; private set; }
         public int Losses { get; private set; }
 
-        public void Count(SeasonMatchResult? result)
+        public void Count(SeasonMatchResult result)
         {
             if (result == SeasonMatchResult.Won)
                 Wins++;
-            else if (result is SeasonMatchResult.Loss or SeasonMatchResult.Forfeit)
+            else
                 Losses++;
         }
     }

@@ -9,10 +9,10 @@ import { ACTIVITY_DAYS, LateLeagueActivityStore } from './lateLeagueActivity.sto
   selector: 'app-late-league-activity',
   imports: [ChartComponent],
   template: `
-    @if (chart(); as option) {
+    @if (view(); as v) {
       <div class="activity">
         <h3 class="activity__title">The last {{days}} days</h3>
-        <app-chart [option]="option" [label]="label()" height="280px" />
+        <app-chart [option]="v.option" [label]="v.label" height="280px" />
       </div>
     }
   `,
@@ -27,11 +27,13 @@ export class LateLeagueActivityComponent {
   private readonly store = inject(LateLeagueActivityStore);
 
   readonly days = ACTIVITY_DAYS;
-  readonly chart = computed(() => this.store.nights().length >= 2 ? queueActivityOption(this.store.nights()) : null);
-  readonly label = computed(() => {
+  /** The chart and its words; null under two nights. */
+  readonly view = computed(() => {
     const nights = this.store.nights();
+    if (nights.length < 2) return null;
     const matches = nights.reduce((total, n) => total + n.matches, 0);
-    const busiest = nights.reduce((best, n) => (n.matches > best.matches ? n : best), nights[0] ?? { date: '', matches: 0, players: 0 });
-    return `Late League over the last ${ACTIVITY_DAYS} days: ${plural(matches, 'match', 'matches')} on ${plural(nights.length, 'night')}, the busiest ${busiest.date} with ${busiest.matches}`;
+    const busiest = nights.reduce((best, n) => (n.matches > best.matches ? n : best), nights[0]);
+    const label = `Late League over the last ${ACTIVITY_DAYS} days: ${plural(matches, 'match', 'matches')} on ${plural(nights.length, 'night')}, the busiest ${busiest.date} with ${busiest.matches}`;
+    return { option: queueActivityOption(nights), label };
   });
 }

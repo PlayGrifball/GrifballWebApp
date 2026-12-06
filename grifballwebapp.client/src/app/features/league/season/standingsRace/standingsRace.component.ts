@@ -11,10 +11,10 @@ import { StandingsRaceStore } from './standingsRace.store';
   selector: 'app-standings-race',
   imports: [ChartComponent],
   template: `
-    @if (chart(); as option) {
+    @if (view(); as v) {
       <section class="hud-section hud-panel hud-panel--soft standings-race" aria-labelledby="standings-race">
         <h2 id="standings-race" class="hud-h2">Standings race</h2>
-        <app-chart [option]="option" [label]="label()" [height]="height()" />
+        <app-chart [option]="v.option" [label]="v.label" [height]="v.height" />
       </section>
     }
   `,
@@ -27,16 +27,16 @@ export class StandingsRaceComponent {
 
   readonly seasonID = input.required<number>();
 
-  readonly chart = computed(() => {
+  /** The chart, its words and its height (tall enough to tell each team's line apart); null under two weeks. */
+  readonly view = computed(() => {
     const race = this.store.data();
-    return race && race.weeks.length >= 2 ? standingsRaceOption(race.weeks, race.teams) : null;
+    if (!race || race.weeks.length < 2) return null;
+    return {
+      option: standingsRaceOption(race.weeks, race.teams),
+      label: describeRace(race.weeks, race.teams),
+      height: `${Math.max(280, 40 * race.teams.length + 60)}px`,
+    };
   });
-  readonly label = computed(() => {
-    const race = this.store.data();
-    return race ? describeRace(race.weeks, race.teams) : '';
-  });
-  /** Tall enough for each team's line to be told apart. */
-  readonly height = computed(() => `${Math.max(280, 40 * (this.store.data()?.teams.length ?? 0) + 60)}px`);
 
   constructor() {
     this.store.seasonID.use(this.seasonID);

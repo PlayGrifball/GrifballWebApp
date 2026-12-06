@@ -135,7 +135,8 @@ describe('TeamHistoryComponent', () => {
     expect(chart?.getAttribute('aria-label')).toBe('Record by season: Archive 2015 7-1, champions; Season 3 5-2');
   });
 
-  it('draws no chart for a franchise of one season', async () => {
+  it('draws no chart for a franchise of one season, nor before it arrives', async () => {
+    expect(component.chart()).toBeNull();
     await load({ ...history, seasons: [history.seasons[0]] });
     expect(el().querySelector('section[aria-labelledby="history-chart-title"]')).toBeNull();
   });

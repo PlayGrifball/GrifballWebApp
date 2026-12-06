@@ -41,11 +41,15 @@ export class TeamHistoryComponent {
   readonly history = this.store.history;
   readonly loaded = this.store.loaded;
   readonly failed = this.store.failed;
-  /** The franchise season by season, oldest first, for its chart: from two seasons. */
-  readonly chartSeasons = computed(() => franchiseSeasons(this.history()?.seasons ?? []));
-  readonly chart = computed(() => this.chartSeasons().length >= 2 ? franchiseOption(this.chartSeasons()) : null);
-  readonly chartLabel = computed(() => 'Record by season: ' + this.chartSeasons()
-    .map(s => `${s.name} ${s.wins}-${s.losses}${s.titles.length ? ', champions' : ''}`).join('; '));
+  /** The franchise season by season, oldest first, as a chart and in words: from two seasons. */
+  readonly chart = computed(() => {
+    const seasons = franchiseSeasons(this.history()?.seasons ?? []);
+    if (seasons.length < 2) return null;
+    return {
+      option: franchiseOption(seasons),
+      label: 'Record by season: ' + seasons.map(s => `${s.name} ${s.wins}-${s.losses}${s.titles.length ? ', champions' : ''}`).join('; '),
+    };
+  });
 
   constructor() {
     this.store.teamID.use(this.teamID);

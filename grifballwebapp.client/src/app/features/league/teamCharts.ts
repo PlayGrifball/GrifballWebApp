@@ -25,7 +25,7 @@ export function franchiseOption(seasons: readonly FranchiseSeason[]): ChartOptio
     tooltip: {
       trigger: 'axis',
       formatter: (params: unknown) => {
-        const index = (params as { dataIndex: number }[])[0]?.dataIndex ?? 0;
+        const index = (params as { dataIndex: number }[])[0].dataIndex;
         const season = seasons[index];
         const record = `${season.wins}-${season.losses}` + (season.winPercent == null ? '' : ` (${season.winPercent}%)`);
         const titles = season.titles.length ? `<br>★ ${season.titles.map(escapeHtml).join(', ')}` : '';

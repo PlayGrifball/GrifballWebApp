@@ -31,6 +31,8 @@ describe('profileCharts', () => {
     it('puts the seasons in the order they started, whatever order the lines come in', () => {
       const seasons = careerSeasons([line(3), line(1), line(2)]);
       expect(seasons.map(s => s.seasonID)).toEqual([1, 2, 3]);
+      // Two that started together: by ID
+      expect(careerSeasons([line(5, {}, '2025-01-01T00:00:00Z'), line(4, {}, '2025-01-01T00:00:00Z')]).map(s => s.seasonID)).toEqual([4, 5]);
     });
 
     it('leaves out a season with no games, and gives no K/D or win rate where there is nothing to divide by', () => {

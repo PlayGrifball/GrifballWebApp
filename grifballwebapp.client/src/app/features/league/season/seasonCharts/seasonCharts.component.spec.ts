@@ -73,4 +73,16 @@ describe('SeasonChartsComponent', () => {
     expect(el().textContent).toContain('No player has enough games to rank on Goals / Game.');
     expect(el().querySelector('section[aria-labelledby="chart-carry"]')).toBeNull();
   });
+
+  it('has no leaders chart for a season without a stat to rank, and opens a player without a team', () => {
+    fixture.componentRef.setInput('metrics', []);
+    fixture.componentRef.setInput('lines', [stat(9, 'Sub', { teamName: null })]);
+    fixture.componentRef.setInput('players', [stat(9, 'Sub', { teamName: null }), stat(1, 'Grif')]);
+    fixture.detectChanges();
+    expect(el().querySelector('section[aria-labelledby="chart-leaders"]')).toBeNull();
+    expect(fixture.componentInstance.leaders()).toEqual([]);
+    expect(fixture.componentInstance.metricLabel()).toBe('');
+    fixture.componentInstance.openPlayer({ seriesName: 'No team', name: '', dataIndex: 0, value: [0, 0] });
+    expect(router.navigate).toHaveBeenCalledWith(['/profile', 109]);
+  });
 });

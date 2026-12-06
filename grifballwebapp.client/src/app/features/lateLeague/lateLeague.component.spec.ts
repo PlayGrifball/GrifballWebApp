@@ -99,6 +99,8 @@ describe('LateLeagueComponent', () => {
     expect(el().querySelector('h1')!.textContent!.trim()).toBe('Late League');
     expect(Array.from(el().querySelectorAll('h2')).map(h => h.textContent!.trim())).toEqual(['Current Late League', 'Past seasons']);
     expect(section('late-league-queue').querySelector('.facts')!.textContent).toContain('25 games played');
+    // No season shown: no ladder to chart
+    expect(fixture.componentInstance.ladderChart()).toBeNull();
     // Its nights over the last weeks, as a chart
     expect(section('late-league-queue').querySelector('.activity-stub')).not.toBeNull();
     expect(sectionRows('late-league-queue')).toEqual([['1', 'Queue Regular', 'Halo Infinite', '10', '6-4', '60%', '12', '50', '40', '+10', '1.25', '7', 'Games']]);
@@ -237,6 +239,7 @@ describe('LateLeagueComponent', () => {
     });
     await fixture.whenStable();
     fixture.detectChanges();
+    expect(fixture.componentInstance.tiers().map(t => t.tier)).toEqual(['Gold', 'Diamond']);
 
     expect(section('late-league-ladder').querySelector('app-chart')!.getAttribute('aria-label'))
       .toBe('Players by league on the ladder, lowest first: Gold 2, Diamond 1. You finished in Gold.');

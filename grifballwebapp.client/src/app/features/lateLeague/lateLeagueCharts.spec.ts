@@ -41,4 +41,10 @@ describe('lateLeagueCharts', () => {
     expect(series.map(s => [s.name, s.data, s.yAxisIndex])).toEqual([['Matches', [3, 1], undefined], ['Players', [6, 2], 1]]);
     expect((option.xAxis as { data: string[] }).data).toEqual(['Nov 20', 'Nov 25']);
   });
+
+  it('puts leagues without an MMR first, by name, and says no MMR for them', () => {
+    const tiers = ladderTiers([rank(1, 'Silver', 900), rank(2, 'Unranked', null), rank(3, 'Placements', null)]);
+    expect(tiers.map(t => t.tier)).toEqual(['Placements', 'Unranked', 'Silver']);
+    expect((ladderOption(tiers, null)(colors).tooltip as { formatter: (p: unknown) => string }).formatter([{ dataIndex: 0 }])).toBe('<b>Placements</b>: 1 players');
+  });
 });

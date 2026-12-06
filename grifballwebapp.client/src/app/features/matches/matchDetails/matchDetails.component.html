@@ -51,10 +51,10 @@
           </div>
         </section>
 
-        @if (headToHeadChart(); as chart) {
+        @if (headToHead(); as h) {
           <section class="hud-section md-chart hud-panel hud-panel--soft" aria-labelledby="md-head-to-head">
             <h2 id="md-head-to-head" class="hud-h2">Head to head</h2>
-            <app-chart [option]="chart" [label]="headToHeadLabel()" height="340px" />
+            <app-chart [option]="h.option" [label]="h.label" height="340px" />
           </section>
         }
 

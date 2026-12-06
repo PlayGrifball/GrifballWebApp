@@ -42,7 +42,7 @@ export class ActivityCalendarComponent {
   private readonly days = computed(() => this.store.days() ?? []);
   readonly years = computed(() => activityYears(this.days()));
   /** The year shown: the latest, until another is picked. */
-  readonly year = linkedSignal(() => this.years()[0] ?? new Date().getFullYear());
+  readonly year = linkedSignal({ source: this.years, computation: years => years[0] });
   readonly chart = computed(() => activityOption(this.days(), this.year()));
   readonly label = computed(() => {
     const inYear = this.days().filter(d => d.date.startsWith(`${this.year()}-`));

@@ -28,10 +28,6 @@ export function loadCharts(): Promise<ChartEngine> {
       features.LabelLayout, features.UniversalTransition, renderers.SVGRenderer,
     ]);
     return { init: (element: HTMLElement) => core.init(element, null, { renderer: 'svg' }) };
-  }, (error: unknown) => {
-    // Let a later chart try again.
-    loading = null;
-    throw error;
   });
   return loading;
 }

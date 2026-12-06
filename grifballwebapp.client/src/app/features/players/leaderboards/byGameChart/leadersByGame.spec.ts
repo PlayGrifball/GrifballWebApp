@@ -28,4 +28,11 @@ describe('leadersByGame', () => {
       .toEqual([['Halo 3', 'total', [1]], ['Reach', 'total', [2]]]);
     expect((option.yAxis as { inverse: boolean; data: string[] })).toEqual(jasmine.objectContaining({ inverse: true, data: ['P1'] }));
   });
+
+  it('puts tied players in gamertag order, and gives a player nothing in a game they never played', () => {
+    const data = leadersByGame([player(2, [game('Reach', 3)]), player(1, [game('Halo 3', 3)])], 'goals');
+    expect(data.bars.map(b => b.gamertag)).toEqual(['P1', 'P2']);
+    const series = leadersByGameOption(data)(DEFAULT_HUD_COLORS).series as { name: string; data: number[] }[];
+    expect(series.map(s => [s.name, s.data])).toEqual([['Halo 3', [3, 0]], ['Reach', [0, 3]]]);
+  });
 });

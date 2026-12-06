@@ -233,6 +233,14 @@ public class ReadControllersUnitTests : SqliteGrifballContextFixture
         var activity = await profile.GetPlayerActivity(player.Id, CancellationToken.None);
         var mmr = await profile.GetMmrHistory(player.Id, CancellationToken.None);
         var previous = await seasons.GetPreviousSignups(season.SeasonID, CancellationToken.None);
+        // A season of the league before it, with a signup: the one to compare with
+        var before = Season.Seed(seasonName: "Autumn").WithDates(signupsOpen: Now.AddDays(-200), signupsClose: Now.AddDays(-190), draftStart: Now.AddDays(-180),
+            seasonStart: Now.AddDays(-170), seasonEnd: Now.AddDays(-100));
+        Db.Seasons.Add(before);
+        await Db.SaveChangesAsync();
+        Db.Add(SeasonSignup.Seed(before.SeasonID, player.Id, Now.AddDays(-195)));
+        await Db.SaveChangesAsync();
+        var found = await seasons.GetPreviousSignups(season.SeasonID, CancellationToken.None);
         var race = await new TeamStandingsController(new TeamStandingsService(Db)).GetStandingsRace(season.SeasonID, CancellationToken.None);
         var nights = await new LateLeagueActivityController(new LateLeagueActivityService(Db, _time)).GetLateLeagueActivity(30, CancellationToken.None);
 
@@ -241,6 +249,7 @@ public class ReadControllersUnitTests : SqliteGrifballContextFixture
             Assert.That(activity.Value, Is.Empty);
             Assert.That(mmr.Value!.Points, Is.Empty);
             Assert.That(previous.Result, Is.TypeOf<NoContentResult>());
+            Assert.That((found.Value!.SeasonName, found.Value.Timestamps.Count), Is.EqualTo(("Autumn", 1)));
             Assert.That(race.Weeks, Is.Empty);
             Assert.That(nights, Is.Empty);
         }

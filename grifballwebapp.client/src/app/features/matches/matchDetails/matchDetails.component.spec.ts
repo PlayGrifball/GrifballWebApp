@@ -119,6 +119,7 @@ describe('MatchDetailsComponent', () => {
 
   it('says it is loading until the match arrives', () => {
     httpMock.expectOne(URL);
+    expect(fixture.componentInstance.headToHead()).toBeNull();
     expect(fixture.componentInstance.state()).toBe('loading');
     expect(el.textContent).toContain('Loading the match');
   });

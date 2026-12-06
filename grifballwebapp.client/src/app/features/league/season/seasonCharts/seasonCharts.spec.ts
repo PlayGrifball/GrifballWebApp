@@ -89,4 +89,11 @@ describe('seasonCharts', () => {
       expect((teamStrengthOption(many)(colors).xAxis as { axisLabel: { rotate: number } }).axisLabel.rotate).toBe(30);
     });
   });
+
+  it('says no team in the carry tooltip for a player without one', () => {
+    const axes = carryPoints([stat(1, 'Sub'), stat(2, 'Grif')], () => null);
+    const option = carryOption(axes)(colors);
+    const point = (option.series as { data: unknown[] }[])[0].data[0];
+    expect((option.tooltip as { formatter: (p: unknown) => string }).formatter({ data: point })).toMatch(/^<b>Sub<\/b><br>/);
+  });
 });

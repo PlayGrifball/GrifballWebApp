@@ -66,18 +66,16 @@ export class MatchDetailsComponent {
 
   /** The two sides for the scoreboard: the first team on the left (red), the second on the right (blue). */
   readonly sides = computed(() => this.details()?.teams ?? []);
-  /** The two teams' totals stat by stat, for the head to head chart (a match of two teams only). */
-  readonly sideStats = computed(() => {
-    const [first, second] = this.sides();
-    return first && second && this.sides().length === 2 ? matchSideStats(first.players, second.players) : [];
-  });
-  readonly headToHeadChart = computed(() => {
-    const [first, second] = this.sides();
-    return this.sideStats().length ? headToHeadOption(this.sideStats(), teamName(first), teamName(second)) : null;
-  });
-  readonly headToHeadLabel = computed(() => {
-    const [first, second] = this.sides();
-    return this.sideStats().length ? describeSides('Head to head', this.sideStats(), teamName(first), teamName(second)) : '';
+  /** The two teams head to head, stat by stat, and in words: a match of two teams only. */
+  readonly headToHead = computed(() => {
+    const teams = this.details()?.teams;
+    if (teams?.length !== 2) return null;
+    const [first, second] = teams;
+    const stats = matchSideStats(first.players, second.players);
+    return {
+      option: headToHeadOption(stats, teamName(first), teamName(second)),
+      label: describeSides('Head to head', stats, teamName(first), teamName(second)),
+    };
   });
 
   readonly teamName = teamName;

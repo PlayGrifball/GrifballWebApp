@@ -68,4 +68,15 @@ describe('teamCharts', () => {
       expect((option.tooltip as { formatter: (p: unknown) => string }).formatter({ name: '<b>', value: 3, percent: 100 })).toBe('&lt;b&gt;: 3 goals (100%)');
     });
   });
+
+  it('stars a title season without games at the top, and says no win percentage for it', () => {
+    const seasons = franchiseSeasons([historySeason(1, '2025-01-01T00:00:00Z', { wins: 0, losses: 0, titles: ['Pro'] }), historySeason(2, '2025-06-01T00:00:00Z')]);
+    const option = franchiseOption(seasons)(colors);
+    expect((option.series as { markPoint?: { data: { coord: unknown[] }[] } }[])[2].markPoint!.data[0].coord).toEqual([0, 100]);
+    expect((option.tooltip as { formatter: (p: unknown) => string }).formatter([{ dataIndex: 0 }])).toBe('<b>Season 1</b><br>0-0<br>★ Pro');
+  });
+
+  it('puts players with the same share in name order', () => {
+    expect(rosterShares([stat(1, 'Zed', { goals: 2 }), stat(2, 'Amy', { goals: 2 })], 'goals').map(s => s.name)).toEqual(['Amy', 'Zed']);
+  });
 });

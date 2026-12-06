@@ -43,7 +43,7 @@ export function ladderOption(tiers: readonly LadderTier[], mine: string | null):
     tooltip: {
       trigger: 'axis', axisPointer: { type: 'shadow' },
       formatter: (params: unknown) => {
-        const tier = tiers[(params as { dataIndex: number }[])[0]?.dataIndex ?? 0];
+        const tier = tiers[(params as { dataIndex: number }[])[0].dataIndex];
         const mmr = tier.averageMmr == null ? '' : `<br>Average MMR ${tier.averageMmr}`;
         return `<b>${tier.tier}</b>: ${tier.players} players${mmr}`;
       },

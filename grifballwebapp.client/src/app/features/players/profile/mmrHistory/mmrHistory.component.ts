@@ -9,10 +9,10 @@ import { MmrHistoryStore } from './mmrHistory.store';
   selector: 'app-mmr-history',
   imports: [ChartComponent],
   template: `
-    @if (chart(); as option) {
+    @if (view(); as v) {
       <div class="mmr-history">
         <h3 class="mmr-history__title">MMR over time</h3>
-        <app-chart [option]="option" [label]="label()" height="300px" />
+        <app-chart [option]="v.option" [label]="v.label" height="300px" />
       </div>
     }
   `,
@@ -28,16 +28,16 @@ export class MmrHistoryComponent {
 
   readonly userID = input.required<number>();
 
-  readonly chart = computed(() => {
+  /** The chart and its words; null for a player with no change kept. */
+  readonly view = computed(() => {
     const history = this.store.data();
-    return history?.points.length ? mmrHistoryOption(history.start, history.points) : null;
-  });
-  readonly label = computed(() => {
-    const history = this.store.data();
-    if (!history) return '';
+    if (!history?.points.length) return null;
     const games = history.points.filter(p => p.kind === 'Game').length;
     const adjustments = history.points.length - games;
-    return `Late League MMR from ${history.start} to ${history.current} over ${plural(games, 'game')} and ${plural(adjustments, 'staff adjustment')}`;
+    return {
+      option: mmrHistoryOption(history.start, history.points),
+      label: `Late League MMR from ${history.start} to ${history.current} over ${plural(games, 'game')} and ${plural(adjustments, 'staff adjustment')}`,
+    };
   });
 
   constructor() {

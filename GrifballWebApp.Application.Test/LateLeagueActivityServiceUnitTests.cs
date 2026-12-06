@@ -47,4 +47,16 @@ internal sealed class LateLeagueActivityServiceUnitTests : ApplicationDbContextT
             (new DateOnly(2026, 11, 25), 1, 2),
         }));
     }
+
+    [Test]
+    public async Task GetAsync_ReadsTheClock_WhenGivenNone()
+    {
+        // A match well inside the last day, by the real clock
+        Context.MatchedMatches.Add(MatchedMatch.Start([1], [2], DateTime.UtcNow.AddMinutes(-30)));
+        await Context.SaveChangesAsync();
+
+        var nights = await new LateLeagueActivityService(Context).GetAsync(days: 2);
+
+        Assert.That(nights.Sum(n => n.Matches), Is.EqualTo(1));
+    }
 }
