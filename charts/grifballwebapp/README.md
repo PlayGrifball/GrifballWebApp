@@ -464,7 +464,8 @@ controller its cluster manager, in place of Pacemaker. It needs `availabilityMod
   survivor alone can't take over. `grif-mssql-w-0` is a third, [configuration-only
   replica](https://learn.microsoft.com/sql/linux/business-continuity/availability-groups/configure-custom-logic):
   SQL Server Express (`witness.edition`, free), no user databases, a small volume of its own (`witness.size`) for
-  `master`, where the group's configuration lives. The majority also fences: a primary cut off from the other two
+  `master`, where the group's configuration lives, and environment variables of its own (`witness.extraEnv`;
+  `mssql.extraEnv` is the replicas' only). The majority also fences: a primary cut off from the other two
   can't commit, so nothing is written on the losing side.
 - **A lost primary.** With no replica claiming the primary role for `afterSeconds` (30), the controller promotes
   one (`ALTER AVAILABILITY GROUP ... FAILOVER`, never the forced kind): the last primary if it is back, else a
@@ -620,7 +621,7 @@ rarely changes is rarely backed up. `migrations.backup.scheduled.enabled` adds a
 database that doesn't exist yet is skipped. With SQL Server, like retention, it mounts nothing. Either CronJob
 can be paused with `suspend: true` (`migrations.backup.scheduled.suspend`, `migrations.backup.retention.suspend`):
 it stays, runnable by hand with `kubectl create job --from=cronjob/grif-backup` (or `grif-backup-retention`).
-Every CronJob's schedule (these, and the log backups below) is in `cronJobTimeZone`, an IANA name such as `Etc/UTC`
+Every CronJob's schedule (these, and the log backups below) is in `migrations.backup.timeZone`, an IANA name such as `Etc/UTC`
 set as the CronJob's `spec.timeZone`. Empty, the default, sets none: schedules then follow the kube-controller-manager's
 local time zone, which isn't necessarily UTC.
 

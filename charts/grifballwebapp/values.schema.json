@@ -117,7 +117,6 @@
       "properties": { "manage": { "type": "boolean" } }
     },
     "imagePullSecrets": { "$ref": "#/definitions/k8sList" },
-    "cronJobTimeZone": { "type": "string" },
     "database": {
       "type": "object",
       "additionalProperties": false,
@@ -648,7 +647,8 @@
                     "edition": { "type": "string", "minLength": 1 },
                     "serviceName": { "type": "string", "minLength": 1 },
                     "size": { "$ref": "#/definitions/storageSize" },
-                    "resources": { "$ref": "#/definitions/k8sObject" }
+                    "resources": { "$ref": "#/definitions/k8sObject" },
+                    "extraEnv": { "$ref": "#/definitions/k8sList" }
                   }
                 }
               }
@@ -847,6 +847,7 @@
           "properties": {
             "enabled": { "type": "boolean" },
             "directory": { "type": "string" },
+            "timeZone": { "type": "string" },
             "volume": {
               "type": "object",
               "additionalProperties": false,

@@ -1,4 +1,4 @@
-suite: mssql priority class
+suite: mssql pod settings (priority class, witness env)
 templates:
   - templates/mssql.yaml
   - templates/mssql-ag.yaml
@@ -70,3 +70,19 @@ tests:
         documentSelector: { path: kind, value: StatefulSet }
       - notExists: { path: spec.template.spec.priorityClassName }
         documentSelector: { path: kind, value: Deployment }
+
+  - it: the witness takes extraEnv of its own, after the chart's
+    template: templates/mssql-ag.yaml
+    documentSelector: { path: kind, value: StatefulSet }
+    set:
+      mssql.availabilityGroup.enabled: true
+      mssql.availabilityGroup.automaticFailover.enabled: true
+      mssql.availabilityGroup.automaticFailover.witness.extraEnv:
+        - { name: MSSQL_MEMORY_LIMIT_MB, value: "1024" }
+      migrations.backup.log.enabled: true
+      migrations.backup.retention.enabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: MSSQL_MEMORY_LIMIT_MB, value: "1024" }
+      - equal: { path: "spec.template.spec.containers[0].env[0].name", value: ACCEPT_EULA }

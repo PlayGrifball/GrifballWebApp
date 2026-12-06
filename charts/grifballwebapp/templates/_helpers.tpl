@@ -1,6 +1,6 @@
-{{/* A CronJob's spec.timeZone line (cronJobTimeZone), with its newline; nothing when it's empty. */}}
+{{/* A CronJob's spec.timeZone line (migrations.backup.timeZone), with its newline; nothing when it's empty. */}}
 {{- define "grif.cronJobTimeZone" -}}
-{{- with .Values.cronJobTimeZone }}
+{{- with .Values.migrations.backup.timeZone }}
   timeZone: {{ . | quote }}
 {{- end }}
 {{- end }}

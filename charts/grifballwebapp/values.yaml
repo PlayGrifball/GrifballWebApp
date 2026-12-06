@@ -19,11 +19,6 @@ defaultServiceAccount:
 
 imagePullSecrets: []
 
-# The time zone every CronJob's schedule is in (spec.timeZone): an IANA name such as Etc/UTC or
-# America/New_York. Empty: none is set, and schedules follow the kube-controller-manager's local time zone,
-# which is the node's or the container's and not necessarily UTC.
-cronJobTimeZone: ""
-
 # The database the backend and its migrations use: SQL Server or PostgreSQL (provider), the chart's
 # own (mssql.enabled, postgres.enabled) or any other one; or SQLite, a file on the backend's state volume.
 database:
@@ -1000,6 +995,8 @@ mssql:
             cpu: 50m
           limits:
             memory: 2Gi
+        # More environment variables for its SQL Server (mssql.extraEnv is the replicas' only).
+        extraEnv: []
     # A replica (or the witness) whose node is lost isn't replaced on its own: like CloudNativePG, it waits for its
     # node, comes back on its own volume and catches up, and the group fails over meanwhile if it was the primary.
     # Rebuilding one from nothing, as CloudNativePG's destroy does, on with enabled: annotate its pod
@@ -1258,6 +1255,10 @@ migrations:
     # PostgreSQL: a folder in the volume below, which the chart's pods mount at /backup (pg_dump writes
     # the file there), created if missing. Empty: /backup/<namespace>.
     directory: ""
+    # The time zone the backup CronJobs' schedules below are in (scheduled, log, retention: the chart's only
+    # CronJobs), set as their spec.timeZone: an IANA name such as Etc/UTC or America/New_York. Empty: none is
+    # set, and the schedules follow the kube-controller-manager's local time zone, not necessarily UTC.
+    timeZone: ""
     # PostgreSQL only: the backup volume. pg_dump runs in the chart's pods (the Job's backup step, the
     # CronJobs below), so they mount it, as the backend image's user (1654): their fsGroup makes a
     # provisioned volume writable by it; an NFS export has to allow it. SQL Server writes its own
@@ -1297,7 +1298,7 @@ migrations:
     # nothing pending the Job writes none, so without this a database that rarely changes schema is
     # rarely backed up. Same folder and file names as the pre-migration backups (so retention above
     # covers both), then verified: SQL Server's copy-only and checksummed (RESTORE VERIFYONLY);
-    # PostgreSQL's pg_dump -Fc (pg_restore --list). The schedule is in cronJobTimeZone (empty: the
+    # PostgreSQL's pg_dump -Fc (pg_restore --list). The schedule is in timeZone above (empty: the
     # kube-controller-manager's local time zone); keep it before retention's.
     scheduled:
       enabled: false

@@ -413,6 +413,9 @@ spec:
                 secretKeyRef:
                   name: {{ include "grif.secretName" (dict "secretName" $m.saPassword.secretName "root" .) }}
                   key: {{ $m.saPassword.key }}
+            {{- with $w.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
           {{- with $w.resources }}
           resources:
             {{- toYaml . | nindent 12 }}

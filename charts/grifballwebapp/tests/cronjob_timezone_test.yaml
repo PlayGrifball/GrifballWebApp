@@ -16,9 +16,9 @@ tests:
       - isKind: { of: CronJob }
       - notExists: { path: spec.timeZone }
 
-  - it: sets cronJobTimeZone on every CronJob
+  - it: sets migrations.backup.timeZone on every CronJob (all three are backup ones)
     set:
-      cronJobTimeZone: Etc/UTC
+      migrations.backup.timeZone: Etc/UTC
     asserts:
       - isKind: { of: CronJob }
       - equal: { path: spec.timeZone, value: Etc/UTC }
@@ -28,7 +28,7 @@ tests:
       database.provider: postgres
       postgres.enabled: true
       migrations.backup.log.enabled: false
-      cronJobTimeZone: America/New_York
+      migrations.backup.timeZone: America/New_York
     templates:
       - templates/backup-scheduled.yaml
       - templates/backup-retention.yaml
