@@ -186,15 +186,16 @@ public class MyProfileController : ControllerBase
 
     /// <summary>
     /// An address that names the render it is of (`?v=` its time, as the profile gives it) is only ever that render's
-    /// file: a new render has a new address, so it can be kept for good. One naming another render (an old page) or
-    /// none is kept a few minutes, as before.
+    /// file: a new render has a new address, so the browser can keep it for good. Only the browser: the files are deleted
+    /// when a user clears their Spartan, and a shared cache would go on giving them. One naming another render (an old
+    /// page) or none is kept a few minutes, as before.
     /// </summary>
     internal static bool IsRenderOf(string? version, DateTime? renderedAt)
         => renderedAt is { } rendered
             && DateTime.TryParse(version, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var named)
             && named == DateTime.SpecifyKind(rendered, DateTimeKind.Utc);
 
-    private const string ForeverCached = "public, max-age=31536000, immutable";
+    private const string ForeverCached = "private, max-age=31536000, immutable";
 
     private const string NotSignedIn = "You must be signed in";
     private const string CatalogDown = "The Spartan render service is not available right now";

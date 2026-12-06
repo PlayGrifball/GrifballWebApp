@@ -304,8 +304,8 @@ public class SpartanEndpointsUnitTests : SqliteGrifballContextFixture
         }
     }
 
-    [TestCase("2026-11-26T12:00:00Z", "public, max-age=31536000, immutable", TestName = "SpartanFile_IsKeptForGood_AtAnAddressNamingItsRender")]
-    [TestCase("2026-11-26T12:00:00.0000000Z", "public, max-age=31536000, immutable", TestName = "SpartanFile_IsKeptForGood_AtAnAddressNamingItsRender_WithTicks")]
+    [TestCase("2026-11-26T12:00:00Z", "private, max-age=31536000, immutable", TestName = "SpartanFile_IsKeptForGood_AtAnAddressNamingItsRender")]
+    [TestCase("2026-11-26T12:00:00.0000000Z", "private, max-age=31536000, immutable", TestName = "SpartanFile_IsKeptForGood_AtAnAddressNamingItsRender_WithTicks")]
     [TestCase("2026-11-25T12:00:00Z", "public, max-age=300", TestName = "SpartanFile_IsKeptFiveMinutes_AtAnAddressNamingAnotherRender")]
     [TestCase("not-a-time", "public, max-age=300", TestName = "SpartanFile_IsKeptFiveMinutes_AtAnAddressNamingNoTime")]
     public async Task SpartanFile_CacheControl_ByTheRenderItsAddressNames(string version, string cacheControl)

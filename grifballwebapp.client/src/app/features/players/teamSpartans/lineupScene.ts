@@ -19,49 +19,68 @@ export const FROM_BEHIND: ReadonlySet<string> = new Set(['Twerk']);
 /** About how tall a Spartan stands, in metres: the share of the view's height one takes up. */
 const SPARTAN_HEIGHT = 2.1;
 
+/** A canvas narrower than this many CSS pixels is a phone's: the place where memory runs out. */
+export const PHONE_WIDTH = 700;
+
 /**
- * The largest side a texture is kept at for a Spartan this many device pixels tall: half its height on screen, as a
- * power of two from 128 to 512 (the renders' own size). A texture covers one piece of armour, a small part of the
- * Spartan, so this is still more detail than the screen shows; full size, a phone runs out of memory after two Spartans.
+ * The largest side a texture is kept at, or null to keep them all as they are (the canvas has no size yet, so nothing
+ * to go by). On a phone, 128: full size, a phone runs out of memory after two Spartans. Elsewhere, the Spartan's height
+ * on screen in device pixels, as a power of two from 128 to 512 (the renders' own size), since a texture covers one
+ * piece of armour, a small part of the Spartan. Worked out once, as the Spartan loads: a phone turned or a window made
+ * larger afterwards keeps it.
  */
-export const textureSize = (spartanPixels: number): number => {
+export const textureSize = (canvasWidth: number, spartanPixels: number): number | null => {
+  if (canvasWidth === 0 || spartanPixels === 0) return null;
+  if (canvasWidth < PHONE_WIDTH) return 128;
   let size = 128;
-  while (size < 512 && size * 2 <= spartanPixels / 2) size *= 2;
+  while (size < 512 && size * 2 <= spartanPixels) size *= 2;
   return size;
 };
 
-/** Every texture the model's materials draw with, the energy sword blade's (in its uniforms) included. */
-const texturesOf = (THREE: typeof import('three'), root: InstanceType<typeof import('three').Object3D>): Set<InstanceType<typeof import('three').Texture>> => {
-  const found = new Set<InstanceType<typeof import('three').Texture>>();
+type Three = typeof import('three');
+type Picture = ImageBitmapSource & { width: number; height: number; close?: () => void };
+
+/**
+ * The pictures of every texture the model's materials draw with, each once (textures the loader cloned share one). The
+ * energy sword blade's are left out: its palette and gradient are looked up a row at a time, and scaled they blend.
+ */
+const sourcesOf = (THREE: Three, root: InstanceType<Three['Object3D']>): Set<InstanceType<Three['Source']>> => {
+  const found = new Set<InstanceType<Three['Source']>>();
   root.traverse(object => {
     if (!(object instanceof THREE.Mesh)) return;
     for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
-      const uniforms = (material as { uniforms?: Record<string, { value: unknown }> }).uniforms ?? {};
-      for (const value of [...Object.values(material), ...Object.values(uniforms).map(u => u.value)])
-        if (value instanceof THREE.Texture) found.add(value);
+      if (material instanceof THREE.ShaderMaterial) continue;
+      for (const value of Object.values(material))
+        if (value instanceof THREE.Texture) found.add(value.source);
     }
   });
   return found;
 };
 
 /**
- * Scales each of the model's textures larger than `size` down to it, before it is ever drawn, and lets go of the full
- * size picture. Their data is kept as it is (no premultiplied alpha, no colour conversion): many are masks and normals.
+ * Scales each of the model's pictures larger than `size` down to it, before it is ever drawn, and lets go of the full
+ * size one. Their data is kept as it is (no premultiplied alpha, no colour conversion): many are masks and normals. A
+ * picture that cannot be scaled (the browser short of memory) is kept as it is: the Spartan still stands.
  */
-export const shrinkTextures = async (THREE: typeof import('three'), root: InstanceType<typeof import('three').Object3D>, size: number): Promise<void> => {
-  await Promise.all([...texturesOf(THREE, root)].map(async texture => {
-    const image = texture.image as (ImageBitmapSource & { width: number; height: number; close?: () => void }) | null;
+export const shrinkTextures = async (THREE: Three, root: InstanceType<Three['Object3D']>, size: number, log: Pick<AppLog, 'warn'>): Promise<void> => {
+  await Promise.all([...sourcesOf(THREE, root)].map(async source => {
+    const image = source.data as Picture | null;
     if (!image || (image.width <= size && image.height <= size)) return;
     const scale = size / Math.max(image.width, image.height);
-    texture.image = await createImageBitmap(image, {
-      resizeWidth: Math.max(1, Math.round(image.width * scale)),
-      resizeHeight: Math.max(1, Math.round(image.height * scale)),
-      resizeQuality: 'high',
-      premultiplyAlpha: 'none',
-      colorSpaceConversion: 'none',
-    });
+    try {
+      source.data = await createImageBitmap(image, {
+        resizeWidth: Math.max(1, Math.round(image.width * scale)),
+        resizeHeight: Math.max(1, Math.round(image.height * scale)),
+        resizeQuality: 'high',
+        premultiplyAlpha: 'none',
+        colorSpaceConversion: 'none',
+      });
+    } catch (error) {
+      log.warn('A Spartan\'s texture could not be scaled down; it is kept full size', error);
+      return;
+    }
     image.close?.();
-    texture.needsUpdate = true;
+    source.needsUpdate = true;
   }));
 };
 
@@ -162,7 +181,8 @@ export const createLineupScene = async (canvas: HTMLCanvasElement, places: numbe
       const gltf = await loader.loadAsync(url);
       const swords = await applyEnergySwords(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log);
       const model = gltf.scene;
-      if (!disposed) await shrinkTextures(THREE, model, textureSize(canvas.clientHeight * renderer.getPixelRatio() * SPARTAN_HEIGHT / LINEUP_HEIGHT));
+      const size = textureSize(canvas.clientWidth, canvas.clientHeight * renderer.getPixelRatio() * SPARTAN_HEIGHT / LINEUP_HEIGHT);
+      if (!disposed && size !== null) await shrinkTextures(THREE, model, size, log);
       if (disposed) {
         releaseModel(THREE, scene, model);
         return null;
