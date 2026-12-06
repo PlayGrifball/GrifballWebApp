@@ -27,8 +27,10 @@ describe('textureSize', () => {
     expect(textureSize(PHONE_WIDTH, 5, 2000)).toBe(512);
   });
 
-  it('says nothing before the canvas has a size', () => {
+  it('says nothing before the canvas has a size, except on a phone: there the cap holds anyway', () => {
     expect(textureSize(1200, 1, 0)).toBeNull();
+    expect(textureSize(PHONE_WIDTH - 1, 5, 0)).toBe(128);
+    expect(textureSize(PHONE_WIDTH - 1, 1, 0)).toBe(256);
   });
 });
 
@@ -102,6 +104,19 @@ describe('shrinkTextures', () => {
 
     expect(palette.image).toBe(image);
     expect(hilt.image.width).toBe(16);
+  });
+
+  it('leaves a picture the blade shares with another material as it is too', async () => {
+    const THREE = await import('three');
+    const palette = new THREE.Texture(await bitmap(64, 8));
+    const image = palette.image;
+    // The loader gives a second use of one image as a clone: one picture, two textures
+    const blade = new THREE.ShaderMaterial({ uniforms: { palette: { value: palette } } });
+    const root = new THREE.Group().add(mesh(THREE, [blade, new THREE.MeshBasicMaterial({ map: palette.clone() })]));
+
+    await shrinkTextures(THREE, root, 16, warnings());
+
+    expect(palette.image).toBe(image);
   });
 
   it('keeps a picture it cannot scale (the browser short of memory) full size, and says so', async () => {

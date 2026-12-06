@@ -12,16 +12,17 @@ export const FACING_CAMERA = -Math.PI / 2;
 export const PHONE_WIDTH = 700;
 
 /**
- * The largest side a texture is kept at, for a view of this many Spartans in a window this wide, or null to keep them
- * all as they are (the canvas has no size yet, so nothing to go by). On a phone, at most 256 for one Spartan and 128 for a row: full size, a
- * phone runs out of memory after two Spartans. Elsewhere, and below that cap, the Spartan's height
- * on screen in device pixels, as a power of two from 128 to 512 (the renders' own size), since a texture covers one
- * piece of armor, a small part of the Spartan. Worked out once, as the Spartan loads: a phone turned or a window made
- * larger afterwards keeps it.
+ * The largest side a texture is kept at, for a view of this many Spartans in a window this wide: the Spartan's height on
+ * screen in device pixels, as a power of two from 128 to 512 (the renders' own size), since a texture covers one piece
+ * of armor, a small part of the Spartan. On a phone, at most 256 for one Spartan and 128 for a row, even with no size
+ * to go by: full size, a phone runs out of memory after two Spartans. Elsewhere, null (keep them all as they are) while
+ * the canvas has no size. Worked out once, as the Spartan loads: a phone turned or a window made larger afterwards
+ * keeps it.
  */
 export const textureSize = (windowWidth: number, spartans: number, spartanPixels: number): number | null => {
-  if (spartanPixels === 0) return null;
   const onPhone = spartans > 1 ? 128 : 256;
+  // A phone keeps to its cap even with no size to go by: full size is what runs it out of memory
+  if (spartanPixels === 0) return windowWidth < PHONE_WIDTH ? onPhone : null;
   const largest = windowWidth >= PHONE_WIDTH ? 512 : onPhone;
   let size = 128;
   while (size < largest && size * 2 <= spartanPixels) size *= 2;
@@ -34,14 +35,20 @@ export const textureSize = (windowWidth: number, spartans: number, spartanPixels
  */
 const sourcesOf = (THREE: Three, root: InstanceType<Three['Object3D']>): Set<InstanceType<Three['Texture']>['source']> => {
   const found = new Set<InstanceType<Three['Texture']>['source']>();
+  const blades = new Set<InstanceType<Three['Texture']>['source']>();
   root.traverse(object => {
     if (!(object instanceof THREE.Mesh)) return;
     for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+      // A blade's picture is kept as it is even where another material uses it too (the loader shares one picture)
+      const uniforms = (material as { uniforms?: Record<string, { value: unknown }> }).uniforms ?? {};
+      for (const { value } of Object.values(uniforms))
+        if (value instanceof THREE.Texture) blades.add(value.source);
       if (material instanceof THREE.ShaderMaterial) continue;
       for (const value of Object.values(material))
         if (value instanceof THREE.Texture) found.add(value.source);
     }
   });
+  for (const source of blades) found.delete(source);
   return found;
 };
 

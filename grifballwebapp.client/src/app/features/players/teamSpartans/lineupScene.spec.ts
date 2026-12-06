@@ -234,18 +234,24 @@ describe('createLineupScene', () => {
     scene.dispose();
   }, 30000);
 
-  it('keeps a model\'s textures as they are while the canvas has no size yet', async () => {
-    if (!webgl) { pending('This browser has no WebGL.'); return; }
-    const THREE = await import('three');
-    const add = spyOn(THREE.Scene.prototype, 'add').and.callThrough();
-    const scene = await createLineupScene(document.createElement('canvas'), 3, none, log());
+  for (const { screen, width, kept } of [
+    { screen: 'a desktop', width: 1200, kept: 256 },
+    { screen: 'a phone', width: 390, kept: 128 },
+  ]) {
+    it(`keeps a model's textures at ${kept} while the canvas has no size yet, on ${screen}`, async () => {
+      if (!webgl) { pending('This browser has no WebGL.'); return; }
+      const THREE = await import('three');
+      spyOnProperty(window, 'innerWidth').and.returnValue(width);
+      const add = spyOn(THREE.Scene.prototype, 'add').and.callThrough();
+      const scene = await createLineupScene(document.createElement('canvas'), 3, none, log());
 
-    await scene.place(0, texturedTriangle(256), []);
+      await scene.place(0, texturedTriangle(256), []);
 
-    const mesh = add.calls.mostRecent().args[0].children[0] as unknown as { material: { map: { image: { width: number } } } };
-    expect(mesh.material.map.image.width).toBe(256);
-    scene.dispose();
-  }, 30000);
+      const mesh = add.calls.mostRecent().args[0].children[0] as unknown as { material: { map: { image: { width: number } } } };
+      expect(mesh.material.map.image.width).toBe(kept);
+      scene.dispose();
+    }, 30000);
+  }
 
   it('refuses a model that is not one', async () => {
     if (!webgl) { pending('This browser has no WebGL.'); return; }
