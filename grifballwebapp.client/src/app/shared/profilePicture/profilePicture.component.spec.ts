@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ProfilePictureComponent } from './profilePicture.component';
+import { ProfilePictureRefresh } from './profilePictureRefresh.service';
 
 describe('ProfilePictureComponent', () => {
   let fixture: ComponentFixture<ProfilePictureComponent>;
@@ -18,6 +19,29 @@ describe('ProfilePictureComponent', () => {
 
     expect(initial()).toBe('G');
     expect(image()).toBeNull();
+  });
+
+  it('asks for a changed picture again, at an address of its own', async () => {
+    spyOn(window, 'fetch').and.resolveTo(new Response());
+    fixture.componentRef.setInput('userID', 12);
+    fixture.detectChanges();
+
+    await TestBed.inject(ProfilePictureRefresh).changed(12);
+    fixture.detectChanges();
+
+    expect(image()?.getAttribute('src')).toMatch(/^\/api\/users\/12\/profile-picture\?v=\d+$/);
+  });
+
+  it('asks again for a changed picture shown by the user\'s Xbox account, as a game\'s page shows it', async () => {
+    spyOn(window, 'fetch').and.resolveTo(new Response());
+    fixture.componentRef.setInput('userID', 12);
+    fixture.componentRef.setInput('xboxUserID', '2533274791234');
+    fixture.detectChanges();
+
+    await TestBed.inject(ProfilePictureRefresh).changed(12, 2533274791234);
+    fixture.detectChanges();
+
+    expect(image()?.getAttribute('src')).toMatch(/^\/api\/xbox-accounts\/2533274791234\/profile-picture\?v=\d+$/);
   });
 
   it('shows a question mark when there is no name', () => {

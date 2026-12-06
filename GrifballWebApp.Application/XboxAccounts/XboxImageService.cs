@@ -62,16 +62,51 @@ public class XboxImageService
             .FirstOrDefaultAsync(ct);
 
     /// <summary>The user's rendered Spartan headshot (the neutral stance); null when there is none.</summary>
-    public virtual async Task<XboxImageContent?> GetSpartanHeadshotAsync(int userID, CancellationToken ct = default)
+    public virtual Task<XboxImageContent?> GetSpartanHeadshotAsync(int userID, CancellationToken ct = default)
+        => GetSpartanFileAsync(userID, SpartanHeadshotName, ct);
+
+    public const string SpartanHeadshotName = "neutral-head";
+    private const string SpartanBodyName = "neutral-body";
+    private const string SpartanStanceBodyName = "stance-body";
+
+    /// <summary>The files of a rendered Spartan that can stand for a user who chose it, the one chosen first, then what shows
+    /// when it isn't rendered; none for a choice that is no Spartan.</summary>
+    private static string[] SpartanFilesFor(ProfilePictureChoice choice) => choice switch
+    {
+        ProfilePictureChoice.Spartan => [SpartanHeadshotName],
+        ProfilePictureChoice.NeutralBody => [SpartanBodyName, SpartanHeadshotName],
+        ProfilePictureChoice.StanceBody => [SpartanStanceBodyName, SpartanBodyName, SpartanHeadshotName],
+        _ => [],
+    };
+
+    /// <summary>The image a user who chose their Spartan shows: which file of the render, and when it was rendered (its
+    /// version); null when none that would do is rendered, or the choice is no Spartan. Reads no bytes.</summary>
+    public virtual async Task<(string Name, DateTime RenderedAt)?> GetSpartanPictureAsync(int userID, ProfilePictureChoice choice, CancellationToken ct = default)
+    {
+        var wanted = SpartanFilesFor(choice);
+        if (wanted.Length == 0)
+            return null;
+        var rendered = await _context.UserSpartanFiles.AsNoTracking()
+            .Where(f => f.UserId == userID && wanted.Contains(f.Name) && f.Render.RenderedAt != null)
+            .Select(f => new { f.Name, RenderedAt = f.Render.RenderedAt!.Value })
+            .ToListAsync(ct);
+        var shown = rendered.OrderBy(f => Array.IndexOf(wanted, f.Name)).FirstOrDefault();
+        return shown is null ? null : (shown.Name, shown.RenderedAt);
+    }
+
+    /// <summary>A file of the user's rendered Spartan; null when there is none.</summary>
+    public virtual async Task<XboxImageContent?> GetSpartanFileAsync(int userID, string name, CancellationToken ct = default)
     {
         var file = await _context.UserSpartanFiles.AsNoTracking()
-            .Where(f => f.UserId == userID && f.Name == SpartanHeadshotName)
+            .Where(f => f.UserId == userID && f.Name == name)
             .Select(f => new { f.Content, f.ContentType, RenderedAt = f.Render.RenderedAt })
             .FirstOrDefaultAsync(ct);
         return file is null ? null : new XboxImageContent(file.Content, file.ContentType, file.RenderedAt ?? DateTime.UnixEpoch);
     }
 
-    public const string SpartanHeadshotName = "neutral-head";
+    /// <summary>The picture a site user chose; null when there is no such user.</summary>
+    public virtual async Task<ProfilePictureChoice?> GetChoiceOfAsync(int userID, CancellationToken ct = default)
+        => await _context.Users.AsNoTracking().Where(u => u.Id == userID).Select(u => (ProfilePictureChoice?)u.ProfilePicture).FirstOrDefaultAsync(ct);
 
     /// <summary>When the account's stored image of that kind was last checked (its version); null when none is stored. Reads no bytes.</summary>
     public virtual async Task<DateTime?> GetCheckedAtAsync(long xboxUserID, XboxUserImageKind kind, CancellationToken ct = default)

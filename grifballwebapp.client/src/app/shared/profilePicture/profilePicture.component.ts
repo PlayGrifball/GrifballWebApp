@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, input, linkedSignal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal } from '@angular/core';
+import { ProfilePictureRefresh, userPictureUrl, xboxPictureUrl } from './profilePictureRefresh.service';
 
 /**
  * A user's picture in the square the site used to fill with their initial: the image the site shows for them (their Halo
@@ -22,13 +23,19 @@ export class ProfilePictureComponent {
   /** The accent border the signed-in user's own square has. */
   readonly accent = input(false);
 
+  private readonly refresh = inject(ProfilePictureRefresh);
+
   protected readonly initial = computed(() => this.name()?.trim().charAt(0).toUpperCase() || '?');
 
   protected readonly src = computed(() => {
     const xboxUserID = this.xboxUserID();
-    if (xboxUserID != null) return `/api/xbox-accounts/${xboxUserID}/profile-picture`;
     const userID = this.userID();
-    return userID == null ? null : `/api/users/${userID}/profile-picture`;
+    let url: string;
+    if (xboxUserID != null) url = xboxPictureUrl(xboxUserID);
+    else if (userID != null) url = userPictureUrl(userID);
+    else return null;
+    const changed = this.refresh.version(url);
+    return changed === null ? url : `${url}?v=${changed}`;
   });
 
   /** Whether the image is still coming, is in, or answered 404 (the initial stays). A new user gets a fresh try. */

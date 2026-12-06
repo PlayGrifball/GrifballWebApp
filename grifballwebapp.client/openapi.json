@@ -19109,10 +19109,12 @@
         "enum": [
           "Emblem",
           "GamerPicture",
-          "Spartan"
+          "Spartan",
+          "NeutralBody",
+          "StanceBody"
         ],
         "type": "string",
-        "description": "Which image stands for a user on the site: their Spartan headshot, Halo emblem or gamer picture; the others are the fallback when it is not stored."
+        "description": "Which image stands for a user on the site: their Spartan (headshot or full body), Halo emblem or gamer picture; the others are the fallback when it is not stored."
       },
       "ProfileStatsDto": {
         "required": [
@@ -19129,13 +19131,20 @@
           "regionName",
           "seasons",
           "serviceRecord",
-          "userID"
+          "userID",
+          "xboxUserID"
         ],
         "type": "object",
         "properties": {
           "userID": {
             "type": "integer",
             "format": "int32"
+          },
+          "xboxUserID": {
+            "type": "integer",
+            "description": "Their Xbox account (XUID), when they have one.",
+            "format": "int64",
+            "nullable": true
           },
           "gamertag": {
             "type": "string",
@@ -21681,7 +21690,7 @@
                 "$ref": "#/components/schemas/ProfilePictureChoice"
               }
             ],
-            "description": "Which image stands for a user on the site: their Spartan headshot, Halo emblem or gamer picture; the others are the fallback when it is not stored."
+            "description": "Which image stands for a user on the site: their Spartan (headshot or full body), Halo emblem or gamer picture; the others are the fallback when it is not stored."
           }
         },
         "additionalProperties": false

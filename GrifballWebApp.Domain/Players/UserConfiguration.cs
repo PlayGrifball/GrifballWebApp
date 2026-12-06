@@ -14,7 +14,7 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
     public static readonly string KnownRegionSource = $"RegionSource IS NULL OR RegionSource IN ({ByUser}, {BySysadmin}, {ByImport})";
 
     /// <summary>Which Xbox image shows for a user is one the model knows.</summary>
-    public static readonly string KnownProfilePicture = $"ProfilePicture IN ({(int)ProfilePictureChoice.Emblem}, {(int)ProfilePictureChoice.GamerPicture}, {(int)ProfilePictureChoice.Spartan})";
+    public static readonly string KnownProfilePicture = $"ProfilePicture IN ({(int)ProfilePictureChoice.Emblem}, {(int)ProfilePictureChoice.GamerPicture}, {(int)ProfilePictureChoice.Spartan}, {(int)ProfilePictureChoice.NeutralBody}, {(int)ProfilePictureChoice.StanceBody})";
 
     /// <summary>A region is set with who chose it, and only then (User.ChooseRegion).</summary>
     public const string RegionHasSource = "(RegionID IS NULL AND RegionSource IS NULL) OR (RegionID IS NOT NULL AND RegionSource IS NOT NULL)";

@@ -10,7 +10,7 @@ public class SetProfilePictureRequest
     public ProfilePictureChoice ProfilePicture { get; set; }
 }
 
-/// <summary>A user choosing which of their Xbox images (their Halo emblem or gamer picture) stands for them on the site.</summary>
+/// <summary>A user choosing which of their images (their Spartan's headshot or full body, Halo emblem or gamer picture) stands for them on the site.</summary>
 public class ProfilePictureService
 {
     private readonly IApplicationDbContext _context;

@@ -96,6 +96,62 @@ public class SpartanEndpointsUnitTests : SqliteGrifballContextFixture
         await Db.SaveChangesAsync();
     }
 
+    [TestCase(ProfilePictureChoice.NeutralBody, "neutral-head,neutral-body,stance-body", "neutral-body")]
+    [TestCase(ProfilePictureChoice.StanceBody, "neutral-head,neutral-body,stance-body", "stance-body")]
+    [TestCase(ProfilePictureChoice.StanceBody, "neutral-head,neutral-body", "neutral-body")]
+    [TestCase(ProfilePictureChoice.NeutralBody, "neutral-head", "neutral-head")]
+    public async Task GetUserProfilePicture_GivesTheSpartansBodyChosen_OrTheNearestRendered(ProfilePictureChoice choice, string rendered, string shown)
+    {
+        var withAccount = await UserAsync("one", xuid: 700);
+        var without = await UserAsync("two");
+        foreach (var user in new[] { withAccount, without })
+        {
+            user.ChooseProfilePicture(choice);
+            foreach (var name in rendered.Split(','))
+                await StoreHeadshotAsync(user.Id, Start.UtcDateTime, name);
+        }
+
+        foreach (var user in new[] { withAccount, without })
+        {
+            var picture = (FileContentResult)await Pictures().GetUserProfilePicture(user.Id, new XboxImageService(Db), CancellationToken.None);
+
+            Assert.That(picture.EntityTag!.Tag.Value, Does.EndWith($"-{shown}\""));
+        }
+    }
+
+    [Test]
+    public async Task GetUserProfilePicture_AfterChangingToAnotherFileOfTheSameRender_DoesNotAnswerNotModified()
+    {
+        var user = await UserAsync("one", xuid: 700);
+        await StoreHeadshotAsync(user.Id, Start.UtcDateTime);
+        await StoreHeadshotAsync(user.Id, Start.UtcDateTime, "neutral-body");
+        var head = (FileContentResult)await Pictures().GetUserProfilePicture(user.Id, new XboxImageService(Db), CancellationToken.None);
+        user.ChooseProfilePicture(ProfilePictureChoice.NeutralBody);
+        await Db.SaveChangesAsync();
+        var controller = Pictures();
+        controller.Request.Headers.IfNoneMatch = head.EntityTag!.ToString();
+
+        var body = await controller.GetUserProfilePicture(user.Id, new XboxImageService(Db), CancellationToken.None);
+        var again = Pictures();
+        again.Request.Headers.IfNoneMatch = ((FileContentResult)body).EntityTag!.ToString();
+        var unchanged = await again.GetUserProfilePicture(user.Id, new XboxImageService(Db), CancellationToken.None);
+
+        Assert.That(((StatusCodeResult)unchanged).StatusCode, Is.EqualTo(StatusCodes.Status304NotModified));
+    }
+
+    [Test]
+    public async Task GetUserProfilePicture_ForABodyNotRenderedYet_FallsBackToTheEmblem()
+    {
+        var user = await UserAsync("one", xuid: 700);
+        await StoreEmblemAsync(700);
+        user.ChooseProfilePicture(ProfilePictureChoice.StanceBody);
+        await Db.SaveChangesAsync();
+
+        var picture = (FileContentResult)await Pictures().GetUserProfilePicture(user.Id, new XboxImageService(Db), CancellationToken.None);
+
+        Assert.That(picture.FileContents, Is.EqualTo(Emblem));
+    }
+
     private static SpartanChoice Mk7() => new("Mark VII", new Dictionary<string, string> { ["helmet"] = "Aviator" }, null, "111");
 
     // --- MyProfileController ---

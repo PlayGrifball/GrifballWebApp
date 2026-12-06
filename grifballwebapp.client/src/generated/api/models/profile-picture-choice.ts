@@ -3,7 +3,7 @@
 
 
 /**
- * Which image stands for a user on the site: their Spartan headshot, Halo emblem or gamer picture; the others are the fallback when it is not stored.
+ * Which image stands for a user on the site: their Spartan (headshot or full body), Halo emblem or gamer picture; the others are the fallback when it is not stored.
  */
-export type ProfilePictureChoice = 'Emblem' | 'GamerPicture' | 'Spartan';
+export type ProfilePictureChoice = 'Emblem' | 'GamerPicture' | 'Spartan' | 'NeutralBody' | 'StanceBody';
 
