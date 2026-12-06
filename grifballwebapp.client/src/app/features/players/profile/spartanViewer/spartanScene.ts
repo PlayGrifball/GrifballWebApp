@@ -1,6 +1,7 @@
 import { inject, InjectionToken } from '@angular/core';
 import { AppLog } from '@core/telemetry/appLog';
 import { applyEnergySwords } from './energySword';
+import { boundsOf, FACING_CAMERA, shrinkTextures, textureSize } from './spartanModel';
 
 /** A 3D view of one model in a canvas: show a model by its address, play one of its clips, and let go of everything the view holds. */
 export interface SpartanScene {
@@ -41,6 +42,9 @@ export const releaseModel = (
   });
 };
 
+/** How much more than the model the view takes in: the model is this much smaller than the view. */
+const FRAMING = 1.15;
+
 /** three.js is loaded here, on first use, so only a page that shows a Spartan in 3D pays for it. */
 export const createSpartanScene = async (canvas: HTMLCanvasElement, log: Pick<AppLog, 'warn'>): Promise<SpartanScene> => {
   const [THREE, { GLTFLoader }, { OrbitControls }, { RoomEnvironment }] = await Promise.all([
@@ -62,10 +66,9 @@ export const createSpartanScene = async (canvas: HTMLCanvasElement, log: Pick<Ap
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.enablePan = false;
-  // A visitor who asked for reduced motion gets the first frame of each pose, a still sword blade, and turns the model themselves
+  // The model stands still, facing the visitor, who turns it by dragging. One who asked for reduced motion gets the first
+  // frame of each pose and a still sword blade.
   const moving = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  controls.autoRotate = moving;
-  controls.autoRotateSpeed = 1.5;
   const loader = new GLTFLoader();
   let model: InstanceType<typeof THREE.Group> | null = null;
   let mixer: InstanceType<typeof THREE.AnimationMixer> | null = null;
@@ -112,6 +115,9 @@ export const createSpartanScene = async (canvas: HTMLCanvasElement, log: Pick<Ap
       const mine = ++latest;
       const gltf = await loader.loadAsync(url);
       const swords = await applyEnergySwords(THREE, gltf.scene, index => gltf.parser.getDependency('texture', index), log);
+      // The textures as large as the model is on screen (it fills the view's height, less a margin); on a phone, smaller
+      const textures = textureSize(window.innerWidth, 1, canvas.clientHeight * renderer.getPixelRatio() / FRAMING);
+      if (textures !== null && !disposed && mine === latest) await shrinkTextures(THREE, gltf.scene, textures, log);
       if (disposed || mine !== latest) {
         releaseModel(THREE, scene, gltf.scene);
         return [];
@@ -122,12 +128,13 @@ export const createSpartanScene = async (canvas: HTMLCanvasElement, log: Pick<Ap
       mixer = new THREE.AnimationMixer(model);
       clips = gltf.animations;
       keepInView(THREE, model);
+      model.rotation.y = FACING_CAMERA;
       scene.add(model);
       pose();
-      const box = new THREE.Box3().setFromObject(model);
+      const box = boundsOf(THREE, model);
       const size = box.getSize(new THREE.Vector3());
       const center = box.getCenter(new THREE.Vector3());
-      const distance = (Math.max(size.y, size.x / camera.aspect) / 2) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.15;
+      const distance = (Math.max(size.y, size.x / camera.aspect) / 2) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * FRAMING;
       camera.position.set(center.x, center.y, center.z + distance + size.z / 2);
       controls.target.copy(center);
       controls.update();

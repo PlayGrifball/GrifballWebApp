@@ -3,7 +3,8 @@ import { AppLog } from '@core/telemetry/appLog';
 import { ENERGY_SWORD_EXTENSION } from './energySword';
 import { createSpartanScene, keepInView, releaseModel, SPARTAN_SCENE, SpartanScene, SpartanSceneFactory } from './spartanScene';
 import { SpartanViewerComponent } from './spartanViewer.component';
-import { movingTriangle, skipHeavyGraphics, triangle, triangleWith, webgl } from '@shared/testing/spartanModels';
+import { movingTriangle, skipHeavyGraphics, texturedTriangle, triangle, triangleWith, webgl } from '@shared/testing/spartanModels';
+import { FACING_CAMERA } from './spartanModel';
 
 describe('SpartanViewerComponent', () => {
   let shown: string[];
@@ -367,6 +368,63 @@ describe('createSpartanScene', () => {
       scene.dispose();
     }, 30000);
   }
+
+  it('stands the model facing the visitor, and leaves it be: it does not turn by itself', async () => {
+    if (!webgl) { pending('This browser has no WebGL.'); return; }
+    const THREE = await import('three');
+    const add = spyOn(THREE.Scene.prototype, 'add').and.callThrough();
+    let now = 1000;
+    spyOn(performance, 'now').and.callFake(() => now);
+    const frames = window.requestAnimationFrame as jasmine.Spy<typeof window.requestAnimationFrame>;
+    // The controls aim the camera at what it turns about, each time they update
+    const aim = spyOn(THREE.Object3D.prototype, 'lookAt').and.callThrough();
+    const cameraOf = () => aim.calls.all().map(c => c.object).reverse().find(o => o instanceof THREE.PerspectiveCamera) as InstanceType<typeof THREE.PerspectiveCamera>;
+    const scene = await createSpartanScene(document.createElement('canvas'), jasmine.createSpyObj<AppLog>('AppLog', ['warn']));
+    await scene.show(triangle);
+    const model = add.calls.mostRecent().args[0];
+    const before = cameraOf().position.clone();
+
+    for (now of [2000, 3000, 4000]) frames.calls.mostRecent().args[0](now);
+
+    expect(model.rotation.y).toBeCloseTo(FACING_CAMERA, 5);
+    expect(cameraOf().position.distanceTo(before)).toBeLessThan(1e-6);
+    scene.dispose();
+  }, 30000);
+
+  it('centres the view on the model where it stands', async () => {
+    if (!webgl) { pending('This browser has no WebGL.'); return; }
+    const THREE = await import('three');
+    // The controls aim the camera at what it turns about, each time they update
+    const aim = spyOn(THREE.Object3D.prototype, 'lookAt').and.callThrough();
+    const cameraOf = () => aim.calls.all().map(c => c.object).reverse().find(o => o instanceof THREE.PerspectiveCamera) as InstanceType<typeof THREE.PerspectiveCamera>;
+    const scene = await createSpartanScene(document.createElement('canvas'), jasmine.createSpyObj<AppLog>('AppLog', ['warn']));
+
+    await scene.show(triangle);
+
+    // The triangle (a metre along x, the model's front, and up) turned to face the camera: its middle is half a metre
+    // towards the camera and up, and the camera looks straight at it from in front
+    const target = aim.calls.all().filter(c => c.object instanceof THREE.PerspectiveCamera).at(-1)!.args[0] as InstanceType<typeof THREE.Vector3>;
+    expect(target.toArray().map(v => +v.toFixed(5))).toEqual([0, 0.5, 0.5]);
+    expect(cameraOf().position.x).toBeCloseTo(0, 5);
+    expect(cameraOf().position.y).toBeCloseTo(0.5, 5);
+    scene.dispose();
+  }, 30000);
+
+  it('scales the model\'s textures to its size on screen', async () => {
+    if (!webgl) { pending('This browser has no WebGL.'); return; }
+    const THREE = await import('three');
+    const add = spyOn(THREE.Scene.prototype, 'add').and.callThrough();
+    const canvas = document.createElement('canvas');
+    // 100 pixels tall: a model under 256 device pixels at up to 2x, so 128
+    Object.defineProperties(canvas, { clientWidth: { value: 70 }, clientHeight: { value: 100 } });
+    const scene = await createSpartanScene(canvas, jasmine.createSpyObj<AppLog>('AppLog', ['warn']));
+
+    await scene.show(texturedTriangle(256));
+
+    const mesh = add.calls.mostRecent().args[0].children[0] as unknown as { material: { map: { image: { width: number } } } };
+    expect(mesh.material.map.image.width).toBe(128);
+    scene.dispose();
+  }, 30000);
 
   it('refuses a model that is not one', async () => {
     if (!webgl) { pending('This browser has no WebGL.'); return; }

@@ -27,6 +27,18 @@ export const triangleWith = (clip: string | null): string => {
 };
 export const triangle = triangleWith(null);
 
+/** The triangle with a size × size picture on it. */
+export const texturedTriangle = (size: number): string => {
+  const gltf = JSON.parse(atob(triangle.split(',')[1]));
+  const picture = document.createElement('canvas');
+  picture.width = picture.height = size;
+  gltf.images = [{ uri: picture.toDataURL('image/png') }];
+  gltf.textures = [{ source: 0 }];
+  gltf.materials = [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }];
+  gltf.meshes[0].primitives[0].material = 0;
+  return `data:model/gltf+json;base64,${btoa(JSON.stringify(gltf))}`;
+};
+
 // The triangle with a clip that moves it from 2 to 3 over a second
 export const movingTriangle = (): string => {
   const bytes = new Uint8Array(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 2, 0, 0, 3, 0, 0]).buffer);

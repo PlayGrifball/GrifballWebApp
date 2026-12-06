@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { AppLog } from '@core/telemetry/appLog';
-import { movingTriangle, skipHeavyGraphics, triangle, triangleWith, webgl } from '@shared/testing/spartanModels';
-import { boundsOf, createLineupScene, LINEUP_SCENE, LINEUP_SPACING, lineupWidth, PHONE_WIDTH, shrinkTextures, textureSize } from './lineupScene';
+import { movingTriangle, skipHeavyGraphics, texturedTriangle, triangle, triangleWith, webgl } from '@shared/testing/spartanModels';
+import { createLineupScene, LINEUP_SCENE, LINEUP_SPACING, lineupWidth } from './lineupScene';
 
 describe('lineupWidth', () => {
   it('frames at least three places, so one or two Spartans are not shown huge', () => {
@@ -11,140 +11,9 @@ describe('lineupWidth', () => {
   });
 });
 
-describe('textureSize', () => {
-  it('keeps textures at the Spartan\'s height on screen, a power of two from 128 to 512', () => {
-    expect(textureSize(1200, 100)).toBe(128);
-    expect(textureSize(1200, 255)).toBe(128);
-    expect(textureSize(1200, 256)).toBe(256);
-    // A desktop row (~520 CSS pixels tall): a Spartan ~437 device pixels at 1x, ~874 at 2x
-    expect(textureSize(1200, 437)).toBe(256);
-    expect(textureSize(1200, 874)).toBe(512);
-    expect(textureSize(1200, 4000)).toBe(512);
-  });
-
-  it('keeps 128 on a phone, however many pixels its screen has', () => {
-    expect(textureSize(PHONE_WIDTH - 1, 2000)).toBe(128);
-    expect(textureSize(PHONE_WIDTH, 2000)).toBe(512);
-  });
-
-  it('says nothing before the canvas has a size', () => {
-    expect(textureSize(0, 0)).toBeNull();
-    expect(textureSize(1200, 0)).toBeNull();
-  });
-});
-
-describe('boundsOf', () => {
-  it('measures a skinned model where its bones put it, before it has ever been drawn', async () => {
-    const THREE = await import('three');
-    // One triangle bound to one bone, which stands it two metres to the right
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
-    geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 4));
-    geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], 4));
-    const bone = new THREE.Bone();
-    const mesh = new THREE.SkinnedMesh(geometry, new THREE.MeshBasicMaterial());
-    const model = new THREE.Group().add(bone, mesh);
-    mesh.bind(new THREE.Skeleton([bone]));
-    bone.position.x = 2;
-
-    const box = boundsOf(THREE, model);
-
-    expect(box.min.x).toBeCloseTo(2, 5);
-    expect(box.max.x).toBeCloseTo(3, 5);
-  });
-});
-
-describe('shrinkTextures', () => {
-  const bitmap = async (width: number, height: number) => createImageBitmap(new ImageData(width, height));
-  const warnings = () => jasmine.createSpyObj<AppLog>('AppLog', ['warn']);
-  const mesh = (THREE: typeof import('three'), material: InstanceType<typeof import('three').Material> | InstanceType<typeof import('three').Material>[]) => new THREE.Mesh(new THREE.BufferGeometry(), material);
-
-  it('scales every picture larger than the size down to it, keeping its shape, and lets go of the full size one', async () => {
-    const THREE = await import('three');
-    const big = await bitmap(64, 16);
-    const map = new THREE.Texture(big);
-    const small = new THREE.Texture(await bitmap(8, 8));
-    const smallImage = small.image;
-    const root = new THREE.Group().add(mesh(THREE, new THREE.MeshStandardMaterial({ map, normalMap: small })));
-    const versions = [map.source.version, small.source.version];
-
-    await shrinkTextures(THREE, root, 16, warnings());
-
-    expect([map.image.width, map.image.height]).toEqual([16, 4]);
-    expect(small.image).toBe(smallImage);
-    expect([map.source.version, small.source.version]).toEqual([versions[0] + 1, versions[1]]);
-    // A closed bitmap has no size left
-    expect(big.width).toBe(0);
-  });
-
-  it('scales a picture that cloned textures share once', async () => {
-    const THREE = await import('three');
-    const map = new THREE.Texture(await bitmap(64, 64));
-    const clone = map.clone();
-    const scale = spyOn(window, 'createImageBitmap').and.callThrough();
-    const root = new THREE.Group().add(mesh(THREE, new THREE.MeshStandardMaterial({ map, emissiveMap: clone })));
-
-    await shrinkTextures(THREE, root, 16, warnings());
-
-    expect(scale).toHaveBeenCalledTimes(1);
-    expect(clone.image).toBe(map.image);
-    expect(clone.image.width).toBe(16);
-  });
-
-  it('leaves the energy sword blade\'s pictures as they are (its palette is looked up a row at a time), not the rest of its mesh\'s', async () => {
-    const THREE = await import('three');
-    const palette = new THREE.Texture(await bitmap(64, 8));
-    const image = palette.image;
-    const hilt = new THREE.Texture(await bitmap(64, 64));
-    const blade = new THREE.ShaderMaterial({ uniforms: { palette: { value: palette } } });
-    const root = new THREE.Group().add(mesh(THREE, [blade, new THREE.MeshBasicMaterial({ map: hilt })]));
-
-    await shrinkTextures(THREE, root, 16, warnings());
-
-    expect(palette.image).toBe(image);
-    expect(hilt.image.width).toBe(16);
-  });
-
-  it('keeps a picture it cannot scale (the browser short of memory) full size, and says so', async () => {
-    const THREE = await import('three');
-    const map = new THREE.Texture(await bitmap(64, 64));
-    const image = map.image;
-    spyOn(window, 'createImageBitmap').and.rejectWith(new DOMException('out of memory', 'InvalidStateError'));
-    const log = warnings();
-    const root = new THREE.Group().add(mesh(THREE, new THREE.MeshBasicMaterial({ map })));
-
-    await shrinkTextures(THREE, root, 16, log);
-
-    expect(map.image).toBe(image);
-    expect(image.width).toBe(64);
-    expect(log.warn).toHaveBeenCalled();
-  });
-
-  it('leaves a texture with no picture be', async () => {
-    const THREE = await import('three');
-    const empty = new THREE.Texture();
-    const root = new THREE.Group().add(mesh(THREE, new THREE.MeshBasicMaterial({ map: empty })));
-
-    await shrinkTextures(THREE, root, 16, warnings());
-
-    expect(empty.source.version).toBe(0);
-  });
-});
-
 describe('createLineupScene', () => {
   const log = () => jasmine.createSpyObj<AppLog>('AppLog', ['warn']);
   const none = () => undefined;
-  /** The triangle with a size × size picture on it. */
-  const texturedTriangle = (size: number): string => {
-    const gltf = JSON.parse(atob(triangle.split(',')[1]));
-    const picture = document.createElement('canvas');
-    picture.width = picture.height = size;
-    gltf.images = [{ uri: picture.toDataURL('image/png') }];
-    gltf.textures = [{ source: 0 }];
-    gltf.materials = [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }];
-    gltf.meshes[0].primitives[0].material = 0;
-    return `data:model/gltf+json;base64,${btoa(JSON.stringify(gltf))}`;
-  };
   /** Says whether the canvas is on screen, as the browser's IntersectionObserver would. */
   let onScreen: (seen: boolean) => void;
   let watched: jasmine.Spy;
@@ -354,7 +223,7 @@ describe('createLineupScene', () => {
     const THREE = await import('three');
     const add = spyOn(THREE.Scene.prototype, 'add').and.callThrough();
     const canvas = document.createElement('canvas');
-    // 600 pixels wide: a phone's
+    // 200 pixels tall: a Spartan under 256 device pixels at up to 2x, so 128
     Object.defineProperties(canvas, { clientWidth: { value: 600 }, clientHeight: { value: 200 } });
     const scene = await createLineupScene(canvas, 3, none, log());
 

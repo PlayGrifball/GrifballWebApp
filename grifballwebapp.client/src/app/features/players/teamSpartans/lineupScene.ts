@@ -2,6 +2,7 @@ import { inject, InjectionToken } from '@angular/core';
 import { AppLog } from '@core/telemetry/appLog';
 import { applyEnergySwords } from '../profile/spartanViewer/energySword';
 import { keepInView, releaseModel } from '../profile/spartanViewer/spartanScene';
+import { boundsOf, FACING_CAMERA, shrinkTextures, textureSize } from '../profile/spartanViewer/spartanModel';
 
 /** Metres between two Spartans' middles: room for a floss or a dab without hitting the next one. */
 export const LINEUP_SPACING = 1.15;
@@ -18,85 +19,6 @@ export const FROM_BEHIND: ReadonlySet<string> = new Set(['Twerk']);
 
 /** About how tall a Spartan stands, in metres: the share of the view's height one takes up. */
 const SPARTAN_HEIGHT = 2.1;
-
-/** A canvas narrower than this many CSS pixels is a phone's: the place where memory runs out. */
-export const PHONE_WIDTH = 700;
-
-/**
- * The largest side a texture is kept at, or null to keep them all as they are (the canvas has no size yet, so nothing
- * to go by). On a phone, 128: full size, a phone runs out of memory after two Spartans. Elsewhere, the Spartan's height
- * on screen in device pixels, as a power of two from 128 to 512 (the renders' own size), since a texture covers one
- * piece of armour, a small part of the Spartan. Worked out once, as the Spartan loads: a phone turned or a window made
- * larger afterwards keeps it.
- */
-export const textureSize = (canvasWidth: number, spartanPixels: number): number | null => {
-  if (canvasWidth === 0 || spartanPixels === 0) return null;
-  if (canvasWidth < PHONE_WIDTH) return 128;
-  let size = 128;
-  while (size < 512 && size * 2 <= spartanPixels) size *= 2;
-  return size;
-};
-
-type Three = typeof import('three');
-type Picture = ImageBitmapSource & { width: number; height: number; close?: () => void };
-
-/**
- * The pictures of every texture the model's materials draw with, each once (textures the loader cloned share one). The
- * energy sword blade's are left out: its palette and gradient are looked up a row at a time, and scaled they blend.
- */
-const sourcesOf = (THREE: Three, root: InstanceType<Three['Object3D']>): Set<InstanceType<Three['Texture']>['source']> => {
-  const found = new Set<InstanceType<Three['Texture']>['source']>();
-  root.traverse(object => {
-    if (!(object instanceof THREE.Mesh)) return;
-    for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
-      if (material instanceof THREE.ShaderMaterial) continue;
-      for (const value of Object.values(material))
-        if (value instanceof THREE.Texture) found.add(value.source);
-    }
-  });
-  return found;
-};
-
-/**
- * Scales each of the model's pictures larger than `size` down to it, before it is ever drawn, and lets go of the full
- * size one. Their data is kept as it is (no premultiplied alpha, no colour conversion): many are masks and normals. A
- * picture that cannot be scaled (the browser short of memory) is kept as it is: the Spartan still stands.
- */
-export const shrinkTextures = async (THREE: Three, root: InstanceType<Three['Object3D']>, size: number, log: Pick<AppLog, 'warn'>): Promise<void> => {
-  await Promise.all([...sourcesOf(THREE, root)].map(async source => {
-    const image = source.data as Picture | null;
-    if (!image || (image.width <= size && image.height <= size)) return;
-    const scale = size / Math.max(image.width, image.height);
-    try {
-      source.data = await createImageBitmap(image, {
-        resizeWidth: Math.max(1, Math.round(image.width * scale)),
-        resizeHeight: Math.max(1, Math.round(image.height * scale)),
-        resizeQuality: 'high',
-        premultiplyAlpha: 'none',
-        colorSpaceConversion: 'none',
-      });
-    } catch (error) {
-      log.warn('A Spartan\'s texture could not be scaled down; it is kept full size', error);
-      return;
-    }
-    image.close?.();
-    source.needsUpdate = true;
-  }));
-};
-
-/**
- * Where a skinned model is, as its bones place it. A skinned mesh is measured through its skeleton's matrices, which are
- * worked out only as a frame is drawn: before the first, they are all zero, and the box is not where the model stands.
- */
-export const boundsOf = (THREE: Three, model: InstanceType<Three['Object3D']>): InstanceType<Three['Box3']> => {
-  model.updateMatrixWorld(true);
-  model.traverse(object => {
-    if (!(object instanceof THREE.SkinnedMesh)) return;
-    object.skeleton.update();
-    object.computeBoundingBox();
-  });
-  return new THREE.Box3().setFromObject(model);
-};
 
 /** A row of Spartans standing side by side in one canvas, each playing its own clip; the camera stays still. */
 export interface LineupScene {
@@ -195,7 +117,7 @@ export const createLineupScene = async (canvas: HTMLCanvasElement, places: numbe
       const gltf = await loader.loadAsync(url);
       const swords = await applyEnergySwords(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log);
       const model = gltf.scene;
-      const size = textureSize(canvas.clientWidth, canvas.clientHeight * renderer.getPixelRatio() * SPARTAN_HEIGHT / LINEUP_HEIGHT);
+      const size = textureSize(window.innerWidth, places, canvas.clientHeight * renderer.getPixelRatio() * SPARTAN_HEIGHT / LINEUP_HEIGHT);
       if (!disposed && size !== null) await shrinkTextures(THREE, model, size, log);
       if (disposed) {
         releaseModel(THREE, scene, model);
@@ -206,7 +128,7 @@ export const createLineupScene = async (canvas: HTMLCanvasElement, places: numbe
       const clip = wanted.map(name => gltf.animations.find(c => c.name === name)).find(c => c !== undefined) ?? null;
       // A model's front is its +x: turned a quarter to face the camera (+z), or the other way, back on, for a move
       // seen from behind
-      model.rotation.y = clip && FROM_BEHIND.has(clip.name) ? Math.PI / 2 : -Math.PI / 2;
+      model.rotation.y = clip && FROM_BEHIND.has(clip.name) ? FACING_CAMERA + Math.PI : FACING_CAMERA;
       // Feet on the floor, in the middle of its place, measured standing as it was modelled (before a clip moves it)
       const box = boundsOf(THREE, model);
       const center = box.getCenter(new THREE.Vector3());
