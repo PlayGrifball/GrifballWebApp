@@ -954,7 +954,7 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
         _halo.Users(Arg.Any<IEnumerable<string>>()).Returns(call =>
             call.Arg<IEnumerable<string>>().Contains(First.ToString()) ? Error(500) : Users(Third, "Shared"));
 
-        var checks = await Service().CheckAsync("Shared");
+        var checks = await Service(batchSize: 5).CheckAsync("Shared");
 
         Assert.That(checks.Select(c => c.XboxUserID), Is.EqualTo(new[] { Third }));
         await _halo.Received().Users(Arg.Is<IEnumerable<string>>(x => x.SequenceEqual(new[] { First.ToString() })));
