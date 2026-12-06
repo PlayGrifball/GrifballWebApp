@@ -1,6 +1,8 @@
 import { DatePipe, DecimalPipe, KeyValuePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal, type OnInit } from '@angular/core';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 import { LOG_LEVELS, type LogLevel } from '../../api/telemetryQueries';
 import type { LogEntryDto, SpanDto, TraceDto } from '@api/models';
@@ -65,7 +67,7 @@ export function msText(ms: number): string {
  */
 @Component({
   selector: 'app-telemetry',
-  imports: [RouterLink, DatePipe, DecimalPipe, KeyValuePipe, LineChartComponent, SkeletonComponent],
+  imports: [RouterLink, DatePipe, DecimalPipe, KeyValuePipe, LineChartComponent, MatFormFieldModule, MatSelectModule, SkeletonComponent],
   templateUrl: './telemetry.component.html',
   styleUrl: './telemetry.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
