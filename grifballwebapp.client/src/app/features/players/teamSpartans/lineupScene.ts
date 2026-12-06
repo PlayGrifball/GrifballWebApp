@@ -13,6 +13,9 @@ export const LINEUP_HEIGHT = 2.5;
 /** The width the camera frames, in metres; the canvas is this wide to LINEUP_HEIGHT tall, so each place is a column. */
 export const lineupWidth = (places: number): number => Math.max(places, LINEUP_MIN_PLACES) * LINEUP_SPACING;
 
+/** The moves the row shows from behind: the Spartan turns its back to the camera. */
+export const FROM_BEHIND: ReadonlySet<string> = new Set(['Twerk']);
+
 /** About how tall a Spartan stands, in metres: the share of the view's height one takes up. */
 const SPARTAN_HEIGHT = 2.1;
 
@@ -165,13 +168,16 @@ export const createLineupScene = async (canvas: HTMLCanvasElement, places: numbe
         return null;
       }
       keepInView(THREE, model);
+      const wanted = moving ? clips : ['stance', 'neutral'];
+      const clip = wanted.map(name => gltf.animations.find(c => c.name === name)).find(c => c !== undefined) ?? null;
+      // A model's front is its +x: turned a quarter to face the camera (+z), or the other way, back on, for a move
+      // seen from behind
+      model.rotation.y = clip && FROM_BEHIND.has(clip.name) ? Math.PI / 2 : -Math.PI / 2;
       // Feet on the floor, in the middle of its place, measured standing as it was modelled (before a clip moves it)
       const box = new THREE.Box3().setFromObject(model);
       const center = box.getCenter(new THREE.Vector3());
       const x = (index - (places - 1) / 2) * LINEUP_SPACING;
       model.position.set(x - center.x, -box.min.y, -center.z);
-      const wanted = moving ? clips : ['stance', 'neutral'];
-      const clip = wanted.map(name => gltf.animations.find(c => c.name === name)).find(c => c !== undefined) ?? null;
       const mixer = new THREE.AnimationMixer(model);
       if (clip) {
         // Each starts at its own point of its clip, so two of the same move are not in step
