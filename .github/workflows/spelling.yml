@@ -33,4 +33,6 @@ jobs:
           persist-credentials: false
 
       - name: No British spellings
-        run: node .github/scripts/check-spelling.mjs .
+        run: |
+          set -o pipefail
+          git ls-files -z --cached --others --exclude-standard | node .github/scripts/check-spelling.mjs

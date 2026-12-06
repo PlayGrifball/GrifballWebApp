@@ -24,7 +24,7 @@
 #     env-deploy.sh's commits, naming the dated tag; a re-run doesn't release twice (gh, docker stubbed).
 #   pin-image-digests.sh: unpinned base images pinned to their tag's digest, the rest left alone (docker stubbed).
 #   check-spelling.mjs: American English only; British spellings, in any case and inside names, fail where they are,
-#     but not inside an allowance; an unused allowance fails.
+#     but not inside an allowance; an unused allowance fails, and so does a listed path outside the repository.
 #   workflows.sh (the workflows' wiring: needs, outputs, step order, permissions): the repository's workflows pass, and
 #     copies broken one way each (yq) fail in the check meant to catch it.
 set -euo pipefail
@@ -1052,7 +1052,7 @@ else bad "pin-image-digests: a later failure"; cat "$work/pin/out" "$work/pin/Fi
 # check-spelling.mjs: in a repository with fixtures/spelling's word list, what is clean, allowed, binary or ignored
 # passes; each British spelling fails on its own line, in any case and inside names; an allowance left unused fails.
 sp=$work/spelling
-spell() { node "$scripts/check-spelling.mjs" "$sp" > "$work/out" 2>&1; }
+spell() { (cd "$sp" && git ls-files -z --cached --others --exclude-standard | node "$scripts/check-spelling.mjs") > "$work/out" 2>&1; }
 git init -q -b master "$sp"
 mkdir -p "$sp/.github/spelling" "$sp/lib/vendor"
 cp "$here/fixtures/spelling/banned.txt" "$here/fixtures/spelling/allowed.txt" "$sp/.github/spelling/"
@@ -1075,6 +1075,9 @@ cp "$here/fixtures/spelling/allowed-stale.txt" "$sp/.github/spelling/allowed.txt
 if spell; then bad "check-spelling: an unused allowance passed"
 elif grep -q '^::error file=.github/spelling/allowed.txt,line=4,title=Spelling allowance unused::' "$work/out"; then ok "check-spelling: an unused allowance fails"
 else bad "check-spelling: unused allowance:"; sed 's/^/  | /' "$work/out"; fi
+if (cd "$sp" && printf 'clean.ts\0../outside.ts\0' | node "$scripts/check-spelling.mjs") > "$work/out" 2>&1; then bad "check-spelling: a path outside the repository passed"
+elif grep -q 'paths outside the repository: ../outside.ts$' "$work/out"; then ok "check-spelling: a path outside the repository fails"
+else bad "check-spelling: outside path:"; sed 's/^/  | /' "$work/out"; fi
 
 if [[ "$failures" != 0 ]]; then echo "$failures failure(s)"; exit 1; fi
 echo "All .github/scripts tests passed."

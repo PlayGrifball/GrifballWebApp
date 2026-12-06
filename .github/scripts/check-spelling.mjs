@@ -1,6 +1,8 @@
 #!/usr/bin/env node
-// American English only: node .github/scripts/check-spelling.mjs [repository root, default .]
-// Every text file in git (tracked, or new and not ignored) is read for the British spellings in .github/spelling/banned.txt; each one found fails,
+// American English only, run from the repository root:
+//   git ls-files -z --cached --others --exclude-standard | node .github/scripts/check-spelling.mjs
+// Every file listed (NUL-separated, on stdin) that is text is read for the British spellings in
+// .github/spelling/banned.txt; each one found fails,
 // as a ::error annotation on its line naming the American spelling. .github/spelling/allowed.txt lists the British
 // spellings something outside the app owns (an HTML attribute, a library's or GitHub's own names, migrations already
 // on master), each where it is; an entry that no longer allows anything fails too, so the list stays exact.
@@ -11,14 +13,13 @@
 // (spelt, not spelter).
 // allowed.txt, one per line: <path glob><TAB><regular expression>. A hit is allowed when it lies inside a match of the
 // expression on its line, in a file the glob matches (** any directories, * anything but /).
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { resolve, sep } from 'node:path';
 
-const root = process.argv[2] ?? '.';
+const root = process.cwd();
 const configDir = '.github/spelling/';
 
-const lines = file => readFileSync(join(root, file), 'utf8').split('\n')
+const lines = file => readFileSync(resolve(root, file), 'utf8').split('\n')
   .map((line, i) => ({ line, n: i + 1 })).filter(({ line }) => line.trim() && !line.startsWith('#'));
 
 const upperFirst = s => s[0].toUpperCase() + s.slice(1);
@@ -55,13 +56,18 @@ const allowed = lines(configDir + 'allowed.txt').map(({ line, n }) => {
   return { n, text: line, path: globToRegExp(line.slice(0, tab)), pattern: new RegExp(line.slice(tab + 1), 'g'), used: false };
 });
 
-const files = execFileSync('git', ['-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8', maxBuffer: 1 << 28 })
-  .split('\0').filter(f => f && !f.startsWith(configDir));
+// The repository's own files only: a listed path that leads outside it fails.
+const files = readFileSync(0, 'utf8').split('\0').filter(f => f && !f.startsWith(configDir));
+const outside = files.filter(f => !resolve(root, f).startsWith(root + sep));
+if (outside.length) {
+  console.log(`::error title=Spelling::paths outside the repository: ${outside.join(', ')}`);
+  process.exit(1);
+}
 
 const found = [];
 for (const file of files) {
   let content;
-  try { content = readFileSync(join(root, file)); } catch { continue; } // deleted in the work tree
+  try { content = readFileSync(resolve(root, file)); } catch { continue; } // deleted in the work tree
   if (content.subarray(0, 8000).includes(0)) continue; // binary
   const allows = allowed.filter(a => a.path.test(file));
   const text = content.toString('utf8');
