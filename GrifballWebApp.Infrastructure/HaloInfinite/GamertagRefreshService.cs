@@ -4,6 +4,8 @@ using GrifballWebApp.Application.Historical;
 using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Domain.Players;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Surprenant.Grunt.Core;
 using GruntUser = Surprenant.Grunt.Models.User;
@@ -52,6 +54,8 @@ public class GamertagRefreshReport
     public int Missing { get; set; }
     public List<GamertagCheckDto> Renamed { get; } = [];
     public int FailedBatches { get; set; }
+    /// <summary>Why the first batch that failed did (no account named): for the failed run to say.</summary>
+    public string? FirstFailure { get; set; }
 }
 
 /// <summary>A refresh that couldn't ask Halo about everything; what it did learn is saved.</summary>
@@ -62,7 +66,7 @@ public class GamertagRefreshException(string message) : Exception(message);
 /// <see cref="XboxUser.Renamed"/>, so the old one goes into the account's gamertag history. Nothing else notices a rename
 /// unless someone looks the new name up (<see cref="GetsertXboxUserService"/>).
 /// </summary>
-public class GamertagRefreshService
+public partial class GamertagRefreshService
 {
     public const string Throttled = "Halo is throttling profile lookups; try again in a few minutes.";
     public const string Unknown = "No stored Xbox account is, or was, that.";
@@ -76,13 +80,15 @@ public class GamertagRefreshService
     private readonly IHaloInfiniteClient _halo;
     private readonly GamertagRefreshOptions _options;
     private readonly TimeProvider _time;
+    private readonly ILogger<GamertagRefreshService> _log;
 
-    public GamertagRefreshService(GrifballContext context, IHaloInfiniteClient halo, IOptions<GamertagRefreshOptions> options, TimeProvider time)
+    public GamertagRefreshService(GrifballContext context, IHaloInfiniteClient halo, IOptions<GamertagRefreshOptions> options, TimeProvider time, ILogger<GamertagRefreshService>? log = null)
     {
         _context = context;
         _halo = halo;
         _options = options.Value;
         _time = time;
+        _log = log ?? NullLogger<GamertagRefreshService>.Instance;
     }
 
     /// <summary>Waits between calls and after a 429; replaceable in tests.</summary>
@@ -113,7 +119,7 @@ public class GamertagRefreshService
                 break;
         }
         if (report.FailedBatches > 0)
-            throw new GamertagRefreshException($"{report.FailedBatches} batches of gamertags couldn't be asked about; {report.Checked} accounts checked, {report.Renamed.Count} renamed");
+            throw new GamertagRefreshException($"{report.FailedBatches} batches of gamertags couldn't be asked about; {report.Checked} accounts checked, {report.Renamed.Count} renamed. First failure: {report.FirstFailure}");
         return report;
     }
 
@@ -192,23 +198,35 @@ public class GamertagRefreshService
             return await TryBatchAsync(batch[(batch.Length / 2)..], report, ct) && first;
         }
         if (answer.Users is null)
-            return false;
+            return Failed(batch, report, answer.Why ?? "Halo gave no answer");
         List<GamertagCheckDto> checks;
         try
         {
             checks = await ApplyAsync(answer.Users, ct);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException e)
         {
             // Someone else renamed one of them meanwhile: the next run asks again
             _context.ChangeTracker.Clear();
-            return false;
+            return Failed(batch, report, $"the save failed on a concurrent change: {e.GetBaseException().Message}");
         }
         report.Checked += checks.Count;
         report.Missing += batch.Length - checks.Count;
         report.Renamed.AddRange(checks.Where(c => c.Renamed));
         return true;
     }
+
+    /// <summary>A batch that could not be asked about or saved: said once, with why and how many accounts it covered, and the first
+    /// reason kept for the run to fail with. Never names an account.</summary>
+    private bool Failed(long[] batch, GamertagRefreshReport report, string reason)
+    {
+        report.FirstFailure ??= reason;
+        LogBatchFailed(batch.Length, reason);
+        return false;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Gamertag refresh: a batch of {Count} accounts could not be completed: {Reason}")]
+    private partial void LogBatchFailed(int count, string reason);
 
     private async Task<Answer> AskPatientlyAsync(long[] batch, CancellationToken ct)
     {
@@ -220,7 +238,7 @@ public class GamertagRefreshService
             answer = await AskAsync(batch, ct);
             attempts++;
         }
-        return answer;
+        return answer.Wait is null ? answer : answer with { Why = $"Halo throttled the profile lookup {attempts} times" };
     }
 
     /// <summary>What a call came to: the users; or throttled (the wait Halo asked for), refused (a 4xx about what was asked), or
@@ -242,21 +260,26 @@ public class GamertagRefreshService
         }
         catch (Exception e) when (IsUnreachable(e, ct))
         {
-            return new(Why: e.Message);
+            return new(Why: $"Halo could not be reached: {e.Message}");
         }
     }
 
     private static bool IsUnreachable(Exception e, CancellationToken ct)
         => e is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested;
 
-    /// <summary>Stores what Halo gave: each account's gamertag when it differs, the old one into its history. Saves.</summary>
+    /// <summary>Halo says "Unknown" for an account it cannot resolve: that is no gamertag, and no rename.</summary>
+    private static bool IsGamertag(string? gamertag)
+        => !string.IsNullOrWhiteSpace(gamertag) && !string.Equals(gamertag.Trim(), "Unknown", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Stores what Halo gave: each account's gamertag when it differs, the old one into its history, and when each was checked. Saves.</summary>
     private async Task<List<GamertagCheckDto>> ApplyAsync(List<GruntUser> users, CancellationToken ct)
     {
-        var given = users.Where(u => !string.IsNullOrWhiteSpace(u.gamertag) && long.TryParse(u.xuid, out _))
+        var given = users.Where(u => IsGamertag(u.gamertag) && long.TryParse(u.xuid, out _))
             .GroupBy(u => long.Parse(u.xuid, CultureInfo.InvariantCulture))
             .ToDictionary(g => g.Key, g => g.First().gamertag);
         var ids = given.Keys.ToList();
         var accounts = await _context.XboxUsers.WithPastGamertags().Where(x => ids.Contains(x.XboxUserID)).OrderBy(x => x.XboxUserID).ToListAsync(ct);
+        var stamps = await _context.XboxUserGamertagChecks.Where(c => ids.Contains(c.XboxUserID)).ToDictionaryAsync(c => c.XboxUserID, ct);
         var now = _time.GetUtcNow().UtcDateTime;
         var checks = new List<GamertagCheckDto>();
         foreach (var account in accounts)
@@ -268,6 +291,11 @@ public class GamertagRefreshService
             if (account.Gamertag != gamertag)
                 account.Renamed(gamertag, now);
             checks.Add(check);
+            // Bookkeeping, saved with the batch: an account Halo answered for is stamped whether or not it changed
+            if (stamps.TryGetValue(account.XboxUserID, out var stamp))
+                stamp.Checked(now);
+            else
+                _context.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.First(account.XboxUserID, now));
         }
         await _context.SaveChangesAsync(ct);
         _context.ChangeTracker.Clear();
