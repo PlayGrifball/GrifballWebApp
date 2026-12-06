@@ -16,7 +16,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261206084432_StopRenamingToUnknown";
+    public override string LastMigrationId => "20261206203818_AddHaloErrorsToGamertagChecks";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -5291,6 +5291,12 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                     .HasColumnType("bigint");
 
                 b.Property<DateTime>("CheckedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<bool>("HaloErrors")
+                    .HasColumnType("bit");
+
+                b.Property<DateTime?>("HaloErrorsSince")
                     .HasColumnType("datetime2");
 
                 b.Property<bool>("NoLongerResolves")
