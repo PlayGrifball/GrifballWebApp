@@ -214,11 +214,13 @@ public class GamertagMatching
         var key = HistoricalKeys.LooseKey(gamertag);
         var normalized = HistoricalKeys.Normalize(gamertag);
         // Compared in .NET (letters and digits only): a few hundred signed-up players
-        var holders = (await _context.Users.Where(u => !u.IsDummyUser && u.XboxUser != null)
-                .Select(u => new { User = u, u.XboxUser!.Gamertag }).ToListAsync(ct))
+        var stale = _context.NoLongerResolving();
+        var matches = (await _context.Users.Where(u => !u.IsDummyUser && u.XboxUser != null)
+                .Select(u => new { User = u, u.XboxUser!.Gamertag, Stale = u.XboxUserID != null && stale.Contains(u.XboxUserID.Value) }).ToListAsync(ct))
             .Where(u => HistoricalKeys.LooseKey(u.Gamertag) == key)
-            .Select(u => u.User)
             .ToList();
+        // An account Halo no longer resolves is no holder when another account has the gamertag; alone, it is the one that had it
+        var holders = (matches.Any(m => !m.Stale) ? matches.Where(m => !m.Stale) : matches).Select(m => m.User).ToList();
         if (holders.Count == 1)
             return holders[0];
         if (holders.Count > 1)

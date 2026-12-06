@@ -1,3 +1,4 @@
+using GrifballWebApp.Application.Database;
 using GrifballWebApp.Domain.Players;
 using Microsoft.EntityFrameworkCore;
 
@@ -17,4 +18,31 @@ public static class XboxUserQueries
 
     /// <summary>Every account's past gamertags, to read: <c>context.XboxUsers.PastGamertags()</c>.</summary>
     public static IQueryable<XboxGamertagHistory> PastGamertags(this IQueryable<XboxUser> xboxUsers) => xboxUsers.SelectMany(x => x.PastGamertags).AsNoTracking();
+
+    /// <summary>
+    /// The XUIDs of the accounts Halo no longer resolves (<see cref="XboxUserGamertagCheck.NoLongerResolves"/>): their stored
+    /// gamertag is stale, and may by now be another account's. Such an account is no holder of its gamertag.
+    /// </summary>
+    public static IQueryable<long> NoLongerResolving(this IApplicationDbContext context)
+        => context.XboxUserGamertagChecks.Where(c => c.NoLongerResolves).Select(c => c.XboxUserID);
+
+    /// <summary>The accounts that hold their stored gamertag: not one Halo no longer resolves. For whatever ties, claims or creates by
+    /// a gamertag: with none holding it, no account is its holder.</summary>
+    public static IQueryable<XboxUser> HoldingTheirGamertag(this IQueryable<XboxUser> accounts, IApplicationDbContext context)
+    {
+        var stale = context.NoLongerResolving();
+        return accounts.Where(x => !stale.Contains(x.XboxUserID));
+    }
+
+    /// <summary>
+    /// <paramref name="accounts"/> without the ones Halo no longer resolves that another account holds the gamertag of: the one that
+    /// holds it wins. A flagged account nobody else shares its gamertag with stays, so a lookup or a list can still show it. For
+    /// callers that only display or look up, never tie, claim or create (those take <see cref="HoldingTheirGamertag"/>).
+    /// </summary>
+    public static IQueryable<XboxUser> UnlessAnotherHoldsTheGamertag(this IQueryable<XboxUser> accounts, IApplicationDbContext context)
+    {
+        var stale = context.NoLongerResolving();
+        var all = context.XboxUsers;
+        return accounts.Where(x => !stale.Contains(x.XboxUserID) || !all.Any(y => y.Gamertag == x.Gamertag && !stale.Contains(y.XboxUserID)));
+    }
 }

@@ -124,6 +124,8 @@ public class UserGamertagClaimService
         // Another real user's Xbox account has it now, or had it
         var current = (await _context.XboxUsers.AsNoTracking()
                 .Where(x => x.Gamertag.Replace(" ", "") == compact)
+                // Of accounts sharing the gamertag, the one Halo still resolves; a flagged account alone had it, and still blocks a claim
+                .UnlessAnotherHoldsTheGamertag(_context)
                 .Select(x => new { x.Gamertag, Holder = _context.Users.Where(u => u.XboxUserID == x.XboxUserID).Select(u => new { u.Id, u.IsDummyUser }).FirstOrDefault() })
                 .ToListAsync(ct))
             .Where(x => HistoricalKeys.Normalize(x.Gamertag) == normalized);

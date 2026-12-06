@@ -2,6 +2,8 @@ using GrifballWebApp.Application.Historical;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Infrastructure.HaloInfinite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
@@ -21,11 +23,12 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
     private const long Second = 2535400000000002;
     private readonly IHaloInfiniteClient _halo = Substitute.For<IHaloInfiniteClient>();
     private readonly List<TimeSpan> _waits = [];
+    private readonly FakeLogger<GamertagRefreshService> _log = new();
     private static readonly string[] OldName = ["Old Name"];
 
     private GamertagRefreshService Service(int batchSize = 1) => new(Context, _halo,
         Options.Create(new GamertagRefreshOptions { BatchSize = batchSize, ThrottledAttempts = 2, FailedBatchesInARow = 2 }),
-        new FakeTimeProvider(new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero)))
+        new FakeTimeProvider(new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero)), _log)
     {
         Delay = (wait, _) =>
         {
@@ -345,5 +348,359 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
         Answers(First, Error(code));
 
         await Assert.ThrowsAsync<GamertagClaimException>(() => Service().CheckAsync("Old Name"));
+    }
+
+    private static readonly DateTime Now = new(2026, 12, 5, 12, 0, 0, DateTimeKind.Utc);
+
+    private async Task<Dictionary<long, DateTime>> Stamps()
+        => await Context.XboxUserGamertagChecks.AsNoTracking().ToDictionaryAsync(c => c.XboxUserID, c => c.CheckedAt);
+
+    [Test]
+    public async Task RefreshAll_StampsEveryAccountHaloAnswered_ChangedOrNot_AndARenameStillRecordsItsHistory()
+    {
+        await AddAccounts();
+        Answers(First, Users(First, "New Name"));
+        Answers(Second, Users(Second, "Same"));
+
+        await Service().RefreshAllAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await Stamps(), Is.EqualTo(new Dictionary<long, DateTime> { [First] = Now, [Second] = Now }));
+            Assert.That(await HistoryOf(First), Is.EqualTo(OldName));
+            Assert.That(await HistoryOf(Second), Is.Empty);
+        }
+    }
+
+    [Test]
+    public async Task RefreshAll_ALaterCheck_UpdatesTheStamp()
+    {
+        await AddAccounts();
+        var earlier = Now.AddDays(-7);
+        Context.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.First(First, earlier));
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+        Answers(First, Users(First, "Old Name"));
+        Answers(Second, Users(Second, "Same"));
+
+        await Service().RefreshAllAsync();
+
+        Assert.That(await Stamps(), Is.EqualTo(new Dictionary<long, DateTime> { [First] = Now, [Second] = Now }));
+    }
+
+    [Test]
+    public async Task RefreshAll_ABatchWhoseSaveFails_IsNotStamped_ButTheOthersAre()
+    {
+        await AddAccounts();
+        await Context.Database.ExecuteSqlRawAsync("CREATE TRIGGER refuse_rename BEFORE UPDATE ON \"XboxUsers\" BEGIN SELECT RAISE(ABORT, 'taken'); END");
+        Answers(First, Users(First, "New Name"));
+        Answers(Second, Users(Second, "Same"));
+
+        await Assert.ThrowsAsync<GamertagRefreshException>(() => Service().RefreshAllAsync());
+
+        Assert.That(await Stamps(), Is.EqualTo(new Dictionary<long, DateTime> { [Second] = Now }));
+    }
+
+    [Test]
+    public async Task Check_StampsTheAccount_AndARenameStillRecordsItsHistory()
+    {
+        await AddAccounts();
+        Answers(First, Users(First, "New Name"));
+
+        await Service().CheckAsync("Old Name");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await Stamps(), Is.EqualTo(new Dictionary<long, DateTime> { [First] = Now }));
+            Assert.That(await HistoryOf(First), Is.EqualTo(OldName));
+            Assert.That((await Context.XboxUserGamertagChecks.AsNoTracking().Include(c => c.XboxUser).SingleAsync()).XboxUser.Gamertag, Is.EqualTo("New Name"));
+        }
+    }
+
+    [Test]
+    public async Task RefreshAll_DoesNotStampAnAccountHaloLeftOut_OrABatchThatFailed()
+    {
+        await AddAccounts();
+        Answers(First, new HaloApiResultContainer<List<GruntUser>, HaloApiErrorContainer>([], null!));
+        Answers(Second, Error(503));
+
+        await Assert.ThrowsAsync<GamertagRefreshException>(() => Service().RefreshAllAsync());
+
+        Assert.That(await Stamps(), Is.Empty);
+    }
+
+    [Test]
+    public async Task Check_AnAccountHaloLeftOut_IsNotStamped()
+    {
+        await AddAccounts();
+        Answers(First, new HaloApiResultContainer<List<GruntUser>, HaloApiErrorContainer>([], null!));
+
+        await Assert.ThrowsAsync<GamertagClaimException>(() => Service().CheckAsync("Old Name"));
+
+        Assert.That(await Stamps(), Is.Empty);
+    }
+
+    private async Task<Dictionary<long, bool>> Flags()
+        => await Context.XboxUserGamertagChecks.AsNoTracking().ToDictionaryAsync(c => c.XboxUserID, c => c.NoLongerResolves);
+
+    [TestCase("Unknown")]
+    [TestCase(" unknown ")]
+    [TestCase("")]
+    [TestCase("   ")]
+    public async Task RefreshAll_UnknownOrBlank_MarksTheAccountNoLongerResolving_KeepsItsGamertag_AndStamps(string said)
+    {
+        await AddAccounts();
+        Answers(First, Users(First, said));
+        Answers(Second, Users(Second, "Same"));
+
+        await Service().RefreshAllAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await Flags(), Is.EqualTo(new Dictionary<long, bool> { [First] = true, [Second] = false }));
+            Assert.That(await Stamps(), Is.EqualTo(new Dictionary<long, DateTime> { [First] = Now, [Second] = Now }));
+            Assert.That((await Context.XboxUsers.AsNoTracking().SingleAsync(x => x.XboxUserID == First)).Gamertag, Is.EqualTo("Old Name"));
+            Assert.That(await HistoryOf(First), Is.Empty);
+        }
+    }
+
+    [Test]
+    public async Task RefreshAll_ARealAnswer_ClearsTheFlag_AndRenamesNormally()
+    {
+        await AddAccounts();
+        Context.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.First(First, Now.AddDays(-7), resolved: false));
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+        Answers(First, Users(First, "New Name"));
+        Answers(Second, Users(Second, "Same"));
+
+        await Service().RefreshAllAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await Flags(), Is.EqualTo(new Dictionary<long, bool> { [First] = false, [Second] = false }));
+            Assert.That((await Context.XboxUsers.AsNoTracking().SingleAsync(x => x.XboxUserID == First)).Gamertag, Is.EqualTo("New Name"));
+            Assert.That(await HistoryOf(First), Is.EqualTo(OldName));
+        }
+    }
+
+    [Test]
+    public async Task RefreshAll_AFailedBatch_LeavesTheFlagAlone()
+    {
+        await AddAccounts();
+        Context.XboxUserGamertagChecks.AddRange(XboxUserGamertagCheck.First(First, Now.AddDays(-7), resolved: false), XboxUserGamertagCheck.First(Second, Now.AddDays(-7)));
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+        Answers(First, Error(503));
+        Answers(Second, Error(429));
+
+        await Assert.ThrowsAsync<GamertagRefreshException>(() => Service().RefreshAllAsync());
+
+        Assert.That(await Flags(), Is.EqualTo(new Dictionary<long, bool> { [First] = true, [Second] = false }));
+    }
+
+    [Test]
+    public async Task Check_Unknown_MarksTheAccount_KeepsItsGamertag_AndSaysItNoLongerResolves()
+    {
+        await AddAccounts();
+        Answers(First, Users(First, "Unknown"));
+
+        var error = await Assert.ThrowsAsync<GamertagClaimException>(() => Service().CheckAsync("Old Name"));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(error!.Message, Is.EqualTo(GamertagRefreshService.NoLongerResolvesOnHalo));
+            Assert.That(await Flags(), Is.EqualTo(new Dictionary<long, bool> { [First] = true }));
+            Assert.That(await Stamps(), Is.EqualTo(new Dictionary<long, DateTime> { [First] = Now }));
+            Assert.That((await Context.XboxUsers.AsNoTracking().SingleAsync(x => x.XboxUserID == First)).Gamertag, Is.EqualTo("Old Name"));
+        }
+    }
+
+    [Test]
+    public async Task Check_ARealAnswer_ClearsTheFlag()
+    {
+        await AddAccounts();
+        Context.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.First(First, Now.AddDays(-7), resolved: false));
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+        Answers(First, Users(First, "Old Name"));
+
+        await Service().CheckAsync("Old Name");
+
+        Assert.That(await Flags(), Is.EqualTo(new Dictionary<long, bool> { [First] = false }));
+    }
+
+    private void AssertFailureSaid(GamertagRefreshException error, string reason)
+    {
+        var said = _log.Collector.GetSnapshot().Where(r => r.Level == LogLevel.Warning).ToList();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(error.Message, Does.Contain("First failure: ").And.Contain(reason));
+            Assert.That(said, Is.Not.Empty);
+            Assert.That(said[0].Message, Does.Contain(reason).And.Contain("1 accounts").And.Not.Contain(First.ToString()));
+        }
+    }
+
+    [Test]
+    public async Task RefreshAll_ABatchThrottledEveryTime_SaysSoAndHowManyTimes()
+    {
+        await AddAccounts();
+        _halo.Users(Arg.Any<IEnumerable<string>>()).Returns(Error(429));
+
+        var error = await Assert.ThrowsAsync<GamertagRefreshException>(() => Service().RefreshAllAsync());
+
+        AssertFailureSaid(error!, "throttled the profile lookup 2 times");
+    }
+
+    [Test]
+    public async Task RefreshAll_ABatchHaloAnswersWithAnError_SaysWhatHaloSaid()
+    {
+        await AddAccounts();
+        _halo.Users(Arg.Any<IEnumerable<string>>()).Returns(new HaloApiResultContainer<List<GruntUser>, HaloApiErrorContainer>(null!, new HaloApiErrorContainer { Code = 503, Message = "gateway down" }));
+
+        var error = await Assert.ThrowsAsync<GamertagRefreshException>(() => Service().RefreshAllAsync());
+
+        AssertFailureSaid(error!, "gateway down");
+    }
+
+    [Test]
+    public async Task RefreshAll_AnUnreachableHalo_SaysSo()
+    {
+        await AddAccounts();
+        _halo.Users(Arg.Any<IEnumerable<string>>()).Returns<HaloApiResultContainer<List<GruntUser>, HaloApiErrorContainer>>(_ => throw new HttpRequestException("connection refused"));
+
+        var error = await Assert.ThrowsAsync<GamertagRefreshException>(() => Service().RefreshAllAsync());
+
+        AssertFailureSaid(error!, "could not be reached: connection refused");
+    }
+
+    [Test]
+    public async Task RefreshAll_ASaveThatFails_SaysWhy()
+    {
+        await AddAccounts();
+        await Context.Database.ExecuteSqlRawAsync("CREATE TRIGGER refuse_rename BEFORE UPDATE ON \"XboxUsers\" BEGIN SELECT RAISE(ABORT, 'duplicate key value is (2535400000000001, NEW NAME)'); END");
+        Answers(First, Users(First, "New Name"));
+        Answers(Second, Users(Second, "Same"));
+
+        var error = await Assert.ThrowsAsync<GamertagRefreshException>(() => Service().RefreshAllAsync());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(error!.Message, Does.Not.Contain("NEW NAME").And.Not.Contain(First.ToString()).And.Not.Contain("duplicate key"));
+            Assert.That(_log.Collector.GetSnapshot().Select(r => r.Message), Has.None.Contain("NEW NAME"));
+        }
+        Assert.That(_log.Collector.GetSnapshot().Select(r => r.Message), Has.None.Contain("NEW NAME"));
+    }
+
+    private async Task StampRace(Func<GamertagRefreshService, Task> run, bool failEveryTime = false)
+    {
+        await AddAccounts();
+        Answers(First, Users(First, "New Name"));
+        Answers(Second, Users(Second, "Same"));
+        if (failEveryTime)
+            await Context.Database.ExecuteSqlRawAsync("CREATE TRIGGER refuse_stamp BEFORE INSERT ON \"XboxUserGamertagChecks\" BEGIN SELECT RAISE(ABORT, 'duplicate'); END");
+        var raced = false;
+        var service = Service();
+        service.BeforeSavingStamps = async ct =>
+        {
+            if (raced || failEveryTime)
+                return;
+            raced = true;
+            // Another writer stamps the account first
+            await using var other = CreateContext();
+            other.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.First(First, Now.AddDays(-1)));
+            await other.SaveChangesAsync(ct);
+        };
+
+        await run(service);
+    }
+
+    [Test]
+    public async Task RefreshAll_AStampThatLosesARace_IsRetried_AndNoRenameIsLost()
+    {
+        await StampRace(s => s.RefreshAllAsync());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await Stamps(), Is.EqualTo(new Dictionary<long, DateTime> { [First] = Now, [Second] = Now }));
+            Assert.That((await Context.XboxUsers.AsNoTracking().SingleAsync(x => x.XboxUserID == First)).Gamertag, Is.EqualTo("New Name"));
+        }
+    }
+
+    [Test]
+    public async Task Check_AStampThatLosesARace_DoesNotFailTheCheck()
+    {
+        await AddAccounts();
+        Answers(First, Users(First, "New Name"));
+        var raced = false;
+        var service = Service();
+        service.BeforeSavingStamps = async ct =>
+        {
+            if (raced)
+                return;
+            raced = true;
+            await using var other = CreateContext();
+            other.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.First(First, Now.AddDays(-1)));
+            await other.SaveChangesAsync(ct);
+        };
+
+        var checks = await service.CheckAsync("Old Name");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(checks.Single().Now, Is.EqualTo("New Name"));
+            Assert.That(await Stamps(), Is.EqualTo(new Dictionary<long, DateTime> { [First] = Now }));
+        }
+    }
+
+    [Test]
+    public async Task AStampThatCannotBeSaved_IsGivenUpOn_WithoutFailingTheCheckOrLosingTheRename()
+    {
+        await StampRace(async s =>
+        {
+            var report = await s.RefreshAllAsync();
+            Assert.That(report.FailedBatches, Is.Zero);
+        }, failEveryTime: true);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await Stamps(), Is.Empty);
+            Assert.That((await Context.XboxUsers.AsNoTracking().SingleAsync(x => x.XboxUserID == First)).Gamertag, Is.EqualTo("New Name"));
+            Assert.That(_log.Collector.GetSnapshot().Count(r => r.Level == LogLevel.Warning), Is.EqualTo(2), "One warning for each account's batch, with the count");
+        }
+    }
+
+    [Test]
+    public async Task Check_AGamertagAFlaggedAccountAndAnotherHave_ChecksTheOneThatHoldsIt()
+    {
+        const long Third = 2535400000000003;
+        await AddAccounts();
+        Context.XboxUsers.Add(XboxUser.FromXbox(Third, "Old Name"));
+        Context.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.First(First, Now.AddDays(-7), resolved: false));
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+        Answers(Third, Users(Third, "Old Name"));
+
+        var checks = await Service().CheckAsync("Old Name");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(checks.Select(c => c.XboxUserID), Is.EqualTo(new[] { Third }));
+            await _halo.DidNotReceive().Users(Arg.Is<IEnumerable<string>>(x => x.Contains(First.ToString())));
+        }
+    }
+
+    [Test]
+    public async Task Check_AGamertagOnlyAFlaggedAccountHas_StillChecksIt()
+    {
+        await AddAccounts();
+        Context.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.First(First, Now.AddDays(-7), resolved: false));
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+        Answers(First, Users(First, "Real Again"));
+
+        var checks = await Service().CheckAsync("Old Name");
+
+        Assert.That(checks.Single().Now, Is.EqualTo("Real Again"));
     }
 }

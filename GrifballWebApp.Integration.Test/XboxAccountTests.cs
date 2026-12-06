@@ -277,4 +277,49 @@ public class XboxAccountTests
         await dataPull.Received(1).DownloadRecentMatchesForPlayers(Arg.Is<List<long>>(ids => ids.Count == 1 && ids[0] == 30), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
         Assert.That(((Quartz.JobRunReport)context.Result!).Result, Is.EqualTo(Quartz.JobRunResult.Succeeded));
     }
+
+    private async Task Flag(long xuid)
+    {
+        _context.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.First(xuid, new DateTime(2026, 12, 1, 12, 0, 0, DateTimeKind.Utc), resolved: false));
+        await _context.SaveChangesAsync();
+    }
+
+    [Test]
+    public async Task ATypedGamertag_FindsTheAccountThatHoldsIt_NotAFlaggedOneThatPlayedLast()
+    {
+        _context.XboxUsers.AddRange(XboxUser.FromXbox(1, "Same Name"), XboxUser.FromXbox(2, "Same Name"));
+        await _context.SaveChangesAsync();
+        await Game(new DateTime(2026, 10, 2, 20, 0, 0, DateTimeKind.Utc), 1, 5, Outcomes.Won);
+        await Flag(1);
+
+        var found = await new XboxAccountService(_context).FindByCurrentGamertagAsync("Same Name");
+
+        Assert.That(found?.XboxUserID, Is.EqualTo(2));
+    }
+
+    [Test]
+    public async Task ATypedGamertag_OnlyAFlaggedAccountHas_IsStillFound()
+    {
+        _context.XboxUsers.Add(XboxUser.FromXbox(1, "Stale Name"));
+        await _context.SaveChangesAsync();
+        await Flag(1);
+
+        var found = await new XboxAccountService(_context).FindByCurrentGamertagAsync("Stale Name");
+
+        Assert.That(found?.XboxUserID, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task TheGamertagOptionsList_NamesTheHolderOnce_AndAFlaggedAccountOnlyWhenNobodyElseHoldsItsName()
+    {
+        _context.XboxUsers.AddRange(XboxUser.FromXbox(1, "Same Name"), XboxUser.FromXbox(2, "Same Name"), XboxUser.FromXbox(3, "Same Other"));
+        await _context.SaveChangesAsync();
+        await Game(new DateTime(2026, 10, 2, 20, 0, 0, DateTimeKind.Utc), 1, 5, Outcomes.Won);
+        await Flag(1);
+        await Flag(3);
+
+        var listed = await new XboxAccountService(_context).SearchAsync("Same", 10);
+
+        Assert.That(listed.Select(c => c.XboxUserID).Order().ToList(), Is.EqualTo(new List<long> { 2, 3 }));
+    }
 }

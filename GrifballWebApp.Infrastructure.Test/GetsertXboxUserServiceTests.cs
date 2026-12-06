@@ -73,6 +73,68 @@ public class GetsertXboxUserServiceTests : SqliteContextFixture
         }
     }
 
+    private async Task Flag(long xuid)
+    {
+        Context.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.First(xuid, Now.UtcDateTime, resolved: false));
+        await Context.SaveChangesAsync();
+    }
+
+    [Test]
+    public async Task GetsertXboxUserByGamertag_AFlaggedAccountAndAnotherHaveIt_ReturnsTheUnflaggedOneWithoutCallingHalo()
+    {
+        Context.XboxUsers.AddRange(XboxUser.FromXbox(41, "Grif"), XboxUser.FromXbox(42, "Grif"));
+        await Context.SaveChangesAsync();
+        await Flag(41);
+
+        var (xboxUser, error) = await _service.GetsertXboxUserByGamertag("Grif");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(xboxUser?.XboxUserID, Is.EqualTo(42));
+            Assert.That(error, Is.Null);
+        }
+        await _client.DidNotReceive().UserByGamertag(Arg.Any<string>());
+    }
+
+    [Test]
+    public async Task GetsertXboxUserByGamertag_OnlyAFlaggedAccountHasIt_IsNotTheHolder_HaloIsAsked()
+    {
+        Context.XboxUsers.Add(XboxUser.FromXbox(41, "Grif"));
+        await Context.SaveChangesAsync();
+        await Flag(41);
+        _client.UserByGamertag("Grif").Returns(new HaloApiResultContainer<GruntUser, HaloApiErrorContainer>(Gamertag("42", "Grif"), null!));
+
+        var (xboxUser, error) = await _service.GetsertXboxUserByGamertag("Grif");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(error, Is.Null);
+            Assert.That(xboxUser?.XboxUserID, Is.EqualTo(42), "The account Halo says holds it");
+            Assert.That(await Context.XboxUsers.CountAsync(), Is.EqualTo(2));
+        }
+    }
+
+    [Test]
+    public async Task GetsertXboxUserByGamertag_HaloResolvesAFlaggedAccountsXuid_ClearsItsFlag_KeepingWhenItWasChecked()
+    {
+        var checkedAt = Now.UtcDateTime.AddDays(-7);
+        Context.XboxUsers.Add(XboxUser.FromXbox(41, "Old Grif"));
+        Context.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.First(41, checkedAt, resolved: false));
+        await Context.SaveChangesAsync();
+        _client.UserByGamertag("New Grif").Returns(new HaloApiResultContainer<GruntUser, HaloApiErrorContainer>(Gamertag("41", "New Grif"), null!));
+
+        var (xboxUser, error) = await _service.GetsertXboxUserByGamertag("New Grif");
+
+        var stamp = await Context.XboxUserGamertagChecks.AsNoTracking().SingleAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(error, Is.Null);
+            Assert.That(xboxUser?.Gamertag, Is.EqualTo("New Grif"));
+            Assert.That(stamp.NoLongerResolves, Is.False, "Halo just showed the account holds the name");
+            Assert.That(stamp.CheckedAt, Is.EqualTo(checkedAt));
+        }
+    }
+
     [TestCase(null)]
     [TestCase("")]
     public async Task GetsertXboxUserByGamertag_HaloFindsNoGamertag_ReturnsAnError(string? gamertag)

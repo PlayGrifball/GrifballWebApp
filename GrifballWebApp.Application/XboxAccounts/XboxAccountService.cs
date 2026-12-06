@@ -75,7 +75,7 @@ public class XboxAccountService
     {
         gamertag = gamertag.Trim();
         var normalized = XboxGamertagHistory.Normalize(gamertag);
-        var current = _context.XboxUsers.Where(x => x.Gamertag == gamertag).Select(x => x.XboxUserID);
+        var current = _context.XboxUsers.Where(x => x.Gamertag == gamertag).UnlessAnotherHoldsTheGamertag(_context).Select(x => x.XboxUserID);
         var past = _context.XboxUsers.PastGamertags().Where(h => h.NormalizedGamertag == normalized).Select(h => h.XboxUserID);
         foreach (var xuids in pastToo ? new[] { current, past } : [current])
         {
@@ -121,6 +121,7 @@ public class XboxAccountService
         // Twice the rows listed, so that accounts sharing a gamertag at the cutoff are both read, and dropping one still fills the list
         var current = (await OnePerGamertag(await _context.XboxUsers.AsNoTracking()
             .Where(x => x.Gamertag.Contains(q))
+            .UnlessAnotherHoldsTheGamertag(_context)
             .OrderBy(x => x.Gamertag.StartsWith(q) ? 0 : 1).ThenBy(x => x.Gamertag).ThenBy(x => x.XboxUserID)
             .Take(limit * 2)
             .Select(x => new XboxAccountChoice(x.XboxUserID, x.Gamertag, null))

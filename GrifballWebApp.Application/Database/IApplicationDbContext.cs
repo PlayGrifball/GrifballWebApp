@@ -37,6 +37,7 @@ public interface IApplicationDbContext
     DbSet<XuidLookup> XuidLookups { get; }
     DbSet<XboxUserImage> XboxUserImages { get; }
     DbSet<XboxUserArmor> XboxUserArmor { get; }
+    DbSet<XboxUserGamertagCheck> XboxUserGamertagChecks { get; }
     DbSet<UserSpartan> UserSpartans { get; }
     DbSet<UserSpartanRender> UserSpartanRenders { get; }
     DbSet<UserSpartanFile> UserSpartanFiles { get; }

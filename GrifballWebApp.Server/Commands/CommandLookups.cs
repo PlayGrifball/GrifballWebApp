@@ -164,8 +164,10 @@ public class CommandLookups
     {
         var users = _context.Users.AsNoTracking().Where(x => x.XboxUser != null);
         var gamertag = input.Trim();
+        var holders = _context.XboxUsers.Where(a => a.Gamertag == gamertag).UnlessAnotherHoldsTheGamertag(_context).Select(a => a.XboxUserID);
         var id = Picked(gamertag)
-            ?? await users.Where(x => x.XboxUser!.Gamertag == gamertag).Select(x => (int?)x.Id).FirstOrDefaultAsync(ct)
+            // Of users whose accounts share the gamertag, the one whose account holds it, not one Halo no longer resolves; the oldest user when still several
+            ?? await users.Where(x => holders.Contains(x.XboxUserID!.Value)).OrderBy(x => x.Id).Select(x => (int?)x.Id).FirstOrDefaultAsync(ct)
             ?? await OnlyOne(users.Where(x => x.XboxUser!.Gamertag.Contains(gamertag)).Select(x => x.Id), ct)
             ?? (int.TryParse(gamertag, out var typed) ? (int?)typed : null);
         return id is null ? null : await users.Where(x => x.Id == id).Select(x => (int?)x.Id).FirstOrDefaultAsync(ct);
