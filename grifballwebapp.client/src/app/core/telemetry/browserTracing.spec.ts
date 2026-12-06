@@ -92,7 +92,7 @@ describe('browser tracing', () => {
       backend.expectOne('/api/a').error(new ProgressEvent('abort'));
       telemetry.flush();
 
-      expect(sentSpans()[0]).toEqual(jasmine.objectContaining({ status: 'unset', attributes: jasmine.objectContaining({ 'grif.cancelled': true }) }));
+      expect(sentSpans()[0]).toEqual(jasmine.objectContaining({ status: 'unset', attributes: jasmine.objectContaining({ 'grif.canceled': true }) }));
     });
 
     it('marks a call that failed without an HTTP error an error', () => {
@@ -168,7 +168,7 @@ describe('browser tracing', () => {
       telemetry.flush();
 
       const [refused, broken] = sentSpans();
-      expect(refused).toEqual(jasmine.objectContaining({ name: 'navigation', status: 'unset', attributes: jasmine.objectContaining({ 'grif.cancelled': true }) }));
+      expect(refused).toEqual(jasmine.objectContaining({ name: 'navigation', status: 'unset', attributes: jasmine.objectContaining({ 'grif.canceled': true }) }));
       expect(broken).toEqual(jasmine.objectContaining({ name: 'navigation', status: 'error' }));
     });
   });

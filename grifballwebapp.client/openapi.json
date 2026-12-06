@@ -17925,7 +17925,7 @@
           },
           "result": {
             "type": "string",
-            "description": "Succeeded, Failed, Cancelled or Skipped."
+            "description": "Succeeded, Failed, Canceled or Skipped."
           },
           "error": {
             "type": "string",

@@ -7,7 +7,7 @@ export interface OnDemandRunDto {
   firedAt: string;
 
   /**
-   * Succeeded, Failed, Cancelled or Skipped.
+   * Succeeded, Failed, Canceled or Skipped.
    */
   result: string;
 }

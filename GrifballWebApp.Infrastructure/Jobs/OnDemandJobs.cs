@@ -56,7 +56,7 @@ public class OnDemandJobs
         {
             FiredAt = run.FiredAtUtc.UtcDateTime,
             DurationMs = run.Duration.TotalMilliseconds,
-            Result = run.EffectiveResult.ToString(),
+            Result = run.EffectiveResult.DisplayName(),
             Error = run.ExceptionMessage ?? (run.EffectiveResult == JobRunResult.Failed ? run.Summary : null),
             Summary = run.Summary,
             MetricsJson = run.MetricsJson,
