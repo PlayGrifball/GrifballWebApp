@@ -1,7 +1,7 @@
 import type { PlayerSeasonStatDetailDto } from '@api/models';
 import { DEFAULT_HUD_COLORS } from '@shared/charts/hudColors';
 import { seasonInfo } from '@shared/testing/seasonInfo.stub';
-import { careerArcOption, careerSeasons } from './profileCharts';
+import { activityOption, activityYears, careerArcOption, careerSeasons, CareerRates, mmrHistoryOption, playStyle, playStyleOption, signed } from './profileCharts';
 
 /** A player's line for specs: 10 games of season `seasonID`, 6-4, 20 kills, 10 deaths, 5 goals, unless changed. */
 function line(seasonID: number, changes: Partial<PlayerSeasonStatDetailDto> = {}, start = `2025-0${seasonID}-01T00:00:00Z`): PlayerSeasonStatDetailDto {
@@ -56,6 +56,77 @@ describe('profileCharts', () => {
       const option = careerArcOption(careerSeasons(lines))(DEFAULT_HUD_COLORS);
       expect(option.dataZoom).toEqual([{ type: 'inside', startValue: 4 }]);
       expect(careerArcOption(careerSeasons(lines.slice(0, 3)))(DEFAULT_HUD_COLORS).dataZoom).toEqual([]);
+    });
+  });
+
+  describe('playStyle', () => {
+    const career = (changes: Partial<CareerRates> = {}): CareerRates =>
+      ({ gamesPlayed: 10, wins: 5, losses: 5, kills: 100, assists: 20, goals: 10, carrierKills: 30, punches: null, ...changes });
+
+    it('scores each rate against the league\'s, 50 its average and 100 twice it or more, leaving out what isn\'t kept', () => {
+      const spokes = playStyle(career({ kills: 200, goals: 5, wins: 8, losses: 2 }), career({ gamesPlayed: 100, kills: 1000, goals: 100, carrierKills: 300, assists: 200 }));
+      expect(spokes.map(s => [s.name, s.score])).toEqual([
+        ['Kills / G', 100], ['Goals / G', 25], ['Carrier stops / G', 50], ['Assists / G', 50], ['Win %', 80],
+      ]);
+      expect(spokes[0]).toEqual(jasmine.objectContaining({ player: 20, league: 10 }));
+    });
+
+    it('leaves out a rate the league has none of, and a player without games has no rates', () => {
+      expect(playStyle(career(), career({ goals: 0 })).map(s => s.name)).not.toContain('Goals / G');
+      expect(playStyle(career({ gamesPlayed: 0, wins: 0, losses: 0 }), career())).toEqual([]);
+    });
+  });
+
+  it('draws the play style as the player\'s shape over the league\'s average, every rate in the tooltip', () => {
+    const option = playStyleOption([{ name: 'Kills / G', player: 2, league: 1, score: 100 }], 'Grif')(DEFAULT_HUD_COLORS);
+    const data = (option.series as { data: { name: string; value: number[] }[] }[])[0].data;
+    expect(data.map(d => [d.name, d.value])).toEqual([['Grif', [100]], ['League average', [50]]]);
+    expect((option.tooltip as { formatter: () => string }).formatter()).toBe('Kills / G: <b>2</b> (league 1)');
+  });
+
+  it('signs a change', () => {
+    expect([signed(25), signed(-10), signed(0)]).toEqual(['+25', '-10', '0']);
+  });
+
+  describe('mmrHistoryOption', () => {
+    const points = [
+      { at: '2026-10-01T01:00:00Z', mmr: 1025, change: 25, kind: 'Game' as const },
+      { at: '2026-10-02T01:00:00Z', mmr: 1055, change: 30, kind: 'Adjustment' as const },
+    ];
+    const option = mmrHistoryOption(1000, points)(DEFAULT_HUD_COLORS);
+    const series = (option.series as { data: number[][]; markPoint: { data: { value: string }[] } }[])[0];
+
+    it('steps from where the MMR started through each change, pinning staff adjustments', () => {
+      expect(series.data.map(d => d[1])).toEqual([1000, 1025, 1055]);
+      expect(series.data[0][0]).toBe(Date.parse(points[0].at) - 1);
+      expect(series.markPoint.data.map(d => d.value)).toEqual(['+30']);
+    });
+
+    it('says the MMR and its change in the tooltip, an adjustment as staff\'s', () => {
+      const tooltip = (option.tooltip as { formatter: (p: unknown) => string }).formatter;
+      // The date as the visitor's clock has it
+      const day = new Date(points[1].at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      expect(tooltip([{ value: [Date.parse(points[1].at), 1055] }])).toBe(`${day}<br>MMR <b>1055</b> (+30, staff adjustment)`);
+      expect(tooltip([{ value: [Date.parse(points[0].at) - 1, 1000] }])).toContain('MMR <b>1000</b>');
+      expect(mmrHistoryOption(1000, [])(DEFAULT_HUD_COLORS).series).toEqual([jasmine.objectContaining({ data: [] })]);
+    });
+  });
+
+  describe('activity', () => {
+    const days = [{ date: '2025-12-30', games: 2 }, { date: '2026-01-02', games: 5 }, { date: '2026-03-01', games: 1 }];
+
+    it('gives the years played, latest first', () => {
+      expect(activityYears(days)).toEqual([2026, 2025]);
+    });
+
+    it('draws the year asked for as a calendar, colored up to its busiest night', () => {
+      const option = activityOption(days, 2026)(DEFAULT_HUD_COLORS);
+      expect((option.series as { data: unknown[] }[])[0].data).toEqual([['2026-01-02', 5], ['2026-03-01', 1]]);
+      expect((option.visualMap as { max: number }).max).toBe(5);
+      expect((option.calendar as { range: string }).range).toBe('2026');
+      const tooltip = (option.tooltip as { formatter: (p: unknown) => string }).formatter;
+      expect(tooltip({ value: ['2026-03-01', 1] })).toBe('2026-03-01: <b>1</b> game');
+      expect(tooltip({ value: ['2026-01-02', 5] })).toBe('2026-01-02: <b>5</b> games');
     });
   });
 });

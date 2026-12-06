@@ -70,3 +70,132 @@ export function careerArcOption(seasons: readonly CareerSeason[]): ChartOption {
     ],
   });
 }
+
+/** A career's totals, as far as the play style chart reads them (a GameCareerSummaryDto). */
+export type CareerRates = {
+  gamesPlayed: number; wins: number; losses: number; kills: number; assists: number;
+  goals: number | null; carrierKills: number | null; punches: number | null;
+};
+
+/** A spoke of the play style chart: the player's rate, the league's, and how they compare (50: average, 100: twice). */
+export type StyleSpoke = { name: string; player: number; league: number; score: number };
+
+/**
+ * How a player plays, against the league as a whole: each rate a game (and win percentage) as a share of the league's,
+ * 50 the league's average and 100 twice it or more. A stat the player's games or the league's don't keep is left out.
+ */
+export function playStyle(player: CareerRates, league: CareerRates): StyleSpoke[] {
+  const perGame = (total: number | null, career: CareerRates) => total == null || career.gamesPlayed === 0 ? null : total / career.gamesPlayed;
+  const winRate = (career: CareerRates) => career.wins + career.losses === 0 ? null : 100 * career.wins / (career.wins + career.losses);
+  const spokes: [string, number | null, number | null][] = [
+    ['Kills / G', perGame(player.kills, player), perGame(league.kills, league)],
+    ['Goals / G', perGame(player.goals, player), perGame(league.goals, league)],
+    ['Carrier stops / G', perGame(player.carrierKills, player), perGame(league.carrierKills, league)],
+    ['Assists / G', perGame(player.assists, player), perGame(league.assists, league)],
+    ['Punches / G', perGame(player.punches, player), perGame(league.punches, league)],
+    ['Win %', winRate(player), winRate(league)],
+  ];
+  return spokes
+    .filter((s): s is [string, number, number] => s[1] != null && s[2] != null && s[2] > 0)
+    .map(([name, mine, theirs]) => ({ name, player: round2(mine), league: round2(theirs), score: Math.min(100, Math.round(50 * mine / theirs)) }));
+}
+
+/** The play style as a radar: the player's shape filled, the league's average a dashed ring at the middle. */
+export function playStyleOption(spokes: readonly StyleSpoke[], name: string): ChartOption {
+  return colors => ({
+    tooltip: {
+      trigger: 'item',
+      formatter: () => spokes.map(s => `${s.name}: <b>${s.player}</b> (league ${s.league})`).join('<br>'),
+    },
+    legend: { bottom: 0, top: 'auto', data: [name, 'League average'] },
+    radar: {
+      indicator: spokes.map(s => ({ name: s.name, max: 100 })),
+      radius: '62%',
+      axisName: { color: colors.text, fontFamily: colors.font, fontSize: 14 },
+      splitLine: { lineStyle: { color: colors.border } },
+      splitArea: { areaStyle: { color: ['transparent'] } },
+      axisLine: { lineStyle: { color: colors.hairline } },
+    },
+    series: [{
+      type: 'radar',
+      symbolSize: 6,
+      data: [
+        { name, value: spokes.map(s => s.score), areaStyle: { color: withAlpha(colors.accent, 0.3) }, lineStyle: { width: 3, color: colors.accent }, itemStyle: { color: colors.accent } },
+        { name: 'League average', value: spokes.map(() => 50), lineStyle: { type: 'dashed', color: colors.muted }, itemStyle: { color: colors.muted }, symbol: 'none' },
+      ],
+    }],
+  });
+}
+
+/** A change with its sign: +25, -10, 0. */
+export function signed(change: number): string {
+  return change > 0 ? `+${change}` : String(change);
+}
+
+/** A change of a player's MMR, as the MMR history gives it. */
+export type MmrPoint = { at: string; mmr: number; change: number; kind: 'Game' | 'Adjustment' };
+
+/** The MMR over time as a step line, from where it started, each staff adjustment pinned with its change. */
+export function mmrHistoryOption(start: number, points: readonly MmrPoint[]): ChartOption {
+  const first = points[0];
+  const line = [...(first ? [[Date.parse(first.at) - 1, start]] : []), ...points.map(p => [Date.parse(p.at), p.mmr])];
+  return colors => ({
+    tooltip: {
+      trigger: 'axis',
+      formatter: (params: unknown) => {
+        const [time, mmr] = (params as { value: number[] }[])[0].value;
+        const point = points.find(p => Date.parse(p.at) === time);
+        const byStaff = point?.kind === 'Adjustment' ? ', staff adjustment' : '';
+        const change = point ? ` (${signed(point.change)}${byStaff})` : '';
+        return `${new Date(time).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}<br>MMR <b>${mmr}</b>${change}`;
+      },
+    },
+    grid: { top: 24, bottom: 8, left: 8, right: 16, containLabel: true },
+    xAxis: axis(colors, { type: 'time' }),
+    yAxis: axis(colors, { type: 'value', scale: true }),
+    dataZoom: [{ type: 'inside' }],
+    series: [{
+      type: 'line', step: 'end', showSymbol: false, data: line,
+      lineStyle: { width: 2.5, color: colors.accent }, itemStyle: { color: colors.accent }, areaStyle: { color: fade(colors.accent, 0.25) },
+      markPoint: {
+        symbolSize: 40, itemStyle: { color: colors.gold },
+        label: { color: '#111', fontFamily: colors.font, fontWeight: 700 },
+        data: points.filter(p => p.kind === 'Adjustment').map(p => ({
+          name: 'Adjustment', coord: [Date.parse(p.at), p.mmr], value: signed(p.change),
+        })),
+      },
+    }],
+  });
+}
+
+/** A night a player played on, and how many games. */
+export type ActivityDay = { date: string; games: number };
+
+/** The years a player played in, latest first. */
+export function activityYears(days: readonly ActivityDay[]): number[] {
+  return [...new Set(days.map(d => Number(d.date.slice(0, 4))))].sort((a, b) => b - a);
+}
+
+/** A year of a player's nights as a calendar, each day colored by its games. */
+export function activityOption(days: readonly ActivityDay[], year: number): ChartOption {
+  const inYear = days.filter(d => d.date.startsWith(`${year}-`));
+  const max = Math.max(1, ...inYear.map(d => d.games));
+  return colors => ({
+    tooltip: {
+      formatter: (p: unknown) => {
+        const [date, games] = (p as { value: [string, number] }).value;
+        return `${date}: <b>${games}</b> ${games === 1 ? 'game' : 'games'}`;
+      },
+    },
+    visualMap: { min: 0, max, show: false, inRange: { color: [withAlpha(colors.accent, 0.25), colors.accent, colors.gold] } },
+    calendar: {
+      range: String(year), top: 32, left: 36, right: 8, bottom: 4, cellSize: ['auto', 18],
+      itemStyle: { color: withAlpha(colors.hairline, 0.6), borderColor: 'rgba(0,0,0,.45)', borderWidth: 2 },
+      splitLine: { lineStyle: { color: colors.border } },
+      dayLabel: { color: colors.muted, fontFamily: colors.font, nameMap: ['', 'M', '', 'W', '', 'F', ''] },
+      monthLabel: { color: colors.muted, fontFamily: colors.font },
+      yearLabel: { show: false },
+    },
+    series: [{ type: 'heatmap', coordinateSystem: 'calendar', data: inYear.map(d => [d.date, d.games]) }],
+  });
+}

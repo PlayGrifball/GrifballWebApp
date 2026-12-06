@@ -62,3 +62,24 @@ export function ladderOption(tiers: readonly LadderTier[], mine: string | null):
     }],
   });
 }
+
+/** A night of Late League, as the activity endpoint gives it. */
+export type LateLeagueNight = { date: string; matches: number; players: number };
+
+/** Late League night by night: matches as bars, players as a line on their own axis. */
+export function queueActivityOption(nights: readonly LateLeagueNight[]): ChartOption {
+  const label = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  return colors => ({
+    tooltip: { trigger: 'axis' },
+    legend: {},
+    xAxis: axis(colors, { type: 'category', data: nights.map(n => label(n.date)) }),
+    yAxis: [
+      axis(colors, { type: 'value', name: 'Matches', minInterval: 1 }),
+      axis(colors, { type: 'value', name: 'Players', minInterval: 1, splitLine: { show: false } }),
+    ],
+    series: [
+      { name: 'Matches', type: 'bar', barMaxWidth: 18, data: nights.map(n => n.matches), itemStyle: { color: withAlpha(colors.accent, 0.85) } },
+      { name: 'Players', type: 'line', yAxisIndex: 1, smooth: 0.3, showSymbol: false, data: nights.map(n => n.players), itemStyle: { color: colors.blueText }, lineStyle: { width: 2.5 } },
+    ],
+  });
+}

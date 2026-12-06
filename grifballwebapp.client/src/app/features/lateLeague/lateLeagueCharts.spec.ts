@@ -1,6 +1,6 @@
 import type { MatchmakingLadderRankDto } from '@api/models';
 import { DEFAULT_HUD_COLORS } from '@shared/charts/hudColors';
-import { ladderOption, ladderTiers, tierOf } from './lateLeagueCharts';
+import { ladderOption, ladderTiers, queueActivityOption, tierOf } from './lateLeagueCharts';
 
 const colors = DEFAULT_HUD_COLORS;
 const rank = (userID: number, league: string | null, mmr: number | null): MatchmakingLadderRankDto => ({
@@ -33,5 +33,12 @@ describe('lateLeagueCharts', () => {
     expect(series.markPoint!.data[0].coord).toEqual([1, 1]);
     expect((option.tooltip as { formatter: (p: unknown) => string }).formatter([{ dataIndex: 0 }])).toBe('<b>Silver</b>: 1 players<br>Average MMR 900');
     expect((ladderOption(tiers, null)(colors).series as { markPoint?: unknown }[])[0].markPoint).toBeUndefined();
+  });
+
+  it('draws each night\'s matches as bars and players as a line on its own axis', () => {
+    const option = queueActivityOption([{ date: '2026-11-20', matches: 3, players: 6 }, { date: '2026-11-25', matches: 1, players: 2 }])(colors);
+    const series = option.series as { name: string; data: number[]; yAxisIndex?: number }[];
+    expect(series.map(s => [s.name, s.data, s.yAxisIndex])).toEqual([['Matches', [3, 1], undefined], ['Players', [6, 2], 1]]);
+    expect((option.xAxis as { data: string[] }).data).toEqual(['Nov 20', 'Nov 25']);
   });
 });
