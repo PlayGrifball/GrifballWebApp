@@ -62,4 +62,22 @@ public class GamertagRefreshJobTests : SqliteContextFixture
 
         Assert.That(run.Result, Is.EqualTo("1 accounts checked, 0 renamed, 0 with no gamertag given, 1 broken (Halo returns an error for them alone), 0 no longer broken"));
     }
+
+    [Test]
+    public async Task Execute_AnAccountHaloAnswersForAgain_IsCountedAsNoLongerBroken()
+    {
+        Context.XboxUsers.Add(XboxUser.FromXbox(2535400000000001, "Back"));
+        Context.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.FirstBroken(2535400000000001, DateTime.UtcNow.AddDays(-40)));
+        await Context.SaveChangesAsync();
+        var halo = Substitute.For<IHaloInfiniteClient>();
+        halo.Users(Arg.Any<IEnumerable<string>>()).Returns(new HaloApiResultContainer<List<Surprenant.Grunt.Models.User>, HaloApiErrorContainer>(
+            [new Surprenant.Grunt.Models.User { xuid = "2535400000000001", gamertag = "Back" }], null!));
+        var options = Options.Create(new GamertagRefreshOptions());
+        var run = Substitute.For<IJobExecutionContext>();
+
+        await new GamertagRefreshJob(new GamertagRefreshService(Context, halo, options, TimeProvider.System), options, NullLogger<GamertagRefreshJob>.Instance)
+            .Execute(run, CancellationToken.None);
+
+        Assert.That(run.Result, Is.EqualTo("1 accounts checked, 0 renamed, 0 with no gamertag given, 0 broken (Halo returns an error for them alone), 1 no longer broken"));
+    }
 }

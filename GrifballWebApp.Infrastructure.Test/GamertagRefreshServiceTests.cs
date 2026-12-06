@@ -683,6 +683,7 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That(checks.Select(c => c.XboxUserID), Is.EqualTo(new[] { Third }));
+        await _halo.Received().Users(Arg.Is<IEnumerable<string>>(x => x.SequenceEqual(new[] { First.ToString() })));
             await _halo.DidNotReceive().Users(Arg.Is<IEnumerable<string>>(x => x.Contains(First.ToString())));
         }
     }
@@ -959,5 +960,52 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
 
         Assert.That(checks.Select(c => c.XboxUserID), Is.EqualTo(new[] { Third }));
         await _halo.DidNotReceive().Users(Arg.Is<IEnumerable<string>>(x => x.Count() > 1));
+    }
+
+    [Test]
+    public async Task RefreshAll_AnAccountAlreadyStampedAsResolved_IsMarkedBroken_ItsStampKept()
+    {
+        await AddAccounts();
+        Context.XboxUserGamertagChecks.Add(XboxUserGamertagCheck.First(First, Now.AddDays(-7)));
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+        FirstIsBroken();
+
+        await Service(batchSize: 2).RefreshAllAsync();
+
+        Assert.That((await Broken())[First], Is.EqualTo((true, true, (DateTime?)Now, Now)));
+    }
+
+    [Test]
+    public async Task RefreshAll_AnAccountAskedAloneThatErrorsThenIsRefused_IsMissing_NotBroken()
+    {
+        await AddAccounts();
+        Answers(First, Error(500), Error(400));
+        Answers(Second, Users(Second, "Same"));
+
+        var report = await Service().RefreshAllAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((report.Checked, report.Missing, report.Broken), Is.EqualTo((1, 1, 0)));
+            Assert.That((await Broken()).Values.Select(b => b.HaloErrors), Has.All.False);
+        }
+    }
+
+    [Test]
+    public async Task RefreshAll_WhenOneHalfIsRefusedAndTheOtherErrors_KeepsSplitting_ButMarksNothingWithoutAnAnswer()
+    {
+        await AddAccounts();
+        _halo.Users(Arg.Any<IEnumerable<string>>()).Returns(call =>
+            call.Arg<IEnumerable<string>>().SequenceEqual([First.ToString()]) ? Error(400) : Error(503));
+
+        var error = await Assert.ThrowsAsync<GamertagRefreshException>(() => Service(batchSize: 2).RefreshAllAsync());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(error!.Message, Does.StartWith("1 batches"));
+            Assert.That(await Broken(), Is.Empty);
+        }
+        await _halo.Received().Users(Arg.Is<IEnumerable<string>>(x => x.SequenceEqual(new[] { Second.ToString() })));
     }
 }
