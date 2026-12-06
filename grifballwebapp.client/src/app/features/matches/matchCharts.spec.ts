@@ -33,8 +33,11 @@ describe('matchCharts', () => {
       expect(away.label.formatter({ value: 0 })).toBe('');
       expect((option.yAxis as { inverse: boolean }).inverse).toBeTrue();
       const xAxis = option.xAxis as { min: number; max: number; axisLabel: { formatter: (v: number) => string } };
-      expect([xAxis.min, xAxis.max]).toEqual([-3, 3]);
+      // A fifth more than the longest bar: room for its number past its end
+      expect([xAxis.min, xAxis.max]).toEqual([-4, 4]);
+      expect([(home as unknown as { label: { position: string } }).label.position, (away as unknown as { label: { position: string } }).label.position]).toEqual(['left', 'right']);
       expect(xAxis.axisLabel.formatter(-2)).toBe('2');
+      expect(xAxis.axisLabel).toEqual(jasmine.objectContaining({ showMinLabel: false, showMaxLabel: false }));
     });
   });
 

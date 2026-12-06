@@ -1105,6 +1105,8 @@ export async function closeOverlay(page: Page, overlay: Overlay, opened: Locator
  *  - the web fonts in;
  *  - every animation and transition finished (endless ones, such as a spinner, aside), two frames in so one that starts
  *    on the next frame is counted; past ANIMATIONS_MS it fails, naming the ones still going;
+ *  - every chart drawn (app-chart's data-chart: ECharts draws and animates on its own clock, not as an animation the
+ *    page lists), or failed to load; past ANIMATIONS_MS it fails, naming the charts still drawing;
  *  - the header laid out the same for STILL_FRAMES frames running: it measures its links again a few frames after the
  *    fonts or a sign-in (ResizeObserver, then a frame, then change detection), which is no animation, and on a slow
  *    runner later still. Past LAYOUT_FRAMES frames it fails: a header that keeps moving is a problem of its own.
@@ -1126,6 +1128,17 @@ export async function settled(page: Page, limits: { animationsMs?: number; still
     // Done right at the timeout: settled after all
     if (going.length > 0)
       throw new Error(`The page did not settle in ${ANIMATIONS_MS} ms: still animating ${going.join(', ')}`, { cause: error });
+  }
+  try {
+    await page.waitForFunction(() => [...document.querySelectorAll('app-chart')].every(chart =>
+      chart.getAttribute('data-chart') === 'drawn' || chart.getAttribute('data-chart') === 'failed'), undefined, { timeout: ANIMATIONS_MS });
+  } catch (error) {
+    if (!(error instanceof Error) || error.name !== 'TimeoutError')
+      throw error;
+    const drawing = await page.evaluate(() => [...document.querySelectorAll('app-chart:not([data-chart="drawn"]):not([data-chart="failed"])')]
+      .map(chart => chart.getAttribute('aria-label')?.slice(0, 60) ?? 'a chart')).catch(() => ['(the page could not be asked)']);
+    if (drawing.length > 0)
+      throw new Error(`The page did not settle in ${ANIMATIONS_MS} ms: still drawing ${drawing.join('; ')}`, { cause: error });
   }
   const still = await page.evaluate(([stillFrames, frames]) => new Promise<boolean>(done => {
     const layout = () => [innerWidth, ...Array.from(document.querySelectorAll('header.hud-header, header.hud-header *'), el => {

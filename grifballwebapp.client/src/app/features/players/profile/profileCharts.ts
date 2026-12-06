@@ -53,8 +53,8 @@ export function careerArcOption(seasons: readonly CareerSeason[]): ChartOption {
     legend: {},
     xAxis: axis(colors, { type: 'category', data: seasons.map(s => s.name), boundaryGap: true, axisLabel: { interval: 'auto', hideOverlap: true } }),
     yAxis: [
-      axis(colors, { type: 'value', name: 'K/D · Goals/G' }),
-      axis(colors, { type: 'value', name: 'Win %', max: 100, splitLine: { show: false } }),
+      axis(colors, { type: 'value' }),
+      axis(colors, { type: 'value', max: 100, splitLine: { show: false }, axisLabel: { formatter: '{value}%' } }),
     ],
     dataZoom: seasons.length > 16 ? [{ type: 'inside', startValue: seasons.length - 16 }] : [],
     series: [

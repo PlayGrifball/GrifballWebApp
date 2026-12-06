@@ -39,11 +39,21 @@ describe('ChartComponent', () => {
     delete document.documentElement.dataset['themeEra'];
   });
 
+  /** Waits for the chart's data-chart to be `state` (ECharts draws and animates on its own clock), up to five seconds. */
+  async function drawnState(fixture: ComponentFixture<ChartComponent>, state: string): Promise<void> {
+    for (let i = 0; i < 250 && (fixture.nativeElement as HTMLElement).dataset['chart'] !== state; i++) {
+      await new Promise(resolve => setTimeout(resolve, 20));
+      fixture.detectChanges();
+    }
+    expect((fixture.nativeElement as HTMLElement).dataset['chart']).toBe(state);
+  }
+
   it('is one image to screen readers, named by its label, in a box of its height before it is drawn', () => {
     const fixture = create(() => new Promise(() => undefined));
     const host = fixture.nativeElement as HTMLElement;
     expect(host.getAttribute('role')).toBe('img');
     expect(host.getAttribute('aria-label')).toBe('Goals by player');
+    expect(host.dataset['chart']).toBe('drawing');
     expect((host.querySelector('.chart__box') as HTMLElement).style.height).toBe('200px');
     expect(svg(fixture)).toBeNull();
   });
@@ -53,6 +63,8 @@ describe('ChartComponent', () => {
     const accent = getComputedStyle(document.documentElement).getPropertyValue('--hud-accent').trim() || '#E8922D';
     await drawn(fixture, drawing => drawing.innerHTML.toLowerCase().includes(`fill="${accent.toLowerCase()}"`));
     expect(svg(fixture)!.innerHTML.toLowerCase()).toContain(`fill="${accent.toLowerCase()}"`);
+    // Drawn, once its animation is done: what the e2e tests wait for
+    await drawnState(fixture, 'drawn');
   });
 
   it('draws again in the new theme when the page\'s theme changes', async () => {
@@ -92,6 +104,7 @@ describe('ChartComponent', () => {
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).querySelector('.chart__failed')!.textContent).toContain('The chart couldn\'t load.');
     expect(svg(fixture)).toBeNull();
+    expect((fixture.nativeElement as HTMLElement).dataset['chart']).toBe('failed');
   });
 
   it('lets go of the chart when it is destroyed, even before ECharts has loaded', async () => {

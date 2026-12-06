@@ -6,3 +6,4 @@
 .season-chart__title { margin: 0; font-size: var(--hud-text-body); font-weight: 700; color: var(--hud-heading); }
 .season-chart__empty { margin: 12px 0; }
 @media (max-width: 900px) { .season-charts { grid-template-columns: minmax(0, 1fr); } }
+.season-chart__note { margin: 4px 0 0; font-size: var(--hud-text-sm); }

@@ -1,4 +1,4 @@
-import { axis } from '@shared/charts/chartTheme';
+import { axis, legend } from '@shared/charts/chartTheme';
 import type { ChartOption } from '@shared/charts/chart.component';
 
 /** What the leaders by game chart counts. */
@@ -34,7 +34,7 @@ export function leadersByGame(players: readonly PlayerByGame[], metric: ByGameMe
 export function leadersByGameOption(data: { games: string[]; bars: ByGameBar[] }): ChartOption {
   return colors => ({
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-    legend: { type: 'scroll' },
+    legend: legend(colors, { type: 'scroll' }),
     grid: { top: 40, bottom: 8, left: 8, right: 24, containLabel: true },
     xAxis: axis(colors, { type: 'value' }),
     yAxis: axis(colors, { type: 'category', inverse: true, data: data.bars.map(b => b.gamertag), axisLabel: { color: colors.text, fontSize: 15 } }),

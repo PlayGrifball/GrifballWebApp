@@ -25,6 +25,7 @@
       <header class="season-chart__head">
         <h2 id="chart-carry" class="season-chart__title">Who carries, who stops</h2>
       </header>
+      <p class="hud-muted season-chart__note">{{carry().x}} across, {{carry().y.toLowerCase()}} up. A bubble a player, bigger for more games.</p>
       <app-chart [option]="carryChart()" [label]="carryLabel()" height="380px" (pointClick)="openPlayer($event)" />
     </section>
   }
@@ -34,6 +35,7 @@
       <header class="season-chart__head">
         <h2 id="chart-teams" class="season-chart__title">Team strengths</h2>
       </header>
+      <p class="hud-muted season-chart__note">Per player-game: a team's totals over its players' games.</p>
       <app-chart [option]="teamsChart()" [label]="teamsLabel()" height="380px" />
     </section>
   }

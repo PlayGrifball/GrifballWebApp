@@ -18,9 +18,9 @@ describe('leagueHistory', () => {
     expect(playersByYear([])).toEqual({ years: [], games: [], players: new Map() });
   });
 
-  it('stacks an area a game', () => {
+  it('stacks a bar a game for each year', () => {
     const option = leagueHistoryOption(playersByYear([{ start: '2020-01-01T00:00:00Z', gameVersionName: 'MCC', players: 5 }]))(DEFAULT_HUD_COLORS);
-    expect((option.series as { name: string; stack: string; data: number[] }[]).map(s => [s.name, s.stack, s.data])).toEqual([['MCC', 'players', [5]]]);
+    expect((option.series as { name: string; type: string; stack: string; data: number[] }[]).map(s => [s.name, s.type, s.stack, s.data])).toEqual([['MCC', 'bar', 'players', [5]]]);
   });
 
   it('says each year\'s players in words', () => {

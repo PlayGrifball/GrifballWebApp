@@ -74,8 +74,8 @@ export function queueActivityOption(nights: readonly LateLeagueNight[]): ChartOp
     legend: {},
     xAxis: axis(colors, { type: 'category', data: nights.map(n => label(n.date)) }),
     yAxis: [
-      axis(colors, { type: 'value', name: 'Matches', minInterval: 1 }),
-      axis(colors, { type: 'value', name: 'Players', minInterval: 1, splitLine: { show: false } }),
+      axis(colors, { type: 'value', minInterval: 1 }),
+      axis(colors, { type: 'value', minInterval: 1, splitLine: { show: false } }),
     ],
     series: [
       { name: 'Matches', type: 'bar', barMaxWidth: 18, data: nights.map(n => n.matches), itemStyle: { color: withAlpha(colors.accent, 0.85) } },

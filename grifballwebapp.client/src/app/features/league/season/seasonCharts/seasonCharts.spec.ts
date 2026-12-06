@@ -84,7 +84,7 @@ describe('seasonCharts', () => {
       const few = teamStrengths([stat(1, 'A', { teamName: 'One' })]);
       const option = teamStrengthOption(few)(colors);
       expect((option.series as { name: string }[]).map(s => s.name)).toEqual(['Goals', 'Kills', 'Carrier stops']);
-      expect((option.xAxis as { axisLabel: { rotate: number } }).axisLabel.rotate).toBe(0);
+      expect((option.xAxis as { axisLabel: { rotate: number; overflow: string } }).axisLabel).toEqual(jasmine.objectContaining({ rotate: 0, overflow: 'truncate' }));
       const many = teamStrengths(Array.from({ length: 8 }, (_, i) => stat(i, 'P', { teamName: `T${i}` })));
       expect((teamStrengthOption(many)(colors).xAxis as { axisLabel: { rotate: number } }).axisLabel.rotate).toBe(30);
     });

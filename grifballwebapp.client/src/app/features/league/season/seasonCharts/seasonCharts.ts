@@ -1,5 +1,5 @@
 import type { SeasonPlayerStatDto } from '@api/models';
-import { axis, chartNumber, escapeHtml } from '@shared/charts/chartTheme';
+import { axis, chartNumber, escapeHtml, legend } from '@shared/charts/chartTheme';
 import type { ChartOption } from '@shared/charts/chart.component';
 import { seriesPalette, withAlpha } from '@shared/charts/hudColors';
 import { ratio } from '../seasonPlayerStats/combinePhases';
@@ -83,10 +83,10 @@ export function carryOption(axes: CarryAxes): ChartOption {
             + `${axes.x}: ${chartNumber(point.x)}<br>${axes.y}: ${chartNumber(point.y)}<br>${point.games} games`;
         },
       },
-      legend: { type: 'scroll', top: 0 },
+      legend: legend(colors, { type: 'scroll' }),
       grid: { top: 44, bottom: 36, left: 16, right: 24, containLabel: true },
-      xAxis: axis(colors, { type: 'value', name: axes.x, nameLocation: 'middle', nameGap: 28 }),
-      yAxis: axis(colors, { type: 'value', name: axes.y }),
+      xAxis: axis(colors, { type: 'value' }),
+      yAxis: axis(colors, { type: 'value' }),
       series: teams.map((team, i) => ({
         name: team,
         type: 'scatter',
@@ -136,8 +136,9 @@ export function teamStrengthOption(teams: readonly TeamStrength[]): ChartOption 
   return colors => ({
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
     legend: {},
-    xAxis: axis(colors, { type: 'category', data: teams.map(t => t.teamName), axisLabel: { interval: 0, rotate: teams.length > 6 ? 30 : 0, hideOverlap: false } }),
-    yAxis: axis(colors, { type: 'value', name: 'Per player-game' }),
+    // A long team name is cut short under its bars (the tooltip has it whole) rather than running into the next
+    xAxis: axis(colors, { type: 'category', data: teams.map(t => t.teamName), axisLabel: { interval: 0, rotate: teams.length > 6 ? 30 : 0, width: 84, overflow: 'truncate' } }),
+    yAxis: axis(colors, { type: 'value' }),
     series: [
       { name: 'Goals', type: 'bar', barGap: '10%', data: teams.map(t => t.goals) },
       { name: 'Kills', type: 'bar', data: teams.map(t => t.kills) },

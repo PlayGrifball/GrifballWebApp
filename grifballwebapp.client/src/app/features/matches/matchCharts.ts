@@ -12,7 +12,8 @@ export type SideStat = { label: string; home: number; away: number };
  * the match page lays them out. Each row is a category (a game, a stat).
  */
 function mirrored(rows: readonly { label: string; home: number; away: number }[], homeName: string, awayName: string, showZero: boolean): ChartOption {
-  const max = Math.max(1, ...rows.flatMap(r => [r.home, r.away]));
+  // Room past the longest bar for its number
+  const max = Math.ceil(1.2 * Math.max(1, ...rows.flatMap(r => [r.home, r.away])));
   return colors => ({
     tooltip: {
       trigger: 'axis',
@@ -21,18 +22,19 @@ function mirrored(rows: readonly { label: string; home: number; away: number }[]
     },
     legend: { data: [homeName, awayName] },
     grid: { top: 40, bottom: 8, left: 8, right: 16, containLabel: true },
-    xAxis: axis(colors, { type: 'value', min: -max, max, axisLabel: { formatter: (value: number) => String(Math.abs(value)) } }),
+    // The padded ends aren't round numbers: no label of their own beside the last round one
+    xAxis: axis(colors, { type: 'value', min: -max, max, axisLabel: { formatter: (value: number) => String(Math.abs(value)), showMinLabel: false, showMaxLabel: false } }),
     yAxis: axis(colors, { type: 'category', data: rows.map(r => r.label), inverse: true, axisLabel: { color: colors.text, fontSize: 15 } }),
     series: [
       {
         name: homeName, type: 'bar', stack: 'sides', barMaxWidth: 28, itemStyle: { color: colors.red },
         data: rows.map(r => -r.home),
-        label: { show: true, position: 'insideLeft', color: '#fff', fontFamily: colors.mono, formatter: (p: { value: unknown }) => labelOf(p.value, showZero) },
+        label: { show: true, position: 'left', color: colors.text, fontFamily: colors.mono, formatter: (p: { value: unknown }) => labelOf(p.value, showZero) },
       },
       {
         name: awayName, type: 'bar', stack: 'sides', barMaxWidth: 28, itemStyle: { color: colors.blue },
         data: rows.map(r => r.away),
-        label: { show: true, position: 'insideRight', color: '#fff', fontFamily: colors.mono, formatter: (p: { value: unknown }) => labelOf(p.value, showZero) },
+        label: { show: true, position: 'right', color: colors.text, fontFamily: colors.mono, formatter: (p: { value: unknown }) => labelOf(p.value, showZero) },
       },
     ],
   });

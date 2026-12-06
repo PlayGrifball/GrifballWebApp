@@ -1,4 +1,4 @@
-import { axis, chartNumber, escapeHtml, fade, themeOption } from './chartTheme';
+import { axis, chartNumber, escapeHtml, fade, legend, themeOption } from './chartTheme';
 import { DEFAULT_HUD_COLORS } from './hudColors';
 
 describe('chartTheme', () => {
@@ -15,8 +15,14 @@ describe('chartTheme', () => {
   it('makes axes in the theme, merging the chart\'s own label settings rather than replacing them', () => {
     const made = axis(colors, { type: 'category', axisLabel: { color: colors.text } });
     expect(made.type).toBe('category');
-    expect(made.axisLabel).toEqual(jasmine.objectContaining({ color: colors.text, fontFamily: colors.font, fontSize: 14 }));
+    expect(made.axisLabel).toEqual(jasmine.objectContaining({ color: colors.text, fontFamily: colors.font, fontSize: 14, margin: 12 }));
     expect(made.splitLine).toEqual({ lineStyle: { color: colors.hairline } });
+  });
+
+  it('keeps the theme\'s legend when a chart changes its type, at the top unless placed elsewhere', () => {
+    const scrolling = legend(colors, { type: 'scroll' });
+    expect(scrolling).toEqual(jasmine.objectContaining({ type: 'scroll', top: 0, textStyle: jasmine.objectContaining({ color: colors.text }) }));
+    expect(legend(colors, { top: 'auto', bottom: 0 })).toEqual(jasmine.objectContaining({ top: 'auto', bottom: 0 }));
   });
 
   it('fades a color from the given opacity to none', () => {

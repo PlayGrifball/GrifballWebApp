@@ -352,8 +352,11 @@ const profileStats = (userID: number, gamertag: string | null): ProfileStatsDto 
     damageTaken: null,
     score: null,
   },
-  seasons: [
-    {
+  // Two seasons with games, so the career arc has a line to draw: this one, and the 2010 archive season on Relentless
+  seasons: ((first: ProfileStatsDto['seasons'][number]) => [first, {
+    ...first, playerSeasonStatID: 2, season: historicalSeason, teamID: 41, teamName: 'Relentless', gamesPlayed: 12, wins: 6, losses: 6,
+    winPercent: 50, goals: 9, kills: 96, deaths: 64, kdRatio: 1.5, kdSpread: 32, carrierKills: 5,
+  }])({
       playerSeasonStatID: 1,
       userID,
       gamertag: gamertag ?? `User ${userID}`,
@@ -401,8 +404,7 @@ const profileStats = (userID: number, gamertag: string | null): ProfileStatsDto 
       score: null,
       damageDealt: null,
       damageTaken: null,
-    },
-  ],
+    }),
   // The Late League lines: the Discord queue now (Halo Infinite) and an archived season (Halo 3)
   lateLeague: [
     matchmakingStat(userID, gamertag ?? `User ${userID}`, 42, 27, 31, 412, 298, null),
@@ -802,7 +804,10 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     // The season's stats, and on the team page (?teamID=41) its team's: matched on the path alone, so the same rows
     '/api/seasons/5/player-stats': answer('getSeasonPlayerStats', historicalStats),
     // Season 12 has no stored stats yet: its team pages show no stats table
-    '/api/seasons/12/player-stats': answer('getSeasonPlayerStats', []),
+    // Red Rampage's players (the team page asks for its team's): the roster chart's shares
+    '/api/seasons/12/player-stats': answer('getSeasonPlayerStats', ['Plasma Pete', 'Banshee Bri', 'Warthog Wes'].map((gamertag, i) => ({
+      ...historicalStat(20 + i, gamertag, 41, 12 - 4 * i), teamID: 1, teamName: 'Red Rampage', carrierKills: 2 + i,
+    }))),
     '/api/seasons/5/teams': answer('getSeasonTeams', [
               {
                 teamID: 41, teamName: 'Relentless', wins: 9, losses: 1, tbd: 0, recordFromSource: true, titles: ['Pro'], draftCaptainOrder: null,

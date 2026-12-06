@@ -1,4 +1,4 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, effect, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, effect, ElementRef, inject, input, output, signal, viewChild, computed, untracked } from '@angular/core';
 import type { EChartsOption } from 'echarts';
 import type { ECharts } from 'echarts/core';
 import { themeOption } from './chartTheme';
@@ -29,7 +29,7 @@ export type ChartClick = { seriesName?: string; name: string; dataIndex: number;
     .chart__box { width: 100%; }
     .chart__failed { margin: 0; padding: 16px; color: var(--hud-muted); }
   `,
-  host: { role: 'img', '[attr.aria-label]': 'label()' },
+  host: { role: 'img', '[attr.aria-label]': 'label()', '[attr.data-chart]': 'state()' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ChartComponent {
@@ -43,8 +43,13 @@ export class ChartComponent {
   readonly label = input.required<string>();
   /** The chart's height, as CSS. */
   readonly height = input('340px');
-  /** ECharts couldn't be loaded (its code gone after a deploy, the network down): the box says so. */
-  readonly failed = signal(false);
+  /**
+   * Where the chart is: drawing (ECharts loading, or drawing and animating), drawn (all of it on screen), or failed (ECharts
+   * couldn't be loaded: its code gone after a deploy, the network down; the box says so). On the host as data-chart, so a
+   * test can wait for every chart to be drawn.
+   */
+  readonly state = signal<'drawing' | 'drawn' | 'failed'>('drawing');
+  readonly failed = computed(() => this.state() === 'failed');
   /** A click on a data point (a bar, a slice, a point). */
   readonly pointClick = output<ChartClick>();
 
@@ -62,12 +67,14 @@ export class ChartComponent {
       try {
         engine = await this.engine();
       } catch {
-        this.failed.set(true);
+        this.state.set('failed');
         return;
       }
       if (destroyed) return;
       const element = this.box().nativeElement;
       const chart = engine.init(element);
+      // ECharts says when a drawing and its animation are done
+      chart.on('finished', () => this.state.set('drawn'));
       chart.on('click', params => this.pointClick.emit({
         seriesName: params.seriesName,
         name: params.name,
@@ -93,6 +100,7 @@ export class ChartComponent {
       const colors = this.colors();
       const option = this.option();
       if (!chart || !colors) return;
+      untracked(() => this.state.set('drawing'));
       chart.setOption({ ...themeOption(colors), aria: { enabled: false } }, { notMerge: true });
       chart.setOption(option(colors));
     });

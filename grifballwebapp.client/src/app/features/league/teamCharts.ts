@@ -1,5 +1,5 @@
 import type { SeasonPlayerStatDto, TeamHistorySeasonDto } from '@api/models';
-import { axis, escapeHtml } from '@shared/charts/chartTheme';
+import { axis, escapeHtml, legend } from '@shared/charts/chartTheme';
 import type { ChartOption } from '@shared/charts/chart.component';
 import { withAlpha } from '@shared/charts/hudColors';
 
@@ -35,8 +35,8 @@ export function franchiseOption(seasons: readonly FranchiseSeason[]): ChartOptio
     legend: {},
     xAxis: axis(colors, { type: 'category', data: seasons.map(s => s.name), axisLabel: { hideOverlap: true } }),
     yAxis: [
-      axis(colors, { type: 'value', name: 'Games', minInterval: 1 }),
-      axis(colors, { type: 'value', name: 'Win %', max: 100, splitLine: { show: false } }),
+      axis(colors, { type: 'value', minInterval: 1 }),
+      axis(colors, { type: 'value', max: 100, splitLine: { show: false }, axisLabel: { formatter: '{value}%' } }),
     ],
     series: [
       { name: 'Wins', type: 'bar', stack: 'record', barMaxWidth: 36, data: seasons.map(s => s.wins), itemStyle: { color: colors.green } },
@@ -81,11 +81,11 @@ export function rosterShareOption(shares: readonly { name: string; value: number
       const slice = p as { name: string; value: number; percent: number };
       return `${escapeHtml(slice.name)}: ${slice.value} ${unit} (${slice.percent}%)`;
     } },
-    legend: { type: 'scroll', orient: 'vertical', right: 0, top: 'middle' },
+    legend: legend(colors, { type: 'scroll', top: 'auto', bottom: 0 }),
     series: [{
       type: 'pie',
-      radius: ['45%', '72%'],
-      center: ['36%', '52%'],
+      radius: ['40%', '62%'],
+      center: ['50%', '46%'],
       padAngle: 2,
       itemStyle: { borderColor: 'transparent' },
       label: { color: colors.text, fontFamily: colors.font, formatter: '{d}%' },

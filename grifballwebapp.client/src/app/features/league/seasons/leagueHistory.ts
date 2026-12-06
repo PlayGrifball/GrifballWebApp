@@ -1,4 +1,4 @@
-import { axis } from '@shared/charts/chartTheme';
+import { axis, legend } from '@shared/charts/chartTheme';
 import type { ChartOption } from '@shared/charts/chart.component';
 
 /** A season's size, as the season history gives it. */
@@ -21,16 +21,15 @@ export function playersByYear(seasons: readonly SeasonSize[]): PlayersByYear {
   return { years, games, players };
 }
 
-/** Grifball through the years: player-seasons a year, stacked by game. */
+/** Grifball through the years: player-seasons a year as bars, stacked by game (a year without seasons has none). */
 export function leagueHistoryOption(data: PlayersByYear): ChartOption {
   return colors => ({
     tooltip: { trigger: 'axis' },
-    legend: { type: 'scroll' },
-    xAxis: axis(colors, { type: 'category', boundaryGap: false, data: data.years }),
-    yAxis: axis(colors, { type: 'value', name: 'Players', minInterval: 1 }),
+    legend: legend(colors, { type: 'scroll' }),
+    xAxis: axis(colors, { type: 'category', data: data.years, axisLabel: { hideOverlap: true } }),
+    yAxis: axis(colors, { type: 'value', minInterval: 1 }),
     series: data.games.map(game => ({
-      name: game, type: 'line' as const, stack: 'players', smooth: 0.3, showSymbol: false,
-      areaStyle: { opacity: 0.55 }, lineStyle: { width: 1.5 }, emphasis: { focus: 'series' as const },
+      name: game, type: 'bar' as const, stack: 'players', barMaxWidth: 28, emphasis: { focus: 'series' as const },
       data: data.players.get(game)!,
     })),
   });

@@ -294,7 +294,8 @@ for (const { name, path, role, ready, parts, sheet } of PAGES) {
       await settled(page);
       // For review: CI puts these on the PR (e2e/contact-sheets.mjs)
       const folder = sheet ? `${sheet}/${name}` : name;
-      await page.screenshot({ path: `screenshots/${folder}/${index + 1}-${device}-${width}x${height}.png` });
+      // The whole page, below the fold too: the review is of everything on it
+      await page.screenshot({ path: `screenshots/${folder}/${index + 1}-${device}-${width}x${height}.png`, fullPage: true });
 
       const phone = PHONES.includes(device);
       for (const p of await layoutProblems(page, [...HEADER, ...parts], phone, TOUCH_TARGETS))
