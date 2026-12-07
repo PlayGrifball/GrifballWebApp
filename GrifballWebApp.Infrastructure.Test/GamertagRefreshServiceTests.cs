@@ -1131,4 +1131,20 @@ public class GamertagRefreshServiceTests : SqliteContextFixture
             await _halo.DidNotReceive().Users(Arg.Is<IEnumerable<string>>(x => x.Contains(Third.ToString())));
         }
     }
+
+    [Test]
+    public async Task RefreshAll_AnAccountThatErrorsAndThenIsRefusedAccess_IsAFailedBatch_NotBroken()
+    {
+        await AddAccounts();
+        Answers(First, Error(500), Error(401));
+        Answers(Second, Users(Second, "Same"));
+
+        var error = await Assert.ThrowsAsync<GamertagRefreshException>(() => Service().RefreshAllAsync());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(error!.Message, Does.StartWith("1 batches"));
+            Assert.That((await Broken()).Where(b => b.Value.HaloErrors), Is.Empty);
+        }
+    }
 }

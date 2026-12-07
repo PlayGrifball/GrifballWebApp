@@ -301,7 +301,7 @@ public partial class GamertagRefreshService
         public bool Asked { get; set; }
         /// <summary>Accounts that got a server error twice alone: marked broken once a later call (of any account) is answered.</summary>
         public List<long> Candidates { get; } = [];
-        public string? CandidateWhy { get; set; }
+        public string CandidateWhy { get; set; } = "Halo gave no answer";
         /// <summary>An account Halo answered for in this run, asked again when nothing else is left to prove the candidates.</summary>
         public long? ProofXuid { get; set; }
         /// <summary>The batch in hand looks like an outage: its remaining asks are given up.</summary>
@@ -376,9 +376,8 @@ public partial class GamertagRefreshService
         }
         if (!again.ServerError)
             return Failed(batch, run.Report, again.Why);
-        if (!run.Candidates.Contains(batch[0]))
-            run.Candidates.Add(batch[0]);
-        run.CandidateWhy ??= again.Why;
+        run.Candidates.Add(batch[0]);
+        run.CandidateWhy = again.Why;
         return true;
     }
 
@@ -408,7 +407,7 @@ public partial class GamertagRefreshService
         if (run.Candidates.Count == 0)
             return;
         run.Report.FailedBatches++;
-        Failed(run.Candidates.ToArray(), run.Report, run.CandidateWhy ?? "Halo gave no answer");
+        Failed(run.Candidates.ToArray(), run.Report, run.CandidateWhy);
         run.Candidates.Clear();
     }
 

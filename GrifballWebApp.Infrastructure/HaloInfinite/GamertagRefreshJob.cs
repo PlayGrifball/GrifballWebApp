@@ -30,7 +30,7 @@ public sealed partial class GamertagRefreshJob(GamertagRefreshService refresh, I
         }
         var report = await refresh.RefreshAllAsync(cancellationToken);
         context.Result = $"{report.Checked} accounts checked, {report.Renamed.Count} renamed, {report.Missing} with no gamertag given";
-        if (report.Broken > 0 || report.Recovered > 0)
+        if (report.Broken + report.Recovered > 0)
             context.Result += $", {report.Broken} broken (Halo returns an error for them alone), {report.Recovered} no longer broken";
         foreach (var renamed in report.Renamed)
             LogRenamed(logger, renamed.XboxUserID, renamed.Was, renamed.Now);
