@@ -16,7 +16,7 @@ describe('SeasonsComponent', () => {
   let http: HttpTestingController;
   const all = [
     season(12, { seasonName: 'Autumn Brawl', hasEnded: false }),
-    season(5, { seasonName: 'Summer League 2010', year: 2010, gameVersionID: 1, gameVersionName: 'Halo 3', isHistorical: true,
+    season(5, { seasonName: 'Summer League 2010', year: 2010, start: '2010-06-01T00:00:00Z', gameVersionID: 1, gameVersionName: 'Halo 3', isHistorical: true,
       historicalSourceUrl: 'https://docs.google.com/spreadsheets/d/x',
       champions: [{ tier: 'Pro', teamID: 41, teamName: 'Relentless', roster: [] }], teamNames: ['Bomb Squad', 'Relentless'] }),
     season(7, { seasonName: 'Respawn Fall Series', leagueID: 2, leagueName: 'GWL', gameVersionID: null, gameVersionName: null, format: 'Tournament' }),
@@ -92,6 +92,14 @@ describe('SeasonsComponent', () => {
     http.expectOne(r => !r.params.has('format')).flush({ totalCount: all.length, results: all });
     fixture.detectChanges();
     expect(names()).toHaveSize(3);
+  });
+
+  it('charts the players a year of the seasons shown, from two years', () => {
+    const chart = () => (fixture.nativeElement as HTMLElement).querySelector('section[aria-labelledby="seasons-history"] app-chart');
+    expect(chart()!.getAttribute('aria-label')).toMatch(/^Players a year across .*: 2010 20, 2011 0, .* 2025 \d+$/);
+    fixture.componentInstance.query.set('Autumn');
+    fixture.detectChanges();
+    expect(chart()).toBeNull();
   });
 
   it('searches by season name or champion team', () => {

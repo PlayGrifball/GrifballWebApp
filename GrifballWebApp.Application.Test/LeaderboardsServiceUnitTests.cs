@@ -21,6 +21,7 @@ internal sealed class LeaderboardsServiceUnitTests : ApplicationDbContextTests
     // it, so a test reuses the existing row rather than inserting its own (which would violate its unique key and
     // name/slug indexes), as UserManagementServiceUnitTests' WestNorthAmericaRegionID does for Regions.
     private const int HaloInfiniteGameVersionID = 6;
+    private static readonly string[] AliceAndBob = ["Alice", "Bob"];
 
     private LeaderboardsService _service = null!;
 
@@ -72,6 +73,70 @@ internal sealed class LeaderboardsServiceUnitTests : ApplicationDbContextTests
             Assert.That(rank.Kills.Rank, Is.EqualTo(1));
             Assert.That(rank.Kills.StatValue, Is.EqualTo(100));
             Assert.That(rank.GamesPlayed.Rank, Is.EqualTo(1));
+        }
+    }
+
+    [Test]
+    public async Task GetChartsAsync_GivesTheLeagueAsOneCareer_AndEachTopPlayersCareerByGame()
+    {
+        var (userA, userB) = await SeedTwoPlayersWithCareerStats();
+
+        var charts = await _service.GetChartsAsync(formats: null);
+
+        Assert.That(charts.League, Is.Not.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            // Both players' lines as one career: 15 games, 120 kills, 18 goals
+            Assert.That((charts.League!.GamesPlayed, charts.League.Kills, charts.League.Goals), Is.EqualTo((15, 120, (int?)18)));
+            Assert.That(charts.LeagueByGame.Select(g => (g.GameVersionID, g.GamesPlayed)), Is.EqualTo(new[] { ((int?)HaloInfiniteGameVersionID, 15) }));
+            Assert.That(charts.Leaders.Select(l => l.UserID), Is.EqualTo(new[] { userA.Id, userB.Id }));
+            Assert.That(charts.Leaders[0].ByGame.Single().Kills, Is.EqualTo(100));
+            Assert.That(charts.Leaders[1].ByGame.Single().Kills, Is.EqualTo(20));
+            // Neither has a name the app shows: their stats' gamertags
+            Assert.That(charts.Leaders.Select(l => l.Gamertag), Is.EqualTo(AliceAndBob));
+        }
+    }
+
+    [Test]
+    public async Task GetChartsAsync_KeepsTheTopOfEachBoard_NotEveryPlayer()
+    {
+        var season = Season.Seed(seasonName: "Crowded");
+        Context.Seasons.Add(season);
+        await Context.SaveChangesAsync();
+        // Goals and kills rank the players the other way around, so each board's top adds its own
+        var shown = LeaderboardsService.ChartLeadersShown;
+        var count = 2 * shown + 5;
+        for (var i = 1; i <= count; i++)
+        {
+            Context.Users.Add(User.Seed(userName: $"p{i}", displayName: i == 1 ? "Named" : null, id: i));
+            await Context.SaveChangesAsync();
+            Context.Add(PlayerSeasonStat.Seed(new StatSheetTotals { Gamertag = $"P{i}", GamesPlayed = 10, Kills = i, Deaths = 10, Goals = count + 1 - i, CarrierKills = 0 },
+                seasonID: season.SeasonID, userID: i, gameVersionID: HaloInfiniteGameVersionID));
+        }
+        await Context.SaveChangesAsync();
+
+        var charts = await _service.GetChartsAsync(formats: null);
+
+        // The top goals (the lowest IDs), games played (all tied: the lowest IDs again) and kills (the highest IDs); nobody has
+        // a stop. The players in the middle are on no board's top
+        var expected = Enumerable.Range(1, shown).Concat(Enumerable.Range(count - shown + 1, shown));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(charts.Leaders.Select(l => l.UserID), Is.EqualTo(expected));
+            Assert.That((charts.Leaders[0].Gamertag, charts.Leaders[1].Gamertag), Is.EqualTo(("Named", "P2")));
+        }
+    }
+
+    [Test]
+    public async Task GetChartsAsync_WithoutStats_HasNoLeague()
+    {
+        var charts = await _service.GetChartsAsync(formats: [LeaderboardFilter.LateLeague]);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(charts.League, Is.Null);
+            Assert.That(charts.LeagueByGame, Is.Empty);
+            Assert.That(charts.Leaders, Is.Empty);
         }
     }
 

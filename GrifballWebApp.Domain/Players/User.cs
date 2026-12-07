@@ -542,7 +542,8 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
     /// Staff putting the player on Late League low priority for <paramref name="games"/> games, or taking them off it (0).
     /// While on it, the queue matches them only after every player who isn't (<see cref="QueuedPlayer.MatchUp"/>), and each
     /// Late League game they play, won or lost, is one served. Going on it from none forfeits a game: a loss, recorded as
-    /// one played (MMR, streak). Changing how many are left forfeits nothing more.
+    /// one played (MMR, streak). Changing how many are left forfeits nothing more. A forfeit that moved the MMR comes back with
+    /// its record (<see cref="LowPriorityChange.MmrChange"/>), which the caller adds.
     /// </summary>
     public LowPriorityChange SetLowPriority(int games, LateLeagueRules rules)
     {
@@ -554,7 +555,9 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
 
         var wasOn = LowPriorityGames > 0;
         LowPriorityGames = games;
+        var before = MMR;
         var forfeited = !wasOn ? Lose(rules) : 0;
+        var record = MMR != before ? MmrChange.Record(Id, MmrChangeReason.LowPriorityForfeit, before, MMR) : null;
         Changed();
         var result = games == 0 ? LowPriorityResult.Lifted : wasOn ? LowPriorityResult.Changed : LowPriorityResult.Given;
         var kind = result switch
@@ -564,7 +567,7 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
             _ => LowPriorityChangeKind.Given,
         };
         _raised.Add(new LowPriorityChanged(this, games, forfeited, kind));
-        return new(result, forfeited);
+        return new(result, forfeited, record);
     }
 
     /// <summary>
@@ -648,15 +651,16 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
     /// <summary>
     /// A merge: the source's Late League games join this user's record. The MMR is the two weighted by games played, and the
     /// streak the source's when this user has played none; the source is left with no games and no streak. A low priority
-    /// either owes is kept, the longer of the two (one person), and the source's lifted.
+    /// either owes is kept, the longer of the two (one person), and the source's lifted. An MMR the weighing moved comes back
+    /// with its record, which the caller adds; null when it didn't.
     /// </summary>
-    public void TakeLateLeagueRecordFrom(User from)
+    public MmrChange? TakeLateLeagueRecordFrom(User from)
     {
         ArgumentNullException.ThrowIfNull(from);
         var games = Wins + Losses;
         var theirs = from.Wins + from.Losses;
         if (from == this)
-            return;
+            return null;
         // One person: the longer penalty they still owe
         if (from.LowPriorityGames > 0)
         {
@@ -669,7 +673,8 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
             from.Changed();
         }
         if (theirs == 0)
-            return;
+            return null;
+        var before = MMR;
         MMR = (int)Math.Round(((double)MMR * games + (double)from.MMR * theirs) / (games + theirs));
         if (games == 0)
         {
@@ -684,6 +689,7 @@ public class User : IdentityUser<int>, IAuditStamp, IHasDomainEvents
         from.LossStreak = 0;
         Changed();
         from.Changed();
+        return MMR != before ? MmrChange.Record(Id, MmrChangeReason.Merge, before, MMR) : null;
     }
 
     /// <summary>
@@ -758,8 +764,11 @@ public enum RegionChoice
     KeptChosen,
 }
 
-/// <summary>What <see cref="User.SetLowPriority"/> did, and the MMR the forfeit it began with took (0 for none).</summary>
-public sealed record LowPriorityChange(LowPriorityResult Result, int MmrForfeited);
+/// <summary>What <see cref="User.SetLowPriority"/> did, and the MMR the forfeit it began with took.</summary>
+/// <param name="Result">Given, changed, lifted, or unchanged.</param>
+/// <param name="MmrForfeited">The MMR the forfeit took; 0 for none.</param>
+/// <param name="MmrChange">The record of the MMR the forfeit took, for the caller to add; null when it took none.</param>
+public sealed record LowPriorityChange(LowPriorityResult Result, int MmrForfeited, MmrChange? MmrChange = null);
 
 /// <summary>What <see cref="User.SetLowPriority"/> did.</summary>
 public enum LowPriorityResult

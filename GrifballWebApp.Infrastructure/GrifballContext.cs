@@ -72,6 +72,7 @@ public class GrifballContext :
     public virtual DbSet<QueuedPlayer> QueuedPlayer { get; set; }
     public virtual DbSet<PlayerStrike> PlayerStrikes { get; set; }
     public virtual DbSet<MmrAdjustment> MmrAdjustments { get; set; }
+    public virtual DbSet<MmrChange> MmrChanges { get; set; }
     public virtual DbSet<MatchedMatch> MatchedMatches { get; set; }
     public virtual DbSet<MatchmakingSeason> MatchmakingSeasons { get; set; }
     public virtual DbSet<LateLeagueEvent> LateLeagueEvents { get; set; }
@@ -217,6 +218,7 @@ public class GrifballContext :
         builder.ApplyConfiguration(new QueuedPlayerConfiguration());
         builder.ApplyConfiguration(new PlayerStrikeConfiguration());
         builder.ApplyConfiguration(new MmrAdjustmentConfiguration());
+        builder.ApplyConfiguration(new MmrChangeConfiguration());
         builder.ApplyConfiguration(new MatchedPlayerConfiguration());
         builder.ApplyConfiguration(new MatchedTeamConfiguration());
         builder.ApplyConfiguration(new MatchedMatchConfiguration());

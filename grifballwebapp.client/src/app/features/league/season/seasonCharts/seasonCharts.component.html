@@ -1,0 +1,42 @@
+<div class="season-charts">
+  @if (metric(); as chosen) {
+    <section class="season-chart season-chart--wide hud-panel hud-panel--soft" aria-labelledby="chart-leaders">
+      <header class="season-chart__head">
+        <h2 id="chart-leaders" class="season-chart__title">Stat leaders</h2>
+        <mat-form-field appearance="outline" class="hud-field-inline" subscriptSizing="dynamic">
+          <mat-label>Stat</mat-label>
+          <mat-select [value]="chosen" (selectionChange)="metric.set($event.value)">
+            @for (m of metrics(); track m.id) {
+              <mat-option [value]="m.id">{{m.label}}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      </header>
+      @if (leaders().length > 0) {
+        <app-chart [option]="leadersChart()" [label]="leadersLabel()" height="360px" (pointClick)="openLeader($event)" />
+      } @else {
+        <p class="hud-muted season-chart__empty">No player has enough games to rank on {{metricLabel()}}.</p>
+      }
+    </section>
+  }
+
+  @if (carry().points.length > 1) {
+    <section class="season-chart hud-panel hud-panel--soft" aria-labelledby="chart-carry">
+      <header class="season-chart__head">
+        <h2 id="chart-carry" class="season-chart__title">Who carries, who stops</h2>
+      </header>
+      <p class="hud-muted season-chart__note">{{carry().x}} across, {{carry().y.toLowerCase()}} up. A bubble a player, bigger for more games.</p>
+      <app-chart [option]="carryChart()" [label]="carryLabel()" height="380px" (pointClick)="openPlayer($event)" />
+    </section>
+  }
+
+  @if (teams().length > 1) {
+    <section class="season-chart hud-panel hud-panel--soft" aria-labelledby="chart-teams">
+      <header class="season-chart__head">
+        <h2 id="chart-teams" class="season-chart__title">Team strengths</h2>
+      </header>
+      <p class="hud-muted season-chart__note">Per player-game: a team's totals over its players' games.</p>
+      <app-chart [option]="teamsChart()" [label]="teamsLabel()" height="380px" />
+    </section>
+  }
+</div>

@@ -230,10 +230,14 @@
       } @else {
         <p class="hud-muted empty-state">No career match stats recorded for this selection.</p>
       }
+      <app-play-style [career]="activeCareer()" [game]="selectedGame()" [name]="gamertag() || profileStats()?.displayName || 'Player'" />
     </section>
 
     <!-- Deployment history: each team the player was on, its record and finish -->
     <app-deployment-history [userID]="userID()" [game]="selectedGame()" />
+
+    <!-- The nights the player played Halo Infinite matches on -->
+    <app-activity-calendar [userID]="userID()" />
 
     <!-- Chronological Season History Table -->
     <section class="hud-section hud-panel hud-panel--soft" aria-labelledby="seasons-heading">
@@ -245,6 +249,10 @@
       @if (statsLoading()) {
         <app-skeleton label="season history" shape="table" [count]="6" [columns]="8" />
       } @else if (filteredSeasons().length > 0) {
+        @if (careerArc(); as arc) {
+          <app-chart class="profile-chart" [option]="arc" height="320px"
+                     [label]="'Career arc: K/D, goals per game and win percentage over ' + careerSeasons().length + ' seasons, as in the table below'" />
+        }
         <div class="hud-table-wrap" tabindex="0" role="region" aria-label="Season by season stats"> <!-- //NOSONAR(S6845): a scrollable region, focusable so a keyboard can scroll it -->
           <table class="season-table" aria-label="Player season records">
             <thead>
@@ -374,6 +382,7 @@
         @if (lateLeagueByVote()) {
           <p class="hud-muted vote-note">A game decided by its players' vote or by staff counts in GP and W-L only: it has no box score, so no goals, kills or stops.</p>
         }
+        <app-mmr-history [userID]="userID()" />
       </section>
     }
 

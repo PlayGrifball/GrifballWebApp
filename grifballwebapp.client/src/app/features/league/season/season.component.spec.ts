@@ -11,6 +11,7 @@ import { SeasonService } from '@api/services/season.service';
 import { ScheduleListComponent } from './scheduleList/scheduleList.component';
 import { PlayoffBracketComponent } from './playoffBracket/playoffBracket.component';
 import { TeamStandingsComponent } from './teamStandings/teamStandings.component';
+import { StandingsRaceComponent } from './standingsRace/standingsRace.component';
 import { SeasonThisWeekComponent } from './seasonThisWeek/seasonThisWeek.component';
 import { input, output } from '@angular/core';
 import { SeasonEvent } from '@shared/seasonEvents';
@@ -43,6 +44,8 @@ class StubPlayoffBracket {
 class StubTeamStandings { readonly seasonID = input<number>(); readonly loaded = signal(false); }
 @Component({ selector: 'app-season-this-week', template: '' })
 class StubThisWeek { readonly seasonID = input<number>(); }
+@Component({ selector: 'app-standings-race', template: '' })
+class StubStandingsRace { readonly seasonID = input<number>(); }
 @Component({ selector: 'app-season-player-stats', template: '' })
 class StubPlayerStats {
   readonly seasonID = input<number>();
@@ -77,8 +80,8 @@ describe('SeasonComponent', () => {
       ]
     })
       .overrideComponent(SeasonComponent, {
-        remove: { imports: [ScheduleListComponent, PlayoffBracketComponent, TeamStandingsComponent, SeasonThisWeekComponent, SeasonPlayerStatsComponent, VodListComponent] },
-        add: { imports: [StubScheduleList, StubPlayoffBracket, StubTeamStandings, StubThisWeek, StubPlayerStats, StubVodListComponent] }
+        remove: { imports: [ScheduleListComponent, PlayoffBracketComponent, TeamStandingsComponent, SeasonThisWeekComponent, StandingsRaceComponent, SeasonPlayerStatsComponent, VodListComponent] },
+        add: { imports: [StubScheduleList, StubPlayoffBracket, StubTeamStandings, StubThisWeek, StubStandingsRace, StubPlayerStats, StubVodListComponent] }
       })
       .compileComponents();
 
@@ -128,6 +131,8 @@ describe('SeasonComponent', () => {
     expect(standings.seasonID()).toBe(12);
     const thisWeek = fixture.debugElement.query(By.directive(StubThisWeek)).componentInstance as StubThisWeek;
     expect(thisWeek.seasonID()).toBe(12);
+    const race = fixture.debugElement.query(By.directive(StubStandingsRace)).componentInstance as StubStandingsRace;
+    expect(race.seasonID()).toBe(12);
     const vods = fixture.debugElement.query(By.directive(StubVodListComponent)).componentInstance as StubVodListComponent;
     expect(vods.id()).toBe(12);
   });
@@ -574,8 +579,8 @@ describe('SeasonComponent links', () => {
         { provide: SeasonSummaryService, useValue: summaries },
       ]
     }).overrideComponent(SeasonComponent, {
-      remove: { imports: [ScheduleListComponent, PlayoffBracketComponent, TeamStandingsComponent, SeasonThisWeekComponent, VodListComponent] },
-      add: { imports: [StubScheduleList, StubPlayoffBracket, StubTeamStandings, StubThisWeek, StubVodListComponent] }
+      remove: { imports: [ScheduleListComponent, PlayoffBracketComponent, TeamStandingsComponent, SeasonThisWeekComponent, StandingsRaceComponent, VodListComponent] },
+      add: { imports: [StubScheduleList, StubPlayoffBracket, StubTeamStandings, StubThisWeek, StubStandingsRace, StubVodListComponent] }
     });
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/season/5', SeasonComponent);
@@ -601,8 +606,8 @@ describe('SeasonComponent links', () => {
         { provide: SeasonSummaryService, useValue: summaries },
       ]
     }).overrideComponent(SeasonComponent, {
-      remove: { imports: [ScheduleListComponent, PlayoffBracketComponent, TeamStandingsComponent, SeasonThisWeekComponent, VodListComponent] },
-      add: { imports: [StubScheduleList, StubPlayoffBracket, StubTeamStandings, StubThisWeek, StubVodListComponent] }
+      remove: { imports: [ScheduleListComponent, PlayoffBracketComponent, TeamStandingsComponent, SeasonThisWeekComponent, StandingsRaceComponent, VodListComponent] },
+      add: { imports: [StubScheduleList, StubPlayoffBracket, StubTeamStandings, StubThisWeek, StubStandingsRace, StubVodListComponent] }
     });
     const harness = await RouterTestingHarness.create();
     const first = await harness.navigateByUrl('/season/5', SeasonComponent);

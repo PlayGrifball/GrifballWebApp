@@ -100,3 +100,6 @@
   text-decoration: none;
   &:hover, &:focus-visible { color: var(--hud-heading); text-decoration: underline; }
 }
+
+.seasons-history { padding: 14px 18px 8px; margin: 0 0 20px; }
+.seasons-history__title { margin: 0; font-size: var(--hud-text-body); font-weight: 700; color: var(--hud-heading); }

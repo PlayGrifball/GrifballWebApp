@@ -32,6 +32,8 @@
     }
   </div>
 
+  <app-by-game-chart [formats]="formats()" />
+
   @if (boards(); as b) {
     @if (board() === 'cards') {
       <div class="lb-controls">

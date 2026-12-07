@@ -1,5 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { ProfilePictureComponent } from '@shared/profilePicture/profilePicture.component';
+import { TeamShareComponent } from './teamShare/teamShare.component';
 import { ChangeDetectionStrategy, Component, computed, input, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
@@ -37,7 +38,7 @@ export function describeTeam(team: TeamDto): PageDescription {
 
 @Component({
     selector: 'app-team',
-    imports: [
+    imports: [TeamShareComponent, 
         ProfilePictureComponent,
         MatButtonModule,
         SeasonTabsComponent,

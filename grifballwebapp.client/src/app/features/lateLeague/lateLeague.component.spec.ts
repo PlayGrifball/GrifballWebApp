@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
+import { LateLeagueActivityComponent } from './lateLeagueActivity/lateLeagueActivity.component';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { Component, input, signal } from '@angular/core';
@@ -38,6 +39,9 @@ class LateLeagueStaffQueueStubComponent {}
 @Component({ selector: 'app-late-league-player-tools', template: '<p class="player-tools-stub">Players</p>' })
 class LateLeaguePlayerToolsStubComponent {}
 
+@Component({ selector: 'app-late-league-activity', template: '<p class="activity-stub">Activity</p>' })
+class LateLeagueActivityStubComponent {}
+
 describe('LateLeagueComponent', () => {
   const staff = signal(false);
   let fixture: ComponentFixture<LateLeagueComponent>;
@@ -53,17 +57,20 @@ describe('LateLeagueComponent', () => {
     kdRatio: 1.25, kdSpread: 10, carrierKills: 7, ...overrides,
   });
 
+  /** The signed-in user (null: signed out). */
+  const me = signal<number | null>(null);
   const el = () => fixture.nativeElement as HTMLElement;
   const rows = () => Array.from(el().querySelectorAll('tbody tr')).map(r => Array.from(r.querySelectorAll('td')).map(td => td.textContent!.trim()));
 
   beforeEach(() => {
     stubSourceButton(LateLeagueComponent);
     staff.set(false);
+    me.set(null);
     TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([]),
-      { provide: AccountService, useValue: { isEventOrganizer: staff, isSysAdmin: signal(false) } }] });
+      { provide: AccountService, useValue: { isEventOrganizer: staff, isSysAdmin: signal(false), personID: me } }] });
     TestBed.overrideComponent(LateLeagueComponent, {
-      remove: { imports: [LateLeagueQueueComponent, LateLeagueLowPriorityComponent, LateLeagueEventsComponent, LateLeagueStaffMatchesComponent, LateLeagueStaffQueueComponent, LateLeaguePlayerToolsComponent] },
-      add: { imports: [LateLeagueQueueStubComponent, LateLeagueLowPriorityStubComponent, LateLeagueEventsStubComponent, LateLeagueStaffMatchesStubComponent, LateLeagueStaffQueueStubComponent, LateLeaguePlayerToolsStubComponent] },
+      remove: { imports: [LateLeagueQueueComponent, LateLeagueLowPriorityComponent, LateLeagueEventsComponent, LateLeagueStaffMatchesComponent, LateLeagueStaffQueueComponent, LateLeaguePlayerToolsComponent, LateLeagueActivityComponent] },
+      add: { imports: [LateLeagueQueueStubComponent, LateLeagueLowPriorityStubComponent, LateLeagueEventsStubComponent, LateLeagueStaffMatchesStubComponent, LateLeagueStaffQueueStubComponent, LateLeaguePlayerToolsStubComponent, LateLeagueActivityStubComponent] },
     });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(LateLeagueComponent);
@@ -92,6 +99,10 @@ describe('LateLeagueComponent', () => {
     expect(el().querySelector('h1')!.textContent!.trim()).toBe('Late League');
     expect(Array.from(el().querySelectorAll('h2')).map(h => h.textContent!.trim())).toEqual(['Current Late League', 'Past seasons']);
     expect(section('late-league-queue').querySelector('.facts')!.textContent).toContain('25 games played');
+    // No season shown: no ladder to chart
+    expect(fixture.componentInstance.ladderChart()).toBeNull();
+    // Its nights over the last weeks, as a chart
+    expect(section('late-league-queue').querySelector('.activity-stub')).not.toBeNull();
     expect(sectionRows('late-league-queue')).toEqual([['1', 'Queue Regular', 'Halo Infinite', '10', '6-4', '60%', '12', '50', '40', '+10', '1.25', '7', 'Games']]);
     expect(sectionRows('late-league-seasons')).toEqual([
       ['Late League Season 8 (Halo 3)', 'Halo 3', 'Mar 2020 – Sep 2020', '40', '12', '0'],
@@ -212,6 +223,26 @@ describe('LateLeagueComponent', () => {
       ['-', 'Nothing Given', '-', '-', '-', '-', '-', '-'],
     ]);
     expect(section('late-league-ladder').querySelector('tbody a')!.getAttribute('href')).toBe('/profile/5');
+  });
+
+  it('charts the ladder by league, lowest first, marking the signed-in player\'s league', async () => {
+    const rank = (userID: number, league: string, mmr: number): MatchmakingLadderRankDto => ({
+      userID, gamertag: `P${userID}`, position: null, division: null, league, rank: null, leaguePoints: null, streak: null, mmr, wins: null, losses: null,
+    });
+    me.set(6);
+    fixture.componentRef.setInput('matchmakingSeasonID', '2');
+    fixture.detectChanges();
+    http.expectOne('/api/late-league/seasons/2').flush({
+      season: season(2, { gameCount: 0, playerCount: 0, ladderCount: 3 }),
+      players: [],
+      ladder: [rank(5, 'Diamond', 1500), rank(6, 'Gold 2', 1100), rank(7, 'Gold 1', 1200)],
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.tiers().map(t => t.tier)).toEqual(['Gold', 'Diamond']);
+
+    expect(section('late-league-ladder').querySelector('app-chart')!.getAttribute('aria-label'))
+      .toBe('Players by league on the ladder, lowest first: Gold 2, Diamond 1. You finished in Gold.');
   });
 
   it('leaves the ladder out of a season that has none', async () => {

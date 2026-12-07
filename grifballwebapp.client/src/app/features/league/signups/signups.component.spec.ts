@@ -3,8 +3,9 @@ import { provideRouter } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
 import { SignupsComponent } from './signups.component';
 import { SeasonService } from '@api/services/season.service';
+import { SeasonHistoryService } from '@api/services/season-history.service';
 import { SignupsService } from '@api/services/signups.service';
-import type { SignupResponseDto } from '@api/models';
+import type { SignupResponseDto, SeasonSignupTimesDto } from '@api/models';
 import { SeasonSummaryService } from '../season/seasonSummary';
 import type { SeasonSummaryDto } from '@api/models';
 
@@ -12,6 +13,7 @@ describe('SignupsComponent', () => {
   let fixture: ComponentFixture<SignupsComponent>;
   let component: SignupsComponent;
   let seasons: jasmine.SpyObj<SeasonService>;
+  let history: jasmine.SpyObj<SeasonHistoryService>;
   let api: jasmine.SpyObj<SignupsService>;
   let summary: Partial<SeasonSummaryDto>;
 
@@ -25,6 +27,8 @@ describe('SignupsComponent', () => {
     summary = { isHistorical: false, hasEnded: false, signupCount: 0 };
     api = jasmine.createSpyObj<SignupsService>('SignupsService', ['getSignups']);
     seasons = jasmine.createSpyObj<SeasonService>('SeasonService', ['getCurrentSeasonId']);
+    history = jasmine.createSpyObj<SeasonHistoryService>('SeasonHistoryService', ['getPreviousSignups']);
+    history.getPreviousSignups.and.returnValue(of(null as unknown as SeasonSignupTimesDto));
     api.getSignups.and.returnValue(of([]));
     seasons.getCurrentSeasonId.and.returnValue(of(9));
 
@@ -34,6 +38,7 @@ describe('SignupsComponent', () => {
         provideRouter([]),
         { provide: SignupsService, useValue: api },
         { provide: SeasonService, useValue: seasons },
+        { provide: SeasonHistoryService, useValue: history },
         { provide: SeasonSummaryService, useValue: { get: () => of(summary) } },
       ]
     }).compileComponents();
@@ -172,6 +177,31 @@ describe('SignupsComponent', () => {
     expect(r[0][2]).toBe("Grif's team");
     expect(r[0].slice(3)).toEqual(['true', 'false']);
     expect(r[1].slice(3)).toEqual(['false', 'true']);
+  });
+
+  it('charts when the signups can play and how they came in, and draws no charts without signups', async () => {
+    api.getSignups.and.returnValue(of([
+      signup('Grif', { timestamp: '2026-01-05T19:00:00Z', timeslots: [{ dayOfWeek: 'Monday', time: '20:00:00', isChecked: true, optionID: 1 }] }),
+      signup('Simmons', { timestamp: '2026-01-07T19:00:00Z', timeslots: [{ dayOfWeek: 'Monday', time: '20:00:00', isChecked: true, optionID: 1 }] }),
+    ]));
+    await render();
+    const label = (id: string) => (fixture.nativeElement as HTMLElement).querySelector(`section[aria-labelledby="${id}"] app-chart`)?.getAttribute('aria-label');
+    expect(label('signup-availability')).toBe('When the 2 signups can play, by day and time. Most can play Monday at 8 PM: 2.');
+    expect(label('signup-over-time')).toBe('Signups over 3 days since the first, 2 in all');
+  });
+
+  it('sets the signups against the season before\'s when there is one', async () => {
+    api.getSignups.and.returnValue(of([signup('Grif')]));
+    history.getPreviousSignups.and.returnValue(of({ seasonID: 2, seasonName: 'Fall 2025', timestamps: ['2025-08-01T00:00:00Z', '2025-08-03T00:00:00Z'] }));
+    await render();
+    expect(history.getPreviousSignups).toHaveBeenCalledWith({ seasonID: 3 });
+    expect((fixture.nativeElement as HTMLElement).querySelector('section[aria-labelledby="signup-over-time"] app-chart')!.getAttribute('aria-label'))
+      .toBe('Signups over 1 day since the first, 1 in all; Fall 2025 had 2');
+  });
+
+  it('draws no charts while nobody has signed up', async () => {
+    await render();
+    expect((fixture.nativeElement as HTMLElement).querySelector('.signup-charts')).toBeNull();
   });
 
   it("shows a player's region beside their name", async () => {

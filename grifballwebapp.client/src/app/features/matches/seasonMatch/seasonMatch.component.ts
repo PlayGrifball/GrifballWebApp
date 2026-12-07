@@ -23,6 +23,7 @@ import { StatFlagsNoticeComponent } from './statFlagsNotice/statFlagsNotice.comp
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { DataNoticeComponent } from '@shared/dataNotice/dataNotice.component';
 import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.component';
+import { SeriesChartsComponent } from './seriesCharts/seriesCharts.component';
 
 export const actionPrompts: Record<MatchAction, string> = {
   HomeForfeit: 'The home team forfeits and the away team wins.',
@@ -122,6 +123,7 @@ function seasonMatchResult(match: SeasonMatchPageDto, home: string, away: string
         SkeletonComponent,
         DataNoticeComponent,
         SourceButtonComponent,
+        SeriesChartsComponent,
     ],
     templateUrl: './seasonMatch.component.html',
     styleUrl: './seasonMatch.component.scss',

@@ -24,6 +24,11 @@ import { ProfileStore } from './profile.store';
 import { describePage, PageDescription, plural } from '@shared/pageMeta';
 import { activeYearSpan } from '@shared/eras';
 import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.component';
+import { ChartComponent } from '@shared/charts/chart.component';
+import { careerArcOption, careerSeasons } from './profileCharts';
+import { PlayStyleComponent } from './playStyle/playStyle.component';
+import { MmrHistoryComponent } from './mmrHistory/mmrHistory.component';
+import { ActivityCalendarComponent } from './activityCalendar/activityCalendar.component';
 
 /** The player as search results and link previews show them: their gamertag, seasons and championships. */
 export function describeProfile(profile: ProfileStatsDto): PageDescription | null {
@@ -67,6 +72,10 @@ export function describeProfile(profile: ProfileStatsDto): PageDescription | nul
     SkeletonComponent,
     DataNoticeComponent,
     SourceButtonComponent,
+    ChartComponent,
+    PlayStyleComponent,
+    MmrHistoryComponent,
+    ActivityCalendarComponent,
   ],
   templateUrl: './profile.component.html',
   styleUrl: './profile.component.scss',
@@ -109,6 +118,14 @@ export class ProfileComponent {
     const current = this.selectedGame();
     if (current === 'all') return stats.seasons;
     return stats.seasons.filter(s => s.gameVersionSlug === current);
+  });
+
+  /** The seasons shown, each added up over its lines, for the career arc. */
+  readonly careerSeasons = computed(() => careerSeasons(this.filteredSeasons()));
+  /** The career arc chart: from two seasons with games, when there is a trend to draw. */
+  readonly careerArc = computed(() => {
+    const seasons = this.careerSeasons();
+    return seasons.length >= 2 ? careerArcOption(seasons) : null;
   });
 
   /** The commendations panel holds Halo Infinite medals, so it shows for all games or Infinite only. */

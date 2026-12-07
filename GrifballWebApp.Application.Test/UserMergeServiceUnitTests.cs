@@ -591,17 +591,22 @@ internal sealed class UserMergeServiceUnitTests : ApplicationDbContextTests
             Assert.That(await Context.QueuedPlayer.AnyAsync(), Is.False);
             Assert.That((target.Wins, target.Losses), Is.EqualTo((4, 4)));
             Assert.That(target.MMR, Is.EqualTo(1000), "(1100 * 4 + 900 * 4) / 8");
+            // The weighing is kept for the MMR's history: no game or staff adjustment records it
+            Assert.That(await Context.MmrChanges.Select(c => new { c.UserID, c.Reason, c.MmrBefore, c.MmrAfter }).SingleAsync(),
+                Is.EqualTo(new { UserID = to.Id, Reason = MmrChangeReason.Merge, MmrBefore = 1100, MmrAfter = 1000 }));
             Assert.That((target.WinStreak, target.LossStreak), Is.EqualTo((2, 0)), "The target played: its streaks stay");
         }
     }
 
     [Test]
-    public async Task Merge_StrikesAndMmrAdjustmentsOfTheSource_BecomeTheTargets_ABanStillHolding()
+    public async Task Merge_StrikesMmrAdjustmentsAndMmrChangesOfTheSource_BecomeTheTargets_ABanStillHolding()
     {
         var (to, from) = await TwoUsers();
         var now = new DateTime(2026, 12, 2, 12, 0, 0, DateTimeKind.Utc);
         Context.PlayerStrikes.Add(PlayerStrike.Give(from.Id, "Trolling", now, to.Id, StrikeBan.UntilLifted));
         Context.MmrAdjustments.AddRange(from.AdjustMmr(100, "Missed a result", to.Id, now), from.AdjustMmr(-30, "Smurf", to.Id, now));
+        // The source's low-priority forfeit, kept as an MMR change: it moves with them too
+        Context.MmrChanges.Add(from.SetLowPriority(2, new LateLeagueRules(KFactor: 32, WinThreshold: 3, BonusPerWin: 10, MaxBonus: 20, LossThreshold: 3, PenaltyPerLoss: 10, MaxPenalty: 20)).MmrChange!);
         await Context.SaveChangesAsync();
 
         await _service.Merge(to.Id, from.Id);
@@ -611,6 +616,7 @@ internal sealed class UserMergeServiceUnitTests : ApplicationDbContextTests
         {
             Assert.That(await Context.PlayerStrikes.Select(s => s.UserID).ToListAsync(), Is.EqualTo(new[] { to.Id }), "Their ban follows the person");
             Assert.That(await Context.MmrAdjustments.Select(a => a.UserID).ToListAsync(), Is.EqualTo(new[] { to.Id, to.Id }));
+            Assert.That(await Context.MmrChanges.Where(c => c.Reason == MmrChangeReason.LowPriorityForfeit).Select(c => c.UserID).SingleAsync(), Is.EqualTo(to.Id));
             Assert.That(await Context.Users.AnyAsync(u => u.Id == from.Id), Is.False);
         }
     }

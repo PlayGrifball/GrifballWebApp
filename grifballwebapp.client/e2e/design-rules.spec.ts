@@ -39,7 +39,7 @@ const TAP_TARGET_SIZES: readonly string[] = ['tablet-portrait', 'phone-portrait'
 // eslint-disable-next-line sonarjs/cognitive-complexity -- runs in the browser through page.evaluate, so it has to be one self-contained function
 function runDesignRules(checkTapTargets: boolean): string[] {
   const results: string[] = [];
-  // Markup the app does not write, or that is deliberately clipped/overlapping as decoration (the
+  // Markup the app does not write (the bracket viewer's), or that is deliberately clipped/overlapping as decoration (the
   // chamfered panels' corner cut, drawn with a background gradient, not clipped text); and the
   // availability grid (app-availability-table), a spreadsheet of one checkbox per day/time with no
   // room for a 44px target or 8px of padding around its toggle-a-row/column buttons at every size -

@@ -23,4 +23,11 @@ public class TeamStandingsController : ControllerBase
     {
         return _teamStandingsService.GetTeamStandings(seasonID, ct);
     }
+
+    /// <summary>A season's standings week by week: each team's place and wins after every week of its regular season.</summary>
+    [AllowAnonymous]
+    [HttpGet("seasons/{seasonID:int}/standings/race", Name = "GetStandingsRace")]
+    [ProducesResponseType<StandingsRaceDto>(StatusCodes.Status200OK)]
+    public Task<StandingsRaceDto> GetStandingsRace([FromRoute] int seasonID, CancellationToken ct)
+        => _teamStandingsService.GetRaceAsync(seasonID, ct);
 }

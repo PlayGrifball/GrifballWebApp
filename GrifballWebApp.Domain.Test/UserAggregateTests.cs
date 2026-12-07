@@ -499,7 +499,9 @@ public class UserAggregateTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(given, Is.EqualTo(new LowPriorityChange(LowPriorityResult.Given, MmrForfeited: 20)), "A loss, as one played");
+            Assert.That((given.Result, given.MmrForfeited), Is.EqualTo((LowPriorityResult.Given, 20)), "A loss, as one played");
+            // Kept, so the MMR's history has it: no game or staff adjustment records it
+            Assert.That((given.MmrChange!.Reason, given.MmrChange.MmrBefore, given.MmrChange.MmrAfter), Is.EqualTo((MmrChangeReason.LowPriorityForfeit, User.StartingMMR, User.StartingMMR - 20)));
             Assert.That(user.LowPriorityGames, Is.EqualTo(3));
             Assert.That((user.Wins, user.Losses, user.WinStreak, user.LossStreak), Is.EqualTo((1, 1, 0, 1)));
             Assert.That(user.MMR, Is.EqualTo(User.StartingMMR - 20));
@@ -587,11 +589,12 @@ public class UserAggregateTests
         var from = User.Register("from");
         from.SeedLateLeagueRecord(wins: 1, losses: 3, mmr: 900, lossStreak: 3);
 
-        to.TakeLateLeagueRecordFrom(from);
+        var record = to.TakeLateLeagueRecordFrom(from);
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That((to.MMR, to.Wins, to.Losses, to.WinStreak, to.LossStreak), Is.EqualTo((1000, 4, 4, 2, 0)), "Its own streak, having played");
+            Assert.That((record!.Reason, record.MmrBefore, record.MmrAfter), Is.EqualTo((MmrChangeReason.Merge, 1100, 1000)), "Kept for the MMR's history");
             Assert.That((from.Wins, from.Losses, from.WinStreak, from.LossStreak), Is.EqualTo((0, 0, 0, 0)));
         }
 
@@ -600,9 +603,16 @@ public class UserAggregateTests
         veteran.SeedLateLeagueRecord(wins: 2, mmr: 1200, winStreak: 2);
         fresh.TakeLateLeagueRecordFrom(veteran);
         var none = User.Register("none");
-        fresh.TakeLateLeagueRecordFrom(none);
-        fresh.TakeLateLeagueRecordFrom(fresh);
-        Assert.That((fresh.MMR, fresh.Wins, fresh.WinStreak), Is.EqualTo((1200, 2, 2)), "Having played none, the source's streak; nothing from no games or itself");
+        var fromNone = fresh.TakeLateLeagueRecordFrom(none);
+        var fromItself = fresh.TakeLateLeagueRecordFrom(fresh);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((fresh.MMR, fresh.Wins, fresh.WinStreak), Is.EqualTo((1200, 2, 2)), "Having played none, the source's streak; nothing from no games or itself");
+            Assert.That((fromNone, fromItself), Is.EqualTo(((MmrChange?)null, (MmrChange?)null)), "No MMR moved, nothing to keep");
+            var same = User.Register("same");
+            same.SeedLateLeagueRecord(wins: 1, mmr: 1200);
+            Assert.That(fresh.TakeLateLeagueRecordFrom(same), Is.Null, "Weighed to the MMR it had: nothing to keep");
+        }
     }
 
     [Test]

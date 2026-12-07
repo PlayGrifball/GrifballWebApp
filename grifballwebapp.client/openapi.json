@@ -5083,6 +5083,41 @@
         }
       }
     },
+    "/late-league/activity": {
+      "get": {
+        "tags": [
+          "LateLeagueActivity"
+        ],
+        "summary": "The nights of the last days (at most a year) Late League played on: matches and players a night.",
+        "operationId": "GetLateLeagueActivity",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 60
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LateLeagueNightDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/late-league/events": {
       "get": {
         "tags": [
@@ -5962,6 +5997,40 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LeaderboardsDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/leaderboards/charts": {
+      "get": {
+        "tags": [
+          "Leaderboards"
+        ],
+        "summary": "What the charts draw: the league as a whole (every line of the formats as one career: its per-game rates are the\naverage player's), by game and across games, and the careers by game of the top players of the goals, kills, games\nand carrier stops boards.",
+        "operationId": "GetLeaderboardCharts",
+        "parameters": [
+          {
+            "name": "formats",
+            "in": "query",
+            "description": "The formats counted (repeat the parameter for several); none: every format.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/LeaderboardFilter"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaderboardChartsDto"
                 }
               }
             }
@@ -7325,6 +7394,93 @@
         }
       }
     },
+    "/users/{userID}/activity": {
+      "get": {
+        "tags": [
+          "ProfileCharts"
+        ],
+        "summary": "The nights a player played Halo Infinite matches on, in league time, oldest first; none without an Xbox account.",
+        "operationId": "GetPlayerActivity",
+        "parameters": [
+          {
+            "name": "userID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ActivityDayDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/{userID}/mmr-history": {
+      "get": {
+        "tags": [
+          "ProfileCharts"
+        ],
+        "summary": "A player's Late League MMR over time: each game's and staff adjustment's change, in order.",
+        "operationId": "GetMmrHistory",
+        "parameters": [
+          {
+            "name": "userID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MmrHistoryDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/queue": {
       "get": {
         "tags": [
@@ -8664,6 +8820,41 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/seasons/{seasonID}/signups/previous": {
+      "get": {
+        "tags": [
+          "SeasonHistory"
+        ],
+        "summary": "The season of the same league before this one that had signups, with when they were made; 204 when there is none.",
+        "operationId": "GetPreviousSignups",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeasonSignupTimesDto"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -10673,6 +10864,38 @@
         }
       }
     },
+    "/seasons/{seasonID}/standings/race": {
+      "get": {
+        "tags": [
+          "TeamStandings"
+        ],
+        "summary": "A season's standings week by week: each team's place and wins after every week of its regular season.",
+        "operationId": "GetStandingsRace",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandingsRaceDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/telemetry/status": {
       "get": {
         "tags": [
@@ -12404,6 +12627,25 @@
         ],
         "type": "string",
         "description": "Where a personal access token works, chosen when it is made and never changed after (a new token instead of\nchanging one's). A token made before this existed has none stored, which deserializes as GrifballWebApp.Server.Mcp.AccessTokenScope.Mcp: what\nevery token did before scopes existed."
+      },
+      "ActivityDayDto": {
+        "required": [
+          "date",
+          "games"
+        ],
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "games": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "A night a player played Halo matches on (M:GrifballWebApp.Application.Scheduler.ScheduleService.NightOf(System.DateTime)), and how many."
       },
       "AddExternalLoginDto": {
         "required": [
@@ -16290,6 +16532,65 @@
         "additionalProperties": false,
         "description": "One player of an event's standings."
       },
+      "LateLeagueNightDto": {
+        "required": [
+          "date",
+          "matches",
+          "players"
+        ],
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "matches": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "players": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "A night of Late League (M:GrifballWebApp.Application.Scheduler.ScheduleService.NightOf(System.DateTime)): how many matches it played and how many players played them."
+      },
+      "LeaderboardChartsDto": {
+        "required": [
+          "leaders",
+          "league",
+          "leagueByGame"
+        ],
+        "type": "object",
+        "properties": {
+          "league": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GameCareerSummaryDto"
+              }
+            ],
+            "description": "The league's totals: every line of the formats as one career, so its per-game rates are the average\n            player's. Null without a line.",
+            "nullable": true
+          },
+          "leagueByGame": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GameCareerSummaryDto"
+            },
+            "description": "The league's totals in each game, as GrifballWebApp.Application.Leaderboards.LeaderboardChartsDto.League."
+          },
+          "leaders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlayerByGameDto"
+            },
+            "description": "The players at the top of the goals, kills, games played and carrier stops boards, by user ID, each with\n            their career in each game."
+          }
+        },
+        "additionalProperties": false,
+        "description": "What the charts of the leaderboards and profiles draw: the league as a whole, and the top players by game."
+      },
       "LeaderboardFilter": {
         "enum": [
           "LeagueSeason",
@@ -17827,6 +18128,78 @@
         "additionalProperties": false,
         "description": "A staff adjustment of a player's MMR."
       },
+      "MmrChangeKind": {
+        "enum": [
+          "Game",
+          "Adjustment",
+          "LowPriority",
+          "Merge"
+        ],
+        "type": "string",
+        "description": "What moved a player's Late League MMR."
+      },
+      "MmrHistoryDto": {
+        "required": [
+          "current",
+          "points",
+          "start"
+        ],
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "integer",
+            "description": "The MMR before the first change kept (the current MMR when there is none).",
+            "format": "int32"
+          },
+          "current": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MmrPointDto"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "A player's Late League MMR over time: where it started, each change in order, and where it is now."
+      },
+      "MmrPointDto": {
+        "required": [
+          "at",
+          "change",
+          "kind",
+          "mmr"
+        ],
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "mmr": {
+            "type": "integer",
+            "description": "The MMR after the change.",
+            "format": "int32"
+          },
+          "change": {
+            "type": "integer",
+            "description": "How much it moved: up positive, down negative.",
+            "format": "int32"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MmrChangeKind"
+              }
+            ],
+            "description": "What moved a player's Late League MMR."
+          }
+        },
+        "additionalProperties": false,
+        "description": "A player's Late League MMR after a game or an adjustment."
+      },
       "MovePlayerToTeamRequestDto": {
         "required": [
           "newCaptainID",
@@ -18437,6 +18810,31 @@
         },
         "additionalProperties": false,
         "description": "Universal all-time ranking summary for a specific player across every tracked metric."
+      },
+      "PlayerByGameDto": {
+        "required": [
+          "byGame",
+          "gamertag",
+          "userID"
+        ],
+        "type": "object",
+        "properties": {
+          "userID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "gamertag": {
+            "type": "string"
+          },
+          "byGame": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GameCareerSummaryDto"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "A player's career in each game they played."
       },
       "PlayerChampionshipDto": {
         "required": [
@@ -21251,6 +21649,33 @@
         "additionalProperties": false,
         "description": "A season's scheduling rules (GrifballWebApp.Domain.League.SeasonSchedulingRules), as staff see and change them."
       },
+      "SeasonSignupTimesDto": {
+        "required": [
+          "seasonID",
+          "seasonName",
+          "timestamps"
+        ],
+        "type": "object",
+        "properties": {
+          "seasonID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "seasonName": {
+            "type": "string"
+          },
+          "timestamps": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "When each signup was made, oldest first."
+          }
+        },
+        "additionalProperties": false,
+        "description": "When a season's players signed up, to set a season's signups against."
+      },
       "SeasonSourceLink": {
         "required": [
           "label",
@@ -22643,6 +23068,66 @@
           "double_elimination"
         ],
         "type": "string"
+      },
+      "StandingsRaceDto": {
+        "required": [
+          "teams",
+          "weeks"
+        ],
+        "type": "object",
+        "properties": {
+          "weeks": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "The weeks of the regular season with a decided match, by number from the season's start (1: its first week)."
+          },
+          "teams": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StandingsRaceTeamDto"
+            },
+            "description": "The season's teams, in their final order."
+          }
+        },
+        "additionalProperties": false,
+        "description": "A season's standings week by week: each team's place and wins at the end of every week of its regular season."
+      },
+      "StandingsRaceTeamDto": {
+        "required": [
+          "places",
+          "teamID",
+          "teamName",
+          "wins"
+        ],
+        "type": "object",
+        "properties": {
+          "teamID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "teamName": {
+            "type": "string"
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "wins": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "A team's place (1 the top) and wins after each week of GrifballWebApp.Application.TeamStandings.StandingsRaceDto.Weeks."
       },
       "StartLinkResponseDto": {
         "required": [
@@ -24567,6 +25052,9 @@
       "name": "LateLeague"
     },
     {
+      "name": "LateLeagueActivity"
+    },
+    {
       "name": "LateLeagueEvents"
     },
     {
@@ -24594,6 +25082,9 @@
       "name": "Profile"
     },
     {
+      "name": "ProfileCharts"
+    },
+    {
       "name": "Queue"
     },
     {
@@ -24610,6 +25101,9 @@
     },
     {
       "name": "Season"
+    },
+    {
+      "name": "SeasonHistory"
     },
     {
       "name": "SeasonMatch"

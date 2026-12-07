@@ -9,7 +9,8 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const dir = 'screenshots';
-// Every screenshot is scaled to this height, so desktops and phones line up; a state's, smaller, all on one row
+// Every screenshot is scaled so its screen's height is this, so desktops and phones line up; a page's, taken whole, runs
+// on below that as far as the page goes. A state's, smaller, all on one row
 const HEIGHT = 360;
 const STATE_HEIGHT = 240;
 
@@ -20,12 +21,15 @@ async function shotsIn(folder) {
 }
 
 /** A screenshot with its caption: "5-phone-landscape-820x300.png" -> "Phone, landscape · 820×300". */
-async function figure(folder, file) {
+async function figure(folder, file, screenHeight = HEIGHT) {
   const [, kind, orientation, size] = file.match(/^\d+-([a-z]+)(?:-([a-z]+))?-(\d+x\d+)\.png$/);
+  const [width, height] = size.split('x').map(Number);
   const turned = orientation ? `, ${orientation}` : '';
   const caption = `${kind[0].toUpperCase()}${kind.slice(1)}${turned} · ${size.replace('x', '×')}`;
   const data = (await readFile(join(folder, file))).toString('base64');
-  return { kind, html: `<figure><img src="data:image/png;base64,${data}"><figcaption>${caption}</figcaption></figure>` };
+  // As wide as its screen at this scale; as tall as the page was
+  const shown = Math.round(width * screenHeight / height);
+  return { kind, html: `<figure><img style="width: ${shown}px" src="data:image/png;base64,${data}"><figcaption>${caption}</figcaption></figure>` };
 }
 
 const pages = (await readdir(dir, { withFileTypes: true })).filter(d => d.isDirectory()).map(d => d.name).sort();
@@ -49,7 +53,7 @@ for (const name of pages) {
   for (const state of states) {
     const stateFiles = await shotsIn(join(folder, state));
     count += stateFiles.length;
-    const figures = await Promise.all(stateFiles.map(file => figure(join(folder, state), file)));
+    const figures = await Promise.all(stateFiles.map(file => figure(join(folder, state), file, STATE_HEIGHT)));
     sections.push(`<h2>${state}</h2><div class="row row--state">${figures.map(f => f.html).join('')}</div>`);
   }
   await page.setContent(`<!doctype html>
@@ -58,10 +62,9 @@ for (const name of pages) {
       h1 { margin: 0 0 16px; font-size: 24px; }
       h2 { margin: 16px 0 -8px; font-size: 20px; color: #9cf; }
       main { display: grid; gap: 24px; }
-      .row { display: flex; gap: 16px; }
+      .row { display: flex; gap: 16px; align-items: flex-start; }
       figure { margin: 0; }
-      img { display: block; height: ${HEIGHT}px; outline: 1px solid #555; }
-      .row--state img { height: ${STATE_HEIGHT}px; }
+      img { display: block; height: auto; outline: 1px solid #555; }
       figcaption { margin-top: 6px; color: #ddd; font-size: 18px; }
     </style>
     <h1>${name}</h1>

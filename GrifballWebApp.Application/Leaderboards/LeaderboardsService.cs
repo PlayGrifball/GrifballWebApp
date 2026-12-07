@@ -35,6 +35,8 @@ public class LeaderboardsService
     private const int CardPlayersShown = 50;
     private const int MinRateGames = 50;
     private const int TeamsShown = 100;
+    /// <summary>How many of each board's top players the charts have the careers of.</summary>
+    public const int ChartLeadersShown = 15;
     private static readonly LeaderboardFilter[] AllFormats = [LeaderboardFilter.LeagueSeason, LeaderboardFilter.Tournament, LeaderboardFilter.LateLeague];
 
     private readonly IApplicationDbContext _context;
@@ -227,20 +229,8 @@ public class LeaderboardsService
     {
         var data = await Cached("careers", scope, async token =>
         {
-            // The names the app shows for users (gamertag, Discord name, display name)
-            var names = (await _context.Users.AsNoTracking()
-                .Select(u => new { u.Id, Gamertag = u.XboxUser != null ? u.XboxUser.Gamertag : null, Discord = u.DiscordUser != null ? u.DiscordUser.DiscordUsername : null, u.DisplayName, u.UserName })
-                .ToListAsync(token))
-                .ToDictionary(u => u.Id, u => (string?)UserNames.Pick(u.Gamertag, u.Discord, u.DisplayName, u.UserName));
-
-            // Each season's stats, from its games or its stored totals (never both for a player's phase of a season), and Late
-            // League's, as a profile totals them
-            var seasonFormats = SeasonFormats(scope);
-            var stats = new List<StatLine>();
-            if (seasonFormats.Count > 0)
-                stats.AddRange((await _stats.GetAsync(ct: token)).Where(s => seasonFormats.Contains(s.Season.Format)));
-            if (scope.Contains(LeaderboardFilter.LateLeague))
-                stats.AddRange(await _matchmaking.GetAsync(ct: token));
+            var names = await NamesAsync(token);
+            var stats = await LinesAsync(scope, token);
 
             var careers = new List<PlayerCareer>();
             foreach (var player in stats.GroupBy(s => s.UserID))
@@ -253,6 +243,73 @@ public class LeaderboardsService
             return new CareersData(names, careers);
         }, ct);
         return new Careers(data.Names, data.AcrossGames);
+    }
+
+    /// <summary>The names the app shows for users (gamertag, Discord name, display name), by user ID.</summary>
+    private async Task<Dictionary<int, string?>> NamesAsync(CancellationToken ct) => (await _context.Users.AsNoTracking()
+        .Select(u => new { u.Id, Gamertag = u.XboxUser != null ? u.XboxUser.Gamertag : null, Discord = u.DiscordUser != null ? u.DiscordUser.DiscordUsername : null, u.DisplayName, u.UserName })
+        .ToListAsync(ct))
+        .ToDictionary(u => u.Id, u => (string?)UserNames.Pick(u.Gamertag, u.Discord, u.DisplayName, u.UserName));
+
+    /// <summary>
+    /// Every stat line of the scope's formats: each season's, from its games or its stored totals (never both for a player's
+    /// phase of a season), and Late League's when the scope has it, as a profile totals them.
+    /// </summary>
+    private async Task<List<StatLine>> LinesAsync(LeaderboardFilter[] scope, CancellationToken ct)
+    {
+        var seasonFormats = SeasonFormats(scope);
+        var stats = new List<StatLine>();
+        if (seasonFormats.Count > 0)
+            stats.AddRange((await _stats.GetAsync(ct: ct)).Where(s => seasonFormats.Contains(s.Season.Format)));
+        if (scope.Contains(LeaderboardFilter.LateLeague))
+            stats.AddRange(await _matchmaking.GetAsync(ct: ct));
+        return stats;
+    }
+
+    /// <summary>
+    /// What the leaderboards' and profiles' charts draw: the league as a whole (every line of the formats as one career, so
+    /// its per-game rates are the average player's), by game and across games, and the careers by game of the players at
+    /// the top of the goals, kills, games and carrier stops boards (<see cref="ChartLeadersShown"/> of each).
+    /// </summary>
+    /// <param name="formats">The formats counted; null or none: every format.</param>
+    /// <param name="ct">Cancels the read; a computation for the cache, once started, finishes (see Cached).</param>
+    public async Task<LeaderboardChartsDto> GetChartsAsync(IReadOnlyCollection<LeaderboardFilter>? formats, CancellationToken ct = default)
+    {
+        var scope = Scope(formats);
+        return await Cached("charts", scope, async token =>
+        {
+            var names = await NamesAsync(token);
+            var lines = await LinesAsync(scope, token);
+            var players = lines
+                .GroupBy(l => l.UserID)
+                .Select(g => (UserID: g.Key, Lines: g.ToList(), Totals: CareerTotals.AcrossGames(g)))
+                .ToList();
+            var top = new HashSet<int>();
+            foreach (var value in new Func<GameCareerSummaryDto, long>[] { c => c.Goals ?? 0, c => c.Kills, c => c.GamesPlayed, c => c.CarrierKills ?? 0 })
+                top.UnionWith(players
+                    .Where(p => value(p.Totals) > 0)
+                    .OrderByDescending(p => value(p.Totals))
+                    .ThenBy(p => p.UserID)
+                    .Take(ChartLeadersShown)
+                    .Select(p => p.UserID));
+
+            return new LeaderboardChartsDto
+            {
+                League = lines.Count > 0 ? CareerTotals.AcrossGames(lines) : null,
+                LeagueByGame = CareerTotals.ByGame(lines),
+                Leaders = players
+                    .Where(p => top.Contains(p.UserID))
+                    .OrderBy(p => p.UserID)
+                    .Select(p => new PlayerByGameDto
+                    {
+                        UserID = p.UserID,
+                        // The name the app shows for them; a user with none (a bare login) by their stats' gamertag
+                        Gamertag = names.GetValueOrDefault(p.UserID) is { Length: > 0 } name ? name : p.Lines[0].Gamertag,
+                        ByGame = CareerTotals.ByGame(p.Lines),
+                    })
+                    .ToList(),
+            };
+        }, ct);
     }
 
     /// <summary>Each player's career across every format (the boards' "all", cached as they are) and their titles, by user ID.</summary>

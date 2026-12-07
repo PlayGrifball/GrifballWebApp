@@ -2,6 +2,7 @@ import { computed, inject, Injectable } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { SeasonService } from '@api/services/season.service';
 import { SignupsService } from '@api/services/signups.service';
+import { SeasonHistoryService } from '@api/services/season-history.service';
 import { resourceView } from '@shared/resourceView';
 import { StoreInput } from '@shared/storeInput';
 import { tap } from 'rxjs';
@@ -20,6 +21,7 @@ export class SignupsStore {
   private readonly seasons = inject(SeasonService);
   private readonly signups = inject(SignupsService);
   private readonly summaries = inject(SeasonSummaryService);
+  private readonly history = inject(SeasonHistoryService);
 
   /** The route's season (0: the current season): the component's input. */
   readonly seasonID = new StoreInput<number>();
@@ -49,6 +51,13 @@ export class SignupsStore {
     stream: ({ params: seasonID }) => this.summaries.get(seasonID),
   }), null);
   readonly summary = this.loadedSummary.value;
+
+  /** The league's season before this one with signups, to set this one's against; null when there is none (or until loaded). */
+  private readonly previousSignups = resourceView(rxResource({
+    params: () => this.shownSeasonID() || undefined,
+    stream: ({ params: seasonID }) => this.history.getPreviousSignups({ seasonID }),
+  }), null);
+  readonly previous = this.previousSignups.value;
 
   constructor() {
     // A signup made, changed or withdrawn: the list again, in place

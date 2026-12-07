@@ -151,6 +151,8 @@
             <app-box-score side="away" [teamName]="match?.awayTeamName ?? null" [score]="board.awayScore" [players]="board.awayPlayers" [heading]="board.title" />
           </div>
         </div>
+        <app-series-charts [games]="match?.reportedGames ?? []" [title]="board.title" [homePlayers]="board.homePlayers" [awayPlayers]="board.awayPlayers"
+          [homeName]="match?.homeTeamName ?? 'Home'" [awayName]="match?.awayTeamName ?? 'Away'" />
       }
       <!-- Entering a game by hand, and editing or deleting one (from the box score above) -->
       <app-manual-games #manualGames [seasonMatchID]="seasonMatchID()" [match]="match" [homeRoster]="store.homeRoster()" [awayRoster]="store.awayRoster()"

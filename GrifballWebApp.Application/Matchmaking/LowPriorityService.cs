@@ -43,6 +43,9 @@ public class LowPriorityService
             if (user is null)
                 return null;
             var change = user.SetLowPriority(games, _options.Value.LateLeagueRules());
+            // The MMR the forfeit took, kept for the MMR's history
+            if (change.MmrChange is { } record)
+                _context.MmrChanges.Add(record);
             if (change.Result is not LowPriorityResult.Unchanged)
                 await _context.SaveChangesAsync(ct);
             return change;

@@ -15,6 +15,7 @@ internal sealed class TeamStandingsServiceUnitTests : ApplicationDbContextTests
     private static readonly string[] RecordsOrderOfDivisions = ["West Winner", "East Winner", "East Second"];
     private static readonly string[] RecordsOrderOfAFewRanked = ["Best", "Middle", "Seeded Fifth"];
     private static readonly string[] TournamentByFinish = ["Champion", "Runner-up", "Unplaced"];
+    private static readonly int[] WeeksOneAndThree = [1, 3];
     private TeamStandingsService _service = null!;
 
     [SetUp]
@@ -218,5 +219,58 @@ internal sealed class TeamStandingsServiceUnitTests : ApplicationDbContextTests
         var result = await _service.GetTeamStandings(SeasonID);
 
         Assert.That(result.Select(r => r.TeamName), Is.EqualTo(TournamentByFinish));
+    }
+
+    [Test]
+    public async Task GetRaceAsync_PlacesTheTeamsAfterEachWeekOfTheRegularSeason()
+    {
+        await SeedSeason();
+        var start = Context.Seasons.Local.Single().SeasonStart;
+        var alpha = Team.Seed(seasonID: SeasonID, teamName: "Alpha");
+        var beta = Team.Seed(seasonID: SeasonID, teamName: "Beta");
+        var gamma = Team.Seed(seasonID: SeasonID, teamName: "Gamma");
+        Context.Teams.AddRange(alpha, beta, gamma);
+        await Context.SaveChangesAsync();
+
+        // Week 1: Beta beats Alpha. Week 3: Alpha beats Gamma, Gamma forfeits to Alpha. An undecided match in week 2 and one
+        // without a time count for nothing
+        Context.SeasonMatches.AddRange(
+            SeasonMatch.Seed(SeasonID, alpha.TeamID, beta.TeamID, scheduledTime: start.AddDays(2)).WonBy(SeasonMatchSide.Away),
+            SeasonMatch.Seed(SeasonID, alpha.TeamID, gamma.TeamID, scheduledTime: start.AddDays(15)).WonBy(SeasonMatchSide.Home),
+            SeasonMatch.Seed(SeasonID, gamma.TeamID, alpha.TeamID, scheduledTime: start.AddDays(16)).Forfeited(Forfeiter.Home),
+            SeasonMatch.Seed(SeasonID, beta.TeamID, gamma.TeamID, scheduledTime: start.AddDays(9)),
+            SeasonMatch.Seed(SeasonID, beta.TeamID, gamma.TeamID).WonBy(SeasonMatchSide.Home));
+        await Context.SaveChangesAsync();
+
+        var race = await _service.GetRaceAsync(SeasonID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(race.Weeks, Is.EqualTo(WeeksOneAndThree));
+            Assert.That(race.Teams.Select(t => (t.TeamName, string.Join(",", t.Places), string.Join(",", t.Wins))), Is.EqualTo(new[]
+            {
+                // After week 1 Gamma (0-0) is above Alpha (0-1); after week 3 Alpha (2-1) leads
+                ("Alpha", "3,1", "0,2"),
+                ("Beta", "1,2", "1,1"),
+                ("Gamma", "2,3", "0,0"),
+            }));
+        }
+    }
+
+    [Test]
+    public async Task GetRaceAsync_IsEmpty_ForASeasonWithoutDecidedMatches_OrNoSuchSeason()
+    {
+        await SeedSeason();
+        Context.Teams.Add(Team.Seed(seasonID: SeasonID, teamName: "Alone"));
+        await Context.SaveChangesAsync();
+
+        var race = await _service.GetRaceAsync(SeasonID);
+        var none = await _service.GetRaceAsync(99);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((race.Weeks, race.Teams), Is.EqualTo((new List<int>(), new List<StandingsRaceTeamDto>())));
+            Assert.That(none.Teams, Is.Empty);
+        }
     }
 }

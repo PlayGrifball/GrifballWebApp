@@ -1,7 +1,8 @@
 import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import type { SeasonSummaryDto, SignupResponseDto } from '@api/models';
+import type { SeasonSummaryDto, SignupResponseDto, SeasonSignupTimesDto } from '@api/models';
 import { SeasonService } from '@api/services/season.service';
+import { SeasonHistoryService } from '@api/services/season-history.service';
 import { SignupsService } from '@api/services/signups.service';
 import { of, Subject, throwError } from 'rxjs';
 import { SeasonSummaryService } from '../season/seasonSummary';
@@ -13,11 +14,14 @@ const summary = { signupCount: 1 } as SeasonSummaryDto;
 describe('SignupsStore', () => {
   let store: SignupsStore;
   let seasons: jasmine.SpyObj<SeasonService>;
+  let history: jasmine.SpyObj<SeasonHistoryService>;
   let api: jasmine.SpyObj<SignupsService>;
 
   beforeEach(() => {
     api = jasmine.createSpyObj<SignupsService>('SignupsService', ['getSignups']);
     seasons = jasmine.createSpyObj<SeasonService>('SeasonService', ['getCurrentSeasonId']);
+    history = jasmine.createSpyObj<SeasonHistoryService>('SeasonHistoryService', ['getPreviousSignups']);
+    history.getPreviousSignups.and.returnValue(of(null as unknown as SeasonSignupTimesDto));
     api.getSignups.and.callFake(p => of([signup(`Season ${p.seasonID}`)]));
     seasons.getCurrentSeasonId.and.returnValue(of(9));
     TestBed.configureTestingModule({
@@ -25,6 +29,7 @@ describe('SignupsStore', () => {
         SignupsStore,
         { provide: SignupsService, useValue: api },
         { provide: SeasonService, useValue: seasons },
+        { provide: SeasonHistoryService, useValue: history },
         { provide: SeasonSummaryService, useValue: { get: () => of(summary) } },
       ],
     });

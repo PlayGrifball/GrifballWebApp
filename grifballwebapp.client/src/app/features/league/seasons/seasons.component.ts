@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { ChartComponent } from '@shared/charts/chart.component';
+import { describeHistory, leagueHistoryOption, playersByYear } from './leagueHistory';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -12,7 +14,7 @@ import { SeasonsStore } from './seasons.store';
 /** Every season so far, the current ones included, filterable by league, game, format and year. */
 @Component({
   selector: 'app-seasons',
-  imports: [RouterLink, MatFormFieldModule, MatInputModule, MatSelectModule, SkeletonComponent],
+  imports: [RouterLink, MatFormFieldModule, MatInputModule, MatSelectModule, SkeletonComponent, ChartComponent],
   templateUrl: './seasons.component.html',
   styleUrl: './seasons.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -53,6 +55,10 @@ export class SeasonsComponent {
         || s.teamNames.some(t => t.toLowerCase().includes(query)))
       : this.seasons();
   });
+  /** The seasons shown, as player-seasons a year by game, for the chart: from two years. */
+  private readonly history = computed(() => playersByYear(this.shown().map(s => ({ start: s.start, gameVersionName: s.gameVersionName, players: s.playerCount }))));
+  readonly historyChart = computed(() => this.history().years.length >= 2 ? leagueHistoryOption(this.history()) : null);
+  readonly historyLabel = computed(() => describeHistory(this.history()));
   readonly empty = computed(() => this.loaded() && this.shown().length === 0);
 
   private optionsLoaded = false;

@@ -28,6 +28,10 @@
       <input type="search" class="lb-search" placeholder="Filter by gamertag or team" aria-label="Filter players by gamertag or team" [value]="query()" (input)="search($event)">
     </div>
 
+    @if (inPhase().length > 0) {
+      <app-season-charts [players]="inPhase()" [lines]="phaseRows()" [metrics]="metrics()" />
+    }
+
     @if (cards().length > 0) {
       <div class="lb-grid hud-lb-grid">
         @for (card of cards(); track card.metric.id) {

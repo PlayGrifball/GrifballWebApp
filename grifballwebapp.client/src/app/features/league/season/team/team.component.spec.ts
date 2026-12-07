@@ -8,7 +8,7 @@ import { provideRouter, RouterLink } from '@angular/router';
 import { By } from '@angular/platform-browser';
 import { describeTeam, TeamComponent } from './team.component';
 import { MatchDto, parseTeamMatch } from './team.store';
-import type { SeasonInfoDto, TeamDto, TeamPageMatchDto } from '@api/models';
+import type { SeasonInfoDto, SeasonPlayerStatDto, TeamDto, TeamPageMatchDto } from '@api/models';
 import { seasonInfo } from '@shared/testing/seasonInfo.stub';
 import { SeasonPlayerStatsComponent } from '../seasonPlayerStats/seasonPlayerStats.component';
 import { VodListComponent } from '@shared/vodList/vodList.component';
@@ -18,6 +18,7 @@ import { TeamAvailabilityComponent } from './teamAvailability/teamAvailability.c
 import { CalendarSubscribeComponent } from '@shared/calendarSubscribe/calendarSubscribe.component';
 import { stubSourceButton } from '@shared/testing/stubSourceButton';
 import { TeamSpartansComponent } from '../../../players';
+import { stat } from '../seasonCharts/seasonStat.stub';
 
 /** The season's player stats table (tested on its own): here only what the team page gives it and reads back. */
 @Component({ selector: 'app-season-player-stats', template: '' })
@@ -25,6 +26,7 @@ class StubPlayerStats {
   readonly seasonID = input<number>();
   readonly teamID = input<number | null>();
   readonly hasRows = signal(false);
+  readonly stats = signal<SeasonPlayerStatDto[]>([]);
 }
 
 /** The team's availability editor (tested on its own, the server saying who may change it): here only whether the page shows it. */
@@ -276,6 +278,13 @@ describe('TeamComponent', () => {
     stats().hasRows.set(true);
     fixture.detectChanges();
     expect(el().querySelector('#team-stats')!.textContent).toBe('Player stats');
+  });
+
+  it('shares the team\'s goals out among its players, from the stats table\'s rows', async () => {
+    await load(team, []);
+    stats().stats.set([stat(1, 'Grif', { goals: 3 }), stat(2, 'Simmons', { goals: 1 })]);
+    fixture.detectChanges();
+    expect(el().querySelector('app-team-share app-chart')!.getAttribute('aria-label')).toBe('Share of the team\'s goals: Grif 3, Simmons 1');
   });
 
   it('says the matches could not be loaded, not that none were recorded', async () => {

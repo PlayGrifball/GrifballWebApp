@@ -1,5 +1,6 @@
 import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, ElementRef, inject, input, numberAttribute, OnInit, viewChild } from '@angular/core';
 import { RouterModule } from '@angular/router';
+import { StandingsRaceComponent } from './standingsRace/standingsRace.component';
 import { ScheduleListComponent } from "./scheduleList/scheduleList.component";
 import { PlayoffBracketComponent } from './playoffBracket/playoffBracket.component';
 import { TeamStandingsComponent } from './teamStandings/teamStandings.component';
@@ -63,7 +64,7 @@ function describeChampions(champions: SeasonSummaryDto['champions']): string | n
     selector: 'app-season',
     templateUrl: './season.component.html',
     styleUrl: './season.component.scss',
-    imports: [
+    imports: [StandingsRaceComponent, 
         RouterModule,
         ScheduleListComponent,
         PlayoffBracketComponent,

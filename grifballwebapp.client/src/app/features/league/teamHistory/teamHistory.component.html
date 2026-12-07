@@ -33,6 +33,13 @@
             </div>
         </div>
 
+        @if (chart(); as franchise) {
+            <section class="history-chart hud-panel hud-panel--soft" aria-labelledby="history-chart-title">
+                <h2 id="history-chart-title" class="hud-h2">Season by season</h2>
+                <app-chart [option]="franchise.option" [label]="franchise.label" height="340px" />
+            </section>
+        }
+
         <h2 class="hud-h2">Timeline</h2>
         <ol class="history-timeline">
             @for (line of h.seasons; track line.teamID) {

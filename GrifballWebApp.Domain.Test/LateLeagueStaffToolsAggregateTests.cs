@@ -347,4 +347,35 @@ public class LateLeagueStaffToolsAggregateTests
             Assert.That(entity.FindNavigation(nameof(MmrAdjustment.User))!.ForeignKey.DeleteBehavior, Is.EqualTo(DeleteBehavior.Restrict));
         }
     }
+
+    [Test]
+    public void MmrChangeConfiguration_TableChecksAndUserKey()
+    {
+        var entity = Configured(new MmrChangeConfiguration());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((entity.GetSchema(), entity.GetTableName()), Is.EqualTo(("Auth", "MmrChanges")));
+            Assert.That(entity.IsTemporal(), Is.True);
+            Assert.That(entity.FindCheckConstraint("CK_Auth_MmrChanges_Moves")!.Sql, Is.EqualTo(MmrChangeConfiguration.Moves));
+            Assert.That(entity.FindNavigation(nameof(MmrChange.User))!.ForeignKey.DeleteBehavior, Is.EqualTo(DeleteBehavior.Restrict), "History: a merge moves it first");
+        }
+    }
+
+    [Test]
+    public void MmrChange_MovesItsUser_AndRefusesAChangeThatMovesNothing()
+    {
+        var user = User.Register("alice");
+        user.SeedLateLeagueRecord(wins: 1, mmr: 1000);
+        var change = user.SetLowPriority(2, new LateLeagueRules(KFactor: 32, WinThreshold: 3, BonusPerWin: 10, MaxBonus: 20, LossThreshold: 3, PenaltyPerLoss: 10, MaxPenalty: 20)).MmrChange!;
+
+        change.ReassignTo(7);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(change.UserID, Is.EqualTo(7));
+            Assert.That(() => MmrChange.Record(1, MmrChangeReason.Merge, 1000, 1000), Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(() => MmrChange.Record(1, MmrChangeReason.Merge, -1, 1000), Throws.InstanceOf<ArgumentOutOfRangeException>());
+        }
+    }
 }

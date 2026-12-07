@@ -1,0 +1,9 @@
+:host { display: block; margin-bottom: 24px; }
+.season-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.season-chart { padding: 16px 18px 10px; min-width: 0; }
+.season-chart--wide { grid-column: 1 / -1; }
+.season-chart__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+.season-chart__title { margin: 0; font-size: var(--hud-text-body); font-weight: 700; color: var(--hud-heading); }
+.season-chart__empty { margin: 12px 0; }
+@media (max-width: 900px) { .season-charts { grid-template-columns: minmax(0, 1fr); } }
+.season-chart__note { margin: 4px 0 0; font-size: var(--hud-text-sm); }

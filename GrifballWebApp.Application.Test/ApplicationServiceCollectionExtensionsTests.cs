@@ -71,6 +71,7 @@ internal sealed class ApplicationServiceCollectionExtensionsTests
         yield return Of(typeof(SeasonStatsService), typeof(SeasonStatsService), ServiceLifetime.Transient);
         yield return Of(typeof(MatchmakingStatsService), typeof(MatchmakingStatsService), ServiceLifetime.Transient);
         yield return Of(typeof(LowPriorityService), typeof(LowPriorityService), ServiceLifetime.Scoped);
+        yield return Of(typeof(LateLeagueActivityService), typeof(LateLeagueActivityService), ServiceLifetime.Transient);
         yield return Of(typeof(LateLeagueStaffService), typeof(LateLeagueStaffService), ServiceLifetime.Scoped);
         yield return Of(typeof(PlayerStrikeService), typeof(PlayerStrikeService), ServiceLifetime.Scoped);
         yield return Of(typeof(MmrAdjustmentService), typeof(MmrAdjustmentService), ServiceLifetime.Scoped);
@@ -82,7 +83,9 @@ internal sealed class ApplicationServiceCollectionExtensionsTests
         yield return Of(typeof(TeamHistoryService), typeof(TeamHistoryService), ServiceLifetime.Transient);
         yield return Of(typeof(DeploymentHistoryService), typeof(DeploymentHistoryService), ServiceLifetime.Transient);
         yield return Of(typeof(ProfileCommendationsService), typeof(ProfileCommendationsService), ServiceLifetime.Transient);
+        yield return Of(typeof(ProfileChartsService), typeof(ProfileChartsService), ServiceLifetime.Transient);
         yield return Of(typeof(SeasonService), typeof(SeasonService), ServiceLifetime.Transient);
+        yield return Of(typeof(SeasonHistoryService), typeof(SeasonHistoryService), ServiceLifetime.Transient);
         yield return Of(typeof(HomeEventsService), typeof(HomeEventsService), ServiceLifetime.Transient);
         yield return Of(typeof(MatchCalendarService), typeof(MatchCalendarService), ServiceLifetime.Transient);
         yield return Of(typeof(RegionService), typeof(RegionService), ServiceLifetime.Transient);

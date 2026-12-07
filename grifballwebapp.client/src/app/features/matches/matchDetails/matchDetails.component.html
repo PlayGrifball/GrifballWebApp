@@ -51,6 +51,13 @@
           </div>
         </section>
 
+        @if (headToHead(); as h) {
+          <section class="hud-section md-chart hud-panel hud-panel--soft" aria-labelledby="md-head-to-head">
+            <h2 id="md-head-to-head" class="hud-h2">Head to head</h2>
+            <app-chart [option]="h.option" [label]="h.label" height="340px" />
+          </section>
+        }
+
         @for (team of match.teams; track team.teamID) {
           <section class="hud-section" [attr.aria-labelledby]="'md-team-' + team.teamID">
             <h2 class="hud-h2" [id]="'md-team-' + team.teamID">{{teamName(team)}} · {{team.score}}</h2>

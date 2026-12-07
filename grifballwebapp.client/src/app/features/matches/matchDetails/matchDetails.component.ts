@@ -7,6 +7,8 @@ import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { describePage, pageDate, PageDescription } from '@shared/pageMeta';
 import { formatSeconds, MatchDetailsDto, MatchDetailsTeamDto } from './matchDetailsDto';
 import { MatchDetailsStore } from './matchDetails.store';
+import { ChartComponent } from '@shared/charts/chart.component';
+import { describeSides, headToHeadOption, matchSideStats } from '../matchCharts';
 import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.component';
 
 /** A team's name on the page: its season team's, or Infinite's side when the game was not reported. */
@@ -47,7 +49,7 @@ export function describeMatch(match: MatchDetailsDto): PageDescription {
  */
 @Component({
   selector: 'app-match-details',
-  imports: [ProfilePictureComponent, RouterModule, DatePipe, DecimalPipe, ToDatePipe, SkeletonComponent, SourceButtonComponent],
+  imports: [ProfilePictureComponent, RouterModule, DatePipe, DecimalPipe, ToDatePipe, SkeletonComponent, SourceButtonComponent, ChartComponent],
   templateUrl: './matchDetails.component.html',
   styleUrl: './matchDetails.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -64,6 +66,17 @@ export class MatchDetailsComponent {
 
   /** The two sides for the scoreboard: the first team on the left (red), the second on the right (blue). */
   readonly sides = computed(() => this.details()?.teams ?? []);
+  /** The two teams head to head, stat by stat, and in words: a match of two teams only. */
+  readonly headToHead = computed(() => {
+    const teams = this.details()?.teams;
+    if (teams?.length !== 2) return null;
+    const [first, second] = teams;
+    const stats = matchSideStats(first.players, second.players);
+    return {
+      option: headToHeadOption(stats, teamName(first), teamName(second)),
+      label: describeSides('Head to head', stats, teamName(first), teamName(second)),
+    };
+  });
 
   readonly teamName = teamName;
   readonly formatSeconds = formatSeconds;

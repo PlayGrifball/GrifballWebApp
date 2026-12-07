@@ -119,6 +119,7 @@ describe('MatchDetailsComponent', () => {
 
   it('says it is loading until the match arrives', () => {
     httpMock.expectOne(URL);
+    expect(fixture.componentInstance.headToHead()).toBeNull();
     expect(fixture.componentInstance.state()).toBe('loading');
     expect(el.textContent).toContain('Loading the match');
   });
@@ -175,6 +176,24 @@ describe('MatchDetailsComponent', () => {
     const cells = Array.from(el.querySelectorAll('tbody tr')[0].querySelectorAll('td.hud-num')).map(td => td.textContent!.trim());
     expect(cells[0]).toBe('–');
     expect(cells.filter(c => c === '–')).toHaveSize(2);
+  });
+
+  it('draws the two teams head to head, described in words', async () => {
+    httpMock.expectOne(URL).flush(apiMatch());
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const chart = el.querySelector('section[aria-labelledby="md-head-to-head"] app-chart');
+    expect(chart?.getAttribute('aria-label')).toBe('Head to head, Red Rampage against Team 2: Goals 6 to 0, Kills 24 to 0, Deaths 10 to 0, '
+      + 'Assists 8 to 0, Damage /100 40 to 0, Melee kills 18 to 0, Medals 2 to 0');
+  });
+
+  it('draws no head to head for a match without two teams', async () => {
+    httpMock.expectOne(URL).flush(apiMatch({ teams: [{ teamID: 0, seasonTeamID: null, seasonTeamName: null, score: 5, outcome: 'Won', players: [player('Solo')] }] }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(el.querySelector('section[aria-labelledby="md-head-to-head"]')).toBeNull();
   });
 
   it('says when no medals were earned and the game was not reported', async () => {

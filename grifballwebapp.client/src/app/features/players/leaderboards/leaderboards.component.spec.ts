@@ -9,6 +9,12 @@ import type { LeaderboardsDto } from '@api/models';
 import type { LeaderboardFilter, PlayerAllTimeRankDto } from '@api/models';
 import { PlayerSearchComponent } from './playerSearch/playerSearch.component';
 import { SEARCH_DEBOUNCE_MS } from './playerSearch/playerSearch.store';
+import { Component, input } from '@angular/core';
+import { ByGameChartComponent } from './byGameChart/byGameChart.component';
+
+/** The leaders by game chart (tested on its own): here only the formats the page gives it. */
+@Component({ selector: 'app-by-game-chart', template: '' })
+class StubByGameChart { readonly formats = input<LeaderboardFilter[]>(); }
 
 describe('LeaderboardsComponent', () => {
   let fixture: ComponentFixture<LeaderboardsComponent>;
@@ -34,6 +40,7 @@ describe('LeaderboardsComponent', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([])] });
+    TestBed.overrideComponent(LeaderboardsComponent, { remove: { imports: [ByGameChartComponent] }, add: { imports: [StubByGameChart] } });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(LeaderboardsComponent);
     fixture.detectChanges();
@@ -149,6 +156,8 @@ describe('LeaderboardsComponent', () => {
     showTab('Goals');
     expect(el().querySelector('table')!.textContent).toContain('Bracket King');
     expect(formatsText()).toBe('Tournament');
+    // The leaders by game chart counts the formats chosen too
+    expect((fixture.debugElement.query(By.directive(StubByGameChart)).componentInstance as StubByGameChart).formats()).toEqual(['Tournament']);
   });
 
   it('counts every format again once none is chosen, and shows the boards last asked for', async () => {

@@ -129,6 +129,18 @@ describe('TeamHistoryComponent', () => {
     expect(links(latest)).toEqual(['/season/3', '/season/3/team/30', '/profile/10', '/profile/10', '/profile/11']);
   });
 
+  it('charts the record season by season, oldest first, and says it in words', async () => {
+    await load(history);
+    const chart = el().querySelector('section[aria-labelledby="history-chart-title"] app-chart');
+    expect(chart?.getAttribute('aria-label')).toBe('Record by season: Archive 2015 7-1, champions; Season 3 5-2');
+  });
+
+  it('draws no chart for a franchise of one season, nor before it arrives', async () => {
+    expect(component.chart()).toBeNull();
+    await load({ ...history, seasons: [history.seasons[0]] });
+    expect(el().querySelector('section[aria-labelledby="history-chart-title"]')).toBeNull();
+  });
+
   it('says when a season recorded no roster', async () => {
     await load({ ...history, seasons: [{ ...history.seasons[0], players: [] }] });
     expect(seasons()[0].querySelector('.history-season__captain')).toBeNull();
