@@ -261,6 +261,7 @@ export type { SourcePage } from './models/source-page';
 export type { SpanDto } from './models/span-dto';
 export type { SpanEventDto } from './models/span-event-dto';
 export type { SpartanCatalog } from './models/spartan-catalog';
+export type { SpartanCatalogBody } from './models/spartan-catalog-body';
 export type { SpartanCatalogCore } from './models/spartan-catalog-core';
 export type { SpartanCatalogPiece } from './models/spartan-catalog-piece';
 export type { SpartanCatalogPose } from './models/spartan-catalog-pose';

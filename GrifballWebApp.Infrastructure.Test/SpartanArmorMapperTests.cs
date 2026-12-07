@@ -412,4 +412,31 @@ public class SpartanArmorMapperTests
             Assert.That(SpartanArmorMapper.RegionsOf(TwoHelmets, "Absent", ["helmet"]), Is.Empty);
         }
     }
+
+    [Test]
+    public async Task TheBodyHaloGives_IsKept_AsFarAsTheCoreCanShowIt()
+    {
+        Serve("cores/mk7.json", Found("Mark VII"));
+        var withBodies = Catalog with
+        {
+            Cores = [Catalog.Cores[0] with { Body = new SpartanCatalogBody(["Small", "Medium", "Large"], ["None", "Extremity", "Half", "Full"], ["None", "Full"], ["None", "Full"], ["None", "Full"]) }],
+        };
+        void Body(XboxUserArmor a)
+        {
+            a.BodyType = "Large";
+            a.LeftArm = "Half";
+            a.RightArm = "None";
+            a.LeftLeg = "Full";
+            a.RightLeg = null;
+        }
+
+        var shown = (await Mapper().Map(Armor(Body), withBodies, CancellationToken.None))!.Choice;
+        var noBodies = (await Mapper().Map(Armor(Body), Catalog, CancellationToken.None))!.Choice;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((shown.BodyType, shown.LeftArm, shown.RightArm, shown.LeftLeg, shown.RightLeg), Is.EqualTo(("Large", "Half", (string?)null, "Full", (string?)null)));
+            Assert.That(noBodies.HasChosenBody(), Is.False, "a core the render service gives no body options for shows the default body");
+        }
+    }
 }

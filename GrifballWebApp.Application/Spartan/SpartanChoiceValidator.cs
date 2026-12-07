@@ -39,7 +39,28 @@ public static class SpartanChoiceValidator
         if (choice.Visor is not null && !catalog.Visors.Contains(choice.Visor, StringComparer.Ordinal))
             problems.Add($"There is no visor '{choice.Visor}'");
         problems.AddRange(WeaponProblems(choice, catalog));
+        problems.AddRange(BodyProblems(choice, core));
         return problems;
+    }
+
+    // Only the body options the core can show: the picker offers no others
+    private static IEnumerable<string> BodyProblems(SpartanChoice choice, SpartanCatalogCore core)
+    {
+        var body = core.Body ?? SpartanCatalogBody.Default;
+        var chosen = choice.WithChosenBody();
+        (string What, string? Value, IReadOnlyList<string> Offered)[] options =
+        [
+            ("body type", chosen.BodyType, body.BodyTypes),
+            ("left arm", chosen.LeftArm, body.LeftArm),
+            ("right arm", chosen.RightArm, body.RightArm),
+            ("left leg", chosen.LeftLeg, body.LeftLeg),
+            ("right leg", chosen.RightLeg, body.RightLeg),
+        ];
+        foreach (var (what, value, offered) in options)
+        {
+            if (value is not null && !offered.Contains(value, StringComparer.Ordinal))
+                yield return $"The core '{core.Name}' has no {what} '{value}'";
+        }
     }
 
     private static IEnumerable<string> WeaponProblems(SpartanChoice choice, SpartanCatalog catalog)

@@ -459,12 +459,14 @@ public sealed class SpartanRenderSource(
         var choice = plan.Choice!;
         var armor = choice.Armor?.ToDictionary(p => p.Key, p => p.Value) ?? [];
         var parts = (choice.Parts ?? []).Select(p => new SpartanPart(p.Region, p.Permutation)).ToList();
+        var body = choice.WithChosenBody();
         var files = new Dictionary<string, SpartanFileDto>();
         if (plan.Stance is int id)
         {
             var set = await client.SubmitSetAsync(new SpartanSetRequest
             {
                 Core = choice.Core, Armor = armor, Parts = parts, Coating = choice.Coating, Visor = choice.Visor, DisableDamage = choice.DisableDamage, Stance = id,
+                BodyType = body.BodyType, LeftArm = body.LeftArm, RightArm = body.RightArm, LeftLeg = body.LeftLeg, RightLeg = body.RightLeg,
                 Weapon = plan.Weapon, WeaponCoating = plan.WeaponCoating,
                 ExtraPoses = plan.ExtraPoses is { Count: > 0 } extra ? [.. extra] : null,
                 WeaponCoatings = plan.WeaponCoatings is { Count: > 0 } coatings ? coatings.ToDictionary(c => c.Key, c => c.Value) : null,
@@ -484,6 +486,7 @@ public sealed class SpartanRenderSource(
             var bytes = await client.RenderAsync(new SpartanLoadout
             {
                 Core = choice.Core, Armor = armor, Parts = parts, Coating = choice.Coating, Visor = choice.Visor, DisableDamage = choice.DisableDamage, Output = output, Framing = framing,
+                BodyType = body.BodyType, LeftArm = body.LeftArm, RightArm = body.RightArm, LeftLeg = body.LeftLeg, RightLeg = body.RightLeg,
                 ExtraPoses = model && plan.ExtraPoses is { Count: > 0 } extra ? [.. extra] : null,
                 WeaponCoatings = model && plan.WeaponCoatings is { Count: > 0 } coatings ? coatings.ToDictionary(c => c.Key, c => c.Value) : null,
             }, TimeSpan.FromSeconds(5), ct);
@@ -511,6 +514,11 @@ public sealed class SpartanRenderSource(
             ExtraPoses = (extraPoses ?? []).Order(),
             WeaponCoatings = (weaponCoatings ?? new Dictionary<string, string>()).OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key}={p.Value}"),
         });
+        // The body joins the key only when it is not the default, so a Spartan with the default body keeps the key (and the
+        // render) it had before bodies were rendered
+        var body = choice.WithChosenBody();
+        if (choice.HasChosenBody())
+            canonical += JsonSerializer.Serialize(new { body.BodyType, body.LeftArm, body.RightArm, body.LeftLeg, body.RightLeg });
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
     }
 }

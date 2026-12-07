@@ -76,7 +76,11 @@ public sealed class SpartanArmorMapper(IHaloInfiniteClient halo, HybridCache cac
             visor = catalog.Visors.FirstOrDefault(v => string.Equals(v, visorTitle, StringComparison.OrdinalIgnoreCase));
         var pose = await PoseOf(armor, ct);
 
-        return new MappedSpartan(new SpartanChoice(core.Name, pieces, null, coating, visor), pose.Stance, pose.WeaponTagId);
+        // The body Halo gives the player, as far as this core can show it
+        var choice = new SpartanChoice(core.Name, pieces, null, coating, visor,
+            BodyType: armor.BodyType, LeftArm: armor.LeftArm, RightArm: armor.RightArm, LeftLeg: armor.LeftLeg, RightLeg: armor.RightLeg)
+            .WithBodyOf(core.Body ?? SpartanCatalogBody.Default);
+        return new MappedSpartan(choice, pose.Stance, pose.WeaponTagId);
     }
 
     /// <summary>The stance of the armor row's action pose and the weapon it holds. Throws when Halo failed.</summary>

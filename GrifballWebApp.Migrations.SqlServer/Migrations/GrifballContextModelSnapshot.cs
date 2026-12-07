@@ -16,7 +16,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261207010122_AddMmrChanges";
+    public override string LastMigrationId => "20261207002608_AddHaloErrorsToGamertagChecks";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -4203,69 +4203,6 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                         }));
             });
 
-        modelBuilder.Entity("GrifballWebApp.Domain.Players.MmrChange", b =>
-            {
-                var mmrChangeID = b.Property<int>("MmrChangeID")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("int");
-
-                SqlServerPropertyBuilderExtensions.UseIdentityColumn(mmrChangeID);
-
-                b.Property<DateTime>("CreatedAt")
-                    .HasColumnType("datetime2");
-
-                b.Property<int?>("CreatedByID")
-                    .HasColumnType("int");
-
-                b.Property<int>("MmrAfter")
-                    .HasColumnType("int");
-
-                b.Property<int>("MmrBefore")
-                    .HasColumnType("int");
-
-                b.Property<DateTime>("ModifiedAt")
-                    .HasColumnType("datetime2");
-
-                b.Property<int?>("ModifiedByID")
-                    .HasColumnType("int");
-
-                b.Property<DateTime>("PeriodEnd")
-                    .ValueGeneratedOnAddOrUpdate()
-                    .HasColumnType("datetime2")
-                    .HasColumnName("PeriodEnd");
-
-                b.Property<DateTime>("PeriodStart")
-                    .ValueGeneratedOnAddOrUpdate()
-                    .HasColumnType("datetime2")
-                    .HasColumnName("PeriodStart");
-
-                b.Property<int>("Reason")
-                    .HasColumnType("int");
-
-                b.Property<int>("UserID")
-                    .HasColumnType("int");
-
-                b.HasKey("MmrChangeID");
-
-                b.HasIndex("UserID");
-
-                b.ToTable("MmrChanges", "Auth", t =>
-                    {
-                        t.HasCheckConstraint("CK_Auth_MmrChanges_Moves", "MmrBefore >= 0 AND MmrAfter >= 0 AND MmrBefore <> MmrAfter AND Reason IN (1, 2)");
-                    });
-
-                b.ToTable(tb => tb.IsTemporal(ttb =>
-                        {
-                            ttb.UseHistoryTable("MmrChangesHistory", "Auth");
-                            ttb
-                                .HasPeriodStart("PeriodStart")
-                                .HasColumnName("PeriodStart");
-                            ttb
-                                .HasPeriodEnd("PeriodEnd")
-                                .HasColumnName("PeriodEnd");
-                        }));
-            });
-
         modelBuilder.Entity("GrifballWebApp.Domain.Players.PasswordResetLink", b =>
             {
                 var id = b.Property<int>("Id")
@@ -5354,6 +5291,12 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                     .HasColumnType("bigint");
 
                 b.Property<DateTime>("CheckedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<bool>("HaloErrors")
+                    .HasColumnType("bit");
+
+                b.Property<DateTime?>("HaloErrorsSince")
                     .HasColumnType("datetime2");
 
                 b.Property<bool>("NoLongerResolves")
@@ -6897,17 +6840,6 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.Players.MmrAdjustment", b =>
-            {
-                b.HasOne("GrifballWebApp.Domain.Players.User", "User")
-                    .WithMany()
-                    .HasForeignKey("UserID")
-                    .OnDelete(DeleteBehavior.Restrict)
-                    .IsRequired();
-
-                b.Navigation("User");
-            });
-
-        modelBuilder.Entity("GrifballWebApp.Domain.Players.MmrChange", b =>
             {
                 b.HasOne("GrifballWebApp.Domain.Players.User", "User")
                     .WithMany()

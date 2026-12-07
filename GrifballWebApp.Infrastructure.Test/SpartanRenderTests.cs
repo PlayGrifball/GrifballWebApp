@@ -4,6 +4,7 @@ using SpartanCatalogRegion = GrifballWebApp.Application.Spartan.SpartanCatalogRe
 using SpartanCatalogPiece = GrifballWebApp.Application.Spartan.SpartanCatalogPiece;
 using SpartanCatalogWeapon = GrifballWebApp.Application.Spartan.SpartanCatalogWeapon;
 using SpartanCatalogPose = GrifballWebApp.Application.Spartan.SpartanCatalogPose;
+using SpartanCatalogBody = GrifballWebApp.Application.Spartan.SpartanCatalogBody;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -1268,6 +1269,44 @@ public class SpartanRenderTests : SqliteContextFixture
             Assert.That(SpartanRenderSource.KeyOf(new SpartanChoice("C", armor, [new(2, 1), new(1, 1)], "111"), 5, extraPoses: [1], weaponCoatings: new Dictionary<string, string> { ["Energy Sword"] = "9" }),
                 Is.Not.EqualTo(SpartanRenderSource.KeyOf(new SpartanChoice("C", armor, [new(2, 1), new(1, 1)], "111"), 5, extraPoses: [1])));
             Assert.That(SpartanRenderSource.KeyOf(new SpartanChoice("C", null, null), null), Has.Length.EqualTo(64));
+        }
+    }
+
+    [Test]
+    public void TheLoadoutKey_OfTheDefaultBody_IsTheKeyBeforeBodies_AndAnyOtherBodyChangesIt()
+    {
+        var plain = new SpartanChoice("C", null, null);
+        // KeyOf before bodies, for this choice: renders made then are not made again for a Spartan with the default body
+        const string before = "DE1BCD7936677DE438E21D8A9D5D012B25796033D5FC79C7109A08B5EBCEF9E1";
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(SpartanRenderSource.KeyOf(plain, null), Is.EqualTo(before));
+            Assert.That(SpartanRenderSource.KeyOf(plain with { BodyType = "Medium", LeftArm = "None", RightLeg = "" }, null), Is.EqualTo(before));
+            Assert.That(SpartanRenderSource.KeyOf(plain with { BodyType = "Small" }, null), Is.Not.EqualTo(before));
+            Assert.That(SpartanRenderSource.KeyOf(plain with { LeftArm = "Half" }, null),
+                Is.Not.EqualTo(SpartanRenderSource.KeyOf(plain with { RightArm = "Half" }, null)));
+        }
+    }
+
+    [Test]
+    public async Task AChosenBody_IsSentToTheRenderService_InEveryRender()
+    {
+        _catalogs = new FakeCatalogs(Catalog with
+        {
+            Cores = [Catalog.Cores[0] with { Body = new SpartanCatalogBody(["Small", "Medium"], ["None", "Full"], ["None"], ["None", "Full"], ["None"]) }],
+        });
+        await UserAsync(Choice with { BodyType = "Small", LeftArm = "Full", LeftLeg = "Full" });
+
+        await Source().RunAsync();
+
+        var sent = _service.Loadouts.Select(l => JsonElement.Parse(l)).ToList();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(sent, Has.Count.EqualTo(3));
+            Assert.That(sent.Select(l => $"{l.GetProperty("bodyType").GetString()}/{l.GetProperty("leftArm").GetString()}/{l.GetProperty("leftLeg").GetString()}"),
+                Is.All.EqualTo("Small/Full/Full"));
+            Assert.That(sent.Select(l => l.GetProperty("rightArm").ValueKind), Is.All.EqualTo(JsonValueKind.Null));
         }
     }
 

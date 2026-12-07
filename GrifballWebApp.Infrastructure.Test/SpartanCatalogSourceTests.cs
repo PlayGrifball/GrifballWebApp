@@ -14,7 +14,8 @@ namespace GrifballWebApp.Infrastructure.Test;
 public class SpartanCatalogSourceTests
 {
     private const string Json = """
-        {"cores":[{"name":"Mark VII","regions":[{"kind":"REGION","key":"helmet","region":100,"pieces":[{"permutation":1,"name":"Mark VII"},{"permutation":2,"name":null}]}]}],
+        {"cores":[{"name":"Mark VII","regions":[{"kind":"REGION","key":"helmet","region":100,"pieces":[{"permutation":1,"name":"Mark VII"},{"permutation":2,"name":null}]}],
+           "body":{"bodyTypes":["Small","Medium"],"leftArm":["None","Full"],"rightArm":["None"],"leftLeg":["None","Full"],"rightLeg":["None"]}}],
          "coatings":["111"],"visors":["Plain"],"pendingCores":["Chimera"],
          "weapons":[{"name":"VK78 Commando Rifle","coreType":"WeaponCommando","tags":[-40348340],"coatings":["5"]}],
          "poses":[{"name":"Ruthless War Club","stance":-1887947697,"weapon":"Gravity Hammer"}]}
@@ -66,7 +67,18 @@ public class SpartanCatalogSourceTests
             Assert.That(catalog.Visors, Is.EqualTo(new List<string> { "Plain" }));
             Assert.That(catalog.Weapons, Is.EqualTo(new List<GrifballWebApp.Application.Spartan.SpartanCatalogWeapon> { new("VK78 Commando Rifle", "WeaponCommando", [-40348340], ["5"]) }).Using(WeaponComparer));
             Assert.That(catalog.Poses, Is.EqualTo(new List<GrifballWebApp.Application.Spartan.SpartanCatalogPose> { new("Ruthless War Club", -1887947697, "Gravity Hammer") }));
+            var body = catalog.Cores.Single().Body!;
+            Assert.That(string.Join("|", new[] { body.BodyTypes, body.LeftArm, body.RightArm, body.LeftLeg, body.RightLeg }.Select(o => string.Join(",", o))),
+                Is.EqualTo("Small,Medium|None,Full|None|None,Full|None"));
         }
+    }
+
+    [Test]
+    public void ACoreFromAServiceWithoutBodies_HasNoBodyOptions()
+    {
+        var catalog = SpartanCatalogSource.Map(new PlayGrifball.InfiniteSpartanRender.Client.SpartanCatalog([new("Mark VII", [])], [], [], []));
+
+        Assert.That(catalog.Cores.Single().Body, Is.Null);
     }
 
     [Test]
