@@ -468,13 +468,18 @@ public class UserMergeService : IUserMergeService
                 throw new InvalidOperationException($"Both users joined Late League match {match.Id} while they were being merged; nothing was merged.");
         }
 
-        mergeTo.TakeLateLeagueRecordFrom(mergeFrom);
+        // The MMR the weighing moved, kept for the MMR's history
+        if (mergeTo.TakeLateLeagueRecordFrom(mergeFrom) is { } weighed)
+            _context.MmrChanges.Add(weighed);
 
-        // Staff's strikes against the source, and their MMR adjustments of it, are the target's (their user keys are restricted)
+        // Staff's strikes against the source, their MMR adjustments of it and its other MMR changes are the target's (their
+        // user keys are restricted)
         foreach (var strike in await _context.PlayerStrikes.Where(PlayerStrike.Of(mergeFrom.Id)).ToListAsync(ct))
             strike.ReassignTo(mergeTo.Id);
         foreach (var adjustment in await _context.MmrAdjustments.Where(a => a.UserID == mergeFrom.Id).ToListAsync(ct))
             adjustment.ReassignTo(mergeTo.Id);
+        foreach (var change in await _context.MmrChanges.Where(c => c.UserID == mergeFrom.Id).ToListAsync(ct))
+            change.ReassignTo(mergeTo.Id);
 
         var queued = await _context.QueuedPlayer.FirstOrDefaultAsync(QueuedPlayer.Of(mergeFrom.Id), ct);
         if (queued is not null)

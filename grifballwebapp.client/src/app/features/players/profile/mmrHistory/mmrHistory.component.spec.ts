@@ -34,7 +34,7 @@ describe('MmrHistoryComponent', () => {
       { at: '2026-10-02T01:00:00Z', mmr: 1055, change: 30, kind: 'Adjustment' },
       { at: '2026-10-03T01:00:00Z', mmr: 1040, change: -15, kind: 'Game' },
     ] });
-    expect(label()).toBe('Late League MMR from 1000 to 1040 over 2 games and 1 staff adjustment');
+    expect(label()).toBe('Late League MMR from 1000 to 1040 over 2 games and 1 other change (staff, low priority, merges)');
   });
 
   it('draws nothing for a player with no change kept, or no such player', async () => {

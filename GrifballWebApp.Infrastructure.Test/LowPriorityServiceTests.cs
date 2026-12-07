@@ -36,8 +36,11 @@ public class LowPriorityServiceTests : SqliteContextFixture
         var saved = await Context.Users.SingleAsync(u => u.Id == user.Id);
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(change, Is.EqualTo(new LowPriorityChange(LowPriorityResult.Given, 20)));
+            Assert.That((change!.Result, change.MmrForfeited), Is.EqualTo((LowPriorityResult.Given, 20)));
             Assert.That((saved.LowPriorityGames, saved.Losses, saved.MMR), Is.EqualTo((3, 1, User.StartingMMR - 20)));
+            // The forfeit's MMR is kept with it
+            Assert.That(Context.MmrChanges.Select(c => new { c.UserID, c.Reason, c.MmrBefore, c.MmrAfter }).Single(),
+                Is.EqualTo(new { UserID = user.Id, Reason = MmrChangeReason.LowPriorityForfeit, MmrBefore = User.StartingMMR, MmrAfter = User.StartingMMR - 20 }));
         }
     }
 

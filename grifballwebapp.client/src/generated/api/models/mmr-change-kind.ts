@@ -5,5 +5,5 @@
 /**
  * What moved a player's Late League MMR.
  */
-export type MmrChangeKind = 'Game' | 'Adjustment';
+export type MmrChangeKind = 'Game' | 'Adjustment' | 'LowPriority' | 'Merge';
 

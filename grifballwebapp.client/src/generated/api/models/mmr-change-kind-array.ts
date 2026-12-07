@@ -8,5 +8,7 @@ import { MmrChangeKind } from './mmr-change-kind';
  */
 export const MMR_CHANGE_KIND: MmrChangeKind[] = [
   'Game',
-  'Adjustment'
+  'Adjustment',
+  'LowPriority',
+  'Merge'
 ];

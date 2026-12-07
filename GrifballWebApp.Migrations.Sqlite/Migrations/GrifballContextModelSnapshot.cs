@@ -15,7 +15,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261206084718_StopRenamingToUnknown";
+    public override string LastMigrationId => "20261207010407_AddMmrChanges";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -7378,6 +7378,116 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.HasAnnotation("Grif:HistoryOf", "MmrAdjustments");
             });
 
+        modelBuilder.Entity("GrifballWebApp.Domain.Players.MmrChange", b =>
+            {
+                b.Property<int>("MmrChangeID")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("CreatedByID")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("MmrAfter")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("MmrBefore")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("ModifiedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("ModifiedByID")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("PeriodEnd")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("TEXT")
+                    .HasComputedColumnSql("'9999-12-31 23:59:59.9999999'", false);
+
+                b.Property<DateTime>("PeriodStart")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.')");
+
+                b.Property<int>("Reason")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("UserID")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("MmrChangeID");
+
+                b.HasIndex("UserID");
+
+                b.ToTable("MmrChanges", "Auth", t =>
+                    {
+                        t.HasTrigger("MmrChanges_History_Delete");
+
+                        t.HasTrigger("MmrChanges_History_Update");
+
+                        t.HasCheckConstraint("CK_Auth_MmrChanges_Moves", "MmrBefore >= 0 AND MmrAfter >= 0 AND MmrBefore <> MmrAfter AND Reason IN (1, 2)");
+                    });
+
+                b.HasAnnotation("Sqlite:UseSqlReturningClause", false);
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.Players.MmrChange.History", b =>
+            {
+                b.Property<DateTime?>("CreatedAt")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("CreatedAt");
+
+                b.Property<int?>("CreatedByID")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("CreatedByID");
+
+                b.Property<int?>("MmrAfter")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("MmrAfter");
+
+                b.Property<int?>("MmrBefore")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("MmrBefore");
+
+                b.Property<int?>("MmrChangeID")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("MmrChangeID");
+
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("ModifiedAt");
+
+                b.Property<int?>("ModifiedByID")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("ModifiedByID");
+
+                b.Property<DateTime>("PeriodEnd")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("PeriodStart")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("PeriodStart");
+
+                b.Property<int?>("Reason")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("Reason");
+
+                b.Property<int?>("UserID")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("UserID");
+
+                b.HasIndex("MmrChangeID", "PeriodEnd");
+
+                b.HasIndex("UserID", "PeriodEnd");
+
+                b.ToTable("MmrChangesHistory", "Auth");
+
+                b.HasAnnotation("Grif:HistoryOf", "MmrChanges");
+            });
+
         modelBuilder.Entity("GrifballWebApp.Domain.Players.PasswordResetLink", b =>
             {
                 b.Property<int>("Id")
@@ -11135,6 +11245,17 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.Players.MmrAdjustment", b =>
+            {
+                b.HasOne("GrifballWebApp.Domain.Players.User", "User")
+                    .WithMany()
+                    .HasForeignKey("UserID")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("User");
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.Players.MmrChange", b =>
             {
                 b.HasOne("GrifballWebApp.Domain.Players.User", "User")
                     .WithMany()

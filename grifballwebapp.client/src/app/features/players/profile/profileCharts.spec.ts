@@ -123,6 +123,19 @@ describe('profileCharts', () => {
     });
   });
 
+  it('pins every change no game made, and names it in the tooltip', () => {
+    const points = [
+      { at: '2026-10-01T01:00:00Z', mmr: 980, change: -20, kind: 'LowPriority' as const },
+      { at: '2026-10-02T01:00:00Z', mmr: 1000, change: 20, kind: 'Merge' as const },
+    ];
+    const option = mmrHistoryOption(1000, points)(DEFAULT_HUD_COLORS);
+    const series = (option.series as { markPoint: { data: { name: string; value: string }[] } }[])[0];
+    expect(series.markPoint.data.map(d => [d.name, d.value])).toEqual([['Low priority', '-20'], ['Merge', '+20']]);
+    const tooltip = (option.tooltip as { formatter: (p: unknown) => string }).formatter;
+    expect(tooltip([{ value: [Date.parse(points[0].at), 980] }])).toContain('(-20, low-priority forfeit)');
+    expect(tooltip([{ value: [Date.parse(points[1].at), 1000] }])).toContain('(+20, accounts merged)');
+  });
+
   describe('activity', () => {
     const days = [{ date: '2025-12-30', games: 2 }, { date: '2026-01-02', games: 5 }, { date: '2026-03-01', games: 1 }];
 

@@ -1,5 +1,6 @@
 using GrifballWebApp.Application.Database;
 using GrifballWebApp.Application.Scheduler;
+using GrifballWebApp.Domain.Players;
 using Microsoft.EntityFrameworkCore;
 
 namespace GrifballWebApp.Application.Profile;
@@ -18,6 +19,10 @@ public enum MmrChangeKind
     Game = 1,
     /// <summary>A staff adjustment.</summary>
     Adjustment = 2,
+    /// <summary>The game going on low priority forfeits: a loss.</summary>
+    LowPriority = 3,
+    /// <summary>A merge of two accounts, which weighs their MMR by their games.</summary>
+    Merge = 4,
 }
 
 /// <summary>A player's Late League MMR after a game or an adjustment.</summary>
@@ -80,12 +85,14 @@ public class ProfileChartsService
 
     /// <summary>
     /// The user's Late League MMR over time: each decided game's change and each staff adjustment, in order, worked back
-    /// from the MMR they have now, and from each adjustment's own before and after (which are kept). Null for no such user.
+    /// from the MMR they have now, and from the before and after kept with each adjustment, low-priority forfeit and merge.
+    /// Null for no such user.
     /// </summary>
     /// <remarks>
-    /// What isn't kept can't be drawn: a game from before changes were kept, the MMR a low-priority penalty forfeits, an
-    /// account merge's averaging. Anchoring at each adjustment keeps such a gap to the stretch it is in. A game is placed when
-    /// it started (when it was decided isn't kept), so an adjustment made while it was played can come out after it.
+    /// What isn't kept can't be drawn: a game from before changes were kept, a low-priority forfeit or a merge from before
+    /// those were (<see cref="MmrChange"/>). Anchoring at each adjustment, forfeit and merge keeps such a gap to the stretch it
+    /// is in. A game is placed when it started (when it was decided isn't kept), so a change made while it was played can come
+    /// out after it.
     /// </remarks>
     public async Task<MmrHistoryDto?> GetMmrHistoryAsync(int userID, CancellationToken ct = default)
     {
@@ -111,7 +118,15 @@ public class ProfileChartsService
                 .ToListAsync(ct))
             .Select(a => (a.At, Change: a.MmrAfter - a.MmrBefore, Kind: MmrChangeKind.Adjustment, Before: (int?)a.MmrBefore, After: (int?)a.MmrAfter));
 
-        var changes = games.Concat(adjustments).OrderBy(c => c.At).ThenBy(c => c.Kind).ToList();
+        // Low-priority forfeits and merges, kept since they were (#599): their own before and after too
+        var others = (await _context.MmrChanges.AsNoTracking()
+                .Where(c => c.UserID == userID)
+                .Select(c => new { c.CreatedAt, c.Reason, c.MmrBefore, c.MmrAfter })
+                .ToListAsync(ct))
+            .Select(c => (At: c.CreatedAt, Change: c.MmrAfter - c.MmrBefore, Kind: c.Reason == MmrChangeReason.Merge ? MmrChangeKind.Merge : MmrChangeKind.LowPriority,
+                Before: (int?)c.MmrBefore, After: (int?)c.MmrAfter));
+
+        var changes = games.Concat(adjustments).Concat(others).OrderBy(c => c.At).ThenBy(c => c.Kind).ToList();
         var points = new MmrPointDto[changes.Count];
         var mmr = current.Value;
         for (var i = changes.Count - 1; i >= 0; i--)

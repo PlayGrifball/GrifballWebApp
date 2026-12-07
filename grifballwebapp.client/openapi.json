@@ -18131,7 +18131,9 @@
       "MmrChangeKind": {
         "enum": [
           "Game",
-          "Adjustment"
+          "Adjustment",
+          "LowPriority",
+          "Merge"
         ],
         "type": "string",
         "description": "What moved a player's Late League MMR."

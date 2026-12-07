@@ -4,7 +4,7 @@ import { plural } from '@shared/pageMeta';
 import { mmrHistoryOption } from '../profileCharts';
 import { MmrHistoryStore } from './mmrHistory.store';
 
-/** A player's Late League MMR over time, game by game, staff adjustments pinned. Nothing for a player with no change kept. */
+/** A player's Late League MMR over time, game by game, each change no game made (staff's, a low-priority forfeit, a merge) pinned. Nothing for a player with no change kept. */
 @Component({
   selector: 'app-mmr-history',
   imports: [ChartComponent],
@@ -33,10 +33,10 @@ export class MmrHistoryComponent {
     const history = this.store.data();
     if (!history?.points.length) return null;
     const games = history.points.filter(p => p.kind === 'Game').length;
-    const adjustments = history.points.length - games;
+    const others = history.points.length - games;
     return {
       option: mmrHistoryOption(history.start, history.points),
-      label: `Late League MMR from ${history.start} to ${history.current} over ${plural(games, 'game')} and ${plural(adjustments, 'staff adjustment')}`,
+      label: `Late League MMR from ${history.start} to ${history.current} over ${plural(games, 'game')} and ${plural(others, 'other change')} (staff, low priority, merges)`,
     };
   });
 

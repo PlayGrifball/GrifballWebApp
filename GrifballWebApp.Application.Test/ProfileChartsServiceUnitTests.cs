@@ -3,6 +3,9 @@ using GrifballWebApp.Application.Test.TestDoubles;
 using GrifballWebApp.Domain.Halo;
 using GrifballWebApp.Domain.LateLeague;
 using GrifballWebApp.Domain.Players;
+using GrifballWebApp.Domain.Shared;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using NSubstitute;
 
 namespace GrifballWebApp.Application.Test;
 
@@ -15,6 +18,9 @@ internal sealed class ProfileChartsServiceUnitTests : ApplicationDbContextTests
     private const long BobXuid = 20;
 
     private ProfileChartsService _service = null!;
+
+    /// <summary>The audit stamps the app's context sets: an MMR change's time is when it was made (its CreatedAt).</summary>
+    protected override IReadOnlyList<IInterceptor> Interceptors => [new AuditInterceptor(Substitute.For<ICurrentUserService>())];
 
     [SetUp]
     public async Task SetUp()
@@ -114,6 +120,27 @@ internal sealed class ProfileChartsServiceUnitTests : ApplicationDbContextTests
 
         // From 1040 now: 1010 after the adjustment (its own after), 980 before it, so 955 before the first game
         Assert.That((history!.Start, string.Join(",", history.Points.Select(p => p.Mmr))), Is.EqualTo((955, "980,1010,1040")));
+    }
+
+    [Test]
+    public async Task GetMmrHistoryAsync_DrawsALowPriorityForfeit_FromWhatWasKeptOfIt()
+    {
+        // Alice at 1040 goes on low priority: the forfeited game takes 20, kept as an MMR change
+        var game = MatchedMatch.Start([1], [2], Utc(10, 1, 1));
+        game.RecordMmrChange(1, 40);
+        Context.MatchedMatches.Add(game);
+        var alice = Context.Users.Local.Single(u => u.Id == 1);
+        var forfeit = alice.SetLowPriority(2, new LateLeagueRules(KFactor: 32, WinThreshold: 3, BonusPerWin: 10, MaxBonus: 20, LossThreshold: 3, PenaltyPerLoss: 10, MaxPenalty: 20));
+        Context.MmrChanges.Add(forfeit.MmrChange!);
+        await Context.SaveChangesAsync();
+
+        var history = await _service.GetMmrHistoryAsync(1);
+
+        Assert.That(history!.Points.Select(p => (p.Mmr, p.Change, p.Kind)), Is.EqualTo(new[]
+        {
+            (1040, 40, MmrChangeKind.Game),
+            (1020, -20, MmrChangeKind.LowPriority),
+        }));
     }
 
     [Test]

@@ -139,9 +139,16 @@ export function signed(change: number): string {
 }
 
 /** A change of a player's MMR, as the MMR history gives it. */
-export type MmrPoint = { at: string; mmr: number; change: number; kind: 'Game' | 'Adjustment' };
+export type MmrPoint = { at: string; mmr: number; change: number; kind: 'Game' | 'Adjustment' | 'LowPriority' | 'Merge' };
 
-/** The MMR over time as a step line, from where it started, each staff adjustment pinned with its change. */
+/** What a change no game made was, as the chart pins and tells it. */
+const NOT_A_GAME: Record<Exclude<MmrPoint['kind'], 'Game'>, { pin: string; said: string }> = {
+  Adjustment: { pin: 'Adjustment', said: 'staff adjustment' },
+  LowPriority: { pin: 'Low priority', said: 'low-priority forfeit' },
+  Merge: { pin: 'Merge', said: 'accounts merged' },
+};
+
+/** The MMR over time as a step line, from where it started, each change no game made (staff's, a forfeit, a merge) pinned with its change. */
 export function mmrHistoryOption(start: number, points: readonly MmrPoint[]): ChartOption {
   const first = points[0];
   const line = [...(first ? [[Date.parse(first.at) - 1, start]] : []), ...points.map(p => [Date.parse(p.at), p.mmr])];
@@ -151,8 +158,8 @@ export function mmrHistoryOption(start: number, points: readonly MmrPoint[]): Ch
       formatter: (params: unknown) => {
         const [time, mmr] = (params as { value: number[] }[])[0].value;
         const point = points.find(p => Date.parse(p.at) === time);
-        const byStaff = point?.kind === 'Adjustment' ? ', staff adjustment' : '';
-        const change = point ? ` (${signed(point.change)}${byStaff})` : '';
+        const what = point && point.kind !== 'Game' ? ', ' + NOT_A_GAME[point.kind].said : '';
+        const change = point ? ` (${signed(point.change)}${what})` : '';
         return `${new Date(time).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}<br>MMR <b>${mmr}</b>${change}`;
       },
     },
@@ -166,9 +173,9 @@ export function mmrHistoryOption(start: number, points: readonly MmrPoint[]): Ch
       markPoint: {
         symbolSize: 40, itemStyle: { color: colors.gold },
         label: { color: '#111', fontFamily: colors.font, fontWeight: 700 },
-        data: points.filter(p => p.kind === 'Adjustment').map(p => ({
-          name: 'Adjustment', coord: [Date.parse(p.at), p.mmr], value: signed(p.change),
-        })),
+        data: points.flatMap(p => p.kind === 'Game' ? [] : [{
+          name: NOT_A_GAME[p.kind].pin, coord: [Date.parse(p.at), p.mmr], value: signed(p.change),
+        }]),
       },
     }],
   });
