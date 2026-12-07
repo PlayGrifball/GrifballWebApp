@@ -6663,7 +6663,7 @@
                     "$ref": "#/components/schemas/SpartanChoice"
                   }
                 ],
-                "description": "A Spartan as a player chose it: the core, pieces by region key, pieces by ids, the coating, the visor and whether the damage and grime layer is left off (it is, unless chosen otherwise), and per weapon (by name) the coating it wears when a stance holds it. Anything left out is the core's default (a weapon's: the coating equipped in Halo)."
+                "description": "A Spartan as a player chose it: the core, pieces by region key, pieces by ids, the coating, the visor and whether the damage and grime layer is left off (it is, unless chosen otherwise), per weapon (by name) the coating it wears when a stance holds it, and the body (Halo's body type: Small, Medium or Large; each arm's prosthetic: None, Extremity, Half or Full; each leg's: None or Full). Anything left out is the core's default (a weapon's: the coating equipped in Halo; the body: Medium, no prosthetics)."
               }
             }
           }
@@ -22020,8 +22020,53 @@
         "additionalProperties": false,
         "description": "What the render service says a loadout may name. GrifballWebApp.Application.Spartan.SpartanCatalog.PendingCores are still being prepared there."
       },
+      "SpartanCatalogBody": {
+        "required": [
+          "bodyTypes",
+          "leftArm",
+          "leftLeg",
+          "rightArm",
+          "rightLeg"
+        ],
+        "type": "object",
+        "properties": {
+          "bodyTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "leftArm": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rightArm": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "leftLeg": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rightLeg": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "What a core's body can be: its body types and each limb's prosthetics, each list starting with the default (Medium, None) and holding only the options the core has pieces for."
+      },
       "SpartanCatalogCore": {
         "required": [
+          "body",
           "name",
           "regions"
         ],
@@ -22035,9 +22080,19 @@
             "items": {
               "$ref": "#/components/schemas/SpartanCatalogRegion"
             }
+          },
+          "body": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpartanCatalogBody"
+              }
+            ],
+            "description": "What a core's body can be: its body types and each limb's prosthetics, each list starting with the default (Medium, None) and holding only the options the core has pieces for.",
+            "nullable": true
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "A core: its regions, and the body types and prosthetics it can show (null: the default body only)."
       },
       "SpartanCatalogPiece": {
         "required": [
@@ -22146,10 +22201,15 @@
       "SpartanChoice": {
         "required": [
           "armor",
+          "bodyType",
           "coating",
           "core",
           "disableDamage",
+          "leftArm",
+          "leftLeg",
           "parts",
+          "rightArm",
+          "rightLeg",
           "visor",
           "weaponCoatings"
         ],
@@ -22189,10 +22249,30 @@
               "type": "string"
             },
             "nullable": true
+          },
+          "bodyType": {
+            "type": "string",
+            "nullable": true
+          },
+          "leftArm": {
+            "type": "string",
+            "nullable": true
+          },
+          "rightArm": {
+            "type": "string",
+            "nullable": true
+          },
+          "leftLeg": {
+            "type": "string",
+            "nullable": true
+          },
+          "rightLeg": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false,
-        "description": "A Spartan as a player chose it: the core, pieces by region key, pieces by ids, the coating, the visor and whether the damage and grime layer is left off (it is, unless chosen otherwise), and per weapon (by name) the coating it wears when a stance holds it. Anything left out is the core's default (a weapon's: the coating equipped in Halo)."
+        "description": "A Spartan as a player chose it: the core, pieces by region key, pieces by ids, the coating, the visor and whether the damage and grime layer is left off (it is, unless chosen otherwise), per weapon (by name) the coating it wears when a stance holds it, and the body (Halo's body type: Small, Medium or Large; each arm's prosthetic: None, Extremity, Half or Full; each leg's: None or Full). Anything left out is the core's default (a weapon's: the coating equipped in Halo; the body: Medium, no prosthetics)."
       },
       "SpartanPartChoice": {
         "required": [
@@ -22234,7 +22314,7 @@
                 "$ref": "#/components/schemas/SpartanChoice"
               }
             ],
-            "description": "A Spartan as a player chose it: the core, pieces by region key, pieces by ids, the coating, the visor and whether the damage and grime layer is left off (it is, unless chosen otherwise), and per weapon (by name) the coating it wears when a stance holds it. Anything left out is the core's default (a weapon's: the coating equipped in Halo).",
+            "description": "A Spartan as a player chose it: the core, pieces by region key, pieces by ids, the coating, the visor and whether the damage and grime layer is left off (it is, unless chosen otherwise), per weapon (by name) the coating it wears when a stance holds it, and the body (Halo's body type: Small, Medium or Large; each arm's prosthetic: None, Extremity, Half or Full; each leg's: None or Full). Anything left out is the core's default (a weapon's: the coating equipped in Halo; the body: Medium, no prosthetics).",
             "nullable": true
           },
           "hasEquippedSet": {

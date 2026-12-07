@@ -4,16 +4,21 @@
 import { SpartanPartChoice } from '../models/spartan-part-choice';
 
 /**
- * A Spartan as a player chose it: the core, pieces by region key, pieces by ids, the coating, the visor and whether the damage and grime layer is left off (it is, unless chosen otherwise), and per weapon (by name) the coating it wears when a stance holds it. Anything left out is the core's default (a weapon's: the coating equipped in Halo).
+ * A Spartan as a player chose it: the core, pieces by region key, pieces by ids, the coating, the visor and whether the damage and grime layer is left off (it is, unless chosen otherwise), per weapon (by name) the coating it wears when a stance holds it, and the body (Halo's body type: Small, Medium or Large; each arm's prosthetic: None, Extremity, Half or Full; each leg's: None or Full). Anything left out is the core's default (a weapon's: the coating equipped in Halo; the body: Medium, no prosthetics).
  */
 export interface SpartanChoice {
   armor: ({
 [key: string]: string;
 }) | null;
+  bodyType: string | null;
   coating: string | null;
   core: string;
   disableDamage: boolean;
+  leftArm: string | null;
+  leftLeg: string | null;
   parts: Array<SpartanPartChoice> | null;
+  rightArm: string | null;
+  rightLeg: string | null;
   visor: string | null;
   weaponCoatings: ({
 [key: string]: string;

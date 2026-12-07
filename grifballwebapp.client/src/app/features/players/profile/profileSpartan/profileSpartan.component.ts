@@ -6,12 +6,12 @@ import type { SpartanCatalogCore, SpartanCatalogWeapon, SpartanChoice } from '@a
 import { SpartanPickerComponent } from '../spartanPicker/spartanPicker.component';
 import { SpartanShowcaseComponent } from '../spartanShowcase/spartanShowcase.component';
 import { ProfileSpartanStore } from './profileSpartan.store';
-import { coatingOptions, keeping, namedOptions, pieceGroups, PickerOption } from './spartanOptions';
+import { BodyField, bodyFields, bodyPickers, coatingOptions, keeping, namedOptions, pieceGroups, PickerOption } from './spartanOptions';
 
 /** Grifball's own weapons: every rendered model also holds them, in the poses that carry them. */
 const GRIFBALL_WEAPONS = ['Gravity Hammer', 'Energy Sword'];
 
-/** The signed-in user's Spartan on their profile: the files rendered for them, and a choice of core, pieces, coating, visor and weapon coatings that replaces their equipped set. */
+/** The signed-in user's Spartan on their profile: the files rendered for them, and a choice of core, pieces, coating, visor, body and weapon coatings that replaces their equipped set. */
 @Component({
   selector: 'app-profile-spartan',
   imports: [DatePipe, ReactiveFormsModule, SpartanPickerComponent, SpartanShowcaseComponent],
@@ -38,6 +38,14 @@ export class ProfileSpartanComponent implements OnInit {
     visor: new FormControl('', { nonNullable: true }),
     disableDamage: new FormControl(true, { nonNullable: true }),
     weaponCoatings: new FormRecord<FormControl<string>>({}),
+    /** The body: Halo's body type and each limb's prosthetic, empty for the default (Medium, None). */
+    body: new FormGroup({
+      bodyType: new FormControl('', { nonNullable: true }),
+      leftArm: new FormControl('', { nonNullable: true }),
+      rightArm: new FormControl('', { nonNullable: true }),
+      leftLeg: new FormControl('', { nonNullable: true }),
+      rightLeg: new FormControl('', { nonNullable: true }),
+    }),
   });
   /** The pieces the open form starts from, by region key, for the controls a region's arrival creates. */
   private readonly seed = signal<Record<string, string>>({});
@@ -53,6 +61,8 @@ export class ProfileSpartanComponent implements OnInit {
     const names = [...new Set([this.profile()?.weapon, ...GRIFBALL_WEAPONS].filter((n): n is string => !!n))];
     return names.map(n => weapons.find(w => w.name === n)).filter((w): w is SpartanCatalogWeapon => !!w);
   });
+  /** The body controls the core offers: a core without (say) body types shows no body type control. */
+  readonly bodyPickers = computed(() => bodyPickers(this.selectedCore()?.body));
   /** The controls for the core's pieces, which the choice can pick by name. */
   readonly groups = computed(() => pieceGroups(this.selectedCore()?.regions ?? [], this.seed()));
 
@@ -98,6 +108,8 @@ export class ProfileSpartanComponent implements OnInit {
     this.form.controls.coating.setValue(choice?.coating ?? '');
     this.form.controls.visor.setValue(choice?.visor ?? '');
     this.form.controls.disableDamage.setValue(choice?.disableDamage ?? true);
+    for (const field of bodyFields)
+      this.form.controls.body.controls[field].setValue(choice?.[field] ?? '');
     for (const name of Object.keys(this.form.controls.weaponCoatings.controls))
       this.form.controls.weaponCoatings.removeControl(name);
     this.syncWeaponCoatings();
@@ -113,7 +125,7 @@ export class ProfileSpartanComponent implements OnInit {
   }
 
   save(): void {
-    const { core, coating, visor, disableDamage, armor, weaponCoatings } = this.form.getRawValue();
+    const { core, coating, visor, disableDamage, armor, weaponCoatings, body } = this.form.getRawValue();
     const choice: SpartanChoice = {
       core,
       armor: this.armorOf(armor),
@@ -122,6 +134,7 @@ export class ProfileSpartanComponent implements OnInit {
       visor: visor || null,
       disableDamage,
       weaponCoatings: this.weaponCoatings(weaponCoatings),
+      ...this.bodyOf(body),
     };
     this.store.save(choice);
     this.editing.set(false);
@@ -146,6 +159,15 @@ export class ProfileSpartanComponent implements OnInit {
         delete coatings[weapon];
     }
     return Object.keys(coatings).length ? coatings : null;
+  }
+
+  /** The body picked, as far as the chosen core offers it: a pick a core switched from offered is left out (its default). */
+  private bodyOf(picked: Record<BodyField, string>): Record<BodyField, string | null> {
+    const offered = this.bodyPickers();
+    return Object.fromEntries(bodyFields.map(field => {
+      const value = picked[field];
+      return [field, offered.some(p => p.id === field && p.options.some(o => o.value === value)) ? value : null];
+    })) as Record<BodyField, string | null>;
   }
 
   /** An id for a weapon's picker. */

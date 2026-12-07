@@ -5,10 +5,13 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import type { SpartanCatalog, SpartanChoice, SpartanProfileDto } from '@api/models';
 import { ProfileSpartanStore } from './profileSpartan.store';
 
+/** A choice with the default body (Medium, no prosthetics). */
+const noBody = { bodyType: null, leftArm: null, rightArm: null, leftLeg: null, rightLeg: null };
+
 const stateUrl = '/api/me/spartan';
 const profile: SpartanProfileDto = { choice: null, files: ['neutral-body'], hasEquippedSet: true, progress: null, queuePosition: null, retryAt: null, renderError: null, renderState: 'Done', renderedAt: '2026-11-20T10:00:00Z', weapon: null };
-const catalog: SpartanCatalog = { coatings: ['Ash'], cores: [{ name: 'Mark VII', regions: [] }], pendingCores: [], visors: ['Mirror'], weapons: null, poses: null };
-const choice: SpartanChoice = { core: 'Mark VII', armor: { helmet: 'Eod' }, parts: null, coating: null, visor: null, disableDamage: false, weaponCoatings: null };
+const catalog: SpartanCatalog = { coatings: ['Ash'], cores: [{ name: 'Mark VII', regions: [], body: null }], pendingCores: [], visors: ['Mirror'], weapons: null, poses: null };
+const choice: SpartanChoice = { core: 'Mark VII', armor: { helmet: 'Eod' }, parts: null, coating: null, visor: null, disableDamage: false, weaponCoatings: null, ...noBody };
 const refused = [{ title: 'Refused', detail: 'No.' }, { status: 400, statusText: 'Bad Request', headers: { 'Content-Type': 'application/problem+json' } }] as const;
 
 describe('ProfileSpartanStore', () => {
