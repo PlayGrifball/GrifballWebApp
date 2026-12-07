@@ -1130,8 +1130,8 @@ export async function settled(page: Page, limits: { animationsMs?: number; still
       throw new Error(`The page did not settle in ${ANIMATIONS_MS} ms: still animating ${going.join(', ')}`, { cause: error });
   }
   try {
-    await page.waitForFunction(() => [...document.querySelectorAll('app-chart')].every(chart =>
-      chart.getAttribute('data-chart') === 'drawn' || chart.getAttribute('data-chart') === 'failed'), undefined, { timeout: ANIMATIONS_MS });
+    await page.waitForFunction(() => [...document.querySelectorAll<HTMLElement>('app-chart')].every(chart =>
+      chart.dataset['chart'] === 'drawn' || chart.dataset['chart'] === 'failed'), undefined, { timeout: ANIMATIONS_MS });
   } catch (error) {
     if (!(error instanceof Error) || error.name !== 'TimeoutError')
       throw error;
