@@ -764,7 +764,9 @@ public enum RegionChoice
     KeptChosen,
 }
 
-/// <summary>What <see cref="User.SetLowPriority"/> did, and the MMR the forfeit it began with took (0 for none).</summary>
+/// <summary>What <see cref="User.SetLowPriority"/> did, and the MMR the forfeit it began with took.</summary>
+/// <param name="Result">Given, changed, lifted, or unchanged.</param>
+/// <param name="MmrForfeited">The MMR the forfeit took; 0 for none.</param>
 /// <param name="MmrChange">The record of the MMR the forfeit took, for the caller to add; null when it took none.</param>
 public sealed record LowPriorityChange(LowPriorityResult Result, int MmrForfeited, MmrChange? MmrChange = null);
 

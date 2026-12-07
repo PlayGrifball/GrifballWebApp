@@ -23,7 +23,7 @@ public class MmrChange : AuditableEntity
     private MmrChange() { }
 
     /// <summary>The record of the user <paramref name="userID"/>'s MMR moved from <paramref name="before"/> to <paramref name="after"/>.</summary>
-    internal static MmrChange Record(int userID, MmrChangeReason reason, int before, int after)
+    public static MmrChange Record(int userID, MmrChangeReason reason, int before, int after)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(before);
         ArgumentOutOfRangeException.ThrowIfNegative(after);

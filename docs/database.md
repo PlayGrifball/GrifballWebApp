@@ -16,7 +16,7 @@ fails when they differ from it. After a model change, run it with `GRIF_UPDATE_D
 
 ### Auth
 
-Identity (users, roles, claims, logins, tokens), password resets, user merges, the staff audit log, the chat's choices and spend, data protection keys (15 tables).
+Identity (users, roles, claims, logins, tokens), password resets, user merges, the staff audit log, the chat's choices and spend, data protection keys (16 tables).
 
 ```mermaid
 erDiagram
@@ -36,6 +36,10 @@ erDiagram
     }
     MmrAdjustments {
         int MmrAdjustmentID PK
+        int UserID FK
+    }
+    MmrChanges {
+        int MmrChangeID PK
         int UserID FK
     }
     PasswordResetLinks {
@@ -94,6 +98,7 @@ erDiagram
     Roles ||--o{ RoleClaims : "RoleId"
     Roles ||--o{ UserRoles : "RoleId"
     Users ||--o{ MmrAdjustments : "UserID"
+    Users ||--o{ MmrChanges : "UserID"
     Users ||--o{ PasswordResetLinks : "UserId"
     Users ||--o{ StaffActions : "ActorUserID"
     Users ||--o{ UserClaims : "UserId"
