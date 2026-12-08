@@ -36,7 +36,7 @@ public class OpenApiSpikeVariantsTests
     }
 
     [Test]
-    public async Task Attach_OpenApiVariants()
+    public async Task Attach_OpenApiVariants_Succeeds()
     {
         var connection = TestDatabase.ConnectionString(SetUpFixture.DatabaseContainer, $"OpenApiSpike_{Guid.NewGuid():N}");
         var settings = new Dictionary<string, string?>
@@ -49,6 +49,7 @@ public class OpenApiSpikeVariantsTests
         };
         try
         {
+            Assert.That(connection, Is.Not.Empty);
             await Attach(settings, "openapi-3.1.json", "v1", services =>
                 services.PostConfigure<OpenApiOptions>("v1", o => o.OpenApiVersion = OpenApiSpecVersion.OpenApi3_1));
             await Attach(settings, "openapi-3.0.json", "v1", services =>
@@ -82,5 +83,6 @@ public class OpenApiSpikeVariantsTests
         var path = Path.Combine(TestContext.CurrentContext.WorkDirectory, file);
         await File.WriteAllTextAsync(path, response.IsSuccessStatusCode ? OpenApiSnapshot.Normalize(body) : $"{response.StatusCode}\n{body}");
         TestContext.AddTestAttachment(path);
+        Assert.That(response.IsSuccessStatusCode, Is.True, $"{file}: {response.StatusCode}");
     }
 }
