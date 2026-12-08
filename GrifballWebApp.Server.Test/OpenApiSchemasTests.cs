@@ -594,7 +594,7 @@ public class BuiltInGeneratorGapTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(((OpenApiSchema)result).Items, Is.InstanceOf<OpenApiSchemaReference>());
-            Assert.That(document.Components!.Schemas!.Keys, Is.EquivalentTo(new[] { "Parent", "Child" }));
+            Assert.That(document.Components!.Schemas!.Keys, Does.Contain("Parent").And.Contain("Child").And.Count.EqualTo(2));
             Assert.That(parent.Properties!["child"].OneOf, Has.Count.EqualTo(2));
         }
     }
