@@ -6,7 +6,7 @@ import type { SpartanCatalogCore, SpartanCatalogWeapon, SpartanChoice } from '@a
 import { SpartanPickerComponent } from '../spartanPicker/spartanPicker.component';
 import { SpartanShowcaseComponent } from '../spartanShowcase/spartanShowcase.component';
 import { ProfileSpartanStore } from './profileSpartan.store';
-import { BodyField, bodyFields, bodyPickers, coatingOptions, keeping, namedOptions, pieceGroups, PickerOption } from './spartanOptions';
+import { BodyField, bodyFields, bodyPickers, coatingOptions, coreOptions, keeping, namedOptions, pieceGroups, PickerOption } from './spartanOptions';
 
 /** Grifball's own weapons: every rendered model also holds them, in the poses that carry them. */
 const GRIFBALL_WEAPONS = ['Gravity Hammer', 'Energy Sword'];
@@ -71,7 +71,7 @@ export class ProfileSpartanComponent implements OnInit {
   readonly armorPickers = computed(() => this.groups().map(g => ({ ...g, key: `${this.generation()}:${g.id}` })));
   readonly weaponPickers = computed(() => this.coatableWeapons().map(w => ({ ...w, key: `${this.generation()}:${w.name}` })));
 
-  readonly coreOptions = computed<PickerOption[]>(() => this.cores().map(c => ({ value: c.name, name: c.name, image: null })));
+  readonly coreOptions = computed<PickerOption[]>(() => coreOptions(this.cores().map(c => c.name), this.items() ?? []));
   readonly pieceOptions = computed(() => new Map(this.groups().map(g => [g.id, namedOptions(g.pieces, this.items() ?? [], g.type)])));
   readonly armorCoatings = computed(() =>
     keeping(coatingOptions(this.catalog()?.coatings ?? [], this.items() ?? [], 'ArmorCoating'), this.profile()?.choice?.coating ?? ''));

@@ -15,6 +15,7 @@ const items: HaloItemDto[] = [
   { id: 2, type: 'WeaponCoating', name: 'Five', styleId: 5, hasImage: false },
   { id: 3, type: 'WeaponCoating', name: 'Six', styleId: 6, hasImage: false },
   { id: 4, type: 'WeaponCoating', name: 'Eight', styleId: 8, hasImage: false },
+  { id: 9, type: 'ArmorCore', name: 'MK VII', styleId: null, hasImage: true },
 ];
 const catalog: SpartanCatalog = {
   coatings: ['3'],
@@ -203,6 +204,12 @@ describe('ProfileSpartanComponent', () => {
     expect(trigger('#spartan-coating').textContent).toContain('Ashen');
     expect(picked('#spartan-visor')).toBe('Mirror');
     expect(el().querySelector<HTMLInputElement>('#spartan-disable-damage')!.checked).toBeTrue();
+  });
+
+  it('pictures the cores Halo has an item for, and the others not', async () => {
+    await openForm(profile());
+    expect(fixture.componentInstance.coreOptions().map(o => [o.value, o.image])).toEqual(
+      [['Mark VII', '/api/spartan/items/9/image'], ...catalog.cores.slice(1).map(c => [c.name, null])]);
   });
 
   it('keeps Save off until a core is picked, and offers only named pieces of regions', async () => {

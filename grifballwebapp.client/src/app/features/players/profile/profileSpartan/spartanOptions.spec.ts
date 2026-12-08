@@ -1,5 +1,5 @@
 import type { HaloItemDto, SpartanCatalogRegion } from '@api/models';
-import { bodyPickers, coatingOptions, keeping, namedOptions, pieceGroups } from './spartanOptions';
+import { bodyPickers, coatingOptions, coreKey, coreOptions, keeping, namedOptions, pieceGroups } from './spartanOptions';
 
 const region = (key: string, ...names: (string | null)[]): SpartanCatalogRegion =>
   ({ kind: 'REGION', key, region: 1, pieces: names.map((name, i) => ({ name, permutation: i })) });
@@ -76,5 +76,33 @@ describe('spartanOptions', () => {
     expect(pickers[1]).toEqual(jasmine.objectContaining({ label: 'Right leg', emptyLabel: 'No prosthetic' }));
     expect(pickers[1].options).toEqual([{ value: 'Full', name: 'Prosthetic leg', image: null }]);
     expect(bodyPickers(null)).toEqual([]);
+  });
+
+  it('compares core names without case, punctuation, "MK" for "Mark" or a trailing "Core"', () => {
+    expect(['Mark VII', 'MK VII', 'mk. vii core', 'Mark V [B]', 'Mark V (B) Core'].map(coreKey))
+      .toEqual(['mark vii', 'mark vii', 'mark vii', 'mark v b', 'mark v b']);
+  });
+
+  it('pictures each core by Halo\'s core item of its name, leaving the others without', () => {
+    const options = coreOptions(['Mark VII', 'Mark V [B]', 'Yoroi', 'Chimera'], [
+      item(1, 'ArmorCore', 'MK VII'), item(2, 'ArmorCore', 'Mark V (B) Core'), item(3, 'ArmorHelmet', 'Yoroi'),
+      item(4, 'ArmorCore', 'Chimera', null, false), item(5, 'ArmorCore', 'Mark VII Core'),
+    ]);
+
+    expect(options).toEqual([
+      { value: 'Mark VII', name: 'Mark VII', image: '/api/spartan/items/1/image' },
+      { value: 'Mark V [B]', name: 'Mark V [B]', image: '/api/spartan/items/2/image' },
+      { value: 'Yoroi', name: 'Yoroi', image: null },
+      { value: 'Chimera', name: 'Chimera', image: null },
+    ]);
+  });
+
+  it('prefers the core item of exactly the core\'s name, and never matches a name with nothing to compare', () => {
+    const options = coreOptions(['Mark VII', '???'], [
+      item(1, 'ArmorCore', 'Mark VII Core'), item(2, 'ArmorCore', 'mark vii'), item(3, 'ArmorCore', '???'),
+    ]);
+
+    expect(options.map(o => o.image)).toEqual(['/api/spartan/items/2/image', null]);
+    expect(coreKey('Yōroi')).toBe('yoroi');
   });
 });
