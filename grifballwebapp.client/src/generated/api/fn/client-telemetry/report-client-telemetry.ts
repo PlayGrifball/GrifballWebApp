@@ -11,10 +11,10 @@ import { ClientTelemetryBatchDto } from '../../models/client-telemetry-batch-dto
 
 export interface ReportClientTelemetry$Params {
   'User-Agent'?: string;
-      body?: ClientTelemetryBatchDto
+      body: ClientTelemetryBatchDto
 }
 
-export function reportClientTelemetry(http: HttpClient, rootUrl: string, params?: ReportClientTelemetry$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+export function reportClientTelemetry(http: HttpClient, rootUrl: string, params: ReportClientTelemetry$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
   const rb = new RequestBuilder(rootUrl, reportClientTelemetry.PATH, 'post');
   if (params) {
     rb.header('User-Agent', params['User-Agent'], {});

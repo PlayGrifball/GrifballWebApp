@@ -3,7 +3,7 @@
 
 
 /**
- * A team's place (1 the top) and wins after each week of GrifballWebApp.Application.TeamStandings.StandingsRaceDto.Weeks.
+ * A team's place (1 the top) and wins after each week of List&lt;int&gt; StandingsRaceDto.Weeks.
  */
 export interface StandingsRaceTeamDto {
   places: Array<number>;

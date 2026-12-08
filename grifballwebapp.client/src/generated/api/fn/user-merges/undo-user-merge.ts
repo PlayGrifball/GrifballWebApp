@@ -11,7 +11,7 @@ import { UndoMergeRequest } from '../../models/undo-merge-request';
 
 export interface UndoUserMerge$Params {
   mergeID: number;
-      body?: UndoMergeRequest
+      body?: (null | UndoMergeRequest)
 }
 
 export function undoUserMerge(http: HttpClient, rootUrl: string, params: UndoUserMerge$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

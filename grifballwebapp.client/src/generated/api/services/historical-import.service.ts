@@ -99,7 +99,7 @@ export class HistoricalImportService extends BaseService {
    *
    * This method sends `multipart/form-data` and handles request body of type `multipart/form-data`.
    */
-  importHistoricalArchive$Response(params?: ImportHistoricalArchive$Params, context?: HttpContext): Observable<StrictHttpResponse<HistoricalImportQueued>> {
+  importHistoricalArchive$Response(params: ImportHistoricalArchive$Params, context?: HttpContext): Observable<StrictHttpResponse<HistoricalImportQueued>> {
     const obs = importHistoricalArchive(this.http, this.rootUrl, params, context);
     return obs;
   }
@@ -114,7 +114,7 @@ export class HistoricalImportService extends BaseService {
    *
    * This method sends `multipart/form-data` and handles request body of type `multipart/form-data`.
    */
-  importHistoricalArchive(params?: ImportHistoricalArchive$Params, context?: HttpContext): Observable<HistoricalImportQueued> {
+  importHistoricalArchive(params: ImportHistoricalArchive$Params, context?: HttpContext): Observable<HistoricalImportQueued> {
     const resp = this.importHistoricalArchive$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<HistoricalImportQueued>): HistoricalImportQueued => r.body)
@@ -196,7 +196,7 @@ export class HistoricalImportService extends BaseService {
 
   /**
    * A disabled source is no longer downloaded; the import keeps reading its last snapshot. A dead source can't
-   *             be enabled (409).
+   *     be enabled (409).
    *
    *
    *
@@ -212,7 +212,7 @@ export class HistoricalImportService extends BaseService {
 
   /**
    * A disabled source is no longer downloaded; the import keeps reading its last snapshot. A dead source can't
-   *             be enabled (409).
+   *     be enabled (409).
    *
    *
    *
@@ -452,7 +452,7 @@ export class HistoricalImportService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  setHistoricalImportSchedulePaused$Response(params?: SetHistoricalImportSchedulePaused$Params, context?: HttpContext): Observable<StrictHttpResponse<HistoricalImportScheduleDto>> {
+  setHistoricalImportSchedulePaused$Response(params: SetHistoricalImportSchedulePaused$Params, context?: HttpContext): Observable<StrictHttpResponse<HistoricalImportScheduleDto>> {
     const obs = setHistoricalImportSchedulePaused(this.http, this.rootUrl, params, context);
     return obs;
   }
@@ -468,7 +468,7 @@ export class HistoricalImportService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  setHistoricalImportSchedulePaused(params?: SetHistoricalImportSchedulePaused$Params, context?: HttpContext): Observable<HistoricalImportScheduleDto> {
+  setHistoricalImportSchedulePaused(params: SetHistoricalImportSchedulePaused$Params, context?: HttpContext): Observable<HistoricalImportScheduleDto> {
     const resp = this.setHistoricalImportSchedulePaused$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<HistoricalImportScheduleDto>): HistoricalImportScheduleDto => r.body)
@@ -521,7 +521,7 @@ export class HistoricalImportService extends BaseService {
 
   /**
    * What one source (and tab, when given) of the archive made or was read for, a page at a time (at most
-   *             GrifballWebApp.Application.Historical.HistoricalProvenanceService.MaxRows). Sysadmins only.
+   *     int HistoricalProvenanceService.MaxRows). Sysadmins only.
    *
    *
    *
@@ -537,7 +537,7 @@ export class HistoricalImportService extends BaseService {
 
   /**
    * What one source (and tab, when given) of the archive made or was read for, a page at a time (at most
-   *             GrifballWebApp.Application.Historical.HistoricalProvenanceService.MaxRows). Sysadmins only.
+   *     int HistoricalProvenanceService.MaxRows). Sysadmins only.
    *
    *
    *

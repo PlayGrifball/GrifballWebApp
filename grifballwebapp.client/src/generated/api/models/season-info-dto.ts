@@ -6,12 +6,12 @@ import { SeasonSourceLink } from '../models/season-source-link';
 
 /**
  * What a season is, the same on every page that shows one, imported from the historical archive or played in the app
- * alike. A DTO that is a season (GrifballWebApp.Application.Seasons.SeasonSummaryDto, GrifballWebApp.Application.Seasons.SeasonListItemDto) derives from it and is
- * projected by M:GrifballWebApp.Application.Seasons.SeasonInfoDto.Select``1(System.DateTime,System.Linq.Expressions.Expression{System.Func{GrifballWebApp.Domain.League.Season,``0}}); one about a season (a stat line, a title, a team) has it as its Season, loaded
- * by M:GrifballWebApp.Application.Seasons.SeasonInfoDto.LoadAsync(GrifballWebApp.Application.Database.IApplicationDbContext,System.Collections.Generic.IEnumerable{System.Int32},System.DateTime,System.Threading.CancellationToken). Either way the fields are projected here only.
+ * alike. A DTO that is a season (SeasonSummaryDto, SeasonListItemDto) derives from it and is
+ * projected by Expression&lt;Func&lt;Season, T&gt;&gt; SeasonInfoDto.Select&lt;T&gt;(DateTime now, Expression&lt;Func&lt;Season, T&gt;&gt; extra); one about a season (a stat line, a title, a team) has it as its Season, loaded
+ * by Task&lt;Dictionary&lt;int, SeasonInfoDto&gt;&gt; SeasonInfoDto.LoadAsync(IApplicationDbContext context, IEnumerable&lt;int&gt; seasonIDs, DateTime now, CancellationToken ct). Either way the fields are projected here only.
  */
 export interface SeasonInfoDto {
-  division: string | null;
+  division: (string | null);
   end: string;
 
   /**
@@ -22,9 +22,9 @@ export interface SeasonInfoDto {
   /**
    * The season's game; null for one played on more than one (a stat line or title has its own).
    */
-  gameVersionID: number | null;
-  gameVersionName: string | null;
-  gameVersionSlug: string | null;
+  gameVersionID: (number | null);
+  gameVersionName: (string | null);
+  gameVersionSlug: (string | null);
 
   /**
    * The season is over: a section with nothing to show says it wasn't recorded.
@@ -34,11 +34,11 @@ export interface SeasonInfoDto {
   /**
    * Every spreadsheet that feeds the imported season, the primary first (null until an import sets it).
    */
-  historicalSourceLinks: Array<SeasonSourceLink> | null;
-  historicalSourceUrl: string | null;
+  historicalSourceLinks: (Array<SeasonSourceLink> | null);
+  historicalSourceUrl: (string | null);
 
   /**
-   * Imported from the historical archive: GrifballWebApp.Application.Seasons.SeasonInfoDto.HistoricalSourceUrl is its source spreadsheet.
+   * Imported from the historical archive: string? SeasonInfoDto.HistoricalSourceUrl is its source spreadsheet.
    */
   isHistorical: boolean;
 

@@ -6,13 +6,13 @@ import { SpartanCatalogPose } from '../models/spartan-catalog-pose';
 import { SpartanCatalogWeapon } from '../models/spartan-catalog-weapon';
 
 /**
- * What the render service says a loadout may name. GrifballWebApp.Application.Spartan.SpartanCatalog.PendingCores are still being prepared there.
+ * What the render service says a loadout may name. IReadOnlyList&lt;string&gt; SpartanCatalog.PendingCores are still being prepared there.
  */
 export interface SpartanCatalog {
   coatings: Array<string>;
   cores: Array<SpartanCatalogCore>;
   pendingCores: Array<string>;
-  poses: Array<SpartanCatalogPose> | null;
+  poses: (Array<SpartanCatalogPose> | null);
   visors: Array<string>;
-  weapons: Array<SpartanCatalogWeapon> | null;
+  weapons: (Array<SpartanCatalogWeapon> | null);
 }

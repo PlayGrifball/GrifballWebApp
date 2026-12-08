@@ -8,22 +8,14 @@ import { SpartanProgressDto } from '../models/spartan-progress-dto';
  * What a user's Spartan stands at: their own choice if they made one, and the render of it, with the weapon its stance holds.
  */
 export interface SpartanProfileDto {
-
-  /**
-   * A Spartan as a player chose it: the core, pieces by region key, pieces by ids, the coating, the visor and whether the damage and grime layer is left off (it is, unless chosen otherwise), per weapon (by name) the coating it wears when a stance holds it, and the body (Halo's body type: Small, Medium or Large; each arm's prosthetic: None, Extremity, Half or Full; each leg's: None or Full). Anything left out is the core's default (a weapon's: the coating equipped in Halo; the body: Medium, no prosthetics).
-   */
-  choice: SpartanChoice | null;
+  choice: (null | SpartanChoice);
   files: Array<string>;
   hasEquippedSet: boolean;
-
-  /**
-   * How far a render has got: how many of its pictures and models are made.
-   */
-  progress: SpartanProgressDto | null;
-  queuePosition: number | null;
-  renderError: string | null;
-  renderState: string | null;
-  renderedAt: string | null;
-  retryAt: string | null;
-  weapon: string | null;
+  progress: (null | SpartanProgressDto);
+  queuePosition: (number | null);
+  renderError: (string | null);
+  renderState: (string | null);
+  renderedAt: (string | null);
+  retryAt: (string | null);
+  weapon: (string | null);
 }

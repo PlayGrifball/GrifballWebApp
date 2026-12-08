@@ -3,12 +3,12 @@
 
 
 /**
- * A weapon a stance can hold: GrifballWebApp.Application.Spartan.SpartanCatalogWeapon.Tags are the action pose weaponTagIds that mean it, GrifballWebApp.Application.Spartan.SpartanCatalogWeapon.CoreType the Halo weapon
- * core (e.g. WeaponCommando) whose equipped theme gives its coating (null when it has none), GrifballWebApp.Application.Spartan.SpartanCatalogWeapon.Coatings its coating ids.
+ * A weapon a stance can hold: IReadOnlyList&lt;int&gt; SpartanCatalogWeapon.Tags are the action pose weaponTagIds that mean it, string? SpartanCatalogWeapon.CoreType the Halo weapon
+ * core (e.g. WeaponCommando) whose equipped theme gives its coating (null when it has none), IReadOnlyList&lt;string&gt; SpartanCatalogWeapon.Coatings its coating ids.
  */
 export interface SpartanCatalogWeapon {
   coatings: Array<string>;
-  coreType: string | null;
+  coreType: (string | null);
   name: string;
   tags: Array<number>;
 }

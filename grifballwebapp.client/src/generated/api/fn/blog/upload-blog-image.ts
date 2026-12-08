@@ -10,12 +10,12 @@ import { RequestBuilder } from '../../request-builder';
 import { BlogImageDto } from '../../models/blog-image-dto';
 
 export interface UploadBlogImage$Params {
-      body?: {
+      body: {
 'image'?: Blob;
 }
 }
 
-export function uploadBlogImage(http: HttpClient, rootUrl: string, params?: UploadBlogImage$Params, context?: HttpContext): Observable<StrictHttpResponse<BlogImageDto>> {
+export function uploadBlogImage(http: HttpClient, rootUrl: string, params: UploadBlogImage$Params, context?: HttpContext): Observable<StrictHttpResponse<BlogImageDto>> {
   const rb = new RequestBuilder(rootUrl, uploadBlogImage.PATH, 'post');
   if (params) {
     rb.body(params.body, 'multipart/form-data');

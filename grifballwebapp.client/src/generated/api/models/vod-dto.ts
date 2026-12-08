@@ -7,11 +7,11 @@ import { VodTeamDto } from '../models/vod-team-dto';
  * A VOD on a season, team, match or player page.
  */
 export interface VodDto {
-  durationSeconds: number | null;
+  durationSeconds: (number | null);
   publishedAt: string;
-  seasonID: number | null;
-  seasonMatchID: number | null;
-  seasonName: string | null;
+  seasonID: (number | null);
+  seasonMatchID: (number | null);
+  seasonName: (string | null);
   teams: Array<VodTeamDto>;
   title: string;
   vodID: number;

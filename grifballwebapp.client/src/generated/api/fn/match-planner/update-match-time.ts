@@ -12,7 +12,7 @@ import { UpdateMatchTimeDto } from '../../models/update-match-time-dto';
 
 export interface UpdateMatchTime$Params {
   seasonMatchID: number;
-      body?: UpdateMatchTimeDto
+      body: UpdateMatchTimeDto
 }
 
 export function updateMatchTime(http: HttpClient, rootUrl: string, params: UpdateMatchTime$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<ScheduleConflict>>> {

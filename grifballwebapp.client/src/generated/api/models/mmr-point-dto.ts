@@ -13,10 +13,6 @@ export interface MmrPointDto {
    * How much it moved: up positive, down negative.
    */
   change: number;
-
-  /**
-   * What moved a player's Late League MMR.
-   */
   kind: MmrChangeKind;
 
   /**

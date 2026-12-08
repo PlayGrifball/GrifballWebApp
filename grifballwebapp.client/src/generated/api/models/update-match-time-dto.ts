@@ -3,5 +3,5 @@
 
 export interface UpdateMatchTimeDto {
   seasonMatchID: number;
-  time: string | null;
+  time: (string | null);
 }

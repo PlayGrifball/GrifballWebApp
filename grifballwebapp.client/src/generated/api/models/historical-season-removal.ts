@@ -26,7 +26,7 @@ export interface HistoricalSeasonRemoval {
   matchesRemoved: number;
   removesAnything: boolean;
   seasonKey: string;
-  seasonName: string | null;
+  seasonName: (string | null);
   statsBefore: number;
   statsRemoved: number;
 

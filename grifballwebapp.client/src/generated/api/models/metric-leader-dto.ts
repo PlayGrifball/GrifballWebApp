@@ -6,19 +6,19 @@ export interface MetricLeaderDto {
   /**
    * The game the total is of (goals and carrier stops are counted per game); null for a career total across games.
    */
-  gameVersionName: string | null;
+  gameVersionName: (string | null);
   gamertag: string;
 
   /**
-   * Of GrifballWebApp.Application.Leaderboards.MetricLeaderDto.GamesPlayed, the Late League games decided by their players' vote: a win or a loss with no box
-   *             score, so left out of GrifballWebApp.Application.Leaderboards.MetricLeaderDto.PerGame.
+   * Of int MetricLeaderDto.GamesPlayed, the Late League games decided by their players' vote: a win or a loss with no box
+   *             score, so left out of decimal? MetricLeaderDto.PerGame.
    */
   gamesDecidedByVote: number;
   gamesPlayed: number;
-  perGame: number | null;
+  perGame: (number | null);
   rank: number;
   seasonsCount: number;
-  secondaryStat: string | null;
+  secondaryStat: (string | null);
   statValue: number;
   userID: number;
 }

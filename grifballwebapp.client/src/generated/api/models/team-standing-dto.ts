@@ -6,7 +6,7 @@ export interface TeamStandingDto {
   /**
    * The team's final place (1 for the champion) as the source spreadsheet gives it; null when it gives none.
    */
-  finish: number | null;
+  finish: (number | null);
   losses: number;
 
   /**

@@ -9,11 +9,6 @@ import { DraftDrag } from '../models/draft-drag';
  */
 export interface DraftDragSeen {
   connectionID: string;
-
-  /**
-   * What someone is dragging on a season's draft board right now: a whole team (the person is its captain) or one player,
-   * and what it is over, a team (by its captain) or the draft pool; neither: over nothing that would take it.
-   */
   drag: DraftDrag;
   name: string;
   seasonID: number;

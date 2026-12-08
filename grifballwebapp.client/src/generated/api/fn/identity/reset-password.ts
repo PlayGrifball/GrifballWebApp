@@ -10,10 +10,10 @@ import { RequestBuilder } from '../../request-builder';
 import { UsePasswordResetLinkRequestDto } from '../../models/use-password-reset-link-request-dto';
 
 export interface ResetPassword$Params {
-      body?: UsePasswordResetLinkRequestDto
+      body: UsePasswordResetLinkRequestDto
 }
 
-export function resetPassword(http: HttpClient, rootUrl: string, params?: ResetPassword$Params, context?: HttpContext): Observable<StrictHttpResponse<string>> {
+export function resetPassword(http: HttpClient, rootUrl: string, params: ResetPassword$Params, context?: HttpContext): Observable<StrictHttpResponse<string>> {
   const rb = new RequestBuilder(rootUrl, resetPassword.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');

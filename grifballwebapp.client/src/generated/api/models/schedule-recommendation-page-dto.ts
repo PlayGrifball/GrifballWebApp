@@ -8,14 +8,6 @@ import { ScheduleRecommendationDto } from '../models/schedule-recommendation-dto
  * The season's schedule page: its recommendation and its run (`ScheduleRecommendationJob`).
  */
 export interface ScheduleRecommendationPageDto {
-
-  /**
-   * The latest recommendation; null before the first.
-   */
-  latest: ScheduleRecommendationDto | null;
-
-  /**
-   * Where a page's run of an on-demand job is.
-   */
+  latest: (null | ScheduleRecommendationDto);
   run: OnDemandJobStatusDto;
 }

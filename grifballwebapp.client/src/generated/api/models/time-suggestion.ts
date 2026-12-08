@@ -4,7 +4,7 @@
 import { ScheduleConflict } from '../models/schedule-conflict';
 
 /**
- * One of a season's timeslots suggested for a match (M:GrifballWebApp.Application.Scheduling.SchedulingService.SuggestAsync(System.Int32,System.Nullable{System.DateTime},System.Nullable{System.DateTime},System.Int32,System.Threading.CancellationToken)): when (UTC), what is wrong
+ * One of a season's timeslots suggested for a match (Task&lt;IReadOnlyList&lt;TimeSuggestion&gt;?&gt; SchedulingService.SuggestAsync(int seasonMatchID, DateTime? from = null, DateTime? to = null, int count = 5, CancellationToken ct = default(CancellationToken))): when (UTC), what is wrong
  * with it (warnings only: a refused one isn't suggested), and how many of each team's players can play it.
  */
 export interface TimeSuggestion {

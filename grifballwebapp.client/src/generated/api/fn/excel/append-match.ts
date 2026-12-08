@@ -11,7 +11,7 @@ import { SheetDto } from '../../models/sheet-dto';
 
 export interface AppendMatch$Params {
   matchID: string;
-      body?: SheetDto
+      body: SheetDto
 }
 
 export function appendMatch(http: HttpClient, rootUrl: string, params: AppendMatch$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

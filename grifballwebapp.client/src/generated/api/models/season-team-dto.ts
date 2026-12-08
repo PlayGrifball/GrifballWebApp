@@ -3,7 +3,7 @@
 
 import { SeasonTeamMemberDto } from '../models/season-team-member-dto';
 export interface SeasonTeamDto {
-  draftCaptainOrder: number | null;
+  draftCaptainOrder: (number | null);
   losses: number;
   players: Array<SeasonTeamMemberDto>;
   recordFromSource: boolean;

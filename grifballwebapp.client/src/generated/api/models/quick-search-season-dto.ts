@@ -12,7 +12,7 @@ export interface QuickSearchSeasonDto {
   start: string;
 
   /**
-   * The years it ran in: "2019", or "2018–2019" across years (M:GrifballWebApp.Application.Search.QuickSearchService.YearSpan(System.Int32,System.Int32)).
+   * The years it ran in: "2019", or "2018–2019" across years (string QuickSearchService.YearSpan(int first, int last)).
    */
   years: string;
 }

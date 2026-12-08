@@ -11,7 +11,7 @@ import { TeamAvailabilityDto } from '../../models/team-availability-dto';
 
 export interface SetTeamAvailability$Params {
   teamID: number;
-      body?: TeamAvailabilityDto
+      body: TeamAvailabilityDto
 }
 
 export function setTeamAvailability(http: HttpClient, rootUrl: string, params: SetTeamAvailability$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

@@ -11,5 +11,5 @@ export interface PresencePage {
   guests: number;
   members: Array<PresenceMember>;
   path: string;
-  subject: string | null;
+  subject: (string | null);
 }

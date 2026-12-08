@@ -5,11 +5,11 @@ import { SignupsTimeslotDto } from '../models/signups-timeslot-dto';
 
 /**
  * A player's signup as the signup form sends it: whose and for which season are the server's (the signed-in
- *             player, the route's season).
+ *     player, the route's season).
  */
 export interface SignupBodyDto {
   requiresAssistanceDrafting: boolean;
-  teamName: string | null;
+  teamName: (string | null);
   timeslots: Array<SignupsTimeslotDto>;
   willCaptain: boolean;
 }

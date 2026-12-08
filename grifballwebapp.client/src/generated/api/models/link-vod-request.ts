@@ -6,7 +6,7 @@
  * What a VOD is of: a season match (its season and teams follow from it), or a season and its teams.
  */
 export interface LinkVodRequest {
-  seasonID: number | null;
-  seasonMatchID: number | null;
+  seasonID: (number | null);
+  seasonMatchID: (number | null);
   teamIDs: Array<number>;
 }

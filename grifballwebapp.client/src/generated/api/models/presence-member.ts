@@ -6,6 +6,6 @@
  * A member on a page: the name the site shows for them (never their login name; null when they have none).
  */
 export interface PresenceMember {
-  name: string | null;
+  name: (string | null);
   userID: number;
 }

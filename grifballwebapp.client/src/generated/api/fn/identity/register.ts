@@ -10,10 +10,10 @@ import { RequestBuilder } from '../../request-builder';
 import { RegisterDto } from '../../models/register-dto';
 
 export interface Register$Params {
-      body?: RegisterDto
+      body: RegisterDto
 }
 
-export function register(http: HttpClient, rootUrl: string, params?: Register$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+export function register(http: HttpClient, rootUrl: string, params: Register$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
   const rb = new RequestBuilder(rootUrl, register.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');

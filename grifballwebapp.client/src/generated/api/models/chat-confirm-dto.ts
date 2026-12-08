@@ -4,12 +4,12 @@
 import { ChatTurnDto } from '../models/chat-turn-dto';
 
 /**
- * The user's answer to the change waiting for it (M:GrifballWebApp.Application.Chat.GrifChat.ConfirmAsync(System.Collections.Generic.IEnumerable{Microsoft.Extensions.AI.ChatMessage},System.String,System.Boolean,GrifballWebApp.Application.Tools.ToolCaller,GrifballWebApp.Application.Chat.ChatHost,System.String,System.Threading.CancellationToken)), with the conversation so far.
+ * The user's answer to the change waiting for it (Task&lt;ChatReply&gt; GrifChat.ConfirmAsync(IEnumerable&lt;ChatMessage&gt; history, string actionId, bool approved, ToolCaller caller, ChatHost host, string asker, CancellationToken cancellationToken = default(CancellationToken))), with the conversation so far.
  */
 export interface ChatConfirmDto {
 
   /**
-   * The waiting change's ID (GrifballWebApp.Application.Chat.ChatActionDto.Id).
+   * The waiting change's ID (string ChatActionDto.Id).
    */
   actionId: string;
 
@@ -26,10 +26,10 @@ export interface ChatConfirmDto {
   /**
    * The path of the page the person is looking at (Flipyap's chat in a corner of it), for the model's context; null: none (the chat page).
    */
-  page: string | null;
+  page: (string | null);
 
   /**
    * The title of that page, for the same.
    */
-  pageTitle: string | null;
+  pageTitle: (string | null);
 }

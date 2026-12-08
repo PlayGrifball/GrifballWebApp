@@ -10,8 +10,8 @@ export interface MetricRankDetail {
   /**
    * Null when the player has none of the stat, so isn't on the board.
    */
-  rank: number | null;
-  secondaryText: string | null;
+  rank: (number | null);
+  secondaryText: (string | null);
   statValue: number;
 
   /**

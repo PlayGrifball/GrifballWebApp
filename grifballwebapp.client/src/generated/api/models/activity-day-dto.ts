@@ -3,7 +3,7 @@
 
 
 /**
- * A night a player played Halo matches on (M:GrifballWebApp.Application.Scheduler.ScheduleService.NightOf(System.DateTime)), and how many.
+ * A night a player played Halo matches on (DateOnly ScheduleService.NightOf(DateTime utc)), and how many.
  */
 export interface ActivityDayDto {
   date: string;

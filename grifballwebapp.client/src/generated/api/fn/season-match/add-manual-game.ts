@@ -11,7 +11,7 @@ import { ManualGameRequestDto } from '../../models/manual-game-request-dto';
 
 export interface AddManualGame$Params {
   seasonMatchID: number;
-      body?: ManualGameRequestDto
+      body: ManualGameRequestDto
 }
 
 export function addManualGame(http: HttpClient, rootUrl: string, params: AddManualGame$Params, context?: HttpContext): Observable<StrictHttpResponse<number>> {

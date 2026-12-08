@@ -8,7 +8,7 @@
  */
 export interface DraftDrag {
   isTeam: boolean;
-  overCaptainID: number | null;
+  overCaptainID: (number | null);
   overPool: boolean;
   personID: number;
 }

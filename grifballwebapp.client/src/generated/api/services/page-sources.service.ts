@@ -25,7 +25,7 @@ export class PageSourcesService extends BaseService {
 
   /**
    * The sheets and cells behind a page: page is which kind and key its ID (a Halo
-   * match's GUID), a page of rows at a time (at most GrifballWebApp.Application.Historical.HistoricalProvenanceService.MaxRows; a
+   * match's GUID), a page of rows at a time (at most int HistoricalProvenanceService.MaxRows; a
    * take of 0 only counts them). A season not announced yet is staff's alone.
    *
    *
@@ -42,7 +42,7 @@ export class PageSourcesService extends BaseService {
 
   /**
    * The sheets and cells behind a page: page is which kind and key its ID (a Halo
-   * match's GUID), a page of rows at a time (at most GrifballWebApp.Application.Historical.HistoricalProvenanceService.MaxRows; a
+   * match's GUID), a page of rows at a time (at most int HistoricalProvenanceService.MaxRows; a
    * take of 0 only counts them). A season not announced yet is staff's alone.
    *
    *

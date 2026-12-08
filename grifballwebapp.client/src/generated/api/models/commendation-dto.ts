@@ -7,8 +7,8 @@ export interface CommendationDto {
    * Times earned.
    */
   count: number;
-  description: string | null;
-  difficultyName: string | null;
+  description: (string | null);
+  difficultyName: (string | null);
 
   /**
    * Games it was earned in.
@@ -20,10 +20,10 @@ export interface CommendationDto {
   /**
    * The count of the next tier; null once the last is reached.
    */
-  nextTierAt: number | null;
+  nextTierAt: (number | null);
 
   /**
-   * Tiers reached (0 to GrifballWebApp.Application.Profile.ProfileCommendationsService.TierThresholds's length).
+   * Tiers reached (0 to IReadOnlyList&lt;int&gt; ProfileCommendationsService.TierThresholds's length).
    */
   tier: number;
 
@@ -31,5 +31,5 @@ export interface CommendationDto {
    * The count of the tier reached; 0 before the first.
    */
   tierFloor: number;
-  typeName: string | null;
+  typeName: (string | null);
 }

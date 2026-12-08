@@ -11,7 +11,7 @@ import { RejectGamertagClaimRequest } from '../../models/reject-gamertag-claim-r
 
 export interface RejectGamertagClaim$Params {
   claimID: number;
-      body?: RejectGamertagClaimRequest
+      body?: (null | RejectGamertagClaimRequest)
 }
 
 export function rejectGamertagClaim(http: HttpClient, rootUrl: string, params: RejectGamertagClaim$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

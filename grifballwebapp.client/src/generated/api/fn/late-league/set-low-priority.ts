@@ -12,7 +12,7 @@ import { SetLowPriorityRequest } from '../../models/set-low-priority-request';
 
 export interface SetLowPriority$Params {
   userID: number;
-      body?: SetLowPriorityRequest
+      body: SetLowPriorityRequest
 }
 
 export function setLowPriority(http: HttpClient, rootUrl: string, params: SetLowPriority$Params, context?: HttpContext): Observable<StrictHttpResponse<LowPriorityResultDto>> {

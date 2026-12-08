@@ -11,7 +11,7 @@ import { CaptainPlacementDto } from '../../models/captain-placement-dto';
 
 export interface ResortCaptain$Params {
   seasonID: number;
-      body?: CaptainPlacementDto
+      body: CaptainPlacementDto
 }
 
 export function resortCaptain(http: HttpClient, rootUrl: string, params: ResortCaptain$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

@@ -11,7 +11,7 @@ export interface XboxVerificationDto {
    * This server can also take it from the Xbox account connected to their Discord.
    */
   discordOffered: boolean;
-  gamertag: string | null;
+  gamertag: (string | null);
 
   /**
    * This server offers Sign in with Xbox.

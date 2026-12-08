@@ -10,15 +10,15 @@ import { ServiceRecordDto } from '../models/service-record-dto';
 export interface ProfileStatsDto {
   careerByGame: Array<GameCareerSummaryDto>;
   championships: Array<PlayerChampionshipDto>;
-  displayName: string | null;
-  gamertag: string | null;
+  displayName: (string | null);
+  gamertag: (string | null);
   isDummyUser: boolean;
 
   /**
    * Late League (matchmaking): a line per matchmaking season, and one for the queue's games outside any.
    */
   lateLeague: Array<MatchmakingPlayerStatDto>;
-  overallCareer: GameCareerSummaryDto | null;
+  overallCareer: (null | GameCareerSummaryDto);
 
   /**
    * Gamertags the user's Xbox account had before (its renames), latest first.
@@ -29,18 +29,14 @@ export interface ProfileStatsDto {
    * Which Xbox image the user chose to show for them.
    */
   profilePicture: ProfilePictureChoice;
-  regionID: number | null;
-  regionName: string | null;
+  regionID: (number | null);
+  regionName: (string | null);
   seasons: Array<PlayerSeasonStatDetailDto>;
-
-  /**
-   * The stat strip at the top of the profile: MMR, K/D and bomb scores.
-   */
-  serviceRecord: ServiceRecordDto | null;
+  serviceRecord: (null | ServiceRecordDto);
   userID: number;
 
   /**
    * Their Xbox account (XUID), when they have one.
    */
-  xboxUserID: number | null;
+  xboxUserID: (number | null);
 }

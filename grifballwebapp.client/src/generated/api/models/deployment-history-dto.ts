@@ -10,13 +10,9 @@ import { SeasonInfoDto } from '../models/season-info-dto';
 export interface DeploymentHistoryDto {
 
   /**
-   * The tiers of the titles the team won (Pro, Open, ...), A to Z; empty unless GrifballWebApp.Application.Profile.DeploymentHistoryDto.Finish is Champion.
+   * The tiers of the titles the team won (Pro, Open, ...), A to Z; empty unless DeploymentFinish DeploymentHistoryDto.Finish is Champion.
    */
   championshipTiers: Array<string>;
-
-  /**
-   * How far a team went in its season, best first.
-   */
   finish: DeploymentFinish;
 
   /**
@@ -29,13 +25,6 @@ export interface DeploymentHistoryDto {
    * The record is the source spreadsheet's: the season's matches are not in the app.
    */
   recordFromSource: boolean;
-
-  /**
-   * What a season is, the same on every page that shows one, imported from the historical archive or played in the app
-   * alike. A DTO that is a season (GrifballWebApp.Application.Seasons.SeasonSummaryDto, GrifballWebApp.Application.Seasons.SeasonListItemDto) derives from it and is
-   * projected by M:GrifballWebApp.Application.Seasons.SeasonInfoDto.Select``1(System.DateTime,System.Linq.Expressions.Expression{System.Func{GrifballWebApp.Domain.League.Season,``0}}); one about a season (a stat line, a title, a team) has it as its Season, loaded
-   * by M:GrifballWebApp.Application.Seasons.SeasonInfoDto.LoadAsync(GrifballWebApp.Application.Database.IApplicationDbContext,System.Collections.Generic.IEnumerable{System.Int32},System.DateTime,System.Threading.CancellationToken). Either way the fields are projected here only.
-   */
   season: SeasonInfoDto;
   teamID: number;
   teamName: string;

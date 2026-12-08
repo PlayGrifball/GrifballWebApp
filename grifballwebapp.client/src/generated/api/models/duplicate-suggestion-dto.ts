@@ -11,13 +11,9 @@ export interface DuplicateSuggestionDto {
 
   /**
    * Edits between the two gamertags compared loosely (case, spaces, punctuation and a "#1234" suffix aside).
-   *             Only GrifballWebApp.Application.Historical.DuplicateMatch.Edits is suggested for it; a framing or word match can be many edits apart.
+   *             Only DuplicateMatch.Edits is suggested for it; a framing or word match can be many edits apart.
    */
   distance: number;
-
-  /**
-   * Why a pair was suggested, strongest first: the list is sorted by it.
-   */
   match: DuplicateMatch;
   sourceGamertag: string;
   sourceSeasons: Array<SeasonRefDto>;

@@ -11,10 +11,10 @@ import { AccessTokenResponse } from '../../models/access-token-response';
 import { RefreshRequest } from '../../models/refresh-request';
 
 export interface Refresh$Params {
-      body?: RefreshRequest
+      body: RefreshRequest
 }
 
-export function refresh(http: HttpClient, rootUrl: string, params?: Refresh$Params, context?: HttpContext): Observable<StrictHttpResponse<AccessTokenResponse>> {
+export function refresh(http: HttpClient, rootUrl: string, params: Refresh$Params, context?: HttpContext): Observable<StrictHttpResponse<AccessTokenResponse>> {
   const rb = new RequestBuilder(rootUrl, refresh.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');

@@ -8,18 +8,18 @@
 export interface MatchmakingSeasonDto {
   endsAt: string;
   gameCount: number;
-  gameVersionID: number | null;
-  gameVersionName: string | null;
-  gameVersionSlug: string | null;
-  historicalSourceUrl: string | null;
+  gameVersionID: (number | null);
+  gameVersionName: (string | null);
+  gameVersionSlug: (string | null);
+  historicalSourceUrl: (string | null);
 
   /**
-   * Imported from the historical archive: GrifballWebApp.Application.LateLeague.MatchmakingSeasonDto.HistoricalSourceUrl is its source spreadsheet.
+   * Imported from the historical archive: string? MatchmakingSeasonDto.HistoricalSourceUrl is its source spreadsheet.
    */
   isHistorical: boolean;
 
   /**
-   * How many players its ladder ranks (GrifballWebApp.Domain.LateLeague.MatchmakingLadderRank).
+   * How many players its ladder ranks (MatchmakingLadderRank).
    */
   ladderCount: number;
   matchmakingSeasonID: number;

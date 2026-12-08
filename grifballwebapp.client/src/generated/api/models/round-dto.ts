@@ -3,6 +3,6 @@
 
 import { DtosMatchDto } from '../models/dtos-match-dto';
 export interface RoundDto {
-  matches: Array<DtosMatchDto> | null;
+  matches: (Array<DtosMatchDto> | null);
   roundNumber: number;
 }

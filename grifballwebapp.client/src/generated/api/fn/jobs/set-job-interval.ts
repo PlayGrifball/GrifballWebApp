@@ -12,7 +12,7 @@ import { JobIntervalRequest } from '../../models/job-interval-request';
 export interface SetJobInterval$Params {
   group: string;
   name: string;
-      body?: JobIntervalRequest
+      body: JobIntervalRequest
 }
 
 export function setJobInterval(http: HttpClient, rootUrl: string, params: SetJobInterval$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

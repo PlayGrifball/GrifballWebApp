@@ -4,13 +4,9 @@
 import { ScheduleConflictKind } from '../models/schedule-conflict-kind';
 
 /**
- * One thing wrong with a match's time, in words; GrifballWebApp.Application.Scheduling.ScheduleConflict.Refuses: a time that can't stand, the rest are warnings.
+ * One thing wrong with a match's time, in words; bool ScheduleConflict.Refuses: a time that can't stand, the rest are warnings.
  */
 export interface ScheduleConflict {
-
-  /**
-   * What is wrong with a match's time (M:GrifballWebApp.Application.Scheduling.ScheduleChecker.Check(GrifballWebApp.Application.Scheduling.ScheduledMatch,System.Collections.Generic.IEnumerable{GrifballWebApp.Application.Scheduling.ScheduledMatch})).
-   */
   kind: ScheduleConflictKind;
   message: string;
   refuses: boolean;

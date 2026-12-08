@@ -28,10 +28,12 @@ using GrifballWebApp.Server.Telemetry.Browser;
 using GrifballWebApp.Server.Telemetry.Query;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.ApiExplorer;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
 using NetCord.Hosting.Gateway;
@@ -214,51 +216,79 @@ public class Program
             })
             .AddJsonOptions(options => ApiJson.Configure(options.JsonSerializerOptions));
 
-        // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
+        AddApiDescription(builder);
+    }
+
+    /// <summary>
+    /// The OpenAPI document (Microsoft.AspNetCore.OpenApi, OpenAPI 3.2), which the client is generated from
+    /// (grifballwebapp.client/openapi.json). Actions' and DTOs' XML doc comments reach it through the package's source
+    /// generator, which adds its transformers to the AddOpenApi call here (GenerateDocumentationFile, each .csproj).
+    /// </summary>
+    private static void AddApiDescription(WebApplicationBuilder builder)
+    {
         builder.Services.AddEndpointsApiExplorer();
 
         // "OpenApi:Servers" (appsettings.json): every other environment's URL, offered in the document alongside the
-        // one it was requested from (OpenApiServers.Build, MapEndpoints).
+        // one it was requested from (OpenApiServers.Build).
         builder.Services.Configure<OpenApiServersOptions>(builder.Configuration.GetSection("OpenApi"));
+        builder.Services.AddHttpContextAccessor();
+        builder.Services.TryAddEnumerable(ServiceDescriptor.Transient<IApiDescriptionProvider, NullableEnumDefaultsProvider>());
 
-        builder.Services.AddSwaggerGen(option =>
+        // The generator reads minimal APIs' JSON settings, not MVC's (ApiJson): enums by name, and numbers only numbers
+        // (the web defaults also read them from strings, which it describes as "integer or string"). Not the date and
+        // time converters: a type with a converter of its own is described as anything.
+        builder.Services.ConfigureHttpJsonOptions(options =>
         {
-            // Names and shapes the client is generated from (grifballwebapp.client/openapi.json): short type names, the
-            // types' own nullability, and every property the API always writes required (OpenApiSchemas.cs)
-            option.CustomSchemaIds(OpenApiSchemaIds.For);
-            option.SupportNonNullableReferenceTypes();
-            // A property that refers to another schema can be null too (allOf around the $ref: OpenAPI 3.0 has no other way)
-            option.UseAllOfToExtendReferenceSchemas();
-            option.SchemaFilter<EveryPropertyRequiredFilter>();
-            option.SchemaFilter<NumberEnumSchemaFilter>();
-            option.OperationFilter<JsonOnlyOperationFilter>();
-            option.OperationFilter<ImagesAsOneMediaTypeOperationFilter>();
-            option.OperationFilter<JsonNamedQueryParametersFilter>();
-            option.DocumentFilter<HubSchemasDocumentFilter>();
-            option.DocInclusionPredicate(OpenApiInclusion.Includes);
+            options.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
+            options.SerializerOptions.NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.Strict;
+        });
 
-            // Controller actions' <summary>/<param>/<returns>/<remarks>, and the DTOs' and enums' <summary> (the
-            // Application's, Historical's and Domain's), into the OpenAPI document (GenerateDocumentationFile, each .csproj). Each
-            // file sits next to this assembly in every environment, the Docker publish included: a project reference
-            // copies its XML doc file with it.
-            foreach (var assembly in new[] { typeof(Program).Assembly, typeof(GrifballWebApp.Application.Dtos.PaginationResult<>).Assembly, typeof(GrifballWebApp.Historical.Import.HistoricalImportService).Assembly, typeof(GrifballWebApp.Domain.League.Season).Assembly })
-                option.IncludeXmlComments(Path.Combine(AppContext.BaseDirectory, $"{assembly.GetName().Name}.xml"));
-
-            option.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme()
+        builder.Services.AddOpenApi("v1", options =>
+        {
+            // Names and shapes the client is generated from: short type names and every property the API always writes
+            // required (OpenApiSchemas.cs)
+            options.CreateSchemaReferenceId = new SchemaReferenceIds().For;
+            options.ShouldInclude = api => OpenApiInclusion.Includes("v1", api);
+            options.AddSchemaTransformer<EveryPropertyRequiredFilter>();
+            options.AddSchemaTransformer<NumberEnumSchemaFilter>();
+            options.AddSchemaTransformer<BinaryFileSchemaFilter>();
+            options.AddOperationTransformer<JsonOnlyOperationFilter>();
+            options.AddOperationTransformer<ImagesAsOneMediaTypeOperationFilter>();
+            options.AddOperationTransformer<JsonNamedQueryParametersFilter>();
+            options.AddDocumentTransformer<HubSchemasDocumentFilter>();
+            options.AddDocumentTransformer((document, context, _) =>
             {
-                In = ParameterLocation.Header,
-                Description = "Please enter a valid token",
-                Name = "Authorization",
-                Type = SecuritySchemeType.Http,
-                BearerFormat = "JWT",
-                Scheme = "Bearer"
-            });
-
-            option.AddSecurityRequirement(document => new OpenApiSecurityRequirement
-            {
-                [new OpenApiSecuritySchemeReference("bearer", document)] = []
+                Describe(document, context.ApplicationServices);
+                return Task.CompletedTask;
             });
         });
+    }
+
+    /// <summary>The document's title, servers and bearer security.</summary>
+    private static void Describe(OpenApiDocument document, IServiceProvider services)
+    {
+        document.Info = new OpenApiInfo { Title = "GrifballWebApp.Server", Version = "1.0" };
+
+        if (services.GetRequiredService<IHttpContextAccessor>().HttpContext?.Request is { } request)
+        {
+            var requestUrl = $"{request.Scheme}://{request.Host}{ApiLocations.PublicPrefix}";
+            var configured = services.GetRequiredService<IOptions<OpenApiServersOptions>>().Value.Servers;
+            document.Servers = OpenApiServers.Build(requestUrl, configured, services.GetRequiredService<IHostEnvironment>().IsDevelopment());
+        }
+
+        document.Components ??= new OpenApiComponents();
+        document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
+        document.Components.SecuritySchemes["Bearer"] = new OpenApiSecurityScheme
+        {
+            In = ParameterLocation.Header,
+            Description = "Please enter a valid token",
+            Name = "Authorization",
+            Type = SecuritySchemeType.Http,
+            BearerFormat = "JWT",
+            Scheme = "Bearer",
+        };
+        // The scheme's own name: "bearer" referred to none, so the requirement was written empty
+        document.Security = [new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference("Bearer", document)] = [] }];
     }
 
     /// <summary>ASP.NET Core Identity on the app's users, and the browser's session cookie.</summary>
@@ -476,12 +506,7 @@ public class Program
         // API through /api (or the backend itself, with no proxy in front, in development).
         if (role.ServesApi)
         {
-            app.UseSwagger(options => options.PreSerializeFilters.Add((document, httpRequest) =>
-            {
-                var requestUrl = $"{httpRequest.Scheme}://{httpRequest.Host}{ApiLocations.PublicPrefix}";
-                var configured = httpRequest.HttpContext.RequestServices.GetRequiredService<IOptions<OpenApiServersOptions>>().Value.Servers;
-                document.Servers = OpenApiServers.Build(requestUrl, configured, app.Environment.IsDevelopment());
-            }));
+            app.MapOpenApi("swagger/{documentName}/swagger.json");
             app.UseSwaggerUI(options =>
             {
                 options.SwaggerEndpoint("v1/swagger.json", "GrifballWebApp");

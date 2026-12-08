@@ -72,7 +72,7 @@ export class BackupService extends BaseService {
 
   /**
    * Queues making the database as a new file: format sqlite, postgres or sqlserver (a script), bak or dump (native).
-   * 202, then M:GrifballWebApp.Server.DatabaseBackup.BackupController.DownloadStatus(System.String,System.Threading.CancellationToken) follows it and M:GrifballWebApp.Server.DatabaseBackup.BackupController.Download(System.String,System.Threading.CancellationToken) hands it over: a large one takes
+   * 202, then Task&lt;ActionResult&lt;BackupDownloadStatus&gt;&gt; BackupController.DownloadStatus(string format, CancellationToken ct) follows it and Task&lt;IActionResult&gt; BackupController.Download(string format, CancellationToken ct) hands it over: a large one takes
    * longer than a proxy waits for a response. 400 for another format; 409 while another backup or export is queued or
    * runs; 409 when there's no server here to make that native backup on (the message says why).
    *
@@ -90,7 +90,7 @@ export class BackupService extends BaseService {
 
   /**
    * Queues making the database as a new file: format sqlite, postgres or sqlserver (a script), bak or dump (native).
-   * 202, then M:GrifballWebApp.Server.DatabaseBackup.BackupController.DownloadStatus(System.String,System.Threading.CancellationToken) follows it and M:GrifballWebApp.Server.DatabaseBackup.BackupController.Download(System.String,System.Threading.CancellationToken) hands it over: a large one takes
+   * 202, then Task&lt;ActionResult&lt;BackupDownloadStatus&gt;&gt; BackupController.DownloadStatus(string format, CancellationToken ct) follows it and Task&lt;IActionResult&gt; BackupController.Download(string format, CancellationToken ct) hands it over: a large one takes
    * longer than a proxy waits for a response. 400 for another format; 409 while another backup or export is queued or
    * runs; 409 when there's no server here to make that native backup on (the message says why).
    *
@@ -147,7 +147,7 @@ export class BackupService extends BaseService {
   static readonly BackupDownloadPath = '/backups/{format}/file';
 
   /**
-   * The format's backup M:GrifballWebApp.Server.DatabaseBackup.BackupController.StartDownload(System.String,System.Threading.CancellationToken) made, once it's made; 404 when there's none (not made, or discarded since). 400 for another format.
+   * The format's backup Task&lt;IActionResult&gt; BackupController.StartDownload(string format, CancellationToken ct) made, once it's made; 404 when there's none (not made, or discarded since). 400 for another format.
    *
    *
    *
@@ -162,7 +162,7 @@ export class BackupService extends BaseService {
   }
 
   /**
-   * The format's backup M:GrifballWebApp.Server.DatabaseBackup.BackupController.StartDownload(System.String,System.Threading.CancellationToken) made, once it's made; 404 when there's none (not made, or discarded since). 400 for another format.
+   * The format's backup Task&lt;IActionResult&gt; BackupController.StartDownload(string format, CancellationToken ct) made, once it's made; 404 when there's none (not made, or discarded since). 400 for another format.
    *
    *
    *
@@ -183,7 +183,7 @@ export class BackupService extends BaseService {
 
   /**
    * Queues copying the database into a new one (missing, or without tables) on the given server: 202, then
-   * M:GrifballWebApp.Server.DatabaseBackup.BackupController.ExportStatus(System.Threading.CancellationToken) follows it. 409 while a backup or export is queued or runs; 400 for an unknown
+   * Task&lt;BackupExportStatus&gt; BackupController.ExportStatus(CancellationToken ct) follows it. 409 while a backup or export is queued or runs; 400 for an unknown
    * provider or a connection string it can't read. The connection string is used for this export only: never kept
    * or logged, and the job it's handed to gets it protected (readable for an hour).
    *
@@ -194,14 +194,14 @@ export class BackupService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  backupExport$Response(params?: BackupExport$Params, context?: HttpContext): Observable<StrictHttpResponse<BackupExportStatus>> {
+  backupExport$Response(params: BackupExport$Params, context?: HttpContext): Observable<StrictHttpResponse<BackupExportStatus>> {
     const obs = backupExport(this.http, this.rootUrl, params, context);
     return obs;
   }
 
   /**
    * Queues copying the database into a new one (missing, or without tables) on the given server: 202, then
-   * M:GrifballWebApp.Server.DatabaseBackup.BackupController.ExportStatus(System.Threading.CancellationToken) follows it. 409 while a backup or export is queued or runs; 400 for an unknown
+   * Task&lt;BackupExportStatus&gt; BackupController.ExportStatus(CancellationToken ct) follows it. 409 while a backup or export is queued or runs; 400 for an unknown
    * provider or a connection string it can't read. The connection string is used for this export only: never kept
    * or logged, and the job it's handed to gets it protected (readable for an hour).
    *
@@ -212,7 +212,7 @@ export class BackupService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  backupExport(params?: BackupExport$Params, context?: HttpContext): Observable<BackupExportStatus> {
+  backupExport(params: BackupExport$Params, context?: HttpContext): Observable<BackupExportStatus> {
     const resp = this.backupExport$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<BackupExportStatus>): BackupExportStatus => r.body)

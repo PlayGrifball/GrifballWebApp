@@ -17,7 +17,7 @@ public sealed class OpenApiServersOptions
     public List<OpenApiServerEntry> Servers { get; set; } = [];
 }
 
-/// <summary>Builds the OpenAPI document's "servers" list (Program.cs, AddSwaggerGen's PreSerializeFilters).</summary>
+/// <summary>Builds the OpenAPI document's "servers" list (Program.cs, Describe).</summary>
 public static class OpenApiServers
 {
     /// <summary>

@@ -10,7 +10,7 @@ export interface BlogPostDto {
   /**
    * Who wrote it, when they still have an account.
    */
-  authorName: string | null;
+  authorName: (string | null);
   blogPostID: number;
 
   /**
@@ -27,11 +27,11 @@ export interface BlogPostDto {
   /**
    * The address of its first image, which a link to the post shows as its preview; null when it has none.
    */
-  imageUrl: string | null;
+  imageUrl: (string | null);
 
   /**
    * Null for a draft, which only the blog's writers get.
    */
-  publishedAt: string | null;
+  publishedAt: (string | null);
   title: string;
 }

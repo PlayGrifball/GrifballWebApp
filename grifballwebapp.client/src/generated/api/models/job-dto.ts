@@ -4,20 +4,20 @@
 import { JobRunningDto } from '../models/job-running-dto';
 import { JobStatusDto } from '../models/job-status-dto';
 export interface JobDto {
-  defaultIntervalSeconds: number | null;
-  description: string | null;
+  defaultIntervalSeconds: (number | null);
+  description: (string | null);
   displayName: string;
   enabled: boolean;
   group: string;
-  intervalSeconds: number | null;
+  intervalSeconds: (number | null);
   name: string;
-  nextRunAt: string | null;
-  pausedAt: string | null;
-  pausedBy: string | null;
-  pausedReason: string | null;
-  previousRunAt: string | null;
+  nextRunAt: (string | null);
+  pausedAt: (string | null);
+  pausedBy: (string | null);
+  pausedReason: (string | null);
+  previousRunAt: (string | null);
   recurring: boolean;
   running: Array<JobRunningDto>;
   state: string;
-  status: JobStatusDto | null;
+  status: (null | JobStatusDto);
 }

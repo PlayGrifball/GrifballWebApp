@@ -17,11 +17,11 @@ export interface SpanDto {
   kind: string;
   name: string;
   offsetMs: number;
-  parentSpanId: string | null;
-  pod: string | null;
+  parentSpanId: (string | null);
+  pod: (string | null);
   scope: string;
   service: string;
   spanId: string;
   status: string;
-  statusMessage: string | null;
+  statusMessage: (string | null);
 }

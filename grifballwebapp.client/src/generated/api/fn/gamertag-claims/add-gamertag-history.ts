@@ -10,10 +10,10 @@ import { RequestBuilder } from '../../request-builder';
 import { AddGamertagHistoryRequest } from '../../models/add-gamertag-history-request';
 
 export interface AddGamertagHistory$Params {
-      body?: AddGamertagHistoryRequest
+      body: AddGamertagHistoryRequest
 }
 
-export function addGamertagHistory(http: HttpClient, rootUrl: string, params?: AddGamertagHistory$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+export function addGamertagHistory(http: HttpClient, rootUrl: string, params: AddGamertagHistory$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
   const rb = new RequestBuilder(rootUrl, addGamertagHistory.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');

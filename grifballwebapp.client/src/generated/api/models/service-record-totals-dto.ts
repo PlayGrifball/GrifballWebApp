@@ -9,15 +9,15 @@ export interface ServiceRecordTotalsDto {
   bombScores: number;
   deaths: number;
   gamesPlayed: number;
-  kdRatio: number | null;
+  kdRatio: (number | null);
   kills: number;
   losses: number;
 
   /**
    * Halo Infinite games whose goals can't be read (a custom mode's packed Score not decoded yet, see #217),
-   *             left out of GrifballWebApp.Application.Profile.ServiceRecordTotalsDto.BombScores.
+   *             left out of long ServiceRecordTotalsDto.BombScores.
    */
   uncountedBombScoreGames: number;
-  winPercent: number | null;
+  winPercent: (number | null);
   wins: number;
 }

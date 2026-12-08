@@ -6,7 +6,7 @@ export interface RescheduleDto {
   awayCaptain: string;
 
   /**
-   * Whether an approval can still move the match (GrifballWebApp.Application.Reschedule.RescheduleDto.WhyNotApprovable is null).
+   * Whether an approval can still move the match (string? RescheduleDto.WhyNotApprovable is null).
    */
   canApprove: boolean;
 
@@ -14,11 +14,11 @@ export interface RescheduleDto {
    * The request's Discord thread, as text: a Discord ID (~1.3e18) is past what a JavaScript number holds, so the browser
    * would read it as a number rounded, another thread.
    */
-  discordThreadID: string | null;
+  discordThreadID: (string | null);
   homeCaptain: string;
   matchRescheduleID: number;
-  newScheduledTime: string | null;
-  originalScheduledTime: string | null;
+  newScheduledTime: (string | null);
+  originalScheduledTime: (string | null);
   reason: string;
   requestedAt: string;
   requestedByGamertag: string;
@@ -26,7 +26,7 @@ export interface RescheduleDto {
   /**
    * Who asked, for the link to their profile.
    */
-  requestedByUserID: number | null;
+  requestedByUserID: (number | null);
   seasonMatchID: number;
   status: RescheduleStatus;
 
@@ -34,5 +34,5 @@ export interface RescheduleDto {
    * Why the request can only be rejected now (the match has a result since, or lost a team), or null when it can still be
    * approved: the dashboard then offers only Reject, and says why.
    */
-  whyNotApprovable: string | null;
+  whyNotApprovable: (string | null);
 }

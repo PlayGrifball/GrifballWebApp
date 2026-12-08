@@ -32,7 +32,7 @@ export class RescheduleService extends BaseService {
 
   /**
    * Asks to move a match to a new time: a 201 with the request's ID, at the match's page. GlobalExceptionHandler
-   *             answers the service's refusals (not allowed, forbidden, one already active).
+   *     answers the service's refusals (not allowed, forbidden, one already active).
    *
    *
    *
@@ -48,7 +48,7 @@ export class RescheduleService extends BaseService {
 
   /**
    * Asks to move a match to a new time: a 201 with the request's ID, at the match's page. GlobalExceptionHandler
-   *             answers the service's refusals (not allowed, forbidden, one already active).
+   *     answers the service's refusals (not allowed, forbidden, one already active).
    *
    *
    *

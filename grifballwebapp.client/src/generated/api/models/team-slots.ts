@@ -4,13 +4,13 @@
 import { TeamSlot } from '../models/team-slot';
 
 /**
- * A team's timeslots, each of its season's: its captain's own (GrifballWebApp.Application.Scheduling.TeamSlots.SetByCaptain), else its roster's (a slot is
+ * A team's timeslots, each of its season's: its captain's own (bool TeamSlots.SetByCaptain), else its roster's (a slot is
  * the team's when enough of its players can play it: the season's rule).
  */
 export interface TeamSlots {
 
   /**
-   * The caller may change them: the team's captain, or staff (M:GrifballWebApp.Application.Scheduling.TeamAvailabilityService.MayChangeAsync(System.Int32,System.Int32,System.Boolean,System.Threading.CancellationToken)).
+   * The caller may change them: the team's captain, or staff (Task&lt;bool&gt; TeamAvailabilityService.MayChangeAsync(int teamID, int userID, bool staff, CancellationToken ct = default(CancellationToken))).
    */
   canChange: boolean;
   rosterSize: number;

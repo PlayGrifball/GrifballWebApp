@@ -3,10 +3,10 @@
 
 
 /**
- * A pose the render service can add to a model as a clip named GrifballWebApp.Application.Spartan.SpartanCatalogPose.Name: its stance id, and the weapon it holds (null for none).
+ * A pose the render service can add to a model as a clip named string SpartanCatalogPose.Name: its stance id, and the weapon it holds (null for none).
  */
 export interface SpartanCatalogPose {
   name: string;
   stance: number;
-  weapon: string | null;
+  weapon: (string | null);
 }

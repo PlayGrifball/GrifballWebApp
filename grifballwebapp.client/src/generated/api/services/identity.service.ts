@@ -44,9 +44,9 @@ export class IdentityService extends BaseService {
   static readonly LoginPath = '/identity/login';
 
   /**
-   * Signs in with a password. A browser gets the session cookie (GrifballWebApp.Server.Identity.BrowserAuth.CookieName) and an
+   * Signs in with a password. A browser gets the session cookie (string BrowserAuth.CookieName) and an
    * empty 200. With useCookies false the answer is a bearer token instead
-   * (Microsoft.AspNetCore.Authentication.BearerToken.AccessTokenResponse), for clients that are not browsers.
+   * (AccessTokenResponse), for clients that are not browsers.
    *
    *
    *
@@ -55,15 +55,15 @@ export class IdentityService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  login$Response(params?: Login$Params, context?: HttpContext): Observable<StrictHttpResponse<AccessTokenResponse>> {
+  login$Response(params: Login$Params, context?: HttpContext): Observable<StrictHttpResponse<AccessTokenResponse>> {
     const obs = login(this.http, this.rootUrl, params, context);
     return obs;
   }
 
   /**
-   * Signs in with a password. A browser gets the session cookie (GrifballWebApp.Server.Identity.BrowserAuth.CookieName) and an
+   * Signs in with a password. A browser gets the session cookie (string BrowserAuth.CookieName) and an
    * empty 200. With useCookies false the answer is a bearer token instead
-   * (Microsoft.AspNetCore.Authentication.BearerToken.AccessTokenResponse), for clients that are not browsers.
+   * (AccessTokenResponse), for clients that are not browsers.
    *
    *
    *
@@ -72,7 +72,7 @@ export class IdentityService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  login(params?: Login$Params, context?: HttpContext): Observable<AccessTokenResponse> {
+  login(params: Login$Params, context?: HttpContext): Observable<AccessTokenResponse> {
     const resp = this.login$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<AccessTokenResponse>): AccessTokenResponse => r.body)
@@ -92,7 +92,7 @@ export class IdentityService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  register$Response(params?: Register$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+  register$Response(params: Register$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
     const obs = register(this.http, this.rootUrl, params, context);
     return obs;
   }
@@ -107,7 +107,7 @@ export class IdentityService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  register(params?: Register$Params, context?: HttpContext): Observable<void> {
+  register(params: Register$Params, context?: HttpContext): Observable<void> {
     const resp = this.register$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
@@ -119,9 +119,9 @@ export class IdentityService extends BaseService {
 
   /**
    * Leaves for the provider's sign-in (provider: Discord, the default, or Xbox), which comes back to
-   * the login page (`/login?callback=true`), and that page calls M:GrifballWebApp.Server.Identity.IdentityController.ExternalLoginCallback(System.Boolean,System.Threading.CancellationToken).
+   * the login page (`/login?callback=true`), and that page calls Task&lt;IActionResult&gt; IdentityController.ExternalLoginCallback(bool useCookies = true, CancellationToken ct = default(CancellationToken)).
    * followUp, the page to go on to, is kept only if it is a path on this site
-   * (M:GrifballWebApp.Server.Identity.IdentityController.IsAppRelativePath(System.String)), escaped as one query value.
+   * (bool IdentityController.IsAppRelativePath(string? path)), escaped as one query value.
    *
    *
    *
@@ -137,9 +137,9 @@ export class IdentityService extends BaseService {
 
   /**
    * Leaves for the provider's sign-in (provider: Discord, the default, or Xbox), which comes back to
-   * the login page (`/login?callback=true`), and that page calls M:GrifballWebApp.Server.Identity.IdentityController.ExternalLoginCallback(System.Boolean,System.Threading.CancellationToken).
+   * the login page (`/login?callback=true`), and that page calls Task&lt;IActionResult&gt; IdentityController.ExternalLoginCallback(bool useCookies = true, CancellationToken ct = default(CancellationToken)).
    * followUp, the page to go on to, is kept only if it is a path on this site
-   * (M:GrifballWebApp.Server.Identity.IdentityController.IsAppRelativePath(System.String)), escaped as one query value.
+   * (bool IdentityController.IsAppRelativePath(string? path)), escaped as one query value.
    *
    *
    *
@@ -160,8 +160,8 @@ export class IdentityService extends BaseService {
 
   /**
    * Finishes an external sign-in: the session cookie, or with useCookies false a bearer token. An Xbox
-   * sign-in finds or makes its account first (M:GrifballWebApp.Server.Identity.IXboxSignInService.PrepareSignInAsync(Microsoft.AspNetCore.Identity.ExternalLoginInfo,System.Threading.CancellationToken)). Discord sign-in and the bot know a player by the same Discord id: a first sign-in joins the account the bot already
-   * links to that id, and an account made or signed in here gets that link (GrifballWebApp.Application.Identity.IDiscordAccountLinkService).
+   * sign-in finds or makes its account first (Task&lt;string?&gt; IXboxSignInService.PrepareSignInAsync(ExternalLoginInfo info, CancellationToken ct = default(CancellationToken))). Discord sign-in and the bot know a player by the same Discord id: a first sign-in joins the account the bot already
+   * links to that id, and an account made or signed in here gets that link (IDiscordAccountLinkService).
    * A POST, as it creates the user and signs in: the browser comes back from Discord to the login page (a page
    * of the app, not this action), which then calls this with the antiforgery token like any other change.
    *
@@ -179,8 +179,8 @@ export class IdentityService extends BaseService {
 
   /**
    * Finishes an external sign-in: the session cookie, or with useCookies false a bearer token. An Xbox
-   * sign-in finds or makes its account first (M:GrifballWebApp.Server.Identity.IXboxSignInService.PrepareSignInAsync(Microsoft.AspNetCore.Identity.ExternalLoginInfo,System.Threading.CancellationToken)). Discord sign-in and the bot know a player by the same Discord id: a first sign-in joins the account the bot already
-   * links to that id, and an account made or signed in here gets that link (GrifballWebApp.Application.Identity.IDiscordAccountLinkService).
+   * sign-in finds or makes its account first (Task&lt;string?&gt; IXboxSignInService.PrepareSignInAsync(ExternalLoginInfo info, CancellationToken ct = default(CancellationToken))). Discord sign-in and the bot know a player by the same Discord id: a first sign-in joins the account the bot already
+   * links to that id, and an account made or signed in here gets that link (IDiscordAccountLinkService).
    * A POST, as it creates the user and signs in: the browser comes back from Discord to the login page (a page
    * of the app, not this action), which then calls this with the antiforgery token like any other change.
    *
@@ -211,7 +211,7 @@ export class IdentityService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  refresh$Response(params?: Refresh$Params, context?: HttpContext): Observable<StrictHttpResponse<AccessTokenResponse>> {
+  refresh$Response(params: Refresh$Params, context?: HttpContext): Observable<StrictHttpResponse<AccessTokenResponse>> {
     const obs = refresh(this.http, this.rootUrl, params, context);
     return obs;
   }
@@ -226,7 +226,7 @@ export class IdentityService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  refresh(params?: Refresh$Params, context?: HttpContext): Observable<AccessTokenResponse> {
+  refresh(params: Refresh$Params, context?: HttpContext): Observable<AccessTokenResponse> {
     const resp = this.refresh$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<AccessTokenResponse>): AccessTokenResponse => r.body)
@@ -273,7 +273,7 @@ export class IdentityService extends BaseService {
 
   /**
    * Who is signed in, for the client (in the browser, and on the server while it renders a page with the
-   * visitor's cookie): M:GrifballWebApp.Server.Identity.IdentityController.MetaInfo, or 204 No Content for a visitor. Unlike MetaInfo, a visitor is
+   * visitor's cookie): MetaInfoResponse IdentityController.MetaInfo(), or 204 No Content for a visitor. Unlike MetaInfo, a visitor is
    * not an error, so the client asks on every first load without logging a failed request.
    *
    *
@@ -283,14 +283,14 @@ export class IdentityService extends BaseService {
    *
    * This method doesn't expect any request body.
    */
-  me$Response(params?: Me$Params, context?: HttpContext): Observable<StrictHttpResponse<MetaInfoResponse>> {
+  me$Response(params?: Me$Params, context?: HttpContext): Observable<StrictHttpResponse<(null | MetaInfoResponse)>> {
     const obs = me(this.http, this.rootUrl, params, context);
     return obs;
   }
 
   /**
    * Who is signed in, for the client (in the browser, and on the server while it renders a page with the
-   * visitor's cookie): M:GrifballWebApp.Server.Identity.IdentityController.MetaInfo, or 204 No Content for a visitor. Unlike MetaInfo, a visitor is
+   * visitor's cookie): MetaInfoResponse IdentityController.MetaInfo(), or 204 No Content for a visitor. Unlike MetaInfo, a visitor is
    * not an error, so the client asks on every first load without logging a failed request.
    *
    *
@@ -300,10 +300,10 @@ export class IdentityService extends BaseService {
    *
    * This method doesn't expect any request body.
    */
-  me(params?: Me$Params, context?: HttpContext): Observable<MetaInfoResponse> {
+  me(params?: Me$Params, context?: HttpContext): Observable<(null | MetaInfoResponse)> {
     const resp = this.me$Response(params, context);
     return resp.pipe(
-      map((r: StrictHttpResponse<MetaInfoResponse>): MetaInfoResponse => r.body)
+      map((r: StrictHttpResponse<(null | MetaInfoResponse)>): (null | MetaInfoResponse) => r.body)
     );
   }
 
@@ -311,8 +311,8 @@ export class IdentityService extends BaseService {
   static readonly AntiforgeryPath = '/identity/antiforgery-token';
 
   /**
-   * The antiforgery request token, which the browser sends in GrifballWebApp.Server.Identity.BrowserAuth.AntiforgeryHeader with
-   * every change (GrifballWebApp.Server.Identity.CookieAntiforgeryFilter). Also sets the antiforgery cookie it pairs with. The
+   * The antiforgery request token, which the browser sends in string BrowserAuth.AntiforgeryHeader with
+   * every change (CookieAntiforgeryFilter). Also sets the antiforgery cookie it pairs with. The
    * token belongs to the user signed in when it was made, so the client asks again after signing in or out.
    *
    *
@@ -328,8 +328,8 @@ export class IdentityService extends BaseService {
   }
 
   /**
-   * The antiforgery request token, which the browser sends in GrifballWebApp.Server.Identity.BrowserAuth.AntiforgeryHeader with
-   * every change (GrifballWebApp.Server.Identity.CookieAntiforgeryFilter). Also sets the antiforgery cookie it pairs with. The
+   * The antiforgery request token, which the browser sends in string BrowserAuth.AntiforgeryHeader with
+   * every change (CookieAntiforgeryFilter). Also sets the antiforgery cookie it pairs with. The
    * token belongs to the user signed in when it was made, so the client asks again after signing in or out.
    *
    *
@@ -355,7 +355,7 @@ export class IdentityService extends BaseService {
    * Clears the session cookie (and any half-finished Discord sign-in). No antiforgery token needed: signing
    * someone out is all a forged request could do, and SameSite=Lax already keeps the cookie off cross-site POSTs.
    * Also changes the user's security stamp, so a copy of the cookie (and the user's other sessions) stops working
-   * within GrifballWebApp.Server.Identity.BrowserAuth.SecurityStampValidationInterval.
+   * within TimeSpan BrowserAuth.SecurityStampValidationInterval.
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `logout()` instead.
@@ -373,7 +373,7 @@ export class IdentityService extends BaseService {
    * Clears the session cookie (and any half-finished Discord sign-in). No antiforgery token needed: signing
    * someone out is all a forged request could do, and SameSite=Lax already keeps the cookie off cross-site POSTs.
    * Also changes the user's security stamp, so a copy of the cookie (and the user's other sessions) stops working
-   * within GrifballWebApp.Server.Identity.BrowserAuth.SecurityStampValidationInterval.
+   * within TimeSpan BrowserAuth.SecurityStampValidationInterval.
    *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `logout$Response()` instead.
@@ -391,7 +391,7 @@ export class IdentityService extends BaseService {
   static readonly ResetPasswordPath = '/identity/password-reset';
 
   /**
-   * Sets a new password using a one-time reset token. Not GrifballWebApp.Server.Mcp.DenyAccessTokenAttribute: the one-time token in
+   * Sets a new password using a one-time reset token. Not DenyAccessTokenAttribute: the one-time token in
    * the body is this action's whole security boundary, not the caller's identity, so a dropped Authorization header
    * reaches it exactly the same as a kept one. Denying it would protect nothing, only look as if it did.
    *
@@ -402,13 +402,13 @@ export class IdentityService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  resetPassword$Response(params?: ResetPassword$Params, context?: HttpContext): Observable<StrictHttpResponse<string>> {
+  resetPassword$Response(params: ResetPassword$Params, context?: HttpContext): Observable<StrictHttpResponse<string>> {
     const obs = resetPassword(this.http, this.rootUrl, params, context);
     return obs;
   }
 
   /**
-   * Sets a new password using a one-time reset token. Not GrifballWebApp.Server.Mcp.DenyAccessTokenAttribute: the one-time token in
+   * Sets a new password using a one-time reset token. Not DenyAccessTokenAttribute: the one-time token in
    * the body is this action's whole security boundary, not the caller's identity, so a dropped Authorization header
    * reaches it exactly the same as a kept one. Denying it would protect nothing, only look as if it did.
    *
@@ -419,7 +419,7 @@ export class IdentityService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  resetPassword(params?: ResetPassword$Params, context?: HttpContext): Observable<string> {
+  resetPassword(params: ResetPassword$Params, context?: HttpContext): Observable<string> {
     const resp = this.resetPassword$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<string>): string => r.body)

@@ -12,10 +12,10 @@ import { LoginDto } from '../../models/login-dto';
 
 export interface Login$Params {
   useCookies?: boolean;
-      body?: LoginDto
+      body: LoginDto
 }
 
-export function login(http: HttpClient, rootUrl: string, params?: Login$Params, context?: HttpContext): Observable<StrictHttpResponse<AccessTokenResponse>> {
+export function login(http: HttpClient, rootUrl: string, params: Login$Params, context?: HttpContext): Observable<StrictHttpResponse<AccessTokenResponse>> {
   const rb = new RequestBuilder(rootUrl, login.PATH, 'post');
   if (params) {
     rb.query('useCookies', params.useCookies, {});

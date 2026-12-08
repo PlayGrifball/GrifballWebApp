@@ -95,7 +95,7 @@ export class BlogService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  createBlogPost$Response(params?: CreateBlogPost$Params, context?: HttpContext): Observable<StrictHttpResponse<BlogPostDto>> {
+  createBlogPost$Response(params: CreateBlogPost$Params, context?: HttpContext): Observable<StrictHttpResponse<BlogPostDto>> {
     const obs = createBlogPost(this.http, this.rootUrl, params, context);
     return obs;
   }
@@ -110,7 +110,7 @@ export class BlogService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  createBlogPost(params?: CreateBlogPost$Params, context?: HttpContext): Observable<BlogPostDto> {
+  createBlogPost(params: CreateBlogPost$Params, context?: HttpContext): Observable<BlogPostDto> {
     const resp = this.createBlogPost$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<BlogPostDto>): BlogPostDto => r.body)
@@ -305,7 +305,7 @@ export class BlogService extends BaseService {
    *
    * This method sends `multipart/form-data` and handles request body of type `multipart/form-data`.
    */
-  uploadBlogImage$Response(params?: UploadBlogImage$Params, context?: HttpContext): Observable<StrictHttpResponse<BlogImageDto>> {
+  uploadBlogImage$Response(params: UploadBlogImage$Params, context?: HttpContext): Observable<StrictHttpResponse<BlogImageDto>> {
     const obs = uploadBlogImage(this.http, this.rootUrl, params, context);
     return obs;
   }
@@ -320,7 +320,7 @@ export class BlogService extends BaseService {
    *
    * This method sends `multipart/form-data` and handles request body of type `multipart/form-data`.
    */
-  uploadBlogImage(params?: UploadBlogImage$Params, context?: HttpContext): Observable<BlogImageDto> {
+  uploadBlogImage(params: UploadBlogImage$Params, context?: HttpContext): Observable<BlogImageDto> {
     const resp = this.uploadBlogImage$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<BlogImageDto>): BlogImageDto => r.body)

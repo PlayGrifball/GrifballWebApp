@@ -11,7 +11,7 @@ import { SwapPlayersRequest } from '../../models/swap-players-request';
 
 export interface SwapStaffLateLeagueMatchPlayers$Params {
   matchID: number;
-      body?: SwapPlayersRequest
+      body: SwapPlayersRequest
 }
 
 export function swapStaffLateLeagueMatchPlayers(http: HttpClient, rootUrl: string, params: SwapStaffLateLeagueMatchPlayers$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

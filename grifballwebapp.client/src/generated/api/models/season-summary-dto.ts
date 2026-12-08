@@ -19,7 +19,7 @@ export interface SeasonSummaryDto {
   awards: Array<SeasonAwardDto>;
   bracketMatchCount: number;
   champions: Array<SeasonChampionDto>;
-  division: string | null;
+  division: (string | null);
   end: string;
 
   /**
@@ -30,9 +30,9 @@ export interface SeasonSummaryDto {
   /**
    * The season's game; null for one played on more than one (a stat line or title has its own).
    */
-  gameVersionID: number | null;
-  gameVersionName: string | null;
-  gameVersionSlug: string | null;
+  gameVersionID: (number | null);
+  gameVersionName: (string | null);
+  gameVersionSlug: (string | null);
 
   /**
    * The season is over: a section with nothing to show says it wasn't recorded.
@@ -42,11 +42,11 @@ export interface SeasonSummaryDto {
   /**
    * Every spreadsheet that feeds the imported season, the primary first (null until an import sets it).
    */
-  historicalSourceLinks: Array<SeasonSourceLink> | null;
-  historicalSourceUrl: string | null;
+  historicalSourceLinks: (Array<SeasonSourceLink> | null);
+  historicalSourceUrl: (string | null);
 
   /**
-   * Imported from the historical archive: GrifballWebApp.Application.Seasons.SeasonInfoDto.HistoricalSourceUrl is its source spreadsheet.
+   * Imported from the historical archive: string? SeasonInfoDto.HistoricalSourceUrl is its source spreadsheet.
    */
   isHistorical: boolean;
 

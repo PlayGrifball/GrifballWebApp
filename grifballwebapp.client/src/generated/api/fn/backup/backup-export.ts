@@ -11,10 +11,10 @@ import { BackupExportStatus } from '../../models/backup-export-status';
 import { ExportRequestDto } from '../../models/export-request-dto';
 
 export interface BackupExport$Params {
-      body?: ExportRequestDto
+      body: ExportRequestDto
 }
 
-export function backupExport(http: HttpClient, rootUrl: string, params?: BackupExport$Params, context?: HttpContext): Observable<StrictHttpResponse<BackupExportStatus>> {
+export function backupExport(http: HttpClient, rootUrl: string, params: BackupExport$Params, context?: HttpContext): Observable<StrictHttpResponse<BackupExportStatus>> {
   const rb = new RequestBuilder(rootUrl, backupExport.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');

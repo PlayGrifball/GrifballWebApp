@@ -7,10 +7,6 @@ import { AccessTokenDto } from '../models/access-token-dto';
  * A token just made: the token itself is shown this once, and only its hash is kept.
  */
 export interface CreatedAccessTokenDto {
-
-  /**
-   * A personal access token, as its owner sees it in their list: its scope and whether it is read-only, never its secret.
-   */
   accessToken: AccessTokenDto;
   token: string;
 }

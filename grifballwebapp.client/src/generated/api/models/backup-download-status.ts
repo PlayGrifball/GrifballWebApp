@@ -3,16 +3,16 @@
 
 import { ExportState } from '../models/export-state';
 export interface BackupDownloadStatus {
-  fileName: string | null;
-  finished: string | null;
-  format: string | null;
-  message: string | null;
-  progress: number | null;
-  progressMessage: string | null;
-  rows: number | null;
-  runningFormat: string | null;
-  size: number | null;
-  started: string | null;
+  fileName: (string | null);
+  finished: (string | null);
+  format: (string | null);
+  message: (string | null);
+  progress: (number | null);
+  progressMessage: (string | null);
+  rows: (number | null);
+  runningFormat: (string | null);
+  size: (number | null);
+  started: (string | null);
   state: ExportState;
-  tables: number | null;
+  tables: (number | null);
 }

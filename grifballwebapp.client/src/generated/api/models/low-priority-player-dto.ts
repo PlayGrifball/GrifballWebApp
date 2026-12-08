@@ -9,8 +9,8 @@ export interface LowPriorityPlayerDto {
   gamesLeft: number;
 
   /**
-   * The name the site shows for them (GrifballWebApp.Domain.Players.User.Named); null when they have none.
+   * The name the site shows for them (Expression&lt;Func&lt;User, UserShownName&gt;&gt; User.Named); null when they have none.
    */
-  name: string | null;
+  name: (string | null);
   userID: number;
 }

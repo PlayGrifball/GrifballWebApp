@@ -17,7 +17,7 @@ export interface LateLeagueEventStandingDto {
   /**
    * Their place (players with the same value share one: 1, 1, 3); null for a player below the event's minimum number of games, who is listed after the ranked ones.
    */
-  rank: number | null;
+  rank: (number | null);
   userID: number;
 
   /**

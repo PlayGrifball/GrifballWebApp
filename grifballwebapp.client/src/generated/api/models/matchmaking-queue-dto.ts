@@ -15,7 +15,7 @@ export interface MatchmakingQueueDto {
   players: Array<MatchmakingPlayerStatDto>;
 
   /**
-   * Of GrifballWebApp.Application.LateLeague.MatchmakingQueueDto.GameCount, those decided by vote or by staff: a result with no box score.
+   * Of int MatchmakingQueueDto.GameCount, those decided by vote or by staff: a result with no box score.
    */
   voteDecidedGameCount: number;
 }

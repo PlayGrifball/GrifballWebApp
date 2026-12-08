@@ -4,12 +4,12 @@
 import { SeasonMatchResult } from '../models/season-match-result';
 export interface TeamPageMatchDto {
   bestOf: number;
-  otherResult: SeasonMatchResult | null;
-  otherScore: number | null;
-  otherTeamID: number | null;
-  otherTeamName: string | null;
-  result: SeasonMatchResult | null;
-  scheduledTime: string | null;
-  score: number | null;
+  otherResult: (null | SeasonMatchResult);
+  otherScore: (number | null);
+  otherTeamID: (number | null);
+  otherTeamName: (string | null);
+  result: (null | SeasonMatchResult);
+  scheduledTime: (string | null);
+  score: (number | null);
   seasonMatchID: number;
 }

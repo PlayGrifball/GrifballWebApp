@@ -10,10 +10,10 @@ import { RequestBuilder } from '../../request-builder';
 import { SeasonDto } from '../../models/season-dto';
 
 export interface UpsertSeason$Params {
-      body?: SeasonDto
+      body: SeasonDto
 }
 
-export function upsertSeason(http: HttpClient, rootUrl: string, params?: UpsertSeason$Params, context?: HttpContext): Observable<StrictHttpResponse<number>> {
+export function upsertSeason(http: HttpClient, rootUrl: string, params: UpsertSeason$Params, context?: HttpContext): Observable<StrictHttpResponse<number>> {
   const rb = new RequestBuilder(rootUrl, upsertSeason.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');

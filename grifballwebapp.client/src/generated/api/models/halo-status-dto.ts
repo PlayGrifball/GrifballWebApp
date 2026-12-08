@@ -4,20 +4,20 @@
 import { HaloInfiniteMode } from '../models/halo-infinite-mode';
 
 /**
- * What the Infinite Client page shows (`Admin/HaloStatus`). Direct mode: only GrifballWebApp.Server.HaloInfinite.HaloStatusDto.Mode; the page then
+ * What the Infinite Client page shows (`Admin/HaloStatus`). Direct mode: only HaloInfiniteMode HaloStatusDto.Mode; the page then
  * asks `Admin/CheckStatus` as it always has. Gateway mode: the gateway's address and admin page, whether this
  * environment has an API key for it (never the key), and a fresh probe: whether the gateway answered at all
- * (GrifballWebApp.Server.HaloInfinite.HaloStatusDto.Reachable), its Halo account's status word (GrifballWebApp.Server.HaloInfinite.HaloStatusDto.AccountStatus, from its `/health`) and
- * what the test call through it answered (GrifballWebApp.Server.HaloInfinite.HaloStatusDto.ApiCode).
+ * (bool? HaloStatusDto.Reachable), its Halo account's status word (string? HaloStatusDto.AccountStatus, from its `/health`) and
+ * what the test call through it answered (int? HaloStatusDto.ApiCode).
  */
 export interface HaloStatusDto {
-  accountStatus: string | null;
-  apiCode: number | null;
+  accountStatus: (string | null);
+  apiCode: (number | null);
   apiKeyConfigured: boolean;
-  gatewayAdminUrl: string | null;
-  gatewayUrl: string | null;
+  gatewayAdminUrl: (string | null);
+  gatewayUrl: (string | null);
   healthy: boolean;
-  message: string | null;
+  message: (string | null);
   mode: HaloInfiniteMode;
-  reachable: boolean | null;
+  reachable: (boolean | null);
 }

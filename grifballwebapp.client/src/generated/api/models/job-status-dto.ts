@@ -5,10 +5,10 @@ export interface JobStatusDto {
   consecutiveFailures: number;
   failureCount: number;
   lastDurationMs: number;
-  lastFailedAt: string | null;
-  lastFailureMessage: string | null;
+  lastFailedAt: (string | null);
+  lastFailureMessage: (string | null);
   lastResult: string;
   lastRunAt: string;
-  lastSucceededAt: string | null;
+  lastSucceededAt: (string | null);
   runCount: number;
 }

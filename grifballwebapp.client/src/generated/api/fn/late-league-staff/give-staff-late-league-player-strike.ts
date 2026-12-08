@@ -12,7 +12,7 @@ import { PlayerStrikeDto } from '../../models/player-strike-dto';
 
 export interface GiveStaffLateLeaguePlayerStrike$Params {
   userID: number;
-      body?: GiveStrikeRequest
+      body: GiveStrikeRequest
 }
 
 export function giveStaffLateLeaguePlayerStrike(http: HttpClient, rootUrl: string, params: GiveStaffLateLeaguePlayerStrike$Params, context?: HttpContext): Observable<StrictHttpResponse<PlayerStrikeDto>> {

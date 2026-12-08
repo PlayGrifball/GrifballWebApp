@@ -4,7 +4,7 @@
 import { SpartanCatalogPiece } from '../models/spartan-catalog-piece';
 
 /**
- * A region of a core. GrifballWebApp.Application.Spartan.SpartanCatalogRegion.Kind is REGION (named by GrifballWebApp.Application.Spartan.SpartanCatalogRegion.Key in a loadout's armor) or KIT (a kit's own regions, reached by ids).
+ * A region of a core. string SpartanCatalogRegion.Kind is REGION (named by string SpartanCatalogRegion.Key in a loadout's armor) or KIT (a kit's own regions, reached by ids).
  */
 export interface SpartanCatalogRegion {
   key: string;

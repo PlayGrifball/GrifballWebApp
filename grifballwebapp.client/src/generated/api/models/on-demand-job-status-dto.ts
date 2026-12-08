@@ -8,17 +8,13 @@ import { OnDemandRunDto } from '../models/on-demand-run-dto';
  * Where a page's run of an on-demand job is.
  */
 export interface OnDemandJobStatusDto {
-
-  /**
-   * The last run that finished (within the history kept, a week).
-   */
-  lastRun: OnDemandRunDto | null;
+  lastRun: (null | OnDemandRunDto);
 
   /**
    * While running: how far it got (0 to 100) and what it is doing, as the job reports it.
    */
-  progress: number | null;
-  progressMessage: string | null;
-  startedAt: string | null;
+  progress: (number | null);
+  progressMessage: (string | null);
+  startedAt: (string | null);
   state: OnDemandJobState;
 }

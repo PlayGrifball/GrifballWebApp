@@ -79,7 +79,7 @@ export class EventOrganizerService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  upsertSeason$Response(params?: UpsertSeason$Params, context?: HttpContext): Observable<StrictHttpResponse<number>> {
+  upsertSeason$Response(params: UpsertSeason$Params, context?: HttpContext): Observable<StrictHttpResponse<number>> {
     const obs = upsertSeason(this.http, this.rootUrl, params, context);
     return obs;
   }
@@ -95,7 +95,7 @@ export class EventOrganizerService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  upsertSeason(params?: UpsertSeason$Params, context?: HttpContext): Observable<number> {
+  upsertSeason(params: UpsertSeason$Params, context?: HttpContext): Observable<number> {
     const resp = this.upsertSeason$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<number>): number => r.body)

@@ -11,7 +11,7 @@ import { LinkVodRequest } from '../../models/link-vod-request';
 
 export interface LinkVod$Params {
   vodID: number;
-      body?: LinkVodRequest
+      body: LinkVodRequest
 }
 
 export function linkVod(http: HttpClient, rootUrl: string, params: LinkVod$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

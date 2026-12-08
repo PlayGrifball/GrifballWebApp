@@ -3,7 +3,7 @@
 
 
 /**
- * The antiforgery request token, for GrifballWebApp.Server.Identity.BrowserAuth.AntiforgeryHeader.
+ * The antiforgery request token, for string BrowserAuth.AntiforgeryHeader.
  */
 export interface AntiforgeryTokenResponse {
   token: string;

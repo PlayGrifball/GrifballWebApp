@@ -1,11 +1,16 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ApiExplorer;
+using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.AspNetCore.OpenApi;
 using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
-using Swashbuckle.AspNetCore.SwaggerGen;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Reflection;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace GrifballWebApp.Server;
 
@@ -43,8 +48,8 @@ public static class OpenApiSchemaIds
 
     /// <summary>
     /// The names more than one of these assemblies' public types share: only a public type can be a schema, so an internal
-    /// helper never renames a DTO. Two schemas whose names and namespaces' last segments both match make Swashbuckle
-    /// refuse the document, which the startup test (it fetches the document) fails on.
+    /// helper never renames a DTO. Two schemas whose names and namespaces' last segments both match are refused
+    /// (<see cref="SchemaReferenceIds"/>), which the startup test (it fetches the document) fails on.
     /// </summary>
     public static HashSet<string> AmbiguousNames(IEnumerable<Assembly> assemblies)
         => assemblies.SelectMany(a => a.GetTypes())
@@ -84,46 +89,112 @@ public static class OpenApiSchemaIds
 }
 
 /// <summary>
-/// Marks every property of an object schema required (Program.cs): the API writes each property, null or not
-/// (<see cref="ApiJson"/> ignores none), so the generated client's types need no optional properties. Nullability still
-/// comes from the types (SupportNonNullableReferenceTypes). A property left out when null
-/// (<c>[JsonIgnore(Condition = WhenWritingNull)]</c>) or default stays optional. Properties are named as the API's
-/// serializer names them (its data contract, the one Swashbuckle builds the schema from).
+/// Which of a type's schemas are components, and their names (Program.cs, CreateSchemaReferenceId): the generator's own
+/// choice of what to inline, <see cref="OpenApiSchemaIds"/>' names. The generator keeps the first schema of a name and
+/// says nothing about a second type's, so a name two types would share is refused here.
 /// </summary>
-public sealed class EveryPropertyRequiredFilter(ISerializerDataContractResolver contracts) : ISchemaFilter
+public sealed class SchemaReferenceIds
 {
-    public void Apply(IOpenApiSchema schema, SchemaFilterContext context)
+    private readonly ConcurrentDictionary<string, Type> _owners = new(StringComparer.Ordinal);
+
+    public string? For(JsonTypeInfo type)
+        => OpenApiOptions.CreateDefaultSchemaReferenceId(type) is null
+            ? null
+            : Claim(Nullable.GetUnderlyingType(type.Type) ?? type.Type);
+
+    private string Claim(Type type)
     {
-        if (schema is not OpenApiSchema { Properties.Count: > 0 } objectSchema)
-            return;
+        var id = OpenApiSchemaIds.For(type);
+        var owner = _owners.GetOrAdd(id, type);
+        return owner == type ? id : throw new InvalidOperationException($"Two types would be the schema {id}: {owner} and {type}");
+    }
+}
 
-        var sometimesLeftOut = (contracts.GetDataContractForType(context.Type).ObjectProperties ?? [])
-            .Where(p => p.MemberInfo?.GetCustomAttribute<JsonIgnoreAttribute>() is { Condition: not JsonIgnoreCondition.Never })
-            .Select(p => p.Name)
-            .ToHashSet(StringComparer.Ordinal);
+/// <summary>The generator's own marks on a schema it has not yet turned into a component (no public names for them).</summary>
+internal static class GeneratorMetadata
+{
+    public const string SchemaId = "x-schema-id";
+    public const string NullableProperty = "x-is-nullable-property";
+    public const string RefDescription = "x-ref-description";
+}
 
-        objectSchema.Required = new SortedSet<string>(
-            objectSchema.Properties.Keys.Where(k => !sometimesLeftOut.Contains(k)), StringComparer.Ordinal);
+/// <summary>
+/// Works around dotnet/aspnetcore#69864 (open): the generator throws InvalidCastException, and serves no document at all,
+/// for a nullable enum parameter with a default (GET /gamertag-claims' status). Describing it as the enum itself, to the
+/// API explorer only, lets the generator write the default; binding is untouched.
+/// </summary>
+public sealed class NullableEnumDefaultsProvider : IApiDescriptionProvider
+{
+    /// <summary>After MVC's own provider, which makes the descriptions.</summary>
+    public int Order => 0;
+
+    public void OnProvidersExecuting(ApiDescriptionProviderContext context)
+    {
+        foreach (var parameter in context.Results.SelectMany(r => r.ParameterDescriptions))
+        {
+            if (parameter.ParameterDescriptor is ControllerParameterDescriptor { ParameterInfo.HasDefaultValue: true }
+                && parameter.Type is { } type && Nullable.GetUnderlyingType(type) is { IsEnum: true } underlying)
+                parameter.Type = underlying;
+        }
+    }
+
+    public void OnProvidersExecuted(ApiDescriptionProviderContext context)
+    {
+        // Nothing to do once every provider has run
     }
 }
 
 /// <summary>
-/// Describes an enum the API sends as its number as an integer enum (Program.cs): Swashbuckle describes every enum by its
-/// names, as the API's global JsonStringEnumConverter writes them. An enum says it is sent as its number with a
-/// <c>[JsonConverter(typeof(JsonNumberEnumConverter&lt;T&gt;))]</c> of its own (brackets-model's Status, ViewerData.cs);
-/// that one doesn't change what is written (the global converter outranks a type's), so each property of it carries the
-/// same converter, which does (OpenApiSchemasTests holds them to it).
+/// Marks every property of an object schema required (Program.cs): the API writes each property, null or not
+/// (<see cref="ApiJson"/> ignores none), so the generated client's types need no optional properties. Nullability still
+/// comes from the types. A property left out when null (<c>[JsonIgnore(Condition = WhenWritingNull)]</c>) or default
+/// stays optional. Properties are named as the generator's serializer contract names them.
 /// </summary>
-public sealed class NumberEnumSchemaFilter : ISchemaFilter
+public sealed class EveryPropertyRequiredFilter : IOpenApiSchemaTransformer
 {
-    public void Apply(IOpenApiSchema schema, SchemaFilterContext context)
+    public Task TransformAsync(OpenApiSchema schema, OpenApiSchemaTransformerContext context, CancellationToken cancellationToken)
     {
-        // Its own schema only: a property's (the filters see those too, with the property's type) refers to it
-        if (schema is not OpenApiSchema enumSchema || context.MemberInfo is not null || !SentAsNumber(context.Type))
-            return;
-        enumSchema.Type = JsonSchemaType.Integer;
-        enumSchema.Format = "int32";
-        enumSchema.Enum = [.. Enum.GetValues(context.Type).Cast<object>().Select(v => (JsonNode)JsonValue.Create(Convert.ToInt32(v, CultureInfo.InvariantCulture)))];
+        if (schema.Properties is not { Count: > 0 } properties)
+            return Task.CompletedTask;
+
+        var sometimesLeftOut = context.JsonTypeInfo.Properties
+            .Where(p => p.AttributeProvider?.GetCustomAttributes(typeof(JsonIgnoreAttribute), true)
+                .OfType<JsonIgnoreAttribute>().Any(a => a.Condition != JsonIgnoreCondition.Never) == true)
+            .Select(p => p.Name)
+            .ToHashSet(StringComparer.Ordinal);
+
+        schema.Required = new SortedSet<string>(properties.Keys.Where(k => !sometimesLeftOut.Contains(k)), StringComparer.Ordinal);
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>
+/// Types every enum (Program.cs): the generator lists a string enum's names without a "type". An enum the API sends as
+/// its number is an integer enum: it says so with a <c>[JsonConverter(typeof(JsonNumberEnumConverter&lt;T&gt;))]</c> of its
+/// own (brackets-model's Status, ViewerData.cs); that one doesn't change what is written (the global converter outranks a
+/// type's), so each property of it carries the same converter, which does (OpenApiSchemasTests holds them to it).
+/// </summary>
+public sealed class NumberEnumSchemaFilter : IOpenApiSchemaTransformer
+{
+    public Task TransformAsync(OpenApiSchema schema, OpenApiSchemaTransformerContext context, CancellationToken cancellationToken)
+    {
+        var type = Nullable.GetUnderlyingType(context.JsonTypeInfo.Type) ?? context.JsonTypeInfo.Type;
+        if (!type.IsEnum)
+            return Task.CompletedTask;
+
+        if (SentAsNumber(type))
+        {
+            schema.Type = JsonSchemaType.Integer;
+            schema.Format = "int32";
+            schema.Enum = [.. Enum.GetValues(type).Cast<object>().Select(v => (JsonNode)JsonValue.Create(Convert.ToInt32(v, CultureInfo.InvariantCulture)))];
+        }
+        else if (schema.Enum is { Count: > 0 } names)
+        {
+            // A nullable property's list can end in null; the component is every property's, so null stays out of it
+            schema.Enum = [.. names.Where(v => v is not null && !v.IsJsonNullSentinel() && v.GetValueKind() != JsonValueKind.Null)];
+            schema.Type = JsonSchemaType.String;
+        }
+        return Task.CompletedTask;
     }
 
     /// <summary>An enum that says it is sent as its number: a JsonNumberEnumConverter of its own.</summary>
@@ -136,21 +207,42 @@ public sealed class NumberEnumSchemaFilter : ISchemaFilter
 }
 
 /// <summary>
+/// A file is a binary string, written where it is used (Program.cs), which the client makes a Blob. The generator would
+/// describe <c>FileResult</c> (what several actions declare) as an object of its properties, and make a component of
+/// IFormFile, FileContentResult and FileStreamResult.
+/// </summary>
+public sealed class BinaryFileSchemaFilter : IOpenApiSchemaTransformer
+{
+    public Task TransformAsync(OpenApiSchema schema, OpenApiSchemaTransformerContext context, CancellationToken cancellationToken)
+    {
+        var type = context.JsonTypeInfo.Type;
+        if (type != typeof(IFormFile) && !typeof(FileResult).IsAssignableFrom(type))
+            return Task.CompletedTask;
+
+        schema.Type = JsonSchemaType.String;
+        schema.Format = "binary";
+        schema.Properties = null;
+        schema.Required = null;
+        schema.Metadata?.Remove(GeneratorMetadata.SchemaId);
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>
 /// Describes requests and responses as application/json only, where it is one of their media types (Program.cs). ASP.NET
 /// also accepts text/json and application/*+json and offers text/plain and text/json, which the client never uses; one
 /// media type gives the generated client one method per operation. A form upload, problem details and text alone stay.
 /// </summary>
-public sealed class JsonOnlyOperationFilter : IOperationFilter
+public sealed class JsonOnlyOperationFilter : IOpenApiOperationTransformer
 {
     private const string Json = "application/json";
 
-    public void Apply(OpenApiOperation operation, OperationFilterContext context)
+    public Task TransformAsync(OpenApiOperation operation, OpenApiOperationTransformerContext context, CancellationToken cancellationToken)
     {
         KeepJsonOnly(operation.RequestBody?.Content);
-        if (operation.Responses is not { } responses)
-            return;
-        foreach (var response in responses.Values)
+        foreach (var response in operation.Responses?.Values.AsEnumerable() ?? [])
             KeepJsonOnly(response.Content);
+        return Task.CompletedTask;
     }
 
     private static void KeepJsonOnly<T>(IDictionary<string, T>? content)
@@ -167,15 +259,13 @@ public sealed class JsonOnlyOperationFilter : IOperationFilter
 /// as one, image/* (Program.cs): which one comes is the stored image's, not the caller's to choose, and one media type gives the
 /// generated client one method per operation, not one a type. A response of a single image type stays as it is.
 /// </summary>
-public sealed class ImagesAsOneMediaTypeOperationFilter : IOperationFilter
+public sealed class ImagesAsOneMediaTypeOperationFilter : IOpenApiOperationTransformer
 {
     public const string AnyImage = "image/*";
 
-    public void Apply(OpenApiOperation operation, OperationFilterContext context)
+    public Task TransformAsync(OpenApiOperation operation, OpenApiOperationTransformerContext context, CancellationToken cancellationToken)
     {
-        if (operation.Responses is not { } responses)
-            return;
-        foreach (var response in responses.Values)
+        foreach (var response in operation.Responses?.Values.AsEnumerable() ?? [])
         {
             if (response.Content is not { Count: > 1 } content || !content.Keys.All(k => k.StartsWith("image/", StringComparison.OrdinalIgnoreCase)))
                 continue;
@@ -183,6 +273,7 @@ public sealed class ImagesAsOneMediaTypeOperationFilter : IOperationFilter
             content.Clear();
             content[AnyImage] = media;
         }
+        return Task.CompletedTask;
     }
 }
 
@@ -192,17 +283,18 @@ public sealed class ImagesAsOneMediaTypeOperationFilter : IOperationFilter
 /// and the generated client would send them so. Binding ignores case either way; the URLs stay the ones the client always
 /// sent (and index.html fetches early).
 /// </summary>
-public sealed class JsonNamedQueryParametersFilter(IOptions<JsonOptions> json) : IOperationFilter
+public sealed class JsonNamedQueryParametersFilter(IOptions<JsonOptions> json) : IOpenApiOperationTransformer
 {
-    public void Apply(OpenApiOperation operation, OperationFilterContext context)
+    public Task TransformAsync(OpenApiOperation operation, OpenApiOperationTransformerContext context, CancellationToken cancellationToken)
     {
         if (json.Value.JsonSerializerOptions.PropertyNamingPolicy is not { } naming)
-            return;
+            return Task.CompletedTask;
         foreach (var parameter in operation.Parameters?.OfType<OpenApiParameter>() ?? [])
         {
             if (parameter.In == ParameterLocation.Query && parameter.Name is { Length: > 0 } name)
                 parameter.Name = naming.ConvertName(name);
         }
+        return Task.CompletedTask;
     }
 }
 
@@ -211,12 +303,62 @@ public sealed class JsonNamedQueryParametersFilter(IOptions<JsonOptions> json) :
 /// receivers are sent, and the live updates' payloads LiveHub sends as JSON (LiveSnapshots.Types), so the client's models
 /// have them too and the typed SignalR client (src/generated/signalr) uses the same models as the REST one.
 /// </summary>
-public sealed class HubSchemasDocumentFilter : IDocumentFilter
+public sealed class HubSchemasDocumentFilter : IOpenApiDocumentTransformer
 {
-    public void Apply(OpenApiDocument swaggerDoc, DocumentFilterContext context)
+    public async Task TransformAsync(OpenApiDocument document, OpenApiDocumentTransformerContext context, CancellationToken cancellationToken)
     {
+        document.Workspace ??= new();
         foreach (var type in PayloadTypes(typeof(HubSchemasDocumentFilter).Assembly).Concat(GrifballWebApp.Application.Live.LiveSnapshots.Types))
-            context.SchemaGenerator.GenerateSchema(type, context.SchemaRepository);
+            Register(document, await context.GetOrCreateSchemaAsync(type, null, cancellationToken));
+    }
+
+    /// <summary>
+    /// Adds a schema's components to the document and answers what refers to it. The generator does this for what an
+    /// endpoint takes and answers, and only for that: <c>GetOrCreateSchemaAsync</c> hands back the schema unresolved,
+    /// its nested ones still inline. This follows the generator's own (internal) walk.
+    /// </summary>
+    public static IOpenApiSchema Register(OpenApiDocument document, IOpenApiSchema input)
+    {
+        if (input is not OpenApiSchema schema)
+            return input;
+
+        IOpenApiSchema result = schema;
+        if (schema.Metadata?.TryGetValue(GeneratorMetadata.SchemaId, out var value) == true && value is string { Length: > 0 } id)
+        {
+            if (schema.Properties is { Count: > 0 })
+                schema.Type ??= JsonSchemaType.Object;
+            var reference = new OpenApiSchemaReference(id, document);
+            if (schema.Metadata.TryGetValue(GeneratorMetadata.RefDescription, out var description))
+                reference.Description = description as string;
+            if (!document.AddComponent<IOpenApiSchema>(id, schema))
+                return reference;
+            result = reference;
+        }
+
+        RegisterChildren(document, schema);
+        return result;
+    }
+
+    private static void RegisterChildren(OpenApiDocument document, OpenApiSchema schema)
+    {
+        foreach (var (name, property) in schema.Properties?.ToList() ?? [])
+        {
+            var resolved = Register(document, property);
+            var nullable = property is OpenApiSchema { Metadata: { } marks }
+                && marks.TryGetValue(GeneratorMetadata.NullableProperty, out var isNullable) && isNullable is true;
+            schema.Properties![name] = nullable
+                ? new OpenApiSchema { OneOf = [new OpenApiSchema { Type = JsonSchemaType.Null }, resolved] }
+                : resolved;
+        }
+        if (schema.Items is { } items)
+            schema.Items = Register(document, items);
+        if (schema.AdditionalProperties is { } additional)
+            schema.AdditionalProperties = Register(document, additional);
+        foreach (var union in new[] { schema.AllOf, schema.OneOf, schema.AnyOf })
+        {
+            for (var i = 0; i < union?.Count; i++)
+                union[i] = Register(document, union[i]);
+        }
     }
 
     /// <summary>
@@ -246,7 +388,7 @@ public sealed class HubSchemasDocumentFilter : IDocumentFilter
 }
 
 /// <summary>
-/// Which endpoints the OpenAPI document describes (Program.cs, DocInclusionPredicate): Swashbuckle's default (an endpoint
+/// Which endpoints the OpenAPI document describes (Program.cs, ShouldInclude): the generator's default (an endpoint
 /// of no group, or of the document's), without the hubs' page's own (TypedSignalR.Client.DevTools maps /signalr-dev/...
 /// as minimal endpoints): it is a page, not the API, and the client would be generated a call for it.
 /// </summary>

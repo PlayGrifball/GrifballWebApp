@@ -108,8 +108,8 @@ export class AdminService extends BaseService {
 
   /**
    * Direct mode: signs the site's Halo account in with a Microsoft OAuth code, sent in the body (never the
-   *             URL, which logs and traces keep). 409 in Gateway mode. Sysadmins only. Changes which Halo account the whole site
-   *             uses: browser only.
+   *     URL, which logs and traces keep). 409 in Gateway mode. Sysadmins only. Changes which Halo account the whole site
+   *     uses: browser only.
    *
    *
    *
@@ -118,15 +118,15 @@ export class AdminService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  setCode$Response(params?: SetCode$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+  setCode$Response(params: SetCode$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
     const obs = setCode(this.http, this.rootUrl, params, context);
     return obs;
   }
 
   /**
    * Direct mode: signs the site's Halo account in with a Microsoft OAuth code, sent in the body (never the
-   *             URL, which logs and traces keep). 409 in Gateway mode. Sysadmins only. Changes which Halo account the whole site
-   *             uses: browser only.
+   *     URL, which logs and traces keep). 409 in Gateway mode. Sysadmins only. Changes which Halo account the whole site
+   *     uses: browser only.
    *
    *
    *
@@ -135,7 +135,7 @@ export class AdminService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  setCode(params?: SetCode$Params, context?: HttpContext): Observable<void> {
+  setCode(params: SetCode$Params, context?: HttpContext): Observable<void> {
     const resp = this.setCode$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
@@ -227,7 +227,7 @@ export class AdminService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  generatePasswordResetLink$Response(params?: GeneratePasswordResetLink$Params, context?: HttpContext): Observable<StrictHttpResponse<GeneratePasswordResetLinkResponseDto>> {
+  generatePasswordResetLink$Response(params: GeneratePasswordResetLink$Params, context?: HttpContext): Observable<StrictHttpResponse<GeneratePasswordResetLinkResponseDto>> {
     const obs = generatePasswordResetLink(this.http, this.rootUrl, params, context);
     return obs;
   }
@@ -242,7 +242,7 @@ export class AdminService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  generatePasswordResetLink(params?: GeneratePasswordResetLink$Params, context?: HttpContext): Observable<GeneratePasswordResetLinkResponseDto> {
+  generatePasswordResetLink(params: GeneratePasswordResetLink$Params, context?: HttpContext): Observable<GeneratePasswordResetLinkResponseDto> {
     const resp = this.generatePasswordResetLink$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<GeneratePasswordResetLinkResponseDto>): GeneratePasswordResetLinkResponseDto => r.body)

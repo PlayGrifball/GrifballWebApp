@@ -13,19 +13,15 @@ export interface LateLeagueEventDto {
    * Staff may still delete it: it has not started.
    */
   canDelete: boolean;
-  description: string | null;
+  description: (string | null);
   endsAt: string;
   lateLeagueEventID: number;
 
   /**
    * The Halo medal a medal event counts, by Halo's ID, and its name; null for any other metric.
    */
-  medalID: number | null;
-  medalName: string | null;
-
-  /**
-   * What a Late League event ranks its players by, over the queue's games in its window.
-   */
+  medalID: (number | null);
+  medalName: (string | null);
   metric: LateLeagueEventMetric;
 
   /**
@@ -33,10 +29,6 @@ export interface LateLeagueEventDto {
    */
   minGames: number;
   name: string;
-
-  /**
-   * Where a Late League event is in its time.
-   */
   phase: LateLeagueEventPhase;
 
   /**

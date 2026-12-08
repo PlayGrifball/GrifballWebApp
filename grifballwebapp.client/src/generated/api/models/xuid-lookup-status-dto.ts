@@ -5,7 +5,7 @@ export interface XuidLookupStatusDto {
   due: number;
   failed: number;
   found: number;
-  lastLookedUpAt: string | null;
+  lastLookedUpAt: (string | null);
   notFound: number;
   placeholders: number;
 }

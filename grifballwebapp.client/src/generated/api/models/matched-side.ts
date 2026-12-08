@@ -3,7 +3,7 @@
 
 
 /**
- * A side of a GrifballWebApp.Domain.LateLeague.MatchedMatch.
+ * A side of a MatchedMatch.
  */
 export type MatchedSide = 'Home' | 'Away';
 

@@ -3,7 +3,7 @@
 
 
 /**
- * What is wrong with a match's time (M:GrifballWebApp.Application.Scheduling.ScheduleChecker.Check(GrifballWebApp.Application.Scheduling.ScheduledMatch,System.Collections.Generic.IEnumerable{GrifballWebApp.Application.Scheduling.ScheduledMatch})).
+ * What is wrong with a match's time (IReadOnlyList&lt;ScheduleConflict&gt; ScheduleChecker.Check(ScheduledMatch match, IEnumerable&lt;ScheduledMatch&gt; others)).
  */
 export type ScheduleConflictKind = 'OutsideSeason' | 'NotASeasonTimeslot' | 'TeamPlaysThen' | 'HomeTeamUnavailable' | 'AwayTeamUnavailable' | 'TooManyTonight' | 'TooManyThisWeek' | 'TooManyAtOnce';
 

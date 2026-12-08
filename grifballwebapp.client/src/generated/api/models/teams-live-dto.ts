@@ -9,12 +9,6 @@ import { SeasonTeamDto } from '../models/season-team-dto';
  */
 export interface TeamsLiveDto {
   seasonID: number;
-
-  /**
-   * A season's page header: what it is, its champions, and how much of each kind of data it has, so the page can say
-   * what is missing (a season backfilled from the historical archive has teams and stats but no signups or schedule;
-   * one with Waypoint matches has those too).
-   */
-  summary: SeasonSummaryDto | null;
-  teams: Array<SeasonTeamDto> | null;
+  summary: (null | SeasonSummaryDto);
+  teams: (Array<SeasonTeamDto> | null);
 }

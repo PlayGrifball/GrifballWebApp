@@ -3,5 +3,5 @@
 
 export interface ProcessRescheduleDto {
   approved: boolean;
-  commissionerNotes: string | null;
+  commissionerNotes: (string | null);
 }

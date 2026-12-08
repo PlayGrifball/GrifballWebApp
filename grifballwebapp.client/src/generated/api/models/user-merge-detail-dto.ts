@@ -8,20 +8,20 @@ import { MergeTableSummaryDto } from '../models/merge-table-summary-dto';
  */
 export interface UserMergeDetailDto {
   mergedAt: string;
-  reason: string | null;
+  reason: (string | null);
   rowsAdded: number;
   rowsMoved: number;
   rowsRemoved: number;
   sourceUserID: number;
-  sourceUserName: string | null;
+  sourceUserName: (string | null);
   tables: Array<MergeTableSummaryDto>;
   targetUserID: number;
-  targetUserName: string | null;
+  targetUserName: (string | null);
   trigger: string;
-  triggeredByUserID: number | null;
-  triggeredByUserName: string | null;
-  undoNote: string | null;
-  undoneAt: string | null;
-  undoneByUserID: number | null;
+  triggeredByUserID: (number | null);
+  triggeredByUserName: (string | null);
+  undoNote: (string | null);
+  undoneAt: (string | null);
+  undoneByUserID: (number | null);
   userMergeID: number;
 }

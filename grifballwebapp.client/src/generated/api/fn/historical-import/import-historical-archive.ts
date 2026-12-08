@@ -10,37 +10,25 @@ import { RequestBuilder } from '../../request-builder';
 import { HistoricalImportQueued } from '../../models/historical-import-queued';
 
 export interface ImportHistoricalArchive$Params {
-      body?: {
-
-/**
- * compiled/unified-historical-seasons.json
- */
+  
+    /**
+     * compiled/late-league-master.json (optional): its players list's Discord IDs and locations.
+     */
+    body: {
 'seasons'?: Blob;
-
-/**
- * compiled/agla-champions.json (optional)
- */
+} & {
 'championships'?: Blob;
-
-/**
- * compiled/waypoint-matches.json (optional): Halo Infinite seasons' match IDs or
- *             URLs by HistoricalSourceID, `{ "2023-da-wl23-stats/Halo Infinite Stats": { "regular": ["…"], "playoffs": ["…"] } }`
- */
+} & {
 'waypointMatches'?: Blob;
-
-/**
- * compiled/catalog.json (optional): each workbook's link, stored on its seasons.
- */
+} & {
 'catalog'?: Blob;
-
-/**
- * compiled/late-league-master.json (optional): its players list's Discord IDs and locations.
- */
+} & {
 'players'?: Blob;
+} & {
 }
 }
 
-export function importHistoricalArchive(http: HttpClient, rootUrl: string, params?: ImportHistoricalArchive$Params, context?: HttpContext): Observable<StrictHttpResponse<HistoricalImportQueued>> {
+export function importHistoricalArchive(http: HttpClient, rootUrl: string, params: ImportHistoricalArchive$Params, context?: HttpContext): Observable<StrictHttpResponse<HistoricalImportQueued>> {
   const rb = new RequestBuilder(rootUrl, importHistoricalArchive.PATH, 'post');
   if (params) {
     rb.body(params.body, 'multipart/form-data');

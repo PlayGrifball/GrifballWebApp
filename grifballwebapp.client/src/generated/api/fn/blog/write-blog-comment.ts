@@ -12,7 +12,7 @@ import { WriteBlogCommentRequest } from '../../models/write-blog-comment-request
 
 export interface WriteBlogComment$Params {
   blogPostID: number;
-      body?: WriteBlogCommentRequest
+      body: WriteBlogCommentRequest
 }
 
 export function writeBlogComment(http: HttpClient, rootUrl: string, params: WriteBlogComment$Params, context?: HttpContext): Observable<StrictHttpResponse<BlogCommentDto>> {

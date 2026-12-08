@@ -6,5 +6,5 @@ export interface RejectGamertagClaimRequest {
   /**
    * Shown to the claimant.
    */
-  reason: string | null;
+  reason: (string | null);
 }

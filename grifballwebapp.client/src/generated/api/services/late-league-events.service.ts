@@ -81,7 +81,7 @@ export class LateLeagueEventsService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  createLateLeagueEvent$Response(params?: CreateLateLeagueEvent$Params, context?: HttpContext): Observable<StrictHttpResponse<LateLeagueEventDto>> {
+  createLateLeagueEvent$Response(params: CreateLateLeagueEvent$Params, context?: HttpContext): Observable<StrictHttpResponse<LateLeagueEventDto>> {
     const obs = createLateLeagueEvent(this.http, this.rootUrl, params, context);
     return obs;
   }
@@ -96,7 +96,7 @@ export class LateLeagueEventsService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  createLateLeagueEvent(params?: CreateLateLeagueEvent$Params, context?: HttpContext): Observable<LateLeagueEventDto> {
+  createLateLeagueEvent(params: CreateLateLeagueEvent$Params, context?: HttpContext): Observable<LateLeagueEventDto> {
     const resp = this.createLateLeagueEvent$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<LateLeagueEventDto>): LateLeagueEventDto => r.body)

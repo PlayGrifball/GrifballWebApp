@@ -3,7 +3,7 @@
 
 
 /**
- * A night of Late League (M:GrifballWebApp.Application.Scheduler.ScheduleService.NightOf(System.DateTime)): how many matches it played and how many players played them.
+ * A night of Late League (DateOnly ScheduleService.NightOf(DateTime utc)): how many matches it played and how many players played them.
  */
 export interface LateLeagueNightDto {
   date: string;

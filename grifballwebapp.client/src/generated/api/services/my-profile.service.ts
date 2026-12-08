@@ -103,7 +103,7 @@ export class MyProfileService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  setMyRegion$Response(params?: SetMyRegion$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+  setMyRegion$Response(params: SetMyRegion$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
     const obs = setMyRegion(this.http, this.rootUrl, params, context);
     return obs;
   }
@@ -118,7 +118,7 @@ export class MyProfileService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  setMyRegion(params?: SetMyRegion$Params, context?: HttpContext): Observable<void> {
+  setMyRegion(params: SetMyRegion$Params, context?: HttpContext): Observable<void> {
     const resp = this.setMyRegion$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
@@ -138,7 +138,7 @@ export class MyProfileService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  setMyProfilePicture$Response(params?: SetMyProfilePicture$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+  setMyProfilePicture$Response(params: SetMyProfilePicture$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
     const obs = setMyProfilePicture(this.http, this.rootUrl, params, context);
     return obs;
   }
@@ -153,7 +153,7 @@ export class MyProfileService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  setMyProfilePicture(params?: SetMyProfilePicture$Params, context?: HttpContext): Observable<void> {
+  setMyProfilePicture(params: SetMyProfilePicture$Params, context?: HttpContext): Observable<void> {
     const resp = this.setMyProfilePicture$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
@@ -243,7 +243,7 @@ export class MyProfileService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  claimGamertag$Response(params?: ClaimGamertag$Params, context?: HttpContext): Observable<StrictHttpResponse<GamertagClaimDto>> {
+  claimGamertag$Response(params: ClaimGamertag$Params, context?: HttpContext): Observable<StrictHttpResponse<GamertagClaimDto>> {
     const obs = claimGamertag(this.http, this.rootUrl, params, context);
     return obs;
   }
@@ -258,7 +258,7 @@ export class MyProfileService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  claimGamertag(params?: ClaimGamertag$Params, context?: HttpContext): Observable<GamertagClaimDto> {
+  claimGamertag(params: ClaimGamertag$Params, context?: HttpContext): Observable<GamertagClaimDto> {
     const resp = this.claimGamertag$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<GamertagClaimDto>): GamertagClaimDto => r.body)
@@ -313,7 +313,7 @@ export class MyProfileService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  setMySpartan$Response(params?: SetMySpartan$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+  setMySpartan$Response(params: SetMySpartan$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
     const obs = setMySpartan(this.http, this.rootUrl, params, context);
     return obs;
   }
@@ -328,7 +328,7 @@ export class MyProfileService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  setMySpartan(params?: SetMySpartan$Params, context?: HttpContext): Observable<void> {
+  setMySpartan(params: SetMySpartan$Params, context?: HttpContext): Observable<void> {
     const resp = this.setMySpartan$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)

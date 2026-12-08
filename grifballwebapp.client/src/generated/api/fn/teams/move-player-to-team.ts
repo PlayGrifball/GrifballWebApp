@@ -11,7 +11,7 @@ import { MovePlayerToTeamRequestDto } from '../../models/move-player-to-team-req
 
 export interface MovePlayerToTeam$Params {
   seasonID: number;
-      body?: MovePlayerToTeamRequestDto
+      body: MovePlayerToTeamRequestDto
 }
 
 export function movePlayerToTeam(http: HttpClient, rootUrl: string, params: MovePlayerToTeam$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

@@ -10,10 +10,10 @@ import { RequestBuilder } from '../../request-builder';
 import { DuplicatePairRequest } from '../../models/duplicate-pair-request';
 
 export interface DismissDuplicate$Params {
-      body?: DuplicatePairRequest
+      body: DuplicatePairRequest
 }
 
-export function dismissDuplicate(http: HttpClient, rootUrl: string, params?: DismissDuplicate$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+export function dismissDuplicate(http: HttpClient, rootUrl: string, params: DismissDuplicate$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
   const rb = new RequestBuilder(rootUrl, dismissDuplicate.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');

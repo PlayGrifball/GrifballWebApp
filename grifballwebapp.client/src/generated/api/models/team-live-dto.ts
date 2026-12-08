@@ -11,6 +11,6 @@ import { TeamPageMatchDto } from '../models/team-page-match-dto';
 export interface TeamLiveDto {
   matches: Array<TeamPageMatchDto>;
   playerStats: Array<SeasonPlayerStatDto>;
-  team: TeamDto | null;
+  team: (null | TeamDto);
   teamID: number;
 }

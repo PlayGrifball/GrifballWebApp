@@ -5,16 +5,12 @@ import { DraftCareer } from '../models/draft-career';
 import { DraftTimeslot } from '../models/draft-timeslot';
 
 /**
- * A player still to be drafted, with what a captain weighs; GrifballWebApp.Application.Draft.DraftPoolPlayer.Career is null for one who never played.
+ * A player still to be drafted, with what a captain weighs; DraftCareer? DraftPoolPlayer.Career is null for one who never played.
  */
 export interface DraftPoolPlayer {
-
-  /**
-   * A player's career across every format: seasons, games, wins, goals and kills a game, and titles.
-   */
-  career: DraftCareer | null;
+  career: (null | DraftCareer);
   name: string;
-  region: string | null;
+  region: (string | null);
   timeslots: Array<DraftTimeslot>;
   userID: number;
   willCaptain: boolean;

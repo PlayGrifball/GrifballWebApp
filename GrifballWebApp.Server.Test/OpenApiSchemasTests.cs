@@ -1,12 +1,14 @@
 using GrifballWebApp.Application.Dtos;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
-using Swashbuckle.AspNetCore.SwaggerGen;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace GrifballWebApp.Server.Test;
 
@@ -27,7 +29,7 @@ public sealed class Sample
     public int? Score { get; set; }
 }
 
-/// <summary>What Swashbuckle builds its filters with: the API's JSON options and its serializer contract.</summary>
+/// <summary>What the transformers are built and called with: the API's JSON options and a schema's context.</summary>
 internal static class FilterServices
 {
     /// <summary>The API's JSON options: ASP.NET's web defaults (camelCase).</summary>
@@ -37,8 +39,21 @@ internal static class FilterServices
     {
         var services = new ServiceCollection();
         services.Configure<JsonOptions>(o => o.JsonSerializerOptions.PropertyNamingPolicy = json.PropertyNamingPolicy);
-        services.AddSingleton<ISerializerDataContractResolver>(new JsonSerializerDataContractResolver(json));
         return services.BuildServiceProvider();
+    }
+
+    /// <summary>The context of <paramref name="type"/>'s schema, its contract the serializer's.</summary>
+    public static OpenApiSchemaTransformerContext Context(Type type, JsonSerializerOptions? json = null)
+    {
+        var options = new JsonSerializerOptions(json ?? Web) { TypeInfoResolver = new DefaultJsonTypeInfoResolver() };
+        return new OpenApiSchemaTransformerContext
+        {
+            DocumentName = "v1",
+            JsonTypeInfo = options.GetTypeInfo(type),
+            JsonPropertyInfo = null,
+            ParameterDescription = null,
+            ApplicationServices = For(options),
+        };
     }
 }
 
@@ -118,7 +133,7 @@ public class OpenApiSchemasTests
     }
 
     [Test]
-    public void EveryPropertyRequired_NamesPropertiesAsTheSerializerDoes()
+    public async Task EveryPropertyRequired_NamesPropertiesAsTheSerializerDoes()
     {
         // The API's own naming (here none: PascalCase), not camelCase assumed: Score is left out when null, so stays optional
         var schema = new OpenApiSchema
@@ -131,15 +146,13 @@ public class OpenApiSchemasTests
                 ["Score"] = new OpenApiSchema(),
             },
         };
-        var filter = ActivatorUtilities.CreateInstance<EveryPropertyRequiredFilter>(FilterServices.For(new JsonSerializerOptions()));
-
-        filter.Apply(schema, Context(typeof(Sample)));
+        await new EveryPropertyRequiredFilter().TransformAsync(schema, FilterServices.Context(typeof(Sample), new JsonSerializerOptions()), CancellationToken.None);
 
         Assert.That(schema.Required, Is.EqualTo(PascalRequired));
     }
 
     [Test]
-    public void EveryPropertyRequired_SkipsOnlyOnesLeftOutWhenNull()
+    public async Task EveryPropertyRequired_SkipsOnlyOnesLeftOutWhenNull()
     {
         var schema = new OpenApiSchema
         {
@@ -152,23 +165,20 @@ public class OpenApiSchemasTests
             },
         };
 
-        ActivatorUtilities.CreateInstance<EveryPropertyRequiredFilter>(FilterServices.For(FilterServices.Web)).Apply(schema, Context(typeof(Sample)));
+        await new EveryPropertyRequiredFilter().TransformAsync(schema, FilterServices.Context(typeof(Sample)), CancellationToken.None);
 
         Assert.That(schema.Required, Is.EqualTo(SampleRequired));
     }
 
     [Test]
-    public void EveryPropertyRequired_LeavesASchemaWithoutPropertiesAlone()
+    public async Task EveryPropertyRequired_LeavesASchemaWithoutPropertiesAlone()
     {
         var schema = new OpenApiSchema();
 
-        ActivatorUtilities.CreateInstance<EveryPropertyRequiredFilter>(FilterServices.For(FilterServices.Web)).Apply(schema, Context(typeof(int)));
+        await new EveryPropertyRequiredFilter().TransformAsync(schema, FilterServices.Context(typeof(int)), CancellationToken.None);
 
         Assert.That(schema.Required, Is.Null);
     }
-
-    private static SchemaFilterContext Context(Type type)
-        => new(type, null!, new SchemaRepository(), null!, null!);
 }
 
 /// <summary>
@@ -187,7 +197,7 @@ public class JsonOnlyOperationFilterTests
         => types.ToDictionary(t => t, IOpenApiMediaType (_) => new OpenApiMediaType());
 
     [Test]
-    public void Apply_KeepsOnlyApplicationJson_WhereItIsOffered()
+    public async Task Apply_KeepsOnlyApplicationJson_WhereItIsOffered()
     {
         var operation = new OpenApiOperation
         {
@@ -200,7 +210,7 @@ public class JsonOnlyOperationFilterTests
             },
         };
 
-        new JsonOnlyOperationFilter().Apply(operation, null!);
+        await new JsonOnlyOperationFilter().TransformAsync(operation, null!, CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {
@@ -212,13 +222,13 @@ public class JsonOnlyOperationFilterTests
     }
 
     [Test]
-    public void Apply_LeavesAFormUploadAndAnOperationWithoutBodiesAlone()
+    public async Task Apply_LeavesAFormUploadAndAnOperationWithoutBodiesAlone()
     {
         var upload = new OpenApiOperation { RequestBody = new OpenApiRequestBody { Content = Content("multipart/form-data") } };
         var bare = new OpenApiOperation { Responses = null };
 
-        new JsonOnlyOperationFilter().Apply(upload, null!);
-        new JsonOnlyOperationFilter().Apply(bare, null!);
+        await new JsonOnlyOperationFilter().TransformAsync(upload, null!, CancellationToken.None);
+        await new JsonOnlyOperationFilter().TransformAsync(bare, null!, CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {
@@ -235,7 +245,7 @@ public class JsonNamedQueryParametersFilterTests
     private static readonly string[] QueryNames = ["pageNumber", "q", "SeasonID"];
 
     [Test]
-    public void Apply_NamesQueryParametersCamelCase_AndLeavesTheRouteAlone()
+    public async Task Apply_NamesQueryParametersCamelCase_AndLeavesTheRouteAlone()
     {
         var operation = new OpenApiOperation
         {
@@ -247,29 +257,29 @@ public class JsonNamedQueryParametersFilterTests
             ],
         };
 
-        ActivatorUtilities.CreateInstance<JsonNamedQueryParametersFilter>(FilterServices.For(FilterServices.Web)).Apply(operation, null!);
+        await ActivatorUtilities.CreateInstance<JsonNamedQueryParametersFilter>(FilterServices.For(FilterServices.Web)).TransformAsync(operation, null!, CancellationToken.None);
 
         Assert.That(operation.Parameters!.Select(p => p.Name), Is.EqualTo(QueryNames));
     }
 
     [Test]
-    public void Apply_NamesQueryParametersAsTheApisJsonDoes()
+    public async Task Apply_NamesQueryParametersAsTheApisJsonDoes()
     {
         // No naming policy: the JSON keeps .NET's names, so the query does too
         var operation = new OpenApiOperation { Parameters = [new OpenApiParameter { Name = "PageNumber", In = ParameterLocation.Query }] };
         var filter = ActivatorUtilities.CreateInstance<JsonNamedQueryParametersFilter>(FilterServices.For(new JsonSerializerOptions()));
 
-        filter.Apply(operation, null!);
+        await filter.TransformAsync(operation, null!, CancellationToken.None);
 
         Assert.That(operation.Parameters![0].Name, Is.EqualTo("PageNumber"));
     }
 
     [Test]
-    public void Apply_LeavesAnOperationWithoutParametersAlone()
+    public async Task Apply_LeavesAnOperationWithoutParametersAlone()
     {
         var operation = new OpenApiOperation { Parameters = null };
 
-        ActivatorUtilities.CreateInstance<JsonNamedQueryParametersFilter>(FilterServices.For(FilterServices.Web)).Apply(operation, null!);
+        await ActivatorUtilities.CreateInstance<JsonNamedQueryParametersFilter>(FilterServices.For(FilterServices.Web)).TransformAsync(operation, null!, CancellationToken.None);
 
         Assert.That(operation.Parameters, Is.Null);
     }
@@ -402,15 +412,15 @@ public class NumberEnumSchemaFilterTests
     private static OpenApiSchema NamesSchema(params string[] names)
         => new() { Type = JsonSchemaType.String, Enum = [.. names.Select(n => (JsonNode)JsonValue.Create(n)!)] };
 
-    private static SchemaFilterContext Context(Type type)
-        => new(type, null!, new SchemaRepository(), null!, null!);
+    private static Task Transform(OpenApiSchema schema, Type type)
+        => new NumberEnumSchemaFilter().TransformAsync(schema, FilterServices.Context(type), CancellationToken.None);
 
     [Test]
-    public void DescribesAnEnumSentAsItsNumber_AsItsNumbers()
+    public async Task DescribesAnEnumSentAsItsNumber_AsItsNumbers()
     {
         var schema = NamesSchema("Low", "High");
 
-        new NumberEnumSchemaFilter().Apply(schema, Context(typeof(Level)));
+        await Transform(schema, typeof(Level));
 
         using (Assert.EnterMultipleScope())
         {
@@ -421,13 +431,13 @@ public class NumberEnumSchemaFilterTests
     }
 
     [Test]
-    public void LeavesAnEnumSentAsItsName_AndAnyOtherType()
+    public async Task LeavesAnEnumSentAsItsName_AndAnyOtherType()
     {
         var color = NamesSchema("Red", "Blue");
         var text = new OpenApiSchema { Type = JsonSchemaType.String };
 
-        new NumberEnumSchemaFilter().Apply(color, Context(typeof(PaintColor)));
-        new NumberEnumSchemaFilter().Apply(text, Context(typeof(string)));
+        await Transform(color, typeof(PaintColor));
+        await Transform(text, typeof(string));
 
         using (Assert.EnterMultipleScope())
         {
@@ -439,19 +449,23 @@ public class NumberEnumSchemaFilterTests
     }
 
     [Test]
-    public void LeavesAPropertysSchema_ToItsReference()
+    public async Task DescribesAPropertysSchema_AsItsEnumsOwn()
     {
-        // Swashbuckle runs the filters on a property's schema too, with the property's type: the enum is described once,
-        // in its own schema, which the property's allOf refers to
-        var property = new OpenApiSchema { AllOf = [new OpenApiSchemaReference("Level")] };
+        // The generator makes an enum's component from whichever schema of it comes first, a property's included, and a
+        // nullable one lists null: either must come out as the component should
+        var number = new OpenApiSchema { Type = JsonSchemaType.Integer };
+        var name = NamesSchema("Red", "Blue");
+        name.Type = null;
+        name.Enum!.Add(JsonNullSentinel.JsonNull);
 
-        new NumberEnumSchemaFilter().Apply(property, new SchemaFilterContext(typeof(Level), null!, new SchemaRepository(), typeof(Leveled).GetProperty(nameof(Leveled.Level))!, null!));
+        await Transform(number, typeof(Level?));
+        await Transform(name, typeof(PaintColor?));
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(property.Type, Is.Null);
-            Assert.That(property.Enum, Is.Null);
-            Assert.That(property.AllOf, Has.Count.EqualTo(1));
+            Assert.That(number.Enum!.Select(v => v.GetValue<int>()), Is.EqualTo(LevelNumbers));
+            Assert.That(name.Type, Is.EqualTo(JsonSchemaType.String));
+            Assert.That(name.Enum!.Select(v => v.GetValue<string>()), Is.EqualTo(ColorNames));
         }
     }
 
@@ -495,7 +509,7 @@ public class ImagesAsOneMediaTypeOperationFilterTests
         => types.ToDictionary(t => t, IOpenApiMediaType (_) => new OpenApiMediaType());
 
     [Test]
-    public void Apply_SeveralImageTypes_AreOne_AnyImage_TheirSchemaKept()
+    public async Task Apply_SeveralImageTypes_AreOne_AnyImage_TheirSchemaKept()
     {
         var binary = new OpenApiMediaType();
         var images = new Dictionary<string, IOpenApiMediaType> { ["image/png"] = binary, ["image/jpeg"] = new OpenApiMediaType(), ["image/webp"] = new OpenApiMediaType() };
@@ -510,7 +524,7 @@ public class ImagesAsOneMediaTypeOperationFilterTests
             },
         };
 
-        new ImagesAsOneMediaTypeOperationFilter().Apply(operation, null!);
+        await new ImagesAsOneMediaTypeOperationFilter().TransformAsync(operation, null!, CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {
@@ -523,12 +537,75 @@ public class ImagesAsOneMediaTypeOperationFilterTests
     }
 
     [Test]
-    public void Apply_AnOperationWithoutResponses_IsLeftAlone()
+    public async Task Apply_AnOperationWithoutResponses_IsLeftAlone()
     {
         var bare = new OpenApiOperation { Responses = null };
 
-        new ImagesAsOneMediaTypeOperationFilter().Apply(bare, null!);
+        await new ImagesAsOneMediaTypeOperationFilter().TransformAsync(bare, null!, CancellationToken.None);
 
         Assert.That(bare.Responses, Is.Null);
+    }
+}
+
+/// <summary>What the built-in generator needed that Swashbuckle did by itself (OpenApiSchemas.cs).</summary>
+[TestFixture]
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
+public class BuiltInGeneratorGapTests
+{
+    private static OpenApiSchema Component(string id, Dictionary<string, IOpenApiSchema>? properties = null)
+        => new() { Properties = properties, Metadata = new Dictionary<string, object> { ["x-schema-id"] = id } };
+
+    [TestCase(typeof(FileResult))]
+    [TestCase(typeof(FileContentResult))]
+    [TestCase(typeof(IFormFile))]
+    public async Task BinaryFile_IsABinaryString_NotAComponent(Type type)
+    {
+        var schema = Component(type.Name, new() { ["contentType"] = new OpenApiSchema() });
+        var context = new OpenApiSchemaTransformerContext
+        {
+            DocumentName = "v1",
+            JsonTypeInfo = JsonTypeInfo.CreateJsonTypeInfo(type, new JsonSerializerOptions()),
+            JsonPropertyInfo = null,
+            ParameterDescription = null,
+            ApplicationServices = FilterServices.For(FilterServices.Web),
+        };
+
+        await new BinaryFileSchemaFilter().TransformAsync(schema, context, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(schema.Type, Is.EqualTo(JsonSchemaType.String));
+            Assert.That(schema.Format, Is.EqualTo("binary"));
+            Assert.That(schema.Properties, Is.Null);
+            Assert.That(schema.Metadata, Does.Not.ContainKey("x-schema-id"));
+        }
+    }
+
+    [Test]
+    public void Register_AddsNestedComponents_AndKeepsANullableOneNullable()
+    {
+        var child = Component("Child", new() { ["id"] = new OpenApiSchema() });
+        child.Metadata!["x-is-nullable-property"] = true;
+        var parent = Component("Parent", new() { ["child"] = child });
+        var document = new OpenApiDocument { Workspace = new() };
+
+        var result = HubSchemasDocumentFilter.Register(document, new OpenApiSchema { Type = JsonSchemaType.Array, Items = parent });
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(((OpenApiSchema)result).Items, Is.InstanceOf<OpenApiSchemaReference>());
+            Assert.That(document.Components!.Schemas!.Keys, Does.Contain("Parent").And.Contain("Child").And.Count.EqualTo(2));
+            Assert.That(parent.Properties!["child"].OneOf, Has.Count.EqualTo(2));
+        }
+    }
+
+    [Test]
+    public void SchemaReferenceIds_RefusesANameTwoTypesWouldShare()
+    {
+        var ids = new SchemaReferenceIds();
+        var options = new JsonSerializerOptions { TypeInfoResolver = new DefaultJsonTypeInfoResolver() };
+        ids.For(options.GetTypeInfo<SchemaNames.Public.HiddenTwin>());
+
+        Assert.That(() => ids.For(options.GetTypeInfo<SchemaNames.Internal.HiddenTwin>()), Throws.InvalidOperationException);
     }
 }

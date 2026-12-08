@@ -5,8 +5,8 @@ import { HistoricalImportReport } from '../models/historical-import-report';
 import { HistoricalSeasonReviewDto } from '../models/historical-season-review-dto';
 export interface HistoricalImportJobDto {
   createdAt: string;
-  error: string | null;
-  finishedAt: string | null;
+  error: (string | null);
+  finishedAt: (string | null);
   guarded: boolean;
   jobID: number;
 
@@ -14,7 +14,7 @@ export interface HistoricalImportJobDto {
    * Import, Refresh or Preview.
    */
   kind: string;
-  report: HistoricalImportReport | null;
+  report: (null | HistoricalImportReport);
 
   /**
    * Its seasons' removals that wait for (or got) a decision, and a preview's.
@@ -22,8 +22,8 @@ export interface HistoricalImportJobDto {
   reviews: Array<HistoricalSeasonReviewDto>;
   seasonsDone: number;
   seasonsTotal: number;
-  stage: string | null;
-  startedAt: string | null;
+  stage: (string | null);
+  startedAt: (string | null);
   status: string;
 
   /**
