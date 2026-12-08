@@ -69,7 +69,7 @@ public sealed class HaloItemState
 
 /// <summary>
 /// Keeps the names and pictures of Halo's customization items (<see cref="HaloItem"/>), a few a run: Halo's budget for them
-/// is small. Armor pieces and visors are read first, there being few of them. A coating's picture is kept only when the
+/// is small. Cores, armor pieces and visors are read first, there being few of them. A coating's picture is kept only when the
 /// render service has that coating, and once for each coating id: there are thousands of coating items, and the editor
 /// shows one for each id the service can render.
 /// </summary>
@@ -195,7 +195,7 @@ public sealed class HaloItemSource(GrifballContext context, IHaloInfiniteClient 
     private static HashSet<int> Styles(IEnumerable<string> ids)
         => [.. ids.Select(id => int.TryParse(id, System.Globalization.CultureInfo.InvariantCulture, out var style) ? style : (int?)null).OfType<int>()];
 
-    /// <summary>Whether an item's picture is one the editor would show: every piece's and visor's, and one for each coating the service has.</summary>
+    /// <summary>Whether an item's picture is one the editor would show: every core's, piece's and visor's, and one for each coating the service has.</summary>
     private async Task<bool> WantsPictureAsync(HaloItem item, int? style, Renderable? renderable, CancellationToken ct)
         => item.Type is not (ArmorCoating or WeaponCoating)
             || (style is { } id && renderable!.Has(item.Type, id)
@@ -258,7 +258,7 @@ public sealed partial class HaloItemJob(HaloItemSource items, ILogger<HaloItemJo
     public static RecurringJob Definition => new()
     {
         Key = Key,
-        Description = "Fetches and keeps the names and pictures of Halo Infinite's armor and coatings, for the Spartan editor",
+        Description = "Fetches and keeps the names and pictures of Halo Infinite's cores, armor and coatings, for the Spartan editor",
         DefaultSchedule = (trigger, now) => trigger
             .StartAt(now + TimeSpan.FromMinutes(6))
             .WithSimpleSchedule(s => s.WithInterval(TimeSpan.FromMinutes(5)).RepeatForever().WithMisfireInstruction(SimpleTriggerMisfireInstruction.NowWithExistingCount)),

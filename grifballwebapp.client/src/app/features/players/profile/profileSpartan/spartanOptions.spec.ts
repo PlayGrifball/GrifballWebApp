@@ -86,7 +86,7 @@ describe('spartanOptions', () => {
   it('pictures each core by Halo\'s core item of its name, leaving the others without', () => {
     const options = coreOptions(['Mark VII', 'Mark V [B]', 'Yoroi', 'Chimera'], [
       item(1, 'ArmorCore', 'MK VII'), item(2, 'ArmorCore', 'Mark V (B) Core'), item(3, 'ArmorHelmet', 'Yoroi'),
-      item(4, 'ArmorCore', 'Chimera', null, false), item(5, 'ArmorCore', 'mark vii'),
+      item(4, 'ArmorCore', 'Chimera', null, false), item(5, 'ArmorCore', 'Mark VII Core'),
     ]);
 
     expect(options).toEqual([
@@ -95,5 +95,14 @@ describe('spartanOptions', () => {
       { value: 'Yoroi', name: 'Yoroi', image: null },
       { value: 'Chimera', name: 'Chimera', image: null },
     ]);
+  });
+
+  it('prefers the core item of exactly the core\'s name, and never matches a name with nothing to compare', () => {
+    const options = coreOptions(['Mark VII', '???'], [
+      item(1, 'ArmorCore', 'Mark VII Core'), item(2, 'ArmorCore', 'mark vii'), item(3, 'ArmorCore', '???'),
+    ]);
+
+    expect(options.map(o => o.image)).toEqual(['/api/spartan/items/2/image', null]);
+    expect(coreKey('Yōroi')).toBe('yoroi');
   });
 });

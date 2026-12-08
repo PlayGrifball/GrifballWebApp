@@ -3,6 +3,7 @@ using GrifballWebApp.Domain.Players;
 namespace GrifballWebApp.Domain.Test;
 
 [TestFixture]
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 public class HaloItemTests
 {
     [Test]

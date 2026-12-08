@@ -3,7 +3,7 @@ using GrifballWebApp.Domain.Shared;
 namespace GrifballWebApp.Domain.Players;
 
 /// <summary>
-/// A customization item of Halo Infinite (a helmet, a coating, ...) as a profile's Spartan editor shows it: its name, its
+/// A customization item of Halo Infinite (a core, a helmet, a coating, ...) as a profile's Spartan editor shows it: its name, its
 /// coating id when it is a coating, and its small picture. The item job lists Halo's items and reads each one; Halo's data
 /// only, rewritten when read again.
 /// </summary>

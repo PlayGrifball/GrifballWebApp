@@ -89,14 +89,16 @@ export function namedOptions(names: string[], items: HaloItemDto[], type: string
  * or "Mark V (B) Core". Case, punctuation, a trailing "core" and "MK" for "Mark" do not tell cores apart.
  */
 export const coreKey = (name: string): string =>
-  name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/^mk\b/, 'mark').replace(/ core$/, '');
+  name.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/^mk\b/, 'mark').replace(/ core$/, '');
 
-/** The cores the render service has, each with the picture of Halo's core item of its name. */
+/** The cores the render service has, each with the picture of Halo's core item of its name (an item named exactly so before a looser match). */
 export function coreOptions(names: string[], items: HaloItemDto[]): PickerOption[] {
-  const pictures = new Map<string, string>();
-  for (const i of items)
-    if (i.type === 'ArmorCore' && i.hasImage && !pictures.has(coreKey(i.name))) pictures.set(coreKey(i.name), itemImage(i)!);
-  return names.map(name => ({ value: name, name, image: pictures.get(coreKey(name)) ?? null }));
+  const withPicture = items.filter(i => i.type === 'ArmorCore' && i.hasImage);
+  return names.map(name => {
+    const key = coreKey(name);
+    const found = key ? withPicture.find(i => i.name.toLowerCase() === name.toLowerCase()) ?? withPicture.find(i => coreKey(i.name) === key) : undefined;
+    return { value: name, name, image: found ? itemImage(found) : null };
+  });
 }
 
 /** The coatings the render service has that Halo names: the service knows them only by their style ids. */
