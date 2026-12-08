@@ -212,7 +212,7 @@ public sealed class JsonOnlyOperationFilter : IOpenApiOperationTransformer
     public Task TransformAsync(OpenApiOperation operation, OpenApiOperationTransformerContext context, CancellationToken cancellationToken)
     {
         KeepJsonOnly(operation.RequestBody?.Content);
-        foreach (var response in operation.Responses?.Values ?? [])
+        foreach (var response in operation.Responses?.Values.AsEnumerable() ?? [])
             KeepJsonOnly(response.Content);
         return Task.CompletedTask;
     }
@@ -237,7 +237,7 @@ public sealed class ImagesAsOneMediaTypeOperationFilter : IOpenApiOperationTrans
 
     public Task TransformAsync(OpenApiOperation operation, OpenApiOperationTransformerContext context, CancellationToken cancellationToken)
     {
-        foreach (var response in operation.Responses?.Values ?? [])
+        foreach (var response in operation.Responses?.Values.AsEnumerable() ?? [])
         {
             if (response.Content is not { Count: > 1 } content || !content.Keys.All(k => k.StartsWith("image/", StringComparison.OrdinalIgnoreCase)))
                 continue;
