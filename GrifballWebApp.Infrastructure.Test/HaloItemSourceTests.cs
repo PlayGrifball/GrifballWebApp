@@ -111,6 +111,23 @@ public class HaloItemSourceTests : SqliteContextFixture
     }
 
     [Test]
+    public async Task TheCoresHaloOffers_AreListed_AndReadWithTheirPictures()
+    {
+        Lists(("Inventory/core.json", "ArmorCore"));
+        Defines("Inventory/core.json", "MK VII", image: "progression/core.png");
+        _halo.GameCmsGetImage("progression/core.png").Returns(Ok(Png));
+
+        var report = await Source().RunAsync();
+
+        var kept = await Kept();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((report.Listed, report.Read), Is.EqualTo((1, 1)));
+            Assert.That(kept.Select(i => (i.Type, i.Name, i.ImageContentType)), Is.EqualTo(new[] { ("ArmorCore", "MK VII", "image/png") }));
+        }
+    }
+
+    [Test]
     public async Task TheList_IsReadOnceADay_AndWhatWasReadIsNotReadAgain()
     {
         Lists(("Inventory/c.json", "ArmorCoating"));

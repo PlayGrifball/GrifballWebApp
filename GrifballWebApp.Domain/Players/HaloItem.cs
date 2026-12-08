@@ -19,7 +19,7 @@ public class HaloItem
     /// <summary>The item types the editor offers.</summary>
     public static readonly IReadOnlyList<string> Types =
     [
-        "ArmorCoating", "WeaponCoating", "ArmorHelmet", "ArmorVisor", "ArmorGlove", "ArmorKneePad", "ArmorLeftShoulderPad",
+        "ArmorCoating", "WeaponCoating", "ArmorCore", "ArmorHelmet", "ArmorVisor", "ArmorGlove", "ArmorKneePad", "ArmorLeftShoulderPad",
         "ArmorRightShoulderPad", "ArmorChestAttachment", "ArmorWristAttachment", "ArmorHipAttachment", "ArmorHelmetAttachment",
     ];
 

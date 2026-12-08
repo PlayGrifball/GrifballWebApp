@@ -84,6 +84,21 @@ export function namedOptions(names: string[], items: HaloItemDto[], type: string
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/**
+ * A core's name as compared with Halo's: the render service says "Mark VII" and "Mark V [B]", Halo's items may say "MK VII"
+ * or "Mark V (B) Core". Case, punctuation, a trailing "core" and "MK" for "Mark" do not tell cores apart.
+ */
+export const coreKey = (name: string): string =>
+  name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/^mk\b/, 'mark').replace(/ core$/, '');
+
+/** The cores the render service has, each with the picture of Halo's core item of its name. */
+export function coreOptions(names: string[], items: HaloItemDto[]): PickerOption[] {
+  const pictures = new Map<string, string>();
+  for (const i of items)
+    if (i.type === 'ArmorCore' && i.hasImage && !pictures.has(coreKey(i.name))) pictures.set(coreKey(i.name), itemImage(i)!);
+  return names.map(name => ({ value: name, name, image: pictures.get(coreKey(name)) ?? null }));
+}
+
 /** The coatings the render service has that Halo names: the service knows them only by their style ids. */
 export function coatingOptions(styles: string[], items: HaloItemDto[], type: string): PickerOption[] {
   const known = new Set(styles);
