@@ -604,8 +604,8 @@ public class BuiltInGeneratorGapTests
     {
         var ids = new SchemaReferenceIds();
         var options = new JsonSerializerOptions { TypeInfoResolver = new DefaultJsonTypeInfoResolver() };
-        ids.For(options.GetTypeInfo(typeof(SchemaNames.Public.HiddenTwin)));
+        ids.For(options.GetTypeInfo<SchemaNames.Public.HiddenTwin>());
 
-        Assert.That(() => ids.For(options.GetTypeInfo(typeof(SchemaNames.Internal.HiddenTwin))), Throws.InvalidOperationException);
+        Assert.That(() => ids.For(options.GetTypeInfo<SchemaNames.Internal.HiddenTwin>()), Throws.InvalidOperationException);
     }
 }
