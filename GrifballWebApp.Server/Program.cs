@@ -28,10 +28,12 @@ using GrifballWebApp.Server.Telemetry.Browser;
 using GrifballWebApp.Server.Telemetry.Query;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.ApiExplorer;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
 using NetCord.Hosting.Gateway;
@@ -230,6 +232,7 @@ public class Program
         // one it was requested from (OpenApiServers.Build).
         builder.Services.Configure<OpenApiServersOptions>(builder.Configuration.GetSection("OpenApi"));
         builder.Services.AddHttpContextAccessor();
+        builder.Services.TryAddEnumerable(ServiceDescriptor.Transient<IApiDescriptionProvider, NullableEnumDefaultsProvider>());
 
         // The generator reads minimal APIs' JSON settings, not MVC's (ApiJson): enums by name, and numbers only numbers
         // (the web defaults also read them from strings, which it describes as "integer or string"). Not the date and

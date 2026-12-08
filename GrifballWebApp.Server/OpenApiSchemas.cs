@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ApiExplorer;
+using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
@@ -114,6 +116,32 @@ internal static class GeneratorMetadata
     public const string SchemaId = "x-schema-id";
     public const string NullableProperty = "x-is-nullable-property";
     public const string RefDescription = "x-ref-description";
+}
+
+/// <summary>
+/// Works around dotnet/aspnetcore#69864 (open): the generator throws InvalidCastException, and serves no document at all,
+/// for a nullable enum parameter with a default (GET /gamertag-claims' status). Describing it as the enum itself, to the
+/// API explorer only, lets the generator write the default; binding is untouched.
+/// </summary>
+public sealed class NullableEnumDefaultsProvider : IApiDescriptionProvider
+{
+    /// <summary>After MVC's own provider, which makes the descriptions.</summary>
+    public int Order => 0;
+
+    public void OnProvidersExecuting(ApiDescriptionProviderContext context)
+    {
+        foreach (var parameter in context.Results.SelectMany(r => r.ParameterDescriptions))
+        {
+            if (parameter.ParameterDescriptor is ControllerParameterDescriptor { ParameterInfo.HasDefaultValue: true }
+                && parameter.Type is { } type && Nullable.GetUnderlyingType(type) is { IsEnum: true } underlying)
+                parameter.Type = underlying;
+        }
+    }
+
+    public void OnProvidersExecuted(ApiDescriptionProviderContext context)
+    {
+        // Nothing to do once every provider has run
+    }
 }
 
 /// <summary>
