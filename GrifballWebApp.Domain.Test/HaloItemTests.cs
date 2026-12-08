@@ -10,8 +10,11 @@ public class HaloItemTests
     {
         var item = HaloItem.Listed("Inventory/core.json", "ArmorCore");
 
-        Assert.That(item.Type, Is.EqualTo("ArmorCore"));
-        Assert.That(HaloItem.Types, Does.Contain("ArmorCore"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(item.Type, Is.EqualTo("ArmorCore"));
+            Assert.That(HaloItem.Types, Does.Contain("ArmorCore"));
+        }
     }
 
     [Test]
