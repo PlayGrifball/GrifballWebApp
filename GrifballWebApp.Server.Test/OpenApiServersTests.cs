@@ -1,7 +1,7 @@
 namespace GrifballWebApp.Server.Test;
 
 /// <summary>
-/// The OpenAPI document's "servers" list (Program.cs, AddSwaggerGen's PreSerializeFilters): the request's own URL
+/// The OpenAPI document's "servers" list (Program.cs, Describe): the request's own URL
 /// first, then every configured environment that isn't it, then in Development only the backend itself.
 /// </summary>
 [TestFixture]
