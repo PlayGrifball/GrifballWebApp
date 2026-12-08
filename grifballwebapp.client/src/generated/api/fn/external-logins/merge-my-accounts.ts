@@ -10,10 +10,10 @@ import { RequestBuilder } from '../../request-builder';
 import { MergeAccountsDto } from '../../models/merge-accounts-dto';
 
 export interface MergeMyAccounts$Params {
-      body?: MergeAccountsDto
+      body: MergeAccountsDto
 }
 
-export function mergeMyAccounts(http: HttpClient, rootUrl: string, params?: MergeMyAccounts$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+export function mergeMyAccounts(http: HttpClient, rootUrl: string, params: MergeMyAccounts$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
   const rb = new RequestBuilder(rootUrl, mergeMyAccounts.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');

@@ -17,12 +17,6 @@ export interface SeasonLiveDto {
   scheduled: Array<ScheduledMatchDto>;
   seasonID: number;
   standings: Array<TeamStandingDto>;
-
-  /**
-   * A season's page header: what it is, its champions, and how much of each kind of data it has, so the page can say
-   * what is missing (a season backfilled from the historical archive has teams and stats but no signups or schedule;
-   * one with Waypoint matches has those too).
-   */
-  summary: SeasonSummaryDto | null;
+  summary: (null | SeasonSummaryDto);
   unscheduled: Array<UnscheduledMatchDto>;
 }

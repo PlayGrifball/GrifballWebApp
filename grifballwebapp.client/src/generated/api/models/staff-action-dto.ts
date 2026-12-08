@@ -7,9 +7,9 @@
  */
 export interface StaffActionDto {
   action: string;
-  actorName: string | null;
+  actorName: (string | null);
   actorUserID: number;
-  link: string | null;
+  link: (string | null);
   occurredAt: string;
   staffActionID: number;
   summary: string;

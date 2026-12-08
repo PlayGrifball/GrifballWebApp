@@ -9,33 +9,33 @@ import { ChatTurnDto } from '../models/chat-turn-dto';
 export interface ChatRequestDto {
 
   /**
-   * Whether a change the chat makes runs without asking, this conversation (GrifballWebApp.Application.Chat.ChatHost.AutoApprove); null: the user's
-   * setting (M:GrifballWebApp.Application.Chat.GrifChat.AutoApproveAsync(GrifballWebApp.Application.Tools.ToolCaller,System.Threading.CancellationToken)).
+   * Whether a change the chat makes runs without asking, this conversation (bool? ChatHost.AutoApprove); null: the user's
+   * setting (Task&lt;bool&gt; GrifChat.AutoApproveAsync(ToolCaller caller, CancellationToken ct = default(CancellationToken))).
    */
-  autoApprove: boolean | null;
+  autoApprove: (boolean | null);
 
   /**
-   * The conversation so far, oldest first: only its last GrifballWebApp.Application.Chat.GrifChat.HistoryLimit messages are read.
+   * The conversation so far, oldest first: only its last int GrifChat.HistoryLimit messages are read.
    */
   history: Array<ChatTurnDto>;
 
   /**
    * The model to answer (its ID); null: the user's choice, else their default.
    */
-  model: string | null;
+  model: (string | null);
 
   /**
    * The path of the page the person is looking at (Flipyap's chat in a corner of it), for the model's context; null: none (the chat page).
    */
-  page: string | null;
+  page: (string | null);
 
   /**
    * The title of that page, for the same.
    */
-  pageTitle: string | null;
+  pageTitle: (string | null);
 
   /**
-   * The question, at most GrifballWebApp.Application.Chat.GrifChat.MaxQuestionLength characters.
+   * The question, at most int GrifChat.MaxQuestionLength characters.
    */
   question: string;
 }

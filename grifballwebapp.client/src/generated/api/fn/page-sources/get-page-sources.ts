@@ -11,10 +11,6 @@ import { PageSourcesDto } from '../../models/page-sources-dto';
 import { SourcePage } from '../../models/source-page';
 
 export interface GetPageSources$Params {
-
-/**
- * The pages that say where what they show came from.
- */
   page: SourcePage;
   key: string;
   skip?: number;

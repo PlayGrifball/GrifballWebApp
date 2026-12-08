@@ -3,7 +3,7 @@
 
 
 /**
- * A plain rule a GrifballWebApp.Domain.Archive.StatFlag is found by: conservative thresholds, each one in one place - fixed ones in
+ * A plain rule a StatFlag is found by: conservative thresholds, each one in one place - fixed ones in
  * StatFlagThresholds, the team size and accuracy ones configurable (StatFlagOptions, fourth review), both in the
  * Application's StatFlagService - not spread through the checks.
  */

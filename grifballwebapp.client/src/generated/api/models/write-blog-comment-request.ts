@@ -6,5 +6,5 @@
  * What a reader writes of a comment.
  */
 export interface WriteBlogCommentRequest {
-  body: string | null;
+  body: (string | null);
 }

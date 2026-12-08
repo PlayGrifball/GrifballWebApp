@@ -10,10 +10,10 @@ import { RequestBuilder } from '../../request-builder';
 import { ExternalLoginKeyDto } from '../../models/external-login-key-dto';
 
 export interface UnlinkExternalLogin$Params {
-      body?: ExternalLoginKeyDto
+      body: ExternalLoginKeyDto
 }
 
-export function unlinkExternalLogin(http: HttpClient, rootUrl: string, params?: UnlinkExternalLogin$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+export function unlinkExternalLogin(http: HttpClient, rootUrl: string, params: UnlinkExternalLogin$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
   const rb = new RequestBuilder(rootUrl, unlinkExternalLogin.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');

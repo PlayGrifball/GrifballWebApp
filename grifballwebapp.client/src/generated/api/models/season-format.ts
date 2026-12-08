@@ -4,7 +4,7 @@
 
 /**
  * What kind of competition a season is: which sections its page has. Late League is not a season at all but
- *             matchmaking (GrifballWebApp.Domain.LateLeague.MatchmakingSeason).
+ *             matchmaking (MatchmakingSeason).
  */
 export type SeasonFormat = 'LeagueSeason' | 'Tournament';
 

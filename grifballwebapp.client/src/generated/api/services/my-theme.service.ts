@@ -70,7 +70,7 @@ export class MyThemeService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  setMyTheme$Response(params?: SetMyTheme$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+  setMyTheme$Response(params: SetMyTheme$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
     const obs = setMyTheme(this.http, this.rootUrl, params, context);
     return obs;
   }
@@ -85,7 +85,7 @@ export class MyThemeService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  setMyTheme(params?: SetMyTheme$Params, context?: HttpContext): Observable<void> {
+  setMyTheme(params: SetMyTheme$Params, context?: HttpContext): Observable<void> {
     const resp = this.setMyTheme$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)

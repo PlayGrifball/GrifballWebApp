@@ -18,16 +18,8 @@ export interface MatchGame {
    * The number of the match game in its parent match: 1, 2, 3...
    */
   number: number;
-
-  /**
-   * Only contains information about match status and results.
-   */
-  opponent1: ParticpantResult | null;
-
-  /**
-   * Only contains information about match status and results.
-   */
-  opponent2: ParticpantResult | null;
+  opponent1: (null | ParticpantResult);
+  opponent2: (null | ParticpantResult);
 
   /**
    * ID of the parent match: SeasonMatchID
@@ -38,10 +30,5 @@ export interface MatchGame {
    * ID of the parent stage: 1
    */
   stage_id: number;
-
-  /**
-   * A bracket match's or game's state, brackets-model's: sent as its number, as brackets-viewer compares it. The converter
-   * here describes it so in the OpenAPI document (NumberEnumSchemaFilter); the one on each property is what sends it so.
-   */
   status: Status;
 }

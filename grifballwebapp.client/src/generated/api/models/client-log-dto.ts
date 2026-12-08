@@ -7,11 +7,10 @@
  */
 export interface ClientLogDto {
   attributes: ({
-[key: string]: any;
-}) | null;
+} | null);
   level: string;
   message: string;
-  spanId: string | null;
+  spanId: (string | null);
   time: number;
-  traceId: string | null;
+  traceId: (string | null);
 }

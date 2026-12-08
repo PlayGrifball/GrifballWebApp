@@ -3,7 +3,7 @@
 
 export interface OnDemandRunDto {
   durationMs: number;
-  error: string | null;
+  error: (string | null);
   firedAt: string;
 
   /**

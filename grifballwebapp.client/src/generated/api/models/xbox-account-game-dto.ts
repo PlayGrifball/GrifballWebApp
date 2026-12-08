@@ -15,12 +15,12 @@ export interface XboxAccountGameDto {
   /**
    * The other team's score; null when the game had no other team.
    */
-  otherScore: number | null;
+  otherScore: (number | null);
   outcome: Outcomes;
 
   /**
    * The score of the account's team.
    */
   score: number;
-  startTime: string | null;
+  startTime: (string | null);
 }

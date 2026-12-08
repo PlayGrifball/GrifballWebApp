@@ -6,5 +6,5 @@ export interface SetRegionRequest {
   /**
    * Null clears it.
    */
-  regionID: number | null;
+  regionID: (number | null);
 }

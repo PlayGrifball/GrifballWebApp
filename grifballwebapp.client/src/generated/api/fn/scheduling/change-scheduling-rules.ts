@@ -11,7 +11,7 @@ import { SeasonSchedulingRulesDto } from '../../models/season-scheduling-rules-d
 
 export interface ChangeSchedulingRules$Params {
   seasonID: number;
-      body?: SeasonSchedulingRulesDto
+      body: SeasonSchedulingRulesDto
 }
 
 export function changeSchedulingRules(http: HttpClient, rootUrl: string, params: ChangeSchedulingRules$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

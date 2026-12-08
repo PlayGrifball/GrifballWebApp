@@ -3,8 +3,8 @@
 
 import { ScheduleRecommendationMatchDto } from '../models/schedule-recommendation-match-dto';
 export interface ScheduleRecommendationDto {
-  appliedAt: string | null;
-  appliedBy: string | null;
+  appliedAt: (string | null);
+  appliedBy: (string | null);
   createdAt: string;
   fitness: number;
   generations: number;
@@ -13,6 +13,6 @@ export interface ScheduleRecommendationDto {
    * In order of the proposed time.
    */
   matches: Array<ScheduleRecommendationMatchDto>;
-  requestedBy: string | null;
+  requestedBy: (string | null);
   scheduleRecommendationID: number;
 }

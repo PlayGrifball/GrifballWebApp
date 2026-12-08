@@ -4,8 +4,8 @@
 export interface HistoricalSourceDto {
   category: string;
   enabled: boolean;
-  format: string | null;
-  gameVersion: string | null;
+  format: (string | null);
+  gameVersion: (string | null);
 
   /**
    * The import reads it (its catalog entry says what); the others are kept as a backup.
@@ -13,14 +13,14 @@ export interface HistoricalSourceDto {
   imported: boolean;
   isDead: boolean;
   kind: string;
-  lastChangedAt: string | null;
-  lastFetchStatus: string | null;
-  lastFetchedAt: string | null;
-  latestSnapshotSize: number | null;
-  league: string | null;
+  lastChangedAt: (string | null);
+  lastFetchStatus: (string | null);
+  lastFetchedAt: (string | null);
+  latestSnapshotSize: (number | null);
+  league: (string | null);
   snapshotCount: number;
   sourceID: string;
   title: string;
   url: string;
-  year: number | null;
+  year: (number | null);
 }

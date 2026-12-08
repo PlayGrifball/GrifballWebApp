@@ -4,7 +4,7 @@
 import { SeasonInfoDto } from '../models/season-info-dto';
 
 /**
- * A profile's season line: the season stats row every page shows (GrifballWebApp.Application.Seasons.SeasonPlayerStatDto),
+ * A profile's season line: the season stats row every page shows (SeasonPlayerStatDto),
  *             with the season it is of.
  */
 export interface PlayerSeasonStatDetailDto {
@@ -12,32 +12,32 @@ export interface PlayerSeasonStatDetailDto {
   /**
    * The player's averages over both phases on this team, as the season page shows them under All; null where they can't be counted, and on a profile.
    */
-  allPhasesBattingAverage: number | null;
-  allPhasesCombinedAverage: number | null;
-  allPhasesScoringAverage: number | null;
+  allPhasesBattingAverage: (number | null);
+  allPhasesCombinedAverage: (number | null);
+  allPhasesScoringAverage: (number | null);
   assists: number;
-  battingAverage: number | null;
+  battingAverage: (number | null);
   carrierKills: number;
-  combinedAverage: number | null;
-  damageDealt: number | null;
-  damageTaken: number | null;
+  combinedAverage: (number | null);
+  damageDealt: (number | null);
+  damageTaken: (number | null);
   deaths: number;
   exterminations: number;
 
   /**
    * The line's game, which can differ from the season's.
    */
-  gameVersionID: number | null;
-  gameVersionName: string | null;
-  gameVersionSlug: string | null;
+  gameVersionID: (number | null);
+  gameVersionName: (string | null);
+  gameVersionSlug: (string | null);
   gamertag: string;
   gamesPlayed: number;
   goals: number;
-  grabs: number | null;
+  grabs: (number | null);
   isCombined: boolean;
   isPlayoffs: boolean;
-  kdRatio: number | null;
-  kdSpread: number | null;
+  kdRatio: (number | null);
+  kdSpread: (number | null);
   kills: number;
   losses: number;
   multiKills: number;
@@ -45,37 +45,30 @@ export interface PlayerSeasonStatDetailDto {
   /**
    * The player's averages over every team in this row's phase, as the season leaderboard cards show a traded player; null where they can't be counted, and on a profile.
    */
-  playerPhaseBattingAverage: number | null;
-  playerPhaseCombinedAverage: number | null;
-  playerPhaseScoringAverage: number | null;
+  playerPhaseBattingAverage: (number | null);
+  playerPhaseCombinedAverage: (number | null);
+  playerPhaseScoringAverage: (number | null);
 
   /**
    * The player's averages over the whole season (every team, both phases), as the season leaderboard cards show a traded player under All; null where they can't be counted, and on a profile.
    */
-  playerSeasonBattingAverage: number | null;
-  playerSeasonCombinedAverage: number | null;
-  playerSeasonScoringAverage: number | null;
+  playerSeasonBattingAverage: (number | null);
+  playerSeasonCombinedAverage: (number | null);
+  playerSeasonScoringAverage: (number | null);
 
   /**
    * The stored row, for stored season totals; null for stats from the season's games.
    */
-  playerSeasonStatID: number | null;
+  playerSeasonStatID: (number | null);
 
   /**
    * Ball punches and sword kills: null when none of the games records them (an Infinite mode decoded from its
    *             score does, #217).
    */
-  punches: number | null;
-  roleNote: string | null;
-  score: number | null;
-  scoringAverage: number | null;
-
-  /**
-   * What a season is, the same on every page that shows one, imported from the historical archive or played in the app
-   * alike. A DTO that is a season (GrifballWebApp.Application.Seasons.SeasonSummaryDto, GrifballWebApp.Application.Seasons.SeasonListItemDto) derives from it and is
-   * projected by M:GrifballWebApp.Application.Seasons.SeasonInfoDto.Select``1(System.DateTime,System.Linq.Expressions.Expression{System.Func{GrifballWebApp.Domain.League.Season,``0}}); one about a season (a stat line, a title, a team) has it as its Season, loaded
-   * by M:GrifballWebApp.Application.Seasons.SeasonInfoDto.LoadAsync(GrifballWebApp.Application.Database.IApplicationDbContext,System.Collections.Generic.IEnumerable{System.Int32},System.DateTime,System.Threading.CancellationToken). Either way the fields are projected here only.
-   */
+  punches: (number | null);
+  roleNote: (string | null);
+  score: (number | null);
+  scoringAverage: (number | null);
   season: SeasonInfoDto;
 
   /**
@@ -84,11 +77,11 @@ export interface PlayerSeasonStatDetailDto {
   source: string;
   sprees: number;
   stintIndex: number;
-  swordKills: number | null;
-  teamID: number | null;
-  teamName: string | null;
-  tradeNote: string | null;
+  swordKills: (number | null);
+  teamID: (number | null);
+  teamName: (string | null);
+  tradeNote: (string | null);
   userID: number;
-  winPercent: number | null;
+  winPercent: (number | null);
   wins: number;
 }

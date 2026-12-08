@@ -9,18 +9,18 @@ import { SpartanPartChoice } from '../models/spartan-part-choice';
 export interface SpartanChoice {
   armor: ({
 [key: string]: string;
-}) | null;
-  bodyType: string | null;
-  coating: string | null;
+} | null);
+  bodyType: (string | null);
+  coating: (string | null);
   core: string;
   disableDamage: boolean;
-  leftArm: string | null;
-  leftLeg: string | null;
-  parts: Array<SpartanPartChoice> | null;
-  rightArm: string | null;
-  rightLeg: string | null;
-  visor: string | null;
+  leftArm: (string | null);
+  leftLeg: (string | null);
+  parts: (Array<SpartanPartChoice> | null);
+  rightArm: (string | null);
+  rightLeg: (string | null);
+  visor: (string | null);
   weaponCoatings: ({
 [key: string]: string;
-}) | null;
+} | null);
 }

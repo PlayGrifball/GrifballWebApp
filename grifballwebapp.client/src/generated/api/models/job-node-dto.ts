@@ -3,6 +3,6 @@
 
 export interface JobNodeDto {
   instanceID: string;
-  lastCheckInAt: string | null;
+  lastCheckInAt: (string | null);
   state: string;
 }

@@ -12,7 +12,7 @@ import { JobPausedRequest } from '../../models/job-paused-request';
 export interface SetJobPaused$Params {
   group: string;
   name: string;
-      body?: JobPausedRequest
+      body: JobPausedRequest
 }
 
 export function setJobPaused(http: HttpClient, rootUrl: string, params: SetJobPaused$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

@@ -9,6 +9,6 @@ export interface StaffQueuedPlayerDto {
   isLowPriority: boolean;
   joinedAt: string;
   mmr: number;
-  name: string | null;
+  name: (string | null);
   userID: number;
 }

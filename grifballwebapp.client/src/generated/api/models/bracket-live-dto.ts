@@ -8,5 +8,5 @@ import { ViewerDataDto } from '../models/viewer-data-dto';
  */
 export interface BracketLiveDto {
   seasonID: number;
-  viewerData: ViewerDataDto | null;
+  viewerData: (null | ViewerDataDto);
 }

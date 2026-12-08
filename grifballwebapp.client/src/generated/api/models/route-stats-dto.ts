@@ -3,7 +3,7 @@
 
 export interface RouteStatsDto {
   errors: number;
-  p95Ms: number | null;
+  p95Ms: (number | null);
   requests: number;
   route: string;
 }

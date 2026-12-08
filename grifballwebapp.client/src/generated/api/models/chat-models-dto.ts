@@ -10,24 +10,24 @@ import { ChatModelDto } from '../models/chat-model-dto';
 export interface ChatModelsDto {
 
   /**
-   * Whether a change the chat makes for them runs without asking, by default (M:GrifballWebApp.Application.Chat.GrifChat.AutoApproveAsync(GrifballWebApp.Application.Tools.ToolCaller,System.Threading.CancellationToken)); null when
+   * Whether a change the chat makes for them runs without asking, by default (Task&lt;bool&gt; GrifChat.AutoApproveAsync(ToolCaller caller, CancellationToken ct = default(CancellationToken))); null when
    * they have no change to make (no tool of theirs changes data), so no setting.
    */
-  autoApprove: boolean | null;
+  autoApprove: (boolean | null);
 
   /**
    * The monthly limit on it; null when none of theirs is paid.
    */
-  limit: number | null;
+  limit: (number | null);
   models: Array<ChatModelDto>;
 
   /**
    * The model a question without one goes to: the user's choice, else their default. Null when there is none.
    */
-  selected: string | null;
+  selected: (string | null);
 
   /**
    * This month's spend on paid models; null when none of theirs is paid.
    */
-  spent: number | null;
+  spent: (number | null);
 }

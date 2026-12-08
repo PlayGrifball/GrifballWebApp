@@ -7,9 +7,9 @@ export interface LogEntryDto {
 };
   level: string;
   message: string;
-  pod: string | null;
-  source: string | null;
-  spanId: string | null;
+  pod: (string | null);
+  source: (string | null);
+  spanId: (string | null);
   timestamp: string;
-  traceId: string | null;
+  traceId: (string | null);
 }

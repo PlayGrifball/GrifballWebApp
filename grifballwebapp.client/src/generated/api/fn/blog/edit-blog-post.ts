@@ -12,7 +12,7 @@ import { SaveBlogPostRequest } from '../../models/save-blog-post-request';
 
 export interface EditBlogPost$Params {
   blogPostID: number;
-      body?: SaveBlogPostRequest
+      body: SaveBlogPostRequest
 }
 
 export function editBlogPost(http: HttpClient, rootUrl: string, params: EditBlogPost$Params, context?: HttpContext): Observable<StrictHttpResponse<BlogPostDto>> {

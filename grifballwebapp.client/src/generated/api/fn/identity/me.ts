@@ -12,7 +12,7 @@ import { MetaInfoResponse } from '../../models/meta-info-response';
 export interface Me$Params {
 }
 
-export function me(http: HttpClient, rootUrl: string, params?: Me$Params, context?: HttpContext): Observable<StrictHttpResponse<MetaInfoResponse>> {
+export function me(http: HttpClient, rootUrl: string, params?: Me$Params, context?: HttpContext): Observable<StrictHttpResponse<(null | MetaInfoResponse)>> {
   const rb = new RequestBuilder(rootUrl, me.PATH, 'get');
   if (params) {
   }
@@ -22,7 +22,7 @@ export function me(http: HttpClient, rootUrl: string, params?: Me$Params, contex
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<MetaInfoResponse>;
+      return r as StrictHttpResponse<(null | MetaInfoResponse)>;
     })
   );
 }

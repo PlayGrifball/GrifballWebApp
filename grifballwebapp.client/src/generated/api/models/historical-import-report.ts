@@ -28,7 +28,7 @@ export interface HistoricalImportReport {
    */
   errors: Array<string>;
   gamesLinked: number;
-  importJobID: number | null;
+  importJobID: (number | null);
 
   /**
    * Late League ladder rows (a player's place on a matchmaking season's ladder) added, updated and removed (no longer
@@ -57,7 +57,7 @@ export interface HistoricalImportReport {
 
   /**
    * Recorded (non-Waypoint) games added or updated; skipped as a Waypoint game's duplicate (by match ID, or the
-   *             same two teams within GrifballWebApp.Historical.Import.HistoricalImportOptions.RecordedGameWaypointWindow, details in the warnings); and
+   *             same two teams within TimeSpan HistoricalImportOptions.RecordedGameWaypointWindow, details in the warnings); and
    *             removed (no longer in the archive, or now a duplicate).
    */
   recordedGamesImported: number;

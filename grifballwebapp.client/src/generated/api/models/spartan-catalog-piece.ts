@@ -3,9 +3,9 @@
 
 
 /**
- * A piece a core can wear in a region: GrifballWebApp.Application.Spartan.SpartanCatalogPiece.Name is what a loadout's armor names it, null for the pieces (some kits) reached only by ids.
+ * A piece a core can wear in a region: string? SpartanCatalogPiece.Name is what a loadout's armor names it, null for the pieces (some kits) reached only by ids.
  */
 export interface SpartanCatalogPiece {
-  name: string | null;
+  name: (string | null);
   permutation: number;
 }

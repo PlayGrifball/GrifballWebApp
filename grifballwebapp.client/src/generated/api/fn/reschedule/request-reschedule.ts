@@ -12,7 +12,7 @@ import { RescheduleRequestedDto } from '../../models/reschedule-requested-dto';
 
 export interface RequestReschedule$Params {
   seasonMatchID: number;
-      body?: RescheduleRequestDto
+      body: RescheduleRequestDto
 }
 
 export function requestReschedule(http: HttpClient, rootUrl: string, params: RequestReschedule$Params, context?: HttpContext): Observable<StrictHttpResponse<RescheduleRequestedDto>> {

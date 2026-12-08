@@ -4,7 +4,7 @@
 
 /**
  * Where a personal access token works, chosen when it is made and never changed after (a new token instead of
- * changing one's). A token made before this existed has none stored, which deserializes as GrifballWebApp.Server.Mcp.AccessTokenScope.Mcp: what
+ * changing one's). A token made before this existed has none stored, which deserializes as AccessTokenScope.Mcp: what
  * every token did before scopes existed.
  */
 export type AccessTokenScope = 'Mcp' | 'Api' | 'Both';

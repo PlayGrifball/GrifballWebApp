@@ -3,15 +3,15 @@
 
 import { SignupsTimeslotDto } from '../models/signups-timeslot-dto';
 export interface SignupResponseDto {
-  personName: string | null;
+  personName: (string | null);
 
   /**
    * Where the player plays from.
    */
-  region: string | null;
+  region: (string | null);
   requiresAssistanceDrafting: boolean;
   seasonID: number;
-  teamName: string | null;
+  teamName: (string | null);
   timeslots: Array<SignupsTimeslotDto>;
   timestamp: string;
   userID: number;

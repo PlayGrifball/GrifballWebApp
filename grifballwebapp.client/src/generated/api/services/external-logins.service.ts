@@ -231,7 +231,7 @@ export class ExternalLoginsService extends BaseService {
   static readonly StartExternalLoginLinkPath = '/me/external-logins/link-token';
 
   /**
-   * Starts linking a provider to the signed-in user. Returns the token for M:GrifballWebApp.Server.Identity.ExternalLoginsController.Link(System.String,System.String).
+   * Starts linking a provider to the signed-in user. Returns the token for Task&lt;IActionResult&gt; ExternalLoginsController.Link(string provider, string token).
    *
    *
    *
@@ -246,7 +246,7 @@ export class ExternalLoginsService extends BaseService {
   }
 
   /**
-   * Starts linking a provider to the signed-in user. Returns the token for M:GrifballWebApp.Server.Identity.ExternalLoginsController.Link(System.String,System.String).
+   * Starts linking a provider to the signed-in user. Returns the token for Task&lt;IActionResult&gt; ExternalLoginsController.Link(string provider, string token).
    *
    *
    *
@@ -311,7 +311,7 @@ export class ExternalLoginsService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  mergeMyAccounts$Response(params?: MergeMyAccounts$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+  mergeMyAccounts$Response(params: MergeMyAccounts$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
     const obs = mergeMyAccounts(this.http, this.rootUrl, params, context);
     return obs;
   }
@@ -327,7 +327,7 @@ export class ExternalLoginsService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  mergeMyAccounts(params?: MergeMyAccounts$Params, context?: HttpContext): Observable<void> {
+  mergeMyAccounts(params: MergeMyAccounts$Params, context?: HttpContext): Observable<void> {
     const resp = this.mergeMyAccounts$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
@@ -347,7 +347,7 @@ export class ExternalLoginsService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  unlinkExternalLogin$Response(params?: UnlinkExternalLogin$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+  unlinkExternalLogin$Response(params: UnlinkExternalLogin$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
     const obs = unlinkExternalLogin(this.http, this.rootUrl, params, context);
     return obs;
   }
@@ -362,7 +362,7 @@ export class ExternalLoginsService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  unlinkExternalLogin(params?: UnlinkExternalLogin$Params, context?: HttpContext): Observable<void> {
+  unlinkExternalLogin(params: UnlinkExternalLogin$Params, context?: HttpContext): Observable<void> {
     const resp = this.unlinkExternalLogin$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
@@ -487,7 +487,7 @@ export class ExternalLoginsService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  setMyMainLogin$Response(params?: SetMyMainLogin$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+  setMyMainLogin$Response(params: SetMyMainLogin$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
     const obs = setMyMainLogin(this.http, this.rootUrl, params, context);
     return obs;
   }
@@ -502,7 +502,7 @@ export class ExternalLoginsService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  setMyMainLogin(params?: SetMyMainLogin$Params, context?: HttpContext): Observable<void> {
+  setMyMainLogin(params: SetMyMainLogin$Params, context?: HttpContext): Observable<void> {
     const resp = this.setMyMainLogin$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)

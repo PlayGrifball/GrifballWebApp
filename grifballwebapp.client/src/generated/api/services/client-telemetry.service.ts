@@ -33,7 +33,7 @@ export class ClientTelemetryService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  reportClientTelemetry$Response(params?: ReportClientTelemetry$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+  reportClientTelemetry$Response(params: ReportClientTelemetry$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
     const obs = reportClientTelemetry(this.http, this.rootUrl, params, context);
     return obs;
   }
@@ -49,7 +49,7 @@ export class ClientTelemetryService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  reportClientTelemetry(params?: ReportClientTelemetry$Params, context?: HttpContext): Observable<void> {
+  reportClientTelemetry(params: ReportClientTelemetry$Params, context?: HttpContext): Observable<void> {
     const resp = this.reportClientTelemetry$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)

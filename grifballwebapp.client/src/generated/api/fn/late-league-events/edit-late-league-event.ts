@@ -12,7 +12,7 @@ import { SaveLateLeagueEventRequest } from '../../models/save-late-league-event-
 
 export interface EditLateLeagueEvent$Params {
   lateLeagueEventID: number;
-      body?: SaveLateLeagueEventRequest
+      body: SaveLateLeagueEventRequest
 }
 
 export function editLateLeagueEvent(http: HttpClient, rootUrl: string, params: EditLateLeagueEvent$Params, context?: HttpContext): Observable<StrictHttpResponse<LateLeagueEventDto>> {

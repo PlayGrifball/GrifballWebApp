@@ -14,15 +14,10 @@ export interface LeaderboardChartsDto {
    *             their career in each game.
    */
   leaders: Array<PlayerByGameDto>;
+  league: (null | GameCareerSummaryDto);
 
   /**
-   * The league's totals: every line of the formats as one career, so its per-game rates are the average
-   *             player's. Null without a line.
-   */
-  league: GameCareerSummaryDto | null;
-
-  /**
-   * The league's totals in each game, as GrifballWebApp.Application.Leaderboards.LeaderboardChartsDto.League.
+   * The league's totals in each game, as GameCareerSummaryDto? LeaderboardChartsDto.League.
    */
   leagueByGame: Array<GameCareerSummaryDto>;
 }

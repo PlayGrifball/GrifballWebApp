@@ -8,7 +8,7 @@ export interface ScheduleRecommendationMatchDto {
   /**
    * The time it has now; null while unscheduled.
    */
-  currentTime: string | null;
+  currentTime: (string | null);
 
   /**
    * A result is in: applying leaves its time alone.

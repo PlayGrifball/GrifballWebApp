@@ -11,7 +11,7 @@ import { RemovePlayerFromTeamRequestDto } from '../../models/remove-player-from-
 
 export interface RemovePlayerFromTeam$Params {
   seasonID: number;
-      body?: RemovePlayerFromTeamRequestDto
+      body: RemovePlayerFromTeamRequestDto
 }
 
 export function removePlayerFromTeam(http: HttpClient, rootUrl: string, params: RemovePlayerFromTeam$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

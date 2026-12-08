@@ -12,7 +12,7 @@ import { MatchEndedDto } from '../../models/match-ended-dto';
 
 export interface CancelStaffLateLeagueMatch$Params {
   matchID: number;
-      body?: CancelMatchRequest
+      body: CancelMatchRequest
 }
 
 export function cancelStaffLateLeagueMatch(http: HttpClient, rootUrl: string, params: CancelStaffLateLeagueMatch$Params, context?: HttpContext): Observable<StrictHttpResponse<MatchEndedDto>> {

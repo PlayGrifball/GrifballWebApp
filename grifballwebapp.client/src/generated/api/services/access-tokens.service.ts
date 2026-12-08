@@ -73,7 +73,7 @@ export class AccessTokensService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  createAccessToken$Response(params?: CreateAccessToken$Params, context?: HttpContext): Observable<StrictHttpResponse<CreatedAccessTokenDto>> {
+  createAccessToken$Response(params: CreateAccessToken$Params, context?: HttpContext): Observable<StrictHttpResponse<CreatedAccessTokenDto>> {
     const obs = createAccessToken(this.http, this.rootUrl, params, context);
     return obs;
   }
@@ -88,7 +88,7 @@ export class AccessTokensService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  createAccessToken(params?: CreateAccessToken$Params, context?: HttpContext): Observable<CreatedAccessTokenDto> {
+  createAccessToken(params: CreateAccessToken$Params, context?: HttpContext): Observable<CreatedAccessTokenDto> {
     const resp = this.createAccessToken$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<CreatedAccessTokenDto>): CreatedAccessTokenDto => r.body)

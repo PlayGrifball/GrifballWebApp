@@ -12,7 +12,7 @@ import { MmrAdjustmentDto } from '../../models/mmr-adjustment-dto';
 
 export interface AdjustStaffLateLeaguePlayerMmr$Params {
   userID: number;
-      body?: AdjustMmrRequest
+      body: AdjustMmrRequest
 }
 
 export function adjustStaffLateLeaguePlayerMmr(http: HttpClient, rootUrl: string, params: AdjustStaffLateLeaguePlayerMmr$Params, context?: HttpContext): Observable<StrictHttpResponse<MmrAdjustmentDto>> {

@@ -7,20 +7,16 @@ import { LateLeagueEventMetric } from '../models/late-league-event-metric';
  * What staff give to make or change a Late League event.
  */
 export interface SaveLateLeagueEventRequest {
-  description: string | null;
+  description: (string | null);
   endsAt: string;
 
   /**
    * Halo's ID of the medal, for the medal metric only.
    */
-  medalID: number | null;
-
-  /**
-   * What a Late League event ranks its players by, over the queue's games in its window.
-   */
+  medalID: (number | null);
   metric: LateLeagueEventMetric;
   minGames: number;
-  name: string | null;
+  name: (string | null);
 
   /**
    * UTC.

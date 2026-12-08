@@ -10,10 +10,10 @@ import { RequestBuilder } from '../../request-builder';
 import { SpartanChoice } from '../../models/spartan-choice';
 
 export interface SetMySpartan$Params {
-      body?: SpartanChoice
+      body: SpartanChoice
 }
 
-export function setMySpartan(http: HttpClient, rootUrl: string, params?: SetMySpartan$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+export function setMySpartan(http: HttpClient, rootUrl: string, params: SetMySpartan$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
   const rb = new RequestBuilder(rootUrl, setMySpartan.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');

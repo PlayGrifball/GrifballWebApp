@@ -3,7 +3,7 @@
 
 
 /**
- * A player's ranked row on a GrifballWebApp.Application.Leaderboards.StatLeaderboardDto card.
+ * A player's ranked row on a StatLeaderboardDto card.
  */
 export interface StatLeaderRowDto {
   gamertag: string;

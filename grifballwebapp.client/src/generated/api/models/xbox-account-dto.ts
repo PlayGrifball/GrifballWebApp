@@ -20,6 +20,6 @@ export interface XboxAccountDto {
   /**
    * The site user who holds the account (their profile); null when nobody does: no account was created for it.
    */
-  userID: number | null;
+  userID: (number | null);
   xboxUserID: number;
 }

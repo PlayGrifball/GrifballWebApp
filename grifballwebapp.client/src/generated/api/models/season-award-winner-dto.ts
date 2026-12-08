@@ -15,16 +15,16 @@ export interface SeasonAwardWinnerDto {
   /**
    * The team that won it, or the player's team when the source names it.
    */
-  teamID: number | null;
-  teamName: string | null;
+  teamID: (number | null);
+  teamName: (string | null);
 
   /**
    * The player; null for a team's award.
    */
-  userID: number | null;
+  userID: (number | null);
 
   /**
    * What the award is worth: a record's value, a ranked list's place.
    */
-  value: string | null;
+  value: (string | null);
 }

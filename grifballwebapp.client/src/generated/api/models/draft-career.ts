@@ -7,9 +7,9 @@
  */
 export interface DraftCareer {
   games: number;
-  goalsPerGame: number | null;
-  killsPerGame: number | null;
+  goalsPerGame: (number | null);
+  killsPerGame: (number | null);
   seasons: number;
   titles: number;
-  winPercent: number | null;
+  winPercent: (number | null);
 }

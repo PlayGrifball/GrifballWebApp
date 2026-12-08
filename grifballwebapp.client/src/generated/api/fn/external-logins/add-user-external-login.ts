@@ -11,7 +11,7 @@ import { AddExternalLoginDto } from '../../models/add-external-login-dto';
 
 export interface AddUserExternalLogin$Params {
   userID: number;
-      body?: AddExternalLoginDto
+      body: AddExternalLoginDto
 }
 
 export function addUserExternalLogin(http: HttpClient, rootUrl: string, params: AddUserExternalLogin$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

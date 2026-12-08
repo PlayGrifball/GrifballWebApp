@@ -10,12 +10,12 @@ export interface BlogCommentDto {
   /**
    * The commenter's public name; null once they have no account.
    */
-  authorName: string | null;
+  authorName: (string | null);
 
   /**
    * Their profile; null once they have no account.
    */
-  authorUserID: number | null;
+  authorUserID: (number | null);
   blogCommentID: number;
   body: string;
 

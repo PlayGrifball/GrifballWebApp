@@ -11,7 +11,7 @@ import { ProcessRescheduleDto } from '../../models/process-reschedule-dto';
 
 export interface ProcessReschedule$Params {
   rescheduleID: number;
-      body?: ProcessRescheduleDto
+      body: ProcessRescheduleDto
 }
 
 export function processReschedule(http: HttpClient, rootUrl: string, params: ProcessReschedule$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

@@ -8,11 +8,7 @@ import { SpartanCatalogRegion } from '../models/spartan-catalog-region';
  * A core: its regions, and the body types and prosthetics it can show (null: the default body only).
  */
 export interface SpartanCatalogCore {
-
-  /**
-   * What a core's body can be: its body types and each limb's prosthetics, each list starting with the default (Medium, None) and holding only the options the core has pieces for.
-   */
-  body: SpartanCatalogBody | null;
+  body: (null | SpartanCatalogBody);
   name: string;
   regions: Array<SpartanCatalogRegion>;
 }

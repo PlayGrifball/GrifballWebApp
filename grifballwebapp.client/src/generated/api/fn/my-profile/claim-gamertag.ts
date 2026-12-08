@@ -11,10 +11,10 @@ import { GamertagClaimDto } from '../../models/gamertag-claim-dto';
 import { SubmitGamertagClaimRequest } from '../../models/submit-gamertag-claim-request';
 
 export interface ClaimGamertag$Params {
-      body?: SubmitGamertagClaimRequest
+      body: SubmitGamertagClaimRequest
 }
 
-export function claimGamertag(http: HttpClient, rootUrl: string, params?: ClaimGamertag$Params, context?: HttpContext): Observable<StrictHttpResponse<GamertagClaimDto>> {
+export function claimGamertag(http: HttpClient, rootUrl: string, params: ClaimGamertag$Params, context?: HttpContext): Observable<StrictHttpResponse<GamertagClaimDto>> {
   const rb = new RequestBuilder(rootUrl, claimGamertag.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');

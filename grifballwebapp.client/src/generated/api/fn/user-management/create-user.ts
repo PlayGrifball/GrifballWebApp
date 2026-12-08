@@ -10,10 +10,10 @@ import { RequestBuilder } from '../../request-builder';
 import { CreateUserRequestDto } from '../../models/create-user-request-dto';
 
 export interface CreateUser$Params {
-      body?: CreateUserRequestDto
+      body: CreateUserRequestDto
 }
 
-export function createUser(http: HttpClient, rootUrl: string, params?: CreateUser$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+export function createUser(http: HttpClient, rootUrl: string, params: CreateUser$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
   const rb = new RequestBuilder(rootUrl, createUser.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');

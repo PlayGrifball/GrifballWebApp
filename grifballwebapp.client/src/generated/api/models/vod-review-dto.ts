@@ -7,15 +7,15 @@ import { VodTeamDto } from '../models/vod-team-dto';
  * A VOD waiting for a sysadmin, with the matcher's suggestion.
  */
 export interface VodReviewDto {
-  description: string | null;
-  durationSeconds: number | null;
-  matchNote: string | null;
+  description: (string | null);
+  durationSeconds: (number | null);
+  matchNote: (string | null);
   matchStatus: string;
   publishedAt: string;
   publishedAtIsApproximate: boolean;
-  seasonID: number | null;
-  seasonMatchID: number | null;
-  seasonName: string | null;
+  seasonID: (number | null);
+  seasonMatchID: (number | null);
+  seasonName: (string | null);
   teams: Array<VodTeamDto>;
   title: string;
   vodID: number;

@@ -11,7 +11,7 @@ import { SetEnabledRequest } from '../../models/set-enabled-request';
 
 export interface SetHistoricalSourceEnabled$Params {
   sourceID: string;
-      body?: SetEnabledRequest
+      body: SetEnabledRequest
 }
 
 export function setHistoricalSourceEnabled(http: HttpClient, rootUrl: string, params: SetHistoricalSourceEnabled$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

@@ -4,24 +4,24 @@
 import { HistoricalProvenanceKind } from '../models/historical-provenance-kind';
 
 /**
- * A cell (or row of cells) of the archive behind something a page shows: GrifballWebApp.Application.Historical.HistoricalProvenanceDto as
+ * A cell (or row of cells) of the archive behind something a page shows: HistoricalProvenanceDto as
  *             everyone may read it.
  */
 export interface PageSourceDto {
-  cells: string | null;
-  cellsUrl: string | null;
+  cells: (string | null);
+  cellsUrl: (string | null);
 
   /**
    * Why the import did what it did. Never given for a change: a merge's names the accounts' login names.
    */
-  detail: string | null;
+  detail: (string | null);
   entity: string;
   entityKey: string;
   historicalProvenanceID: number;
   kind: HistoricalProvenanceKind;
-  sheet: string | null;
+  sheet: (string | null);
   sourceID: string;
-  sourceTitle: string | null;
-  sourceUrl: string | null;
-  value: string | null;
+  sourceTitle: (string | null);
+  sourceUrl: (string | null);
+  value: (string | null);
 }

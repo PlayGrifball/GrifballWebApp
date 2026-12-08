@@ -11,7 +11,7 @@ import { UserResponseDto } from '../../models/user-response-dto';
 
 export interface EditUser$Params {
   userID: number;
-      body?: UserResponseDto
+      body: UserResponseDto
 }
 
 export function editUser(http: HttpClient, rootUrl: string, params: EditUser$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

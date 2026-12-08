@@ -10,23 +10,23 @@ export interface SeasonPlayerStatDto {
   /**
    * The player's averages over both phases on this team, as the season page shows them under All; null where they can't be counted, and on a profile.
    */
-  allPhasesBattingAverage: number | null;
-  allPhasesCombinedAverage: number | null;
-  allPhasesScoringAverage: number | null;
+  allPhasesBattingAverage: (number | null);
+  allPhasesCombinedAverage: (number | null);
+  allPhasesScoringAverage: (number | null);
   assists: number;
-  battingAverage: number | null;
+  battingAverage: (number | null);
   carrierKills: number;
-  combinedAverage: number | null;
+  combinedAverage: (number | null);
   deaths: number;
   exterminations: number;
   gamertag: string;
   gamesPlayed: number;
   goals: number;
-  grabs: number | null;
+  grabs: (number | null);
   isCombined: boolean;
   isPlayoffs: boolean;
-  kdRatio: number | null;
-  kdSpread: number | null;
+  kdRatio: (number | null);
+  kdSpread: (number | null);
   kills: number;
   losses: number;
   multiKills: number;
@@ -34,29 +34,29 @@ export interface SeasonPlayerStatDto {
   /**
    * The player's averages over every team in this row's phase, as the season leaderboard cards show a traded player; null where they can't be counted, and on a profile.
    */
-  playerPhaseBattingAverage: number | null;
-  playerPhaseCombinedAverage: number | null;
-  playerPhaseScoringAverage: number | null;
+  playerPhaseBattingAverage: (number | null);
+  playerPhaseCombinedAverage: (number | null);
+  playerPhaseScoringAverage: (number | null);
 
   /**
    * The player's averages over the whole season (every team, both phases), as the season leaderboard cards show a traded player under All; null where they can't be counted, and on a profile.
    */
-  playerSeasonBattingAverage: number | null;
-  playerSeasonCombinedAverage: number | null;
-  playerSeasonScoringAverage: number | null;
+  playerSeasonBattingAverage: (number | null);
+  playerSeasonCombinedAverage: (number | null);
+  playerSeasonScoringAverage: (number | null);
 
   /**
    * The stored row, for stored season totals; null for stats from the season's games.
    */
-  playerSeasonStatID: number | null;
+  playerSeasonStatID: (number | null);
 
   /**
    * Ball punches and sword kills: null when none of the games records them (an Infinite mode decoded from its
    *             score does, #217).
    */
-  punches: number | null;
-  roleNote: string | null;
-  scoringAverage: number | null;
+  punches: (number | null);
+  roleNote: (string | null);
+  scoringAverage: (number | null);
 
   /**
    * Matches (totaled from the season's games) or Recorded (season totals stored, e.g. a historical sheet's).
@@ -64,11 +64,11 @@ export interface SeasonPlayerStatDto {
   source: string;
   sprees: number;
   stintIndex: number;
-  swordKills: number | null;
-  teamID: number | null;
-  teamName: string | null;
-  tradeNote: string | null;
+  swordKills: (number | null);
+  teamID: (number | null);
+  teamName: (string | null);
+  tradeNote: (string | null);
   userID: number;
-  winPercent: number | null;
+  winPercent: (number | null);
   wins: number;
 }

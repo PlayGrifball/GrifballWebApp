@@ -11,10 +11,10 @@ import { GeneratePasswordResetLinkRequestDto } from '../../models/generate-passw
 import { GeneratePasswordResetLinkResponseDto } from '../../models/generate-password-reset-link-response-dto';
 
 export interface GeneratePasswordResetLink$Params {
-      body?: GeneratePasswordResetLinkRequestDto
+      body: GeneratePasswordResetLinkRequestDto
 }
 
-export function generatePasswordResetLink(http: HttpClient, rootUrl: string, params?: GeneratePasswordResetLink$Params, context?: HttpContext): Observable<StrictHttpResponse<GeneratePasswordResetLinkResponseDto>> {
+export function generatePasswordResetLink(http: HttpClient, rootUrl: string, params: GeneratePasswordResetLink$Params, context?: HttpContext): Observable<StrictHttpResponse<GeneratePasswordResetLinkResponseDto>> {
   const rb = new RequestBuilder(rootUrl, generatePasswordResetLink.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');

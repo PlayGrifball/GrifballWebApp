@@ -8,16 +8,12 @@ import { Result } from '../models/result';
  */
 export interface ParticpantResult {
   forfeit: boolean;
-  id: number | null;
-  position?: number | null;
-
-  /**
-   * Tells what is the result of a duel for this participant.
-   */
-  result?: Result | null;
+  id: (number | null);
+  position?: (number | null);
+  result?: (null | Result);
 
   /**
    * The current score of the participant.
    */
-  score?: number | null;
+  score?: (number | null);
 }

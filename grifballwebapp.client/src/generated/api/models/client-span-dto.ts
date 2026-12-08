@@ -7,8 +7,7 @@
  */
 export interface ClientSpanDto {
   attributes: ({
-[key: string]: any;
-}) | null;
+} | null);
   end: number;
 
   /**
@@ -16,7 +15,7 @@ export interface ClientSpanDto {
    */
   kind: string;
   name: string;
-  parentSpanId: string | null;
+  parentSpanId: (string | null);
   spanId: string;
   start: number;
   status: string;

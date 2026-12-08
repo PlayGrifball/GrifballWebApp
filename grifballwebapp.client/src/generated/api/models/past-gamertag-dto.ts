@@ -11,10 +11,10 @@ export interface PastGamertagDto {
    * Only a gamertag a sysadmin added can be removed: the others are facts the app saw.
    */
   canRemove: boolean;
-  firstSeen: string | null;
+  firstSeen: (string | null);
   gamertag: string;
-  lastSeen: string | null;
-  note: string | null;
+  lastSeen: (string | null);
+  note: (string | null);
   source: string;
   xboxGamertagHistoryID: number;
   xboxUserID: number;

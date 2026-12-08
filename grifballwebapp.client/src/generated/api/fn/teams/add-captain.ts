@@ -12,7 +12,7 @@ import { CaptainPlacementDto } from '../../models/captain-placement-dto';
 
 export interface AddCaptain$Params {
   seasonID: number;
-      body?: CaptainPlacementDto
+      body: CaptainPlacementDto
 }
 
 export function addCaptain(http: HttpClient, rootUrl: string, params: AddCaptain$Params, context?: HttpContext): Observable<StrictHttpResponse<CaptainAddedResponseDto>> {

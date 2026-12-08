@@ -3,7 +3,7 @@
 
 
 /**
- * One player's line of a GrifballWebApp.Application.SeasonMatchPage.ManualGameRequestDto.
+ * One player's line of a ManualGameRequestDto.
  */
 export interface ManualGamePlayerRequestDto {
   assists: number;
@@ -12,13 +12,13 @@ export interface ManualGamePlayerRequestDto {
   /**
    * Grifball goals (bomb scores): counted in the stats and the box score like an imported game's.
    */
-  goals: number | null;
+  goals: (number | null);
 
   /**
    * Played for the home team (true) or the away team (false).
    */
   isHomeTeam: boolean;
   kills: number;
-  score: number | null;
+  score: (number | null);
   userID: number;
 }

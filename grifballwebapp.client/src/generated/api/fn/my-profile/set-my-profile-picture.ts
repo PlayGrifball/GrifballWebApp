@@ -10,10 +10,10 @@ import { RequestBuilder } from '../../request-builder';
 import { SetProfilePictureRequest } from '../../models/set-profile-picture-request';
 
 export interface SetMyProfilePicture$Params {
-      body?: SetProfilePictureRequest
+      body: SetProfilePictureRequest
 }
 
-export function setMyProfilePicture(http: HttpClient, rootUrl: string, params?: SetMyProfilePicture$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+export function setMyProfilePicture(http: HttpClient, rootUrl: string, params: SetMyProfilePicture$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
   const rb = new RequestBuilder(rootUrl, setMyProfilePicture.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');

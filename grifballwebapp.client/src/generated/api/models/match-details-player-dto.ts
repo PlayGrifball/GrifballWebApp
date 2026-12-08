@@ -14,10 +14,10 @@ export interface MatchDetailsPlayerDto {
   gamertag: string;
 
   /**
-   * Grifball goals as GrifballWebApp.Application.Stats.GrifballGoals reads them (a custom mode's decoded, #217);
+   * Grifball goals as GrifballGoals reads them (a custom mode's decoded, #217);
    *             null when they can't be read yet.
    */
-  goals: number | null;
+  goals: (number | null);
   joinedInProgress: boolean;
   kda: number;
   kills: number;
@@ -30,7 +30,7 @@ export interface MatchDetailsPlayerDto {
   /**
    * Halo's points; null when the mode packs its own counts into it (#217), as the season stats leave it.
    */
-  personalScore: number | null;
+  personalScore: (number | null);
   powerWeaponKills: number;
   rank: number;
   shotsFired: number;
@@ -42,7 +42,7 @@ export interface MatchDetailsPlayerDto {
   /**
    * The site's user for the Xbox account, when there is one (their profile).
    */
-  userID: number | null;
+  userID: (number | null);
 
   /**
    * The player's Xbox account: its own page has their saved games, account or not.

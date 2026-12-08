@@ -9,6 +9,6 @@ import { PastGamertagDto } from '../models/past-gamertag-dto';
 export interface PastGamertagsDto {
   currentGamertag: string;
   pastGamertags: Array<PastGamertagDto>;
-  userID: number | null;
+  userID: (number | null);
   xboxUserID: number;
 }

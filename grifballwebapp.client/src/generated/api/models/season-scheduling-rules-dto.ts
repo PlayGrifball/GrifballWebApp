@@ -3,14 +3,14 @@
 
 
 /**
- * A season's scheduling rules (GrifballWebApp.Domain.League.SeasonSchedulingRules), as staff see and change them.
+ * A season's scheduling rules (SeasonSchedulingRules), as staff see and change them.
  */
 export interface SeasonSchedulingRulesDto {
 
   /**
    * Null: no cap.
    */
-  maxConcurrentMatches: number | null;
+  maxConcurrentMatches: (number | null);
   maxMatchesPerTeamPerNight: number;
   maxMatchesPerTeamPerWeek: number;
   minPlayersAvailable: number;

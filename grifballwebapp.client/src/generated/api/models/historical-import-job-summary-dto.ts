@@ -7,11 +7,11 @@
  */
 export interface HistoricalImportJobSummaryDto {
   createdAt: string;
-  finishedAt: string | null;
+  finishedAt: (string | null);
   jobID: number;
   kind: string;
   needsReview: number;
-  stage: string | null;
+  stage: (string | null);
   status: string;
   trigger: string;
 }

@@ -77,7 +77,7 @@ export class UserManagementService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  createUser$Response(params?: CreateUser$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+  createUser$Response(params: CreateUser$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
     const obs = createUser(this.http, this.rootUrl, params, context);
     return obs;
   }
@@ -92,7 +92,7 @@ export class UserManagementService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  createUser(params?: CreateUser$Params, context?: HttpContext): Observable<void> {
+  createUser(params: CreateUser$Params, context?: HttpContext): Observable<void> {
     const resp = this.createUser$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
@@ -182,7 +182,7 @@ export class UserManagementService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  mergeUser$Response(params?: MergeUser$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+  mergeUser$Response(params: MergeUser$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
     const obs = mergeUser(this.http, this.rootUrl, params, context);
     return obs;
   }
@@ -197,7 +197,7 @@ export class UserManagementService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  mergeUser(params?: MergeUser$Params, context?: HttpContext): Observable<void> {
+  mergeUser(params: MergeUser$Params, context?: HttpContext): Observable<void> {
     const resp = this.mergeUser$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)

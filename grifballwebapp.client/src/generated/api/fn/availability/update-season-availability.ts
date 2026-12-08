@@ -11,7 +11,7 @@ import { SeasonAvailabilityDto } from '../../models/season-availability-dto';
 
 export interface UpdateSeasonAvailability$Params {
   seasonID: number;
-      body?: SeasonAvailabilityDto
+      body: SeasonAvailabilityDto
 }
 
 export function updateSeasonAvailability(http: HttpClient, rootUrl: string, params: UpdateSeasonAvailability$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

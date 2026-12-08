@@ -8,14 +8,14 @@ export interface SeasonDto {
   /**
    * The season to copy availability, signups or teams from (by ID: names are only unique per league).
    */
-  copyFromSeasonID: number | null;
+  copyFromSeasonID: (number | null);
   copySignups: boolean;
   copyTeams: boolean;
 
   /**
    * The season's division, e.g. Pro: the tier its champions win. None: one open tier.
    */
-  division: string | null;
+  division: (string | null);
   draftStart: string;
 
   /**
@@ -26,7 +26,7 @@ export interface SeasonDto {
   /**
    * The game the season is played on; a new season must have one.
    */
-  gameVersionID: number | null;
+  gameVersionID: (number | null);
 
   /**
    * The league the season is in (AGLA unless set otherwise).
@@ -36,7 +36,7 @@ export interface SeasonDto {
   /**
    * When the season is announced (Discord events channel); null keeps it unannounced.
    */
-  publicAt: string | null;
+  publicAt: (string | null);
   seasonEnd: string;
   seasonID: number;
   seasonName: string;

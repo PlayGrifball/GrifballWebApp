@@ -11,7 +11,7 @@ import { ExternalLoginKeyDto } from '../../models/external-login-key-dto';
 
 export interface SetUserMainLogin$Params {
   userID: number;
-      body?: ExternalLoginKeyDto
+      body: ExternalLoginKeyDto
 }
 
 export function setUserMainLogin(http: HttpClient, rootUrl: string, params: SetUserMainLogin$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

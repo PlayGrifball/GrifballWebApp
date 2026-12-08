@@ -4,31 +4,31 @@
 import { HistoricalProvenanceKind } from '../models/historical-provenance-kind';
 
 /**
- * A row of where the historical import got something from (GrifballWebApp.Domain.Archive.HistoricalProvenance), with its source's
+ * A row of where the historical import got something from (HistoricalProvenance), with its source's
  *             title and links: the workbook, and the cells themselves when the source is one Google Sheets tab.
  */
 export interface HistoricalProvenanceDto {
-  cells: string | null;
+  cells: (string | null);
 
   /**
    * The cells in Google Sheets, when the source is one tab of it (its gid known) and the row names them.
    */
-  cellsUrl: string | null;
-  detail: string | null;
+  cellsUrl: (string | null);
+  detail: (string | null);
   entity: string;
   entityKey: string;
-  historicalImportJobID: number | null;
+  historicalImportJobID: (number | null);
   historicalProvenanceID: number;
-  historicalSourceSnapshotID: number | null;
+  historicalSourceSnapshotID: (number | null);
   kind: HistoricalProvenanceKind;
   recordedAt: string;
-  sheet: string | null;
+  sheet: (string | null);
   sourceID: string;
-  sourceTitle: string | null;
+  sourceTitle: (string | null);
 
   /**
    * The link people open (the workbook, the page).
    */
-  sourceUrl: string | null;
-  value: string | null;
+  sourceUrl: (string | null);
+  value: (string | null);
 }

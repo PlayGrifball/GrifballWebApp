@@ -11,10 +11,10 @@ import { BlogPostDto } from '../../models/blog-post-dto';
 import { SaveBlogPostRequest } from '../../models/save-blog-post-request';
 
 export interface CreateBlogPost$Params {
-      body?: SaveBlogPostRequest
+      body: SaveBlogPostRequest
 }
 
-export function createBlogPost(http: HttpClient, rootUrl: string, params?: CreateBlogPost$Params, context?: HttpContext): Observable<StrictHttpResponse<BlogPostDto>> {
+export function createBlogPost(http: HttpClient, rootUrl: string, params: CreateBlogPost$Params, context?: HttpContext): Observable<StrictHttpResponse<BlogPostDto>> {
   const rb = new RequestBuilder(rootUrl, createBlogPost.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');

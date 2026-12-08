@@ -4,7 +4,7 @@
 import { ManualGamePlayerRequestDto } from '../models/manual-game-player-request-dto';
 
 /**
- * A game of a season match's series entered by hand by a commissioner (M:GrifballWebApp.Application.SeasonMatchPage.SeasonMatchService.AddManualGame(System.Int32,GrifballWebApp.Application.SeasonMatchPage.ManualGameRequestDto,System.Threading.CancellationToken)):
+ * A game of a season match's series entered by hand by a commissioner (Task&lt;int&gt; SeasonMatchService.AddManualGame(int seasonMatchID, ManualGameRequestDto dto, CancellationToken ct = default(CancellationToken))):
  * when the stat bot or Halo Infinite's stats have no record of it, or the game is not Halo Infinite at all (MCC, a newer
  * Halo). The winner is the side with the higher score.
  */
@@ -15,15 +15,15 @@ export interface ManualGameRequestDto {
    * The game it was played in (Other.GameVersions).
    */
   gameVersionID: number;
-  gametype: string | null;
+  gametype: (string | null);
   homeTeamScore: number;
-  map: string | null;
+  map: (string | null);
 
   /**
    * When it was played, which places a new game among the series' games; optional (without it, the game
    *             goes after the others and keeps its place).
    */
-  playedAt: string | null;
+  playedAt: (string | null);
 
   /**
    * Each player's line, optional: a game can be entered with its score alone.
@@ -34,5 +34,5 @@ export interface ManualGameRequestDto {
    * The game of the series this one replaces, as the commissioner picked it (one reported before that this
    *             corrects); null for a new game. The site never guesses it.
    */
-  replacesSeriesGameID: number | null;
+  replacesSeriesGameID: (number | null);
 }

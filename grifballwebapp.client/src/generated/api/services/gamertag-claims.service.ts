@@ -94,7 +94,7 @@ export class GamertagClaimsService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  mergeDuplicate$Response(params?: MergeDuplicate$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+  mergeDuplicate$Response(params: MergeDuplicate$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
     const obs = mergeDuplicate(this.http, this.rootUrl, params, context);
     return obs;
   }
@@ -109,7 +109,7 @@ export class GamertagClaimsService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  mergeDuplicate(params?: MergeDuplicate$Params, context?: HttpContext): Observable<void> {
+  mergeDuplicate(params: MergeDuplicate$Params, context?: HttpContext): Observable<void> {
     const resp = this.mergeDuplicate$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
@@ -129,7 +129,7 @@ export class GamertagClaimsService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  dismissDuplicate$Response(params?: DismissDuplicate$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+  dismissDuplicate$Response(params: DismissDuplicate$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
     const obs = dismissDuplicate(this.http, this.rootUrl, params, context);
     return obs;
   }
@@ -144,7 +144,7 @@ export class GamertagClaimsService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  dismissDuplicate(params?: DismissDuplicate$Params, context?: HttpContext): Observable<void> {
+  dismissDuplicate(params: DismissDuplicate$Params, context?: HttpContext): Observable<void> {
     const resp = this.dismissDuplicate$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
@@ -156,7 +156,7 @@ export class GamertagClaimsService extends BaseService {
 
   /**
    * Looks up the XUIDs of import placeholders again (those not found or failed), in the background: the
-   *             worker role runs them, throttled.
+   *     worker role runs them, throttled.
    *
    *
    *
@@ -172,7 +172,7 @@ export class GamertagClaimsService extends BaseService {
 
   /**
    * Looks up the XUIDs of import placeholders again (those not found or failed), in the background: the
-   *             worker role runs them, throttled.
+   *     worker role runs them, throttled.
    *
    *
    *
@@ -271,7 +271,7 @@ export class GamertagClaimsService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  addGamertagHistory$Response(params?: AddGamertagHistory$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+  addGamertagHistory$Response(params: AddGamertagHistory$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
     const obs = addGamertagHistory(this.http, this.rootUrl, params, context);
     return obs;
   }
@@ -286,7 +286,7 @@ export class GamertagClaimsService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  addGamertagHistory(params?: AddGamertagHistory$Params, context?: HttpContext): Observable<void> {
+  addGamertagHistory(params: AddGamertagHistory$Params, context?: HttpContext): Observable<void> {
     const resp = this.addGamertagHistory$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
@@ -306,7 +306,7 @@ export class GamertagClaimsService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  checkGamertag$Response(params?: CheckGamertag$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<GamertagCheckDto>>> {
+  checkGamertag$Response(params: CheckGamertag$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<GamertagCheckDto>>> {
     const obs = checkGamertag(this.http, this.rootUrl, params, context);
     return obs;
   }
@@ -321,7 +321,7 @@ export class GamertagClaimsService extends BaseService {
    *
    * This method sends `application/json` and handles request body of type `application/json`.
    */
-  checkGamertag(params?: CheckGamertag$Params, context?: HttpContext): Observable<Array<GamertagCheckDto>> {
+  checkGamertag(params: CheckGamertag$Params, context?: HttpContext): Observable<Array<GamertagCheckDto>> {
     const resp = this.checkGamertag$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<Array<GamertagCheckDto>>): Array<GamertagCheckDto> => r.body)

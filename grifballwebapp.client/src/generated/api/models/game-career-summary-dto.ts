@@ -3,19 +3,19 @@
 
 export interface GameCareerSummaryDto {
   assists: number;
-  ballKills: number | null;
-  betrayals: number | null;
-  carrierKills: number | null;
-  damageDealt: number | null;
-  damageTaken: number | null;
+  ballKills: (number | null);
+  betrayals: (number | null);
+  carrierKills: (number | null);
+  damageDealt: (number | null);
+  damageTaken: (number | null);
   deaths: number;
-  exterminations: number | null;
-  gameVersionID: number | null;
-  gameVersionName: string | null;
-  gameVersionSlug: string | null;
+  exterminations: (number | null);
+  gameVersionID: (number | null);
+  gameVersionName: (string | null);
+  gameVersionSlug: (string | null);
 
   /**
-   * Of GrifballWebApp.Application.Profile.GameCareerSummaryDto.GamesPlayed, the Late League games decided by their players' vote: a win or a loss with no box
+   * Of int GameCareerSummaryDto.GamesPlayed, the Late League games decided by their players' vote: a win or a loss with no box
    *             score, so left out of every stat per game.
    */
   gamesDecidedByVote: number;
@@ -24,20 +24,20 @@ export interface GameCareerSummaryDto {
   /**
    * Goals, added up across games on the all-games row too, as carrier stops are (medals are only totaled per game).
    */
-  goals: number | null;
-  goalsPerGame: number | null;
-  hammerKills: number | null;
-  kdRatio: number | null;
+  goals: (number | null);
+  goalsPerGame: (number | null);
+  hammerKills: (number | null);
+  kdRatio: (number | null);
   kdSpread: number;
   kills: number;
   losses: number;
-  multiKills: number | null;
-  punches: number | null;
-  score: number | null;
+  multiKills: (number | null);
+  punches: (number | null);
+  score: (number | null);
   seasonsCount: number;
-  sprees: number | null;
-  stopsPerGame: number | null;
-  swordKills: number | null;
-  winPercent: number | null;
+  sprees: (number | null);
+  stopsPerGame: (number | null);
+  swordKills: (number | null);
+  winPercent: (number | null);
   wins: number;
 }

@@ -7,9 +7,5 @@ import { MatchedSide } from '../models/matched-side';
  * The side that won.
  */
 export interface EndMatchRequest {
-
-  /**
-   * A side of a GrifballWebApp.Domain.LateLeague.MatchedMatch.
-   */
   winner: MatchedSide;
 }

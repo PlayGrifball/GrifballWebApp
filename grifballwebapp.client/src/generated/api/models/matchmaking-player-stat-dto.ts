@@ -9,29 +9,29 @@ export interface MatchmakingPlayerStatDto {
   assists: number;
   carrierKills: number;
   deaths: number;
-  gameVersionID: number | null;
-  gameVersionName: string | null;
-  gameVersionSlug: string | null;
+  gameVersionID: (number | null);
+  gameVersionName: (string | null);
+  gameVersionSlug: (string | null);
   gamertag: string;
 
   /**
-   * Of GrifballWebApp.Application.LateLeague.MatchmakingPlayerStatDto.GamesPlayed, the games decided by their players' vote: in the record, with no box score.
+   * Of int MatchmakingPlayerStatDto.GamesPlayed, the games decided by their players' vote: in the record, with no box score.
    */
   gamesDecidedByVote: number;
   gamesPlayed: number;
   goals: number;
-  kdRatio: number | null;
-  kdSpread: number | null;
+  kdRatio: (number | null);
+  kdSpread: (number | null);
   kills: number;
   losses: number;
-  matchmakingSeasonID: number | null;
-  matchmakingSeasonName: string | null;
+  matchmakingSeasonID: (number | null);
+  matchmakingSeasonName: (string | null);
 
   /**
    * Matches (totaled from its games) or Recorded (totals stored, e.g. a historical sheet's).
    */
   source: string;
   userID: number;
-  winPercent: number | null;
+  winPercent: (number | null);
   wins: number;
 }

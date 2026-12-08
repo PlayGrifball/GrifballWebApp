@@ -3,12 +3,12 @@
 
 
 /**
- * A Halo item the editor shows: a helmet, a coating (GrifballWebApp.Application.Spartan.HaloItemDto.StyleId is what the render service calls it), ...
+ * A Halo item the editor shows: a helmet, a coating (int? HaloItemDto.StyleId is what the render service calls it), ...
  */
 export interface HaloItemDto {
   hasImage: boolean;
   id: number;
   name: string;
-  styleId: number | null;
+  styleId: (number | null);
   type: string;
 }

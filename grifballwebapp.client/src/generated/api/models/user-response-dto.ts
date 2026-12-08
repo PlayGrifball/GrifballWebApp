@@ -4,20 +4,20 @@
 import { RoleDto } from '../models/role-dto';
 export interface UserResponseDto {
   accessFailedCount: number;
-  discord: string | null;
-  displayName: string | null;
+  discord: (string | null);
+  displayName: (string | null);
   externalAuthCount: number;
-  gamertag: string | null;
+  gamertag: (string | null);
   hasPassword: boolean;
   isDummyUser: boolean;
   lockoutEnabled: boolean;
-  lockoutEnd: string | null;
-  region: string | null;
+  lockoutEnd: (string | null);
+  region: (string | null);
 
   /**
    * The region's ID; a sysadmin's change to it is never overwritten by the import (RegionSource Sysadmin).
    */
-  regionID: number | null;
+  regionID: (number | null);
   roles: Array<RoleDto>;
   userID: number;
   userName: string;

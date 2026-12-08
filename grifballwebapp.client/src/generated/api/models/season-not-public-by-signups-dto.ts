@@ -11,7 +11,7 @@ export interface SeasonNotPublicBySignupsDto {
   /**
    * When it's announced; null when it has no date.
    */
-  publicAt: string | null;
+  publicAt: (string | null);
   seasonID: number;
   seasonName: string;
   signupsOpen: string;

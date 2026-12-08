@@ -7,20 +7,13 @@ import { QuickSearchPlayerKind } from '../models/quick-search-player-kind';
  * A player, linking to their profile.
  */
 export interface QuickSearchPlayerDto {
-
-  /**
-   * Where the name comes from, so two players of one name can be told apart (a gamertag's holder today may
-   *             not be who used it in the archive): GrifballWebApp.Application.Search.QuickSearchPlayerKind.Xbox when it is the gamertag their Xbox
-   *             account holds now, GrifballWebApp.Application.Search.QuickSearchPlayerKind.Archive for a player of the imported archive no Xbox account
-   *             is linked to; null otherwise (a signed-up player known by a Discord or display name).
-   */
-  kind: QuickSearchPlayerKind | null;
+  kind: (null | QuickSearchPlayerKind);
 
   /**
    * The Discord or display name the search matched, when that is not the name shown (and no past gamertag
    *             was matched); else null.
    */
-  matchedName: string | null;
+  matchedName: (string | null);
 
   /**
    * The name the site shows them by: their gamertag, else their Discord name or display name.
@@ -30,11 +23,11 @@ export interface QuickSearchPlayerDto {
   /**
    * The past gamertag the search matched, when it was one of those and not their current name; else null.
    */
-  pastGamertag: string | null;
+  pastGamertag: (string | null);
   userID: number;
 
   /**
    * An archive player's seasons' years ("2009" or "2009–2011"); null for others, or one with no season.
    */
-  years: string | null;
+  years: (string | null);
 }

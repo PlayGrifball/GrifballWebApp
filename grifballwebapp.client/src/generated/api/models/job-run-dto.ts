@@ -3,7 +3,7 @@
 
 export interface JobRunDto {
   durationMs: number;
-  error: string | null;
+  error: (string | null);
   firedAt: string;
   manual: boolean;
   node: string;

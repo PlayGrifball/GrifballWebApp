@@ -10,10 +10,10 @@ import { RequestBuilder } from '../../request-builder';
 import { MergeRequest } from '../../models/merge-request';
 
 export interface MergeUser$Params {
-      body?: MergeRequest
+      body: MergeRequest
 }
 
-export function mergeUser(http: HttpClient, rootUrl: string, params?: MergeUser$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+export function mergeUser(http: HttpClient, rootUrl: string, params: MergeUser$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
   const rb = new RequestBuilder(rootUrl, mergeUser.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');

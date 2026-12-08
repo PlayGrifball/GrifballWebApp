@@ -11,7 +11,7 @@ import { AddPlayerToTeamRequestDto } from '../../models/add-player-to-team-reque
 
 export interface AddPlayerToTeam$Params {
   seasonID: number;
-      body?: AddPlayerToTeamRequestDto
+      body: AddPlayerToTeamRequestDto
 }
 
 export function addPlayerToTeam(http: HttpClient, rootUrl: string, params: AddPlayerToTeam$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

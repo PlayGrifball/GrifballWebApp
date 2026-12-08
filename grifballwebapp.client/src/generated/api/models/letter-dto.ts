@@ -7,7 +7,7 @@ export interface LetterDto {
   goals: string;
 
   /**
-   * Set once every grade is in: the letter of GrifballWebApp.Application.Grades.LetterDto.GradeAvgMath among them all.
+   * Set once every grade is in: the letter of double LetterDto.GradeAvgMath among them all.
    */
   gradeAvg: string;
   gradeAvgMath: number;
@@ -21,7 +21,7 @@ export interface LetterDto {
   /**
    * The account's user, for the link to their profile; null for an account nobody has.
    */
-  userID: number | null;
+  userID: (number | null);
   xFactor: string;
   xboxUserID: number;
 }

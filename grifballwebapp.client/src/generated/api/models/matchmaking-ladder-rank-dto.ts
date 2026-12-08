@@ -3,18 +3,18 @@
 
 
 /**
- * A player's place on a matchmaking season's ladder (GrifballWebApp.Domain.LateLeague.MatchmakingLadderRank), as its sheet gives it.
+ * A player's place on a matchmaking season's ladder (MatchmakingLadderRank), as its sheet gives it.
  */
 export interface MatchmakingLadderRankDto {
-  division: string | null;
+  division: (string | null);
   gamertag: string;
-  league: string | null;
-  leaguePoints: number | null;
-  losses: number | null;
-  mmr: number | null;
-  position: number | null;
-  rank: number | null;
-  streak: number | null;
+  league: (string | null);
+  leaguePoints: (number | null);
+  losses: (number | null);
+  mmr: (number | null);
+  position: (number | null);
+  rank: (number | null);
+  streak: (number | null);
   userID: number;
-  wins: number | null;
+  wins: (number | null);
 }

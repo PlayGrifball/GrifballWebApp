@@ -3,7 +3,7 @@
 
 
 /**
- * What the merge page chooses to move (GrifballWebApp.Application.Profile.MergeOptions's transfers). The rest is the server's: the merge is a
+ * What the merge page chooses to move (MergeOptions's transfers). The rest is the server's: the merge is a
  * manual one by the signed-in sysadmin, and season stats and championships always move.
  */
 export interface MergeTransfers {

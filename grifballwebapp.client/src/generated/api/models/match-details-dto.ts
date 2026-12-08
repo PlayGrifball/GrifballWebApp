@@ -11,19 +11,15 @@ import { MatchDetailsTeamDto } from '../models/match-details-team-dto';
  */
 export interface MatchDetailsDto {
   duration: string;
-  endTime: string | null;
+  endTime: (string | null);
   matchID: string;
 
   /**
    * Every medal earned in the match, all players together, most earned first.
    */
   medals: Array<MatchDetailsMedalDto>;
-
-  /**
-   * The season match this game was reported as a game of; null for a game not reported (yet).
-   */
-  seasonMatch: MatchDetailsSeasonMatchDto | null;
-  startTime: string | null;
+  seasonMatch: (null | MatchDetailsSeasonMatchDto);
+  startTime: (string | null);
 
   /**
    * Infinite's teams, in team ID order.

@@ -8,8 +8,8 @@
 export interface SaveBlogPostRequest {
 
   /**
-   * The rich text, a JSON document as GrifballWebApp.Application.Blog.BlogPostDto.Content.
+   * The rich text, a JSON document as string BlogPostDto.Content.
    */
-  content: string | null;
-  title: string | null;
+  content: (string | null);
+  title: (string | null);
 }

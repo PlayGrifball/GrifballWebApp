@@ -7,13 +7,13 @@ import { SeasonMatchDecisionDto } from '../models/season-match-decision-dto';
 import { SeasonMatchResultDto } from '../models/season-match-result-dto';
 import { SeasonMatchSeriesTotalsDto } from '../models/season-match-series-totals-dto';
 export interface SeasonMatchPageDto {
-  activeRescheduleRequestId: number | null;
-  awayTeamID: number | null;
-  awayTeamName: string | null;
+  activeRescheduleRequestId: (number | null);
+  awayTeamID: (number | null);
+  awayTeamName: (string | null);
   awayTeamResult: SeasonMatchResultDto;
-  awayTeamScore: number | null;
+  awayTeamScore: (number | null);
   bestOf: number;
-  bracketInfo: BracketInfoDto | null;
+  bracketInfo: (null | BracketInfoDto);
 
   /**
    * Whether the user asking may request a reschedule of this match now (see RescheduleRules); false for a visitor.
@@ -26,16 +26,11 @@ export interface SeasonMatchPageDto {
    *             (BracketService.UndoAdvancementRefusalAsync: no later match it fed has a result or games of its own).
    */
   canUndo: boolean;
-
-  /**
-   * What decided the match (its games, a forfeit, a BYE); null while undecided. The model's own answer
-   *             (SeasonMatch.DecidedBy), so the page need not work it out from the two results.
-   */
-  decidedBy: SeasonMatchDecisionDto | null;
-  homeTeamID: number | null;
-  homeTeamName: string | null;
+  decidedBy: (null | SeasonMatchDecisionDto);
+  homeTeamID: (number | null);
+  homeTeamName: (string | null);
   homeTeamResult: SeasonMatchResultDto;
-  homeTeamScore: number | null;
+  homeTeamScore: (number | null);
 
   /**
    * The season was imported from the historical archive: its games are not entered by hand (the next
@@ -44,8 +39,8 @@ export interface SeasonMatchPageDto {
   isImported: boolean;
   isPlayoff: boolean;
   reportedGames: Array<ReportedGameDto>;
-  scheduledTime: string | null;
+  scheduledTime: (string | null);
   seasonID: number;
   seasonName: string;
-  seriesTotals: SeasonMatchSeriesTotalsDto | null;
+  seriesTotals: (null | SeasonMatchSeriesTotalsDto);
 }

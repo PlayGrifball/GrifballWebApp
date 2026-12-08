@@ -11,10 +11,10 @@ import { CreateAccessTokenRequest } from '../../models/create-access-token-reque
 import { CreatedAccessTokenDto } from '../../models/created-access-token-dto';
 
 export interface CreateAccessToken$Params {
-      body?: CreateAccessTokenRequest
+      body: CreateAccessTokenRequest
 }
 
-export function createAccessToken(http: HttpClient, rootUrl: string, params?: CreateAccessToken$Params, context?: HttpContext): Observable<StrictHttpResponse<CreatedAccessTokenDto>> {
+export function createAccessToken(http: HttpClient, rootUrl: string, params: CreateAccessToken$Params, context?: HttpContext): Observable<StrictHttpResponse<CreatedAccessTokenDto>> {
   const rb = new RequestBuilder(rootUrl, createAccessToken.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');

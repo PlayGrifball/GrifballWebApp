@@ -11,7 +11,7 @@ import { RemoveCaptainDto } from '../../models/remove-captain-dto';
 
 export interface RemoveCaptain$Params {
   seasonID: number;
-      body?: RemoveCaptainDto
+      body: RemoveCaptainDto
 }
 
 export function removeCaptain(http: HttpClient, rootUrl: string, params: RemoveCaptain$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

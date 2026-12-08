@@ -10,10 +10,10 @@ import { RequestBuilder } from '../../request-builder';
 import { DuplicatePairRequest } from '../../models/duplicate-pair-request';
 
 export interface MergeDuplicate$Params {
-      body?: DuplicatePairRequest
+      body: DuplicatePairRequest
 }
 
-export function mergeDuplicate(http: HttpClient, rootUrl: string, params?: MergeDuplicate$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+export function mergeDuplicate(http: HttpClient, rootUrl: string, params: MergeDuplicate$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
   const rb = new RequestBuilder(rootUrl, mergeDuplicate.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');

@@ -11,7 +11,7 @@ import { ExternalLoginKeyDto } from '../../models/external-login-key-dto';
 
 export interface RemoveUserExternalLogin$Params {
   userID: number;
-      body?: ExternalLoginKeyDto
+      body: ExternalLoginKeyDto
 }
 
 export function removeUserExternalLogin(http: HttpClient, rootUrl: string, params: RemoveUserExternalLogin$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

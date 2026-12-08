@@ -10,10 +10,10 @@ import { RequestBuilder } from '../../request-builder';
 import { UserThemeDto } from '../../models/user-theme-dto';
 
 export interface SetMyTheme$Params {
-      body?: UserThemeDto
+      body: UserThemeDto
 }
 
-export function setMyTheme(http: HttpClient, rootUrl: string, params?: SetMyTheme$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+export function setMyTheme(http: HttpClient, rootUrl: string, params: SetMyTheme$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
   const rb = new RequestBuilder(rootUrl, setMyTheme.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');

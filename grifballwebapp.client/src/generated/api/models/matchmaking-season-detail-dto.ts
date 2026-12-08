@@ -11,9 +11,5 @@ export interface MatchmakingSeasonDetailDto {
    */
   ladder: Array<MatchmakingLadderRankDto>;
   players: Array<MatchmakingPlayerStatDto>;
-
-  /**
-   * A matchmaking season (a Late League season of the archive): its name, game and when its games were played.
-   */
   season: MatchmakingSeasonDto;
 }

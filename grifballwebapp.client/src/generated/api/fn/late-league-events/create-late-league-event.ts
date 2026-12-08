@@ -11,10 +11,10 @@ import { LateLeagueEventDto } from '../../models/late-league-event-dto';
 import { SaveLateLeagueEventRequest } from '../../models/save-late-league-event-request';
 
 export interface CreateLateLeagueEvent$Params {
-      body?: SaveLateLeagueEventRequest
+      body: SaveLateLeagueEventRequest
 }
 
-export function createLateLeagueEvent(http: HttpClient, rootUrl: string, params?: CreateLateLeagueEvent$Params, context?: HttpContext): Observable<StrictHttpResponse<LateLeagueEventDto>> {
+export function createLateLeagueEvent(http: HttpClient, rootUrl: string, params: CreateLateLeagueEvent$Params, context?: HttpContext): Observable<StrictHttpResponse<LateLeagueEventDto>> {
   const rb = new RequestBuilder(rootUrl, createLateLeagueEvent.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');

@@ -11,10 +11,10 @@ import { CheckGamertagRequest } from '../../models/check-gamertag-request';
 import { GamertagCheckDto } from '../../models/gamertag-check-dto';
 
 export interface CheckGamertag$Params {
-      body?: CheckGamertagRequest
+      body: CheckGamertagRequest
 }
 
-export function checkGamertag(http: HttpClient, rootUrl: string, params?: CheckGamertag$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<GamertagCheckDto>>> {
+export function checkGamertag(http: HttpClient, rootUrl: string, params: CheckGamertag$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<GamertagCheckDto>>> {
   const rb = new RequestBuilder(rootUrl, checkGamertag.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');

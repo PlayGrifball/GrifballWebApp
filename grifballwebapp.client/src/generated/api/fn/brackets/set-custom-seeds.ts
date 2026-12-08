@@ -11,7 +11,7 @@ import { CustomSeedDto } from '../../models/custom-seed-dto';
 
 export interface SetCustomSeeds$Params {
   seasonID: number;
-      body?: Array<CustomSeedDto>
+      body: Array<CustomSeedDto>
 }
 
 export function setCustomSeeds(http: HttpClient, rootUrl: string, params: SetCustomSeeds$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

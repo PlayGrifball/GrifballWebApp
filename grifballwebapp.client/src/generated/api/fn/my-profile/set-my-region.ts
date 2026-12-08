@@ -10,10 +10,10 @@ import { RequestBuilder } from '../../request-builder';
 import { SetRegionRequest } from '../../models/set-region-request';
 
 export interface SetMyRegion$Params {
-      body?: SetRegionRequest
+      body: SetRegionRequest
 }
 
-export function setMyRegion(http: HttpClient, rootUrl: string, params?: SetMyRegion$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+export function setMyRegion(http: HttpClient, rootUrl: string, params: SetMyRegion$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
   const rb = new RequestBuilder(rootUrl, setMyRegion.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');

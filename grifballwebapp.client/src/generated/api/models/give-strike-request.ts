@@ -7,15 +7,11 @@ import { StrikeBanKind } from '../models/strike-ban-kind';
  * A strike to give: why, and the ban with it. `BanHours` is for a ban of `ForATime` only.
  */
 export interface GiveStrikeRequest {
-
-  /**
-   * What kind of ban a strike carries.
-   */
   ban: StrikeBanKind;
 
   /**
-   * How long a ban of GrifballWebApp.Domain.LateLeague.StrikeBanKind.ForATime lasts, in hours.
+   * How long a ban of StrikeBanKind.ForATime lasts, in hours.
    */
-  banHours: number | null;
+  banHours: (number | null);
   reason: string;
 }

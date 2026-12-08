@@ -11,10 +11,10 @@ import { HistoricalImportScheduleDto } from '../../models/historical-import-sche
 import { SetPausedRequest } from '../../models/set-paused-request';
 
 export interface SetHistoricalImportSchedulePaused$Params {
-      body?: SetPausedRequest
+      body: SetPausedRequest
 }
 
-export function setHistoricalImportSchedulePaused(http: HttpClient, rootUrl: string, params?: SetHistoricalImportSchedulePaused$Params, context?: HttpContext): Observable<StrictHttpResponse<HistoricalImportScheduleDto>> {
+export function setHistoricalImportSchedulePaused(http: HttpClient, rootUrl: string, params: SetHistoricalImportSchedulePaused$Params, context?: HttpContext): Observable<StrictHttpResponse<HistoricalImportScheduleDto>> {
   const rb = new RequestBuilder(rootUrl, setHistoricalImportSchedulePaused.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');

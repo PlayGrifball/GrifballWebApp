@@ -4,9 +4,9 @@
 export interface TraceSummaryDto {
   durationMs: number;
   rootName: string;
-  rootService: string | null;
-  route: string | null;
+  rootService: (string | null);
+  route: (string | null);
   start: string;
-  statusCode: number | null;
+  statusCode: (number | null);
   traceId: string;
 }

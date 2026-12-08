@@ -16,6 +16,6 @@ export interface StaffMatchPlayerDto {
   /**
    * The name the site shows for them; null when they have none.
    */
-  name: string | null;
+  name: (string | null);
   userID: number;
 }

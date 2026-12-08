@@ -10,10 +10,10 @@ import { RequestBuilder } from '../../request-builder';
 import { HaloAuthCodeRequest } from '../../models/halo-auth-code-request';
 
 export interface SetCode$Params {
-      body?: HaloAuthCodeRequest
+      body: HaloAuthCodeRequest
 }
 
-export function setCode(http: HttpClient, rootUrl: string, params?: SetCode$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+export function setCode(http: HttpClient, rootUrl: string, params: SetCode$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
   const rb = new RequestBuilder(rootUrl, setCode.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');

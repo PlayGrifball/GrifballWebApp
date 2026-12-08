@@ -20,5 +20,5 @@ export interface ServiceRecordDto {
    * The player's Late League rating; null for a player who has never played matchmaking (everyone starts at
    *             the same default, which says nothing about them).
    */
-  mmr: number | null;
+  mmr: (number | null);
 }

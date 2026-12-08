@@ -8,17 +8,17 @@ import { SeasonRefDto } from '../models/season-ref-dto';
  */
 export interface ClaimPreviewDto {
   gamertag: string;
-  placeholderName: string | null;
+  placeholderName: (string | null);
 
   /**
    * Null when no placeholder has the gamertag: nothing to claim.
    */
-  placeholderUserID: number | null;
+  placeholderUserID: (number | null);
 
   /**
    * Why it can't be claimed; null when it can.
    */
-  refusal: string | null;
+  refusal: (string | null);
 
   /**
    * "Name (year)", oldest first.
