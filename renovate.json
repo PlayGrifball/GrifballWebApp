@@ -137,10 +137,6 @@
         "Npgsql",
         "Npgsql.**",
         "AspNet.Security.OAuth.**",
-        "Serilog.AspNetCore",
-        "Serilog.Extensions.Hosting",
-        "Serilog.Extensions.Logging",
-        "Serilog.Settings.Configuration",
         "dotnet-ef",
         "dotnet-sdk",
         "dotnet-runtime",
@@ -260,7 +256,7 @@
       "enabled": false
     },
     {
-      "description": ".NET majors get their own PR: the projects' TargetFramework (net<major>.0) has to move with them, which Renovate can't do. AspNet.Security.OAuth.* and the Serilog hosting/configuration bridges are versioned with .NET; dotnet-ef must match EF Core; the Postgres EF Core provider (Npgsql.EntityFrameworkCore.PostgreSQL) releases one major per EF Core major and targets that .NET, like the SQL Server and SQLite providers, and Npgsql.OpenTelemetry pulls in the matching Npgsql major, so it moves with the provider. Microsoft.EntityFrameworkCore is listed on its own because Microsoft.EntityFrameworkCore.** only matches names with the dot; dotnet-sdk is the CI setup-dotnet version",
+      "description": ".NET majors get their own PR: the projects' TargetFramework (net<major>.0) has to move with them, which Renovate can't do. AspNet.Security.OAuth.* is versioned with .NET; dotnet-ef must match EF Core; the Postgres EF Core provider (Npgsql.EntityFrameworkCore.PostgreSQL) releases one major per EF Core major and targets that .NET, like the SQL Server and SQLite providers, and Npgsql.OpenTelemetry pulls in the matching Npgsql major, so it moves with the provider. Microsoft.EntityFrameworkCore is listed on its own because Microsoft.EntityFrameworkCore.** only matches names with the dot; dotnet-sdk is the CI setup-dotnet version",
       "matchPackageNames": [
         "Microsoft.AspNetCore.**",
         "Microsoft.EntityFrameworkCore",
@@ -269,10 +265,6 @@
         "Npgsql",
         "Npgsql.**",
         "AspNet.Security.OAuth.**",
-        "Serilog.AspNetCore",
-        "Serilog.Extensions.Hosting",
-        "Serilog.Extensions.Logging",
-        "Serilog.Settings.Configuration",
         "dotnet-ef",
         "dotnet-sdk",
         "dotnet-runtime",
