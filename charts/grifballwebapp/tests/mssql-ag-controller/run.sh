@@ -16,6 +16,7 @@ declare -A LABELS LSNS
 getlabel() { echo "${LABELS[$1|$2]:-}"; }
 lsns() { printf '%s' "${LSNS[$1]:-}"; }
 named_view() { return 1; }
+FAIL_LOG=
 reset() { LABELS=(); LSNS=(); REPLICAS=2; AUTO=1; }
 
 check() {
@@ -158,7 +159,7 @@ check "short hex codes (a socket error) are kept" 1 "$([[ "$log" == *"Error code
 log=$(sqlcmd_errors <<< $'Msg 15025, Level 16, State 1, Server h, Line 1\nhash 0x0200AABBCCDDEEFF00112233445566778899 sid 0x0102030405060708090A0B0C0D0E0F10 bare 0102030405060708090A0B0C0D0E0F10 dec 1234567890123456789.')
 check "but a hash, a SID and a bare hex run with a letter are still blanked" 1 "$([[ "$log" != *AABBCCDD* && "$log" != *05060708090A* && "$log" == *"dec 1234567890123456789."* ]] && echo 1)"
 
-check "the reconcile names its login and role copy steps without the host (q names it)" 1 "$([[ "$(declare -f reconcile)" == *'STEP="copying login $name" q'* && "$(declare -f reconcile)" == *'STEP="adding $member to $role" q'* ]] && echo 1)"
+check "the reconcile names its login and role copy steps without the host (q names it)" 1 "$([[ "$(declare -f reconcile_pass)" == *'STEP="copying login $name" q'* && "$(declare -f reconcile_pass)" == *'STEP="adding $member to $role" q'* ]] && echo 1)"
 check "and the certificate copy" 1 "$([[ "$(declare -f endpoint)" == *'STEP="copying the certificate" q'* ]] && echo 1)"
 SECONDS=0; log=$(FAKE_SQLCMD_MODE=hang QUERY_TIMEOUT=5 q h "SELECT 1" 2>&1 >/dev/null); rc=$?
 check "QUERY_TIMEOUT: a query that never answers fails in time (sqlcmd -t), not waits" "1|1" "$((rc != 0))|$((SECONDS < 10))"
@@ -435,10 +436,10 @@ check "the restart has a 10 s grace period (its preStop SHUTDOWN can't log in)" 
 check "its statements have a query timeout" 1 "$([[ "$(declare -f witness_recovery)" == *'QUERY_TIMEOUT=30 qx "$(whost)"'* && "$(declare -f witness_recovery)" == *'QUERY_TIMEOUT=30 q "$ph"'* ]] && echo 1)"
 
 # The reconcile: the witness's answer to SELECT 1 apart from its endpoint's setup; recovery after the failover steps.
-rec=$(declare -f reconcile)
+rec=$(declare -f reconcile_pass)
 check "the reconcile probes the witness with a query timeout, and keeps the answer apart from the endpoint" 1 "$([[ "$rec" == *'QUERY_TIMEOUT=10 q "$(whost)" "SELECT 1"'* && "$rec" == *'wprobe=1'* && "$rec" == *'witness_recovery "$ph" "$wprobe"'* ]] && echo 1)"
 check "and recovers the witness only after the handover, promotion and labels" 1 "$(r=${rec#*'terminating "$STS-$primary"'}; [[ "$r" == *'witness_recovery "$ph" "$wprobe"'* && "${rec%%'witness_recovery "$ph" "$wprobe"'*}" == *'setlabel "$STS-$i" "$SYNC_LABEL" "$sync"'* ]] && echo 1)"
-check "every query to the witness has a query timeout (a hung witness never stops the loop)" "" "$(declare -f reconcile witness_recovery | grep -E '(q|qx|endpoint .*) "\$\(whost\)"' | grep -v QUERY_TIMEOUT)"
+check "every query to the witness has a query timeout (a hung witness never stops the loop)" "" "$(declare -f reconcile_pass witness_recovery | grep -E '(q|qx|endpoint .*) "\$\(whost\)"' | grep -v QUERY_TIMEOUT)"
 
 # No primary (promotion needs the witness's vote): a Running witness that doesn't answer is restarted, rate-limited.
 w_reset; run_wr_noprimary() { local log; log=$(mktemp); witness_recovery "" "$1" >"$log"; OUT=$(<"$log"); rm -f "$log"; }
@@ -567,9 +568,29 @@ check "automatic: a role that can't be read keeps the label" "" "$(role_label ''
 # Every replica down: the silent timer starts over, so one that returns late isn't deleted at once.
 NO_PRIMARY_SINCE=$(q() { return 1; }; NO_PRIMARY_SINCE=1000; reconcile >/dev/null; echo "$NO_PRIMARY_SINCE")
 check "no SQL Server answering: the silent timer is reset" "" "$NO_PRIMARY_SINCE"
-rec=$(declare -f reconcile)
+rec=$(declare -f reconcile_pass)
 check "the reconcile's up check and role query time out (a hung server never stops the loop)" 1 "$([[ "$rec" == *'QUERY_TIMEOUT=15 q "$h" "SELECT 1"'* && "$rec" == *'QUERY_TIMEOUT=30 q "$(host "$i")" "SELECT role_desc'* ]] && echo 1)"
 check "a replica whose endpoint setup fails doesn't end the pass" "" "$(grep -F 'ALL || return' <<< "$rec")"
+
+# --- a primary whose queries fail partway through a pass (the drill, 2026-12-09) ---
+# A pause that begins after the up check stalls the pass in its own timeouts, so the primary is never seen missing:
+# every failed query to its host counts, once an episode.
+TF=$(mktemp); FAIL_LOG=$TF
+: >"$TF"; (. "$here/../../files/mssql-ag-controller.sh"; SQLCMD=$FAKE_SQLCMD; SA_PASSWORD=x; FAIL_LOG=$TF FAKE_SQLCMD_MODE=error q grif-mssql-1.svc "SELECT 1" >/dev/null 2>&1)
+check "a failed query leaves its host in the failure log" "grif-mssql-1.svc" "$(cat "$TF")"
+trouble() { echo "${1:-$(host 1)}" >"$TF"; note_trouble >/dev/null; }
+tr_reset() { sp_reset; : >"$TF"; }
+tr_reset; NOW=1000; trouble; NOW=1010; trouble
+check "failures within half a minute are one episode" 1 "${#SICK_TIMES[@]}"
+NOW=1100; trouble; NOW=1200; trouble
+check "separate episodes add up, and three with a synchronized standby restart the primary" "$DELP" "$(changes)"
+tr_reset; NOW=1000; trouble "$(host 0)"; NOW=1100; trouble "$(host 0)"; NOW=1200; trouble "$(host 0)"
+check "failures of another host are not the primary's" "|0" "$(changes)|${#SICK_TIMES[@]}"
+: >"$TF"; NOW=1300; note_trouble >/dev/null
+check "no failure, no episode" "" "$(changes)"
+rm -f "$TF"; unset FAIL_LOG
+rec=$(declare -f reconcile_pass)
+check "the reconcile makes its pass, then notes the primary's trouble" 1 "$(wrapper=$(declare -f reconcile); [[ "$wrapper" == *reconcile_pass*note_trouble* ]] && echo 1)"
 
 # --- seeding: granted when a replica needs it, not on every pass (each grant starts a seeding operation) ---
 seed() { : >"$CALLS_LOG"; MISSING=$1; grant_seeding h "$2"; call_lines | grep -c "GRANT CREATE ANY DATABASE"; }
@@ -578,7 +599,7 @@ check "joined and has every database: no grant" 0 "$(seed 0 "")"
 check "just joined: granted" 1 "$(seed 0 1)"
 check "a database of the group it lacks: granted" 1 "$(seed 2 "")"
 check "the question failed: no grant (it is asked again next pass)" 0 "$(seed "" "")"
-check "the reconcile grants only through grant_seeding" "" "$(declare -f reconcile | grep 'GRANT CREATE ANY DATABASE')"
+check "the reconcile grants only through grant_seeding" "" "$(declare -f reconcile_pass | grep 'GRANT CREATE ANY DATABASE')"
 
 [[ $failures -eq 0 ]] || { echo "$failures failed"; exit 1; }
 echo "all passed"

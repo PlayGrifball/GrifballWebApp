@@ -23,6 +23,7 @@ q() {
     local f=1 errors
     [[ "${FUNCNAME[1]:-}" = qx ]] && f=2
     errors=$(sqlcmd_errors <<< "$out")
+    [[ -n "${FAIL_LOG:-}" ]] && echo "$1" >> "$FAIL_LOG"
     printf '%s on %s failed (sqlcmd exit %s)%s\n' "${STEP:-"query from ${FUNCNAME[f]:-main} line ${BASH_LINENO[f - 1]}"}" \
       "$1" "$rc" "${errors:+: $errors}" >&2
     return $rc
@@ -556,14 +557,15 @@ sick_primary() {
   now=$(now_s)
   [[ "$pod" = "$SICK_POD" ]] || { SICK_POD=$pod; SICK_TIMES=(); }
   for t in "${SICK_TIMES[@]}"; do ((now - t < window)) && recent+=("$t"); done
-  [[ -n "$new" ]] && recent+=("$now")
+  # One episode, however many queries it failed.
+  if [[ -n "$new" ]] && { [[ ${#recent[@]} -eq 0 ]] || ((now - recent[-1] >= 30)); }; then recent+=("$now"); fi
   SICK_TIMES=("${recent[@]}")
   for i in $(pods); do
     [[ "$STS-$i" != "$pod" && "$(getlabel "$STS-$i" "$SYNC_LABEL")" = true ]] && standby=1
   done
   if [[ ${#recent[@]} -ge $strikes && -n "$standby" ]]; then
     why="it dropped out ${#recent[@]} times within ${window}s"
-  elif ((now - NO_PRIMARY_SINCE >= after)) && [[ "$answering" != *" ${pod##*-} "* && $# -eq $((REPLICAS - 1)) ]]; then
+  elif [[ -n "$NO_PRIMARY_SINCE" ]] && ((now - NO_PRIMARY_SINCE >= after)) && [[ "$answering" != *" ${pod##*-} "* && $# -eq $((REPLICAS - 1)) ]]; then
     why="not answering, no primary for $((now - NO_PRIMARY_SINCE))s"
   else
     return 1
@@ -580,7 +582,27 @@ sick_primary() {
   return 0
 }
 
+# Failed queries are logged by host (FAIL_LOG) during a pass. A pause that begins after the up check stalls the pass in
+# its own timeouts, so a sick primary is never seen missing: a pass in which the primary's queries failed counts as an
+# episode, and so many in an hour restart it (sick_primary).
+FAIL_LOG=${FAIL_LOG-/tmp/ag-failed-hosts}
+note_trouble() {
+  local i pod="" h=""
+  [[ "$AUTO" = 1 && -s "${FAIL_LOG:-}" ]] || return 0
+  for i in $(pods); do
+    [[ "$(getlabel "$STS-$i" "$LABEL")" = primary ]] && { pod=$STS-$i; h=$(host "$i"); }
+  done
+  [[ -n "$pod" ]] && grep -qxF "$h" "$FAIL_LOG" && sick_primary 1
+  : > "$FAIL_LOG"
+  return 0
+}
 reconcile() {
+  [[ -n "${FAIL_LOG:-}" ]] && : > "$FAIL_LOG"
+  reconcile_pass
+  note_trouble
+}
+
+reconcile_pass() {
   local i h db up=()
   for i in $(pods); do
     h=$(host "$i")

@@ -479,7 +479,8 @@ controller its cluster manager, in place of Pacemaker. It needs `availabilityMod
   prints the command: promoting a replica that may be behind would lose commits.
 - **A sick primary.** SQL Server out of memory keeps running: it drops out and comes back, or stops answering for
   good, and nothing else restarts it. The controller deletes the pod labeled `primary` when it has dropped out three
-  times within an hour and a secondary was last seen synchronized, or when it has stopped answering, every other replica
+  times within an hour (a pass in which its queries failed counts, once every half minute) and a secondary was last
+  seen synchronized, or when it has stopped answering, every other replica
   answering, for `afterSeconds` plus 270 seconds. One that answers is left to promotion. At most once an hour.
 - **A primary shutting down** (a drain, an update) hands over first: the controller promotes a synchronized
   secondary as soon as it sees the pod terminating, and the primary's `preStop` waits (up to half of
