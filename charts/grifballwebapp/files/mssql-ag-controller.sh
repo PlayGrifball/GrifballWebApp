@@ -130,6 +130,24 @@ lsn_ge() {
   [[ ! "$a" < "$b" ]]
 }
 
+# The primary SQL Server last knew, as each of the up replicas ($@) names it (the group's primary_replica, which a
+# restarted replica keeps while it resolves): the ordinal of the one all of them name, when it is up; else nothing.
+# Only the primary writes, so it has every commit even when a standby is behind and its own log can't be read yet.
+named_view() { q "$(host "$1")" "SELECT ISNULL(primary_replica, '') FROM sys.dm_hadr_availability_group_states"; }
+named_primary() {
+  local i name="" view
+  for i in "$@"; do
+    view=$(named_view "$i") || return 1
+    [[ -n "$view" ]] || return 1
+    [[ -z "$name" || "$view" = "$name" ]] || return 1
+    name=$view
+  done
+  [[ -n "$name" && "$name" = "$STS"-* ]] || return 1
+  i=${name#"$STS"-}
+  [[ " $* " = *" $i "* ]] || return 1
+  echo "$i"
+}
+
 # AUTO, no primary: the up replicas ($@) that may be promoted, best first, one a line; nothing when none may be. With
 # every replica up their logs can be compared, so only those whose log is as long as any other's, in every database
 # (a label can be out of date: SQL Server promoted a standby that was behind but didn't know it, and a committed row
@@ -137,7 +155,9 @@ lsn_ge() {
 # be ahead) the last primary, else one last seen synchronized, and else none: promoting a replica that might be behind
 # loses commits, so it waits for a person.
 candidates() {
-  local i x c db v ok dbs=() eligible=()
+  local i x c db v ok dbs=() eligible=() named
+  # The last primary SQL Server names, when it is up: it has every commit, and nothing else can be shown to.
+  if named=$(named_primary "$@") && [[ -n "$named" ]]; then echo "$named"; return; fi
   if [[ $# -eq $REPLICAS ]]; then
     declare -A lsn
     for i in "$@"; do

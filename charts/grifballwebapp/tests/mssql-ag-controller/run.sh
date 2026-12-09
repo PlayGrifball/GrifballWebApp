@@ -15,6 +15,7 @@ failures=0
 declare -A LABELS LSNS
 getlabel() { echo "${LABELS[$1|$2]:-}"; }
 lsns() { printf '%s' "${LSNS[$1]:-}"; }
+named_view() { return 1; }
 reset() { LABELS=(); LSNS=(); REPLICAS=2; AUTO=1; }
 
 check() {
@@ -498,6 +499,24 @@ terminating() { [[ " ${TERMINATING:-} " = *" ${1##*-} "* ]]; }
 pa_reset; TERMINATING=1; LSNS[0]='A|100'; LSNS[1]='A|200'; promote_any 0 1 >/dev/null
 check "a pod being deleted is never promoted, though its log is the longest: the other, last seen synchronized" "0" "$TRIED"
 unset TERMINATING
+
+# --- the last primary SQL Server names: it has every commit, whatever labels and log positions say ---
+# The drill (2026-12-09): a restarted primary reports no log position while it resolves, so a standby that was behind
+# looked furthest ahead. Both servers still name the last primary, and only it was writing.
+VIEWS=()
+named_view() { echo "${VIEWS[$1]:-}"; }
+pa_reset; VIEWS=(grif-mssql-1 grif-mssql-1); LSNS[0]='A|200'; LSNS[1]='A|0'; LABELS[grif-mssql-0|$SYNC_LABEL]=true
+check "every server names the same last primary, up: only it, though the other's log is longer" "1" "$(candidates 0 1)"
+pa_reset; VIEWS=(grif-mssql-1 grif-mssql-1); LSNS[0]='A|200'; LSNS[1]='A|0'; REFUSES="1"; promote_any 0 1 >/dev/null
+check "it refuses: the other is not tried (it may be behind)" "1|" "$TRIED|$PROMOTED"
+pa_reset; VIEWS=(grif-mssql-0 grif-mssql-1); LSNS[0]='A|200'; LSNS[1]='A|100'; LABELS[grif-mssql-0|$SYNC_LABEL]=true
+check "the servers name different ones: not trusted, the logs and labels decide as before" "0" "$(candidates 0 1 | head -1)"
+pa_reset; VIEWS=(grif-mssql-1 grif-mssql-1); LSNS[0]='A|200'; LSNS[0]='A|200'; LABELS[grif-mssql-0|$SYNC_LABEL]=true
+check "named, but not up (only the other answers): the labels decide as before" "0" "$(candidates 0)"
+pa_reset; VIEWS=("" ""); LSNS[0]='A|200'; LSNS[1]='A|100'
+check "none named: the logs decide as before" "0" "$(candidates 0 1 | head -1)"
+pa_reset; VIEWS=(grif-mssql-0 grif-mssql-0 ); LSNS[0]='A|0'; LSNS[1]='A|500'
+check "named and up, though its position is unreadable: it is the one" "0" "$(candidates 0 1)"
 
 # --- sick_primary: a primary that keeps failing, or stays silent, is restarted ---
 sp_reset() {

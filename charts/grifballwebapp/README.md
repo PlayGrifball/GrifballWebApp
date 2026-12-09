@@ -472,7 +472,9 @@ controller its cluster manager, in place of Pacemaker. It needs `availabilityMod
   secondary it last saw synchronized (labeled `grif.playgrifball.com/mssql-synchronized: "true"`). With every
   replica up their logs are compared first, and only a replica whose log is as long as any other's in every database
   may be promoted (a label can be out of date, and SQL Server accepts a standby that was behind but didn't know it);
-  among them the last primary, then one last seen synchronized. It
+  among them the last primary, then one last seen synchronized. Before any of that, the primary SQL Server last
+  knew: when every replica that answers names the same one and it is up, only it is promoted, as only the primary
+  writes (a restarted primary reports no log position while it resolves). It
   moves the `primary` label, so the `sqlserver` Service follows. With none of those it waits for you, and its log
   prints the command: promoting a replica that may be behind would lose commits.
 - **A sick primary.** SQL Server out of memory keeps running: it drops out and comes back, or stops answering for
