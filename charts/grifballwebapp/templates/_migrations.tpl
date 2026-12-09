@@ -857,7 +857,7 @@ Here, not in a migration: SQL Server refuses it inside a transaction, which the 
 {{- $maxdop := int .Values.mssql.maxDegreeOfParallelism -}}
 # Threads a query may use (mssql.maxDegreeOfParallelism).
 sqlcmd -S "$DB_HOST,$DB_PORT" -U "$DB_USER" -N -C -b -d "$DB_NAME" -Q "SET NOCOUNT ON;
-  IF EXISTS (SELECT 1 FROM sys.database_scoped_configurations WHERE name = N'MAXDOP' AND CAST(value AS int) <> {{ $maxdop }})
+  IF EXISTS (SELECT 1 FROM sys.database_scoped_configurations WHERE name = N'MAXDOP' AND CAST(value AS nvarchar(10)) <> N'{{ $maxdop }}')
   BEGIN
     ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = {{ $maxdop }};
     PRINT N'MAXDOP: {{ $maxdop }}.';

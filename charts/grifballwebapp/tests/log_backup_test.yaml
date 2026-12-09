@@ -118,6 +118,10 @@ tests:
       - matchRegex:
           path: spec.template.spec.containers[0].args[0]
           pattern: "ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = 1;"
+      # Compared as text: other settings' values aren't numbers (OFF), and SQL Server may convert them first
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: "CAST\\(value AS int\\)"
 
   - it: sets the threads asked for
     template: templates/migrations-job.yaml
