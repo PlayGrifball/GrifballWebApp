@@ -577,6 +577,7 @@ changing anything. The app starts as soon as the Job is done, rather than crashi
       {{- end }}
       {{- if include "grif.managesRecoveryModel" . }}
       {{- include "grif.recoveryModelScript" . | nindent 6 }}
+      {{- include "grif.maxdopScript" . | nindent 6 }}
       {{- end }}
       {{- if .Values.database.logins.enabled }}
       {{- if include "grif.postgres" . }}
@@ -845,4 +846,20 @@ END
 ELSE PRINT N'Log backups kept: not every replica answered, or the group keeps no full backup.';
 DEALLOCATE oldlog;
 PRINT CONCAT(N'Deleted ', @n, N' log backup(s) older than every full backup the group keeps.');"
+{{- end }}
+
+{{/*
+The chart's own SQL Server's mssql.maxDegreeOfParallelism, after the migrations. SQL Server sees every core of its
+node whatever its CPU limit, so a parallel plan on a one-CPU container is throttled and reserves memory per thread.
+Here, not in a migration: SQL Server refuses it inside a transaction, which the database script export runs in.
+*/}}
+{{- define "grif.maxdopScript" -}}
+{{- $maxdop := int .Values.mssql.maxDegreeOfParallelism -}}
+# Threads a query may use (mssql.maxDegreeOfParallelism).
+sqlcmd -S "$DB_HOST,$DB_PORT" -U "$DB_USER" -N -C -b -d "$DB_NAME" -Q "SET NOCOUNT ON;
+  IF EXISTS (SELECT 1 FROM sys.database_scoped_configurations WHERE name = N'MAXDOP' AND CAST(value AS int) <> {{ $maxdop }})
+  BEGIN
+    ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = {{ $maxdop }};
+    PRINT N'MAXDOP: {{ $maxdop }}.';
+  END"
 {{- end }}

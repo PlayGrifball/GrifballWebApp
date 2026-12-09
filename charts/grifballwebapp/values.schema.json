@@ -620,6 +620,7 @@
       "properties": {
         "enabled": { "type": "boolean" },
         "acceptEula": { "type": "boolean" },
+        "maxDegreeOfParallelism": { "type": "integer", "minimum": 0 },
         "image": { "$ref": "#/definitions/image" },
         "edition": { "type": "string" },
         "saPassword": { "$ref": "#/definitions/secretKeyRef" },

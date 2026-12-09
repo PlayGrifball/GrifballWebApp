@@ -11,8 +11,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace GrifballWebApp.Migrations.Sqlite.Migrations;
 
 [DbContext(typeof(GrifballContext))]
-[Migration("20261209023918_BoundGamertagsAndRunQueriesSingleThreaded")]
-partial class _20261209023918_BoundGamertagsAndRunQueriesSingleThreaded
+[Migration("20261209023918_BoundGamertags")]
+partial class _20261209023918_BoundGamertags
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)

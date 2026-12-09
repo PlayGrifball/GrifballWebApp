@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace GrifballWebApp.Migrations.Postgres.Migrations;
 
 [DbContext(typeof(GrifballContext))]
-[Migration("20261209023753_BoundGamertagsAndRunQueriesSingleThreaded")]
-partial class _20261209023753_BoundGamertagsAndRunQueriesSingleThreaded
+[Migration("20261209023753_BoundGamertags")]
+partial class _20261209023753_BoundGamertags
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)

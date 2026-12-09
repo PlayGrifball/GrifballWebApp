@@ -112,6 +112,22 @@ tests:
           path: spec.template.spec.containers[0].args[0]
           pattern: "SET RECOVERY SIMPLE"
 
+  - it: has the chart's SQL Server run each query on one thread by default
+    template: templates/migrations-job.yaml
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: "ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = 1;"
+
+  - it: sets the threads asked for
+    template: templates/migrations-job.yaml
+    set:
+      mssql.maxDegreeOfParallelism: 4
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: "SET MAXDOP = 4;"
+
   - it: leaves an external SQL Server's recovery model to its owner
     template: templates/migrations-job.yaml
     set:
@@ -122,6 +138,9 @@ tests:
       - notMatchRegex:
           path: spec.template.spec.containers[0].args[0]
           pattern: "SET RECOVERY"
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: "MAXDOP"
 
   - it: says an external database must be FULL already, rather than waiting for a deploy
     template: templates/backup-log.yaml

@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace GrifballWebApp.Migrations.SqlServer.Migrations;
 
 [DbContext(typeof(GrifballContext))]
-[Migration("20261209023635_BoundGamertagsAndRunQueriesSingleThreaded")]
-partial class _20261209023635_BoundGamertagsAndRunQueriesSingleThreaded
+[Migration("20261209023635_BoundGamertags")]
+partial class _20261209023635_BoundGamertags
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
