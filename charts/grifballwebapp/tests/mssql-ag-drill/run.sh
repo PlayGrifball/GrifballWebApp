@@ -120,6 +120,10 @@ wait_for 300 "the old primary rejoins, synchronized" healthy
 [[ "$(rows "$s")" = 2 ]] && ok "no row lost" || fail "rows: $(rows "$s")"
 
 echo "--- 2. a standby behind but labeled synchronized, the primary back with no labels"
+# A failover delay longer than the primary's restart: both answer when the controller has to choose, as after the
+# outage of 2026-12-09, and their logs can be compared. (With the primary still down it can't be: the standby is
+# promoted on its label, and SQL Server accepts it whether or not it has every commit.)
+start_controller 120
 p=$(primary); s=$(other "$p")
 docker pause "$s" >/dev/null
 sleep 25
@@ -129,10 +133,9 @@ docker unpause "$s" >/dev/null
 set_label "$s" mssql-synchronized true
 docker exec controller rm -rf "/state/labels/$p"
 docker start "$p" >/dev/null
-wait_for 300 "the copy with every commit is primary again" is_primary "$p"
+wait_for 400 "the copy with every commit is primary again" is_primary "$p"
 [[ "$(rows "$p")" = 3 ]] && ok "no row lost" || fail "rows: $(rows "$p")"
-docker logs controller 2>&1 | grep -q "promoting $s failed" && ok "SQL Server refused the standby that was behind" ||
-  echo "note: the standby was never tried"
+start_controller 20
 wait_for 300 "healthy again" healthy
 
 echo "--- 3. the primary keeps dropping out, too briefly to fail over"
