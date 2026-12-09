@@ -25,7 +25,17 @@ cleanup() {
 trap cleanup EXIT
 ok() { echo "ok: $1"; }
 fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
-die() { echo "FAIL: $1"; docker logs controller 2>&1 | tail -80; exit 1; }
+die() {
+  echo "FAIL: $1"
+  local p
+  for p in grif-mssql-0 grif-mssql-1; do
+    echo "--- $p: role $(role "$p"), labels $(label_of "$p" mssql-role)/$(label_of "$p" mssql-synchronized), rows $(rows "$p" 2>&1 | head -1)"
+    sql "$p" "SELECT a.replica_server_name, c.database_name, c.is_failover_ready FROM sys.dm_hadr_database_replica_cluster_states c JOIN sys.availability_replicas a ON a.replica_id = c.replica_id" 2>&1 || true
+  done
+  echo "--- controller"
+  docker logs -t controller 2>&1 | tail -150 | cut -c1-400
+  exit 1
+}
 
 sql() { docker exec "$1" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$pw" -b -h -1 -W -l 10 -t 30 -Q "SET NOCOUNT ON; $2"; }
 label_of() { docker exec controller cat "/state/labels/$1/$2" 2>/dev/null || true; }

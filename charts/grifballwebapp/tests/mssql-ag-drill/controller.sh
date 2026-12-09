@@ -7,6 +7,11 @@ mkdir -p /state/labels /state/delete
 api() {
   local method=$1 pod=$2 body="" a f json=""; shift 2
   for a in "$@"; do [[ "$a" = --body-data=* ]] && body=${a#--body-data=}; done
+  # Only pods exist: a claim or a node is a 404, as the API answers it.
+  if [[ "$pod" = */* ]]; then
+    echo '{"kind": "Status", "status": "Failure", "reason": "NotFound", "code": 404}'
+    return 8
+  fi
   case "$method" in
     GET)
       for f in /state/labels/"$pod"/*; do [[ -f "$f" ]] && json="$json\"grif.playgrifball.com/${f##*/}\": \"$(<"$f")\", "; done
