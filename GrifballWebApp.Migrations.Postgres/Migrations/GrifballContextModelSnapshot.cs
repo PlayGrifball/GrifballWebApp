@@ -16,7 +16,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261207022649_AddMmrChanges";
+    public override string LastMigrationId => "20261209023753_BoundGamertags";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -979,7 +979,8 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
 
                 b.Property<string>("Gamertag")
                     .IsRequired()
-                    .HasColumnType("text")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
                     .UseCollation("case_insensitive");
 
                 b.Property<int?>("Goals")
@@ -1074,7 +1075,8 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                     .HasColumnName("Deaths");
 
                 b.Property<string>("Gamertag")
-                    .HasColumnType("text")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
                     .HasColumnName("Gamertag")
                     .UseCollation("case_insensitive");
 
@@ -8810,7 +8812,8 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
 
                 b.Property<string>("Gamertag")
                     .IsRequired()
-                    .HasColumnType("text")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
                     .UseCollation("case_insensitive");
 
                 b.Property<DateTime>("ModifiedAt")
@@ -8845,7 +8848,8 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                     .HasColumnName("CreatedByID");
 
                 b.Property<string>("Gamertag")
-                    .HasColumnType("text")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
                     .HasColumnName("Gamertag")
                     .UseCollation("case_insensitive");
 

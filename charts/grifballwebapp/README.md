@@ -469,10 +469,19 @@ controller its cluster manager, in place of Pacemaker. It needs `availabilityMod
   majority also fences: a primary cut off from the other two can't commit, so nothing is written on the losing side.
 - **A lost primary.** With no replica claiming the primary role for `afterSeconds` (30), the controller promotes
   one (`ALTER AVAILABILITY GROUP ... FAILOVER`, never the forced kind): the last primary if it is back, else a
-  secondary it last saw synchronized (labeled `grif.playgrifball.com/mssql-synchronized: "true"`), else, with every
-  replica up (all restarted at once, so the labels are gone), the one whose log goes furthest in every database. It
+  secondary it last saw synchronized (labeled `grif.playgrifball.com/mssql-synchronized: "true"`). With every
+  replica up their logs are compared first, and only a replica whose log is as long as any other's in every database
+  may be promoted (a label can be out of date, and SQL Server accepts a standby that was behind but didn't know it);
+  among them the last primary, then one last seen synchronized. Before any of that, the primary SQL Server last
+  knew: when every replica that answers names the same one and it is up, only it is promoted, as only the primary
+  writes (a restarted primary reports no log position while it resolves). It
   moves the `primary` label, so the `sqlserver` Service follows. With none of those it waits for you, and its log
   prints the command: promoting a replica that may be behind would lose commits.
+- **A sick primary.** SQL Server out of memory keeps running: it drops out and comes back, or stops answering for
+  good, and nothing else restarts it. The controller deletes the pod labeled `primary` when it has dropped out three
+  times within an hour (a pass in which its queries failed counts, once every half minute) and a secondary was last
+  seen synchronized, or when it has stopped answering, every other replica
+  answering, for `afterSeconds` plus 270 seconds. One that answers is left to promotion. At most once an hour.
 - **A primary shutting down** (a drain, an update) hands over first: the controller promotes a synchronized
   secondary as soon as it sees the pod terminating, and the primary's `preStop` waits (up to half of
   `mssql.terminationGracePeriodSeconds`) until it is no longer primary before `SHUTDOWN`. A replica is only Ready as
@@ -914,6 +923,9 @@ STATE` and `VIEW ANY DEFINITION` on SQL Server, `pg_monitor` on PostgreSQL (`sql
 `dsnOptions` says otherwise. `sqlExporter.serviceMonitor` adds a
 Prometheus Operator ServiceMonitor; `extraCollectorFiles` and `collectors` add queries of your own (a file or `collector_name` the same as a
 built-in collector's fails the render).
+
+**Memory.** `mssql_memory` reports the engine's memory target and committed memory, and how many out-of-memory
+failures it logged in the last 10 minutes (`mssql_out_of_memory_recent`).
 
 **Availability groups.** `mssql_availability_group` reads `sys.dm_hadr_availability_replica_states`,
 `sys.availability_replicas`, `sys.availability_groups` and `sys.dm_hadr_database_replica_states`. Every series is

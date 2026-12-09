@@ -12,8 +12,8 @@ public class RecordedGameParticipantConfiguration : IEntityTypeConfiguration<Rec
 
         entity.HasKey(e => e.RecordedGameParticipantID);
 
-        // No length: the same type as Xbox.XboxUsers.Gamertag, which it is UNION ALLed with in the stats (PlayerGameStatsQuery)
-        entity.Property(e => e.Gamertag).IsRequired();
+        // The same type as Xbox.XboxUsers.Gamertag, which it is UNION ALLed with in the stats (PlayerGameStatsQuery)
+        entity.Property(e => e.Gamertag).IsRequired().HasMaxLength(100);
 
         entity.HasOne(e => e.RecordedGame)
             .WithMany(g => g.Participants)

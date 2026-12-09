@@ -27,7 +27,7 @@ tests:
         documentIndex: 1
       - equal: { path: spec.template.spec.automountServiceAccountToken, value: false }
         documentIndex: 1
-      - matchRegex: { path: "data['sql_exporter.yml']", pattern: 'collectors: \["mssql_standard","mssql_io_writes","mssql_io_reads","mssql_availability_group"\]' }
+      - matchRegex: { path: "data['sql_exporter.yml']", pattern: 'collectors: \["mssql_standard","mssql_io_writes","mssql_io_reads","mssql_availability_group","mssql_memory"\]' }
         documentIndex: 0
       - matchRegex: { path: "data['mssql_standard.collector.yml']", pattern: "collector_name: mssql_standard" }
         documentIndex: 0
@@ -42,6 +42,8 @@ tests:
       - matchRegex: { path: "data['mssql_io_reads.collector.yml']", pattern: "metric_name: mssql_io_file_read_bytes\n" }
         documentIndex: 0
       - matchRegex: { path: "data['mssql_availability_group.collector.yml']", pattern: "collector_name: mssql_availability_group" }
+        documentIndex: 0
+      - matchRegex: { path: "data['mssql_memory.collector.yml']", pattern: "metric_name: mssql_out_of_memory_recent\n" }
         documentIndex: 0
 
   # The IO collectors' series name the server they came from (after an availability-group failover

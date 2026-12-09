@@ -23,6 +23,8 @@ q() {
     local f=1 errors
     [[ "${FUNCNAME[1]:-}" = qx ]] && f=2
     errors=$(sqlcmd_errors <<< "$out")
+    # Only what a sick server does: a connection that fails or times out, or out of memory. Not any SQL error.
+    [[ -n "${FAIL_LOG:-}" && ( "$out" == *"Sqlcmd:"* || "$out" == *"insufficient system memory"* ) ]] && echo "$1" >> "$FAIL_LOG"
     printf '%s on %s failed (sqlcmd exit %s)%s\n' "${STEP:-"query from ${FUNCNAME[f]:-main} line ${BASH_LINENO[f - 1]}"}" \
       "$1" "$rc" "${errors:+: $errors}" >&2
     return $rc
@@ -106,18 +108,21 @@ GRANT CONNECT ON ENDPOINT::Hadr_endpoint TO ag_login"
 }
 
 # The role label for a replica in role $1: primary, secondary, or unknown (no role, RESOLVING, a failed join),
-# which neither Service selects. AUTO: nothing for RESOLVING, so a restarted primary keeps its label until it has a
+# which neither Service selects. AUTO: nothing for RESOLVING or a role that couldn't be read, so a restarted primary keeps its label until it has a
 # role again (pick_candidate looks for it).
 role_label() {
   case "$1" in
     PRIMARY) echo primary ;;
     SECONDARY) echo secondary ;;
-    *) [[ "$AUTO" = 1 && "$1" = RESOLVING ]] || echo unknown ;;
+    *) [[ "$AUTO" = 1 && ( "$1" = RESOLVING || -z "$1" ) ]] || echo unknown ;;
   esac
 }
 
 # Each AG database's log position on replica $1, as "db|lsn" lines (a restarted, RESOLVING replica has them too).
-lsns() { q "$(host "$1")" "SELECT CONCAT(DB_NAME(database_id), '|', last_hardened_lsn) FROM sys.dm_hadr_database_replica_states WHERE is_local = 1"; }
+# The hardened log position, one unit for every replica; a restarted primary reports none, so then the log's own end,
+# as the numeric LSN the hardened one is
+# (virtual log file, block and slot: dm_db_log_stats gives them in hex); else the hardened position.
+lsns() { QUERY_TIMEOUT=30 q "$(host "$1")" "SELECT CONCAT(DB_NAME(drs.database_id), '|', COALESCE(NULLIF(CAST(CAST(drs.last_hardened_lsn AS decimal(25,0)) AS varchar(30)), '0'), (SELECT CAST(CAST(CAST(CONVERT(varbinary(4), '0x' + SUBSTRING(ls.log_end_lsn, 1, 8), 1) AS int) AS decimal(25,0)) * 1000000000000000 + CAST(CAST(CONVERT(varbinary(4), '0x' + SUBSTRING(ls.log_end_lsn, 10, 8), 1) AS int) AS decimal(25,0)) * 100000 + CAST(CAST(CONVERT(varbinary(4), '0x' + SUBSTRING(ls.log_end_lsn, 19, 4), 1) AS int) AS decimal(25,0)) AS varchar(30)) FROM sys.dm_db_log_stats(drs.database_id) ls), '0')) FROM sys.dm_hadr_database_replica_states drs WHERE drs.is_local = 1"; }
 
 # Whether log position $1 >= $2: decimal numbers of any length (an LSN is numeric(25,0)); empty is the lowest.
 lsn_ge() {
@@ -128,31 +133,66 @@ lsn_ge() {
   [[ ! "$a" < "$b" ]]
 }
 
-# AUTO, no primary: which of the up replicas ($@) to promote, or nothing. The last primary has every commit (it is
-# back, e.g. restarted); else a secondary last seen synchronized. With neither (every pod recreated at once, its
-# labels gone) and every replica up, the one whose log is furthest in every database. Never one that might be
-# behind: that loses commits, so it waits for a person instead.
-pick_candidate() {
-  local i x c db v ok dbs=()
-  for i in "$@"; do [[ "$(getlabel "$STS-$i" "$LABEL")" = primary ]] && { echo "$i"; return; }; done
-  for i in "$@"; do [[ "$(getlabel "$STS-$i" "$SYNC_LABEL")" = true ]] && { echo "$i"; return; }; done
-  [[ $# -eq $REPLICAS ]] || return 0
-  declare -A lsn
+# The primary SQL Server last knew, as each of the up replicas ($@) names it (the group's primary_replica, which a
+# restarted replica keeps while it resolves): the ordinal of the one all of them name, when it is up; else nothing.
+# Only the primary writes, so it has every commit even when a standby is behind and its own log can't be read yet.
+named_view() { QUERY_TIMEOUT=30 q "$(host "$1")" "SELECT ISNULL(primary_replica, '') FROM sys.dm_hadr_availability_group_states"; }
+named_primary() {
+  local i name="" view
+  # Only with every replica up: with one down, the one that answers may not know of a failover its partner took.
+  [[ $# -eq $REPLICAS ]] || return 1
   for i in "$@"; do
-    while IFS='|' read -r db v; do
-      [[ -z "$db" ]] && continue
-      lsn[$i|$db]=$v
-      [[ " ${dbs[*]} " = *" $db "* ]] || dbs+=("$db")
-    done <<< "$(lsns "$i")"
+    view=$(named_view "$i") || return 1
+    [[ -n "$view" ]] || return 1
+    [[ -z "$name" || "$view" = "$name" ]] || return 1
+    name=$view
   done
-  for c in "$@"; do
-    ok=1
-    for db in "${dbs[@]}"; do
-      for x in "$@"; do lsn_ge "${lsn[$c|$db]:-}" "${lsn[$x|$db]:-}" || ok=""; done
+  [[ -n "$name" && "$name" = "$STS"-* ]] || return 1
+  i=${name#"$STS"-}
+  [[ " $* " = *" $i "* ]] || return 1
+  echo "$i"
+}
+
+# AUTO, no primary: the up replicas ($@) that may be promoted, best first, one a line; nothing when none may be. With
+# every replica up their logs can be compared, so only those whose log is as long as any other's, in every database
+# (a label can be out of date: SQL Server promoted a standby that was behind but didn't know it, and a committed row
+# was lost); among them the last primary, then one last seen synchronized, then the rest. With a replica down (it may
+# be ahead) the last primary, else one last seen synchronized, and else none: promoting a replica that might be behind
+# loses commits, so it waits for a person.
+candidates() {
+  local i x c db v ok dbs=() eligible=() named
+  # The last primary SQL Server names, when it is up: it has every commit, and nothing else can be shown to.
+  if named=$(named_primary "$@") && [[ -n "$named" ]]; then echo "$named"; return; fi
+  if [[ $# -eq $REPLICAS ]]; then
+    declare -A lsn
+    for i in "$@"; do
+      while IFS='|' read -r db v; do
+        [[ -z "$db" ]] && continue
+        lsn[$i|$db]=$v
+        [[ " ${dbs[*]} " = *" $db "* ]] || dbs+=("$db")
+      done <<< "$(lsns "$i")"
     done
-    [[ -n "$ok" ]] && { echo "$c"; return; }
+    for c in "$@"; do
+      ok=1
+      for db in "${dbs[@]}"; do
+        for x in "$@"; do lsn_ge "${lsn[$c|$db]:-}" "${lsn[$x|$db]:-}" || ok=""; done
+      done
+      [[ -n "$ok" ]] && eligible+=("$c")
+    done
+  else
+    eligible=("$@")
+  fi
+  for i in "${eligible[@]}"; do [[ "$(getlabel "$STS-$i" "$LABEL")" = primary ]] && echo "$i"; done
+  for i in "${eligible[@]}"; do
+    [[ "$(getlabel "$STS-$i" "$LABEL")" != primary && "$(getlabel "$STS-$i" "$SYNC_LABEL")" = true ]] && echo "$i"
+  done
+  [[ $# -eq $REPLICAS ]] || return 0
+  for i in "${eligible[@]}"; do
+    [[ "$(getlabel "$STS-$i" "$LABEL")" != primary && "$(getlabel "$STS-$i" "$SYNC_LABEL")" != true ]] && echo "$i"
   done
 }
+# The first of candidates.
+pick_candidate() { candidates "$@" | head -1; }
 
 # The group's data replicas ($2...) against the StatefulSet's (REPLICAS), with the primary's ordinal $1: "add <i>"
 # for a pod the group lacks (scaled up), "remove <name>" for one it lists past the last pod (scaled down). Never the
@@ -222,7 +262,7 @@ replica_spec() { echo "N'$STS-$1' WITH (ENDPOINT_URL = N'TCP://$(host "$1"):5022
 
 # What it tells a person when no replica is safe to promote: the command, as the cluster manager.
 stuck_message() {
-  echo "no primary, and no replica known to be synchronized. Promote the one with the latest data by hand (README," \
+  echo "no primary, and ${1:-no replica known to be synchronized}. Promote the one with the latest data by hand (README," \
     "Automatic failover): sqlcmd -C -S localhost -U sa -Q \"EXEC sp_set_session_context @key = N'external_cluster'," \
     "@value = N'yes'; ALTER AVAILABILITY GROUP [$AG] FAILOVER\""
 }
@@ -480,13 +520,100 @@ promote() {
   NO_PRIMARY_SINCE=""
 }
 
+# Lets the replica at host $1 take databases by automatic seeding, when it needs to: just joined ($2), or lacking one
+# of the group's. Not every pass: each grant starts a seeding operation on the primary, thousands a day.
+grant_seeding() {
+  local missing=0
+  [[ -n "$2" ]] || missing=$(q "$1" "SELECT COUNT(*) FROM sys.availability_databases_cluster c WHERE NOT EXISTS (SELECT 1 FROM sys.dm_hadr_database_replica_states s WHERE s.is_local = 1 AND s.group_database_id = c.group_database_id)")
+  [[ -n "$2" || "$missing" =~ ^[1-9] ]] || return 0
+  q "$1" "ALTER AVAILABILITY GROUP [$AG] GRANT CREATE ANY DATABASE" >/dev/null
+}
+
+
+# AUTO, no primary: promotes one of the up replicas ($@), the first of candidates that SQL Server accepts. Never a pod being
+# deleted (a sick one still answers for its grace period).
+promote_any() {
+  local o live=() tried=""
+  for o in "$@"; do terminating "$STS-$o" || live+=("$o"); done
+  for o in $(candidates "${live[@]}"); do
+    promote "$o" && return 0
+    tried=1
+  done
+  stuck_message ${tried:+"SQL Server refused the promotion (the error above says why)"}
+  return 1
+}
+
+# A sick primary (AUTO, no primary seen; $1: this episode just began; then the replicas that answer): one that keeps dropping out, or stays silent,
+# and would otherwise never be restarted (SQL Server out of memory keeps running). The pod labeled primary is deleted
+# when it has dropped out SICK_STRIKES (3) times within SICK_WINDOW (an hour) and a standby was last seen
+# synchronized, or when it has not answered, every other replica answering, for SICK_AFTER (afterSeconds + 270 s).
+# One that answers is left to promotion: deleting it would lose the label saying it has every commit. At most once in
+# SICK_INTERVAL (an hour).
+SICK_POD=""
+SICK_TIMES=()
+SICK_ACTED_AT=""
+sick_primary() {
+  local i t new=$1 pod="" standby="" why="" json now recent=() answering; shift
+  answering=" $* "
+  local strikes=${SICK_STRIKES:-3} window=${SICK_WINDOW:-3600} after=${SICK_AFTER:-$((${AFTER:-30} + 270))} interval=${SICK_INTERVAL:-3600}
+  for i in $(pods); do [[ "$(getlabel "$STS-$i" "$LABEL")" = primary ]] && pod=$STS-$i; done
+  [[ -n "$pod" ]] || return 1
+  now=$(now_s)
+  [[ "$pod" = "$SICK_POD" ]] || { SICK_POD=$pod; SICK_TIMES=(); }
+  for t in "${SICK_TIMES[@]}"; do ((now - t < window)) && recent+=("$t"); done
+  # One episode, however many queries it failed.
+  if [[ -n "$new" ]] && { [[ ${#recent[@]} -eq 0 ]] || ((now - recent[-1] >= 30)); }; then recent+=("$now"); fi
+  SICK_TIMES=("${recent[@]}")
+  for i in $(pods); do
+    [[ "$STS-$i" != "$pod" && "$(getlabel "$STS-$i" "$SYNC_LABEL")" = true ]] && standby=1
+  done
+  if [[ ${#recent[@]} -ge $strikes && -n "$standby" ]]; then
+    why="it dropped out ${#recent[@]} times within ${window}s"
+  elif [[ -n "$NO_PRIMARY_SINCE" ]] && ((now - NO_PRIMARY_SINCE >= after)) && [[ "$answering" != *" ${pod##*-} "* && $# -eq $((REPLICAS - 1)) ]]; then
+    why="not answering, no primary for $((now - NO_PRIMARY_SINCE))s"
+  else
+    return 1
+  fi
+  [[ -n "$SICK_ACTED_AT" ]] && ((now - SICK_ACTED_AT < interval)) && return 1
+  json=$(api_call GET "$pod" | flat)
+  grep -q '"phase": *"Running"' <<< "$json" || return 1
+  grep -q '"deletionTimestamp"' <<< "$json" && return 1
+  echo "Restarting $pod, the primary: $why"
+  api_call DELETE "$pod" --header="Content-Type: application/json" --body-data='{"kind":"DeleteOptions","apiVersion":"v1","gracePeriodSeconds":30}' >/dev/null
+  [[ $? -eq 2 ]] && { echo "restarting $pod failed; trying again next pass"; return 1; }
+  SICK_ACTED_AT=$now
+  SICK_TIMES=()
+  return 0
+}
+
+# Failed queries are logged by host (FAIL_LOG) during a pass. A pause that begins after the up check stalls the pass in
+# its own timeouts, so a sick primary is never seen missing: a pass in which the primary's queries failed counts as an
+# episode, and so many in an hour restart it (sick_primary).
+FAIL_LOG=${FAIL_LOG-/tmp/ag-failed-hosts}
+note_trouble() {
+  local i pod="" h=""
+  [[ "$AUTO" = 1 && -s "${FAIL_LOG:-}" ]] || return 0
+  for i in $(pods); do
+    [[ "$(getlabel "$STS-$i" "$LABEL")" = primary ]] && { pod=$STS-$i; h=$(host "$i"); }
+  done
+  [[ -n "$pod" ]] && grep -qxF "$h" "$FAIL_LOG" && sick_primary 1
+  : > "$FAIL_LOG"
+  return 0
+}
 reconcile() {
+  [[ -n "${FAIL_LOG:-}" ]] && : > "$FAIL_LOG"
+  reconcile_pass
+  note_trouble
+}
+
+reconcile_pass() {
   local i h db up=()
   for i in $(pods); do
     h=$(host "$i")
-    if q "$h" "SELECT 1" >/dev/null; then up+=("$i"); fi
+    if QUERY_TIMEOUT=15 q "$h" "SELECT 1" >/dev/null; then up+=("$i"); fi
   done
-  [[ ${#up[@]} -eq 0 ]] && { echo "no SQL Server is up"; return; }
+  # With none up nothing can be done, so the time without a primary starts over.
+  [[ ${#up[@]} -eq 0 ]] && { NO_PRIMARY_SINCE=""; echo "no SQL Server is up"; return; }
   # wprobe: the witness answers a query (10 s at most); wup: and its endpoint is set up (below).
   local wup="" wprobe=""
   if [[ "$AUTO" = 1 ]] && QUERY_TIMEOUT=10 q "$(whost)" "SELECT 1" >/dev/null; then wup=1; wprobe=1; fi
@@ -502,7 +629,8 @@ reconcile() {
     src=0
   fi
   for i in "${up[@]}"; do
-    endpoint "$(host "$src")" "$(host "$i")" ALL || return
+    # One that fails (a sick server) must not end the pass before the failover steps.
+    endpoint "$(host "$src")" "$(host "$i")" ALL || true
   done
   # The witness holds no databases (Express): its endpoint is a witness's.
   if [[ -n "$wup" ]]; then QUERY_TIMEOUT=30 endpoint "$(host "$src")" "$(whost)" WITNESS || wup=""; fi
@@ -521,10 +649,12 @@ reconcile() {
   fi
   for i in "${up[@]}"; do
     h=$(host "$i")
+    local joined=""
     if [[ "$(q "$h" "SELECT COUNT(*) FROM sys.availability_groups WHERE name = '$AG'")" != 1 ]]; then
       q "$h" "ALTER AVAILABILITY GROUP [$AG] JOIN WITH (CLUSTER_TYPE = $CT)" || continue
+      joined=1
     fi
-    q "$h" "ALTER AVAILABILITY GROUP [$AG] GRANT CREATE ANY DATABASE" >/dev/null
+    grant_seeding "$h" "$joined"
   done
   if [[ "$AUTO" = 1 ]]; then
     # The type is fixed when the group is made: one made before automatic failover was on stays manual.
@@ -540,7 +670,7 @@ reconcile() {
   local primary="" role seq primaries=()
   declare -A roleOf seqOf
   for i in "${up[@]}"; do
-    role=$(q "$(host "$i")" "SELECT role_desc FROM sys.dm_hadr_availability_replica_states WHERE is_local = 1")
+    role=$(QUERY_TIMEOUT=30 q "$(host "$i")" "SELECT role_desc FROM sys.dm_hadr_availability_replica_states WHERE is_local = 1")
     roleOf[$i]=$role
     if [[ "$role" = PRIMARY ]]; then primary=$i; primaries+=("$i"); fi
   done
@@ -585,17 +715,16 @@ reconcile() {
       [[ " ${up[*]} " = *" $i "* ]] || setlabel "$STS-$i" "$SYNC_LABEL" false 2>/dev/null
     done
     if [[ -z "$primary" ]]; then
-      local now; now=$(date +%s)
+      local now new=""; now=$(now_s)
+      [[ -z "$NO_PRIMARY_SINCE" ]] && new=1
       NO_PRIMARY_SINCE=${NO_PRIMARY_SINCE:-$now}
+      sick_primary "$new" "${up[@]}" && return
       if [[ $((now - NO_PRIMARY_SINCE)) -lt "$AFTER" ]]; then
         echo "no primary for $((now - NO_PRIMARY_SINCE))s; failing over after ${AFTER}s"
         return
       fi
-      local c
-      c=$(pick_candidate "${up[@]}")
       [[ -z "$wup" ]] && echo "the witness is down: a promotion needs it unless every replica is up"
-      if [[ -z "$c" ]]; then stuck_message; fi
-      if [[ -z "$c" ]] || ! promote "$c"; then
+      if ! promote_any "${up[@]}"; then
         # No promotion: if it lacks the witness's vote, a witness that doesn't answer on a Running pod is restarted.
         witness_recovery "" "$wprobe"
       fi

@@ -132,6 +132,20 @@ jobs:
       - name: Availability group collector against SQL Server
         run: bash "$CHART/tests/mssql-ag-collector/run.sh"
 
+  # The controller running a real group while its primary is broken on purpose: tests/mssql-ag-drill/run.sh.
+  ag-drill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Availability group failure drill
+        run: bash "$CHART/tests/mssql-ag-drill/run.sh"
+
   # The app images from this checkout, built once for every end-to-end run: the chart's migration
   # steps need what the backend image carries (sqlcmd, the bundle), so the published ones may not do.
   # The lock's Alpine package release, which the backend image downloads from, published before the images build if it
@@ -328,10 +342,10 @@ jobs:
   # bumping it; a major or minor bump is a Chart.yaml edit. Then signs it keyless with cosign (Sigstore),
   # as docker-publish.yml signs the images, and checks the signature.
   publish:
-    needs: [test, ag-collector, e2e]
+    needs: [test, ag-collector, ag-drill, e2e]
     # Only from master: a run started by hand on another branch (workflow_dispatch) tests, never publishes.
     # The status check is explicit, as for e2e: apk-archive skipped (its release published) would skip this too.
-    if: ${{ !cancelled() && needs.test.result == 'success' && needs.ag-collector.result == 'success' && needs.e2e.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/master' }}
+    if: ${{ !cancelled() && needs.test.result == 'success' && needs.ag-collector.result == 'success' && needs.ag-drill.result == 'success' && needs.e2e.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/master' }}
     runs-on: ubuntu-latest
     # A hung job fails after this rather than GitHub's 6 hours (under a minute usually)
     timeout-minutes: 15

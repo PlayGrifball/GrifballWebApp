@@ -877,6 +877,9 @@ mssql:
   enabled: true
   # Required with enabled: you accept the SQL Server EULA (ACCEPT_EULA=Y).
   acceptEula: false
+  # Threads one query may use, set on the app's database after the migrations (0: SQL Server's own choice, every core of
+  # the node, whatever the CPU limit). 1 suits a CPU limit of 1.
+  maxDegreeOfParallelism: 1
   image:
     repository: mcr.microsoft.com/mssql/server
     # A major version's channel, pinned by digest so a restart can't upgrade SQL Server: databases
@@ -1195,7 +1198,7 @@ sqlExporter:
   # works before the app's database exists.
   dsnOptions: ""
   # Collectors the target runs, from the files below. Empty: the provider's, mssql_standard,
-  # mssql_io_writes, mssql_io_reads and mssql_availability_group (no rows without HADR), or pg_standard.
+  # mssql_io_writes, mssql_io_reads, mssql_availability_group (no rows without HADR) and mssql_memory, or pg_standard.
   collectors: []
   # More collector files (name.collector.yml: content), beside the provider's. A file or collector_name
   # the same as one of the provider's built-in collectors fails the render.

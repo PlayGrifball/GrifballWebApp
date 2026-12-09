@@ -132,6 +132,15 @@ public partial class EntityConfigurationUnitTests
     }
 
     [Test]
+    public void XboxUserConfiguration_GamertagIsBounded()
+    {
+        var entity = Configured(new XboxUserConfiguration());
+
+        Assert.That(MaxLengthOf(entity, nameof(XboxUser.Gamertag)), Is.EqualTo(100),
+            "The season stats group by it: an unbounded one makes SQL Server reserve far more memory");
+    }
+
+    [Test]
     public void UserRoleLoginAndClaimConfigurations_KeysAndOwners()
     {
         var role = Configured(new UserRoleConfiguration());

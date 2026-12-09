@@ -15,7 +15,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261207022813_AddMmrChanges";
+    public override string LastMigrationId => "20261209023918_BoundGamertags";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -976,6 +976,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
 
                 b.Property<string>("Gamertag")
                     .IsRequired()
+                    .HasMaxLength(100)
                     .HasColumnType("TEXT")
                     .UseCollation("NOCASE");
 
@@ -1078,6 +1079,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                     .HasColumnName("Deaths");
 
                 b.Property<string>("Gamertag")
+                    .HasMaxLength(100)
                     .HasColumnType("TEXT")
                     .HasColumnName("Gamertag")
                     .UseCollation("NOCASE");
@@ -9113,6 +9115,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
 
                 b.Property<string>("Gamertag")
                     .IsRequired()
+                    .HasMaxLength(100)
                     .HasColumnType("TEXT")
                     .UseCollation("NOCASE");
 
@@ -9155,6 +9158,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                     .HasColumnName("CreatedByID");
 
                 b.Property<string>("Gamertag")
+                    .HasMaxLength(100)
                     .HasColumnType("TEXT")
                     .HasColumnName("Gamertag")
                     .UseCollation("NOCASE");

@@ -15,6 +15,8 @@ failures=0
 declare -A LABELS LSNS
 getlabel() { echo "${LABELS[$1|$2]:-}"; }
 lsns() { printf '%s' "${LSNS[$1]:-}"; }
+named_view() { return 1; }
+FAIL_LOG=
 reset() { LABELS=(); LSNS=(); REPLICAS=2; AUTO=1; }
 
 check() {
@@ -121,6 +123,10 @@ case "$FAKE_SQLCMD_MODE" in
     # A server that takes the login and never answers the query: sqlcmd gives up after -t seconds, else waits.
     for ((i = 1; i < $#; i++)); do [[ "${!i}" = -t ]] && { echo "Sqlcmd: Error: Query timeout expired." >&2; exit 1; }; done
     sleep 20; exit 0 ;;
+  timeout)
+    echo "Sqlcmd: Error: Microsoft ODBC Driver 18 for SQL Server : Login timeout expired." >&2; exit 1 ;;
+  oom)
+    printf '%s\n' "Msg 701, Level 17, State 123, Server h, Line 1" "There is insufficient system memory in resource pool 'default' to run this query." >&2; exit 1 ;;
   error)
     printf '%s\n' "Msg 102, Level 15, State 1, Server h, Line 1" \
       "Incorrect syntax near '0x0200AABBCCDDEEFF00112233445566778899' and 0200AABBCCDDEEFF00112233445566778899." >&2
@@ -157,7 +163,7 @@ check "short hex codes (a socket error) are kept" 1 "$([[ "$log" == *"Error code
 log=$(sqlcmd_errors <<< $'Msg 15025, Level 16, State 1, Server h, Line 1\nhash 0x0200AABBCCDDEEFF00112233445566778899 sid 0x0102030405060708090A0B0C0D0E0F10 bare 0102030405060708090A0B0C0D0E0F10 dec 1234567890123456789.')
 check "but a hash, a SID and a bare hex run with a letter are still blanked" 1 "$([[ "$log" != *AABBCCDD* && "$log" != *05060708090A* && "$log" == *"dec 1234567890123456789."* ]] && echo 1)"
 
-check "the reconcile names its login and role copy steps without the host (q names it)" 1 "$([[ "$(declare -f reconcile)" == *'STEP="copying login $name" q'* && "$(declare -f reconcile)" == *'STEP="adding $member to $role" q'* ]] && echo 1)"
+check "the reconcile names its login and role copy steps without the host (q names it)" 1 "$([[ "$(declare -f reconcile_pass)" == *'STEP="copying login $name" q'* && "$(declare -f reconcile_pass)" == *'STEP="adding $member to $role" q'* ]] && echo 1)"
 check "and the certificate copy" 1 "$([[ "$(declare -f endpoint)" == *'STEP="copying the certificate" q'* ]] && echo 1)"
 SECONDS=0; log=$(FAKE_SQLCMD_MODE=hang QUERY_TIMEOUT=5 q h "SELECT 1" 2>&1 >/dev/null); rc=$?
 check "QUERY_TIMEOUT: a query that never answers fails in time (sqlcmd -t), not waits" "1|1" "$((rc != 0))|$((SECONDS < 10))"
@@ -434,10 +440,10 @@ check "the restart has a 10 s grace period (its preStop SHUTDOWN can't log in)" 
 check "its statements have a query timeout" 1 "$([[ "$(declare -f witness_recovery)" == *'QUERY_TIMEOUT=30 qx "$(whost)"'* && "$(declare -f witness_recovery)" == *'QUERY_TIMEOUT=30 q "$ph"'* ]] && echo 1)"
 
 # The reconcile: the witness's answer to SELECT 1 apart from its endpoint's setup; recovery after the failover steps.
-rec=$(declare -f reconcile)
+rec=$(declare -f reconcile_pass)
 check "the reconcile probes the witness with a query timeout, and keeps the answer apart from the endpoint" 1 "$([[ "$rec" == *'QUERY_TIMEOUT=10 q "$(whost)" "SELECT 1"'* && "$rec" == *'wprobe=1'* && "$rec" == *'witness_recovery "$ph" "$wprobe"'* ]] && echo 1)"
 check "and recovers the witness only after the handover, promotion and labels" 1 "$(r=${rec#*'terminating "$STS-$primary"'}; [[ "$r" == *'witness_recovery "$ph" "$wprobe"'* && "${rec%%'witness_recovery "$ph" "$wprobe"'*}" == *'setlabel "$STS-$i" "$SYNC_LABEL" "$sync"'* ]] && echo 1)"
-check "every query to the witness has a query timeout (a hung witness never stops the loop)" "" "$(declare -f reconcile witness_recovery | grep -E '(q|qx|endpoint .*) "\$\(whost\)"' | grep -v QUERY_TIMEOUT)"
+check "every query to the witness has a query timeout (a hung witness never stops the loop)" "" "$(declare -f reconcile_pass witness_recovery | grep -E '(q|qx|endpoint .*) "\$\(whost\)"' | grep -v QUERY_TIMEOUT)"
 
 # No primary (promotion needs the witness's vote): a Running witness that doesn't answer is restarted, rate-limited.
 w_reset; run_wr_noprimary() { local log; log=$(mktemp); witness_recovery "" "$1" >"$log"; OUT=$(<"$log"); rm -f "$log"; }
@@ -448,7 +454,7 @@ check "and says why" 1 "$([[ "$OUT" == *"there is no primary"* ]] && echo 1)"
 check "and not again within ten minutes" "" "$(changes)"
 w_reset; run_wr_noprimary 1; NOW=1120; run_wr_noprimary 1
 check "no primary, the witness answering: left alone" "" "$(all_calls)"
-check "the reconcile's no-primary path does it after its promotion attempt" 1 "$(r=${rec#*'promote "$c"'}; [[ "$r" == *'witness_recovery "" "$wprobe"'* ]] && echo 1)"
+check "the reconcile's no-primary path does it after its promotion attempt" 1 "$(r=${rec#*'promote_any "${up[@]}"'}; [[ "$r" == *'witness_recovery "" "$wprobe"'* ]] && echo 1)"
 
 # --- remove_replica: out of the group, then its data claim (only its data: backups stay) ---
 rb_reset; ph=primary-host; OBJ[persistentvolumeclaims/mssql-data-grif-mssql-2]=x; remove_replica grif-mssql-2 >/dev/null
@@ -475,6 +481,135 @@ check "no listing (the query failed): nothing" "" "$(all_calls)"
 # --- jstr: a field of the API's JSON, compact or pretty ---
 check "jstr reads compact JSON" node-b "$(jstr nodeName <<< '{"spec":{"nodeName":"node-b"}}')"
 check "jstr skips managed fields' names" node-b "$(flat <<< "$(pod_json grif-mssql-1 node-b)" | jstr nodeName)"
+
+# --- promote_any: the copy with every commit, by log position, not by a label that may be out of date ---
+# The drill's finding (2026-12-09): a standby that was behind but labeled synchronized was promoted by SQL Server's
+# own say-so, and a committed row was lost. With every replica up their logs are compared.
+pa_reset() { reset; PROMOTED=""; TRIED=""; REFUSES=""; LABELS[grif-mssql-0|$SYNC_LABEL]=true; }
+promote() { TRIED="$TRIED$1"; [[ " $REFUSES " != *" $1 "* ]] && PROMOTED=$1; }
+pa_reset; LSNS[0]='A|100'; LSNS[1]='A|200'; promote_any 0 1 >/dev/null
+check "every replica up: the one whose log is furthest, whatever the labels say" "1|1" "$TRIED|$PROMOTED"
+pa_reset; LSNS[0]='A|200'; LSNS[1]='A|200'; LABELS[grif-mssql-1|$LABEL]=primary; promote_any 0 1 >/dev/null
+check "equal logs: the last primary" "1|1" "$TRIED|$PROMOTED"
+pa_reset; LSNS[0]='A|200'; LSNS[1]='A|200'; promote_any 0 1 >/dev/null
+check "equal logs, no last primary: the one last seen synchronized" "0|0" "$TRIED|$PROMOTED"
+pa_reset; LSNS[0]='A|100'; LSNS[1]='A|200'; REFUSES="1"; out=$(promote_any 0 1); rc=$?
+check "the one furthest ahead refused: not the one behind it, and says so" "1|1|1" "$rc|$([[ "$out" == *refused* && "$out" == *FAILOVER* ]] && echo 1)|$([[ "$TRIED" != *0* ]] && echo 1)"
+
+pa_reset; LSNS[0]='A|200'; LSNS[1]='A|200'; REFUSES="0"; promote_any 0 1 >/dev/null
+check "equal logs, the first refused: the other, whose log is as long" "01|1" "$TRIED|$PROMOTED"
+pa_reset; REPLICAS=3; LSNS[0]='A|100'; LSNS[1]='A|200'; promote_any 0 1 >/dev/null
+check "a replica down (it may be ahead): the labels decide, as before" "0|0" "$TRIED|$PROMOTED"
+terminating() { [[ " ${TERMINATING:-} " = *" ${1##*-} "* ]]; }
+pa_reset; TERMINATING=1; LSNS[0]='A|100'; LSNS[1]='A|200'; promote_any 0 1 >/dev/null
+check "a pod being deleted is never promoted, though its log is the longest: the other, last seen synchronized" "0" "$TRIED"
+unset TERMINATING
+
+# --- the last primary SQL Server names: it has every commit, whatever labels and log positions say ---
+# The drill (2026-12-09): a restarted primary reports no log position while it resolves, so a standby that was behind
+# looked furthest ahead. Both servers still name the last primary, and only it was writing.
+VIEWS=()
+named_view() { echo "${VIEWS[$1]:-}"; }
+pa_reset; VIEWS=(grif-mssql-1 grif-mssql-1); LSNS[0]='A|200'; LSNS[1]='A|0'; LABELS[grif-mssql-0|$SYNC_LABEL]=true
+check "every server names the same last primary, up: only it, though the other's log is longer" "1" "$(candidates 0 1)"
+pa_reset; VIEWS=(grif-mssql-1 grif-mssql-1); LSNS[0]='A|200'; LSNS[1]='A|0'; REFUSES="1"; promote_any 0 1 >/dev/null
+check "it refuses: the other is not tried (it may be behind)" "1|" "$TRIED|$PROMOTED"
+pa_reset; VIEWS=(grif-mssql-0 grif-mssql-1); LSNS[0]='A|200'; LSNS[1]='A|100'; LABELS[grif-mssql-0|$SYNC_LABEL]=true
+check "the servers name different ones: not trusted, the logs and labels decide as before" "0" "$(candidates 0 1 | head -1)"
+pa_reset; VIEWS=(grif-mssql-1 grif-mssql-1); LSNS[0]='A|200'; LABELS[grif-mssql-0|$SYNC_LABEL]=true
+check "named, but not up (only the other answers): the labels decide as before" "0" "$(candidates 0)"
+pa_reset; VIEWS=("" ""); LSNS[0]='A|200'; LSNS[1]='A|100'
+check "none named: the logs decide as before" "0" "$(candidates 0 1 | head -1)"
+pa_reset; LABELS=(); VIEWS=(grif-mssql-0 grif-mssql-0); LSNS[0]='A|200'
+check "a replica down: the one that answers is not promoted on its own say-so (its partner may have newer commits)" "" "$(candidates 0)"
+check "the failover queries have timeouts (a replica that hangs after the up check never stops the loop)" 2 "$(grep -cE '^(named_view|lsns)\(\) \{ QUERY_TIMEOUT=30' "$here/../../files/mssql-ag-controller.sh")"
+check "log positions: the hardened one wherever there is one, the log's end only without (one unit for every replica)" 1 "$(grep -q 'NULLIF(CAST(CAST(drs.last_hardened_lsn' "$here/../../files/mssql-ag-controller.sh" && echo 1)"
+pa_reset; VIEWS=(grif-mssql-0 grif-mssql-0 ); LSNS[0]='A|0'; LSNS[1]='A|500'
+check "named and up, though its position is unreadable: it is the one" "0" "$(candidates 0 1)"
+
+# --- sick_primary: a primary that keeps failing, or stays silent, is restarted ---
+sp_reset() {
+  rb_reset; reset; SICK_POD="" SICK_TIMES=() SICK_ACTED_AT="" NOW=1000 NO_PRIMARY_SINCE=1000
+  LABELS[grif-mssql-1|$LABEL]=primary; LABELS[grif-mssql-0|$SYNC_LABEL]=true
+  OBJ[grif-mssql-1]=$(running_pod_json grif-mssql-1)
+}
+# One episode of "no primary" at time $1.
+episode() { NOW=$1; NO_PRIMARY_SINCE=$1; sick_primary 1 0 >>"$SP_LOG"; }
+SP_LOG=$(mktemp)
+DELP="api DELETE grif-mssql-1"
+sp_reset; episode 1000; episode 2300
+check "twice in an hour: left alone" "" "$(changes)"
+episode 2900
+check "a third time within the hour, a standby synchronized: restarted" "$DELP" "$(changes)"
+sp_reset; episode 1000; episode 5000; episode 9000
+check "three times, hours apart: left alone" "" "$(changes)"
+sp_reset; LABELS[grif-mssql-0|$SYNC_LABEL]=false; episode 1000; episode 1100; episode 1200
+check "flapping with no synchronized standby: not restarted (it is still serving)" "" "$(changes)"
+sp_reset; LABELS[grif-mssql-0|$SYNC_LABEL]=false; NOW=1299; sick_primary "" 0 >/dev/null
+check "silent under five minutes: left alone" "" "$(changes)"
+NOW=1300; sick_primary "" 0 >/dev/null
+check "silent five minutes: restarted, synchronized standby or not" "$DELP" "$(changes)"
+: >"$CALLS_LOG"; OBJ[grif-mssql-1]=$(running_pod_json grif-mssql-1); NOW=2000; sick_primary "" 0 >/dev/null
+check "not again within the hour" "" "$(changes)"
+sp_reset; OBJ[grif-mssql-1]=$(running_pod_json grif-mssql-1 Pending); NOW=1400; sick_primary "" 0 >/dev/null
+check "a pod that isn't Running is the StatefulSet's to bring back" "" "$(changes)"
+sp_reset; unset "LABELS[grif-mssql-1|$LABEL]"; NOW=1400; sick_primary "" 0 >/dev/null
+check "no pod labeled primary: nothing to restart" "" "$(changes)"
+rm -f "$SP_LOG"
+check "the reconcile's no-primary path restarts a sick primary, then promotes" 1 "$([[ "$rec" == *'sick_primary "$new" "${up[@]}"'*'promote_any "${up[@]}"'* ]] && echo 1)"
+
+# --- review findings on the sick-primary restart ---
+sp_reset; NOW=1400; sick_primary "" 0 1 >/dev/null
+check "a primary that answers (back, waiting to be promoted) is not deleted: its label says it has every commit" "" "$(changes)"
+sp_reset; REPLICAS=3; LABELS[grif-mssql-0|$SYNC_LABEL]=false; NOW=1400; sick_primary "" 0 >/dev/null
+check "silent, another replica down too: not deleted (nothing could be proven current afterwards)" "" "$(changes)"
+sp_reset; AFTER=600; NOW=1400; sick_primary "" 0 >/dev/null
+check "a long afterSeconds: no restart before the failover delay has passed" "" "$(changes)"
+NOW=1870; sick_primary "" 0 >/dev/null
+check "and then after it" "$DELP" "$(changes)"
+unset AFTER
+sp_reset; ERR[DELETE grif-mssql-1]=1; NOW=1400; sick_primary "" 0 >/dev/null; unset "ERR[DELETE grif-mssql-1]"; : >"$CALLS_LOG"
+NOW=1430; sick_primary "" 0 >/dev/null
+check "a delete that failed is tried again, not counted for the hour" "$DELP" "$(changes)"
+reset
+check "automatic: a role that can't be read keeps the label" "" "$(role_label '')"
+# Every replica down: the silent timer starts over, so one that returns late isn't deleted at once.
+NO_PRIMARY_SINCE=$(q() { return 1; }; NO_PRIMARY_SINCE=1000; reconcile >/dev/null; echo "$NO_PRIMARY_SINCE")
+check "no SQL Server answering: the silent timer is reset" "" "$NO_PRIMARY_SINCE"
+rec=$(declare -f reconcile_pass)
+check "the reconcile's up check and role query time out (a hung server never stops the loop)" 1 "$([[ "$rec" == *'QUERY_TIMEOUT=15 q "$h" "SELECT 1"'* && "$rec" == *'QUERY_TIMEOUT=30 q "$(host "$i")" "SELECT role_desc'* ]] && echo 1)"
+check "a replica whose endpoint setup fails doesn't end the pass" "" "$(grep -F 'ALL || return' <<< "$rec")"
+
+# --- a primary whose queries fail partway through a pass (the drill, 2026-12-09) ---
+# A pause that begins after the up check stalls the pass in its own timeouts, so the primary is never seen missing:
+# every failed query to its host counts, once an episode.
+TF=$(mktemp); FAIL_LOG=$TF
+failed_host() { : >"$TF"; (. "$here/../../files/mssql-ag-controller.sh"; SQLCMD=$FAKE_SQLCMD; SA_PASSWORD=x; FAIL_LOG=$TF FAKE_SQLCMD_MODE=$1 q h1.svc "SELECT 1" >/dev/null 2>&1); cat "$TF"; }
+check "a connection that times out counts against its host" "h1.svc" "$(failed_host timeout)"
+check "so does SQL Server out of memory (error 701)" "h1.svc" "$(failed_host oom)"
+check "a SQL error that is no sign of a sick server does not" "" "$(failed_host error)"
+trouble() { echo "${1:-$(host 1)}" >"$TF"; note_trouble >/dev/null; }
+tr_reset() { sp_reset; : >"$TF"; }
+tr_reset; NOW=1000; trouble; NOW=1010; trouble
+check "failures within half a minute are one episode" 1 "${#SICK_TIMES[@]}"
+NOW=1100; trouble; NOW=1200; trouble
+check "separate episodes add up, and three with a synchronized standby restart the primary" "$DELP" "$(changes)"
+tr_reset; NOW=1000; trouble "$(host 0)"; NOW=1100; trouble "$(host 0)"; NOW=1200; trouble "$(host 0)"
+check "failures of another host are not the primary's" "|0" "$(changes)|${#SICK_TIMES[@]}"
+: >"$TF"; NOW=1300; note_trouble >/dev/null
+check "no failure, no episode" "" "$(changes)"
+rm -f "$TF"; unset FAIL_LOG
+rec=$(declare -f reconcile_pass)
+check "the reconcile makes its pass, then notes the primary's trouble" 1 "$(wrapper=$(declare -f reconcile); [[ "$wrapper" == *reconcile_pass*note_trouble* ]] && echo 1)"
+
+# --- seeding: granted when a replica needs it, not on every pass (each grant starts a seeding operation) ---
+seed() { : >"$CALLS_LOG"; MISSING=$1; grant_seeding h "$2"; call_lines | grep -c "GRANT CREATE ANY DATABASE"; }
+q() { record "q $2"; [[ "$2" = *availability_databases_cluster* ]] && echo "$MISSING"; return 0; }
+check "joined and has every database: no grant" 0 "$(seed 0 "")"
+check "just joined: granted" 1 "$(seed 0 1)"
+check "a database of the group it lacks: granted" 1 "$(seed 2 "")"
+check "the question failed: no grant (it is asked again next pass)" 0 "$(seed "" "")"
+check "the reconcile grants only through grant_seeding" "" "$(declare -f reconcile_pass | grep 'GRANT CREATE ANY DATABASE')"
 
 [[ $failures -eq 0 ]] || { echo "$failures failed"; exit 1; }
 echo "all passed"
