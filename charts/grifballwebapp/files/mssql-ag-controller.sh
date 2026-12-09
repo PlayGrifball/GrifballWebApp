@@ -23,7 +23,8 @@ q() {
     local f=1 errors
     [[ "${FUNCNAME[1]:-}" = qx ]] && f=2
     errors=$(sqlcmd_errors <<< "$out")
-    [[ -n "${FAIL_LOG:-}" ]] && echo "$1" >> "$FAIL_LOG"
+    # Only what a sick server does: a connection that fails or times out, or out of memory. Not any SQL error.
+    [[ -n "${FAIL_LOG:-}" && ( "$out" == *"Sqlcmd:"* || "$out" == *"insufficient system memory"* ) ]] && echo "$1" >> "$FAIL_LOG"
     printf '%s on %s failed (sqlcmd exit %s)%s\n' "${STEP:-"query from ${FUNCNAME[f]:-main} line ${BASH_LINENO[f - 1]}"}" \
       "$1" "$rc" "${errors:+: $errors}" >&2
     return $rc
@@ -118,9 +119,10 @@ role_label() {
 }
 
 # Each AG database's log position on replica $1, as "db|lsn" lines (a restarted, RESOLVING replica has them too).
-# The log's own end (a restarted primary reports no hardened position), as the numeric LSN the hardened one is
+# The hardened log position, one unit for every replica; a restarted primary reports none, so then the log's own end,
+# as the numeric LSN the hardened one is
 # (virtual log file, block and slot: dm_db_log_stats gives them in hex); else the hardened position.
-lsns() { q "$(host "$1")" "SELECT CONCAT(DB_NAME(drs.database_id), '|', ISNULL((SELECT CAST(CAST(CAST(CONVERT(varbinary(4), '0x' + SUBSTRING(ls.log_end_lsn, 1, 8), 1) AS int) AS decimal(25,0)) * 1000000000000000 + CAST(CAST(CONVERT(varbinary(4), '0x' + SUBSTRING(ls.log_end_lsn, 10, 8), 1) AS int) AS decimal(25,0)) * 100000 + CAST(CAST(CONVERT(varbinary(4), '0x' + SUBSTRING(ls.log_end_lsn, 19, 4), 1) AS int) AS decimal(25,0)) AS varchar(30)) FROM sys.dm_db_log_stats(drs.database_id) ls), CAST(CAST(drs.last_hardened_lsn AS decimal(25,0)) AS varchar(30)))) FROM sys.dm_hadr_database_replica_states drs WHERE drs.is_local = 1"; }
+lsns() { QUERY_TIMEOUT=30 q "$(host "$1")" "SELECT CONCAT(DB_NAME(drs.database_id), '|', COALESCE(NULLIF(CAST(CAST(drs.last_hardened_lsn AS decimal(25,0)) AS varchar(30)), '0'), (SELECT CAST(CAST(CAST(CONVERT(varbinary(4), '0x' + SUBSTRING(ls.log_end_lsn, 1, 8), 1) AS int) AS decimal(25,0)) * 1000000000000000 + CAST(CAST(CONVERT(varbinary(4), '0x' + SUBSTRING(ls.log_end_lsn, 10, 8), 1) AS int) AS decimal(25,0)) * 100000 + CAST(CAST(CONVERT(varbinary(4), '0x' + SUBSTRING(ls.log_end_lsn, 19, 4), 1) AS int) AS decimal(25,0)) AS varchar(30)) FROM sys.dm_db_log_stats(drs.database_id) ls), '0')) FROM sys.dm_hadr_database_replica_states drs WHERE drs.is_local = 1"; }
 
 # Whether log position $1 >= $2: decimal numbers of any length (an LSN is numeric(25,0)); empty is the lowest.
 lsn_ge() {
@@ -134,9 +136,11 @@ lsn_ge() {
 # The primary SQL Server last knew, as each of the up replicas ($@) names it (the group's primary_replica, which a
 # restarted replica keeps while it resolves): the ordinal of the one all of them name, when it is up; else nothing.
 # Only the primary writes, so it has every commit even when a standby is behind and its own log can't be read yet.
-named_view() { q "$(host "$1")" "SELECT ISNULL(primary_replica, '') FROM sys.dm_hadr_availability_group_states"; }
+named_view() { QUERY_TIMEOUT=30 q "$(host "$1")" "SELECT ISNULL(primary_replica, '') FROM sys.dm_hadr_availability_group_states"; }
 named_primary() {
   local i name="" view
+  # Only with every replica up: with one down, the one that answers may not know of a failover its partner took.
+  [[ $# -eq $REPLICAS ]] || return 1
   for i in "$@"; do
     view=$(named_view "$i") || return 1
     [[ -n "$view" ]] || return 1

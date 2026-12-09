@@ -159,7 +159,7 @@ for n in 1 2 3 4; do
   echo "(drop $n, $(date +%T))"
   [[ $n = 4 ]] || { sleep 30; serve_deletes; }
 done
-restarted() { docker logs controller 2>&1 | grep -q "Restarting $p, the primary"; }
+restarted() { local logs; logs=$(docker logs controller 2>&1); grep -q "Restarting $p, the primary" <<< "$logs"; }
 wait_for 120 "the controller restarts it" restarted
 start_controller 20
 wait_for 300 "healthy again" healthy

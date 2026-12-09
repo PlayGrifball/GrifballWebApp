@@ -342,10 +342,10 @@ jobs:
   # bumping it; a major or minor bump is a Chart.yaml edit. Then signs it keyless with cosign (Sigstore),
   # as docker-publish.yml signs the images, and checks the signature.
   publish:
-    needs: [test, ag-collector, e2e]
+    needs: [test, ag-collector, ag-drill, e2e]
     # Only from master: a run started by hand on another branch (workflow_dispatch) tests, never publishes.
     # The status check is explicit, as for e2e: apk-archive skipped (its release published) would skip this too.
-    if: ${{ !cancelled() && needs.test.result == 'success' && needs.ag-collector.result == 'success' && needs.e2e.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/master' }}
+    if: ${{ !cancelled() && needs.test.result == 'success' && needs.ag-collector.result == 'success' && needs.ag-drill.result == 'success' && needs.e2e.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/master' }}
     runs-on: ubuntu-latest
     # A hung job fails after this rather than GitHub's 6 hours (under a minute usually)
     timeout-minutes: 15

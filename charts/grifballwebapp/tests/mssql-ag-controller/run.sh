@@ -123,6 +123,10 @@ case "$FAKE_SQLCMD_MODE" in
     # A server that takes the login and never answers the query: sqlcmd gives up after -t seconds, else waits.
     for ((i = 1; i < $#; i++)); do [[ "${!i}" = -t ]] && { echo "Sqlcmd: Error: Query timeout expired." >&2; exit 1; }; done
     sleep 20; exit 0 ;;
+  timeout)
+    echo "Sqlcmd: Error: Microsoft ODBC Driver 18 for SQL Server : Login timeout expired." >&2; exit 1 ;;
+  oom)
+    printf '%s\n' "Msg 701, Level 17, State 123, Server h, Line 1" "There is insufficient system memory in resource pool 'default' to run this query." >&2; exit 1 ;;
   error)
     printf '%s\n' "Msg 102, Level 15, State 1, Server h, Line 1" \
       "Incorrect syntax near '0x0200AABBCCDDEEFF00112233445566778899' and 0200AABBCCDDEEFF00112233445566778899." >&2
@@ -491,7 +495,7 @@ pa_reset; LSNS[0]='A|200'; LSNS[1]='A|200'; promote_any 0 1 >/dev/null
 check "equal logs, no last primary: the one last seen synchronized" "0|0" "$TRIED|$PROMOTED"
 pa_reset; LSNS[0]='A|100'; LSNS[1]='A|200'; REFUSES="1"; out=$(promote_any 0 1); rc=$?
 check "the one furthest ahead refused: not the one behind it, and says so" "1|1|1" "$rc|$([[ "$out" == *refused* && "$out" == *FAILOVER* ]] && echo 1)|$([[ "$TRIED" != *0* ]] && echo 1)"
-pa_reset; LSNS[0]='A|100'; LSNS[1]='A|200'; REFUSES="1"; promote_any 0 1 >/dev/null; TRIED=""
+
 pa_reset; LSNS[0]='A|200'; LSNS[1]='A|200'; REFUSES="0"; promote_any 0 1 >/dev/null
 check "equal logs, the first refused: the other, whose log is as long" "01|1" "$TRIED|$PROMOTED"
 pa_reset; REPLICAS=3; LSNS[0]='A|100'; LSNS[1]='A|200'; promote_any 0 1 >/dev/null
@@ -512,10 +516,14 @@ pa_reset; VIEWS=(grif-mssql-1 grif-mssql-1); LSNS[0]='A|200'; LSNS[1]='A|0'; REF
 check "it refuses: the other is not tried (it may be behind)" "1|" "$TRIED|$PROMOTED"
 pa_reset; VIEWS=(grif-mssql-0 grif-mssql-1); LSNS[0]='A|200'; LSNS[1]='A|100'; LABELS[grif-mssql-0|$SYNC_LABEL]=true
 check "the servers name different ones: not trusted, the logs and labels decide as before" "0" "$(candidates 0 1 | head -1)"
-pa_reset; VIEWS=(grif-mssql-1 grif-mssql-1); LSNS[0]='A|200'; LSNS[0]='A|200'; LABELS[grif-mssql-0|$SYNC_LABEL]=true
+pa_reset; VIEWS=(grif-mssql-1 grif-mssql-1); LSNS[0]='A|200'; LABELS[grif-mssql-0|$SYNC_LABEL]=true
 check "named, but not up (only the other answers): the labels decide as before" "0" "$(candidates 0)"
 pa_reset; VIEWS=("" ""); LSNS[0]='A|200'; LSNS[1]='A|100'
 check "none named: the logs decide as before" "0" "$(candidates 0 1 | head -1)"
+pa_reset; LABELS=(); VIEWS=(grif-mssql-0 grif-mssql-0); LSNS[0]='A|200'
+check "a replica down: the one that answers is not promoted on its own say-so (its partner may have newer commits)" "" "$(candidates 0)"
+check "the failover queries have timeouts (a replica that hangs after the up check never stops the loop)" 2 "$(grep -cE '^(named_view|lsns)\(\) \{ QUERY_TIMEOUT=30' "$here/../../files/mssql-ag-controller.sh")"
+check "log positions: the hardened one wherever there is one, the log's end only without (one unit for every replica)" 1 "$(grep -q 'NULLIF(CAST(CAST(drs.last_hardened_lsn' "$here/../../files/mssql-ag-controller.sh" && echo 1)"
 pa_reset; VIEWS=(grif-mssql-0 grif-mssql-0 ); LSNS[0]='A|0'; LSNS[1]='A|500'
 check "named and up, though its position is unreadable: it is the one" "0" "$(candidates 0 1)"
 
@@ -576,8 +584,10 @@ check "a replica whose endpoint setup fails doesn't end the pass" "" "$(grep -F 
 # A pause that begins after the up check stalls the pass in its own timeouts, so the primary is never seen missing:
 # every failed query to its host counts, once an episode.
 TF=$(mktemp); FAIL_LOG=$TF
-: >"$TF"; (. "$here/../../files/mssql-ag-controller.sh"; SQLCMD=$FAKE_SQLCMD; SA_PASSWORD=x; FAIL_LOG=$TF FAKE_SQLCMD_MODE=error q grif-mssql-1.svc "SELECT 1" >/dev/null 2>&1)
-check "a failed query leaves its host in the failure log" "grif-mssql-1.svc" "$(cat "$TF")"
+failed_host() { : >"$TF"; (. "$here/../../files/mssql-ag-controller.sh"; SQLCMD=$FAKE_SQLCMD; SA_PASSWORD=x; FAIL_LOG=$TF FAKE_SQLCMD_MODE=$1 q h1.svc "SELECT 1" >/dev/null 2>&1); cat "$TF"; }
+check "a connection that times out counts against its host" "h1.svc" "$(failed_host timeout)"
+check "so does SQL Server out of memory (error 701)" "h1.svc" "$(failed_host oom)"
+check "a SQL error that is no sign of a sick server does not" "" "$(failed_host error)"
 trouble() { echo "${1:-$(host 1)}" >"$TF"; note_trouble >/dev/null; }
 tr_reset() { sp_reset; : >"$TF"; }
 tr_reset; NOW=1000; trouble; NOW=1010; trouble
