@@ -32,6 +32,10 @@ die() {
     echo "--- $p: role $(role "$p"), labels $(label_of "$p" mssql-role)/$(label_of "$p" mssql-synchronized), rows $(rows "$p" 2>&1 | head -1)"
     sql "$p" "SELECT a.replica_server_name, c.database_name, c.is_failover_ready FROM sys.dm_hadr_database_replica_cluster_states c JOIN sys.availability_replicas a ON a.replica_id = c.replica_id" 2>&1 || true
   done
+  echo "--- positions the controller reads"
+  for p in grif-mssql-0 grif-mssql-1; do
+    echo "$p:"; sql "$p" "SELECT name, state_desc FROM sys.databases WHERE name = N'Drill'; SELECT drs.last_hardened_lsn FROM sys.dm_hadr_database_replica_states drs WHERE drs.is_local = 1; SELECT ls.log_end_lsn FROM sys.dm_db_log_stats(DB_ID(N'Drill')) ls" 2>&1 | head -12 || true
+  done
   echo "--- controller"
   docker logs -t controller 2>&1 | tail -150 | cut -c1-400
   exit 1
