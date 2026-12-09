@@ -920,6 +920,9 @@ STATE` and `VIEW ANY DEFINITION` on SQL Server, `pg_monitor` on PostgreSQL (`sql
 Prometheus Operator ServiceMonitor; `extraCollectorFiles` and `collectors` add queries of your own (a file or `collector_name` the same as a
 built-in collector's fails the render).
 
+**Memory.** `mssql_memory` reports the engine's memory target and committed memory, and how many out-of-memory
+failures it logged in the last 10 minutes (`mssql_out_of_memory_recent`).
+
 **Availability groups.** `mssql_availability_group` reads `sys.dm_hadr_availability_replica_states`,
 `sys.availability_replicas`, `sys.availability_groups` and `sys.dm_hadr_database_replica_states`. Every series is
 labeled `server` (the instance scraped), `ag`, `replica` and `availability_mode` (`SYNCHRONOUS_COMMIT`,

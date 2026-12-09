@@ -1,0 +1,40 @@
+# The database engine's memory, and its recent out-of-memory failures. The engine gets what is left of
+# MSSQL_MEMORY_LIMIT_MB after SQL Server's own platform layer, so its target can shrink over weeks of uptime until
+# queries fail with error 701; the container's memory and sql_exporter's other series don't show it.
+#
+# The server label is the instance the exporter reached (SERVERPROPERTY('ServerName')): with an availability group,
+# the primary only.
+#
+# Needs VIEW SERVER STATE, as mssql_standard does.
+collector_name: mssql_memory
+
+metrics:
+  - metric_name: mssql_engine_memory_target_bytes
+    type: gauge
+    help: 'Memory the database engine can grow to (committed_target_kb).'
+    key_labels: [server]
+    values: [target]
+    query_ref: mssql_engine_memory
+  - metric_name: mssql_engine_memory_committed_bytes
+    type: gauge
+    help: 'Memory the database engine has committed (committed_kb).'
+    key_labels: [server]
+    values: [committed]
+    query_ref: mssql_engine_memory
+  - metric_name: mssql_out_of_memory_recent
+    type: gauge
+    help: 'Out-of-memory records the engine logged in the last 10 minutes (RING_BUFFER_OOM).'
+    key_labels: [server]
+    values: [failures]
+    query_ref: mssql_engine_memory
+
+queries:
+  - query_name: mssql_engine_memory
+    query: |
+      SELECT
+        CAST(SERVERPROPERTY('ServerName') AS nvarchar(128)) AS [server],
+        i.committed_target_kb * 1024.0 AS [target],
+        i.committed_kb * 1024.0 AS [committed],
+        (SELECT COUNT(*) FROM sys.dm_os_ring_buffers r
+          WHERE r.ring_buffer_type = N'RING_BUFFER_OOM' AND i.ms_ticks - r.[timestamp] <= 600000) AS [failures]
+      FROM sys.dm_os_sys_info i
