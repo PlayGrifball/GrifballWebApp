@@ -1,0 +1,24 @@
+#!/bin/bash
+# The controller (files/mssql-ag-controller.sh) as the drill runs it: the Kubernetes API replaced by files under /state
+# (labels/<pod>/<label>; a pod's DELETE leaves delete/<pod> for run.sh, which restarts its container).
+set -u
+. /drill/mssql-ag-controller.sh
+mkdir -p /state/labels /state/delete
+api() {
+  local method=$1 pod=$2 body="" a f json=""; shift 2
+  for a in "$@"; do [[ "$a" = --body-data=* ]] && body=${a#--body-data=}; done
+  case "$method" in
+    GET)
+      for f in /state/labels/"$pod"/*; do [[ -f "$f" ]] && json="$json\"grif.playgrifball.com/${f##*/}\": \"$(<"$f")\", "; done
+      printf '{"kind": "Pod", "metadata": {"labels": {%s"app": "x"}}, "status": {"phase": "Running"}}\n' "$json" ;;
+    PATCH)
+      [[ "$body" =~ \"grif\.playgrifball\.com/([a-z-]+)\":\"([a-z]*)\" ]] || return 0
+      mkdir -p /state/labels/"$pod"; echo "${BASH_REMATCH[2]}" > /state/labels/"$pod"/"${BASH_REMATCH[1]}" ;;
+    DELETE) touch /state/delete/"$pod" ;;
+  esac
+}
+while true; do
+  HEALTHY=""; UP=(); WUP=""
+  reconcile
+  sleep "${INTERVAL:-5}"
+done

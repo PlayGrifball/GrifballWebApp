@@ -1,0 +1,147 @@
+#!/bin/bash
+# A failure drill: the controller (files/mssql-ag-controller.sh) running a real group - two SQL Servers and a
+# configuration-only witness in Docker - while the primary is broken on purpose:
+#   1. frozen: the standby takes over, and the old primary rejoins;
+#   2. the outage of 2026-12-09: a standby that fell behind but is still labeled synchronized, and the primary back
+#      with no labels. SQL Server must refuse the standby, and the controller must promote the copy with every commit;
+#   3. dropping out again and again, too briefly to fail over: the controller restarts it;
+#   4. left alone, it starts no seeding operations.
+# Needs Docker and yq (mikefarah). About ten minutes.
+#   bash charts/grifballwebapp/tests/mssql-ag-drill/run.sh
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+chart="$here/../.."
+image=$(yq '.mssql.image.repository + ":" + .mssql.image.tag' "$chart/values.yaml")
+net=ag-drill
+pw="Sa1-$(openssl rand -hex 12)"
+pods=(grif-mssql-0 grif-mssql-1 grif-mssql-w-0)
+failures=0
+
+cleanup() {
+  docker rm -f "${pods[@]}" controller >/dev/null 2>&1 || true
+  docker volume rm -f ag-drill-state >/dev/null 2>&1 || true
+  docker network rm "$net" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+ok() { echo "ok: $1"; }
+fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
+die() { echo "FAIL: $1"; docker logs controller 2>&1 | tail -80; exit 1; }
+
+sql() { docker exec "$1" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$pw" -b -h -1 -W -l 10 -t 30 -Q "SET NOCOUNT ON; $2"; }
+label_of() { docker exec controller cat "/state/labels/$1/$2" 2>/dev/null || true; }
+set_label() { docker exec controller bash -c "mkdir -p /state/labels/$1 && echo $3 > /state/labels/$1/$2"; }
+role() { sql "$1" "SELECT role_desc FROM sys.dm_hadr_availability_replica_states WHERE is_local = 1" 2>/dev/null || true; }
+primary() { local p; for p in grif-mssql-0 grif-mssql-1; do [[ "$(role "$p")" = PRIMARY ]] && { echo "$p"; return; }; done; }
+other() { [[ "$1" = grif-mssql-0 ]] && echo grif-mssql-1 || echo grif-mssql-0; }
+
+# What a deleted pod does: its container restarts, and the new pod has no labels.
+recreate() { docker exec controller rm -rf "/state/labels/$1" "/state/delete/$1"; docker restart -t 10 "$1" >/dev/null; }
+serve_deletes() {
+  local p
+  for p in grif-mssql-0 grif-mssql-1; do
+    if docker exec controller test -e "/state/delete/$p" 2>/dev/null; then echo "(the controller deleted $p)"; recreate "$p"; fi
+  done
+}
+# wait_for <seconds> <what> <command...>: until the command succeeds, restarting deleted pods meanwhile.
+wait_for() {
+  local end=$((SECONDS + $1)) what=$2; shift 2
+  while ((SECONDS < end)); do
+    serve_deletes
+    "$@" && { ok "$what"; return 0; }
+    sleep 3
+  done
+  die "$what (not within the time)"
+}
+healthy() {
+  local p s
+  p=$(primary); [[ -n "$p" ]] || return 1
+  s=$(other "$p")
+  [[ "$(label_of "$p" mssql-role)" = primary && "$(label_of "$s" mssql-synchronized)" = true ]] || return 1
+  [[ "$(sql "$p" "SELECT COUNT(*) FROM sys.dm_hadr_database_replica_states WHERE synchronization_state = 2" 2>/dev/null)" = 2 ]]
+}
+is_primary() { [[ "$(role "$1")" = PRIMARY ]]; }
+rows() { sql "$1" "SELECT COUNT(*) FROM Drill.dbo.T"; }
+
+start_controller() {
+  docker rm -f controller >/dev/null 2>&1 || true
+  docker volume create ag-drill-state >/dev/null
+  docker create --name controller --network "$net" -v ag-drill-state:/state --user root --entrypoint bash \
+    -e STS=grif-mssql -e SVC=sqlserver-replicas -e NAMESPACE=drill -e AG=grif -e MODE=SYNCHRONOUS_COMMIT \
+    -e LABEL=grif.playgrifball.com/mssql-role -e SA_PASSWORD="$pw" -e REPLICAS=2 -e AUTO=1 -e AFTER="$1" \
+    -e WITNESS=grif-mssql-w-0 -e WITNESS_SVC=witness -e INTERVAL=5 -e SICK_INTERVAL=60 \
+    "$image" /drill/controller.sh >/dev/null
+  docker cp "$here/." controller:/drill
+  docker cp "$chart/files/mssql-ag-controller.sh" controller:/drill/
+  docker start controller >/dev/null
+}
+start_sql() {
+  local svc=sqlserver-replicas
+  [[ "$1" = grif-mssql-w-0 ]] && svc=witness
+  docker run -d --name "$1" --hostname "$1" --network "$net" --network-alias "$1.$svc.drill.svc.cluster.local" \
+    -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$pw" -e MSSQL_PID="$2" -e MSSQL_ENABLE_HADR=1 --memory 3g "$image" >/dev/null
+}
+
+docker network create "$net" >/dev/null
+docker volume rm -f ag-drill-state >/dev/null 2>&1 || true
+start_sql grif-mssql-0 Developer
+start_sql grif-mssql-1 Developer
+start_sql grif-mssql-w-0 Express
+for p in "${pods[@]}"; do
+  for i in $(seq 1 90); do sql "$p" "SELECT 1" >/dev/null 2>&1 && break; [[ $i = 90 ]] && die "$p didn't start"; sleep 2; done
+done
+start_controller 20
+
+echo "--- the controller makes the group"
+wait_for 240 "a primary, labeled" is_primary grif-mssql-0
+sql grif-mssql-0 "CREATE DATABASE Drill"
+wait_for 240 "the database in the group, the standby synchronized" healthy
+sql grif-mssql-0 "CREATE TABLE Drill.dbo.T (i int)"
+sql grif-mssql-0 "INSERT Drill.dbo.T VALUES (1)"
+
+echo "--- 1. the primary freezes"
+p=$(primary); s=$(other "$p")
+docker pause "$p" >/dev/null
+wait_for 180 "the standby takes over" is_primary "$s"
+sql "$s" "INSERT Drill.dbo.T VALUES (2)"
+docker unpause "$p" >/dev/null
+wait_for 300 "the old primary rejoins, synchronized" healthy
+[[ "$(rows "$s")" = 2 ]] && ok "no row lost" || fail "rows: $(rows "$s")"
+
+echo "--- 2. a standby behind but labeled synchronized, the primary back with no labels"
+p=$(primary); s=$(other "$p")
+docker pause "$s" >/dev/null
+sleep 25
+sql "$p" "INSERT Drill.dbo.T VALUES (3)" || die "the primary couldn't commit without its standby"
+docker stop -t 30 "$p" >/dev/null
+docker unpause "$s" >/dev/null
+set_label "$s" mssql-synchronized true
+docker exec controller rm -rf "/state/labels/$p"
+docker start "$p" >/dev/null
+wait_for 300 "the copy with every commit is primary again" is_primary "$p"
+[[ "$(rows "$p")" = 3 ]] && ok "no row lost" || fail "rows: $(rows "$p")"
+docker logs controller 2>&1 | grep -q "promoting $s failed" && ok "SQL Server refused the standby that was behind" ||
+  echo "note: the standby was never tried"
+wait_for 300 "healthy again" healthy
+
+echo "--- 3. the primary keeps dropping out, too briefly to fail over"
+start_controller 600
+wait_for 120 "healthy under the new controller" healthy
+p=$(primary)
+for n in 1 2 3; do
+  docker pause "$p" >/dev/null; sleep 30; docker unpause "$p" >/dev/null
+  echo "(drop $n)"
+  [[ $n = 3 ]] || { sleep 30; serve_deletes; }
+done
+restarted() { docker logs controller 2>&1 | grep -q "Restarting $p, the primary"; }
+wait_for 120 "the controller restarts it" restarted
+start_controller 20
+wait_for 300 "healthy again" healthy
+[[ "$(rows "$(primary)")" = 3 ]] && ok "no row lost" || fail "rows: $(rows "$(primary)")"
+
+echo "--- 4. left alone, no seeding operations"
+seedings() { docker exec "$(primary)" grep -ac 'Transitioning from \[PENDING\]' /var/opt/mssql/log/errorlog || true; }
+sleep 30; before=$(seedings); sleep 60; after=$(seedings)
+[[ "$before" = "$after" ]] && ok "no new seeding operations" || fail "seeding operations went from $before to $after in a minute"
+
+[[ $failures -eq 0 ]] || die "$failures failed"
+echo "all passed"
