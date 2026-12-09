@@ -10,6 +10,15 @@ public partial class _20261209023635_BoundGamertagsAndRunQueriesSingleThreaded :
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
     {
+        // An older migration left a default on the column, under a name SQL Server made up: it has to go first
+        migrationBuilder.Sql("""
+            DECLARE @drop nvarchar(max) = N'';
+            SELECT @drop += N'ALTER TABLE ' + QUOTENAME(OBJECT_SCHEMA_NAME(d.parent_object_id)) + N'.' + QUOTENAME(OBJECT_NAME(d.parent_object_id)) + N' DROP CONSTRAINT ' + QUOTENAME(d.name) + N';'
+            FROM sys.default_constraints d JOIN sys.columns c ON c.object_id = d.parent_object_id AND c.column_id = d.parent_column_id
+            WHERE c.name = N'Gamertag' AND d.parent_object_id IN (OBJECT_ID(N'Xbox.XboxUsers'), OBJECT_ID(N'Recorded.GameParticipants'));
+            EXEC (@drop);
+            """);
+
         migrationBuilder.AlterColumn<string>(
             name: "Gamertag",
             schema: "Xbox",
