@@ -498,7 +498,7 @@ sp_reset() {
   OBJ[grif-mssql-1]=$(running_pod_json grif-mssql-1)
 }
 # One episode of "no primary" at time $1.
-episode() { NOW=$1; NO_PRIMARY_SINCE=$1; sick_primary 1 >>"$SP_LOG"; }
+episode() { NOW=$1; NO_PRIMARY_SINCE=$1; sick_primary 1 0 >>"$SP_LOG"; }
 SP_LOG=$(mktemp)
 DELP="api DELETE grif-mssql-1"
 sp_reset; episode 1000; episode 2300
@@ -509,18 +509,46 @@ sp_reset; episode 1000; episode 5000; episode 9000
 check "three times, hours apart: left alone" "" "$(changes)"
 sp_reset; LABELS[grif-mssql-0|$SYNC_LABEL]=false; episode 1000; episode 1100; episode 1200
 check "flapping with no synchronized standby: not restarted (it is still serving)" "" "$(changes)"
-sp_reset; LABELS[grif-mssql-0|$SYNC_LABEL]=false; NOW=1299; sick_primary "" >/dev/null
+sp_reset; LABELS[grif-mssql-0|$SYNC_LABEL]=false; NOW=1299; sick_primary "" 0 >/dev/null
 check "silent under five minutes: left alone" "" "$(changes)"
-NOW=1300; sick_primary "" >/dev/null
+NOW=1300; sick_primary "" 0 >/dev/null
 check "silent five minutes: restarted, synchronized standby or not" "$DELP" "$(changes)"
-: >"$CALLS_LOG"; OBJ[grif-mssql-1]=$(running_pod_json grif-mssql-1); NOW=2000; sick_primary "" >/dev/null
+: >"$CALLS_LOG"; OBJ[grif-mssql-1]=$(running_pod_json grif-mssql-1); NOW=2000; sick_primary "" 0 >/dev/null
 check "not again within the hour" "" "$(changes)"
-sp_reset; OBJ[grif-mssql-1]=$(running_pod_json grif-mssql-1 Pending); NOW=1400; sick_primary "" >/dev/null
+sp_reset; OBJ[grif-mssql-1]=$(running_pod_json grif-mssql-1 Pending); NOW=1400; sick_primary "" 0 >/dev/null
 check "a pod that isn't Running is the StatefulSet's to bring back" "" "$(changes)"
-sp_reset; unset "LABELS[grif-mssql-1|$LABEL]"; NOW=1400; sick_primary "" >/dev/null
+sp_reset; unset "LABELS[grif-mssql-1|$LABEL]"; NOW=1400; sick_primary "" 0 >/dev/null
 check "no pod labeled primary: nothing to restart" "" "$(changes)"
 rm -f "$SP_LOG"
-check "the reconcile's no-primary path restarts a sick primary, then promotes" 1 "$([[ "$rec" == *'sick_primary "$new"'*'promote_any "${up[@]}"'* ]] && echo 1)"
+check "the reconcile's no-primary path restarts a sick primary, then promotes" 1 "$([[ "$rec" == *'sick_primary "$new" "${up[@]}"'*'promote_any "${up[@]}"'* ]] && echo 1)"
+
+# --- review findings on the sick-primary restart ---
+sp_reset; NOW=1400; sick_primary "" 0 1 >/dev/null
+check "a primary that answers (back, waiting to be promoted) is not deleted: its label says it has every commit" "" "$(changes)"
+sp_reset; REPLICAS=3; LABELS[grif-mssql-0|$SYNC_LABEL]=false; NOW=1400; sick_primary "" 0 >/dev/null
+check "silent, another replica down too: not deleted (nothing could be proven current afterwards)" "" "$(changes)"
+sp_reset; AFTER=600; NOW=1400; sick_primary "" 0 >/dev/null
+check "a long afterSeconds: no restart before the failover delay has passed" "" "$(changes)"
+NOW=1870; sick_primary "" 0 >/dev/null
+check "and then after it" "$DELP" "$(changes)"
+unset AFTER
+sp_reset; ERR[DELETE grif-mssql-1]=1; NOW=1400; sick_primary "" 0 >/dev/null; unset "ERR[DELETE grif-mssql-1]"; : >"$CALLS_LOG"
+NOW=1430; sick_primary "" 0 >/dev/null
+check "a delete that failed is tried again, not counted for the hour" "$DELP" "$(changes)"
+reset
+check "automatic: a role that can't be read keeps the label" "" "$(role_label '')"
+terminating() { [[ " ${TERMINATING:-} " = *" ${1##*-} "* ]]; }
+pa_reset; TERMINATING=0; READY="1"; REFUSES=""; promote_any 0 1 >/dev/null
+check "a pod being deleted is never promoted, labeled or not" "" "$TRIED"
+unset TERMINATING
+pa_reset; READY=""; out=$(promote_any 0 1)
+check "a refused promotion says it was refused, not that none is synchronized" "1|" "$([[ "$out" == *refused* ]] && echo 1)|$([[ "$out" == *"no replica known to be synchronized"* ]] && echo 1)"
+# Every replica down: the silent timer starts over, so one that returns late isn't deleted at once.
+NO_PRIMARY_SINCE=$(q() { return 1; }; NO_PRIMARY_SINCE=1000; reconcile >/dev/null; echo "$NO_PRIMARY_SINCE")
+check "no SQL Server answering: the silent timer is reset" "" "$NO_PRIMARY_SINCE"
+rec=$(declare -f reconcile)
+check "the reconcile's up check and role query time out (a hung server never stops the loop)" 1 "$([[ "$rec" == *'QUERY_TIMEOUT=15 q "$h" "SELECT 1"'* && "$rec" == *'QUERY_TIMEOUT=30 q "$(host "$i")" "SELECT role_desc'* ]] && echo 1)"
+check "a replica whose endpoint setup fails doesn't end the pass" "" "$(grep -F 'ALL || return' <<< "$rec")"
 
 # --- seeding: granted when a replica needs it, not on every pass (each grant starts a seeding operation) ---
 seed() { : >"$CALLS_LOG"; MISSING=$1; grant_seeding h "$2"; call_lines | grep -c "GRANT CREATE ANY DATABASE"; }

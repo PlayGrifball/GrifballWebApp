@@ -106,13 +106,13 @@ GRANT CONNECT ON ENDPOINT::Hadr_endpoint TO ag_login"
 }
 
 # The role label for a replica in role $1: primary, secondary, or unknown (no role, RESOLVING, a failed join),
-# which neither Service selects. AUTO: nothing for RESOLVING, so a restarted primary keeps its label until it has a
+# which neither Service selects. AUTO: nothing for RESOLVING or a role that couldn't be read, so a restarted primary keeps its label until it has a
 # role again (pick_candidate looks for it).
 role_label() {
   case "$1" in
     PRIMARY) echo primary ;;
     SECONDARY) echo secondary ;;
-    *) [[ "$AUTO" = 1 && "$1" = RESOLVING ]] || echo unknown ;;
+    *) [[ "$AUTO" = 1 && ( "$1" = RESOLVING || -z "$1" ) ]] || echo unknown ;;
   esac
 }
 
@@ -222,7 +222,7 @@ replica_spec() { echo "N'$STS-$1' WITH (ENDPOINT_URL = N'TCP://$(host "$1"):5022
 
 # What it tells a person when no replica is safe to promote: the command, as the cluster manager.
 stuck_message() {
-  echo "no primary, and no replica known to be synchronized. Promote the one with the latest data by hand (README," \
+  echo "no primary, and ${1:-no replica known to be synchronized}. Promote the one with the latest data by hand (README," \
     "Automatic failover): sqlcmd -C -S localhost -U sa -Q \"EXEC sp_set_session_context @key = N'external_cluster'," \
     "@value = N'yes'; ALTER AVAILABILITY GROUP [$AG] FAILOVER\""
 }
@@ -497,43 +497,53 @@ failover_ready() {
 # AUTO, no primary: promotes one of the up replicas ($@). pick_candidate's choice first; its labels can be out of date,
 # so when SQL Server refuses it (or there is none) and every replica is up, any other it says is failover ready.
 promote_any() {
-  local c o
-  c=$(pick_candidate "$@")
-  [[ -n "$c" ]] && promote "$c" && return 0
-  if [[ $# -eq $REPLICAS ]]; then
-    for o in "$@"; do
+  local c o tried="" live=()
+  # Never a pod being deleted (a sick one still answers for its grace period).
+  for o in "$@"; do terminating "$STS-$o" || live+=("$o"); done
+  c=$(pick_candidate "${live[@]}")
+  if [[ -n "$c" ]]; then
+    promote "$c" && return 0
+    tried=1
+  fi
+  if [[ ${#live[@]} -eq $REPLICAS ]]; then
+    for o in "${live[@]}"; do
       [[ "$o" = "$c" ]] && continue
-      failover_ready "$o" && promote "$o" && return 0
+      failover_ready "$o" || continue
+      promote "$o" && return 0
+      tried=1
     done
   fi
-  stuck_message
+  stuck_message ${tried:+"SQL Server refused the promotion (the error above says why)"}
   return 1
 }
 
-# A sick primary (AUTO, no primary seen; $1: this episode just began): one that keeps dropping out, or stays silent,
+# A sick primary (AUTO, no primary seen; $1: this episode just began; then the replicas that answer): one that keeps dropping out, or stays silent,
 # and would otherwise never be restarted (SQL Server out of memory keeps running). The pod labeled primary is deleted
 # when it has dropped out SICK_STRIKES (3) times within SICK_WINDOW (an hour) and a standby was last seen
-# synchronized, or when there has been no primary for SICK_AFTER (300 s). At most once in SICK_INTERVAL (an hour).
+# synchronized, or when it has not answered, every other replica answering, for SICK_AFTER (afterSeconds + 270 s).
+# One that answers is left to promotion: deleting it would lose the label saying it has every commit. At most once in
+# SICK_INTERVAL (an hour).
 SICK_POD=""
 SICK_TIMES=()
 SICK_ACTED_AT=""
 sick_primary() {
-  local i t pod="" standby="" why="" json now recent=()
-  local strikes=${SICK_STRIKES:-3} window=${SICK_WINDOW:-3600} after=${SICK_AFTER:-300} interval=${SICK_INTERVAL:-3600}
+  local i t new=$1 pod="" standby="" why="" json now recent=() answering; shift
+  answering=" $* "
+  local strikes=${SICK_STRIKES:-3} window=${SICK_WINDOW:-3600} after=${SICK_AFTER:-$((${AFTER:-30} + 270))} interval=${SICK_INTERVAL:-3600}
   for i in $(pods); do [[ "$(getlabel "$STS-$i" "$LABEL")" = primary ]] && pod=$STS-$i; done
   [[ -n "$pod" ]] || return 1
   now=$(now_s)
   [[ "$pod" = "$SICK_POD" ]] || { SICK_POD=$pod; SICK_TIMES=(); }
   for t in "${SICK_TIMES[@]}"; do ((now - t < window)) && recent+=("$t"); done
-  [[ -n "$1" ]] && recent+=("$now")
+  [[ -n "$new" ]] && recent+=("$now")
   SICK_TIMES=("${recent[@]}")
   for i in $(pods); do
     [[ "$STS-$i" != "$pod" && "$(getlabel "$STS-$i" "$SYNC_LABEL")" = true ]] && standby=1
   done
   if [[ ${#recent[@]} -ge $strikes && -n "$standby" ]]; then
     why="it dropped out ${#recent[@]} times within ${window}s"
-  elif ((now - NO_PRIMARY_SINCE >= after)); then
-    why="no primary for $((now - NO_PRIMARY_SINCE))s"
+  elif ((now - NO_PRIMARY_SINCE >= after)) && [[ "$answering" != *" ${pod##*-} "* && $# -eq $((REPLICAS - 1)) ]]; then
+    why="not answering, no primary for $((now - NO_PRIMARY_SINCE))s"
   else
     return 1
   fi
@@ -542,10 +552,10 @@ sick_primary() {
   grep -q '"phase": *"Running"' <<< "$json" || return 1
   grep -q '"deletionTimestamp"' <<< "$json" && return 1
   echo "Restarting $pod, the primary: $why"
+  api_call DELETE "$pod" --header="Content-Type: application/json" --body-data='{"kind":"DeleteOptions","apiVersion":"v1","gracePeriodSeconds":30}' >/dev/null
+  [[ $? -eq 2 ]] && { echo "restarting $pod failed; trying again next pass"; return 1; }
   SICK_ACTED_AT=$now
   SICK_TIMES=()
-  api_call DELETE "$pod" --header="Content-Type: application/json" --body-data='{"kind":"DeleteOptions","apiVersion":"v1","gracePeriodSeconds":30}' >/dev/null
-  [[ $? -eq 2 ]] && echo "restarting $pod failed"
   return 0
 }
 
@@ -553,9 +563,10 @@ reconcile() {
   local i h db up=()
   for i in $(pods); do
     h=$(host "$i")
-    if q "$h" "SELECT 1" >/dev/null; then up+=("$i"); fi
+    if QUERY_TIMEOUT=15 q "$h" "SELECT 1" >/dev/null; then up+=("$i"); fi
   done
-  [[ ${#up[@]} -eq 0 ]] && { echo "no SQL Server is up"; return; }
+  # With none up nothing can be done, so the time without a primary starts over.
+  [[ ${#up[@]} -eq 0 ]] && { NO_PRIMARY_SINCE=""; echo "no SQL Server is up"; return; }
   # wprobe: the witness answers a query (10 s at most); wup: and its endpoint is set up (below).
   local wup="" wprobe=""
   if [[ "$AUTO" = 1 ]] && QUERY_TIMEOUT=10 q "$(whost)" "SELECT 1" >/dev/null; then wup=1; wprobe=1; fi
@@ -571,7 +582,8 @@ reconcile() {
     src=0
   fi
   for i in "${up[@]}"; do
-    endpoint "$(host "$src")" "$(host "$i")" ALL || return
+    # One that fails (a sick server) must not end the pass before the failover steps.
+    endpoint "$(host "$src")" "$(host "$i")" ALL || true
   done
   # The witness holds no databases (Express): its endpoint is a witness's.
   if [[ -n "$wup" ]]; then QUERY_TIMEOUT=30 endpoint "$(host "$src")" "$(whost)" WITNESS || wup=""; fi
@@ -611,7 +623,7 @@ reconcile() {
   local primary="" role seq primaries=()
   declare -A roleOf seqOf
   for i in "${up[@]}"; do
-    role=$(q "$(host "$i")" "SELECT role_desc FROM sys.dm_hadr_availability_replica_states WHERE is_local = 1")
+    role=$(QUERY_TIMEOUT=30 q "$(host "$i")" "SELECT role_desc FROM sys.dm_hadr_availability_replica_states WHERE is_local = 1")
     roleOf[$i]=$role
     if [[ "$role" = PRIMARY ]]; then primary=$i; primaries+=("$i"); fi
   done
@@ -659,7 +671,7 @@ reconcile() {
       local now new=""; now=$(now_s)
       [[ -z "$NO_PRIMARY_SINCE" ]] && new=1
       NO_PRIMARY_SINCE=${NO_PRIMARY_SINCE:-$now}
-      sick_primary "$new" && return
+      sick_primary "$new" "${up[@]}" && return
       if [[ $((now - NO_PRIMARY_SINCE)) -lt "$AFTER" ]]; then
         echo "no primary for $((now - NO_PRIMARY_SINCE))s; failing over after ${AFTER}s"
         return
