@@ -61,6 +61,8 @@ healthy() {
 }
 is_primary() { [[ "$(role "$1")" = PRIMARY ]]; }
 rows() { sql "$1" "SELECT COUNT(*) FROM Drill.dbo.T"; }
+# A write as the app makes one: tried until it is taken (a database takes a moment to open after a failover).
+insert() { sql "$1" "INSERT Drill.dbo.T VALUES ($2)" >/dev/null 2>&1; }
 
 start_controller() {
   docker rm -f controller >/dev/null 2>&1 || true
@@ -96,13 +98,13 @@ wait_for 240 "a primary, labeled" is_primary grif-mssql-0
 sql grif-mssql-0 "CREATE DATABASE Drill"
 wait_for 240 "the database in the group, the standby synchronized" healthy
 sql grif-mssql-0 "CREATE TABLE Drill.dbo.T (i int)"
-sql grif-mssql-0 "INSERT Drill.dbo.T VALUES (1)"
+wait_for 60 "a row written" insert grif-mssql-0 1
 
 echo "--- 1. the primary freezes"
 p=$(primary); s=$(other "$p")
 docker pause "$p" >/dev/null
 wait_for 180 "the standby takes over" is_primary "$s"
-sql "$s" "INSERT Drill.dbo.T VALUES (2)"
+wait_for 90 "the new primary takes writes" insert "$s" 2
 docker unpause "$p" >/dev/null
 wait_for 300 "the old primary rejoins, synchronized" healthy
 [[ "$(rows "$s")" = 2 ]] && ok "no row lost" || fail "rows: $(rows "$s")"
@@ -111,7 +113,7 @@ echo "--- 2. a standby behind but labeled synchronized, the primary back with no
 p=$(primary); s=$(other "$p")
 docker pause "$s" >/dev/null
 sleep 25
-sql "$p" "INSERT Drill.dbo.T VALUES (3)" || die "the primary couldn't commit without its standby"
+wait_for 60 "the primary commits without its standby" insert "$p" 3
 docker stop -t 30 "$p" >/dev/null
 docker unpause "$s" >/dev/null
 set_label "$s" mssql-synchronized true
