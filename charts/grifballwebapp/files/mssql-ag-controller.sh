@@ -511,7 +511,7 @@ promote_any() {
 }
 
 # A sick primary (AUTO, no primary seen; $1: this episode just began): one that keeps dropping out, or stays silent,
-# and would otherwise never be restarted (SQL Server out of memory keeps running). The pod labelled primary is deleted
+# and would otherwise never be restarted (SQL Server out of memory keeps running). The pod labeled primary is deleted
 # when it has dropped out SICK_STRIKES (3) times within SICK_WINDOW (an hour) and a standby was last seen
 # synchronized, or when there has been no primary for SICK_AFTER (300 s). At most once in SICK_INTERVAL (an hour).
 SICK_POD=""

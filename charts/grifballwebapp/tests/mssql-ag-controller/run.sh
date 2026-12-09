@@ -477,19 +477,19 @@ check "jstr reads compact JSON" node-b "$(jstr nodeName <<< '{"spec":{"nodeName"
 check "jstr skips managed fields' names" node-b "$(flat <<< "$(pod_json grif-mssql-1 node-b)" | jstr nodeName)"
 
 # --- promote_any: a refused promotion (a label out of date) doesn't stop it: SQL Server's own answer is next ---
-# The incident of 2026-12-09: replica 0 still labelled synchronized but refused (Msg 41142), replica 1 recreated (no
+# The incident of 2026-12-09: replica 0 still labeled synchronized but refused (Msg 41142), replica 1 recreated (no
 # labels) and failover ready.
 pa_reset() { reset; PROMOTED=""; TRIED=""; READY="1"; REFUSES="0"; LABELS[grif-mssql-0|$SYNC_LABEL]=true; }
 promote() { TRIED="$TRIED$1"; [[ " $REFUSES " != *" $1 "* ]] && PROMOTED=$1; }
 failover_ready() { [[ " $READY " = *" $1 "* ]]; }
 pa_reset; promote_any 0 1 >/dev/null
-check "the labelled one refused, every replica up: the one SQL Server says is ready" "01|1" "$TRIED|$PROMOTED"
+check "the labeled one refused, every replica up: the one SQL Server says is ready" "01|1" "$TRIED|$PROMOTED"
 pa_reset; READY=""; out=$(promote_any 0 1); rc=$?
 check "none ready: fails and tells a person how" "1|1" "$rc|$([[ "$out" == *"FAILOVER"* ]] && echo 1)"
 pa_reset; REPLICAS=3; promote_any 0 1 >/dev/null
 check "a replica down (it may be ahead): no other one is tried" "0|" "$TRIED|$PROMOTED"
 pa_reset; REFUSES=""; promote_any 0 1 >/dev/null
-check "the labelled one accepts: nothing else tried" "0|0" "$TRIED|$PROMOTED"
+check "the labeled one accepts: nothing else tried" "0|0" "$TRIED|$PROMOTED"
 
 # --- sick_primary: a primary that keeps failing, or stays silent, is restarted ---
 sp_reset() {
@@ -518,7 +518,7 @@ check "not again within the hour" "" "$(changes)"
 sp_reset; OBJ[grif-mssql-1]=$(running_pod_json grif-mssql-1 Pending); NOW=1400; sick_primary "" >/dev/null
 check "a pod that isn't Running is the StatefulSet's to bring back" "" "$(changes)"
 sp_reset; unset "LABELS[grif-mssql-1|$LABEL]"; NOW=1400; sick_primary "" >/dev/null
-check "no pod labelled primary: nothing to restart" "" "$(changes)"
+check "no pod labeled primary: nothing to restart" "" "$(changes)"
 rm -f "$SP_LOG"
 check "the reconcile's no-primary path restarts a sick primary, then promotes" 1 "$([[ "$rec" == *'sick_primary "$new"'*'promote_any "${up[@]}"'* ]] && echo 1)"
 
