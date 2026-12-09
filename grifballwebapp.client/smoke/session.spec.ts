@@ -1,16 +1,27 @@
-import type { BrowserContext } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 import { Api } from './api';
 import { expect, headerName, hydrated, login, secondBrowser, test, withoutScripts } from './fixtures';
 import { createLeague, newUser, smokeTag, type League } from './league';
 
 // The cookie session and the pages the server renders for it, on the real server: the session
 // cookie, logging out, a visitor's and a signed-in user's page as the server sends them, two users
-// side by side, antiforgery, the theme picker, and the possible matches a visitor sees.
+// side by side, antiforgery, the theme editor, and the possible matches a visitor sees.
 
 const SESSION_COOKIE = '__Host-Grifball';
 
 const sessionCookie = async (context: BrowserContext) =>
   (await context.cookies()).find(c => c.name === SESSION_COOKIE);
+
+/**
+ * Signs the page in as a new user of the test's own, for a test that signs out. Signing out ends every session the
+ * user has (the server changes their security stamp), so as a smoke user it would also end the sessions of the tests
+ * running beside this one, whose next hub connection is then refused with "Your session has ended".
+ */
+async function loginAsThrowaway(page: Page, baseUrl: string, admin: Api): Promise<void> {
+  const { credentials, api } = await newUser(baseUrl, admin, `smoke-${smokeTag()}-out`);
+  await api.dispose();
+  await login(page, credentials);
+}
 
 /** What the app shows as this user's name (no display name: the user name). */
 async function shownName(admin: Api, userID: number): Promise<string> {
@@ -32,8 +43,8 @@ test.describe('session', () => {
   });
   test.afterAll(async () => league?.close());
 
-  test('signing in sets an HttpOnly, Secure session cookie; logging out clears it', async ({ page, smoke, consoleErrors: _watching }) => {
-    await login(page, smoke[0]);
+  test('signing in sets an HttpOnly, Secure session cookie; logging out clears it', async ({ page, baseUrl, admin, consoleErrors: _watching }) => {
+    await loginAsThrowaway(page, baseUrl, admin);
     const cookie = await sessionCookie(page.context());
     expect(cookie, 'the session cookie').toBeDefined();
     expect(cookie!.httpOnly).toBe(true);
@@ -50,8 +61,8 @@ test.describe('session', () => {
     expect((await page.request.get('/api/identity/me')).status()).toBe(204);
   });
 
-  test('logging out from the user chip\'s menu ends the session and goes home', async ({ page, smoke, consoleErrors: _watching }) => {
-    await login(page, smoke[0]);
+  test('logging out from the user chip\'s menu ends the session and goes home', async ({ page, baseUrl, admin, consoleErrors: _watching }) => {
+    await loginAsThrowaway(page, baseUrl, admin);
     await page.goto(`/season/${league.seasonID}`);
     const chip = page.locator('button.hud-user');
     await chip.click();
@@ -158,18 +169,33 @@ test.describe('session', () => {
     expect(after.displayName).toBe(displayName);
   });
 
-  test('the theme dialog applies a color, "Reset to Archive Vault" puts the default back, and Close closes it', async ({ page, consoleErrors: _watching }) => {
+  test('the profile\'s theme editor shows the account\'s theme, applies a color, and "Reset to Archive Vault" puts the default back', async ({ page, admin, baseUrl, consoleErrors: _watching }) => {
     const variable = (name: string) => page.evaluate(n => getComputedStyle(document.documentElement).getPropertyValue(n).trim().toLowerCase(), name);
-    // On a phone, where the dialog takes the whole screen
+    // On a phone
     await page.setViewportSize({ width: 360, height: 640 });
     await page.goto('/');
-    const opener = page.getByRole('button', { name: 'Theme icon' });
-    await opener.click();
-    const dialog = page.getByRole('dialog');
-    const picker = dialog.locator('app-palette').first().locator('input');
-    await expect(picker).toBeVisible();
     await expect.poll(() => variable('--primary')).not.toBe('');
     const defaults = { seed: await variable('--primary'), shade: await variable('--primary-40') };
+
+    // A user of the test's own: the editor saves what it is given to the account
+    const { credentials, user, api } = await newUser(baseUrl, admin, `smoke-${smokeTag()}-theme`);
+    try {
+      const noneSaved = page.waitForResponse(r => /\/api\/me\/theme$/i.test(r.url()));
+      await login(page, credentials);
+      await noneSaved;
+      // A theme saved from another device: once it shows, the editor has what the account has, and won't replace
+      // what is typed next
+      await api.post('setMyTheme', 'me/theme', {
+        era: '', font: 'Rajdhani', primary: '#3366ff', secondary: '#2C3344', tertiary: '#E6C15A',
+        neutral: '#6B768F', neutralVariant: '#5C667D', error: '#E5484D',
+      });
+    } finally {
+      await api.dispose();
+    }
+    await page.goto(`/profile/${user.userID}`);
+    const picker = page.locator('app-theme app-palette').first().locator('input');
+    await expect(picker).toBeVisible();
+    await expect.poll(() => variable('--primary')).toBe('#3366ff');
 
     await picker.fill('#ff3366');
     await picker.press('Enter');
@@ -180,11 +206,8 @@ test.describe('session', () => {
     await expect.poll(() => variable('--primary')).toBe(defaults.seed);
     await expect.poll(() => variable('--primary-40')).toBe(defaults.shade);
 
-    // Nothing wider than the phone, and the Close button closes it, focus back on the palette button
+    // Nothing wider than the phone
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
-    await dialog.getByRole('button', { name: 'Close' }).click();
-    await expect(dialog).toHaveCount(0);
-    await expect(opener).toBeFocused();
   });
 
   test('a visitor sees the possible matches on a match page', async ({ page, playwright, baseUrl, consoleErrors: _watching }) => {
