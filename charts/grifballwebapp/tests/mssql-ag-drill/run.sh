@@ -150,14 +150,14 @@ wait_for 400 "the copy with every commit is primary again" is_primary "$p"
 start_controller 20
 wait_for 300 "healthy again" healthy
 
-echo "--- 3. the primary keeps dropping out, too briefly to fail over"
+echo "--- 3. the primary keeps dropping out, too briefly to fail over (a drop that lands mid-pass doesn't count: four)"
 start_controller 600
 wait_for 120 "healthy under the new controller" healthy
 p=$(primary)
-for n in 1 2 3; do
+for n in 1 2 3 4; do
   docker pause "$p" >/dev/null; sleep 30; docker unpause "$p" >/dev/null
-  echo "(drop $n)"
-  [[ $n = 3 ]] || { sleep 30; serve_deletes; }
+  echo "(drop $n, $(date +%T))"
+  [[ $n = 4 ]] || { sleep 30; serve_deletes; }
 done
 restarted() { docker logs controller 2>&1 | grep -q "Restarting $p, the primary"; }
 wait_for 120 "the controller restarts it" restarted
