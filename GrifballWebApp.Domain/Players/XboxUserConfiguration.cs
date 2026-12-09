@@ -10,6 +10,9 @@ public class XboxUserConfiguration : IEntityTypeConfiguration<XboxUser>
 
         entity.HasKey(e => e.XboxUserID);
 
+        // Bounded: the season stats group by it, and SQL Server reserves memory by a column's type, not its values
+        entity.Property(e => e.Gamertag).HasMaxLength(100);
+
         // Value always comes from 343
         entity.Property(e => e.XboxUserID).ValueGeneratedNever();
         // Worked out from its past gamertags, not stored

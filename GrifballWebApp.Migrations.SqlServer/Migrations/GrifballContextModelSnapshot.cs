@@ -16,7 +16,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261207022530_AddMmrChanges";
+    public override string LastMigrationId => "20261209023635_BoundGamertagsAndRunQueriesSingleThreaded";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -701,7 +701,8 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
 
                 b.Property<string>("Gamertag")
                     .IsRequired()
-                    .HasColumnType("nvarchar(max)");
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
 
                 b.Property<int?>("Goals")
                     .HasColumnType("int");
@@ -5194,7 +5195,8 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
 
                 b.Property<string>("Gamertag")
                     .IsRequired()
-                    .HasColumnType("nvarchar(max)");
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
 
                 b.Property<DateTime>("ModifiedAt")
                     .HasColumnType("datetime2");

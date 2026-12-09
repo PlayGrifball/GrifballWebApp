@@ -48,7 +48,7 @@ public partial class EntityConfigurationUnitTests
             Assert.That(entity.IsTemporal(), Is.True);
             Assert.That(KeyOf(entity), Is.EqualTo(new List<string> { nameof(RecordedGameParticipant.RecordedGameParticipantID) }));
             Assert.That((NullableOf(entity, nameof(RecordedGameParticipant.Gamertag)), Property(entity, nameof(RecordedGameParticipant.Gamertag)).GetMaxLength()),
-                Is.EqualTo(((bool?)false, (int?)null)), "Xbox.XboxUsers.Gamertag's type, which it is UNION ALLed with");
+                Is.EqualTo(((bool?)false, (int?)100)), "Xbox.XboxUsers.Gamertag's type, which it is UNION ALLed with; bounded, as an unbounded one makes the stats reserve far more memory");
             var byGame = ForeignKeyOf(entity, nameof(RecordedGameParticipant.RecordedGame));
             var byTeam = ForeignKeyOf(entity, nameof(RecordedGameParticipant.RecordedGameTeam));
             var byUser = ForeignKeyOf(entity, nameof(RecordedGameParticipant.User));
