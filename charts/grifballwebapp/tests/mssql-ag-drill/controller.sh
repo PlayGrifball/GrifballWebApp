@@ -20,6 +20,7 @@ api() {
       [[ "$body" =~ \"grif\.playgrifball\.com/([a-z-]+)\":\"([a-z]*)\" ]] || return 0
       mkdir -p /state/labels/"$pod"; echo "${BASH_REMATCH[2]}" > /state/labels/"$pod"/"${BASH_REMATCH[1]}" ;;
     DELETE) touch /state/delete/"$pod" ;;
+    *) return 1 ;;
   esac
 }
 while true; do
