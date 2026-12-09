@@ -754,7 +754,7 @@ public class ProgramStartupTests
             Assert.That(paths.GetProperty("/identity/login").GetProperty("post").TryGetProperty("security", out _), Is.False, "[AllowAnonymous]");
             var required = paths.GetProperty("/identity/access-tokens").GetProperty("get").GetProperty("security")
                 .EnumerateArray().SelectMany(r => r.EnumerateObject()).Select(p => p.Name);
-            Assert.That(required, Is.EqualTo(new[] { "Bearer" }), "[Authorize] on the controller");
+            Assert.That(required.Single(), Is.EqualTo("Bearer"), "[Authorize] on the controller");
             Assert.That(root.GetProperty("components").GetProperty("securitySchemes").TryGetProperty("Bearer", out _), Is.True);
         }
     }
