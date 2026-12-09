@@ -735,6 +735,31 @@ public class ProgramStartupTests
     }
 
     /// <summary>
+    /// The document asks for the Bearer token on operations that require sign-in only. A requirement naming a scheme the
+    /// document doesn't define (the names are case-sensitive) is written as {}, and Swagger UI doesn't send the token.
+    /// </summary>
+    [Test]
+    public async Task OpenApiDocument_Should_RequireTheBearerToken_OnlyWhereSignInIsRequired()
+    {
+        await using var factory = new StartupFactory(NormalModeSettings(), removeDiscordHostedServices: true);
+        using var client = factory.CreateClient();
+
+        using var document = System.Text.Json.JsonDocument.Parse(await client.GetStringAsync("/swagger/v1/swagger.json"));
+        var root = document.RootElement;
+        var paths = root.GetProperty("paths");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(root.TryGetProperty("security", out _), Is.False, "No requirement on everything");
+            Assert.That(paths.GetProperty("/identity/login").GetProperty("post").TryGetProperty("security", out _), Is.False, "[AllowAnonymous]");
+            var required = paths.GetProperty("/identity/access-tokens").GetProperty("get").GetProperty("security")
+                .EnumerateArray().SelectMany(r => r.EnumerateObject()).Select(p => p.Name);
+            Assert.That(required.Single(), Is.EqualTo("Bearer"), "[Authorize] on the controller");
+            Assert.That(root.GetProperty("components").GetProperty("securitySchemes").TryGetProperty("Bearer", out _), Is.True);
+        }
+    }
+
+    /// <summary>
     /// The OpenAPI document equals the one the client is generated from (grifballwebapp.client/openapi.json), so a change
     /// to the API changes the client in the same PR. Its "servers" become the relative "/api" (OpenApiSnapshot.Normalize).
     /// To update the file, run this test with GRIF_UPDATE_OPENAPI=1, or take openapi.json from the failed run's test
