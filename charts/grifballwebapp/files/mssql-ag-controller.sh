@@ -480,6 +480,75 @@ promote() {
   NO_PRIMARY_SINCE=""
 }
 
+# Lets the replica at host $1 take databases by automatic seeding, when it needs to: just joined ($2), or lacking one
+# of the group's. Not every pass: each grant starts a seeding operation on the primary, thousands a day.
+grant_seeding() {
+  local missing=0
+  [[ -n "$2" ]] || missing=$(q "$1" "SELECT COUNT(*) FROM sys.availability_databases_cluster c WHERE NOT EXISTS (SELECT 1 FROM sys.dm_hadr_database_replica_states s WHERE s.is_local = 1 AND s.group_database_id = c.group_database_id)")
+  [[ -n "$2" || "$missing" =~ ^[1-9] ]] || return 0
+  q "$1" "ALTER AVAILABILITY GROUP [$AG] GRANT CREATE ANY DATABASE" >/dev/null
+}
+
+# Whether SQL Server on replica $1 says it can take over with every commit, in every database of the group.
+failover_ready() {
+  [[ "$(q "$(host "$1")" "SELECT CASE WHEN COUNT(*) > 0 AND MIN(CAST(c.is_failover_ready AS int)) = 1 THEN 1 ELSE 0 END FROM sys.dm_hadr_database_replica_cluster_states c JOIN sys.availability_replicas ar ON ar.replica_id = c.replica_id WHERE ar.replica_server_name = N'$STS-$1'")" = 1 ]]
+}
+
+# AUTO, no primary: promotes one of the up replicas ($@). pick_candidate's choice first; its labels can be out of date,
+# so when SQL Server refuses it (or there is none) and every replica is up, any other it says is failover ready.
+promote_any() {
+  local c o
+  c=$(pick_candidate "$@")
+  [[ -n "$c" ]] && promote "$c" && return 0
+  if [[ $# -eq $REPLICAS ]]; then
+    for o in "$@"; do
+      [[ "$o" = "$c" ]] && continue
+      failover_ready "$o" && promote "$o" && return 0
+    done
+  fi
+  stuck_message
+  return 1
+}
+
+# A sick primary (AUTO, no primary seen; $1: this episode just began): one that keeps dropping out, or stays silent,
+# and would otherwise never be restarted (SQL Server out of memory keeps running). The pod labelled primary is deleted
+# when it has dropped out SICK_STRIKES (3) times within SICK_WINDOW (an hour) and a standby was last seen
+# synchronized, or when there has been no primary for SICK_AFTER (300 s). At most once in SICK_INTERVAL (an hour).
+SICK_POD=""
+SICK_TIMES=()
+SICK_ACTED_AT=""
+sick_primary() {
+  local i t pod="" standby="" why="" json now recent=()
+  local strikes=${SICK_STRIKES:-3} window=${SICK_WINDOW:-3600} after=${SICK_AFTER:-300} interval=${SICK_INTERVAL:-3600}
+  for i in $(pods); do [[ "$(getlabel "$STS-$i" "$LABEL")" = primary ]] && pod=$STS-$i; done
+  [[ -n "$pod" ]] || return 1
+  now=$(now_s)
+  [[ "$pod" = "$SICK_POD" ]] || { SICK_POD=$pod; SICK_TIMES=(); }
+  for t in "${SICK_TIMES[@]}"; do ((now - t < window)) && recent+=("$t"); done
+  [[ -n "$1" ]] && recent+=("$now")
+  SICK_TIMES=("${recent[@]}")
+  for i in $(pods); do
+    [[ "$STS-$i" != "$pod" && "$(getlabel "$STS-$i" "$SYNC_LABEL")" = true ]] && standby=1
+  done
+  if [[ ${#recent[@]} -ge $strikes && -n "$standby" ]]; then
+    why="it dropped out ${#recent[@]} times within ${window}s"
+  elif ((now - NO_PRIMARY_SINCE >= after)); then
+    why="no primary for $((now - NO_PRIMARY_SINCE))s"
+  else
+    return 1
+  fi
+  [[ -n "$SICK_ACTED_AT" ]] && ((now - SICK_ACTED_AT < interval)) && return 1
+  json=$(api_call GET "$pod" | flat)
+  grep -q '"phase": *"Running"' <<< "$json" || return 1
+  grep -q '"deletionTimestamp"' <<< "$json" && return 1
+  echo "Restarting $pod, the primary: $why"
+  SICK_ACTED_AT=$now
+  SICK_TIMES=()
+  api_call DELETE "$pod" --header="Content-Type: application/json" --body-data='{"kind":"DeleteOptions","apiVersion":"v1","gracePeriodSeconds":30}' >/dev/null
+  [[ $? -eq 2 ]] && echo "restarting $pod failed"
+  return 0
+}
+
 reconcile() {
   local i h db up=()
   for i in $(pods); do
@@ -521,10 +590,12 @@ reconcile() {
   fi
   for i in "${up[@]}"; do
     h=$(host "$i")
+    local joined=""
     if [[ "$(q "$h" "SELECT COUNT(*) FROM sys.availability_groups WHERE name = '$AG'")" != 1 ]]; then
       q "$h" "ALTER AVAILABILITY GROUP [$AG] JOIN WITH (CLUSTER_TYPE = $CT)" || continue
+      joined=1
     fi
-    q "$h" "ALTER AVAILABILITY GROUP [$AG] GRANT CREATE ANY DATABASE" >/dev/null
+    grant_seeding "$h" "$joined"
   done
   if [[ "$AUTO" = 1 ]]; then
     # The type is fixed when the group is made: one made before automatic failover was on stays manual.
@@ -585,17 +656,16 @@ reconcile() {
       [[ " ${up[*]} " = *" $i "* ]] || setlabel "$STS-$i" "$SYNC_LABEL" false 2>/dev/null
     done
     if [[ -z "$primary" ]]; then
-      local now; now=$(date +%s)
+      local now new=""; now=$(now_s)
+      [[ -z "$NO_PRIMARY_SINCE" ]] && new=1
       NO_PRIMARY_SINCE=${NO_PRIMARY_SINCE:-$now}
+      sick_primary "$new" && return
       if [[ $((now - NO_PRIMARY_SINCE)) -lt "$AFTER" ]]; then
         echo "no primary for $((now - NO_PRIMARY_SINCE))s; failing over after ${AFTER}s"
         return
       fi
-      local c
-      c=$(pick_candidate "${up[@]}")
       [[ -z "$wup" ]] && echo "the witness is down: a promotion needs it unless every replica is up"
-      if [[ -z "$c" ]]; then stuck_message; fi
-      if [[ -z "$c" ]] || ! promote "$c"; then
+      if ! promote_any "${up[@]}"; then
         # No promotion: if it lacks the witness's vote, a witness that doesn't answer on a Running pod is restarted.
         witness_recovery "" "$wprobe"
       fi

@@ -469,10 +469,15 @@ controller its cluster manager, in place of Pacemaker. It needs `availabilityMod
   majority also fences: a primary cut off from the other two can't commit, so nothing is written on the losing side.
 - **A lost primary.** With no replica claiming the primary role for `afterSeconds` (30), the controller promotes
   one (`ALTER AVAILABILITY GROUP ... FAILOVER`, never the forced kind): the last primary if it is back, else a
-  secondary it last saw synchronized (labeled `grif.playgrifball.com/mssql-synchronized: "true"`), else, with every
-  replica up (all restarted at once, so the labels are gone), the one whose log goes furthest in every database. It
+  secondary it last saw synchronized (labeled `grif.playgrifball.com/mssql-synchronized: "true"`). With every
+  replica up it also tries any other that SQL Server says is failover ready, when the first is refused (a label can be
+  out of date); and with no labels at all (all restarted at once), the one whose log goes furthest in every database. It
   moves the `primary` label, so the `sqlserver` Service follows. With none of those it waits for you, and its log
   prints the command: promoting a replica that may be behind would lose commits.
+- **A sick primary.** SQL Server out of memory keeps running: it drops out and comes back, or stops answering for
+  good, and nothing else restarts it. The controller deletes the pod labeled `primary` when it has dropped out three
+  times within an hour and a secondary was last seen synchronized, or when there has been no primary for five
+  minutes. At most once an hour.
 - **A primary shutting down** (a drain, an update) hands over first: the controller promotes a synchronized
   secondary as soon as it sees the pod terminating, and the primary's `preStop` waits (up to half of
   `mssql.terminationGracePeriodSeconds`) until it is no longer primary before `SHUTDOWN`. A replica is only Ready as

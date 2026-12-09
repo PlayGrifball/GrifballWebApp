@@ -448,7 +448,7 @@ check "and says why" 1 "$([[ "$OUT" == *"there is no primary"* ]] && echo 1)"
 check "and not again within ten minutes" "" "$(changes)"
 w_reset; run_wr_noprimary 1; NOW=1120; run_wr_noprimary 1
 check "no primary, the witness answering: left alone" "" "$(all_calls)"
-check "the reconcile's no-primary path does it after its promotion attempt" 1 "$(r=${rec#*'promote "$c"'}; [[ "$r" == *'witness_recovery "" "$wprobe"'* ]] && echo 1)"
+check "the reconcile's no-primary path does it after its promotion attempt" 1 "$(r=${rec#*'promote_any "${up[@]}"'}; [[ "$r" == *'witness_recovery "" "$wprobe"'* ]] && echo 1)"
 
 # --- remove_replica: out of the group, then its data claim (only its data: backups stay) ---
 rb_reset; ph=primary-host; OBJ[persistentvolumeclaims/mssql-data-grif-mssql-2]=x; remove_replica grif-mssql-2 >/dev/null
@@ -475,6 +475,61 @@ check "no listing (the query failed): nothing" "" "$(all_calls)"
 # --- jstr: a field of the API's JSON, compact or pretty ---
 check "jstr reads compact JSON" node-b "$(jstr nodeName <<< '{"spec":{"nodeName":"node-b"}}')"
 check "jstr skips managed fields' names" node-b "$(flat <<< "$(pod_json grif-mssql-1 node-b)" | jstr nodeName)"
+
+# --- promote_any: a refused promotion (a label out of date) doesn't stop it: SQL Server's own answer is next ---
+# The incident of 2026-12-09: replica 0 still labelled synchronized but refused (Msg 41142), replica 1 recreated (no
+# labels) and failover ready.
+pa_reset() { reset; PROMOTED=""; TRIED=""; READY="1"; REFUSES="0"; LABELS[grif-mssql-0|$SYNC_LABEL]=true; }
+promote() { TRIED="$TRIED$1"; [[ " $REFUSES " != *" $1 "* ]] && PROMOTED=$1; }
+failover_ready() { [[ " $READY " = *" $1 "* ]]; }
+pa_reset; promote_any 0 1 >/dev/null
+check "the labelled one refused, every replica up: the one SQL Server says is ready" "01|1" "$TRIED|$PROMOTED"
+pa_reset; READY=""; out=$(promote_any 0 1); rc=$?
+check "none ready: fails and tells a person how" "1|1" "$rc|$([[ "$out" == *"FAILOVER"* ]] && echo 1)"
+pa_reset; REPLICAS=3; promote_any 0 1 >/dev/null
+check "a replica down (it may be ahead): no other one is tried" "0|" "$TRIED|$PROMOTED"
+pa_reset; REFUSES=""; promote_any 0 1 >/dev/null
+check "the labelled one accepts: nothing else tried" "0|0" "$TRIED|$PROMOTED"
+
+# --- sick_primary: a primary that keeps failing, or stays silent, is restarted ---
+sp_reset() {
+  rb_reset; reset; SICK_POD="" SICK_TIMES=() SICK_ACTED_AT="" NOW=1000 NO_PRIMARY_SINCE=1000
+  LABELS[grif-mssql-1|$LABEL]=primary; LABELS[grif-mssql-0|$SYNC_LABEL]=true
+  OBJ[grif-mssql-1]=$(running_pod_json grif-mssql-1)
+}
+# One episode of "no primary" at time $1.
+episode() { NOW=$1; NO_PRIMARY_SINCE=$1; sick_primary 1 >>"$SP_LOG"; }
+SP_LOG=$(mktemp)
+DELP="api DELETE grif-mssql-1"
+sp_reset; episode 1000; episode 2300
+check "twice in an hour: left alone" "" "$(changes)"
+episode 2900
+check "a third time within the hour, a standby synchronized: restarted" "$DELP" "$(changes)"
+sp_reset; episode 1000; episode 5000; episode 9000
+check "three times, hours apart: left alone" "" "$(changes)"
+sp_reset; LABELS[grif-mssql-0|$SYNC_LABEL]=false; episode 1000; episode 1100; episode 1200
+check "flapping with no synchronized standby: not restarted (it is still serving)" "" "$(changes)"
+sp_reset; LABELS[grif-mssql-0|$SYNC_LABEL]=false; NOW=1299; sick_primary "" >/dev/null
+check "silent under five minutes: left alone" "" "$(changes)"
+NOW=1300; sick_primary "" >/dev/null
+check "silent five minutes: restarted, synchronized standby or not" "$DELP" "$(changes)"
+: >"$CALLS_LOG"; OBJ[grif-mssql-1]=$(running_pod_json grif-mssql-1); NOW=2000; sick_primary "" >/dev/null
+check "not again within the hour" "" "$(changes)"
+sp_reset; OBJ[grif-mssql-1]=$(running_pod_json grif-mssql-1 Pending); NOW=1400; sick_primary "" >/dev/null
+check "a pod that isn't Running is the StatefulSet's to bring back" "" "$(changes)"
+sp_reset; unset "LABELS[grif-mssql-1|$LABEL]"; NOW=1400; sick_primary "" >/dev/null
+check "no pod labelled primary: nothing to restart" "" "$(changes)"
+rm -f "$SP_LOG"
+check "the reconcile's no-primary path restarts a sick primary, then promotes" 1 "$([[ "$rec" == *'sick_primary "$new"'*'promote_any "${up[@]}"'* ]] && echo 1)"
+
+# --- seeding: granted when a replica needs it, not on every pass (each grant starts a seeding operation) ---
+seed() { : >"$CALLS_LOG"; MISSING=$1; grant_seeding h "$2"; call_lines | grep -c "GRANT CREATE ANY DATABASE"; }
+q() { record "q $2"; [[ "$2" = *availability_databases_cluster* ]] && echo "$MISSING"; return 0; }
+check "joined and has every database: no grant" 0 "$(seed 0 "")"
+check "just joined: granted" 1 "$(seed 0 1)"
+check "a database of the group it lacks: granted" 1 "$(seed 2 "")"
+check "the question failed: no grant (it is asked again next pass)" 0 "$(seed "" "")"
+check "the reconcile grants only through grant_seeding" "" "$(declare -f reconcile | grep 'GRANT CREATE ANY DATABASE')"
 
 [[ $failures -eq 0 ]] || { echo "$failures failed"; exit 1; }
 echo "all passed"
