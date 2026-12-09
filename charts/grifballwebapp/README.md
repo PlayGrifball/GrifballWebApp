@@ -470,8 +470,9 @@ controller its cluster manager, in place of Pacemaker. It needs `availabilityMod
 - **A lost primary.** With no replica claiming the primary role for `afterSeconds` (30), the controller promotes
   one (`ALTER AVAILABILITY GROUP ... FAILOVER`, never the forced kind): the last primary if it is back, else a
   secondary it last saw synchronized (labeled `grif.playgrifball.com/mssql-synchronized: "true"`). With every
-  replica up it also tries any other that SQL Server says is failover ready, when the first is refused (a label can be
-  out of date); and with no labels at all (all restarted at once), the one whose log goes furthest in every database. It
+  replica up their logs are compared first, and only a replica whose log is as long as any other's in every database
+  may be promoted (a label can be out of date, and SQL Server accepts a standby that was behind but didn't know it);
+  among them the last primary, then one last seen synchronized. It
   moves the `primary` label, so the `sqlserver` Service follows. With none of those it waits for you, and its log
   prints the command: promoting a replica that may be behind would lose commits.
 - **A sick primary.** SQL Server out of memory keeps running: it drops out and comes back, or stops answering for

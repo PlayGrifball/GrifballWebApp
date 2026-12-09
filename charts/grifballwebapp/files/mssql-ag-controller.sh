@@ -117,7 +117,9 @@ role_label() {
 }
 
 # Each AG database's log position on replica $1, as "db|lsn" lines (a restarted, RESOLVING replica has them too).
-lsns() { q "$(host "$1")" "SELECT CONCAT(DB_NAME(database_id), '|', last_hardened_lsn) FROM sys.dm_hadr_database_replica_states WHERE is_local = 1"; }
+# The log's own end (a restarted primary reports no hardened position), as the numeric LSN the hardened one is
+# (virtual log file, block and slot: dm_db_log_stats gives them in hex); else the hardened position.
+lsns() { q "$(host "$1")" "SELECT CONCAT(DB_NAME(drs.database_id), '|', ISNULL((SELECT CAST(CAST(CAST(CONVERT(varbinary(4), '0x' + SUBSTRING(ls.log_end_lsn, 1, 8), 1) AS int) AS decimal(25,0)) * 1000000000000000 + CAST(CAST(CONVERT(varbinary(4), '0x' + SUBSTRING(ls.log_end_lsn, 10, 8), 1) AS int) AS decimal(25,0)) * 100000 + CAST(CAST(CONVERT(varbinary(4), '0x' + SUBSTRING(ls.log_end_lsn, 19, 4), 1) AS int) AS decimal(25,0)) AS varchar(30)) FROM sys.dm_db_log_stats(drs.database_id) ls), CAST(CAST(drs.last_hardened_lsn AS decimal(25,0)) AS varchar(30)))) FROM sys.dm_hadr_database_replica_states drs WHERE drs.is_local = 1"; }
 
 # Whether log position $1 >= $2: decimal numbers of any length (an LSN is numeric(25,0)); empty is the lowest.
 lsn_ge() {
@@ -128,31 +130,44 @@ lsn_ge() {
   [[ ! "$a" < "$b" ]]
 }
 
-# AUTO, no primary: which of the up replicas ($@) to promote, or nothing. The last primary has every commit (it is
-# back, e.g. restarted); else a secondary last seen synchronized. With neither (every pod recreated at once, its
-# labels gone) and every replica up, the one whose log is furthest in every database. Never one that might be
-# behind: that loses commits, so it waits for a person instead.
-pick_candidate() {
-  local i x c db v ok dbs=()
-  for i in "$@"; do [[ "$(getlabel "$STS-$i" "$LABEL")" = primary ]] && { echo "$i"; return; }; done
-  for i in "$@"; do [[ "$(getlabel "$STS-$i" "$SYNC_LABEL")" = true ]] && { echo "$i"; return; }; done
-  [[ $# -eq $REPLICAS ]] || return 0
-  declare -A lsn
-  for i in "$@"; do
-    while IFS='|' read -r db v; do
-      [[ -z "$db" ]] && continue
-      lsn[$i|$db]=$v
-      [[ " ${dbs[*]} " = *" $db "* ]] || dbs+=("$db")
-    done <<< "$(lsns "$i")"
-  done
-  for c in "$@"; do
-    ok=1
-    for db in "${dbs[@]}"; do
-      for x in "$@"; do lsn_ge "${lsn[$c|$db]:-}" "${lsn[$x|$db]:-}" || ok=""; done
+# AUTO, no primary: the up replicas ($@) that may be promoted, best first, one a line; nothing when none may be. With
+# every replica up their logs can be compared, so only those whose log is as long as any other's, in every database
+# (a label can be out of date: SQL Server promoted a standby that was behind but didn't know it, and a committed row
+# was lost); among them the last primary, then one last seen synchronized, then the rest. With a replica down (it may
+# be ahead) the last primary, else one last seen synchronized, and else none: promoting a replica that might be behind
+# loses commits, so it waits for a person.
+candidates() {
+  local i x c db v ok dbs=() eligible=()
+  if [[ $# -eq $REPLICAS ]]; then
+    declare -A lsn
+    for i in "$@"; do
+      while IFS='|' read -r db v; do
+        [[ -z "$db" ]] && continue
+        lsn[$i|$db]=$v
+        [[ " ${dbs[*]} " = *" $db "* ]] || dbs+=("$db")
+      done <<< "$(lsns "$i")"
     done
-    [[ -n "$ok" ]] && { echo "$c"; return; }
+    for c in "$@"; do
+      ok=1
+      for db in "${dbs[@]}"; do
+        for x in "$@"; do lsn_ge "${lsn[$c|$db]:-}" "${lsn[$x|$db]:-}" || ok=""; done
+      done
+      [[ -n "$ok" ]] && eligible+=("$c")
+    done
+  else
+    eligible=("$@")
+  fi
+  for i in "${eligible[@]}"; do [[ "$(getlabel "$STS-$i" "$LABEL")" = primary ]] && echo "$i"; done
+  for i in "${eligible[@]}"; do
+    [[ "$(getlabel "$STS-$i" "$LABEL")" != primary && "$(getlabel "$STS-$i" "$SYNC_LABEL")" = true ]] && echo "$i"
+  done
+  [[ $# -eq $REPLICAS ]] || return 0
+  for i in "${eligible[@]}"; do
+    [[ "$(getlabel "$STS-$i" "$LABEL")" != primary && "$(getlabel "$STS-$i" "$SYNC_LABEL")" != true ]] && echo "$i"
   done
 }
+# The first of candidates.
+pick_candidate() { candidates "$@" | head -1; }
 
 # The group's data replicas ($2...) against the StatefulSet's (REPLICAS), with the primary's ordinal $1: "add <i>"
 # for a pod the group lacks (scaled up), "remove <name>" for one it lists past the last pod (scaled down). Never the
@@ -489,30 +504,16 @@ grant_seeding() {
   q "$1" "ALTER AVAILABILITY GROUP [$AG] GRANT CREATE ANY DATABASE" >/dev/null
 }
 
-# Whether SQL Server on replica $1 says it can take over with every commit, in every database of the group.
-failover_ready() {
-  [[ "$(q "$(host "$1")" "SELECT CASE WHEN COUNT(*) > 0 AND MIN(CAST(c.is_failover_ready AS int)) = 1 THEN 1 ELSE 0 END FROM sys.dm_hadr_database_replica_cluster_states c JOIN sys.availability_replicas ar ON ar.replica_id = c.replica_id WHERE ar.replica_server_name = N'$STS-$1'")" = 1 ]]
-}
 
-# AUTO, no primary: promotes one of the up replicas ($@). pick_candidate's choice first; its labels can be out of date,
-# so when SQL Server refuses it (or there is none) and every replica is up, any other it says is failover ready.
+# AUTO, no primary: promotes one of the up replicas ($@), the first of candidates that SQL Server accepts. Never a pod being
+# deleted (a sick one still answers for its grace period).
 promote_any() {
-  local c o tried="" live=()
-  # Never a pod being deleted (a sick one still answers for its grace period).
+  local o live=() tried=""
   for o in "$@"; do terminating "$STS-$o" || live+=("$o"); done
-  c=$(pick_candidate "${live[@]}")
-  if [[ -n "$c" ]]; then
-    promote "$c" && return 0
+  for o in $(candidates "${live[@]}"); do
+    promote "$o" && return 0
     tried=1
-  fi
-  if [[ ${#live[@]} -eq $REPLICAS ]]; then
-    for o in "${live[@]}"; do
-      [[ "$o" = "$c" ]] && continue
-      failover_ready "$o" || continue
-      promote "$o" && return 0
-      tried=1
-    done
-  fi
+  done
   stuck_message ${tried:+"SQL Server refused the promotion (the error above says why)"}
   return 1
 }

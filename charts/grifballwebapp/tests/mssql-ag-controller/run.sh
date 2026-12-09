@@ -476,20 +476,28 @@ check "no listing (the query failed): nothing" "" "$(all_calls)"
 check "jstr reads compact JSON" node-b "$(jstr nodeName <<< '{"spec":{"nodeName":"node-b"}}')"
 check "jstr skips managed fields' names" node-b "$(flat <<< "$(pod_json grif-mssql-1 node-b)" | jstr nodeName)"
 
-# --- promote_any: a refused promotion (a label out of date) doesn't stop it: SQL Server's own answer is next ---
-# The incident of 2026-12-09: replica 0 still labeled synchronized but refused (Msg 41142), replica 1 recreated (no
-# labels) and failover ready.
-pa_reset() { reset; PROMOTED=""; TRIED=""; READY="1"; REFUSES="0"; LABELS[grif-mssql-0|$SYNC_LABEL]=true; }
+# --- promote_any: the copy with every commit, by log position, not by a label that may be out of date ---
+# The drill's finding (2026-12-09): a standby that was behind but labeled synchronized was promoted by SQL Server's
+# own say-so, and a committed row was lost. With every replica up their logs are compared.
+pa_reset() { reset; PROMOTED=""; TRIED=""; REFUSES=""; LABELS[grif-mssql-0|$SYNC_LABEL]=true; }
 promote() { TRIED="$TRIED$1"; [[ " $REFUSES " != *" $1 "* ]] && PROMOTED=$1; }
-failover_ready() { [[ " $READY " = *" $1 "* ]]; }
-pa_reset; promote_any 0 1 >/dev/null
-check "the labeled one refused, every replica up: the one SQL Server says is ready" "01|1" "$TRIED|$PROMOTED"
-pa_reset; READY=""; out=$(promote_any 0 1); rc=$?
-check "none ready: fails and tells a person how" "1|1" "$rc|$([[ "$out" == *"FAILOVER"* ]] && echo 1)"
-pa_reset; REPLICAS=3; promote_any 0 1 >/dev/null
-check "a replica down (it may be ahead): no other one is tried" "0|" "$TRIED|$PROMOTED"
-pa_reset; REFUSES=""; promote_any 0 1 >/dev/null
-check "the labeled one accepts: nothing else tried" "0|0" "$TRIED|$PROMOTED"
+pa_reset; LSNS[0]='A|100'; LSNS[1]='A|200'; promote_any 0 1 >/dev/null
+check "every replica up: the one whose log is furthest, whatever the labels say" "1|1" "$TRIED|$PROMOTED"
+pa_reset; LSNS[0]='A|200'; LSNS[1]='A|200'; LABELS[grif-mssql-1|$LABEL]=primary; promote_any 0 1 >/dev/null
+check "equal logs: the last primary" "1|1" "$TRIED|$PROMOTED"
+pa_reset; LSNS[0]='A|200'; LSNS[1]='A|200'; promote_any 0 1 >/dev/null
+check "equal logs, no last primary: the one last seen synchronized" "0|0" "$TRIED|$PROMOTED"
+pa_reset; LSNS[0]='A|100'; LSNS[1]='A|200'; REFUSES="1"; out=$(promote_any 0 1); rc=$?
+check "the one furthest ahead refused: not the one behind it, and says so" "1|1|1" "$rc|$([[ "$out" == *refused* && "$out" == *FAILOVER* ]] && echo 1)|$([[ "$TRIED" != *0* ]] && echo 1)"
+pa_reset; LSNS[0]='A|100'; LSNS[1]='A|200'; REFUSES="1"; promote_any 0 1 >/dev/null; TRIED=""
+pa_reset; LSNS[0]='A|200'; LSNS[1]='A|200'; REFUSES="0"; promote_any 0 1 >/dev/null
+check "equal logs, the first refused: the other, whose log is as long" "01|1" "$TRIED|$PROMOTED"
+pa_reset; REPLICAS=3; LSNS[0]='A|100'; LSNS[1]='A|200'; promote_any 0 1 >/dev/null
+check "a replica down (it may be ahead): the labels decide, as before" "0|0" "$TRIED|$PROMOTED"
+terminating() { [[ " ${TERMINATING:-} " = *" ${1##*-} "* ]]; }
+pa_reset; TERMINATING=1; LSNS[0]='A|100'; LSNS[1]='A|200'; promote_any 0 1 >/dev/null
+check "a pod being deleted is never promoted, though its log is the longest: the other, last seen synchronized" "0" "$TRIED"
+unset TERMINATING
 
 # --- sick_primary: a primary that keeps failing, or stays silent, is restarted ---
 sp_reset() {
@@ -537,12 +545,6 @@ NOW=1430; sick_primary "" 0 >/dev/null
 check "a delete that failed is tried again, not counted for the hour" "$DELP" "$(changes)"
 reset
 check "automatic: a role that can't be read keeps the label" "" "$(role_label '')"
-terminating() { [[ " ${TERMINATING:-} " = *" ${1##*-} "* ]]; }
-pa_reset; TERMINATING=0; READY="1"; REFUSES=""; promote_any 0 1 >/dev/null
-check "a pod being deleted is never promoted, labeled or not" "" "$TRIED"
-unset TERMINATING
-pa_reset; READY=""; out=$(promote_any 0 1)
-check "a refused promotion says it was refused, not that none is synchronized" "1|" "$([[ "$out" == *refused* ]] && echo 1)|$([[ "$out" == *"no replica known to be synchronized"* ]] && echo 1)"
 # Every replica down: the silent timer starts over, so one that returns late isn't deleted at once.
 NO_PRIMARY_SINCE=$(q() { return 1; }; NO_PRIMARY_SINCE=1000; reconcile >/dev/null; echo "$NO_PRIMARY_SINCE")
 check "no SQL Server answering: the silent timer is reset" "" "$NO_PRIMARY_SINCE"
