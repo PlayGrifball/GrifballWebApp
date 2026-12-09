@@ -137,6 +137,14 @@ docker unpause "$s" >/dev/null
 set_label "$s" mssql-synchronized true
 docker exec controller rm -rf "/state/labels/$p"
 docker start "$p" >/dev/null
+# What SQL Server reports of the restarted primary, while it is RESOLVING and the standby is not: for the controller's choice.
+for i in 1 2 3; do
+  sleep 20
+  for h in "$p" "$s"; do
+    echo "probe $i, $h ($(role "$h")):"
+    sql "$h" "SELECT drs.last_hardened_lsn, drs.end_of_log_lsn, drs.recovery_lsn, drs.last_received_lsn, drs.last_redone_lsn, drs.synchronization_state FROM sys.dm_hadr_database_replica_states drs WHERE drs.is_local = 1; SELECT ls.log_end_lsn FROM sys.dm_db_log_stats(DB_ID(N'Drill')) ls; SELECT TOP 1 vlf_sequence_number, vlf_active FROM sys.dm_db_log_info(DB_ID(N'Drill')) ORDER BY vlf_sequence_number DESC" 2>&1 | head -8
+  done
+done
 wait_for 400 "the copy with every commit is primary again" is_primary "$p"
 [[ "$(rows "$p")" = 3 ]] && ok "no row lost" || fail "rows: $(rows "$p")"
 start_controller 20
