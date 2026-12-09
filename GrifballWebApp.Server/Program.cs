@@ -250,14 +250,10 @@ public class Program
                 Description = "Please enter a valid token",
                 Name = "Authorization",
                 Type = SecuritySchemeType.Http,
-                BearerFormat = "JWT",
                 Scheme = "Bearer"
             });
 
-            option.AddSecurityRequirement(document => new OpenApiSecurityRequirement
-            {
-                [new OpenApiSecuritySchemeReference("Bearer", document)] = []
-            });
+            option.OperationFilter<BearerSecurityOperationFilter>();
         });
     }
 

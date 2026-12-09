@@ -735,20 +735,28 @@ public class ProgramStartupTests
     }
 
     /// <summary>
-    /// A security requirement naming a scheme the document doesn't define is written as {}: no sign-in needed, and Swagger
-    /// UI's Authorize token isn't sent. The names are case-sensitive.
+    /// The document asks for the Bearer token on operations that require sign-in only. A requirement naming a scheme the
+    /// document doesn't define (the names are case-sensitive) is written as {}, and Swagger UI doesn't send the token.
     /// </summary>
     [Test]
-    public async Task OpenApiDocument_Should_RequireTheBearerSchemeItDefines()
+    public async Task OpenApiDocument_Should_RequireTheBearerToken_OnlyWhereSignInIsRequired()
     {
         await using var factory = new StartupFactory(NormalModeSettings(), removeDiscordHostedServices: true);
         using var client = factory.CreateClient();
 
         using var document = System.Text.Json.JsonDocument.Parse(await client.GetStringAsync("/swagger/v1/swagger.json"));
+        var root = document.RootElement;
+        var paths = root.GetProperty("paths");
 
-        var required = document.RootElement.GetProperty("security").EnumerateArray().SelectMany(r => r.EnumerateObject()).Select(p => p.Name);
-        Assert.That(required, Is.EqualTo(new[] { "Bearer" }));
-        Assert.That(document.RootElement.GetProperty("components").GetProperty("securitySchemes").TryGetProperty("Bearer", out _), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(root.TryGetProperty("security", out _), Is.False, "No requirement on everything");
+            Assert.That(paths.GetProperty("/identity/login").GetProperty("post").TryGetProperty("security", out _), Is.False, "[AllowAnonymous]");
+            var required = paths.GetProperty("/identity/access-tokens").GetProperty("get").GetProperty("security")
+                .EnumerateArray().SelectMany(r => r.EnumerateObject()).Select(p => p.Name);
+            Assert.That(required, Is.EqualTo(new[] { "Bearer" }), "[Authorize] on the controller");
+            Assert.That(root.GetProperty("components").GetProperty("securitySchemes").TryGetProperty("Bearer", out _), Is.True);
+        }
     }
 
     /// <summary>
