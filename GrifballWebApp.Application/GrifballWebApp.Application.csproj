@@ -29,10 +29,10 @@
     <!-- MIT: the schedule recommendations' genetic algorithm (Scheduler) -->
     <PackageReference Include="GeneticSharp" Version="3.1.4" />
     <!-- The chats (GrifChat): Microsoft.Extensions.AI and its tool calls, with no provider (IChatClientFactory's, in Infrastructure) -->
-    <PackageReference Include="Microsoft.Extensions.AI" Version="11.0.1" />
+    <PackageReference Include="Microsoft.Extensions.AI" Version="11.1.0" />
     <PackageReference Include="Microsoft.Extensions.Caching.Abstractions" Version="11.0.1" />
     <!-- The chats' askers' questions a minute (Chat/ChatLimits) -->
-    <PackageReference Include="System.Threading.RateLimiting" Version="11.0.0" />
+    <PackageReference Include="System.Threading.RateLimiting" Version="11.0.1" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="11.0.1" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="11.0.1" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.1" />
@@ -40,7 +40,7 @@
     <!-- The historical import's retries of the Halo pulls (the version Microsoft.Extensions.Http.Polly brings) -->
     <PackageReference Include="Polly" Version="7.2.4" />
     <!-- [TranspilationSource]: the hubs' DTOs, for the typed SignalR client (the server's Teams hub; grifballwebapp.client/src/generated/signalr) -->
-    <PackageReference Include="Tapper.Attributes" Version="1.15.1" />
+    <PackageReference Include="Tapper.Attributes" Version="1.15.2" />
   </ItemGroup>
 
   <!-- What the web SDK's implicit usings gave these files in GrifballWebApp.Server -->

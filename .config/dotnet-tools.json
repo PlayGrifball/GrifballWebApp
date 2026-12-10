@@ -3,7 +3,7 @@
   "isRoot": true,
   "tools": {
     "typedsignalr.client.typescript.generator": {
-      "version": "1.18.0",
+      "version": "1.18.1",
       "commands": [
         "dotnet-tsrts"
       ],
