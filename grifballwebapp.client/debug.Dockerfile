@@ -1,4 +1,4 @@
-FROM node:26.14.0-alpine AS build
+FROM node:26.15.0-alpine AS build
 
 # The dev server runs as the image's own unprivileged user, node, which owns the app directory.
 WORKDIR /usr/share/app

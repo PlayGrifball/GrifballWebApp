@@ -5,7 +5,7 @@
 # Stage 1
 # Build on the build machine's own platform: the output is JavaScript, run by Node for each image
 # platform (linux/amd64, linux/arm64; docker-publish.yml).
-FROM --platform=$BUILDPLATFORM node:26.14.0-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS build
+FROM --platform=$BUILDPLATFORM node:26.15.0-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS build
 WORKDIR /usr/build
 COPY package.json ./
 COPY package-lock.json ./
@@ -27,7 +27,7 @@ RUN npm run build && node build-manifest.mjs
 # /hub and /signin-discord passed on to the backend (API_URL). Bundled with everything it needs, so
 # no node_modules. It listens on port 80 as nginx did, so it runs as root as nginx's master did; it
 # writes nothing (a read-only root filesystem is fine).
-FROM node:26.14.0-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
+FROM node:26.15.0-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e
 # The commit, from CI (docker-publish.yml). Labels are part of the image, so they come from the
 # commit alone: nothing here may depend on when or where it was built.
 ARG SOURCE_REVISION=unknown
