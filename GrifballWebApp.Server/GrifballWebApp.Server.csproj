@@ -27,7 +27,7 @@
     <PackageReference Include="Microsoft.AspNetCore.SpaProxy">
       <Version>11.0.0</Version>
     </PackageReference>
-    <PackageReference Include="Microsoft.Extensions.Identity.Core" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Identity.Core" Version="11.0.1" />
     <PackageReference Include="Microsoft.VisualStudio.Azure.Containers.Tools.Targets" Version="1.23.0" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
     <PackageReference Include="NetCord.Hosting.Services" Version="1.0.0-beta.31" />
