@@ -12,6 +12,12 @@
   "schedule": [
     "* 0-5 1 * *"
   ],
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": [
+      "* 0-5 1 * *"
+    ]
+  },
   "customManagers": [
     {
       "description": "The dotnet-ef tool, one version everywhere it is installed: the backend image (the migrations bundle), the Copilot agent's setup (copilot-setup-steps.yml) and the development setup docs. The version stops at a backtick (the docs' inline code). semver versioning, because NuGet versioning reads a bare 11.0.0 as the range >= 11.0.0 and never offers an update",
@@ -339,6 +345,13 @@
       ],
       "groupName": "Angular major",
       "groupSlug": "major-angular"
+    },
+    {
+      "description": "The lock file refresh goes first: Renovate sorts it last, so the hourly PR limit would use up the monthly window before it",
+      "matchUpdateTypes": [
+        "lockFileMaintenance"
+      ],
+      "prPriority": 1
     }
   ]
 }
