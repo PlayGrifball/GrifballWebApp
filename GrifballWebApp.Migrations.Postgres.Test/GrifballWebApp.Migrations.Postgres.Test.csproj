@@ -14,7 +14,7 @@
 
   <ItemGroup>
     <!-- dotnet ef's own services, to test what this provider scaffolds with -->
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1" />
     <PackageReference Include="coverlet.collector" Version="10.1.1">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
