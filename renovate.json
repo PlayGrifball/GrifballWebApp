@@ -345,6 +345,13 @@
       ],
       "groupName": "Angular major",
       "groupSlug": "major-angular"
+    },
+    {
+      "description": "The lock file refresh goes first: Renovate sorts it last, so the hourly PR limit would use up the monthly window before it",
+      "matchUpdateTypes": [
+        "lockFileMaintenance"
+      ],
+      "prPriority": 1
     }
   ]
 }
