@@ -22,7 +22,7 @@ How to build and run GrifballWebApp on your own machine. For how the backend is 
   [SQL Server 2022 Developer](https://www.microsoft.com/sql-server/sql-server-downloads) installed locally, or
   PostgreSQL, or nothing at all with SQLite ([sqlite.md](sqlite.md)).
   [SSMS](https://learn.microsoft.com/ssms/install/install) is handy for looking at a SQL Server database.
-- **Entity Framework Core tools**, for migrations: `dotnet tool install --global dotnet-ef --version 11.0.0`
+- **Entity Framework Core tools**, for migrations: `dotnet tool install --global dotnet-ef --version 11.0.1`
   ([docs](https://learn.microsoft.com/ef/core/cli/dotnet)).
 
 Then restore everything:
