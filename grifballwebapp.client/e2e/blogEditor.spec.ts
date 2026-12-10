@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { MOCK_NOW } from './mockApi.mts';
 import { mockBackend, open, openList } from './testPages.mts';
 
 // The post editor's toolbar lists, with a real keyboard and mouse: a list takes the focus from the text while it is
@@ -8,6 +9,9 @@ test('a style, size and font picked from the toolbar apply to the selected text'
   await open(page, '/blog/new');
   const text = page.getByRole('textbox', { name: 'Post text' });
   await text.click();
+  // For 200 ms after it is focused, the editor (ProseMirror) takes a jump to the start of the text for the browser's
+  // doing and undoes it. The tests' clock stands still (mockBackend), so Home below would be undone: move it on a second
+  await page.clock.setFixedTime(Date.parse(MOCK_NOW) + 1000);
   await page.keyboard.type('Hello world');
   await page.keyboard.press('Home');
   for (let i = 0; i < 'Hello'.length; i++)
