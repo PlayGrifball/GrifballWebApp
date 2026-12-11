@@ -988,7 +988,7 @@ check "no replica safe to promote: blocked for a person" 1 "$(mval "$out" "${P}p
 # A sick primary: its drops, the strikes counted now, the restart and why.
 sick() {
   pods() { echo 0 1; }; terminating() { return 1; }
-  getlabel() { case "$1|$2" in "grif-mssql-1|$LABEL") echo primary ;; "grif-mssql-0|$SYNC_LABEL") echo true ;; esac; }
+  getlabel() { case "$1|$2" in "grif-mssql-1|$LABEL") echo primary ;; "grif-mssql-0|$SYNC_LABEL") echo true ;; *) ;; esac; }
   api() { [[ "$1" = GET ]] && echo '{"status": {"phase": "Running"}}'; return 0; }
   NO_PRIMARY_SINCE=1000
   now_s() { echo 1000; }; sick_primary 1 0
