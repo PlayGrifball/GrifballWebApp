@@ -515,10 +515,13 @@ controller its cluster manager, in place of Pacemaker. It needs `availabilityMod
 - **The controller itself** tolerates an unreachable node for 10 seconds, not five minutes, so it moves fast when
   its own node is lost. None of its steps waits on a server for ever: a server frozen in the middle of a query holds
   it until it thaws (sqlcmd's own query timeout doesn't end that wait), so each query is stopped after a fixed time,
-  60 seconds by default (the failover, 5 minutes; adding a database, whose full backup reads all of it, half an hour),
-  and Kubernetes API calls after 30 seconds. A query stopped there counts as a failed one of that server's (towards
-  the sick-primary restart), and its answer as unknown: nothing is made, copied, restarted or promoted on it, and
-  after a failover that got no answer no other replica is promoted until the next pass has read the roles.
+  60 seconds by default (the failover, 5 minutes), and Kubernetes API calls after 30 seconds. A query stopped there
+  counts as a failed one of that server's (towards the sick-primary restart), and its answer as unknown: nothing is
+  made, copied, restarted or promoted on it. After a failover that got no answer, no other replica is promoted until
+  that replica's role has been read or its SQL Server has restarted; if it still has no role 5 minutes later, its pod
+  is restarted once, which ends the statement. Adding a database, whose full backup reads all of it, runs beside the
+  loop with a limit of its own, 6 hours, and running out of it doesn't count against the primary. The certificate is
+  made only when every replica answers and none has it.
 
 Measured on a three-node cluster with a client writing once a second through `sqlserver`: deleting the primary's
 pod cost one failed write (about 2 s); a primary that stopped answering (its process frozen) about 50 s, most of it

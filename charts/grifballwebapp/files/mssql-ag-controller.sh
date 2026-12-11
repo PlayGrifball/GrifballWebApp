@@ -20,10 +20,11 @@ SYNC_LABEL="${LABEL%role}synchronized"
 # not (the cancel waits for the server to acknowledge it), and when -t does fire sqlcmd prints "Timeout expired" and
 # exits 0, as if that were the result. Nor SIGTERM, which sqlcmd ignores while it waits: SIGKILL. -l bounds the login.
 q() {
-  local out rc limit=${QUERY_TIMEOUT:-${Q_LIMIT:-60}}
+  local out rc limit=${QUERY_TIMEOUT:-${Q_LIMIT:-60}} start=$SECONDS
   out=$(timeout -s KILL "$limit" "$SQLCMD" -C -S "$1" -U sa -P "$SA_PASSWORD" -y 0 -b -l 10 -Q "SET NOCOUNT ON; $2" 2>&1); rc=$?
-  # timeout's: 124, or 137 (128 + SIGKILL) as the kill lands
-  if [[ $rc -eq 124 || $rc -eq 137 ]]; then
+  # timeout's: 124, or 137 (128 + SIGKILL) as the kill lands. A 137 before the limit is another kill (the OOM killer
+  # in this container): a failure like any other, not the server's silence.
+  if [[ $rc -eq 124 ]] || [[ $rc -eq 137 && $((SECONDS - start)) -ge $limit ]]; then
     local f=1
     [[ "${FUNCNAME[1]:-}" = qx ]] && f=2
     # A server that doesn't answer is a sick one.
@@ -174,39 +175,43 @@ named_primary() {
 # every replica up their logs can be compared, so only those whose log is as long as any other's, in every database
 # (a label can be out of date: SQL Server promoted a standby that was behind but didn't know it, and a committed row
 # was lost); among them the last primary, then one last seen synchronized, then the rest. With a replica down (it may
-# be ahead) the last primary, else one last seen synchronized, and else none: promoting a replica that might be behind
-# loses commits, so it waits for a person.
+# be ahead) or a log position unreadable, the last primary, else one last seen synchronized, and else none, never one
+# whose log is shown to be behind another's: promoting a replica that might be behind loses commits, so it waits for a
+# person.
 candidates() {
   local i x c db v ok out dbs=() eligible=() named all=""
   # The last primary SQL Server names, when it is up: it has every commit, and nothing else can be shown to.
   if named=$(named_primary "$@") && [[ -n "$named" ]]; then echo "$named"; return; fi
   # all: every replica up and every log position read. One that can't be read (a query cut off) is unknown, not
-  # empty: compared as empty, a replica behind it would count as having the longest log. Then the labels decide.
+  # empty: compared as empty, a replica behind it would count as having the longest log. Without all, the labels
+  # decide among the replicas not shown to be behind: those whose position can't be read, and those no readable one
+  # is ahead of. So with 3 or more replicas, one unreadable or down, one known to be behind another is still never
+  # promoted, whatever its label says.
   [[ $# -eq $REPLICAS ]] && all=1
+  local readable=() unread=() keep=()
   declare -A lsn
   for i in "$@"; do
-    [[ -n "$all" ]] || break
     if ! out=$(lsns "$i"); then
       echo "the log position of $STS-$i can't be read: choosing by the labels, as with a replica down" >&2
-      all=""; break
+      all=""; unread+=("$i"); continue
     fi
+    readable+=("$i")
     while IFS='|' read -r db v; do
       [[ -z "$db" ]] && continue
       lsn[$i|$db]=$v
       [[ " ${dbs[*]} " = *" $db "* ]] || dbs+=("$db")
     done <<< "$out"
   done
-  if [[ -n "$all" ]]; then
-    for c in "$@"; do
-      ok=1
-      for db in "${dbs[@]}"; do
-        for x in "$@"; do lsn_ge "${lsn[$c|$db]:-}" "${lsn[$x|$db]:-}" || ok=""; done
-      done
-      [[ -n "$ok" ]] && eligible+=("$c")
+  for c in "${readable[@]}"; do
+    ok=1
+    for db in "${dbs[@]}"; do
+      for x in "${readable[@]}"; do lsn_ge "${lsn[$c|$db]:-}" "${lsn[$x|$db]:-}" || ok=""; done
     done
-  else
-    eligible=("$@")
-  fi
+    [[ -n "$ok" ]] && eligible+=("$c")
+  done
+  # The unreadable ones too, in the order given.
+  for i in "$@"; do [[ " ${eligible[*]} ${unread[*]} " = *" $i "* ]] && keep+=("$i"); done
+  eligible=("${keep[@]}")
   for i in "${eligible[@]}"; do [[ "$(getlabel "$STS-$i" "$LABEL")" = primary ]] && echo "$i"; done
   for i in "${eligible[@]}"; do
     [[ "$(getlabel "$STS-$i" "$LABEL")" != primary && "$(getlabel "$STS-$i" "$SYNC_LABEL")" = true ]] && echo "$i"
@@ -533,14 +538,16 @@ witness_recovery() {
 }
 
 # AUTO: promote replica $1 (FAILOVER, never the forced kind) and move the labels. 1: refused; 2: no answer within
-# its limit (300 s, for a role change that waits on the log), so it may still happen: no label is moved, and the next
-# pass reads the roles.
+# its limit (300 s, for a role change that waits on the log), so it may still happen: no label is moved, and it is
+# remembered as pending (pending_promotion) until its role has been read or its SQL Server restarted.
 promote() {
   local c=$1 i rc
   echo "Promoting $STS-$c"
   QUERY_TIMEOUT=300 qx "$(host "$c")" "ALTER AVAILABILITY GROUP [$AG] FAILOVER"; rc=$?
   if [[ $rc -eq 124 ]]; then
-    echo "promoting $STS-$c got no answer in time: it may still happen; the next pass reads the roles"
+    echo "promoting $STS-$c got no answer in time: it may still happen; no other replica is promoted until its role has been read"
+    PENDING_PROMOTION=$c; PENDING_AT=$(now_s); PENDING_RESTARTED=""
+    PENDING_POD=$(pod_identity "$c") || PENDING_POD=""
     return 2
   fi
   [[ $rc -eq 0 ]] || { echo "promoting $STS-$c failed"; return 1; }
@@ -550,6 +557,77 @@ promote() {
   done
   label "$STS-$c" primary
   NO_PRIMARY_SINCE=""
+}
+
+# A promotion that got no answer (promote's 2): the FAILOVER may still run, on a frozen server when it thaws, so no
+# other replica is promoted (promote_any, the handover) while it is pending. PENDING_PROMOTION: the replica's ordinal;
+# PENDING_AT: when; PENDING_POD: its pod's identity then (pod_identity); PENDING_RESTARTED: its pod was restarted for it.
+PENDING_PROMOTION=""
+PENDING_AT=""
+PENDING_POD=""
+PENDING_RESTARTED=""
+# Replica $1's pod as "uid|restarts" (its containers' restart counts added up), which changes when its SQL Server
+# restarts; 1: the pod is gone (404); 2: it can't be read.
+pod_identity() {
+  local json n total=0 rc
+  json=$(api_call GET "$STS-$1"); rc=$?
+  [[ $rc -eq 0 ]] || return $rc
+  json=$(flat <<< "$json")
+  for n in $(grep -o '"restartCount": *[0-9]*' <<< "$json" | grep -o '[0-9]*$'); do total=$((total + n)); done
+  # The pod's own uid comes first (metadata before its ownerReferences').
+  echo "$(jstr uid <<< "$json")|$total"
+}
+# Settles a pending promotion, given its replica's role this pass ($1: empty when it wasn't read). PRIMARY or
+# SECONDARY: settled. Its SQL Server restarted, or its pod gone or made again: the statement died with it, settled.
+# Otherwise still pending; and so it can't hold off every promotion for ever (a frozen replica that never thaws), once
+# it has had no role for PENDING_RESTART_AFTER seconds (300) more its pod is deleted, once (30 s grace period): that
+# ends the statement, and the pod the StatefulSet makes settles it. Only that replica's pod, and never one already
+# being deleted.
+pending_promotion() {
+  local c=$PENDING_PROMOTION role=$1 id rc json now after=${PENDING_RESTART_AFTER:-300}
+  [[ -n "$c" ]] || return 0
+  if [[ "$role" = PRIMARY || "$role" = SECONDARY ]]; then
+    echo "$STS-$c's role is $role: its promotion is settled"
+    PENDING_PROMOTION=""; return 0
+  fi
+  id=$(pod_identity "$c"); rc=$?
+  if [[ $rc -eq 1 ]]; then
+    echo "$STS-$c's pod is gone: its promotion can't happen any more"
+    PENDING_PROMOTION=""; return 0
+  fi
+  if [[ $rc -eq 0 ]]; then
+    if [[ -n "$PENDING_POD" && "$id" != "$PENDING_POD" ]]; then
+      echo "$STS-$c's SQL Server restarted: its promotion can't happen any more"
+      PENDING_PROMOTION=""; return 0
+    fi
+    PENDING_POD=${PENDING_POD:-$id}
+  fi
+  now=$(now_s)
+  echo "$STS-$c's promotion got no answer and its role isn't known yet; no other replica is promoted until it is${PENDING_RESTARTED:+ (its pod was deleted for it: if that never finishes, a node lost, force-delete the pod)}"
+  [[ $rc -eq 0 && -z "$PENDING_RESTARTED" ]] && ((now - PENDING_AT >= after)) || return 0
+  json=$(api_call GET "$STS-$c" | flat)
+  grep -q '"phase": *"Running"' <<< "$json" || return 0
+  grep -q '"deletionTimestamp"' <<< "$json" && return 0
+  echo "Restarting $STS-$c: no role for $((now - PENDING_AT))s after its promotion got no answer, which may still happen while it runs"
+  api_call DELETE "$STS-$c" --header="Content-Type: application/json" --body-data='{"kind":"DeleteOptions","apiVersion":"v1","gracePeriodSeconds":30}' >/dev/null
+  if [[ $? -eq 2 ]]; then echo "restarting $STS-$c failed; trying again next pass"; return 0; fi
+  PENDING_RESTARTED=1
+}
+
+# Adds the primary's ($1) databases that aren't in the group yet. Each first takes a full backup (to NUL), which reads
+# the whole database and can take hours, so it runs in the background: the loop goes on (a primary frozen meanwhile is
+# still failed over), and a pass while it runs doesn't start it again. Its own limit, ADD_DATABASE_TIMEOUT seconds
+# (6 h); running out of it is no sign of a sick primary, so it isn't counted (FAIL_LOG). One that ends unfinished
+# (stopped, refused, the primary changed) is started again by a later pass; each step is safe to repeat.
+declare -gA ADDING=()
+add_databases() {
+  local ph=$1 db
+  for db in $(q "$ph" "SELECT name FROM sys.databases WHERE database_id > 4 AND state = 0 AND is_read_only = 0 AND name NOT IN (SELECT database_name FROM sys.availability_databases_cluster)"); do
+    if [[ -n "${ADDING[$db]:-}" ]] && kill -0 "${ADDING[$db]}" 2>/dev/null; then continue; fi
+    echo "Adding $db"
+    (FAIL_LOG="" QUERY_TIMEOUT=${ADD_DATABASE_TIMEOUT:-21600} STEP="adding $db" q "$ph" "ALTER DATABASE [$db] SET RECOVERY FULL; BACKUP DATABASE [$db] TO DISK = N'NUL'; ALTER AVAILABILITY GROUP [$AG] ADD DATABASE [$db]" >/dev/null) &
+    ADDING[$db]=$!
+  done
 }
 
 # Lets the replica at host $1 take databases by automatic seeding, when it needs to: just joined ($2), or lacking one
@@ -567,6 +645,10 @@ grant_seeding() {
 # tried after it, or two could end up primary.
 promote_any() {
   local o rc live=() tried=""
+  if [[ -n "$PENDING_PROMOTION" ]]; then
+    echo "not promoting any replica: $STS-$PENDING_PROMOTION's promotion got no answer and may still happen"
+    return 1
+  fi
   for o in "$@"; do terminating "$STS-$o" || live+=("$o"); done
   for o in $(candidates "${live[@]}"); do
     promote "$o"; rc=$?
@@ -672,8 +754,8 @@ reconcile_pass() {
   if [[ "$AUTO" = 1 ]] && QUERY_TIMEOUT=10 q "$(whost)" "SELECT 1" >/dev/null; then wup=1; wprobe=1; fi
 
   # Certificate: made once, then copied to every replica; it authenticates the mirroring endpoints.
-  # Made only when every replica that answered said it has none: one whose query failed may have it, and a second
-  # certificate would lock the endpoints out of each other.
+  # Made only when every replica answered and said it has none: one whose query failed, or that didn't answer at all,
+  # may have it, and a second certificate would lock the endpoints out of each other.
   local src="" nocert="" n
   for i in "${up[@]}"; do
     n=$(q "$(host "$i")" "SELECT COUNT(*) FROM sys.certificates WHERE name = 'ag_cert'") || { nocert=unknown; continue; }
@@ -682,6 +764,8 @@ reconcile_pass() {
   done
   if [[ -z "$src" ]]; then
     [[ -z "$nocert" ]] || { echo "the certificate can't be seen on every replica that answers; not making it"; return; }
+    # Nor while a replica doesn't answer: it may hold the only one (the others rebuilt). A first deploy waits for all.
+    [[ ${#up[@]} -eq $REPLICAS ]] || { echo "no replica that answers has the certificate, and not every replica answers (one that doesn't may have it); not making it"; return; }
     [[ "${up[0]}" = 0 ]] || { echo "waiting for $STS-0 to make the certificate"; return; }
     q "$(host 0)" "IF NOT EXISTS (SELECT 1 FROM sys.symmetric_keys WHERE name = '##MS_DatabaseMasterKey##') CREATE MASTER KEY ENCRYPTION BY PASSWORD = '$PW_SQL'; CREATE CERTIFICATE ag_cert WITH SUBJECT = 'availability group', EXPIRY_DATE = '2099-01-01'" || return
     src=0
@@ -737,6 +821,8 @@ reconcile_pass() {
     roleOf[$i]=$role
     if [[ "$role" = PRIMARY ]]; then primary=$i; primaries+=("$i"); fi
   done
+  # A promotion an earlier pass got no answer to: settled by its replica's role, else still pending.
+  if [[ "$AUTO" = 1 && -n "$PENDING_PROMOTION" ]]; then pending_promotion "${roleOf[$PENDING_PROMOTION]:-}"; fi
   if [[ ${#primaries[@]} -gt 1 ]]; then
     # Two replicas claiming PRIMARY: a forced failover while the old primary was up (by hand), or (AUTO) an old
     # primary cut off while another was promoted. The newer configuration has the higher sequence number; the old
@@ -744,10 +830,14 @@ reconcile_pass() {
     local best="" bestSeq=-1 tie=""
     for i in "${primaries[@]}"; do
       seq=$(q "$(host "$i")" "SELECT sequence_number FROM sys.availability_groups WHERE name = '$AG'") || seq=""
-      # One that can't be read may be the newer: nothing is restarted on a guess.
+      # One that can't be read may be the newer: nothing is restarted on a guess. Manual mode never restarts, so it
+      # needs no number: both are labeled conflict below all the same.
       if [[ ! "$seq" =~ ^[0-9]+$ ]]; then
-        echo "${#primaries[@]} primaries, and the sequence number of $STS-$i can't be read; asking again next pass"
-        return
+        if [[ "$AUTO" = 1 ]]; then
+          echo "${#primaries[@]} primaries, and the sequence number of $STS-$i can't be read; asking again next pass"
+          return
+        fi
+        continue
       fi
       seqOf[$i]=$seq
       if [[ "${seqOf[$i]}" -gt "$bestSeq" ]]; then best=$i; bestSeq=${seqOf[$i]}; tie=""
@@ -848,8 +938,11 @@ reconcile_pass() {
     done
     # A primary that is shutting down (a drain, an update) hands over first; its preStop waits for this.
     if terminating "$STS-$primary"; then
-      if [[ -n "$c" ]]; then
+      if [[ -n "$PENDING_PROMOTION" ]]; then
+        echo "$STS-$primary is stopping; not handing over while $STS-$PENDING_PROMOTION's promotion may still happen"
+      elif [[ -n "$c" ]]; then
         echo "$STS-$primary is stopping"
+        # No answer (2): promote remembers it, and no other replica is promoted after it.
         promote "$c"
       else
         echo "$STS-$primary is stopping, and no secondary is synchronized to take over"
@@ -872,11 +965,8 @@ reconcile_pass() {
     done
   done
 
-  # New databases join the group. The full backup first reads the whole database: its own limit, half an hour.
-  for db in $(q "$ph" "SELECT name FROM sys.databases WHERE database_id > 4 AND state = 0 AND is_read_only = 0 AND name NOT IN (SELECT database_name FROM sys.availability_databases_cluster)"); do
-    echo "Adding $db"
-    QUERY_TIMEOUT=1800 q "$ph" "ALTER DATABASE [$db] SET RECOVERY FULL; BACKUP DATABASE [$db] TO DISK = N'NUL'; ALTER AVAILABILITY GROUP [$AG] ADD DATABASE [$db]" || true
-  done
+  # New databases join the group (add_databases).
+  add_databases "$ph"
 
   # SQL logins (and their server roles) live in master, outside the group: copy them, with their SIDs, so a
   # database user still maps to its login after a failover.
