@@ -1,0 +1,25 @@
+# Temporary experiment (experiments/mssql-thp.sh); runs only on its own branch and is never merged.
+name: SQL Server huge page experiment
+on:
+  push:
+    branches: [experiment/mssql-thp]
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [always-511, always-0, madvise]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash experiments/mssql-thp.sh "${{ matrix.mode }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: thp-${{ matrix.mode }}
+          path: thp-*.csv
