@@ -79,7 +79,10 @@ test.describe('build manifest', () => {
   test('the loader is recognized only as afterFirstPaint writes it', () => {
     const loader = 'let started = false; const start = () => { if (!started) { started = true; '
       + 'import(new URL("main-A.js", document.baseURI).href).then(() => import(new URL("chunk-B.js", document.baseURI).href)); } }; '
-      + 'requestAnimationFrame(() => setTimeout(start)); setTimeout(start, 1000);';
+      + "if ((PerformanceObserver.supportedEntryTypes || []).includes('paint')) "
+      + "new PerformanceObserver((list, observer) => { if (list.getEntriesByName('first-contentful-paint').length > 0) { observer.disconnect(); start(); } })"
+      + ".observe({ type: 'paint', buffered: true }); "
+      + 'else requestAnimationFrame(() => setTimeout(start)); setTimeout(start, 1000);';
     expect(loaderSources(loader)).toEqual(['main-A.js', 'chunk-B.js']);
     expect(loaderSources(loader + ' fetch("/steal")')).toBeNull();
     expect(loaderSources('alert(1)')).toBeNull();
