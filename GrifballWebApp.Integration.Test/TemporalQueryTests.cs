@@ -318,18 +318,33 @@ public class TemporalQueryTests
         }
     }
 
-    /// <summary>A season and one of its matches, then both changed, then another match added.</summary>
+    /// <summary>The current PeriodStart of the season's row and of the match's, as the database stamped them.</summary>
+    private async Task<DateTime[]> PeriodStartsOf(Season season, SeasonMatch match)
+    {
+        var matchStart = await _context.SeasonMatches.Where(m => m.SeasonMatchID == match.SeasonMatchID).Select(m => EF.Property<DateTime>(m, PeriodStart)).SingleAsync();
+        return [await PeriodStartOf(season), matchStart];
+    }
+
+    /// <summary>
+    /// A season and one of its matches, then both changed, then another match added; and a time between the two
+    /// saves that wrote the first versions and the second. SQLite has no transaction time (SqliteHistory): it stamps
+    /// each statement of a save when that statement runs, so the season's row and the match's can get different times
+    /// from one save. The time is between the last stamp of the first save and the first of the second, whichever
+    /// row each is on, so it falls after every first version and before every second one on each database.
+    /// </summary>
     private async Task<(Season Season, DateTime Before)> SeasonWithMatches()
     {
         var season = NewSeason("Old name");
         var match = SeasonMatch.Seed(season, null, null, bestOf: 3);
         _context.SeasonMatches.Add(match);
-        var created = await Save(season);
+        await Save(season);
+        var created = (await PeriodStartsOf(season, match)).Max();
 
         season.Edited(seasonName: "New name");
         // A column no method changes, changed for the history
         _context.Entry(match).Property(m => m.BestOf).CurrentValue = 5;
-        var changed = await Save(season);
+        await Save(season);
+        var changed = (await PeriodStartsOf(season, match)).Min();
 
         _context.SeasonMatches.Add(SeasonMatch.Seed(season, null, null, bestOf: 7));
         await Save(season);
