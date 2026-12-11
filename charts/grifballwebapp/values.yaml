@@ -1389,13 +1389,17 @@ migrations:
   # (activeDeadlineSeconds).
   databaseWaitSeconds: 300
   # A failed migration is usually deterministic; retries are off. A database that isn't up yet isn't a failure: the
-  # Job waits for it (saying why every 5 minutes) and fails only once a step fails after the database answers. A pod
-  # stopped by a disruption (a node drained, the pod preempted or evicted) isn't one either: a new pod starts again.
+  # Job waits for it (saying why at once, then every 5 minutes) and fails only once a step fails after the database
+  # answers. Above 0, failed steps are retried too, sharing the limit with disruptionRetries.
   backoffLimit: 0
-  # The whole Job (seconds; 24 hours). The wait for the database gets what is left after workSeconds and 300 seconds
-  # to spare, so it gives up by itself, saying why, before this deletes the pod and its log; it must be at least
-  # workSeconds + 360. Under Argo CD the sync stays running while the Job waits, and a newer revision isn't synced
-  # until it ends (README: Migrations, Argo CD).
+  # How many times a pod stopped by a disruption (a node drained, the pod preempted or evicted) is replaced; the new
+  # pod waits and checks again. Each replacement that still finds migrations pending writes another backup first.
+  disruptionRetries: 3
+  # Each migration pod's deadline (seconds; 24 hours), from when it starts on its node, so a pod that replaces a
+  # disrupted one has all of it again. Its wait for the database gets what is left after workSeconds and 300 seconds
+  # to spare, so it gives up by itself, saying why, before this stops the pod; it must be at least workSeconds + 360.
+  # Under Argo CD the sync stays running while the Job waits, and a newer revision isn't synced until it ends
+  # (README: Migrations, Argo CD).
   activeDeadlineSeconds: 86400
   # The Job's steps after the wait (check, restore or convert, backup, migrate; not extraInitContainers), together
   # (seconds), from when the database answers: a step still running then is stopped, saying so, and the Job fails.

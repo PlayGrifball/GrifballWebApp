@@ -403,7 +403,7 @@ after 3 seconds, lookup and all (nc -w covers only the connection): an untimed t
 61-110 seconds on every Job but a release's first (k3s, 2026-10-15).
 Needs DB_HOST, DB_PORT, WAIT_SECONDS and ERROR_SECONDS (files/wait-for-database.sh, whose functions it inlines,
 says how they bound the wait: long while the server is only unreachable or starting, ERROR_SECONDS for errors
-waiting can't cure). Every 5 minutes of waiting it says what it is waiting for.
+waiting can't cure). It says what it is waiting for on the first failed try, then every 5 minutes.
 With onDemand and the chart's database, it first asks Sablier to start the group (its poke strategy: it starts
 them and answers at once), as a visit would, so a Job run while nobody visits finds the database up. The
 same network policies drop the poke too until they admit the pod (a single refused try left grif-test's
@@ -437,12 +437,18 @@ wait_for_port{{ if and (include "grif.bundled" .) (not .Values.database.host) }}
 {{- end }}
 
 {{/*
-How long the migration Job waits for the database at most while it is only unreachable or starting (WAIT_SECONDS):
-its deadline less migrations.workSeconds for the steps after it, and 300 seconds to spare (the pod's own start, a
-step stopped at its time cleaning up), so it gives up by itself before the deadline deletes the pod and its log.
+How long a migration pod waits for the database at most while it is only unreachable or starting (WAIT_SECONDS): its
+deadline (migrations.activeDeadlineSeconds, from the pod's own start) less migrations.workSeconds for the steps after
+it, and 300 seconds to spare (pulling the image, a step stopped at its time cleaning up), so it gives up by itself,
+saying why, before the deadline stops the pod. A deadline that leaves under a minute is refused, and so is a
+workSeconds unset: helm upgrade --reuse-values from a chart without it leaves it so (the schema only checks it when
+it is there), which would leave every step out of time at once.
 */}}
 {{- define "grif.migrationWaitSeconds" -}}
 {{- $m := .Values.migrations -}}
+{{- if lt (int $m.workSeconds) 1 -}}
+{{- fail (printf "migrations.workSeconds must be at least 1 (it is %v): the time for the steps after the wait. Unset after helm upgrade --reuse-values from a chart without it: set it (1800, the default) or use --reset-then-reuse-values" $m.workSeconds) -}}
+{{- end -}}
 {{- $wait := sub (sub (int $m.activeDeadlineSeconds) (int $m.workSeconds)) 300 -}}
 {{- if lt $wait 60 -}}
 {{- fail (printf "migrations.activeDeadlineSeconds (%d) must be at least migrations.workSeconds (%d) + 360: the steps' time, 300 seconds to spare and a minute's wait for the database (86400, the default, waits up to a day)" (int $m.activeDeadlineSeconds) (int $m.workSeconds)) -}}

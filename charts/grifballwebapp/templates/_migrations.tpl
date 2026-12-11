@@ -296,7 +296,7 @@ changing anything. The app starts as soon as the Job is done, rather than crashi
       echo "$(( $(date +%s) + {{ int $m.workSeconds }} ))" > /work/work-deadline
   env:
     {{- include "grif.dbEnv" . | nindent 4 }}
-    # A database slow to start (its pod waiting for room on a node, say) is waited for as long as the Job's deadline
+    # A database slow to start (its pod waiting for room on a node, say) is waited for as long as the pod's deadline
     # leaves the steps after it their time (grif.migrationWaitSeconds), rather than failing a Job that is never
     # retried; an error waiting can't cure (a wrong password, say) fails after databaseWaitSeconds.
     - name: WAIT_SECONDS
