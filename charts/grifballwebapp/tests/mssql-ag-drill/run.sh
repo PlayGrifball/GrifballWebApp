@@ -99,11 +99,19 @@ start_sql() {
 
 docker network create "$net" >/dev/null
 docker volume rm -f ag-drill-state >/dev/null 2>&1 || true
-start_sql grif-mssql-0 Developer
-start_sql grif-mssql-1 Developer
-start_sql grif-mssql-w-0 Express
+# One at a time, each once the one before answers: three 3 GB SQL Servers starting at once on a CI runner sometimes
+# crashed one in SQLPAL ("Failed to load LSA: 0xc0070102", a wait that timed out), and it never started.
 for p in "${pods[@]}"; do
-  for i in $(seq 1 90); do sql "$p" "SELECT 1" >/dev/null 2>&1 && break; [[ $i = 90 ]] && die "$p didn't start"; sleep 2; done
+  [[ "$p" = grif-mssql-w-0 ]] && edition=Express || edition=Developer
+  start_sql "$p" "$edition"
+  for i in $(seq 1 90); do
+    sql "$p" "SELECT 1" >/dev/null 2>&1 && break
+    if [[ $i = 90 || "$(docker inspect -f '{{.State.Running}}' "$p" 2>/dev/null)" != true ]]; then
+      echo "--- $p's log"; docker logs "$p" 2>&1 | tail -60
+      die "$p didn't start"
+    fi
+    sleep 2
+  done
 done
 start_controller 20
 
@@ -150,16 +158,25 @@ wait_for 400 "the copy with every commit is primary again" is_primary "$p"
 start_controller 20
 wait_for 300 "healthy again" healthy
 
-echo "--- 3. the primary keeps dropping out, too briefly to fail over (a drop that lands mid-pass doesn't count: four)"
+echo "--- 3. the primary keeps dropping out, too briefly to fail over: three drops, the controller restarts it"
+# Each drop lasts until the controller has counted it ("dropped out: <n> of 3", one a pass whose queries to the primary
+# failed, at least 30 s apart), and the next waits until the group is healthy again: the controller counts a drop only
+# on a pass that it stalls, so drops on a fixed clock were counted or not by where they fell in the passes.
 start_controller 600
 wait_for 120 "healthy under the new controller" healthy
 p=$(primary)
-for n in 1 2 3 4; do
-  docker pause "$p" >/dev/null; sleep 30; docker unpause "$p" >/dev/null
-  echo "(drop $n, $(date +%T))"
-  [[ $n = 4 ]] || { sleep 30; serve_deletes; }
-done
+drops() { docker logs controller 2>&1 | grep -c "$p, the primary, dropped out" || true; }
 restarted() { local logs; logs=$(docker logs controller 2>&1); grep -q "Restarting $p, the primary" <<< "$logs"; }
+for n in 1 2 3; do
+  docker pause "$p" >/dev/null
+  echo "(drop $n, $(date +%T))"
+  # Not wait_for: a pod the controller deletes now (the third drop) is restarted once it is unpaused
+  end=$((SECONDS + 180))
+  until (($(drops) >= n)); do ((SECONDS < end)) || { docker unpause "$p" >/dev/null; die "drop $n counted (not within the time)"; }; sleep 2; done
+  docker unpause "$p" >/dev/null
+  ok "drop $n counted"
+  [[ $n = 3 ]] || wait_for 300 "healthy again after drop $n" healthy
+done
 wait_for 120 "the controller restarts it" restarted
 start_controller 20
 wait_for 300 "healthy again" healthy
