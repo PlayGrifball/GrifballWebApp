@@ -30,15 +30,14 @@ const notFoundPage = '/no-such-page';
 
 
 // The pages the browser draws (RenderMode.Client in src/app/app.routes.server.ts): the server sends
-// them as it does to anyone, and the browser draws them as the user. None since the theme page is
-// rendered on the server too.
+// them as it does to anyone, and the browser draws them as the user. None: every page is rendered on the
+// server.
 const browserPages = [];
 
 // Every page of the site (src/app/app.routes.ts), with the mock data of e2e/mockApi.mts.
 // Pages anyone can open, for both:
 const publicPages = [
   '/',
-  '/theme',
   ...browserPages,
   '/season/12',
   '/season/12?tab=schedule',
@@ -84,7 +83,7 @@ const signedOutPages = [
   // Opened from the link in a reset email; without its token the page sends the visitor to /login
   '/reset-password?token=e2e-reset-token',
 ];
-// Signed in, the user's own profile (in place of someone else's) and the commissioners' and admins'
+// Signed in, the user's own profile (in place of someone else's; it holds the theme editor) and the commissioners' and admins'
 // pages. Not login, register and reset-password, for visitors: a signed-in user has no use for them.
 const signedInPages = [
   '/profile/999',
