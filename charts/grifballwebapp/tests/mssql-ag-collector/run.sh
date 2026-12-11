@@ -123,7 +123,8 @@ echo "--- an EXTERNAL group: two synchronous replicas and a configuration-only w
 # one in SQLPAL ("Failed to load LSA: 0xc0070102", a wait that timed out), and it never started. The standalone server
 # above, alone, never did.
 for h in grif-mssql-0 grif-mssql-1 grif-mssql-w-0; do
-  [[ "$h" = grif-mssql-w-0 ]] && start "$h" Express 1 || start "$h" Developer 1
+  [[ "$h" = grif-mssql-w-0 ]] && edition=Express || edition=Developer
+  start "$h" "$edition" 1
   wait_up "$h"; monitor_login "$h"
 done
 

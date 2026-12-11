@@ -166,14 +166,17 @@ echo "--- 3. the primary keeps dropping out, too briefly to fail over: three dro
 # every 30 s; it logs each ("dropped out: <n> of 3"). Drops on a fixed clock were counted or not by where they fell in
 # its passes. So each drop here is repeated until the controller has counted it, and the next waits until the group is
 # healthy again. A drop lasts 30 s, as before: one held until counted could leave a pass waiting on a query to the
-# frozen server, which never ends.
+# frozen server, which never ends. The three drops and the recoveries between them share one deadline of 10 minutes
+# (they take about 2), so a drill that keeps failing to count them still fails, with its diagnostics, well inside the
+# job's 40.
 start_controller 600
 wait_for 120 "healthy under the new controller" healthy
 p=$(primary)
 drops() { docker logs controller 2>&1 | grep -c "$p, the primary, dropped out" || true; }
 restarted() { local logs; logs=$(docker logs controller 2>&1); grep -q "Restarting $p, the primary" <<< "$logs"; }
+end=$((SECONDS + 600))
 for n in 1 2 3; do
-  end=$((SECONDS + 600)) tries=0
+  tries=0
   until (($(drops) >= n)); do
     ((SECONDS < end)) || die "drop $n counted (not within the time, $tries drops)"
     tries=$((tries + 1))
@@ -182,7 +185,8 @@ for n in 1 2 3; do
     for i in $(seq 1 20); do (($(drops) >= n)) && break; sleep 3; done
   done
   ok "drop $n counted"
-  [[ $n = 3 ]] || wait_for 300 "healthy again after drop $n" healthy
+  # What is left of the deadline (none left: wait_for fails at once, naming the wait)
+  [[ $n = 3 ]] || wait_for $((end - SECONDS)) "healthy again after drop $n" healthy
 done
 wait_for 120 "the controller restarts it" restarted
 start_controller 20
