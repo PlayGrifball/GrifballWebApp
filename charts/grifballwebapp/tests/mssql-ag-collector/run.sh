@@ -72,7 +72,7 @@ monitor_login() {
 # sql_exporter against $1 with only this collector; its /metrics in $work/metrics.txt, its log in $work/exporter.log.
 scrape() {
   mkdir -p "$work/config"
-  cp "$collector" "$work/config/"
+  cp "$collector" "$chart/files/mssql_memory.collector.yml" "$work/config/"
   cat > "$work/config/sql_exporter.yml" <<EOF
 global:
   scrape_timeout_offset: 500ms
@@ -81,7 +81,7 @@ global:
   max_idle_connections: 0
 target:
   data_source_name: 'sqlserver://monitor:$mon_pw@$1:1433?encrypt=true&TrustServerCertificate=true'
-  collectors: [mssql_availability_group]
+  collectors: [mssql_availability_group, mssql_memory]
 collector_files:
   - '*.collector.yml'
 EOF
@@ -113,6 +113,12 @@ else fail "replicas failed: $out"; fi
 if out=$(sql standalone monitor "$databases_q" 2>&1); then
   [[ -z "$out" ]] && ok "databases: no rows" || fail "databases returned rows: $out"
 else fail "databases failed: $out"; fi
+# The memory collector's queries, as the monitoring login (VIEW SERVER STATE): each returns rows on any server.
+mem_collector="$chart/files/mssql_memory.collector.yml"
+for qn in $(yq '.queries[].query_name' "$mem_collector"); do
+  mq=$(yq ".queries[] | select(.query_name == \"$qn\") | .query" "$mem_collector")
+  if out=$(sql standalone monitor "$mq" 2>&1) && [[ -n "$out" ]]; then ok "memory: $qn returns rows"; else fail "memory: $qn: ${out:-no rows}"; fi
+done
 scrape standalone
 if has '^mssql_ag_'; then fail "sql_exporter reports AG series on a standalone server"; else ok "sql_exporter: no AG series"; fi
 if grep -qiE 'level=error' "$work/exporter.log"; then fail "sql_exporter logged errors: $(cat "$work/exporter.log")"; else ok "sql_exporter: no errors"; fi

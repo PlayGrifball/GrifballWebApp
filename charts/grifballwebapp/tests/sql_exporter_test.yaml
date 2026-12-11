@@ -45,6 +45,12 @@ tests:
         documentIndex: 0
       - matchRegex: { path: "data['mssql_memory.collector.yml']", pattern: "metric_name: mssql_out_of_memory_recent\n" }
         documentIndex: 0
+      - matchRegex: { path: "data['mssql_memory.collector.yml']", pattern: "metric_name: mssql_memory_clerk_bytes\n" }
+        documentIndex: 0
+      - matchRegex: { path: "data['mssql_memory.collector.yml']", pattern: "metric_name: mssql_memory_system_available_bytes\n" }
+        documentIndex: 0
+      - matchRegex: { path: "data['mssql_memory.collector.yml']", pattern: "metric_name: mssql_memory_cache_stores\n" }
+        documentIndex: 0
 
   # The IO collectors' series name the server they came from (after an availability-group failover
   # the same database's counters come from another replica: a series of their own, not a jump or a
