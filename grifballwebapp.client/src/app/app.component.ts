@@ -140,15 +140,7 @@ export class AppComponent implements OnDestroy, OnInit, AfterViewInit {
       this.resizeObserver = new ResizeObserver(this.onResize);
       this.resizeObserver.observe(links);
     }
-    // The links are first measured in the fallback font; measure again once the web fonts are in. Asked after the first
-    // frame: asking brings the page's styles up to date, a recalculation of the whole page while the app starts, and
-    // they are up to date by then.
-    requestAnimationFrame(() => setTimeout(() => this.measureOnceFontsLoad()));
-  }
-
-  private measureOnceFontsLoad(): void {
-    if (this.destroyed)
-      return;
+    // The links are first measured in the fallback font; measure again once the web fonts are in.
     void document.fonts?.ready.then(() => {
       if (!this.destroyed)
         this.measureToolbar();
@@ -167,12 +159,7 @@ export class AppComponent implements OnDestroy, OnInit, AfterViewInit {
   }
 
   private measureToolbar(): void {
-    const mobile = this.mobileQuery.matches;
-    this.isMobile.set(mobile);
-    // On a phone every link is in the menu: no widths are needed, and measuring each link forces a layout. Crossing the
-    // breakpoint measures them.
-    if (mobile)
-      return;
+    this.isMobile.set(this.mobileQuery.matches);
     // The room the links would have without the menu button, so the layout does not depend on itself.
     const width = document.querySelector('.toolbar-links')?.clientWidth || 0;
     this.toolbarWidth.set(width + (untracked(this.showMenu) ? MENU_BUTTON_WIDTH : 0));
