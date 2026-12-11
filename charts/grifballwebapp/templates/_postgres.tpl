@@ -9,14 +9,13 @@ Kubernetes expands $(NAME) in args: the SQL here has none.
 */}}
 
 {{/*
-After grif.waitForDatabaseScript (same deadline): until PostgreSQL answers a query. It refuses
+After grif.waitForDatabaseScript (same deadline, its still_waiting): until PostgreSQL answers a query. It refuses
 connections while it starts, or recovers after an unclean stop. Needs grif.dbEnv.
 */}}
 {{- define "grif.pgWaitForServerScript" -}}
 server_state() { psql -X -A -t -q -d postgres -c 'SELECT 1' 2>&1; }
 until state=$(server_state) && [ "$state" = 1 ]; do
-  if [ "$(date +%s)" -ge "$end" ]; then echo "PostgreSQL not ready: $(echo "$state" | head -c 300)"; exit 1; fi
-  sleep 2
+  still_waiting "PostgreSQL not ready: $(echo "$state" | head -c 300)"
 done
 echo "PostgreSQL at $DB_HOST:$DB_PORT is ready."
 {{- end }}

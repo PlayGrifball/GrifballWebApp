@@ -592,7 +592,7 @@ tests:
     asserts:
       - matchRegex:
           path: "spec.template.spec.initContainers[0].args[0]"
-          pattern: "poke_end=\\$\\(\\( \\$\\(date \\+%s\\) \\+ 60 \\)\\)\\nuntil timeout 12 wget -q -T 10 -O /dev/null 'http://sablier.sablier.svc:10000/api/strategies/poke\\?group=grif-x&session_duration=30m'; do\\n  if \\[ \"\\$\\(date \\+%s\\)\" -ge \"\\$poke_end\" \\]; then echo \"Sablier didn't answer .*\"; break; fi\\n  sleep 2\\ndone\\nend=\\$\\(\\( \\$\\(date \\+%s\\) \\+ WAIT_SECONDS \\)\\)"
+          pattern: "poke\\(\\) \\{ timeout 12 wget -q -T 10 -O /dev/null 'http://sablier.sablier.svc:10000/api/strategies/poke\\?group=grif-x&session_duration=30m'; \\}\\npoke_end=\\$\\(\\( \\$\\(date \\+%s\\) \\+ 60 \\)\\)\\nsablier=answering\\nuntil poke; do\\n  if \\[ \"\\$\\(date \\+%s\\)\" -ge \"\\$poke_end\" \\]; then echo \"Sablier didn't answer .*\"; sablier=\"not answering\"; break; fi\\n  sleep 2\\ndone\\nlast_poke=\\$\\(date \\+%s\\)\\nwait_start=\\$\\(date \\+%s\\)\\nend=\\$\\(\\( wait_start \\+ WAIT_SECONDS \\)\\)"
         template: templates/migrations-job.yaml
       - contains:
           path: spec.egress
@@ -601,6 +601,43 @@ tests:
             to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: sablier } } }]
         template: templates/networkpolicy.yaml
         documentSelector: { path: metadata.name, value: grif-migrate }
+
+  # The Job waits for the database as long as its deadline allows, then restores, backs up and migrates: one poke
+  # would let the group stop sessionDuration later, in the middle of any of that.
+  - it: keeps the group running for the whole migration Job, poking Sablier every minute
+    set:
+      onDemand.enabled: true
+      migrations.extraEnv: [{ name: TZ, value: UTC }]
+    template: templates/migrations-job.yaml
+    asserts:
+      # While it waits, with Sablier's state in the log line it writes every few minutes.
+      - matchRegex:
+          path: "spec.template.spec.initContainers[0].args[0]"
+          pattern: "  if \\[ \"\\$now\" -ge \"\\$\\(\\( last_poke \\+ 60 \\)\\)\" \\]; then\\n    if poke; then sablier=answering; else sablier=\"not answering\"; fi\\n    last_poke=\\$now\\n  fi"
+      - matchRegex:
+          path: "spec.template.spec.initContainers[0].args[0]"
+          pattern: 'echo "Still waiting after \$\(\( \(now - wait_start\) / 60 \)\)m: \$1 \(Sablier \$sablier\)"'
+      # Then a sidecar (an init container that keeps running) until the migration is done.
+      - lengthEqual: { path: spec.template.spec.initContainers, count: 4 }
+      - equal: { path: "spec.template.spec.initContainers[1].name", value: keep-awake }
+      - equal: { path: "spec.template.spec.initContainers[1].restartPolicy", value: Always }
+      - equal: { path: "spec.template.spec.initContainers[2].name", value: check-pending }
+      - matchRegex:
+          path: "spec.template.spec.initContainers[1].args[0]"
+          pattern: "^trap 'exit 0' TERM\\n"
+      - matchRegex:
+          path: "spec.template.spec.initContainers[1].args[0]"
+          pattern: "while :; do\\n  if timeout 12 wget -q -T 10 -O /dev/null 'http://sablier.sablier.svc:10000/api/strategies/poke\\?group=grif-x&session_duration=30m'; then"
+      # Logs when Sablier starts or stops answering, not every minute.
+      - matchRegex:
+          path: "spec.template.spec.initContainers[1].args[0]"
+          pattern: '\[ "\$answering" = no \] \|\| echo "Sablier didn.t answer'
+      - matchRegex:
+          path: "spec.template.spec.initContainers[1].args[0]"
+          pattern: 'sleep 60 & wait \$!'
+      - exists: { path: "spec.template.spec.initContainers[1].resources.limits.memory" }
+      # migrations.extraEnv goes on every step (a proxy for Sablier's address, say).
+      - contains: { path: "spec.template.spec.initContainers[1].env", content: { name: TZ, value: UTC } }
 
   - it: starts the group from the scheduled backup and SQL Server's retention, and lets them reach Sablier
     set:

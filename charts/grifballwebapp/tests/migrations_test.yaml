@@ -22,6 +22,36 @@ tests:
       - equal: { path: spec.template.metadata.labels.app, value: grif-migrate }
       - equal: { path: spec.template.spec.automountServiceAccountToken, value: false }
 
+  # A database that can't start for a while (its pod waiting for room on a node, say) is waited for, not failed:
+  # the Job's deadline bounds the wait. A step that fails once the database answers still fails the Job at once.
+  - it: waits for the database until the Job's deadline, saying why every few minutes
+    template: templates/migrations-job.yaml
+    asserts:
+      - equal: { path: spec.activeDeadlineSeconds, value: 86400 }
+      - equal: { path: spec.backoffLimit, value: 0 }
+      - contains: { path: "spec.template.spec.initContainers[0].env", content: { name: WAIT_SECONDS, value: "0" } }
+      - matchRegex:
+          path: spec.template.spec.initContainers[0].args[0]
+          pattern: 'if \[ "\$WAIT_SECONDS" -gt 0 \] && \[ "\$now" -ge "\$end" \]; then echo "\$1"; exit 1; fi'
+      - matchRegex:
+          path: spec.template.spec.initContainers[0].args[0]
+          pattern: 'echo "Still waiting after \$\(\( \(now - wait_start\) / 60 \)\)m: \$1"; next_log=\$\(\( now \+ 300 \)\)'
+      - matchRegex:
+          path: spec.template.spec.initContainers[0].args[0]
+          pattern: 'until timeout 3 nc -w 2 "\$DB_HOST" "\$DB_PORT" </dev/null; do\n  still_waiting "\$DB_HOST:\$DB_PORT unreachable'
+      - matchRegex:
+          path: spec.template.spec.initContainers[0].args[0]
+          pattern: '\[ "\$state" = ONLINE \]; do\n  still_waiting "Database \$DB_NAME not ready: '
+      # No onDemand: nothing to keep awake.
+      - notMatchRegex: { path: "spec.template.spec.initContainers[0].args[0]", pattern: "wget|poke" }
+
+  - it: takes a deadline of your own
+    template: templates/migrations-job.yaml
+    set:
+      migrations.activeDeadlineSeconds: 3600
+    asserts:
+      - equal: { path: spec.activeDeadlineSeconds, value: 3600 }
+
   - it: runs every step in the backend image, with its migration list and sqlcmd
     template: templates/migrations-job.yaml
     set:

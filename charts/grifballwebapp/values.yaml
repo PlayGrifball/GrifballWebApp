@@ -1382,11 +1382,15 @@ migrations:
         memory: 256Mi
       limits:
         memory: 1Gi
-  # How long the Job waits for the database to accept connections (seconds).
+  # How long the backup CronJobs (scheduled, log, retention) wait for the database to accept connections and be
+  # online (seconds). The migration Job waits as long as it takes, up to activeDeadlineSeconds.
   databaseWaitSeconds: 300
-  # A failed migration is usually deterministic; retries are off.
+  # A failed migration is usually deterministic; retries are off. A database that isn't up yet isn't a failure: the
+  # Job waits for it (saying why every 5 minutes) and fails only once a step fails after the database answers.
   backoffLimit: 0
-  activeDeadlineSeconds: 1800
+  # The whole Job, the wait for the database included (seconds; 24 hours). Under Argo CD the sync stays running
+  # while it waits, and a newer revision isn't synced until it ends (README: Migrations, Argo CD).
+  activeDeadlineSeconds: 86400
   # Replace one of the Job's step scripts (run with /bin/sh -c). Empty: the chart's. Steps share
   # /work: check-pending writes pending.txt (one migration per line), db-exists if the database exists
   # and db-empty if it has no tables (restore and convert fill those, writing restored or

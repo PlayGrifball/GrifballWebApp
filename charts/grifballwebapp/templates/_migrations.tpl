@@ -279,13 +279,45 @@ changing anything. The app starts as soon as the Job is done, rather than crashi
       {{- include "grif.waitForDatabaseOnlineScript" . | nindent 6 }}
   env:
     {{- include "grif.dbEnv" . | nindent 4 }}
+    # As long as it takes: a database slow to start (its pod waiting for room on a node, say) is waited for, up to
+    # the Job's activeDeadlineSeconds, rather than failing a Job that is never retried.
     - name: WAIT_SECONDS
-      value: {{ $m.databaseWaitSeconds | quote }}
+      value: "0"
     {{- with $m.extraEnv }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
   resources:
     {{- include "grif.migrationSmallResources" . | nindent 4 }}
+{{- if include "grif.onDemandWakesDatabase" . }}
+{{- $url := include "grif.sablierPokeUrl" . }}
+# A sidecar (an init container that keeps running, stopped once the migration is done): renews the group's Sablier
+# session every minute, well inside any sessionDuration, so the database isn't stopped while the steps below restore,
+# back up or migrate. Logs only when Sablier starts or stops answering.
+- name: keep-awake
+  {{- include "grif.migrationStepImage" . | nindent 2 }}
+  restartPolicy: Always
+  command: ["/bin/sh", "-c"]
+  args:
+    - |
+      trap 'exit 0' TERM
+      answering=""
+      while :; do
+        if timeout 12 wget -q -T 10 -O /dev/null {{ $url | squote }}; then
+          [ "$answering" = yes ] || echo "Sablier answered: keeping group {{ include "grif.onDemandGroup" . }} running until the migration is done."
+          answering=yes
+        else
+          [ "$answering" = no ] || echo "Sablier didn't answer ({{ include "grif.sablierUrl" . }}): trying again every minute."
+          answering=no
+        fi
+        sleep 60 & wait $!
+      done
+  {{- with $m.extraEnv }}
+  env:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  resources:
+    {{- include "grif.migrationSmallResources" . | nindent 4 }}
+{{- end }}
 # Which of the image's migrations the database lacks (/work/pending.txt: all of them if it doesn't
 # exist); /work/db-exists if it does, and /work/db-empty too if it has no tables (made beforehand,
 # as a managed server's often is), which restore and convert fill as a new one.

@@ -591,7 +591,10 @@ One Job changes the schema; nothing else does (`migrations`, on by default; the 
 `ApplyMigrations` and `CreateDatabase` stay off). The same pattern as GitLab's chart: one migrator,
 and app pods that wait for it. On every install and upgrade the Job:
 
-1. waits for the database;
+1. waits for the database to accept connections and be online, as long as it takes (up to
+   `migrations.activeDeadlineSeconds`, 24 hours by default), saying what it's waiting for every 5 minutes
+   (`kubectl logs job/<name> -c wait-for-database`): a database slow to start, its pod waiting for room on
+   a node say, is waited for rather than failing a Job that isn't retried;
 2. compares the image's `/app/migrations.txt` with the database's `__EFMigrationsHistory`;
 3. on a first deploy (no database yet, or one with no tables), restores the newest backup from a
    folder if `migrations.restore` is on, or copies another database into it, from either server, if
@@ -617,6 +620,14 @@ it was. The same holds on a first sync, where the Job creates the database once 
 the replicas turn ready only once the controller has formed the group, and Argo CD waits for a wave to be healthy
 before applying the next. A replica that can't turn ready (its node down, or a secondary still seeding) also holds
 every later sync at that wave until it does.
+
+While the Job waits for the database, the sync operation stays running at wave -1 (the Job is Progressing), for as
+long as `migrations.activeDeadlineSeconds`. Argo CD starts no other sync while one runs, automated ones included:
+a newer revision is synced only once the Job has finished, or once the sync is terminated by hand (`argocd app
+terminate-op`, or Terminate in the UI), unless the controller's own `controller.sync.timeout.seconds` (off by
+default) ends it first. Terminating the sync leaves the Job running; the next sync of a changed spec makes a new Job,
+and with pruning on removes the waiting one. A step that fails once the database answers still fails the Job at once, and the sync
+with it.
 
 **Helm.** Waves don't apply: the Job and the new backend start together, and the backend waits.
 
@@ -1032,8 +1043,11 @@ onDemand:
 - **The Jobs that wait for the chart's database start the group first.** With the chart's SQL Server or PostgreSQL
   (stopped with everything else), the migration Job, the scheduled backup and SQL Server's backup retention call
   Sablier's poke strategy (`/api/strategies/poke`: start the group, answer at once) and then wait for the database
-  as they always do (`migrations.databaseWaitSeconds`). So a deploy, or a nightly backup, while nobody visits starts
-  the release for `sessionDuration`. Their NetworkPolicies allow `sablierUrl`'s port in
+  as they always do (the backups `migrations.databaseWaitSeconds`, the migration Job up to its deadline), poking
+  again every minute while they wait. The migration Job then keeps a sidecar (`keep-awake`) poking every minute
+  until it is done, so the group isn't stopped in the middle of a restore, backup or migration. So a deploy, or a
+  nightly backup, while nobody visits starts the release for `sessionDuration` after it. A `sessionDuration` of
+  under two minutes is too short for that. Their NetworkPolicies allow `sablierUrl`'s port in
   `onDemand.networkPolicy.sablierNamespace`. With an external database, or the chart's kept running (`exclude`),
   they don't call Sablier.
 - **`exclude` keeps components running**, by their `app.kubernetes.io/component`: `frontend`, `backend`, `worker`,
