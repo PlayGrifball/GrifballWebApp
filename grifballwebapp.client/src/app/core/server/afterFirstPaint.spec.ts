@@ -26,6 +26,7 @@ function runLoader(paintTiming: boolean): Browser {
   // eslint-disable-next-line sonarjs/code-eval -- runs the build's own loader script (made in this test) to see what it imports
   const run = new Function('requestAnimationFrame', 'setTimeout', 'PerformanceObserver', 'document', 'URL', 'importer',
     loader.replaceAll('import(', 'importer('));
+  // eslint-disable-next-line sonarjs/code-eval -- the same loader, run with stand-ins for the browser's functions
   run((f: () => void) => browser.frames.push(f), (f: () => void, ms = 0) => browser.timers.push({ run: f, ms }), StandInObserver,
     { baseURI: 'https://grifball.xyz/' }, URL, (url: string) => { browser.imported.push(url); return Promise.resolve(); });
   return browser;
