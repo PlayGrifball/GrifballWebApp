@@ -72,6 +72,14 @@ jobs:
           sh "$CHART/tests/preview-reset/run.sh"
           docker run --rm -v "$PWD:/w:ro" -w /w busybox:1.37 sh "$CHART/tests/preview-reset/run.sh"
 
+      # The database wait's clocks (files/wait-for-database.sh: what it waits for, what it gives up on) and the bound
+      # on the migration Job's steps (files/migration-step.sh), under bash's sh and under BusyBox, the backend image's.
+      - name: Database wait and step time tests
+        run: |
+          set -euo pipefail
+          sh "$CHART/tests/wait-for-database/run.sh"
+          docker run --rm -v "$PWD:/w:ro" -w /w busybox:1.37 sh "$CHART/tests/wait-for-database/run.sh"
+
       # The SQL Server availability group controller's decisions (files/mssql-ag-controller.sh), stubbed.
       - name: Availability group controller tests
         run: bash "$CHART/tests/mssql-ag-controller/run.sh"

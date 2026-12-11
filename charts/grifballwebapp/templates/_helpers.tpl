@@ -401,19 +401,21 @@ Waits until host:port accepts connections: network policies may admit a new pod'
 after it starts, and until then its packets are dropped, name lookups included. Each try is cut off
 after 3 seconds, lookup and all (nc -w covers only the connection): an untimed try hung for
 61-110 seconds on every Job but a release's first (k3s, 2026-10-15).
-Needs DB_HOST, DB_PORT, WAIT_SECONDS: how long to wait, 0 for as long as it takes (the migration Job, which its
-activeDeadlineSeconds bounds instead). Every 5 minutes of waiting it says what it is waiting for.
+Needs DB_HOST, DB_PORT, WAIT_SECONDS and ERROR_SECONDS (files/wait-for-database.sh, whose functions it inlines,
+says how they bound the wait: long while the server is only unreachable or starting, ERROR_SECONDS for errors
+waiting can't cure). Every 5 minutes of waiting it says what it is waiting for.
 With onDemand and the chart's database, it first asks Sablier to start the group (its poke strategy: it starts
 them and answers at once), as a visit would, so a Job run while nobody visits finds the database up. The
 same network policies drop the poke too until they admit the pod (a single refused try left grif-test's
 database asleep and failed its sync, 2026-11-16), so it retries for a minute, each try cut off likewise.
-While it waits it pokes again every minute, well inside any sessionDuration, so a database slow to start (its pod
-waiting for room on a node, say) isn't stopped again before it is up.
-Defines still_waiting, which grif.waitForDatabaseOnlineScript's loop calls too.
+While it waits it pokes again every minute (wait_hook), well inside any sessionDuration, so a database slow to
+start (its pod waiting for room on a node, say) isn't stopped again before it is up.
+grif.waitForDatabaseOnlineScript's loop goes on with the same clocks (not_ready).
 */}}
 {{- define "grif.waitForDatabaseScript" -}}
 {{- $wakes := include "grif.onDemandWakesDatabase" . -}}
-{{- if $wakes -}}
+{{ regexReplaceAll "(?m)^#.*\n" (.Files.Get "files/wait-for-database.sh") "" | trim }}
+{{- if $wakes }}
 poke() { timeout 12 wget -q -T 10 -O /dev/null {{ include "grif.sablierPokeUrl" . | squote }}; }
 poke_end=$(( $(date +%s) + 60 ))
 sablier=answering
@@ -422,28 +424,30 @@ until poke; do
   sleep 2
 done
 last_poke=$(date +%s)
-{{ end -}}
-wait_start=$(date +%s)
-end=$(( wait_start + WAIT_SECONDS ))
-next_log=$(( wait_start + 300 ))
-# still_waiting <why>: past WAIT_SECONDS (unless 0) fails saying why; otherwise sleeps, saying why every 5 minutes.
-still_waiting() {
-  now=$(date +%s)
-  if [ "$WAIT_SECONDS" -gt 0 ] && [ "$now" -ge "$end" ]; then echo "$1"; exit 1; fi
-  {{- if $wakes }}
+wait_hook() {
   if [ "$now" -ge "$(( last_poke + 60 ))" ]; then
     if poke; then sablier=answering; else sablier="not answering"; fi
     last_poke=$now
   fi
-  if [ "$now" -ge "$next_log" ]; then echo "Still waiting after $(( (now - wait_start) / 60 ))m: $1 (Sablier $sablier)"; next_log=$(( now + 300 )); fi
-  {{- else }}
-  if [ "$now" -ge "$next_log" ]; then echo "Still waiting after $(( (now - wait_start) / 60 ))m: $1"; next_log=$(( now + 300 )); fi
-  {{- end }}
-  sleep 2
+  wait_note=" (Sablier $sablier)"
 }
-until timeout 3 nc -w 2 "$DB_HOST" "$DB_PORT" </dev/null; do
-  still_waiting "$DB_HOST:$DB_PORT unreachable (its pod not started yet?)"
-done
+{{- end }}
+wait_begin
+wait_for_port{{ if and (include "grif.bundled" .) (not .Values.database.host) }} own{{ end }}
+{{- end }}
+
+{{/*
+How long the migration Job waits for the database at most while it is only unreachable or starting (WAIT_SECONDS):
+its deadline less migrations.workSeconds for the steps after it, and 300 seconds to spare (the pod's own start, a
+step stopped at its time cleaning up), so it gives up by itself before the deadline deletes the pod and its log.
+*/}}
+{{- define "grif.migrationWaitSeconds" -}}
+{{- $m := .Values.migrations -}}
+{{- $wait := sub (sub (int $m.activeDeadlineSeconds) (int $m.workSeconds)) 300 -}}
+{{- if lt $wait 60 -}}
+{{- fail (printf "migrations.activeDeadlineSeconds (%d) must be at least migrations.workSeconds (%d) + 360: the steps' time, 300 seconds to spare and a minute's wait for the database (86400, the default, waits up to a day)" (int $m.activeDeadlineSeconds) (int $m.workSeconds)) -}}
+{{- end -}}
+{{- $wait -}}
 {{- end }}
 
 {{/* Sablier's poke strategy for the release's group (onDemand): starts the group, or renews its session. */}}
@@ -452,7 +456,7 @@ done
 {{- end }}
 
 {{/*
-After grif.waitForDatabaseScript (same deadline, its still_waiting): until SQL Server answers a query and the database,
+After grif.waitForDatabaseScript (same clocks, its not_ready): until SQL Server answers a query and the database,
 if it exists, is ONLINE. SQL Server accepts logins before it has finished recovering its databases
 after a restart, and a query against one still recovering fails. Needs grif.dbEnv. PostgreSQL:
 grif.pgWaitForServerScript.
@@ -475,7 +479,7 @@ database_state() {
       ELSE CONVERT(nvarchar(60), DATABASEPROPERTYEX(N'\$$(DB_NAME)', 'Status')) END" 2>&1
 }
 until state=$(database_state) && [ "$state" = ONLINE ]; do
-  still_waiting "Database $DB_NAME not ready: $(echo "$state" | head -c 300)"
+  not_ready "Database $DB_NAME not ready: $(echo "$state" | head -c 300)" "$state"
 done
 echo "Database $DB_NAME is ready."
 {{- end }}

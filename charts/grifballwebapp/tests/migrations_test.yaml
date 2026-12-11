@@ -22,35 +22,96 @@ tests:
       - equal: { path: spec.template.metadata.labels.app, value: grif-migrate }
       - equal: { path: spec.template.spec.automountServiceAccountToken, value: false }
 
-  # A database that can't start for a while (its pod waiting for room on a node, say) is waited for, not failed:
-  # the Job's deadline bounds the wait. A step that fails once the database answers still fails the Job at once.
-  - it: waits for the database until the Job's deadline, saying why every few minutes
+  # A database that can't start for a while (its pod waiting for room on a node, say) is waited for, not failed. The
+  # wait ends by itself, saying why, leaving the steps after it migrations.workSeconds and a few minutes to spare
+  # before the Job's deadline, which would delete the pod and its log. files/wait-for-database.sh's own tests:
+  # tests/wait-for-database/run.sh.
+  - it: waits for the database until its deadline leaves the steps their time, saying why every few minutes
     template: templates/migrations-job.yaml
     asserts:
       - equal: { path: spec.activeDeadlineSeconds, value: 86400 }
       - equal: { path: spec.backoffLimit, value: 0 }
-      - contains: { path: "spec.template.spec.initContainers[0].env", content: { name: WAIT_SECONDS, value: "0" } }
+      # 86400 - workSeconds (1800) - 300 to spare.
+      - contains: { path: "spec.template.spec.initContainers[0].env", content: { name: WAIT_SECONDS, value: "84300" } }
+      # Errors waiting can't cure (a wrong password, a SUSPECT database) are given databaseWaitSeconds, not all day.
+      - contains: { path: "spec.template.spec.initContainers[0].env", content: { name: ERROR_SECONDS, value: "300" } }
+      - matchRegex: { path: "spec.template.spec.initContainers[0].args[0]", pattern: '\nwaiting_cures\(\) \{\n' }
+      - matchRegex: { path: "spec.template.spec.initContainers[0].args[0]", pattern: '\nstill_waiting\(\) \{\n' }
+      - matchRegex: { path: "spec.template.spec.initContainers[0].args[0]", pattern: 'echo "Still waiting after \$\(\( \(now - wait_start\) / 60 \)\)m: \$1\$wait_note"' }
+      # The file's comments left out.
+      - notMatchRegex: { path: "spec.template.spec.initContainers[0].args[0]", pattern: 'Tests: tests/wait-for-database' }
+      # The chart's own server: its name not resolving yet is only its Service not there yet.
+      - matchRegex: { path: "spec.template.spec.initContainers[0].args[0]", pattern: '\nwait_begin\nwait_for_port own\n' }
       - matchRegex:
           path: spec.template.spec.initContainers[0].args[0]
-          pattern: 'if \[ "\$WAIT_SECONDS" -gt 0 \] && \[ "\$now" -ge "\$end" \]; then echo "\$1"; exit 1; fi'
-      - matchRegex:
-          path: spec.template.spec.initContainers[0].args[0]
-          pattern: 'echo "Still waiting after \$\(\( \(now - wait_start\) / 60 \)\)m: \$1"; next_log=\$\(\( now \+ 300 \)\)'
-      - matchRegex:
-          path: spec.template.spec.initContainers[0].args[0]
-          pattern: 'until timeout 3 nc -w 2 "\$DB_HOST" "\$DB_PORT" </dev/null; do\n  still_waiting "\$DB_HOST:\$DB_PORT unreachable'
-      - matchRegex:
-          path: spec.template.spec.initContainers[0].args[0]
-          pattern: '\[ "\$state" = ONLINE \]; do\n  still_waiting "Database \$DB_NAME not ready: '
+          pattern: '\[ "\$state" = ONLINE \]; do\n  not_ready "Database \$DB_NAME not ready: \$\(echo "\$state" \| head -c 300\)" "\$state"\ndone'
+      # Then the steps' time starts.
+      - matchRegex: { path: "spec.template.spec.initContainers[0].args[0]", pattern: 'echo "\$\(\( \$\(date \+%s\) \+ 1800 \)\)" > /work/work-deadline' }
+      - contains: { path: "spec.template.spec.initContainers[0].volumeMounts", content: { name: migrations-work, mountPath: /work } }
       # No onDemand: nothing to keep awake.
       - notMatchRegex: { path: "spec.template.spec.initContainers[0].args[0]", pattern: "wget|poke" }
 
-  - it: takes a deadline of your own
+  - it: gives up on an external database's name that doesn't resolve (a mistyped host) after databaseWaitSeconds
     template: templates/migrations-job.yaml
     set:
-      migrations.activeDeadlineSeconds: 3600
+      mssql.enabled: false
+      database: { host: db.example.com }
+      migrations.databaseWaitSeconds: 600
     asserts:
-      - equal: { path: spec.activeDeadlineSeconds, value: 3600 }
+      - matchRegex: { path: "spec.template.spec.initContainers[0].args[0]", pattern: '\nwait_begin\nwait_for_port\n' }
+      - contains: { path: "spec.template.spec.initContainers[0].env", content: { name: ERROR_SECONDS, value: "600" } }
+
+  - it: takes a deadline and a work time of your own, the wait getting what is left
+    template: templates/migrations-job.yaml
+    set:
+      migrations.activeDeadlineSeconds: 7200
+      migrations.workSeconds: 3600
+    asserts:
+      - equal: { path: spec.activeDeadlineSeconds, value: 7200 }
+      - contains: { path: "spec.template.spec.initContainers[0].env", content: { name: WAIT_SECONDS, value: "3300" } }
+      - matchRegex: { path: "spec.template.spec.initContainers[0].args[0]", pattern: '\+ 3600 \)\)" > /work/work-deadline' }
+      - equal: { path: "spec.template.spec.initContainers[1].command[4]", value: "3600" }
+
+  # 1800 was the default before the wait and the steps had their own times.
+  - it: refuses a deadline that leaves the wait no time after the steps'
+    template: templates/migrations-job.yaml
+    set:
+      migrations.activeDeadlineSeconds: 1800
+    asserts:
+      - failedTemplate:
+          errorPattern: "migrations.activeDeadlineSeconds \\(1800\\) must be at least migrations.workSeconds \\(1800\\) \\+ 360"
+
+  # A hung restore, backup or migration (a schema lock, say) is stopped after workSeconds, saying so, with its pod and
+  # log kept, rather than running to the Job's deadline. files/migration-step.sh, tested in tests/wait-for-database.
+  - it: bounds every step after the wait by migrations.workSeconds
+    template: templates/migrations-job.yaml
+    asserts:
+      - equal: { path: "spec.template.spec.initContainers[1].command[0]", value: /bin/sh }
+      - equal: { path: "spec.template.spec.initContainers[1].command[1]", value: -c }
+      - matchRegex: { path: "spec.template.spec.initContainers[1].command[2]", pattern: 'timeout -s TERM "\$left" /bin/sh -c "\$2" & step=\$!' }
+      - notMatchRegex: { path: "spec.template.spec.initContainers[1].command[2]", pattern: '(?m)^#' }
+      - equal: { path: "spec.template.spec.initContainers[1].command[3]", value: check-pending }
+      - equal: { path: "spec.template.spec.initContainers[1].command[4]", value: "1800" }
+      - matchRegex: { path: "spec.template.spec.initContainers[1].args[0]", pattern: '^set -eu\n' }
+      - equal: { path: "spec.template.spec.initContainers[2].command[3]", value: backup }
+      - equal: { path: "spec.template.spec.containers[0].command[3]", value: migrate }
+      - matchRegex: { path: "spec.template.spec.containers[0].command[2]", pattern: 'timeout -s TERM' }
+      # The wait itself has its own clock.
+      - equal: { path: "spec.template.spec.initContainers[0].command", value: ["/bin/sh", "-c"] }
+
+  # A node drained (or the pod preempted or evicted) is no migration error: the Job makes a new pod, which waits and
+  # checks again, rather than failing for good with backoffLimit 0. Steps' own failures still fail it at once.
+  - it: replaces a pod stopped by a disruption instead of failing the Job
+    template: templates/migrations-job.yaml
+    asserts:
+      - equal:
+          path: spec.podFailurePolicy
+          value:
+            rules:
+              - action: Ignore
+                onPodConditions: [{ type: DisruptionTarget }]
+      - equal: { path: spec.template.spec.restartPolicy, value: Never }
+      - equal: { path: spec.backoffLimit, value: 0 }
 
   - it: runs every step in the backend image, with its migration list and sqlcmd
     template: templates/migrations-job.yaml
@@ -69,7 +130,7 @@ tests:
     asserts:
       - matchRegex:
           path: spec.template.spec.initContainers[0].args[0]
-          pattern: 'until timeout 3 nc -w 2'
+          pattern: 'until nc_error=\$\(timeout 3 nc -w 2 "\$DB_HOST" "\$DB_PORT"'
       - matchRegex:
           path: spec.template.spec.initContainers[0].args[0]
           pattern: 'DATABASEPROPERTYEX\(N.\\\$\$\(DB_NAME\)., .Status.\)'

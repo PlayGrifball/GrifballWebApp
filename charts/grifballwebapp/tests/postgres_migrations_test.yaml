@@ -14,10 +14,11 @@ tests:
     asserts:
       - lengthEqual: { path: spec.template.spec.initContainers, count: 3 }
       - equal: { path: "spec.template.spec.initContainers[2].name", value: backup }
-      - matchRegex: { path: "spec.template.spec.initContainers[0].args[0]", pattern: "until timeout 3 nc -w 2(.|\n)*psql -X -A -t -q -d postgres -c 'SELECT 1'" }
-      # Waited for as long as the Job's deadline allows, as SQL Server is.
-      - matchRegex: { path: "spec.template.spec.initContainers[0].args[0]", pattern: '\[ "\$state" = 1 \]; do\n  still_waiting "PostgreSQL not ready: ' }
-      - contains: { path: "spec.template.spec.initContainers[0].env", content: { name: WAIT_SECONDS, value: "0" } }
+      - matchRegex: { path: "spec.template.spec.initContainers[0].args[0]", pattern: "until nc_error=\\$\\(timeout 3 nc -w 2(.|\n)*psql -X -A -t -q -d postgres -c 'SELECT 1'" }
+      # Waited for as SQL Server is: long while it is only starting, databaseWaitSeconds for what waiting doesn't cure.
+      - matchRegex: { path: "spec.template.spec.initContainers[0].args[0]", pattern: '\[ "\$state" = 1 \]; do\n  not_ready "PostgreSQL not ready: \$\(echo "\$state" \| head -c 300\)" "\$state"\ndone' }
+      - contains: { path: "spec.template.spec.initContainers[0].env", content: { name: WAIT_SECONDS, value: "84300" } }
+      - contains: { path: "spec.template.spec.initContainers[0].env", content: { name: ERROR_SECONDS, value: "300" } }
       - matchRegex: { path: "spec.template.spec.initContainers[1].args[0]", pattern: "SELECT NOT EXISTS \\(SELECT FROM pg_database WHERE datname = :'db'\\) AS missing \\\\gset" }
       - matchRegex: { path: "spec.template.spec.initContainers[1].args[0]", pattern: "to_regclass\\('public.\"__EFMigrationsHistory\"'\\)" }
       - matchRegex: { path: "spec.template.spec.initContainers[1].args[0]", pattern: "/work/applied.txt /app/postgres/migrations.txt > /work/pending.txt" }
