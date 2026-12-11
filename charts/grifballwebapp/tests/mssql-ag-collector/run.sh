@@ -1,5 +1,5 @@
 #!/bin/bash
-# The availability group and memory collectors (files/mssql_availability_group.collector.yml and mssql_memory.collector.yml)/mssql_availability_group.collector.yml) against real SQL Servers in Docker,
+# The availability group and memory collectors (files/mssql_availability_group.collector.yml, mssql_memory.collector.yml) against real SQL Servers in Docker,
 # read as a login with only the permissions the chart's monitoring login has (VIEW SERVER STATE, VIEW ANY DEFINITION):
 #   1. a standalone server without HADR: both queries run and return no rows, and sql_exporter reports no AG series
 #      and no errors;
