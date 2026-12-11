@@ -50,9 +50,11 @@ test.describe('settled()', () => {
   });
 
   test('brings each chart waiting below the screen near it so it draws, then scrolls back to where the page was', async ({ page }) => {
-    // Two charts as app-chart is: waiting until in view (an IntersectionObserver), then drawn
+    // Two charts as app-chart is: waiting until in view (an IntersectionObserver), then drawn. One is in a box that
+    // scrolls of its own, in a page that scrolls too, as the site's content is
     await page.setContent(`<div style="height: 300vh"></div><app-chart data-chart="waiting">one</app-chart>
-      <div style="height: 300vh"></div><app-chart data-chart="waiting">two</app-chart><div style="height: 300vh"></div>
+      <main style="height: 50vh; overflow: auto"><div style="height: 300vh"></div><app-chart data-chart="waiting">two</app-chart>
+        <div style="height: 300vh"></div></main><div style="height: 300vh"></div>
       <script>
         for (const chart of document.querySelectorAll('app-chart')) {
           const near = new IntersectionObserver(entries => {
@@ -63,10 +65,10 @@ test.describe('settled()', () => {
           near.observe(chart);
         }
       </script>`);
-    await page.evaluate(() => scrollTo(0, 100));
+    await page.evaluate(() => { scrollTo(0, 100); document.querySelector('main')!.scrollTop = 50; });
     await settled(page);
     expect(await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('app-chart')].map(chart => chart.dataset['chart']))).toEqual(['drawn', 'drawn']);
-    expect(await page.evaluate(() => scrollY)).toBe(100);
+    expect(await page.evaluate(() => [scrollY, document.querySelector('main')!.scrollTop])).toEqual([100, 50]);
   });
 
   test('fails naming a chart that never draws', async ({ page }) => {

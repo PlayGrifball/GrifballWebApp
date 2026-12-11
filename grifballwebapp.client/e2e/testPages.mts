@@ -1167,8 +1167,9 @@ export async function settled(page: Page, limits: { animationsMs?: number; still
 
 /**
  * Scrolls each chart still waiting to come near the screen (app-chart's data-chart="waiting") into view, a frame at a
- * time until it starts to draw (the browser says so on a frame), then back to where the page was, so a test or a
- * full-page screenshot sees every chart drawn. One that never starts (hidden) is left for settled() to name.
+ * time until it starts to draw (the browser says so on a frame), then back to where the page was (every box it
+ * scrolled: the site's content scrolls in its own box, not only the page), so a test or a full-page screenshot sees
+ * every chart drawn. One that never starts (hidden) is left for settled() to name.
  */
 async function chartsNearScreen(page: Page): Promise<void> {
   await page.evaluate(async () => {
@@ -1176,13 +1177,19 @@ async function chartsNearScreen(page: Page): Promise<void> {
     if (waiting.length === 0)
       return;
     const frame = () => new Promise(done => requestAnimationFrame(done));
-    const { scrollX: left, scrollY: top } = window;
+    // Where each box around a chart is scrolled to, the page's own (scrollingElement) among them
+    const scrolled = new Map<Element, [number, number]>();
+    for (const chart of waiting)
+      for (let box = chart.parentElement; box; box = box.parentElement)
+        if (!scrolled.has(box))
+          scrolled.set(box, [box.scrollLeft, box.scrollTop]);
     for (const chart of waiting) {
       chart.scrollIntoView({ block: 'center', behavior: 'instant' });
       for (let frames = 0; frames < 30 && chart.dataset['chart'] === 'waiting'; frames++)
         await frame();
     }
-    window.scrollTo({ left, top, behavior: 'instant' });
+    for (const [box, [left, top]] of scrolled)
+      box.scrollTo({ left, top, behavior: 'instant' });
     await frame();
   });
 }
