@@ -120,22 +120,32 @@ describe('ChartComponent', () => {
 
   it('says so in its box when ECharts can\'t be loaded', async () => {
     const fixture = create(() => Promise.reject(new Error('chunk gone')));
-    await fixture.whenStable();
-    await new Promise(resolve => setTimeout(resolve));
-    fixture.detectChanges();
+    await drawnState(fixture, 'failed');
     expect((fixture.nativeElement as HTMLElement).querySelector('.chart__failed')!.textContent).toContain('The chart couldn\'t load.');
     expect(svg(fixture)).toBeNull();
-    expect((fixture.nativeElement as HTMLElement).dataset['chart']).toBe('failed');
   });
 
   it('lets go of the chart when it is destroyed, even before ECharts has loaded', async () => {
-    let release!: (engine: ChartEngine) => void;
+    let release: ((engine: ChartEngine) => void) | undefined;
     let made = 0;
     const fixture = create(() => new Promise(resolve => (release = resolve)));
+    // Loading once the browser says the chart is on screen
+    await drawnState(fixture, 'drawing');
+    expect(release).toBeDefined();
     fixture.destroy();
-    release({ init: () => { made++; return {} as ECharts; } });
+    release!({ init: () => { made++; return {} as ECharts; } });
     await new Promise(resolve => setTimeout(resolve));
     expect(made).toBe(0);
+  });
+
+  it('loads nothing when it is destroyed before it comes near the screen', async () => {
+    let loads = 0;
+    const fixture = create(() => { loads++; return loadCharts(); }, true);
+    for (let i = 0; i < 3; i++) await new Promise(resolve => requestAnimationFrame(resolve));
+    fixture.destroy();
+    window.scrollTo(0, document.body.scrollHeight);
+    for (let i = 0; i < 3; i++) await new Promise(resolve => requestAnimationFrame(resolve));
+    expect(loads).toBe(0);
   });
 
   it('disposes of a drawn chart when it is destroyed', async () => {
