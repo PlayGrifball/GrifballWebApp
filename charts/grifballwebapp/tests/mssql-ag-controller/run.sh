@@ -598,9 +598,87 @@ tr_reset; NOW=1000; trouble "$(host 0)"; NOW=1100; trouble "$(host 0)"; NOW=1200
 check "failures of another host are not the primary's" "|0" "$(changes)|${#SICK_TIMES[@]}"
 : >"$TF"; NOW=1300; note_trouble >/dev/null
 check "no failure, no episode" "" "$(changes)"
+# The third drop can land mid-pass: that pass has just seen the recovered primary, with the standby still reconnecting.
+# The strikes are looked at again on later passes, until a standby is synchronized.
+quiet() { : >"$TF"; NOW=$1; note_trouble >/dev/null; }
+three_drops() { tr_reset; LABELS[grif-mssql-0|$SYNC_LABEL]=false; NOW=1000; trouble; NOW=1100; trouble; NOW=1200; trouble; }
+three_drops; quiet 1205
+check "three drops, no synchronized standby: not restarted, on that pass or a quiet one" "" "$(changes)"
+LABELS[grif-mssql-0|$SYNC_LABEL]=true; quiet 1210
+check "the standby synchronized again: restarted on the next pass, though that one had no trouble" "$DELP" "$(changes)"
+check "the restart clears the strikes" 0 "${#SICK_TIMES[@]}"
+three_drops; LABELS[grif-mssql-0|$SYNC_LABEL]=true; quiet 4600
+check "the first drop over an hour old by then: left alone" "|2" "$(changes)|${#SICK_TIMES[@]}"
+three_drops; LABELS[grif-mssql-1|$LABEL]=secondary; LABELS[grif-mssql-0|$LABEL]=primary; quiet 1210
+LABELS[grif-mssql-1|$LABEL]=primary; LABELS[grif-mssql-0|$LABEL]=secondary; LABELS[grif-mssql-0|$SYNC_LABEL]=true; quiet 1300
+check "another primary in between: its strikes are forgotten" "|0" "$(changes)|${#SICK_TIMES[@]}"
+tr_reset; NOW=1000; trouble; NOW=1100; trouble; NOW=1200; trouble; : >"$CALLS_LOG"
+LABELS[grif-mssql-0|$SYNC_LABEL]=false; NOW=1300; trouble; NOW=1400; trouble; NOW=1500; trouble
+LABELS[grif-mssql-0|$SYNC_LABEL]=true; quiet 1510; quiet 2000
+check "restarted less than an hour ago: not again on a quiet pass" "" "$(changes)"
+# Review: quiet passes act only while the last drop is recent (five minutes), not for the whole hour.
+three_drops; LABELS[grif-mssql-0|$SYNC_LABEL]=true; quiet 1500
+check "the standby synchronized five minutes after the last drop: left alone (the primary has been healthy since)" "|3" "$(changes)|${#SICK_TIMES[@]}"
+three_drops; LABELS[grif-mssql-0|$SYNC_LABEL]=true; quiet 1499
+check "and just under five minutes: restarted" "$DELP" "$(changes)"
+# Review: the only synchronized standby shutting down still answers, labeled synchronized; it can't take over.
+tr_reset; TERMINATING=0; NOW=1000; trouble; NOW=1100; trouble; NOW=1200; trouble
+check "three drops, the synchronized standby terminating: not restarted" "" "$(changes)"
+unset TERMINATING; quiet 1210
+check "and once it has gone (not terminating, still synchronized): restarted" "$DELP" "$(changes)"
+# Review: a primary just restarted still answers while it stops, so rebuilds in the same pass would see a healthy group
+# and could take the only standby out.
+tr_reset; HEALTHY=1; UP=(0 1); annotate grif-mssql-0 node-a; NOW=1000; trouble; NOW=1100; trouble; NOW=1200; trouble
+: >"$CALLS_LOG"; run_rebuilds
+check "restarted on a pass with trouble: no rebuild after it in that pass" "|" "$(changes)|$HEALTHY"
+three_drops; HEALTHY=1; UP=(0 1); annotate grif-mssql-0 node-a; LABELS[grif-mssql-0|$SYNC_LABEL]=true; quiet 1210
+: >"$CALLS_LOG"; run_rebuilds
+check "restarted on a quiet pass: no rebuild after it in that pass" "|" "$(changes)|$HEALTHY"
 rm -f "$TF"; unset FAIL_LOG
 rec=$(declare -f reconcile_pass)
+check "a replica whose group query fails is not told to join (it may be the primary, already in the group)" 1 "$([[ "$rec" == *'n=$(q "$h" "SELECT COUNT(*) FROM sys.availability_groups WHERE name = '"'"'$AG'"'"'") || continue'* ]] && echo 1)"
 check "the reconcile makes its pass, then notes the primary's trouble" 1 "$(wrapper=$(declare -f reconcile); [[ "$wrapper" == *reconcile_pass*note_trouble* ]] && echo 1)"
+
+# --- the reconcile's "is it there" questions: a query that fails is not an answer, so nothing is made or joined ---
+# Stub SQL Servers: the group count each data replica answers (GROUP_ON["<i>"], "fail": its query fails), the
+# witness's (WGROUP), the primary's listing of the witness (WLISTED), and roles (ROLE_OF). Statements are recorded
+# with their host: the ordinal, or w for the witness.
+declare -A GROUP_ON ROLE_OF
+short() { local s=${1%%.*}; if [[ "$s" = "$WITNESS" ]]; then echo w; else echo "${s##*-}"; fi; }
+q() {
+  local h v; h=$(short "$1"); record "q $h $2"
+  case "$2" in
+    "SELECT 1") return 0 ;;
+    *"sys.certificates"*) echo 1 ;;
+    *"cluster_type_desc"*) echo "$CT" ;;
+    *"FROM sys.availability_groups WHERE name"*)
+      if [[ "$h" = w ]]; then v=$WGROUP; else v=${GROUP_ON[$h]:-0}; fi
+      [[ "$v" = fail ]] && return 1
+      echo "$v" ;;
+    *"ar.replica_server_name = N'$WITNESS'"*) [[ "$WLISTED" = fail ]] && return 1; echo "$WLISTED" ;;
+    "SELECT ar.replica_server_name FROM"*) printf '%s\n' grif-mssql-0 grif-mssql-1 "$WITNESS" ;;
+    *"SELECT role_desc"*) echo "${ROLE_OF[$h]:-}" ;;
+    *"last_connect_error_number"*) echo "1|NULL" ;;
+  esac
+  return 0
+}
+gr_reset() { rb_reset; reset; GROUP_ON=([0]=1 [1]=1); ROLE_OF=([0]=SECONDARY [1]=PRIMARY); WGROUP=1; WLISTED=1; }
+run_rp() { (reconcile_pass >/dev/null 2>&1); }
+WJOINS="ADD REPLICA ON N'grif-mssql-w-0'|q w ALTER AVAILABILITY GROUP \[grif\] JOIN"
+gr_reset; AUTO=0; GROUP_ON=([0]=0 [1]=0); ROLE_OF=(); run_rp
+check "a first deploy (every replica answers without the group): it is made on the first" 1 "$(call_lines | grep -c '^q 0 CREATE AVAILABILITY GROUP')"
+gr_reset; AUTO=0; GROUP_ON=([0]=0 [1]=fail); ROLE_OF=(); run_rp
+check "the first has no group but another's query failed (it may be the primary): not made" 0 "$(call_lines | grep -c 'CREATE AVAILABILITY GROUP')"
+gr_reset; AUTO=0; GROUP_ON=([0]=0 [1]="?"); ROLE_OF=(); run_rp
+check "nor when one answers nothing readable" 0 "$(call_lines | grep -c 'CREATE AVAILABILITY GROUP')"
+gr_reset; run_rp
+check "the witness listed and joined: left alone" 0 "$(call_lines | grep -cE "$WJOINS")"
+gr_reset; WLISTED=0; WGROUP=0; run_rp
+check "the witness neither listed nor joined: added, and told to join" 2 "$(call_lines | grep -cE "$WJOINS")"
+gr_reset; WLISTED=fail; run_rp
+check "the primary's listing of the witness failed: not added" 0 "$(call_lines | grep -c "ADD REPLICA ON N'grif-mssql-w-0'")"
+gr_reset; WGROUP=fail; run_rp
+check "the witness's own group query failed: not told to join" 0 "$(call_lines | grep -c 'q w ALTER AVAILABILITY GROUP \[grif\] JOIN')"
 
 # --- seeding: granted when a replica needs it, not on every pass (each grant starts a seeding operation) ---
 seed() { : >"$CALLS_LOG"; MISSING=$1; grant_seeding h "$2"; call_lines | grep -c "GRANT CREATE ANY DATABASE"; }
