@@ -38,6 +38,9 @@ die() {
   done
   echo "--- controller"
   docker logs -t controller 2>&1 | tail -150 | cut -c1-400
+  # A pass that is stuck shows here: the query it waits on, for how long (seconds)
+  echo "--- the controller's queries running"
+  docker exec controller ps -eo etimes,args 2>/dev/null | grep '[s]qlcmd' | sed "s/$pw/***/g" | cut -c1-400 || true
   exit 1
 }
 
@@ -159,21 +162,25 @@ start_controller 20
 wait_for 300 "healthy again" healthy
 
 echo "--- 3. the primary keeps dropping out, too briefly to fail over: three drops, the controller restarts it"
-# Each drop lasts until the controller has counted it ("dropped out: <n> of 3", one a pass whose queries to the primary
-# failed, at least 30 s apart), and the next waits until the group is healthy again: the controller counts a drop only
-# on a pass that it stalls, so drops on a fixed clock were counted or not by where they fell in the passes.
+# The controller counts a drop on a pass that the drop stalls, once its queries to the primary fail, and at most one
+# every 30 s; it logs each ("dropped out: <n> of 3"). Drops on a fixed clock were counted or not by where they fell in
+# its passes. So each drop here is repeated until the controller has counted it, and the next waits until the group is
+# healthy again. A drop lasts 30 s, as before: one held until counted could leave a pass waiting on a query to the
+# frozen server, which never ends.
 start_controller 600
 wait_for 120 "healthy under the new controller" healthy
 p=$(primary)
 drops() { docker logs controller 2>&1 | grep -c "$p, the primary, dropped out" || true; }
 restarted() { local logs; logs=$(docker logs controller 2>&1); grep -q "Restarting $p, the primary" <<< "$logs"; }
 for n in 1 2 3; do
-  docker pause "$p" >/dev/null
-  echo "(drop $n, $(date +%T))"
-  # Not wait_for: a pod the controller deletes now (the third drop) is restarted once it is unpaused
-  end=$((SECONDS + 180))
-  until (($(drops) >= n)); do ((SECONDS < end)) || { docker unpause "$p" >/dev/null; die "drop $n counted (not within the time)"; }; sleep 2; done
-  docker unpause "$p" >/dev/null
+  end=$((SECONDS + 600)) tries=0
+  until (($(drops) >= n)); do
+    ((SECONDS < end)) || die "drop $n counted (not within the time, $tries drops)"
+    tries=$((tries + 1))
+    docker pause "$p" >/dev/null; echo "(drop $n, try $tries, $(date +%T))"; sleep 30; docker unpause "$p" >/dev/null
+    # The pass it stalled ends in its timeouts, and counts it
+    for i in $(seq 1 20); do (($(drops) >= n)) && break; sleep 3; done
+  done
   ok "drop $n counted"
   [[ $n = 3 ]] || wait_for 300 "healthy again after drop $n" healthy
 done
