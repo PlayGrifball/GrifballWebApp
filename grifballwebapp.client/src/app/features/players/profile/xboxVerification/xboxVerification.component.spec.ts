@@ -131,9 +131,12 @@ describe('XboxVerificationComponent', () => {
     expect(el().textContent!.trim()).toBe('');
   });
 
-  it('leaves the status to the browser while rendering on the server', () => {
+  // The server renders the page as the signed-in user: it draws the prompt too, so it doesn't push the page down when
+  // the browser takes over
+  it('draws the status on the server too', () => {
     create('server');
+    answer({ offered: true, discordOffered: false, gamertag: null });
 
-    expect(http.match(url)).toHaveSize(0);
+    expect(el().querySelector('h2')!.textContent).toBe('Add your gamertag');
   });
 });

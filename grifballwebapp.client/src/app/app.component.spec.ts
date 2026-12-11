@@ -504,22 +504,56 @@ describe('AppComponent behavior', () => {
     expect(component.navLinks().map(n => n.title).slice(0, 3)).toEqual(['Home', 'Current Season', 'Seasons']);
   });
 
+  /** The first frame drawn, and the task after it. */
+  const afterFirstFrame = async () => {
+    frames.splice(0).forEach(frame => frame(0));
+    await new Promise(resolve => setTimeout(resolve));
+  };
+
   it('measures again once the web fonts have loaded', async () => {
     fixture.detectChanges();
     expect(component.visibleNavLinks()).toHaveSize(2);
     toolbarWidth = 10000;
+    await afterFirstFrame();
     await document.fonts.ready;
     await Promise.resolve();
     expect(component.visibleNavLinks()).toHaveSize(shown());
+  });
+
+  // Asking the browser about its fonts brings the page's styles up to date: while the app starts, a recalculation of
+  // the whole page on top of the app's own start (12 ms on a fast machine, a long task on a phone). After the first
+  // frame the styles are up to date already.
+  it('asks about the web fonts only after the first frame, not while the app starts', async () => {
+    const fonts = spyOnProperty(document, 'fonts', 'get').and.callThrough();
+    fixture.detectChanges();
+    expect(fonts).not.toHaveBeenCalled();
+
+    await afterFirstFrame();
+    expect(fonts).toHaveBeenCalled();
   });
 
   it('does not measure after being destroyed, even when the fonts load later', async () => {
     fixture.detectChanges();
     fixture.destroy();
     toolbarWidth = 10000;
+    await afterFirstFrame();
     await document.fonts.ready;
     await Promise.resolve();
     expect(component.visibleNavLinks()).toHaveSize(2);
+  });
+
+  // On a phone every link is in the menu, so the links' widths are not needed; measuring each forces a layout
+  it('does not measure the links on a phone, until the screen is wide enough for them', () => {
+    mobile = true;
+    fixture.detectChanges();
+    expect(document.getElementById).not.toHaveBeenCalledWith('hidden');
+    expect(component.overflowNavLinks()).toHaveSize(shown());
+
+    mobile = false;
+    toolbarWidth = 10000;
+    mobileListeners.get('change')!();
+    expect(document.getElementById).toHaveBeenCalledWith('hidden');
+    expect(component.visibleNavLinks()).toHaveSize(shown());
   });
 
   // #307: signing in swaps the Login button for the wider user chip without a window resize, so links
@@ -590,9 +624,10 @@ describe('AppComponent behavior', () => {
     expect(() => fixture.destroy()).not.toThrow();
   });
 
-  it('still lays out the links where the browser has no font loading API', () => {
+  it('still lays out the links where the browser has no font loading API', async () => {
     spyOnProperty(document, 'fonts', 'get').and.returnValue(undefined as unknown as FontFaceSet);
     expect(() => fixture.detectChanges()).not.toThrow();
+    await expectAsync(afterFirstFrame()).toBeResolved();
     expect(component.visibleNavLinks()).toHaveSize(2);
   });
 });
