@@ -599,12 +599,11 @@ note_trouble() {
   for i in $(pods); do
     [[ "$(getlabel "$STS-$i" "$LABEL")" = primary ]] && { pod=$STS-$i; h=$(host "$i"); }
   done
+  # sick_primary forgets the strikes when another pod is primary, and lets old ones expire.
   if [[ -n "$pod" ]]; then
-    # Another primary since: the strikes were the old one's, and don't wait for it to come back.
-    [[ "$pod" = "$SICK_POD" ]] || { SICK_POD=$pod; SICK_TIMES=(); }
     if [[ -s "${FAIL_LOG:-}" ]] && grep -qxF "$h" "$FAIL_LOG"; then
       sick_primary 1
-    elif ((${#SICK_TIMES[@]} >= strikes)); then
+    else
       sick_primary ""
     fi
   fi
@@ -660,8 +659,10 @@ reconcile_pass() {
   fi
   for i in "${up[@]}"; do
     h=$(host "$i")
-    local joined=""
-    if [[ "$(q "$h" "SELECT COUNT(*) FROM sys.availability_groups WHERE name = '$AG'")" != 1 ]]; then
+    local joined="" n
+    # One that doesn't answer (a primary pausing) is asked again next pass, not told to join a group it may be in.
+    n=$(q "$h" "SELECT COUNT(*) FROM sys.availability_groups WHERE name = '$AG'") || continue
+    if [[ "$n" != 1 ]]; then
       q "$h" "ALTER AVAILABILITY GROUP [$AG] JOIN WITH (CLUSTER_TYPE = $CT)" || continue
       joined=1
     fi

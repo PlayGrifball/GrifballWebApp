@@ -612,8 +612,13 @@ check "the first drop over an hour old by then: left alone" "|2" "$(changes)|${#
 three_drops; LABELS[grif-mssql-1|$LABEL]=secondary; LABELS[grif-mssql-0|$LABEL]=primary; quiet 1210
 LABELS[grif-mssql-1|$LABEL]=primary; LABELS[grif-mssql-0|$LABEL]=secondary; LABELS[grif-mssql-0|$SYNC_LABEL]=true; quiet 1300
 check "another primary in between: its strikes are forgotten" "|0" "$(changes)|${#SICK_TIMES[@]}"
+tr_reset; NOW=1000; trouble; NOW=1100; trouble; NOW=1200; trouble; : >"$CALLS_LOG"
+LABELS[grif-mssql-0|$SYNC_LABEL]=false; NOW=1300; trouble; NOW=1400; trouble; NOW=1500; trouble
+LABELS[grif-mssql-0|$SYNC_LABEL]=true; quiet 1510; quiet 2000
+check "restarted less than an hour ago: not again on a quiet pass" "" "$(changes)"
 rm -f "$TF"; unset FAIL_LOG
 rec=$(declare -f reconcile_pass)
+check "a replica whose group query fails is not told to join (it may be the primary, already in the group)" 1 "$([[ "$rec" == *'n=$(q "$h" "SELECT COUNT(*) FROM sys.availability_groups WHERE name = '"'"'$AG'"'"'") || continue'* ]] && echo 1)"
 check "the reconcile makes its pass, then notes the primary's trouble" 1 "$(wrapper=$(declare -f reconcile); [[ "$wrapper" == *reconcile_pass*note_trouble* ]] && echo 1)"
 
 # --- seeding: granted when a replica needs it, not on every pass (each grant starts a seeding operation) ---
