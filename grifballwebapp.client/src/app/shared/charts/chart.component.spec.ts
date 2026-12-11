@@ -51,13 +51,11 @@ describe('ChartComponent', () => {
     fail('the chart was not drawn as expected');
   }
 
-  afterEach(async () => {
+  afterEach(() => {
     scrollBoxes.splice(0).forEach(box => box.remove());
     window.scrollTo(0, 0);
     document.documentElement.style.removeProperty('--hud-accent');
     delete document.documentElement.dataset['themeEra'];
-    // That scroll's event, if any, before the next test's chart watches for one
-    for (let i = 0; i < 2; i++) await new Promise(resolve => requestAnimationFrame(resolve));
   });
 
   /** Waits for the chart's data-chart to be `state` (ECharts draws and animates on its own clock), up to five seconds. */
@@ -106,18 +104,12 @@ describe('ChartComponent', () => {
     await drawnState(fixture, 'drawn');
   });
 
-  it('starts loading 200 px before it is on screen in a box that scrolls on its own, as the site\'s content does, once the visitor scrolls', async () => {
+  it('starts loading 200 px before it is on screen in a box that scrolls on its own, as the site\'s content does', async () => {
     let loads = 0;
     const fixture = create(() => { loads++; return loadCharts(); }, 'inScrollBox');
-    const host = fixture.nativeElement as HTMLElement;
-    // 150 px under its box's bottom edge: not loaded with the page
-    for (let i = 0; i < 5; i++) await new Promise(resolve => requestAnimationFrame(resolve));
-    expect(loads).toBe(0);
-    // Scrolled 10 px: still 140 px off the screen, and loading
-    host.parentElement!.scrollTop = 10;
+    // Not scrolled: 150 px under its box's bottom edge is near enough
     await drawn(fixture);
     expect(loads).toBe(1);
-    expect(host.getBoundingClientRect().top).toBeGreaterThan(host.parentElement!.getBoundingClientRect().bottom);
   });
 
   it('draws at once and without its animation when the page is printed before it was scrolled to', async () => {

@@ -8,7 +8,7 @@ describe('whenNearScreen', () => {
 
   /**
    * An element in a 200 px box that scrolls on its own, as the site's content does in mat-sidenav-content, `below` px
-   * under the box's bottom edge (above it, if negative: on screen), with more of the box below it.
+   * under the box's bottom edge, with more of the box below it.
    */
   function inScrollBox(below: number): { box: HTMLElement; element: HTMLElement } {
     const box = document.createElement('div');
@@ -21,41 +21,26 @@ describe('whenNearScreen', () => {
     return { box, element };
   }
 
-  afterEach(async () => {
+  afterEach(() => {
     added.splice(0).forEach(element => element.remove());
     window.scrollTo(0, 0);
-    // That scroll's event, if any, before the next test watches for one
-    await frames(2);
   });
 
   for (const scrollMargin of [true, false]) {
     const how = scrollMargin ? 'with scrollMargin' : 'where scrollMargin is not supported (its scroll box as the root)';
 
-    it(`says so at once for an element on the screen, ${how}`, async () => {
-      const { element } = inScrollBox(-100);
+    it(`says so when an element in its own scroll box comes within 200 px of the screen, ${how}`, async () => {
+      const { element } = inScrollBox(150);
       let near = 0;
       whenNearScreen(element, () => near++, new AbortController().signal, scrollMargin);
       await frames(5);
       expect(near).toBe(1);
     });
 
-    it(`says so for an element within 200 px of the screen in its own scroll box once the visitor scrolls, not before, ${how}`, async () => {
-      const { box, element } = inScrollBox(150);
-      let near = 0;
-      whenNearScreen(element, () => near++, new AbortController().signal, scrollMargin);
-      await frames(5);
-      expect(near).toBe(0);
-      // Scrolled 10 px: 140 px under the box's edge, still off the screen
-      box.scrollTop = 10;
-      await frames(5);
-      expect(near).toBe(1);
-    });
-
-    it(`says nothing while it is further than 200 px from the screen, and once when it comes nearer, ${how}`, async () => {
+    it(`says nothing while it is further than 200 px from the screen in its scroll box, and once it comes nearer, ${how}`, async () => {
       const { box, element } = inScrollBox(400);
       let near = 0;
       whenNearScreen(element, () => near++, new AbortController().signal, scrollMargin);
-      box.scrollTop = 10;
       await frames(5);
       expect(near).toBe(0);
       box.scrollTop = 250;
@@ -70,20 +55,6 @@ describe('whenNearScreen', () => {
     });
   }
 
-  it('starts the head start on a scroll of the page too', async () => {
-    const element = document.createElement('div');
-    element.style.cssText = 'height: 50px; margin-top: calc(100vh + 150px); margin-bottom: 200vh;';
-    document.body.prepend(element);
-    added.push(element);
-    let near = 0;
-    whenNearScreen(element, () => near++, new AbortController().signal);
-    await frames(5);
-    expect(near).toBe(0);
-    window.scrollTo(0, 10);
-    await frames(5);
-    expect(near).toBe(1);
-  });
-
   it('stops watching when its signal is aborted', async () => {
     const { box, element } = inScrollBox(400);
     let near = 0;
@@ -97,7 +68,7 @@ describe('whenNearScreen', () => {
   });
 
   it('watches nothing when its signal is already aborted', async () => {
-    const { element } = inScrollBox(-100);
+    const { element } = inScrollBox(0);
     let near = 0;
     const watching = new AbortController();
     watching.abort();

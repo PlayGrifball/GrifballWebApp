@@ -13,10 +13,10 @@ export type ChartOption = (colors: HudColors) => EChartsOption;
 export type ChartClick = { seriesName?: string; name: string; dataIndex: number; value: unknown };
 
 /**
- * A chart (ECharts, in SVG) in the site's theme. It is drawn in the browser only, once it is on the screen, or, from the
- * visitor's first scroll, within 200 px of it (whenNearScreen): the server renders its box at its height, so nothing
- * moves when it appears, and ECharts' code loads with the first chart reached, not with the page (some 400 KB, which a
- * page's first seconds are better without). A page printed first draws every chart not drawn yet, at once and without its animation, if ECharts
+ * A chart (ECharts, in SVG) in the site's theme. It is drawn in the browser only, once it comes within 200 px of the
+ * screen (whenNearScreen): the server renders its box at its height, so nothing moves when it appears, and ECharts'
+ * code loads with the first chart scrolled near, not with the page (some 400 KB, which a page's first seconds are
+ * better without). A page printed first draws every chart not drawn yet, at once and without its animation, if ECharts
  * is loaded by then (a chart scrolled near before); if not, it starts loading, and those charts are blank on that
  * print. It reads the HUD tokens where it is and draws again when the theme changes (an era, a primary color) or its
  * box is resized. To screen readers it is one image, named by `label`; what it shows should be on the page in words or
