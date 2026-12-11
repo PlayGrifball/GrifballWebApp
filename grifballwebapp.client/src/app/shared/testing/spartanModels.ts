@@ -107,13 +107,9 @@ export const movingTriangle = (): string => {
   return `data:model/gltf+json;base64,${btoa(JSON.stringify(gltf))}`;
 };
 
-/** Whether this browser can draw WebGL 2; the context asked for to find out is given straight back. */
+/** Whether this browser can draw WebGL 2 (no context without it); the context asked for to find out is given straight back. */
 export const webgl = (() => {
-  try {
-    const context = document.createElement('canvas').getContext('webgl2');
-    context?.getExtension('WEBGL_lose_context')?.loseContext();
-    return context !== null;
-  } catch {
-    return false;
-  }
+  const context = document.createElement('canvas').getContext('webgl2');
+  context?.getExtension('WEBGL_lose_context')?.loseContext();
+  return context !== null;
 })();
