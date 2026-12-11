@@ -58,6 +58,8 @@ wait_up() {
   local i
   for i in $(seq 1 90); do
     if sql "$1" sa "SELECT 1" >/dev/null 2>&1; then return 0; fi
+    # One that crashed won't answer: say so now, not three minutes later
+    [[ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = true ]] || break
     sleep 2
   done
   echo "FAIL: $1 didn't start"; docker logs "$1" | tail -30; exit 1
@@ -117,10 +119,13 @@ if grep -qiE 'level=error' "$work/exporter.log"; then fail "sql_exporter logged 
 docker rm -f standalone exporter >/dev/null
 
 echo "--- an EXTERNAL group: two synchronous replicas and a configuration-only witness"
-start grif-mssql-0 Developer 1
-start grif-mssql-1 Developer 1
-start grif-mssql-w-0 Express 1
-for h in grif-mssql-0 grif-mssql-1 grif-mssql-w-0; do wait_up "$h"; monitor_login "$h"; done
+# One at a time, each once the one before answers: three SQL Servers starting at once on a CI runner sometimes crashed
+# one in SQLPAL ("Failed to load LSA: 0xc0070102", a wait that timed out), and it never started. The standalone server
+# above, alone, never did.
+for h in grif-mssql-0 grif-mssql-1 grif-mssql-w-0; do
+  [[ "$h" = grif-mssql-w-0 ]] && start "$h" Express 1 || start "$h" Developer 1
+  wait_up "$h"; monitor_login "$h"
+done
 
 # The endpoints' certificate, made on the first replica and copied to the others, as the controller does.
 sql grif-mssql-0 sa "CREATE MASTER KEY ENCRYPTION BY PASSWORD = '$key_pw'; CREATE CERTIFICATE ag_cert WITH SUBJECT = 'ag', EXPIRY_DATE = '2099-01-01'"
