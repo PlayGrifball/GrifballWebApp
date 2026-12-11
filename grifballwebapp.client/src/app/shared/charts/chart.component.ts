@@ -11,10 +11,14 @@ export type ChartOption = (colors: HudColors) => EChartsOption;
 /** What was clicked in a chart: the series and the data point's name, index and value. */
 export type ChartClick = { seriesName?: string; name: string; dataIndex: number; value: unknown };
 
+/** How near the screen a chart is when it starts to load and draw, so it is there by the time it is scrolled to. */
+export const CHART_NEAR_SCREEN = '200px 0px';
+
 /**
- * A chart (ECharts, in SVG) in the site's theme. It is drawn in the browser only: the server renders its box at its
- * height, so nothing moves when it appears, and ECharts' code loads with the first chart. It reads the HUD tokens
- * where it is and draws again when the theme changes (an era, a primary color) or its box is resized. To screen
+ * A chart (ECharts, in SVG) in the site's theme. It is drawn in the browser only, once it comes near the screen: the
+ * server renders its box at its height, so nothing moves when it appears, and ECharts' code loads with the first chart
+ * scrolled to, not with the page (some 400 KB, which a page's first seconds are better without). It reads the HUD
+ * tokens where it is and draws again when the theme changes (an era, a primary color) or its box is resized. To screen
  * readers it is one image, named by `label`; what it shows should be on the page in words or a table too.
  */
 @Component({
@@ -44,11 +48,12 @@ export class ChartComponent {
   /** The chart's height, as CSS. */
   readonly height = input('340px');
   /**
-   * Where the chart is: drawing (ECharts loading, or drawing and animating), drawn (all of it on screen), or failed (ECharts
-   * couldn't be loaded: its code gone after a deploy, the network down; the box says so). On the host as data-chart, so a
-   * test can wait for every chart to be drawn.
+   * Where the chart is: waiting (not near the screen yet: nothing loaded), drawing (ECharts loading, or drawing and
+   * animating), drawn (all of it on screen), or failed (ECharts couldn't be loaded: its code gone after a deploy, the
+   * network down; the box says so). On the host as data-chart, so a test can bring every chart near the screen and wait
+   * for it to be drawn.
    */
-  readonly state = signal<'drawing' | 'drawn' | 'failed'>('drawing');
+  readonly state = signal<'waiting' | 'drawing' | 'drawn' | 'failed'>('waiting');
   readonly failed = computed(() => this.state() === 'failed');
   /** A click on a data point (a bar, a slice, a point). */
   readonly pointClick = output<ChartClick>();
@@ -62,7 +67,8 @@ export class ChartComponent {
       this.chart()?.dispose();
     });
 
-    afterNextRender(async () => {
+    const draw = async () => {
+      this.state.set('drawing');
       let engine: ChartEngine;
       try {
         engine = await this.engine();
@@ -93,6 +99,16 @@ export class ChartComponent {
       resizeWatch.observe(element);
       cleanups.push(() => themeWatch.disconnect(), () => resizeWatch.disconnect());
       this.chart.set(chart);
+    };
+
+    afterNextRender(() => {
+      const nearScreen = new IntersectionObserver(entries => {
+        if (!entries.some(entry => entry.isIntersecting)) return;
+        nearScreen.disconnect();
+        void draw();
+      }, { rootMargin: CHART_NEAR_SCREEN });
+      nearScreen.observe(this.box().nativeElement);
+      cleanups.push(() => nearScreen.disconnect());
     });
 
     effect(() => {

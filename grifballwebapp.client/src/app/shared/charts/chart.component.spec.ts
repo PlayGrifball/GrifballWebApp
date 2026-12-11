@@ -12,12 +12,14 @@ describe('ChartComponent', () => {
 
   const svg = (f: ComponentFixture<ChartComponent>) => (f.nativeElement as HTMLElement).querySelector('svg');
 
-  function create(engine: () => Promise<ChartEngine> = loadCharts): ComponentFixture<ChartComponent> {
+  /** A chart on the page: at its top, or `below` it, under three screens of margin. */
+  function create(engine: () => Promise<ChartEngine> = loadCharts, below = false): ComponentFixture<ChartComponent> {
     TestBed.configureTestingModule({ providers: [{ provide: CHART_ENGINE, useValue: engine }] });
     const fixture = TestBed.createComponent(ChartComponent);
     fixture.componentRef.setInput('option', bars);
     fixture.componentRef.setInput('label', 'Goals by player');
     fixture.componentRef.setInput('height', '200px');
+    if (below) (fixture.nativeElement as HTMLElement).style.marginTop = '300vh';
     document.body.appendChild(fixture.nativeElement);
     fixture.detectChanges();
     return fixture;
@@ -35,6 +37,7 @@ describe('ChartComponent', () => {
   }
 
   afterEach(() => {
+    window.scrollTo(0, 0);
     document.documentElement.style.removeProperty('--hud-accent');
     delete document.documentElement.dataset['themeEra'];
   });
@@ -53,7 +56,7 @@ describe('ChartComponent', () => {
     const host = fixture.nativeElement as HTMLElement;
     expect(host.getAttribute('role')).toBe('img');
     expect(host.getAttribute('aria-label')).toBe('Goals by player');
-    expect(host.dataset['chart']).toBe('drawing');
+    expect(host.dataset['chart']).toBe('waiting');
     expect((host.querySelector('.chart__box') as HTMLElement).style.height).toBe('200px');
     expect(svg(fixture)).toBeNull();
   });
@@ -64,6 +67,24 @@ describe('ChartComponent', () => {
     await drawn(fixture, drawing => drawing.innerHTML.toLowerCase().includes(`fill="${accent.toLowerCase()}"`));
     expect(svg(fixture)!.innerHTML.toLowerCase()).toContain(`fill="${accent.toLowerCase()}"`);
     // Drawn, once its animation is done: what the e2e tests wait for
+    await drawnState(fixture, 'drawn');
+  });
+
+  it('loads ECharts and draws only once it is near the screen, in its box of its height until then', async () => {
+    let loads = 0;
+    const fixture = create(() => { loads++; return loadCharts(); }, true);
+    const host = fixture.nativeElement as HTMLElement;
+    // Some frames for the browser to say the chart is out of view
+    for (let i = 0; i < 5; i++) await new Promise(resolve => requestAnimationFrame(resolve));
+    fixture.detectChanges();
+    expect(loads).toBe(0);
+    expect(host.dataset['chart']).toBe('waiting');
+    expect(svg(fixture)).toBeNull();
+    expect((host.querySelector('.chart__box') as HTMLElement).getBoundingClientRect().height).toBe(200);
+
+    host.scrollIntoView();
+    await drawn(fixture);
+    expect(loads).toBe(1);
     await drawnState(fixture, 'drawn');
   });
 

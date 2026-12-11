@@ -49,6 +49,31 @@ test.describe('settled()', () => {
     expect((error as Error).message).not.toContain('did not settle');
   });
 
+  test('brings each chart waiting below the screen near it so it draws, then scrolls back to where the page was', async ({ page }) => {
+    // Two charts as app-chart is: waiting until in view (an IntersectionObserver), then drawn
+    await page.setContent(`<div style="height: 300vh"></div><app-chart data-chart="waiting">one</app-chart>
+      <div style="height: 300vh"></div><app-chart data-chart="waiting">two</app-chart><div style="height: 300vh"></div>
+      <script>
+        for (const chart of document.querySelectorAll('app-chart')) {
+          const near = new IntersectionObserver(entries => {
+            if (!entries.some(entry => entry.isIntersecting)) return;
+            near.disconnect();
+            chart.dataset.chart = 'drawn';
+          });
+          near.observe(chart);
+        }
+      </script>`);
+    await page.evaluate(() => scrollTo(0, 100));
+    await settled(page);
+    expect(await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('app-chart')].map(chart => chart.dataset['chart']))).toEqual(['drawn', 'drawn']);
+    expect(await page.evaluate(() => scrollY)).toBe(100);
+  });
+
+  test('fails naming a chart that never draws', async ({ page }) => {
+    await page.setContent(`<app-chart data-chart="waiting" aria-label="Goals by night" style="display: none"></app-chart>`);
+    await expect(settled(page, { animationsMs: 300 })).rejects.toThrow('The page did not settle in 300 ms: still drawing Goals by night');
+  });
+
   test('waits for the header to stop moving: the frames after its last change, not before', async ({ page }) => {
     // The header's link changes width on each of its first 30 frames, as the toolbar measuring itself again
     await page.setContent(`<header class="hud-header"><a id="link" style="display: inline-block; width: 10px;">x</a></header>

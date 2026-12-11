@@ -1103,6 +1103,7 @@ export async function closeOverlay(page: Page, overlay: Overlay, opened: Locator
 /**
  * Waits until the page is still, what a fixed wait used to guess at:
  *  - the web fonts in;
+ *  - every chart brought near the screen (chartsNearScreen), as app-chart loads and draws only then;
  *  - every animation and transition finished (endless ones, such as a spinner, aside), two frames in so one that starts
  *    on the next frame is counted; past ANIMATIONS_MS it fails, naming the ones still going;
  *  - every chart drawn (app-chart's data-chart: ECharts draws and animates on its own clock, not as an animation the
@@ -1116,6 +1117,7 @@ export async function settled(page: Page, limits: { animationsMs?: number; still
   const { animationsMs: ANIMATIONS_MS = 10_000, stillFrames: STILL_FRAMES = 10, layoutFrames: LAYOUT_FRAMES = 120 } = limits;
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await chartsNearScreen(page);
   try {
     await page.waitForFunction(() => document.getAnimations().every(animation =>
       !(animation.pending || animation.playState === 'running') || animation.effect?.getComputedTiming().iterations === Infinity),
@@ -1161,6 +1163,28 @@ export async function settled(page: Page, limits: { animationsMs?: number; still
   }), [STILL_FRAMES, LAYOUT_FRAMES]);
   if (!still)
     throw new Error(`The header was still moving after ${LAYOUT_FRAMES} frames`);
+}
+
+/**
+ * Scrolls each chart still waiting to come near the screen (app-chart's data-chart="waiting") into view, a frame at a
+ * time until it starts to draw (the browser says so on a frame), then back to where the page was, so a test or a
+ * full-page screenshot sees every chart drawn. One that never starts (hidden) is left for settled() to name.
+ */
+async function chartsNearScreen(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const waiting = [...document.querySelectorAll<HTMLElement>('app-chart[data-chart="waiting"]')];
+    if (waiting.length === 0)
+      return;
+    const frame = () => new Promise(done => requestAnimationFrame(done));
+    const { scrollX: left, scrollY: top } = window;
+    for (const chart of waiting) {
+      chart.scrollIntoView({ block: 'center', behavior: 'instant' });
+      for (let frames = 0; frames < 30 && chart.dataset['chart'] === 'waiting'; frames++)
+        await frame();
+    }
+    window.scrollTo({ left, top, behavior: 'instant' });
+    await frame();
+  });
 }
 
 /** The animations still going, each with what it runs on (tag and classes), for settled()'s error. */
