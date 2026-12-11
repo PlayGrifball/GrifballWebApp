@@ -57,24 +57,13 @@ for (const session of ['signed-out', 'signed-in'] as const) {
 
 type Matrix = { matchingUrlPattern: string, assertions: Record<string, [string, { minScore: number }]> }[];
 
-/** What lighthouserc.cjs asserts as lhci assert reads assertMatrix (every entry whose pattern matches a page counts), for a session, preset and shard. */
-function floors(session: 'signed-in' | 'signed-out', preset: 'mobile' | 'desktop', shard = '1/1'): { pages: string[], floorOf: (page: string, category: string) => number[] } {
-  const config = requireCjs.resolve('./lighthouserc.cjs');
-  const names = { LIGHTHOUSE_SESSION: session, LIGHTHOUSE_PRESET: preset, LIGHTHOUSE_SHARD: shard };
+/** Runs `run` with these environment variables set, and restores them after. */
+function withEnv<T>(names: Record<string, string>, run: () => T): T {
   const before = Object.fromEntries(Object.keys(names).map(name => [name, process.env[name]]));
   Object.assign(process.env, names);
   try {
-    delete requireCjs.cache[config];
-    const loaded = requireCjs(config) as { pages: string[], ci: { assert: { assertMatrix: Matrix } } };
-    const matrix = loaded.ci.assert.assertMatrix;
-    return {
-      pages: loaded.pages.map(url => new URL(url).pathname),
-      floorOf: (page, category) => matrix
-        .filter(entry => new RegExp(entry.matchingUrlPattern).test(new URL(page, 'http://localhost:4300').href))
-        .map(entry => entry.assertions[`categories:${category}`][1].minScore),
-    };
+    return run();
   } finally {
-    delete requireCjs.cache[config];
     for (const [name, value] of Object.entries(before)) {
       if (value === undefined)
         delete process.env[name];
@@ -82,6 +71,33 @@ function floors(session: 'signed-in' | 'signed-out', preset: 'mobile' | 'desktop
         process.env[name] = value;
     }
   }
+}
+
+/** What lighthouserc.cjs asserts as lhci assert reads assertMatrix (every entry whose pattern matches a page counts), for a session, preset and shard. */
+function floors(session: 'signed-in' | 'signed-out', preset: 'mobile' | 'desktop', shard = '1/1'): { pages: string[], floorOf: (page: string, category: string) => number[] } {
+  const config = requireCjs.resolve('./lighthouserc.cjs');
+  return withEnv({ LIGHTHOUSE_SESSION: session, LIGHTHOUSE_PRESET: preset, LIGHTHOUSE_SHARD: shard }, () => {
+    try {
+      delete requireCjs.cache[config];
+      const loaded = requireCjs(config) as { pages: string[], ci: { assert: { assertMatrix: Matrix } } };
+      const matrix = loaded.ci.assert.assertMatrix;
+      return {
+        pages: loaded.pages.map(url => new URL(url).pathname),
+        floorOf: (page, category) => matrix
+          .filter(entry => new RegExp(entry.matchingUrlPattern).test(new URL(page, 'http://localhost:4300').href))
+          .map(entry => entry.assertions[`categories:${category}`][1].minScore),
+      };
+    } finally {
+      delete requireCjs.cache[config];
+    }
+  });
+}
+
+/** The performance floor a page is meant to have. */
+function performanceFloor(session: string, preset: string, page: string): number {
+  if (preset === 'desktop')
+    return 0.98;
+  return session === 'signed-in' && page === '/profile/999' ? 0.7 : 0.8;
 }
 
 test('performance is 0.8 on mobile (0.7 for the signed-in profile only) and 0.98 on desktop; the rest is 1; no page is exempt', () => {
@@ -93,8 +109,7 @@ test('performance is 0.8 on mobile (0.7 for the signed-in profile only) and 0.98
         // One entry of the matrix for each page and category: none is left out of any target
         for (const category of ['accessibility', 'best-practices', 'seo'])
           expect(floorOf(page, category), `${session} ${preset} ${page} ${category}`).toEqual([1]);
-        const performance = preset === 'desktop' ? 0.98 : session === 'signed-in' && page === '/profile/999' ? 0.7 : 0.8;
-        expect(floorOf(page, 'performance'), `${session} ${preset} ${page} performance`).toEqual([performance]);
+        expect(floorOf(page, 'performance'), `${session} ${preset} ${page} performance`).toEqual([performanceFloor(session, preset, page)]);
       }
     }
   }
