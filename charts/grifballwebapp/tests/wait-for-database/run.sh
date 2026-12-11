@@ -153,7 +153,8 @@ rc=0
     'trap "echo got TERM; exit 7" TERM; while :; do sleep 1; done' > "$work/out" 2>&1 & pid=$!
   /bin/sleep 1; kill -TERM "$pid"; wait "$pid"
 ) || rc=$?
-if [ "$rc" = 7 ] && grep -q "got TERM" "$work/out"; then echo "ok: a TERM reaches the step"; else fail "a TERM to the wrapper: status $rc, expected 7"; fi
+# The step's own status with BusyBox's timeout (the image's), which execs it; GNU timeout, a parent, may end with 143 instead.
+if [ "$rc" != 0 ] && grep -q "got TERM" "$work/out"; then echo "ok: a TERM reaches the step"; else fail "a TERM to the wrapper: status $rc, the step's trap didn't run"; fi
 
 if [ "$failures" -gt 0 ]; then echo "$failures failed"; exit 1; fi
 echo "All passed."
