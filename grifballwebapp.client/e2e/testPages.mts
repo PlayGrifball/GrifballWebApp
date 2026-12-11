@@ -1175,7 +1175,7 @@ async function animationsDone(page: Page, ms: number): Promise<void> {
  * or failed or `waitMs` has gone by. Returns the charts still not drawn (by label) and whether it scrolled to any. One
  * that can't be scrolled to (hidden) is left, for settled() to name.
  */
-async function chartsNearScreen(page: Page, waitMs: number): Promise<{ drawing: string[]; brought: boolean }> {
+function chartsNearScreen(page: Page, waitMs: number): Promise<{ drawing: string[]; brought: boolean }> {
   return page.evaluate(async ms => {
     const end = performance.now() + ms;
     const frame = () => new Promise(done => requestAnimationFrame(done));
