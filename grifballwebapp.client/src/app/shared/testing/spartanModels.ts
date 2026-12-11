@@ -1,9 +1,59 @@
 /** Test models and set-up for the 3D scenes' tests (a profile's viewer and a team's row of Spartans). */
 
+type Three = typeof import('three');
+
+/** What a scene asked of the stand-in graphics fakeGraphics gives it. */
+export interface FakeGraphics {
+  /** The scenes' graphics factory (SceneGraphicsFactory): a renderer that draws nothing, and a blank environment. */
+  readonly graphics: (THREE: Three, canvas: HTMLCanvasElement) => Promise<{
+    renderer: {
+      getPixelRatio(): number;
+      setSize(width: number, height: number, updateStyle?: boolean): void;
+      setAnimationLoop(frame: ((time: number) => void) | null): void;
+      render(scene: unknown, camera: unknown): void;
+    };
+    environment: InstanceType<Three['Texture']>;
+    dispose(): void;
+  }>;
+  /** The size, in CSS pixels, it was last asked to draw at. */
+  size: readonly [number, number] | null;
+  /** The frame the scene draws over and over: null while it draws none. */
+  loop: ((time: number) => void) | null;
+  /** How many frames were drawn. */
+  draws: number;
+  /** How many times the scene let go of it. */
+  disposed: number;
+}
+
 /**
- * Leaves out the scene's heavy graphics work, the room's reflections and the frames: software WebGL (CI has no GPU) is
- * still at it seconds after a test ends, and the browser freezes meanwhile, in whatever test runs then. That fails that
- * test on its timeout, or the run when Karma drops the browser. These tests check what the scene does, not its pixels.
+ * Graphics for a scene that draw nothing. On CI's software WebGL (no GPU), drawing a lit model compiles its shaders on the
+ * page's one thread: two seconds a test on a quiet runner, ten on a busy one, and meanwhile the page answers nothing,
+ * neither Karma's ping (the browser is dropped) nor the timers of the test running then (which times out). The scenes'
+ * tests check what a scene does with its models, frames and size, not its pixels: webglGraphics is tested on its own.
+ */
+export function fakeGraphics(pixelRatio = 1): FakeGraphics {
+  const fake: FakeGraphics = {
+    size: null,
+    loop: null,
+    draws: 0,
+    disposed: 0,
+    graphics: async THREE => ({
+      renderer: {
+        getPixelRatio: () => pixelRatio,
+        setSize: (width, height) => { fake.size = [width, height]; },
+        setAnimationLoop: frame => { fake.loop = frame; },
+        render: () => { fake.draws++; },
+      },
+      environment: new THREE.Texture(),
+      dispose: () => { fake.disposed++; },
+    }),
+  };
+  return fake;
+}
+
+/**
+ * For the few tests that make real WebGL graphics (webglGraphics, the scene tokens' defaults): leaves out the room's
+ * reflections and the frames, the heavy work on CI's software WebGL (see fakeGraphics).
  */
 export async function skipHeavyGraphics(): Promise<void> {
   const THREE = await import('three');
@@ -57,4 +107,13 @@ export const movingTriangle = (): string => {
   return `data:model/gltf+json;base64,${btoa(JSON.stringify(gltf))}`;
 };
 
-export const webgl = (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
+/** Whether this browser can draw WebGL 2; the context asked for to find out is given straight back. */
+export const webgl = (() => {
+  try {
+    const context = document.createElement('canvas').getContext('webgl2');
+    context?.getExtension('WEBGL_lose_context')?.loseContext();
+    return context !== null;
+  } catch {
+    return false;
+  }
+})();

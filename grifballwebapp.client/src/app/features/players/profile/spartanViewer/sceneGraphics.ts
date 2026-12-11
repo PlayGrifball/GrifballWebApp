@@ -1,0 +1,46 @@
+import type { Camera, Object3D, Texture } from 'three';
+
+type Three = typeof import('three');
+
+/** What a 3D scene asks of the renderer that draws it in its canvas. */
+export interface SceneRenderer {
+  getPixelRatio(): number;
+  setSize(width: number, height: number, updateStyle?: boolean): void;
+  /** Draws frame after frame with this (null stops). */
+  setAnimationLoop(frame: ((time: number) => void) | null): void;
+  render(scene: Object3D, camera: Camera): void;
+}
+
+/** A canvas's renderer and the light its models reflect, and the way to let go of both. */
+export interface SceneGraphics {
+  readonly renderer: SceneRenderer;
+  readonly environment: Texture;
+  dispose(): void;
+}
+
+/** Makes a canvas's graphics: WebGL in the app (webglGraphics); the scenes' tests give a stand-in that draws nothing. */
+export type SceneGraphicsFactory = (THREE: Three, canvas: HTMLCanvasElement) => Promise<SceneGraphics>;
+
+/** three.js's WebGL renderer, lit by a room's reflections, in the renders' view transform. */
+export const webglGraphics: SceneGraphicsFactory = async (THREE, canvas) => {
+  const { RoomEnvironment } = await import('three/examples/jsm/environments/RoomEnvironment.js');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  // The renders' view transform (Khronos PBR Neutral): saturated colors, the blade's blue among them, stay saturated
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  const generator = new THREE.PMREMGenerator(renderer);
+  const room = new RoomEnvironment();
+  const environment = generator.fromScene(room, 0.04);
+  room.dispose();
+  return {
+    renderer,
+    environment: environment.texture,
+    dispose() {
+      environment.dispose();
+      generator.dispose();
+      // The context goes back now, not whenever it is collected: a page that makes scene after scene never piles them up
+      renderer.forceContextLoss();
+      renderer.dispose();
+    },
+  };
+};
