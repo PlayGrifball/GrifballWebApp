@@ -2,6 +2,14 @@
 # MSSQL_MEMORY_LIMIT_MB after SQL Server's own platform layer, so its target can shrink over weeks of uptime until
 # queries fail with error 701; the container's memory and sql_exporter's other series don't show it.
 #
+# Beyond the engine: what each memory clerk (component) holds, the largest caches (a permission cache that never stops
+# growing shows as its store count), and the process and operating system numbers SQL Server works its target from. On
+# Linux it counts the whole process as used (the system total minus what is available is its resident memory), so
+# memory outside the engine's clerks, which these series show as the difference, lowers the engine's target. The
+# process's physical memory in use reads as the container's limit there, so use mssql_memory_process_resident_bytes (total
+# minus available, from one reading). Every clerk and cache is reported, however small: a series that appears only
+# once it passes a threshold has no history from before.
+#
 # The server label is the instance the exporter reached (SERVERPROPERTY('ServerName')): with an availability group,
 # the primary only.
 #
@@ -28,6 +36,79 @@ metrics:
     values: [failures]
     query_ref: mssql_engine_memory
 
+  - metric_name: mssql_memory_clerk_bytes
+    type: gauge
+    help: 'Memory a SQL Server memory clerk (component) holds, by clerk type;.'
+    key_labels: [server, clerk]
+    values: [bytes]
+    query_ref: mssql_memory_clerks
+  - metric_name: mssql_memory_cache_bytes
+    type: gauge
+    help: 'Memory a cache holds, by cache type;.'
+    key_labels: [server, cache]
+    values: [bytes]
+    query_ref: mssql_memory_caches
+  - metric_name: mssql_memory_cache_stores
+    type: gauge
+    help: 'How many stores a cache has, by cache type;.'
+    key_labels: [server, cache]
+    values: [stores]
+    query_ref: mssql_memory_caches
+  - metric_name: mssql_memory_system_total_bytes
+    type: gauge
+    help: 'Memory SQL Server sees as the system''s (the memory limit in a container).'
+    key_labels: [server]
+    values: [total]
+    query_ref: mssql_memory_process
+  - metric_name: mssql_memory_process_resident_bytes
+    type: gauge
+    help: 'Resident memory of the sqlservr process: the system total minus what is available, from one reading.'
+    key_labels: [server]
+    values: [resident]
+    query_ref: mssql_memory_process
+  - metric_name: mssql_memory_system_available_bytes
+    type: gauge
+    help: 'Memory SQL Server counts as available: the total minus the process''s resident memory.'
+    key_labels: [server]
+    values: [available]
+    query_ref: mssql_memory_process
+  - metric_name: mssql_memory_process_virtual_committed_bytes
+    type: gauge
+    help: 'Virtual address space the process has committed.'
+    key_labels: [server]
+    values: [virtual_committed]
+    query_ref: mssql_memory_process
+  - metric_name: mssql_memory_process_locked_pages_bytes
+    type: gauge
+    help: 'Memory the process has locked.'
+    key_labels: [server]
+    values: [locked]
+    query_ref: mssql_memory_process
+  - metric_name: mssql_memory_process_large_pages_bytes
+    type: gauge
+    help: 'Memory the process holds in large pages.'
+    key_labels: [server]
+    values: [large_pages]
+    query_ref: mssql_memory_process
+  - metric_name: mssql_memory_process_page_faults_total
+    type: counter
+    help: 'Page faults of the process since it started.'
+    key_labels: [server]
+    values: [page_faults]
+    query_ref: mssql_memory_process
+  - metric_name: mssql_memory_process_physical_low
+    type: gauge
+    help: '1 while SQL Server signals low physical memory.'
+    key_labels: [server]
+    values: [physical_low]
+    query_ref: mssql_memory_process
+  - metric_name: mssql_memory_process_virtual_low
+    type: gauge
+    help: '1 while SQL Server signals low virtual memory.'
+    key_labels: [server]
+    values: [virtual_low]
+    query_ref: mssql_memory_process
+
 queries:
   - query_name: mssql_engine_memory
     query: |
@@ -38,3 +119,35 @@ queries:
         (SELECT COUNT(*) FROM sys.dm_os_ring_buffers r
           WHERE r.ring_buffer_type = N'RING_BUFFER_OOM' AND i.ms_ticks - r.[timestamp] <= 600000) AS [failures]
       FROM sys.dm_os_sys_info i
+  - query_name: mssql_memory_clerks
+    query: |
+      SELECT
+        CAST(SERVERPROPERTY('ServerName') AS nvarchar(128)) AS [server],
+        c.type AS [clerk],
+        SUM(c.pages_kb + c.virtual_memory_committed_kb + c.shared_memory_committed_kb) * 1024.0 AS [bytes]
+      FROM sys.dm_os_memory_clerks c
+      GROUP BY c.type
+  - query_name: mssql_memory_caches
+    query: |
+      SELECT
+        CAST(SERVERPROPERTY('ServerName') AS nvarchar(128)) AS [server],
+        t.type AS [cache],
+        SUM(t.pages_kb) * 1024.0 AS [bytes],
+        COUNT(*) * 1.0 AS [stores]
+      FROM sys.dm_os_memory_cache_counters t
+      GROUP BY t.type
+  - query_name: mssql_memory_process
+    query: |
+      SELECT
+        CAST(SERVERPROPERTY('ServerName') AS nvarchar(128)) AS [server],
+        s.total_physical_memory_kb * 1024.0 AS [total],
+        s.available_physical_memory_kb * 1024.0 AS [available],
+        (s.total_physical_memory_kb - s.available_physical_memory_kb) * 1024.0 AS [resident],
+        p.virtual_address_space_committed_kb * 1024.0 AS [virtual_committed],
+        p.locked_page_allocations_kb * 1024.0 AS [locked],
+        p.large_page_allocations_kb * 1024.0 AS [large_pages],
+        p.page_fault_count * 1.0 AS [page_faults],
+        CAST(p.process_physical_memory_low AS float) AS [physical_low],
+        CAST(p.process_virtual_memory_low AS float) AS [virtual_low]
+      FROM sys.dm_os_process_memory p
+      CROSS JOIN sys.dm_os_sys_memory s

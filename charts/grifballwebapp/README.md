@@ -967,7 +967,9 @@ Prometheus Operator ServiceMonitor; `extraCollectorFiles` and `collectors` add q
 built-in collector's fails the render).
 
 **Memory.** `mssql_memory` reports the engine's memory target and committed memory, and how many out-of-memory
-failures it logged in the last 10 minutes (`mssql_out_of_memory_recent`).
+failures it logged in the last 10 minutes (`mssql_out_of_memory_recent`). It also reports what each
+SQL Server memory clerk and cache holds, and the process and system numbers it sizes its target from, to show where a
+shrinking target went.
 
 **Availability groups.** `mssql_availability_group` reads `sys.dm_hadr_availability_replica_states`,
 `sys.availability_replicas`, `sys.availability_groups` and `sys.dm_hadr_database_replica_states`. Every series is
