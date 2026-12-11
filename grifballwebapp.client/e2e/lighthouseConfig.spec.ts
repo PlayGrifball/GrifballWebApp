@@ -1,16 +1,18 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 
 // Lighthouse (lighthouserc.cjs, run by .github/workflows/lighthouse.yml) audits only pages the site has
 // (src/app/app.routes.ts), besides its page for an unknown address: a page it lists that the site no longer has (as
 // /theme was, once the theme editor moved to the profile page) answers 404 and fails the audit, signed in or out.
 
-const requireCjs = createRequire(import.meta.url);
+// Playwright runs the specs as CommonJS (no import.meta), from the client's folder, as apiOperations.mts reads it
+const requireCjs = createRequire(join(process.cwd(), 'package.json'));
 
 /** lighthouserc.cjs as a session loads it (it reads LIGHTHOUSE_SESSION when loaded): its pages as paths, and its 404 page. */
 function audited(session: 'signed-in' | 'signed-out'): { pages: string[], notFoundPage: string } {
-  const config = requireCjs.resolve('../lighthouserc.cjs');
+  const config = requireCjs.resolve('./lighthouserc.cjs');
   const before = process.env.LIGHTHOUSE_SESSION;
   process.env.LIGHTHOUSE_SESSION = session;
   try {
@@ -27,7 +29,7 @@ function audited(session: 'signed-in' | 'signed-out'): { pages: string[], notFou
 }
 
 /** The routes' paths in src/app/app.routes.ts ('season/:seasonID'), but the catch-all. */
-const routes = [...readFileSync(new URL('../src/app/app.routes.ts', import.meta.url), 'utf8').matchAll(/\bpath:\s*'([^']*)'/g)]
+const routes = [...readFileSync(join(process.cwd(), 'src/app/app.routes.ts'), 'utf8').matchAll(/\bpath:\s*'([^']*)'/g)]
   .map(m => m[1])
   .filter(path => path !== '**');
 
