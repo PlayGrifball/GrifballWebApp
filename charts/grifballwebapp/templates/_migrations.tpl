@@ -206,6 +206,21 @@ limits:
 {{- end }}
 {{- end }}
 
+{{/*
+The command of a Job step after the wait, with its script in args as before: files/migration-step.sh, its comments
+left out, which stops the step once migrations.workSeconds have passed since the database answered. dict: root,
+name (the step's).
+*/}}
+{{- define "grif.migrationStepCommand" -}}
+command:
+  - /bin/sh
+  - -c
+  - |
+    {{- regexReplaceAll "(?m)^#.*\n" (.root.Files.Get "files/migration-step.sh") "" | trim | nindent 4 }}
+  - {{ .name }}
+  - {{ .root.Values.migrations.workSeconds | quote }}
+{{- end }}
+
 {{/* A step's container: the backend image, its pull policy, the migrations' security context. */}}
 {{- define "grif.migrationStepImage" -}}
 image: {{ include "grif.backendImage" . }}
@@ -277,21 +292,68 @@ changing anything. The app starts as soon as the Job is done, rather than crashi
       set -eu
       {{- include "grif.waitForDatabaseScript" . | nindent 6 }}
       {{- include "grif.waitForDatabaseOnlineScript" . | nindent 6 }}
+      # The steps after this have migrations.workSeconds from now (grif.migrationStepCommand).
+      echo "$(( $(date +%s) + {{ int $m.workSeconds }} ))" > /work/work-deadline
   env:
     {{- include "grif.dbEnv" . | nindent 4 }}
+    # A database slow to start (its pod waiting for room on a node, say) is waited for as long as the Job's deadline
+    # leaves the steps after it their time (grif.migrationWaitSeconds), rather than failing a Job that is never
+    # retried; an error waiting can't cure (a wrong password, say) fails after databaseWaitSeconds.
     - name: WAIT_SECONDS
+      value: {{ include "grif.migrationWaitSeconds" . | quote }}
+    - name: ERROR_SECONDS
       value: {{ $m.databaseWaitSeconds | quote }}
     {{- with $m.extraEnv }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
+  volumeMounts:
+    - name: migrations-work
+      mountPath: /work
   resources:
     {{- include "grif.migrationSmallResources" . | nindent 4 }}
+{{- if include "grif.onDemandWakesDatabase" . }}
+{{- $url := include "grif.sablierPokeUrl" . }}
+# A sidecar (an init container that keeps running, stopped once the migration is done): renews the group's Sablier
+# session every minute, well inside any sessionDuration, so the database isn't stopped while the steps below restore,
+# back up or migrate. Logs only when Sablier starts or stops answering.
+- name: keep-awake
+  {{- include "grif.migrationStepImage" . | nindent 2 }}
+  restartPolicy: Always
+  command: ["/bin/sh", "-c"]
+  args:
+    - |
+      trap 'exit 0' TERM
+      answering=""
+      while :; do
+        if timeout 12 wget -q -T 10 -O /dev/null {{ $url | squote }}; then
+          [ "$answering" = yes ] || echo "Sablier answered: keeping group {{ include "grif.onDemandGroup" . }} running until the migration is done."
+          answering=yes
+        else
+          [ "$answering" = no ] || echo "Sablier didn't answer ({{ include "grif.sablierUrl" . }}): trying again every minute."
+          answering=no
+        fi
+        sleep 60 & wait $!
+      done
+  {{- with $m.extraEnv }}
+  env:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  # Its own, small and fixed: a sidecar's requests are added to every later step's, so stepResources raised for
+  # pg_dump (say) aren't reserved twice for a loop that only runs wget.
+  resources:
+    requests:
+      cpu: 5m
+      memory: 16Mi
+    limits:
+      cpu: 50m
+      memory: 32Mi
+{{- end }}
 # Which of the image's migrations the database lacks (/work/pending.txt: all of them if it doesn't
 # exist); /work/db-exists if it does, and /work/db-empty too if it has no tables (made beforehand,
 # as a managed server's often is), which restore and convert fill as a new one.
 - name: check-pending
   {{- include "grif.migrationStepImage" . | nindent 2 }}
-  command: ["/bin/sh", "-c"]
+  {{- include "grif.migrationStepCommand" (dict "root" . "name" "check-pending") | nindent 2 }}
   args:
     - |
       set -eu
@@ -339,7 +401,7 @@ changing anything. The app starts as soon as the Job is done, rather than crashi
 # and the database is left alone (files/preview-reset.sh).
 - name: preview-reset
   {{- include "grif.migrationStepImage" . | nindent 2 }}
-  command: ["/bin/sh", "-c"]
+  {{- include "grif.migrationStepCommand" (dict "root" . "name" "preview-reset") | nindent 2 }}
   args:
     - |
       set -eu
@@ -374,7 +436,7 @@ changing anything. The app starts as soon as the Job is done, rather than crashi
 # names the file.
 - name: restore
   {{- include "grif.migrationStepImage" . | nindent 2 }}
-  command: ["/bin/sh", "-c"]
+  {{- include "grif.migrationStepCommand" (dict "root" . "name" "restore") | nindent 2 }}
   args:
     - |
       set -eu
@@ -427,12 +489,12 @@ changing anything. The app starts as soon as the Job is done, rather than crashi
 # /work/converted names the source's server.
 - name: convert
   {{- include "grif.migrationStepImage" . | nindent 2 }}
-  command: ["/bin/sh", "-c"]
+  {{- include "grif.migrationStepCommand" (dict "root" . "name" "convert") | nindent 2 }}
   args:
     - |
       set -eu
       {{- include "grif.onlyNewDatabase" "convert" | nindent 6 }}
-      # In the background, with SIGTERM passed on: sh (the container's PID 1) doesn't forward it, and the converter cleans
+      # In the background, with SIGTERM passed on: sh doesn't forward it (the pod stopped, or workSeconds run out), and the converter cleans
       # up its target when stopped. The wait returns at the signal, so it's repeated until the converter has finished.
       dotnet /app/convert/GrifballWebApp.Convert.dll & convert=$!
       trap 'kill -TERM "$convert" 2>/dev/null || true' TERM
@@ -482,7 +544,7 @@ changing anything. The app starts as soon as the Job is done, rather than crashi
 # lacks, or master has moved on since the image was built and the Job fails, saying to merge master.
 - name: preview-recheck
   {{- include "grif.migrationStepImage" . | nindent 2 }}
-  command: ["/bin/sh", "-c"]
+  {{- include "grif.migrationStepCommand" (dict "root" . "name" "preview-recheck") | nindent 2 }}
   args:
     - |
       set -eu
@@ -514,7 +576,7 @@ changing anything. The app starts as soon as the Job is done, rather than crashi
 {{- end }}
 - name: backup
   {{- include "grif.migrationStepImage" . | nindent 2 }}
-  command: ["/bin/sh", "-c"]
+  {{- include "grif.migrationStepCommand" (dict "root" . "name" "backup") | nindent 2 }}
   args:
     - |
       set -eu
@@ -566,7 +628,7 @@ changing anything. The app starts as soon as the Job is done, rather than crashi
 {{- end }}
 - name: migrate
   {{- include "grif.migrationStepImage" . | nindent 2 }}
-  command: ["/bin/sh", "-c"]
+  {{- include "grif.migrationStepCommand" (dict "root" . "name" "migrate") | nindent 2 }}
   args:
     - |
       set -eu

@@ -28,6 +28,19 @@ metadata:
 spec:
   backoffLimit: {{ $m.backoffLimit }}
   activeDeadlineSeconds: {{ $m.activeDeadlineSeconds }}
+  # A pod stopped by a disruption (a node drained, the pod preempted or evicted: Kubernetes marks it DisruptionTarget)
+  # isn't counted against backoffLimit: the Job makes a new pod once it has gone, which waits and checks again. A step
+  # stopped part way is run again from the start: restore and convert touch only a new database (PostgreSQL's restore
+  # is all or nothing, the converter cleans up its target on TERM; SQL Server's restore cut short leaves the database
+  # RESTORING, which the new pod's wait reports and fails on), a backup writes a new file, and the migration bundle
+  # applies each migration in a transaction, so the new pod applies what is left. A
+  # step's own failure still fails the Job at once (restartPolicy Never, backoffLimit 0).
+  podFailurePolicy:
+    rules:
+      - action: Ignore
+        onPodConditions:
+          - type: DisruptionTarget
+            status: "True"
   template:
     {{- $pod | nindent 4 }}
 {{- end }}

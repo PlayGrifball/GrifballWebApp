@@ -1382,11 +1382,24 @@ migrations:
         memory: 256Mi
       limits:
         memory: 1Gi
-  # How long the Job waits for the database to accept connections (seconds).
+  # How long the backup CronJobs (scheduled, log, retention) wait for the database to accept connections and be
+  # online (seconds). The migration Job uses it for errors waiting can't cure (a wrong password, a certificate
+  # refused, a SUSPECT database, an external host that doesn't resolve, an error it doesn't know): it gives up once
+  # one has lasted this long in a row. While the server is only unreachable or still starting, it waits much longer
+  # (activeDeadlineSeconds).
   databaseWaitSeconds: 300
-  # A failed migration is usually deterministic; retries are off.
+  # A failed migration is usually deterministic; retries are off. A database that isn't up yet isn't a failure: the
+  # Job waits for it (saying why every 5 minutes) and fails only once a step fails after the database answers. A pod
+  # stopped by a disruption (a node drained, the pod preempted or evicted) isn't one either: a new pod starts again.
   backoffLimit: 0
-  activeDeadlineSeconds: 1800
+  # The whole Job (seconds; 24 hours). The wait for the database gets what is left after workSeconds and 300 seconds
+  # to spare, so it gives up by itself, saying why, before this deletes the pod and its log; it must be at least
+  # workSeconds + 360. Under Argo CD the sync stays running while the Job waits, and a newer revision isn't synced
+  # until it ends (README: Migrations, Argo CD).
+  activeDeadlineSeconds: 86400
+  # The Job's steps after the wait (check, restore or convert, backup, migrate; not extraInitContainers), together
+  # (seconds), from when the database answers: a step still running then is stopped, saying so, and the Job fails.
+  workSeconds: 1800
   # Replace one of the Job's step scripts (run with /bin/sh -c). Empty: the chart's. Steps share
   # /work: check-pending writes pending.txt (one migration per line), db-exists if the database exists
   # and db-empty if it has no tables (restore and convert fill those, writing restored or
