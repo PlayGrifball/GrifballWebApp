@@ -13,12 +13,25 @@ if [[ "$AUTO" = 1 ]]; then CT=EXTERNAL; FM=EXTERNAL; else CT=NONE; FM=MANUAL; fi
 SYNC_LABEL="${LABEL%role}synchronized"
 # q <host> <sql>: the query's rows, trimmed. On failure (sqlcmd's exit code) it logs the step (STEP, else where it
 # was called from) and SQL Server's errors (sqlcmd_errors), never the output: it can hold result rows (password
-# hashes, SIDs, keys) or, from a crashing sqlcmd, anything. With QUERY_TIMEOUT (seconds) a query that doesn't answer
-# fails then (sqlcmd -t); without it sqlcmd waits as long as it takes.
+# hashes, SIDs, keys) or, from a crashing sqlcmd, anything.
+# Every query has a wall-clock limit: QUERY_TIMEOUT seconds, else Q_LIMIT (60); then sqlcmd is killed and q returns
+# 124: no answer, unknown (the statement may still have run), which callers never read as "not there". Not sqlcmd's
+# -t: a frozen server (a paused container, a hung process) holds a query whose login it took until it thaws, -t or
+# not (the cancel waits for the server to acknowledge it), and when -t does fire sqlcmd prints "Timeout expired" and
+# exits 0, as if that were the result. Nor SIGTERM, which sqlcmd ignores while it waits: SIGKILL. -l bounds the login.
 q() {
-  local out rc t=()
-  [[ -n "${QUERY_TIMEOUT:-}" ]] && t=(-t "$QUERY_TIMEOUT")
-  out=$("$SQLCMD" -C -S "$1" -U sa -P "$SA_PASSWORD" -y 0 -b -l 10 "${t[@]}" -Q "SET NOCOUNT ON; $2" 2>&1); rc=$?
+  local out rc limit=${QUERY_TIMEOUT:-${Q_LIMIT:-60}}
+  out=$(timeout -s KILL "$limit" "$SQLCMD" -C -S "$1" -U sa -P "$SA_PASSWORD" -y 0 -b -l 10 -Q "SET NOCOUNT ON; $2" 2>&1); rc=$?
+  # timeout's: 124, or 137 (128 + SIGKILL) as the kill lands
+  if [[ $rc -eq 124 || $rc -eq 137 ]]; then
+    local f=1
+    [[ "${FUNCNAME[1]:-}" = qx ]] && f=2
+    # A server that doesn't answer is a sick one.
+    [[ -n "${FAIL_LOG:-}" ]] && echo "$1" >> "$FAIL_LOG"
+    printf '%s on %s: no answer within %ss; stopped (it may still have run)\n' \
+      "${STEP:-"query from ${FUNCNAME[f]:-main} line ${BASH_LINENO[f - 1]}"}" "$1" "$limit" >&2
+    return 124
+  fi
   if [[ $rc -ne 0 ]]; then
     local f=1 errors
     [[ "${FUNCNAME[1]:-}" = qx ]] && f=2
@@ -74,7 +87,8 @@ whost() { echo "$WITNESS.$WITNESS_SVC.$NAMESPACE.svc.cluster.local"; }
 pods() { seq 0 $((REPLICAS - 1)); }
 
 # api METHOD <pod> | <resource>/<name> | /nodes/<name> [wget options]: the namespace's pods by default; a path
-# starting with / is cluster-scoped.
+# starting with / is cluster-scoped. One try of 30 s at most (GNU wget's own: 900 s a read, 20 tries); the next pass
+# asks again.
 api() {
   local method=$1 path=$2; shift 2
   if [[ "$path" != /* ]]; then
@@ -83,7 +97,7 @@ api() {
   fi
   wget -q -O - --ca-certificate=/var/run/secrets/kubernetes.io/serviceaccount/ca.crt \
     --header="Authorization: Bearer $(cat /var/run/secrets/kubernetes.io/serviceaccount/token)" \
-    --method="$method" --max-redirect=0 "$@" \
+    --method="$method" --max-redirect=0 --timeout=30 --tries=1 "$@" \
     "https://kubernetes.default.svc/api/v1$path"
 }
 setlabel() { api PATCH "$1" --header="Content-Type: application/merge-patch+json" --body-data="{\"metadata\":{\"labels\":{\"$2\":\"$3\"}}}" >/dev/null; }
@@ -97,8 +111,11 @@ key_hex() { q "$1" "SELECT CONVERT(varchar(max), CERTPRIVATEKEY(CERT_ID('ag_cert
 
 # The certificate (copied from host $1), its login and the mirroring endpoint on host $2, with endpoint role $3.
 endpoint() {
-  local src=$1 h=$2 role=$3 cert key
-  if [[ "$(q "$h" "SELECT COUNT(*) FROM sys.certificates WHERE name = 'ag_cert'")" != 1 ]]; then
+  local src=$1 h=$2 role=$3 cert key n
+  # Copied only on an answer that it has none: a query that failed says nothing.
+  n=$(q "$h" "SELECT COUNT(*) FROM sys.certificates WHERE name = 'ag_cert'") || return
+  [[ "$n" = 0 || "$n" = 1 ]] || return 1
+  if [[ "$n" = 0 ]]; then
     cert=$(STEP="reading the certificate" cert_hex "$src") && key=$(STEP="reading the certificate's key" key_hex "$src") || return
     STEP="copying the certificate" q "$h" "IF NOT EXISTS (SELECT 1 FROM sys.symmetric_keys WHERE name = '##MS_DatabaseMasterKey##') CREATE MASTER KEY ENCRYPTION BY PASSWORD = '$PW_SQL'; CREATE CERTIFICATE ag_cert FROM BINARY = $cert WITH PRIVATE KEY (BINARY = $key, DECRYPTION BY PASSWORD = '$PW_SQL')" || return
   fi
@@ -160,18 +177,26 @@ named_primary() {
 # be ahead) the last primary, else one last seen synchronized, and else none: promoting a replica that might be behind
 # loses commits, so it waits for a person.
 candidates() {
-  local i x c db v ok dbs=() eligible=() named
+  local i x c db v ok out dbs=() eligible=() named all=""
   # The last primary SQL Server names, when it is up: it has every commit, and nothing else can be shown to.
   if named=$(named_primary "$@") && [[ -n "$named" ]]; then echo "$named"; return; fi
-  if [[ $# -eq $REPLICAS ]]; then
-    declare -A lsn
-    for i in "$@"; do
-      while IFS='|' read -r db v; do
-        [[ -z "$db" ]] && continue
-        lsn[$i|$db]=$v
-        [[ " ${dbs[*]} " = *" $db "* ]] || dbs+=("$db")
-      done <<< "$(lsns "$i")"
-    done
+  # all: every replica up and every log position read. One that can't be read (a query cut off) is unknown, not
+  # empty: compared as empty, a replica behind it would count as having the longest log. Then the labels decide.
+  [[ $# -eq $REPLICAS ]] && all=1
+  declare -A lsn
+  for i in "$@"; do
+    [[ -n "$all" ]] || break
+    if ! out=$(lsns "$i"); then
+      echo "the log position of $STS-$i can't be read: choosing by the labels, as with a replica down" >&2
+      all=""; break
+    fi
+    while IFS='|' read -r db v; do
+      [[ -z "$db" ]] && continue
+      lsn[$i|$db]=$v
+      [[ " ${dbs[*]} " = *" $db "* ]] || dbs+=("$db")
+    done <<< "$out"
+  done
+  if [[ -n "$all" ]]; then
     for c in "$@"; do
       ok=1
       for db in "${dbs[@]}"; do
@@ -186,7 +211,7 @@ candidates() {
   for i in "${eligible[@]}"; do
     [[ "$(getlabel "$STS-$i" "$LABEL")" != primary && "$(getlabel "$STS-$i" "$SYNC_LABEL")" = true ]] && echo "$i"
   done
-  [[ $# -eq $REPLICAS ]] || return 0
+  [[ -n "$all" ]] || return 0
   for i in "${eligible[@]}"; do
     [[ "$(getlabel "$STS-$i" "$LABEL")" != primary && "$(getlabel "$STS-$i" "$SYNC_LABEL")" != true ]] && echo "$i"
   done
@@ -507,11 +532,18 @@ witness_recovery() {
   return 0
 }
 
-# AUTO: promote replica $1 (FAILOVER, never the forced kind) and move the labels.
+# AUTO: promote replica $1 (FAILOVER, never the forced kind) and move the labels. 1: refused; 2: no answer within
+# its limit (300 s, for a role change that waits on the log), so it may still happen: no label is moved, and the next
+# pass reads the roles.
 promote() {
-  local c=$1 i
+  local c=$1 i rc
   echo "Promoting $STS-$c"
-  qx "$(host "$c")" "ALTER AVAILABILITY GROUP [$AG] FAILOVER" || { echo "promoting $STS-$c failed"; return 1; }
+  QUERY_TIMEOUT=300 qx "$(host "$c")" "ALTER AVAILABILITY GROUP [$AG] FAILOVER"; rc=$?
+  if [[ $rc -eq 124 ]]; then
+    echo "promoting $STS-$c got no answer in time: it may still happen; the next pass reads the roles"
+    return 2
+  fi
+  [[ $rc -eq 0 ]] || { echo "promoting $STS-$c failed"; return 1; }
   for i in $(pods); do
     [[ "$i" = "$c" ]] && continue
     [[ "$(getlabel "$STS-$i" "$LABEL")" = primary ]] && label "$STS-$i" unknown
@@ -531,12 +563,18 @@ grant_seeding() {
 
 
 # AUTO, no primary: promotes one of the up replicas ($@), the first of candidates that SQL Server accepts. Never a pod being
-# deleted (a sick one still answers for its grace period).
+# deleted (a sick one still answers for its grace period). A promotion with no answer may still happen: no other is
+# tried after it, or two could end up primary.
 promote_any() {
-  local o live=() tried=""
+  local o rc live=() tried=""
   for o in "$@"; do terminating "$STS-$o" || live+=("$o"); done
   for o in $(candidates "${live[@]}"); do
-    promote "$o" && return 0
+    promote "$o"; rc=$?
+    [[ $rc -eq 0 ]] && return 0
+    if [[ $rc -eq 2 ]]; then
+      echo "not trying another replica while $STS-$o's promotion is unknown; the next pass reads the roles"
+      return 1
+    fi
     tried=1
   done
   stuck_message ${tried:+"SQL Server refused the promotion (the error above says why)"}
@@ -634,11 +672,16 @@ reconcile_pass() {
   if [[ "$AUTO" = 1 ]] && QUERY_TIMEOUT=10 q "$(whost)" "SELECT 1" >/dev/null; then wup=1; wprobe=1; fi
 
   # Certificate: made once, then copied to every replica; it authenticates the mirroring endpoints.
-  local src=""
+  # Made only when every replica that answered said it has none: one whose query failed may have it, and a second
+  # certificate would lock the endpoints out of each other.
+  local src="" nocert="" n
   for i in "${up[@]}"; do
-    [[ "$(q "$(host "$i")" "SELECT COUNT(*) FROM sys.certificates WHERE name = 'ag_cert'")" = 1 ]] && { src=$i; break; }
+    n=$(q "$(host "$i")" "SELECT COUNT(*) FROM sys.certificates WHERE name = 'ag_cert'") || { nocert=unknown; continue; }
+    [[ "$n" = 1 ]] && { src=$i; break; }
+    [[ "$n" = 0 ]] || nocert=unknown
   done
   if [[ -z "$src" ]]; then
+    [[ -z "$nocert" ]] || { echo "the certificate can't be seen on every replica that answers; not making it"; return; }
     [[ "${up[0]}" = 0 ]] || { echo "waiting for $STS-0 to make the certificate"; return; }
     q "$(host 0)" "IF NOT EXISTS (SELECT 1 FROM sys.symmetric_keys WHERE name = '##MS_DatabaseMasterKey##') CREATE MASTER KEY ENCRYPTION BY PASSWORD = '$PW_SQL'; CREATE CERTIFICATE ag_cert WITH SUBJECT = 'availability group', EXPIRY_DATE = '2099-01-01'" || return
     src=0
@@ -700,8 +743,13 @@ reconcile_pass() {
     # primary can't commit without a majority, and restarted it rejoins as a secondary.
     local best="" bestSeq=-1 tie=""
     for i in "${primaries[@]}"; do
-      seq=$(q "$(host "$i")" "SELECT sequence_number FROM sys.availability_groups WHERE name = '$AG'")
-      seqOf[$i]=${seq:-0}
+      seq=$(q "$(host "$i")" "SELECT sequence_number FROM sys.availability_groups WHERE name = '$AG'") || seq=""
+      # One that can't be read may be the newer: nothing is restarted on a guess.
+      if [[ ! "$seq" =~ ^[0-9]+$ ]]; then
+        echo "${#primaries[@]} primaries, and the sequence number of $STS-$i can't be read; asking again next pass"
+        return
+      fi
+      seqOf[$i]=$seq
       if [[ "${seqOf[$i]}" -gt "$bestSeq" ]]; then best=$i; bestSeq=${seqOf[$i]}; tie=""
       elif [[ "${seqOf[$i]}" -eq "$bestSeq" ]]; then tie=1; fi
     done
@@ -824,10 +872,10 @@ reconcile_pass() {
     done
   done
 
-  # New databases join the group.
+  # New databases join the group. The full backup first reads the whole database: its own limit, half an hour.
   for db in $(q "$ph" "SELECT name FROM sys.databases WHERE database_id > 4 AND state = 0 AND is_read_only = 0 AND name NOT IN (SELECT database_name FROM sys.availability_databases_cluster)"); do
     echo "Adding $db"
-    q "$ph" "ALTER DATABASE [$db] SET RECOVERY FULL; BACKUP DATABASE [$db] TO DISK = N'NUL'; ALTER AVAILABILITY GROUP [$AG] ADD DATABASE [$db]" || true
+    QUERY_TIMEOUT=1800 q "$ph" "ALTER DATABASE [$db] SET RECOVERY FULL; BACKUP DATABASE [$db] TO DISK = N'NUL'; ALTER AVAILABILITY GROUP [$AG] ADD DATABASE [$db]" || true
   done
 
   # SQL logins (and their server roles) live in master, outside the group: copy them, with their SIDs, so a
