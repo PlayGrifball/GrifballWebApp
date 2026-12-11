@@ -1037,6 +1037,8 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
               weeks: [1, 2, 3],
               teams: teams.map(([teamID, name], i) => ({ teamID, teamName: name, places: [((i + 1) % teams.length) + 1, i + 1, i + 1], wins: [1, 2, 7 - i - (i > 2 ? 1 : 0)].map(w => Math.max(0, w - i)) })),
             }),
+    // The backfilled season's: no games recorded, so no weeks
+    '/api/seasons/5/standings/race': answer('getStandingsRace', { weeks: [], teams: [] }),
     '/api/seasons/12/signups/previous': answer('getPreviousSignups', { seasonID: 11, seasonName: 'Summer Smash', timestamps: ['2026-05-01T18:00:00Z', '2026-05-02T18:00:00Z', '2026-05-04T18:00:00Z'] }),
     '/api/late-league/activity': answer('getLateLeagueActivity', [
               { date: '2026-10-20', matches: 6, players: 14 }, { date: '2026-10-22', matches: 9, players: 18 }, { date: '2026-10-27', matches: 4, players: 10 },
