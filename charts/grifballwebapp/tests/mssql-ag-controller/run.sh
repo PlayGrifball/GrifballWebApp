@@ -849,5 +849,10 @@ check "a database of the group it lacks: granted" 1 "$(seed 2 "")"
 check "the question failed: no grant (it is asked again next pass)" 0 "$(seed "" "")"
 check "the reconcile grants only through grant_seeding" "" "$(declare -f reconcile_pass | grep 'GRANT CREATE ANY DATABASE')"
 
+# --- endpoint: the grant only when it is missing (SQL Server keeps a new permission cache for every GRANT, even one
+# that changes nothing, so granting on every pass grows its memory without end) ---
+ep_sql=$(q() { case "$2" in *sys.certificates*) echo 1 ;; *) printf '%s\n' "$2" ;; esac; }; endpoint source-host h ALL)
+check "the connect permission is granted only when ag_login lacks it" 1 "$([[ "$ep_sql" == *"IF NOT EXISTS (SELECT 1 FROM sys.server_permissions"*"ag_login"*") GRANT CONNECT ON ENDPOINT::Hadr_endpoint TO ag_login"* ]] && echo 1)"
+
 [[ $failures -eq 0 ]] || { echo "$failures failed"; exit 1; }
 echo "all passed"
