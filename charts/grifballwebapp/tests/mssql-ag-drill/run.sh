@@ -38,6 +38,9 @@ die() {
   done
   echo "--- controller"
   docker logs -t controller 2>&1 | tail -150 | cut -c1-400
+  # A pass that is stuck shows here: the query it waits on, for how long (seconds)
+  echo "--- the controller's queries running"
+  docker exec controller ps -eo etimes,args 2>/dev/null | grep '[s]qlcmd' | sed "s/$pw/***/g" | cut -c1-400 || true
   exit 1
 }
 
@@ -99,11 +102,19 @@ start_sql() {
 
 docker network create "$net" >/dev/null
 docker volume rm -f ag-drill-state >/dev/null 2>&1 || true
-start_sql grif-mssql-0 Developer
-start_sql grif-mssql-1 Developer
-start_sql grif-mssql-w-0 Express
+# One at a time, each once the one before answers: three 3 GB SQL Servers starting at once on a CI runner sometimes
+# crashed one in SQLPAL ("Failed to load LSA: 0xc0070102", a wait that timed out), and it never started.
 for p in "${pods[@]}"; do
-  for i in $(seq 1 90); do sql "$p" "SELECT 1" >/dev/null 2>&1 && break; [[ $i = 90 ]] && die "$p didn't start"; sleep 2; done
+  [[ "$p" = grif-mssql-w-0 ]] && edition=Express || edition=Developer
+  start_sql "$p" "$edition"
+  for i in $(seq 1 90); do
+    sql "$p" "SELECT 1" >/dev/null 2>&1 && break
+    if [[ $i = 90 || "$(docker inspect -f '{{.State.Running}}' "$p" 2>/dev/null)" != true ]]; then
+      echo "--- $p's log"; docker logs "$p" 2>&1 | tail -60
+      die "$p didn't start"
+    fi
+    sleep 2
+  done
 done
 start_controller 20
 
@@ -150,16 +161,33 @@ wait_for 400 "the copy with every commit is primary again" is_primary "$p"
 start_controller 20
 wait_for 300 "healthy again" healthy
 
-echo "--- 3. the primary keeps dropping out, too briefly to fail over (a drop that lands mid-pass doesn't count: four)"
+echo "--- 3. the primary keeps dropping out, too briefly to fail over: three drops, the controller restarts it"
+# The controller counts a drop on a pass that the drop stalls, once its queries to the primary fail, and at most one
+# every 30 s; it logs each ("dropped out: <n> of 3"). Drops on a fixed clock were counted or not by where they fell in
+# its passes. So each drop here is repeated until the controller has counted it, and the next waits until the group is
+# healthy again. A drop lasts 30 s, as before: one held until counted could leave a pass waiting on a query to the
+# frozen server, which never ends. The three drops and the recoveries between them share one deadline of 10 minutes
+# (they take about 2), so a drill that keeps failing to count them still fails, with its diagnostics, well inside the
+# job's 40.
 start_controller 600
 wait_for 120 "healthy under the new controller" healthy
 p=$(primary)
-for n in 1 2 3 4; do
-  docker pause "$p" >/dev/null; sleep 30; docker unpause "$p" >/dev/null
-  echo "(drop $n, $(date +%T))"
-  [[ $n = 4 ]] || { sleep 30; serve_deletes; }
-done
+drops() { docker logs controller 2>&1 | grep -c "$p, the primary, dropped out" || true; }
 restarted() { local logs; logs=$(docker logs controller 2>&1); grep -q "Restarting $p, the primary" <<< "$logs"; }
+end=$((SECONDS + 600))
+for n in 1 2 3; do
+  tries=0
+  until (($(drops) >= n)); do
+    ((SECONDS < end)) || die "drop $n counted (not within the time, $tries drops)"
+    tries=$((tries + 1))
+    docker pause "$p" >/dev/null; echo "(drop $n, try $tries, $(date +%T))"; sleep 30; docker unpause "$p" >/dev/null
+    # The pass it stalled ends in its timeouts, and counts it
+    for i in $(seq 1 20); do (($(drops) >= n)) && break; sleep 3; done
+  done
+  ok "drop $n counted"
+  # What is left of the deadline (none left: wait_for fails at once, naming the wait)
+  [[ $n = 3 ]] || wait_for $((end - SECONDS)) "healthy again after drop $n" healthy
+done
 wait_for 120 "the controller restarts it" restarted
 start_controller 20
 wait_for 300 "healthy again" healthy

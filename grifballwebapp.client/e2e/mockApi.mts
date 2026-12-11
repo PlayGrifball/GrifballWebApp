@@ -8,7 +8,7 @@ import type {
   BracketsMatch, CommissionerDashboardDto, DayOfWeek, GamertagClaimDto, HistoricalImportJobDto, LetterDto, MatchDetailsDto, MatchDetailsMedalDto,
   LateLeagueEventDetailDto, LateLeagueEventDto, LateLeagueEventListDto, MatchDetailsTeamDto, MatchmakingLadderRankDto, MatchmakingPlayerStatDto, MatchmakingSeasonDto, MetricLeaderDto, Outcomes, ParticpantResult, Participant, PossibleTeamDto,
   ProfileCommendationsDto, ProfileStatsDto, QuickSearchDto, QuickSearchPlayerDto, SeasonDto, SeasonInfoDto, SeasonListItemDto, SeasonPlayerStatDto,
-  SeasonMatchPageDto, SeasonSummaryDto, Status, TeamDto, TeamHistoryDto, TeamHistorySeasonDto, TeamResponseDto, TeamsPlayerDto, TitleDto, UserResponseDto, ViewerDataDto,
+  SeasonMatchPageDto, SeasonSummaryDto, SpartanProfileDto, Status, TeamDto, TeamHistoryDto, TeamHistorySeasonDto, TeamResponseDto, TeamsPlayerDto, TitleDto, UserResponseDto, ViewerDataDto,
 } from '../src/generated/api/models';
 
 export type Role = 'anon' | 'player' | 'admin';
@@ -88,6 +88,11 @@ const teams: [number, string, string][] = [
   [4, 'Sword Swallowers', 'Caboose42'], [5, 'Gravity Wells', 'Donut Delta'], [6, 'Sticky Situation', 'Lopez Unit'],
 ];
 const teamName = (id: number) => teams[id - 1][1];
+
+/** A player without a Spartan: nothing chosen, nothing rendered. */
+const noSpartan: SpartanProfileDto = {
+  choice: null, files: [], hasEquippedSet: false, progress: null, queuePosition: null, retryAt: null, renderError: null, renderState: null, renderedAt: null, weapon: null,
+};
 
 function roster(teamID: number): TeamDto {
   const [, name, captain] = teams[teamID - 1];
@@ -896,9 +901,13 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     '/api/seasons/12/scheduling-rules': answer('getSchedulingRules', { minPlayersAvailable: 4, maxMatchesPerTeamPerNight: 1, maxMatchesPerTeamPerWeek: 2, maxConcurrentMatches: null }),
     '/api/users/117/commendations': answer('getCommendations', commendations(117)),
     '/api/users/999/commendations': answer('getCommendations', commendations(999)),
-    '/api/users/117/spartan': answer('getUserSpartan', { choice: null, files: [], hasEquippedSet: false, progress: null, queuePosition: null, retryAt: null, renderError: null, renderState: null, renderedAt: null, weapon: null }),
-    '/api/users/999/spartan': answer('getUserSpartan', { choice: null, files: [], hasEquippedSet: false, progress: null, queuePosition: null, retryAt: null, renderError: null, renderState: null, renderedAt: null, weapon: null }),
+    // Nobody has a Spartan rendered: the profiles', each rostered player's on a team page, and the signed-in user's own
+    ...Object.fromEntries([117, 999, ...teams.flatMap(([id]) => roster(id).players.map(p => p.userID))]
+      .map(userID => [`/api/users/${userID}/spartan`, answer('getUserSpartan', noSpartan)])),
+    '/api/me/spartan': answer('getMySpartan', noSpartan),
     '/api/me/theme': answer('getMyTheme', null),
+    // The providers the login and register pages offer
+    '/api/external-logins/providers': answer('getExternalProviders', [{ name: 'Discord', displayName: 'Discord' }]),
     '/api/me/external-logins': answer('getMyExternalLogins', { hasPassword: true, logins: [{ loginProvider: 'Discord', providerKey: '81234567890123456', providerDisplayName: 'Discord', isMain: true, canBeMain: false }], providers: [{ name: 'Discord', displayName: 'Discord' }] }),
     '/api/me/xbox-verification': answer('getMyXboxVerification', { offered: true, discordOffered: true, gamertag: null }),
     '/api/seasons/13/signups/mine': answer('getSignup', null),
@@ -1028,10 +1037,15 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
               weeks: [1, 2, 3],
               teams: teams.map(([teamID, name], i) => ({ teamID, teamName: name, places: [((i + 1) % teams.length) + 1, i + 1, i + 1], wins: [1, 2, 7 - i - (i > 2 ? 1 : 0)].map(w => Math.max(0, w - i)) })),
             }),
+    // The backfilled season's: no games recorded, so no weeks
+    '/api/seasons/5/standings/race': answer('getStandingsRace', { weeks: [], teams: [] }),
     '/api/seasons/12/signups/previous': answer('getPreviousSignups', { seasonID: 11, seasonName: 'Summer Smash', timestamps: ['2026-05-01T18:00:00Z', '2026-05-02T18:00:00Z', '2026-05-04T18:00:00Z'] }),
     '/api/late-league/activity': answer('getLateLeagueActivity', [
               { date: '2026-10-20', matches: 6, players: 14 }, { date: '2026-10-22', matches: 9, players: 18 }, { date: '2026-10-27', matches: 4, players: 10 },
             ]),
+    // The staff's panels on the Late League page: no match being played, nobody queued
+    '/api/late-league/staff/matches': answer('getStaffLateLeagueMatches', []),
+    '/api/late-league/staff/queue': answer('getStaffLateLeagueQueue', []),
     '/api/late-league/queue': answer('getLateLeagueQueue', { gameCount: 96, voteDecidedGameCount: 0, players: lateLeaguePlayers(null) }),
     '/api/late-league/seasons': answer('getLateLeagueSeasons', lateLeagueSeasons),
     '/api/late-league/seasons/3': answer('getLateLeagueSeason', { season: lateLeagueSeasons[0], players: lateLeaguePlayers(lateLeagueSeasons[0]), ladder: lateLeagueLadder }),

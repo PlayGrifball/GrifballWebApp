@@ -1,0 +1,33 @@
+import { skipHeavyGraphics, webgl } from '@shared/testing/spartanModels';
+import { webglGraphics } from './sceneGraphics';
+
+describe('webglGraphics', () => {
+  it('draws with WebGL at up to twice the screen\'s pixels, toned and lit as the renders are, and gives it all back', async () => {
+    if (!webgl) { pending('This browser has no WebGL.'); return; }
+    await skipHeavyGraphics();
+    const THREE = await import('three');
+    const { RoomEnvironment } = await import('three/examples/jsm/environments/RoomEnvironment.js');
+    const room = spyOn(RoomEnvironment.prototype, 'dispose').and.callThrough();
+    const lit = THREE.PMREMGenerator.prototype.fromScene as jasmine.Spy;
+    const canvas = document.createElement('canvas');
+
+    const graphics = await webglGraphics(THREE, canvas);
+    const gl = canvas.getContext('webgl2')!;
+    const renderer = graphics.renderer as InstanceType<typeof THREE.WebGLRenderer>;
+    graphics.renderer.setSize(200, 100, false);
+
+    const ratio = Math.min(window.devicePixelRatio, 2);
+    expect(renderer).toEqual(jasmine.any(THREE.WebGLRenderer));
+    expect(renderer.getPixelRatio()).toBe(ratio);
+    expect([canvas.width, canvas.height]).toEqual([Math.floor(200 * ratio), Math.floor(100 * ratio)]);
+    expect(renderer.toneMapping).toBe(THREE.NeutralToneMapping);
+    // Lit by a room's reflections, the room freed once they are worked out
+    expect(lit).toHaveBeenCalledOnceWith(jasmine.any(RoomEnvironment), 0.04);
+    expect(graphics.environment).toBe(lit.calls.mostRecent().returnValue.texture);
+    expect(room).toHaveBeenCalledTimes(1);
+
+    graphics.dispose();
+
+    expect(gl.isContextLost()).toBeTrue();
+  });
+});

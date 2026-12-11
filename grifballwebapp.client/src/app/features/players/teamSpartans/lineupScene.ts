@@ -3,6 +3,7 @@ import { AppLog } from '@core/telemetry/appLog';
 import { applyEnergySwords } from '../profile/spartanViewer/energySword';
 import { keepInView, releaseModel } from '../profile/spartanViewer/spartanScene';
 import { boundsOf, FACING_CAMERA, shrinkTextures, textureSize } from '../profile/spartanViewer/spartanModel';
+import { SceneGraphicsFactory, webglGraphics } from '../profile/spartanViewer/sceneGraphics';
 
 /** Meters between two Spartans' middles: room for a floss or a dab without hitting the next one. */
 export const LINEUP_SPACING = 1.15;
@@ -33,24 +34,26 @@ export interface LineupScene {
 /** Makes the scene; `lost` is called if the browser takes the canvas's WebGL away (out of GPU memory, say). */
 export type LineupSceneFactory = (canvas: HTMLCanvasElement, places: number, lost: () => void) => Promise<LineupScene>;
 
-/** three.js is loaded here, on first use, so only a page that shows Spartans in 3D pays for it. */
-export const createLineupScene = async (canvas: HTMLCanvasElement, places: number, lost: () => void, log: Pick<AppLog, 'warn'>): Promise<LineupScene> => {
-  const [THREE, { GLTFLoader }, { RoomEnvironment }] = await Promise.all([
+/**
+ * three.js is loaded here, on first use, so only a page that shows Spartans in 3D pays for it. Drawn with WebGL (lit and
+ * toned as the profile's viewer is) unless other graphics are given (a test's stand-in).
+ */
+export const createLineupScene = async (
+  canvas: HTMLCanvasElement,
+  places: number,
+  lost: () => void,
+  log: Pick<AppLog, 'warn'>,
+  graphics: SceneGraphicsFactory = webglGraphics,
+): Promise<LineupScene> => {
+  const [THREE, { GLTFLoader }] = await Promise.all([
     import('three'),
     import('three/examples/jsm/loaders/GLTFLoader.js'),
-    import('three/examples/jsm/environments/RoomEnvironment.js'),
   ]);
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  // The same view transform as the profile's viewer and the renders (Khronos PBR Neutral)
-  renderer.toneMapping = THREE.NeutralToneMapping;
+  const drawing = await graphics(THREE, canvas);
+  const { renderer } = drawing;
   const scene = new THREE.Scene();
-  const environment = new THREE.PMREMGenerator(renderer);
-  const room = new RoomEnvironment();
-  const environmentMap = environment.fromScene(room, 0.04);
-  room.dispose();
-  scene.environment = environmentMap.texture;
+  scene.environment = drawing.environment;
 
   // Straight on, level with the middle of the view: the plane the feet stand on spans exactly the frame's width
   const width = lineupWidth(places);
@@ -154,11 +157,8 @@ export const createLineupScene = async (canvas: HTMLCanvasElement, places: numbe
       resizer.disconnect();
       watcher.disconnect();
       for (const model of models) releaseModel(THREE, scene, model);
-      environmentMap.dispose();
-      environment.dispose();
-      // The context goes back now, not whenever it is collected: a page that rebuilds the row never piles them up
-      renderer.forceContextLoss();
-      renderer.dispose();
+      // The WebGL context goes back now (its loss no longer listened for, so not reported)
+      drawing.dispose();
     },
   };
 };

@@ -3,7 +3,7 @@ import { AppLog } from '@core/telemetry/appLog';
 import { ENERGY_SWORD_EXTENSION } from './energySword';
 import { createSpartanScene, keepInView, releaseModel, SPARTAN_SCENE, SpartanScene, SpartanSceneFactory } from './spartanScene';
 import { SpartanViewerComponent } from './spartanViewer.component';
-import { movingTriangle, skipHeavyGraphics, texturedTriangle, triangle, triangleWith, webgl } from '@shared/testing/spartanModels';
+import { FakeGraphics, fakeGraphics, movingTriangle, skipHeavyGraphics, texturedTriangle, triangle, triangleWith, webgl } from '@shared/testing/spartanModels';
 import { FACING_CAMERA } from './spartanModel';
 
 describe('SpartanViewerComponent', () => {
@@ -192,44 +192,48 @@ describe('releaseModel', () => {
     expect(freed.geometry).toBeGreaterThan(0);
   });
 
-  it('is what the scene token gives by default, logging through the app\'s log', async () => {
+  it('is what the scene token gives by default, drawn with WebGL and logging through the app\'s log', async () => {
     if (!webgl) { pending('This browser has no WebGL.'); return; }
     TestBed.overrideProvider(AppLog, { useValue: jasmine.createSpyObj<AppLog>('AppLog', ['warn']) });
     const canvas = document.createElement('canvas');
     await skipHeavyGraphics();
 
     const scene = await TestBed.inject(SPARTAN_SCENE)(canvas);
+    const gl = canvas.getContext('webgl2')!;
     scene.dispose();
 
     expect(scene.show).toEqual(jasmine.any(Function));
-  }, 30000);
+    // Its WebGL context given back as it goes away
+    expect(gl.isContextLost()).toBeTrue();
+  });
 });
 
 describe('createSpartanScene', () => {
-  beforeEach(skipHeavyGraphics);
+  // Graphics that draw nothing: these tests check what the scene does, not its pixels (fakeGraphics says why)
+  let fake: FakeGraphics;
+  beforeEach(() => { fake = fakeGraphics(); });
 
-  it('shows a model and lets go of it, where the browser can draw WebGL', async () => {
-    if (!webgl) { pending('This browser has no WebGL.'); return; }
+  it('shows a model and lets go of it and its graphics', async () => {
     // A size as if laid out, without putting it on the page
     const canvas = document.createElement('canvas');
     Object.defineProperties(canvas, { clientWidth: { value: 200 }, clientHeight: { value: 100 } });
-    const scene = await createSpartanScene(canvas, jasmine.createSpyObj<AppLog>('AppLog', ['warn']));
+    const scene = await createSpartanScene(canvas, jasmine.createSpyObj<AppLog>('AppLog', ['warn']), fake.graphics);
 
     await scene.show(triangle);
     await scene.show(triangle);
     scene.dispose();
 
-    // Drawn at the canvas's size on screen
-    const ratio = Math.min(window.devicePixelRatio, 2);
-    expect([canvas.width, canvas.height]).toEqual([Math.floor(200 * ratio), Math.floor(100 * ratio)]);
-  }, 30000);
+    // Drawn at the canvas's size on screen, and no longer drawn
+    expect(fake.size).toEqual([200, 100]);
+    expect(fake.loop).toBeNull();
+    expect(fake.disposed).toBe(1);
+  });
 
   it('adds only the newest model, and none once it is disposed', async () => {
-    if (!webgl) { pending('This browser has no WebGL.'); return; }
     const THREE = await import('three');
     const add = spyOn(THREE.Scene.prototype, 'add').and.callThrough();
     const canvas = document.createElement('canvas');
-    const scene = await createSpartanScene(canvas, jasmine.createSpyObj<AppLog>('AppLog', ['warn']));
+    const scene = await createSpartanScene(canvas, jasmine.createSpyObj<AppLog>('AppLog', ['warn']), fake.graphics);
 
     const before = add.calls.count();
     // The older model is never shown, and the newer one has no clips
@@ -241,14 +245,13 @@ describe('createSpartanScene', () => {
     scene.dispose();
     await late;
     expect(add.calls.count()).toBe(afterBoth);
-  }, 30000);
+  });
 
   it('poses the model with the clip asked for, before or after it loads, and leaves it be for a clip it lacks', async () => {
-    if (!webgl) { pending('This browser has no WebGL.'); return; }
     const THREE = await import('three');
     const stop = spyOn(THREE.AnimationMixer.prototype, 'stopAllAction').and.callThrough();
     const canvas = document.createElement('canvas');
-    const scene = await createSpartanScene(canvas, jasmine.createSpyObj<AppLog>('AppLog', ['warn']));
+    const scene = await createSpartanScene(canvas, jasmine.createSpyObj<AppLog>('AppLog', ['warn']), fake.graphics);
 
     scene.play('stance');
     expect(await scene.show(triangleWith('stance'))).toEqual(['stance']);
@@ -261,7 +264,7 @@ describe('createSpartanScene', () => {
     scene.play('stance');
     expect(stop).toHaveBeenCalledTimes(1);
     scene.dispose();
-  }, 30000);
+  });
 
   for (const { motion, reduced, after, x } of [
     { motion: 'plays the clip on as frames are drawn', reduced: false, after: 50, x: 2.05 },
@@ -269,44 +272,41 @@ describe('createSpartanScene', () => {
     { motion: 'holds the first frame for a visitor who asked for reduced motion', reduced: true, after: 50, x: 2 },
   ]) {
     it(motion, async () => {
-      if (!webgl) { pending('This browser has no WebGL.'); return; }
       const THREE = await import('three');
       const add = spyOn(THREE.Scene.prototype, 'add').and.callThrough();
       const matchMedia = window.matchMedia.bind(window);
       spyOn(window, 'matchMedia').and.callFake(query => query.includes('reduced-motion') ? { matches: reduced } as MediaQueryList : matchMedia(query));
       let now = 1000;
       spyOn(performance, 'now').and.callFake(() => now);
-      const frames = window.requestAnimationFrame as jasmine.Spy<typeof window.requestAnimationFrame>;
-      const scene = await createSpartanScene(document.createElement('canvas'), jasmine.createSpyObj<AppLog>('AppLog', ['warn']));
+      const scene = await createSpartanScene(document.createElement('canvas'), jasmine.createSpyObj<AppLog>('AppLog', ['warn']), fake.graphics);
       scene.play('stance');
       await scene.show(movingTriangle());
       const shown = add.calls.mostRecent().args[0];
 
       now += after;
-      frames.calls.mostRecent().args[0](now);
+      fake.loop!(now);
 
+      expect(fake.draws).toBe(1);
       expect(shown.children[0].position.x).toBeCloseTo(x, 5);
       scene.dispose();
-    }, 30000);
+    });
   }
 
   it('leaves a model with a one-frame clip in its pose as frames are drawn', async () => {
-    if (!webgl) { pending('This browser has no WebGL.'); return; }
     const THREE = await import('three');
     const add = spyOn(THREE.Scene.prototype, 'add').and.callThrough();
     let now = 1000;
     spyOn(performance, 'now').and.callFake(() => now);
-    const frames = window.requestAnimationFrame as jasmine.Spy<typeof window.requestAnimationFrame>;
-    const scene = await createSpartanScene(document.createElement('canvas'), jasmine.createSpyObj<AppLog>('AppLog', ['warn']));
+    const scene = await createSpartanScene(document.createElement('canvas'), jasmine.createSpyObj<AppLog>('AppLog', ['warn']), fake.graphics);
     scene.play('stance');
     await scene.show(triangleWith('stance'));
     const shown = add.calls.mostRecent().args[0];
 
-    for (now of [1016, 1032]) frames.calls.mostRecent().args[0](now);
+    for (now of [1016, 1032]) fake.loop!(now);
 
     expect(shown.children[0].position.x).toBe(5);
     scene.dispose();
-  }, 30000);
+  });
 
   it('never leaves a skinned mesh out of a frame for where it was first posed', async () => {
     const THREE = await import('three');
@@ -349,55 +349,50 @@ describe('createSpartanScene', () => {
     { motion: 'holds an energy sword blade still for a visitor who asked for reduced motion', reduced: true, time: 0 },
   ]) {
     it(motion, async () => {
-      if (!webgl) { pending('This browser has no WebGL.'); return; }
       const THREE = await import('three');
       const add = spyOn(THREE.Scene.prototype, 'add').and.callThrough();
       const matchMedia = window.matchMedia.bind(window);
       spyOn(window, 'matchMedia').and.callFake(query => query.includes('reduced-motion') ? { matches: reduced } as MediaQueryList : matchMedia(query));
       let now = 1000;
       spyOn(performance, 'now').and.callFake(() => now);
-      const frames = window.requestAnimationFrame as jasmine.Spy<typeof window.requestAnimationFrame>;
-      const scene = await createSpartanScene(document.createElement('canvas'), jasmine.createSpyObj<AppLog>('AppLog', ['warn']));
+      const scene = await createSpartanScene(document.createElement('canvas'), jasmine.createSpyObj<AppLog>('AppLog', ['warn']), fake.graphics);
       await scene.show(bladeTriangle());
       const mesh = add.calls.mostRecent().args[0].children[0] as unknown as { material: { uniforms: { time: { value: number } } } };
 
       now = 3000;
-      frames.calls.mostRecent().args[0](now);
+      fake.loop!(now);
 
       expect(mesh.material.uniforms.time.value).toBe(time);
       scene.dispose();
-    }, 30000);
+    });
   }
 
   it('stands the model facing the visitor, and leaves it be: it does not turn by itself', async () => {
-    if (!webgl) { pending('This browser has no WebGL.'); return; }
     const THREE = await import('three');
     const add = spyOn(THREE.Scene.prototype, 'add').and.callThrough();
     let now = 1000;
     spyOn(performance, 'now').and.callFake(() => now);
-    const frames = window.requestAnimationFrame as jasmine.Spy<typeof window.requestAnimationFrame>;
     // The controls aim the camera at what it turns about, each time they update
     const aim = spyOn(THREE.Object3D.prototype, 'lookAt').and.callThrough();
     const cameraOf = () => aim.calls.all().map(c => c.object).reverse().find(o => o instanceof THREE.PerspectiveCamera) as InstanceType<typeof THREE.PerspectiveCamera>;
-    const scene = await createSpartanScene(document.createElement('canvas'), jasmine.createSpyObj<AppLog>('AppLog', ['warn']));
+    const scene = await createSpartanScene(document.createElement('canvas'), jasmine.createSpyObj<AppLog>('AppLog', ['warn']), fake.graphics);
     await scene.show(triangle);
     const model = add.calls.mostRecent().args[0];
     const before = cameraOf().position.clone();
 
-    for (now of [2000, 3000, 4000]) frames.calls.mostRecent().args[0](now);
+    for (now of [2000, 3000, 4000]) fake.loop!(now);
 
     expect(model.rotation.y).toBeCloseTo(FACING_CAMERA, 5);
     expect(cameraOf().position.distanceTo(before)).toBeLessThan(1e-6);
     scene.dispose();
-  }, 30000);
+  });
 
   it('centers the view on the model where it stands', async () => {
-    if (!webgl) { pending('This browser has no WebGL.'); return; }
     const THREE = await import('three');
     // The controls aim the camera at what it turns about, each time they update
     const aim = spyOn(THREE.Object3D.prototype, 'lookAt').and.callThrough();
     const cameraOf = () => aim.calls.all().map(c => c.object).reverse().find(o => o instanceof THREE.PerspectiveCamera) as InstanceType<typeof THREE.PerspectiveCamera>;
-    const scene = await createSpartanScene(document.createElement('canvas'), jasmine.createSpyObj<AppLog>('AppLog', ['warn']));
+    const scene = await createSpartanScene(document.createElement('canvas'), jasmine.createSpyObj<AppLog>('AppLog', ['warn']), fake.graphics);
 
     await scene.show(triangle);
 
@@ -408,30 +403,28 @@ describe('createSpartanScene', () => {
     expect(cameraOf().position.x).toBeCloseTo(0, 5);
     expect(cameraOf().position.y).toBeCloseTo(0.5, 5);
     scene.dispose();
-  }, 30000);
+  });
 
   it('scales the model\'s textures to its size on screen', async () => {
-    if (!webgl) { pending('This browser has no WebGL.'); return; }
     const THREE = await import('three');
     const add = spyOn(THREE.Scene.prototype, 'add').and.callThrough();
     const canvas = document.createElement('canvas');
-    // 100 pixels tall: a model under 256 device pixels at up to 2x, so 128
+    // 100 pixels tall: a model under 256 device pixels at 2x, so 128
     Object.defineProperties(canvas, { clientWidth: { value: 70 }, clientHeight: { value: 100 } });
-    const scene = await createSpartanScene(canvas, jasmine.createSpyObj<AppLog>('AppLog', ['warn']));
+    const scene = await createSpartanScene(canvas, jasmine.createSpyObj<AppLog>('AppLog', ['warn']), fakeGraphics(2).graphics);
 
     await scene.show(texturedTriangle(256));
 
     const mesh = add.calls.mostRecent().args[0].children[0] as unknown as { material: { map: { image: { width: number } } } };
     expect(mesh.material.map.image.width).toBe(128);
     scene.dispose();
-  }, 30000);
+  });
 
   it('refuses a model that is not one', async () => {
-    if (!webgl) { pending('This browser has no WebGL.'); return; }
     const canvas = document.createElement('canvas');
-    const scene = await createSpartanScene(canvas, jasmine.createSpyObj<AppLog>('AppLog', ['warn']));
+    const scene = await createSpartanScene(canvas, jasmine.createSpyObj<AppLog>('AppLog', ['warn']), fake.graphics);
 
     await expectAsync(scene.show('data:model/gltf+json;base64,e30=')).toBeRejected();
     scene.dispose();
-  }, 30000);
+  });
 });

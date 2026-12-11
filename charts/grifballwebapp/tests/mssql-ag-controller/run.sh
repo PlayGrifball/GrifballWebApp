@@ -593,6 +593,8 @@ SP_LOG=$(mktemp)
 DELP="api DELETE grif-mssql-1"
 sp_reset; episode 1000; episode 2300
 check "twice in an hour: left alone" "" "$(changes)"
+# The drill (tests/mssql-ag-drill) waits on these lines to drop the primary again: one a drop, with the count so far.
+check "each drop is logged once, with the count so far" "grif-mssql-1, the primary, dropped out: 1 of 3 within 3600s|grif-mssql-1, the primary, dropped out: 2 of 3 within 3600s" "$(grep 'dropped out' "$SP_LOG" | paste -sd '|')"
 episode 2900
 check "a third time within the hour, a standby synchronized: restarted" "$DELP" "$(changes)"
 sp_reset; episode 1000; episode 5000; episode 9000

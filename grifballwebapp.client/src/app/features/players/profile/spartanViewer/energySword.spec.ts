@@ -1,3 +1,4 @@
+import { webgl } from '@shared/testing/spartanModels';
 import { releaseModel } from './spartanScene';
 import { applyEnergySwords, BLADE_DAY_NIGHT, BLADE_EXPOSURE, ENERGY_SWORD_EXTENSION, EnergySwordExtension } from './energySword';
 
@@ -100,19 +101,20 @@ describe('applyEnergySwords', () => {
     expect(freed).toBeGreaterThan(0);
   });
 
+  // The one test here that draws with WebGL: only the blade's own shader is compiled, and the context is given back
   it('compiles, where the browser can draw WebGL', async () => {
-    const webgl = (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
     if (!webgl) { pending('This browser has no WebGL.'); return; }
-    const { THREE, root } = await setup(blade());
+    const { THREE, blades } = await setup(blade());
     const renderer = new THREE.WebGLRenderer({ canvas: document.createElement('canvas') });
     let error = '';
     renderer.debug.onShaderError = (gl, program, vertex, fragment) => { error = `${gl.getShaderInfoLog(vertex)} ${gl.getShaderInfoLog(fragment)}`; };
     const scene = new THREE.Scene();
-    scene.add(root);
+    scene.add(new THREE.Mesh(new THREE.BufferGeometry(), blades[0]));
 
     renderer.compile(scene, new THREE.PerspectiveCamera());
+    renderer.forceContextLoss();
     renderer.dispose();
 
     expect(error).toBe('');
-  }, 30000);
+  });
 });

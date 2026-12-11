@@ -12,10 +12,13 @@ name: Preview smoke tests
 # - A PR still waiting for a preview slot when the wait runs out is skipped with a notice too; a preview that has a slot
 #   but never serves the head commit fails.
 # - Run by hand (workflow_dispatch) against any preview URL, without waiting for a commit.
+# - Not on `opened`: a PR opened with the label also fires `labeled` for it, the same second, and that run is the one.
+#   With both, one canceled the other (the concurrency group below), and the canceled run showed on the badge as a
+#   failure. A PR opened without the label has nothing to test until it gets it.
 on:
   pull_request:
     branches: [ "master" ]
-    types: [ opened, synchronize, reopened, labeled ]
+    types: [ synchronize, reopened, labeled ]
   workflow_dispatch:
     inputs:
       base_url:
@@ -24,11 +27,6 @@ on:
         type: string
 
 permissions: {}
-
-# One run per PR: a newer push replaces the run still waiting for the older commit.
-concurrency:
-  group: preview-smoke-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
 
 env:
   NODE_VERSION: '24.x'
@@ -45,6 +43,11 @@ jobs:
        (github.event.action != 'labeled' || github.event.label.name == 'preview'))
     runs-on: ubuntu-latest
     timeout-minutes: 50
+    # One run per PR: a newer push replaces the run still waiting for the older commit. On the job, not the workflow,
+    # so a run this job skips (another label added to the PR) joins no group and cancels nothing.
+    concurrency:
+      group: preview-smoke-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
     permissions:
       contents: read
       # Read the preview comments, and write this job's own result comment (PR comments go through the issues API).

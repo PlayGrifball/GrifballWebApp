@@ -4,6 +4,7 @@ import type { ECharts } from 'echarts/core';
 import { themeOption } from './chartTheme';
 import { HudColors, readHudColors } from './hudColors';
 import { CHART_ENGINE, ChartEngine } from './loadCharts';
+import { whenNearScreen } from './nearScreen';
 
 /** A chart's option, made from the theme's colors, so the chart can be drawn again in a new theme. */
 export type ChartOption = (colors: HudColors) => EChartsOption;
@@ -12,10 +13,14 @@ export type ChartOption = (colors: HudColors) => EChartsOption;
 export type ChartClick = { seriesName?: string; name: string; dataIndex: number; value: unknown };
 
 /**
- * A chart (ECharts, in SVG) in the site's theme. It is drawn in the browser only: the server renders its box at its
- * height, so nothing moves when it appears, and ECharts' code loads with the first chart. It reads the HUD tokens
- * where it is and draws again when the theme changes (an era, a primary color) or its box is resized. To screen
- * readers it is one image, named by `label`; what it shows should be on the page in words or a table too.
+ * A chart (ECharts, in SVG) in the site's theme. It is drawn in the browser only, once it comes within 200 px of the
+ * screen (whenNearScreen): the server renders its box at its height, so nothing moves when it appears, and ECharts'
+ * code loads with the first chart scrolled near, not with the page (some 400 KB, which a page's first seconds are
+ * better without). A page printed first draws every chart not drawn yet, at once and without its animation, if ECharts
+ * is loaded by then (a chart scrolled near before); if not, it starts loading, and those charts are blank on that
+ * print. It reads the HUD tokens where it is and draws again when the theme changes (an era, a primary color) or its
+ * box is resized. To screen readers it is one image, named by `label`; what it shows should be on the page in words or
+ * a table too.
  */
 @Component({
   selector: 'app-chart',
@@ -44,17 +49,20 @@ export class ChartComponent {
   /** The chart's height, as CSS. */
   readonly height = input('340px');
   /**
-   * Where the chart is: drawing (ECharts loading, or drawing and animating), drawn (all of it on screen), or failed (ECharts
-   * couldn't be loaded: its code gone after a deploy, the network down; the box says so). On the host as data-chart, so a
-   * test can wait for every chart to be drawn.
+   * Where the chart is: waiting (not near the screen yet: nothing loaded), drawing (ECharts loading, or drawing and
+   * animating), drawn (all of it on screen), or failed (ECharts couldn't be loaded: its code gone after a deploy, the
+   * network down; the box says so). On the host as data-chart, so a test can bring every chart near the screen and wait
+   * for it to be drawn.
    */
-  readonly state = signal<'drawing' | 'drawn' | 'failed'>('drawing');
+  readonly state = signal<'waiting' | 'drawing' | 'drawn' | 'failed'>('waiting');
   readonly failed = computed(() => this.state() === 'failed');
   /** A click on a data point (a bar, a slice, a point). */
   readonly pointClick = output<ChartClick>();
 
   constructor() {
     let destroyed = false;
+    // Off once the page has been printed: a chart drawn for it is drawn whole at once, and stays so
+    let animate = true;
     const cleanups: (() => void)[] = [];
     inject(DestroyRef).onDestroy(() => {
       destroyed = true;
@@ -62,7 +70,13 @@ export class ChartComponent {
       this.chart()?.dispose();
     });
 
-    afterNextRender(async () => {
+    const paint = (chart: ECharts, colors: HudColors, option: EChartsOption) => {
+      chart.setOption({ ...themeOption(colors), aria: { enabled: false }, animation: animate }, { notMerge: true });
+      chart.setOption(option);
+    };
+
+    const draw = async (print: boolean) => {
+      this.state.set('drawing');
       let engine: ChartEngine;
       try {
         engine = await this.engine();
@@ -81,7 +95,11 @@ export class ChartComponent {
         dataIndex: params.dataIndex,
         value: params.value,
       }));
-      this.colors.set(readHudColors(element));
+      const colors = readHudColors(element);
+      this.colors.set(colors);
+      // Printing: drawn now, in the microtasks before the browser lays the page out for print (ECharts draws a
+      // setOption at once), not on the next change detection
+      if (print) paint(chart, colors, this.option()(colors));
 
       // The theme is on <html>: its era attribute and the color variables the theme editor sets in its style.
       const themeWatch = new MutationObserver(() => {
@@ -93,6 +111,19 @@ export class ChartComponent {
       resizeWatch.observe(element);
       cleanups.push(() => themeWatch.disconnect(), () => resizeWatch.disconnect());
       this.chart.set(chart);
+    };
+
+    afterNextRender(() => {
+      // Drawn once, for whichever comes first: near the screen, or the page printed
+      const waiting = new AbortController();
+      const start = (print: boolean) => {
+        waiting.abort();
+        if (print) animate = false;
+        void draw(print);
+      };
+      whenNearScreen(this.box().nativeElement, () => start(false), waiting.signal);
+      window.addEventListener('beforeprint', () => start(true), { signal: waiting.signal });
+      cleanups.push(() => waiting.abort());
     });
 
     effect(() => {
@@ -100,9 +131,12 @@ export class ChartComponent {
       const colors = this.colors();
       const option = this.option();
       if (!chart || !colors) return;
-      untracked(() => this.state.set('drawing'));
-      chart.setOption({ ...themeOption(colors), aria: { enabled: false } }, { notMerge: true });
-      chart.setOption(option(colors));
+      // Made here, tracked: an option that reads signals draws again when they change
+      const made = option(colors);
+      untracked(() => {
+        this.state.set('drawing');
+        paint(chart, colors, made);
+      });
     });
   }
 }

@@ -685,7 +685,11 @@ sick_primary() {
   [[ "$pod" = "$SICK_POD" ]] || { SICK_POD=$pod; SICK_TIMES=(); }
   for t in "${SICK_TIMES[@]}"; do ((now - t < window)) && recent+=("$t"); done
   # One episode, however many queries it failed.
-  if [[ -n "$new" ]] && { [[ ${#recent[@]} -eq 0 ]] || ((now - recent[-1] >= 30)); }; then recent+=("$now"); fi
+  # Logged: the drill (tests/mssql-ag-drill) drops the primary again once a drop is counted.
+  if [[ -n "$new" ]] && { [[ ${#recent[@]} -eq 0 ]] || ((now - recent[-1] >= 30)); }; then
+    recent+=("$now")
+    echo "$pod, the primary, dropped out: ${#recent[@]} of $strikes within ${window}s"
+  fi
   SICK_TIMES=("${recent[@]}")
   for i in $(pods); do
     # A terminating standby still answers, labeled synchronized, but can't take over.

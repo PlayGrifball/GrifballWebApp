@@ -2,6 +2,7 @@ import { inject, InjectionToken } from '@angular/core';
 import { AppLog } from '@core/telemetry/appLog';
 import { applyEnergySwords } from './energySword';
 import { boundsOf, FACING_CAMERA, shrinkTextures, textureSize } from './spartanModel';
+import { SceneGraphicsFactory, webglGraphics } from './sceneGraphics';
 
 /** A 3D view of one model in a canvas: show a model by its address, play one of its clips, and let go of everything the view holds. */
 export interface SpartanScene {
@@ -45,23 +46,25 @@ export const releaseModel = (
 /** How much more than the model the view takes in: the model is this much smaller than the view. */
 const FRAMING = 1.15;
 
-/** three.js is loaded here, on first use, so only a page that shows a Spartan in 3D pays for it. */
-export const createSpartanScene = async (canvas: HTMLCanvasElement, log: Pick<AppLog, 'warn'>): Promise<SpartanScene> => {
-  const [THREE, { GLTFLoader }, { OrbitControls }, { RoomEnvironment }] = await Promise.all([
+/**
+ * three.js is loaded here, on first use, so only a page that shows a Spartan in 3D pays for it. Drawn with WebGL unless
+ * other graphics are given (a test's stand-in).
+ */
+export const createSpartanScene = async (
+  canvas: HTMLCanvasElement,
+  log: Pick<AppLog, 'warn'>,
+  graphics: SceneGraphicsFactory = webglGraphics,
+): Promise<SpartanScene> => {
+  const [THREE, { GLTFLoader }, { OrbitControls }] = await Promise.all([
     import('three'),
     import('three/examples/jsm/loaders/GLTFLoader.js'),
     import('three/examples/jsm/controls/OrbitControls.js'),
-    import('three/examples/jsm/environments/RoomEnvironment.js'),
   ]);
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  // The renders' view transform (Khronos PBR Neutral): saturated colors, the blade's blue among them, stay saturated
-  renderer.toneMapping = THREE.NeutralToneMapping;
+  const drawing = await graphics(THREE, canvas);
+  const { renderer } = drawing;
   const scene = new THREE.Scene();
-  const environment = new THREE.PMREMGenerator(renderer);
-  const environmentMap = environment.fromScene(new RoomEnvironment(), 0.04);
-  scene.environment = environmentMap.texture;
+  scene.environment = drawing.environment;
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
@@ -150,9 +153,7 @@ export const createSpartanScene = async (canvas: HTMLCanvasElement, log: Pick<Ap
       observer.disconnect();
       controls.dispose();
       if (model) releaseModel(THREE, scene, model);
-      environmentMap.dispose();
-      environment.dispose();
-      renderer.dispose();
+      drawing.dispose();
     },
   };
 };
