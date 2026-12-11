@@ -695,7 +695,26 @@
                 "intervalSeconds": { "type": "integer", "minimum": 1 },
                 "resources": { "$ref": "#/definitions/k8sObject" },
                 "podAnnotations": { "$ref": "#/definitions/stringMap" },
-                "podLabels": { "$ref": "#/definitions/stringMap" }
+                "podLabels": { "$ref": "#/definitions/stringMap" },
+                "metrics": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "enabled": { "type": "boolean" },
+                    "port": { "$ref": "#/definitions/port" },
+                    "serviceMonitor": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": { "type": "boolean" },
+                        "interval": { "type": "string" },
+                        "labels": { "$ref": "#/definitions/stringMap" },
+                        "relabelings": { "$ref": "#/definitions/k8sList" }
+                      }
+                    },
+                    "resources": { "$ref": "#/definitions/k8sObject" }
+                  }
+                }
               }
             }
           }
@@ -1061,6 +1080,7 @@
           "properties": {
             "loadBalancerFrom": { "$ref": "#/definitions/peers" },
             "apiServerTo": { "$ref": "#/definitions/peers" },
+            "controllerMetricsFrom": { "$ref": "#/definitions/peers" },
             "extraIngress": { "$ref": "#/definitions/rules" },
             "extraEgress": { "$ref": "#/definitions/rules" }
           }

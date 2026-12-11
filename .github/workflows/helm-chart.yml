@@ -84,6 +84,14 @@ jobs:
       - name: Availability group controller tests
         run: bash "$CHART/tests/mssql-ag-controller/run.sh"
 
+      # The controller's metrics endpoint (files/mssql-ag-metrics.cgi), under bash's sh and under BusyBox, whose httpd
+      # runs it in the metrics sidecar.
+      - name: Availability group controller metrics endpoint tests
+        run: |
+          set -euo pipefail
+          sh "$CHART/tests/mssql-ag-metrics-cgi/run.sh"
+          docker run --rm -v "$PWD:/w:ro" -w /w busybox:1.37 sh "$CHART/tests/mssql-ag-metrics-cgi/run.sh"
+
       # files/mssql_standard.collector.yml is sql_exporter's examples/mssql (neither its binary nor its
       # image ships it) with one documented change: a header saying so, and mssql_io_stall's database
       # name kept whole (upstream casts it to varchar(30), so alike names give duplicate series and fail

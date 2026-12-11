@@ -6,6 +6,7 @@
 #      with no labels. SQL Server must refuse the standby, and the controller must promote the copy with every commit;
 #   3. dropping out again and again, too briefly to fail over: the controller restarts it;
 #   4. left alone, it starts no seeding operations.
+# Its metrics (METRICS_DIR) must say what it did: the promotion, the queries that got no answer, the drops and restart.
 # Needs Docker and yq (mikefarah). About ten minutes.
 #   bash charts/grifballwebapp/tests/mssql-ag-drill/run.sh
 set -euo pipefail
@@ -47,6 +48,13 @@ die() {
 sql() { docker exec "$1" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$pw" -b -h -1 -W -l 10 -t 30 -Q "SET NOCOUNT ON; $2"; }
 label_of() { docker exec controller cat "/state/labels/$1/$2" 2>/dev/null || true; }
 set_label() { docker exec controller bash -c "mkdir -p /state/labels/$1 && echo $3 > /state/labels/$1/$2"; }
+# The sum of the controller's metric $1 (mssql_ag_controller_ left off) over the series whose labels match regex $2.
+metric() {
+  docker exec controller cat /tmp/metrics/metrics.prom 2>/dev/null \
+    | awk -v n="mssql_ag_controller_$1" -v re="${2:-}" 'index($1, n) == 1 && substr($1, length(n) + 1, 1) ~ /^(\{|)$/ && $1 ~ re { s += $2 } END { print s + 0 }'
+}
+# Whether metric $1 (labels matching $2) is at least $3.
+metric_ge() { (($(metric "$1" "${2:-}") >= $3)); }
 role() { sql "$1" "SELECT role_desc FROM sys.dm_hadr_availability_replica_states WHERE is_local = 1" 2>/dev/null || true; }
 primary() { local p; for p in grif-mssql-0 grif-mssql-1; do [[ "$(role "$p")" = PRIMARY ]] && { echo "$p"; return; }; done; }
 other() { [[ "$1" = grif-mssql-0 ]] && echo grif-mssql-1 || echo grif-mssql-0; }
@@ -87,7 +95,7 @@ start_controller() {
   docker create --name controller --network "$net" -v ag-drill-state:/state --user root --entrypoint bash \
     -e STS=grif-mssql -e SVC=sqlserver-replicas -e NAMESPACE=drill -e AG=grif -e MODE=SYNCHRONOUS_COMMIT \
     -e LABEL=grif.playgrifball.com/mssql-role -e SA_PASSWORD="$pw" -e REPLICAS=2 -e AUTO=1 -e AFTER="$1" \
-    -e WITNESS=grif-mssql-w-0 -e WITNESS_SVC=witness -e INTERVAL=5 -e SICK_INTERVAL=60 \
+    -e WITNESS=grif-mssql-w-0 -e WITNESS_SVC=witness -e INTERVAL=5 -e SICK_INTERVAL=60 -e METRICS_DIR=/tmp/metrics \
     "$image" /drill/controller.sh >/dev/null
   docker cp "$here/." controller:/drill
   docker cp "$chart/files/mssql-ag-controller.sh" controller:/drill/
@@ -130,6 +138,9 @@ p=$(primary); s=$(other "$p")
 docker pause "$p" >/dev/null
 wait_for 180 "the standby takes over" is_primary "$s"
 wait_for 90 "the new primary takes writes" insert "$s" 2
+wait_for 60 "metrics: the promotion counted" metric_ge promotions_total "replica=\"$s\",trigger=\"failover\",result=\"promoted\"" 1
+wait_for 30 "metrics: queries to the frozen primary that failed or got no answer" metric_ge queries_total "replica=\"$p\",result=\"(no_answer|connection_error)\"" 1
+wait_for 30 "metrics: passes finishing" metric_ge passes_total "" 3
 docker unpause "$p" >/dev/null
 wait_for 300 "the old primary rejoins, synchronized" healthy
 [[ "$(rows "$s")" = 2 ]] && ok "no row lost" || fail "rows: $(rows "$s")"
@@ -189,6 +200,8 @@ for n in 1 2 3; do
   [[ $n = 3 ]] || wait_for $((end - SECONDS)) "healthy again after drop $n" healthy
 done
 wait_for 120 "the controller restarts it" restarted
+wait_for 30 "metrics: the three drops counted" metric_ge primary_drops_total "pod=\"$p\"" 3
+wait_for 30 "metrics: the restart counted, with its reason" metric_ge pod_deletes_total "pod=\"$p\",reason=\"sick_primary_drops\",result=\"ok\"" 1
 start_controller 20
 wait_for 300 "healthy again" healthy
 [[ "$(rows "$(primary)")" = 3 ]] && ok "no row lost" || fail "rows: $(rows "$(primary)")"

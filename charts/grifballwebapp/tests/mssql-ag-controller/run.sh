@@ -724,6 +724,8 @@ q() {
 }
 gr_reset() { rb_reset; reset; CERT_ON=(); SEQ_OF=(); GROUP_ON=([0]=1 [1]=1); ROLE_OF=([0]=SECONDARY [1]=PRIMARY); WGROUP=1; WLISTED=1; DOWN=""; SYNC_ROWS=(); PENDING_PROMOTION=""; }
 run_rp() { (reconcile_pass >/dev/null 2>&1); }
+# These stubbed SQL Servers again, for the metrics' tests further down.
+GR_Q=$(declare -f q)
 WJOINS="ADD REPLICA ON N'grif-mssql-w-0'|q w ALTER AVAILABILITY GROUP \[grif\] JOIN"
 gr_reset; AUTO=0; GROUP_ON=([0]=0 [1]=0); ROLE_OF=(); run_rp
 check "a first deploy (every replica answers without the group): it is made on the first" 1 "$(call_lines | grep -c '^q 0 CREATE AVAILABILITY GROUP')"
@@ -855,6 +857,172 @@ check "the reconcile grants only through grant_seeding" "" "$(declare -f reconci
 # that changes nothing, so granting on every pass grows its memory without end) ---
 ep_sql=$(q() { case "$2" in *sys.certificates*) echo 1 ;; *) printf '%s\n' "$2" ;; esac; }; endpoint source-host h ALL)
 check "the connect permission is granted only when ag_login lacks it" 1 "$([[ "$ep_sql" == *"IF NOT EXISTS (SELECT 1 FROM sys.server_permissions"*"ag_login"*") GRANT CONNECT ON ENDPOINT::Hadr_endpoint TO ag_login"* ]] && echo 1)"
+
+# --- metrics (METRICS_DIR): what it does, for Prometheus, after scripted scenarios ---
+# mrun [-s <snapshot>] <scenario...>: the scenario in a fresh copy of the controller (real q, api and the rest; the
+# scenario stubs what it needs) with metrics on, then its metrics as the sidecar serves them
+# (files/mssql-ag-metrics.cgi, headers cut): at the end, or as they were when the scenario called snap <snapshot>.
+CTL="$here/../../files/mssql-ag-controller.sh"
+CGI="$here/../../files/mssql-ag-metrics.cgi"
+serve() { METRICS_DIR=$1 sh "$CGI" | tr -d '\r' | sed '1,/^$/d'; }
+snap() { serve "$M_DIR" > "$M_DIR/snap.$1"; }
+mrun() {
+  local d s=""; d=$(mktemp -d)
+  [[ "$1" = -s ]] && { s=$2; shift 2; }
+  (export METRICS_DIR=$d; . "$CTL"; SQLCMD=$FAKE_SQLCMD; SA_PASSWORD=x; PW_SQL=x; FAIL_LOG=""; metrics_init; "$@") >/dev/null 2>&1
+  if [[ -n "$s" ]]; then cat "$d/snap.$s"; else serve "$d"; fi
+  rm -rf "$d"
+}
+# The value of series $2 (exactly as written) in metrics $1; nothing when it isn't there.
+mval() { awk -v s="$2" '$1 == s { print $2 }' <<< "$1"; }
+# Whether metrics $1 are valid text exposition: every sample's metric has a TYPE before it, no series twice, every
+# value a number, every label quoted.
+valid() {
+  awk '
+    /^# TYPE / { typed[$3] = $4; next }
+    /^#/ { next }
+    {
+      name = $1; sub(/\{.*/, "", name); base = name
+      sub(/_(bucket|sum|count)$/, "", base)
+      if (!(name in typed) && !((base in typed) && typed[base] == "histogram")) { print "untyped: " $0; bad = 1 }
+      if (seen[$1]++) { print "twice: " $1; bad = 1 }
+      if ($2 !~ /^-?[0-9]+(\.[0-9]+)?$/) { print "value: " $0; bad = 1 }
+      if ($1 ~ /\{/ && $1 !~ /^[a-z_]+\{([a-z_]+="[^"]*",)*[a-z_]+="[^"]*"\}$/) { print "labels: " $0; bad = 1 }
+      if (NF != 2) { print "fields: " $0; bad = 1 }
+    }
+    END { exit bad }' <<< "$1"
+}
+P=mssql_ag_controller_
+
+out=$(mrun true)
+check "metrics: at start, valid exposition" "" "$(valid "$out")"
+check "the start time and the settings, for alerts and dashboards" 1 "$([[ -n "$(mval "$out" ${P}start_time_seconds)" && "$(mval "$out" "${P}setting{setting=\"sick_strikes\"}")" = 3 && "$(mval "$out" "${P}setting{setting=\"automatic_failover\"}")" = 1 && "$(mval "$out" "${P}setting{setting=\"query_timeout_seconds\"}")" = 60 ]] && echo 1)"
+check "the group it manages" 1 "$(mval "$out" "${P}info{ag=\"grif\",availability_mode=\"SYNCHRONOUS_COMMIT\",cluster_type=\"EXTERNAL\"}")"
+check "every metric has its HELP and TYPE, samples or not" "$((${#M_META[@]} + 1))" "$(grep -c "^# TYPE ${P}" <<< "$out")"
+check "no pass has ended yet: no finish time (an alert takes the start time instead)" "" "$(mval "$out" ${P}pass_finished_timestamp_seconds)"
+
+# Queries: each counted by step, replica and result, how long it took in a histogram.
+queries() {
+  Q_LIMIT=2 FAKE_SQLCMD_MODE=hang OP=probe q grif-mssql-1.sqlserver-replicas.grif-x.svc.cluster.local "SELECT 1"
+  FAKE_SQLCMD_MODE=timeout OP=probe q grif-mssql-1.x "SELECT 1"
+  FAKE_SQLCMD_MODE=oom OP=probe q grif-mssql-1.x "SELECT 1"
+  FAKE_SQLCMD_MODE=error OP=probe q grif-mssql-1.x "SELECT 1"
+  FAKE_SQLCMD_MODE=killed OP=probe QUERY_TIMEOUT=30 q grif-mssql-1.x "SELECT 1"
+  FAKE_SQLCMD_MODE=ok OP=probe q grif-mssql-0.x "SELECT 1"; FAKE_SQLCMD_MODE=ok OP=probe q grif-mssql-0.x "SELECT 1"
+  asker() { FAKE_SQLCMD_MODE=ok q grif-mssql-0.x "SELECT 1"; FAKE_SQLCMD_MODE=ok qx grif-mssql-0.x "SELECT 1"; }
+  asker
+  metrics_pass_start
+}
+out=$(mrun queries)
+check "a query stopped at its limit: no_answer, on the host's replica" 1 "$(mval "$out" "${P}queries_total{op=\"probe\",replica=\"grif-mssql-1\",result=\"no_answer\"}")"
+check "a connection that fails: connection_error" 1 "$(mval "$out" "${P}queries_total{op=\"probe\",replica=\"grif-mssql-1\",result=\"connection_error\"}")"
+check "SQL Server out of memory: out_of_memory" 1 "$(mval "$out" "${P}queries_total{op=\"probe\",replica=\"grif-mssql-1\",result=\"out_of_memory\"}")"
+check "any other SQL error: sql_error" 1 "$(mval "$out" "${P}queries_total{op=\"probe\",replica=\"grif-mssql-1\",result=\"sql_error\"}")"
+check "exit 137 before the limit (an OOM kill here): killed, not no_answer" 1 "$(mval "$out" "${P}queries_total{op=\"probe\",replica=\"grif-mssql-1\",result=\"killed\"}")"
+check "answered: ok, counted each time" 2 "$(mval "$out" "${P}queries_total{op=\"probe\",replica=\"grif-mssql-0\",result=\"ok\"}")"
+check "without OP: the function that asked is the step, through qx too" 2 "$(mval "$out" "${P}queries_total{op=\"asker\",replica=\"grif-mssql-0\",result=\"ok\"}")"
+check "durations: the query stopped at 2 s is over 1 s, under 5 s (the others under 1 s)" "4|5" "$(mval "$out" "${P}query_duration_seconds_bucket{op=\"probe\",replica=\"grif-mssql-1\",le=\"1.000\"}")|$(mval "$out" "${P}query_duration_seconds_bucket{op=\"probe\",replica=\"grif-mssql-1\",le=\"5.000\"}")"
+check "and every query is in the count" "5|2" "$(mval "$out" "${P}query_duration_seconds_count{op=\"probe\",replica=\"grif-mssql-1\"}")|$(mval "$out" "${P}query_duration_seconds_bucket{op=\"probe\",replica=\"grif-mssql-0\",le=\"+Inf\"}")"
+check "valid exposition with histograms" "" "$(valid "$out")"
+check "queries done leave nothing running" "" "$(grep "^${P}query_running_since" <<< "$out")"
+
+# A stuck pass: started, not finished, and what it waits on.
+stuck() {
+  metrics_pass_start
+  (Q_LIMIT=3 FAKE_SQLCMD_MODE=hang OP=roles q grif-mssql-1.x "SELECT 1") &
+  sleep 1
+  # As the sidecar serves it while the query hangs.
+  snap during
+  wait
+  metrics_pass_end
+  snap after
+}
+out=$(mrun -s during stuck)
+check "a pass running: in progress, since when, no finish yet" 1 "$([[ "$(mval "$out" ${P}pass_in_progress)" = 1 && -n "$(mval "$out" ${P}pass_started_timestamp_seconds)" && -z "$(mval "$out" ${P}pass_finished_timestamp_seconds)" ]] && echo 1)"
+since=$(mval "$out" "${P}query_running_since_timestamp_seconds{op=\"roles\",replica=\"grif-mssql-1\"}")
+check "the query it waits on: its step, replica and since when" 1 "$([[ "$since" =~ ^[0-9]+$ ]] && (( $(date +%s) - since < 10 )) && echo 1)"
+check "valid exposition while a query runs" "" "$(valid "$out")"
+after=$(mrun -s after stuck)
+check "once it ended (at its limit): no longer running, counted as no answer, the pass finished" "|1|0" "$(grep "^${P}query_running_since" <<< "$after")|$(mval "$after" "${P}queries_total{op=\"roles\",replica=\"grif-mssql-1\",result=\"no_answer\"}")|$(mval "$after" "${P}pass_in_progress")"
+# The CGI script's own cases (several queries, odd lines, its headers): tests/mssql-ag-metrics-cgi/run.sh.
+
+# Passes: their stage, duration and count, kept between writes; this pass's gauges replace the last pass's.
+passes() {
+  rebuilds() { :; }
+  reconcile() { stage roles; metric p primaries 1; metric p replica_up 1 replica=grif-mssql-0; }
+  pass
+  reconcile() { stage complete; metric p replica_up 0 replica=grif-mssql-0; }
+  pass
+  # The next pass started: the last pass's gauges stay until it ends.
+  metrics_pass_start
+}
+out=$(mrun passes)
+check "passes counted by the stage they ended in" "1|1" "$(mval "$out" "${P}passes_total{stage=\"roles\"}")|$(mval "$out" "${P}passes_total{stage=\"complete\"}")"
+check "their durations" 2 "$(mval "$out" "${P}pass_duration_seconds_count")"
+check "the last pass's gauges, not an earlier one's (primaries gone, replica_up 0)" "|0" "$(mval "$out" "${P}primaries")|$(mval "$out" "${P}replica_up{replica=\"grif-mssql-0\"}")"
+check "a pass running again: in progress, the last finish and duration kept" 1 "$([[ "$(mval "$out" ${P}pass_in_progress)" = 1 && -n "$(mval "$out" ${P}pass_finished_timestamp_seconds)" && -n "$(mval "$out" ${P}pass_last_duration_seconds)" ]] && echo 1)"
+check "valid exposition after passes" "" "$(valid "$out")"
+
+# Decisions: a failover's promotions (promoted, refused, no answer), the pending one and how it settled, blocks.
+failover() {
+  pods() { echo 0 1; }; getlabel() { :; }; label() { :; }; setlabel() { :; }; now_s() { echo 5000; }
+  api() { [[ "$1" = GET ]] && echo '{"metadata": {"uid": "u1"}, "status": {"phase": "Running"}}'; return 0; }
+  qx() { return "$QX_RC"; }
+  QX_RC=0 promote 1; QX_RC=1 promote 0; QX_RC=0 TRIGGER=handover promote 0
+  QX_RC=124 promote 1
+  promote_any 0 1
+  metrics_pass_start; snap pending
+  pending_promotion SECONDARY
+  candidates() { :; }
+  promote_any 0 1
+  metrics_pass_start
+}
+out=$(mrun failover)
+pending=$(mrun -s pending failover)
+check "promoted, refused, and a handover, each counted" "1|1|1" "$(mval "$out" "${P}promotions_total{replica=\"grif-mssql-1\",trigger=\"failover\",result=\"promoted\"}")|$(mval "$out" "${P}promotions_total{replica=\"grif-mssql-0\",trigger=\"failover\",result=\"refused\"}")|$(mval "$out" "${P}promotions_total{replica=\"grif-mssql-0\",trigger=\"handover\",result=\"promoted\"}")"
+check "one with no answer counted, then pending: since when, which replica" "1|1|5000" "$(mval "$pending" "${P}promotions_total{replica=\"grif-mssql-1\",trigger=\"failover\",result=\"no_answer\"}")|$(mval "$pending" "${P}pending_promotion")|$(mval "$pending" "${P}pending_promotion_since_timestamp_seconds{replica=\"grif-mssql-1\"}")"
+check "while it is pending, no promotion: blocked, and why" 1 "$(mval "$pending" "${P}promotions_blocked_total{reason=\"pending_promotion\"}")"
+check "settled by its role: how, and no longer pending" "1|0|" "$(mval "$out" "${P}pending_promotions_settled_total{outcome=\"secondary\"}")|$(mval "$out" "${P}pending_promotion")|$(grep "^${P}pending_promotion_since" <<< "$out")"
+check "no replica safe to promote: blocked for a person" 1 "$(mval "$out" "${P}promotions_blocked_total{reason=\"no_safe_replica\"}")"
+
+# A sick primary: its drops, the strikes counted now, the restart and why.
+sick() {
+  pods() { echo 0 1; }; terminating() { return 1; }
+  getlabel() { case "$1|$2" in "grif-mssql-1|$LABEL") echo primary ;; "grif-mssql-0|$SYNC_LABEL") echo true ;; esac; }
+  api() { [[ "$1" = GET ]] && echo '{"status": {"phase": "Running"}}'; return 0; }
+  NO_PRIMARY_SINCE=1000
+  now_s() { echo 1000; }; sick_primary 1 0
+  now_s() { echo 1100; }; sick_primary 1 0
+  metrics_pass_start; snap two
+  now_s() { echo 1200; }; sick_primary 1 0
+  metrics_pass_start
+}
+out=$(mrun sick)
+check "each drop counted" 3 "$(mval "$out" "${P}primary_drops_total{pod=\"grif-mssql-1\"}")"
+check "the strikes counted now: two of three, then none after the restart" "2|0" "$(mval "$(mrun -s two sick)" "${P}primary_strikes")|$(mval "$out" "${P}primary_strikes")"
+check "the restart: which pod, why, done" 1 "$(mval "$out" "${P}pod_deletes_total{pod=\"grif-mssql-1\",reason=\"sick_primary_drops\",result=\"ok\"}")"
+
+# The reconcile's view, from a pass (gr_reset's stubbed SQL Servers): who answered, the roles, the stage reached.
+M_SAVE=$M_DIR; M_DIR=$(mktemp -d); mkdir "$M_DIR/running"; eval "$GR_Q"
+gr_reset; WSTATE="1|NULL"; metrics_pass_start; reconcile_pass >/dev/null 2>&1; metrics_pass_end
+out=$(cat "$M_DIR/metrics.prom")
+check "a pass: each replica up, the witness too" "1|1|1" "$(mval "$out" "${P}replica_up{replica=\"grif-mssql-0\"}")|$(mval "$out" "${P}replica_up{replica=\"grif-mssql-1\"}")|$(mval "$out" "${P}replica_up{replica=\"grif-mssql-w-0\"}")"
+check "the roles read, and one primary" "1|1|1" "$(mval "$out" "${P}replica_role{replica=\"grif-mssql-0\",role=\"secondary\"}")|$(mval "$out" "${P}replica_role{replica=\"grif-mssql-1\",role=\"primary\"}")|$(mval "$out" "${P}primaries")"
+check "the synchronized labels it set" "0|1" "$(mval "$out" "${P}replica_synchronized{replica=\"grif-mssql-0\"}")|$(mval "$out" "${P}replica_synchronized{replica=\"grif-mssql-1\"}")"
+check "the whole pass done: stage complete" 1 "$(mval "$out" "${P}passes_total{stage=\"complete\"}")"
+gr_reset; DOWN="0 1"; metrics_pass_start; reconcile_pass >/dev/null 2>&1; metrics_pass_end
+out=$(cat "$M_DIR/metrics.prom")
+check "no SQL Server up: where it stopped, and each replica down" "1|0" "$(mval "$out" "${P}passes_total{stage=\"no_server_up\"}")|$(mval "$out" "${P}replica_up{replica=\"grif-mssql-0\"}")"
+gr_reset; ROLE_OF=([0]=PRIMARY [1]=PRIMARY); SEQ_OF=([0]=7 [1]=5); metrics_pass_start; reconcile_pass >/dev/null 2>&1; metrics_pass_end
+out=$(cat "$M_DIR/metrics.prom")
+check "two primaries: counted, the older restarted (old_primary)" "2|1|1" "$(mval "$out" "${P}primaries")|$(mval "$out" "${P}split_brains_total{action=\"restarted_old\"}")|$(mval "$out" "${P}pod_deletes_total{pod=\"grif-mssql-1\",reason=\"old_primary\",result=\"ok\"}")"
+check "valid exposition from a real pass" "" "$(valid "$out")"
+rm -rf "$M_DIR"; M_DIR=$M_SAVE
+
+# Off (no METRICS_DIR, as before) and broken (a directory it can't write): nothing written, nothing fails.
+check "off: no event recorded, no file" "0|" "$(cd "$(mktemp -d)" && (M_DIR=""; metric c x 1; metrics_init; metrics_pass_start; metrics_pass_end; echo "$?|$(ls)"))"
+check "a directory it can't write: the pass goes on, the failed writes counted" "0|3" "$( (export METRICS_DIR=/proc/no-such-dir; . "$CTL"; metrics_init; metrics_pass_start; metrics_pass_end; echo "$?|$M_WRITE_FAILURES") 2>/dev/null)"
+check "a label value is kept to characters needing no escaping" "x{pod=\"a_b_c\"}" "$(d=$(mktemp -d); M_PREFIX=""; M_DIR=$d metric c x 1 pod='a"b c'; cut -d' ' -f2 "$d/events"; rm -rf "$d")"
 
 [[ $failures -eq 0 ]] || { echo "$failures failed"; exit 1; }
 echo "all passed"

@@ -17,6 +17,12 @@ mssql:
     nodeMaintenanceWindow:
       inProgress: true
       reusePVC: false
+    # The controller's metrics: its sidecar, Service and ServiceMonitor.
+    controller:
+      metrics:
+        enabled: true
+        serviceMonitor:
+          enabled: true
 migrations:
   backup:
     # The group needs FULL recovery, so log backups (and the retention that deletes them).

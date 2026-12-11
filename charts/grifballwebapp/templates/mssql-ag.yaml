@@ -3,6 +3,7 @@
 {{- $m := .Values.mssql }}
 {{- $ag := $m.availabilityGroup }}
 {{- $c := $ag.controller }}
+{{- $metrics := $c.metrics.enabled }}
 {{- $roleLabel := include "grif.mssqlRoleLabel" . }}
 {{- $auto := include "grif.mssqlAGAuto" . }}
 {{- $w := $ag.automaticFailover.witness }}
@@ -156,6 +157,10 @@ metadata:
 data:
   controller.sh: |
     {{- .Files.Get "files/mssql-ag-controller.sh" | nindent 4 }}
+  {{- if $metrics }}
+  metrics.cgi: |
+    {{- .Files.Get "files/mssql-ag-metrics.cgi" | nindent 4 }}
+  {{- end }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -187,6 +192,9 @@ spec:
       annotations:
         # A new script restarts it.
         checksum/script: {{ .Files.Get "files/mssql-ag-controller.sh" | sha256sum }}
+        {{- if $metrics }}
+        checksum/metrics: {{ .Files.Get "files/mssql-ag-metrics.cgi" | sha256sum }}
+        {{- end }}
         {{- with $c.podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -249,6 +257,10 @@ spec:
               value: "1"
             {{- end }}
             {{- end }}
+            {{- if $metrics }}
+            - name: METRICS_DIR
+              value: /metrics
+            {{- end }}
             - name: NAMESPACE
               valueFrom:
                 fieldRef:
@@ -276,12 +288,59 @@ spec:
               readOnly: true
             - name: tmp
               mountPath: /tmp
+            {{- if $metrics }}
+            - name: metrics
+              mountPath: /metrics
+            {{- end }}
+        {{- if $metrics }}
+        # Serves what the controller writes to /metrics (files/mssql-ag-metrics.cgi). Only reads: if it fails, the
+        # controller goes on.
+        - name: metrics
+          image: {{ include "grif.image" $m.initImage }}
+          imagePullPolicy: {{ $m.initImage.pullPolicy }}
+          command: ["httpd", "-f", "-p", {{ $c.metrics.port | quote }}, "-h", "/www"]
+          ports:
+            - name: metrics
+              containerPort: {{ $c.metrics.port }}
+          {{- with $c.metrics.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: metrics-cgi
+              mountPath: /www/cgi-bin
+              readOnly: true
+            - name: metrics
+              mountPath: /metrics
+              readOnly: true
+        {{- end }}
       volumes:
         - name: script
           configMap:
             name: grif-mssql-ag
         - name: tmp
           emptyDir: {}
+        {{- if $metrics }}
+        - name: metrics-cgi
+          configMap:
+            name: grif-mssql-ag
+            items:
+              - key: metrics.cgi
+                path: metrics
+                mode: 0555
+        - name: metrics
+          emptyDir:
+            medium: Memory
+            sizeLimit: 8Mi
+        {{- end }}
       nodeSelector:
         {{- toYaml $m.nodeSelector | nindent 8 }}
       {{- if or $m.tolerations $auto }}
@@ -301,6 +360,52 @@ spec:
           tolerationSeconds: 10
         {{- end }}
       {{- end }}
+{{- if $metrics }}
+---
+# The controller's metrics (its sidecar), for Prometheus: /cgi-bin/metrics.
+apiVersion: v1
+kind: Service
+metadata:
+  name: grif-mssql-ag-metrics
+  labels:
+    {{- include "grif.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mssql-ag-metrics
+spec:
+  selector:
+    app: grif-mssql-ag
+  ports:
+    - name: metrics
+      port: {{ $c.metrics.port }}
+      targetPort: metrics
+{{- with $c.metrics.serviceMonitor }}
+{{- if .enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: grif-mssql-ag
+  labels:
+    {{- include "grif.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: mssql-ag
+    {{- with .labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ $.Release.Name }}
+      app.kubernetes.io/component: mssql-ag-metrics
+  endpoints:
+    - port: metrics
+      path: /cgi-bin/metrics
+      interval: {{ .interval }}
+      {{- with .relabelings }}
+      relabelings:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
 {{- if $auto }}
 ---
 apiVersion: v1

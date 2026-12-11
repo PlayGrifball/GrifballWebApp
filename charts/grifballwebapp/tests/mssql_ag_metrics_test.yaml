@@ -1,0 +1,139 @@
+suite: mssql availability group controller metrics
+templates:
+  - templates/mssql-ag.yaml
+  - templates/networkpolicy.yaml
+release:
+  namespace: grif-x
+set:
+  mssql.acceptEula: true
+  mssql.availabilityGroup.enabled: true
+  mssql.availabilityGroup.automaticFailover.enabled: true
+tests:
+  - it: "is off by default, as sqlExporter: no sidecar, no metrics directory, no Service"
+    template: templates/mssql-ag.yaml
+    asserts:
+      - notExists: { path: "spec.template.spec.containers[1]" }
+        documentSelector: { path: kind, value: Deployment }
+      - notContains:
+          path: "spec.template.spec.containers[0].env"
+          content: { name: METRICS_DIR, value: /metrics }
+        documentSelector: { path: kind, value: Deployment }
+      - notExists: { path: 'data["metrics.cgi"]' }
+        documentSelector: { path: kind, value: ConfigMap }
+
+  - it: "is off by default: no metrics Service"
+    template: templates/mssql-ag.yaml
+    documentSelector: { path: metadata.name, value: grif-mssql-ag-metrics, skipEmptyTemplates: true }
+    asserts:
+      - hasDocuments: { count: 0 }
+
+  - it: on, the controller writes to /metrics and a busybox httpd sidecar serves it, read only
+    template: templates/mssql-ag.yaml
+    documentSelector: { path: kind, value: Deployment }
+    set:
+      mssql.availabilityGroup.controller.metrics.enabled: true
+    asserts:
+      - contains:
+          path: "spec.template.spec.containers[0].env"
+          content: { name: METRICS_DIR, value: /metrics }
+      - contains:
+          path: "spec.template.spec.containers[0].volumeMounts"
+          content: { name: metrics, mountPath: /metrics }
+      - equal: { path: "spec.template.spec.containers[1].name", value: metrics }
+      - matchRegex: { path: "spec.template.spec.containers[1].image", pattern: "^docker.io/library/busybox:" }
+      - equal: { path: "spec.template.spec.containers[1].command", value: [httpd, -f, -p, "9400", -h, /www] }
+      - contains:
+          path: "spec.template.spec.containers[1].ports"
+          content: { name: metrics, containerPort: 9400 }
+      - contains:
+          path: "spec.template.spec.containers[1].volumeMounts"
+          content: { name: metrics, mountPath: /metrics, readOnly: true }
+      - contains:
+          path: "spec.template.spec.containers[1].volumeMounts"
+          content: { name: metrics-cgi, mountPath: /www/cgi-bin, readOnly: true }
+      - equal: { path: "spec.template.spec.containers[1].securityContext.readOnlyRootFilesystem", value: true }
+      - equal: { path: "spec.template.spec.containers[1].securityContext.runAsNonRoot", value: true }
+      - equal: { path: "spec.template.spec.containers[1].resources.limits.memory", value: 16Mi }
+      # Not a probe: an unready sidecar must not hold the replicas' sync wave (Argo CD waits for this Deployment).
+      - notExists: { path: "spec.template.spec.containers[1].readinessProbe" }
+      - notExists: { path: "spec.template.spec.containers[1].livenessProbe" }
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: metrics-cgi
+            configMap: { name: grif-mssql-ag, items: [{ key: metrics.cgi, path: metrics, mode: 0555 }] }
+      - contains:
+          path: spec.template.spec.volumes
+          content: { name: metrics, emptyDir: { medium: Memory, sizeLimit: 8Mi } }
+      - exists: { path: "spec.template.metadata.annotations[\"checksum/metrics\"]" }
+
+  - it: ships the CGI script in the controller's ConfigMap
+    template: templates/mssql-ag.yaml
+    documentSelector: { path: kind, value: ConfigMap }
+    set:
+      mssql.availabilityGroup.controller.metrics.enabled: true
+    asserts:
+      - matchRegex: { path: 'data["metrics.cgi"]', pattern: "Content-Type: text/plain; version=0.0.4" }
+      - matchRegex: { path: 'data["controller.sh"]', pattern: "metrics_pass_start" }
+
+  - it: a Service for the metrics, on its own component label
+    template: templates/mssql-ag.yaml
+    documentSelector: { path: metadata.name, value: grif-mssql-ag-metrics }
+    set:
+      mssql.availabilityGroup.controller.metrics.enabled: true
+      mssql.availabilityGroup.controller.metrics.port: 9500
+    asserts:
+      - isKind: { of: Service }
+      - equal: { path: spec.selector, value: { app: grif-mssql-ag } }
+      - equal: { path: spec.ports, value: [{ name: metrics, port: 9500, targetPort: metrics }] }
+      - equal: { path: "metadata.labels[\"app.kubernetes.io/component\"]", value: mssql-ag-metrics }
+
+  - it: a ServiceMonitor when asked, scraping /cgi-bin/metrics with the namespace as instance
+    template: templates/mssql-ag.yaml
+    documentSelector: { path: kind, value: ServiceMonitor }
+    set:
+      mssql.availabilityGroup.controller.metrics.enabled: true
+      mssql.availabilityGroup.controller.metrics.serviceMonitor.enabled: true
+      mssql.availabilityGroup.controller.metrics.serviceMonitor.labels: { release: prometheus }
+    asserts:
+      - equal: { path: metadata.labels.release, value: prometheus }
+      - equal:
+          path: spec.selector.matchLabels
+          value: { app.kubernetes.io/instance: RELEASE-NAME, app.kubernetes.io/component: mssql-ag-metrics }
+      - equal:
+          path: spec.endpoints
+          value:
+            - port: metrics
+              path: /cgi-bin/metrics
+              interval: 60s
+              relabelings: [{ sourceLabels: [__meta_kubernetes_namespace], targetLabel: instance }]
+
+  - it: no ServiceMonitor unless asked
+    template: templates/mssql-ag.yaml
+    set:
+      mssql.availabilityGroup.controller.metrics.enabled: true
+    documentSelector: { path: kind, value: ServiceMonitor, skipEmptyTemplates: true }
+    asserts:
+      - hasDocuments: { count: 0 }
+
+  - it: the controller's policy lets only the metrics port in, from whom it is told
+    template: templates/networkpolicy.yaml
+    documentSelector: { path: metadata.name, value: grif-mssql-ag }
+    set:
+      networkPolicy.enabled: true
+      mssql.availabilityGroup.controller.metrics.enabled: true
+      networkPolicy.mssql.controllerMetricsFrom: [{ namespaceSelector: { matchLabels: { team: monitoring } } }]
+    asserts:
+      - equal:
+          path: spec.ingress
+          value:
+            - ports: [{ protocol: TCP, port: 9400 }]
+              from: [{ namespaceSelector: { matchLabels: { team: monitoring } } }]
+
+  - it: without metrics, nothing may call the controller
+    template: templates/networkpolicy.yaml
+    documentSelector: { path: metadata.name, value: grif-mssql-ag }
+    set:
+      networkPolicy.enabled: true
+    asserts:
+      - equal: { path: spec.ingress, value: [] }

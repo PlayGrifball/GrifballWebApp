@@ -1,6 +1,7 @@
 #!/bin/bash
 # The controller (files/mssql-ag-controller.sh) as the drill runs it: the Kubernetes API replaced by files under /state
-# (labels/<pod>/<label>; a pod's DELETE leaves delete/<pod> for run.sh, which restarts its container).
+# (labels/<pod>/<label>; a pod's DELETE leaves delete/<pod> for run.sh, which restarts its container). Its metrics go
+# to METRICS_DIR, which run.sh reads.
 set -u
 . /drill/mssql-ag-controller.sh
 mkdir -p /state/labels /state/delete
@@ -23,8 +24,8 @@ api() {
     *) return 1 ;;
   esac
 }
+metrics_init
 while true; do
-  HEALTHY=""; UP=(); WUP=""
-  reconcile
+  pass
   sleep "${INTERVAL:-5}"
 done

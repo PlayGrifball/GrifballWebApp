@@ -1046,6 +1046,28 @@ mssql:
           memory: 128Mi
       podAnnotations: {}
       podLabels: {}
+      # What the controller does, as Prometheus metrics (README, "The controller's metrics"): its passes (running,
+      # stuck, how long), every query by step, replica and result (timeouts too), Kubernetes API calls, promotions,
+      # restarts and why, and what it believes of the group. A sidecar (busybox httpd: mssql.initImage) serves them
+      # on port at /cgi-bin/metrics, through the Service grif-mssql-ag-metrics. Off by default, as sqlExporter.
+      metrics:
+        enabled: false
+        port: 9400
+        # A Prometheus Operator ServiceMonitor.
+        serviceMonitor:
+          enabled: false
+          interval: 60s
+          labels: {}
+          # One controller per release, so the namespace names it better than the pod's address.
+          relabelings:
+            - sourceLabels: [__meta_kubernetes_namespace]
+              targetLabel: instance
+        resources:
+          requests:
+            cpu: 1m
+            memory: 4Mi
+          limits:
+            memory: 16Mi
   # Creates the folders SQL Server writes outside data and backup on the data volume, owned by its
   # user (10001); with a read-only root filesystem they live there.
   initImage:
@@ -1576,6 +1598,9 @@ networkPolicy:
     # The Kubernetes API, for the availability group's controller (it labels the primary), on 443 and 6443.
     # Empty: anywhere on those ports.
     apiServerTo: []
+    # Who may scrape the availability group controller's metrics (mssql.availabilityGroup.controller.metrics). Empty:
+    # anyone.
+    controllerMetricsFrom: []
     extraIngress: []
     extraEgress: []
   postgres:
