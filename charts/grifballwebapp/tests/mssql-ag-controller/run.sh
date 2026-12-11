@@ -598,6 +598,20 @@ tr_reset; NOW=1000; trouble "$(host 0)"; NOW=1100; trouble "$(host 0)"; NOW=1200
 check "failures of another host are not the primary's" "|0" "$(changes)|${#SICK_TIMES[@]}"
 : >"$TF"; NOW=1300; note_trouble >/dev/null
 check "no failure, no episode" "" "$(changes)"
+# The third drop can land mid-pass: that pass has just seen the recovered primary, with the standby still reconnecting.
+# The strikes are looked at again on later passes, until a standby is synchronized.
+quiet() { : >"$TF"; NOW=$1; note_trouble >/dev/null; }
+three_drops() { tr_reset; LABELS[grif-mssql-0|$SYNC_LABEL]=false; NOW=1000; trouble; NOW=1100; trouble; NOW=1200; trouble; }
+three_drops; quiet 1205
+check "three drops, no synchronized standby: not restarted, on that pass or a quiet one" "" "$(changes)"
+LABELS[grif-mssql-0|$SYNC_LABEL]=true; quiet 1210
+check "the standby synchronized again: restarted on the next pass, though that one had no trouble" "$DELP" "$(changes)"
+check "the restart clears the strikes" 0 "${#SICK_TIMES[@]}"
+three_drops; LABELS[grif-mssql-0|$SYNC_LABEL]=true; quiet 4600
+check "the first drop over an hour old by then: left alone" "|2" "$(changes)|${#SICK_TIMES[@]}"
+three_drops; LABELS[grif-mssql-1|$LABEL]=secondary; LABELS[grif-mssql-0|$LABEL]=primary; quiet 1210
+LABELS[grif-mssql-1|$LABEL]=primary; LABELS[grif-mssql-0|$LABEL]=secondary; LABELS[grif-mssql-0|$SYNC_LABEL]=true; quiet 1300
+check "another primary in between: its strikes are forgotten" "|0" "$(changes)|${#SICK_TIMES[@]}"
 rm -f "$TF"; unset FAIL_LOG
 rec=$(declare -f reconcile_pass)
 check "the reconcile makes its pass, then notes the primary's trouble" 1 "$(wrapper=$(declare -f reconcile); [[ "$wrapper" == *reconcile_pass*note_trouble* ]] && echo 1)"

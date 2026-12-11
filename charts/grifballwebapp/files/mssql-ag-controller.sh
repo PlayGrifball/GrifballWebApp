@@ -589,15 +589,26 @@ sick_primary() {
 # Failed queries are logged by host (FAIL_LOG) during a pass. A pause that begins after the up check stalls the pass in
 # its own timeouts, so a sick primary is never seen missing: a pass in which the primary's queries failed counts as an
 # episode, and so many in an hour restart it (sick_primary).
+# With that many, later passes ask again without trouble of their own: a drop that begins mid-pass is counted by a pass
+# that has just labeled the reconnecting standby unsynchronized, so the restart waits until one is synchronized.
 FAIL_LOG=${FAIL_LOG-/tmp/ag-failed-hosts}
 note_trouble() {
-  local i pod="" h=""
-  [[ "$AUTO" = 1 && -s "${FAIL_LOG:-}" ]] || return 0
+  local i pod="" h="" strikes=${SICK_STRIKES:-3}
+  [[ "$AUTO" = 1 ]] || return 0
+  [[ -s "${FAIL_LOG:-}" ]] || ((${#SICK_TIMES[@]} >= strikes)) || return 0
   for i in $(pods); do
     [[ "$(getlabel "$STS-$i" "$LABEL")" = primary ]] && { pod=$STS-$i; h=$(host "$i"); }
   done
-  [[ -n "$pod" ]] && grep -qxF "$h" "$FAIL_LOG" && sick_primary 1
-  : > "$FAIL_LOG"
+  if [[ -n "$pod" ]]; then
+    # Another primary since: the strikes were the old one's, and don't wait for it to come back.
+    [[ "$pod" = "$SICK_POD" ]] || { SICK_POD=$pod; SICK_TIMES=(); }
+    if [[ -s "${FAIL_LOG:-}" ]] && grep -qxF "$h" "$FAIL_LOG"; then
+      sick_primary 1
+    elif ((${#SICK_TIMES[@]} >= strikes)); then
+      sick_primary ""
+    fi
+  fi
+  [[ -n "${FAIL_LOG:-}" ]] && : > "$FAIL_LOG"
   return 0
 }
 reconcile() {
