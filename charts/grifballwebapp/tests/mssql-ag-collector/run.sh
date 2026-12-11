@@ -1,5 +1,5 @@
 #!/bin/bash
-# The availability group collector (files/mssql_availability_group.collector.yml) against real SQL Servers in Docker,
+# The availability group and memory collectors (files/mssql_availability_group.collector.yml and mssql_memory.collector.yml)/mssql_availability_group.collector.yml) against real SQL Servers in Docker,
 # read as a login with only the permissions the chart's monitoring login has (VIEW SERVER STATE, VIEW ANY DEFINITION):
 #   1. a standalone server without HADR: both queries run and return no rows, and sql_exporter reports no AG series
 #      and no errors;
@@ -69,7 +69,7 @@ monitor_login() {
   sql "$1" sa "CREATE LOGIN monitor WITH PASSWORD = N'$mon_pw'; GRANT VIEW SERVER STATE TO monitor; GRANT VIEW ANY DEFINITION TO monitor;"
 }
 
-# sql_exporter against $1 with only this collector; its /metrics in $work/metrics.txt, its log in $work/exporter.log.
+# sql_exporter against $1 with the availability group and memory collectors; its /metrics in $work/metrics.txt, its log in $work/exporter.log.
 scrape() {
   mkdir -p "$work/config"
   cp "$collector" "$chart/files/mssql_memory.collector.yml" "$work/config/"
@@ -120,6 +120,9 @@ for qn in $(yq '.queries[].query_name' "$mem_collector"); do
   if out=$(sql standalone monitor "$mq" 2>&1) && [[ -n "$out" ]]; then ok "memory: $qn returns rows"; else fail "memory: $qn: ${out:-no rows}"; fi
 done
 scrape standalone
+for s in mssql_memory_clerk_bytes mssql_memory_cache_bytes mssql_memory_system_total_bytes mssql_memory_process_resident_bytes mssql_memory_process_page_faults_total mssql_engine_memory_target_bytes; do
+  has "^$s\{" && ok "sql_exporter: $s" || fail "sql_exporter: no $s"
+done
 if has '^mssql_ag_'; then fail "sql_exporter reports AG series on a standalone server"; else ok "sql_exporter: no AG series"; fi
 if grep -qiE 'level=error' "$work/exporter.log"; then fail "sql_exporter logged errors: $(cat "$work/exporter.log")"; else ok "sql_exporter: no errors"; fi
 docker rm -f standalone exporter >/dev/null

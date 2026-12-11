@@ -6,7 +6,9 @@
 # growing shows as its store count), and the process and operating system numbers SQL Server works its target from. On
 # Linux it counts the whole process as used (the system total minus what is available is its resident memory), so
 # memory outside the engine's clerks, which these series show as the difference, lowers the engine's target. The
-# process's physical memory in use reads as the container's limit there, so use total minus available.
+# process's physical memory in use reads as the container's limit there, so use mssql_memory_process_resident_bytes (total
+# minus available, from one reading). Every clerk and cache is reported, however small: a series that appears only
+# once it passes a threshold has no history from before.
 #
 # The server label is the instance the exporter reached (SERVERPROPERTY('ServerName')): with an availability group,
 # the primary only.
@@ -36,19 +38,19 @@ metrics:
 
   - metric_name: mssql_memory_clerk_bytes
     type: gauge
-    help: 'Memory a SQL Server memory clerk (component) holds, by clerk type; clerks under 1 KB are left out.'
+    help: 'Memory a SQL Server memory clerk (component) holds, by clerk type;.'
     key_labels: [server, clerk]
     values: [bytes]
     query_ref: mssql_memory_clerks
   - metric_name: mssql_memory_cache_bytes
     type: gauge
-    help: 'Memory a cache holds, by cache type; those under 1 MB are left out.'
+    help: 'Memory a cache holds, by cache type;.'
     key_labels: [server, cache]
     values: [bytes]
     query_ref: mssql_memory_caches
   - metric_name: mssql_memory_cache_stores
     type: gauge
-    help: 'How many stores a cache has, by cache type; those under 1 MB are left out.'
+    help: 'How many stores a cache has, by cache type;.'
     key_labels: [server, cache]
     values: [stores]
     query_ref: mssql_memory_caches
@@ -57,6 +59,12 @@ metrics:
     help: 'Memory SQL Server sees as the system''s (the memory limit in a container).'
     key_labels: [server]
     values: [total]
+    query_ref: mssql_memory_process
+  - metric_name: mssql_memory_process_resident_bytes
+    type: gauge
+    help: 'Resident memory of the sqlservr process: the system total minus what is available, from one reading.'
+    key_labels: [server]
+    values: [resident]
     query_ref: mssql_memory_process
   - metric_name: mssql_memory_system_available_bytes
     type: gauge
@@ -119,7 +127,6 @@ queries:
         SUM(c.pages_kb + c.virtual_memory_committed_kb + c.shared_memory_committed_kb) * 1024.0 AS [bytes]
       FROM sys.dm_os_memory_clerks c
       GROUP BY c.type
-      HAVING SUM(c.pages_kb + c.virtual_memory_committed_kb + c.shared_memory_committed_kb) >= 1
   - query_name: mssql_memory_caches
     query: |
       SELECT
@@ -129,13 +136,13 @@ queries:
         COUNT(*) * 1.0 AS [stores]
       FROM sys.dm_os_memory_cache_counters t
       GROUP BY t.type
-      HAVING SUM(t.pages_kb) >= 1024
   - query_name: mssql_memory_process
     query: |
       SELECT
         CAST(SERVERPROPERTY('ServerName') AS nvarchar(128)) AS [server],
         s.total_physical_memory_kb * 1024.0 AS [total],
         s.available_physical_memory_kb * 1024.0 AS [available],
+        (s.total_physical_memory_kb - s.available_physical_memory_kb) * 1024.0 AS [resident],
         p.virtual_address_space_committed_kb * 1024.0 AS [virtual_committed],
         p.locked_page_allocations_kb * 1024.0 AS [locked],
         p.large_page_allocations_kb * 1024.0 AS [large_pages],
