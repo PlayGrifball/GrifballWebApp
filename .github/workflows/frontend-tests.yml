@@ -249,12 +249,6 @@ jobs:
         name: frontend-coverage
         fail_ci_if_error: false
 
-    # TEMPORARY diagnostics (to be removed): five more runs of the same tests, for stall samples
-    - name: Diagnostic runs
-      if: always() && env.RUN == 'true'
-      continue-on-error: true
-      run: for i in 1 2 3 4 5; do echo "::group::diagnostic run $i"; npx ng test --browsers=ChromeHeadlessCI --watch=false --code-coverage || true; echo "::endgroup::"; done
-
   # The end-to-end tests, split between jobs side by side (Playwright's --shard; each job runs 4 workers).
   # Includes the layout test (e2e/layout.spec.ts): every key page at six screen sizes, screenshotted;
   # and the accessibility test (e2e/a11y.spec.ts): axe on every page and every dialog, menu and picker.
