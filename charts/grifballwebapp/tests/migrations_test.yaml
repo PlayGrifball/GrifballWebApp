@@ -13,7 +13,8 @@ tests:
     asserts:
       - isKind: { of: Job }
       - matchRegex: { path: metadata.name, pattern: "^grif-migrate-[0-9a-f]{10}$" }
-      - equal: { path: spec.backoffLimit, value: 0 }
+      # Only disruptions are retried (disruptionRetries).
+      - equal: { path: spec.backoffLimit, value: 3 }
       - lengthEqual: { path: spec.template.spec.initContainers, count: 3 }
       - equal: { path: "spec.template.spec.initContainers[0].name", value: wait-for-database }
       - equal: { path: "spec.template.spec.initContainers[1].name", value: check-pending }
@@ -29,8 +30,9 @@ tests:
   - it: waits for the database until its deadline leaves the steps their time, saying why every few minutes
     template: templates/migrations-job.yaml
     asserts:
-      - equal: { path: spec.activeDeadlineSeconds, value: 86400 }
-      - equal: { path: spec.backoffLimit, value: 0 }
+      # Each pod's own deadline, from when it starts on its node; the Job has none.
+      - equal: { path: spec.template.spec.activeDeadlineSeconds, value: 86400 }
+      - notExists: { path: spec.activeDeadlineSeconds }
       # 86400 - workSeconds (1800) - 300 to spare.
       - contains: { path: "spec.template.spec.initContainers[0].env", content: { name: WAIT_SECONDS, value: "84300" } }
       # Errors waiting can't cure (a wrong password, a SUSPECT database) are given databaseWaitSeconds, not all day.
@@ -67,7 +69,7 @@ tests:
       migrations.activeDeadlineSeconds: 7200
       migrations.workSeconds: 3600
     asserts:
-      - equal: { path: spec.activeDeadlineSeconds, value: 7200 }
+      - equal: { path: spec.template.spec.activeDeadlineSeconds, value: 7200 }
       - contains: { path: "spec.template.spec.initContainers[0].env", content: { name: WAIT_SECONDS, value: "3300" } }
       - matchRegex: { path: "spec.template.spec.initContainers[0].args[0]", pattern: '\+ 3600 \)\)" > /work/work-deadline' }
       - equal: { path: "spec.template.spec.initContainers[1].command[4]", value: "3600" }
@@ -100,18 +102,37 @@ tests:
       - equal: { path: "spec.template.spec.initContainers[0].command", value: ["/bin/sh", "-c"] }
 
   # A node drained (or the pod preempted or evicted) is no migration error: the Job makes a new pod, which waits and
-  # checks again, rather than failing for good with backoffLimit 0. Steps' own failures still fail it at once.
-  - it: replaces a pod stopped by a disruption instead of failing the Job
+  # checks again with its own deadline, rather than failing for good with backoffLimit 0 - a few times, as each retry
+  # with migrations pending writes a backup first. Steps' own failures (any non-zero exit) still fail it at once.
+  - it: replaces a pod stopped by a disruption, disruptionRetries times, instead of failing the Job
     template: templates/migrations-job.yaml
     asserts:
       - equal:
           path: spec.podFailurePolicy
           value:
             rules:
-              - action: Ignore
+              - action: Count
                 onPodConditions: [{ type: DisruptionTarget, status: "True" }]
+              - action: FailJob
+                onExitCodes: { operator: NotIn, values: [0] }
       - equal: { path: spec.template.spec.restartPolicy, value: Never }
+      - equal: { path: spec.backoffLimit, value: 3 }
+
+  - it: follows disruptionRetries
+    template: templates/migrations-job.yaml
+    set:
+      migrations.disruptionRetries: 0
+    asserts:
       - equal: { path: spec.backoffLimit, value: 0 }
+
+  # helm upgrade --reuse-values from a chart without workSeconds leaves it unset, which the schema lets through; it
+  # would leave every step out of time at once.
+  - it: refuses workSeconds unset (helm upgrade --reuse-values from an older chart)
+    template: templates/migrations-job.yaml
+    set:
+      migrations.workSeconds: null
+    asserts:
+      - failedTemplate: { errorPattern: "migrations.workSeconds must be at least 1" }
 
   - it: runs every step in the backend image, with its migration list and sqlcmd
     template: templates/migrations-job.yaml
@@ -248,7 +269,14 @@ tests:
       - equal: { path: metadata.annotations.team, value: grif }
       - equal: { path: "metadata.annotations['argocd.argoproj.io/sync-wave']", value: "-1" }
       - equal: { path: spec.template.metadata.labels.c, value: d }
-      - equal: { path: spec.backoffLimit, value: 2 }
+      # Failed steps retried too, sharing the limit with disruptionRetries (3).
+      - equal: { path: spec.backoffLimit, value: 5 }
+      - equal:
+          path: spec.podFailurePolicy
+          value:
+            rules:
+              - action: Count
+                onPodConditions: [{ type: DisruptionTarget, status: "True" }]
 
   - it: makes the backend wait for the migrations without changing anything
     template: templates/backend.yaml

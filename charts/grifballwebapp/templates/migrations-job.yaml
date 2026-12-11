@@ -26,21 +26,29 @@ metadata:
     {{- toYaml . | nindent 4 }}
     {{- end }}
 spec:
-  backoffLimit: {{ $m.backoffLimit }}
-  activeDeadlineSeconds: {{ $m.activeDeadlineSeconds }}
   # A pod stopped by a disruption (a node drained, the pod preempted or evicted: Kubernetes marks it DisruptionTarget)
-  # isn't counted against backoffLimit: the Job makes a new pod once it has gone, which waits and checks again. A step
-  # stopped part way is run again from the start: restore and convert touch only a new database (PostgreSQL's restore
-  # is all or nothing, the converter cleans up its target on TERM; SQL Server's restore cut short leaves the database
-  # RESTORING, which the new pod's wait reports and fails on), a backup writes a new file, and the migration bundle
-  # applies each migration in a transaction, so the new pod applies what is left. A
-  # step's own failure still fails the Job at once (restartPolicy Never, backoffLimit 0).
+  # is replaced, up to migrations.disruptionRetries times: the new pod waits and checks again. A step stopped part way
+  # is run again from the start: restore and convert touch only a new database (PostgreSQL's restore is all or
+  # nothing, the converter cleans up its target on TERM; SQL Server's restore cut short leaves the database RESTORING,
+  # which the new pod's wait reports and fails on), a backup writes a new file (so each retry with migrations pending
+  # adds one), and the migration bundle applies each migration in a transaction, so the new pod applies what is left.
+  # With backoffLimit 0 a step's own failure (any container's non-zero exit, the pod's deadline included) still fails
+  # the Job at once; a backoffLimit above 0 retries those too, sharing the limit with disruptions.
+  # No Job-wide activeDeadlineSeconds: each pod has its own, from its own start (the pod spec), so a pod that replaces
+  # a disrupted one, or sat unscheduled for a while, still has its whole wait and all of workSeconds.
+  backoffLimit: {{ add (int $m.backoffLimit) (int $m.disruptionRetries) }}
   podFailurePolicy:
     rules:
-      - action: Ignore
+      - action: Count
         onPodConditions:
           - type: DisruptionTarget
             status: "True"
+      {{- if eq (int $m.backoffLimit) 0 }}
+      - action: FailJob
+        onExitCodes:
+          operator: NotIn
+          values: [0]
+      {{- end }}
   template:
     {{- $pod | nindent 4 }}
 {{- end }}
@@ -61,6 +69,9 @@ metadata:
   {{- end }}
 spec:
   restartPolicy: Never
+  # From when this pod starts on its node (not while it waits to be scheduled): its wait (grif.migrationWaitSeconds)
+  # and steps fit in it, and running past it fails the pod (DeadlineExceeded) with its log kept.
+  activeDeadlineSeconds: {{ $m.activeDeadlineSeconds }}
   automountServiceAccountToken: false
   {{- with .Values.imagePullSecrets }}
   imagePullSecrets:

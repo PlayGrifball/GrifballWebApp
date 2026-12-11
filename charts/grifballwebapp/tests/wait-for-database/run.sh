@@ -32,6 +32,22 @@ cures yes 'psql: error: connection to server at "grif-postgres" (10.0.0.1), port
 cures yes 'psql: error: connection to server at "grif-postgres" (10.0.0.1), port 5432 failed: FATAL:  the database system is not yet accepting connections'
 cures yes 'psql: error: connection to server at "grif-postgres" (10.0.0.1), port 5432 failed: Connection refused'
 cures yes 'psql: error: connection to server at "grif-postgres" (10.0.0.1), port 5432 failed: server closed the connection unexpectedly'
+# The server going away after its port answered: the backend image's psql (musl) words a host or network it can't
+# reach differently from glibc, and go-sqlcmd says "network is unreachable", or "context deadline exceeded" when its
+# login timeout runs out.
+cures yes 'psql: error: connection to server at "grif-postgres" (10.0.0.1), port 5432 failed: Host is unreachable'
+cures yes 'psql: error: connection to server at "grif-postgres" (10.0.0.1), port 5432 failed: Network unreachable'
+cures yes 'psql: error: connection to server at "grif-postgres" (10.0.0.1), port 5432 failed: Host is down'
+cures yes 'psql: error: connection to server at "grif-postgres" (10.0.0.1), port 5432 failed: No route to host'
+cures yes "Sqlcmd: Error: unable to open tcp connection with host 'grif-mssql:1433': dial tcp 10.0.0.1:1433: connect: network is unreachable"
+cures yes "Sqlcmd: Error: Microsoft ODBC Driver 18 for SQL Server : context deadline exceeded."
+# A server with every connection slot taken frees them by itself.
+cures yes 'psql: error: connection to server at "grif-postgres" (10.0.0.1), port 5432 failed: FATAL:  sorry, too many clients already'
+cures yes 'psql: error: connection to server at "grif-postgres" (10.0.0.1), port 5432 failed: FATAL:  remaining connection slots are reserved for roles with the SUPERUSER attribute'
+# SQL Server refuses logins while it upgrades its databases after an image update: a login failure waiting cures.
+cures yes "Msg 18401, Level 14, State 1, Server grif-mssql, Line 1
+Login failed for user 'sa'. Reason: Server is in script upgrade mode. Only administrator can connect at this time."
+cures yes "mssql: login error: Login failed for user 'sa'. Reason: Server is in script upgrade mode. Only administrator can connect at this time."
 # Errors waiting doesn't cure: given ERROR_SECONDS, then the wait gives up saying why.
 cures no "Msg 18456, Level 14, State 1, Server grif-mssql, Line 1
 Login failed for user 'sa'."
@@ -77,6 +93,14 @@ scenario "still starting: waits all of WAIT_SECONDS, then gives up saying why" 1
 scenario "still starting: says why every 5 minutes" 1 \
   "Still waiting after 5m: Database G not ready: RECOVERING" 1000 300 \
   'while :; do not_ready "Database G not ready: RECOVERING" RECOVERING; done'
+# Someone watching the deploy sees at once what it is waiting for, then every 5 minutes.
+scenario "still starting: says why on the first failed try" 1 \
+  "Still waiting after 0m: Database G not ready: RECOVERING" 1000 300 \
+  'while :; do not_ready "Database G not ready: RECOVERING" RECOVERING; done'
+scenario "still starting: says why once in the first 5 minutes, not on every try" 0 "lines: 1$" 1000 300 \
+  'while [ "$(date)" -lt 1000250 ]; do not_ready RECOVERING RECOVERING; done > "$work/lines"; echo "lines: $(wc -l < "$work/lines" | tr -d " ")"'
+scenario "a wrong password: says so once at first, not twice" 0 "lines: 1$" 86400 300 \
+  'while [ "$(date)" -lt 1000250 ]; do not_ready "Login failed" "Login failed"; done > "$work/lines"; echo "lines: $(wc -l < "$work/lines" | tr -d " ")"'
 scenario "a wrong password: gives up after ERROR_SECONDS, not WAIT_SECONDS" 1 \
   "Giving up after 5m of an error waiting doesn't cure: Login failed for user 'sa'." 86400 300 \
   'while :; do not_ready "Login failed for user '"'sa'"'." "Login failed for user '"'sa'"'."; done; '
