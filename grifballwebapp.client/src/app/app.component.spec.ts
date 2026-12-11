@@ -524,12 +524,18 @@ describe('AppComponent behavior', () => {
   // the whole page on top of the app's own start (12 ms on a fast machine, a long task on a phone). After the first
   // frame the styles are up to date already.
   it('asks about the web fonts only after the first frame, not while the app starts', async () => {
-    const fonts = spyOnProperty(document, 'fonts', 'get').and.callThrough();
+    // The icons (MatIcon) look through the fonts too: only whether they are ready is this component's
+    const fonts = document.fonts;
+    const ready = jasmine.createSpy('ready').and.callFake(() => fonts.ready);
+    spyOnProperty(document, 'fonts', 'get').and.returnValue({
+      forEach: fonts.forEach.bind(fonts),
+      get ready() { return ready(); },
+    } as unknown as FontFaceSet);
     fixture.detectChanges();
-    expect(fonts).not.toHaveBeenCalled();
+    expect(ready).not.toHaveBeenCalled();
 
     await afterFirstFrame();
-    expect(fonts).toHaveBeenCalled();
+    expect(ready).toHaveBeenCalled();
   });
 
   it('does not measure after being destroyed, even when the fonts load later', async () => {
