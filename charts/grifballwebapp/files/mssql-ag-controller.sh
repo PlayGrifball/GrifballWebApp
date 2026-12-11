@@ -545,8 +545,10 @@ promote_any() {
 
 # A sick primary (AUTO, no primary seen; $1: this episode just began; then the replicas that answer): one that keeps dropping out, or stays silent,
 # and would otherwise never be restarted (SQL Server out of memory keeps running). The pod labeled primary is deleted
-# when it has dropped out SICK_STRIKES (3) times within SICK_WINDOW (an hour) and a standby was last seen
-# synchronized, or when it has not answered, every other replica answering, for SICK_AFTER (afterSeconds + 270 s).
+# when it has dropped out SICK_STRIKES (3) times within SICK_WINDOW (an hour), the last of them within SICK_RECENT
+# (five minutes: time for the standby to reconnect, not an hour of health since), and a standby that isn't shutting
+# down was last seen synchronized; or when it has not answered, every other replica answering, for SICK_AFTER
+# (afterSeconds + 270 s).
 # One that answers is left to promotion: deleting it would lose the label saying it has every commit. At most once in
 # SICK_INTERVAL (an hour).
 SICK_POD=""
@@ -555,7 +557,7 @@ SICK_ACTED_AT=""
 sick_primary() {
   local i t new=$1 pod="" standby="" why="" json now recent=() answering; shift
   answering=" $* "
-  local strikes=${SICK_STRIKES:-3} window=${SICK_WINDOW:-3600} after=${SICK_AFTER:-$((${AFTER:-30} + 270))} interval=${SICK_INTERVAL:-3600}
+  local strikes=${SICK_STRIKES:-3} window=${SICK_WINDOW:-3600} last=${SICK_RECENT:-300} after=${SICK_AFTER:-$((${AFTER:-30} + 270))} interval=${SICK_INTERVAL:-3600}
   for i in $(pods); do [[ "$(getlabel "$STS-$i" "$LABEL")" = primary ]] && pod=$STS-$i; done
   [[ -n "$pod" ]] || return 1
   now=$(now_s)
@@ -565,9 +567,10 @@ sick_primary() {
   if [[ -n "$new" ]] && { [[ ${#recent[@]} -eq 0 ]] || ((now - recent[-1] >= 30)); }; then recent+=("$now"); fi
   SICK_TIMES=("${recent[@]}")
   for i in $(pods); do
-    [[ "$STS-$i" != "$pod" && "$(getlabel "$STS-$i" "$SYNC_LABEL")" = true ]] && standby=1
+    # A terminating standby still answers, labeled synchronized, but can't take over.
+    [[ "$STS-$i" != "$pod" && "$(getlabel "$STS-$i" "$SYNC_LABEL")" = true ]] && ! terminating "$STS-$i" && standby=1
   done
-  if [[ ${#recent[@]} -ge $strikes && -n "$standby" ]]; then
+  if [[ ${#recent[@]} -ge $strikes && -n "$standby" ]] && ((now - recent[-1] < last)); then
     why="it dropped out ${#recent[@]} times within ${window}s"
   elif [[ -n "$NO_PRIMARY_SINCE" ]] && ((now - NO_PRIMARY_SINCE >= after)) && [[ "$answering" != *" ${pod##*-} "* && $# -eq $((REPLICAS - 1)) ]]; then
     why="not answering, no primary for $((now - NO_PRIMARY_SINCE))s"
@@ -591,6 +594,8 @@ sick_primary() {
 # episode, and so many in an hour restart it (sick_primary).
 # With that many, later passes ask again without trouble of their own: a drop that begins mid-pass is counted by a pass
 # that has just labeled the reconnecting standby unsynchronized, so the restart waits until one is synchronized.
+# A restart ends the group's health for the pass (HEALTHY): the pod still answers while it stops, and rebuilds must
+# not take a standby out then.
 FAIL_LOG=${FAIL_LOG-/tmp/ag-failed-hosts}
 note_trouble() {
   local i pod="" h="" strikes=${SICK_STRIKES:-3}
@@ -602,9 +607,9 @@ note_trouble() {
   # sick_primary forgets the strikes when another pod is primary, and lets old ones expire.
   if [[ -n "$pod" ]]; then
     if [[ -s "${FAIL_LOG:-}" ]] && grep -qxF "$h" "$FAIL_LOG"; then
-      sick_primary 1
+      sick_primary 1 && HEALTHY=""
     else
-      sick_primary ""
+      sick_primary "" && HEALTHY=""
     fi
   fi
   [[ -n "${FAIL_LOG:-}" ]] && : > "$FAIL_LOG"
@@ -646,23 +651,26 @@ reconcile_pass() {
   if [[ -n "$wup" ]]; then QUERY_TIMEOUT=30 endpoint "$(host "$src")" "$(whost)" WITNESS || wup=""; fi
 
   # The group: created on the first replica, joined by the others.
-  local replicas="" exists=""
+  local replicas="" exists="" unknown="" n
   for i in $(pods); do
     replicas="$replicas${replicas:+, }$(replica_spec "$i")"
   done
   for i in "${up[@]}"; do
-    [[ "$(q "$(host "$i")" "SELECT COUNT(*) FROM sys.availability_groups WHERE name = '$AG'")" = 1 ]] && exists=1
+    n=$(q "$(host "$i")" "SELECT COUNT(*) FROM sys.availability_groups WHERE name = '$AG'") || { unknown=1; continue; }
+    case "$n" in 1) exists=1 ;; 0) ;; *) unknown=1 ;; esac
   done
   if [[ -z "$exists" ]]; then
+    # Made only when every replica that answered said it has none: one whose query failed may be the primary.
+    [[ -z "$unknown" ]] || { echo "the group can't be seen on every replica that answers; not making it"; return; }
     [[ "${up[0]}" = 0 ]] || return
     q "$(host 0)" "CREATE AVAILABILITY GROUP [$AG] WITH (CLUSTER_TYPE = $CT) FOR REPLICA ON $replicas" || return
   fi
   for i in "${up[@]}"; do
     h=$(host "$i")
-    local joined="" n
+    local joined=""
     # One that doesn't answer (a primary pausing) is asked again next pass, not told to join a group it may be in.
     n=$(q "$h" "SELECT COUNT(*) FROM sys.availability_groups WHERE name = '$AG'") || continue
-    if [[ "$n" != 1 ]]; then
+    if [[ "$n" = 0 ]]; then
       q "$h" "ALTER AVAILABILITY GROUP [$AG] JOIN WITH (CLUSTER_TYPE = $CT)" || continue
       joined=1
     fi
@@ -764,12 +772,14 @@ reconcile_pass() {
   fi
 
   if [[ -n "$wup" ]]; then
-    # The witness joins once there is a group; adding it needs the primary.
-    if [[ "$(q "$ph" "SELECT COUNT(*) FROM sys.availability_replicas ar JOIN sys.availability_groups g ON g.group_id = ar.group_id WHERE g.name = '$AG' AND ar.replica_server_name = N'$WITNESS'")" != 1 ]]; then
+    # The witness joins once there is a group; adding it needs the primary. Only on an answer that it isn't there: a
+    # query that failed says nothing.
+    local wn
+    if wn=$(q "$ph" "SELECT COUNT(*) FROM sys.availability_replicas ar JOIN sys.availability_groups g ON g.group_id = ar.group_id WHERE g.name = '$AG' AND ar.replica_server_name = N'$WITNESS'") && [[ "$wn" = 0 ]]; then
       echo "Adding the witness $WITNESS"
       qx "$ph" "ALTER AVAILABILITY GROUP [$AG] ADD REPLICA ON N'$WITNESS' WITH (ENDPOINT_URL = N'TCP://$(whost):5022', AVAILABILITY_MODE = CONFIGURATION_ONLY)" || true
     fi
-    if [[ "$(QUERY_TIMEOUT=30 q "$(whost)" "SELECT COUNT(*) FROM sys.availability_groups WHERE name = '$AG'")" != 1 ]]; then
+    if wn=$(QUERY_TIMEOUT=30 q "$(whost)" "SELECT COUNT(*) FROM sys.availability_groups WHERE name = '$AG'") && [[ "$wn" = 0 ]]; then
       QUERY_TIMEOUT=30 q "$(whost)" "ALTER AVAILABILITY GROUP [$AG] JOIN WITH (CLUSTER_TYPE = $CT)" || true
     fi
   fi
