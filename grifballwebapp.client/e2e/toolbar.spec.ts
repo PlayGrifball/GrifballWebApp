@@ -110,6 +110,7 @@ test('the logo is vector shapes, with no picture inside', async ({ request }) =>
   const svg = body.toString("utf8");
   expect(svg).toContain('<path');
   expect(svg).not.toMatch(/<image\b|data:image\//);
-  // Bytes as served (it is about 440 kB): a re-trace that grows it notably fails here
-  expect(body.length).toBeLessThan(455_000);
+  // Bytes as served (about 230 kB, minified with SVGO: 72 kB gzipped, half of what the unminified trace took on a phone's
+  // first load). A re-trace, or one saved without minifying, fails here
+  expect(body.length).toBeLessThan(240_000);
 });
