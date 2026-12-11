@@ -305,3 +305,48 @@ test('a visitor on a phone reaches the login page in one tap from the header', a
   expect(errors.filter(e => /NG0\d|hydration/i.test(e))).toEqual([]);
   await context.close();
 });
+
+// The own profile on a phone: Your Spartan and the settings (theme editor, tokens, identity) are below the first screen.
+// The server renders them, and their code loads and runs when they are scrolled to (hydrate on viewport), so the page's
+// first load on a phone doesn't wait on it. A tap there before their code is in is kept and replayed.
+test.describe('the own profile on a phone', () => {
+  test.use({ viewport: { width: 412, height: 823 }, isMobile: true, hasTouch: true });
+
+  test('loads the settings\' code when they are scrolled to, not with the page', async ({ page }) => {
+    await signIn(page.context(), 'admin');
+    const { errors } = await watch(page);
+    const scripts: string[] = [];
+    page.on('request', request => {
+      if (request.resourceType() === 'script')
+        scripts.push(new URL(request.url()).pathname);
+    });
+
+    await page.goto(SITE + '/profile/999');
+    await expect(page.locator('h1#profile-name')).toHaveText('CommanderGrif');
+    // The server rendered them, out of view
+    await expect(page.locator('app-theme .theme-presets button').first()).toBeAttached();
+    await expect(page.locator('app-profile-spartan')).not.toBeInViewport();
+    await page.waitForLoadState('networkidle');
+    const loaded = scripts.length;
+
+    await page.locator('app-theme').scrollIntoViewIfNeeded();
+
+    await expect.poll(() => scripts.length, { message: 'the settings\' code, once they are in view' }).toBeGreaterThan(loaded);
+    expect(errors.filter(e => /NG0\d|hydration/i.test(e))).toEqual([]);
+  });
+
+  test('keeps a tap on a theme made before the settings\' code is in', async ({ page }) => {
+    await signIn(page.context(), 'admin');
+    const { errors } = await watch(page);
+    await page.goto(SITE + '/profile/999');
+    await page.waitForLoadState('networkidle');
+    const theme = page.locator('app-theme .theme-presets button').nth(1);
+    await expect(theme).not.toHaveClass(/hud-tab--active/);
+
+    // Scrolls it into view and taps it at once: the tap comes before the code it needs
+    await theme.tap();
+
+    await expect(theme).toHaveClass(/hud-tab--active/);
+    expect(errors.filter(e => /NG0\d|hydration/i.test(e))).toEqual([]);
+  });
+});
