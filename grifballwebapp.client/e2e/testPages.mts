@@ -1107,7 +1107,9 @@ export async function closeOverlay(page: Page, overlay: Overlay, opened: Locator
  *  - every animation and transition finished (endless ones, such as a spinner, aside), two frames in so one that starts
  *    on the next frame is counted; past ANIMATIONS_MS it fails, naming the ones still going;
  *  - every chart drawn (app-chart's data-chart: ECharts draws and animates on its own clock, not as an animation the
- *    page lists), or failed to load; past ANIMATIONS_MS it fails, naming the charts still drawing;
+ *    page lists), or failed to load, bringing near the screen any that came in below it meanwhile (its data loaded
+ *    later, a tab opened), and then waiting for the animations again if it did; past ANIMATIONS_MS it fails, naming
+ *    the charts still drawing;
  *  - the header laid out the same for STILL_FRAMES frames running: it measures its links again a few frames after the
  *    fonts or a sign-in (ResizeObserver, then a frame, then change detection), which is no animation, and on a slow
  *    runner later still. Past LAYOUT_FRAMES frames it fails: a header that keeps moving is a problem of its own.
@@ -1117,31 +1119,14 @@ export async function settled(page: Page, limits: { animationsMs?: number; still
   const { animationsMs: ANIMATIONS_MS = 10_000, stillFrames: STILL_FRAMES = 10, layoutFrames: LAYOUT_FRAMES = 120 } = limits;
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-  await chartsNearScreen(page);
-  try {
-    await page.waitForFunction(() => document.getAnimations().every(animation =>
-      !(animation.pending || animation.playState === 'running') || animation.effect?.getComputedTiming().iterations === Infinity),
-      undefined, { timeout: ANIMATIONS_MS });
-  } catch (error) {
-    // Anything but the timeout (the page navigated away, say) is that error, as it is
-    if (!(error instanceof Error) || error.name !== 'TimeoutError')
-      throw error;
-    const going = await stillAnimating(page).catch(() => ['(the page could not be asked)']);
-    // Done right at the timeout: settled after all
-    if (going.length > 0)
-      throw new Error(`The page did not settle in ${ANIMATIONS_MS} ms: still animating ${going.join(', ')}`, { cause: error });
-  }
-  try {
-    await page.waitForFunction(() => [...document.querySelectorAll<HTMLElement>('app-chart')].every(chart =>
-      chart.dataset['chart'] === 'drawn' || chart.dataset['chart'] === 'failed'), undefined, { timeout: ANIMATIONS_MS });
-  } catch (error) {
-    if (!(error instanceof Error) || error.name !== 'TimeoutError')
-      throw error;
-    const drawing = await page.evaluate(() => [...document.querySelectorAll('app-chart:not([data-chart="drawn"]):not([data-chart="failed"])')]
-      .map(chart => chart.getAttribute('aria-label')?.slice(0, 60) ?? 'a chart')).catch(() => ['(the page could not be asked)']);
-    if (drawing.length > 0)
-      throw new Error(`The page did not settle in ${ANIMATIONS_MS} ms: still drawing ${drawing.join('; ')}`, { cause: error });
-  }
+  await chartsNearScreen(page, 0);
+  await animationsDone(page, ANIMATIONS_MS);
+  const charts = await chartsNearScreen(page, ANIMATIONS_MS);
+  if (charts.drawing.length > 0)
+    throw new Error(`The page did not settle in ${ANIMATIONS_MS} ms: still drawing ${charts.drawing.join('; ')}`);
+  // Scrolling to a late chart can start animations of its own (rows fading in)
+  if (charts.brought)
+    await animationsDone(page, ANIMATIONS_MS);
   const still = await page.evaluate(([stillFrames, frames]) => new Promise<boolean>(done => {
     const layout = () => [innerWidth, ...Array.from(document.querySelectorAll('header.hud-header, header.hud-header *'), el => {
       const box = el.getBoundingClientRect();
@@ -1165,33 +1150,68 @@ export async function settled(page: Page, limits: { animationsMs?: number; still
     throw new Error(`The header was still moving after ${LAYOUT_FRAMES} frames`);
 }
 
+/** Waits for every animation and transition to finish (endless ones aside); past `ms` it fails, naming the ones going. */
+async function animationsDone(page: Page, ms: number): Promise<void> {
+  try {
+    await page.waitForFunction(() => document.getAnimations().every(animation =>
+      !(animation.pending || animation.playState === 'running') || animation.effect?.getComputedTiming().iterations === Infinity),
+      undefined, { timeout: ms });
+  } catch (error) {
+    // Anything but the timeout (the page navigated away, say) is that error, as it is
+    if (!(error instanceof Error) || error.name !== 'TimeoutError')
+      throw error;
+    const going = await stillAnimating(page).catch(() => ['(the page could not be asked)']);
+    // Done right at the timeout: settled after all
+    if (going.length > 0)
+      throw new Error(`The page did not settle in ${ms} ms: still animating ${going.join(', ')}`, { cause: error });
+  }
+}
+
 /**
- * Scrolls each chart still waiting to come near the screen (app-chart's data-chart="waiting") into view, a frame at a
- * time until it starts to draw (the browser says so on a frame), then back to where the page was (every box it
- * scrolled: the site's content scrolls in its own box, not only the page), so a test or a full-page screenshot sees
- * every chart drawn. One that never starts (hidden) is left for settled() to name.
+ * Scrolls each chart waiting to come near the screen (app-chart's data-chart="waiting") into view, a frame at a time
+ * until it starts to draw (the browser says so on a frame), then back to where the page was (every box it scrolled:
+ * the site's content scrolls in its own box, not only the page), so a test or a full-page screenshot sees every chart
+ * drawn. With `waitMs`, it keeps doing so, a frame at a time, for charts that come in later, until every chart is drawn
+ * or failed or `waitMs` has gone by. Returns the charts still not drawn (by label) and whether it scrolled to any. One
+ * that can't be scrolled to (hidden) is left, for settled() to name.
  */
-async function chartsNearScreen(page: Page): Promise<void> {
-  await page.evaluate(async () => {
-    const waiting = [...document.querySelectorAll<HTMLElement>('app-chart[data-chart="waiting"]')];
-    if (waiting.length === 0)
-      return;
+async function chartsNearScreen(page: Page, waitMs: number): Promise<{ drawing: string[]; brought: boolean }> {
+  return page.evaluate(async ms => {
+    const end = performance.now() + ms;
     const frame = () => new Promise(done => requestAnimationFrame(done));
-    // Where each box around a chart is scrolled to, the page's own (scrollingElement) among them
-    const scrolled = new Map<Element, [number, number]>();
-    for (const chart of waiting)
-      for (let box = chart.parentElement; box; box = box.parentElement)
-        if (!scrolled.has(box))
-          scrolled.set(box, [box.scrollLeft, box.scrollTop]);
-    for (const chart of waiting) {
-      chart.scrollIntoView({ block: 'center', behavior: 'instant' });
-      for (let frames = 0; frames < 30 && chart.dataset['chart'] === 'waiting'; frames++)
-        await frame();
+    let brought = false;
+    const bring = async () => {
+      const waiting = [...document.querySelectorAll<HTMLElement>('app-chart[data-chart="waiting"]')]
+        .filter(chart => chart.getClientRects().length > 0);
+      if (waiting.length === 0)
+        return;
+      brought = true;
+      // Where each box around a chart is scrolled to, the page's own (scrollingElement) among them
+      const scrolled = new Map<Element, [number, number]>();
+      for (const chart of waiting)
+        for (let box = chart.parentElement; box; box = box.parentElement)
+          if (!scrolled.has(box))
+            scrolled.set(box, [box.scrollLeft, box.scrollTop]);
+      for (const chart of waiting) {
+        chart.scrollIntoView({ block: 'center', behavior: 'instant' });
+        for (let frames = 0; frames < 30 && chart.dataset['chart'] === 'waiting'; frames++)
+          await frame();
+      }
+      for (const [box, [left, top]] of scrolled)
+        box.scrollTo({ left, top, behavior: 'instant' });
+      await frame();
+    };
+    const notDrawn = () => [...document.querySelectorAll('app-chart:not([data-chart="drawn"]):not([data-chart="failed"])')]
+      .map(chart => chart.getAttribute('aria-label')?.slice(0, 60) ?? 'a chart');
+    await bring();
+    let drawing = notDrawn();
+    while (drawing.length > 0 && performance.now() < end) {
+      await frame();
+      await bring();
+      drawing = notDrawn();
     }
-    for (const [box, [left, top]] of scrolled)
-      box.scrollTo({ left, top, behavior: 'instant' });
-    await frame();
-  });
+    return { drawing, brought };
+  }, waitMs);
 }
 
 /** The animations still going, each with what it runs on (tag and classes), for settled()'s error. */

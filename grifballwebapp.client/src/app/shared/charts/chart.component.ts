@@ -4,6 +4,7 @@ import type { ECharts } from 'echarts/core';
 import { themeOption } from './chartTheme';
 import { HudColors, readHudColors } from './hudColors';
 import { CHART_ENGINE, ChartEngine } from './loadCharts';
+import { whenNearScreen } from './nearScreen';
 
 /** A chart's option, made from the theme's colors, so the chart can be drawn again in a new theme. */
 export type ChartOption = (colors: HudColors) => EChartsOption;
@@ -11,15 +12,15 @@ export type ChartOption = (colors: HudColors) => EChartsOption;
 /** What was clicked in a chart: the series and the data point's name, index and value. */
 export type ChartClick = { seriesName?: string; name: string; dataIndex: number; value: unknown };
 
-/** How near the screen a chart is when it starts to load and draw, so it is there by the time it is scrolled to. */
-export const CHART_NEAR_SCREEN = '200px 0px';
-
 /**
- * A chart (ECharts, in SVG) in the site's theme. It is drawn in the browser only, once it comes near the screen: the
- * server renders its box at its height, so nothing moves when it appears, and ECharts' code loads with the first chart
- * scrolled to, not with the page (some 400 KB, which a page's first seconds are better without). It reads the HUD
- * tokens where it is and draws again when the theme changes (an era, a primary color) or its box is resized. To screen
- * readers it is one image, named by `label`; what it shows should be on the page in words or a table too.
+ * A chart (ECharts, in SVG) in the site's theme. It is drawn in the browser only, once it comes within 200 px of the
+ * screen (whenNearScreen): the server renders its box at its height, so nothing moves when it appears, and ECharts'
+ * code loads with the first chart scrolled near, not with the page (some 400 KB, which a page's first seconds are
+ * better without). A page printed first draws every chart not drawn yet, at once and without its animation, if ECharts
+ * is loaded by then (a chart scrolled near before); if not, it starts loading, and those charts are blank on that
+ * print. It reads the HUD tokens where it is and draws again when the theme changes (an era, a primary color) or its
+ * box is resized. To screen readers it is one image, named by `label`; what it shows should be on the page in words or
+ * a table too.
  */
 @Component({
   selector: 'app-chart',
@@ -60,6 +61,8 @@ export class ChartComponent {
 
   constructor() {
     let destroyed = false;
+    // Off once the page has been printed: a chart drawn for it is drawn whole at once, and stays so
+    let animate = true;
     const cleanups: (() => void)[] = [];
     inject(DestroyRef).onDestroy(() => {
       destroyed = true;
@@ -67,7 +70,12 @@ export class ChartComponent {
       this.chart()?.dispose();
     });
 
-    const draw = async () => {
+    const paint = (chart: ECharts, colors: HudColors, option: EChartsOption) => {
+      chart.setOption({ ...themeOption(colors), aria: { enabled: false }, animation: animate }, { notMerge: true });
+      chart.setOption(option);
+    };
+
+    const draw = async (print: boolean) => {
       this.state.set('drawing');
       let engine: ChartEngine;
       try {
@@ -87,7 +95,11 @@ export class ChartComponent {
         dataIndex: params.dataIndex,
         value: params.value,
       }));
-      this.colors.set(readHudColors(element));
+      const colors = readHudColors(element);
+      this.colors.set(colors);
+      // Printing: drawn now, in the microtasks before the browser lays the page out for print (ECharts draws a
+      // setOption at once), not on the next change detection
+      if (print) paint(chart, colors, this.option()(colors));
 
       // The theme is on <html>: its era attribute and the color variables the theme editor sets in its style.
       const themeWatch = new MutationObserver(() => {
@@ -102,13 +114,16 @@ export class ChartComponent {
     };
 
     afterNextRender(() => {
-      const nearScreen = new IntersectionObserver(entries => {
-        if (!entries.some(entry => entry.isIntersecting)) return;
-        nearScreen.disconnect();
-        void draw();
-      }, { rootMargin: CHART_NEAR_SCREEN });
-      nearScreen.observe(this.box().nativeElement);
-      cleanups.push(() => nearScreen.disconnect());
+      // Drawn once, for whichever comes first: near the screen, or the page printed
+      const waiting = new AbortController();
+      const start = (print: boolean) => {
+        waiting.abort();
+        if (print) animate = false;
+        void draw(print);
+      };
+      whenNearScreen(this.box().nativeElement, () => start(false), waiting.signal);
+      window.addEventListener('beforeprint', () => start(true), { signal: waiting.signal });
+      cleanups.push(() => waiting.abort());
     });
 
     effect(() => {
@@ -116,9 +131,12 @@ export class ChartComponent {
       const colors = this.colors();
       const option = this.option();
       if (!chart || !colors) return;
-      untracked(() => this.state.set('drawing'));
-      chart.setOption({ ...themeOption(colors), aria: { enabled: false } }, { notMerge: true });
-      chart.setOption(option(colors));
+      // Made here, tracked: an option that reads signals draws again when they change
+      const made = option(colors);
+      untracked(() => {
+        this.state.set('drawing');
+        paint(chart, colors, made);
+      });
     });
   }
 }
