@@ -1,6 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { isPlatformBrowser } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit, PLATFORM_ID, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject, input, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import type { XboxVerificationDto } from '@api/models';
 import { ExternalLoginsService } from '@api/services/external-logins.service';
@@ -25,7 +24,6 @@ export class XboxVerificationComponent implements OnInit {
   private readonly externalLogins = inject(ExternalLoginsService);
   private readonly navigate = inject(BROWSER_NAVIGATE);
   private readonly log = inject(AppLog);
-  private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
   /** You: whose changes reload it. */
   readonly userID = input.required<number>();
@@ -45,9 +43,9 @@ export class XboxVerificationComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    // The browser's cookie says who you are: the server draws nothing
-    if (this.isBrowser)
-      this.reload();
+    // On the server too, which renders the page as you: the prompt is in the page from the start, rather than pushing
+    // what is below it down when the browser asks
+    this.reload();
   }
 
   /** Off to Xbox to link it: the account becomes yours. */
