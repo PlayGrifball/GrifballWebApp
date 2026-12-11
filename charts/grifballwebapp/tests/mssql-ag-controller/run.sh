@@ -14,7 +14,7 @@ failures=0
 # Stubs: pod labels ("<pod>|<key>" -> value) and each replica's log position per database ("<i>" -> "db|lsn" lines).
 declare -A LABELS LSNS
 getlabel() { echo "${LABELS[$1|$2]:-}"; }
-lsns() { printf '%s' "${LSNS[$1]:-}"; }
+lsns() { [[ "${LSNS[$1]:-}" = fail ]] && return 1; printf '%s' "${LSNS[$1]:-}"; }
 named_view() { return 1; }
 FAIL_LOG=
 reset() { LABELS=(); LSNS=(); REPLICAS=2; AUTO=1; }
@@ -28,6 +28,8 @@ check() {
 check "a pod name: the namespace's pods" https://kubernetes.default.svc/api/v1/namespaces/grif-x/pods/grif-mssql-1 "$(wget() { echo "${*: -1}"; }; api GET grif-mssql-1 2>/dev/null)"
 check "a resource/name: in the namespace" https://kubernetes.default.svc/api/v1/namespaces/grif-x/persistentvolumeclaims/x "$(wget() { echo "${*: -1}"; }; api GET persistentvolumeclaims/x 2>/dev/null)"
 check "a path from /: cluster-scoped" https://kubernetes.default.svc/api/v1/nodes/node-a "$(wget() { echo "${*: -1}"; }; api GET /nodes/node-a 2>/dev/null)"
+# GNU wget waits 900 s for a read and tries 20 times: an API that stops answering would hold a pass for hours.
+check "an API call is bounded: one try, 30 s" 1 "$(a=$(wget() { echo "$*"; }; api GET x 2>/dev/null); [[ " $a " == *" --timeout=30 "* && " $a " == *" --tries=1 "* ]] && echo 1)"
 
 # --- pick_candidate: which up replica to promote when none is primary ---
 reset; LABELS[grif-mssql-1|$LABEL]=primary; LABELS[grif-mssql-0|$SYNC_LABEL]=true
@@ -120,9 +122,14 @@ case "$FAKE_SQLCMD_MODE" in
     echo "double free or corruption (out)" >&2
     exit 134 ;;
   hang)
-    # A server that takes the login and never answers the query: sqlcmd gives up after -t seconds, else waits.
-    for ((i = 1; i < $#; i++)); do [[ "${!i}" = -t ]] && { echo "Sqlcmd: Error: Query timeout expired." >&2; exit 1; }; done
-    sleep 20; exit 0 ;;
+    # A frozen server (a paused container, a hung process) that took the login and never answers the query, as the
+    # real sqlcmd 18 meets it: -t doesn't end the wait (the cancel waits for the server to acknowledge it, and when it
+    # fires, sqlcmd prints "Timeout expired" on stdout and exits 0), nor does SIGTERM. Only SIGKILL.
+    trap '' TERM
+    exec sleep 30 ;;
+  killed)
+    # Killed by something other than the clock (the OOM killer), at once.
+    kill -KILL $$ ;;
   timeout)
     echo "Sqlcmd: Error: Microsoft ODBC Driver 18 for SQL Server : Login timeout expired." >&2; exit 1 ;;
   oom)
@@ -165,9 +172,18 @@ check "but a hash, a SID and a bare hex run with a letter are still blanked" 1 "
 
 check "the reconcile names its login and role copy steps without the host (q names it)" 1 "$([[ "$(declare -f reconcile_pass)" == *'STEP="copying login $name" q'* && "$(declare -f reconcile_pass)" == *'STEP="adding $member to $role" q'* ]] && echo 1)"
 check "and the certificate copy" 1 "$([[ "$(declare -f endpoint)" == *'STEP="copying the certificate" q'* ]] && echo 1)"
-SECONDS=0; log=$(FAKE_SQLCMD_MODE=hang QUERY_TIMEOUT=5 q h "SELECT 1" 2>&1 >/dev/null); rc=$?
-check "QUERY_TIMEOUT: a query that never answers fails in time (sqlcmd -t), not waits" "1|1" "$((rc != 0))|$((SECONDS < 10))"
-check "and says so" 1 "$([[ "$log" == *"Query timeout expired"* ]] && echo 1)"
+SECONDS=0; log=$(FAKE_SQLCMD_MODE=hang QUERY_TIMEOUT=2 q h "SELECT 1" 2>&1 >/dev/null); rc=$?
+check "QUERY_TIMEOUT: a frozen server's query (-t and SIGTERM ignored) ends by the clock, unknown (124), not waits" "124|1" "$rc|$((SECONDS < 8))"
+check "and says so" 1 "$([[ "$log" == *"h: no answer within 2s"* ]] && echo 1)"
+SECONDS=0; FAKE_SQLCMD_MODE=hang Q_LIMIT=2 q h "SELECT 1" >/dev/null 2>&1; rc=$?
+check "a query without QUERY_TIMEOUT has a limit too (Q_LIMIT): none waits for ever" "124|1" "$rc|$((SECONDS < 8))"
+check "sqlcmd's -t is not used: when it fires, sqlcmd prints 'Timeout expired' and exits 0, read as the answer" "" "$(declare -f q | grep -E -- '-t[ "]')"
+check "every sqlcmd runs under the clock" "" "$(grep -F '"$SQLCMD"' "$here/../../files/mssql-ag-controller.sh" | grep -v 'timeout -s KILL')"
+# Review: a sqlcmd killed by something else (the OOM killer in the controller's own container) also exits 137. That is
+# no timeout: it says what happened, and the server isn't blamed.
+SECONDS=0; log=$(FAKE_SQLCMD_MODE=killed QUERY_TIMEOUT=30 q h "SELECT 1" 2>&1 >/dev/null); rc=$?
+check "a sqlcmd killed before its limit (exit 137): a failure with that code, not 'no answer'" "137|1|" \
+  "$rc|$([[ "$log" == *"failed (sqlcmd exit 137)"* ]] && echo 1)|$([[ "$log" == *"no answer"* ]] && echo said-no-answer)"
 SQLCMD=$real_sqlcmd; SA_PASSWORD=x PW_SQL=x
 
 # --- rebuilds: a member rebuilt on request (REBUILD) or off a cordoned node (MAINTENANCE), never the primary ---
@@ -206,7 +222,7 @@ q() {
     *) echo "$LISTED" ;;
   esac
 }
-qx() { record "qx $2"; [[ "${QX_FAILS:-}" != 1 ]]; }
+qx() { record "qx $2"; [[ -n "${QX_RC:-}" ]] && return "$QX_RC"; [[ "${QX_FAILS:-}" != 1 ]]; }
 pod_json() { # name node [annotation value] [deletionTimestamp]
   local del=""
   [[ -n "${4:-}" ]] && del="\"deletionTimestamp\": \"$4\","
@@ -218,7 +234,7 @@ node_json() { # name unschedulable
   printf '{\n  "kind": "Node",\n  "metadata": {"name": "%s"},\n  "spec": {\n    "unschedulable": %s\n  }\n}' "$1" "$2"
 }
 rb_reset() {
-  OBJ=(); ERR=(); : >"$CALLS_LOG"; LISTED=1; QX_FAILS=""
+  OBJ=(); ERR=(); : >"$CALLS_LOG"; LISTED=1; QX_FAILS=""; QX_RC=""
   REPLICAS=2 AUTO=1 WITNESS=grif-mssql-w-0 REBUILD=1 MAINTENANCE="" REBUILD_BACKUP="" MODE=SYNCHRONOUS_COMMIT
   REBUILD_ANNOTATION=grif.playgrifball.com/mssql-rebuild
   HEALTHY=0 UP=(0 1) WUP=1
@@ -485,8 +501,22 @@ check "jstr skips managed fields' names" node-b "$(flat <<< "$(pod_json grif-mss
 # --- promote_any: the copy with every commit, by log position, not by a label that may be out of date ---
 # The drill's finding (2026-12-09): a standby that was behind but labeled synchronized was promoted by SQL Server's
 # own say-so, and a committed row was lost. With every replica up their logs are compared.
-pa_reset() { reset; PROMOTED=""; TRIED=""; REFUSES=""; LABELS[grif-mssql-0|$SYNC_LABEL]=true; }
-promote() { TRIED="$TRIED$1"; [[ " $REFUSES " != *" $1 "* ]] && PROMOTED=$1; }
+# promote itself: a FAILOVER that got no answer in time may have happened: unknown (2), and no label is moved.
+rb_reset; QX_RC=124; out=$(promote 1); rc=$?
+check "a promotion with no answer in time: unknown (2), no label moved (the next pass reads the roles)" "2|qx ALTER AVAILABILITY GROUP [grif] FAILOVER" "$rc|$(changes)"
+check "and says so" 1 "$([[ "$out" == *"promoting grif-mssql-1 got no answer in time"* ]] && echo 1)"
+rb_reset; QX_FAILS=1; promote 1 >/dev/null; rc=$?
+check "a promotion SQL Server refused: failed (1)" 1 "$rc"
+check "the FAILOVER has its own, longer limit (300 s): a slow role change is not cut off at the ordinary one" 1 "$([[ "$(declare -f promote)" == *'QUERY_TIMEOUT=300 qx "$(host "$c")" "ALTER AVAILABILITY GROUP [$AG] FAILOVER"'* ]] && echo 1)"
+# Review: an unanswered FAILOVER is remembered across passes (PENDING_PROMOTION), with its pod's identity then, so no
+# other replica is promoted while it may still happen.
+rb_reset; QX_RC=124; PENDING_PROMOTION=""; NOW=5000; now_s() { echo "$NOW"; }
+OBJ[grif-mssql-1]='{"kind": "Pod", "metadata": {"name": "grif-mssql-1", "uid": "uid-a", "ownerReferences": [{"uid": "sts-uid"}]}, "status": {"phase": "Running", "containerStatuses": [{"restartCount": 2}, {"restartCount": 1}]}}'
+promote 1 >/dev/null
+check "a promotion with no answer is remembered: which replica, when, and its pod (uid, restarts)" "1|5000|uid-a|3" "${PENDING_PROMOTION:-}|${PENDING_AT:-}|${PENDING_POD:-}"
+PENDING_PROMOTION=""; PENDING_AT=""; PENDING_POD=""
+pa_reset() { reset; PROMOTED=""; TRIED=""; REFUSES=""; UNANSWERED=""; PENDING_PROMOTION=""; LABELS[grif-mssql-0|$SYNC_LABEL]=true; }
+promote() { TRIED="$TRIED$1"; [[ " $UNANSWERED " = *" $1 "* ]] && return 2; [[ " $REFUSES " != *" $1 "* ]] && PROMOTED=$1; }
 pa_reset; LSNS[0]='A|100'; LSNS[1]='A|200'; promote_any 0 1 >/dev/null
 check "every replica up: the one whose log is furthest, whatever the labels say" "1|1" "$TRIED|$PROMOTED"
 pa_reset; LSNS[0]='A|200'; LSNS[1]='A|200'; LABELS[grif-mssql-1|$LABEL]=primary; promote_any 0 1 >/dev/null
@@ -498,8 +528,32 @@ check "the one furthest ahead refused: not the one behind it, and says so" "1|1|
 
 pa_reset; LSNS[0]='A|200'; LSNS[1]='A|200'; REFUSES="0"; promote_any 0 1 >/dev/null
 check "equal logs, the first refused: the other, whose log is as long" "01|1" "$TRIED|$PROMOTED"
-pa_reset; REPLICAS=3; LSNS[0]='A|100'; LSNS[1]='A|200'; promote_any 0 1 >/dev/null
+pa_reset; LSNS[0]='A|200'; LSNS[1]='A|200'; UNANSWERED="0"; out=$(promote_any 0 1); rc=$?
+check "the first promotion got no answer in time (it may have happened): no other is tried, two primaries could follow" "1|0" "$rc|$(promote_any 0 1 >/dev/null; echo "$TRIED")"
+check "and says the next pass reads the roles" 1 "$([[ "$out" == *"next pass"* ]] && echo 1)"
+pa_reset; LSNS[0]='A|200'; LSNS[1]='A|200'; PENDING_PROMOTION=1; out=$(promote_any 0 1; echo "rc=$?|$TRIED")
+check "an earlier pass's promotion still unknown: no replica is promoted (the frozen one may still take it)" 1 "$([[ "$out" == *"rc=1|" ]] && echo 1)"
+check "and says which one it waits for" 1 "$([[ "$out" == *"grif-mssql-1"* ]] && echo 1)"
+PENDING_PROMOTION=""
+# A log position that can't be read (a frozen server's query cut off) is not "no log": with it unknown, the logs can't be
+# compared, and the labels decide as with a replica down.
+pa_reset; LABELS[grif-mssql-0|$SYNC_LABEL]=false; LSNS[0]='A|100'; LSNS[1]=fail
+check "a replica's log position unreadable: the others are not compared against nothing (one behind would win)" "" "$(candidates 0 1)"
+pa_reset; LSNS[0]='A|100'; LSNS[1]=fail
+check "and the one last seen synchronized is still promoted" 0 "$(candidates 0 1)"
+# Review: with 3 or more replicas, one unreadable position must not drop the comparison among those that can be read.
+pa_reset; REPLICAS=3; LSNS[0]='A|100'; LSNS[1]='A|200'; LSNS[2]=fail
+check "three replicas, one unreadable: one known to be behind another (stale 'synchronized') is not promoted" "" "$(candidates 0 1 2)"
+pa_reset; REPLICAS=3; LSNS[0]='A|100'; LSNS[1]='A|200'; LSNS[2]=fail; LABELS[grif-mssql-1|$SYNC_LABEL]=true
+check "the readable one furthest ahead, last seen synchronized, is" 1 "$(candidates 0 1 2)"
+pa_reset; REPLICAS=3; LSNS[0]='A|100'; LSNS[1]='A|200'; LSNS[2]=fail; LABELS[grif-mssql-2|$SYNC_LABEL]=true
+check "the unreadable one (not known to be behind) still goes by its label, the one behind never" 2 "$(candidates 0 1 2)"
+pa_reset; REPLICAS=3; LSNS[0]='A|100'; LSNS[1]='A|200'; LSNS[2]=fail; LABELS[grif-mssql-0|$LABEL]=primary
+check "not even the last primary, once it is shown to be behind" "" "$(candidates 0 1 2)"
+pa_reset; REPLICAS=3; LSNS[0]='A|200'; LSNS[1]='A|200'; promote_any 0 1 >/dev/null
 check "a replica down (it may be ahead): the labels decide, as before" "0|0" "$TRIED|$PROMOTED"
+pa_reset; REPLICAS=3; LSNS[0]='A|100'; LSNS[1]='A|200'; promote_any 0 1 >/dev/null
+check "but never one shown to be behind another that answers (review: its label can be stale)" "|" "$TRIED|$PROMOTED"
 terminating() { [[ " ${TERMINATING:-} " = *" ${1##*-} "* ]]; }
 pa_reset; TERMINATING=1; LSNS[0]='A|100'; LSNS[1]='A|200'; promote_any 0 1 >/dev/null
 check "a pod being deleted is never promoted, though its log is the longest: the other, last seen synchronized" "0" "$TRIED"
@@ -587,7 +641,9 @@ TF=$(mktemp); FAIL_LOG=$TF
 failed_host() { : >"$TF"; (. "$here/../../files/mssql-ag-controller.sh"; SQLCMD=$FAKE_SQLCMD; SA_PASSWORD=x; FAIL_LOG=$TF FAKE_SQLCMD_MODE=$1 q h1.svc "SELECT 1" >/dev/null 2>&1); cat "$TF"; }
 check "a connection that times out counts against its host" "h1.svc" "$(failed_host timeout)"
 check "so does SQL Server out of memory (error 701)" "h1.svc" "$(failed_host oom)"
+check "so does a query a frozen server never answers" "h1.svc" "$(Q_LIMIT=2 failed_host hang)"
 check "a SQL error that is no sign of a sick server does not" "" "$(failed_host error)"
+check "nor a sqlcmd killed by something other than the clock (the controller's own OOM kill)" "" "$(failed_host killed)"
 trouble() { echo "${1:-$(host 1)}" >"$TF"; note_trouble >/dev/null; }
 tr_reset() { sp_reset; : >"$TF"; }
 tr_reset; NOW=1000; trouble; NOW=1010; trouble
@@ -643,13 +699,15 @@ check "the reconcile makes its pass, then notes the primary's trouble" 1 "$(wrap
 # Stub SQL Servers: the group count each data replica answers (GROUP_ON["<i>"], "fail": its query fails), the
 # witness's (WGROUP), the primary's listing of the witness (WLISTED), and roles (ROLE_OF). Statements are recorded
 # with their host: the ordinal, or w for the witness.
-declare -A GROUP_ON ROLE_OF
+declare -A GROUP_ON ROLE_OF CERT_ON SEQ_OF
 short() { local s=${1%%.*}; if [[ "$s" = "$WITNESS" ]]; then echo w; else echo "${s##*-}"; fi; }
 q() {
   local h v; h=$(short "$1"); record "q $h $2"
   case "$2" in
-    "SELECT 1") return 0 ;;
-    *"sys.certificates"*) echo 1 ;;
+    "SELECT 1") [[ " ${DOWN:-} " = *" $h "* ]] && return 124; return 0 ;;
+    *"GROUP BY ar.replica_server_name"*) printf '%s\n' "${SYNC_ROWS[@]}" ;;
+    *"COUNT(*) FROM sys.certificates"*) v=${CERT_ON[$h]:-1}; [[ "$v" = fail ]] && return 1; echo "$v" ;;
+    *"sequence_number"*) v=${SEQ_OF[$h]:-}; [[ "$v" = fail ]] && return 1; echo "$v" ;;
     *"cluster_type_desc"*) echo "$CT" ;;
     *"FROM sys.availability_groups WHERE name"*)
       if [[ "$h" = w ]]; then v=$WGROUP; else v=${GROUP_ON[$h]:-0}; fi
@@ -662,7 +720,7 @@ q() {
   esac
   return 0
 }
-gr_reset() { rb_reset; reset; GROUP_ON=([0]=1 [1]=1); ROLE_OF=([0]=SECONDARY [1]=PRIMARY); WGROUP=1; WLISTED=1; }
+gr_reset() { rb_reset; reset; CERT_ON=(); SEQ_OF=(); GROUP_ON=([0]=1 [1]=1); ROLE_OF=([0]=SECONDARY [1]=PRIMARY); WGROUP=1; WLISTED=1; DOWN=""; SYNC_ROWS=(); PENDING_PROMOTION=""; }
 run_rp() { (reconcile_pass >/dev/null 2>&1); }
 WJOINS="ADD REPLICA ON N'grif-mssql-w-0'|q w ALTER AVAILABILITY GROUP \[grif\] JOIN"
 gr_reset; AUTO=0; GROUP_ON=([0]=0 [1]=0); ROLE_OF=(); run_rp
@@ -679,6 +737,108 @@ gr_reset; WLISTED=fail; run_rp
 check "the primary's listing of the witness failed: not added" 0 "$(call_lines | grep -c "ADD REPLICA ON N'grif-mssql-w-0'")"
 gr_reset; WGROUP=fail; run_rp
 check "the witness's own group query failed: not told to join" 0 "$(call_lines | grep -c 'q w ALTER AVAILABILITY GROUP \[grif\] JOIN')"
+
+# --- "is it there" for the certificate, and the split brain's sequence numbers: a query that fails is no answer ---
+gr_reset; AUTO=0; CERT_ON=([0]=0 [1]=fail); run_rp
+check "the first replica has no certificate, another's query failed (it may have it): no new one made" 0 "$(call_lines | grep -c 'CREATE CERTIFICATE ag_cert WITH SUBJECT')"
+gr_reset; AUTO=0; CERT_ON=([0]=0 [1]=0); run_rp
+check "every replica answers without one (a first deploy): made on the first" 1 "$(call_lines | grep -c '^q 0 .*CREATE CERTIFICATE ag_cert WITH SUBJECT')"
+gr_reset; AUTO=0; CERT_ON=([0]=1 [1]=fail); run_rp
+check "a replica whose certificate query failed is not given a copy (it may have one)" 0 "$(call_lines | grep -c '^q 1 .*CREATE CERTIFICATE ag_cert FROM BINARY')"
+gr_reset; AUTO=0; CERT_ON=([0]=1 [1]=0); run_rp
+check "one that answers without it gets the copy" 1 "$(call_lines | grep -c '^q 1 .*CREATE CERTIFICATE ag_cert FROM BINARY')"
+gr_reset; ROLE_OF=([0]=PRIMARY [1]=PRIMARY); SEQ_OF=([0]=7 [1]=5); run_rp
+check "two primaries, the sequence numbers read: the older one restarted" 1 "$(call_lines | grep -c '^api DELETE grif-mssql-1$')"
+gr_reset; ROLE_OF=([0]=PRIMARY [1]=PRIMARY); SEQ_OF=([0]=fail [1]=5); run_rp
+check "two primaries, one's sequence number unreadable (it may be the newer): neither restarted" 0 "$(call_lines | grep -c '^api DELETE')"
+
+# Review: in manual mode the sequence number is never needed: one that can't be read still labels both conflict.
+gr_reset; AUTO=0; ROLE_OF=([0]=PRIMARY [1]=PRIMARY); SEQ_OF=([0]=fail [1]=5)
+(label() { record "label $1 $2"; }; reconcile_pass >/dev/null 2>&1)
+check "manual, two primaries, a sequence number unreadable: both labeled conflict, so clients stop writing to either" \
+  "label grif-mssql-0 conflict|label grif-mssql-1 conflict" "$(call_lines | grep '^label' | paste -sd'|')"
+gr_reset; AUTO=0; ROLE_OF=([0]=PRIMARY [1]=PRIMARY); SEQ_OF=([0]=7 [1]=5)
+(label() { record "label $1 $2"; }; reconcile_pass >/dev/null 2>&1)
+check "manual, two primaries, both read: conflict, as before" "label grif-mssql-0 conflict|label grif-mssql-1 conflict" "$(call_lines | grep '^label' | paste -sd'|')"
+
+# Review: a replica that doesn't answer may hold the only certificate (the others rebuilt): none is made then.
+gr_reset; AUTO=0; CERT_ON=([0]=0); DOWN=1; run_rp
+check "the first replica answers without the certificate, another doesn't answer (it may hold it): none made" 0 "$(call_lines | grep -c 'CREATE CERTIFICATE ag_cert WITH SUBJECT')"
+check "and says why" 1 "$(gr_reset; AUTO=0; CERT_ON=([0]=0); DOWN=1; reconcile_pass 2>&1 | grep -c 'not making it')"
+
+# --- a promotion with no answer (PENDING_PROMOTION): no other replica is promoted until it is settled ---
+gr_reset; REPLICAS=3; GROUP_ON=([0]=1 [1]=1 [2]=1); ROLE_OF=([0]=SECONDARY [1]=PRIMARY); DOWN=2; SYNC_ROWS=("grif-mssql-0|0")
+TERMINATING=1; PENDING_PROMOTION=2
+(promote() { record "promote $1"; }; pending_promotion() { :; }; reconcile_pass >/dev/null 2>&1)
+check "the primary stopping while another replica's promotion is unknown: no handover (two could end up primary)" 0 "$(call_lines | grep -c '^promote')"
+gr_reset; REPLICAS=3; GROUP_ON=([0]=1 [1]=1 [2]=1); ROLE_OF=([0]=SECONDARY [1]=PRIMARY); DOWN=2; SYNC_ROWS=("grif-mssql-0|0")
+TERMINATING=1
+(promote() { record "promote $1"; }; reconcile_pass >/dev/null 2>&1)
+check "and with none pending, the handover goes ahead" 1 "$(call_lines | grep -c '^promote 0$')"
+unset TERMINATING
+check "the reconcile settles a pending promotion with the replica's role, once the roles are read" 1 \
+  "$(r=$(declare -f reconcile_pass); r=${r#*'SELECT role_desc'}; [[ "$r" == *'pending_promotion "'* ]] && echo 1)"
+# pending_promotion <the pending replica's role this pass, empty if it wasn't read>, in this shell (its state is kept).
+ppod() { # uid restarts [phase] [deletionTimestamp]
+  local del=""; [[ -n "${4:-}" ]] && del=", \"deletionTimestamp\": \"$4\""
+  printf '{"kind": "Pod", "metadata": {"name": "grif-mssql-1", "uid": "%s"%s, "ownerReferences": [{"uid": "sts-uid"}]}, "status": {"phase": "%s", "containerStatuses": [{"restartCount": %s}]}}' "$1" "$del" "${3:-Running}" "$2"
+}
+pp_reset() { rb_reset; NOW=5100; PENDING_PROMOTION=1; PENDING_AT=5000; PENDING_POD="uid-a|3"; PENDING_RESTARTED=""; OBJ[grif-mssql-1]=$(ppod uid-a 3); }
+run_pp() { local log; log=$(mktemp); pending_promotion "$1" >"$log"; OUT=$(<"$log"); rm -f "$log"; }
+pp_reset; run_pp SECONDARY
+check "its role read as SECONDARY: settled, the others may be promoted again" "" "$PENDING_PROMOTION"
+pp_reset; run_pp PRIMARY
+check "read as PRIMARY: settled (it is the primary)" "" "$PENDING_PROMOTION"
+pp_reset; run_pp ""
+check "its role not read, its pod the same: still pending, nothing done" "1|" "$PENDING_PROMOTION|$(changes)"
+check "and says no other is promoted" 1 "$([[ "$OUT" == *"grif-mssql-1"*"no other replica is promoted"* ]] && echo 1)"
+pp_reset; run_pp RESOLVING
+check "RESOLVING is no answer either" 1 "$PENDING_PROMOTION"
+pp_reset; OBJ[grif-mssql-1]=$(ppod uid-a 4); run_pp ""
+check "its SQL Server restarted (the container's restart count): the statement died with it, settled" "" "$PENDING_PROMOTION"
+pp_reset; OBJ[grif-mssql-1]=$(ppod uid-b 0); run_pp ""
+check "its pod made again (another uid): settled" "" "$PENDING_PROMOTION"
+pp_reset; unset "OBJ[grif-mssql-1]"; run_pp ""
+check "its pod gone: settled" "" "$PENDING_PROMOTION"
+pp_reset; ERR[GET grif-mssql-1]=1; NOW=9000; run_pp ""
+check "its pod can't be read: still pending, nothing done" "1|" "$PENDING_PROMOTION|$(changes)"
+# Never deadlocked: a replica that stays without an answer for PENDING_RESTART_AFTER (300 s) more is restarted once,
+# which ends the statement, and its new pod settles it.
+pp_reset; NOW=5299; run_pp ""
+check "no answer for under five more minutes: left" "" "$(changes)"
+NOW=5300; run_pp ""
+check "five minutes: its pod restarted, so the statement can't still run" "api DELETE grif-mssql-1|1" "$(changes)|$PENDING_PROMOTION"
+check "and says so" 1 "$([[ "$OUT" == *"Restarting grif-mssql-1"* ]] && echo 1)"
+: >"$CALLS_LOG"; OBJ[grif-mssql-1]=$(ppod uid-a 3); NOW=5400; run_pp ""
+check "not restarted twice while the first restart is still going" "" "$(changes)"
+OBJ[grif-mssql-1]=$(ppod uid-b 0); run_pp ""
+check "its new pod settles it" "" "$PENDING_PROMOTION"
+pp_reset; OBJ[grif-mssql-1]=$(ppod uid-a 3 Running 2026-01-01T00:00:00Z); NOW=5300; run_pp ""
+check "a pod already being deleted is not deleted again" "" "$(changes)"
+pp_reset; PENDING_POD=""; NOW=5300; run_pp ""; OBJ[grif-mssql-1]=$(ppod uid-b 0); run_pp ""
+check "its pod unread when the promotion was made: restarted on time all the same, and the new pod settles it" "" "$PENDING_PROMOTION"
+PENDING_PROMOTION=""
+
+# --- adding a database: its full backup (BACKUP TO NUL) reads the whole database, so it runs beside the loop ---
+q() {
+  record "q $2 FAIL_LOG=${FAIL_LOG:-} T=${QUERY_TIMEOUT:-}"
+  case "$2" in
+    *"FROM sys.databases"*) echo db1 ;;
+    *BACKUP*) sleep 2 ;;
+  esac
+  return 0
+}
+: >"$CALLS_LOG"; ADDING=(); SECONDS=0; FAIL_LOG=/tmp/not-used
+add_databases primary-host >/dev/null; add_databases primary-host >/dev/null; elapsed=$SECONDS; wait
+check "a database's add doesn't hold up the pass (a primary frozen meanwhile is still failed over)" 1 "$((elapsed < 2))"
+check "and one still running isn't started again by the next pass" 1 "$(call_lines | grep -c BACKUP)"
+add_databases primary-host >/dev/null; wait
+check "once it has ended (killed at its limit, or failed), the next pass starts it again" 2 "$(call_lines | grep -c BACKUP)"
+check "its limit is its own, 6 h, and running out of it doesn't count against the primary" 1 "$(call_lines | grep BACKUP | head -1 | grep -c 'FAIL_LOG= T=21600$')"
+: >"$CALLS_LOG"; ADD_DATABASE_TIMEOUT=7200 add_databases primary-host >/dev/null; wait
+check "ADD_DATABASE_TIMEOUT sets it" 1 "$(call_lines | grep BACKUP | grep -c 'T=7200$')"
+unset FAIL_LOG
+check "the reconcile adds databases through add_databases" 1 "$(declare -f reconcile_pass | grep -c 'add_databases "$ph"')"
 
 # --- seeding: granted when a replica needs it, not on every pass (each grant starts a seeding operation) ---
 seed() { : >"$CALLS_LOG"; MISSING=$1; grant_seeding h "$2"; call_lines | grep -c "GRANT CREATE ANY DATABASE"; }
