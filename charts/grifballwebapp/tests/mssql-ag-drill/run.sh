@@ -165,10 +165,12 @@ start_controller 20
 wait_for 300 "healthy again" healthy
 [[ "$(rows "$(primary)")" = 3 ]] && ok "no row lost" || fail "rows: $(rows "$(primary)")"
 
-echo "--- 4. left alone, no seeding operations"
+echo "--- 4. left alone, no seeding operations and no new permission caches"
+caches() { sql "$(primary)" "SELECT COUNT(*) FROM sys.dm_os_memory_cache_counters WHERE type = 'USERSTORE_TOKENPERM'"; }
 seedings() { docker exec "$(primary)" grep -ac 'Transitioning from \[PENDING\]' /var/opt/mssql/log/errorlog || true; }
-sleep 30; before=$(seedings); sleep 60; after=$(seedings)
+sleep 30; before=$(seedings); caches_before=$(caches); sleep 60; after=$(seedings); caches_after=$(caches)
 [[ "$before" = "$after" ]] && ok "no new seeding operations" || fail "seeding operations went from $before to $after in a minute"
+[[ "$caches_after" -le "$caches_before" ]] && ok "no new permission caches" || fail "permission caches went from $caches_before to $caches_after in a minute"
 
 [[ $failures -eq 0 ]] || die "$failures failed"
 echo "all passed"

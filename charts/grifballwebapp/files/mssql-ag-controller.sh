@@ -96,6 +96,7 @@ cert_hex() { q "$1" "SELECT CONVERT(varchar(max), CERTENCODED(CERT_ID('ag_cert')
 key_hex() { q "$1" "SELECT CONVERT(varchar(max), CERTPRIVATEKEY(CERT_ID('ag_cert'), '$PW_SQL'), 1)"; }
 
 # The certificate (copied from host $1), its login and the mirroring endpoint on host $2, with endpoint role $3.
+# The connect permission only when missing: SQL Server keeps a new permission cache for every GRANT, and never frees it.
 endpoint() {
   local src=$1 h=$2 role=$3 cert key
   if [[ "$(q "$h" "SELECT COUNT(*) FROM sys.certificates WHERE name = 'ag_cert'")" != 1 ]]; then
@@ -104,7 +105,7 @@ endpoint() {
   fi
   q "$h" "IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = 'ag_login') CREATE LOGIN ag_login FROM CERTIFICATE ag_cert;
 IF NOT EXISTS (SELECT 1 FROM sys.database_mirroring_endpoints) CREATE ENDPOINT Hadr_endpoint STATE = STARTED AS TCP (LISTENER_PORT = 5022) FOR DATABASE_MIRRORING (ROLE = $role, AUTHENTICATION = CERTIFICATE ag_cert, ENCRYPTION = REQUIRED ALGORITHM AES);
-GRANT CONNECT ON ENDPOINT::Hadr_endpoint TO ag_login"
+IF NOT EXISTS (SELECT 1 FROM sys.server_permissions p JOIN sys.endpoints e ON e.endpoint_id = p.major_id JOIN sys.server_principals s ON s.principal_id = p.grantee_principal_id WHERE p.class = 105 AND p.permission_name = 'CONNECT' AND p.state = 'G' AND e.name = 'Hadr_endpoint' AND s.name = 'ag_login') GRANT CONNECT ON ENDPOINT::Hadr_endpoint TO ag_login"
 }
 
 # The role label for a replica in role $1: primary, secondary, or unknown (no role, RESOLVING, a failed join),
