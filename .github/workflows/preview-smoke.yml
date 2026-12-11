@@ -13,7 +13,7 @@ name: Preview smoke tests
 #   but never serves the head commit fails.
 # - Run by hand (workflow_dispatch) against any preview URL, without waiting for a commit.
 # - Not on `opened`: a PR opened with the label also fires `labeled` for it, the same second, and that run is the one.
-#   With both, one cancelled the other (the concurrency group below), and the cancelled run showed on the badge as a
+#   With both, one canceled the other (the concurrency group below), and the canceled run showed on the badge as a
 #   failure. A PR opened without the label has nothing to test until it gets it.
 on:
   pull_request:
