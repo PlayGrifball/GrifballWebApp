@@ -14,14 +14,14 @@ api() {
     return 8
   fi
   case "$method" in
-    GET) pod_json "$pod" ;;
+    GET) pod_locked "$pod" pod_json "$pod" ;;
     PATCH)
       [[ "$body" =~ \"grif\.playgrifball\.com/([a-z-]+)\":\"([a-z]*)\" ]] || return 0
       pod_locked "$pod" pod_label "$pod" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
-      pod_json "$pod" ;;
+      pod_locked "$pod" pod_json "$pod" ;;
     DELETE)
-      # The API's default grace period for a pod, 30 s, unless the DeleteOptions give one.
-      grace=30; [[ "$body" =~ \"gracePeriodSeconds\":([0-9]+) ]] && grace=${BASH_REMATCH[1]}
+      # The DeleteOptions' grace period, else (empty) the pod's own, as the API does.
+      grace=""; [[ "$body" =~ \"gracePeriodSeconds\":([0-9]+) ]] && grace=${BASH_REMATCH[1]}
       pod_locked "$pod" pod_delete "$pod" "$grace" ;;
     *) return 1 ;;
   esac

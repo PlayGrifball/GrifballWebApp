@@ -7,8 +7,12 @@
 #      with no labels. SQL Server must refuse the standby, and the controller must promote the copy with every commit;
 #   3. dropping out again and again, too briefly to fail over: the controller restarts it, and (its pod terminating,
 #      as in Kubernetes) hands the role over to the standby before it stops;
-#   4. left alone, it starts no seeding operations.
+#   4. left alone, it starts no seeding operations and makes no permission caches.
 # Its metrics (METRICS_DIR) must say what it did: the promotion, the queries that got no answer, the drops and restart.
+# The Kubernetes API is pods.sh's stand-in, and a background kubelet (kubelet) serves its deletions as a cluster
+# would: preStop, stop within the grace period, the next incarnation. Each step must ask for exactly the deletions it
+# should (deletions_of): the old primary's in steps 1 and 1b, the sick primary's in step 3, none otherwise.
+# Tests of the parts that need no SQL Server: unit.sh.
 # Needs Docker and yq (mikefarah). About a quarter of an hour.
 #   bash charts/grifballwebapp/tests/mssql-ag-drill/run.sh
 set -euo pipefail
@@ -18,14 +22,24 @@ image=$(yq '.mssql.image.repository + ":" + .mssql.image.tag' "$chart/values.yam
 net=ag-drill
 pw="Sa1-$(openssl rand -hex 12)"
 pods=(grif-mssql-0 grif-mssql-1 grif-mssql-w-0)
+# The pod's terminationGracePeriodSeconds, and its preStop's wait for the hand-over: half of it, as the chart's.
+termination_grace=$(yq '.mssql.terminationGracePeriodSeconds' "$chart/values.yaml")
 failures=0
+. "$here/checks.sh"
+# The kubelet (background, kubelet()): its process, the file it reports a failure in, and the pods' locks (locks/<pod>)
+# run.sh holds while it pauses, stops or starts a pod itself.
+KUBELET_PID=""
+work=$(mktemp -d)
+mkdir -p "$work/locks"
 
 cleanup() {
+  [[ -z "$KUBELET_PID" ]] || kill "$KUBELET_PID" 2>/dev/null || true
   # A pass held (step 1) let go first, should the controller outlive this script (it is removed next).
   docker exec controller touch /state/release >/dev/null 2>&1 || true
   docker rm -f "${pods[@]}" controller >/dev/null 2>&1 || true
   docker volume rm -f ag-drill-state >/dev/null 2>&1 || true
   docker network rm "$net" >/dev/null 2>&1 || true
+  rm -rf "$work"
 }
 trap cleanup EXIT
 ok() { echo "ok: $1"; }
@@ -75,46 +89,73 @@ role() { sql "$1" "SELECT role_desc FROM sys.dm_hadr_availability_replica_states
 primary() { local p; for p in grif-mssql-0 grif-mssql-1; do [[ "$(role "$p")" = PRIMARY ]] && { echo "$p"; return; }; done; }
 other() { [[ "$1" = grif-mssql-0 ]] && echo grif-mssql-1 || echo grif-mssql-0; }
 
-# The chart's preStop, for a data replica with automatic failover: a primary waits (up to half the grace period) for
-# the controller to hand its role over, then SQL Server shuts down. The witness just shuts down.
+# The chart's preStop (templates/mssql.yaml, with automatic failover): a primary waits, up to half the pod's
+# terminationGracePeriodSeconds, for the controller to hand its role over, then SQL Server shuts down. The witness's
+# (templates/mssql-ag.yaml) just shuts down.
 prestop() {
-  local wait=$(($2 / 2)) script
+  local script
   # shellcheck disable=SC2016 # expanded in the container
-  script='export SQLCMDPASSWORD="$MSSQL_SA_PASSWORD"; i=0; while [ "$i" -lt '"$wait"' ] && /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -h -1 -W -b -Q "SET NOCOUNT ON; SELECT role_desc FROM sys.dm_hadr_availability_replica_states WHERE is_local = 1" | grep -qx PRIMARY; do sleep 2; i=$((i + 2)); done; /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -b -Q "SHUTDOWN"'
+  script='export SQLCMDPASSWORD="$MSSQL_SA_PASSWORD"; i=0; while [ "$i" -lt '"$((termination_grace / 2))"' ] && /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -h -1 -W -b -Q "SET NOCOUNT ON; SELECT role_desc FROM sys.dm_hadr_availability_replica_states WHERE is_local = 1" | grep -qx PRIMARY; do sleep 2; i=$((i + 2)); done; /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -b -Q "SHUTDOWN"'
   # shellcheck disable=SC2016
   [[ "$1" = grif-mssql-w-0 ]] && script='SQLCMDPASSWORD="$MSSQL_SA_PASSWORD" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -b -Q "SHUTDOWN"'
-  timeout "$2" docker exec "$1" sh -c "$script" >/dev/null 2>&1 || true
+  timeout "$2" docker exec "$1" sh -c "$script" >/dev/null 2>&1
 }
-# The kubelet and the StatefulSet, for each pod whose incarnation is terminating: its preStop and the stop within its
-# grace period, its container started again, then the next incarnation (a new uid, no labels). Each served once: the
-# incarnation it served is no longer current, and a DELETE of it is never served again.
-serve_deletes() {
-  local p uid grace
-  for p in "${pods[@]}"; do
-    read -r uid grace <<< "$(standin deleting "$p" 2>/dev/null)"
-    [[ -n "${uid:-}" ]] || continue
-    echo "(the controller deleted $p: incarnation $uid stops within ${grace}s, and the next starts)"
-    prestop "$p" "$grace"
-    docker restart -t "$grace" "$p" >/dev/null
-    standin replace "$p" "$uid" served || die "incarnation $uid of $p was served, but another was current"
+# The kubelet and the StatefulSet for pod $1, when its incarnation is terminating. As Kubernetes: the preStop and the
+# stop share the deletion's grace period, counted from when the kubelet sees it; a preStop still running when it runs
+# out is cut off, and the container gets SIGTERM and, after a one-off 2 s more, SIGKILL. Then the next incarnation (a
+# new uid, no labels), then its container starts.
+serve() {
+  local p=$1 uid grace start left how rc
+  read -r uid grace <<< "$(standin deleting "$p" 2>/dev/null)"
+  [[ -n "${uid:-}" ]] || return 0
+  echo "(kubelet: $p's incarnation $uid deleted, ${grace}s to stop)"
+  start=$SECONDS
+  if prestop "$p" "$grace"; then how="its preStop done in $((SECONDS - start))s"
+  else
+    rc=$?
+    how="its preStop ended with $rc after $((SECONDS - start))s"
+    ((rc != 124)) || how="its preStop cut off at ${grace}s"
+  fi
+  left=$((grace - (SECONDS - start)))
+  ((left > 0)) || left=2
+  docker stop -t "$left" "$p" >/dev/null || { echo "stopping $p failed" > "$work/kubelet-failed"; return 1; }
+  standin replace "$p" "$uid" served || { echo "incarnation $uid of $p was served, but another was current" > "$work/kubelet-failed"; return 1; }
+  docker start "$p" >/dev/null || { echo "starting $p again failed" > "$work/kubelet-failed"; return 1; }
+  echo "(kubelet: $p's incarnation $uid stopped in $((SECONDS - start))s, $how; the next started)"
+}
+# The kubelet, in the background from the controller's start: every second, each pod whose incarnation is terminating
+# is served, so the grace period runs from the DELETE as in a cluster. Not a pod run.sh holds (hold, release) while it
+# pauses, stops or starts it itself: that one is served once it lets go.
+kubelet() {
+  local p
+  while :; do
+    for p in "${pods[@]}"; do
+      ( flock -n 9 || exit 0; serve "$p" ) 9>"$work/locks/$p" || true
+    done
+    sleep 1
   done
 }
-# Every deletion the stand-in was asked for served exactly once (deletions.log: "<uid> asked", "<uid> served").
-deletions_served() {
-  local log uid bad=""
-  serve_deletes
-  log=$(docker exec controller cat /state/deletions.log 2>/dev/null || true)
-  echo "--- deletions"; printf '%s\n' "$log"
-  for uid in $(awk '$2 == "asked" { print $1 }' <<< "$log"); do
-    [[ "$(awk -v u="$uid" '$1 == u && ($2 == "served" || $2 == "replaced") { n++ } END { print n + 0 }' <<< "$log")" = 1 ]] || bad="$bad $uid"
-  done
-  [[ -z "$bad" ]] && ok "every deletion served exactly once" || fail "deletions not served exactly once:$bad"
+declare -A HELD=()
+hold() { local fd; exec {fd}>"$work/locks/$1"; flock "$fd"; HELD[$1]=$fd; }
+release() { local fd=${HELD[$1]}; flock -u "$fd"; exec {fd}>&-; unset "HELD[$1]"; }
+# No deletion waiting for the kubelet.
+none_pending() { local p; for p in "${pods[@]}"; do [[ -z "$(standin deleting "$p" 2>/dev/null)" ]] || return 1; done; }
+# The deletions step $1 asked for: exactly one of pod $2's incarnations (none when $2 is empty), served once, never
+# asked again (checks.sh); then the next step's mark ($3).
+deletions_of() {
+  local bad
+  wait_for $((termination_grace + 30)) "step $1's deletions served" none_pending
+  bad=$(step_deletions "$(docker exec controller cat /state/deletions.log 2>/dev/null)" "$1" "$2")
+  local want=none
+  [[ -z "$2" ]] || want="one of $2, served once"
+  [[ -z "$bad" ]] && ok "step $1's deletions: $want" || fail "step $1's deletions: $bad"
+  [[ -z "${3:-}" ]] || standin mark "$3" || die "marking step $3's deletions"
 }
-# wait_for <seconds> <what> <command...>: until the command succeeds, restarting deleted pods meanwhile.
+# wait_for <seconds> <what> <command...>: until the command succeeds (the kubelet failing ends it).
 wait_for() {
   local end=$((SECONDS + $1)) what=$2; shift 2
   while ((SECONDS < end)); do
-    serve_deletes
+    [[ ! -s "$work/kubelet-failed" ]] || die "the kubelet: $(<"$work/kubelet-failed")"
     "$@" && { ok "$what"; return 0; }
     sleep 3
   done
@@ -135,17 +176,22 @@ rows() { sql "$1" "SELECT COUNT(*) FROM Drill.dbo.T"; }
 # A write as the app makes one: tried until it is taken (a database takes a moment to open after a failover).
 insert() { sql "$1" "INSERT Drill.dbo.T VALUES ($2)" >/dev/null 2>&1; }
 
+# The controller replaced, never while the kubelet serves a deletion (it needs the stand-in, in this container).
 start_controller() {
+  local q
+  for q in "${pods[@]}"; do hold "$q"; done
   docker rm -f controller >/dev/null 2>&1 || true
   docker volume create ag-drill-state >/dev/null
   docker create --name controller --network "$net" -v ag-drill-state:/state --user root --entrypoint bash \
     -e STS=grif-mssql -e SVC=sqlserver-replicas -e NAMESPACE=drill -e AG=grif -e MODE=SYNCHRONOUS_COMMIT \
     -e LABEL=grif.playgrifball.com/mssql-role -e SA_PASSWORD="$pw" -e REPLICAS=2 -e AUTO=1 -e AFTER="$1" \
     -e WITNESS=grif-mssql-w-0 -e WITNESS_SVC=witness -e INTERVAL=5 -e SICK_INTERVAL=60 -e METRICS_DIR=/tmp/metrics \
+    -e TERMINATION_GRACE="$termination_grace" \
     "$image" /drill/controller.sh >/dev/null
   docker cp "$here/." controller:/drill
   docker cp "$chart/files/mssql-ag-controller.sh" controller:/drill/
   docker start controller >/dev/null
+  for q in "${pods[@]}"; do release "$q"; done
 }
 start_sql() {
   local svc=sqlserver-replicas
@@ -172,6 +218,9 @@ for p in "${pods[@]}"; do
   done
 done
 start_controller 20
+standin mark setup || die "marking the setup's deletions"
+kubelet &
+KUBELET_PID=$!
 
 echo "--- the controller makes the group"
 wait_for 240 "a primary, labeled" is_primary grif-mssql-0
@@ -179,6 +228,7 @@ sql grif-mssql-0 "CREATE DATABASE Drill"
 wait_for 240 "the database in the group, the standby synchronized" healthy
 sql grif-mssql-0 "CREATE TABLE Drill.dbo.T (i int)"
 wait_for 60 "a row written" insert grif-mssql-0 1
+deletions_of setup "" 1
 
 echo "--- 1. the primary freezes, mid-pass"
 # Frozen as the controller asks it which standbys are synchronized: that query fails, and the standby's label must stay
@@ -188,7 +238,7 @@ p=$(primary); s=$(other "$p")
 held() { docker exec controller test -e /state/held; }
 docker exec controller bash -c 'rm -f /state/held /state/release; echo synchronization > /state/hold'
 wait_for 60 "a pass reaches the standbys' synchronization" held
-docker pause "$p" >/dev/null
+hold "$p"; docker pause "$p" >/dev/null
 docker exec controller touch /state/release
 wait_for 180 "the standby takes over" is_primary "$s"
 logs=$(docker logs controller 2>&1)
@@ -199,19 +249,22 @@ wait_for 90 "the new primary takes writes" insert "$s" 2
 wait_for 60 "metrics: the promotion counted" metric_ge promotions_total "replica=\"$s\",trigger=\"failover\",result=\"promoted\"" 1
 wait_for 30 "metrics: queries to the frozen primary that failed or got no answer" metric_ge queries_total "replica=\"$p\",result=\"(no_answer|connection_error)\"" 1
 wait_for 30 "metrics: passes finishing" metric_ge passes_total "" 3
-docker unpause "$p" >/dev/null
+docker unpause "$p" >/dev/null; release "$p"
 wait_for 300 "the old primary rejoins, synchronized" healthy
 [[ "$(rows "$s")" = 2 ]] && ok "no row lost" || fail "rows: $(rows "$s")"
+# The controller restarts the old primary (it still claims the role): its pod, once.
+deletions_of 1 "$p" 1b
 
 echo "--- 1b. the primary freezes again, wherever the controller's passes are"
 # Not held: between passes or in one, as a real freeze lands.
 p=$(primary); s=$(other "$p")
 serves() { [[ "$(rows "$1")" = "$2" ]]; }
-docker pause "$p" >/dev/null
+hold "$p"; docker pause "$p" >/dev/null
 wait_for 180 "the standby takes over" is_primary "$s"
 wait_for 90 "the new primary serves every row" serves "$s" 2
-docker unpause "$p" >/dev/null
+docker unpause "$p" >/dev/null; release "$p"
 wait_for 300 "the old primary rejoins, synchronized" healthy
+deletions_of 1b "$p" 2
 
 echo "--- 2. a standby behind but labeled synchronized, the primary back with no labels"
 # A failover delay longer than the primary's restart: both answer when the controller has to choose, as after the
@@ -219,6 +272,8 @@ echo "--- 2. a standby behind but labeled synchronized, the primary back with no
 # promoted on its label, and SQL Server accepts it whether or not it has every commit.)
 start_controller 120
 p=$(primary); s=$(other "$p")
+# Both pods held from the kubelet while this step pauses, stops and starts them itself.
+hold "$p"; hold "$s"
 echo "($p: $(state "$p"); $s: $(state "$s"); pausing $s at $(date +%T))"
 docker pause "$s" >/dev/null
 sleep 25
@@ -226,10 +281,11 @@ wait_for 60 "the primary commits without its standby" insert "$p" 3
 docker stop -t 30 "$p" >/dev/null
 docker unpause "$s" >/dev/null
 echo "($p stopped, $s unpaused at $(date +%T): $(state "$s"))"
-set_label "$s" mssql-synchronized true
+set_label "$s" mssql-synchronized true || die "labeling $s synchronized"
 # The pod made again, as after the outage: its next incarnation, with no labels.
-standin replace "$p" "$(standin uid "$p")" replaced
+uid=$(standin uid "$p") && standin replace "$p" "$uid" replaced || die "making $p's next incarnation"
 docker start "$p" >/dev/null
+release "$s"; release "$p"
 # What SQL Server reports of the restarted primary, while it is RESOLVING and the standby is not: for the controller's choice.
 for i in 1 2 3; do
   sleep 20
@@ -243,6 +299,7 @@ wait_for 400 "the copy with every commit is primary again" is_primary "$p"
 [[ "$(rows "$p")" = 3 ]] && ok "no row lost" || fail "rows: $(rows "$p")"
 start_controller 20
 wait_for 300 "healthy again" healthy
+deletions_of 2 "" 3
 
 echo "--- 3. the primary keeps dropping out, too briefly to fail over: three drops, the controller restarts it"
 # The controller counts a drop on a pass that the drop stalls, once its queries to the primary fail, and at most one
@@ -263,7 +320,7 @@ for n in 1 2 3; do
   until (($(drops) >= n)); do
     ((SECONDS < end)) || die "drop $n counted (not within the time, $tries drops)"
     tries=$((tries + 1))
-    docker pause "$p" >/dev/null; echo "(drop $n, try $tries, $(date +%T))"; sleep 30; docker unpause "$p" >/dev/null
+    hold "$p"; docker pause "$p" >/dev/null; echo "(drop $n, try $tries, $(date +%T))"; sleep 30; docker unpause "$p" >/dev/null; release "$p"
     # The pass it stalled ends in its timeouts, and counts it
     for i in $(seq 1 20); do (($(drops) >= n)) && break; sleep 3; done
   done
@@ -280,28 +337,21 @@ wait_for 60 "the role handed over to the standby before the sick primary stopped
 start_controller 20
 wait_for 300 "healthy again" healthy
 [[ "$(rows "$(primary)")" = 3 ]] && ok "no row lost" || fail "rows: $(rows "$(primary)")"
+# The sick primary's pod deleted once, never again while it stopped.
+deletions_of 3 "$p" 4
 
 echo "--- 4. left alone, no seeding operations and no new permission caches"
-caches() { sql "$(primary)" "SELECT COUNT(*) FROM sys.dm_os_memory_cache_counters WHERE type = 'USERSTORE_TOKENPERM'"; }
-# Which they are, should their number grow.
-cache_names() { sql "$(primary)" "SELECT name FROM sys.dm_os_memory_cache_counters WHERE type = 'USERSTORE_TOKENPERM' ORDER BY name" 2>&1 || true; }
+cache_names() { sql "$(primary)" "SELECT name FROM sys.dm_os_memory_cache_counters WHERE type = 'USERSTORE_TOKENPERM' ORDER BY name"; }
 seedings() { docker exec "$(primary)" grep -ac 'Transitioning from \[PENDING\]' /var/opt/mssql/log/errorlog || true; }
-sleep 30; before=$(seedings); caches_before=$(caches); names_before=$(cache_names); sleep 60; after=$(seedings); caches_after=$(caches)
+drill_id=$(sql "$(primary)" "SELECT DB_ID(N'Drill')") || die "reading Drill's database id"
+sleep 30; before=$(seedings); names_before=$(cache_names) || die "reading the permission caches"
+sleep 60; after=$(seedings); names_after=$(cache_names) || die "reading the permission caches"
 [[ "$before" = "$after" ]] && ok "no new seeding operations" || fail "seeding operations went from $before to $after in a minute"
-# SQL Server's own: its usage data service (SQLServerCEIP, which free editions can't turn off) reads each database
-# on its own schedule, and its first read of one leaves an access-check cache for it (ACRUserStore-<id>-<database
-# id>-0): after step 3's hand-over, one each for msdb, Drill and the resource database within about 2.5 minutes,
-# then no more (sampled every 15 s for 5 minutes). Any other new cache, or a second for a database, is the
-# controller's, as when it granted on every pass.
-new=$(comm -13 <(sort <<< "$names_before") <(cache_names | sort))
-mine=$(grep -vE '^ACRUserStore-[0-9]+-[0-9]+-0$' <<< "$new" || true)
-twice=$(grep -E '^ACRUserStore-[0-9]+-[0-9]+-0$' <<< "$new" | cut -d- -f3 | sort | uniq -d || true)
-if [[ -z "$mine$twice" ]]; then
-  ok "no new permission caches but SQL Server's own (${new:+one a database: }$(paste -sd, <<< "$new"))"
-else
-  fail "permission caches went from $caches_before to $caches_after in a minute; new: $(paste -sd, <<< "$new")"
-fi
-
-deletions_served
+# Only SQL Server's own: one first-read cache each of msdb (4), Drill and database 32761, never master (checks.sh).
+mine=$(new_caches "$names_before" "$names_after" 4 "$drill_id" 32761)
+new=$(comm -13 <(sort <<< "$names_before") <(sort <<< "$names_after") | paste -sd,)
+[[ -z "$mine" ]] && ok "no new permission caches but SQL Server's own${new:+ ($new)}" \
+  || fail "new permission caches in a minute that are not SQL Server's own: $mine (all new: $new)"
+deletions_of 4 ""
 [[ $failures -eq 0 ]] || die "$failures failed"
 echo "all passed"
