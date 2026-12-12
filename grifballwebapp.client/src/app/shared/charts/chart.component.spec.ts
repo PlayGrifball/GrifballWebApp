@@ -51,9 +51,13 @@ describe('ChartComponent', () => {
     fail('the chart was not drawn as expected');
   }
 
+  // Each spec starts at the top of the page, with no scroll going on: a smooth scroll an earlier spec started (in any
+  // file) goes on after it, and would bring a chart 'below' near the screen. An instant scroll ends one.
+  beforeEach(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+
   afterEach(() => {
     scrollBoxes.splice(0).forEach(box => box.remove());
-    window.scrollTo(0, 0);
+    window.scrollTo({ top: 0, behavior: 'instant' });
     document.documentElement.style.removeProperty('--hud-accent');
     delete document.documentElement.dataset['themeEra'];
   });
