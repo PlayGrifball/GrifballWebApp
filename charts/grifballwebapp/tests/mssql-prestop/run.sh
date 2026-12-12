@@ -16,7 +16,8 @@ check() {
 
 # The preStop's command, from a render with a 30 s grace period (the least the schema allows: a 15 s wait), its
 # sqlcmd replaced by the stub.
-helm template t "$chart" --set mssql.availabilityGroup.automaticFailover.enabled=true \
+helm template t "$chart" --set mssql.acceptEula=true --set mssql.availabilityGroup.enabled=true \
+  --set mssql.availabilityGroup.automaticFailover.enabled=true \
   --set mssql.terminationGracePeriodSeconds=30 --show-only templates/mssql.yaml > "$work/rendered.yaml"
 yq 'select(.kind == "StatefulSet") | .spec.template.spec.containers[0].lifecycle.preStop.exec.command' "$work/rendered.yaml" \
   -o json > "$work/command.json"
