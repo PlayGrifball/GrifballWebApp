@@ -114,3 +114,26 @@ test('the logo is vector shapes, with no picture inside', async ({ request }) =>
   // first load). A re-trace, or one saved without minifying, fails here
   expect(body.length).toBeLessThan(240_000);
 });
+
+// The header's icons and the menu's close button are drawn as SVG, not with the icon font: a page whose own content has
+// no icons never fetches the font (130 kB), so a phone's first paint doesn't wait for it.
+test('a page without icons of its own never fetches the icon font', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  const iconFont: string[] = [];
+  page.on('request', request => {
+    if (request.url().includes('material-icons'))
+      iconFont.push(request.url());
+  });
+
+  await page.goto(`${SITE}/leaderboards`);
+  const menu = page.locator('.hud-header__menu');
+  await expect(menu.locator('svg')).toBeVisible();
+  await expect(page.locator('.hud-header__tools').locator('svg')).toHaveCount(2);
+  await settled(page);
+  await menu.click();
+  await expect(page.getByRole('button', { name: 'Close menu' }).locator('svg')).toBeVisible();
+
+  expect(iconFont).toEqual([]);
+  await context.close();
+});
