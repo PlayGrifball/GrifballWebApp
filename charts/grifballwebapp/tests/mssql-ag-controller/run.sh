@@ -969,12 +969,43 @@ check "and not for maintenance, which is off" "" "$(grep 'reason="maintenance"' 
 zpass() { reconcile() { stage complete; }; rebuilds() { :; }; pass; pass; }
 init=$(AUTO=1 REPLICAS=2 WITNESS=grif-mssql-w-0 REBUILD="" MAINTENANCE=""; mrun zpass)
 check "after passes: still there, at 0" "0|0|" "$(zeros 'promotions_blocked_total{reason="refused"}' 'queries_total{op="probe",replica="grif-mssql-1",result="no_answer"}')"
-# Any other step's: at 0 from its first query to that replica, so a later failure counts.
-zq() { FAKE_SQLCMD_MODE=ok OP=roles q grif-mssql-1.x "SELECT 1"; FAKE_SQLCMD_MODE=timeout OP=lsns q grif-mssql-0.x "SELECT 1"; metrics_pass_start; }
-init=$(mrun zq)
-check "a step's first query (ok): its no_answer and out_of_memory there at 0" "1|0|0|" "$(zeros 'queries_total{op="roles",replica="grif-mssql-1",result="ok"}' 'queries_total{op="roles",replica="grif-mssql-1",result="no_answer"}' 'queries_total{op="roles",replica="grif-mssql-1",result="out_of_memory"}')"
-check "one that failed: counted, the other at 0" "1|0|" "$(zeros 'queries_total{op="lsns",replica="grif-mssql-0",result="connection_error"}' 'queries_total{op="lsns",replica="grif-mssql-0",result="no_answer"}')"
-check "not for add_database (its own long limit; no sign of a sick server)" "" "$(grep "^${P}queries_total{op=\"add_database\"" <<< "$(zq() { FAKE_SQLCMD_MODE=ok OP=add_database q grif-mssql-1.x "SELECT 1"; metrics_pass_start; }; mrun zq)" | grep -v 'result="ok"')"
+# Every step's no_answer and out_of_memory: at 0 from the start, for each replica it can query with these settings. A
+# zero written at a step's first query would reach the file with that query's failure (both are added up at the pass's
+# end), so a step failing in its first pass (the first pass's logins, a promotion in the first failover) would appear
+# at 1 and not be counted.
+init=$(AUTO=1 REPLICAS=2 WITNESS=grif-mssql-w-0 REBUILD="" MAINTENANCE=""; mrun true)
+qz() { mval "$init" "${P}queries_total{op=\"$1\",replica=\"$2\",result=\"$3\"}"; }
+check "every step on each replica: certificate, logins, membership, resume, scaling, each no_answer and out_of_memory" "0|0|0|0|0|0|0|0" "$(qz certificate grif-mssql-0 no_answer)|$(qz logins grif-mssql-1 out_of_memory)|$(qz membership grif-mssql-1 no_answer)|$(qz resume grif-mssql-0 no_answer)|$(qz add_member grif-mssql-1 no_answer)|$(qz remove_replica grif-mssql-0 out_of_memory)|$(qz cert_hex grif-mssql-1 no_answer)|$(qz grant_seeding grif-mssql-0 no_answer)"
+check "automatic failover's: promote, lsns, named_view, the synchronization read, the witness's steps on the primary" "0|0|0|0|0|0" "$(qz promote grif-mssql-1 no_answer)|$(qz lsns grif-mssql-0 out_of_memory)|$(qz named_view grif-mssql-1 no_answer)|$(qz read_synchronization grif-mssql-0 no_answer)|$(qz witness grif-mssql-1 no_answer)|$(qz witness_recovery grif-mssql-0 no_answer)"
+check "the witness's own: its probe, endpoint, the witness step and re-pointing; no data replica's step on it" "0|0|0|0|" "$(qz probe grif-mssql-w-0 no_answer)|$(qz endpoint grif-mssql-w-0 out_of_memory)|$(qz witness grif-mssql-w-0 no_answer)|$(qz witness_recovery grif-mssql-w-0 no_answer)|$(grep -E "^${P}queries_total\{op=\"(promote|logins|lsns|roles)\",replica=\"grif-mssql-w-0\"" <<< "$init")"
+check "only no_answer and out_of_memory, none for rebuilds (off) or add_database (its limit is hours, no sign of a sick server)" "" "$(grep "^${P}queries_total{" <<< "$init" | grep -vE 'result="(no_answer|out_of_memory)"'; grep -E "^${P}queries_total\{op=\"(rebuild|group_not_ready|add_database)\"" <<< "$init")"
+init=$(AUTO=0 REPLICAS=2 WITNESS="" REBUILD="" MAINTENANCE=""; mrun true)
+check "automatic failover off: its steps' series not there, the others' are" "|0" "$(grep -E "^${P}queries_total\{op=\"(promote|lsns|named_view|read_synchronization|witness|witness_recovery)\"" <<< "$init")|$(qz logins grif-mssql-0 no_answer)"
+init=$(AUTO=0 REPLICAS=2 WITNESS="" REBUILD="" MAINTENANCE=1; mrun true)
+check "rebuilds (maintenance too): the rebuild's queries to the primary, and the group's readiness" "0|0" "$(qz rebuild grif-mssql-1 no_answer)|$(qz group_not_ready grif-mssql-0 out_of_memory)"
+firstpass() {
+  snap before
+  metrics_pass_start
+  FAKE_SQLCMD_MODE=ok OP=logins q grif-mssql-1.x "SELECT 1"; FAKE_SQLCMD_MODE=oom OP=logins q grif-mssql-1.x "SELECT 1"
+  FAKE_SQLCMD_MODE=oom OP=promote q grif-mssql-0.x "SELECT 1"
+  metrics_pass_end
+}
+before=$(AUTO=1 REPLICAS=2 WITNESS=grif-mssql-w-0; mrun -s before firstpass)
+after=$(AUTO=1 REPLICAS=2 WITNESS=grif-mssql-w-0; mrun firstpass)
+lo='queries_total{op="logins",replica="grif-mssql-1",result="out_of_memory"}'; pr='queries_total{op="promote",replica="grif-mssql-0",result="out_of_memory"}'
+check "a step failing in its very first pass: 0 scraped before it, 1 after, so increase() counts it" "0>1|0>1" "$(mval "$before" "$P$lo")>$(mval "$after" "$P$lo")|$(mval "$before" "$P$pr")>$(mval "$after" "$P$pr")"
+# The lists keep up with the code: every function that queries (q or qx) itself, and every stage of reconcile_pass
+# that does, is a step metrics_zero writes zeros for.
+fns=$(awk '/^ *#/ { next } /^[a-z_]+\(\) *\{/ { fn = $1; sub(/\(\).*/, "", fn) } /(^|[^-a-z_$])(q|qx) "/ && fn != "qx" && fn != "reconcile_pass" { print fn }' "$CTL" | sort -u)
+stages=$(awk '/^reconcile_pass\(\)/, /^}/' "$CTL" | grep -v '^ *#' | grep -oE '(^|[;{] *| )stage [a-z_]+' | awk '{ print $NF }' | sort -u)
+missing=""
+for o in $fns $stages; do
+  # Stages that make no query of their own (their functions' queries have the function's name as their step).
+  case " no_server_up failover no_primary synchronization handover complete " in *" $o "*) continue ;; esac
+  [[ " $M_Q_OPS $M_Q_OPS_AUTO $M_Q_OPS_REBUILD " = *" $o "* ]] || missing+=" $o"
+done
+check "every step that queries, a function or a stage, is in the lists" "" "$missing"
+check "and the guard found them (functions that query, stages)" "1" "$([[ $(wc -w <<< "$fns") -ge 12 && $(wc -w <<< "$stages") -ge 10 ]] && echo 1)"
 
 # Queries: each counted by step, replica and result, how long it took in a histogram.
 queries() {
