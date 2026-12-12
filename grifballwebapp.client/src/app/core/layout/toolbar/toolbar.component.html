@@ -1,9 +1,10 @@
 <header class="hud-header">
-  <!-- The icons are the icon font's own glyphs, as SVG (.hud-glyph): a page whose content has no icons never fetches the font -->
+  <!-- The icons are the icon font's own glyphs, as SVG, in a font set of their own (hud-glyph, not the icon font's, whose
+       line metrics alone fetch the font): a page whose content has no icons never fetches it -->
   <nav class="hud-header__bar" aria-label="Main">
     @if (showMenu()) {
       <button mat-icon-button class="hud-header__menu" (click)="snav().toggle()" aria-label="menu icon">
-        <mat-icon><svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 6L21 6L21 8.0156L3 8.0156ZM3 12.9844L3 11.0156L21 11.0156L21 12.9844ZM3 18L3 15.9844L21 15.9844L21 18Z"/></svg></mat-icon>
+        <mat-icon fontSet="hud-glyph"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 6L21 6L21 8.0156L3 8.0156ZM3 12.9844L3 11.0156L21 11.0156L21 12.9844ZM3 18L3 15.9844L21 15.9844L21 18Z"/></svg></mat-icon>
       </button>
     }
 
@@ -16,10 +17,10 @@
 
     <div class="hud-header__tools">
       <button mat-icon-button aria-label="Search" [attr.aria-keyshortcuts]="shortcut.aria" [title]="'Search (' + shortcut.label + ')'" (click)="search()">
-        <mat-icon><svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6.3281 12.7031Q7.6406 14.0156 9.5156 14.0156Q11.3906 14.0156 12.7031 12.7031Q14.0156 11.3906 14.0156 9.5156Q14.0156 7.6406 12.7031 6.3281Q11.3906 5.0156 9.5156 5.0156Q7.6406 5.0156 6.3281 6.3281Q5.0156 7.6406 5.0156 9.5156Q5.0156 11.3906 6.3281 12.7031ZM15.5156 14.0156L20.4844 18.9844L18.9844 20.4844L14.0156 15.5156L14.0156 14.7188L13.7344 14.4375Q11.9531 15.9844 9.5156 15.9844Q6.7969 15.9844 4.8984 14.1094Q3 12.2344 3 9.5156Q3 6.7969 4.8984 4.8984Q6.7969 3 9.5156 3Q12.2344 3 14.1094 4.8984Q15.9844 6.7969 15.9844 9.5156Q15.9844 10.5 15.5156 11.7422Q15.0469 12.9844 14.4375 13.7344L14.7188 14.0156Z"/></svg></mat-icon>
+        <mat-icon fontSet="hud-glyph"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6.3281 12.7031Q7.6406 14.0156 9.5156 14.0156Q11.3906 14.0156 12.7031 12.7031Q14.0156 11.3906 14.0156 9.5156Q14.0156 7.6406 12.7031 6.3281Q11.3906 5.0156 9.5156 5.0156Q7.6406 5.0156 6.3281 6.3281Q5.0156 7.6406 5.0156 9.5156Q5.0156 11.3906 6.3281 12.7031ZM15.5156 14.0156L20.4844 18.9844L18.9844 20.4844L14.0156 15.5156L14.0156 14.7188L13.7344 14.4375Q11.9531 15.9844 9.5156 15.9844Q6.7969 15.9844 4.8984 14.1094Q3 12.2344 3 9.5156Q3 6.7969 4.8984 4.8984Q6.7969 3 9.5156 3Q12.2344 3 14.1094 4.8984Q15.9844 6.7969 15.9844 9.5156Q15.9844 10.5 15.5156 11.7422Q15.0469 12.9844 14.4375 13.7344L14.7188 14.0156Z"/></svg></mat-icon>
       </button>
       <a mat-icon-button class="hud-header__chat" routerLink="/chat" aria-label="Chat" title="Chat">
-        <mat-icon><svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 8.0156L18 6L6 6L6 8.0156ZM14.0156 14.0156L14.0156 12L6 12L6 14.0156ZM6 9L6 11.0156L18 11.0156L18 9ZM20.0156 2.0156Q20.8125 2.0156 21.3984 2.6016Q21.9844 3.1875 21.9844 3.9844L21.9844 15.9844Q21.9844 16.7813 21.3984 17.3906Q20.8125 18 20.0156 18L6 18L2.0156 21.9844L2.0156 3.9844Q2.0156 3.1875 2.6016 2.6016Q3.1875 2.0156 3.9844 2.0156Z"/></svg></mat-icon>
+        <mat-icon fontSet="hud-glyph"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 8.0156L18 6L6 6L6 8.0156ZM14.0156 14.0156L14.0156 12L6 12L6 14.0156ZM6 9L6 11.0156L18 11.0156L18 9ZM20.0156 2.0156Q20.8125 2.0156 21.3984 2.6016Q21.9844 3.1875 21.9844 3.9844L21.9844 15.9844Q21.9844 16.7813 21.3984 17.3906Q20.8125 18 20.0156 18L6 18L2.0156 21.9844L2.0156 3.9844Q2.0156 3.1875 2.6016 2.6016Q3.1875 2.0156 3.9844 2.0156Z"/></svg></mat-icon>
       </a>
       @if (accountService.isLoggedIn()) {
         <!-- The user's chip opens their menu: their profile, and logging out -->
