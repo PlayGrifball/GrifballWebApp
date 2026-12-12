@@ -306,10 +306,9 @@ test('a visitor on a phone reaches the login page in one tap from the header', a
   await context.close();
 });
 
-// The own profile on a phone: Your Spartan and the settings (theme editor, tokens, identity) are below the first screen.
-// The server renders them, and their code runs once the page is idle (hydrate on idle), after the page's own start. Not
-// when they are scrolled to (hydrate on viewport): a tap or text typed while a block is still hydrating would be lost,
-// as a tap made the moment it comes into view was.
+// The own profile on a phone: Your Spartan and the settings (theme editor, tokens, identity) are below the first screen,
+// rendered by the server and hydrated as the app starts. Not when they are scrolled to (hydrate on viewport): a tap or
+// text typed while a block is still hydrating is lost, as a tap made the moment it came into view was.
 test.describe('the own profile on a phone', () => {
   test.use({ viewport: { width: 412, height: 823 }, isMobile: true, hasTouch: true });
 
