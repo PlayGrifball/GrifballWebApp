@@ -96,13 +96,24 @@ m_zero() {
   m_key "$@"
   [[ -n "${M_C[$M_KEY]+set}" ]] || M_C[$M_KEY]=0
 }
+# The steps (queries_total's op) that query SQL Server: the stages of reconcile_pass that query it themselves, and the
+# functions that do (q or qx; their name is the step). Any of them may ask any data replica: the primary, a secondary,
+# the certificate's source. With automatic failover only (M_Q_OPS_AUTO), with rebuilds or maintenance only
+# (M_Q_OPS_REBUILD), and those that ask the witness (automatic failover: M_Q_OPS_WITNESS). Not add_database: its limit
+# is hours, and running out of it is no sign of a sick server. The tests check these against the code.
+M_Q_OPS="probe certificate cert_hex key_hex endpoint group roles split_brain membership add_member remove_replica resume add_databases grant_seeding logins"
+M_Q_OPS_AUTO="witness read_synchronization promote lsns named_view witness_recovery"
+M_Q_OPS_REBUILD="rebuild group_not_ready"
+M_Q_OPS_WITNESS="probe endpoint witness witness_recovery"
 # The counters known at the start (metrics_init), at 0: only the label values these settings can produce.
 metrics_zero() {
-  local i r p a reason trigger results=(no_answer connection_error out_of_memory killed)
-  # Every pass's first query to each replica (and the witness): a frozen server fails it first, and on every pass
-  # after. Each other step's from its first query (q).
-  for i in $(pods); do m_q_zero probe "$STS-$i"; done
-  [[ "$AUTO" = 1 && -n "${WITNESS:-}" ]] && m_q_zero probe "$WITNESS"
+  local i o r p a reason trigger results=(no_answer connection_error out_of_memory killed) ops=$M_Q_OPS
+  # Every step's no_answer and out_of_memory, on each replica it can ask: written now, not at its first query, whose
+  # failure would reach the file with the 0 (both are added up at the pass's end) and so not be counted.
+  [[ "$AUTO" = 1 ]] && ops+=" $M_Q_OPS_AUTO"
+  [[ "${REBUILD:-}" = 1 || "${MAINTENANCE:-}" = 1 ]] && ops+=" $M_Q_OPS_REBUILD"
+  for i in $(pods); do for o in $ops; do m_q_zero "$o" "$STS-$i"; done; done
+  if [[ "$AUTO" = 1 && -n "${WITNESS:-}" ]]; then for o in $M_Q_OPS_WITNESS; do m_q_zero "$o" "$WITNESS"; done; fi
   m_zero split_brains_total action=labeled_conflict
   if [[ "$AUTO" = 1 ]]; then
     for reason in no_safe_replica refused failed pending_promotion handover_no_synchronized handover_unread; do
@@ -326,15 +337,6 @@ q() {
     local t1=${EPOCHREALTIME/[.,]/}
     rm -f "$running" 2>/dev/null
     metric c queries_total 1 op="$op" replica="${1%%.*}" result="$Q_RESULT"
-    # Its no_answer and out_of_memory at 0 from the step's first query to the replica (m_zero; as events: q runs in
-    # subshells too), so a later one counts. Not add_database's: its limit is hours, and no sign of a sick server.
-    if [[ "$op" != add_database ]]; then
-      local r M_KEY
-      for r in no_answer out_of_memory; do
-        m_key queries_total op="$op" replica="${1%%.*}" result=$r
-        [[ "$r" = "$Q_RESULT" || -n "${M_C[$M_KEY]+set}" ]] || metric c queries_total 0 op="$op" replica="${1%%.*}" result=$r
-      done
-    fi
     metric o query_duration_seconds $(((10#$t1 - 10#$t0) / 1000)) op="$op" replica="${1%%.*}"
   fi
   # timeout's: 124, or 137 (128 + SIGKILL) as the kill lands. A 137 before the limit is another kill (the OOM killer

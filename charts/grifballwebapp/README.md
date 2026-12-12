@@ -1024,12 +1024,21 @@ peaks at about 5 MB, 20 at once at about 27 MB): an OOM kill stops the whole con
 `metrics` container restarting (`kube_pod_container_status_restarts_total{container="metrics"}`) is this, not the
 controller. Counters start again with the controller (Prometheus' `rate` and `increase` handle that). The event
 counters whose labels are known at the start are written at 0 from then, as a series that first appears at 1 has no
-sample before its first event, and `increase` and `rate` would never count that event: `queries_total`'s `no_answer`
-and `out_of_memory` for the `probe` of each replica (and the witness), and for any other step from its first query to
-a replica; `split_brains_total{action="labeled_conflict"}`; with automatic failover, every reason of
-`promotions_blocked_total`, and each replica's promotions, drops, pod deletes, the other split brains, the settled
-promotions and the witness's recoveries; with rebuilds on, each member's rebuilds. Only the label values the settings
-can produce. Every name starts with `mssql_ag_controller_`:
+sample before its first event, and `increase` and `rate` would never count that event:
+
+- `queries_total`'s `no_answer` and `out_of_memory` for every step that queries SQL Server (`add_database` aside: its
+  limit is hours), on each data replica; automatic failover's steps (`promote`, `lsns`, `read_synchronization`, ...)
+  only with it on, and the rebuild's (`rebuild`, `group_not_ready`) only with rebuilds or maintenance on. With
+  automatic failover, the witness's too, for the steps that ask it (`probe`, `endpoint`, `witness`,
+  `witness_recovery`).
+- `split_brains_total{action="labeled_conflict"}`.
+- With automatic failover: every reason of `promotions_blocked_total`; each replica's promotions (every trigger and
+  result), drops and pod deletes (`sick_primary_drops`, `sick_primary_silent`, `pending_promotion`, `old_primary`);
+  the other split brains; the settled promotions; with a witness, its recoveries and `witness_stuck` pod deletes.
+- With rebuilds or maintenance on: each member's `rebuilds_total` (`requested` with rebuilds, `maintenance` with
+  maintenance) and its `rebuild` pod deletes.
+
+Only the label values the settings can produce. Every name starts with `mssql_ag_controller_`:
 
 | Metric | What it says |
 | --- | --- |
