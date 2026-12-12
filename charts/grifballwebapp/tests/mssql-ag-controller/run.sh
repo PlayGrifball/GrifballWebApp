@@ -265,11 +265,8 @@ check "and says why, and that it is done" 1 "$([[ "$OUT" == *"Rebuilding grif-ms
 check "the force-delete has no grace period" 1 "$([[ "$(declare -f rebuild)" == *'"gracePeriodSeconds":0'* ]] && echo 1)"
 # Review (#775): a DELETE's gracePeriodSeconds replaces the pod's terminationGracePeriodSeconds (120), and the
 # kubelet cuts off the preStop when it runs out (a real cluster: grace 30, the preStop killed at 31 s, before its
-# SHUTDOWN). A primary's preStop waits up to half the pod's (60 s) for the hand-over, so a sick or pending one's
-# DELETE gives no grace of its own: the pod's applies.
+# SHUTDOWN). Which grace each restart gives is pinned with sick_primary's and pending_promotion's own tests below.
 dbody() { declare -f "$1" | grep -o "api_call DELETE [^>]*" | grep -o "body-data='[^']*'"; }
-check "a sick primary's DELETE: the pod's own grace period" "body-data='{\"kind\":\"DeleteOptions\",\"apiVersion\":\"v1\"}'" "$(dbody sick_primary)"
-check "a pending promotion's replica's DELETE: the pod's own grace period" "body-data='{\"kind\":\"DeleteOptions\",\"apiVersion\":\"v1\"}'" "$(dbody pending_promotion)"
 check "an old primary's: 10 s on purpose (its preStop would wait for a hand-over that never comes)" 1 "$([[ "$(dbody reconcile_pass)" == *'"gracePeriodSeconds":10'* ]] && echo 1)"
 
 rb_reset; annotate grif-mssql-1 node-b; REBUILD_BACKUP=1; run_rebuilds
@@ -630,6 +627,18 @@ sp_reset; LABELS[grif-mssql-0|$SYNC_LABEL]=false; NOW=1299; sick_primary "" 0 >/
 check "silent under five minutes: left alone" "" "$(changes)"
 NOW=1300; sick_primary "" 0 >/dev/null
 check "silent five minutes: restarted, synchronized standby or not" "$DELP" "$(changes)"
+# Review (#775): the grace period each restart gives. Dropping out (a synchronized standby): none in the DeleteOptions,
+# so the pod's own (120 s) applies and its preStop can wait for the hand-over and shut down. Silent (no primary, no
+# hand-over possible, the preStop's logins time out): 30 s, so a hung server is killed then, not after 120.
+GRACE_LOG=$(mktemp)
+eval "$(declare -f api_call | sed '1s/api_call/real_api_call/')"
+grace_of() { local a; for a in "$@"; do [[ "$a" = --body-data=* ]] || continue; if [[ "$a" =~ \"gracePeriodSeconds\":([0-9]+) ]]; then echo "${BASH_REMATCH[1]}"; else echo pod; fi; done; }
+api_call() { [[ "$1" = DELETE ]] && grace_of "$@" >> "$GRACE_LOG"; real_api_call "$@"; }
+sp_reset; : >"$GRACE_LOG"; episode 1000; episode 2300; episode 2900
+check "a primary that dropped out three times: the pod's own grace period" pod "$(cat "$GRACE_LOG")"
+sp_reset; : >"$GRACE_LOG"; LABELS[grif-mssql-0|$SYNC_LABEL]=false; NOW=1300; sick_primary "" 0 >/dev/null
+check "a silent one: 30 s" 30 "$(cat "$GRACE_LOG")"
+eval "$(declare -f real_api_call | sed '1s/real_api_call/api_call/')"
 : >"$CALLS_LOG"; OBJ[grif-mssql-1]=$(running_pod_json grif-mssql-1); NOW=2000; sick_primary "" 0 >/dev/null
 check "not again within the hour" "" "$(changes)"
 sp_reset; OBJ[grif-mssql-1]=$(running_pod_json grif-mssql-1 Pending); NOW=1400; sick_primary "" 0 >/dev/null
@@ -838,6 +847,13 @@ pp_reset; NOW=5299; run_pp ""
 check "no answer for under five more minutes: left" "" "$(changes)"
 NOW=5300; run_pp ""
 check "five minutes: its pod restarted, so the statement can't still run" "api DELETE grif-mssql-1|1" "$(changes)|$PENDING_PROMOTION"
+# Review (#775): 30 s, not the pod's own: a replica with no role has nothing to hand over, and while its pod stops
+# no other replica can be promoted.
+eval "$(declare -f api_call | sed '1s/api_call/real_api_call/')"
+api_call() { [[ "$1" = DELETE ]] && grace_of "$@" >> "$GRACE_LOG"; real_api_call "$@"; }
+pp_reset; : >"$GRACE_LOG"; NOW=5300; run_pp ""
+check "the pending promotion's replica: 30 s" 30 "$(cat "$GRACE_LOG")"
+eval "$(declare -f real_api_call | sed '1s/real_api_call/api_call/')"
 check "and says so" 1 "$([[ "$OUT" == *"Restarting grif-mssql-1"* ]] && echo 1)"
 : >"$CALLS_LOG"; OBJ[grif-mssql-1]=$(ppod uid-a 3); NOW=5400; run_pp ""
 check "not restarted twice while the first restart is still going" "" "$(changes)"
