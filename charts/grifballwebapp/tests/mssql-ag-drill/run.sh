@@ -64,6 +64,17 @@ sql() { docker exec "$1" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 
 standin() { docker exec controller bash /drill/pods.sh "$@"; }
 label_of() { docker exec controller cat "/state/pods/$1/labels/$2" 2>/dev/null || true; }
 set_label() { standin label "$1" "$2" "$3" >/dev/null; }
+# The sum of the controller's metric $1 (mssql_ag_controller_ left off) over the series whose labels match regex $2.
+metric() {
+  docker exec controller cat /tmp/metrics/metrics.prom 2>/dev/null \
+    | awk -v n="mssql_ag_controller_$1" -v re="${2:-}" 'index($1, n) == 1 && substr($1, length(n) + 1, 1) ~ /^(\{|)$/ && $1 ~ re { s += $2 } END { print s + 0 }'
+}
+# Whether metric $1 (labels matching $2) is at least $3.
+metric_ge() { (($(metric "$1" "${2:-}") >= $3)); }
+role() { sql "$1" "SELECT role_desc FROM sys.dm_hadr_availability_replica_states WHERE is_local = 1" 2>/dev/null || true; }
+primary() { local p; for p in grif-mssql-0 grif-mssql-1; do [[ "$(role "$p")" = PRIMARY ]] && { echo "$p"; return; }; done; }
+other() { [[ "$1" = grif-mssql-0 ]] && echo grif-mssql-1 || echo grif-mssql-0; }
+
 # The chart's preStop, for a data replica with automatic failover: a primary waits (up to half the grace period) for
 # the controller to hand its role over, then SQL Server shuts down. The witness just shuts down.
 prestop() {
