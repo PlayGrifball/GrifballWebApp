@@ -90,23 +90,29 @@ role() { sql "$1" "SELECT role_desc FROM sys.dm_hadr_availability_replica_states
 primary() { local p; for p in grif-mssql-0 grif-mssql-1; do [[ "$(role "$p")" = PRIMARY ]] && { echo "$p"; return; }; done; }
 other() { [[ "$1" = grif-mssql-0 ]] && echo grif-mssql-1 || echo grif-mssql-0; }
 
-# The chart's preStop (templates/mssql.yaml, with automatic failover): a primary waits, up to half the pod's
-# terminationGracePeriodSeconds, for the controller to hand its role over, then SQL Server shuts down. The witness's
-# (templates/mssql-ag.yaml) just shuts down.
+# The chart's preStop, run as the kubelet runs it but from here, so it runs while run.sh holds the pod paused too:
+# for a data replica, files/mssql-prestop.sh itself (a primary waits, up to half the pod's
+# terminationGracePeriodSeconds, while it answers PRIMARY or can't be asked, then SHUTDOWN); for the witness
+# (templates/mssql-ag.yaml), SHUTDOWN. Its sqlcmd runs in the pod's container (docker exec), and fails at once while
+# the container is paused, as a query that can't connect to a frozen server.
 prestop() {
-  local script
-  # shellcheck disable=SC2016 # expanded in the container
-  script='export SQLCMDPASSWORD="$MSSQL_SA_PASSWORD"; i=0; while [ "$i" -lt '"$((termination_grace / 2))"' ] && /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -h -1 -W -b -Q "SET NOCOUNT ON; SELECT role_desc FROM sys.dm_hadr_availability_replica_states WHERE is_local = 1" | grep -qx PRIMARY; do sleep 2; i=$((i + 2)); done; /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -b -Q "SHUTDOWN"'
-  # shellcheck disable=SC2016
-  [[ "$1" = grif-mssql-w-0 ]] && script='SQLCMDPASSWORD="$MSSQL_SA_PASSWORD" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -b -Q "SHUTDOWN"'
-  timeout "$2" docker exec "$1" sh -c "$script" >/dev/null 2>&1
+  local cmd="$work/sqlcmd-$1"
+  printf '#!/bin/sh\nexec docker exec -e SQLCMDPASSWORD="$SQLCMDPASSWORD" %s /opt/mssql-tools18/bin/sqlcmd "$@"\n' "$1" > "$cmd"
+  chmod +x "$cmd"
+  if [[ "$1" = grif-mssql-w-0 ]]; then
+    SQLCMDPASSWORD=$pw timeout "$2" "$cmd" -C -S localhost -U sa -b -Q "SHUTDOWN" >/dev/null 2>&1
+  else
+    SQLCMD=$cmd SA_PASSWORD=$pw timeout "$2" sh "$chart/files/mssql-prestop.sh" "$((termination_grace / 2))" >/dev/null 2>&1
+  fi
 }
-# The kubelet and the StatefulSet for pod $1, when its incarnation is terminating. As Kubernetes: the preStop and the
-# stop share the deletion's grace period, counted from when the kubelet sees it; a preStop still running when it runs
-# out is cut off, and the container gets SIGTERM and, after a one-off 2 s more, SIGKILL. Then the next incarnation (a
-# new uid, no labels), then its container starts.
+# The kubelet and the StatefulSet for pod $1, when its incarnation is terminating. As Kubernetes: the preStop starts
+# when the kubelet sees the deletion (within a second of it), whatever run.sh is doing with the pod; the preStop and
+# the stop share the deletion's grace period; a preStop still running when it runs out is cut off, and the container
+# gets SIGTERM and, after a one-off 2 s more, SIGKILL. The stop, the next incarnation (a new uid, no labels) and its
+# start wait while run.sh holds the pod (hold, release). Logged: whether the preStop shut SQL Server down ("shut down
+# by its preStop") or the kubelet had to stop it.
 serve() {
-  local p=$1 uid grace start left how rc
+  local p=$1 uid grace start left how rc i fd stopped="stopped by the kubelet"
   read -r uid grace <<< "$(standin deleting "$p" 2>/dev/null)"
   [[ -n "${uid:-}" ]] || return 0
   echo "(kubelet: $p's incarnation $uid deleted, ${grace}s to stop)"
@@ -117,25 +123,32 @@ serve() {
     how="its preStop ended with $rc after $((SECONDS - start))s"
     ((rc != 124)) || how="its preStop cut off at ${grace}s"
   fi
+  exec {fd}>"$work/locks/$p"; flock "$fd"
+  # SHUTDOWN returns as SQL Server stops: its container exits a moment later.
+  for i in 1 2 3 4 5; do
+    [[ "$(docker inspect -f '{{.State.Running}}' "$p" 2>/dev/null)" = true ]] || { stopped="shut down by its preStop"; break; }
+    sleep 1
+  done
+  echo "$uid $stopped" >> "$work/served.log"
   left=$((grace - (SECONDS - start)))
   ((left > 0)) || left=2
   docker stop -t "$left" "$p" >/dev/null || { echo "stopping $p failed" > "$work/kubelet-failed"; return 1; }
   standin replace "$p" "$uid" served || { echo "incarnation $uid of $p was served, but another was current" > "$work/kubelet-failed"; return 1; }
   docker start "$p" >/dev/null || { echo "starting $p again failed" > "$work/kubelet-failed"; return 1; }
-  echo "(kubelet: $p's incarnation $uid stopped in $((SECONDS - start))s, $how; the next started)"
+  echo "(kubelet: $p's incarnation $uid stopped in $((SECONDS - start))s, $how, $stopped; the next started)"
 }
 # The kubelet, in the background from the controller's start: every second, each pod whose incarnation is terminating
 # is served, each pod on its own (as Kubernetes stops each pod independently) and one serve a pod at a time (its
-# lock), so the grace period runs from the DELETE as in a cluster. Not a pod run.sh holds (hold, release) while it
-# pauses, stops or starts it itself: that one is served once it lets go. Started as its own process group, which
+# serving lock), so the grace period runs from the DELETE as in a cluster. Started as its own process group, which
 # cleanup ends whole, serves in progress included.
 kubelet() {
   local p
   # Its serves in its own process group (job control is on only to start the kubelet).
   set +m
+  mkdir -p "$work/serving"
   while :; do
     for p in "${pods[@]}"; do
-      ( flock -n 9 || exit 0; serve "$p" ) 9>"$work/locks/$p" &
+      ( flock -n 9 || exit 0; serve "$p" ) 9>"$work/serving/$p" &
     done
     sleep 1
   done
@@ -352,6 +365,10 @@ wait_for 300 "healthy again" healthy
 [[ "$(rows "$(primary)")" = 3 ]] && ok "no row lost" || fail "rows: $(rows "$(primary)")"
 # The sick primary's pod deleted once, never again while it stopped.
 deletions_of 3 "$p" "$termination_grace" 4
+# Cleanly: its preStop waited (through the rest of the drop, while it couldn't ask) for the hand-over, then SHUTDOWN.
+last=$(grep "^$p-" "$work/served.log" | tail -1 || true)
+[[ "$last" =~ ^$p-[0-9]+\ shut\ down\ by\ its\ preStop$ ]] && ok "the sick primary shut down by its preStop, after the hand-over" \
+  || fail "the sick primary was not shut down by its preStop: $last"
 
 echo "--- 4. left alone, no seeding operations and no new permission caches"
 cache_names() { sql "$(primary)" "SELECT name FROM sys.dm_os_memory_cache_counters WHERE type = 'USERSTORE_TOKENPERM' ORDER BY name"; }
