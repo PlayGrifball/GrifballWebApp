@@ -55,7 +55,7 @@ for (const session of ['signed-out', 'signed-in'] as const) {
   });
 }
 
-type Matrix = { matchingUrlPattern: string, assertions: Record<string, [string, { minScore: number }]> }[];
+type Assertions = Record<string, [string, { minScore: number, aggregationMethod: string }]>;
 
 /** Runs `run` with these environment variables set, and restores them after. */
 function withEnv<T>(names: Record<string, string>, run: () => T): T {
@@ -73,53 +73,35 @@ function withEnv<T>(names: Record<string, string>, run: () => T): T {
   }
 }
 
-/** What lighthouserc.cjs asserts as lhci assert reads assertMatrix (every entry whose pattern matches a page counts), for a session, preset and shard. */
-function floors(session: 'signed-in' | 'signed-out', preset: 'mobile' | 'desktop', shard = '1/1'): { pages: string[], floorOf: (page: string, category: string) => number[] } {
+/** What lighthouserc.cjs asserts for a session and preset: its pages, its targets, and any per-page targets (assertMatrix). */
+function targets(session: 'signed-in' | 'signed-out', preset: 'mobile' | 'desktop'): { pages: string[], assertions: Assertions, assertMatrix: unknown } {
   const config = requireCjs.resolve('./lighthouserc.cjs');
-  return withEnv({ LIGHTHOUSE_SESSION: session, LIGHTHOUSE_PRESET: preset, LIGHTHOUSE_SHARD: shard }, () => {
+  return withEnv({ LIGHTHOUSE_SESSION: session, LIGHTHOUSE_PRESET: preset, LIGHTHOUSE_SHARD: '1/1' }, () => {
     try {
       delete requireCjs.cache[config];
-      const loaded = requireCjs(config) as { pages: string[], ci: { assert: { assertMatrix: Matrix } } };
-      const matrix = loaded.ci.assert.assertMatrix;
-      return {
-        pages: loaded.pages.map(url => new URL(url).pathname),
-        floorOf: (page, category) => matrix
-          .filter(entry => new RegExp(entry.matchingUrlPattern).test(new URL(page, 'http://localhost:4300').href))
-          .map(entry => entry.assertions[`categories:${category}`][1].minScore),
-      };
+      const loaded = requireCjs(config) as { pages: string[], ci: { assert: { assertions: Assertions, assertMatrix?: unknown } } };
+      return { pages: loaded.pages.map(url => new URL(url).pathname), assertions: loaded.ci.assert.assertions, assertMatrix: loaded.ci.assert.assertMatrix };
     } finally {
       delete requireCjs.cache[config];
     }
   });
 }
 
-/** The performance floor a page is meant to have. */
-function performanceFloor(session: string, preset: string, page: string): number {
-  if (preset === 'desktop')
-    return 0.98;
-  return session === 'signed-in' && page === '/profile/999' ? 0.7 : 0.8;
-}
-
-test('performance is 0.8 on mobile (0.7 for the signed-in profile only) and 0.98 on desktop; the rest is 1; no page is exempt', () => {
+// One set of targets for every page, signed in and out (the signed-in profile's lower mobile floor is gone): no page
+// is exempt from any of them, and none has targets of its own
+test('performance is 0.8 on mobile and 0.98 on desktop, the rest 1, the same for every page', () => {
   for (const session of ['signed-out', 'signed-in'] as const) {
     for (const preset of ['mobile', 'desktop'] as const) {
-      const { pages, floorOf } = floors(session, preset);
+      const { pages, assertions, assertMatrix } = targets(session, preset);
       expect(pages.length).toBeGreaterThan(20);
-      for (const page of pages) {
-        // One entry of the matrix for each page and category: none is left out of any target
-        for (const category of ['accessibility', 'best-practices', 'seo'])
-          expect(floorOf(page, category), `${session} ${preset} ${page} ${category}`).toEqual([1]);
-        expect(floorOf(page, 'performance'), `${session} ${preset} ${page} performance`).toEqual([performanceFloor(session, preset, page)]);
-      }
+      expect(assertMatrix, `${session} ${preset}`).toBeUndefined();
+      expect(Object.keys(assertions).sort()).toEqual(['categories:accessibility', 'categories:best-practices', 'categories:performance', 'categories:seo']);
+      for (const category of ['accessibility', 'best-practices', 'seo'])
+        expect(assertions[`categories:${category}`][1].minScore, `${session} ${preset} ${category}`).toBe(1);
+      expect(assertions['categories:performance'][1].minScore, `${session} ${preset} performance`).toBe(preset === 'desktop' ? 0.98 : 0.8);
+      // Errors, on the median of a page's runs
+      for (const [level, { aggregationMethod }] of Object.values(assertions))
+        expect([level, aggregationMethod]).toEqual(['error', 'median-run']);
     }
   }
-});
-
-test('the profile with the lower mobile floor is audited by one signed-in shard, and no other page matches its pattern', () => {
-  const shards = [1, 2, 3, 4, 5].map(shard => floors('signed-in', 'mobile', `${shard}/5`).pages);
-  expect(shards.filter(pages => pages.includes('/profile/999'))).toHaveLength(1);
-  const { floorOf } = floors('signed-in', 'mobile');
-  expect(floorOf('/profile/9990', 'performance')).toEqual([0.8]);
-  expect(floorOf('/profile/99', 'performance')).toEqual([0.8]);
-  expect(floorOf('/profile/999', 'performance')).toEqual([0.7]);
 });
