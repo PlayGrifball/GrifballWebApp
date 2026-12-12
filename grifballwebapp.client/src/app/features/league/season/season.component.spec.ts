@@ -60,8 +60,12 @@ describe('SeasonComponent', () => {
   let api: jasmine.SpyObj<SeasonService>;
   let home: jasmine.SpyObj<HomeService>;
   let summaries: jasmine.SpyObj<SeasonSummaryService>;
+  let scrollIntoView: jasmine.Spy<HTMLElement['scrollIntoView']>;
 
   beforeEach(async () => {
+    // A rankBy scrolls the page to the player stats, smoothly: a real smooth scroll would go on after its spec, over the
+    // next specs' pages (a chart then scrolled near the screen)
+    scrollIntoView = spyOn(HTMLElement.prototype, 'scrollIntoView');
     api = jasmine.createSpyObj<SeasonService>('SeasonService', ['getCurrentSeasonId']);
     home = jasmine.createSpyObj<HomeService>('HomeService', ['currentAndFutureEvents']);
     summaries = jasmine.createSpyObj('SeasonSummaryService', ['get']);
@@ -406,35 +410,34 @@ describe('SeasonComponent', () => {
     it('scrolls to #season-players once summary arrives for rankBy and resets when cleared or tab changes', () => {
       const pending = new Subject<SeasonSummaryDto>();
       summaries.get.and.returnValue(pending);
-      const scrollSpy = spyOn(HTMLElement.prototype, 'scrollIntoView');
 
       fixture.componentRef.setInput('rankBy', 'kills');
       fixture.detectChanges();
-      expect(scrollSpy).not.toHaveBeenCalled();
+      expect(scrollIntoView).not.toHaveBeenCalled();
 
       pending.next(seasonSummary(5, { playerStatCount: 12 }));
       fixture.detectChanges();
-      expect(scrollSpy).toHaveBeenCalledTimes(1);
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
 
       // Same rankBy on next detection cycle does not re-scroll
       fixture.detectChanges();
-      expect(scrollSpy).toHaveBeenCalledTimes(1);
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
 
       // Switching away from overview and back re-scrolls; changing rankBy scrolls for the new metric
       fixture.componentRef.setInput('tab', 'schedule');
       fixture.detectChanges();
       fixture.componentRef.setInput('tab', null);
       fixture.detectChanges();
-      expect(scrollSpy).toHaveBeenCalledTimes(2);
+      expect(scrollIntoView).toHaveBeenCalledTimes(2);
 
       fixture.componentRef.setInput('rankBy', 'goals');
       fixture.detectChanges();
-      expect(scrollSpy).toHaveBeenCalledTimes(3);
+      expect(scrollIntoView).toHaveBeenCalledTimes(3);
 
       // Clearing rankBy resets scrolled state without scrolling
       fixture.componentRef.setInput('rankBy', null);
       fixture.detectChanges();
-      expect(scrollSpy).toHaveBeenCalledTimes(3);
+      expect(scrollIntoView).toHaveBeenCalledTimes(3);
     });
 
     it('hides the Leaderboards tab when a season has no player stats', () => {
