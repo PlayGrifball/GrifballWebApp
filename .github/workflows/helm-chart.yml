@@ -84,6 +84,16 @@ jobs:
       - name: Availability group controller tests
         run: bash "$CHART/tests/mssql-ag-controller/run.sh"
 
+      # The failure drill's parts that need no SQL Server: its stand-in for the Kubernetes API (tests/mssql-ag-drill/pods.sh)
+      # and its checks (checks.sh), which must be able to fail.
+      - name: Availability group drill stand-in and checks tests
+        run: bash "$CHART/tests/mssql-ag-drill/unit.sh"
+
+      # The SQL Server preStop with automatic failover, as rendered, with a stub sqlcmd: a primary waits for the hand-over
+      # while it answers PRIMARY or can't be asked (frozen), up to half the grace period, then SHUTDOWN.
+      - name: SQL Server preStop tests
+        run: sh "$CHART/tests/mssql-prestop/run.sh"
+
       # The controller's metrics endpoint (files/mssql-ag-metrics.cgi), under bash's sh and under the BusyBox image whose
       # httpd runs it in the metrics sidecar (mssql.initImage, as values.yaml pins it).
       - name: Availability group controller metrics endpoint tests

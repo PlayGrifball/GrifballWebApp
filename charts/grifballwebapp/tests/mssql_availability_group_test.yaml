@@ -305,12 +305,16 @@ tests:
     set:
       mssql.availabilityGroup.automaticFailover.enabled: true
     asserts:
+      # files/mssql-prestop.sh (tests/mssql-prestop/run.sh runs it), its wait half the grace period
       - matchRegex:
           path: "spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]"
-          pattern: 'while \[ "\$i" -lt 60 \] .*grep -qx PRIMARY'
+          pattern: '\[ "\$role" = PRIMARY \] \|\| break'
       - matchRegex:
           path: "spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]"
           pattern: 'SHUTDOWN'
+      - equal:
+          path: "spec.template.spec.containers[0].lifecycle.preStop.exec.command[4]"
+          value: "60"
 
   - it: with automatic failover, lets the witness and the replicas reach each other
     template: templates/networkpolicy.yaml

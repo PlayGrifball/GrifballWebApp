@@ -486,10 +486,16 @@ controller its cluster manager, in place of Pacemaker. It needs `availabilityMod
   five minutes ago, and a secondary that isn't shutting down was last seen synchronized (if none is yet, as soon as
   one is, within those five minutes: time for it to reconnect, not long after the primary has recovered), or when it
   has stopped answering, every other replica answering, for `afterSeconds` plus 270 seconds. One that answers is left
-  to promotion. At most once an hour. No rebuild runs in the pass that restarts it.
+  to promotion. At most once an hour. No rebuild runs in the pass that restarts it. For one that dropped out, the
+  deletion uses the pod's own grace period (`mssql.terminationGracePeriodSeconds`), so its `preStop` can wait for
+  the hand-over below and still shut SQL Server down cleanly (a shorter grace would cut the `preStop` off before its
+  `SHUTDOWN`). For a silent one it gives 30 seconds: with no primary there is no hand-over, its `preStop` can't log
+  in, and a server that ignores SIGTERM is killed then rather than after the full grace period. A replica whose
+  promotion got no answer is restarted the same way, with 30 seconds.
 - **A primary shutting down** (a drain, an update) hands over first: the controller promotes a synchronized
   secondary as soon as it sees the pod terminating, and the primary's `preStop` waits (up to half of
-  `mssql.terminationGracePeriodSeconds`) until it is no longer primary before `SHUTDOWN`. A replica is only Ready as
+  `mssql.terminationGracePeriodSeconds`) until it is no longer primary before `SHUTDOWN`, also while it can't be asked
+  (a server frozen when its pod is deleted may answer again in time to hand over). A replica is only Ready as
   the primary or as a synchronized secondary, so a rollout waits for each to catch up before it stops the next.
 - **An old primary coming back** (its node was cut off, not down) still claims the role, with an older group
   sequence number. The controller restarts its pod; it comes back as a secondary and catches up.
