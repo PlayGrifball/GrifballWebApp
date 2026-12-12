@@ -14,7 +14,8 @@ check() {
   if [ "$3" = "$2" ]; then echo "ok: $1"; else echo "FAIL: $1: got '$3', expected '$2'"; failures=$((failures + 1)); fi
 }
 
-# The preStop's command, from a render with a 30 s grace period (the least the schema allows: a 15 s wait), its sqlcmd replaced by the stub.
+# The preStop's command, from a render with a 30 s grace period (the least the schema allows: a 15 s wait), its
+# sqlcmd replaced by the stub.
 helm template t "$chart" --set mssql.availabilityGroup.automaticFailover.enabled=true \
   --set mssql.terminationGracePeriodSeconds=30 --show-only templates/mssql.yaml > "$work/rendered.yaml"
 yq 'select(.kind == "StatefulSet") | .spec.template.spec.containers[0].lifecycle.preStop.exec.command' "$work/rendered.yaml" \
