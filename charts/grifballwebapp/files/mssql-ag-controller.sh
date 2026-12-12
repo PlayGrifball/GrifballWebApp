@@ -891,7 +891,7 @@ pod_identity() {
 # Settles a pending promotion, given its replica's role this pass ($1: empty when it wasn't read). PRIMARY or
 # SECONDARY: settled. Its SQL Server restarted, or its pod gone or made again: the statement died with it, settled.
 # Otherwise still pending; and so it can't hold off every promotion for ever (a frozen replica that never thaws), once
-# it has had no role for PENDING_RESTART_AFTER seconds (300) more its pod is deleted, once (its own grace period): that
+# it has had no role for PENDING_RESTART_AFTER seconds (300) more its pod is deleted, once (30 s grace period): that
 # ends the statement, and the pod the StatefulSet makes settles it. Only that replica's pod, and never one already
 # being deleted.
 pending_promotion() {
@@ -923,8 +923,9 @@ pending_promotion() {
   grep -q '"phase": *"Running"' <<< "$json" || return 0
   grep -q '"deletionTimestamp"' <<< "$json" && return 0
   echo "Restarting $STS-$c: no role for $((now - PENDING_AT))s after its promotion got no answer, which may still happen while it runs"
-  # The pod's own grace period (terminationGracePeriodSeconds): one given here would cut its preStop short.
-  api_call DELETE "$STS-$c" --header="Content-Type: application/json" --body-data='{"kind":"DeleteOptions","apiVersion":"v1"}' >/dev/null; rc=$?
+  # 30 s: a replica with no role has nothing to hand over, so its preStop goes straight to SHUTDOWN (seconds, if it
+  # can log in; its logins time out in about 16 s if it can't), and no replica can be promoted until its pod is gone.
+  api_call DELETE "$STS-$c" --header="Content-Type: application/json" --body-data='{"kind":"DeleteOptions","apiVersion":"v1","gracePeriodSeconds":30}' >/dev/null; rc=$?
   m_deleted "$STS-$c" pending_promotion $rc
   if [[ $rc -eq 2 ]]; then echo "restarting $STS-$c failed; trying again next pass"; return 0; fi
   PENDING_RESTARTED=1
@@ -1041,9 +1042,14 @@ sick_primary() {
   grep -q '"phase": *"Running"' <<< "$json" || return 1
   grep -q '"deletionTimestamp"' <<< "$json" && return 1
   echo "Restarting $pod, the primary: $why"
-  # The pod's own grace period (terminationGracePeriodSeconds, 120 s by default): its preStop waits up to half of
-  # it for the hand-over, and a shorter grace given here would cut the preStop off before its SHUTDOWN.
-  api_call DELETE "$pod" --header="Content-Type: application/json" --body-data='{"kind":"DeleteOptions","apiVersion":"v1"}' >/dev/null
+  # Dropping out (a standby synchronized): the pod's own grace period (terminationGracePeriodSeconds, 120 s by
+  # default), as its preStop waits up to half of it for the hand-over, then shuts SQL Server down; a shorter one
+  # would cut that off. Silent: 30 s. There is no primary, so no hand-over, and the preStop's two logins (the role
+  # query, SHUTDOWN) time out in about 16 s against a server that doesn't answer; a server that ignores SIGTERM
+  # (frozen, stuck on I/O) is then killed at 32 s, not after the pod's 120 s while the group has no primary.
+  local body='{"kind":"DeleteOptions","apiVersion":"v1"}'
+  [[ "$reason" = sick_primary_silent ]] && body='{"kind":"DeleteOptions","apiVersion":"v1","gracePeriodSeconds":30}'
+  api_call DELETE "$pod" --header="Content-Type: application/json" --body-data="$body" >/dev/null
   local rc=$?
   m_deleted "$pod" "$reason" $rc
   [[ $rc -eq 2 ]] && { echo "restarting $pod failed; trying again next pass"; return 1; }
