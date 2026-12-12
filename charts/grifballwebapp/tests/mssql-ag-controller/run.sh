@@ -469,7 +469,7 @@ check "its statements have a query timeout" 1 "$([[ "$(declare -f witness_recove
 # The reconcile: the witness's answer to SELECT 1 apart from its endpoint's setup; recovery after the failover steps.
 rec=$(declare -f reconcile_pass)
 check "the reconcile probes the witness with a query timeout, and keeps the answer apart from the endpoint" 1 "$([[ "$rec" == *'QUERY_TIMEOUT=10 q "$(whost)" "SELECT 1"'* && "$rec" == *'wprobe=1'* && "$rec" == *'witness_recovery "$ph" "$wprobe"'* ]] && echo 1)"
-check "and recovers the witness only after the handover, promotion and labels" 1 "$(r=${rec#*'terminating "$STS-$primary"'}; [[ "$r" == *'witness_recovery "$ph" "$wprobe"'* && "${rec%%'witness_recovery "$ph" "$wprobe"'*}" == *'setlabel "$STS-$i" "$SYNC_LABEL" "$sync"'* ]] && echo 1)"
+check "and recovers the witness only after the handover, promotion and labels" 1 "$(r=${rec#*'terminating "$STS-$primary"'}; [[ "$r" == *'witness_recovery "$ph" "$wprobe"'* && "${rec%%'witness_recovery "$ph" "$wprobe"'*}" == *'read_synchronization "$ph" "$primary" "${up[@]}"'* ]] && echo 1)"
 check "every query to the witness has a query timeout (a hung witness never stops the loop)" "" "$(declare -f reconcile_pass witness_recovery | grep -E '(q|qx|endpoint .*) "\$\(whost\)"' | grep -v QUERY_TIMEOUT)"
 
 # No primary (promotion needs the witness's vote): a Running witness that doesn't answer is restarted, rate-limited.
@@ -724,7 +724,7 @@ q() {
   local h v; h=$(short "$1"); record "q $h $2"
   case "$2" in
     "SELECT 1") [[ " ${DOWN:-} " = *" $h "* ]] && return 124; return 0 ;;
-    *"GROUP BY ar.replica_server_name"*) printf '%s\n' "${SYNC_ROWS[@]}" ;;
+    *"GROUP BY ar.replica_server_name"*) [[ -n "${SYNC_FAIL:-}" ]] && return "$SYNC_FAIL"; printf '%s\n' "${SYNC_ROWS[@]}" ;;
     *"COUNT(*) FROM sys.certificates"*) v=${CERT_ON[$h]:-1}; [[ "$v" = fail ]] && return 1; echo "$v" ;;
     *"sequence_number"*) v=${SEQ_OF[$h]:-}; [[ "$v" = fail ]] && return 1; echo "$v" ;;
     *"cluster_type_desc"*) echo "$CT" ;;
@@ -739,7 +739,7 @@ q() {
   esac
   return 0
 }
-gr_reset() { rb_reset; reset; CERT_ON=(); SEQ_OF=(); GROUP_ON=([0]=1 [1]=1); ROLE_OF=([0]=SECONDARY [1]=PRIMARY); WGROUP=1; WLISTED=1; DOWN=""; SYNC_ROWS=(); PENDING_PROMOTION=""; }
+gr_reset() { rb_reset; reset; CERT_ON=(); SEQ_OF=(); GROUP_ON=([0]=1 [1]=1); ROLE_OF=([0]=SECONDARY [1]=PRIMARY); WGROUP=1; WLISTED=1; DOWN=""; SYNC_ROWS=(); SYNC_FAIL=""; PENDING_PROMOTION=""; }
 run_rp() { (reconcile_pass >/dev/null 2>&1); }
 # These stubbed SQL Servers again, for the metrics' tests further down.
 GR_Q=$(declare -f q)
@@ -797,6 +797,7 @@ TERMINATING=1
 (promote() { record "promote $1"; }; reconcile_pass >/dev/null 2>&1)
 check "and with none pending, the handover goes ahead" 1 "$(call_lines | grep -c '^promote 0$')"
 unset TERMINATING
+
 check "the reconcile settles a pending promotion with the replica's role, once the roles are read" 1 \
   "$(r=$(declare -f reconcile_pass); r=${r#*'SELECT role_desc'}; [[ "$r" == *'pending_promotion "'* ]] && echo 1)"
 # pending_promotion <the pending replica's role this pass, empty if it wasn't read>, in this shell (its state is kept).
@@ -921,7 +922,7 @@ check "no pass has ended yet: no finish time (an alert takes the start time inst
 check "the promotion's limit, as promote uses it" "$PROMOTION_TIMEOUT" "$(mval "$out" "${P}setting{setting=\"promotion_timeout_seconds\"}")"
 manual=$(AUTO=0; mrun true)
 check "automatic failover off: its switch 0, the settings that apply without it" "0|60|20" "$(mval "$manual" "${P}setting{setting=\"automatic_failover\"}")|$(mval "$manual" "${P}setting{setting=\"query_timeout_seconds\"}")|$(mval "$manual" "${P}setting{setting=\"interval_seconds\"}")"
-check "and none of its own (failover delay, promotion limit, sick primary, witness)" "" "$(grep -E "^${P}setting\{setting=\"(failover_after|promotion_timeout|pending_restart|sick_|witness_)" <<< "$manual")"
+check "and none of its own (failover delay, promotion limit, sick primary, witness)" "" "$(grep -E "^${P}setting\{setting=\"(failover_after|promotion_timeout|pending_restart|sick_|witness_|sync_)" <<< "$manual")"
 
 # Queries: each counted by step, replica and result, how long it took in a histogram.
 queries() {
@@ -1174,6 +1175,62 @@ PENDING_PROMOTION=""
 sp_reset; LABELS[grif-mssql-0|$SYNC_LABEL]=false; NOW=1300; mpass sick_primary "" 0
 check "a silent primary restarted: sick_primary_silent" 1 "$(pd grif-mssql-1 sick_primary_silent ok)"
 check "valid exposition" "" "$(valid "$out")"
+
+# --- the synchronized labels: set from the primary's answer. A query that fails is no answer: the labels stay as the
+# last answer left them for SYNC_GRACE (300 s) after it, then are unknown, so not synchronized ---
+# The drill (2026-12-12): the primary froze mid-pass, as it was asked; its standby, synchronized, was labeled not
+# synchronized, so no replica could be promoted and the group waited for a person. Passes here run in this shell, as
+# the controller's do (it keeps when it last read them); setlabel and getlabel recorded, the labels in LABELS.
+eval "$GR_Q"
+SL_SAVE=$(declare -f setlabel getlabel)
+setlabel() { record "setlabel $1 $2 $3"; LABELS[$1|$2]=$3; }
+getlabel() { record "getlabel $1 $2"; echo "${LABELS[$1|$2]:-}"; }
+sl_reset() { gr_reset; SYNC_READ_AT=""; SYNC_SEEN=(); NOW=1000; LABELS[grif-mssql-0|$SYNC_LABEL]=true; }
+# A pass at NOW: its log in OUT, its metrics in out, the standby's label changes in SETS.
+spass() {
+  local log; log=$(mktemp)
+  : >"$CALLS_LOG"; m_fresh; metrics_pass_start; reconcile_pass >"$log" 2>&1; metrics_pass_end
+  OUT=$(<"$log"); rm -f "$log"; out=$(cat "$M_DIR/metrics.prom")
+  SETS=$(call_lines | grep "^setlabel grif-mssql-0 $SYNC_LABEL" | paste -sd'|')
+}
+sync0() { mval "$out" "${P}replica_synchronized{replica=\"grif-mssql-0\"}"; }
+sl_reset; SYNC_ROWS=("grif-mssql-0|0"); spass
+check "the primary says its standby is synchronized: labeled so, the metric too" "setlabel grif-mssql-0 $SYNC_LABEL true|1" "$SETS|$(sync0)"
+check "and when it was read, as a timestamp (its age keeps counting while passes stall)" 1000 "$(mval "$out" "${P}synchronization_read_timestamp_seconds")"
+sl_reset; SYNC_ROWS=("grif-mssql-0|1"); spass
+check "the primary says it isn't: labeled not synchronized" "setlabel grif-mssql-0 $SYNC_LABEL false|0" "$SETS|$(sync0)"
+for rc in 124 1; do
+  sl_reset; SYNC_ROWS=("grif-mssql-0|0"); spass
+  NOW=1100; SYNC_FAIL=$rc; spass
+  check "the next pass's query fails (exit $rc): the label stays true, and the metric says so" "|true|1" "$SETS|${LABELS[grif-mssql-0|$SYNC_LABEL]}|$(sync0)"
+  check "and says so, with the labels' age" 1 "$([[ "$OUT" == *"which standbys are synchronized can't be read on grif-mssql-1; their labels stay as read 100s ago"* ]] && echo 1)"
+  check "the metric from the label this controller set: no API read for it" "" "$(call_lines | grep "^getlabel grif-mssql-0 $SYNC_LABEL")"
+  check "the read time is the last answer's" 1000 "$(mval "$out" "${P}synchronization_read_timestamp_seconds")"
+done
+sl_reset; SYNC_ROWS=("grif-mssql-0|0"); spass; NOW=1300; SYNC_FAIL=124; spass
+check "still unread SYNC_GRACE (300 s) after the last answer: kept" "|1" "$SETS|$(sync0)"
+NOW=1301; spass
+check "unread for longer: unknown, so labeled not synchronized" "setlabel grif-mssql-0 $SYNC_LABEL false|0" "$SETS|$(sync0)"
+check "and says why" 1 "$([[ "$OUT" == *"not read for 301s (more than 300s): labeled not synchronized"* ]] && echo 1)"
+sl_reset; SYNC_GRACE=60; SYNC_ROWS=("grif-mssql-0|0"); spass; NOW=1061; SYNC_FAIL=124; spass
+check "the grace is a setting (SYNC_GRACE)" "setlabel grif-mssql-0 $SYNC_LABEL false" "$SETS"
+unset SYNC_GRACE
+sl_reset; SYNC_FAIL=124; spass
+check "never read by this controller (just started): their age unknown, labeled not synchronized" "setlabel grif-mssql-0 $SYNC_LABEL false|0" "$SETS|$(sync0)"
+check "and says so" 1 "$([[ "$OUT" == *"not read since the controller started: labeled not synchronized"* ]] && echo 1)"
+sl_reset; SYNC_ROWS=("grif-mssql-0|0"); spass; SYNC_SEEN=(); NOW=1010; SYNC_FAIL=124; spass
+check "a label this controller didn't set: read once for the metric" "1|1" "$(call_lines | grep -c "^getlabel grif-mssql-0 $SYNC_LABEL")|$(sync0)"
+sl_reset; SYNC_ROWS=("grif-mssql-0|0"); spass; NOW=1010; SYNC_FAIL=124; DOWN=0; spass
+check "a standby that is down, the query failing: not synchronized, as ever" "setlabel grif-mssql-0 $SYNC_LABEL false|0" "$SETS|$(sync0)"
+sl_reset; SYNC_ROWS=("grif-mssql-0|0"); spass; NOW=1010; SYNC_FAIL=124; TERMINATING=1
+(promote() { record "promote $1"; }; spass; echo "$OUT" >"$CALLS_LOG.out"; printf '%s\n' "$out" >"$CALLS_LOG.prom")
+check "the primary stopping, the query failing: no hand-over on an old label (the next pass asks again)" 0 "$(call_lines | grep -c '^promote')"
+check "and says why" 1 "$([[ "$(<"$CALLS_LOG.out")" == *"not handing over this pass, as which secondaries are synchronized can't be read"* ]] && echo 1)"
+check "counted apart: promotions_blocked_total{reason=handover_unread}" "1|" "$(mval "$(<"$CALLS_LOG.prom")" "${P}promotions_blocked_total{reason=\"handover_unread\"}")|$(mval "$(<"$CALLS_LOG.prom")" "${P}promotions_blocked_total{reason=\"handover_no_synchronized\"}")"
+rm -f "$CALLS_LOG.out" "$CALLS_LOG.prom"; unset TERMINATING
+out=$(mrun true)
+check "the grace in the settings, with automatic failover's" 300 "$(mval "$out" "${P}setting{setting=\"sync_label_grace_seconds\"}")"
+eval "$SL_SAVE"; SYNC_FAIL=""; DOWN=""
 rm -rf "$M_DIR"; M_DIR=$M_SAVE
 
 # Off (no METRICS_DIR, as before) and broken (a directory it can't write): nothing written, nothing fails.

@@ -470,7 +470,9 @@ controller its cluster manager, in place of Pacemaker. It needs `availabilityMod
   majority also fences: a primary cut off from the other two can't commit, so nothing is written on the losing side.
 - **A lost primary.** With no replica claiming the primary role for `afterSeconds` (30), the controller promotes
   one (`ALTER AVAILABILITY GROUP ... FAILOVER`, never the forced kind): the last primary if it is back, else a
-  secondary it last saw synchronized (labeled `grif.playgrifball.com/mssql-synchronized: "true"`). With every
+  secondary it last saw synchronized (labeled `grif.playgrifball.com/mssql-synchronized: "true"`; a pass whose
+  question to the primary fails, with no answer, a connection error or an error, leaves the labels as the last
+  answer left them for up to 5 minutes after it, then labels them not synchronized). With every
   replica up their logs are compared first, and only a replica whose log is as long as any other's in every database
   may be promoted (a label can be out of date, and SQL Server accepts a standby that was behind but didn't know it);
   among them the last primary, then one last seen synchronized. Before any of that, the primary SQL Server last
@@ -1029,15 +1031,16 @@ with `mssql_ag_controller_`:
 | `primary_drops_total{pod}`, `primary_strikes` | drops of the primary counted towards a restart, and how many count now (it restarts at the `sick_strikes` setting) |
 | `pod_deletes_total{pod, reason, result}` | pods it deleted: `sick_primary_drops`, `sick_primary_silent`, `old_primary` (a split brain), `pending_promotion`, `witness_stuck`, `rebuild` |
 | `promotions_total{replica, trigger, result}` | failovers (`trigger` `failover` with no primary, `handover` when it stops): `promoted`, `refused` (SQL Server's error), `no_answer` (it may still happen), or SQL Server not reached, as in `queries_total`: `connection_error`, `out_of_memory`, `killed` |
-| `promotions_blocked_total{reason}` | passes that wanted a promotion and made none: `no_safe_replica` (it waits for a person: the log has the command), `refused` (SQL Server refused every candidate), `failed` (one at least couldn't be asked: a connection error, out of memory, a kill), `pending_promotion`, `handover_no_synchronized` |
+| `promotions_blocked_total{reason}` | passes that wanted a promotion and made none: `no_safe_replica` (it waits for a person: the log has the command), `refused` (SQL Server refused every candidate), `failed` (one at least couldn't be asked: a connection error, out of memory, a kill), `pending_promotion`, `handover_no_synchronized` (the stopping primary has no synchronized secondary), `handover_unread` (the stopping primary couldn't say which are: the next pass asks again) |
 | `pending_promotion`, `pending_promotion_since_timestamp_seconds{replica}`, `pending_promotions_settled_total{outcome}` | a promotion with no answer that may still happen (nothing else is promoted meanwhile), and how it ended |
 | `no_primary_since_timestamp_seconds`, `primaries` | since when it has seen no primary (automatic failover); primaries in the last pass (more than one: split brain) |
 | `split_brains_total{action}` | `labeled_conflict` (you demote one), `restarted_old`, `waiting` |
-| `replica_up{replica}`, `replica_role{replica, role}`, `replica_synchronized{replica}` | the last pass's view: who answered, the role each gave, the synchronized label it set |
+| `replica_up{replica}`, `replica_role{replica, role}`, `replica_synchronized{replica}` | the last pass's view: who answered, the role each gave, the synchronized label it set (or kept: when the primary's query failed, for up to 5 minutes after its last answer) |
+| `synchronization_read_timestamp_seconds` | when the primary last said which replicas are synchronized; `time() - ` it is the labels' age |
 | `witness_recoveries_total{action, result}`, `witness_stuck_since_timestamp_seconds` | the witness's recovery: `repoint` (`ok`, `refused`, or not reached as in `queries_total`) and `restart` (`ok`, `failed`) |
 | `group_changes_total{action, result}`, `database_adds_running` | what it changed: certificates, the group, joins, replicas, the witness, resumes, seeding grants, databases added, claims deleted |
 | `rebuilds_total{member, reason, result}` | members rebuilt (`requested`, `maintenance`) |
-| `setting{setting}`, `info{ag, availability_mode, cluster_type}` | its settings (interval, time limits, switches as 1 or 0; automatic failover's own, the failover delay, the promotion's limit, the sick-primary and witness thresholds, only while it is on) and the group, for alerts and dashboards |
+| `setting{setting}`, `info{ag, availability_mode, cluster_type}` | its settings (interval, time limits, switches as 1 or 0; automatic failover's own, the failover delay, the promotion's limit, the sick-primary and witness thresholds, the synchronized labels' grace, only while it is on) and the group, for alerts and dashboards |
 
 Gauges of the last pass (`replica_*`, `primaries`) are those of the last pass that ended, and absent when it stopped
 before reading them. `tests/mssql-ag-controller/run.sh` checks the file after scripted passes and steps (a stuck one,

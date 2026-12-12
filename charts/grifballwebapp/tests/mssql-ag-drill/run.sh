@@ -1,13 +1,14 @@
 #!/bin/bash
 # A failure drill: the controller (files/mssql-ag-controller.sh) running a real group - two SQL Servers and a
 # configuration-only witness in Docker - while the primary is broken on purpose:
-#   1. frozen: the standby takes over, and the old primary rejoins;
+#   1. frozen mid-pass, as the controller reads which standbys are synchronized, and then again wherever its passes
+#      are: each time the standby takes over, and the old primary rejoins;
 #   2. the outage of 2026-12-09: a standby that fell behind but is still labeled synchronized, and the primary back
 #      with no labels. SQL Server must refuse the standby, and the controller must promote the copy with every commit;
 #   3. dropping out again and again, too briefly to fail over: the controller restarts it;
 #   4. left alone, it starts no seeding operations.
 # Its metrics (METRICS_DIR) must say what it did: the promotion, the queries that got no answer, the drops and restart.
-# Needs Docker and yq (mikefarah). About ten minutes.
+# Needs Docker and yq (mikefarah). About a quarter of an hour.
 #   bash charts/grifballwebapp/tests/mssql-ag-drill/run.sh
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -19,6 +20,8 @@ pods=(grif-mssql-0 grif-mssql-1 grif-mssql-w-0)
 failures=0
 
 cleanup() {
+  # A pass held (step 1) let go first, should the controller outlive this script (it is removed next).
+  docker exec controller touch /state/release >/dev/null 2>&1 || true
   docker rm -f "${pods[@]}" controller >/dev/null 2>&1 || true
   docker volume rm -f ag-drill-state >/dev/null 2>&1 || true
   docker network rm "$net" >/dev/null 2>&1 || true
@@ -133,10 +136,21 @@ wait_for 240 "the database in the group, the standby synchronized" healthy
 sql grif-mssql-0 "CREATE TABLE Drill.dbo.T (i int)"
 wait_for 60 "a row written" insert grif-mssql-0 1
 
-echo "--- 1. the primary freezes"
+echo "--- 1. the primary freezes, mid-pass"
+# Frozen as the controller asks it which standbys are synchronized: that query fails, and the standby's label must stay
+# as the last answer left it (synchronized), not be read as "not synchronized". Frozen at a random point, the drill
+# sometimes landed there (2026-12-12): the controller then saw no synchronized standby and promoted none.
 p=$(primary); s=$(other "$p")
+held() { docker exec controller test -e /state/held; }
+docker exec controller bash -c 'rm -f /state/held /state/release; echo synchronization > /state/hold'
+wait_for 60 "a pass reaches the standbys' synchronization" held
 docker pause "$p" >/dev/null
+docker exec controller touch /state/release
 wait_for 180 "the standby takes over" is_primary "$s"
+logs=$(docker logs controller 2>&1)
+grep -q "can't be read on $p; their labels stay as read" <<< "$logs" \
+  && ok "the controller says the synchronization couldn't be read, and kept the labels" \
+  || fail "no message that the synchronization couldn't be read and the labels were kept"
 wait_for 90 "the new primary takes writes" insert "$s" 2
 wait_for 60 "metrics: the promotion counted" metric_ge promotions_total "replica=\"$s\",trigger=\"failover\",result=\"promoted\"" 1
 wait_for 30 "metrics: queries to the frozen primary that failed or got no answer" metric_ge queries_total "replica=\"$p\",result=\"(no_answer|connection_error)\"" 1
@@ -144,6 +158,16 @@ wait_for 30 "metrics: passes finishing" metric_ge passes_total "" 3
 docker unpause "$p" >/dev/null
 wait_for 300 "the old primary rejoins, synchronized" healthy
 [[ "$(rows "$s")" = 2 ]] && ok "no row lost" || fail "rows: $(rows "$s")"
+
+echo "--- 1b. the primary freezes again, wherever the controller's passes are"
+# Not held: between passes or in one, as a real freeze lands.
+p=$(primary); s=$(other "$p")
+serves() { [[ "$(rows "$1")" = "$2" ]]; }
+docker pause "$p" >/dev/null
+wait_for 180 "the standby takes over" is_primary "$s"
+wait_for 90 "the new primary serves every row" serves "$s" 2
+docker unpause "$p" >/dev/null
+wait_for 300 "the old primary rejoins, synchronized" healthy
 
 echo "--- 2. a standby behind but labeled synchronized, the primary back with no labels"
 # A failover delay longer than the primary's restart: both answer when the controller has to choose, as after the
