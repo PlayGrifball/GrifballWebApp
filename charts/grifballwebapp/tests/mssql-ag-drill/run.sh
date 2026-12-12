@@ -69,10 +69,9 @@ role() { sql "$1" "SELECT role_desc FROM sys.dm_hadr_availability_replica_states
 primary() { local p; for p in grif-mssql-0 grif-mssql-1; do [[ "$(role "$p")" = PRIMARY ]] && { echo "$p"; return; }; done; }
 other() { [[ "$1" = grif-mssql-0 ]] && echo grif-mssql-1 || echo grif-mssql-0; }
 
-# What a deleted pod does: its container restarts, and the new pod has no labels.
-# The delete file goes once the container is back: a DELETE the controller repeats meanwhile (the pod still answers
-# as it stops) is the same deletion, as the API treats a DELETE of a terminating pod, not a second restart. The new
-# pod has no labels.
+# What a deleted pod does: its container restarts, and the new pod has no labels. The delete file goes once the
+# container is back: a DELETE the controller repeats meanwhile (the pod still answers as it stops) is the same
+# deletion, as the API treats a DELETE of a terminating pod, not a second restart.
 recreate() { docker restart -t 10 "$1" >/dev/null; docker exec controller rm -rf "/state/labels/$1" "/state/delete/$1"; }
 serve_deletes() {
   local p
