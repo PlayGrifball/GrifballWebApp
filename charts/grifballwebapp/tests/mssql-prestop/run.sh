@@ -14,9 +14,9 @@ check() {
   if [ "$3" = "$2" ]; then echo "ok: $1"; else echo "FAIL: $1: got '$3', expected '$2'"; failures=$((failures + 1)); fi
 }
 
-# The preStop's command, from a render with a 20 s grace period (a 10 s wait), its sqlcmd replaced by the stub.
+# The preStop's command, from a render with a 30 s grace period (the least the schema allows: a 15 s wait), its sqlcmd replaced by the stub.
 helm template t "$chart" --set mssql.availabilityGroup.automaticFailover.enabled=true \
-  --set mssql.terminationGracePeriodSeconds=20 --show-only templates/mssql.yaml > "$work/rendered.yaml"
+  --set mssql.terminationGracePeriodSeconds=30 --show-only templates/mssql.yaml > "$work/rendered.yaml"
 yq 'select(.kind == "StatefulSet") | .spec.template.spec.containers[0].lifecycle.preStop.exec.command' "$work/rendered.yaml" \
   -o json > "$work/command.json"
 # The stub: each role query answers the next line of $work/answers (the last one again when they run out): fail (no
@@ -58,7 +58,7 @@ out=$(run fail fail PRIMARY SECONDARY)
 check "a frozen primary: waits while it can't be asked, then while primary, then SHUTDOWN" "role,role,role,role,shutdown" "${out%|*}"
 out=$(run fail)
 calls=${out%|*}
-check "never answering: waits out half the grace period (10 s), then SHUTDOWN" "shutdown|1" "${calls##*,}|$([ "${out#*|}" -ge 10 ] && [ "${out#*|}" -le 16 ] && echo 1)"
+check "never answering: waits out half the grace period (15 s), then SHUTDOWN" "shutdown|1" "${calls##*,}|$([ "${out#*|}" -ge 15 ] && [ "${out#*|}" -le 22 ] && echo 1)"
 
 [ "$failures" -eq 0 ] || { echo "$failures failed"; exit 1; }
 echo "all passed"
