@@ -494,7 +494,8 @@ controller its cluster manager, in place of Pacemaker. It needs `availabilityMod
   promotion got no answer is restarted the same way, with 30 seconds.
 - **A primary shutting down** (a drain, an update) hands over first: the controller promotes a synchronized
   secondary as soon as it sees the pod terminating, and the primary's `preStop` waits (up to half of
-  `mssql.terminationGracePeriodSeconds`) until it is no longer primary before `SHUTDOWN`. A replica is only Ready as
+  `mssql.terminationGracePeriodSeconds`) until it is no longer primary before `SHUTDOWN`, also while it can't be asked
+  (a server frozen when its pod is deleted may answer again in time to hand over). A replica is only Ready as
   the primary or as a synchronized secondary, so a rollout waits for each to catch up before it stops the next.
 - **An old primary coming back** (its node was cut off, not down) still claims the role, with an older group
   sequence number. The controller restarts its pod; it comes back as a secondary and catches up.

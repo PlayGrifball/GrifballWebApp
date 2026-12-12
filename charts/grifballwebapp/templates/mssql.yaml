@@ -328,14 +328,10 @@ spec:
                   - -c
                   {{- if include "grif.mssqlAGAuto" . }}
                   # A primary first waits (up to half the grace period) for the controller to move the role to a
-                  # synchronized secondary, so a drain or an update fails over without losing anything.
-                  - |
-                    export SQLCMDPASSWORD="$SA_PASSWORD"
-                    i=0
-                    while [ "$i" -lt {{ div $m.terminationGracePeriodSeconds 2 }} ] && /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -h -1 -W -b -Q "SET NOCOUNT ON; SELECT role_desc FROM sys.dm_hadr_availability_replica_states WHERE is_local = 1" | grep -qx PRIMARY; do
-                      sleep 2; i=$((i + 2))
-                    done
-                    /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -b -Q "SHUTDOWN"
+                  # synchronized secondary, also while it can't be asked (frozen): files/mssql-prestop.sh.
+                  - {{ .Files.Get "files/mssql-prestop.sh" | quote }}
+                  - mssql-prestop
+                  - {{ div $m.terminationGracePeriodSeconds 2 | quote }}
                   {{- else }}
                   - SQLCMDPASSWORD="$SA_PASSWORD" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -b -Q "SHUTDOWN"
                   {{- end }}
