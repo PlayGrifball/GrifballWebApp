@@ -494,8 +494,20 @@ spec:
     matchLabels:
       app: grif-mssql-ag
   policyTypes: [Ingress, Egress]
+  {{- if .Values.mssql.availabilityGroup.controller.metrics.enabled }}
+  # Only its metrics are called (mssql.availabilityGroup.controller.metrics).
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: {{ .Values.mssql.availabilityGroup.controller.metrics.port }}
+      {{- with $np.mssql.controllerMetricsFrom }}
+      from:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  {{- else }}
   # Nothing calls it.
   ingress: []
+  {{- end }}
   egress:
     {{- toYaml (list $dns) | nindent 4 }}
     - to:
