@@ -263,6 +263,14 @@ rb_reset; annotate grif-mssql-1 node-b; run_rebuilds
 check "annotated: out of the group, its data claim, then its pod force-deleted (in that order)" "$REBUILT1" "$(changes)"
 check "and says why, and that it is done" 1 "$([[ "$OUT" == *"Rebuilding grif-mssql-1: asked for (grif.playgrifball.com/mssql-rebuild on its pod)"* && "$OUT" == *"grif-mssql-1 is out of the group"* ]] && echo 1)"
 check "the force-delete has no grace period" 1 "$([[ "$(declare -f rebuild)" == *'"gracePeriodSeconds":0'* ]] && echo 1)"
+# Review (#775): a DELETE's gracePeriodSeconds replaces the pod's terminationGracePeriodSeconds (120), and the
+# kubelet cuts off the preStop when it runs out (a real cluster: grace 30, the preStop killed at 31 s, before its
+# SHUTDOWN). A primary's preStop waits up to half the pod's (60 s) for the hand-over, so a sick or pending one's
+# DELETE gives no grace of its own: the pod's applies.
+dbody() { declare -f "$1" | grep -o "api_call DELETE [^>]*" | grep -o "body-data='[^']*'"; }
+check "a sick primary's DELETE: the pod's own grace period" "body-data='{\"kind\":\"DeleteOptions\",\"apiVersion\":\"v1\"}'" "$(dbody sick_primary)"
+check "a pending promotion's replica's DELETE: the pod's own grace period" "body-data='{\"kind\":\"DeleteOptions\",\"apiVersion\":\"v1\"}'" "$(dbody pending_promotion)"
+check "an old primary's: 10 s on purpose (its preStop would wait for a hand-over that never comes)" 1 "$([[ "$(dbody reconcile_pass)" == *'"gracePeriodSeconds":10'* ]] && echo 1)"
 
 rb_reset; annotate grif-mssql-1 node-b; REBUILD_BACKUP=1; run_rebuilds
 check "with deleteBackupClaim, its own backup claim goes too" \
