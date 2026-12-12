@@ -41,7 +41,7 @@ M_META=(
   "gauge|primary_strikes|Drops of the primary counted now (within the window): it is restarted at the setting sick_strikes."
   "counter|pod_deletes_total|Pods the controller deleted (restarts), by pod, reason and result."
   "counter|promotions_total|Promotions (FAILOVER) by replica, trigger (failover: no primary; handover: the primary stopping) and result: promoted, refused (SQL Server's error), no_answer (it may still happen: pending), or no answer from SQL Server, as queries_total: connection_error, out_of_memory, killed."
-  "counter|promotions_blocked_total|Passes that wanted a promotion and made none, by reason: no_safe_replica (a person must choose: the log says how), refused (SQL Server refused every candidate), failed (one at least could not be asked: a connection error, out of memory, a kill), pending_promotion (an unanswered one may still happen), handover_no_synchronized (the stopping primary has no synchronized secondary)."
+  "counter|promotions_blocked_total|Passes that wanted a promotion and made none, by reason: no_safe_replica (a person must choose: the log says how), refused (SQL Server refused every candidate), failed (one at least could not be asked: a connection error, out of memory, a kill), pending_promotion (an unanswered one may still happen), handover_no_synchronized (the stopping primary has no synchronized secondary), handover_unread (the stopping primary could not say which are: the next pass asks again)."
   "gauge|pending_promotion|1 while a promotion that got no answer may still happen: no other replica is promoted meanwhile."
   "gauge|pending_promotion_since_timestamp_seconds|When the pending promotion was made, by replica (only while one is pending)."
   "counter|pending_promotions_settled_total|Pending promotions settled, by outcome: primary, secondary (its role read), restarted (its SQL Server restarted), pod_gone."
@@ -50,13 +50,14 @@ M_META=(
   "counter|split_brains_total|Passes that found more than one primary, by action: labeled_conflict (a person must demote one), restarted_old (the older restarted), waiting (a sequence number unreadable)."
   "gauge|replica_up|1 when the replica (or the witness) answered the last pass's first query."
   "gauge|replica_role|The role each replica that answered gave in the last pass (role label; 1)."
-  "gauge|replica_synchronized|The synchronized label each replica had after the last pass: set, or kept when the primary gave no answer (automatic failover)."
+  "gauge|replica_synchronized|The synchronized label each replica had after the last pass (automatic failover): set from the primary's answer, or, when its query failed (no answer, a connection error, an error), kept for up to the setting sync_label_grace_seconds after the last answer."
+  "gauge|synchronization_read_timestamp_seconds|When the primary last said which replicas are synchronized, in Unix seconds (automatic failover; once this controller has read it). time() minus it: the labels' age."
   "counter|witness_recoveries_total|Attempts to recover a stuck witness, by action (repoint, restart) and result: ok; a repoint refused (SQL Server's error), no_answer, connection_error, out_of_memory or killed; a restart failed."
   "gauge|witness_stuck_since_timestamp_seconds|When the witness was first seen stuck, in Unix seconds (only while it is)."
   "counter|group_changes_total|Changes the controller made to the group, by action and result: create_certificate, copy_certificate, create_group, join, add_replica, remove_replica, add_witness, join_witness, resume_database, grant_seeding, add_database, delete_claim."
   "gauge|database_adds_running|Databases being added (their full backup, in the background)."
   "counter|rebuilds_total|Members rebuilt, by member, reason (requested, maintenance) and result."
-  "gauge|setting|The controller's settings (seconds, counts; 1 or 0 for switches), by setting. Automatic failover's own (failover_after_seconds, promotion_timeout_seconds, pending_restart_after_seconds, sick_*, witness_recovery_*) only while it is on."
+  "gauge|setting|The controller's settings (seconds, counts; 1 or 0 for switches), by setting. Automatic failover's own (failover_after_seconds, promotion_timeout_seconds, pending_restart_after_seconds, sick_*, witness_recovery_*, sync_label_grace_seconds) only while it is on."
   "gauge|info|The group the controller manages: its name, availability mode and cluster type (1)."
   "gauge|metrics_write_failures|Writes of this file that failed since the start (the file is then the one before)."
 )
@@ -147,6 +148,7 @@ metrics_state() {
   fi
   [[ "${NO_PRIMARY_SINCE:-}" =~ ^[0-9]+$ ]] && M_S[${M_PREFIX}no_primary_since_timestamp_seconds]=$NO_PRIMARY_SINCE
   [[ "${WITNESS_BAD_SINCE:-}" =~ ^[0-9]+$ ]] && M_S[${M_PREFIX}witness_stuck_since_timestamp_seconds]=$WITNESS_BAD_SINCE
+  [[ "${SYNC_READ_AT:-}" =~ ^[0-9]+$ ]] && M_S[${M_PREFIX}synchronization_read_timestamp_seconds]=$SYNC_READ_AT
   M_S[${M_PREFIX}primary_strikes]=${#SICK_TIMES[@]}
   for i in "${ADDING[@]}"; do kill -0 "$i" 2>/dev/null && n=$((n + 1)); done
   M_S[${M_PREFIX}database_adds_running]=$n
@@ -179,7 +181,8 @@ metrics_init() {
     "pending_restart_after_seconds ${PENDING_RESTART_AFTER:-300}" "sick_strikes ${SICK_STRIKES:-3}"
     "sick_window_seconds ${SICK_WINDOW:-3600}" "sick_recent_seconds ${SICK_RECENT:-300}"
     "sick_after_seconds ${SICK_AFTER:-$((${AFTER:-30} + 270))}" "sick_interval_seconds ${SICK_INTERVAL:-3600}"
-    "witness_recovery_after_seconds ${WITNESS_RECOVERY_AFTER:-120}" "witness_recovery_interval_seconds ${WITNESS_RECOVERY_INTERVAL:-600}")
+    "witness_recovery_after_seconds ${WITNESS_RECOVERY_AFTER:-120}" "witness_recovery_interval_seconds ${WITNESS_RECOVERY_INTERVAL:-600}"
+    "sync_label_grace_seconds ${SYNC_GRACE:-300}")
   for s in "${settings[@]}"; do
     v=${s#* }
     [[ "$v" =~ ^[0-9]+$ ]] && M_G[${M_PREFIX}setting{setting=\"${s%% *}\"}]=$v
@@ -1044,6 +1047,66 @@ sick_primary() {
   return 0
 }
 
+# The synchronized labels (SYNC_LABEL, AUTO): which replicas may be promoted when the primary is lost.
+# sync_label <ordinal> <true|false>: the label set, its value kept for the metric (SYNC_SEEN), and the metric.
+declare -gA SYNC_SEEN=()
+SYNC_READ_AT=""
+SYNC_CANDIDATE=""
+sync_label() {
+  setlabel "$STS-$1" "$SYNC_LABEL" "$2"
+  SYNC_SEEN[$1]=$2
+  metric p replica_synchronized "$([[ "$2" = true ]] && echo 1 || echo 0)" replica="$STS-$1"
+}
+# read_synchronization <primary's host> <primary's ordinal> <the up replicas...>: labels each up secondary
+# synchronized when the primary says it is connected with every database SYNCHRONIZED, else not; SYNC_CANDIDATE: the
+# first synchronized one (for a hand-over), and SYNC_READ_AT: when they were last read.
+# Its query failing (no answer, a connection error, an error: any failure) is no answer, so not "none synchronized":
+# read that way, a primary that froze as it was asked left its synchronized standby labeled unsynchronized, and with
+# the primary gone no replica could be promoted (the drill, 2026-12-12). The labels stay as the last answer left them
+# for SYNC_GRACE seconds (300) after it; past that, or when this controller never read them (its age unknown), they
+# are unknown, so not synchronized: a standby that has fallen behind meanwhile is never promoted on an old label.
+# The grace has only to cover a pass that stalls on the primary before its question: the interval, and queries before
+# it that wait out their limits (two of 60 s after the roles are read). It doesn't run while there is no primary: a
+# pass without one never reaches this, so a primary lost for afterSeconds is failed over on the labels its last pass
+# left, whatever the grace. Returns 1 when they couldn't be read.
+read_synchronization() {
+  local ph=$1 primary=$2 rows name bad i sync now age grace=${SYNC_GRACE:-300}; shift 2
+  local -A notSync=()
+  SYNC_CANDIDATE=""
+  now=$(now_s)
+  if rows=$(q "$ph" "SELECT CONCAT(ar.replica_server_name, '|', SUM(CASE WHEN ars.connected_state = 1 AND (drs.database_id IS NULL OR drs.synchronization_state = 2) THEN 0 ELSE 1 END)) FROM sys.availability_replicas ar JOIN sys.availability_groups g ON g.group_id = ar.group_id LEFT JOIN sys.dm_hadr_availability_replica_states ars ON ars.replica_id = ar.replica_id LEFT JOIN sys.dm_hadr_database_replica_states drs ON drs.replica_id = ar.replica_id WHERE g.name = '$AG' AND ar.availability_mode <> 4 GROUP BY ar.replica_server_name"); then
+    SYNC_READ_AT=$now
+    while IFS='|' read -r name bad; do
+      [[ -n "$name" ]] && notSync[$name]=$bad
+    done <<< "$rows"
+    for i in "$@"; do
+      [[ "$i" = "$primary" ]] && continue
+      if [[ "${notSync[$STS-$i]:-1}" = 0 ]]; then sync=true; SYNC_CANDIDATE=${SYNC_CANDIDATE:-$i}; else sync=false; fi
+      sync_label "$i" "$sync"
+    done
+    return 0
+  fi
+  if [[ -n "$SYNC_READ_AT" ]] && age=$((now - SYNC_READ_AT)) && ((age <= grace)); then
+    echo "which standbys are synchronized can't be read on $STS-$primary; their labels stay as read ${age}s ago (for up to ${grace}s)"
+    for i in "$@"; do
+      [[ "$i" = "$primary" ]] && continue
+      # The metric from the value this controller set; one it didn't (set before it started) read once.
+      [[ -n "${SYNC_SEEN[$i]:-}" ]] || SYNC_SEEN[$i]=$(getlabel "$STS-$i" "$SYNC_LABEL")
+      metric p replica_synchronized "$([[ "${SYNC_SEEN[$i]}" = true ]] && echo 1 || echo 0)" replica="$STS-$i"
+    done
+  else
+    if [[ -n "$SYNC_READ_AT" ]]; then
+      echo "which standbys are synchronized can't be read on $STS-$primary, and was not read for ${age}s (more than ${grace}s): labeled not synchronized"
+    else
+      echo "which standbys are synchronized can't be read on $STS-$primary, and was not read since the controller started: labeled not synchronized"
+    fi
+    for i in "$@"; do
+      [[ "$i" = "$primary" ]] || sync_label "$i" false
+    done
+  fi
+  return 1
+}
+
 # Failed queries are logged by host (FAIL_LOG) during a pass. A pause that begins after the up check stalls the pass in
 # its own timeouts, so a sick primary is never seen missing: a pass in which the primary's queries failed counts as an
 # episode, and so many in an hour restart it (sick_primary).
@@ -1227,7 +1290,7 @@ reconcile_pass() {
       terminating "$STS-$i" && continue
       echo "Restarting $STS-$i: an old primary (sequence ${seqOf[$i]}; $STS-$best has $bestSeq)"
       label "$STS-$i" unknown
-      setlabel "$STS-$i" "$SYNC_LABEL" false
+      sync_label "$i" false
       # A short grace period: its preStop would otherwise wait for a handover that never comes (it still sees
       # itself as primary). What it has that the others don't was never committed, so a crash recovery loses nothing.
       api_call DELETE "$STS-$i" --header="Content-Type: application/json" --body-data='{"kind":"DeleteOptions","apiVersion":"v1","gracePeriodSeconds":10}' >/dev/null
@@ -1244,7 +1307,7 @@ reconcile_pass() {
   if [[ "$AUTO" = 1 ]]; then
     # A replica that isn't up hasn't got the latest commits, as far as anyone can tell.
     for i in $(pods); do
-      [[ " ${up[*]} " = *" $i "* ]] || { setlabel "$STS-$i" "$SYNC_LABEL" false 2>/dev/null; metric p replica_synchronized 0 replica="$STS-$i"; }
+      [[ " ${up[*]} " = *" $i "* ]] || sync_label "$i" false 2>/dev/null
     done
     if [[ -z "$primary" ]]; then
       stage failover
@@ -1302,48 +1365,27 @@ reconcile_pass() {
   fi
 
   if [[ "$AUTO" = 1 ]]; then
-    # Which secondaries have every commit (connected, every database SYNCHRONIZED), as the primary sees it.
-    # Only those are promoted when the primary is lost.
-    # A query that fails is no answer: the labels stay as the last answer left them. Read as "none synchronized", a
-    # primary that froze as it was asked left its synchronized standby labeled unsynchronized, and with the primary
-    # gone no replica could be promoted (the drill, 2026-12-12).
+    # Which secondaries have every commit, as the primary sees it (read_synchronization). Only those are promoted when
+    # the primary is lost.
     stage synchronization
-    local name bad sync c="" rows unread=""
-    declare -A notSync
-    setlabel "$STS-$primary" "$SYNC_LABEL" true
-    metric p replica_synchronized 1 replica="$STS-$primary"
-    if rows=$(q "$ph" "SELECT CONCAT(ar.replica_server_name, '|', SUM(CASE WHEN ars.connected_state = 1 AND (drs.database_id IS NULL OR drs.synchronization_state = 2) THEN 0 ELSE 1 END)) FROM sys.availability_replicas ar JOIN sys.availability_groups g ON g.group_id = ar.group_id LEFT JOIN sys.dm_hadr_availability_replica_states ars ON ars.replica_id = ar.replica_id LEFT JOIN sys.dm_hadr_database_replica_states drs ON drs.replica_id = ar.replica_id WHERE g.name = '$AG' AND ar.availability_mode <> 4 GROUP BY ar.replica_server_name"); then
-      while IFS='|' read -r name bad; do
-        [[ -n "$name" ]] && notSync[$name]=$bad
-      done <<< "$rows"
-      for i in "${up[@]}"; do
-        [[ "$i" = "$primary" ]] && continue
-        if [[ "${notSync[$STS-$i]:-1}" = 0 ]]; then sync=true; c=${c:-$i}; else sync=false; fi
-        setlabel "$STS-$i" "$SYNC_LABEL" "$sync"
-        metric p replica_synchronized "$([[ $sync = true ]] && echo 1 || echo 0)" replica="$STS-$i"
-      done
-    else
-      unread=1
-      echo "which standbys are synchronized can't be read on $STS-$primary; their labels stay as they were"
-      for i in "${up[@]}"; do
-        [[ "$i" = "$primary" ]] && continue
-        metric p replica_synchronized "$([[ "$(getlabel "$STS-$i" "$SYNC_LABEL")" = true ]] && echo 1 || echo 0)" replica="$STS-$i"
-      done
-    fi
+    local c="" unread=""
+    sync_label "$primary" true
+    read_synchronization "$ph" "$primary" "${up[@]}" || unread=1
+    c=$SYNC_CANDIDATE
     # A primary that is shutting down (a drain, an update) hands over first; its preStop waits for this.
     if terminating "$STS-$primary"; then
       stage handover
       if [[ -n "$PENDING_PROMOTION" ]]; then
         echo "$STS-$primary is stopping; not handing over while $STS-$PENDING_PROMOTION's promotion may still happen"
         metric c promotions_blocked_total 1 reason=pending_promotion
+      elif [[ -n "$unread" ]]; then
+        # No hand-over on a label not read this pass: the next pass asks again.
+        echo "$STS-$primary is stopping; not handing over this pass, as which secondaries are synchronized can't be read"
+        metric c promotions_blocked_total 1 reason=handover_unread
       elif [[ -n "$c" ]]; then
         echo "$STS-$primary is stopping"
         # No answer (2): promote remembers it, and no other replica is promoted after it.
         TRIGGER=handover promote "$c"
-      elif [[ -n "$unread" ]]; then
-        # No hand-over on an old label: the next pass asks again.
-        echo "$STS-$primary is stopping; not handing over this pass, as which secondaries are synchronized can't be read"
-        metric c promotions_blocked_total 1 reason=handover_no_synchronized
       else
         echo "$STS-$primary is stopping, and no secondary is synchronized to take over"
         metric c promotions_blocked_total 1 reason=handover_no_synchronized
