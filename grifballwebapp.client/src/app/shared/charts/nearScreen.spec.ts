@@ -21,9 +21,13 @@ describe('whenNearScreen', () => {
     return { box, element };
   }
 
+  // Each spec starts at the top of the page, with no scroll going on: a smooth scroll an earlier spec started (in any
+  // file) goes on after it, and would move the scroll box off the screen. An instant scroll ends one.
+  beforeEach(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+
   afterEach(() => {
     added.splice(0).forEach(element => element.remove());
-    window.scrollTo(0, 0);
+    window.scrollTo({ top: 0, behavior: 'instant' });
   });
 
   for (const scrollMargin of [true, false]) {
