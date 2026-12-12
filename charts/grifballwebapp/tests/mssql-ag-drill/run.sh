@@ -1,7 +1,8 @@
 #!/bin/bash
 # A failure drill: the controller (files/mssql-ag-controller.sh) running a real group - two SQL Servers and a
 # configuration-only witness in Docker - while the primary is broken on purpose:
-#   1. frozen: the standby takes over, and the old primary rejoins;
+#   1. frozen mid-pass, as the controller reads which standbys are synchronized: the standby takes over, and the old
+#      primary rejoins;
 #   2. the outage of 2026-12-09: a standby that fell behind but is still labeled synchronized, and the primary back
 #      with no labels. SQL Server must refuse the standby, and the controller must promote the copy with every commit;
 #   3. dropping out again and again, too briefly to fail over: the controller restarts it;
@@ -133,10 +134,20 @@ wait_for 240 "the database in the group, the standby synchronized" healthy
 sql grif-mssql-0 "CREATE TABLE Drill.dbo.T (i int)"
 wait_for 60 "a row written" insert grif-mssql-0 1
 
-echo "--- 1. the primary freezes"
+echo "--- 1. the primary freezes, mid-pass"
+# Frozen as the controller asks it which standbys are synchronized: that query fails, and the standby's label must stay
+# as the last answer left it (synchronized), not be read as "not synchronized". Frozen at a random point, the drill
+# sometimes landed there (2026-12-12): the controller then saw no synchronized standby and promoted none.
 p=$(primary); s=$(other "$p")
+held() { docker exec controller test -e /state/held; }
+docker exec controller bash -c 'rm -f /state/held /state/release; echo synchronization > /state/hold'
+wait_for 60 "a pass reaches the standbys' synchronization" held
 docker pause "$p" >/dev/null
+docker exec controller touch /state/release
 wait_for 180 "the standby takes over" is_primary "$s"
+logs=$(docker logs controller 2>&1)
+grep -q "can't be read on $p" <<< "$logs" && ok "the controller says the synchronization couldn't be read" \
+  || fail "no message that the synchronization couldn't be read"
 wait_for 90 "the new primary takes writes" insert "$s" 2
 wait_for 60 "metrics: the promotion counted" metric_ge promotions_total "replica=\"$s\",trigger=\"failover\",result=\"promoted\"" 1
 wait_for 30 "metrics: queries to the frozen primary that failed or got no answer" metric_ge queries_total "replica=\"$p\",result=\"(no_answer|connection_error)\"" 1

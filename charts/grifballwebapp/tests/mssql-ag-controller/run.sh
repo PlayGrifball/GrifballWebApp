@@ -724,7 +724,7 @@ q() {
   local h v; h=$(short "$1"); record "q $h $2"
   case "$2" in
     "SELECT 1") [[ " ${DOWN:-} " = *" $h "* ]] && return 124; return 0 ;;
-    *"GROUP BY ar.replica_server_name"*) printf '%s\n' "${SYNC_ROWS[@]}" ;;
+    *"GROUP BY ar.replica_server_name"*) [[ -n "${SYNC_FAIL:-}" ]] && return "$SYNC_FAIL"; printf '%s\n' "${SYNC_ROWS[@]}" ;;
     *"COUNT(*) FROM sys.certificates"*) v=${CERT_ON[$h]:-1}; [[ "$v" = fail ]] && return 1; echo "$v" ;;
     *"sequence_number"*) v=${SEQ_OF[$h]:-}; [[ "$v" = fail ]] && return 1; echo "$v" ;;
     *"cluster_type_desc"*) echo "$CT" ;;
@@ -739,7 +739,7 @@ q() {
   esac
   return 0
 }
-gr_reset() { rb_reset; reset; CERT_ON=(); SEQ_OF=(); GROUP_ON=([0]=1 [1]=1); ROLE_OF=([0]=SECONDARY [1]=PRIMARY); WGROUP=1; WLISTED=1; DOWN=""; SYNC_ROWS=(); PENDING_PROMOTION=""; }
+gr_reset() { rb_reset; reset; CERT_ON=(); SEQ_OF=(); GROUP_ON=([0]=1 [1]=1); ROLE_OF=([0]=SECONDARY [1]=PRIMARY); WGROUP=1; WLISTED=1; DOWN=""; SYNC_ROWS=(); SYNC_FAIL=""; PENDING_PROMOTION=""; }
 run_rp() { (reconcile_pass >/dev/null 2>&1); }
 # These stubbed SQL Servers again, for the metrics' tests further down.
 GR_Q=$(declare -f q)
@@ -797,6 +797,21 @@ TERMINATING=1
 (promote() { record "promote $1"; }; reconcile_pass >/dev/null 2>&1)
 check "and with none pending, the handover goes ahead" 1 "$(call_lines | grep -c '^promote 0$')"
 unset TERMINATING
+
+# --- the synchronized labels: set from the primary's answer; a query that fails is no answer, and changes none ---
+# The drill (2026-12-12): the primary froze mid-pass, as it was asked; its standby, synchronized, was labeled not
+# synchronized, so no replica could be promoted and the group waited for a person.
+sync_labels() { (setlabel() { record "setlabel $1 $2 $3"; }; reconcile_pass 2>&1); }
+gr_reset; SYNC_ROWS=("grif-mssql-0|0"); sync_labels >/dev/null
+check "the primary says its standby is synchronized: labeled so" "setlabel grif-mssql-0 $SYNC_LABEL true" "$(call_lines | grep "^setlabel grif-mssql-0 $SYNC_LABEL")"
+gr_reset; SYNC_ROWS=("grif-mssql-0|1"); sync_labels >/dev/null
+check "the primary says it isn't: labeled not synchronized" "setlabel grif-mssql-0 $SYNC_LABEL false" "$(call_lines | grep "^setlabel grif-mssql-0 $SYNC_LABEL")"
+for rc in 124 1; do
+  gr_reset; SYNC_FAIL=$rc; out=$(sync_labels)
+  check "the primary's answer lost (q exit $rc): the standby's label left as it was" "" "$(call_lines | grep "^setlabel grif-mssql-0 $SYNC_LABEL")"
+  check "and says so" 1 "$([[ "$out" == *"which standbys are synchronized can't be read on grif-mssql-1"* ]] && echo 1)"
+done
+
 check "the reconcile settles a pending promotion with the replica's role, once the roles are read" 1 \
   "$(r=$(declare -f reconcile_pass); r=${r#*'SELECT role_desc'}; [[ "$r" == *'pending_promotion "'* ]] && echo 1)"
 # pending_promotion <the pending replica's role this pass, empty if it wasn't read>, in this shell (its state is kept).

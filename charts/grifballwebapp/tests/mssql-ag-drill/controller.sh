@@ -24,6 +24,16 @@ api() {
     *) return 1 ;;
   esac
 }
+# A pass held at a stage, for run.sh to break a server at a known point in it: run.sh writes the stage's name to
+# /state/hold; the pass that reaches it leaves /state/held and waits, without a limit, for /state/release.
+eval "controller_$(declare -f stage)"
+stage() {
+  controller_stage "$@"
+  [[ -f /state/hold && "$(</state/hold)" = "$1" ]] || return 0
+  rm -f /state/hold; touch /state/held
+  until [[ -e /state/release ]]; do sleep 0.2; done
+  rm -f /state/release /state/held
+}
 metrics_init
 while true; do
   pass
