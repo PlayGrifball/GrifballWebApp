@@ -291,7 +291,8 @@ sleep 30; before=$(seedings); caches_before=$(caches); names_before=$(cache_name
 # SQL Server's own: its usage data service (SQLServerCEIP, which free editions can't turn off) reads each database
 # on its own schedule, and its first read of one leaves an access-check cache for it (ACRUserStore-<id>-<database
 # id>-0): after step 3's hand-over, one each for msdb, Drill and the resource database within about 2.5 minutes,
-# then no more (sampled every 15 s for 5 minutes). Any other new cache, or a second for a database, is the controller's, as when it granted on every pass.
+# then no more (sampled every 15 s for 5 minutes). Any other new cache, or a second for a database, is the
+# controller's, as when it granted on every pass.
 new=$(comm -13 <(sort <<< "$names_before") <(cache_names | sort))
 mine=$(grep -vE '^ACRUserStore-[0-9]+-[0-9]+-0$' <<< "$new" || true)
 twice=$(grep -E '^ACRUserStore-[0-9]+-[0-9]+-0$' <<< "$new" | cut -d- -f3 | sort | uniq -d || true)
