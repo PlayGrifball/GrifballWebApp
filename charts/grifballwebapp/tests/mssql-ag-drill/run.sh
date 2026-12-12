@@ -35,7 +35,7 @@ die() {
   # A SQL Server that stopped: how (its exit code, an OOM kill), and the last of its log.
   for p in "${pods[@]}"; do
     echo "--- $p: $(state "$p")"
-    [[ "$(docker inspect -f "{{.State.Running}}" "$p" 2>/dev/null)" = true ]] || docker logs -t "$p" 2>&1 | tail -60 | cut -c1-300
+    [[ "$(docker inspect -f "{{.State.Running}}" "$p" 2>/dev/null)" = true ]] || { docker logs -t "$p" 2>&1 | tail -60 | cut -c1-300 || true; }
   done
   for p in grif-mssql-0 grif-mssql-1; do
     echo "--- $p: role $(role "$p"), labels $(label_of "$p" mssql-role)/$(label_of "$p" mssql-synchronized), rows $(rows "$p" 2>&1 | head -1)"
@@ -69,14 +69,33 @@ role() { sql "$1" "SELECT role_desc FROM sys.dm_hadr_availability_replica_states
 primary() { local p; for p in grif-mssql-0 grif-mssql-1; do [[ "$(role "$p")" = PRIMARY ]] && { echo "$p"; return; }; done; }
 other() { [[ "$1" = grif-mssql-0 ]] && echo grif-mssql-1 || echo grif-mssql-0; }
 
-# What a deleted pod does: its container restarts, and the new pod has no labels. The delete file goes once the
-# container is back: a DELETE the controller repeats meanwhile (the pod still answers as it stops) is the same
-# deletion, as the API treats a DELETE of a terminating pod, not a second restart.
-recreate() { docker restart -t 10 "$1" >/dev/null; docker exec controller rm -rf "/state/labels/$1" "/state/delete/$1"; }
+# What a deleted pod does: its labels go (the new pod has none) and its container restarts. The delete file goes only
+# once the container is back, so a DELETE the controller repeats during the restart (the pod still answers as it
+# stops) is the same deletion, as the API treats a DELETE of a terminating pod.
+# One restart per deletion: a pass can block on a query to the stopping server and write its DELETE just after the
+# restart. So until a restarted pod has answered again (BACK_AT: when run.sh first saw it answer), DELETEs of it are
+# ignored, and so are those written before that answer; each is logged.
+declare -A RESTARTING=() BACK_AT=()
+recreate() {
+  docker exec controller rm -rf "/state/labels/$1"
+  docker restart -t 10 "$1" >/dev/null
+  docker exec controller rm -f "/state/delete/$1"
+  RESTARTING[$1]=1; BACK_AT[$1]=""
+}
 serve_deletes() {
-  local p
+  local p written
   for p in grif-mssql-0 grif-mssql-1; do
-    if docker exec controller test -e "/state/delete/$p" 2>/dev/null; then echo "(the controller deleted $p)"; recreate "$p"; fi
+    if [[ -n "${RESTARTING[$p]:-}" ]] && sql "$p" "SELECT 1" >/dev/null 2>&1; then RESTARTING[$p]=""; BACK_AT[$p]=$(date +%s); fi
+    docker exec controller test -e "/state/delete/$p" 2>/dev/null || continue
+    written=$(docker exec controller stat -c %Y "/state/delete/$p" 2>/dev/null || echo 0)
+    if [[ -n "${RESTARTING[$p]:-}" ]]; then
+      echo "(ignoring the controller's delete of $p: it has not answered since its restart)"
+    elif [[ -n "${BACK_AT[$p]:-}" ]] && ((written < ${BACK_AT[$p]})); then
+      echo "(ignoring the controller's delete of $p: written before it answered again after its restart)"
+    else
+      echo "(the controller deleted $p)"; recreate "$p"; continue
+    fi
+    docker exec controller rm -f "/state/delete/$p"
   done
 }
 # wait_for <seconds> <what> <command...>: until the command succeeds, restarting deleted pods meanwhile.
@@ -107,6 +126,11 @@ insert() { sql "$1" "INSERT Drill.dbo.T VALUES ($2)" >/dev/null 2>&1; }
 start_controller() {
   docker rm -f controller >/dev/null 2>&1 || true
   docker volume create ag-drill-state >/dev/null
+  # A DELETE the old controller wrote just before it went is not this one's: served by the next wait_for, it could
+  # restart a SQL Server mid-step (step 2's paused standby). Cleared, and logged.
+  local left
+  left=$(docker run --rm -v ag-drill-state:/state --user root --entrypoint bash "$image" -c 'ls /state/delete 2>/dev/null; rm -f /state/delete/*')
+  [[ -z "$left" ]] || echo "(dropped the old controller's unserved deletes: ${left//$'\n'/ })"
   docker create --name controller --network "$net" -v ag-drill-state:/state --user root --entrypoint bash \
     -e STS=grif-mssql -e SVC=sqlserver-replicas -e NAMESPACE=drill -e AG=grif -e MODE=SYNCHRONOUS_COMMIT \
     -e LABEL=grif.playgrifball.com/mssql-role -e SA_PASSWORD="$pw" -e REPLICAS=2 -e AUTO=1 -e AFTER="$1" \
@@ -133,7 +157,8 @@ for p in "${pods[@]}"; do
   for i in $(seq 1 90); do
     sql "$p" "SELECT 1" >/dev/null 2>&1 && break
     if [[ $i = 90 || "$(docker inspect -f '{{.State.Running}}' "$p" 2>/dev/null)" != true ]]; then
-      echo "--- $p's log"; docker logs "$p" 2>&1 | tail -60
+      # die shows the log of one that stopped; of one still running (it never answered), it is shown here.
+      [[ "$(docker inspect -f '{{.State.Running}}' "$p" 2>/dev/null)" = true ]] && { echo "--- $p's log"; docker logs "$p" 2>&1 | tail -60 || true; }
       die "$p didn't start"
     fi
     sleep 2
