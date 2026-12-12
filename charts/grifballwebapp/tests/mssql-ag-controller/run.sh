@@ -336,6 +336,17 @@ check "the witness has no backup claim to delete" 0 "$(changes | grep -c backup-
 rb_reset; annotate grif-mssql-1 node-b; annotate grif-mssql-w-0 node-c; run_rebuilds
 check "one a pass" 0 "$(changes | grep -c 'w-0')"
 
+# Review (#772): whether rebuilds did what was due, so a pass that left one undone isn't counted complete.
+rbrc() { rebuilds >/dev/null; echo $?; }
+rb_reset; check "rebuilds: nothing due: done (0)" 0 "$(rbrc)"
+rb_reset; REBUILD=""; check "rebuilds off: done" 0 "$(rbrc)"
+rb_reset; annotate grif-mssql-1 node-b; check "a member rebuilt: done" 0 "$(rbrc)"
+rb_reset; annotate grif-mssql-1 node-b; QX_FAILS=1; check "its rebuild failed: not done (1)" 1 "$(rbrc)"
+rb_reset; annotate grif-mssql-1 node-b; HEALTH=(); check "waiting for the group: not done" 1 "$(rbrc)"
+rb_reset; HEALTHY=""; annotate grif-mssql-1 node-b; check "no healthy primary: not done" 1 "$(rbrc)"
+rb_reset; annotate grif-mssql-0 node-a; check "the primary asked for: not done" 1 "$(rbrc)"
+rb_reset; ERR[GET grif-mssql-1]=1; check "a pod that can't be read: not done" 1 "$(rbrc)"
+
 # --- add_member: the reconcile's add of a replica the group lacks ---
 rb_reset; ph=primary-host; up=(0 1); add_member 1 >/dev/null
 check "up and not marked: added" "qx ALTER AVAILABILITY GROUP [grif] ADD REPLICA ON $(replica_spec 1)" "$(changes)"
@@ -507,7 +518,11 @@ check "a promotion with no answer in time: unknown (2), no label moved (the next
 check "and says so" 1 "$([[ "$out" == *"promoting grif-mssql-1 got no answer in time"* ]] && echo 1)"
 rb_reset; QX_FAILS=1; promote 1 >/dev/null; rc=$?
 check "a promotion SQL Server refused: failed (1)" 1 "$rc"
-check "the FAILOVER has its own, longer limit (300 s): a slow role change is not cut off at the ordinary one" 1 "$([[ "$(declare -f promote)" == *'QUERY_TIMEOUT=300 qx "$(host "$c")" "ALTER AVAILABILITY GROUP [$AG] FAILOVER"'* ]] && echo 1)"
+# Review (#772): a promotion that failed without SQL Server's answer is not a refusal.
+for m in connection_error out_of_memory killed; do
+  check "a promotion that failed with $m: 3, not refused" "3|1" "$(qx() { Q_RESULT=$m; return 1; }; out=$(promote 1); rc=$?; echo "$rc|$([[ "$out" == *"failed ($m)"* ]] && echo 1)")"
+done
+check "the FAILOVER has its own, longer limit (PROMOTION_TIMEOUT, 300 s): a slow role change is not cut off at the ordinary one" 1 "$([[ "$PROMOTION_TIMEOUT" = 300 && "$(declare -f promote)" == *'QUERY_TIMEOUT=$PROMOTION_TIMEOUT qx "$(host "$c")" "ALTER AVAILABILITY GROUP [$AG] FAILOVER"'* ]] && echo 1)"
 # Review: an unanswered FAILOVER is remembered across passes (PENDING_PROMOTION), with its pod's identity then, so no
 # other replica is promoted while it may still happen.
 rb_reset; QX_RC=124; PENDING_PROMOTION=""; NOW=5000; now_s() { echo "$NOW"; }
@@ -515,8 +530,8 @@ OBJ[grif-mssql-1]='{"kind": "Pod", "metadata": {"name": "grif-mssql-1", "uid": "
 promote 1 >/dev/null
 check "a promotion with no answer is remembered: which replica, when, and its pod (uid, restarts)" "1|5000|uid-a|3" "${PENDING_PROMOTION:-}|${PENDING_AT:-}|${PENDING_POD:-}"
 PENDING_PROMOTION=""; PENDING_AT=""; PENDING_POD=""
-pa_reset() { reset; PROMOTED=""; TRIED=""; REFUSES=""; UNANSWERED=""; PENDING_PROMOTION=""; LABELS[grif-mssql-0|$SYNC_LABEL]=true; }
-promote() { TRIED="$TRIED$1"; [[ " $UNANSWERED " = *" $1 "* ]] && return 2; [[ " $REFUSES " != *" $1 "* ]] && PROMOTED=$1; }
+pa_reset() { reset; PROMOTED=""; TRIED=""; REFUSES=""; UNANSWERED=""; FAILS=""; PENDING_PROMOTION=""; LABELS[grif-mssql-0|$SYNC_LABEL]=true; }
+promote() { TRIED="$TRIED$1"; [[ " $UNANSWERED " = *" $1 "* ]] && return 2; [[ " $FAILS " = *" $1 "* ]] && return 3; [[ " $REFUSES " != *" $1 "* ]] && PROMOTED=$1; }
 pa_reset; LSNS[0]='A|100'; LSNS[1]='A|200'; promote_any 0 1 >/dev/null
 check "every replica up: the one whose log is furthest, whatever the labels say" "1|1" "$TRIED|$PROMOTED"
 pa_reset; LSNS[0]='A|200'; LSNS[1]='A|200'; LABELS[grif-mssql-1|$LABEL]=primary; promote_any 0 1 >/dev/null
@@ -525,6 +540,8 @@ pa_reset; LSNS[0]='A|200'; LSNS[1]='A|200'; promote_any 0 1 >/dev/null
 check "equal logs, no last primary: the one last seen synchronized" "0|0" "$TRIED|$PROMOTED"
 pa_reset; LSNS[0]='A|100'; LSNS[1]='A|200'; REFUSES="1"; out=$(promote_any 0 1); rc=$?
 check "the one furthest ahead refused: not the one behind it, and says so" "1|1|1" "$rc|$([[ "$out" == *refused* && "$out" == *FAILOVER* ]] && echo 1)|$([[ "$TRIED" != *0* ]] && echo 1)"
+pa_reset; LSNS[0]='A|200'; LSNS[1]='A|200'; LABELS[grif-mssql-1|$SYNC_LABEL]=true; FAILS="0"; REFUSES="1"; out=$(promote_any 0 1); rc=$?
+check "one candidate refused, another not reached (a connection error): says the promotion failed, not that SQL Server refused it" "1|1" "$rc|$([[ "$out" == *"the promotion failed"* && "$out" != *"SQL Server refused"* && "$out" == *FAILOVER* ]] && echo 1)"
 
 pa_reset; LSNS[0]='A|200'; LSNS[1]='A|200'; REFUSES="0"; promote_any 0 1 >/dev/null
 check "equal logs, the first refused: the other, whose log is as long" "01|1" "$TRIED|$PROMOTED"
@@ -900,6 +917,11 @@ check "the start time and the settings, for alerts and dashboards" 1 "$([[ -n "$
 check "the group it manages" 1 "$(mval "$out" "${P}info{ag=\"grif\",availability_mode=\"SYNCHRONOUS_COMMIT\",cluster_type=\"EXTERNAL\"}")"
 check "every metric has its HELP and TYPE, samples or not" "$((${#M_META[@]} + 1))" "$(grep -c "^# TYPE ${P}" <<< "$out")"
 check "no pass has ended yet: no finish time (an alert takes the start time instead)" "" "$(mval "$out" ${P}pass_finished_timestamp_seconds)"
+# Review (#772): the promotion's limit is the one promote uses; automatic failover's settings only while it is on.
+check "the promotion's limit, as promote uses it" "$PROMOTION_TIMEOUT" "$(mval "$out" "${P}setting{setting=\"promotion_timeout_seconds\"}")"
+manual=$(AUTO=0; mrun true)
+check "automatic failover off: its switch 0, the settings that apply without it" "0|60|20" "$(mval "$manual" "${P}setting{setting=\"automatic_failover\"}")|$(mval "$manual" "${P}setting{setting=\"query_timeout_seconds\"}")|$(mval "$manual" "${P}setting{setting=\"interval_seconds\"}")"
+check "and none of its own (failover delay, promotion limit, sick primary, witness)" "" "$(grep -E "^${P}setting\{setting=\"(failover_after|promotion_timeout|pending_restart|sick_|witness_)" <<< "$manual")"
 
 # Queries: each counted by step, replica and result, how long it took in a histogram.
 queries() {
@@ -1002,6 +1024,74 @@ check "each drop counted" 3 "$(mval "$out" "${P}primary_drops_total{pod=\"grif-m
 check "the strikes counted now: two of three, then none after the restart" "2|0" "$(mval "$(mrun -s two sick)" "${P}primary_strikes")|$(mval "$out" "${P}primary_strikes")"
 check "the restart: which pod, why, done" 1 "$(mval "$out" "${P}pod_deletes_total{pod=\"grif-mssql-1\",reason=\"sick_primary_drops\",result=\"ok\"}")"
 
+# Review (#772): Kubernetes API calls (the real api, wget stubbed by its exit code): by method, resource and result.
+apis() {
+  wget() { return "$WGET_RC"; }
+  WGET_RC=0 api GET grif-mssql-0; WGET_RC=0 api PATCH grif-mssql-0
+  WGET_RC=8 api DELETE persistentvolumeclaims/mssql-data-grif-mssql-2
+  WGET_RC=4 api GET /nodes/node-a; WGET_RC=5 api GET grif-mssql-1
+  WGET_RC=8 api GET grif-mssql-1; echo "$?" > "$M_DIR/rc"; cp "$M_DIR/rc" "$M_DIR/snap.rc"
+  metrics_pass_start
+}
+out=$(mrun apis)
+check "api: wget's 0 is ok, by method and resource (a pod name: pods)" "1|1" "$(mval "$out" "${P}api_requests_total{method=\"GET\",resource=\"pods\",result=\"ok\"}")|$(mval "$out" "${P}api_requests_total{method=\"PATCH\",resource=\"pods\",result=\"ok\"}")"
+check "an error status (wget's 8, a 404 too): http_error, the resource from resource/name" "1|1" "$(mval "$out" "${P}api_requests_total{method=\"DELETE\",resource=\"persistentvolumeclaims\",result=\"http_error\"}")|$(mval "$out" "${P}api_requests_total{method=\"GET\",resource=\"pods\",result=\"http_error\"}")"
+check "any other exit (no answer): failed; a cluster-scoped path's resource from after its /" "1|1" "$(mval "$out" "${P}api_requests_total{method=\"GET\",resource=\"nodes\",result=\"failed\"}")|$(mval "$out" "${P}api_requests_total{method=\"GET\",resource=\"pods\",result=\"failed\"}")"
+check "and it returns wget's exit code" 8 "$(mrun -s rc apis)"
+check "valid exposition with API calls" "" "$(valid "$out")"
+
+# Review (#772): a promotion's result tells SQL Server's refusal from a failure to ask it (the real q, a stand-in
+# sqlcmd); so does promotions_blocked_total's reason.
+promotions() {
+  pods() { echo 0 1; }; getlabel() { :; }; label() { :; }; setlabel() { :; }; now_s() { echo 5000; }
+  api() { [[ "$1" = GET ]] && echo '{"metadata": {"uid": "u1"}, "status": {"phase": "Running"}}'; return 0; }
+  local m
+  for m in error timeout oom killed; do FAKE_SQLCMD_MODE=$m promote 0; done
+  candidates() { echo 0; echo 1; }
+  FAKE_SQLCMD_MODE=error promote_any 0 1
+  FAKE_SQLCMD_MODE="timeout" promote_any 0 1
+  metrics_pass_start
+}
+out=$(mrun promotions)
+pt() { mval "$out" "${P}promotions_total{replica=\"grif-mssql-$1\",trigger=\"failover\",result=\"$2\"}"; }
+check "promotions: SQL Server's error is refused, the rest as queries_total" "2|2|1|1" "$(pt 0 refused)|$(pt 0 connection_error)|$(pt 0 out_of_memory)|$(pt 0 killed)"
+check "every candidate refused: blocked as refused; one not reached: as failed" "1|1" "$(mval "$out" "${P}promotions_blocked_total{reason=\"refused\"}")|$(mval "$out" "${P}promotions_blocked_total{reason=\"failed\"}")"
+
+# Review (#772): the witness's recovery: since when it is stuck, each re-pointing's result (as a promotion's), its
+# restarts (pod_deletes_total witness_stuck).
+witness() {
+  WITNESS=grif-mssql-w-0; WITNESS_SVC=x; now_s() { echo "$NOW"; }
+  api() { [[ "$1" = GET ]] && echo '{"status": {"phase": "Running"}}'; [[ "$1" = DELETE ]] && return "${DEL_RC:-0}"; return 0; }
+  eval "$(declare -f q | sed '1s/^q /real_q /')"
+  q() { if [[ "$2" = *last_connect_error_number* ]]; then echo "$WSTATE"; else real_q "$@"; fi; }
+  WSTATE="0|10054"
+  NOW=1000 witness_recovery ph 1; metrics_pass_start; snap stuck
+  NOW=1120 FAKE_SQLCMD_MODE=timeout witness_recovery ph 1
+  WITNESS_ACTED_AT=""; WITNESS_LAST_ACTION=""; NOW=1200 FAKE_SQLCMD_MODE=error witness_recovery ph 1
+  WITNESS_ACTED_AT=""; WITNESS_LAST_ACTION=""; NOW=1300 FAKE_SQLCMD_MODE=ok witness_recovery ph 1
+  WITNESS_ACTED_AT=""; NOW=1400 DEL_RC=4 witness_recovery ph 1
+  WSTATE="1|NULL"; NOW=1500 witness_recovery ph 1
+  metrics_pass_start
+}
+out=$(mrun witness)
+wr() { mval "$out" "${P}witness_recoveries_total{action=\"$1\",result=\"$2\"}"; }
+check "the witness stuck: since when" 1000 "$(mval "$(mrun -s stuck witness)" "${P}witness_stuck_since_timestamp_seconds")"
+check "re-pointing: refused (SQL Server's error), connection_error, ok, each counted" "1|1|1" "$(wr repoint refused)|$(wr repoint connection_error)|$(wr repoint ok)"
+check "restarts: done twice, failed once (wget no answer)" "2|1" "$(wr restart ok)|$(wr restart failed)"
+check "and as pod deletes, reason witness_stuck" "2|1" "$(mval "$out" "${P}pod_deletes_total{pod=\"grif-mssql-w-0\",reason=\"witness_stuck\",result=\"ok\"}")|$(mval "$out" "${P}pod_deletes_total{pod=\"grif-mssql-w-0\",reason=\"witness_stuck\",result=\"failed\"}")"
+check "connected again: no longer stuck" "" "$(grep "^${P}witness_stuck_since" <<< "$out")"
+
+# Review (#772): the stage a pass ends in counts rebuilds: complete only once they did what was due.
+stages() {
+  reconcile() { stage complete; }
+  rebuilds() { return 1; }; pass
+  rebuilds() { return 0; }; pass
+  reconcile() { stage failover; }; pass
+  metrics_pass_start
+}
+out=$(mrun stages)
+check "a pass whose rebuilds left one undone: stage rebuilds, not complete; one that stopped before keeps its stage" "1|1|1" "$(mval "$out" "${P}passes_total{stage=\"rebuilds\"}")|$(mval "$out" "${P}passes_total{stage=\"complete\"}")|$(mval "$out" "${P}passes_total{stage=\"failover\"}")"
+
 # The reconcile's view, from a pass (gr_reset's stubbed SQL Servers): who answered, the roles, the stage reached.
 M_SAVE=$M_DIR; M_DIR=$(mktemp -d); mkdir "$M_DIR/running"; eval "$GR_Q"
 gr_reset; WSTATE="1|NULL"; metrics_pass_start; reconcile_pass >/dev/null 2>&1; metrics_pass_end
@@ -1017,6 +1107,73 @@ gr_reset; ROLE_OF=([0]=PRIMARY [1]=PRIMARY); SEQ_OF=([0]=7 [1]=5); metrics_pass_
 out=$(cat "$M_DIR/metrics.prom")
 check "two primaries: counted, the older restarted (old_primary)" "2|1|1" "$(mval "$out" "${P}primaries")|$(mval "$out" "${P}split_brains_total{action=\"restarted_old\"}")|$(mval "$out" "${P}pod_deletes_total{pod=\"grif-mssql-1\",reason=\"old_primary\",result=\"ok\"}")"
 check "valid exposition from a real pass" "" "$(valid "$out")"
+
+# Review (#772): each from fresh counters: mpass <step...> runs the steps as a pass, its metrics in out.
+m_fresh() { M_C=(); M_G=(); M_P=(); M_PS=(); M_HC=(); M_HS=(); M_HB=(); rm -f "$M_DIR/events"; }
+mpass() { m_fresh; metrics_pass_start; "$@" >/dev/null 2>&1; metrics_pass_end; out=$(cat "$M_DIR/metrics.prom"); }
+pd() { mval "$out" "${P}pod_deletes_total{pod=\"$1\",reason=\"$2\",result=\"$3\"}"; }
+gc() { mval "$out" "${P}group_changes_total{action=\"$1\",result=\"$2\"}"; }
+gr_reset; ROLE_OF=([0]=PRIMARY [1]=PRIMARY); SEQ_OF=([0]=7 [1]=5); unset "OBJ[grif-mssql-1]"; mpass reconcile_pass
+check "the old primary's pod already gone (404): its delete done, as every other reason's" "1|" "$(pd grif-mssql-1 old_primary ok)|$(pd grif-mssql-1 old_primary failed)"
+gr_reset; ROLE_OF=([0]=PRIMARY [1]=PRIMARY); SEQ_OF=([0]=7 [1]=5); ERR[DELETE grif-mssql-1]=1; mpass reconcile_pass
+check "and one the API didn't answer: failed" "|1" "$(pd grif-mssql-1 old_primary ok)|$(pd grif-mssql-1 old_primary failed)"
+
+gr_reset; AFTER=30; NOW=7000; NO_PRIMARY_SINCE=""; ROLE_OF=([0]=SECONDARY [1]=SECONDARY); mpass reconcile_pass
+check "no primary (automatic failover): since when" 7000 "$(mval "$out" "${P}no_primary_since_timestamp_seconds")"
+gr_reset; NOW=7020; mpass reconcile_pass
+check "a primary again: gone" "" "$(grep "^${P}no_primary_since" <<< "$out")"
+unset AFTER
+
+# The stubbed SQL Servers, with a statement made to fail (FAIL_SQL), suspended databases (SUSPENDED), new ones
+# (NEW_DBS, their backup taking BACKUP_SLEEP seconds) and the group's health for rebuilds (HEALTH).
+eval "$(declare -f q | sed '1s/^q /gr_q /')"
+q() {
+  [[ -n "${FAIL_SQL:-}" && "$2" = *"$FAIL_SQL"* ]] && return 1
+  case "$2" in
+    *"is_suspended = 1"*) echo "${SUSPENDED:-}" ;;
+    *"FROM sys.databases WHERE database_id > 4"*) echo "${NEW_DBS:-}" ;;
+    *"BACKUP DATABASE"*) sleep "${BACKUP_SLEEP:-0}" ;;
+    *"synchronization_state IN"*) printf '%s\n' "${HEALTH[@]}" ;;
+    *) gr_q "$@" ;;
+  esac
+}
+gr_reset; AUTO=0; CERT_ON=([0]=0 [1]=0); GROUP_ON=([0]=0 [1]=0); ROLE_OF=(); mpass reconcile_pass
+check "group changes, a first deploy: the certificate made, copied, the group made, joined, seeding granted" "1|2|1|2|2" "$(gc create_certificate ok)|$(gc copy_certificate ok)|$(gc create_group ok)|$(gc join ok)|$(gc grant_seeding ok)"
+gr_reset; AUTO=0; CERT_ON=([0]=0 [1]=0); GROUP_ON=([0]=0 [1]=0); ROLE_OF=(); FAIL_SQL="CREATE AVAILABILITY GROUP"; mpass reconcile_pass
+check "one SQL Server refused: failed" "1|" "$(gc create_group failed)|$(gc create_group ok)"
+FAIL_SQL=""
+gr_reset; WLISTED=0; WGROUP=0; SUSPENDED=db1; mpass reconcile_pass
+check "the witness added and joined, a database resumed" "1|1|1" "$(gc add_witness ok)|$(gc join_witness ok)|$(gc resume_database ok)"
+SUSPENDED=""
+gr_reset; ph=primary-host; REPLICAS=3; up=(0 1 2); OBJ[persistentvolumeclaims/mssql-data-grif-mssql-3]=x
+mpass eval 'add_member 2; remove_replica grif-mssql-3'
+check "a replica added, one removed with its data claim" "1|1|1" "$(gc add_replica ok)|$(gc remove_replica ok)|$(gc delete_claim ok)"
+gr_reset; ph=primary-host; OBJ[persistentvolumeclaims/mssql-data-grif-mssql-3]=x; ERR[DELETE persistentvolumeclaims/mssql-data-grif-mssql-3]=1
+mpass remove_replica grif-mssql-3
+check "its claim not deleted (no answer): failed" 1 "$(gc delete_claim failed)"
+
+# A database's add (its backup in the background): running while it does, then counted.
+gr_reset; ADDING=(); NEW_DBS=db1; BACKUP_SLEEP=2; mpass add_databases primary-host
+check "a database being added: running" 1 "$(mval "$out" "${P}database_adds_running")"
+wait; metrics_pass_start; metrics_pass_end; out=$(cat "$M_DIR/metrics.prom")
+check "once added: none running, the add counted" "0|1" "$(mval "$out" "${P}database_adds_running")|$(gc add_database ok)"
+NEW_DBS=""; BACKUP_SLEEP=0
+
+# Rebuilds: by member, reason and result, and the pod each force-deleted.
+rb_reset; annotate grif-mssql-1 node-b; mpass rebuilds
+check "a rebuild asked for: done, and its pod deleted (rebuild)" "1|1" "$(mval "$out" "${P}rebuilds_total{member=\"grif-mssql-1\",reason=\"requested\",result=\"ok\"}")|$(pd grif-mssql-1 rebuild ok)"
+rb_reset; annotate grif-mssql-1 node-b; ERR[DELETE grif-mssql-1]=1; mpass rebuilds
+check "its pod not deleted: failed, both" "1|1" "$(mval "$out" "${P}rebuilds_total{member=\"grif-mssql-1\",reason=\"requested\",result=\"failed\"}")|$(pd grif-mssql-1 rebuild failed)"
+maint; OBJ[grif-mssql-1]=$(pending_pod_json grif-mssql-1); mpass rebuilds
+check "a maintenance window's: reason maintenance" 1 "$(mval "$out" "${P}rebuilds_total{member=\"grif-mssql-1\",reason=\"maintenance\",result=\"ok\"}")"
+
+# The other restarts: a pending promotion's replica, a silent primary.
+pp_reset; NOW=5300; mpass pending_promotion ""
+check "a pending promotion's replica restarted: pod_deletes_total pending_promotion" 1 "$(pd grif-mssql-1 pending_promotion ok)"
+PENDING_PROMOTION=""
+sp_reset; LABELS[grif-mssql-0|$SYNC_LABEL]=false; NOW=1300; mpass sick_primary "" 0
+check "a silent primary restarted: sick_primary_silent" 1 "$(pd grif-mssql-1 sick_primary_silent ok)"
+check "valid exposition" "" "$(valid "$out")"
 rm -rf "$M_DIR"; M_DIR=$M_SAVE
 
 # Off (no METRICS_DIR, as before) and broken (a directory it can't write): nothing written, nothing fails.

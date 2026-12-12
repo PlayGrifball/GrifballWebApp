@@ -1062,12 +1062,14 @@ mssql:
           relabelings:
             - sourceLabels: [__meta_kubernetes_namespace]
               targetLabel: instance
+        # A scrape takes about 5 MB at its peak (httpd, sh, cat, awk), 20 at once about 27 MB. An OOM kill stops the
+        # whole sidecar, which makes the controller's pod unready until it restarts (templates/mssql-ag.yaml).
         resources:
           requests:
             cpu: 1m
             memory: 4Mi
           limits:
-            memory: 16Mi
+            memory: 64Mi
   # Creates the folders SQL Server writes outside data and backup on the data volume, owned by its
   # user (10001); with a read-only root filesystem they live there.
   initImage:

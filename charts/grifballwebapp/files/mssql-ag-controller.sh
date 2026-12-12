@@ -33,15 +33,15 @@ M_META=(
   "gauge|pass_finished_timestamp_seconds|When the last pass ended, in Unix seconds (none until the first has)."
   "gauge|pass_last_duration_seconds|How long the last pass took."
   "histogram|pass_duration_seconds|How long passes take (reconcile and rebuilds)."
-  "counter|passes_total|Passes ended, by the stage each reached (complete: every step; else where it stopped, waiting or failing)."
+  "counter|passes_total|Passes ended, by the stage each reached (complete: every step, rebuilds too; else where it stopped, waiting or failing: rebuilds when one due was left undone)."
   "counter|queries_total|Queries to SQL Server by step (op), replica and result: ok, sql_error, connection_error (sqlcmd could not connect or lost the connection), out_of_memory (SQL Server's error 701), no_answer (stopped at its time limit; it may still have run), killed (exit 137 before its limit: the controller's own OOM kill)."
   "histogram|query_duration_seconds|How long queries take, by step (op) and replica."
   "counter|api_requests_total|Kubernetes API requests by method, resource and result: ok, http_error (an error status: 404 too), failed (no answer, a timeout)."
   "counter|primary_drops_total|Times the primary dropped out (one an episode, at most one in 30 s), as counted towards restarting it."
   "gauge|primary_strikes|Drops of the primary counted now (within the window): it is restarted at the setting sick_strikes."
   "counter|pod_deletes_total|Pods the controller deleted (restarts), by pod, reason and result."
-  "counter|promotions_total|Promotions (FAILOVER) by replica, trigger (failover: no primary; handover: the primary stopping) and result: promoted, refused, no_answer (it may still happen: pending)."
-  "counter|promotions_blocked_total|Passes that wanted a promotion and made none, by reason: no_safe_replica (a person must choose: the log says how), refused (every candidate refused), pending_promotion (an unanswered one may still happen), handover_no_synchronized (the stopping primary has no synchronized secondary)."
+  "counter|promotions_total|Promotions (FAILOVER) by replica, trigger (failover: no primary; handover: the primary stopping) and result: promoted, refused (SQL Server's error), no_answer (it may still happen: pending), or no answer from SQL Server, as queries_total: connection_error, out_of_memory, killed."
+  "counter|promotions_blocked_total|Passes that wanted a promotion and made none, by reason: no_safe_replica (a person must choose: the log says how), refused (SQL Server refused every candidate), failed (one at least could not be asked: a connection error, out of memory, a kill), pending_promotion (an unanswered one may still happen), handover_no_synchronized (the stopping primary has no synchronized secondary)."
   "gauge|pending_promotion|1 while a promotion that got no answer may still happen: no other replica is promoted meanwhile."
   "gauge|pending_promotion_since_timestamp_seconds|When the pending promotion was made, by replica (only while one is pending)."
   "counter|pending_promotions_settled_total|Pending promotions settled, by outcome: primary, secondary (its role read), restarted (its SQL Server restarted), pod_gone."
@@ -51,12 +51,12 @@ M_META=(
   "gauge|replica_up|1 when the replica (or the witness) answered the last pass's first query."
   "gauge|replica_role|The role each replica that answered gave in the last pass (role label; 1)."
   "gauge|replica_synchronized|The synchronized label the last pass set on each replica (automatic failover)."
-  "counter|witness_recoveries_total|Attempts to recover a stuck witness, by action (repoint, restart) and result."
+  "counter|witness_recoveries_total|Attempts to recover a stuck witness, by action (repoint, restart) and result: ok; a repoint refused (SQL Server's error), no_answer, connection_error, out_of_memory or killed; a restart failed."
   "gauge|witness_stuck_since_timestamp_seconds|When the witness was first seen stuck, in Unix seconds (only while it is)."
   "counter|group_changes_total|Changes the controller made to the group, by action and result: create_certificate, copy_certificate, create_group, join, add_replica, remove_replica, add_witness, join_witness, resume_database, grant_seeding, add_database, delete_claim."
   "gauge|database_adds_running|Databases being added (their full backup, in the background)."
   "counter|rebuilds_total|Members rebuilt, by member, reason (requested, maintenance) and result."
-  "gauge|setting|The controller's settings (seconds, counts; 1 or 0 for switches), by setting."
+  "gauge|setting|The controller's settings (seconds, counts; 1 or 0 for switches), by setting. Automatic failover's own (failover_after_seconds, promotion_timeout_seconds, pending_restart_after_seconds, sick_*, witness_recovery_*) only while it is on."
   "gauge|info|The group the controller manages: its name, availability mode and cluster type (1)."
   "gauge|metrics_write_failures|Writes of this file that failed since the start (the file is then the one before)."
 )
@@ -170,14 +170,17 @@ metrics_init() {
   M_G[${M_PREFIX}start_time_seconds]=$EPOCHSECONDS
   k="${M_PREFIX}info{ag=\"${AG//[^A-Za-z0-9_.:-]/_}\",availability_mode=\"${MODE//[^A-Za-z0-9_.:-]/_}\",cluster_type=\"$CT\"}"
   M_G[$k]=1
-  for s in "replicas ${REPLICAS:-0}" "interval_seconds ${INTERVAL:-20}" "automatic_failover $([[ "$AUTO" = 1 ]] && echo 1 || echo 0)" \
-    "failover_after_seconds ${AFTER:-30}" "query_timeout_seconds ${Q_LIMIT:-60}" "promotion_timeout_seconds 300" \
-    "pending_restart_after_seconds ${PENDING_RESTART_AFTER:-300}" "sick_strikes ${SICK_STRIKES:-3}" \
-    "sick_window_seconds ${SICK_WINDOW:-3600}" "sick_recent_seconds ${SICK_RECENT:-300}" \
-    "sick_after_seconds ${SICK_AFTER:-$((${AFTER:-30} + 270))}" "sick_interval_seconds ${SICK_INTERVAL:-3600}" \
-    "witness_recovery_after_seconds ${WITNESS_RECOVERY_AFTER:-120}" "witness_recovery_interval_seconds ${WITNESS_RECOVERY_INTERVAL:-600}" \
-    "add_database_timeout_seconds ${ADD_DATABASE_TIMEOUT:-21600}" "rebuild $([[ "${REBUILD:-}" = 1 ]] && echo 1 || echo 0)" \
-    "maintenance $([[ "${MAINTENANCE:-}" = 1 ]] && echo 1 || echo 0)"; do
+  local settings=("replicas ${REPLICAS:-0}" "interval_seconds ${INTERVAL:-20}" "query_timeout_seconds ${Q_LIMIT:-60}"
+    "add_database_timeout_seconds ${ADD_DATABASE_TIMEOUT:-21600}"
+    "automatic_failover $([[ "$AUTO" = 1 ]] && echo 1 || echo 0)" "rebuild $([[ "${REBUILD:-}" = 1 ]] && echo 1 || echo 0)"
+    "maintenance $([[ "${MAINTENANCE:-}" = 1 ]] && echo 1 || echo 0)")
+  # Automatic failover's own settings only with it on (the switch says it is off): none of them applies without it.
+  [[ "$AUTO" = 1 ]] && settings+=("failover_after_seconds ${AFTER:-30}" "promotion_timeout_seconds $PROMOTION_TIMEOUT"
+    "pending_restart_after_seconds ${PENDING_RESTART_AFTER:-300}" "sick_strikes ${SICK_STRIKES:-3}"
+    "sick_window_seconds ${SICK_WINDOW:-3600}" "sick_recent_seconds ${SICK_RECENT:-300}"
+    "sick_after_seconds ${SICK_AFTER:-$((${AFTER:-30} + 270))}" "sick_interval_seconds ${SICK_INTERVAL:-3600}"
+    "witness_recovery_after_seconds ${WITNESS_RECOVERY_AFTER:-120}" "witness_recovery_interval_seconds ${WITNESS_RECOVERY_INTERVAL:-600}")
+  for s in "${settings[@]}"; do
     v=${s#* }
     [[ "$v" =~ ^[0-9]+$ ]] && M_G[${M_PREFIX}setting{setting=\"${s%% *}\"}]=$v
   done
@@ -224,6 +227,9 @@ metrics_pass_end() {
 stage() { M_STAGE=$1; }
 # A step's result as a metric label: ok or failed, from exit code $1.
 m_ok() { [[ "$1" = 0 ]] && echo ok || echo failed; }
+# A failed statement's result, from q's (Q_RESULT, cleared before it ran): refused (SQL Server's error), else how it
+# failed to get SQL Server's answer: no_answer, connection_error, out_of_memory or killed.
+m_failure() { case ${Q_RESULT:-sql_error} in sql_error|ok) echo refused ;; *) echo "$Q_RESULT" ;; esac; }
 
 # q <host> <sql>: the query's rows, trimmed. On failure (sqlcmd's exit code) it logs the step (STEP, else where it
 # was called from) and SQL Server's errors (sqlcmd_errors), never the output: it can hold result rows (password
@@ -235,6 +241,7 @@ m_ok() { [[ "$1" = 0 ]] && echo ok || echo failed; }
 # exits 0, as if that were the result. Nor SIGTERM, which sqlcmd ignores while it waits: SIGKILL. -l bounds the login.
 # Metrics: each query's step (op: OP, else the function that asked), replica (the host's first name), result and
 # duration; while it runs, a file in METRICS_DIR/running says what it is and since when.
+Q_RESULT=""
 q() {
   local out rc limit=${QUERY_TIMEOUT:-${Q_LIMIT:-60}} start=$SECONDS t0=${EPOCHREALTIME/[.,]/} op=${OP:-} running=""
   if [[ -n "$M_DIR" ]]; then
@@ -244,21 +251,24 @@ q() {
     { printf '%s %s %s\n' "${op//[^A-Za-z0-9_.:-]/_}" "${1%%.*}" "${t0:0:${#t0}-6}" > "$running"; } 2>/dev/null
   fi
   out=$(timeout -s KILL "$limit" "$SQLCMD" -C -S "$1" -U sa -P "$SA_PASSWORD" -y 0 -b -l 10 -Q "SET NOCOUNT ON; $2" 2>&1); rc=$?
+  # Its result, in Q_RESULT too (metrics or not): a step that ran q in this shell (promote, the witness's re-pointing)
+  # tells SQL Server's refusal (sql_error) from a failure to get its answer by it.
+  Q_RESULT=ok
+  if [[ $rc -eq 124 ]] || [[ $rc -eq 137 && $((SECONDS - start)) -ge $limit ]]; then Q_RESULT=no_answer
+  elif [[ $rc -eq 137 ]]; then Q_RESULT=killed
+  elif [[ $rc -ne 0 && "$out" == *"Sqlcmd:"* ]]; then Q_RESULT=connection_error
+  elif [[ $rc -ne 0 && "$out" == *"insufficient system memory"* ]]; then Q_RESULT=out_of_memory
+  elif [[ $rc -ne 0 ]]; then Q_RESULT=sql_error
+  fi
   if [[ -n "$running" ]]; then
-    local result=ok t1=${EPOCHREALTIME/[.,]/}
+    local t1=${EPOCHREALTIME/[.,]/}
     rm -f "$running" 2>/dev/null
-    if [[ $rc -eq 124 ]] || [[ $rc -eq 137 && $((SECONDS - start)) -ge $limit ]]; then result=no_answer
-    elif [[ $rc -eq 137 ]]; then result=killed
-    elif [[ $rc -ne 0 && "$out" == *"Sqlcmd:"* ]]; then result=connection_error
-    elif [[ $rc -ne 0 && "$out" == *"insufficient system memory"* ]]; then result=out_of_memory
-    elif [[ $rc -ne 0 ]]; then result=sql_error
-    fi
-    metric c queries_total 1 op="$op" replica="${1%%.*}" result="$result"
+    metric c queries_total 1 op="$op" replica="${1%%.*}" result="$Q_RESULT"
     metric o query_duration_seconds $(((10#$t1 - 10#$t0) / 1000)) op="$op" replica="${1%%.*}"
   fi
   # timeout's: 124, or 137 (128 + SIGKILL) as the kill lands. A 137 before the limit is another kill (the OOM killer
   # in this container): a failure like any other, not the server's silence.
-  if [[ $rc -eq 124 ]] || [[ $rc -eq 137 && $((SECONDS - start)) -ge $limit ]]; then
+  if [[ "$Q_RESULT" = no_answer ]]; then
     local f=1
     [[ "${FUNCNAME[1]:-}" = qx ]] && f=2
     # A server that doesn't answer is a sick one.
@@ -681,20 +691,22 @@ rebuild() {
 }
 
 # The members asked for or due a rebuild: never the primary, only while the group has a healthy one, and only once
-# every other member is in the group and synchronized (group_not_ready). One a pass.
+# every other member is in the group and synchronized (group_not_ready). One a pass. Fails (1) when something due was
+# left undone this pass (a pod unread, a rebuild waiting, refused or failed), so the pass doesn't count as complete.
 rebuilds() {
   [[ "${REBUILD:-}" = 1 || "${MAINTENANCE:-}" = 1 ]] || return 0
-  local name pod why rc
+  local name pod why rc left=""
   for name in $(members); do
     pod=$(api_call GET "$name"); rc=$?
     pod=$(flat <<< "$pod")
     case $rc in
       1) pod=gone ;;
-      2) echo "rebuilds: reading the pod $name failed; trying again next pass"; continue ;;
+      2) echo "rebuilds: reading the pod $name failed; trying again next pass"; left=1; continue ;;
       *) ;;
     esac
     why=$(rebuild_reason "$name" "$pod")
     [[ -z "$why" ]] && continue
+    left=1
     if [[ -z "$HEALTHY" ]]; then
       echo "not rebuilding $name ($why): the group has no healthy primary"
     elif [[ "$name" = "$STS-$HEALTHY" ]]; then
@@ -704,15 +716,17 @@ rebuilds() {
       wait=$(group_not_ready "$name")
       if [[ -n "$wait" ]]; then
         echo "not rebuilding $name ($why) yet: $wait"
-      else
-        local reason=maintenance
-        [[ "$why" = "asked for"* ]] && reason=requested
-        rebuild "$name" "$why"
-        metric c rebuilds_total 1 member="$name" reason="$reason" result="$(m_ok $?)"
+        return 1
       fi
+      local reason=maintenance
+      [[ "$why" = "asked for"* ]] && reason=requested
+      rebuild "$name" "$why"; rc=$?
+      metric c rebuilds_total 1 member="$name" reason="$reason" result="$(m_ok $rc)"
+      [[ $rc -eq 0 ]]
       return
     fi
   done
+  [[ -z "$left" ]]
 }
 
 # Adds replica $1, which the group lacks, once its SQL Server is up (up: reconcile's), unless it is marked for a
@@ -794,12 +808,19 @@ witness_recovery() {
   WITNESS_ACTED_AT=$now
   if [[ -n "$ph" && -n "$answers" && "$WITNESS_LAST_ACTION" != role ]]; then
     echo "Re-pointing the witness $WITNESS ($why): SET (ROLE = SECONDARY) on it, so it connects to the current primary"
+    Q_RESULT=""
     if QUERY_TIMEOUT=30 qx "$(whost)" "ALTER AVAILABILITY GROUP [$AG] SET (ROLE = SECONDARY)"; then
       metric c witness_recoveries_total 1 action=repoint result=ok
       WITNESS_LAST_ACTION=role; return 0
     fi
-    metric c witness_recoveries_total 1 action=repoint result=refused
-    echo "re-pointing the witness $WITNESS was refused; restarting it instead"
+    local result
+    result=$(m_failure)
+    metric c witness_recoveries_total 1 action=repoint result="$result"
+    if [[ "$result" = refused ]]; then
+      echo "re-pointing the witness $WITNESS was refused; restarting it instead"
+    else
+      echo "re-pointing the witness $WITNESS failed ($result); restarting it instead"
+    fi
   fi
   echo "Restarting the witness $WITNESS ($why): deleting its pod, which the StatefulSet makes again"
   WITNESS_LAST_ACTION=restart
@@ -811,14 +832,18 @@ witness_recovery() {
   return 0
 }
 
-# AUTO: promote replica $1 (FAILOVER, never the forced kind) and move the labels. 1: refused; 2: no answer within
-# its limit (300 s, for a role change that waits on the log), so it may still happen: no label is moved, and it is
-# remembered as pending (pending_promotion) until its role has been read or its SQL Server restarted.
+# AUTO: promote replica $1 (FAILOVER, never the forced kind) and move the labels. 1: refused (SQL Server's error);
+# 3: failed without SQL Server's answer (connection_error, out_of_memory, killed: promotions_total's result); 2: no
+# answer within its limit (PROMOTION_TIMEOUT, for a role change that waits on the log), so it may still happen: no
+# label is moved, and it is remembered as pending (pending_promotion) until its role has been read or its SQL Server
+# restarted.
+PROMOTION_TIMEOUT=300
 promote() {
   local c=$1 i rc result=promoted
   echo "Promoting $STS-$c"
-  QUERY_TIMEOUT=300 qx "$(host "$c")" "ALTER AVAILABILITY GROUP [$AG] FAILOVER"; rc=$?
-  case $rc in 0) ;; 124) result=no_answer ;; *) result=refused ;; esac
+  Q_RESULT=""
+  QUERY_TIMEOUT=$PROMOTION_TIMEOUT qx "$(host "$c")" "ALTER AVAILABILITY GROUP [$AG] FAILOVER"; rc=$?
+  case $rc in 0) ;; 124) result=no_answer ;; *) result=$(m_failure) ;; esac
   # TRIGGER: handover (the primary stopping); else a failover (no primary).
   metric c promotions_total 1 replica="$STS-$c" trigger="${TRIGGER:-failover}" result="$result"
   if [[ $rc -eq 124 ]]; then
@@ -827,7 +852,11 @@ promote() {
     PENDING_POD=$(pod_identity "$c") || PENDING_POD=""
     return 2
   fi
-  [[ $rc -eq 0 ]] || { echo "promoting $STS-$c failed"; return 1; }
+  if [[ $rc -ne 0 ]]; then
+    echo "promoting $STS-$c failed ($result)"
+    [[ "$result" = refused ]] && return 1
+    return 3
+  fi
   for i in $(pods); do
     [[ "$i" = "$c" ]] && continue
     [[ "$(getlabel "$STS-$i" "$LABEL")" = primary ]] && label "$STS-$i" unknown
@@ -927,7 +956,7 @@ grant_seeding() {
 # deleted (a sick one still answers for its grace period). A promotion with no answer may still happen: no other is
 # tried after it, or two could end up primary.
 promote_any() {
-  local o rc live=() tried=""
+  local o rc live=() tried="" failed=""
   if [[ -n "$PENDING_PROMOTION" ]]; then
     echo "not promoting any replica: $STS-$PENDING_PROMOTION's promotion got no answer and may still happen"
     metric c promotions_blocked_total 1 reason=pending_promotion
@@ -942,9 +971,21 @@ promote_any() {
       return 1
     fi
     tried=1
+    [[ $rc -eq 3 ]] && failed=1
   done
-  stuck_message ${tried:+"SQL Server refused the promotion (the error above says why)"}
-  metric c promotions_blocked_total 1 reason="$([[ -n "$tried" ]] && echo refused || echo no_safe_replica)"
+  # Blocked: no candidate (no_safe_replica); each one SQL Server refused (refused); or one at least it couldn't be
+  # asked (failed: a connection error, out of memory, a kill).
+  local reason=no_safe_replica
+  if [[ -n "$failed" ]]; then
+    reason=failed
+    stuck_message "the promotion failed (the errors above say why)"
+  elif [[ -n "$tried" ]]; then
+    reason=refused
+    stuck_message "SQL Server refused the promotion (the error above says why)"
+  else
+    stuck_message
+  fi
+  metric c promotions_blocked_total 1 reason="$reason"
   return 1
 }
 
@@ -1039,7 +1080,14 @@ pass() {
   HEALTHY=""; UP=(); WUP=""
   metrics_pass_start
   reconcile
-  rebuilds
+  # A pass the reconcile got through ends at rebuilds (passes_total) until they have done what was due; one it stopped
+  # in keeps that stage.
+  if [[ "$M_STAGE" = complete ]]; then
+    stage rebuilds
+    rebuilds && stage complete
+  else
+    rebuilds
+  fi
   metrics_pass_end
 }
 
@@ -1182,8 +1230,8 @@ reconcile_pass() {
       setlabel "$STS-$i" "$SYNC_LABEL" false
       # A short grace period: its preStop would otherwise wait for a handover that never comes (it still sees
       # itself as primary). What it has that the others don't was never committed, so a crash recovery loses nothing.
-      api DELETE "$STS-$i" --header="Content-Type: application/json" --body-data='{"kind":"DeleteOptions","apiVersion":"v1","gracePeriodSeconds":10}' >/dev/null
-      m_deleted "$STS-$i" old_primary "$([[ $? -eq 0 ]] && echo 0 || echo 2)"
+      api_call DELETE "$STS-$i" --header="Content-Type: application/json" --body-data='{"kind":"DeleteOptions","apiVersion":"v1","gracePeriodSeconds":10}' >/dev/null
+      m_deleted "$STS-$i" old_primary $?
     done
     primary=$best
   fi

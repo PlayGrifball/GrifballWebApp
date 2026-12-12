@@ -41,7 +41,11 @@ tests:
           content: { name: metrics, mountPath: /metrics }
       - equal: { path: "spec.template.spec.containers[1].name", value: metrics }
       - matchRegex: { path: "spec.template.spec.containers[1].image", pattern: "^docker.io/library/busybox:" }
-      - equal: { path: "spec.template.spec.containers[1].command", value: [httpd, -f, -p, "9400", -h, /www] }
+      # httpd under a shell that starts it again when it ends (a container that stops makes the pod unready, sidecar or
+      # not), and that SIGTERM ends at once (httpd as PID 1 ignores it until the grace period's kill).
+      - equal: { path: "spec.template.spec.containers[1].command[0]", value: sh }
+      - equal: { path: "spec.template.spec.containers[1].command[1]", value: -c }
+      - matchRegex: { path: "spec.template.spec.containers[1].command[2]", pattern: "^trap 'kill \\$p; exit 0' TERM; while :; do httpd -f -p 9400 -h /www & p=\\$!; wait \\$p; .*sleep 1; done$" }
       - contains:
           path: "spec.template.spec.containers[1].ports"
           content: { name: metrics, containerPort: 9400 }
@@ -53,7 +57,8 @@ tests:
           content: { name: metrics-cgi, mountPath: /www/cgi-bin, readOnly: true }
       - equal: { path: "spec.template.spec.containers[1].securityContext.readOnlyRootFilesystem", value: true }
       - equal: { path: "spec.template.spec.containers[1].securityContext.runAsNonRoot", value: true }
-      - equal: { path: "spec.template.spec.containers[1].resources.limits.memory", value: 16Mi }
+      # Room for many scrapes at once: an OOM kill takes the whole container, the shell above too.
+      - equal: { path: "spec.template.spec.containers[1].resources.limits.memory", value: 64Mi }
       # Not a probe: an unready sidecar must not hold the replicas' sync wave (Argo CD waits for this Deployment).
       - notExists: { path: "spec.template.spec.containers[1].readinessProbe" }
       - notExists: { path: "spec.template.spec.containers[1].livenessProbe" }

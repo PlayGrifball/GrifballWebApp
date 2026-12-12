@@ -1007,9 +1007,15 @@ promoted or restarted something) is `mssql.availabilityGroup.controller.metrics.
 `mssql.initImage`) serves them, with the queries running at that moment, at `/cgi-bin/metrics` on `metrics.port`
 (9400), behind the `grif-mssql-ag-metrics` Service; `metrics.serviceMonitor` adds a ServiceMonitor, and
 `networkPolicy.mssql.controllerMetricsFrom` says who may scrape it. Writing them never fails or holds up a pass (a write
-that fails is counted in `metrics_write_failures` and the next has everything), and the sidecar only reads. Counters
-start again with the controller (Prometheus' `rate` and `increase` handle that). Every name starts with
-`mssql_ag_controller_`:
+that fails is counted in `metrics_write_failures` and the next has everything), and the sidecar only reads. It shares
+the controller's pod, though, and a pod is ready only while every container in it runs (a native sidecar too): if the
+sidecar stops, the controller goes on but its pod is unready and the `grif-mssql-ag` Deployment unavailable until
+Kubernetes restarts it (crash-looping, most of the time), unhealthy to anything that judges it by its ready pods. So
+httpd runs under a shell that starts it again in place when it ends, and `metrics.resources` allows 64Mi (a scrape
+peaks at about 5 MB, 20 at once at about 27 MB): an OOM kill stops the whole container. A pod unready with its
+`metrics` container restarting (`kube_pod_container_status_restarts_total{container="metrics"}`) is this, not the
+controller. Counters start again with the controller (Prometheus' `rate` and `increase` handle that). Every name starts
+with `mssql_ag_controller_`:
 
 | Metric | What it says |
 | --- | --- |
@@ -1017,26 +1023,26 @@ start again with the controller (Prometheus' `rate` and `increase` handle that).
 | `pass_started_timestamp_seconds`, `pass_in_progress`, `pass_finished_timestamp_seconds` | a pass in progress that started long ago is stuck; no finish for long, the loop isn't going round |
 | `query_running_since_timestamp_seconds{op, replica}` | the queries running at the scrape, since when (the oldest of each): what a stuck pass waits on |
 | `pass_duration_seconds` (histogram), `pass_last_duration_seconds` | how long passes take |
-| `passes_total{stage}` | passes by where they ended: `complete`, or the step it stopped at (`no_server_up`, `certificate`, `group`, `roles`, `split_brain`, `failover`, `no_primary`, `handover`, ...) |
+| `passes_total{stage}` | passes by where they ended: `complete` (every step, rebuilds too), or the step it stopped at (`no_server_up`, `certificate`, `group`, `roles`, `split_brain`, `failover`, `no_primary`, `handover`, ..., `rebuilds`: a rebuild due left undone) |
 | `queries_total{op, replica, result}`, `query_duration_seconds{op, replica}` | every query: its step (`probe`, `roles`, `certificate`, ... or the function asking: `promote`, `lsns`, `witness_recovery`, `add_database`, ...), replica, and `ok`, `sql_error`, `connection_error`, `out_of_memory` (error 701), `no_answer` (stopped at its time limit; it may still have run) or `killed` (exit 137 before it: an OOM kill in the controller) |
 | `api_requests_total{method, resource, result}` | Kubernetes API calls: `ok`, `http_error` (404 included), `failed` (no answer) |
 | `primary_drops_total{pod}`, `primary_strikes` | drops of the primary counted towards a restart, and how many count now (it restarts at the `sick_strikes` setting) |
 | `pod_deletes_total{pod, reason, result}` | pods it deleted: `sick_primary_drops`, `sick_primary_silent`, `old_primary` (a split brain), `pending_promotion`, `witness_stuck`, `rebuild` |
-| `promotions_total{replica, trigger, result}` | failovers (`trigger` `failover` with no primary, `handover` when it stops): `promoted`, `refused`, `no_answer` |
-| `promotions_blocked_total{reason}` | passes that wanted a promotion and made none: `no_safe_replica` (it waits for a person: the log has the command), `refused`, `pending_promotion`, `handover_no_synchronized` |
+| `promotions_total{replica, trigger, result}` | failovers (`trigger` `failover` with no primary, `handover` when it stops): `promoted`, `refused` (SQL Server's error), `no_answer` (it may still happen), or SQL Server not reached, as in `queries_total`: `connection_error`, `out_of_memory`, `killed` |
+| `promotions_blocked_total{reason}` | passes that wanted a promotion and made none: `no_safe_replica` (it waits for a person: the log has the command), `refused` (SQL Server refused every candidate), `failed` (one at least couldn't be asked: a connection error, out of memory, a kill), `pending_promotion`, `handover_no_synchronized` |
 | `pending_promotion`, `pending_promotion_since_timestamp_seconds{replica}`, `pending_promotions_settled_total{outcome}` | a promotion with no answer that may still happen (nothing else is promoted meanwhile), and how it ended |
 | `no_primary_since_timestamp_seconds`, `primaries` | since when it has seen no primary (automatic failover); primaries in the last pass (more than one: split brain) |
 | `split_brains_total{action}` | `labeled_conflict` (you demote one), `restarted_old`, `waiting` |
 | `replica_up{replica}`, `replica_role{replica, role}`, `replica_synchronized{replica}` | the last pass's view: who answered, the role each gave, the synchronized label it set |
-| `witness_recoveries_total{action, result}`, `witness_stuck_since_timestamp_seconds` | the witness's recovery |
+| `witness_recoveries_total{action, result}`, `witness_stuck_since_timestamp_seconds` | the witness's recovery: `repoint` (`ok`, `refused`, or not reached as in `queries_total`) and `restart` (`ok`, `failed`) |
 | `group_changes_total{action, result}`, `database_adds_running` | what it changed: certificates, the group, joins, replicas, the witness, resumes, seeding grants, databases added, claims deleted |
 | `rebuilds_total{member, reason, result}` | members rebuilt (`requested`, `maintenance`) |
-| `setting{setting}`, `info{ag, availability_mode, cluster_type}` | its settings (interval, failover delay, time limits, the sick-primary thresholds, switches as 1 or 0) and the group, for alerts and dashboards |
+| `setting{setting}`, `info{ag, availability_mode, cluster_type}` | its settings (interval, time limits, switches as 1 or 0; automatic failover's own, the failover delay, the promotion's limit, the sick-primary and witness thresholds, only while it is on) and the group, for alerts and dashboards |
 
 Gauges of the last pass (`replica_*`, `primaries`) are those of the last pass that ended, and absent when it stopped
-before reading them. `tests/mssql-ag-controller/run.sh` checks the file after scripted passes (a stuck one, timeouts, a
-failover, a pending promotion, a sick primary), and the failure drill checks the promotion, the drops and the restart
-in a real group.
+before reading them. `tests/mssql-ag-controller/run.sh` checks the file after scripted passes and steps (a stuck one,
+timeouts, Kubernetes API calls, a failover, a pending promotion, a sick primary, the witness's recovery, group changes,
+rebuilds), and the failure drill checks the promotion, the drops and the restart in a real group.
 
 ## Network policies
 

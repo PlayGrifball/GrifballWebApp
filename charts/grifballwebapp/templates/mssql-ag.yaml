@@ -293,12 +293,19 @@ spec:
               mountPath: /metrics
             {{- end }}
         {{- if $metrics }}
-        # Serves what the controller writes to /metrics (files/mssql-ag-metrics.cgi). Only reads: if it fails, the
-        # controller goes on.
+        # Serves what the controller writes to /metrics (files/mssql-ag-metrics.cgi). Only reads, so the controller goes
+        # on whatever it does. But a pod is ready only while every container in it runs (a native sidecar too), so a
+        # sidecar that exits or is OOM-killed makes this pod unready, the Deployment unavailable, until Kubernetes
+        # restarts it (crash-looping: most of the time). So httpd runs under a shell that starts it again when it ends,
+        # and SIGTERM ends both at once (httpd as PID 1 ignores it until the grace period's kill); and the memory limit
+        # (metrics.resources) leaves room for many scrapes at once: an OOM kill takes the whole container, shell too.
         - name: metrics
           image: {{ include "grif.image" $m.initImage }}
           imagePullPolicy: {{ $m.initImage.pullPolicy }}
-          command: ["httpd", "-f", "-p", {{ $c.metrics.port | quote }}, "-h", "/www"]
+          command:
+            - sh
+            - -c
+            - "trap 'kill $p; exit 0' TERM; while :; do httpd -f -p {{ $c.metrics.port }} -h /www & p=$!; wait $p; echo \"httpd ended ($?); starting it again\" >&2; sleep 1; done"
           ports:
             - name: metrics
               containerPort: {{ $c.metrics.port }}
