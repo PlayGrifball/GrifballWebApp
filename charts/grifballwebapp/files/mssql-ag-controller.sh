@@ -923,8 +923,9 @@ pending_promotion() {
   grep -q '"phase": *"Running"' <<< "$json" || return 0
   grep -q '"deletionTimestamp"' <<< "$json" && return 0
   echo "Restarting $STS-$c: no role for $((now - PENDING_AT))s after its promotion got no answer, which may still happen while it runs"
-  # 30 s: a replica with no role has nothing to hand over, so its preStop goes straight to SHUTDOWN (seconds, if it
-  # can log in; its logins time out in about 16 s if it can't), and no replica can be promoted until its pod is gone.
+  # 30 s: a replica with no role has nothing to hand over, and no replica can be promoted until its pod is gone. Its
+  # preStop goes straight to SHUTDOWN if the server answers; if it can't be asked, the preStop keeps waiting and is
+  # cut off at 30 s, and a server that ignores SIGTERM is killed at about 32 s.
   api_call DELETE "$STS-$c" --header="Content-Type: application/json" --body-data='{"kind":"DeleteOptions","apiVersion":"v1","gracePeriodSeconds":30}' >/dev/null; rc=$?
   m_deleted "$STS-$c" pending_promotion $rc
   if [[ $rc -eq 2 ]]; then echo "restarting $STS-$c failed; trying again next pass"; return 0; fi
@@ -1044,9 +1045,9 @@ sick_primary() {
   echo "Restarting $pod, the primary: $why"
   # Dropping out (a standby synchronized): the pod's own grace period (terminationGracePeriodSeconds, 120 s by
   # default), as its preStop waits up to half of it for the hand-over, then shuts SQL Server down; a shorter one
-  # would cut that off. Silent: 30 s. There is no primary, so no hand-over, and the preStop's two logins (the role
-  # query, SHUTDOWN) time out in about 16 s against a server that doesn't answer; a server that ignores SIGTERM
-  # (frozen, stuck on I/O) is then killed at 32 s, not after the pod's 120 s while the group has no primary.
+  # would cut that off. Silent: 30 s. There is no primary, so no hand-over; against a server that can't be asked the
+  # preStop keeps waiting and is cut off at 30 s, and a server that ignores SIGTERM (frozen, stuck on I/O) is then
+  # killed at about 32 s, not after the pod's 120 s while the group has no primary.
   local body='{"kind":"DeleteOptions","apiVersion":"v1"}'
   [[ "$reason" = sick_primary_silent ]] && body='{"kind":"DeleteOptions","apiVersion":"v1","gracePeriodSeconds":30}'
   api_call DELETE "$pod" --header="Content-Type: application/json" --body-data="$body" >/dev/null

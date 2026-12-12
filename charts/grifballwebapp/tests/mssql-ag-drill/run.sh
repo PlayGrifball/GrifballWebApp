@@ -99,10 +99,11 @@ prestop() {
   local cmd="$work/sqlcmd-$1"
   printf '#!/bin/sh\nexec docker exec -e SQLCMDPASSWORD="$SQLCMDPASSWORD" %s /opt/mssql-tools18/bin/sqlcmd "$@"\n' "$1" > "$cmd"
   chmod +x "$cmd"
+  # timeout --foreground: in the kubelet's process group (timeout otherwise makes its own), so cleanup ends it too.
   if [[ "$1" = grif-mssql-w-0 ]]; then
-    SQLCMDPASSWORD=$pw timeout "$2" "$cmd" -C -S localhost -U sa -b -Q "SHUTDOWN" >/dev/null 2>&1
+    SQLCMDPASSWORD=$pw timeout --foreground "$2" "$cmd" -C -S localhost -U sa -b -Q "SHUTDOWN" >/dev/null 2>&1
   else
-    SQLCMD=$cmd SA_PASSWORD=$pw timeout "$2" sh "$chart/files/mssql-prestop.sh" "$((termination_grace / 2))" >/dev/null 2>&1
+    SQLCMD=$cmd SA_PASSWORD=$pw timeout --foreground "$2" sh "$chart/files/mssql-prestop.sh" "$((termination_grace / 2))" >/dev/null 2>&1
   fi
 }
 # The kubelet and the StatefulSet for pod $1, when its incarnation is terminating. As Kubernetes: the preStop starts
