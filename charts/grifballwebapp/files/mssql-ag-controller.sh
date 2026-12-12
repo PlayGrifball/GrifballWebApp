@@ -50,7 +50,7 @@ M_META=(
   "counter|split_brains_total|Passes that found more than one primary, by action: labeled_conflict (a person must demote one), restarted_old (the older restarted), waiting (a sequence number unreadable)."
   "gauge|replica_up|1 when the replica (or the witness) answered the last pass's first query."
   "gauge|replica_role|The role each replica that answered gave in the last pass (role label; 1)."
-  "gauge|replica_synchronized|The synchronized label the last pass set on each replica (automatic failover)."
+  "gauge|replica_synchronized|The synchronized label each replica had after the last pass: set, or kept when the primary gave no answer (automatic failover)."
   "counter|witness_recoveries_total|Attempts to recover a stuck witness, by action (repoint, restart) and result: ok; a repoint refused (SQL Server's error), no_answer, connection_error, out_of_memory or killed; a restart failed."
   "gauge|witness_stuck_since_timestamp_seconds|When the witness was first seen stuck, in Unix seconds (only while it is)."
   "counter|group_changes_total|Changes the controller made to the group, by action and result: create_certificate, copy_certificate, create_group, join, add_replica, remove_replica, add_witness, join_witness, resume_database, grant_seeding, add_database, delete_claim."
@@ -1304,20 +1304,32 @@ reconcile_pass() {
   if [[ "$AUTO" = 1 ]]; then
     # Which secondaries have every commit (connected, every database SYNCHRONIZED), as the primary sees it.
     # Only those are promoted when the primary is lost.
+    # A query that fails is no answer: the labels stay as the last answer left them. Read as "none synchronized", a
+    # primary that froze as it was asked left its synchronized standby labeled unsynchronized, and with the primary
+    # gone no replica could be promoted (the drill, 2026-12-12).
     stage synchronization
-    local name bad sync c=""
+    local name bad sync c="" rows unread=""
     declare -A notSync
     setlabel "$STS-$primary" "$SYNC_LABEL" true
     metric p replica_synchronized 1 replica="$STS-$primary"
-    while IFS='|' read -r name bad; do
-      [[ -n "$name" ]] && notSync[$name]=$bad
-    done <<< "$(q "$ph" "SELECT CONCAT(ar.replica_server_name, '|', SUM(CASE WHEN ars.connected_state = 1 AND (drs.database_id IS NULL OR drs.synchronization_state = 2) THEN 0 ELSE 1 END)) FROM sys.availability_replicas ar JOIN sys.availability_groups g ON g.group_id = ar.group_id LEFT JOIN sys.dm_hadr_availability_replica_states ars ON ars.replica_id = ar.replica_id LEFT JOIN sys.dm_hadr_database_replica_states drs ON drs.replica_id = ar.replica_id WHERE g.name = '$AG' AND ar.availability_mode <> 4 GROUP BY ar.replica_server_name")"
-    for i in "${up[@]}"; do
-      [[ "$i" = "$primary" ]] && continue
-      if [[ "${notSync[$STS-$i]:-1}" = 0 ]]; then sync=true; c=${c:-$i}; else sync=false; fi
-      setlabel "$STS-$i" "$SYNC_LABEL" "$sync"
-      metric p replica_synchronized "$([[ $sync = true ]] && echo 1 || echo 0)" replica="$STS-$i"
-    done
+    if rows=$(q "$ph" "SELECT CONCAT(ar.replica_server_name, '|', SUM(CASE WHEN ars.connected_state = 1 AND (drs.database_id IS NULL OR drs.synchronization_state = 2) THEN 0 ELSE 1 END)) FROM sys.availability_replicas ar JOIN sys.availability_groups g ON g.group_id = ar.group_id LEFT JOIN sys.dm_hadr_availability_replica_states ars ON ars.replica_id = ar.replica_id LEFT JOIN sys.dm_hadr_database_replica_states drs ON drs.replica_id = ar.replica_id WHERE g.name = '$AG' AND ar.availability_mode <> 4 GROUP BY ar.replica_server_name"); then
+      while IFS='|' read -r name bad; do
+        [[ -n "$name" ]] && notSync[$name]=$bad
+      done <<< "$rows"
+      for i in "${up[@]}"; do
+        [[ "$i" = "$primary" ]] && continue
+        if [[ "${notSync[$STS-$i]:-1}" = 0 ]]; then sync=true; c=${c:-$i}; else sync=false; fi
+        setlabel "$STS-$i" "$SYNC_LABEL" "$sync"
+        metric p replica_synchronized "$([[ $sync = true ]] && echo 1 || echo 0)" replica="$STS-$i"
+      done
+    else
+      unread=1
+      echo "which standbys are synchronized can't be read on $STS-$primary; their labels stay as they were"
+      for i in "${up[@]}"; do
+        [[ "$i" = "$primary" ]] && continue
+        metric p replica_synchronized "$([[ "$(getlabel "$STS-$i" "$SYNC_LABEL")" = true ]] && echo 1 || echo 0)" replica="$STS-$i"
+      done
+    fi
     # A primary that is shutting down (a drain, an update) hands over first; its preStop waits for this.
     if terminating "$STS-$primary"; then
       stage handover
@@ -1328,6 +1340,10 @@ reconcile_pass() {
         echo "$STS-$primary is stopping"
         # No answer (2): promote remembers it, and no other replica is promoted after it.
         TRIGGER=handover promote "$c"
+      elif [[ -n "$unread" ]]; then
+        # No hand-over on an old label: the next pass asks again.
+        echo "$STS-$primary is stopping; not handing over this pass, as which secondaries are synchronized can't be read"
+        metric c promotions_blocked_total 1 reason=handover_no_synchronized
       else
         echo "$STS-$primary is stopping, and no secondary is synchronized to take over"
         metric c promotions_blocked_total 1 reason=handover_no_synchronized

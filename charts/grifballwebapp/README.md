@@ -470,7 +470,8 @@ controller its cluster manager, in place of Pacemaker. It needs `availabilityMod
   majority also fences: a primary cut off from the other two can't commit, so nothing is written on the losing side.
 - **A lost primary.** With no replica claiming the primary role for `afterSeconds` (30), the controller promotes
   one (`ALTER AVAILABILITY GROUP ... FAILOVER`, never the forced kind): the last primary if it is back, else a
-  secondary it last saw synchronized (labeled `grif.playgrifball.com/mssql-synchronized: "true"`). With every
+  secondary it last saw synchronized (labeled `grif.playgrifball.com/mssql-synchronized: "true"`; a pass whose
+  question to the primary gets no answer leaves the labels as they were). With every
   replica up their logs are compared first, and only a replica whose log is as long as any other's in every database
   may be promoted (a label can be out of date, and SQL Server accepts a standby that was behind but didn't know it);
   among them the last primary, then one last seen synchronized. Before any of that, the primary SQL Server last
@@ -1033,7 +1034,7 @@ with `mssql_ag_controller_`:
 | `pending_promotion`, `pending_promotion_since_timestamp_seconds{replica}`, `pending_promotions_settled_total{outcome}` | a promotion with no answer that may still happen (nothing else is promoted meanwhile), and how it ended |
 | `no_primary_since_timestamp_seconds`, `primaries` | since when it has seen no primary (automatic failover); primaries in the last pass (more than one: split brain) |
 | `split_brains_total{action}` | `labeled_conflict` (you demote one), `restarted_old`, `waiting` |
-| `replica_up{replica}`, `replica_role{replica, role}`, `replica_synchronized{replica}` | the last pass's view: who answered, the role each gave, the synchronized label it set |
+| `replica_up{replica}`, `replica_role{replica, role}`, `replica_synchronized{replica}` | the last pass's view: who answered, the role each gave, the synchronized label it set (or left, when the primary did not answer) |
 | `witness_recoveries_total{action, result}`, `witness_stuck_since_timestamp_seconds` | the witness's recovery: `repoint` (`ok`, `refused`, or not reached as in `queries_total`) and `restart` (`ok`, `failed`) |
 | `group_changes_total{action, result}`, `database_adds_running` | what it changed: certificates, the group, joins, replicas, the witness, resumes, seeding grants, databases added, claims deleted |
 | `rebuilds_total{member, reason, result}` | members rebuilt (`requested`, `maintenance`) |

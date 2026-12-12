@@ -811,6 +811,11 @@ for rc in 124 1; do
   check "the primary's answer lost (q exit $rc): the standby's label left as it was" "" "$(call_lines | grep "^setlabel grif-mssql-0 $SYNC_LABEL")"
   check "and says so" 1 "$([[ "$out" == *"which standbys are synchronized can't be read on grif-mssql-1"* ]] && echo 1)"
 done
+gr_reset; SYNC_FAIL=124; LABELS[grif-mssql-0|$SYNC_LABEL]=true; TERMINATING=1
+out=$(promote() { record "promote $1"; }; reconcile_pass 2>&1)
+check "the primary stopping, its answer lost: no hand-over on the old label (the next pass asks again)" 0 "$(call_lines | grep -c '^promote')"
+check "and says why" 1 "$([[ "$out" == *"not handing over this pass, as which secondaries are synchronized can't be read"* ]] && echo 1)"
+unset TERMINATING
 
 check "the reconcile settles a pending promotion with the replica's role, once the roles are read" 1 \
   "$(r=$(declare -f reconcile_pass); r=${r#*'SELECT role_desc'}; [[ "$r" == *'pending_promotion "'* ]] && echo 1)"
