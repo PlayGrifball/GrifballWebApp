@@ -288,7 +288,18 @@ cache_names() { sql "$(primary)" "SELECT name FROM sys.dm_os_memory_cache_counte
 seedings() { docker exec "$(primary)" grep -ac 'Transitioning from \[PENDING\]' /var/opt/mssql/log/errorlog || true; }
 sleep 30; before=$(seedings); caches_before=$(caches); names_before=$(cache_names); sleep 60; after=$(seedings); caches_after=$(caches)
 [[ "$before" = "$after" ]] && ok "no new seeding operations" || fail "seeding operations went from $before to $after in a minute"
-[[ "$caches_after" -le "$caches_before" ]] && ok "no new permission caches" || { fail "permission caches went from $caches_before to $caches_after in a minute"; echo "--- new: $(comm -13 <(sort <<< "$names_before") <(cache_names | sort) | paste -sd',')"; }
+# SQL Server's own: its usage data service (SQLServerCEIP, which free editions can't turn off) reads each database
+# on its own schedule, and its first read of one leaves an access-check cache for it (ACRUserStore-<id>-<database
+# id>-0): after step 3's hand-over, one each for msdb, Drill and the resource database within about 2.5 minutes,
+# then no more (sampled every 15 s for 5 minutes). Any other new cache, or a second for a database, is the controller's, as when it granted on every pass.
+new=$(comm -13 <(sort <<< "$names_before") <(cache_names | sort))
+mine=$(grep -vE '^ACRUserStore-[0-9]+-[0-9]+-0$' <<< "$new" || true)
+twice=$(grep -E '^ACRUserStore-[0-9]+-[0-9]+-0$' <<< "$new" | cut -d- -f3 | sort | uniq -d || true)
+if [[ -z "$mine$twice" ]]; then
+  ok "no new permission caches but SQL Server's own (${new:+one a database: }$(paste -sd, <<< "$new"))"
+else
+  fail "permission caches went from $caches_before to $caches_after in a minute; new: $(paste -sd, <<< "$new")"
+fi
 
 deletions_served
 [[ $failures -eq 0 ]] || die "$failures failed"
