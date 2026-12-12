@@ -45,7 +45,11 @@ export function parseArgs(argv) {
 // script swapped for a placeholder has to be exactly the loader's, or it isn't the loader.
 const LOADER_IMPORT = /import\(new URL\(("(?:[^"\\]|\\.)*"), document\.baseURI\)\.href\)/g;
 const LOADER_START = 'let started = false; const start = () => { if (!started) { started = true; ';
-const LOADER_END = '; } }; requestAnimationFrame(() => setTimeout(start)); setTimeout(start, 1000);';
+const LOADER_END = '; } }; '
+  + "if ((PerformanceObserver.supportedEntryTypes || []).includes('paint')) "
+  + "new PerformanceObserver((list, observer) => { if (list.getEntriesByName('first-contentful-paint').length > 0) { observer.disconnect(); start(); } })"
+  + ".observe({ type: 'paint', buffered: true }); "
+  + 'else requestAnimationFrame(() => setTimeout(start)); setTimeout(start, 1000);';
 
 export function loaderSources(script) {
   const sources = [...script.matchAll(LOADER_IMPORT)].map(match => JSON.parse(match[1]));

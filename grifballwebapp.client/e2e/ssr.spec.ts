@@ -305,3 +305,27 @@ test('a visitor on a phone reaches the login page in one tap from the header', a
   expect(errors.filter(e => /NG0\d|hydration/i.test(e))).toEqual([]);
   await context.close();
 });
+
+// The own profile on a phone: Your Spartan and the settings (theme editor, tokens, identity) are below the first screen,
+// rendered by the server and hydrated as the app starts. Not when they are scrolled to (hydrate on viewport): a tap or
+// text typed while a block is still hydrating is lost, as a tap made the moment it came into view was.
+test.describe('the own profile on a phone', () => {
+  test.use({ viewport: { width: 412, height: 823 }, isMobile: true, hasTouch: true });
+
+  test('takes a tap on a theme the moment it is scrolled to', async ({ page }) => {
+    await signIn(page.context(), 'admin');
+    const { errors } = await watch(page);
+    await page.goto(SITE + '/profile/999');
+    await expect(page.locator('h1#profile-name')).toHaveText('CommanderGrif');
+    await page.waitForLoadState('networkidle');
+    const theme = page.locator('app-theme .theme-presets button').nth(1);
+    await expect(theme).not.toBeInViewport();
+    await expect(theme).not.toHaveClass(/hud-tab--active/);
+
+    // Scrolls it into view and taps it at once
+    await theme.tap();
+
+    await expect(theme).toHaveClass(/hud-tab--active/);
+    expect(errors.filter(e => /NG0\d|hydration/i.test(e))).toEqual([]);
+  });
+});

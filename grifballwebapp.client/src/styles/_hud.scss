@@ -783,6 +783,22 @@ mat-slide-toggle .mdc-form-field { min-height: 44px; align-items: center; }
   letter-spacing: normal !important;
 }
 
+// An icon the shell draws itself (the header's, the menu's close): the icon font's glyph as SVG, filling the icon's
+// box as the glyph does, so a page whose content has no icons never fetches the font (130 kB) for its first paint.
+// Its font set (fontSet="hud-glyph") is not the icon font's: an element in that font family fetches it for its line
+// metrics, text or not. A block, so it makes no line of its own either.
+.mat-icon.hud-glyph {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.mat-icon.hud-glyph > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+}
+
 // Pages that do not lay themselves out with .hud-page still get the page width and gutter.
 main > :not(router-outlet):not(:has(> .hud-page)) {
   display: block;
