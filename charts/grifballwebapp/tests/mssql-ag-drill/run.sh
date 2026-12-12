@@ -33,7 +33,8 @@ work=$(mktemp -d)
 mkdir -p "$work/locks"
 
 cleanup() {
-  [[ -z "$KUBELET_PID" ]] || kill "$KUBELET_PID" 2>/dev/null || true
+  # The kubelet's whole process group, a serve in progress too, ended before its containers and files go.
+  if [[ -n "$KUBELET_PID" ]]; then kill -- -"$KUBELET_PID" 2>/dev/null || true; wait "$KUBELET_PID" 2>/dev/null || true; fi
   # A pass held (step 1) let go first, should the controller outlive this script (it is removed next).
   docker exec controller touch /state/release >/dev/null 2>&1 || true
   docker rm -f "${pods[@]}" controller >/dev/null 2>&1 || true
@@ -124,13 +125,17 @@ serve() {
   echo "(kubelet: $p's incarnation $uid stopped in $((SECONDS - start))s, $how; the next started)"
 }
 # The kubelet, in the background from the controller's start: every second, each pod whose incarnation is terminating
-# is served, so the grace period runs from the DELETE as in a cluster. Not a pod run.sh holds (hold, release) while it
-# pauses, stops or starts it itself: that one is served once it lets go.
+# is served, each pod on its own (as Kubernetes stops each pod independently) and one serve a pod at a time (its
+# lock), so the grace period runs from the DELETE as in a cluster. Not a pod run.sh holds (hold, release) while it
+# pauses, stops or starts it itself: that one is served once it lets go. Started as its own process group, which
+# cleanup ends whole, serves in progress included.
 kubelet() {
   local p
+  # Its serves in its own process group (job control is on only to start the kubelet).
+  set +m
   while :; do
     for p in "${pods[@]}"; do
-      ( flock -n 9 || exit 0; serve "$p" ) 9>"$work/locks/$p" || true
+      ( flock -n 9 || exit 0; serve "$p" ) 9>"$work/locks/$p" &
     done
     sleep 1
   done
@@ -138,18 +143,27 @@ kubelet() {
 declare -A HELD=()
 hold() { local fd; exec {fd}>"$work/locks/$1"; flock "$fd"; HELD[$1]=$fd; }
 release() { local fd=${HELD[$1]}; flock -u "$fd"; exec {fd}>&-; unset "HELD[$1]"; }
-# No deletion waiting for the kubelet.
-none_pending() { local p; for p in "${pods[@]}"; do [[ -z "$(standin deleting "$p" 2>/dev/null)" ]] || return 1; done; }
-# The deletions step $1 asked for: exactly one of pod $2's incarnations (none when $2 is empty), served once, never
-# asked again (checks.sh); then the next step's mark ($3).
+# The controller's container running: the stand-in's state is read through it.
+controller_up() { [[ "$(docker inspect -f '{{.State.Running}}' controller 2>/dev/null)" = true ]] || die "the controller's container isn't running"; }
+# No deletion waiting for the kubelet (the stand-in unreadable is no answer: it ends the drill).
+none_pending() {
+  local p d
+  for p in "${pods[@]}"; do
+    d=$(standin deleting "$p") || die "reading $p's deletion from the stand-in"
+    [[ -z "$d" ]] || return 1
+  done
+}
+# The deletions step $1 asked for: exactly one of pod $2's incarnations with grace period $3 (none when $2 is empty),
+# served once, never asked again, the step's mark in the log (checks.sh); then the next step's mark ($4).
 deletions_of() {
-  local bad
+  local bad log want=none
+  controller_up
   wait_for $((termination_grace + 30)) "step $1's deletions served" none_pending
-  bad=$(step_deletions "$(docker exec controller cat /state/deletions.log 2>/dev/null)" "$1" "$2")
-  local want=none
-  [[ -z "$2" ]] || want="one of $2, served once"
+  log=$(docker exec controller cat /state/deletions.log) || die "reading the deletions log"
+  bad=$(step_deletions "$log" "$1" "$2" "${3:-}")
+  [[ -z "$2" ]] || want="one of $2, with ${3}s to stop, served once"
   [[ -z "$bad" ]] && ok "step $1's deletions: $want" || fail "step $1's deletions: $bad"
-  [[ -z "${3:-}" ]] || standin mark "$3" || die "marking step $3's deletions"
+  [[ -z "${4:-}" ]] || standin mark "$4" || die "marking step $4's deletions"
 }
 # wait_for <seconds> <what> <command...>: until the command succeeds (the kubelet failing ends it).
 wait_for() {
@@ -219,8 +233,7 @@ for p in "${pods[@]}"; do
 done
 start_controller 20
 standin mark setup || die "marking the setup's deletions"
-kubelet &
-KUBELET_PID=$!
+set -m; kubelet & KUBELET_PID=$!; set +m
 
 echo "--- the controller makes the group"
 wait_for 240 "a primary, labeled" is_primary grif-mssql-0
@@ -228,7 +241,7 @@ sql grif-mssql-0 "CREATE DATABASE Drill"
 wait_for 240 "the database in the group, the standby synchronized" healthy
 sql grif-mssql-0 "CREATE TABLE Drill.dbo.T (i int)"
 wait_for 60 "a row written" insert grif-mssql-0 1
-deletions_of setup "" 1
+deletions_of setup "" "" 1
 
 echo "--- 1. the primary freezes, mid-pass"
 # Frozen as the controller asks it which standbys are synchronized: that query fails, and the standby's label must stay
@@ -253,7 +266,7 @@ docker unpause "$p" >/dev/null; release "$p"
 wait_for 300 "the old primary rejoins, synchronized" healthy
 [[ "$(rows "$s")" = 2 ]] && ok "no row lost" || fail "rows: $(rows "$s")"
 # The controller restarts the old primary (it still claims the role): its pod, once.
-deletions_of 1 "$p" 1b
+deletions_of 1 "$p" 10 1b
 
 echo "--- 1b. the primary freezes again, wherever the controller's passes are"
 # Not held: between passes or in one, as a real freeze lands.
@@ -264,7 +277,7 @@ wait_for 180 "the standby takes over" is_primary "$s"
 wait_for 90 "the new primary serves every row" serves "$s" 2
 docker unpause "$p" >/dev/null; release "$p"
 wait_for 300 "the old primary rejoins, synchronized" healthy
-deletions_of 1b "$p" 2
+deletions_of 1b "$p" 10 2
 
 echo "--- 2. a standby behind but labeled synchronized, the primary back with no labels"
 # A failover delay longer than the primary's restart: both answer when the controller has to choose, as after the
@@ -299,7 +312,7 @@ wait_for 400 "the copy with every commit is primary again" is_primary "$p"
 [[ "$(rows "$p")" = 3 ]] && ok "no row lost" || fail "rows: $(rows "$p")"
 start_controller 20
 wait_for 300 "healthy again" healthy
-deletions_of 2 "" 3
+deletions_of 2 "" "" 3
 
 echo "--- 3. the primary keeps dropping out, too briefly to fail over: three drops, the controller restarts it"
 # The controller counts a drop on a pass that the drop stalls, once its queries to the primary fail, and at most one
@@ -338,7 +351,7 @@ start_controller 20
 wait_for 300 "healthy again" healthy
 [[ "$(rows "$(primary)")" = 3 ]] && ok "no row lost" || fail "rows: $(rows "$(primary)")"
 # The sick primary's pod deleted once, never again while it stopped.
-deletions_of 3 "$p" 4
+deletions_of 3 "$p" "$termination_grace" 4
 
 echo "--- 4. left alone, no seeding operations and no new permission caches"
 cache_names() { sql "$(primary)" "SELECT name FROM sys.dm_os_memory_cache_counters WHERE type = 'USERSTORE_TOKENPERM' ORDER BY name"; }
@@ -346,6 +359,8 @@ seedings() { docker exec "$(primary)" grep -ac 'Transitioning from \[PENDING\]' 
 drill_id=$(sql "$(primary)" "SELECT DB_ID(N'Drill')") || die "reading Drill's database id"
 sleep 30; before=$(seedings); names_before=$(cache_names) || die "reading the permission caches"
 sleep 60; after=$(seedings); names_after=$(cache_names) || die "reading the permission caches"
+# The controller still running: a controller gone would also make no seeding, no caches and no deletions.
+controller_up
 [[ "$before" = "$after" ]] && ok "no new seeding operations" || fail "seeding operations went from $before to $after in a minute"
 # Only SQL Server's own: one first-read cache each of msdb (4), Drill and database 32761, never master (checks.sh).
 mine=$(new_caches "$names_before" "$names_after" 4 "$drill_id" 32761)

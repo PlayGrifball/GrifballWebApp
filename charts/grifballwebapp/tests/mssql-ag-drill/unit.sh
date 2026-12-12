@@ -55,6 +55,9 @@ check "a DELETE of a terminating pod: wrong" "1 DELETEs of a pod already termina
 check "a deletion in step 4, which expects none: wrong" "asked for none, got 1 (grif-mssql-0-2)" "$(step_deletions "$log" 4 "")"
 check "none where one was expected: wrong" "asked for one of grif-mssql-0, got 0" "$(step_deletions "$log" 2 grif-mssql-0)"
 check "one not served: wrong" "grif-mssql-0-1 served 0 times" "$(step_deletions $'--- 1\ngrif-mssql-0-1 asked (grace 10s)' 1 grif-mssql-0)"
+check "the grace period it was asked with: right" "" "$(step_deletions "$log" 1 grif-mssql-0 10)"
+check "a grace period other than expected (the sick primary's 30 s, not the pod's 120): wrong" "asked with a grace period other than 120s: (grace 30s)" "$(step_deletions $'--- 3\ngrif-mssql-1-2 asked (grace 30s)\ngrif-mssql-1-2 served' 3 grif-mssql-1 120)"
+check "no mark for the step (the log not read, or the controller gone): wrong" "no mark for step 4 in the deletions log" "$(step_deletions "" 4 "")"
 
 # --- new_caches: SQL Server's own first reads allowed, nothing else ---
 before=$'ACRUserStore-10-1-1\nTokenAndPermUserStore'
