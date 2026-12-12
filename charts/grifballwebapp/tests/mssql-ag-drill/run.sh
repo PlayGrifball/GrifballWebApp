@@ -5,7 +5,8 @@
 #      are: each time the standby takes over, and the old primary rejoins;
 #   2. the outage of 2026-12-09: a standby that fell behind but is still labeled synchronized, and the primary back
 #      with no labels. SQL Server must refuse the standby, and the controller must promote the copy with every commit;
-#   3. dropping out again and again, too briefly to fail over: the controller restarts it;
+#   3. dropping out again and again, too briefly to fail over: the controller restarts it, and (its pod terminating,
+#      as in Kubernetes) hands the role over to the standby before it stops;
 #   4. left alone, it starts no seeding operations.
 # Its metrics (METRICS_DIR) must say what it did: the promotion, the queries that got no answer, the drops and restart.
 # Needs Docker and yq (mikefarah). About a quarter of an hour.
@@ -34,6 +35,7 @@ die() {
   local p
   # A SQL Server that stopped: how (its exit code, an OOM kill), and the last of its log.
   for p in "${pods[@]}"; do
+    docker inspect "$p" >/dev/null 2>&1 || { echo "--- $p: not created"; continue; }
     echo "--- $p: $(state "$p")"
     [[ "$(docker inspect -f "{{.State.Running}}" "$p" 2>/dev/null)" = true ]] || { docker logs -t "$p" 2>&1 | tail -60 | cut -c1-300 || true; }
   done
@@ -45,6 +47,8 @@ die() {
   for p in grif-mssql-0 grif-mssql-1; do
     echo "$p:"; sql "$p" "SELECT name, state_desc FROM sys.databases WHERE name = N'Drill'; SELECT drs.last_hardened_lsn FROM sys.dm_hadr_database_replica_states drs WHERE drs.is_local = 1; SELECT ls.log_end_lsn FROM sys.dm_db_log_stats(DB_ID(N'Drill')) ls" 2>&1 | head -12 || true
   done
+  echo "--- deletions (the stand-in API's)"
+  docker exec controller cat /state/deletions.log 2>/dev/null || true
   echo "--- controller"
   docker logs -t controller 2>&1 | tail -150 | cut -c1-400
   # A pass that is stuck shows here: the query it waits on, for how long (seconds)
@@ -56,47 +60,44 @@ die() {
 # A container's state, for the diagnostics.
 state() { docker inspect -f "{{.State.Status}}, exit code {{.State.ExitCode}}, OOM killed {{.State.OOMKilled}}, started {{.State.StartedAt}}, finished {{.State.FinishedAt}}{{if .State.Error}}, error {{.State.Error}}{{end}}" "$1" 2>&1; }
 sql() { docker exec "$1" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$pw" -b -h -1 -W -l 10 -t 30 -Q "SET NOCOUNT ON; $2"; }
-label_of() { docker exec controller cat "/state/labels/$1/$2" 2>/dev/null || true; }
-set_label() { docker exec controller bash -c "mkdir -p /state/labels/$1 && echo $3 > /state/labels/$1/$2"; }
-# The sum of the controller's metric $1 (mssql_ag_controller_ left off) over the series whose labels match regex $2.
-metric() {
-  docker exec controller cat /tmp/metrics/metrics.prom 2>/dev/null \
-    | awk -v n="mssql_ag_controller_$1" -v re="${2:-}" 'index($1, n) == 1 && substr($1, length(n) + 1, 1) ~ /^(\{|)$/ && $1 ~ re { s += $2 } END { print s + 0 }'
+# The stand-in API's pods (pods.sh, in the controller's container): a label of a pod's current incarnation, a PATCH.
+standin() { docker exec controller bash /drill/pods.sh "$@"; }
+label_of() { docker exec controller cat "/state/pods/$1/labels/$2" 2>/dev/null || true; }
+set_label() { standin label "$1" "$2" "$3" >/dev/null; }
+# The chart's preStop, for a data replica with automatic failover: a primary waits (up to half the grace period) for
+# the controller to hand its role over, then SQL Server shuts down. The witness just shuts down.
+prestop() {
+  local wait=$(($2 / 2)) script
+  # shellcheck disable=SC2016 # expanded in the container
+  script='export SQLCMDPASSWORD="$MSSQL_SA_PASSWORD"; i=0; while [ "$i" -lt '"$wait"' ] && /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -h -1 -W -b -Q "SET NOCOUNT ON; SELECT role_desc FROM sys.dm_hadr_availability_replica_states WHERE is_local = 1" | grep -qx PRIMARY; do sleep 2; i=$((i + 2)); done; /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -b -Q "SHUTDOWN"'
+  # shellcheck disable=SC2016
+  [[ "$1" = grif-mssql-w-0 ]] && script='SQLCMDPASSWORD="$MSSQL_SA_PASSWORD" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -b -Q "SHUTDOWN"'
+  timeout "$2" docker exec "$1" sh -c "$script" >/dev/null 2>&1 || true
 }
-# Whether metric $1 (labels matching $2) is at least $3.
-metric_ge() { (($(metric "$1" "${2:-}") >= $3)); }
-role() { sql "$1" "SELECT role_desc FROM sys.dm_hadr_availability_replica_states WHERE is_local = 1" 2>/dev/null || true; }
-primary() { local p; for p in grif-mssql-0 grif-mssql-1; do [[ "$(role "$p")" = PRIMARY ]] && { echo "$p"; return; }; done; }
-other() { [[ "$1" = grif-mssql-0 ]] && echo grif-mssql-1 || echo grif-mssql-0; }
-
-# What a deleted pod does: its labels go (the new pod has none) and its container restarts. The delete file goes only
-# once the container is back, so a DELETE the controller repeats during the restart (the pod still answers as it
-# stops) is the same deletion, as the API treats a DELETE of a terminating pod.
-# One restart per deletion: a pass can block on a query to the stopping server and write its DELETE just after the
-# restart. So until a restarted pod has answered again (BACK_AT: when run.sh first saw it answer), DELETEs of it are
-# ignored, and so are those written before that answer; each is logged.
-declare -A RESTARTING=() BACK_AT=()
-recreate() {
-  docker exec controller rm -rf "/state/labels/$1"
-  docker restart -t 10 "$1" >/dev/null
-  docker exec controller rm -f "/state/delete/$1"
-  RESTARTING[$1]=1; BACK_AT[$1]=""
-}
+# The kubelet and the StatefulSet, for each pod whose incarnation is terminating: its preStop and the stop within its
+# grace period, its container started again, then the next incarnation (a new uid, no labels). Each served once: the
+# incarnation it served is no longer current, and a DELETE of it is never served again.
 serve_deletes() {
-  local p written
-  for p in grif-mssql-0 grif-mssql-1; do
-    if [[ -n "${RESTARTING[$p]:-}" ]] && sql "$p" "SELECT 1" >/dev/null 2>&1; then RESTARTING[$p]=""; BACK_AT[$p]=$(date +%s); fi
-    docker exec controller test -e "/state/delete/$p" 2>/dev/null || continue
-    written=$(docker exec controller stat -c %Y "/state/delete/$p" 2>/dev/null || echo 0)
-    if [[ -n "${RESTARTING[$p]:-}" ]]; then
-      echo "(ignoring the controller's delete of $p: it has not answered since its restart)"
-    elif [[ -n "${BACK_AT[$p]:-}" ]] && ((written < ${BACK_AT[$p]})); then
-      echo "(ignoring the controller's delete of $p: written before it answered again after its restart)"
-    else
-      echo "(the controller deleted $p)"; recreate "$p"; continue
-    fi
-    docker exec controller rm -f "/state/delete/$p"
+  local p uid grace
+  for p in "${pods[@]}"; do
+    read -r uid grace <<< "$(standin deleting "$p" 2>/dev/null)"
+    [[ -n "${uid:-}" ]] || continue
+    echo "(the controller deleted $p: incarnation $uid stops within ${grace}s, and the next starts)"
+    prestop "$p" "$grace"
+    docker restart -t "$grace" "$p" >/dev/null
+    standin replace "$p" "$uid" served || die "incarnation $uid of $p was served, but another was current"
   done
+}
+# Every deletion the stand-in was asked for served exactly once (deletions.log: "<uid> asked", "<uid> served").
+deletions_served() {
+  local log uid bad=""
+  serve_deletes
+  log=$(docker exec controller cat /state/deletions.log 2>/dev/null || true)
+  echo "--- deletions"; printf '%s\n' "$log"
+  for uid in $(awk '$2 == "asked" { print $1 }' <<< "$log"); do
+    [[ "$(awk -v u="$uid" '$1 == u && ($2 == "served" || $2 == "replaced") { n++ } END { print n + 0 }' <<< "$log")" = 1 ]] || bad="$bad $uid"
+  done
+  [[ -z "$bad" ]] && ok "every deletion served exactly once" || fail "deletions not served exactly once:$bad"
 }
 # wait_for <seconds> <what> <command...>: until the command succeeds, restarting deleted pods meanwhile.
 wait_for() {
@@ -126,11 +127,6 @@ insert() { sql "$1" "INSERT Drill.dbo.T VALUES ($2)" >/dev/null 2>&1; }
 start_controller() {
   docker rm -f controller >/dev/null 2>&1 || true
   docker volume create ag-drill-state >/dev/null
-  # A DELETE the old controller wrote just before it went is not this one's: served by the next wait_for, it could
-  # restart a SQL Server mid-step (step 2's paused standby). Cleared, and logged.
-  local left
-  left=$(docker run --rm -v ag-drill-state:/state --user root --entrypoint bash "$image" -c 'ls /state/delete 2>/dev/null; rm -f /state/delete/*')
-  [[ -z "$left" ]] || echo "(dropped the old controller's unserved deletes: ${left//$'\n'/ })"
   docker create --name controller --network "$net" -v ag-drill-state:/state --user root --entrypoint bash \
     -e STS=grif-mssql -e SVC=sqlserver-replicas -e NAMESPACE=drill -e AG=grif -e MODE=SYNCHRONOUS_COMMIT \
     -e LABEL=grif.playgrifball.com/mssql-role -e SA_PASSWORD="$pw" -e REPLICAS=2 -e AUTO=1 -e AFTER="$1" \
@@ -220,7 +216,8 @@ docker stop -t 30 "$p" >/dev/null
 docker unpause "$s" >/dev/null
 echo "($p stopped, $s unpaused at $(date +%T): $(state "$s"))"
 set_label "$s" mssql-synchronized true
-docker exec controller rm -rf "/state/labels/$p"
+# The pod made again, as after the outage: its next incarnation, with no labels.
+standin replace "$p" "$(standin uid "$p")" replaced
 docker start "$p" >/dev/null
 # What SQL Server reports of the restarted primary, while it is RESOLVING and the standby is not: for the controller's choice.
 for i in 1 2 3; do
@@ -266,16 +263,22 @@ done
 wait_for 120 "the controller restarts it" restarted
 wait_for 30 "metrics: the three drops counted" metric_ge primary_drops_total "pod=\"$p\"" 3
 wait_for 30 "metrics: the restart counted, with its reason" metric_ge pod_deletes_total "pod=\"$p\",reason=\"sick_primary_drops\",result=\"ok\"" 1
+# As in Kubernetes: the deleted primary is terminating, its preStop waits for the controller, and the controller hands
+# the role over to the synchronized standby before the sick server stops.
+wait_for 60 "the role handed over to the standby before the sick primary stopped" metric_ge promotions_total "trigger=\"handover\",result=\"promoted\"" 1
 start_controller 20
 wait_for 300 "healthy again" healthy
 [[ "$(rows "$(primary)")" = 3 ]] && ok "no row lost" || fail "rows: $(rows "$(primary)")"
 
 echo "--- 4. left alone, no seeding operations and no new permission caches"
 caches() { sql "$(primary)" "SELECT COUNT(*) FROM sys.dm_os_memory_cache_counters WHERE type = 'USERSTORE_TOKENPERM'"; }
+# Which they are, should their number grow.
+cache_names() { sql "$(primary)" "SELECT name FROM sys.dm_os_memory_cache_counters WHERE type = 'USERSTORE_TOKENPERM' ORDER BY name" 2>&1 || true; }
 seedings() { docker exec "$(primary)" grep -ac 'Transitioning from \[PENDING\]' /var/opt/mssql/log/errorlog || true; }
-sleep 30; before=$(seedings); caches_before=$(caches); sleep 60; after=$(seedings); caches_after=$(caches)
+sleep 30; before=$(seedings); caches_before=$(caches); names_before=$(cache_names); sleep 60; after=$(seedings); caches_after=$(caches)
 [[ "$before" = "$after" ]] && ok "no new seeding operations" || fail "seeding operations went from $before to $after in a minute"
-[[ "$caches_after" -le "$caches_before" ]] && ok "no new permission caches" || fail "permission caches went from $caches_before to $caches_after in a minute"
+[[ "$caches_after" -le "$caches_before" ]] && ok "no new permission caches" || { fail "permission caches went from $caches_before to $caches_after in a minute"; echo "--- new: $(comm -13 <(sort <<< "$names_before") <(cache_names | sort) | paste -sd',')"; }
 
+deletions_served
 [[ $failures -eq 0 ]] || die "$failures failed"
 echo "all passed"
