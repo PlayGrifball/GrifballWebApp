@@ -543,7 +543,7 @@ ollama:
   image:
     repository: docker.io/ollama/ollama
     # Pinned by digest; Renovate updates it.
-    tag: 0.40.21@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd
+    tag: 0.40.22@sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06
     digest: ""
     pullPolicy: IfNotPresent
   port: 11434
@@ -1140,7 +1140,7 @@ postgres:
     # Makes the self-signed certificate (PostgreSQL's image has no openssl).
     image:
       repository: docker.io/alpine/openssl
-      tag: 3.5.10@sha256:397a274428e17bcddd5c4b3a9d8d7ae8c37fe478ccba90456c4e2354153f86b0
+      tag: 3.5.10@sha256:5a8034c63380257ea9aa9b7e3f34a0c3a454103cadc1ac5f401a11ead041736c
       digest: ""
       pullPolicy: IfNotPresent
   # Mounted at /var/lib/postgresql; the data is in its <major>/docker folder (the image's PGDATA), so
