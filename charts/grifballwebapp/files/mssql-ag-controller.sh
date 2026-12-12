@@ -36,7 +36,7 @@ M_META=(
   "counter|passes_total|Passes ended, by the stage each reached (complete: every step, rebuilds too; else where it stopped, waiting or failing: rebuilds when one due was left undone)."
   "counter|queries_total|Queries to SQL Server by step (op), replica and result: ok, sql_error, connection_error (sqlcmd could not connect or lost the connection), out_of_memory (SQL Server's error 701), no_answer (stopped at its time limit; it may still have run), killed (exit 137 before its limit: the controller's own OOM kill)."
   "histogram|query_duration_seconds|How long queries take, by step (op) and replica."
-  "counter|api_requests_total|Kubernetes API requests by method, resource and result: ok, http_error (an error status: 404 too), failed (no answer, a timeout)."
+  "counter|api_requests_total|Kubernetes API requests by method, resource and result: ok, not_found (a 404: the object isn't there, often as expected: a claim probed, a pod already gone, which pod_deletes_total and group_changes_total count as done), http_error (any other error status), failed (no answer, a timeout)."
   "counter|primary_drops_total|Times the primary dropped out (one an episode, at most one in 30 s), as counted towards restarting it."
   "gauge|primary_strikes|Drops of the primary counted now (within the window): it is restarted at the setting sick_strikes."
   "counter|pod_deletes_total|Pods the controller deleted (restarts), by pod, reason and result."
@@ -71,15 +71,73 @@ M_WRITE_FAILURES=0
 # values keep only characters that need no escaping.
 metric() {
   [[ -n "$M_DIR" ]] || return 0
-  local t=$1 n=$M_PREFIX$2 v=$3 kv lv l=""; shift 3
+  local t=$1 n=$2 v=$3 M_KEY; shift 3
+  m_key "$n" "$@"
+  { printf '%s %s %s\n' "$t" "$M_KEY" "$v" >> "$M_DIR/events"; } 2>/dev/null
+  return 0
+}
+# m_key <name> [label=value ...]: the series' name as written (prefixed, labels in that order), into M_KEY.
+m_key() {
+  local kv lv l=""
+  M_KEY=$M_PREFIX$1; shift
   for kv in "$@"; do
     lv=${kv#*=}; lv=${lv//[^A-Za-z0-9_.:-]/_}
     l+="${l:+,}${kv%%=*}=\"${lv:-none}\""
   done
-  [[ -n "$l" ]] && n+="{$l}"
-  { printf '%s %s %s\n' "$t" "$n" "$v" >> "$M_DIR/events"; } 2>/dev/null
+  [[ -n "$l" ]] && M_KEY+="{$l}"
   return 0
 }
+# m_zero <name> [label=value ...]: a counter's series at 0 unless it has a value: the event counters an alert or a
+# dashboard takes increase() or rate() of, with the labels known before their first event. Prometheus needs a sample
+# before an event to count it: a series that first appears at 1 has none, so its first event would never count. A
+# restarted controller's start at 0 again is a counter reset, which increase() and rate() handle.
+m_zero() {
+  local M_KEY
+  m_key "$@"
+  [[ -n "${M_C[$M_KEY]+set}" ]] || M_C[$M_KEY]=0
+}
+# The counters known at the start (metrics_init), at 0: only the label values these settings can produce.
+metrics_zero() {
+  local i r p a reason trigger results=(no_answer connection_error out_of_memory killed)
+  # Every pass's first query to each replica (and the witness): a frozen server fails it first, and on every pass
+  # after. Each other step's from its first query (q).
+  for i in $(pods); do m_q_zero probe "$STS-$i"; done
+  [[ "$AUTO" = 1 && -n "${WITNESS:-}" ]] && m_q_zero probe "$WITNESS"
+  m_zero split_brains_total action=labeled_conflict
+  if [[ "$AUTO" = 1 ]]; then
+    for reason in no_safe_replica refused failed pending_promotion handover_no_synchronized handover_unread; do
+      m_zero promotions_blocked_total reason=$reason
+    done
+    for a in restarted_old waiting; do m_zero split_brains_total action=$a; done
+    for a in primary secondary restarted pod_gone; do m_zero pending_promotions_settled_total outcome=$a; done
+    for i in $(pods); do
+      m_zero primary_drops_total pod="$STS-$i"
+      for trigger in failover handover; do
+        for r in promoted refused "${results[@]}"; do m_zero promotions_total replica="$STS-$i" trigger=$trigger result=$r; done
+      done
+      for reason in sick_primary_drops sick_primary_silent pending_promotion old_primary; do
+        for r in ok failed; do m_zero pod_deletes_total pod="$STS-$i" reason=$reason result=$r; done
+      done
+    done
+    if [[ -n "${WITNESS:-}" ]]; then
+      for r in ok refused "${results[@]}"; do m_zero witness_recoveries_total action=repoint result=$r; done
+      for r in ok failed; do
+        m_zero witness_recoveries_total action=restart result=$r
+        m_zero pod_deletes_total pod="$WITNESS" reason=witness_stuck result=$r
+      done
+    fi
+  fi
+  for p in $(members); do
+    for r in ok failed; do
+      [[ "${REBUILD:-}" = 1 ]] && m_zero rebuilds_total member="$p" reason=requested result=$r
+      [[ "${MAINTENANCE:-}" = 1 ]] && m_zero rebuilds_total member="$p" reason=maintenance result=$r
+      [[ "${REBUILD:-}" = 1 || "${MAINTENANCE:-}" = 1 ]] && m_zero pod_deletes_total pod="$p" reason=rebuild result=$r
+    done
+  done
+  return 0
+}
+# A step's (op $1) queries to replica $2 that got no answer or ran out of memory (what a frozen or sick server does), at 0.
+m_q_zero() { local r; for r in no_answer out_of_memory; do m_zero queries_total op="$1" replica="$2" result=$r; done; }
 # Now, in milliseconds, into M_NOW.
 m_now() { local t=${EPOCHREALTIME/[.,]/}; M_NOW=$((10#$t / 1000)); }
 # Milliseconds $2 as seconds, into the variable named $1.
@@ -187,6 +245,7 @@ metrics_init() {
     v=${s#* }
     [[ "$v" =~ ^[0-9]+$ ]] && M_G[${M_PREFIX}setting{setting=\"${s%% *}\"}]=$v
   done
+  metrics_zero
   metrics_write
 }
 # A pass's start: queries a killed process left as running cleared, then the file (pass_in_progress 1).
@@ -267,6 +326,15 @@ q() {
     local t1=${EPOCHREALTIME/[.,]/}
     rm -f "$running" 2>/dev/null
     metric c queries_total 1 op="$op" replica="${1%%.*}" result="$Q_RESULT"
+    # Its no_answer and out_of_memory at 0 from the step's first query to the replica (m_zero; as events: q runs in
+    # subshells too), so a later one counts. Not add_database's: its limit is hours, and no sign of a sick server.
+    if [[ "$op" != add_database ]]; then
+      local r M_KEY
+      for r in no_answer out_of_memory; do
+        m_key queries_total op="$op" replica="${1%%.*}" result=$r
+        [[ "$r" = "$Q_RESULT" || -n "${M_C[$M_KEY]+set}" ]] || metric c queries_total 0 op="$op" replica="${1%%.*}" result=$r
+      done
+    fi
     metric o query_duration_seconds $(((10#$t1 - 10#$t0) / 1000)) op="$op" replica="${1%%.*}"
   fi
   # timeout's: 124, or 137 (128 + SIGKILL) as the kill lands. A 137 before the limit is another kill (the OOM killer
@@ -337,22 +405,31 @@ pods() { seq 0 $((REPLICAS - 1)); }
 # api METHOD <pod> | <resource>/<name> | /nodes/<name> [wget options]: the namespace's pods by default; a path
 # starting with / is cluster-scoped. One try of 30 s at most (GNU wget's own: 900 s a read, 20 tries); the next pass
 # asks again.
+# Its answer on stdout: the object; on an error status, the API's Status only with --content-on-error (as wget).
+# Metrics: by method, resource and result: ok; not_found, a 404 (the object isn't there: often expected, as a claim
+# probed or a pod already gone, which the steps count as they see fit); http_error, any other error status; failed,
+# no answer.
 api() {
-  local method=$1 path=$2; shift 2
+  local method=$1 path=$2 out rc resource; shift 2
   if [[ "$path" != /* ]]; then
     [[ "$path" = */* ]] || path="pods/$path"
     path="/namespaces/$NAMESPACE/$path"
   fi
-  wget -q -O - --ca-certificate=/var/run/secrets/kubernetes.io/serviceaccount/ca.crt \
+  # The error's body too, to tell a 404 from another error status (wget's exit code is 8 for any).
+  out=$(wget -q -O - --ca-certificate=/var/run/secrets/kubernetes.io/serviceaccount/ca.crt \
     --header="Authorization: Bearer $(cat /var/run/secrets/kubernetes.io/serviceaccount/token)" \
-    --method="$method" --max-redirect=0 --timeout=30 --tries=1 "$@" \
-    "https://kubernetes.default.svc/api/v1$path"
-  local rc=$? resource=${path#/namespaces/*/}
-  # wget's 8: the server answered with an error status (a 404 too); anything else, no answer.
+    --method="$method" --max-redirect=0 --timeout=30 --tries=1 --content-on-error "$@" \
+    "https://kubernetes.default.svc/api/v1$path"); rc=$?
+  [[ -n "$out" ]] && [[ $rc -eq 0 || " $* " = *" --content-on-error "* ]] && printf '%s\n' "$out"
   if [[ -n "$M_DIR" ]]; then
     local result=failed
-    case $rc in 0) result=ok ;; 8) result=http_error ;; *) ;; esac
-    resource=${resource#/}
+    case $rc in
+      0) result=ok ;;
+      8) result=http_error
+        flat <<< "$out" | grep -q '"kind": *"Status".*"code": *404' && result=not_found ;;
+      *) ;;
+    esac
+    resource=${path#/namespaces/*/}; resource=${resource#/}
     metric c api_requests_total 1 method="$method" resource="${resource%%/*}" result="$result"
   fi
   return $rc

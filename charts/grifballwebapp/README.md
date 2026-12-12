@@ -1022,8 +1022,14 @@ Kubernetes restarts it (crash-looping, most of the time), unhealthy to anything 
 httpd runs under a shell that starts it again in place when it ends, and `metrics.resources` allows 64Mi (a scrape
 peaks at about 5 MB, 20 at once at about 27 MB): an OOM kill stops the whole container. A pod unready with its
 `metrics` container restarting (`kube_pod_container_status_restarts_total{container="metrics"}`) is this, not the
-controller. Counters start again with the controller (Prometheus' `rate` and `increase` handle that). Every name starts
-with `mssql_ag_controller_`:
+controller. Counters start again with the controller (Prometheus' `rate` and `increase` handle that). The event
+counters whose labels are known at the start are written at 0 from then, as a series that first appears at 1 has no
+sample before its first event, and `increase` and `rate` would never count that event: `queries_total`'s `no_answer`
+and `out_of_memory` for the `probe` of each replica (and the witness), and for any other step from its first query to
+a replica; `split_brains_total{action="labeled_conflict"}`; with automatic failover, every reason of
+`promotions_blocked_total`, and each replica's promotions, drops, pod deletes, the other split brains, the settled
+promotions and the witness's recoveries; with rebuilds on, each member's rebuilds. Only the label values the settings
+can produce. Every name starts with `mssql_ag_controller_`:
 
 | Metric | What it says |
 | --- | --- |
@@ -1033,7 +1039,7 @@ with `mssql_ag_controller_`:
 | `pass_duration_seconds` (histogram), `pass_last_duration_seconds` | how long passes take |
 | `passes_total{stage}` | passes by where they ended: `complete` (every step, rebuilds too), or the step it stopped at (`no_server_up`, `certificate`, `group`, `roles`, `split_brain`, `failover`, `no_primary`, `handover`, ..., `rebuilds`: a rebuild due left undone) |
 | `queries_total{op, replica, result}`, `query_duration_seconds{op, replica}` | every query: its step (`probe`, `roles`, `certificate`, ... or the function asking: `promote`, `lsns`, `witness_recovery`, `add_database`, ...), replica, and `ok`, `sql_error`, `connection_error`, `out_of_memory` (error 701), `no_answer` (stopped at its time limit; it may still have run) or `killed` (exit 137 before it: an OOM kill in the controller) |
-| `api_requests_total{method, resource, result}` | Kubernetes API calls: `ok`, `http_error` (404 included), `failed` (no answer) |
+| `api_requests_total{method, resource, result}` | Kubernetes API calls: `ok`, `not_found` (a 404: the object isn't there, often as expected, such as the claims of replicas past `replicas`, probed every pass, or a pod already gone; `pod_deletes_total` and `group_changes_total` count such a delete as done, `ok`), `http_error` (any other error status), `failed` (no answer) |
 | `primary_drops_total{pod}`, `primary_strikes` | drops of the primary counted towards a restart, and how many count now (it restarts at the `sick_strikes` setting) |
 | `pod_deletes_total{pod, reason, result}` | pods it deleted: `sick_primary_drops`, `sick_primary_silent`, `old_primary` (a split brain), `pending_promotion`, `witness_stuck`, `rebuild` |
 | `promotions_total{replica, trigger, result}` | failovers (`trigger` `failover` with no primary, `handover` when it stops): `promoted`, `refused` (SQL Server's error), `no_answer` (it may still happen), or SQL Server not reached, as in `queries_total`: `connection_error`, `out_of_memory`, `killed` |
