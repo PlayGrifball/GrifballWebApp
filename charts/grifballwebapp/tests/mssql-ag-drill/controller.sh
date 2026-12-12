@@ -6,7 +6,7 @@ set -u
 . /drill/mssql-ag-controller.sh
 mkdir -p /state/labels /state/delete
 api() {
-  local method=$1 pod=$2 body="" a f json=""; shift 2
+  local method=$1 pod=$2 body="" a f json="" del=""; shift 2
   for a in "$@"; do [[ "$a" = --body-data=* ]] && body=${a#--body-data=}; done
   # Only pods exist: a claim or a node is a 404, as the API answers it.
   if [[ "$pod" = */* ]]; then
@@ -16,7 +16,10 @@ api() {
   case "$method" in
     GET)
       for f in /state/labels/"$pod"/*; do [[ -f "$f" ]] && json="$json\"grif.playgrifball.com/${f##*/}\": \"$(<"$f")\", "; done
-      printf '{"kind": "Pod", "metadata": {"labels": {%s"app": "x"}}, "status": {"phase": "Running"}}\n' "$json" ;;
+      # A pod deleted and not yet back (run.sh restarts its container) is terminating, as the API shows it: the
+      # controller never deletes it again meanwhile.
+      [[ -e /state/delete/"$pod" ]] && del='"deletionTimestamp": "2026-01-01T00:00:00Z", '
+      printf '{"kind": "Pod", "metadata": {%s"labels": {%s"app": "x"}}, "status": {"phase": "Running"}}\n' "$del" "$json" ;;
     PATCH)
       [[ "$body" =~ \"grif\.playgrifball\.com/([a-z-]+)\":\"([a-z]*)\" ]] || return 0
       mkdir -p /state/labels/"$pod"; echo "${BASH_REMATCH[2]}" > /state/labels/"$pod"/"${BASH_REMATCH[1]}" ;;

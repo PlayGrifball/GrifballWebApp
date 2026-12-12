@@ -32,6 +32,11 @@ fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
 die() {
   echo "FAIL: $1"
   local p
+  # A SQL Server that stopped: how (its exit code, an OOM kill), and the last of its log.
+  for p in "${pods[@]}"; do
+    echo "--- $p: $(state "$p")"
+    [[ "$(docker inspect -f "{{.State.Running}}" "$p" 2>/dev/null)" = true ]] || docker logs -t "$p" 2>&1 | tail -60 | cut -c1-300
+  done
   for p in grif-mssql-0 grif-mssql-1; do
     echo "--- $p: role $(role "$p"), labels $(label_of "$p" mssql-role)/$(label_of "$p" mssql-synchronized), rows $(rows "$p" 2>&1 | head -1)"
     sql "$p" "SELECT a.replica_server_name, c.database_name, c.is_failover_ready FROM sys.dm_hadr_database_replica_cluster_states c JOIN sys.availability_replicas a ON a.replica_id = c.replica_id" 2>&1 || true
@@ -48,6 +53,8 @@ die() {
   exit 1
 }
 
+# A container's state, for the diagnostics.
+state() { docker inspect -f "{{.State.Status}}, exit code {{.State.ExitCode}}, OOM killed {{.State.OOMKilled}}, started {{.State.StartedAt}}, finished {{.State.FinishedAt}}{{if .State.Error}}, error {{.State.Error}}{{end}}" "$1" 2>&1; }
 sql() { docker exec "$1" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$pw" -b -h -1 -W -l 10 -t 30 -Q "SET NOCOUNT ON; $2"; }
 label_of() { docker exec controller cat "/state/labels/$1/$2" 2>/dev/null || true; }
 set_label() { docker exec controller bash -c "mkdir -p /state/labels/$1 && echo $3 > /state/labels/$1/$2"; }
@@ -63,7 +70,8 @@ primary() { local p; for p in grif-mssql-0 grif-mssql-1; do [[ "$(role "$p")" = 
 other() { [[ "$1" = grif-mssql-0 ]] && echo grif-mssql-1 || echo grif-mssql-0; }
 
 # What a deleted pod does: its container restarts, and the new pod has no labels.
-recreate() { docker exec controller rm -rf "/state/labels/$1" "/state/delete/$1"; docker restart -t 10 "$1" >/dev/null; }
+# The pod stays deleted (terminating, to the controller) until its container is back; the new pod has no labels.
+recreate() { docker restart -t 10 "$1" >/dev/null; docker exec controller rm -rf "/state/labels/$1" "/state/delete/$1"; }
 serve_deletes() {
   local p
   for p in grif-mssql-0 grif-mssql-1; do
@@ -85,7 +93,10 @@ healthy() {
   p=$(primary); [[ -n "$p" ]] || return 1
   s=$(other "$p")
   [[ "$(label_of "$p" mssql-role)" = primary && "$(label_of "$s" mssql-synchronized)" = true ]] || return 1
-  [[ "$(sql "$p" "SELECT COUNT(*) FROM sys.dm_hadr_database_replica_states WHERE synchronization_state = 2" 2>/dev/null)" = 2 ]]
+  [[ "$(sql "$p" "SELECT COUNT(*) FROM sys.dm_hadr_database_replica_states WHERE synchronization_state = 2" 2>/dev/null)" = 2 ]] || return 1
+  # And the standby says so itself: the primary's view and the labels can be seconds old, and once they passed for a
+  # standby whose container had just been restarted, which step 2 then paused as it started (it never came back).
+  [[ "$(sql "$s" "SELECT CASE WHEN COUNT(*) > 0 AND MIN(synchronization_state) = 2 THEN 1 ELSE 0 END FROM sys.dm_hadr_database_replica_states WHERE is_local = 1" 2>/dev/null)" = 1 ]]
 }
 is_primary() { [[ "$(role "$1")" = PRIMARY ]]; }
 rows() { sql "$1" "SELECT COUNT(*) FROM Drill.dbo.T"; }
@@ -175,11 +186,13 @@ echo "--- 2. a standby behind but labeled synchronized, the primary back with no
 # promoted on its label, and SQL Server accepts it whether or not it has every commit.)
 start_controller 120
 p=$(primary); s=$(other "$p")
+echo "($p: $(state "$p"); $s: $(state "$s"); pausing $s at $(date +%T))"
 docker pause "$s" >/dev/null
 sleep 25
 wait_for 60 "the primary commits without its standby" insert "$p" 3
 docker stop -t 30 "$p" >/dev/null
 docker unpause "$s" >/dev/null
+echo "($p stopped, $s unpaused at $(date +%T): $(state "$s"))"
 set_label "$s" mssql-synchronized true
 docker exec controller rm -rf "/state/labels/$p"
 docker start "$p" >/dev/null
@@ -187,8 +200,9 @@ docker start "$p" >/dev/null
 for i in 1 2 3; do
   sleep 20
   for h in "$p" "$s"; do
+    [[ "$(docker inspect -f "{{.State.Running}}" "$h" 2>/dev/null)" = true ]] || die "$h stopped (probe $i)"
     echo "probe $i, $h ($(role "$h")):"
-    sql "$h" "SELECT drs.last_hardened_lsn, drs.end_of_log_lsn, drs.recovery_lsn, drs.last_received_lsn, drs.last_redone_lsn, drs.synchronization_state FROM sys.dm_hadr_database_replica_states drs WHERE drs.is_local = 1; SELECT ls.log_end_lsn FROM sys.dm_db_log_stats(DB_ID(N'Drill')) ls; SELECT TOP 1 vlf_sequence_number, vlf_active FROM sys.dm_db_log_info(DB_ID(N'Drill')) ORDER BY vlf_sequence_number DESC; SELECT N'group state:', primary_replica, primary_recovery_health_desc, synchronization_health_desc FROM sys.dm_hadr_availability_group_states" 2>&1 | head -10
+    sql "$h" "SELECT drs.last_hardened_lsn, drs.end_of_log_lsn, drs.recovery_lsn, drs.last_received_lsn, drs.last_redone_lsn, drs.synchronization_state FROM sys.dm_hadr_database_replica_states drs WHERE drs.is_local = 1; SELECT ls.log_end_lsn FROM sys.dm_db_log_stats(DB_ID(N'Drill')) ls; SELECT TOP 1 vlf_sequence_number, vlf_active FROM sys.dm_db_log_info(DB_ID(N'Drill')) ORDER BY vlf_sequence_number DESC; SELECT N'group state:', primary_replica, primary_recovery_health_desc, synchronization_health_desc FROM sys.dm_hadr_availability_group_states" 2>&1 | head -10 || true
   done
 done
 wait_for 400 "the copy with every commit is primary again" is_primary "$p"
