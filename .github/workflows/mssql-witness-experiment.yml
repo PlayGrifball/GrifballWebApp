@@ -2,7 +2,7 @@
 name: SQL Server witness memory experiment
 on:
   push:
-    branches: [experiment/mssql-witness-mem]
+    branches: [experiment/mssql-witness-mem-cu9]
 permissions:
   contents: read
 jobs:
@@ -14,11 +14,7 @@ jobs:
       matrix:
         include:
           - { mode: idle, thp: always-511 }
-          - { mode: idle-logins, thp: always-511 }
           - { mode: failover, thp: always-511 }
-          - { mode: failover, thp: madvise }
-          - { mode: failover-nocontroller, thp: always-511 }
-          - { mode: failover-repoint, thp: always-511 }
           - { mode: failover-restart, thp: always-511 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

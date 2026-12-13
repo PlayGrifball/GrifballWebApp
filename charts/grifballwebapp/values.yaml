@@ -885,7 +885,7 @@ mssql:
     # A major version's channel, pinned by digest so a restart can't upgrade SQL Server: databases
     # are upgraded in place on a newer version's first start and can't go back. Renovate updates the
     # digest.
-    tag: 2025-latest@sha256:8b39805405ae65bd6342cc9e848ee8fe33f7af819b85899654610c368ebfb901
+    tag: 2025-latest@sha256:2b5b581621126574f3d1f75e78d3eebe8d05aedb59ad0cfdf9aa42cb0634d726
     digest: ""
     pullPolicy: IfNotPresent
   # MSSQL_PID: the edition (Developer, Express, Standard, ... or a product key). Empty: Developer.
