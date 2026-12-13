@@ -948,6 +948,65 @@ manual=$(AUTO=0; mrun true)
 check "automatic failover off: its switch 0, the settings that apply without it" "0|60|20" "$(mval "$manual" "${P}setting{setting=\"automatic_failover\"}")|$(mval "$manual" "${P}setting{setting=\"query_timeout_seconds\"}")|$(mval "$manual" "${P}setting{setting=\"interval_seconds\"}")"
 check "and none of its own (failover delay, promotion limit, sick primary, witness)" "" "$(grep -E "^${P}setting\{setting=\"(failover_after|promotion_timeout|pending_restart|sick_|witness_|sync_)" <<< "$manual")"
 
+# The event counters known up front, at 0 from the start: a series that first appears at 1 has no earlier sample, so
+# Prometheus' increase() and rate() never count that first event (an alert on 3 timeouts would need 4). Only the
+# combinations that can happen with these settings.
+init=$(AUTO=1 REPLICAS=2 WITNESS=grif-mssql-w-0 REBUILD="" MAINTENANCE=""; mrun true)
+zeros() { local s v; for s in "$@"; do v=$(mval "$init" "$P$s"); printf '%s|' "${v:-missing}"; done; }
+check "at start: every reason a promotion is blocked, at 0" "0|0|0|0|0|0|" "$(zeros 'promotions_blocked_total{reason="no_safe_replica"}' 'promotions_blocked_total{reason="refused"}' 'promotions_blocked_total{reason="failed"}' 'promotions_blocked_total{reason="pending_promotion"}' 'promotions_blocked_total{reason="handover_no_synchronized"}' 'promotions_blocked_total{reason="handover_unread"}')"
+check "the probe of each replica and the witness, no_answer and out_of_memory (an alert on queries timing out), at 0" "0|0|0|0|0|0|" "$(zeros 'queries_total{op="probe",replica="grif-mssql-0",result="no_answer"}' 'queries_total{op="probe",replica="grif-mssql-1",result="out_of_memory"}' 'queries_total{op="probe",replica="grif-mssql-w-0",result="no_answer"}' 'queries_total{op="probe",replica="grif-mssql-w-0",result="out_of_memory"}' 'queries_total{op="probe",replica="grif-mssql-1",result="no_answer"}' 'queries_total{op="probe",replica="grif-mssql-0",result="out_of_memory"}')"
+check "each replica's promotions by trigger and result, at 0" "0|0|0|0|" "$(zeros 'promotions_total{replica="grif-mssql-0",trigger="failover",result="promoted"}' 'promotions_total{replica="grif-mssql-1",trigger="handover",result="promoted"}' 'promotions_total{replica="grif-mssql-1",trigger="failover",result="no_answer"}' 'promotions_total{replica="grif-mssql-0",trigger="failover",result="refused"}')"
+check "drops, restarts by reason, split brains, settled promotions, the witness's recoveries, at 0" "0|0|0|0|0|0|0|0|0|0|" "$(zeros 'primary_drops_total{pod="grif-mssql-1"}' 'pod_deletes_total{pod="grif-mssql-0",reason="sick_primary_drops",result="ok"}' 'pod_deletes_total{pod="grif-mssql-1",reason="old_primary",result="failed"}' 'pod_deletes_total{pod="grif-mssql-w-0",reason="witness_stuck",result="ok"}' 'split_brains_total{action="restarted_old"}' 'split_brains_total{action="labeled_conflict"}' 'pending_promotions_settled_total{outcome="pod_gone"}' 'witness_recoveries_total{action="repoint",result="no_answer"}' 'witness_recoveries_total{action="restart",result="failed"}' 'pod_deletes_total{pod="grif-mssql-1",reason="pending_promotion",result="ok"}')"
+check "none that can't happen: the witness not as a data replica, no third replica, no rebuilds (off)" "" "$(grep "^${P}[a-z_]*_total{" <<< "$init" | grep -E "pod=\"grif-mssql-w-0\",reason=\"(sick|old|pending)|grif-mssql-2|rebuild")"
+check "valid exposition with them" "" "$(valid "$init")"
+init=$(AUTO=0 REPLICAS=2 WITNESS="" REBUILD="" MAINTENANCE=""; mrun true)
+check "automatic failover off: no promotion, drop, witness or restart series; a split brain is still labeled" "|0" "$(grep -v '^#' <<< "$init" | grep -E "^${P}(promotions|promotions_blocked|pending_promotions_settled|primary_drops|pod_deletes|witness_recoveries)_total|restarted_old|waiting|grif-mssql-w-0")|$(mval "$init" "${P}split_brains_total{action=\"labeled_conflict\"}")"
+init=$(AUTO=0 REPLICAS=2 WITNESS=grif-mssql-w-0 REBUILD=1 MAINTENANCE=""; mrun true)
+check "rebuilds on request: each member's, the witness too, and its pod's delete" "0|0|0|0|" "$(zeros 'rebuilds_total{member="grif-mssql-0",reason="requested",result="ok"}' 'rebuilds_total{member="grif-mssql-w-0",reason="requested",result="failed"}' 'pod_deletes_total{pod="grif-mssql-1",reason="rebuild",result="ok"}' 'pod_deletes_total{pod="grif-mssql-w-0",reason="rebuild",result="failed"}')"
+check "and not for maintenance, which is off" "" "$(grep 'reason="maintenance"' <<< "$init")"
+# A controller restarted starts its counters at 0 again: increase() takes a drop as a reset, so the zeros count nothing
+# and the next event counts. The zeros are there after passes too.
+zpass() { reconcile() { stage complete; }; rebuilds() { :; }; pass; pass; }
+init=$(AUTO=1 REPLICAS=2 WITNESS=grif-mssql-w-0 REBUILD="" MAINTENANCE=""; mrun zpass)
+check "after passes: still there, at 0" "0|0|" "$(zeros 'promotions_blocked_total{reason="refused"}' 'queries_total{op="probe",replica="grif-mssql-1",result="no_answer"}')"
+# Every step's no_answer and out_of_memory: at 0 from the start, for each replica it can query with these settings. A
+# zero written at a step's first query would reach the file with that query's failure (both are added up at the pass's
+# end), so a step failing in its first pass (the first pass's logins, a promotion in the first failover) would appear
+# at 1 and not be counted.
+init=$(AUTO=1 REPLICAS=2 WITNESS=grif-mssql-w-0 REBUILD="" MAINTENANCE=""; mrun true)
+qz() { mval "$init" "${P}queries_total{op=\"$1\",replica=\"$2\",result=\"$3\"}"; }
+check "every step on each replica: certificate, logins, membership, resume, scaling, each no_answer and out_of_memory" "0|0|0|0|0|0|0|0" "$(qz certificate grif-mssql-0 no_answer)|$(qz logins grif-mssql-1 out_of_memory)|$(qz membership grif-mssql-1 no_answer)|$(qz resume grif-mssql-0 no_answer)|$(qz add_member grif-mssql-1 no_answer)|$(qz remove_replica grif-mssql-0 out_of_memory)|$(qz cert_hex grif-mssql-1 no_answer)|$(qz grant_seeding grif-mssql-0 no_answer)"
+check "automatic failover's: promote, lsns, named_view, the synchronization read, the witness's steps on the primary" "0|0|0|0|0|0" "$(qz promote grif-mssql-1 no_answer)|$(qz lsns grif-mssql-0 out_of_memory)|$(qz named_view grif-mssql-1 no_answer)|$(qz read_synchronization grif-mssql-0 no_answer)|$(qz witness grif-mssql-1 no_answer)|$(qz witness_recovery grif-mssql-0 no_answer)"
+check "the witness's own: its probe, endpoint, the witness step and re-pointing; no data replica's step on it" "0|0|0|0|" "$(qz probe grif-mssql-w-0 no_answer)|$(qz endpoint grif-mssql-w-0 out_of_memory)|$(qz witness grif-mssql-w-0 no_answer)|$(qz witness_recovery grif-mssql-w-0 no_answer)|$(grep -E "^${P}queries_total\{op=\"(promote|logins|lsns|roles)\",replica=\"grif-mssql-w-0\"" <<< "$init")"
+check "only no_answer and out_of_memory, none for rebuilds (off) or add_database (its limit is hours, no sign of a sick server)" "" "$(grep "^${P}queries_total{" <<< "$init" | grep -vE 'result="(no_answer|out_of_memory)"'; grep -E "^${P}queries_total\{op=\"(rebuild|group_not_ready|add_database)\"" <<< "$init")"
+init=$(AUTO=0 REPLICAS=2 WITNESS="" REBUILD="" MAINTENANCE=""; mrun true)
+check "automatic failover off: its steps' series not there, the others' are" "|0" "$(grep -E "^${P}queries_total\{op=\"(promote|lsns|named_view|read_synchronization|witness|witness_recovery)\"" <<< "$init")|$(qz logins grif-mssql-0 no_answer)"
+init=$(AUTO=0 REPLICAS=2 WITNESS="" REBUILD="" MAINTENANCE=1; mrun true)
+check "rebuilds (maintenance too): the rebuild's queries to the primary, and the group's readiness" "0|0" "$(qz rebuild grif-mssql-1 no_answer)|$(qz group_not_ready grif-mssql-0 out_of_memory)"
+firstpass() {
+  snap before
+  metrics_pass_start
+  FAKE_SQLCMD_MODE=ok OP=logins q grif-mssql-1.x "SELECT 1"; FAKE_SQLCMD_MODE=oom OP=logins q grif-mssql-1.x "SELECT 1"
+  FAKE_SQLCMD_MODE=oom OP=promote q grif-mssql-0.x "SELECT 1"
+  metrics_pass_end
+}
+before=$(AUTO=1 REPLICAS=2 WITNESS=grif-mssql-w-0; mrun -s before firstpass)
+after=$(AUTO=1 REPLICAS=2 WITNESS=grif-mssql-w-0; mrun firstpass)
+lo='queries_total{op="logins",replica="grif-mssql-1",result="out_of_memory"}'; pr='queries_total{op="promote",replica="grif-mssql-0",result="out_of_memory"}'
+check "a step failing in its very first pass: 0 scraped before it, 1 after, so increase() counts it" "0>1|0>1" "$(mval "$before" "$P$lo")>$(mval "$after" "$P$lo")|$(mval "$before" "$P$pr")>$(mval "$after" "$P$pr")"
+# The lists keep up with the code: every function that queries (q or qx) itself, and every stage of reconcile_pass
+# that does, is a step metrics_zero writes zeros for.
+fns=$(awk '/^ *#/ { next } /^[a-z_]+\(\) *\{/ { fn = $1; sub(/\(\).*/, "", fn) } /(^|[^-a-z_$])(q|qx) "/ && fn != "qx" && fn != "reconcile_pass" { print fn }' "$CTL" | sort -u)
+stages=$(awk '/^reconcile_pass\(\)/, /^}/' "$CTL" | grep -v '^ *#' | grep -oE '(^|[;{] *| )stage [a-z_]+' | awk '{ print $NF }' | sort -u)
+missing=""
+for o in $fns $stages; do
+  # Stages that make no query of their own (their functions' queries have the function's name as their step).
+  case " no_server_up failover no_primary synchronization handover complete " in *" $o "*) continue ;; esac
+  [[ " $M_Q_OPS $M_Q_OPS_AUTO $M_Q_OPS_REBUILD " = *" $o "* ]] || missing+=" $o"
+done
+check "every step that queries, a function or a stage, is in the lists" "" "$missing"
+check "and the guard found them (functions that query, stages)" "1" "$([[ $(wc -w <<< "$fns") -ge 12 && $(wc -w <<< "$stages") -ge 10 ]] && echo 1)"
+
 # Queries: each counted by step, replica and result, how long it took in a histogram.
 queries() {
   Q_LIMIT=2 FAKE_SQLCMD_MODE=hang OP=probe q grif-mssql-1.sqlserver-replicas.grif-x.svc.cluster.local "SELECT 1"
@@ -1050,20 +1109,41 @@ check "the strikes counted now: two of three, then none after the restart" "2|0"
 check "the restart: which pod, why, done" 1 "$(mval "$out" "${P}pod_deletes_total{pod=\"grif-mssql-1\",reason=\"sick_primary_drops\",result=\"ok\"}")"
 
 # Review (#772): Kubernetes API calls (the real api, wget stubbed by its exit code): by method, resource and result.
+# wget stubbed by its exit code, and the API's error body (WGET_BODY), which wget prints only with --content-on-error.
+CONFLICT='{"kind": "Status", "apiVersion": "v1", "metadata": {}, "status": "Failure", "reason": "Conflict", "code": 409}'
+wget_stub() { [[ -n "${WGET_BODY:-}" && " $* " = *" --content-on-error "* ]] && printf '%s\n' "$WGET_BODY"; return "$WGET_RC"; }
 apis() {
-  wget() { return "$WGET_RC"; }
+  wget() { wget_stub "$@"; }
   WGET_RC=0 api GET grif-mssql-0; WGET_RC=0 api PATCH grif-mssql-0
-  WGET_RC=8 api DELETE persistentvolumeclaims/mssql-data-grif-mssql-2
+  WGET_RC=8 WGET_BODY=$CONFLICT api DELETE persistentvolumeclaims/mssql-data-grif-mssql-2
   WGET_RC=4 api GET /nodes/node-a; WGET_RC=5 api GET grif-mssql-1
-  WGET_RC=8 api GET grif-mssql-1; echo "$?" > "$M_DIR/rc"; cp "$M_DIR/rc" "$M_DIR/snap.rc"
+  WGET_RC=8 WGET_BODY=$CONFLICT api GET grif-mssql-1; echo "$?" > "$M_DIR/rc"; cp "$M_DIR/rc" "$M_DIR/snap.rc"
+  WGET_RC=8 api PATCH grif-mssql-1
+  WGET_RC=8 WGET_BODY=$NOT_FOUND api GET grif-mssql-1; WGET_RC=8 WGET_BODY=$NOT_FOUND api DELETE grif-mssql-1
+  WGET_RC=8 WGET_BODY=$NOT_FOUND api GET persistentvolumeclaims/mssql-data-grif-mssql-5
   metrics_pass_start
 }
 out=$(mrun apis)
-check "api: wget's 0 is ok, by method and resource (a pod name: pods)" "1|1" "$(mval "$out" "${P}api_requests_total{method=\"GET\",resource=\"pods\",result=\"ok\"}")|$(mval "$out" "${P}api_requests_total{method=\"PATCH\",resource=\"pods\",result=\"ok\"}")"
-check "an error status (wget's 8, a 404 too): http_error, the resource from resource/name" "1|1" "$(mval "$out" "${P}api_requests_total{method=\"DELETE\",resource=\"persistentvolumeclaims\",result=\"http_error\"}")|$(mval "$out" "${P}api_requests_total{method=\"GET\",resource=\"pods\",result=\"http_error\"}")"
-check "any other exit (no answer): failed; a cluster-scoped path's resource from after its /" "1|1" "$(mval "$out" "${P}api_requests_total{method=\"GET\",resource=\"nodes\",result=\"failed\"}")|$(mval "$out" "${P}api_requests_total{method=\"GET\",resource=\"pods\",result=\"failed\"}")"
+ar() { mval "$out" "${P}api_requests_total{method=\"$1\",resource=\"$2\",result=\"$3\"}"; }
+check "api: wget's 0 is ok, by method and resource (a pod name: pods)" "1|1" "$(ar GET pods ok)|$(ar PATCH pods ok)"
+check "an error status other than 404 (wget's 8): http_error, the resource from resource/name" "1|1|1" "$(ar DELETE persistentvolumeclaims http_error)|$(ar GET pods http_error)|$(ar PATCH pods http_error)"
+check "a 404 (the API's Status): not_found, a GET or a DELETE, not http_error" "1|1|1|" "$(ar GET pods not_found)|$(ar DELETE pods not_found)|$(ar GET persistentvolumeclaims not_found)|$(ar DELETE pods http_error)"
+check "any other exit (no answer): failed; a cluster-scoped path's resource from after its /" "1|1" "$(ar GET nodes failed)|$(ar GET pods failed)"
 check "and it returns wget's exit code" 8 "$(mrun -s rc apis)"
 check "valid exposition with API calls" "" "$(valid "$out")"
+# What the callers get: the object; on an error status, the API's Status only when they asked (--content-on-error).
+check "api: the object on stdout" '{"kind": "Pod"}' "$(. "$CTL"; wget() { printf '%s\n' '{"kind": "Pod"}'; }; api GET grif-mssql-0)"
+check "a 404: nothing on stdout without --content-on-error (getlabel reads none)" "|8" "$(. "$CTL"; wget() { wget_stub "$@"; }; WGET_RC=8 WGET_BODY=$NOT_FOUND api GET grif-mssql-0; echo "|$?")"
+check "with it, the Status: api_call tells a 404 (1) from another error (2)" "1|2" "$(. "$CTL"; wget() { wget_stub "$@"; }; WGET_RC=8 WGET_BODY=$NOT_FOUND api_call GET grif-mssql-0 >/dev/null; a=$?; WGET_RC=8 WGET_BODY=$CONFLICT api_call GET grif-mssql-0 >/dev/null; echo "$a|$?")"
+# sweep_claims probes the claims of replicas past REPLICAS (up to 9) every pass; each absent one
+# is a 404 that is expected, not an error.
+sweep() { wget() { wget_stub "$@"; }; WGET_RC=8 WGET_BODY=$NOT_FOUND sweep_claims grif-mssql-0 grif-mssql-1 grif-mssql-w-0; metrics_pass_start; }
+out=$(REPLICAS=2; mrun sweep)
+check "sweep_claims: the absent claims' probes are not_found (7: replicas 2 to 8), no http_error" "7|" "$(ar GET persistentvolumeclaims not_found)|$(ar GET persistentvolumeclaims http_error)"
+# A delete of a pod already gone: the API call not_found, the delete itself done (pod_deletes_total ok), as before.
+gone() { wget() { wget_stub "$@"; }; WGET_RC=8 WGET_BODY=$NOT_FOUND api_call DELETE grif-mssql-1 >/dev/null; m_deleted grif-mssql-1 old_primary $?; metrics_pass_start; }
+out=$(AUTO=1 REPLICAS=2; mrun gone)
+check "a pod already gone: its API call not_found, its delete ok" "1|1|0" "$(ar DELETE pods not_found)|$(mval "$out" "${P}pod_deletes_total{pod=\"grif-mssql-1\",reason=\"old_primary\",result=\"ok\"}")|$(mval "$out" "${P}pod_deletes_total{pod=\"grif-mssql-1\",reason=\"old_primary\",result=\"failed\"}")"
 
 # Review (#772): a promotion's result tells SQL Server's refusal from a failure to ask it (the real q, a stand-in
 # sqlcmd); so does promotions_blocked_total's reason.
