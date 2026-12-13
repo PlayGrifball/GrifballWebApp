@@ -484,8 +484,7 @@ controller its cluster manager, in place of Pacemaker. It needs `availabilityMod
   supported cluster manager for an `EXTERNAL` group):
   - after a promotion every other member, the witness too, takes its copy of the group offline
     (`ALTER AVAILABILITY GROUP ... OFFLINE`) and is then set back to `SECONDARY`, which rebuilds its sessions toward
-    the new primary. Left alone, a witness kept retrying a session to the old primary every 30 seconds for days, and
-    memory outside the engine grew on it and on the replica it called until SQL Server ran out (error 701). When the
+    the new primary. Left alone, a witness keeps retrying a session to the old primary every 30 seconds. When the
     controller starts it resets the witness, which holds no data, as it can't know whether a promotion went by;
   - on every pass a member that is `RESOLVING` while there is a primary (a restarted old primary) is set to
     `SECONDARY`;

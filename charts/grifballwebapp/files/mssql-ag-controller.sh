@@ -1042,8 +1042,7 @@ grant_seeding() {
 # As Microsoft's Pacemaker agent for availability groups (mssql-server-ha) does, around a promotion:
 # - after it, every other member takes its copy of the group offline and comes back as a secondary (the agent's
 #   post-promote OFFLINE, then its monitor's SET (ROLE = SECONDARY) on a RESOLVING replica), which rebuilds its sessions
-#   toward the new primary. Left alone, a witness kept calling the old primary every 30 s for days, and memory outside
-#   the engine grew on it and on the replica it called until SQL Server ran out (error 701);
+#   toward the new primary. Left alone, a witness keeps retrying a session to the old primary every 30 s;
 # - on every pass, a member that is RESOLVING while there is a primary (a restarted old primary) is set to SECONDARY;
 # - only a replica whose copy of the group's configuration is the newest is promoted (config_newest);
 # - REQUIRED_SYNCHRONIZED_SECONDARIES_TO_COMMIT is kept at the agent's value (keep_rsstc).

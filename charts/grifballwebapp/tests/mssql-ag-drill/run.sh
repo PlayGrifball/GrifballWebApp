@@ -204,8 +204,7 @@ rows() { sql "$1" "SELECT COUNT(*) FROM Drill.dbo.T"; }
 # A write as the app makes one: tried until it is taken (a database takes a moment to open after a failover).
 insert() { sql "$1" "INSERT Drill.dbo.T VALUES ($2)" >/dev/null 2>&1; }
 # After a failover the witness's sessions follow the new primary (the controller resets the members, as Microsoft's
-# Pacemaker agent does): no reconnect loop toward the old one. Left alone it retried every 30 s for days, growing memory
-# on it and on the replica it called.
+# Pacemaker agent does): no reconnect loop toward the old one. Left alone it retries every 30 s.
 witness_loop() {
   local a b
   a=$(docker logs grif-mssql-w-0 2>&1 | grep -c 'Setting Reconnect Delay' || true)
