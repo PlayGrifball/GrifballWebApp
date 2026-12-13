@@ -102,7 +102,7 @@ m_zero() {
 # (M_Q_OPS_REBUILD), and those that ask the witness (automatic failover: M_Q_OPS_WITNESS). Not add_database: its limit
 # is hours, and running out of it is no sign of a sick server. The tests check these against the code.
 M_Q_OPS="probe certificate cert_hex key_hex endpoint group roles split_brain membership add_member remove_replica resume add_databases grant_seeding logins"
-M_Q_OPS_AUTO="witness read_synchronization promote lsns named_view witness_recovery"
+M_Q_OPS_AUTO="witness read_synchronization promote lsns named_view witness_recovery members keep_rsstc member_reset member_rejoin role_of_host seq_of"
 M_Q_OPS_REBUILD="rebuild group_not_ready"
 M_Q_OPS_WITNESS="probe endpoint witness witness_recovery"
 # The counters known at the start (metrics_init), at 0: only the label values these settings can produce.
@@ -1039,11 +1039,120 @@ grant_seeding() {
 }
 
 
+# As Microsoft's Pacemaker agent for availability groups (mssql-server-ha) does, around a promotion:
+# - after it, every other member takes its copy of the group offline and comes back as a secondary (the agent's
+#   post-promote OFFLINE, then its monitor's SET (ROLE = SECONDARY) on a RESOLVING replica), which rebuilds its sessions
+#   toward the new primary. Left alone, a witness keeps retrying a session to the old primary every 30 s;
+# - on every pass, a member that is RESOLVING while there is a primary (a restarted old primary) is set to SECONDARY;
+# - only a replica whose copy of the group's configuration is the newest is promoted (config_newest);
+# - REQUIRED_SYNCHRONIZED_SECONDARIES_TO_COMMIT is kept at the agent's value (keep_rsstc).
+# OFFLINE and SET (ROLE = SECONDARY) go without the cluster-manager session context, as the agent sends them (it sets
+# external_cluster for FAILOVER only). When the controller starts it doesn't know whether a promotion went by
+# unnoticed, so it resets the witness, which holds no data. Members are reset as they answer; one that fails is tried
+# again on the next pass. Only with automatic failover (CLUSTER_TYPE = EXTERNAL), where the controller is the cluster
+# manager.
+LAST_PRIMARY=""
+declare -gA RESET_TODO=()
+member_host() { if [[ "$1" = "${WITNESS:-}" ]]; then whost; else host "${1##*-}"; fi; }
+role_of_host() { QUERY_TIMEOUT=15 q "$1" "SELECT ISNULL((SELECT r.role_desc FROM sys.dm_hadr_availability_replica_states r JOIN sys.availability_groups g ON g.group_id = r.group_id WHERE r.is_local = 1 AND g.name = '$AG'), 'NONE')"; }
+# SET (ROLE = SECONDARY) on member $2 (host $1). 41104 (the agent's "failover failed", a role change already under
+# way) is no failure.
+member_rejoin() {
+  local errf rc
+  errf=$(mktemp)
+  echo "Setting $2 to SECONDARY"
+  QUERY_TIMEOUT=60 q "$1" "ALTER AVAILABILITY GROUP [$AG] SET (ROLE = SECONDARY)" >/dev/null 2>"$errf"; rc=$?
+  if [[ $rc -ne 0 ]] && grep -q 'Msg 41104,' "$errf"; then rc=0; fi
+  [[ $rc -eq 0 ]] || cat "$errf" >&2
+  rm -f "$errf"
+  metric c member_role_changes_total 1 replica="$2" action=secondary result="$(m_ok $rc)"
+  return $rc
+}
+# Member $2 (host $1): OFFLINE; then SECONDARY right away if it is RESOLVING already, else on a later pass
+# (after_promotion sets a RESOLVING member to SECONDARY), as the agent splits it between post-promote and monitor. No
+# waiting here, so a slow server never holds up the loop.
+member_reset() {
+  local rc
+  echo "Resetting $2: its copy of the group offline, then secondary, so its sessions go to the current primary"
+  QUERY_TIMEOUT=30 q "$1" "ALTER AVAILABILITY GROUP [$AG] OFFLINE" >/dev/null; rc=$?
+  metric c member_role_changes_total 1 replica="$2" action=offline result="$(m_ok $rc)"
+  [[ $rc -eq 0 ]] || return 1
+  [[ "$(role_of_host "$1" 2>/dev/null)" = RESOLVING ]] && { member_rejoin "$1" "$2" || true; }
+  return 0
+}
+# AUTO, the primary known ($1), whether the witness answers ($2), the replicas that answer (the rest).
+after_promotion() {
+  local p=$1 wup=$2 i name h role members=()
+  shift 2
+  [[ "$AUTO" = 1 ]] || return 0
+  if [[ "$p" != "$LAST_PRIMARY" ]]; then
+    if [[ -z "$LAST_PRIMARY" ]]; then
+      [[ -n "${WITNESS:-}" ]] && RESET_TODO[$WITNESS]=1
+    else
+      echo "$STS-$p is the new primary: resetting the other members"
+      for i in $(pods); do [[ "$i" = "$p" ]] || RESET_TODO[$STS-$i]=1; done
+      [[ -n "${WITNESS:-}" ]] && RESET_TODO[$WITNESS]=1
+    fi
+    LAST_PRIMARY=$p
+  fi
+  for i in "$@"; do [[ "$i" = "$p" ]] || members+=("$STS-$i"); done
+  [[ -n "$wup" && -n "${WITNESS:-}" ]] && members+=("$WITNESS")
+  for name in "${members[@]}"; do
+    h=$(member_host "$name")
+    if [[ -n "${RESET_TODO[$name]:-}" ]]; then
+      member_reset "$h" "$name" && unset "RESET_TODO[$name]"
+      continue
+    fi
+    role=$(role_of_host "$h") || continue
+    [[ "$role" = RESOLVING ]] && { member_rejoin "$h" "$name" || true; }
+  done
+  return 0
+}
+
+# The group's configuration version on host $1 (sys.availability_groups.sequence_number), or 1.
+seq_of() {
+  local s
+  s=$(QUERY_TIMEOUT=15 q "$1" "SELECT sequence_number FROM sys.availability_groups WHERE name = '$AG'") || return 1
+  [[ "$s" =~ ^[0-9]+$ ]] || return 1
+  echo "$s"
+}
+# Whether replica $1 may be promoted, the replicas that answer the rest ($2...), as the agent decides it: its copy of
+# the group's configuration is the newest any voter reports, and not 0, and a majority of the voters (the synchronous
+# replicas and the witness: floor(n / 2) + 1) reported theirs. A replica a failover went past doesn't know it was
+# left behind; SQL Server can accept its FAILOVER all the same. 1, saying why, if not.
+config_newest() {
+  local c=$1 i s n need count=0 max=0 mine=""
+  shift
+  n=$((REPLICAS + (${#WITNESS} > 0)))
+  for i in "$@"; do
+    s=$(seq_of "$(host "$i")") || continue
+    count=$((count + 1)); ((s > max)) && max=$s
+    [[ "$i" = "$c" ]] && mine=$s
+  done
+  if [[ -n "${WITNESS:-}" ]] && s=$(seq_of "$(whost)"); then count=$((count + 1)); ((s > max)) && max=$s; fi
+  need=$((n / 2 + 1))
+  if ((count < need)); then echo "only $count of the $n voters reported their configuration version (it needs $need)"; return 1; fi
+  if [[ -z "$mine" || "$mine" -eq 0 ]]; then echo "$STS-$c's configuration version is ${mine:-unknown}"; return 1; fi
+  if ((mine < max)); then echo "$STS-$c's configuration version $mine is behind the newest ($max)"; return 1; fi
+  return 0
+}
+
+# REQUIRED_SYNCHRONIZED_SECONDARIES_TO_COMMIT for $1 synchronous replicas, as the agent works it out: a majority less
+# the primary as it rounds it (half the replicas, rounded down), but 0 for two (one secondary down mustn't stop the
+# primary's writes).
+rsstc_for() { if (($1 == 2)); then echo 0; else echo $(($1 / 2)); fi; }
+# On the primary (host $1), set only when it differs, as the agent does on every monitor.
+keep_rsstc() {
+  local want
+  want=$(rsstc_for "$REPLICAS")
+  QUERY_TIMEOUT=30 q "$1" "IF NOT EXISTS (SELECT 1 FROM sys.availability_groups WHERE name = '$AG' AND required_synchronized_secondaries_to_commit = $want) ALTER AVAILABILITY GROUP [$AG] SET (REQUIRED_SYNCHRONIZED_SECONDARIES_TO_COMMIT = $want)" >/dev/null || true
+}
+
 # AUTO, no primary: promotes one of the up replicas ($@), the first of candidates that SQL Server accepts. Never a pod being
 # deleted (a sick one still answers for its grace period). A promotion with no answer may still happen: no other is
 # tried after it, or two could end up primary.
 promote_any() {
-  local o rc live=() tried="" failed=""
+  local o rc live=() tried="" failed="" stale="" why=""
   if [[ -n "$PENDING_PROMOTION" ]]; then
     echo "not promoting any replica: $STS-$PENDING_PROMOTION's promotion got no answer and may still happen"
     metric c promotions_blocked_total 1 reason=pending_promotion
@@ -1051,6 +1160,11 @@ promote_any() {
   fi
   for o in "$@"; do terminating "$STS-$o" || live+=("$o"); done
   for o in $(candidates "${live[@]}"); do
+    if ! why=$(config_newest "$o" "$@"); then
+      echo "not promoting $STS-$o: $why"
+      stale=1
+      continue
+    fi
     promote "$o"; rc=$?
     [[ $rc -eq 0 ]] && return 0
     if [[ $rc -eq 2 ]]; then
@@ -1063,7 +1177,10 @@ promote_any() {
   # Blocked: no candidate (no_safe_replica); each one SQL Server refused (refused); or one at least it couldn't be
   # asked (failed: a connection error, out of memory, a kill).
   local reason=no_safe_replica
-  if [[ -n "$failed" ]]; then
+  if [[ -z "$tried" && -n "$stale" ]]; then
+    reason=stale_configuration
+    stuck_message "no candidate has the newest group configuration (above)"
+  elif [[ -n "$failed" ]]; then
     reason=failed
     stuck_message "the promotion failed (the errors above say why)"
   elif [[ -n "$tried" ]]; then
@@ -1483,6 +1600,12 @@ reconcile_pass() {
       fi
       return
     fi
+  fi
+
+  if [[ "$AUTO" = 1 ]]; then
+    stage members
+    keep_rsstc "$ph"
+    after_promotion "$primary" "$wup" "${up[@]}"
   fi
 
   # A healthy primary (one not shutting down): rebuilds, after this pass, may go ahead.

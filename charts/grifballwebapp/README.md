@@ -480,6 +480,23 @@ controller its cluster manager, in place of Pacemaker. It needs `availabilityMod
   writes (a restarted primary reports no log position while it resolves). It
   moves the `primary` label, so the `sqlserver` Service follows. With none of those it waits for you, and its log
   prints the command: promoting a replica that may be behind would lose commits.
+- **As Microsoft's Pacemaker agent does** ([mssql-server-ha](https://github.com/microsoft/mssql-server-ha), the
+  supported cluster manager for an `EXTERNAL` group):
+  - after a promotion every other member, the witness too, takes its copy of the group offline
+    (`ALTER AVAILABILITY GROUP ... OFFLINE`) and is then set back to `SECONDARY`, which rebuilds its sessions toward
+    the new primary. Left alone, a witness keeps retrying a session to the old primary every 30 seconds. When the
+    controller starts it resets the witness, which holds no data, as it can't know whether a promotion went by;
+  - on every pass a member that is `RESOLVING` while there is a primary (a restarted old primary) is set to
+    `SECONDARY`;
+  - only a replica whose copy of the group's configuration is the newest
+    (`sys.availability_groups.sequence_number`, the highest any voter reports, not 0) is promoted, and only once a
+    majority of the voters (the synchronous replicas and the witness) have reported theirs: a replica a failover went
+    past doesn't know it was left behind, and SQL Server can accept its `FAILOVER` all the same;
+  - `REQUIRED_SYNCHRONIZED_SECONDARIES_TO_COMMIT` is kept at the agent's value: 0 with two replicas, else half of them.
+
+  The agent's write lease (`WRITE_LEASE_VALIDITY`, renewed by the cluster manager) and its taking a primary offline
+  when a configuration change has waited a minute for a majority are not done: with them the database would stop
+  taking writes whenever the controller stops.
 - **A sick primary.** SQL Server out of memory keeps running: it drops out and comes back, or stops answering for
   good, and nothing else restarts it. The controller deletes the pod labeled `primary` when it has dropped out three
   times within an hour (a pass in which its queries failed counts, once every half minute), the last of them under

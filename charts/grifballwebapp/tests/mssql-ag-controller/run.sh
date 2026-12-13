@@ -1152,7 +1152,7 @@ promotions() {
   api() { [[ "$1" = GET ]] && echo '{"metadata": {"uid": "u1"}, "status": {"phase": "Running"}}'; return 0; }
   local m
   for m in error timeout oom killed; do FAKE_SQLCMD_MODE=$m promote 0; done
-  candidates() { echo 0; echo 1; }
+  candidates() { echo 0; echo 1; }; config_newest() { return 0; }
   FAKE_SQLCMD_MODE=error promote_any 0 1
   FAKE_SQLCMD_MODE="timeout" promote_any 0 1
   metrics_pass_start
@@ -1341,6 +1341,92 @@ rm -rf "$M_DIR"; M_DIR=$M_SAVE
 check "off: no event recorded, no file" "0|" "$(cd "$(mktemp -d)" && (M_DIR=""; metric c x 1; metrics_init; metrics_pass_start; metrics_pass_end; echo "$?|$(ls)"))"
 check "a directory it can't write: the pass goes on, the failed writes counted" "0|3" "$( (export METRICS_DIR=/proc/no-such-dir; . "$CTL"; metrics_init; metrics_pass_start; metrics_pass_end; echo "$?|$M_WRITE_FAILURES") 2>/dev/null)"
 check "a label value is kept to characters needing no escaping" "x{pod=\"a_b_c\"}" "$(d=$(mktemp -d); M_PREFIX=""; M_DIR=$d metric c x 1 pod='a"b c'; cut -d' ' -f2 "$d/events"; rm -rf "$d")"
+
+# --- as Microsoft's Pacemaker agent (mssql-server-ha) does: members reset after a promotion, a RESOLVING one set to
+# SECONDARY while there is a primary, a promotion only for the newest configuration, and REQUIRED_SYNCHRONIZED_
+# SECONDARIES_TO_COMMIT kept at its value. A witness left alone after a failover kept calling the old primary, every 30 s
+# for days, and memory grew on it and on the replica it called until SQL Server ran out (error 701). ---
+(
+  failures=0
+  reset; : >"$CALLS_LOG"; WITNESS=grif-mssql-w-0 WITNESS_SVC=sqlserver-witness RESET_WAIT=4 RESET_POLL=1
+  sleep() { :; }
+  declare -A ROLE=() REFUSE=()
+  # A stand-in SQL Server per host: OFFLINE makes it RESOLVING, SET (ROLE = SECONDARY) a SECONDARY (or 41104 when asked).
+  q() {
+    record "q ${1%%.*} $2"
+    case "$2" in
+      *"ALTER AVAILABILITY GROUP [grif] OFFLINE"*) ROLE[$1]=RESOLVING ;;
+      *"SET (ROLE = SECONDARY)"*)
+        if [[ -n "${REFUSE[$1]:-}" ]]; then printf 'Msg %s, Level 16, State 1, Server h, Line 1\nrefused.\n' "${REFUSE[$1]}" >&2; return 1; fi
+        ROLE[$1]=SECONDARY ;;
+      *role_desc*) echo "${ROLE[$1]:-SECONDARY}" ;;
+      *sequence_number*) echo "${SEQ[$1]:-}"; [[ -n "${SEQ[$1]:-}" ]] ;;
+    esac
+  }
+  w=$(whost); h0=$(host 0); h1=$(host 1)
+  only() { grep -E "$1" "$CALLS_LOG" | sed 's/^q //' | tr '\n' '|'; }
+
+  ROLE=(["$h0"]=PRIMARY ["$h1"]=SECONDARY ["$w"]=SECONDARY); LAST_PRIMARY=""; RESET_TODO=()
+  after_promotion 0 1 0 1 >/dev/null
+  check "controller start: only the witness is reset (it holds no data), offline then secondary" \
+    "grif-mssql-w-0 ALTER AVAILABILITY GROUP [grif] OFFLINE|grif-mssql-w-0 ALTER AVAILABILITY GROUP [grif] SET (ROLE = SECONDARY)|" "$(only 'OFFLINE|ROLE = SECONDARY')"
+  check "and the reset statements carry no cluster-manager session context (the agent sends it with FAILOVER only)" "" "$(grep -E 'OFFLINE|ROLE = SECONDARY' "$CALLS_LOG" | grep external_cluster)"
+
+  : >"$CALLS_LOG"; after_promotion 0 1 0 1 >/dev/null
+  check "same primary next pass: nothing reset again" "" "$(only 'OFFLINE')"
+
+  : >"$CALLS_LOG"; ROLE=(["$h1"]=PRIMARY ["$h0"]=SECONDARY ["$w"]=SECONDARY); after_promotion 1 1 0 1 >/dev/null
+  check "a new primary: every other member that answers, the witness too, offline then secondary" \
+    "grif-mssql-0 ALTER AVAILABILITY GROUP [grif] OFFLINE|grif-mssql-0 ALTER AVAILABILITY GROUP [grif] SET (ROLE = SECONDARY)|grif-mssql-w-0 ALTER AVAILABILITY GROUP [grif] OFFLINE|grif-mssql-w-0 ALTER AVAILABILITY GROUP [grif] SET (ROLE = SECONDARY)|" \
+    "$(only 'OFFLINE|ROLE = SECONDARY')"
+  check "never the primary itself" "" "$(only 'grif-mssql-1 ALTER')"
+
+  : >"$CALLS_LOG"; ROLE=(["$h0"]=PRIMARY ["$h1"]=SECONDARY ["$w"]=SECONDARY); after_promotion 0 "" 0 1 >/dev/null
+  check "the witness not answering: reset the others now, the witness once it answers" "grif-mssql-1 ALTER AVAILABILITY GROUP [grif] OFFLINE|" "$(only 'OFFLINE')"
+  : >"$CALLS_LOG"; after_promotion 0 1 0 1 >/dev/null
+  check "and it is: reset then" "grif-mssql-w-0 ALTER AVAILABILITY GROUP [grif] OFFLINE|" "$(only 'OFFLINE')"
+
+  : >"$CALLS_LOG"; ROLE=(["$h0"]=PRIMARY ["$h1"]=RESOLVING ["$w"]=RESOLVING); LAST_PRIMARY=0; RESET_TODO=()
+  after_promotion 0 1 0 1 >/dev/null
+  check "a RESOLVING member while there is a primary (a restarted old primary): set to SECONDARY, not taken offline" \
+    "grif-mssql-1 ALTER AVAILABILITY GROUP [grif] SET (ROLE = SECONDARY)|grif-mssql-w-0 ALTER AVAILABILITY GROUP [grif] SET (ROLE = SECONDARY)|" "$(only 'OFFLINE|ROLE = SECONDARY')"
+
+  : >"$CALLS_LOG"; ROLE=(["$h0"]=PRIMARY ["$h1"]=RESOLVING); REFUSE=(["$h1"]=41104); LAST_PRIMARY=0; RESET_TODO=()
+  member_rejoin "$h1" grif-mssql-1 >/dev/null 2>&1; rc=$?
+  check "41104 on SET (ROLE = SECONDARY) is no failure (the agent ignores it)" 0 "$rc"
+  REFUSE=(["$h1"]=41106); member_rejoin "$h1" grif-mssql-1 >/dev/null 2>&1; rc=$?
+  check "another error is" 1 "$rc"
+
+  : >"$CALLS_LOG"; ROLE=(["$h1"]=PRIMARY ["$h0"]=SECONDARY ["$w"]=SECONDARY); REFUSE=(["$w"]=41106); LAST_PRIMARY=0; RESET_TODO=()
+  after_promotion 1 1 0 1 >/dev/null 2>&1; REFUSE=(); : >"$CALLS_LOG"; after_promotion 1 1 0 1 >/dev/null 2>&1
+  check "a reset that failed is tried again next pass" "grif-mssql-w-0 ALTER AVAILABILITY GROUP [grif] SET (ROLE = SECONDARY)|" "$(only 'ROLE = SECONDARY')"
+
+  AUTO=0; : >"$CALLS_LOG"; ROLE=(["$h1"]=PRIMARY); LAST_PRIMARY=0; RESET_TODO=(); after_promotion 1 1 0 1 >/dev/null
+  check "manual failover (no cluster manager): nothing reset" "" "$(only 'OFFLINE|ROLE = SECONDARY')"
+  AUTO=1
+
+  # The newest configuration: sequence_number, as the agent's pre-promote reads it on every voter.
+  declare -A SEQ=()
+  SEQ=(["$h0"]=8 ["$h1"]=8 ["$w"]=8)
+  check "every voter on the same configuration: promotable" 0 "$(config_newest 1 0 1 >/dev/null; echo $?)"
+  SEQ=(["$h0"]=9 ["$h1"]=8 ["$w"]=9)
+  check "a replica a failover went past (its configuration older): not promotable" 1 "$(config_newest 1 0 1 >/dev/null; echo $?)"
+  check "and says so" 1 "$([[ "$(config_newest 1 0 1)" == *"grif-mssql-1's configuration version 8 is behind the newest (9)"* ]] && echo 1)"
+  check "the one with the newest: promotable" 0 "$(config_newest 0 0 1 >/dev/null; echo $?)"
+  SEQ=(["$h1"]=8)
+  check "only itself reporting, of 3 voters: not enough (2 needed)" 1 "$(config_newest 1 1 >/dev/null; echo $?)"
+  SEQ=(["$h1"]=8 ["$w"]=8)
+  check "itself and the witness: enough" 0 "$(config_newest 1 1 >/dev/null; echo $?)"
+  SEQ=(["$h1"]=0 ["$w"]=0 ["$h0"]=0)
+  check "version 0: never promoted" 1 "$(config_newest 1 0 1 >/dev/null; echo $?)"
+  exit $failures
+); failures=$((failures + $?))
+check "the synchronized secondaries required to commit, as the agent counts them: 2 replicas 0, else half of them (rounded down)" \
+  "0 1 2 2 3" "$(for n in 2 3 4 5 6; do printf '%s ' "$(rsstc_for $n)"; done | sed 's/ $//')"
+rec=$(declare -f reconcile_pass)
+check "the reconcile resets and rejoins members after the handover, once the primary is known" 1 "$([[ "$rec" == *'after_promotion "$primary" "$wup"'* ]] && echo 1)"
+check "and keeps REQUIRED_SYNCHRONIZED_SECONDARIES_TO_COMMIT on the primary" 1 "$([[ "$rec" == *'keep_rsstc "$ph"'* ]] && echo 1)"
+check "promote_any promotes only a candidate with the newest configuration" 1 "$([[ "$(declare -f promote_any)" == *'config_newest "$o"'* ]] && echo 1)"
 
 [[ $failures -eq 0 ]] || { echo "$failures failed"; exit 1; }
 echo "all passed"

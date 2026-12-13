@@ -203,6 +203,16 @@ is_primary() { [[ "$(role "$1")" = PRIMARY ]]; }
 rows() { sql "$1" "SELECT COUNT(*) FROM Drill.dbo.T"; }
 # A write as the app makes one: tried until it is taken (a database takes a moment to open after a failover).
 insert() { sql "$1" "INSERT Drill.dbo.T VALUES ($2)" >/dev/null 2>&1; }
+# After a failover the witness's sessions follow the new primary (the controller resets the members, as Microsoft's
+# Pacemaker agent does): no reconnect loop toward the old one. Left alone it retries every 30 s.
+witness_loop() {
+  local a b
+  a=$(docker logs grif-mssql-w-0 2>&1 | grep -c 'Setting Reconnect Delay' || true)
+  sleep 120
+  b=$(docker logs grif-mssql-w-0 2>&1 | grep -c 'Setting Reconnect Delay' || true)
+  echo $((b - a))
+}
+no_witness_loop() { local n; n=$(witness_loop); [[ "$n" -eq 0 ]] && ok "$1: the witness isn't retrying a dead session" || fail "$1: the witness retried $n times in 2 minutes"; }
 
 # The controller replaced, never while the kubelet serves a deletion (it needs the stand-in, in this container).
 start_controller() {
@@ -279,6 +289,7 @@ wait_for 30 "metrics: passes finishing" metric_ge passes_total "" 3
 docker unpause "$p" >/dev/null; release "$p"
 wait_for 300 "the old primary rejoins, synchronized" healthy
 [[ "$(rows "$s")" = 2 ]] && ok "no row lost" || fail "rows: $(rows "$s")"
+no_witness_loop "after the freeze"
 # The controller restarts the old primary (it still claims the role): its pod, once.
 deletions_of 1 "$p" 10 1b
 
@@ -327,6 +338,7 @@ wait_for 400 "the copy with every commit is primary again" is_primary "$p"
 start_controller 20
 wait_for 300 "healthy again" healthy
 deletions_of 2 "" "" 3
+no_witness_loop "after the replay"
 
 echo "--- 3. the primary keeps dropping out, too briefly to fail over: three drops, the controller restarts it"
 # The controller counts a drop on a pass that the drop stalls, once its queries to the primary fail, and at most one
