@@ -12,6 +12,8 @@ import { StrictHttpResponse } from '../strict-http-response';
 
 import { getMatchDetails } from '../fn/match-details/get-match-details';
 import { GetMatchDetails$Params } from '../fn/match-details/get-match-details';
+import { getMatchReplay } from '../fn/match-details/get-match-replay';
+import { GetMatchReplay$Params } from '../fn/match-details/get-match-replay';
 import { MatchDetailsDto } from '../models/match-details-dto';
 
 @Injectable({ providedIn: 'root' })
@@ -52,6 +54,45 @@ export class MatchDetailsService extends BaseService {
     const resp = this.getMatchDetails$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<MatchDetailsDto>): MatchDetailsDto => r.body)
+    );
+  }
+
+  /** Path part for operation `getMatchReplay()` */
+  static readonly GetMatchReplayPath = '/matches/{matchID}/replay';
+
+  /**
+   * The replay decoded from the match's theater film: one JSON file the replay viewers draw from (who was where, and
+   * what happened; its fields are in the film-replay tool's README). 404 for a match without one. `v` names the
+   * decode it is of (the match's `replay.decodedAt`), so the file can be kept for good.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getMatchReplay()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getMatchReplay$Response(params: GetMatchReplay$Params, context?: HttpContext): Observable<StrictHttpResponse<Blob>> {
+    const obs = getMatchReplay(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * The replay decoded from the match's theater film: one JSON file the replay viewers draw from (who was where, and
+   * what happened; its fields are in the film-replay tool's README). 404 for a match without one. `v` names the
+   * decode it is of (the match's `replay.decodedAt`), so the file can be kept for good.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getMatchReplay$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getMatchReplay(params: GetMatchReplay$Params, context?: HttpContext): Observable<Blob> {
+    const resp = this.getMatchReplay$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<Blob>): Blob => r.body)
     );
   }
 

@@ -128,6 +128,7 @@ export type { ManualGameRequestDto } from './models/manual-game-request-dto';
 export type { MatchDetailsDto } from './models/match-details-dto';
 export type { MatchDetailsMedalDto } from './models/match-details-medal-dto';
 export type { MatchDetailsPlayerDto } from './models/match-details-player-dto';
+export type { MatchDetailsReplayDto } from './models/match-details-replay-dto';
 export type { MatchDetailsSeasonMatchDto } from './models/match-details-season-match-dto';
 export type { MatchDetailsTeamDto } from './models/match-details-team-dto';
 export type { MatchedSide } from './models/matched-side';

@@ -6684,6 +6684,56 @@
         }
       }
     },
+    "/matches/{matchID}/replay": {
+      "get": {
+        "tags": [
+          "MatchDetails"
+        ],
+        "summary": "The replay decoded from the match's theater film: one JSON file the replay viewers draw from (who was where, and\nwhat happened; its fields are in the film-replay tool's README). 404 for a match without one. `v` names the\ndecode it is of (the match's `replay.decodedAt`), so the file can be kept for good.",
+        "operationId": "GetMatchReplay",
+        "parameters": [
+          {
+            "name": "matchID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "v",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/seasons/{seasonID}/matches/generate": {
       "post": {
         "tags": [
@@ -10879,6 +10929,73 @@
         }
       }
     },
+    "/seasons/{seasonID}/standings": {
+      "get": {
+        "tags": [
+          "TeamStandings"
+        ],
+        "summary": "A season's team standings.",
+        "operationId": "GetTeamStandings",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TeamStandingDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/seasons/{seasonID}/standings/race": {
+      "get": {
+        "tags": [
+          "TeamStandings"
+        ],
+        "summary": "A season's standings week by week: each team's place and wins after every week of its regular season.",
+        "operationId": "GetStandingsRace",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandingsRaceDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/seasons/{seasonID}/draft/teams": {
       "get": {
         "tags": [
@@ -11612,73 +11729,6 @@
               "application/json": {
                 "schema": {
                   "type": "boolean"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/seasons/{seasonID}/standings": {
-      "get": {
-        "tags": [
-          "TeamStandings"
-        ],
-        "summary": "A season's team standings.",
-        "operationId": "GetTeamStandings",
-        "parameters": [
-          {
-            "name": "seasonID",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/TeamStandingDto"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/seasons/{seasonID}/standings/race": {
-      "get": {
-        "tags": [
-          "TeamStandings"
-        ],
-        "summary": "A season's standings week by week: each team's place and wins after every week of its regular season.",
-        "operationId": "GetStandingsRace",
-        "parameters": [
-          {
-            "name": "seasonID",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StandingsRaceDto"
                 }
               }
             }
@@ -17927,6 +17977,7 @@
           "endTime",
           "matchID",
           "medals",
+          "replay",
           "seasonMatch",
           "startTime",
           "teams"
@@ -17973,6 +18024,15 @@
               "$ref": "#/components/schemas/MatchDetailsMedalDto"
             },
             "description": "Every medal earned in the match, all players together, most earned first."
+          },
+          "replay": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MatchDetailsReplayDto"
+              }
+            ],
+            "description": "The replay decoded from the match's theater film, when there is one (a league match whose film Halo\n            had and the decoder read): the file itself is the match's `replay`.",
+            "nullable": true
           }
         },
         "additionalProperties": false,
@@ -18165,6 +18225,25 @@
           }
         },
         "additionalProperties": false
+      },
+      "MatchDetailsReplayDto": {
+        "required": [
+          "decodedAt",
+          "format"
+        ],
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "decodedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false,
+        "description": "A match's replay: the replay file's format version, and when it was decoded, which names the file (a later\n            decode is another one)."
       },
       "MatchDetailsSeasonMatchDto": {
         "required": [
@@ -26005,10 +26084,10 @@
       "name": "Team"
     },
     {
-      "name": "Teams"
+      "name": "TeamStandings"
     },
     {
-      "name": "TeamStandings"
+      "name": "Teams"
     },
     {
       "name": "Telemetry"

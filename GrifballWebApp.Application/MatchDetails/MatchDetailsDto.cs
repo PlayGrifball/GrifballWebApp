@@ -18,6 +18,17 @@ public record MatchDetailsDto
     public required MatchDetailsTeamDto[] Teams { get; set; }
     /// <summary>Every medal earned in the match, all players together, most earned first.</summary>
     public required MatchDetailsMedalDto[] Medals { get; set; }
+    /// <summary>The replay decoded from the match's theater film, when there is one (a league match whose film Halo
+    /// had and the decoder read): the file itself is the match's <c>replay</c>.</summary>
+    public MatchDetailsReplayDto? Replay { get; set; }
+}
+
+/// <summary>A match's replay: the replay file's format version, and when it was decoded, which names the file (a later
+/// decode is another one).</summary>
+public record MatchDetailsReplayDto
+{
+    public required int Format { get; set; }
+    public required DateTime DecodedAt { get; set; }
 }
 
 public record MatchDetailsSeasonMatchDto
