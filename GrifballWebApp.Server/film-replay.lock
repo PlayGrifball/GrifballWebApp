@@ -1,0 +1,8 @@
+# film-replay (https://github.com/PlayGrifball/infinite-film-replay) for the backend image: the decoder the film job runs
+# to turn a match's theater film into its replay file (docs/replays.md). One static file for each architecture, published
+# by that repository's release v<version>. The Dockerfile downloads it from there and checks it against the sha256 below.
+# To update: change version and put the lines of the release's SHA256SUMS here (film-replay-<arch> as <arch> <sha256>).
+# A new version reads every saved film again: the film job decodes the films the decoder in use hasn't tried.
+# version: 0.1.0
+aarch64 b745981e1a4b70d93232e32f6b2983ddce3c9c5f2cb36fe162a8dce90cd67ea7
+x86_64 8ab2dd604372198699cd741dbc2cdd7fa345c588ee7564b1f0be56a5694e617a

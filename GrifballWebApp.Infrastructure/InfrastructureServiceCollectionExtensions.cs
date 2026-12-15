@@ -157,6 +157,12 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddOptions<SpartanRenderOptions>().Bind(configuration.GetSection("SpartanRender"));
         services.AddTransient<SpartanArmorMapper>();
         services.AddTransient<SpartanRenderSource>();
+        // League matches' theater films from Halo, kept and decoded into replays (MatchFilmSource, run by the job below): the
+        // chunks come from Halo's film storage, and the decoder is a file in the image (film-replay)
+        services.AddOptions<MatchFilmsOptions>().Bind(configuration.GetSection("MatchFilms"));
+        services.AddHttpClient<IFilmChunkDownloader, FilmChunkDownloader>(FilmChunkDownloader.Configure);
+        services.AddSingleton<IFilmDecoder, ProcessFilmDecoder>();
+        services.AddTransient<MatchFilmSource>();
         // The names and pictures of Halo's armor and coatings, for the Spartan editor (HaloItemSource, run by the item job below)
         services.AddOptions<HaloItemOptions>().Bind(configuration.GetSection("HaloItems"));
         services.AddSingleton<HaloItemState>();
@@ -182,6 +188,7 @@ public static class InfrastructureServiceCollectionExtensions
             jobs.Add<XboxPlaceholderCleanupJob>(XboxPlaceholderCleanupJob.Definition);
             jobs.Add<ActiveSeasonPullJob>(ActiveSeasonPullJob.Definition);
             jobs.Add<MatchVariantBackfillJob>(MatchVariantBackfillJob.Definition);
+            jobs.Add<MatchFilmJob>(MatchFilmJob.Definition);
             jobs.Add<PasswordResetLinkCleanupJob>(PasswordResetLinkCleanupJob.Definition);
             jobs.Add<GrifballWebApp.Infrastructure.Blog.BlogImageCleanupJob>(GrifballWebApp.Infrastructure.Blog.BlogImageCleanupJob.Definition);
             // Discord's: off while Discord is (a preview without a bot)

@@ -55,6 +55,26 @@ RUN case "$TARGETARCH" in \
  && echo "$sha  /out/libdave.so" | sha256sum -c - > /dev/null \
  || { echo "libdave-$arch.so ($version): download failed or sha256 mismatch" >&2; exit 1; }
 
+# film-replay (the decoder the film job runs to turn a match's theater film into its replay file), one static file
+# published by PlayGrifball/infinite-film-replay: downloaded from its release by the lock's version and checked against
+# its sha256 (film-replay.lock). Fetched with curl, HTTPS only, as above.
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0-alpine@sha256:92a0af16d2c12d44bcbac29e985153764654e7242a42f3627cb5e03aa0a71a73 AS film-replay
+ARG TARGETARCH
+ARG FILM_REPLAY_RELEASES=https://github.com/PlayGrifball/infinite-film-replay/releases/download
+COPY GrifballWebApp.Server/film-replay.lock /film-replay.lock
+RUN case "$TARGETARCH" in \
+      amd64) arch=x86_64 ;; \
+      arm64) arch=aarch64 ;; \
+      *) echo "Unsupported TARGETARCH '$TARGETARCH'" >&2; exit 1 ;; \
+    esac \
+ && version=$(sed -n 's/^# version: //p' /film-replay.lock) \
+ && sha=$(awk -v arch="$arch" '$1 == arch { print $2 }' /film-replay.lock) \
+ && test -n "$version" && test -n "$sha" \
+ && mkdir /out \
+ && curl --proto =https -fsSL -o /out/film-replay "$FILM_REPLAY_RELEASES/v$version/film-replay-$arch" \
+ && echo "$sha  /out/film-replay" | sha256sum -c - > /dev/null \
+ || { echo "film-replay-$arch ($version): download failed or sha256 mismatch" >&2; exit 1; }
+
 FROM mcr.microsoft.com/dotnet/aspnet:11.0-alpine@sha256:2ed709f1f77e0d3fd033bbf28d8b183ad636e0fe7aae11eb6a58c78b5d5ea11c AS base
 
 # The PostgreSQL client (psql, pg_dump, pg_restore): the Helm chart's migration Job and backups on
@@ -73,6 +93,8 @@ RUN --mount=type=bind,from=apk,source=/pkgs,target=/pkgs \
 # Discord voice: libdave (above), where NetCord's voice client finds it; its Opus (decoding what people say, encoding
 # the bot's replies) and libsodium (an encryption mode Discord may pick) are among the Alpine packages.
 COPY --from=libdave --chmod=0755 /out/libdave.so /usr/lib/libdave.so
+# The film job's decoder (above): one static file, found on the PATH.
+COPY --from=film-replay --chmod=0755 /out/film-replay /usr/local/bin/film-replay
 # NetCord loads Opus and libsodium by name (libopus.so, libsodium.so), which only Alpine's -dev packages link: link
 # them to the runtime packages' versioned ones.
 RUN ln -s "$(ls /usr/lib/libopus.so.* | head -n 1)" /usr/lib/libopus.so \

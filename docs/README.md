@@ -18,6 +18,7 @@
 ## Features
 
 - [Background jobs](jobs.md) - The Quartz jobs, where they run, and the Jobs page
+- [Match replays](replays.md) - League matches' theater films from Halo, the decoder, and the replays made from them
 - [Discord commands](discord-commands.md) - The bot's slash commands, who may run each, and adding one
 - [MCP server](mcp-server.md) - The MCP server for AI agents, its access tokens and its tools
 - [API tokens](api-tokens.md) - Calling the REST API with a personal access token: scope, read-only, and what no token may do
