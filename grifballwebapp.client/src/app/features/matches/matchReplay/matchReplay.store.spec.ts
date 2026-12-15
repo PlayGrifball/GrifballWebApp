@@ -36,7 +36,7 @@ describe('MatchReplayStore', () => {
   it('loads the replay file named by its decode and reads it', async () => {
     store.request.use(signal<MatchReplayRequest>({ matchID: 'm-1', version: '2026-10-30T23:40:00Z' }));
     TestBed.tick();
-    const request = http.expectOne(r => r.urlWithParams === URL);
+    const request = http.expectOne(r => decodeURIComponent(r.urlWithParams) === URL);
     expect(store.state()).toBe('loading');
     request.flush(fileOf(sampleReplayFile()));
     await settle();
@@ -49,14 +49,14 @@ describe('MatchReplayStore', () => {
     const request = signal<MatchReplayRequest>({ matchID: 'm-1', version: '2026-10-30T23:40:00Z' });
     store.request.use(request);
     TestBed.tick();
-    http.expectOne(r => r.urlWithParams === URL).flush(fileOf(sampleReplayFile({ format: 9 })));
+    http.expectOne(r => decodeURIComponent(r.urlWithParams) === URL).flush(fileOf(sampleReplayFile({ format: 9 })));
     await settle();
     expect(store.state()).toBe('error');
     expect(store.replay()).toBeNull();
 
     request.set({ matchID: 'm-2', version: 'v2' });
     TestBed.tick();
-    http.expectOne(r => r.urlWithParams === '/api/matches/m-2/replay?v=v2').flush(new Blob(), { status: 500, statusText: 'Server Error' });
+    http.expectOne(r => decodeURIComponent(r.urlWithParams) === '/api/matches/m-2/replay?v=v2').flush(new Blob(), { status: 500, statusText: 'Server Error' });
     await settle();
     expect(store.state()).toBe('error');
   });

@@ -201,7 +201,7 @@ describe('MatchDetailsComponent', () => {
     await viewer.render(DeferBlockState.Complete);
     fixture.detectChanges();
     expect(section?.querySelector('app-match-replay')).not.toBeNull();
-    httpMock.expectOne(r => r.urlWithParams === URL + '/replay?v=2026-10-30T23:40:00Z').flush(new Blob(), { status: 404, statusText: 'Not Found' });
+    httpMock.expectOne(r => decodeURIComponent(r.urlWithParams) === URL + '/replay?v=2026-10-30T23:40:00Z').flush(new Blob(), { status: 404, statusText: 'Not Found' });
   });
 
   it('offers no replay for a match without one', async () => {

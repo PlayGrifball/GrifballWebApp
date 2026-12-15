@@ -31,7 +31,7 @@ describe('MatchReplayComponent', () => {
   /** Answers the replay's request and waits for the page to show it. */
   async function load(file = sampleReplayFile()): Promise<void> {
     fixture.detectChanges();
-    http.expectOne(r => r.urlWithParams === URL).flush(new Blob([JSON.stringify(file)]));
+    http.expectOne(r => decodeURIComponent(r.urlWithParams) === URL).flush(new Blob([JSON.stringify(file)]));
     await new Promise(resolve => setTimeout(resolve));
     await fixture.whenStable();
     fixture.detectChanges();
@@ -49,7 +49,7 @@ describe('MatchReplayComponent', () => {
   it('shows a skeleton until the replay is there, then the court at the match\'s start, stopped', async () => {
     fixture.detectChanges();
     expect(element().querySelector('app-skeleton')).not.toBeNull();
-    http.expectOne(r => r.urlWithParams === URL).flush(new Blob([JSON.stringify(sampleReplayFile())]));
+    http.expectOne(r => decodeURIComponent(r.urlWithParams) === URL).flush(new Blob([JSON.stringify(sampleReplayFile())]));
     await new Promise(resolve => setTimeout(resolve));
     await fixture.whenStable();
     fixture.detectChanges();
@@ -64,7 +64,7 @@ describe('MatchReplayComponent', () => {
 
   it('says so when the replay cannot be loaded', async () => {
     fixture.detectChanges();
-    http.expectOne(r => r.urlWithParams === URL).flush(new Blob(), { status: 500, statusText: 'Server Error' });
+    http.expectOne(r => decodeURIComponent(r.urlWithParams) === URL).flush(new Blob(), { status: 500, statusText: 'Server Error' });
     await new Promise(resolve => setTimeout(resolve));
     await fixture.whenStable();
     fixture.detectChanges();
@@ -166,7 +166,7 @@ describe('MatchReplayComponent', () => {
     component.togglePlay();
     component.seek(5);
     expect([component.playing(), component.tick(), component.duration(), component.clock(), component.length(), component.aspect()]).toEqual([false, 0, 0, '0:00', '0:00', 4 / 3]);
-    http.expectOne(r => r.urlWithParams === URL).flush(new Blob(), { status: 404, statusText: 'Not Found' });
+    http.expectOne(r => decodeURIComponent(r.urlWithParams) === URL).flush(new Blob(), { status: 404, statusText: 'Not Found' });
   });
 
   it('reads a kill as a feed line: the killer unless the death was the player\'s own', () => {
