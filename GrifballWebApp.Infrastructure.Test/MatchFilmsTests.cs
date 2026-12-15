@@ -407,6 +407,118 @@ public class MatchFilmsTests : SqliteContextFixture
     }
 
     [Test]
+    public async Task RunAsync_Should_RecordEachLaterTry_When_AFailedFetchFailsAgainOrHaloHasNoFilmAfterAll()
+    {
+        var again = await AddMatchAsync(1);
+        var gone = await AddMatchAsync(2);
+        _halo.HIUGCDiscoverySpectateByMatchId(again.ToString()).Returns<Task<HaloApiResultContainer<Film, HaloApiErrorContainer>>>(_ => throw new HttpRequestException("no route"));
+        _halo.HIUGCDiscoverySpectateByMatchId(gone.ToString()).Returns(new HaloApiResultContainer<Film, HaloApiErrorContainer>(null!, null!));
+        _decoder.Version = null;
+
+        var first = await Source().RunAsync();
+        _time.Advance(_options.RetryFailedAfter + TimeSpan.FromMinutes(1));
+        Refuse(gone, 404);
+        var second = await Source().RunAsync();
+
+        var (failedTwice, notThere) = (await Context.MatchFilms.AsNoTracking().Include(f => f.Match).FirstAsync(f => f.MatchID == again), await FilmAsync(gone));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((first.FetchFailed, second.FetchFailed, second.Unavailable), Is.EqualTo((2, 1, 1)));
+            Assert.That(first.Lines, Has.Some.Contains("no answer for the film's manifest (HttpRequestException)"));
+            Assert.That(first.Lines, Has.Some.Contains("no status, no error message"));
+            Assert.That((failedTwice.State, failedTwice.Attempts, failedTwice.Match.MatchID), Is.EqualTo((MatchFilmState.Failed, 2, again)));
+            Assert.That((notThere.State, notThere.Attempts), Is.EqualTo((MatchFilmState.Unavailable, 2)));
+        }
+    }
+
+    [Test]
+    public async Task RunAsync_Should_DownloadNothing_When_TheManifestBreaksALimitOrNamesNoFile()
+    {
+        var tooMany = await AddMatchAsync(1);
+        var tooLarge = await AddMatchAsync(2);
+        var noSize = await AddMatchAsync(3);
+        var noPrefix = await AddMatchAsync(4);
+        var noData = await AddMatchAsync(5);
+        var notAnAddress = await AddMatchAsync(6);
+        _options.MatchesPerRun = 6;
+        _options.MaxChunks = 2;
+        _options.MaxFilmBytes = 10;
+        Serve(tooMany, Manifest(1, 1, 1));
+        Serve(tooLarge, Manifest(6, 6));
+        Serve(noSize, Manifest(0));
+        var withoutPrefix = Manifest(1);
+        withoutPrefix.BlobStoragePathPrefix = "";
+        Serve(noPrefix, withoutPrefix);
+        Serve(noData, new Film { BlobStoragePathPrefix = Storage });
+        var withoutPath = Manifest(1);
+        withoutPath.BlobStoragePathPrefix = "not an address";
+        withoutPath.CustomData.Chunks[0].FileRelativePath = null!;
+        Serve(notAnAddress, withoutPath);
+
+        var report = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.FetchFailed, Is.EqualTo(6));
+            Assert.That(_storage.Asked, Is.Empty);
+            Assert.That((await FilmAsync(tooMany)).Error, Is.EqualTo("the film has 3 chunks, more than 2"));
+            Assert.That((await FilmAsync(tooLarge)).Error, Is.EqualTo("the film is larger than 10 bytes"));
+            Assert.That((await FilmAsync(noSize)).Error, Is.EqualTo("chunk 0 is 0 bytes"));
+            Assert.That((await FilmAsync(noPrefix)).Error, Does.Contain("no chunks"));
+            Assert.That((await FilmAsync(noData)).Error, Does.Contain("no chunks"));
+            Assert.That((await FilmAsync(notAnAddress)).Error, Does.Contain("film storage"));
+        }
+    }
+
+    [Test]
+    public async Task RunAsync_Should_NameTheFailure_When_TheStorageDoesNotAnswer()
+    {
+        var matchID = await AddMatchAsync(1);
+        Serve(matchID, Manifest(2));
+        _storage.Serve = (_, _) => throw new HttpRequestException("connection reset");
+
+        await Source().RunAsync();
+
+        Assert.That((await FilmAsync(matchID)).Error, Is.EqualTo("chunk 0: HttpRequestException"));
+    }
+
+    [Test]
+    public async Task RunAsync_Should_CutALongDecoderNameToWhatIsKept_When_TheDecoderNamesItselfAtLength()
+    {
+        var matchID = await AddMatchAsync(1);
+        Serve(matchID, Manifest(1));
+        _decoder.Version = new string('v', MatchFilm.MaxDecoderLength + 30);
+
+        await Source().RunAsync();
+        var again = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await FilmAsync(matchID)).Decoder, Has.Length.EqualTo(MatchFilm.MaxDecoderLength));
+            Assert.That(again.Tried, Is.Zero, "The same decoder, cut the same way: not tried again");
+        }
+    }
+
+    [Test]
+    public async Task Execute_Should_ReportTheRun_When_TheJobRuns()
+    {
+        var matchID = await AddMatchAsync(1);
+        Serve(matchID, Manifest(1));
+        var context = Substitute.For<IJobExecutionContext>();
+
+        await new MatchFilmJob(Source()).Execute(context);
+
+        var report = context.Result as JobRunReport;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(MatchFilmJob.Key.Name, Is.EqualTo("match-films"));
+            Assert.That(MatchFilmJob.Definition.Key, Is.EqualTo(MatchFilmJob.Key));
+            Assert.That((report!.Result, report.Summary), Is.EqualTo((JobRunResult.Succeeded,
+                "1 films saved, 0 not at Halo, 0 to try again; 1 decoded, 0 in a version the decoder doesn't read, 0 failed")));
+        }
+    }
+
+    [Test]
     public async Task RunAsync_Should_DoNothing_When_TheJobIsTurnedOff()
     {
         var matchID = await AddMatchAsync(1);
@@ -433,6 +545,7 @@ public class MatchFilmsTests : SqliteContextFixture
         var savedNoDecoder = MatchFilmJob.Report(new MatchFilmsReport { Fetched = 1, Saved = 1, NoDecoder = true, Throttled = true });
         var waiting = MatchFilmJob.Report(new MatchFilmsReport { Throttled = true });
         var off = MatchFilmJob.Report(new MatchFilmsReport { Disabled = true });
+        var onlyDecoded = MatchFilmJob.Report(new MatchFilmsReport { Tried = 1, DecodeFailed = 1, Lines = { "m2: exit code 1" } });
 
         using (Assert.EnterMultipleScope())
         {
@@ -445,6 +558,8 @@ public class MatchFilmsTests : SqliteContextFixture
                 "1 films saved, 0 not at Halo, 0 to try again; the decoder isn't installed; Halo said to wait")));
             Assert.That((waiting.Result, waiting.Summary), Is.EqualTo((JobRunResult.Succeeded, "Halo said to wait; the films wait")));
             Assert.That((off.Result, off.Summary), Is.EqualTo((JobRunResult.Skipped, "The film job is turned off (MatchFilms:Enabled)")));
+            Assert.That((onlyDecoded.Result, onlyDecoded.Summary), Is.EqualTo((JobRunResult.Failed,
+                "0 decoded, 0 in a version the decoder doesn't read, 1 failed. m2: exit code 1")));
         }
     }
 
@@ -456,6 +571,7 @@ public class MatchFilmsTests : SqliteContextFixture
             Assert.That(MatchFilmSource.Describe(Replay), Is.EqualTo((1, (Guid?)MapAsset, (Guid?)MapVersion)));
             Assert.That(MatchFilmSource.Describe("""{"format":3}"""u8.ToArray()), Is.EqualTo((3, (Guid?)null, (Guid?)null)));
             Assert.That(MatchFilmSource.Describe("""{"format":3,"map":{"asset_id":"nope"}}"""u8.ToArray()), Is.EqualTo((3, (Guid?)null, (Guid?)null)));
+            Assert.That(MatchFilmSource.Describe("""{"format":3,"map":7}"""u8.ToArray()), Is.EqualTo((3, (Guid?)null, (Guid?)null)));
             Assert.That(MatchFilmSource.Describe("""{"lives":[]}"""u8.ToArray()), Is.Null, "No format: not a replay");
             Assert.That(MatchFilmSource.Describe("[1]"u8.ToArray()), Is.Null);
             Assert.That(MatchFilmSource.Describe("not json"u8.ToArray()), Is.Null);
@@ -598,12 +714,14 @@ public class MatchFilmsTests : SqliteContextFixture
         var unsupported = Script("exit 2");
         var failing = Script("echo 'error: no ticks' >&2; exit 1");
         var silent = Script("exit 0");
+        var quietFailure = Script("exit 3");
         var slow = Script("sleep 30");
         try
         {
             var notRead = await Process(unsupported).DecodeAsync(TwoChunks, CancellationToken.None);
             var failed = await Process(failing).DecodeAsync(TwoChunks, CancellationToken.None);
             var nothing = await Process(silent).DecodeAsync(TwoChunks, CancellationToken.None);
+            var quiet = await Process(quietFailure).DecodeAsync(TwoChunks, CancellationToken.None);
             var timedOut = await Process(slow, TimeSpan.FromMilliseconds(300)).DecodeAsync(TwoChunks, CancellationToken.None);
 
             using (Assert.EnterMultipleScope())
@@ -611,21 +729,85 @@ public class MatchFilmsTests : SqliteContextFixture
                 Assert.That((notRead.Unsupported, notRead.Replay), Is.EqualTo((true, (byte[]?)null)));
                 Assert.That(failed.Error, Is.EqualTo("exit code 1: error: no ticks"));
                 Assert.That(nothing.Error, Is.EqualTo("the decoder wrote no replay"));
+                Assert.That(quiet.Error, Is.EqualTo("exit code 3: no message"));
                 Assert.That(timedOut.Error, Does.StartWith("the decoder took longer than"));
             }
         }
         finally
         {
-            foreach (var script in new[] { unsupported, failing, silent, slow })
+            foreach (var script in new[] { unsupported, failing, silent, quietFailure, slow })
                 File.Delete(script);
         }
     }
 
     [Test]
-    public async Task ProcessDecoder_Should_HaveNoVersion_When_TheDecoderIsNotInstalled()
+    public async Task ProcessDecoder_Should_HaveNoVersion_When_TheDecoderIsNotInstalledOrDoesNotAnswer()
     {
-        var version = await Process(Path.Combine(Path.GetTempPath(), $"no-such-decoder-{Guid.NewGuid():N}")).VersionAsync(CancellationToken.None);
+        var log = new Microsoft.Extensions.Logging.Testing.FakeLogger<ProcessFilmDecoder>();
+        var missing = new ProcessFilmDecoder(Options.Create(new MatchFilmsOptions { DecoderPath = Path.Combine(Path.GetTempPath(), $"no-such-decoder-{Guid.NewGuid():N}") }), log);
 
-        Assert.That(version, Is.Null);
+        var version = await missing.VersionAsync(CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(version, Is.Null);
+            Assert.That(log.Collector.GetSnapshot().Select(r => r.Level), Is.EqualTo(new[] { Microsoft.Extensions.Logging.LogLevel.Debug }));
+        }
+    }
+
+    [Test]
+    public async Task ProcessDecoder_Should_StillGiveTheReplay_When_ItsFolderCannotBeRemoved()
+    {
+        Assume.That(OperatingSystem.IsLinux() || OperatingSystem.IsMacOS(), "The stand-in decoder is a shell script");
+        // The decoder leaves a folder nobody may open beside the film: removing the work folder then fails
+        var marker = Path.Combine(Path.GetTempPath(), $"grif-locked-{Guid.NewGuid():N}.txt");
+        var script = Script($$"""echo ok > "$4"; mkdir "$2/../locked"; echo x > "$2/../locked/file"; chmod 000 "$2/../locked"; dirname "$2" > "{{marker}}" """);
+        var log = new Microsoft.Extensions.Logging.Testing.FakeLogger<ProcessFilmDecoder>();
+        try
+        {
+            var decoder = new ProcessFilmDecoder(Options.Create(new MatchFilmsOptions { DecoderPath = script }), log);
+
+            var result = await decoder.DecodeAsync(TwoChunks, CancellationToken.None);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(Encoding.UTF8.GetString(result.Replay!).Trim(), Is.EqualTo("ok"));
+                // root may open any folder, so there the removal works
+                if (Environment.UserName != "root")
+                    Assert.That(log.Collector.GetSnapshot().Select(r => r.Level), Is.EqualTo(new[] { Microsoft.Extensions.Logging.LogLevel.Warning }));
+            }
+        }
+        finally
+        {
+            File.Delete(script);
+            if (File.Exists(marker))
+            {
+                var folder = (await File.ReadAllTextAsync(marker)).Trim();
+                File.Delete(marker);
+                var locked = Path.Combine(folder, "locked");
+                if (Directory.Exists(locked) && !OperatingSystem.IsWindows())
+                    File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                if (Directory.Exists(folder))
+                    Directory.Delete(folder, recursive: true);
+            }
+        }
+    }
+
+    [Test]
+    public async Task ProcessDecoder_Should_HaveNoVersion_When_TheFileIsNotTheDecoder()
+    {
+        Assume.That(OperatingSystem.IsLinux() || OperatingSystem.IsMacOS(), "The stand-in decoder is a shell script");
+        var script = Path.Combine(Path.GetTempPath(), $"grif-not-a-decoder-{Guid.NewGuid():N}.sh");
+        await File.WriteAllTextAsync(script, "#!/bin/sh\nexit 1\n");
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        try
+        {
+            Assert.That(await Process(script).VersionAsync(CancellationToken.None), Is.Null);
+        }
+        finally
+        {
+            File.Delete(script);
+        }
     }
 }

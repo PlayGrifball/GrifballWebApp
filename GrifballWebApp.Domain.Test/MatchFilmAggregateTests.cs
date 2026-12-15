@@ -51,6 +51,8 @@ public class MatchFilmAggregateTests
                 Throws.ArgumentException, "Chunk 1 is missing");
             Assert.That(() => MatchFilm.Save(Guid.NewGuid(), Now, Facts, [new FilmChunk(0, 1, [1]), new FilmChunk(1, 2, [])]),
                 Throws.ArgumentException, "An empty chunk");
+            Assert.That(() => MatchFilm.Save(Guid.NewGuid(), Now, Facts, [new FilmChunk(0, 1, null!)]), Throws.ArgumentException, "A chunk with no content");
+            Assert.That(() => MatchFilm.Save(Guid.NewGuid(), Now, null!, Chunks()), Throws.ArgumentNullException);
         }
     }
 

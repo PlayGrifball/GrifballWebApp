@@ -192,7 +192,7 @@ public sealed class ProcessFilmDecoder(IOptions<MatchFilmsOptions> options, ILog
             {
                 Directory.Delete(folder, recursive: true);
             }
-            catch (IOException e)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 logger.LogWarning(e, "Could not remove the film folder {Folder}", folder);
             }
@@ -210,7 +210,8 @@ public sealed class ProcessFilmDecoder(IOptions<MatchFilmsOptions> options, ILog
         };
         foreach (var argument in arguments)
             start.ArgumentList.Add(argument);
-        using var process = Process.Start(start) ?? throw new InvalidOperationException("The decoder did not start");
+        using var process = new Process { StartInfo = start };
+        process.Start();
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(timeout);
         try
