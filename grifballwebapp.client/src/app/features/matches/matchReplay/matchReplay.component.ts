@@ -1,0 +1,206 @@
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, signal, untracked, viewChild } from '@angular/core';
+import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
+import { readHudColors } from '@shared/charts/hudColors';
+import { MatchReplayStore } from './matchReplay.store';
+import { clock, lifeAt, recentKills, Replay, ReplayKill, ReplayPlayer, scoreAt } from './replayFile';
+import { courtAspect, drawCourt } from './replayCourt';
+
+/** How fast the replay can play, times real time. */
+export const replaySpeeds = [0.5, 1, 2, 4] as const;
+
+/** How far the skip buttons move, in seconds. */
+const skipSeconds = 10;
+/** How long a kill stays in the feed, in seconds, and how many lines the feed has. */
+const feedSeconds = 8;
+const feedLines = 5;
+
+/** A line of the kill feed: who killed whom, and with what. */
+export interface FeedLine {
+  tick: number,
+  killer: ReplayPlayer | null,
+  victim: ReplayPlayer | null,
+  weapon: string | null,
+}
+
+/** A kill as the feed words it. */
+export function feedLine(replay: Replay, kill: ReplayKill): FeedLine {
+  const player = (id: number | undefined) => replay.players.find(p => p.id === id) ?? null;
+  const own = kill.suicide === true || kill.killer === undefined || kill.killer === kill.victim;
+  return { tick: kill.tick, killer: own ? null : player(kill.killer), victim: player(kill.victim), weapon: kill.weapon ?? null };
+}
+
+/**
+ * A match's 2D replay: the court from above, with every player where the film has them, the ball, and the score as it
+ * stood, played back or scrubbed through. Drawn on a canvas from the replay file (the store loads it).
+ */
+@Component({
+  selector: 'app-match-replay',
+  imports: [SkeletonComponent],
+  templateUrl: './matchReplay.component.html',
+  styleUrl: './matchReplay.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [MatchReplayStore],
+})
+export class MatchReplayComponent {
+  private readonly store = inject(MatchReplayStore);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+
+  /** The Waypoint match ID. */
+  readonly matchID = input.required<string>();
+  /** When the replay was decoded (the match's `replay.decodedAt`): names the file to load. */
+  readonly version = input.required<string>();
+  /** The two teams' names, the first team's first. */
+  readonly teamNames = input<readonly string[]>(['Team 1', 'Team 2']);
+
+  readonly replay = this.store.replay;
+  readonly state = this.store.state;
+  readonly speeds = replaySpeeds;
+
+  /** Where playback is, in ticks. */
+  readonly tick = signal(0);
+  readonly playing = signal(false);
+  readonly speed = signal<number>(1);
+  readonly names = signal(true);
+  readonly trails = signal(true);
+  /** The player picked in the list; null for none. */
+  readonly selected = signal<number | null>(null);
+
+  private readonly court = viewChild<ElementRef<HTMLCanvasElement>>('court');
+  /** The canvas's size on the page, in CSS pixels. */
+  private readonly size = signal({ width: 0, height: 0 });
+
+  /** The court's shape, which the canvas keeps. */
+  readonly aspect = computed(() => { const replay = this.replay(); return replay ? courtAspect(replay) : 4 / 3; });
+  /** The match's length and where playback is, in seconds from the match's start: the slider's range and value. */
+  readonly duration = computed(() => { const replay = this.replay(); return replay ? (replay.end - replay.start) / replay.tickRate : 0; });
+  readonly seconds = computed(() => { const replay = this.replay(); return replay ? Math.max(0, (this.tick() - replay.start) / replay.tickRate) : 0; });
+  readonly clock = computed(() => { const replay = this.replay(); return replay ? clock(replay, this.tick()) : '0:00'; });
+  readonly length = computed(() => { const replay = this.replay(); return replay ? clock(replay, replay.end) : '0:00'; });
+  readonly atEnd = computed(() => { const replay = this.replay(); return !!replay && this.tick() >= replay.end; });
+
+  /** Each team with its score as it stood at this moment, the first team first. */
+  readonly sides = computed(() => {
+    const replay = this.replay();
+    const names = this.teamNames();
+    return [0, 1].map(team => ({ team, name: names[team] ?? `Team ${team + 1}`, score: replay ? scoreAt(replay, team, this.tick()) : 0 }));
+  });
+
+  /** Every player, with whether they are alive at this moment. */
+  readonly roster = computed(() => {
+    const replay = this.replay();
+    const tick = this.tick();
+    return (replay?.players ?? []).map(player => ({ player, alive: lifeAt(player, tick) !== null }));
+  });
+
+  /** The last few kills, newest first. */
+  readonly feed = computed(() => {
+    const replay = this.replay();
+    return replay ? recentKills(replay, this.tick(), feedSeconds).slice(0, feedLines).map(kill => feedLine(replay, kill)) : [];
+  });
+
+  /** What a screen reader hears of the court: the moment, the score and who is alive. */
+  readonly description = computed(() => {
+    const [first, second] = this.sides();
+    const alive = this.roster().filter(r => r.alive).length;
+    return `The court from above at ${this.clock()}: ${first.name} ${first.score}, ${second.name} ${second.score}; ${alive} of ${this.roster().length} players alive.`;
+  });
+
+  constructor() {
+    this.store.request.use(computed(() => ({ matchID: this.matchID(), version: this.version() })));
+
+    // A replay just loaded starts at the match's first moment, stopped
+    effect(() => {
+      const replay = this.replay();
+      if (!replay) return;
+      untracked(() => {
+        this.playing.set(false);
+        this.tick.set(replay.start);
+      });
+    });
+
+    // The court, drawn again whenever the moment, the options or the canvas's size change
+    effect(() => {
+      const replay = this.replay();
+      const canvas = this.court()?.nativeElement;
+      const { width, height } = this.size();
+      const tick = this.tick();
+      const options = { names: this.names(), trails: this.trails(), selected: this.selected() };
+      if (!replay || !canvas || width === 0 || height === 0) return;
+      const ratio = globalThis.devicePixelRatio || 1;
+      if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+        canvas.width = Math.round(width * ratio);
+        canvas.height = Math.round(height * ratio);
+      }
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      drawCourt(ctx, width, height, replay, tick, readHudColors(canvas), options);
+    });
+
+    // Playback: each frame moves the moment on by the time since the last one
+    effect(onCleanup => {
+      if (!this.playing()) return;
+      let last = performance.now();
+      let frame = 0;
+      const advance = (now: number) => {
+        const replay = untracked(this.replay);
+        if (!replay) return;
+        const next = Math.min(replay.end, untracked(this.tick) + ((now - last) / 1000) * replay.tickRate * untracked(this.speed));
+        last = now;
+        this.tick.set(next);
+        if (next >= replay.end) {
+          this.playing.set(false);
+          return;
+        }
+        frame = requestAnimationFrame(advance);
+      };
+      frame = requestAnimationFrame(advance);
+      onCleanup(() => cancelAnimationFrame(frame));
+    });
+
+    // The canvas's size follows the page (never on the server: there is no canvas to measure)
+    afterNextRender(() => {
+      const observer = new ResizeObserver(entries => {
+        const box = entries.at(-1)?.contentRect;
+        if (box) this.size.set({ width: box.width, height: box.height });
+      });
+      const watch = effect(() => {
+        const canvas = this.court()?.nativeElement;
+        observer.disconnect();
+        if (canvas) observer.observe(canvas);
+      }, { injector: this.injector });
+      this.destroyRef.onDestroy(() => { watch.destroy(); observer.disconnect(); });
+    });
+  }
+
+  /** Plays, pauses, or plays again from the start when the replay has run out. */
+  togglePlay(): void {
+    const replay = this.replay();
+    if (!replay) return;
+    if (!this.playing() && this.atEnd())
+      this.tick.set(replay.start);
+    this.playing.update(playing => !playing);
+  }
+
+  /** Moves playback to `seconds` into the match. */
+  seek(seconds: number): void {
+    const replay = this.replay();
+    if (!replay || !Number.isFinite(seconds)) return;
+    this.tick.set(Math.min(replay.end, Math.max(replay.start, replay.start + seconds * replay.tickRate)));
+  }
+
+  /** The slider moved. */
+  onSeek(event: Event): void {
+    this.seek(Number((event.target as HTMLInputElement).value));
+  }
+
+  skip(direction: 1 | -1): void {
+    this.seek(this.seconds() + direction * skipSeconds);
+  }
+
+  /** Picks a player (drawn larger, with their name), or lets go of the one picked. */
+  select(player: number): void {
+    this.selected.update(selected => selected === player ? null : player);
+  }
+}

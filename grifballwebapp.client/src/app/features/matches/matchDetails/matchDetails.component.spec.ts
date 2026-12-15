@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, DeferBlockState, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
@@ -186,6 +186,31 @@ describe('MatchDetailsComponent', () => {
     const chart = el.querySelector('section[aria-labelledby="md-head-to-head"] app-chart');
     expect(chart?.getAttribute('aria-label')).toBe('Head to head, Red Rampage against Team 2: Goals 6 to 0, Kills 24 to 0, Deaths 10 to 0, '
       + 'Assists 8 to 0, Damage /100 40 to 0, Melee kills 18 to 0, Medals 2 to 0');
+  });
+
+  it('offers the replay of a match that has one, under the sides\' names, and none otherwise', async () => {
+    httpMock.expectOne(URL).flush(apiMatch({ replay: { format: 1, decodedAt: '2026-10-30T23:40:00Z' } }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const section = el.querySelector('section[aria-labelledby="md-replay"]');
+    expect(section?.querySelector('h2')?.textContent).toBe('Replay');
+    expect(fixture.componentInstance.sideNames()).toEqual(['Red Rampage', 'Team 2']);
+    // The viewer's code loads when the section is scrolled to: here, at once
+    const [viewer] = await fixture.getDeferBlocks();
+    await viewer.render(DeferBlockState.Complete);
+    fixture.detectChanges();
+    expect(section?.querySelector('app-match-replay')).not.toBeNull();
+    httpMock.expectOne(r => r.urlWithParams === URL + '/replay?v=2026-10-30T23:40:00Z').flush(new Blob(), { status: 404, statusText: 'Not Found' });
+  });
+
+  it('offers no replay for a match without one', async () => {
+    httpMock.expectOne(URL).flush(apiMatch());
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(el.querySelector('section[aria-labelledby="md-replay"]')).toBeNull();
+    expect(parseMatchDetails(apiMatch())!.replay).toBeNull();
   });
 
   it('draws no head to head for a match without two teams', async () => {

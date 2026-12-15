@@ -51,6 +51,17 @@
           </div>
         </section>
 
+        @if (match.replay; as replay) {
+          <section class="hud-section md-replay hud-panel hud-panel--soft" aria-labelledby="md-replay">
+            <h2 id="md-replay" class="hud-h2">Replay</h2>
+            @defer (on viewport) {
+              <app-match-replay [matchID]="match.matchID" [version]="replay.decodedAt" [teamNames]="sideNames()" />
+            } @placeholder {
+              <app-skeleton label="the replay" shape="block" height="420px" />
+            }
+          </section>
+        }
+
         @if (headToHead(); as h) {
           <section class="hud-section md-chart hud-panel hud-panel--soft" aria-labelledby="md-head-to-head">
             <h2 id="md-head-to-head" class="hud-h2">Head to head</h2>

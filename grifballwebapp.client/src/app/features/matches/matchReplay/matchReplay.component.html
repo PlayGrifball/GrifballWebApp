@@ -1,0 +1,81 @@
+@let loaded = replay();
+@switch (state()) {
+  @case ('loading') {
+    <app-skeleton label="the replay" shape="block" height="420px" />
+  }
+  @case ('error') {
+    <p class="hud-empty hud-empty--error" role="alert">Could not load the replay right now.</p>
+  }
+  @default {
+    @if (loaded) {
+      <div class="mr">
+        <div class="mr-score" aria-live="off">
+          @for (side of sides(); track side.team) {
+            <span class="mr-score__side" [class.mr-score__side--first]="side.team === 0" [class.mr-score__side--second]="side.team === 1">
+              <span class="mr-score__name">{{side.name}}</span>
+              <span class="mr-score__points">{{side.score}}</span>
+            </span>
+          }
+          <span class="mr-score__clock">{{clock()}} / {{length()}}</span>
+        </div>
+
+        <canvas #court class="mr-court" role="img" [attr.aria-label]="description()" [style.aspect-ratio]="aspect()"></canvas>
+
+        <div class="mr-controls">
+          <button type="button" class="hud-btn hud-btn--primary mr-play" (click)="togglePlay()">{{playing() ? 'Pause' : atEnd() ? 'Play again' : 'Play'}}</button>
+          <button type="button" class="hud-btn" (click)="skip(-1)" aria-label="Back 10 seconds">−10 s</button>
+          <button type="button" class="hud-btn" (click)="skip(1)" aria-label="Forward 10 seconds">+10 s</button>
+          <input class="mr-seek" type="range" min="0" [max]="duration()" step="0.1" [value]="seconds()" (input)="onSeek($event)"
+            aria-label="Position in the match" [attr.aria-valuetext]="clock() + ' of ' + length()" />
+        </div>
+
+        <div class="mr-options">
+          <div class="mr-speeds" role="group" aria-label="Playback speed">
+            @for (option of speeds; track option) {
+              <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="speed() === option" (click)="speed.set(option)">{{option}}×</button>
+            }
+          </div>
+          <label class="mr-check"><input type="checkbox" [checked]="names()" (change)="names.set(!names())" /> Names</label>
+          <label class="mr-check"><input type="checkbox" [checked]="trails()" (change)="trails.set(!trails())" /> Trails</label>
+        </div>
+
+        <div class="mr-below">
+          <ul class="mr-roster" aria-label="Players">
+            @for (entry of roster(); track entry.player.id) {
+              <li>
+                <button type="button" class="mr-player" [class.mr-player--first]="entry.player.team === 0" [class.mr-player--second]="entry.player.team === 1"
+                  [class.mr-player--dead]="!entry.alive" [attr.aria-pressed]="selected() === entry.player.id" (click)="select(entry.player.id)">
+                  <span class="mr-player__dot" aria-hidden="true"></span>
+                  <span class="mr-player__name">{{entry.player.name}}</span>
+                  @if (!entry.alive) {
+                    <span class="mr-player__state">down</span>
+                  }
+                </button>
+              </li>
+            }
+          </ul>
+
+          <ol class="mr-feed" aria-label="Recent kills">
+            @for (line of feed(); track line.tick + '-' + line.victim?.id) {
+              <li class="mr-feed__line">
+                @if (line.killer) {
+                  <span [class.mr-first]="line.killer.team === 0" [class.mr-second]="line.killer.team === 1">{{line.killer.name}}</span>
+                  <span class="mr-feed__verb">killed</span>
+                }
+                <span [class.mr-first]="line.victim?.team === 0" [class.mr-second]="line.victim?.team === 1">{{line.victim?.name ?? 'A player'}}</span>
+                @if (!line.killer) {
+                  <span class="mr-feed__verb">died</span>
+                }
+                @if (line.weapon) {
+                  <span class="mr-feed__weapon">· {{line.weapon}}</span>
+                }
+              </li>
+            } @empty {
+              <li class="mr-feed__line mr-feed__line--none">No kills in the last few seconds.</li>
+            }
+          </ol>
+        </div>
+      </div>
+    }
+  }
+}

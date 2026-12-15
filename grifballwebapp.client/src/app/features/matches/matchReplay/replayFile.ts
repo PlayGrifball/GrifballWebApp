@@ -1,0 +1,284 @@
+/**
+ * A match's replay file (GET /api/matches/{matchID}/replay), as the film decoder writes it, and what a viewer asks of
+ * it: who is where at a moment, who has the ball, and the score. Times are ticks (60 a second from the film's first
+ * frame), positions feet (x and y the ground, z up), angles radians from +x toward +y.
+ */
+
+/** The replay format this viewer reads. */
+export const replayFormat = 1;
+
+/** The replay file's JSON. Columns of a life hold a first value and then changes (t, x, y, z) or each value (yaw, pitch). */
+export interface ReplayFile {
+  format: number,
+  film: { tick_rate: number, end: number, match_start?: number, variant?: string },
+  map: { asset_id?: string, version_id?: string, level?: string, coordinates?: string },
+  units: { position: number, angle: number },
+  /** [min x, min y, min z, max x, max y, max z], in feet. */
+  bounds: number[],
+  players: ReplayFilePlayer[],
+  lives: ReplayFileLife[],
+  kills: ReplayKill[],
+  actions: { jump: number[][], melee: number[][], thrust: number[][], sprint: number[][] },
+  weapons: { tick: number, player: number, weapon?: string }[],
+  ball: { carries: number[][], loose: { from: number, to?: number, at: number[] }[] },
+  score: { teams: number[][], rounds: number[] },
+}
+
+export interface ReplayFilePlayer {
+  id: number,
+  xuid?: string,
+  name?: string,
+  team?: number,
+  bot?: boolean,
+}
+
+export interface ReplayFileLife {
+  player: number,
+  death?: number,
+  t: number[],
+  x: number[],
+  y: number[],
+  z?: number[],
+  yaw?: number[],
+  pitch?: number[],
+  vitals?: number[][],
+}
+
+export interface ReplayKill {
+  tick: number,
+  victim: number,
+  killer?: number,
+  assist?: number,
+  cause?: string,
+  weapon?: string,
+  at?: number[],
+  suicide?: boolean,
+  betrayal?: boolean,
+  unscored?: boolean,
+}
+
+/** A life ready to read: its samples' ticks and positions in feet, its aim in radians. */
+export interface ReplayLife {
+  player: number,
+  /** The tick the player died on; undefined when the life ran to the film's end. */
+  death?: number,
+  t: Float64Array,
+  x: Float64Array,
+  y: Float64Array,
+  /** Null when the film has no heights for the life. */
+  z: Float64Array | null,
+  /** Null when the film has no aim for the life. */
+  yaw: Float64Array | null,
+}
+
+export interface ReplayPlayer {
+  id: number,
+  name: string,
+  /** 0 or 1; null for someone on no team (a spectator). */
+  team: number | null,
+  xuid: string | null,
+  /** The player's lives, in order. */
+  lives: ReplayLife[],
+}
+
+/** A replay ready to draw. */
+export interface Replay {
+  /** Ticks a second. */
+  tickRate: number,
+  /** The tick the match starts on (after the intro), and the film's last. */
+  start: number,
+  end: number,
+  /** The box every position lies in, in feet. */
+  bounds: { minX: number, minY: number, maxX: number, maxY: number },
+  /** The players who were on a team, by team then name. */
+  players: ReplayPlayer[],
+  kills: ReplayKill[],
+  /** Who had the ball: the player, and the first and last tick. */
+  carries: { player: number, from: number, to: number }[],
+  /** The ball lying on the court. */
+  loose: { from: number, to: number, x: number, y: number }[],
+  /** Each team's score where it changes, in tick order. */
+  scores: { tick: number, team: number, score: number }[],
+  /** The level the map is built on, when the film names it. */
+  level: string | null,
+  /** The team whose end is the low-x one (the left of the court as drawn): where its players first stand. Null when the film doesn't tell. */
+  lowEnd: number | null,
+}
+
+/** Where a player is at a moment. */
+export interface PlayerMoment {
+  player: ReplayPlayer,
+  x: number,
+  y: number,
+  z: number | null,
+  /** Which way they aim; null when the film doesn't say. */
+  yaw: number | null,
+  hasBall: boolean,
+}
+
+function sums(column: number[], unit = 1): Float64Array {
+  const out = new Float64Array(column.length);
+  let value = 0;
+  for (let i = 0; i < column.length; i++) {
+    value += column[i];
+    out[i] = value * unit;
+  }
+  return out;
+}
+
+function scaled(column: number[], unit: number): Float64Array {
+  return Float64Array.from(column, v => v * unit);
+}
+
+/** Whether a column has a value for every sample of a life. */
+function whole(column: number[] | undefined, samples: number): column is number[] {
+  return column?.length === samples && samples > 0;
+}
+
+/**
+ * The replay a file holds, ready to draw. Throws for a file in a format this viewer doesn't read (a newer decoder's:
+ * the page is older than the file).
+ */
+export function readReplay(file: ReplayFile): Replay {
+  if (file.format !== replayFormat)
+    throw new Error(`Replay format ${file.format} is not one this page reads`);
+
+  const position = file.units.position;
+  const players = new Map<number, ReplayPlayer>();
+  for (const p of file.players) {
+    if (p.team === undefined) continue;
+    players.set(p.id, { id: p.id, name: p.name ?? `Player ${p.id + 1}`, team: p.team, xuid: p.xuid ?? null, lives: [] });
+  }
+  for (const life of file.lives) {
+    const player = players.get(life.player);
+    if (!player || life.t.length < 2) continue;
+    const samples = life.t.length;
+    player.lives.push({
+      player: life.player,
+      death: life.death,
+      t: sums(life.t),
+      x: sums(life.x, position),
+      y: sums(life.y, position),
+      z: whole(life.z, samples) ? sums(life.z, position) : null,
+      yaw: whole(life.yaw, samples) ? scaled(life.yaw, file.units.angle) : null,
+    });
+  }
+  for (const player of players.values())
+    player.lives.sort((a, b) => a.t[0] - b.t[0]);
+
+  const [minX, minY, , maxX, maxY] = file.bounds;
+  const sorted = [...players.values()].sort((a, b) => (a.team ?? 9) - (b.team ?? 9) || a.name.localeCompare(b.name));
+  return {
+    tickRate: file.film.tick_rate,
+    start: file.film.match_start ?? 0,
+    end: file.film.end,
+    bounds: { minX, minY, maxX, maxY },
+    players: sorted,
+    kills: file.kills,
+    carries: file.ball.carries.map(([player, from, to]) => ({ player, from, to })),
+    loose: file.ball.loose.map(l => ({ from: l.from, to: l.to ?? file.film.end, x: l.at[0], y: l.at[1] })),
+    scores: file.score.teams.map(([tick, team, score]) => ({ tick, team, score })).sort((a, b) => a.tick - b.tick),
+    level: file.map.level ?? null,
+    lowEnd: lowEnd(sorted),
+  };
+}
+
+/** The team that starts at the low-x end: the one whose players' first positions are, on average, further that way. */
+function lowEnd(players: ReplayPlayer[]): number | null {
+  const start = (team: number) => {
+    const first = players.filter(p => p.team === team && p.lives.length > 0).map(p => p.lives[0].x[0]);
+    return first.length > 0 ? first.reduce((sum, x) => sum + x, 0) / first.length : null;
+  };
+  const [first, second] = [start(0), start(1)];
+  if (first === null || second === null || first === second) return null;
+  return first < second ? 0 : 1;
+}
+
+/** The last index of `ticks` at or before `tick`; -1 when all are after it. */
+function indexAt(ticks: Float64Array, tick: number): number {
+  let low = 0;
+  let high = ticks.length - 1;
+  if (ticks[0] > tick) return -1;
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    if (ticks[mid] <= tick) low = mid;
+    else high = mid - 1;
+  }
+  return low;
+}
+
+/** The life a player is living at a tick; null between lives. */
+export function lifeAt(player: ReplayPlayer, tick: number): ReplayLife | null {
+  for (const life of player.lives) {
+    const first = life.t[0];
+    const last = life.t[life.t.length - 1];
+    if (tick < first) return null;
+    if (tick <= last) return life;
+  }
+  return null;
+}
+
+/** An angle between two, a fraction of the way along the shorter turn. */
+function turn(from: number, to: number, fraction: number): number {
+  let delta = (to - from) % (2 * Math.PI);
+  if (delta > Math.PI) delta -= 2 * Math.PI;
+  if (delta < -Math.PI) delta += 2 * Math.PI;
+  return from + delta * fraction;
+}
+
+/** Where everyone alive is at a tick: between two samples, a straight line from one to the next. */
+export function momentsAt(replay: Replay, tick: number): PlayerMoment[] {
+  const carrier = carrierAt(replay, tick);
+  const out: PlayerMoment[] = [];
+  for (const player of replay.players) {
+    const life = lifeAt(player, tick);
+    if (!life) continue;
+    const i = indexAt(life.t, tick);
+    const next = Math.min(i + 1, life.t.length - 1);
+    const span = life.t[next] - life.t[i];
+    const fraction = span > 0 ? (tick - life.t[i]) / span : 0;
+    const between = (column: Float64Array) => column[i] + (column[next] - column[i]) * fraction;
+    out.push({
+      player,
+      x: between(life.x),
+      y: between(life.y),
+      z: life.z ? between(life.z) : null,
+      yaw: life.yaw ? turn(life.yaw[i], life.yaw[next], fraction) : null,
+      hasBall: carrier === player.id,
+    });
+  }
+  return out;
+}
+
+/** Who has the ball at a tick: their player ID, or null. */
+export function carrierAt(replay: Replay, tick: number): number | null {
+  return replay.carries.find(c => c.from <= tick && tick <= c.to)?.player ?? null;
+}
+
+/** Where the ball lies at a tick, when nobody has it; null when someone does, or the film doesn't say. */
+export function looseBallAt(replay: Replay, tick: number): { x: number, y: number } | null {
+  const loose = replay.loose.find(l => l.from <= tick && tick < l.to);
+  return loose ? { x: loose.x, y: loose.y } : null;
+}
+
+/** A team's score at a tick. */
+export function scoreAt(replay: Replay, team: number, tick: number): number {
+  let score = 0;
+  for (const change of replay.scores) {
+    if (change.tick > tick) break;
+    if (change.team === team) score = change.score;
+  }
+  return score;
+}
+
+/** The kills of the `seconds` before a tick, newest first. */
+export function recentKills(replay: Replay, tick: number, seconds: number): ReplayKill[] {
+  const from = tick - seconds * replay.tickRate;
+  return replay.kills.filter(k => k.tick <= tick && k.tick > from).reverse();
+}
+
+/** Seconds into the match at a tick, as m:ss (0:00 during the intro). */
+export function clock(replay: Replay, tick: number): string {
+  const seconds = Math.max(0, Math.floor((tick - replay.start) / replay.tickRate));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}

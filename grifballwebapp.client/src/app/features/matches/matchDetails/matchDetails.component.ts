@@ -10,6 +10,7 @@ import { MatchDetailsStore } from './matchDetails.store';
 import { ChartComponent } from '@shared/charts/chart.component';
 import { describeSides, headToHeadOption, matchSideStats } from '../matchCharts';
 import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.component';
+import { MatchReplayComponent } from '../matchReplay/matchReplay.component';
 
 /** A team's name on the page: its season team's, or Infinite's side when the game was not reported. */
 export function teamName(team: MatchDetailsTeamDto): string {
@@ -49,7 +50,7 @@ export function describeMatch(match: MatchDetailsDto): PageDescription {
  */
 @Component({
   selector: 'app-match-details',
-  imports: [ProfilePictureComponent, RouterModule, DatePipe, DecimalPipe, ToDatePipe, SkeletonComponent, SourceButtonComponent, ChartComponent],
+  imports: [ProfilePictureComponent, RouterModule, DatePipe, DecimalPipe, ToDatePipe, SkeletonComponent, SourceButtonComponent, ChartComponent, MatchReplayComponent],
   templateUrl: './matchDetails.component.html',
   styleUrl: './matchDetails.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -66,6 +67,8 @@ export class MatchDetailsComponent {
 
   /** The two sides for the scoreboard: the first team on the left (red), the second on the right (blue). */
   readonly sides = computed(() => this.details()?.teams ?? []);
+  /** The sides' names, in team ID order: what the replay calls its two teams. */
+  readonly sideNames = computed(() => this.sides().map(teamName));
   /** The two teams head to head, stat by stat, and in words: a match of two teams only. */
   readonly headToHead = computed(() => {
     const teams = this.details()?.teams;
