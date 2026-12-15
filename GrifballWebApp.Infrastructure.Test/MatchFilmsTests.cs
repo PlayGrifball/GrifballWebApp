@@ -513,6 +513,8 @@ public class MatchFilmsTests : SqliteContextFixture
         {
             Assert.That(MatchFilmJob.Key.Name, Is.EqualTo("match-films"));
             Assert.That(MatchFilmJob.Definition.Key, Is.EqualTo(MatchFilmJob.Key));
+            var trigger = MatchFilmJob.Definition.DefaultSchedule(TriggerBuilder.Create().ForJob(MatchFilmJob.Key), Start).Build();
+            Assert.That(trigger.StartTimeUtc, Is.EqualTo(Start.AddMinutes(6)), "Its first run, a few minutes after a worker starts");
             Assert.That((report!.Result, report.Summary), Is.EqualTo((JobRunResult.Succeeded,
                 "1 films saved, 0 not at Halo, 0 to try again; 1 decoded, 0 in a version the decoder doesn't read, 0 failed")));
         }

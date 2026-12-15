@@ -61,6 +61,9 @@ describe('replayFile', () => {
     file.lives[0].yaw = [600, -600];
     const turning = momentsAt(readReplay(file), 1200)[0];
     expect(Math.abs(turning.yaw!)).toBeGreaterThan(3);
+    // And the same the other way round
+    file.lives[0].yaw = [-600, 600];
+    expect(Math.abs(momentsAt(readReplay(file), 1200)[0].yaw!)).toBeGreaterThan(3);
   });
 
   it('shows only who is alive: nobody before their first life, between lives or after their last sample', () => {

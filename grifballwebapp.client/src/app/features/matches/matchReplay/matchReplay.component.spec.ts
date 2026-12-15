@@ -26,6 +26,9 @@ describe('MatchReplayComponent', () => {
 
   const element = () => fixture.nativeElement as HTMLElement;
   const text = (selector: string) => element().querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim();
+  /** The text of each element matching `selector`, in order. */
+  const texts = (selector: string) => [...element().querySelectorAll(selector)].map(e => e.textContent?.replace(/\s+/g, ' ').trim());
+  const scoreParts = '.mr-score__name, .mr-score__points, .mr-score__clock';
   const button = (label: string) => [...element().querySelectorAll('button')].find(b => b.textContent?.trim() === label)!;
 
   /** Answers the replay's request and waits for the page to show it. */
@@ -57,9 +60,29 @@ describe('MatchReplayComponent', () => {
     expect(element().querySelector('app-skeleton')).toBeNull();
     const court = element().querySelector('canvas.mr-court')!;
     expect(court.getAttribute('aria-label')).toBe('The court from above at 0:00: Red Rampage 0, Blue Bombers 0; 2 of 2 players alive.');
-    expect(text('.mr-score')).toBe('Red Rampage 0 Blue Bombers 0 0:00 / 0:20');
+    expect(texts(scoreParts)).toEqual(['Red Rampage', '0', 'Blue Bombers', '0', '0:00 / 0:20']);
     expect(button('Play')).toBeDefined();
     expect(component.tick()).toBe(600);
+  });
+
+  it('draws the court once the canvas has a size, and again when the moment changes', async () => {
+    const drawn = spyOn(CanvasRenderingContext2D.prototype, 'clearRect').and.callThrough();
+    document.body.appendChild(element());
+    try {
+      await load();
+      // The canvas is measured a frame after it is on the page
+      await new Promise(resolve => setTimeout(resolve, 100));
+      await fixture.whenStable();
+      const first = drawn.calls.count();
+      expect(first).toBeGreaterThan(0);
+      const canvas = element().querySelector('canvas')!;
+      expect(canvas.width).toBeGreaterThan(0);
+
+      await seek(5);
+      expect(drawn.calls.count()).toBeGreaterThan(first);
+    } finally {
+      element().remove();
+    }
   });
 
   it('says so when the replay cannot be loaded', async () => {
@@ -78,10 +101,10 @@ describe('MatchReplayComponent', () => {
 
     await seek(12);
 
-    expect(text('.mr-score')).toBe('Red Rampage 1 Blue Bombers 0 0:12 / 0:20');
+    expect(texts(scoreParts)).toEqual(['Red Rampage', '1', 'Blue Bombers', '0', '0:12 / 0:20']);
     expect(element().querySelector('input.mr-seek')!.getAttribute('aria-valuetext')).toBe('0:12 of 0:20');
-    expect([...element().querySelectorAll('.mr-player')].map(p => p.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['Ana', 'Bo down']);
-    expect(text('.mr-feed')).toBe('Ana killed Bo · Gravity Hammer');
+    expect(texts('.mr-player__name, .mr-player__state')).toEqual(['Ana', 'Bo', 'down']);
+    expect(texts('.mr-feed__line > span')).toEqual(['Ana', 'killed', 'Bo', '· Gravity Hammer']);
     expect(element().querySelector('canvas')!.getAttribute('aria-label')).toContain('1 of 2 players alive');
   });
 
@@ -91,7 +114,7 @@ describe('MatchReplayComponent', () => {
 
     await seek(19);
 
-    expect(text('.mr-feed')).toBe('Ana died');
+    expect(texts('.mr-feed__line > span')).toEqual(['Ana', 'died']);
   });
 
   it('skips ten seconds either way, never past the match\'s ends', async () => {

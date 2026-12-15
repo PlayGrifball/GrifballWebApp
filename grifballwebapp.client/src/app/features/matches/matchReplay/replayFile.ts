@@ -194,11 +194,10 @@ function lowEnd(players: ReplayPlayer[]): number | null {
   return first < second ? 0 : 1;
 }
 
-/** The last index of `ticks` at or before `tick`; -1 when all are after it. */
+/** The last index of `ticks` at or before `tick`, which is not before the first of them. */
 function indexAt(ticks: Float64Array, tick: number): number {
   let low = 0;
   let high = ticks.length - 1;
-  if (ticks[0] > tick) return -1;
   while (low < high) {
     const mid = (low + high + 1) >> 1;
     if (ticks[mid] <= tick) low = mid;

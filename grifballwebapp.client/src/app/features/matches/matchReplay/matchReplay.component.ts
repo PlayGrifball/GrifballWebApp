@@ -133,19 +133,19 @@ export class MatchReplayComponent {
         canvas.height = Math.round(height * ratio);
       }
       const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      drawCourt(ctx, width, height, replay, tick, readHudColors(canvas), options);
+      if (ctx) {
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+        drawCourt(ctx, width, height, replay, tick, readHudColors(canvas), options);
+      }
     });
 
     // Playback: each frame moves the moment on by the time since the last one
     effect(onCleanup => {
-      if (!this.playing()) return;
+      const replay = this.replay();
+      if (!this.playing() || !replay) return;
       let last = performance.now();
       let frame = 0;
       const advance = (now: number) => {
-        const replay = untracked(this.replay);
-        if (!replay) return;
         const next = Math.min(replay.end, untracked(this.tick) + ((now - last) / 1000) * replay.tickRate * untracked(this.speed));
         last = now;
         this.tick.set(next);

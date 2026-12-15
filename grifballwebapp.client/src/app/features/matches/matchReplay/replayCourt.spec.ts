@@ -51,6 +51,15 @@ describe('replayCourt', () => {
     expect(ctx.lineTo).toHaveBeenCalled();
   });
 
+  it('ends a trail where the life began', () => {
+    // Bo's second life began at tick 1500: ten ticks on there is no second of path behind him
+    const early = context();
+    drawCourt(early, 1000, 800, replay, 1510, colors, { names: false, trails: true, selected: null });
+    const later = context();
+    drawCourt(later, 1000, 800, replay, 1700, colors, { names: false, trails: true, selected: null });
+    expect((early.lineTo as jasmine.Spy).calls.count()).toBeLessThan((later.lineTo as jasmine.Spy).calls.count());
+  });
+
   it('draws no names or trails when they are turned off, but the picked player\'s name always', () => {
     const ctx = context();
     drawCourt(ctx, 1000, 800, replay, 1000, colors, { names: false, trails: false, selected: null });
