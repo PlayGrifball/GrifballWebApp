@@ -15,6 +15,13 @@ export interface MatchDetailsDto {
   teams: MatchDetailsTeamDto[],
   /** Every medal earned in the match, most earned first. */
   medals: MatchDetailsMedalDto[],
+  /** The replay decoded from the match's theater film: its format, and when it was decoded (which names the file). Null without one. */
+  replay: MatchDetailsReplayDto | null,
+}
+
+export interface MatchDetailsReplayDto {
+  format: number,
+  decodedAt: string,
 }
 
 export interface MatchDetailsSeasonMatchDto {
@@ -121,5 +128,6 @@ export function parseMatchDetails(raw: ApiMatchDetailsDto | null): MatchDetailsD
       })),
     })),
     medals: raw.medals ?? [],
+    replay: raw.replay ?? null,
   };
 }
