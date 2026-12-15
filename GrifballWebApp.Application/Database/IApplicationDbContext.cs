@@ -24,6 +24,7 @@ public interface IApplicationDbContext
     DbSet<AvailabilityOption> Availability { get; }
     DbSet<GameVersion> GameVersions { get; }
     DbSet<Match> Matches { get; }
+    DbSet<MatchFilm> MatchFilms { get; }
     DbSet<RecordedGame> RecordedGames { get; }
     DbSet<Medal> Medals { get; }
     DbSet<MedalDifficulty> MedalDifficulties { get; }

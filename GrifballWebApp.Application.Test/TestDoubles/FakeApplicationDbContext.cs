@@ -89,6 +89,7 @@ internal sealed class FakeApplicationDbContext :
     public DbSet<AvailabilityOption> Availability { get; set; } = null!;
     public DbSet<GameVersion> GameVersions { get; set; } = null!;
     public DbSet<Match> Matches { get; set; } = null!;
+    public DbSet<MatchFilm> MatchFilms { get; set; } = null!;
     public DbSet<PlayerStrike> PlayerStrikes { get; set; } = null!;
     public DbSet<MmrAdjustment> MmrAdjustments { get; set; } = null!;
     public DbSet<MmrChange> MmrChanges { get; set; } = null!;
@@ -163,6 +164,9 @@ internal sealed class FakeApplicationDbContext :
         builder.ApplyConfiguration(new AvailabilityOptionConfiguration());
         builder.ApplyConfiguration(new GameVersionConfiguration());
         builder.ApplyConfiguration(new MatchConfiguration());
+        builder.ApplyConfiguration(new MatchFilmConfiguration());
+        builder.ApplyConfiguration(new MatchFilmChunkConfiguration());
+        builder.ApplyConfiguration(new MatchReplayConfiguration());
         builder.ApplyConfiguration(new PlayerStrikeConfiguration());
         builder.ApplyConfiguration(new MmrAdjustmentConfiguration());
         builder.ApplyConfiguration(new MmrChangeConfiguration());
