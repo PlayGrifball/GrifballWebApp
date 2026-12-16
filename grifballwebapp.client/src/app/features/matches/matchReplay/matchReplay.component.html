@@ -25,13 +25,11 @@
         </div>
 
         @if (view() === '2d') {
-          <div class="mr-frame" role="img" [attr.aria-label]="description()">
-            <canvas #court class="mr-court" aria-hidden="true" [style.aspect-ratio]="aspect()"></canvas>
-          </div>
+          <canvas #court class="mr-court" [attr.aria-label]="description()" [style.aspect-ratio]="aspect()"></canvas>
         } @else if (sceneLost()) {
           <p class="hud-empty hud-empty--error" role="alert">The 3D view ran out of graphics memory. The 2D view still works.</p>
         } @else {
-          <canvas #stage class="mr-stage" role="application" tabindex="0" [attr.aria-label]="'3D view. ' + description()"></canvas>
+          <canvas #stage class="mr-stage" tabindex="0" [attr.aria-label]="'3D view. ' + description()"></canvas>
           <div class="mr-options">
             <div class="mr-speeds" role="group" aria-label="Camera">
               <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="camera() === 'orbit'" (click)="camera.set('orbit')">Court</button>
