@@ -15,6 +15,12 @@ const skipSeconds = 10;
 const feedSeconds = 8;
 const feedLines = 5;
 
+/**
+ * How a replay is watched: flat from above; the court in 3D with a figure for each player; or as in the game's theater,
+ * with each player's own Spartan.
+ */
+export type ReplayView = '2d' | '3d' | 'theater';
+
 /** A line of the kill feed: who killed whom, and with what. */
 export interface FeedLine {
   tick: number,
@@ -55,7 +61,7 @@ export class MatchReplayComponent {
   /** The two teams' names, the first team's first. */
   readonly teamNames = input<readonly string[]>(['Team 1', 'Team 2']);
 
-  /** The players who have an account, by their Xbox user ID: whose Spartans the 3D view can show. */
+  /** The players who have an account, by their Xbox user ID: whose Spartans the theater view shows. */
   readonly users = input<readonly ReplayUser[]>([]);
 
   /** The court the match was played on, when its map has been read: its goals and where the ball starts are drawn. */
@@ -74,16 +80,14 @@ export class MatchReplayComponent {
   /** The player picked in the list; null for none. */
   readonly selected = signal<number | null>(null);
 
-  /** Flat from above, or the court in 3D. */
-  readonly view = signal<'2d' | '3d'>('2d');
-  /** How the 3D view's camera is held. */
+  /** Flat from above, the court in 3D, or the theater. */
+  readonly view = signal<ReplayView>('2d');
+  /** How the 3D and theater views' camera is held. */
   readonly camera = signal<CameraMode>('orbit');
   /** Set when the browser took the 3D view's graphics away. */
   readonly sceneLost = signal(false);
-  /** Whether the players' own Spartans were asked for. */
-  readonly spartansAsked = signal(false);
   readonly spartansLoading = this.store.spartansLoading;
-  /** How many Spartans stand in the 3D view. */
+  /** How many Spartans stand in the theater view. */
   readonly spartansShown = signal(0);
 
   private readonly court = viewChild<ElementRef<HTMLCanvasElement>>('court');
@@ -167,7 +171,7 @@ export class MatchReplayComponent {
     effect(onCleanup => {
       const replay = this.replay();
       const canvas = this.stage()?.nativeElement;
-      if (this.view() !== '3d' || !replay || !canvas) return;
+      if (this.view() === '2d' || !replay || !canvas) return;
       let gone = false;
       let made: ReplayScene | null = null;
       void this.makeScene(canvas, replay, this.courtMarks(), readHudColors(canvas), () => this.sceneLost.set(true)).then(scene => {
@@ -195,12 +199,12 @@ export class MatchReplayComponent {
       scene.show(momentsAt(replay, this.tick()), looseBallAt(replay, this.tick()));
     });
 
-    // The players' own Spartans, each standing in for its figure as it loads
+    // In the theater, the players' own Spartans, each standing in for its figure as it loads
     effect(() => {
       const replay = this.replay();
       const scene = this.scene();
       const spartans = this.store.spartans();
-      if (!replay || !scene) return;
+      if (!replay || !scene || this.view() !== 'theater') return;
       for (const spartan of spartans) {
         const player = replay.players.find(p => p.xuid === spartan.xuid);
         if (!player) continue;
@@ -270,16 +274,12 @@ export class MatchReplayComponent {
     this.seek(this.seconds() + direction * skipSeconds);
   }
 
-  /** Turns to the flat view or the 3D one. */
-  show(view: '2d' | '3d'): void {
+  /** Turns to a view. The theater looks for the players' own Spartans (large files: only once it is turned to). */
+  show(view: ReplayView): void {
     this.sceneLost.set(false);
     this.view.set(view);
-  }
-
-  /** Asks for the players' own Spartans (large files: only when asked). */
-  showSpartans(): void {
-    this.spartansAsked.set(true);
-    this.store.spartanUsers.use(this.users);
+    if (view === 'theater')
+      this.store.spartanUsers.use(this.users);
   }
 
   /** Picks a player (drawn larger, with their name), or lets go of the one picked. */

@@ -285,15 +285,20 @@ describe('MatchReplayComponent', () => {
     expect(scenes[0].look).toHaveBeenCalledWith('orbit', 0);
   });
 
-  it('shows the players\' own Spartans when asked: only then are they looked for', async () => {
+  it('shows the players\' own Spartans in the theater: only there are they looked for', async () => {
     fixture.componentRef.setInput('users', [{ xuid: '1', userID: 7 }, { xuid: '2', userID: 8 }, { xuid: '9', userID: 9 }]);
     await load();
     await to3d();
     http.expectNone(r => r.url.includes('/spartan'));
+    expect(element().querySelector('.mr-spartans')).toBeNull();
 
-    button('Show Spartans').click();
+    button('Theater').click();
+    await fixture.whenStable();
     fixture.detectChanges();
-    expect(text('.mr-hint[aria-live]')).toBe('Looking for Spartans…');
+    // Another view, another scene: the 3D one is let go of
+    expect(scenes[0].dispose).toHaveBeenCalledTimes(1);
+    expect(element().querySelector('canvas.mr-stage')!.getAttribute('aria-label')).toContain('Theater view.');
+    expect(text('.mr-spartans')).toBe('Loading the players\' Spartans…');
     http.expectOne('/api/users/7/spartan').flush({ files: ['glb'], renderedAt: '2026-11-30T10:00:00Z' });
     // Bo has no model; the third account is nobody in this replay
     http.expectOne('/api/users/8/spartan').flush({ files: [], renderedAt: null });
@@ -303,15 +308,26 @@ describe('MatchReplayComponent', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(scenes[0].spartan.calls.allArgs()).toEqual([[0, '/api/users/7/spartan/glb?v=2026-11-30T10%3A00%3A00Z']]);
-    expect(text('.mr-hint[aria-live]')).toBe('1 Spartans shown');
+    expect(scenes[0].spartan).not.toHaveBeenCalled();
+    expect(scenes[1].spartan.calls.allArgs()).toEqual([[0, '/api/users/7/spartan/glb?v=2026-11-30T10%3A00%3A00Z']]);
+    expect(text('.mr-spartans')).toBe('1 of 2 players shown as their Spartan');
+
+    // Back in the 3D view everyone is a figure again: a new scene, given no Spartans
+    await to3d();
+    expect(scenes[2].spartan).not.toHaveBeenCalled();
   });
 
-  it('offers no Spartans when no player has an account', async () => {
+  it('shows figures in the theater when no player has an account', async () => {
     await load();
-    await to3d();
 
-    expect(button('Show Spartans').disabled).toBeTrue();
+    button('Theater').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    http.expectNone(r => r.url.includes('/spartan'));
+    expect(text('.mr-spartans')).toBe('0 of 2 players shown as their Spartan');
   });
 
   it('says so when the 3D view runs out of graphics memory, and turns back to the flat view', async () => {

@@ -22,6 +22,7 @@
         <div class="mr-views" role="group" aria-label="View">
           <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="view() === '2d'" (click)="show('2d')">2D</button>
           <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="view() === '3d'" (click)="show('3d')">3D</button>
+          <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="view() === 'theater'" (click)="show('theater')">Theater</button>
         </div>
 
         @if (view() === '2d') {
@@ -29,17 +30,15 @@
         } @else if (sceneLost()) {
           <p class="hud-empty hud-empty--error" role="alert">The 3D view ran out of graphics memory. The 2D view still works.</p>
         } @else {
-          <canvas #stage class="mr-stage" tabindex="0" [attr.aria-label]="'3D view. ' + description()"></canvas>
+          <canvas #stage class="mr-stage" tabindex="0" [attr.aria-label]="(view() === 'theater' ? 'Theater view. ' : '3D view. ') + description()"></canvas>
           <div class="mr-options">
             <div class="mr-speeds" role="group" aria-label="Camera">
               <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="camera() === 'orbit'" (click)="camera.set('orbit')">Court</button>
               <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="camera() === 'follow'" (click)="camera.set('follow')">Follow</button>
               <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="camera() === 'top'" (click)="camera.set('top')">Top</button>
             </div>
-            @if (!spartansAsked()) {
-              <button type="button" class="hud-btn" [disabled]="users().length === 0" (click)="showSpartans()">Show Spartans</button>
-            } @else {
-              <span class="mr-hint" aria-live="polite">{{spartansLoading() ? 'Looking for Spartans…' : spartansShown() + ' Spartans shown'}}</span>
+            @if (view() === 'theater') {
+              <span class="mr-hint mr-spartans" aria-live="polite">{{spartansLoading() ? 'Loading the players\' Spartans…' : spartansShown() + ' of ' + roster().length + ' players shown as their Spartan'}}</span>
             }
           </div>
           <p class="mr-hint">Drag to turn, scroll to zoom, W A S D to fly (click the view first). Follow stays on the player picked below.</p>

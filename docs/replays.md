@@ -71,8 +71,13 @@ Without the decoder (a development machine), films are still saved; the job's su
 
 ## On the match page
 
-A match with a replay has a Replay section (`features/matches/matchReplay`): a flat view of the court from above, and
-a 3D one (three.js, loaded when it is turned to). Both draw the same replay file (`GET matches/{matchID}/replay`) at
-one moment, moved by the same timeline, and the court's marks from the match's details (`replay.court`). The 3D view
-shows a figure for each player; "Show Spartans" stands the rendered Spartan of each player who has one in its place
-(their profile's model, with its textures made small).
+A match with a replay has a Replay section (`features/matches/matchReplay`) with three views of the same replay file
+(`GET matches/{matchID}/replay`), moved by one timeline, each drawing the court's marks from the match's details
+(`replay.court`):
+
+- **2D**: the court flat from above, on a canvas.
+- **3D**: the court in 3D (three.js, loaded when it is turned to) with a figure in the team's color for each player, so
+  jumps and launches show; the camera turns about the court, stays on a picked player, or looks straight down, and the
+  keys fly it.
+- **Theater**: the same scene with each player's own rendered Spartan in place of their figure (their profile's model,
+  with its textures made small), looked for when the view is turned to. A player without one keeps a figure.
