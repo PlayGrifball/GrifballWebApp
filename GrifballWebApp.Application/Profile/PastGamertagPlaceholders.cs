@@ -40,10 +40,6 @@ public static class PastGamertagPlaceholders
             {
                 return "That gamertag's placeholder account could not be merged into yours: " + e.Message + " Contact a commissioner.";
             }
-            catch (MergeDeniedToAccessTokenException e)
-            {
-                return e.Message;
-            }
         }
 
         var namesake = await matching.PlaceholderAsync(xboxUser.Gamertag, untiedOnly: true, ct);

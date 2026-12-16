@@ -9,11 +9,8 @@ namespace GrifballWebApp.Server.Mcp;
 /// <summary>
 /// Marks an action a personal access token may never call, whatever its scope or read-only flag: making, listing or revoking
 /// tokens, the account's password, email or linked logins, and deleting the account stay the browser's (or, for a
-/// password reset link, a one-time token's) own, never a stolen access token's. Merges are not marked this way: they
-/// are refused at the one place every merge path reaches regardless of which endpoint or tool started it
-/// (<see cref="GrifballWebApp.Application.Profile.UserMergeService.Merge"/>, <see cref="GrifballWebApp.Application.Profile.UserMergeAuditService.Undo"/>,
-/// both checking <c>ICurrentUserService.IsAccessToken</c>), since an attribute on just the REST actions let a merge
-/// reached through MCP, historical import or setting a gamertag onto a placeholder slip past it (#549 review).
+/// password reset link, a one-time token's) own, never a stolen access token's. Merges are a token's to do (audited, and
+/// undone on the User Merges page).
 /// </summary>
 [AttributeUsage(AttributeTargets.Method | AttributeTargets.Class)]
 public sealed class DenyAccessTokenAttribute : Attribute;

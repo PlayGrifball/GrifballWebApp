@@ -108,22 +108,21 @@ public class AccessTokenAuthorizationTests
     }
 
     /// <summary>
-    /// Every <see cref="GrifballWebApp.Server.Historical.HistoricalImportController"/> action that queues merge-capable
-    /// work (<see cref="DenyAccessTokenAttribute"/>, since the merge guard inside <c>UserMergeService.Merge</c> can't
-    /// catch it: the worker runs it with no request of its own) is denied; every other action on it stays allowed.
+    /// <see cref="GrifballWebApp.Server.Historical.HistoricalImportController"/> denies a token nothing: its imports can merge
+    /// placeholders, and a token may merge (audited, and undone on the User Merges page).
     /// </summary>
+    private static readonly string[] ImportsThatCanMerge = ["Import", "Preview", "ApplyPreview", "ApproveReview"];
+
     [Test]
-    public void HistoricalImportController_DeniesTheActionsThatQueueAMerge_AllowsTheRest()
+    public void HistoricalImportController_DeniesATokenNothing_TheImportsThatCanMergeIncluded()
     {
         var actions = Actions().Where(a => a.Controller == typeof(GrifballWebApp.Server.Historical.HistoricalImportController)).ToList();
         var denied = actions.Where(a => a.Method.GetCustomAttribute<DenyAccessTokenAttribute>(inherit: true) is not null).Select(a => a.Method.Name).ToList();
-        string[] expectedDenied = ["Import", "Preview", "ApplyPreview", "ApproveReview"];
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(actions, Is.Not.Empty);
-            Assert.That(denied, Is.EquivalentTo(expectedDenied));
-            Assert.That(actions.Select(a => a.Method.Name), Is.SupersetOf(expectedDenied), "the controller still has these actions");
+            Assert.That(actions.Select(a => a.Method.Name), Is.SupersetOf(ImportsThatCanMerge), "the controller still has these actions");
+            Assert.That(denied, Is.Empty);
         }
     }
 

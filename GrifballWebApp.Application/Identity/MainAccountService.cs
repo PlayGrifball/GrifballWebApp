@@ -224,10 +224,6 @@ public class MainAccountService : IMainAccountService
         {
             return "A placeholder account of past seasons holds that account and could not be merged into this one: " + e.Message;
         }
-        catch (MergeDeniedToAccessTokenException e)
-        {
-            return e.Message;
-        }
     }
 
     private async Task<XboxUser?> XboxAccount(long xuid, CancellationToken ct)

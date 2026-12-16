@@ -41,7 +41,6 @@ public class StaffActionLogTests : SqliteContextFixture
             Asked++;
             return Id;
         }
-        public bool IsAccessToken => false;
     }
 
     private async Task<User> AddUser(string name, string? role = null)

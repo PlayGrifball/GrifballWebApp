@@ -209,7 +209,7 @@ public class Program
                 options.Filters.Add<CookieAntiforgeryFilter>();
                 // A season not announced yet is staff's alone (#435)
                 options.Filters.Add<GrifballWebApp.Server.Seasons.SeasonVisibilityFilter>();
-                // Managing tokens, the account's password/email/logins, merges and deleting it stay browser only (#549)
+                // Managing tokens, the account's password/email/logins and deleting it stay browser only (#549)
                 options.Filters.Add<DenyAccessTokenFilter>();
             })
             .AddJsonOptions(options => ApiJson.Configure(options.JsonSerializerOptions));

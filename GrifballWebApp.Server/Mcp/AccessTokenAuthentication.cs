@@ -25,8 +25,7 @@ public class AccessTokenAuthentication : AuthenticationHandler<AuthenticationSch
 
     /// <summary>
     /// The token's own ID, on a principal it signed in: never its secret (<see cref="IsAccessToken"/>, the request's logs).
-    /// The same string as <see cref="AccessTokenClaimTypes.TokenId"/>, which is what <see cref="ICurrentUserService.IsAccessToken"/>
-    /// reads: one constant, aliased here so existing code naming <see cref="AccessTokenAuthentication"/> for it still compiles.
+    /// The same string as <see cref="AccessTokenClaimTypes.TokenId"/>: one constant, aliased here so existing code naming <see cref="AccessTokenAuthentication"/> for it still compiles.
     /// </summary>
     public const string TokenIdClaimType = AccessTokenClaimTypes.TokenId;
     /// <summary>The token's own name, on a principal it signed in.</summary>
@@ -88,7 +87,7 @@ public class AccessTokenAuthentication : AuthenticationHandler<AuthenticationSch
 
     /// <summary>Whether <paramref name="user"/> was signed in by an access token (<see cref="TokenIdClaimType"/>), whatever its scope.
     /// An alias for <see cref="AccessTokenClaimTypes.IsAccessToken"/>, kept here since so much of this feature already names it this
-    /// way; <see cref="ICurrentUserService.IsAccessToken"/>'s own implementation shares that same one check.</summary>
+    /// way.</summary>
     public static bool IsAccessToken(ClaimsPrincipal user) => AccessTokenClaimTypes.IsAccessToken(user);
 
     /// <summary>Whether the access token that signed <paramref name="user"/> in is read-only; false for anyone else.</summary>

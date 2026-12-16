@@ -166,7 +166,7 @@ public class SysadminTools
         return $"Undone: merge {mergeID} is put back.";
     }
 
-    /// <summary>Runs a merge's step; a refusal the site would answer 404, 409 or 403 is the tool's answer.</summary>
+    /// <summary>Runs a merge's step; a refusal the site would answer 404 or 409 is the tool's answer.</summary>
     private static async Task Merging(Func<Task> step)
     {
         try
@@ -174,10 +174,6 @@ public class SysadminTools
             await step();
         }
         catch (Exception e) when (e is UserNotFoundException or MergeConflictException or MergeUndoRefusedException or GamertagClaimException)
-        {
-            throw new ToolException(e.Message);
-        }
-        catch (MergeDeniedToAccessTokenException e)
         {
             throw new ToolException(e.Message);
         }
@@ -242,7 +238,6 @@ public class SysadminTools
     {
         JobControlResult.Done => done,
         JobControlResult.NotFound => throw new ToolException("There is no such job: list_jobs gives each one's group and name."),
-        JobControlResult.DeniedToAccessToken => throw new ToolException("An access token may not run this job."),
         _ => throw new ToolException("The job can't do that now: it's off, running, or needs its page's input."),
     };
 }

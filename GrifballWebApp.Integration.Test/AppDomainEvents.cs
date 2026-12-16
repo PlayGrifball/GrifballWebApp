@@ -57,5 +57,4 @@ internal sealed class NoCurrentUser : GrifballWebApp.Domain.Shared.ICurrentUserS
     public void SetCurrentUserIdFromClaims(System.Security.Claims.ClaimsPrincipal? user) { }
     public void SetCurrentUserId(int userId) { }
     public int? GetCurrentUserId() => null;
-    public bool IsAccessToken => false;
 }

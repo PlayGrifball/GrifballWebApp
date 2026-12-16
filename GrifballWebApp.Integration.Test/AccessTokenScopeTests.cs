@@ -392,14 +392,15 @@ public class AccessTokenScopeTests
     }
 
     [Test]
-    public async Task NoToken_MayMergeUsers_OrUndoAMerge()
+    public async Task AToken_MayMergeUsers_AndUndoAMerge()
     {
+        // Past every token rule to the merge services themselves: users and a merge that aren't there are their refusals
         using var client = Client(await ReadWriteApiToken());
 
         using var merge = await client.PostAsJsonAsync("/user-merges", new
         {
-            MergeToId = 1,
-            MergeFromId = 2,
+            MergeToId = 999_998,
+            MergeFromId = 999_999,
             MergeOptions = new
             {
                 TransferDiscord = false,
@@ -411,12 +412,12 @@ public class AccessTokenScopeTests
                 DeleteMergeFrom = false,
             },
         });
-        using var undo = await client.PostAsync("/user-merges/1/undo", null);
+        using var undo = await client.PostAsync("/user-merges/999999/undo", null);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(merge.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden), "merging");
-            Assert.That(undo.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden), "undoing a merge");
+            Assert.That(merge.StatusCode, Is.EqualTo(HttpStatusCode.NotFound), "merging: no such users");
+            Assert.That(undo.StatusCode, Is.EqualTo(HttpStatusCode.Conflict), "undoing: no such merge");
         }
     }
 }
