@@ -9,7 +9,7 @@ import type { GamertagClaimDto } from '@api/models';
 function claim(id: number, changes: Partial<GamertagClaimDto> = {}): GamertagClaimDto {
   return {
     gamertagClaimID: id, kind: 'RosterMatch', status: 'Pending', xboxUserID: 2535400000000000 + id, xboxGamertag: 'Legendary117',
-    userID: 117, gamertag: 'Legendary', placeholderUserID: 501, seasonID: 5, seasonName: 'Summer League 2010', teamID: 41,
+    userID: 117, userName: 'Legendary117', mergeIntoUserID: 117, gamertag: 'Legendary', placeholderUserID: 501, seasonID: 5, seasonName: 'Summer League 2010', teamID: 41,
     teamName: 'Relentless', createdAt: '2026-10-28T15:00:00Z', currentGamertag: null, lookedUpAt: null, placeholderSeasons: [], claimantName: null, claimantUserID: null, firstSeen: null, lastSeen: null, rejectionReason: null, ...changes,
   };
 }
@@ -54,7 +54,7 @@ describe('GamertagClaimsComponent', () => {
     fixture.detectChanges();
   }
 
-  async function loadPending(claims: GamertagClaimDto[] = [claim(1), claim(2, { kind: 'SetGamertag', gamertag: 'Old Timer', teamID: null, teamName: null, xboxGamertag: null, userID: null })]): Promise<void> {
+  async function loadPending(claims: GamertagClaimDto[] = [claim(1), claim(2, { kind: 'SetGamertag', gamertag: 'Old Timer', teamID: null, teamName: null, xboxGamertag: null, userID: null, userName: null, mergeIntoUserID: null })]): Promise<void> {
     claimsRequest('Pending').flush(claims);
     await settle();
   }
@@ -64,9 +64,9 @@ describe('GamertagClaimsComponent', () => {
     expect(Array.from(el().querySelectorAll('th')).every(th => th.getAttribute('scope') === 'col')).toBeTrue();
     expect(rows()).toHaveSize(2);
     const [first, second] = rows();
-    expect(cells(first).slice(0, 6)).toEqual(['Legendary', 'Legendary117XUID 2535400000000001Gamertag history', 'User 501', 'Summer League 2010', 'Relentless', 'Roster match']);
-    expect(Array.from(first.querySelectorAll('a')).map(a => a.getAttribute('href'))).toEqual(['/profile/117', '/usermanagement/pastgamertags?xboxUserID=2535400000000001', '/profile/501', '/season/5', '/season/5/team/41']);
-    expect(cells(second).slice(0, 6)).toEqual(['Old Timer', 'Unknown gamertag XUID 2535400000000002Gamertag history', 'User 501', 'Summer League 2010', '-', 'Set gamertag']);
+    expect(cells(first).slice(0, 7)).toEqual(['Legendary', 'Legendary117XUID 2535400000000001Gamertag history', 'User 501', 'Legendary117', 'Summer League 2010', 'Relentless', 'Roster match']);
+    expect(Array.from(first.querySelectorAll('a')).map(a => a.getAttribute('href'))).toEqual(['/profile/117', '/usermanagement/pastgamertags?xboxUserID=2535400000000001', '/profile/501', '/profile/117', '/season/5', '/season/5/team/41']);
+    expect(cells(second).slice(0, 7)).toEqual(['Old Timer', 'Unknown gamertag XUID 2535400000000002Gamertag history', 'User 501', 'No one: ties the placeholder to the Xbox account', 'Summer League 2010', '-', 'Set gamertag']);
     expect(Array.from(second.querySelectorAll('a')).map(a => a.getAttribute('href'))).toEqual(['/usermanagement/pastgamertags?xboxUserID=2535400000000002', '/profile/501', '/season/5']);
     expect(button(first, 'Approve')).toBeDefined();
     expect(button(first, 'Reject')).toBeDefined();
@@ -83,7 +83,7 @@ describe('GamertagClaimsComponent', () => {
     const table = el().querySelector<HTMLTableElement>('.claims-table')!;
     expect(getComputedStyle(table).tableLayout).toBe('fixed');
     expect(Array.from(el().querySelectorAll('thead th')).map(th => th.className)).toEqual([
-      'claims-col-gamertag', 'claims-col-xbox', 'claims-col-placeholder', 'claims-col-season', 'claims-col-team', 'claims-col-kind', 'claims-col-created', 'claims-col-decision',
+      'claims-col-gamertag', 'claims-col-xbox', 'claims-col-placeholder', 'claims-col-merge', 'claims-col-season', 'claims-col-team', 'claims-col-kind', 'claims-col-created', 'claims-col-decision',
     ]);
     // Every season is listed, in the gamertag's own cell
     expect(rows()[0].querySelectorAll('td')[0].querySelectorAll('app-season-links a')).toHaveSize(12);
@@ -110,7 +110,7 @@ describe('GamertagClaimsComponent', () => {
     expect(cells(row)[0]).toContain('Winter League 2019 (2019)');
     expect(cells(row)[1]).toContain('Xbox says "Old Tag" is held now by New Owner (XUID 2535400000000009), looked up');
     expect(cells(row)[1]).toContain('The current holder may not be who played in Winter League 2019 (2019).');
-    expect(cells(row)[5]).toBe('Xbox lookup');
+    expect(cells(row)[6]).toBe('Xbox lookup');
     expect(button(row, 'Approve')).toBeDefined();
     expect(button(row, 'Reject')).toBeDefined();
   });
@@ -199,6 +199,51 @@ describe('GamertagClaimsComponent', () => {
     fixture.detectChanges();
     claimsRequest('Pending').flush([claim(1)]);
     await settle();
+  });
+
+  it('filters by kind, asking the API for that kind only, or every kind again', async () => {
+    await loadPending();
+    expect(statusButton('All kinds').getAttribute('aria-pressed')).toBe('true');
+
+    statusButton('Xbox lookup').click();
+    fixture.detectChanges();
+    const lookups = claimsRequest('Pending');
+    expect(lookups.request.params.get('kind')).toBe('XuidLookup');
+    lookups.flush([]);
+    await settle();
+    expect(statusButton('Xbox lookup').getAttribute('aria-pressed')).toBe('true');
+    expect(el().querySelector('.hud-empty')!.textContent).toContain('No pending xbox lookup claims.');
+
+    statusButton('All kinds').click();
+    fixture.detectChanges();
+    const every = claimsRequest('Pending');
+    expect(every.request.params.has('kind')).toBeFalse();
+    every.flush([claim(1)]);
+    await settle();
+    expect(rows()).toHaveSize(1);
+  });
+
+  it('reopens a rejected claim, says so and shows the list as it is now', async () => {
+    await loadPending();
+    statusButton('Rejected').click();
+    fixture.detectChanges();
+    // One whose placeholder was merged or deleted has nothing left to decide: no Reopen
+    claimsRequest('Rejected').flush([claim(3, { status: 'Rejected', rejectionReason: 'Not them' }), claim(4, { status: 'Rejected', placeholderUserID: null })]);
+    await settle();
+    expect(headers()).toContain('Decision');
+    expect(headers()).not.toContain('Merges into');
+    expect(button(rows()[1], 'Reopen')).toBeUndefined();
+
+    button(rows()[0], 'Reopen').click();
+    fixture.detectChanges();
+    const reopen = http.expectOne('/api/gamertag-claims/3/reopen');
+    expect(reopen.request.method).toBe('POST');
+    reopen.flush(null, { status: 204, statusText: 'No Content' });
+    expect(snackBar.open).toHaveBeenCalledWith('Reopened the claim to Legendary.', 'Close');
+    fixture.detectChanges();
+    claimsRequest('Rejected').flush([claim(4, { status: 'Rejected', placeholderUserID: null })]);
+    await settle();
+    expect(rows()).toHaveSize(1);
   });
 
   it("says why a decision was refused, reloading when someone else decided it first (409)", async () => {

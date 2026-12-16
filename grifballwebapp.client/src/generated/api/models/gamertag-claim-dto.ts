@@ -27,6 +27,12 @@ export interface GamertagClaimDto {
   lookedUpAt: string | null;
 
   /**
+   * The user approving it merges the placeholder into (GrifballWebApp.Application.Historical.GamertagClaimDto.UserID). Null when there is none (approving ties
+   * the placeholder to the Xbox account instead) or the placeholder is that user already.
+   */
+  mergeIntoUserID: number | null;
+
+  /**
    * The seasons the placeholder played (its stats and titles), "Name (year)", oldest first: who used the
    *             gamertag then, to weigh against who holds it now.
    */
@@ -43,6 +49,11 @@ export interface GamertagClaimDto {
    * The user the placeholder is merged into on approval: the claimant, or the Xbox account's user.
    */
   userID: number | null;
+
+  /**
+   * GrifballWebApp.Application.Historical.GamertagClaimDto.UserID's display name (else user name).
+   */
+  userName: string | null;
 
   /**
    * The Xbox account's gamertag now.

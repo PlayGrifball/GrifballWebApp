@@ -26,6 +26,12 @@
       <button type="button" class="hud-tab" [class.hud-tab--active]="status() === s" [attr.aria-pressed]="status() === s" (click)="status.set(s)">{{s}}</button>
     }
   </div>
+  <div class="hud-tabs claims-filter" role="group" aria-label="Claim kind">
+    <button type="button" class="hud-tab" [class.hud-tab--active]="kind() === null" [attr.aria-pressed]="kind() === null" (click)="kind.set(null)">All kinds</button>
+    @for (k of kinds; track k) {
+      <button type="button" class="hud-tab" [class.hud-tab--active]="kind() === k" [attr.aria-pressed]="kind() === k" (click)="kind.set(k)">{{kindLabels[k]}}</button>
+    }
+  </div>
 
   @if (failed()) {
     <p class="hud-empty hud-empty--error" role="alert">The claims couldn't be loaded.</p>
@@ -42,11 +48,14 @@
             <th scope="col" class="claims-col-gamertag">Gamertag</th>
             <th scope="col" class="claims-col-xbox">Xbox account</th>
             <th scope="col" class="claims-col-placeholder">Placeholder</th>
+            @if (decidable()) {
+              <th scope="col" class="claims-col-merge">Merges into</th>
+            }
             <th scope="col" class="claims-col-season">Season</th>
             <th scope="col" class="claims-col-team">Team</th>
             <th scope="col" class="claims-col-kind">Kind</th>
             <th scope="col" class="claims-col-created">Created</th>
-            @if (decidable()) {
+            @if (actionable()) {
               <th scope="col" class="claims-col-decision">Decision</th>
             }
           </tr>
@@ -100,6 +109,17 @@
                   <span class="hud-muted">None</span>
                 }
               </td>
+              @if (decidable()) {
+                <td data-label="Merges into">
+                  @if (c.mergeIntoUserID) {
+                    <a [routerLink]="['/profile', c.mergeIntoUserID]">{{c.userName ?? 'User ' + c.mergeIntoUserID}}</a>
+                  } @else if (c.xboxUserID && c.placeholderUserID) {
+                    <span class="hud-muted">No one: ties the placeholder to the Xbox account</span>
+                  } @else {
+                    <span class="hud-muted">-</span>
+                  }
+                </td>
+              }
               <td data-label="Season">
                 @if (c.seasonID) {
                   <a [routerLink]="['/season', c.seasonID]">{{c.seasonName}}</a>
@@ -116,9 +136,11 @@
               </td>
               <td data-label="Kind">{{kindLabels[c.kind]}}</td>
               <td class="hud-muted" data-label="Created">{{c.createdAt | date: 'short'}}</td>
-              @if (decidable()) {
+              @if (actionable()) {
                 <td data-label="Decision">
-                  @if (canDecide(c)) {
+                  @if (canReopen(c)) {
+                    <button type="button" class="hud-btn claims-btn" [disabled]="acting() !== null" (click)="reopen(c)">Reopen</button>
+                  } @else if (canDecide(c)) {
                     <div class="claims-actions">
                       <button type="button" class="hud-btn claims-btn" [disabled]="acting() !== null" (click)="approve(c)">Approve</button>
                       <button type="button" class="hud-btn claims-btn claims-btn--reject" [disabled]="acting() !== null" (click)="reject(c)">Reject</button>

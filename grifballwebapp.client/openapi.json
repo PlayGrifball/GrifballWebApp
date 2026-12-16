@@ -3651,7 +3651,7 @@
         "tags": [
           "GamertagClaims"
         ],
-        "summary": "Gamertag claims, pending by default.",
+        "summary": "Gamertag claims, pending by default, of one kind or (left out) every kind.",
         "operationId": "GetGamertagClaims",
         "parameters": [
           {
@@ -3664,6 +3664,17 @@
                 }
               ],
               "default": 1
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/GamertagClaimKind"
+                }
+              ]
             }
           }
         ],
@@ -3836,6 +3847,76 @@
           },
           "403": {
             "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/gamertag-claims/{claimID}/reopen": {
+      "post": {
+        "tags": [
+          "GamertagClaims"
+        ],
+        "summary": "Takes a rejection back: the claim is pending again. 400 for a claim not rejected or whose placeholder is gone,\n            409 while another open claim is the same one.",
+        "operationId": "ReopenGamertagClaim",
+        "parameters": [
+          {
+            "name": "claimID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5001,7 +5082,7 @@
         "tags": [
           "Jobs"
         ],
-        "summary": "Runs a job now, outside its schedule. Sysadmins only. Refused for an access token when the job can end\n            up merging a user (`JobsService.MergeCapableJobs`, private to that class): that can't be caught where the\n            merge actually happens, which runs later with no request of its own.",
+        "summary": "Runs a job now, outside its schedule. Sysadmins only.",
         "operationId": "RunJob",
         "parameters": [
           {
@@ -5024,16 +5105,6 @@
         "responses": {
           "204": {
             "description": "No Content"
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
           },
           "404": {
             "description": "Not Found",
@@ -15895,6 +15966,7 @@
           "kind",
           "lastSeen",
           "lookedUpAt",
+          "mergeIntoUserID",
           "placeholderSeasons",
           "placeholderUserID",
           "rejectionReason",
@@ -15904,6 +15976,7 @@
           "teamID",
           "teamName",
           "userID",
+          "userName",
           "xboxGamertag",
           "xboxUserID"
         ],
@@ -15935,6 +16008,18 @@
             "description": "The user the placeholder is merged into on approval: the claimant, or the Xbox account's user.",
             "format": "int32",
             "nullable": true
+          },
+          "userName": {
+            "type": "string",
+            "description": "GrifballWebApp.Application.Historical.GamertagClaimDto.UserID's display name (else user name).",
+            "nullable": true
+          },
+          "mergeIntoUserID": {
+            "type": "integer",
+            "description": "The user approving it merges the placeholder into (GrifballWebApp.Application.Historical.GamertagClaimDto.UserID). Null when there is none (approving ties\nthe placeholder to the Xbox account instead) or the placeholder is that user already.",
+            "format": "int32",
+            "nullable": true,
+            "readOnly": true
           },
           "claimantUserID": {
             "type": "integer",
@@ -16010,6 +16095,16 @@
           }
         },
         "additionalProperties": false
+      },
+      "GamertagClaimKind": {
+        "enum": [
+          "RosterMatch",
+          "SetGamertag",
+          "XuidLookup",
+          "UserClaim",
+          "DiscordMatch"
+        ],
+        "type": "string"
       },
       "GamertagClaimStatus": {
         "enum": [

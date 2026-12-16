@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import type { DuplicateSuggestionDto, GamertagClaimDto, GamertagClaimStatus } from '@api/models';
+import type { DuplicateSuggestionDto, GamertagClaimDto, GamertagClaimKind, GamertagClaimStatus } from '@api/models';
 import { GamertagClaimsService } from '@api/services/gamertag-claims.service';
 import { problemText } from '@shared/errorText';
 import { StoreInput } from '@shared/storeInput';
@@ -11,12 +11,13 @@ import { resourceView } from '@shared/resourceView';
 import { liveReload } from '@core/live/liveReload';
 import { LiveTopics } from '@core/live/liveTopics';
 
-type Decision = 'approve' | 'reject';
+type Decision = 'approve' | 'reject' | 'reopen';
 
 /** What the snack bar says for each decision. */
 const DECISIONS: Record<Decision, { done: string, failed: string }> = {
   approve: { done: 'Approved', failed: "Couldn't approve" },
   reject: { done: 'Rejected', failed: "Couldn't reject" },
+  reopen: { done: 'Reopened', failed: "Couldn't reopen" },
 };
 
 /** A pair of possible duplicates, as the page keys it. */
@@ -35,10 +36,17 @@ export class GamertagClaimsStore {
 
   /** The claims' status shown: the component's tab. */
   readonly status = new StoreInput<GamertagClaimStatus>();
+  /** The claims' kind shown (null: every kind): the component's filter. */
+  readonly kind = new StoreInput<GamertagClaimKind | null>();
 
   private readonly claims = resourceView(rxResource({
-    params: () => this.status.value(),
-    stream: ({ params }) => this.api.getGamertagClaims({ status: params }),
+    params: () => {
+      const status = this.status.value();
+      const kind = this.kind.value();
+      // Idle until the component has handed both over
+      return status === undefined || kind === undefined ? undefined : { status, kind: kind ?? undefined };
+    },
+    stream: ({ params }) => this.api.getGamertagClaims(params),
   }), []);
   /** The claims with the chosen status (none while they load, or if they could not be loaded). */
   readonly rows = this.claims.value;
@@ -97,6 +105,11 @@ export class GamertagClaimsStore {
   /** Rejects a claim, with the reason shown to the claimant (null: none). */
   reject(claim: GamertagClaimDto, reason: string | null): void {
     this.decide(claim, 'reject', this.api.rejectGamertagClaim({ claimID: claim.gamertagClaimID, body: { reason } }));
+  }
+
+  /** Takes a claim's rejection back: it is pending again. */
+  reopen(claim: GamertagClaimDto): void {
+    this.decide(claim, 'reopen', this.api.reopenGamertagClaim({ claimID: claim.gamertagClaimID }));
   }
 
   /** Finds the possible duplicates, again when they are shown already. */

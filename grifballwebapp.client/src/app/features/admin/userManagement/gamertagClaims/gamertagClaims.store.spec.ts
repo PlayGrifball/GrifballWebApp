@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ApplicationRef, signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import type { DuplicateSuggestionDto, GamertagClaimDto, GamertagClaimStatus } from '@api/models';
+import type { DuplicateSuggestionDto, GamertagClaimDto, GamertagClaimKind, GamertagClaimStatus } from '@api/models';
 import { GamertagClaimsStore, pairKey } from './gamertagClaims.store';
 
 const claim = (gamertagClaimID: number) => ({ gamertagClaimID, gamertag: 'Old Me', status: 'Pending' }) as GamertagClaimDto;
@@ -16,6 +16,7 @@ describe('GamertagClaimsStore', () => {
   let http: HttpTestingController;
   let snackBar: jasmine.SpyObj<MatSnackBar>;
   let status: WritableSignal<GamertagClaimStatus>;
+  let kind: WritableSignal<GamertagClaimKind | null>;
 
   beforeEach(async () => {
     snackBar = jasmine.createSpyObj('MatSnackBar', ['open']);
@@ -26,6 +27,8 @@ describe('GamertagClaimsStore', () => {
     http = TestBed.inject(HttpTestingController);
     status = signal<GamertagClaimStatus>('Pending');
     store.status.use(status);
+    kind = signal<GamertagClaimKind | null>(null);
+    store.kind.use(kind);
     TestBed.tick();
     http.expectOne('/api/xuid-lookups/status').flush({ placeholders: 3 });
     claims('Pending').flush([claim(1)]);
@@ -72,6 +75,20 @@ describe('GamertagClaimsStore', () => {
     expect(reject.request.body).toEqual({ reason: 'Not you' });
     reject.flush(null);
     expect(snackBar.open).toHaveBeenCalledWith('Rejected the claim to Old Me.', 'Close');
+    claims('Pending').flush([]);
+    await settle();
+  });
+
+  it('loads the kind chosen, and reopens a rejected claim, loading the list again', async () => {
+    kind.set('XuidLookup');
+    TestBed.tick();
+    http.expectOne(r => r.url === '/api/gamertag-claims' && r.params.get('status') === 'Pending' && r.params.get('kind') === 'XuidLookup').flush([]);
+    await settle();
+
+    store.reopen(claim(1));
+    expect(store.acting()).toBe(1);
+    http.expectOne({ method: 'POST', url: '/api/gamertag-claims/1/reopen' }).flush(null);
+    expect(snackBar.open).toHaveBeenCalledWith('Reopened the claim to Old Me.', 'Close');
     claims('Pending').flush([]);
     await settle();
   });
