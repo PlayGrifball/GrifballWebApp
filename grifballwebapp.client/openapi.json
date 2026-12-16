@@ -6739,7 +6739,7 @@
         "tags": [
           "MatchDetails"
         ],
-        "summary": "The 3D model (a GLB) of the court a map's version is, for the replay's theater view: in meters, x the film's x,\ny up, z the film's y turned about. 404 for a map without one. A map's version never changes, so it is kept for\ngood.",
+        "summary": "The 3D model (a GLB) of the court a map's version is, for the replay's theater view: in meters, x the film's x,\ny up, z the film's y turned about. 404 for a map without one. A map's version never changes but its model can be\nmade again (a newer render service), so it is kept for a day.",
         "operationId": "GetMapCourtModel",
         "parameters": [
           {
