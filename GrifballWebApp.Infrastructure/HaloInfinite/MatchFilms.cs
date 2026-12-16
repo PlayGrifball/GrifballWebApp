@@ -43,6 +43,8 @@ public class MatchFilmsOptions
     public int MaxMapBytes { get; set; } = 32 * 1024 * 1024;
     /// <summary>Whether the courts' 3D models (the theater view's) are asked of the render service.</summary>
     public bool CourtModels { get; set; } = true;
+    /// <summary>How far around a court its model reaches, in the game's units (10 ft each): the court itself is within 20.</summary>
+    public double CourtModelRadius { get; set; } = 40;
     /// <summary>Maps one run asks the render service for the model of.</summary>
     public int CourtModelsPerRun { get; set; } = 2;
     /// <summary>A court model the render service has not finished after this long has failed.</summary>

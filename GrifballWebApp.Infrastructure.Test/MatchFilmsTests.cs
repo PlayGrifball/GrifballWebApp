@@ -526,7 +526,9 @@ public class MatchFilmsTests : SqliteContextFixture
         Serve(matchID, Manifest(1));
         var context = Substitute.For<IJobExecutionContext>();
 
-        var models = new MapCourtModelSource(Context, _storage, new NoCourtRenderer(), Options.Create(_options), _time, NullLogger<MapCourtModelSource>.Instance);
+        var noCourtExport = Substitute.For<ICourtRenderer>();
+        noCourtExport.SubmitAsync(default!, default).ReturnsForAnyArgs((string?)null);
+        var models = new MapCourtModelSource(Context, _storage, noCourtExport, Options.Create(_options), _time, NullLogger<MapCourtModelSource>.Instance);
         await new MatchFilmJob(Source(), models).Execute(context);
 
         var report = context.Result as JobRunReport;

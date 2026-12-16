@@ -8,6 +8,7 @@ import { teamColor } from './replayCourt';
 type Three = typeof import('three');
 type Object3D = InstanceType<Three['Object3D']>;
 type Group = InstanceType<Three['Group']>;
+type Mesh = InstanceType<Three['Mesh']>;
 type Vector3 = InstanceType<Three['Vector3']>;
 
 /** Meters a foot: the film's positions are feet, the scene's meters (a Spartan's model is in meters). */
@@ -55,6 +56,8 @@ export interface ReplayScene {
   look(mode: CameraMode, player: number | null): void;
   /** Stands the player's own Spartan model in for their figure. False when it could not be shown. */
   spartan(player: number, url: string): Promise<boolean>;
+  /** Stands the map's real court (its 3D model) in for the plain floor. False when it could not be shown. */
+  court(url: string): Promise<boolean>;
   dispose(): void;
 }
 
@@ -117,7 +120,11 @@ export const createReplayScene = async (
   const floor = new THREE.Mesh(keep(new THREE.PlaneGeometry(length, depth)), flat(colors.surface));
   floor.rotation.x = -Math.PI / 2;
   floor.position.copy(center);
-  scene.add(floor);
+  // The plain court: what is drawn until (or without) the map's real one
+  const plain = new THREE.Group();
+  plain.name = 'plain-court';
+  scene.add(plain);
+  plain.add(floor);
   const marks = keep(new THREE.LineBasicMaterial({ color: colors.border }));
   const outline = [
     left, near, right, near, right, near, right, far, right, far, left, far, left, far, left, near,
@@ -132,14 +139,14 @@ export const createReplayScene = async (
   }
   const lineGeometry = keep(new THREE.BufferGeometry());
   lineGeometry.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
-  scene.add(new THREE.LineSegments(lineGeometry, marks));
+  plain.add(new THREE.LineSegments(lineGeometry, marks));
   if (replay.lowEnd !== null) {
     const band = 6 * metersPerFoot;
     for (const [team, x] of [[replay.lowEnd, left + band / 2], [1 - replay.lowEnd, right - band / 2]] as const) {
       const end = new THREE.Mesh(keep(new THREE.PlaneGeometry(band, depth)), flat(teamColor(colors, team), 0.35));
       end.rotation.x = -Math.PI / 2;
       end.position.set(x, 0.01, center.z);
-      scene.add(end);
+      plain.add(end);
     }
   }
 
@@ -295,6 +302,7 @@ export const createReplayScene = async (
   };
 
   const loader = new GLTFLoader();
+  let realCourt: Group | null = null;
 
   return {
     show(moments, looseBall) {
@@ -379,6 +387,35 @@ export const createReplayScene = async (
         return false;
       }
     },
+    async court(url) {
+      try {
+        const model = (await loader.loadAsync(url)).scene;
+        if (disposed) {
+          releaseModel(THREE, scene, model);
+          return false;
+        }
+        // The model is the map as the film measures it, in meters; the scene's floor is at height 0
+        model.name = 'real-court';
+        model.position.y = -replay.floor * metersPerFoot;
+        // It comes as shapes alone: one matte material for all of it, its sides drawn from within too (the camera flies
+        // inside its walls)
+        const material = keep(new THREE.MeshStandardMaterial({ color: colors.surface, roughness: 0.85, metalness: 0.1, side: THREE.DoubleSide }));
+        model.traverse(part => {
+          if ((part as Mesh).isMesh) (part as Mesh).material = material;
+        });
+        if (realCourt) {
+          scene.remove(realCourt);
+          releaseModel(THREE, scene, realCourt);
+        }
+        realCourt = model;
+        scene.add(model);
+        plain.visible = false;
+        return true;
+      } catch (error) {
+        log.warn('A court could not be shown in the replay', { url, error: String(error) });
+        return false;
+      }
+    },
     dispose() {
       disposed = true;
       canvas.removeEventListener('webglcontextlost', onLost);
@@ -390,6 +427,7 @@ export const createReplayScene = async (
       watcher.disconnect();
       controls.dispose();
       for (const actor of actors.values()) if (actor.model) releaseModel(THREE, scene, actor.model);
+      if (realCourt) releaseModel(THREE, scene, realCourt);
       for (const thing of owned) thing.dispose();
       // The WebGL context goes back now (its loss no longer listened for, so not reported)
       drawing.dispose();

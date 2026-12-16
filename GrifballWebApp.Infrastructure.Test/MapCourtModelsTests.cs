@@ -1,9 +1,11 @@
 using GrifballWebApp.Domain.Halo;
 using GrifballWebApp.Infrastructure.HaloInfinite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
+using System.Net;
 using Match = GrifballWebApp.Domain.Halo.Match;
 
 namespace GrifballWebApp.Infrastructure.Test;
@@ -43,8 +45,13 @@ public class MapCourtModelsTests : SqliteContextFixture
         public Func<string, CourtRenderStatus> Status { get; set; } = _ => new CourtRenderStatus(CourtRenderState.Pending);
         public Func<string, byte[]> File { get; set; } = _ => [0x67, 0x6C, 0x54, 0x46];
 
+        /// <summary>Set: the render service refuses the map file.</summary>
+        public string? Refuses { get; set; }
+
         public Task<string?> SubmitAsync(byte[] mapFile, CancellationToken ct)
         {
+            if (Refuses is not null)
+                throw new InvalidOperationException(Refuses);
             if (NextID is not null)
                 Submitted.Add(mapFile);
             return Task.FromResult(NextID);
@@ -229,15 +236,188 @@ public class MapCourtModelsTests : SqliteContextFixture
     }
 
     [Test]
-    public async Task NoCourtRenderer_Should_HaveNothingToAsk()
+    public async Task RunAsync_Should_FailOnlyThatMap_When_TheRenderServiceRefusesItsFile()
     {
-        var none = new NoCourtRenderer();
+        await AddReplayAsync(Asset, Version);
+        _renderer.Refuses = "the render service refused the map file (400)";
+
+        var refused = await Source().RunAsync();
+        // Not asked again until the retry is due, and then it is a job like any other
+        _renderer.Refuses = null;
+        var early = await Source().RunAsync();
+        _time.Advance(_options.CourtModelRetryAfter + TimeSpan.FromMinutes(1));
+        var later = await Source().RunAsync();
+
+        var model = await Context.MapCourtModels.AsNoTracking().SingleAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((refused.Failed, refused.Requested, refused.NoRenderer), Is.EqualTo((1, 0, false)));
+            Assert.That(early.Requested, Is.Zero);
+            Assert.That(later.Requested, Is.EqualTo(1));
+            Assert.That((model.State, model.RenderID), Is.EqualTo((MapCourtModelState.Rendering, "render-1")));
+        }
+    }
+
+    private sealed class Server(Func<HttpRequestMessage, HttpResponseMessage> answer) : HttpMessageHandler
+    {
+        public List<(HttpMethod Method, string Path, string? Body)> Requests { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests.Add((request.Method, request.RequestUri!.AbsolutePath, request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken)));
+            return answer(request);
+        }
+    }
+
+    private HttpCourtRenderer Http(Server server) =>
+        new(new HttpClient(server) { BaseAddress = new Uri("http://render.test/") }, Options.Create(_options), NullLogger<HttpCourtRenderer>.Instance);
+
+    private static HttpResponseMessage Json(string body, HttpStatusCode status = HttpStatusCode.OK) =>
+        new(status) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") };
+
+    [Test]
+    public async Task HttpCourtRenderer_Should_PostTheMapAndGiveTheJobsID_When_TheRenderServiceTakesIt()
+    {
+        var server = new Server(_ => Json("""{"id":"abc123","state":"queued"}""", HttpStatusCode.Accepted));
+        _options.CourtModelRadius = 35;
+
+        var id = await Http(server).SubmitAsync([1, 2, 3], CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(await none.SubmitAsync([1], CancellationToken.None), Is.Null);
-            Assert.That((await none.GetAsync("x", CancellationToken.None)).State, Is.EqualTo(CourtRenderState.Unknown));
-            Assert.That(() => none.FileAsync("x", CancellationToken.None), Throws.InvalidOperationException);
+            Assert.That(id, Is.EqualTo("abc123"));
+            Assert.That(server.Requests.Single().Method, Is.EqualTo(HttpMethod.Post));
+            Assert.That(server.Requests.Single().Path, Is.EqualTo("/courts"));
+            Assert.That(server.Requests.Single().Body, Is.EqualTo("""{"map":"AQID","radius":35}"""));
+        }
+    }
+
+    [TestCase(HttpStatusCode.NotFound, TestName = "HttpCourtRenderer_Should_HaveNothingToAsk_When_TheRenderServiceHasNoCourtRoutes")]
+    [TestCase(HttpStatusCode.ServiceUnavailable, TestName = "HttpCourtRenderer_Should_HaveNothingToAsk_When_TheRenderServiceIsBusyOrHasNoForgeData")]
+    [TestCase(HttpStatusCode.Unauthorized, TestName = "HttpCourtRenderer_Should_HaveNothingToAsk_When_TheRenderServiceTurnsTheKeyAway")]
+    public async Task HttpCourtRenderer_Should_HaveNothingToAsk(HttpStatusCode status)
+    {
+        var id = await Http(new Server(_ => new HttpResponseMessage(status))).SubmitAsync([1], CancellationToken.None);
+
+        Assert.That(id, Is.Null);
+    }
+
+    [Test]
+    public async Task HttpCourtRenderer_Should_HaveNothingToAsk_When_TheRenderServiceDoesNotAnswerOrAnswersNoID()
+    {
+        var down = await Http(new Server(_ => throw new HttpRequestException("refused"))).SubmitAsync([1], CancellationToken.None);
+        var slow = await Http(new Server(_ => throw new TaskCanceledException("timed out"))).SubmitAsync([1], CancellationToken.None);
+        var nothing = await Http(new Server(_ => Json("{}"))).SubmitAsync([1], CancellationToken.None);
+        var notJson = await Http(new Server(_ => Json("<html>"))).SubmitAsync([1], CancellationToken.None);
+
+        Assert.That(new[] { down, slow, nothing, notJson }, Is.All.Null);
+    }
+
+    [TestCase(HttpStatusCode.BadRequest)]
+    [TestCase(HttpStatusCode.RequestEntityTooLarge)]
+    public void HttpCourtRenderer_Should_SayTheMapWasRefused_When_TheRenderServiceWillNotTakeTheFile(HttpStatusCode status)
+    {
+        var renderer = Http(new Server(_ => new HttpResponseMessage(status)));
+
+        Assert.That(() => renderer.SubmitAsync([1], CancellationToken.None),
+            Throws.InvalidOperationException.With.Message.EqualTo($"the render service refused the map file ({(int)status})"));
+    }
+
+    [Test]
+    public void HttpCourtRenderer_Should_StopWithTheCaller_When_TheCallerCancels()
+    {
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        var renderer = Http(new Server(_ => throw new OperationCanceledException(cancelled.Token)));
+
+        Assert.That(() => renderer.SubmitAsync([1], cancelled.Token), Throws.InstanceOf<OperationCanceledException>());
+    }
+
+    [TestCase("""{"id":"a","state":"queued"}""", CourtRenderState.Pending)]
+    [TestCase("""{"id":"a","state":"running"}""", CourtRenderState.Pending)]
+    [TestCase("""{"id":"a","state":"done","placed":169,"skipped":4}""", CourtRenderState.Done)]
+    [TestCase("""{"id":"a","state":"failed","error":"no objects"}""", CourtRenderState.Failed)]
+    [TestCase("""{"id":"a","state":"something new"}""", CourtRenderState.Unknown)]
+    public async Task HttpCourtRenderer_Should_SayWhereTheJobStands(string answer, CourtRenderState expected)
+    {
+        var server = new Server(_ => Json(answer));
+
+        var status = await Http(server).GetAsync("a b", CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(status.State, Is.EqualTo(expected));
+            Assert.That(server.Requests.Single().Path, Is.EqualTo("/courts/a%20b"));
+            if (expected == CourtRenderState.Done)
+                Assert.That((status.Placed, status.Skipped), Is.EqualTo((169, 4)));
+            if (expected == CourtRenderState.Failed)
+                Assert.That(status.Error, Is.EqualTo("no objects"));
+        }
+    }
+
+    [Test]
+    public async Task HttpCourtRenderer_Should_NotKnowTheJob_When_TheRenderServiceForgotIt()
+    {
+        var status = await Http(new Server(_ => new HttpResponseMessage(HttpStatusCode.NotFound))).GetAsync("gone", CancellationToken.None);
+
+        Assert.That(status.State, Is.EqualTo(CourtRenderState.Unknown));
+    }
+
+    [Test]
+    public void HttpCourtRenderer_Should_Throw_When_TheRenderServiceFailsToSayWhereAJobStands()
+    {
+        var renderer = Http(new Server(_ => new HttpResponseMessage(HttpStatusCode.BadGateway)));
+
+        Assert.That(() => renderer.GetAsync("a", CancellationToken.None), Throws.InstanceOf<HttpRequestException>());
+    }
+
+    [Test]
+    public async Task HttpCourtRenderer_Should_GiveTheModel_When_TheJobIsDone()
+    {
+        var server = new Server(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([0x67, 0x6C, 0x54, 0x46]) });
+
+        var bytes = await Http(server).FileAsync("abc", CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Convert.ToHexString(bytes), Is.EqualTo("676C5446"));
+            Assert.That(server.Requests.Single().Path, Is.EqualTo("/courts/abc/file"));
+        }
+    }
+
+    [Test]
+    public void HttpCourtRenderer_Should_RefuseTheModel_When_ItIsEmptyTooLargeOrMissing()
+    {
+        var empty = Http(new Server(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([]) }));
+        var huge = new ByteArrayContent([1]);
+        huge.Headers.ContentLength = HttpCourtRenderer.MaxModelBytes + 1L;
+        var tooLarge = Http(new Server(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = huge }));
+        var missing = Http(new Server(_ => new HttpResponseMessage(HttpStatusCode.NotFound)));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(() => empty.FileAsync("a", CancellationToken.None), Throws.InvalidOperationException);
+            Assert.That(() => tooLarge.FileAsync("a", CancellationToken.None), Throws.InvalidOperationException);
+            Assert.That(() => missing.FileAsync("a", CancellationToken.None), Throws.InstanceOf<HttpRequestException>());
+        }
+    }
+
+    [Test]
+    public void Configure_Should_PointAtTheRenderServiceWithThisAppsKey()
+    {
+        using var set = new HttpClient();
+        using var unset = new HttpClient();
+        var settings = new Dictionary<string, string?> { ["SpartanRender:BaseAddress"] = " http://render.test:8080/ ", ["SpartanRender:ApiKey"] = " grif-key " };
+
+        HttpCourtRenderer.Configure(set, new ConfigurationBuilder().AddInMemoryCollection(settings).Build());
+        HttpCourtRenderer.Configure(unset, new ConfigurationBuilder().Build());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(set.BaseAddress, Is.EqualTo(new Uri("http://render.test:8080/")));
+            Assert.That(set.DefaultRequestHeaders.GetValues("X-Api-Key").Single(), Is.EqualTo("grif-key"));
+            Assert.That(unset.BaseAddress, Is.EqualTo(new Uri(GrifballWebApp.Infrastructure.Spartan.SpartanRenderServiceExtensions.DefaultBaseAddress)));
+            Assert.That(unset.DefaultRequestHeaders.Contains("X-Api-Key"), Is.False);
         }
     }
 

@@ -38,7 +38,8 @@ describe('MatchReplayComponent', () => {
           useValue: async (_canvas: HTMLCanvasElement, _replay: unknown, court: unknown, _colors: unknown, lost: () => void) => {
             await whenMade;
             sceneCourts.push(court);
-            const scene = jasmine.createSpyObj<ReplayScene>('ReplayScene', ['show', 'look', 'spartan', 'dispose']);
+            const scene = jasmine.createSpyObj<ReplayScene>('ReplayScene', ['show', 'look', 'spartan', 'court', 'dispose']);
+            scene.court.and.resolveTo(true);
             scene.spartan.and.callFake(() => whenShown ?? Promise.resolve(true));
             scenes.push(scene);
             loseScene = lost;
@@ -286,6 +287,20 @@ describe('MatchReplayComponent', () => {
     button('Court').click();
     await fixture.whenStable();
     expect(scenes[0].look).toHaveBeenCalledWith('orbit', 0);
+  });
+
+  it('stands the players in the map\'s real court in the theater, when it has a model', async () => {
+    fixture.componentRef.setInput('courtModel', '/api/maps/a/b/court-model');
+    await load();
+    await to3d();
+    expect(scenes[0].court).not.toHaveBeenCalled();
+
+    button('Theater').click();
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve));
+    fixture.detectChanges();
+
+    expect(scenes[1].court.calls.allArgs()).toEqual([['/api/maps/a/b/court-model']]);
   });
 
   it('shows the players\' own Spartans in the theater: only there are they looked for', async () => {

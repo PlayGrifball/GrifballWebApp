@@ -294,6 +294,36 @@ describe('createReplayScene', () => {
     scene.dispose();
   });
 
+  it('stands the map\'s real court in for the plain floor, set down so its floor is the scene\'s', async () => {
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+    expect(named('plain-court').visible).toBeTrue();
+
+    expect(await scene.court(triangle)).toBeTrue();
+
+    const court = named('real-court');
+    expect(named('plain-court').visible).toBeFalse();
+    // The model is at the film's heights, in meters: lowered by the floor's
+    expect(court.position.y).toBeCloseTo(-replay.floor * metersPerFoot, 6);
+    expect([court.position.x, court.position.z]).toEqual([0, 0]);
+    // Loaded again, the newer one takes its place
+    expect(await scene.court(triangle)).toBeTrue();
+    expect(draw(0).scene.children.filter(child => child.name === 'real-court')).toHaveSize(1);
+    scene.dispose();
+  });
+
+  it('keeps the plain floor when the real court cannot be loaded, or comes after the scene has gone', async () => {
+    const warned = log();
+    const scene = await createReplayScene(sized(), replay, null, colors, none, warned, graphics);
+
+    expect(await scene.court('data:model/gltf+json;base64,bm9wZQ==')).toBeFalse();
+
+    expect(warned.warn).toHaveBeenCalledTimes(1);
+    expect(named('plain-court').visible).toBeTrue();
+    const late = scene.court(triangle);
+    scene.dispose();
+    expect(await late).toBeFalse();
+  });
+
   it('draws nothing while it is off screen, and lets go of everything when it goes', async () => {
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
     expect(fake.loop).not.toBeNull();

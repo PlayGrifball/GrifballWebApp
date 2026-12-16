@@ -1,7 +1,10 @@
 using GrifballWebApp.Domain.Halo;
+using GrifballWebApp.Infrastructure.Spartan;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using System.Net.Http.Json;
 
 namespace GrifballWebApp.Infrastructure.HaloInfinite;
 
@@ -24,8 +27,9 @@ public interface ICourtRenderer
 {
     /// <summary>
     /// Asks for the model of the court <paramref name="mapFile"/> (a map.mvar) is, and gives the job's ID; null when
-    /// the render service has no court export (an older one) or cannot be reached.
+    /// the render service has no court export (an older one), is busy or cannot be reached.
     /// </summary>
+    /// <exception cref="InvalidOperationException">The render service refused this map file.</exception>
     Task<string?> SubmitAsync(byte[] mapFile, CancellationToken ct);
 
     /// <summary>Where the job stands.</summary>
@@ -136,7 +140,18 @@ public sealed class MapCourtModelSource(
                 report.Failed++;
                 continue;
             }
-            var renderID = await renderer.SubmitAsync(file, ct);
+            string? renderID;
+            try
+            {
+                renderID = await renderer.SubmitAsync(file, ct);
+            }
+            catch (InvalidOperationException e)
+            {
+                // The render service will not take this map: it is failed and asked for again later, the others go on
+                await RecordAsync(map.AssetID, map.VersionID, RefusedID, ct, refused: e.Message);
+                report.Failed++;
+                continue;
+            }
             if (renderID is null)
             {
                 // No court export there (yet), or no answer: nothing recorded, every map stays due
@@ -165,24 +180,93 @@ public sealed class MapCourtModelSource(
     }
 
     /// <summary>The render asked for, on the map's model row: a new one, or the failed one asked for again.</summary>
-    private async Task RecordAsync(Guid assetID, Guid versionID, string renderID, CancellationToken ct)
+    /// <summary>The render ID of a map the render service refused: there is no job.</summary>
+    public const string RefusedID = "refused";
+
+    private async Task RecordAsync(Guid assetID, Guid versionID, string renderID, CancellationToken ct, string? refused = null)
     {
         var now = time.GetUtcNow().UtcDateTime;
         var model = await context.MapCourtModels.FirstOrDefaultAsync(c => c.MapAssetID == assetID && c.MapVersionID == versionID, ct);
         if (model is null)
-            context.MapCourtModels.Add(MapCourtModel.Request(assetID, versionID, now, renderID));
+            context.MapCourtModels.Add(model = MapCourtModel.Request(assetID, versionID, now, renderID));
         else
             model.RequestAgain(now, renderID);
+        if (refused is not null)
+        {
+            model.Fail(now, refused, now + _options.CourtModelRetryAfter);
+            logger.LogWarning("The court model of map {AssetID} version {VersionID} failed: {Error}", assetID, versionID, refused);
+        }
         await context.SaveChangesAsync(ct);
     }
 }
 
-/// <summary>The court renderer of an app whose render service has no court export: there is none to ask.</summary>
-public sealed class NoCourtRenderer : ICourtRenderer
+/// <summary>
+/// The render service's court export over HTTP: <c>POST /courts</c> with the map file, <c>GET /courts/{id}</c> for
+/// where the job stands, and <c>GET /courts/{id}/file</c> for the GLB. A render service without the routes (an older
+/// one), one without Forge data, a full queue or no answer all mean "nothing to ask now".
+/// </summary>
+public sealed class HttpCourtRenderer(HttpClient http, IOptions<MatchFilmsOptions> options, ILogger<HttpCourtRenderer> logger) : ICourtRenderer
 {
-    public Task<string?> SubmitAsync(byte[] mapFile, CancellationToken ct) => Task.FromResult<string?>(null);
+    /// <summary>The largest model kept.</summary>
+    public const int MaxModelBytes = 128 * 1024 * 1024;
 
-    public Task<CourtRenderStatus> GetAsync(string renderID, CancellationToken ct) => Task.FromResult(new CourtRenderStatus(CourtRenderState.Unknown));
+    /// <summary>The render service's address and this app's key there: the ones the Spartans' renders use.</summary>
+    public static void Configure(HttpClient client, IConfiguration configuration)
+    {
+        var address = configuration[SpartanRenderServiceExtensions.BaseAddressKey];
+        client.BaseAddress = new Uri(string.IsNullOrWhiteSpace(address) ? SpartanRenderServiceExtensions.DefaultBaseAddress : address.Trim());
+        if (configuration[SpartanRenderServiceExtensions.ApiKeyKey] is { } key && !string.IsNullOrWhiteSpace(key))
+            client.DefaultRequestHeaders.Add("X-Api-Key", key.Trim());
+        client.Timeout = TimeSpan.FromMinutes(2);
+    }
 
-    public Task<byte[]> FileAsync(string renderID, CancellationToken ct) => throw new InvalidOperationException("The render service has no court export");
+    private sealed record CourtAnswer(string? Id, string? State, string? Error, int? Placed, int? Skipped);
+
+    public async Task<string?> SubmitAsync(byte[] mapFile, CancellationToken ct)
+    {
+        try
+        {
+            using var response = await http.PostAsJsonAsync("courts", new { map = Convert.ToBase64String(mapFile), radius = options.Value.CourtModelRadius }, ct);
+            if (response.StatusCode is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.RequestEntityTooLarge or System.Net.HttpStatusCode.UnprocessableEntity)
+                throw new InvalidOperationException($"the render service refused the map file ({(int)response.StatusCode})");
+            if (!response.IsSuccessStatusCode)
+            {
+                if (logger.IsEnabled(LogLevel.Information))
+                    logger.LogInformation("The render service took no court job: {Status}", (int)response.StatusCode);
+                return null;
+            }
+            return (await response.Content.ReadFromJsonAsync<CourtAnswer>(ct))?.Id is { Length: > 0 } id ? id : null;
+        }
+        catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException || (e is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            logger.LogWarning("The render service did not answer a court job: {Error}", e.GetType().Name);
+            return null;
+        }
+    }
+
+    public async Task<CourtRenderStatus> GetAsync(string renderID, CancellationToken ct)
+    {
+        using var response = await http.GetAsync($"courts/{Uri.EscapeDataString(renderID)}", ct);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            return new CourtRenderStatus(CourtRenderState.Unknown);
+        response.EnsureSuccessStatusCode();
+        var answer = await response.Content.ReadFromJsonAsync<CourtAnswer>(ct);
+        return answer?.State switch
+        {
+            "done" => new CourtRenderStatus(CourtRenderState.Done, answer.Placed ?? 0, answer.Skipped ?? 0),
+            "failed" => new CourtRenderStatus(CourtRenderState.Failed, Error: answer.Error),
+            "queued" or "running" => new CourtRenderStatus(CourtRenderState.Pending),
+            _ => new CourtRenderStatus(CourtRenderState.Unknown),
+        };
+    }
+
+    public async Task<byte[]> FileAsync(string renderID, CancellationToken ct)
+    {
+        using var response = await http.GetAsync($"courts/{Uri.EscapeDataString(renderID)}/file", HttpCompletionOption.ResponseHeadersRead, ct);
+        response.EnsureSuccessStatusCode();
+        if (response.Content.Headers.ContentLength > MaxModelBytes)
+            throw new InvalidOperationException($"The court model is larger than {MaxModelBytes} bytes");
+        var bytes = await response.Content.ReadAsByteArrayAsync(ct);
+        return bytes.Length is > 0 and <= MaxModelBytes ? bytes : throw new InvalidOperationException("The court model is empty or too large");
+    }
 }

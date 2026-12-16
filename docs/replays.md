@@ -28,7 +28,7 @@ The `match-films` job ([Background jobs](jobs.md)) does every step.
 
 4. **Court model.** For the theater view, the job asks the render service for a 3D model of each court: the map's
    file goes to its court export, the job looks in on the render each run, and the finished model (a GLB) is kept, one a
-   map version. A render that fails is asked for again after `MatchFilms:CourtModelRetryAfter`. Until the render
+   map version. A render that fails, or a map the render service refuses, is asked for again after `MatchFilms:CourtModelRetryAfter`. Until the render
    service has a court export there is nothing to ask, and the theater shows the plain court.
 
 | Table | Holds |
@@ -75,6 +75,7 @@ Without the decoder (a development machine), films are still saved; the job's su
 | `MatchFilms:CourtsPerRun` | 50 | Replays one run gives their court |
 | `MatchFilms:MaxMapBytes` | 32 MiB | The largest map file read for its court |
 | `MatchFilms:CourtModels` | `true` | Whether the courts' 3D models are asked of the render service |
+| `MatchFilms:CourtModelRadius` | 40 | How far around the court its model reaches, in the game's units (10 ft) |
 | `MatchFilms:CourtModelsPerRun` | 2 | Maps one run asks for the model of |
 | `MatchFilms:CourtModelTimeout` | 2 hours | A model not finished after this long has failed |
 | `MatchFilms:CourtModelRetryAfter` | 6 hours | When a failed model is asked for again |

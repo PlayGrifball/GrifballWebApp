@@ -66,6 +66,8 @@ export class MatchReplayComponent {
 
   /** The court the match was played on, when its map has been read: its goals and where the ball starts are drawn. */
   readonly courtMarks = input<ReplayCourt | null>(null);
+  /** The address of the court's 3D model, when its map has one: what the theater view stands the players in. */
+  readonly courtModel = input<string | null>(null);
 
   readonly replay = this.store.replay;
   readonly state = this.store.state;
@@ -220,6 +222,14 @@ export class MatchReplayComponent {
           if (shown) this.spartansShown.update(n => n + 1);
         });
       }
+    });
+
+    // In the theater, the map's real court in place of the plain floor
+    effect(() => {
+      const scene = this.scene();
+      const url = this.courtModel();
+      if (!scene || !url || this.view() !== 'theater') return;
+      void scene.court(url);
     });
 
     // Playback: each frame moves the moment on by the time since the last one

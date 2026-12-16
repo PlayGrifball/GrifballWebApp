@@ -72,6 +72,13 @@ export class MatchDetailsComponent {
   /** The players with an account on the site, by Xbox user ID: whose Spartans the replay's 3D view can show. */
   readonly replayUsers = computed(() => this.sides().flatMap(team => team.players)
     .flatMap(player => player.userID == null ? [] : [{ xuid: String(player.xboxUserID), userID: player.userID }]));
+  /** Where the 3D model of the court the match was played on is, once the map has one: the replay's theater view shows it. */
+  readonly courtModel = computed(() => {
+    const replay = this.details()?.replay;
+    return replay?.hasCourtModel && replay.mapAssetID && replay.mapVersionID
+      ? `/api/maps/${replay.mapAssetID}/${replay.mapVersionID}/court-model`
+      : null;
+  });
   /** The two teams head to head, stat by stat, and in words: a match of two teams only. */
   readonly headToHead = computed(() => {
     const teams = this.details()?.teams;

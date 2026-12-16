@@ -188,6 +188,14 @@ describe('MatchDetailsComponent', () => {
       + 'Assists 8 to 0, Damage /100 40 to 0, Melee kills 18 to 0, Medals 2 to 0');
   });
 
+  it('gives the replay the address of its court\'s 3D model, once the map has one', async () => {
+    httpMock.expectOne(URL).flush(apiMatch({ replay: { format: 1, decodedAt: '2026-10-30T23:40:00Z', court: null,
+      mapAssetID: 'b529f70d-0989-4d74-b688-baf51ca20f60', mapVersionID: 'f991948d-cf1e-4288-8ae7-7f3e64c88b74', hasCourtModel: true } }));
+    await fixture.whenStable();
+
+    expect(fixture.componentInstance.courtModel()).toBe('/api/maps/b529f70d-0989-4d74-b688-baf51ca20f60/f991948d-cf1e-4288-8ae7-7f3e64c88b74/court-model');
+  });
+
   it('offers the replay of a match that has one, under the sides\' names, and none otherwise', async () => {
     httpMock.expectOne(URL).flush(apiMatch({ replay: { format: 1, decodedAt: '2026-10-30T23:40:00Z', court: null, mapAssetID: null, mapVersionID: null, hasCourtModel: false } }));
     await fixture.whenStable();
@@ -198,6 +206,7 @@ describe('MatchDetailsComponent', () => {
     expect(fixture.componentInstance.sideNames()).toEqual(['Red Rampage', 'Team 2']);
     // The players with an account (the ringer has none): whose Spartans the 3D view can show
     expect(fixture.componentInstance.replayUsers()).toEqual([{ xuid: '2535400000000007', userID: 7 }]);
+    expect(fixture.componentInstance.courtModel()).toBeNull();
     // The viewer's code loads when the section is scrolled to: here, at once
     const [viewer] = await fixture.getDeferBlocks();
     await viewer.render(DeferBlockState.Complete);
