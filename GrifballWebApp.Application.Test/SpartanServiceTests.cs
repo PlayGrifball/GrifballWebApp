@@ -331,17 +331,35 @@ internal sealed class SpartanServiceTests : ApplicationDbContextTests
     {
         var old = await RenderWithFilesAsync("old", UserSpartanRenderState.Done, "glb", "stance-body");
         var current = await RenderWithFilesAsync("current", UserSpartanRenderState.Done, "glb", "glb-lite");
-        var bare = await RenderWithFilesAsync("bare", UserSpartanRenderState.Done);
+        var oldNeutral = await RenderWithFilesAsync("oldNeutral", UserSpartanRenderState.Done, "glb", "neutral-body", "neutral-head");
 
         var result = await Service().RequeueRenders("glb-lite");
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(result, Is.EqualTo(new RequeueRendersResult(2, null)));
+            Assert.That(result, Is.EqualTo(new RequeueRendersResult(1, null)));
             Assert.That((await RenderOfAsync(old)).State, Is.EqualTo(UserSpartanRenderState.Requested));
-            Assert.That((await RenderOfAsync(bare)).State, Is.EqualTo(UserSpartanRenderState.Requested));
+            Assert.That((await RenderOfAsync(oldNeutral)).State, Is.EqualTo(UserSpartanRenderState.Done), "no stance: its set never has glb-lite, so it is not asked for again");
             Assert.That((await RenderOfAsync(current)).State, Is.EqualTo(UserSpartanRenderState.Done));
             Assert.That((await RenderOfAsync(current)).LoadoutKey, Is.EqualTo("key"));
+        }
+    }
+
+    [Test]
+    public async Task RequeueRenders_AFileOnlyAStanceRenderHas_LeavesTheRendersWithoutAStanceAlone_ButAFileTheyAllHaveQueuesThem()
+    {
+        var stance = await RenderWithFilesAsync("stance", UserSpartanRenderState.Done, "glb", "stance-body", "stance-head", "neutral-body", "neutral-head");
+        var neutral = await RenderWithFilesAsync("neutral", UserSpartanRenderState.Done, "glb", "neutral-body");
+
+        var stanceFile = await Service().RequeueRenders("glb-lite");
+        var neutralFile = await Service().RequeueRenders("neutral-head");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(stanceFile.Queued, Is.EqualTo(1), "only the render with a stance can make glb-lite");
+            Assert.That(neutralFile.Queued, Is.EqualTo(1), "the neutral one lacks neutral-head, which every render makes; the stance one was queued already");
+            Assert.That((await RenderOfAsync(neutral)).State, Is.EqualTo(UserSpartanRenderState.Requested));
+            Assert.That((await RenderOfAsync(stance)).State, Is.EqualTo(UserSpartanRenderState.Requested));
         }
     }
 

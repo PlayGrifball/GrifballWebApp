@@ -46,6 +46,8 @@ public class SpartanRendersControllerUnitTests : SqliteGrifballContextFixture
         Db.Users.Add(user);
         await Db.SaveChangesAsync();
         Db.UserSpartanRenders.Add(new UserSpartanRender { UserId = user.Id, State = UserSpartanRenderState.Done, RequestedAt = Start.UtcDateTime, Asked = true });
+        // A render with a stance (it has its stance pictures): the one that can make glb-lite
+        Db.UserSpartanFiles.Add(new UserSpartanFile { UserId = user.Id, Name = "stance-body", ContentType = "image/png", Content = [1] });
         await Db.SaveChangesAsync();
 
         var result = await Controller().Requeue(new SpartanRequeueRequest("glb-lite"), CancellationToken.None);
@@ -60,9 +62,24 @@ public class SpartanRendersControllerUnitTests : SqliteGrifballContextFixture
     [Test]
     public async Task Requeue_WithNoFileGiven_QueuesEveryDoneRender()
     {
+        var done = User.Seed(userName: "done");
+        var waiting = User.Seed(userName: "waiting");
+        Db.Users.AddRange(done, waiting);
+        await Db.SaveChangesAsync();
+        Db.UserSpartanRenders.AddRange(
+            new UserSpartanRender { UserId = done.Id, State = UserSpartanRenderState.Done, RequestedAt = Start.UtcDateTime, Asked = true },
+            new UserSpartanRender { UserId = waiting.Id, State = UserSpartanRenderState.Requested, RequestedAt = Start.UtcDateTime });
+        await Db.SaveChangesAsync();
+
         var result = await Controller().Requeue(new SpartanRequeueRequest(null), CancellationToken.None);
 
-        Assert.That(result.Value!.Queued, Is.Zero);
+        var states = await Db.UserSpartanRenders.AsNoTracking().OrderBy(r => r.UserId).Select(r => r.State).ToListAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Value!.Queued, Is.EqualTo(1), "only the finished one");
+            Assert.That(states, Is.EqualTo(new[] { UserSpartanRenderState.Requested, UserSpartanRenderState.Requested }));
+            Assert.That((await Db.UserSpartanRenders.AsNoTracking().SingleAsync(r => r.UserId == done.Id)).Asked, Is.False);
+        }
     }
 
     [Test]

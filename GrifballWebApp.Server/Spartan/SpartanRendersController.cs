@@ -40,7 +40,7 @@ public class SpartanRendersController : ControllerBase
 }
 
 /// <summary>Which finished renders to requeue: those without this file (one of <see cref="SpartanService.FileNames"/>), or all of them when it is null.</summary>
-public record SpartanRequeueRequest(string? MissingFile);
+public record SpartanRequeueRequest(string? MissingFile = null);
 
 /// <summary>How many renders were put back in the line.</summary>
 public record SpartanRequeueResponse([property: JsonRequired] int Queued);

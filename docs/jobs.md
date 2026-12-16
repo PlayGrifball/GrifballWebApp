@@ -40,7 +40,9 @@ curl -X POST https://grifball.xyz/api/spartan/requeue -H "Authorization: Bearer 
 ```
 
 It answers `{"queued": n}`. `missingFile` is one of the render's file names (`glb`, `glb-lite`, `stance-body`, `stance-head`,
-`neutral-body`, `neutral-head`); any other is a 400. Only renders that are done change: each goes back to waiting, with its
+`neutral-body`, `neutral-head`); any other is a 400, and it can be left out (`{}`). A file only a render with a stance makes
+(`glb-lite`, `stance-body`, `stance-head`) is asked of the renders that have one: a render without a stance makes `glb` and
+the neutral pictures only, so asking it again would remake it to the same files. Only renders that are done change: each goes back to waiting, with its
 loadout key cleared (so the files are made anew even for an unchanged Spartan) and marked as the job's own request, so
 `spartan-render` makes them in the background, behind what people ask for, `SpartanRender:UsersPerRun` users a run. Those
 waiting, running or failed are left as they are. The call is Sysadmin only (a personal access token of a sysadmin works,
