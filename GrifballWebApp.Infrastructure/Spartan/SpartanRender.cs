@@ -78,7 +78,8 @@ public sealed class SpartanRenderSource(
         // Each with its user's display name for the report, in the same query
         var due = await context.UserSpartanRenders
             .Where(r => (r.State == UserSpartanRenderState.Requested && r.RequestedAt <= now) || (r.State == UserSpartanRenderState.Rendering && r.RequestedAt < expired))
-            .OrderBy(r => r.RequestedAt)
+            // Those a person asked for first, then the job's own, each the longest waiting first
+            .OrderByDescending(r => r.Asked).ThenBy(r => r.RequestedAt)
             .Take(Math.Max(1, _options.UsersPerRun))
             .Select(r => new { Render = r, Name = r.User.DisplayName })
             .ToListAsync(ct);
@@ -152,6 +153,8 @@ public sealed class SpartanRenderSource(
         {
             render.State = UserSpartanRenderState.Requested;
             render.RequestedAt = now;
+            // The job's own asking, not the person's: behind the renders people wait for
+            render.Asked = false;
         }
         if (missing.Count + stale.Count > 0)
             await context.SaveChangesAsync(ct);

@@ -10,6 +10,11 @@ public class UserSpartanRender
     public UserSpartanRenderState State { get; set; }
     /// <summary>When the render was last asked for (a choice made or changed, the equipped set changed, or the user asking).</summary>
     public DateTime RequestedAt { get; set; }
+    /// <summary>
+    /// Whether a person asked for this render (made or changed a choice, or asked by hand) rather than the render job on
+    /// its own (a set changed in the game, a first render nobody asked for): those a person waits for are made first.
+    /// </summary>
+    public bool Asked { get; set; }
     /// <summary>When the files were last made; null until the first is.</summary>
     public DateTime? RenderedAt { get; set; }
     /// <summary>What the files show: a hash of the loadout sent to the render service.</summary>

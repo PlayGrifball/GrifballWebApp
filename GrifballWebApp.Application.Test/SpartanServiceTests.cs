@@ -31,12 +31,12 @@ internal sealed class SpartanServiceTests : ApplicationDbContextTests
     private SpartanService Service(SpartanCatalog? catalog = null, bool catalogUp = true)
         => new(Context, new FakeCatalogs(catalogUp ? catalog ?? Catalog : null), _time, _progress);
 
-    private async Task<int> OtherUserAsync(string name, UserSpartanRenderState state, DateTime requestedAt)
+    private async Task<int> OtherUserAsync(string name, UserSpartanRenderState state, DateTime requestedAt, bool asked = true)
     {
         var user = User.Seed(userName: name);
         Context.Users.Add(user);
         await Context.SaveChangesAsync();
-        Context.UserSpartanRenders.Add(new UserSpartanRender { UserId = user.Id, State = state, RequestedAt = requestedAt });
+        Context.UserSpartanRenders.Add(new UserSpartanRender { UserId = user.Id, State = state, RequestedAt = requestedAt, Asked = asked });
         await Context.SaveChangesAsync();
         return user.Id;
     }
@@ -59,6 +59,48 @@ internal sealed class SpartanServiceTests : ApplicationDbContextTests
             Assert.That(dto.RetryAt, Is.Null);
             Assert.That(dto.Progress, Is.Null);
         }
+    }
+
+    [Test]
+    public async Task Get_OfAWaitingRender_PutsThoseAPersonAskedForAheadOfTheJobsOwn()
+    {
+        var now = Start.UtcDateTime;
+        // Asked for by its user, behind another person's; the job's own renders, however long they wait, come after both
+        await Service().RequestRender(_userId);
+        await OtherUserAsync("person", UserSpartanRenderState.Requested, now.AddMinutes(-1));
+        await OtherUserAsync("job-old", UserSpartanRenderState.Requested, now.AddHours(-5), asked: false);
+        var background = await OtherUserAsync("job-new", UserSpartanRenderState.Requested, now.AddMinutes(-2), asked: false);
+
+        var asked = await Service().Get(_userId);
+        var unasked = await Service().Get(background);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(asked!.QueuePosition, Is.EqualTo(2));
+            Assert.That(unasked!.QueuePosition, Is.EqualTo(4), "Behind the two a person asked for and the job's older one");
+        }
+    }
+
+    [Test]
+    public async Task AskingForARender_ByChoiceByClearingOrByHand_MarksItAskedByAPerson()
+    {
+        // The job's own render of this user, done
+        Context.UserSpartanRenders.Add(new UserSpartanRender { UserId = _userId, State = UserSpartanRenderState.Done, RequestedAt = Start.UtcDateTime, Asked = false });
+        await Context.SaveChangesAsync();
+        async Task<bool> AskedAfter(Func<Task> act)
+        {
+            await Context.UserSpartanRenders.ExecuteUpdateAsync(r => r.SetProperty(x => x.Asked, false));
+            Context.ChangeTracker.Clear();
+            await act();
+            Context.ChangeTracker.Clear();
+            return (await Context.UserSpartanRenders.SingleAsync()).Asked;
+        }
+
+        var byHand = await AskedAfter(() => Service().RequestRender(_userId));
+        var byChoice = await AskedAfter(() => Service().Set(_userId, Mk7()));
+        var byClearing = await AskedAfter(() => Service().Clear(_userId));
+
+        Assert.That((byHand, byChoice, byClearing), Is.EqualTo((true, true, true)));
     }
 
     [Test]
