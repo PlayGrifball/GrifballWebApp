@@ -80,6 +80,41 @@ internal sealed class PlayerResolverUnitTests : ApplicationDbContextTests
     private static readonly string[] SharedTagOnly = ["Shared Tag"];
 
     [Test]
+    public async Task Resolve_ASheetsSuffixedGamertag_IsTheAccountWhoseHistoryHasItsHaloForm()
+    {
+        // A sheet copies Xbox's "ThePro#1771"; Halo knew the account as "ThePro1771" before its rename to "ongobbles"
+        Context.XboxUsers.Add(XboxUser.FromXbox(1, "ongobbles"));
+        Context.Set<XboxGamertagHistory>().Add(new XboxGamertagHistory(1, "ThePro1771"));
+        var placeholder = User.ImportPlaceholder(HistoricalKeys.DummyUserName("ThePro1771"), "ThePro1771", 1);
+        Context.Users.Add(placeholder);
+        await Context.SaveChangesAsync();
+
+        var resolver = Resolver();
+        var resolution = await resolver.Resolve("ThePro#1771", null, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(resolution, Is.EqualTo(new Resolution(placeholder.Id, ResolvedBy.GamertagHistory)));
+            Assert.That(resolver.DummiesCreated, Is.Zero, "no second placeholder for the # spelling");
+        }
+    }
+
+    [Test]
+    public async Task Resolve_ASheetsSuffixedGamertag_TakesThePlaceholderOfItsHaloForm()
+    {
+        var placeholder = await Placeholder("ThePro1771");
+
+        var resolver = Resolver();
+        var resolution = await resolver.Resolve("ThePro#1771", null, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(resolution, Is.EqualTo(new Resolution(placeholder.Id, ResolvedBy.Placeholder)));
+            Assert.That(resolver.DummiesCreated, Is.Zero);
+        }
+    }
+
+    [Test]
     public async Task Resolve_AnUnheldAccountsHistory_TiesTheGamertagsUntiedPlaceholder()
     {
         Context.XboxUsers.Add(XboxUser.FromXbox(1, "New Name"));

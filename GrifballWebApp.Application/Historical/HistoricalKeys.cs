@@ -40,6 +40,18 @@ public static partial class HistoricalKeys
 
     public static string DummyUserName(string gamertag) => DummyUserNamePrefix + CleanGamertag(gamertag);
 
+    /// <summary>
+    /// "Name#1234" as Halo writes it: "Name1234". Xbox shows a modern gamertag's suffix after a "#", Halo's API gives it
+    /// without one, so a sheet that copied the Xbox form names the gamertag Halo knows as "Name1234". Null for a gamertag
+    /// with no suffix. Cleaned.
+    /// </summary>
+    public static string? HaloForm(string gamertag)
+    {
+        var clean = CleanGamertag(gamertag);
+        var match = Suffix().Match(clean);
+        return match.Success && match.Index > 0 ? clean[..match.Index].TrimEnd() + match.Value.TrimStart().TrimStart('#') : null;
+    }
+
     /// <summary>"Name#1234" is "Name": the suffix Xbox gives a modern gamertag someone else already has. Cleaned.</summary>
     public static string WithoutSuffix(string gamertag)
     {

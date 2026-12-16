@@ -24,8 +24,9 @@ public class GamertagMatching
     }
 
     /// <summary>The placeholder (historical:&lt;gamertag&gt;) of a gamertag; with <paramref name="untiedOnly"/>, only
-    /// one not tied to an Xbox account yet. Suffix-aware: "Name#1234" (a modern gamertag's suffix) finds the placeholder
-    /// of "Name" when it has none of its own, and "Name" finds the only "Name#&lt;digits&gt;" one; only untied ones that way
+    /// one not tied to an Xbox account yet. Suffix-aware: "Name#1234" (a modern gamertag's suffix, as Xbox shows it) finds
+    /// the placeholder of "Name1234" (the same gamertag as Halo writes it, under the same rule), else that of "Name" when it
+    /// has none of its own, and "Name" finds the only "Name#&lt;digits&gt;" one; only untied ones that way
     /// (an Xbox account's own placeholder is that account's gamertag, not a namesake's).</summary>
     public async Task<User?> PlaceholderAsync(string gamertag, bool untiedOnly, CancellationToken ct)
     {
@@ -34,10 +35,13 @@ public class GamertagMatching
         if (exact is not null)
             return exact;
 
-        var baseTag = HistoricalKeys.WithoutSuffix(gamertag);
-        if (!string.Equals(baseTag, HistoricalKeys.CleanGamertag(gamertag), StringComparison.Ordinal))
+        if (HistoricalKeys.HaloForm(gamertag) is { } halo)
         {
-            var baseName = HistoricalKeys.DummyUserName(baseTag).ToUpperInvariant();
+            var haloName = HistoricalKeys.DummyUserName(halo).ToUpperInvariant();
+            var sameGamertag = await _context.Users.FirstOrDefaultAsync(u => u.IsDummyUser && u.NormalizedUserName == haloName && (!untiedOnly || u.XboxUserID == null), ct);
+            if (sameGamertag is not null)
+                return sameGamertag;
+            var baseName = HistoricalKeys.DummyUserName(HistoricalKeys.WithoutSuffix(gamertag)).ToUpperInvariant();
             return await _context.Users.FirstOrDefaultAsync(u => u.IsDummyUser && u.NormalizedUserName == baseName && u.XboxUserID == null, ct);
         }
 

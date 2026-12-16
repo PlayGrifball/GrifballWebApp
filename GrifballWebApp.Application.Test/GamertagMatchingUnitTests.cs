@@ -92,6 +92,31 @@ internal sealed class GamertagMatchingUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task PlaceholderAsync_ASuffixedGamertag_FindsThePlaceholderOfItsHaloForm_BeforeItsName()
+    {
+        // Halo writes "Name#1234" as "Name1234": the same gamertag, so its placeholder, tied or not, comes first
+        await Placeholder("Name");
+        await Xbox(1, "Somebody Now");
+        var haloForm = await Placeholder("Name1234", xboxUserID: 1);
+
+        var found = await _matching.PlaceholderAsync("Name#1234", untiedOnly: false, CancellationToken.None);
+
+        Assert.That(found?.Id, Is.EqualTo(haloForm.Id));
+    }
+
+    [Test]
+    public async Task PlaceholderAsync_ASuffixedGamertag_UntiedOnly_SkipsATiedPlaceholderOfItsHaloForm()
+    {
+        var plain = await Placeholder("Name");
+        await Xbox(1, "Somebody Now");
+        await Placeholder("Name1234", xboxUserID: 1);
+
+        var found = await _matching.PlaceholderAsync("Name#1234", untiedOnly: true, CancellationToken.None);
+
+        Assert.That(found?.Id, Is.EqualTo(plain.Id), "the name's untied placeholder, as before");
+    }
+
+    [Test]
     public async Task PlaceholderAsync_APlainGamertag_FindsTheOnlySuffixedPlaceholder()
     {
         var suffixed = await Placeholder("Name#1234");

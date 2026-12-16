@@ -39,6 +39,8 @@ public readonly record struct Resolution(int UserId, ResolvedBy By);
 /// <item>An account whose current gamertag it is, when no rename of that account is known after the season began.</item>
 /// <item>The user of the archive's other seasons' sheet rows, titles or awards under the gamertag (the same player, as far as
 /// is known; a placeholder a commissioner merged into an account keeps being found).</item>
+/// <item>Steps 2 to 5 again for a modern gamertag as Xbox shows it, "Name#1234", by the name Halo writes it under,
+/// "Name1234" (a sheet copied the Xbox form).</item>
 /// <item>The placeholder for the gamertag, by its user name.</item>
 /// </list>
 /// Otherwise it creates the placeholder: IsDummyUser, UserName "historical:{gamertag}" (unique, as NormalizedUserName is,
@@ -132,6 +134,21 @@ internal sealed class PlayerResolver
 
     private async Task<Resolution?> Find(string gamertag, string normalized, ArchiveOrigin? origin, CancellationToken ct)
     {
+        var found = await FindByName(gamertag, normalized, origin, ct);
+        // A modern gamertag as Xbox shows it ("Name#1234"): Halo writes it "Name1234", the name an account's history, its
+        // current gamertag or another season may have it under
+        if (found is null && HistoricalKeys.HaloForm(gamertag) is { } halo)
+            found = await FindByName(halo, HistoricalKeys.Normalize(halo), origin, ct);
+        if (found is not null)
+            return found;
+
+        var placeholder = await PlaceholderOf(gamertag, ct);
+        return placeholder is null ? null : new Resolution(placeholder.Id, ResolvedBy.Placeholder);
+    }
+
+    /// <summary>The steps of <see cref="Find"/> that go by the gamertag itself, before any placeholder.</summary>
+    private async Task<Resolution?> FindByName(string gamertag, string normalized, ArchiveOrigin? origin, CancellationToken ct)
+    {
         // A re-run of this season: whoever its rows under the gamertag are (also after a commissioner moved them)
         var sameSeason = await EarlierRows(gamertag, thisSeason: true, ct);
         if (sameSeason is not null)
@@ -159,11 +176,7 @@ internal sealed class PlayerResolver
 
         // No account had it then, as far as is known: the archive's other seasons under the gamertag are the same player
         var otherSeasons = await EarlierRows(gamertag, thisSeason: false, ct);
-        if (otherSeasons is not null)
-            return new Resolution(otherSeasons.Value, ResolvedBy.EarlierRows);
-
-        var placeholder = await PlaceholderOf(gamertag, ct);
-        return placeholder is null ? null : new Resolution(placeholder.Id, ResolvedBy.Placeholder);
+        return otherSeasons is null ? null : new Resolution(otherSeasons.Value, ResolvedBy.EarlierRows);
     }
 
     /// <summary>The user of the sheet rows (stats, ladder), titles or awards under the gamertag, in the seasons chosen.</summary>

@@ -198,7 +198,9 @@ public class GamertagClaimService
         }
     }
 
-    /// <summary>The claimed gamertag into the Xbox account's history: dated by the claimant's sightings, else by the claim's season.</summary>
+    /// <summary>The claimed gamertag into the Xbox account's history: dated by the claimant's sightings, else by the claim's season.
+    /// A modern gamertag as Xbox shows it ("Name#1234") is recorded as Halo writes it ("Name1234"), so it is the one row Halo's
+    /// own renames keep.</summary>
     private async Task RecordPastGamertag(GamertagClaim claim, long xuid, CancellationToken ct)
     {
         var source = claim.Kind == GamertagClaimKind.RosterMatch ? GamertagHistorySource.RosterMatch : GamertagHistorySource.Manual;
@@ -206,7 +208,7 @@ public class GamertagClaimService
             ? (claim.FirstSeen, claim.LastSeen)
             : (claim.Season?.SeasonStart, claim.Season?.SeasonEnd);
         var account = await _context.XboxUsers.WithPastGamertags().FirstAsync(x => x.XboxUserID == xuid, ct);
-        ThrowIfNotRecorded(account.RecordPastGamertag(claim.Gamertag, from, to, source));
+        ThrowIfNotRecorded(account.RecordPastGamertag(HistoricalKeys.HaloForm(claim.Gamertag) ?? claim.Gamertag, from, to, source));
     }
 
     /// <summary>
