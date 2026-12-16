@@ -400,7 +400,8 @@ public class MatchFilmsTests : SqliteContextFixture
         {
             Assert.That(report.Decoded, Is.EqualTo(1));
             Assert.That(_decoder.Films.Single().Select(c => (c.Index, c.Content.Length)), Is.EqualTo(new[] { (0, 3), (1, 5), (2, 7) }), "In order, as saved");
-            Assert.That(held, Is.All.Zero.And.Count.EqualTo(3), "No chunk is tracked by the context while the decoder reads them");
+            Assert.That(held, Has.Count.EqualTo(3));
+            Assert.That(held, Is.All.Zero, "No chunk is tracked by the context while the decoder reads them");
         }
     }
 
