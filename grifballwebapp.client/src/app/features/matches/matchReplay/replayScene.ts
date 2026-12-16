@@ -23,6 +23,9 @@ const figureRadius = 0.36;
 const ballRadius = 0.24;
 const carryHeight = 1.25;
 const carryAhead = 0.45;
+/** Where the camera is put from whoever it starts to follow, in meters (up, and back toward the viewer): nearer a Spartan, to see its armor. */
+const followFigure = [6, 11] as const;
+const followSpartan = [3.2, 6.5] as const;
 /** How fast the keys fly the camera, in meters a second. */
 const flySpeed = 14;
 /** A Spartan's textures are kept at most this large a side: eight of them share the scene (smaller on a phone). */
@@ -278,6 +281,19 @@ export const createReplayScene = async (
   };
   canvas.addEventListener('webglcontextlost', onLost);
 
+  /**
+   * Turns a player the way they face. A film's angle turns from +x toward +y, which is the scene's -z: the same turn
+   * about the scene's up. Where the film has no aim for a life, they face the way they move; standing, they stay as
+   * they were, or face the court's middle when just `back` (never the way an earlier life left them).
+   */
+  const face = (group: Group, moment: PlayerMoment, back: boolean) => {
+    const known = moment.yaw ?? moment.heading;
+    if (known !== null)
+      group.rotation.y = known;
+    else if (back)
+      group.rotation.y = group.position.x < center.x ? 0 : Math.PI;
+  };
+
   const loader = new GLTFLoader();
 
   return {
@@ -286,12 +302,12 @@ export const createReplayScene = async (
       let carried = false;
       for (const [id, actor] of actors) {
         const moment = alive.get(id);
+        const back = !actor.group.visible;
         actor.group.visible = moment !== undefined;
         if (!moment) continue;
         const [x, y, z] = toScene(replay, moment.x, moment.y, moment.z);
         actor.group.position.set(x, y, z);
-        // A film's angle turns from +x toward +y, which is the scene's -z: the same turn about the scene's up
-        if (moment.yaw !== null) actor.group.rotation.y = moment.yaw;
+        face(actor.group, moment, back);
         actor.carrier.visible = moment.hasBall;
         if (moment.hasBall) {
           carried = true;
@@ -322,7 +338,8 @@ export const createReplayScene = async (
         fromTheSide();
       } else {
         // Close behind and above whoever is followed (show() then keeps the camera on them)
-        camera.position.copy(controls.target).add(new THREE.Vector3(0, 6, 11));
+        const [up, away] = player !== null && actors.get(player)?.model ? followSpartan : followFigure;
+        camera.position.copy(controls.target).add(new THREE.Vector3(0, up, away));
       }
     },
     async spartan(player, url) {
@@ -345,9 +362,9 @@ export const createReplayScene = async (
           mixer.clipAction(stance).play();
           mixer.update(0);
         }
-        const box = boundsOf(THREE, model);
-        const middle = box.getCenter(new THREE.Vector3());
-        model.position.set(-middle.x, -box.min.y, -middle.z);
+        // Where its own origin is (under its hips), not at the middle of its box: a hammer held out to one side would
+        // push the Spartan off the spot the film has them on
+        model.position.set(0, -boundsOf(THREE, model).min.y, 0);
         if (actor.model) {
           // An older render of theirs gives way (it hangs on their group, not the scene)
           actor.group.remove(actor.model);

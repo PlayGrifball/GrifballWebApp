@@ -66,6 +66,23 @@ describe('replayFile', () => {
     expect(Math.abs(momentsAt(readReplay(file), 1200)[0].yaw!)).toBeGreaterThan(3);
   });
 
+  it('tells which way a player is moving, and that one who only drifts is standing', () => {
+    // Ana crosses 20 feet in 20 seconds: a foot a second is standing, not a heading
+    expect(momentsAt(replay, 1200)[0].heading).toBeNull();
+    // At a life's last sample there is no next one to be moving toward
+    expect(momentsAt(replay, 1800)[0].heading).toBeNull();
+
+    const file = sampleReplayFile();
+    // 120 feet along the court and as far across it, in the same 20 seconds: toward +x and +y alike
+    file.lives[0].x = [-200, 2400];
+    file.lives[0].y = [0, 2400];
+    expect(momentsAt(readReplay(file), 1200)[0].heading).toBeCloseTo(Math.PI / 4, 5);
+    // Back the way they came
+    file.lives[0].x = [2200, -2400];
+    file.lives[0].y = [0, 0];
+    expect(momentsAt(readReplay(file), 1200)[0].heading).toBeCloseTo(Math.PI, 5);
+  });
+
   it('shows only who is alive: nobody before their first life, between lives or after their last sample', () => {
     expect(momentsAt(replay, 100)).toEqual([]);
     expect(momentsAt(replay, 1300).map(m => m.player.name)).toEqual(['Ana']);

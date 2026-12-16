@@ -119,6 +119,31 @@ describe('createReplayScene', () => {
     scene.dispose();
   });
 
+  it('faces a player the film has no aim for the way they move, or the court\'s middle when they are just back', async () => {
+    const file = sampleReplayFile();
+    // Ana, with no aim: across the court (toward the film's +y) for ten seconds at 6 feet a second, then standing
+    file.lives[0] = { player: 0, t: [600, 600, 600], x: [-2000, 0, 0], y: [0, 1200, 0] };
+    // Bo's first life is in the low-x half; his second (from tick 1500) in the other
+    file.lives[1].x = [-100, 0];
+    const aimless = readReplay(file);
+    const scene = await createReplayScene(sized(), aimless, null, colors, none, log(), graphics);
+
+    scene.show(momentsAt(aimless, 900), null);
+    expect(named('player-0').rotation.y).toBeCloseTo(Math.PI / 2, 5);
+    // Standing from the start of his life, Bo faces the middle from the low-x half: toward +x
+    expect(named('player-1').rotation.y).toBe(0);
+
+    // Ana has stopped: she stays as she was, not turned to the middle
+    scene.show(momentsAt(aimless, 1500), null);
+    expect(named('player-0').rotation.y).toBeCloseTo(Math.PI / 2, 5);
+
+    // Bo, down and then back in the high-x half, faces the middle from there
+    scene.show(momentsAt(aimless, 1300), null);
+    scene.show(momentsAt(aimless, 1600), null);
+    expect(named('player-1').rotation.y).toBe(Math.PI);
+    scene.dispose();
+  });
+
   it('shows the ball in its carrier\'s hands, ringed, or lying where it was left, or not at all', async () => {
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
 
@@ -176,6 +201,26 @@ describe('createReplayScene', () => {
     scene.dispose();
   });
 
+  it('comes nearer to follow a player shown as their Spartan than a figure, or nobody', async () => {
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+    await scene.spartan(1, triangle);
+    /** How high the camera is once it follows this player (everyone stands on the floor at tick 1600). */
+    const height = (player: number | null) => {
+      scene.look('orbit', null);
+      scene.look('follow', player);
+      scene.show(momentsAt(replay, 1600), null);
+      return draw().camera.position.y;
+    };
+
+    const [spartan, figure, nobody] = [height(1), height(0), height(null)];
+
+    // Above the chest of whoever is followed; above the court's middle when nobody is
+    expect(spartan).toBeLessThan(figure - 2);
+    expect(spartan).toBeGreaterThan(3);
+    expect(nobody).toBeCloseTo(figure - 2.1 * 0.6, 1);
+    scene.dispose();
+  });
+
   it('flies the camera with the keys while they are held, and not below the floor', async () => {
     const canvas = sized();
     const scene = await createReplayScene(canvas, replay, null, colors, none, log(), graphics);
@@ -227,6 +272,10 @@ describe('createReplayScene', () => {
     expect(ana.getObjectByName('figure')!.visible).toBeFalse();
     // The figure, its ring, the carrier's ring, the name and now the model
     expect(ana.children).toHaveSize(5);
+    // The stance holds the triangle 5 m along from its own origin: it stays there (the origin is where the player is),
+    // not pulled back to the middle of its box
+    const model = ana.children[4];
+    expect([model.position.x, Math.abs(model.position.y), model.position.z]).toEqual([0, 0, 0]);
     // Shown again (a new render), the newer one takes its place
     expect(await scene.spartan(0, triangle)).toBeTrue();
     expect(ana.children).toHaveSize(5);

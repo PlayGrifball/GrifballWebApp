@@ -124,6 +124,8 @@ export interface PlayerMoment {
   z: number | null,
   /** Which way they aim; null when the film doesn't say. */
   yaw: number | null,
+  /** Which way they are moving, as an angle like the aim's; null when they stand still. */
+  heading: number | null,
   hasBall: boolean,
 }
 
@@ -237,6 +239,9 @@ function turn(from: number, to: number, fraction: number): number {
   return from + delta * fraction;
 }
 
+/** Slower than this many feet a second, a player is standing: the way they drift is not a heading. */
+const movingSpeed = 3;
+
 /** Where everyone alive is at a tick: between two samples, a straight line from one to the next. */
 export function momentsAt(replay: Replay, tick: number): PlayerMoment[] {
   const carrier = carrierAt(replay, tick);
@@ -249,12 +254,15 @@ export function momentsAt(replay: Replay, tick: number): PlayerMoment[] {
     const span = life.t[next] - life.t[i];
     const fraction = span > 0 ? (tick - life.t[i]) / span : 0;
     const between = (column: Float64Array) => column[i] + (column[next] - column[i]) * fraction;
+    const [alongX, alongY] = [life.x[next] - life.x[i], life.y[next] - life.y[i]];
+    const moving = span > 0 && Math.hypot(alongX, alongY) / span * replay.tickRate >= movingSpeed;
     out.push({
       player,
       x: between(life.x),
       y: between(life.y),
       z: life.z ? between(life.z) : null,
       yaw: life.yaw ? turn(life.yaw[i], life.yaw[next], fraction) : null,
+      heading: moving ? Math.atan2(alongY, alongX) : null,
       hasBall: carrier === player.id,
     });
   }
