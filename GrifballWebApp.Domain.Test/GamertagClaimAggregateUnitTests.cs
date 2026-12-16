@@ -269,6 +269,41 @@ public class GamertagClaimAggregateUnitTests
 
         Assert.That((claim.TeamID, claim.Team, claim.SeasonID), Is.EqualTo(((int?)null, (Team?)null, (int?)3)));
     }
+
+    [Test]
+    public void Reopen_PutsARejectedClaimBackToPending_WithNoDecisionOnRecord()
+    {
+        var claim = GamertagClaim.FromXuidLookup(10, "Old Tag", "OLD TAG", 5, "Old Tag", At);
+        claim.Reject("not them", 7, At);
+
+        var reopened = claim.Reopen();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(reopened, Is.EqualTo(GamertagClaimReopening.Reopened));
+            Assert.That((claim.Status, claim.DecidedAt, claim.DecidedByUserID, claim.RejectionReason),
+                Is.EqualTo((GamertagClaimStatus.Pending, (DateTime?)null, (int?)null, (string?)null)));
+        }
+    }
+
+    [Test]
+    public void Reopen_OnlyARejectedClaimWhosePlaceholderIsStillThere()
+    {
+        var pending = GamertagClaim.FromXuidLookup(10, "Old Tag", "OLD TAG", 5, "Old Tag", At);
+        var approved = GamertagClaim.FromXuidLookup(10, "Old Tag", "OLD TAG", 5, "Old Tag", At);
+        approved.Approve(7, At);
+        // A user's claim whose placeholder was merged or deleted already
+        var gone = GamertagClaim.ClaimedByUser(3, "Old Tag", "OLD TAG");
+        gone.Reject(null, 7, At);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(pending.Reopen(), Is.EqualTo(GamertagClaimReopening.NotRejected));
+            Assert.That(approved.Reopen(), Is.EqualTo(GamertagClaimReopening.NotRejected));
+            Assert.That(gone.Reopen(), Is.EqualTo(GamertagClaimReopening.PlaceholderGone));
+            Assert.That((approved.Status, gone.Status), Is.EqualTo((GamertagClaimStatus.Approved, GamertagClaimStatus.Rejected)), "unchanged");
+        }
+    }
 }
 
 /// <summary>GamertagClaimAggregateTests' helpers, shared with its integration tests.</summary>

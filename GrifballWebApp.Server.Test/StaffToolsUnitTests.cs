@@ -320,6 +320,30 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
+    public async Task ARejectedClaim_IsReopened_AndListedByItsKind()
+    {
+        var claimant = await AddUser(78, "Claimant");
+        var placeholder = await AddUser(79, "Grifter1");
+        var claim = GamertagClaim.ClaimedByUser(claimant.Id, null, "Grifter1", "GRIFTER1", placeholder.Id, null, null);
+        claim.Reject("Not yours", null, DateTime.UtcNow);
+        Db.GamertagClaims.Add(claim);
+        await Db.SaveChangesAsync();
+
+        var answer = await Sysadmins(Sysadmin).ReopenGamertagClaim(claim.GamertagClaimID);
+        var userClaims = await Staff(Sysadmin).ListPendingGamertagClaims(kind: "UserClaim");
+        var lookups = await Staff(Sysadmin).ListPendingGamertagClaims(kind: "XuidLookup");
+        var unknown = await Assert.ThrowsAsync<ToolException>(() => Staff(Sysadmin).ListPendingGamertagClaims(kind: "Nope"));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(answer, Is.EqualTo("Reopened: it's pending again."));
+            Assert.That(userClaims.Select(c => c.GamertagClaimID).Single(), Is.EqualTo(claim.GamertagClaimID));
+            Assert.That(lookups, Is.Empty);
+            Assert.That(unknown!.Message, Does.StartWith("There is no kind Nope"));
+        }
+    }
+
+    [Test]
     public async Task ALocalTime_IsTakenAsUtc()
     {
         var match = await AMatch();

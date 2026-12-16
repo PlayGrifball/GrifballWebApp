@@ -64,7 +64,7 @@ internal sealed class GamertagClaimServiceUnitTests : ApplicationDbContextTests
         approved.Approve(9, Now);
         await Context.SaveChangesAsync();
 
-        var result = await _service.List(GamertagClaimStatus.Pending, CancellationToken.None);
+        var result = await _service.List(GamertagClaimStatus.Pending, ct: CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {
@@ -74,11 +74,89 @@ internal sealed class GamertagClaimServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task List_FiltersByKind()
+    {
+        var roster = await SeedRosterMatchClaim(1, "Alpha", 100);
+        await SeedXboxUser(2, "Bravo");
+        await SeedPlaceholder("Bravo", 101);
+        Context.GamertagClaims.Add(GamertagClaim.FromXuidLookup(2, "Bravo", "BRAVO", 101, "Bravo", Now));
+        await Context.SaveChangesAsync();
+
+        var result = await _service.List(null, GamertagClaimKind.RosterMatch, CancellationToken.None);
+
+        Assert.That(result.Select(c => c.GamertagClaimID), Is.EqualTo(new[] { roster.GamertagClaimID }));
+    }
+
+    [Test]
+    public async Task List_NamesTheUserApprovingWouldMergeThePlaceholderInto()
+    {
+        var held = await SeedRosterMatchClaim(1, "Alpha", 100);
+        Context.Users.Add(User.Seed(userName: "holder", displayName: "Holder", xboxUser: await Context.XboxUsers.SingleAsync(x => x.XboxUserID == 1), id: 50));
+        await Context.SaveChangesAsync();
+        var unheld = await SeedRosterMatchClaim(2, "Bravo", 101);
+
+        var result = await _service.List(GamertagClaimStatus.Pending, null, CancellationToken.None);
+
+        var intoHolder = result.Single(c => c.GamertagClaimID == held.GamertagClaimID);
+        var intoNobody = result.Single(c => c.GamertagClaimID == unheld.GamertagClaimID);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((intoHolder.MergeIntoUserID, intoHolder.UserName), Is.EqualTo(((int?)50, "Holder")));
+            Assert.That((intoNobody.MergeIntoUserID, intoNobody.UserName), Is.EqualTo(((int?)null, (string?)null)), "approving ties the placeholder to the account instead");
+        }
+    }
+
+    [Test]
+    public async Task Reopen_ARejectedClaim_IsPendingAgain()
+    {
+        var claim = await SeedRosterMatchClaim(1, "Alpha", 100);
+        await _service.Reject(claim.GamertagClaimID, "not them", CancellationToken.None);
+
+        await _service.Reopen(claim.GamertagClaimID, CancellationToken.None);
+
+        var reread = await Context.GamertagClaims.AsNoTracking().SingleAsync();
+        Assert.That((reread.Status, reread.DecidedAt, reread.RejectionReason), Is.EqualTo((GamertagClaimStatus.Pending, (DateTime?)null, (string?)null)));
+    }
+
+    [Test]
+    public async Task Reopen_WhenTheSameClaimIsOpenAgain_IsAConflict_AndChangesNothing()
+    {
+        var rejected = await SeedRosterMatchClaim(1, "Alpha", 100);
+        await _service.Reject(rejected.GamertagClaimID, null, CancellationToken.None);
+        var again = GamertagClaim.Suggest(GamertagClaimKind.RosterMatch, 1, "Alpha", "ALPHA", 100);
+        Context.GamertagClaims.Add(again);
+        await Context.SaveChangesAsync();
+
+        var ex = await Assert.ThrowsAsync<GamertagClaimConflictException>(() => _service.Reopen(rejected.GamertagClaimID, CancellationToken.None));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ex!.Message, Does.Contain($"claim {again.GamertagClaimID}"));
+            Assert.That((await Context.GamertagClaims.AsNoTracking().SingleAsync(c => c.GamertagClaimID == rejected.GamertagClaimID)).Status, Is.EqualTo(GamertagClaimStatus.Rejected));
+        }
+    }
+
+    [Test]
+    public async Task Reopen_AClaimNotRejected_OrNotThere_IsRefused()
+    {
+        var pending = await SeedRosterMatchClaim(1, "Alpha", 100);
+
+        var notRejected = await Assert.ThrowsAsync<GamertagClaimException>(() => _service.Reopen(pending.GamertagClaimID, CancellationToken.None));
+        var missing = await Assert.ThrowsAsync<GamertagClaimException>(() => _service.Reopen(999, CancellationToken.None));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(notRejected!.Message, Is.EqualTo($"Claim {pending.GamertagClaimID} isn't rejected"));
+            Assert.That(missing!.Message, Is.EqualTo("There is no claim 999"));
+        }
+    }
+
+    [Test]
     public async Task List_NoFilter_ReturnsAll()
     {
         await SeedRosterMatchClaim(1, "Alpha", 100);
 
-        var result = await _service.List(null, CancellationToken.None);
+        var result = await _service.List(null, ct: CancellationToken.None);
 
         Assert.That(result, Has.Count.EqualTo(1));
     }

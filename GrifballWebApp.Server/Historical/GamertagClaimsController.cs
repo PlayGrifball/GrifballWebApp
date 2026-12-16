@@ -112,12 +112,13 @@ public class GamertagClaimsController : ControllerBase
         return NoContent();
     }
 
-    /// <summary>Gamertag claims, pending by default.</summary>
+    /// <summary>Gamertag claims, pending by default, of one kind or (left out) every kind.</summary>
     [HttpGet("gamertag-claims", Name = "GetGamertagClaims")]
     [AllowAccessToken]
     [ProducesResponseType<List<GamertagClaimDto>>(StatusCodes.Status200OK)]
-    public Task<List<GamertagClaimDto>> GetClaims([FromQuery] GamertagClaimStatus? status = GamertagClaimStatus.Pending, CancellationToken ct = default)
-        => _claims.List(status, ct);
+    public Task<List<GamertagClaimDto>> GetClaims([FromQuery] GamertagClaimStatus? status = GamertagClaimStatus.Pending, [FromQuery] GamertagClaimKind? kind = null,
+        CancellationToken ct = default)
+        => _claims.List(status, kind, ct);
 
     /// <summary>Records the gamertag as the Xbox account's and merges the placeholder into the account's user.</summary>
     [HttpPost("gamertag-claims/{claimID:int}/approve", Name = "ApproveGamertagClaim")]
@@ -139,6 +140,19 @@ public class GamertagClaimsController : ControllerBase
     public async Task<IActionResult> RejectClaim([FromRoute] int claimID, [FromBody] RejectGamertagClaimRequest? request, CancellationToken ct)
     {
         await _claims.Reject(claimID, request?.Reason, ct);
+        return NoContent();
+    }
+
+    /// <summary>Takes a rejection back: the claim is pending again. 400 for a claim not rejected or whose placeholder is gone,
+    /// 409 while another open claim is the same one.</summary>
+    [HttpPost("gamertag-claims/{claimID:int}/reopen", Name = "ReopenGamertagClaim")]
+    [AllowAccessToken]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
+    public async Task<IActionResult> ReopenClaim([FromRoute] int claimID, CancellationToken ct)
+    {
+        await _claims.Reopen(claimID, ct);
         return NoContent();
     }
 

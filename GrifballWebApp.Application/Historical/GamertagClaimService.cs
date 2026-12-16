@@ -21,6 +21,13 @@ public class GamertagClaimDto
     public string? XboxGamertag { get; set; }
     /// <summary>The user the placeholder is merged into on approval: the claimant, or the Xbox account's user.</summary>
     public int? UserID { get; set; }
+    /// <summary><see cref="UserID"/>'s display name (else user name).</summary>
+    public string? UserName { get; set; }
+    /// <summary>
+    /// The user approving it merges the placeholder into (<see cref="UserID"/>). Null when there is none (approving ties
+    /// the placeholder to the Xbox account instead) or the placeholder is that user already.
+    /// </summary>
+    public int? MergeIntoUserID => UserID is not null && UserID != PlaceholderUserID ? UserID : null;
     /// <summary>A user's or Discord claim: the user it is about.</summary>
     public int? ClaimantUserID { get; set; }
     public string? ClaimantName { get; set; }
@@ -104,10 +111,12 @@ public class GamertagClaimService
         _time = time ?? TimeProvider.System;
     }
 
-    public async Task<List<GamertagClaimDto>> List(GamertagClaimStatus? status, CancellationToken ct = default)
+    /// <summary>The claims of a status and of a kind (each, every one when null), oldest first.</summary>
+    public async Task<List<GamertagClaimDto>> List(GamertagClaimStatus? status, GamertagClaimKind? kind = null, CancellationToken ct = default)
     {
         var claims = await Project(_context.GamertagClaims.AsNoTracking()
                 .Where(c => status == null || c.Status == status)
+                .Where(c => kind == null || c.Kind == kind)
                 .OrderBy(c => c.GamertagClaimID))
             .ToListAsync(ct);
         await AddPlaceholderSeasons(claims, ct);
@@ -122,6 +131,9 @@ public class GamertagClaimService
         XboxUserID = c.XboxUserID,
         XboxGamertag = c.XboxUser != null ? c.XboxUser.Gamertag : null,
         UserID = c.ClaimantUserID ?? (c.XboxUser != null && c.XboxUser.User != null ? (int?)c.XboxUser.User.Id : null),
+        UserName = c.ClaimantUser != null
+            ? c.ClaimantUser.DisplayName ?? c.ClaimantUser.UserName
+            : c.XboxUser!.User!.DisplayName ?? c.XboxUser.User.UserName,
         ClaimantUserID = c.ClaimantUserID,
         ClaimantName = c.ClaimantUser != null ? (c.ClaimantUser.DisplayName ?? c.ClaimantUser.UserName) : null,
         FirstSeen = c.FirstSeen,
@@ -261,6 +273,38 @@ public class GamertagClaimService
         var (decidedBy, decidedAt) = Decider();
         ThrowIfDecided(claim.Reject(reason, decidedBy, decidedAt), claimId);
         await _context.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Takes a rejection back: the claim is pending again (<see cref="GamertagClaim.Reopen"/>), to approve or reject afresh.
+    /// Refused (400) for a claim not rejected or whose placeholder is gone, and (409) while another open claim is the same
+    /// one: one open claim per kind, account (or claimant) and gamertag.
+    /// </summary>
+    public async Task Reopen(int claimId, CancellationToken ct = default)
+    {
+        var claim = await _context.GamertagClaims.FirstOrDefaultAsync(c => c.GamertagClaimID == claimId, ct)
+            ?? throw new GamertagClaimException($"There is no claim {claimId}");
+        if (claim.Status is GamertagClaimStatus.Rejected && await SameOpenClaim(claim, ct) is int other)
+            throw new GamertagClaimConflictException($"An open claim is the same one (claim {other}): decide that one instead");
+        switch (claim.Reopen())
+        {
+            case GamertagClaimReopening.NotRejected:
+                throw new GamertagClaimException($"Claim {claimId} isn't rejected");
+            case GamertagClaimReopening.PlaceholderGone:
+                throw new GamertagClaimException($"Claim {claimId}'s placeholder was merged or deleted: there is nothing left to decide");
+        }
+        await _context.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Another pending or approved claim of the same kind, account (or claimant) and gamertag, if any.</summary>
+    private Task<int?> SameOpenClaim(GamertagClaim claim, CancellationToken ct)
+    {
+        var same = _context.GamertagClaims.Where(GamertagClaim.Open)
+            .Where(c => c.GamertagClaimID != claim.GamertagClaimID && c.Kind == claim.Kind && c.NormalizedGamertag == claim.NormalizedGamertag);
+        same = claim.ClaimantUserID is int claimant
+            ? same.Where(c => c.ClaimantUserID == claimant)
+            : same.Where(c => c.ClaimantUserID == null && c.XboxUserID == claim.XboxUserID);
+        return same.Select(c => (int?)c.GamertagClaimID).FirstOrDefaultAsync(ct);
     }
 
     /// <summary>Who decides a claim now, and when: the signed-in sysadmin.</summary>

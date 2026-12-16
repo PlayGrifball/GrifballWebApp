@@ -94,7 +94,8 @@ public class GamertagClaim : AuditableEntity
     // uses the private setters). The key is internal: the database makes it, and tests may give one.
     public int GamertagClaimID { get; internal set; }
     public GamertagClaimKind Kind { get; private set; }
-    /// <summary>Pending until decided, once: <see cref="Approve"/>, <see cref="Reject"/>, or a merge settling it.</summary>
+    /// <summary>Pending until decided: <see cref="Approve"/>, <see cref="Reject"/>, or a merge settling it; a rejection a
+    /// sysadmin takes back (<see cref="Reopen"/>) is pending again.</summary>
     public GamertagClaimStatus Status { get; private set; } = GamertagClaimStatus.Pending;
     /// <summary>When it was approved or rejected; null while pending (CK_Event_GamertagClaims_DecidedOnceDecided). An
     /// approval a merge supersedes keeps its time.</summary>
@@ -154,6 +155,25 @@ public class GamertagClaim : AuditableEntity
     /// cut to <see cref="MaxRejectionReasonLength"/>). A decided claim stays as it was.</summary>
     public GamertagClaimDecision Reject(string? reason, int? decidedByUserID, DateTime decidedAt)
         => Decide(GamertagClaimStatus.Rejected, reason, decidedByUserID, decidedAt);
+
+    /// <summary>
+    /// A sysadmin takes a rejection back: the claim is pending again, with no decision on record, to approve or reject
+    /// afresh. Only a rejected claim whose placeholder is still there (a merge or a deletion leaves nothing to decide).
+    /// Whether another open claim is the same one is the caller's to check (it needs the database).
+    /// </summary>
+    public GamertagClaimReopening Reopen()
+    {
+        if (Status is not GamertagClaimStatus.Rejected)
+            return GamertagClaimReopening.NotRejected;
+        if (PlaceholderUserID is null)
+            return GamertagClaimReopening.PlaceholderGone;
+        Status = GamertagClaimStatus.Pending;
+        DecidedAt = null;
+        DecidedByUserID = null;
+        RejectionReason = null;
+        Raise(new GamertagClaimChanged(this));
+        return GamertagClaimReopening.Reopened;
+    }
 
     /// <summary>A claim made (the factories), with the event that says so.</summary>
     private static GamertagClaim Created(GamertagClaim claim)
@@ -286,6 +306,15 @@ public class GamertagClaim : AuditableEntity
         TeamID = null;
         Team = null;
     }
+}
+
+/// <summary>What <see cref="GamertagClaim.Reopen"/> did.</summary>
+public enum GamertagClaimReopening
+{
+    Reopened = 1,
+    NotRejected = 2,
+    /// <summary>Its placeholder was merged or deleted: nothing is left to decide.</summary>
+    PlaceholderGone = 3,
 }
 
 /// <summary>What <see cref="GamertagClaim.Approve"/> or <see cref="GamertagClaim.Reject"/> did.</summary>

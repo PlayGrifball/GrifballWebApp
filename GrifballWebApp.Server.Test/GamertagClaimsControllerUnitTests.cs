@@ -30,7 +30,7 @@ public class GamertagClaimsControllerUnitTests : SqliteGrifballContextFixture
     [Test]
     public async Task GetClaims_ReturnsNone_WhenThereAreNoPendingClaims()
     {
-        var result = await Controller().GetClaims(GamertagClaimStatus.Pending, CancellationToken.None);
+        var result = await Controller().GetClaims(GamertagClaimStatus.Pending, ct: CancellationToken.None);
 
         Assert.That(result, Is.Empty);
     }
@@ -53,6 +53,14 @@ public class GamertagClaimsControllerUnitTests : SqliteGrifballContextFixture
     public async Task ApproveClaim_Throws_ForAnUnknownClaim()
     {
         await Assert.ThrowsAsync<GamertagClaimException>(() => Controller().ApproveClaim(999, CancellationToken.None));
+    }
+
+    [Test]
+    public async Task ReopenClaim_Throws_ForAnUnknownClaim()
+    {
+        var ex = await Assert.ThrowsAsync<GamertagClaimException>(() => Controller().ReopenClaim(999, CancellationToken.None));
+
+        Assert.That(ex!.Message, Is.EqualTo("There is no claim 999"));
     }
 
     [Test]
