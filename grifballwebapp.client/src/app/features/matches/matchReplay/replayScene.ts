@@ -9,10 +9,17 @@ type Three = typeof import('three');
 type Object3D = InstanceType<Three['Object3D']>;
 type Group = InstanceType<Three['Group']>;
 type Mesh = InstanceType<Three['Mesh']>;
+type Box3 = InstanceType<Three['Box3']>;
 type Vector3 = InstanceType<Three['Vector3']>;
 
 /** Meters a foot: the film's positions are feet, the scene's meters (a Spartan's model is in meters). */
 export const metersPerFoot = 0.3048;
+/** The real court's color: it comes as shapes alone. */
+const courtColor = 0x6f7889;
+/** A part of the real court whose top is this far (meters) above the floor stands in the way of a camera outside it. */
+const standsFrom = 0.6;
+/** How far above their feet a player is looked at, to tell what stands in the way. */
+const chestHeight = 1.2;
 
 /** How the camera is held: turned about the court, kept on a player, or looking straight down. */
 export type CameraMode = 'orbit' | 'follow' | 'top';
@@ -247,12 +254,32 @@ export const createReplayScene = async (
     if (camera.position.y < 0.5) camera.position.y = 0.5;
     if (controls.target.y < 0) controls.target.y = 0;
   };
+  // The real court's parts that stand above its floor (walls, goals, a roof), each with the box it fills
+  let standing: { part: Object3D, box: Box3 }[] = [];
+  const sight = new THREE.Ray();
+  const met = new THREE.Vector3();
+  const toward = new THREE.Vector3();
+  /** Hides what stands between the camera and anyone on the court (or what it looks at), as a wall seen from outside does. */
+  const clearView = () => {
+    if (standing.length === 0) return;
+    for (const { part } of standing) part.visible = true;
+    const looked = [controls.target, ...[...actors.values()].filter(a => a.group.visible).map(a => a.group.position)];
+    for (const point of looked) {
+      toward.set(point.x, point.y + chestHeight, point.z).sub(camera.position);
+      const distance = toward.length();
+      if (distance < 0.01) continue;
+      sight.set(camera.position, toward.divideScalar(distance));
+      for (const { part, box } of standing)
+        if (part.visible && sight.intersectBox(box, met) && met.distanceTo(camera.position) < distance) part.visible = false;
+    }
+  };
   const frame = () => {
     const now = performance.now();
     // A stalled frame (a hidden tab) does not fling the camera
     fly(Math.min((now - drawn) / 1000, 0.1));
     drawn = now;
     controls.update();
+    clearView();
     renderer.render(scene, camera);
   };
   const resizer = new ResizeObserver(resize);
@@ -399,10 +426,21 @@ export const createReplayScene = async (
         model.position.y = -replay.floor * metersPerFoot;
         // It comes as shapes alone: one matte material for all of it, its sides drawn from within too (the camera flies
         // inside its walls)
-        const material = keep(new THREE.MeshStandardMaterial({ color: colors.surface, roughness: 0.85, metalness: 0.1, side: THREE.DoubleSide }));
+        const material = keep(new THREE.MeshStandardMaterial({ color: courtColor, roughness: 0.85, metalness: 0.05, side: THREE.DoubleSide }));
+        // A sun from one side, so its walls and floor read apart
+        const sun = new THREE.DirectionalLight(0xffffff, 0.7);
+        sun.position.set(center.x + span * 0.4, span, center.z + span * 0.7);
+        sun.target.position.copy(center);
+        model.add(sun, sun.target);
+        model.updateMatrixWorld(true);
+        const parts: { part: Object3D, box: Box3 }[] = [];
         model.traverse(part => {
-          if ((part as Mesh).isMesh) (part as Mesh).material = material;
+          if (!(part as Mesh).isMesh) return;
+          (part as Mesh).material = material;
+          const box = new THREE.Box3().setFromObject(part);
+          if (box.max.y > standsFrom) parts.push({ part, box });
         });
+        standing = parts;
         if (realCourt) {
           scene.remove(realCourt);
           releaseModel(THREE, scene, realCourt);

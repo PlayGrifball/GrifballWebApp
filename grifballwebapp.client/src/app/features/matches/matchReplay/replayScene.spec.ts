@@ -311,6 +311,20 @@ describe('createReplayScene', () => {
     scene.dispose();
   });
 
+  it('hides a wall of the real court that stands between the camera and the court, and shows it again from above', async () => {
+    // The triangle as a wall 3 m high on the near side of the middle, at the floor's height in the film
+    const gltf = JSON.parse(atob(triangle.split(',')[1]));
+    gltf.nodes[0] = { ...gltf.nodes[0], name: 'wall', translation: [-0.5, replay.floor * metersPerFoot, 2], scale: [1, 3, 1] };
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+    expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
+
+    // From the side the camera looks through it at the middle
+    expect(draw().scene.getObjectByName('wall')!.visible).toBeFalse();
+    scene.look('top', null);
+    expect(draw().scene.getObjectByName('wall')!.visible).toBeTrue();
+    scene.dispose();
+  });
+
   it('keeps the plain floor when the real court cannot be loaded, or comes after the scene has gone', async () => {
     const warned = log();
     const scene = await createReplayScene(sized(), replay, null, colors, none, warned, graphics);
