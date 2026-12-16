@@ -1,1 +1,7 @@
 export { TeamSpartansComponent } from './teamSpartans/teamSpartans.component';
+// A rendered Spartan's model in a three.js scene: what another feature's scene (a match's 3D replay) needs to show one
+export { applyEnergySwords } from './profile/spartanViewer/energySword';
+export { boundsOf, shrinkTextures, PHONE_WIDTH } from './profile/spartanViewer/spartanModel';
+export { keepInView, releaseModel } from './profile/spartanViewer/spartanScene';
+export { webglGraphics } from './profile/spartanViewer/sceneGraphics';
+export type { SceneGraphics, SceneGraphicsFactory, SceneRenderer } from './profile/spartanViewer/sceneGraphics';

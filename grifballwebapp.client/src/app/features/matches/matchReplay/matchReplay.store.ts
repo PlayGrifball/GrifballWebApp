@@ -1,9 +1,10 @@
 import { computed, inject, Injectable } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatchDetailsService } from '@api/services/match-details.service';
+import { MyProfileService } from '@api/services/my-profile.service';
 import { resourceView } from '@shared/resourceView';
 import { StoreInput } from '@shared/storeInput';
-import { from, map, switchMap } from 'rxjs';
+import { catchError, forkJoin, from, map, of, switchMap } from 'rxjs';
 import { readReplay, ReplayFile } from './replayFile';
 
 /** Which replay to load: the match's, as decoded at `version` (the match's `replay.decodedAt`, which names the file). */
@@ -12,6 +13,24 @@ export interface MatchReplayRequest {
   version: string,
 }
 
+/** A player of the match who has an account on the site: their Xbox user ID (as the replay names its players) and their user. */
+export interface ReplayUser {
+  xuid: string,
+  userID: number,
+}
+
+/** A player's rendered Spartan: the address of its 3D model. */
+export interface ReplaySpartan {
+  xuid: string,
+  url: string,
+}
+
+/** The render's time is in the address, so a new render is not shown from the cache of an old one. */
+const modelUrl = (userID: number, renderedAt: string | null): string => {
+  const version = renderedAt ? '?v=' + encodeURIComponent(renderedAt) : '';
+  return `/api/users/${userID}/spartan/glb${version}`;
+};
+
 /** What the viewer shows: loading, the replay, or that it could not be loaded or read. */
 export type MatchReplayState = 'loading' | 'loaded' | 'error';
 
@@ -19,6 +38,7 @@ export type MatchReplayState = 'loading' | 'loaded' | 'error';
 @Injectable()
 export class MatchReplayStore {
   private readonly api = inject(MatchDetailsService);
+  private readonly profiles = inject(MyProfileService);
 
   /** The replay to load: the component's inputs. */
   readonly request = new StoreInput<MatchReplayRequest>();
@@ -33,6 +53,24 @@ export class MatchReplayStore {
   }), null);
 
   readonly replay = this.file.value;
+
+  /** The players whose Spartans to look for: handed over when the viewer is asked to show them (they are large files). */
+  readonly spartanUsers = new StoreInput<readonly ReplayUser[] | undefined>();
+
+  private readonly models = resourceView(rxResource({
+    params: () => this.spartanUsers.value(),
+    stream: ({ params }) => params.length === 0 ? of([]) : forkJoin(params.map(user =>
+      this.profiles.getUserSpartan({ userId: user.userID }).pipe(
+        map(profile => profile.files.includes('glb') ? { xuid: user.xuid, url: modelUrl(user.userID, profile.renderedAt) } : null),
+        // One player's Spartan that cannot be read leaves only them a figure
+        catchError(() => of(null)),
+      ))).pipe(map(found => found.filter((s): s is ReplaySpartan => s !== null))),
+  }), [] as ReplaySpartan[]);
+
+  /** The players who have a rendered Spartan, with its model's address; none until asked for and found. */
+  readonly spartans = this.models.value;
+  /** Whether the Spartans are being looked for. */
+  readonly spartansLoading = this.models.isLoading;
 
   /** Loading (also before the inputs are handed over), loaded, or failed. */
   readonly state = computed<MatchReplayState>(() => {

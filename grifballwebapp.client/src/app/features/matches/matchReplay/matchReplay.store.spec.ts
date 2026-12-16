@@ -60,4 +60,35 @@ describe('MatchReplayStore', () => {
     await settle();
     expect(store.state()).toBe('error');
   });
+
+  it('looks for the players\' Spartans only once asked, and keeps those who have a model', async () => {
+    TestBed.tick();
+    http.expectNone(() => true);
+    expect(store.spartans()).toEqual([]);
+
+    store.spartanUsers.use(signal([{ xuid: '1', userID: 7 }, { xuid: '2', userID: 8 }, { xuid: '3', userID: 9 }, { xuid: '4', userID: 10 }]));
+    TestBed.tick();
+    expect(store.spartansLoading()).toBeTrue();
+    http.expectOne('/api/users/7/spartan').flush({ files: ['glb', 'stance-body'], renderedAt: '2026-11-30T10:00:00Z' });
+    http.expectOne('/api/users/8/spartan').flush({ files: ['stance-body'], renderedAt: '2026-11-30T10:00:00Z' });
+    // One that cannot be read leaves only that player out
+    http.expectOne('/api/users/9/spartan').flush(null, { status: 500, statusText: 'Server Error' });
+    http.expectOne('/api/users/10/spartan').flush({ files: ['glb'], renderedAt: null });
+    await settle();
+
+    expect(store.spartansLoading()).toBeFalse();
+    expect(store.spartans()).toEqual([
+      { xuid: '1', url: '/api/users/7/spartan/glb?v=2026-11-30T10%3A00%3A00Z' },
+      { xuid: '4', url: '/api/users/10/spartan/glb' },
+    ]);
+  });
+
+  it('asks for nothing when no player has an account', async () => {
+    store.spartanUsers.use(signal([]));
+    TestBed.tick();
+    await settle();
+
+    http.expectNone(() => true);
+    expect(store.spartans()).toEqual([]);
+  });
 });

@@ -196,6 +196,8 @@ describe('MatchDetailsComponent', () => {
     const section = el.querySelector('section[aria-labelledby="md-replay"]');
     expect(section?.querySelector('h2')?.textContent).toBe('Replay');
     expect(fixture.componentInstance.sideNames()).toEqual(['Red Rampage', 'Team 2']);
+    // The players with an account (the ringer has none): whose Spartans the 3D view can show
+    expect(fixture.componentInstance.replayUsers()).toEqual([{ xuid: '2535400000000007', userID: 7 }]);
     // The viewer's code loads when the section is scrolled to: here, at once
     const [viewer] = await fixture.getDeferBlocks();
     await viewer.render(DeferBlockState.Complete);

@@ -69,6 +69,9 @@ export class MatchDetailsComponent {
   readonly sides = computed(() => this.details()?.teams ?? []);
   /** The sides' names, in team ID order: what the replay calls its two teams. */
   readonly sideNames = computed(() => this.sides().map(teamName));
+  /** The players with an account on the site, by Xbox user ID: whose Spartans the replay's 3D view can show. */
+  readonly replayUsers = computed(() => this.sides().flatMap(team => team.players)
+    .flatMap(player => player.userID == null ? [] : [{ xuid: String(player.xboxUserID), userID: player.userID }]));
   /** The two teams head to head, stat by stat, and in words: a match of two teams only. */
   readonly headToHead = computed(() => {
     const teams = this.details()?.teams;

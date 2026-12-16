@@ -1,0 +1,308 @@
+import { TestBed } from '@angular/core/testing';
+import { AppLog } from '@core/telemetry/appLog';
+import { DEFAULT_HUD_COLORS } from '@shared/charts/hudColors';
+import { fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl } from '@shared/testing/spartanModels';
+import type { Object3D, PerspectiveCamera, Scene } from 'three';
+import { momentsAt, readReplay } from './replayFile';
+import { sampleReplayFile } from './replayFile.testing';
+import { createReplayScene, metersPerFoot, REPLAY_SCENE, toScene } from './replayScene';
+
+describe('toScene', () => {
+  const replay = readReplay(sampleReplayFile());
+
+  it('turns feet into meters, the film\'s up into the scene\'s, and its +y into the screen', () => {
+    const [x, y, z] = toScene(replay, 10, 20, replay.floor + 5);
+    expect([x, y, z]).toEqual([10 * metersPerFoot, 5 * metersPerFoot, -20 * metersPerFoot]);
+  });
+
+  it('stands a position with no height, or one under the floor, on the floor', () => {
+    expect(toScene(replay, 0, 0, null)[1]).toBe(0);
+    expect(toScene(replay, 0, 0, replay.floor - 30)[1]).toBe(0);
+  });
+});
+
+describe('createReplayScene', () => {
+  const replay = readReplay(sampleReplayFile());
+  const colors = DEFAULT_HUD_COLORS;
+  const log = () => jasmine.createSpyObj<AppLog>('AppLog', ['warn']);
+  const none = () => undefined;
+  let fake: FakeGraphics;
+  /** What the scene last drew: its objects and its camera. */
+  let stage: { scene: Scene, camera: PerspectiveCamera };
+  /** Says whether the canvas is on screen, as the browser's IntersectionObserver would. */
+  let onScreen: (seen: boolean) => void;
+  const realObserver = window.IntersectionObserver;
+  /** The clock the scene reads, in milliseconds. */
+  let now: number;
+
+  /** The fake graphics, keeping what each frame draws. */
+  const graphics: FakeGraphics['graphics'] = async (THREE, canvas) => {
+    const made = await fake.graphics(THREE, canvas);
+    return { ...made, renderer: { ...made.renderer, render: (scene, camera) => { stage = { scene: scene as Scene, camera: camera as PerspectiveCamera }; } } };
+  };
+
+  beforeEach(() => {
+    fake = fakeGraphics();
+    now = 1000;
+    spyOn(performance, 'now').and.callFake(() => now);
+    window.IntersectionObserver = class {
+      constructor(callback: IntersectionObserverCallback) {
+        onScreen = seen => callback([{ isIntersecting: seen } as IntersectionObserverEntry], this as unknown as IntersectionObserver);
+      }
+      observe(): void { /* the test says when it is on screen */ }
+      unobserve(): void { /* nothing to stop */ }
+      disconnect(): void { /* nothing to stop */ }
+      takeRecords(): IntersectionObserverEntry[] { return []; }
+    } as unknown as typeof IntersectionObserver;
+  });
+
+  afterEach(() => { window.IntersectionObserver = realObserver; });
+
+  /** A canvas with a size, as if laid out. */
+  const sized = () => {
+    const canvas = document.createElement('canvas');
+    Object.defineProperties(canvas, { clientWidth: { value: 800 }, clientHeight: { value: 450 } });
+    return canvas;
+  };
+  /** Draws a frame `ms` later, and gives what it drew. */
+  const draw = (ms = 16) => {
+    now += ms;
+    fake.loop!(now);
+    return stage;
+  };
+  const named = (name: string): Object3D => draw(0).scene.getObjectByName(name)!;
+  const key = (canvas: HTMLCanvasElement, type: 'keydown' | 'keyup', code: string, init: KeyboardEventInit = {}) => {
+    const event = new KeyboardEvent(type, { code, cancelable: true, ...init });
+    canvas.dispatchEvent(event);
+    return event;
+  };
+
+  it('draws at the canvas\'s size, with the whole court in view from the side', async () => {
+    const scene = await createReplayScene(sized(), replay, colors, none, log(), graphics);
+
+    const { camera } = draw();
+    expect(fake.size).toEqual([800, 450]);
+    expect(camera.aspect).toBeCloseTo(800 / 450, 5);
+    // Above the floor, back from the court's middle
+    expect(camera.position.y).toBeGreaterThan(10);
+    expect(camera.position.z).toBeGreaterThan(0);
+    scene.dispose();
+  });
+
+  it('keeps its size when the canvas has none yet', async () => {
+    const scene = await createReplayScene(document.createElement('canvas'), replay, colors, none, log(), graphics);
+
+    expect(fake.size).toBeNull();
+    scene.dispose();
+  });
+
+  it('puts everyone alive where they are, facing the way they aim, and hides the others', async () => {
+    const scene = await createReplayScene(sized(), replay, colors, none, log(), graphics);
+
+    scene.show(momentsAt(replay, 1200), null);
+
+    const ana = named('player-0');
+    // Ana is at the court's middle at tick 1200, a quarter turn of her half turn made
+    expect(ana.visible).toBeTrue();
+    expect([ana.position.x, ana.position.y, ana.position.z].map(v => Math.abs(v))).toEqual([0, 0, 0]);
+    expect(ana.rotation.y).toBeCloseTo(0.785, 3);
+    // Her front (+x), turned, points toward the film's +y: into the screen
+    expect(Math.sin(ana.rotation.y)).toBeGreaterThan(0);
+    // Bo died at tick 1200 and lives again from 1500
+    scene.show(momentsAt(replay, 1300), null);
+    expect(named('player-1').visible).toBeFalse();
+    scene.show(momentsAt(replay, 1600), null);
+    const bo = named('player-1');
+    expect(bo.visible).toBeTrue();
+    expect(bo.position.x).toBeCloseTo(40 * metersPerFoot, 5);
+    expect(bo.position.z).toBeCloseTo(-20 * metersPerFoot, 5);
+    scene.dispose();
+  });
+
+  it('shows the ball in its carrier\'s hands, ringed, or lying where it was left, or not at all', async () => {
+    const scene = await createReplayScene(sized(), replay, colors, none, log(), graphics);
+
+    scene.show(momentsAt(replay, 1000), null);
+    const ball = named('ball');
+    const ana = named('player-0');
+    expect(ball.visible).toBeTrue();
+    expect(ana.getObjectByName('carrier')!.visible).toBeTrue();
+    expect(named('player-1').getObjectByName('carrier')!.visible).toBeFalse();
+    // Held up, a little ahead of her
+    expect(ball.position.y).toBeGreaterThan(1);
+    expect(Math.hypot(ball.position.x - ana.position.x, ball.position.z - ana.position.z)).toBeGreaterThan(0.3);
+
+    scene.show(momentsAt(replay, 1500), { x: 100, y: 0 });
+    expect(ana.getObjectByName('carrier')!.visible).toBeFalse();
+    expect(ball.position.x).toBeCloseTo(100 * metersPerFoot, 5);
+    expect(ball.position.y).toBeLessThan(0.5);
+
+    scene.show(momentsAt(replay, 1500), null);
+    expect(ball.visible).toBeFalse();
+    scene.dispose();
+  });
+
+  it('looks straight down on the court from the top, and back from the side again', async () => {
+    const scene = await createReplayScene(sized(), replay, colors, none, log(), graphics);
+    const side = draw().camera.position.clone();
+
+    scene.look('top', null);
+    const top = draw().camera.position.clone();
+    expect(top.y).toBeGreaterThan(side.y);
+    expect(Math.abs(top.x)).toBeLessThan(0.01);
+    expect(Math.abs(top.z)).toBeLessThan(1);
+    // Asked for again, the view is left as the visitor has it
+    scene.look('top', null);
+    expect(draw().camera.position.y).toBeCloseTo(top.y, 1);
+
+    scene.look('orbit', null);
+    expect(draw().camera.position.z).toBeCloseTo(side.z, 1);
+    scene.dispose();
+  });
+
+  it('stays on the player it follows as they move, and on nobody when none is picked', async () => {
+    const scene = await createReplayScene(sized(), replay, colors, none, log(), graphics);
+
+    scene.look('follow', 1);
+    scene.show(momentsAt(replay, 1600), null);
+    const near = draw().camera.position.clone();
+    // Bo stands at 40 ft along the court: the camera is by him, not over the middle
+    expect(near.x).toBeGreaterThan(8);
+    expect(near.y).toBeLessThan(12);
+
+    scene.look('follow', null);
+    scene.show(momentsAt(replay, 1700), null);
+    expect(draw().camera.position.x).toBeCloseTo(near.x, 0);
+    scene.dispose();
+  });
+
+  it('flies the camera with the keys while they are held, and not below the floor', async () => {
+    const canvas = sized();
+    const scene = await createReplayScene(canvas, replay, colors, none, log(), graphics);
+    const start = draw().camera.position.clone();
+
+    const pressed = key(canvas, 'keydown', 'KeyW');
+    const flown = draw(100).camera.position.clone();
+    // Forward is into the screen, toward the court
+    expect(pressed.defaultPrevented).toBeTrue();
+    expect(flown.z).toBeLessThan(start.z);
+    expect(flown.y).toBeCloseTo(start.y, 3);
+
+    key(canvas, 'keyup', 'KeyW');
+    expect(draw(100).camera.position.z).toBeCloseTo(flown.z, 1);
+
+    // Right, then up; a key with Ctrl is the browser's, and any other key is nothing here
+    key(canvas, 'keydown', 'KeyD');
+    key(canvas, 'keydown', 'KeyE');
+    expect(key(canvas, 'keydown', 'KeyS', { ctrlKey: true }).defaultPrevented).toBeFalse();
+    expect(key(canvas, 'keydown', 'KeyP').defaultPrevented).toBeFalse();
+    const sideways = draw(100).camera.position.clone();
+    expect(sideways.x).toBeGreaterThan(flown.x);
+    expect(sideways.y).toBeGreaterThan(flown.y);
+
+    // Leaving the view lets go of every key
+    canvas.dispatchEvent(new Event('blur'));
+    expect(draw(100).camera.position.x).toBeCloseTo(sideways.x, 1);
+
+    // Down for a long while: it stops above the floor
+    key(canvas, 'keydown', 'KeyQ');
+    for (let i = 0; i < 200; i++) draw(100);
+    expect(draw(100).camera.position.y).toBeGreaterThanOrEqual(0.5);
+
+    // Opposite keys together go nowhere
+    key(canvas, 'keyup', 'KeyQ');
+    const still = draw(100).camera.position.clone();
+    key(canvas, 'keydown', 'KeyA');
+    key(canvas, 'keydown', 'KeyD');
+    expect(draw(100).camera.position.x).toBeCloseTo(still.x, 1);
+    scene.dispose();
+  });
+
+  it('stands a player\'s own Spartan in for their figure, feet on the floor', async () => {
+    const scene = await createReplayScene(sized(), replay, colors, none, log(), graphics);
+
+    expect(await scene.spartan(0, triangleWith('stance'))).toBeTrue();
+
+    const ana = named('player-0');
+    expect(ana.getObjectByName('figure')!.visible).toBeFalse();
+    // The figure, its ring, the carrier's ring, the name and now the model
+    expect(ana.children).toHaveSize(5);
+    // Shown again (a new render), the newer one takes its place
+    expect(await scene.spartan(0, triangle)).toBeTrue();
+    expect(ana.children).toHaveSize(5);
+    scene.dispose();
+  });
+
+  it('keeps the figure for a Spartan that cannot be loaded, and for a player it does not know', async () => {
+    const warned = log();
+    const scene = await createReplayScene(sized(), replay, colors, none, warned, graphics);
+
+    expect(await scene.spartan(0, 'data:model/gltf+json;base64,bm9wZQ==')).toBeFalse();
+    expect(await scene.spartan(99, triangle)).toBeFalse();
+
+    expect(warned.warn).toHaveBeenCalledTimes(1);
+    expect(named('player-0').getObjectByName('figure')!.visible).toBeTrue();
+    scene.dispose();
+  });
+
+  it('draws nothing while it is off screen, and lets go of everything when it goes', async () => {
+    const scene = await createReplayScene(sized(), replay, colors, none, log(), graphics);
+    expect(fake.loop).not.toBeNull();
+
+    onScreen(false);
+    expect(fake.loop).toBeNull();
+    onScreen(true);
+    expect(fake.loop).not.toBeNull();
+
+    const loading = scene.spartan(0, triangle);
+    scene.dispose();
+    expect(fake.loop).toBeNull();
+    expect(fake.disposed).toBe(1);
+    // A Spartan still loading as the scene went is let go of, not shown
+    expect(await loading).toBeFalse();
+    // Coming on screen after it has gone starts nothing
+    onScreen(true);
+    expect(fake.loop).toBeNull();
+  });
+
+  it('stops and says so when the browser takes its WebGL away', async () => {
+    const lost = jasmine.createSpy('lost');
+    const canvas = sized();
+    const scene = await createReplayScene(canvas, replay, colors, lost, log(), graphics);
+
+    const event = new Event('webglcontextlost', { cancelable: true });
+    canvas.dispatchEvent(event);
+
+    expect(lost).toHaveBeenCalledTimes(1);
+    expect(event.defaultPrevented).toBeTrue();
+    expect(fake.loop).toBeNull();
+    scene.dispose();
+  });
+
+  it('draws a court with no ends to tint when the film does not tell whose is which', async () => {
+    const scene = await createReplayScene(sized(), { ...replay, lowEnd: null }, colors, none, log(), graphics);
+    const plain = draw().scene.children.length;
+    scene.dispose();
+    const tinted = await createReplayScene(sized(), replay, colors, none, log(), graphics);
+
+    expect(draw().scene.children).toHaveSize(plain + 2);
+    tinted.dispose();
+  });
+});
+
+describe('REPLAY_SCENE', () => {
+  it('makes the scene with WebGL', async () => {
+    if (!webgl) {
+      pending('This browser has no WebGL 2');
+      return;
+    }
+    await skipHeavyGraphics();
+    const canvas = document.createElement('canvas');
+
+    const scene = await TestBed.inject(REPLAY_SCENE)(canvas, readReplay(sampleReplayFile()), DEFAULT_HUD_COLORS, () => undefined);
+
+    scene.show([], null);
+    scene.dispose();
+    expect(canvas.getContext('webgl2')!.isContextLost()).toBeTrue();
+  });
+});

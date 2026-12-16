@@ -1,9 +1,10 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, signal, untracked, viewChild } from '@angular/core';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { readHudColors } from '@shared/charts/hudColors';
-import { MatchReplayStore } from './matchReplay.store';
-import { clock, lifeAt, recentKills, Replay, ReplayKill, ReplayPlayer, scoreAt } from './replayFile';
+import { MatchReplayStore, ReplayUser } from './matchReplay.store';
+import { clock, lifeAt, looseBallAt, momentsAt, recentKills, Replay, ReplayKill, ReplayPlayer, scoreAt } from './replayFile';
 import { courtAspect, drawCourt } from './replayCourt';
+import { CameraMode, REPLAY_SCENE, ReplayScene } from './replayScene';
 
 /** How fast the replay can play, times real time. */
 export const replaySpeeds = [0.5, 1, 2, 4] as const;
@@ -45,6 +46,7 @@ export class MatchReplayComponent {
   private readonly store = inject(MatchReplayStore);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
+  private readonly makeScene = inject(REPLAY_SCENE);
 
   /** The Waypoint match ID. */
   readonly matchID = input.required<string>();
@@ -52,6 +54,9 @@ export class MatchReplayComponent {
   readonly version = input.required<string>();
   /** The two teams' names, the first team's first. */
   readonly teamNames = input<readonly string[]>(['Team 1', 'Team 2']);
+
+  /** The players who have an account, by their Xbox user ID: whose Spartans the 3D view can show. */
+  readonly users = input<readonly ReplayUser[]>([]);
 
   readonly replay = this.store.replay;
   readonly state = this.store.state;
@@ -66,7 +71,22 @@ export class MatchReplayComponent {
   /** The player picked in the list; null for none. */
   readonly selected = signal<number | null>(null);
 
+  /** Flat from above, or the court in 3D. */
+  readonly view = signal<'2d' | '3d'>('2d');
+  /** How the 3D view's camera is held. */
+  readonly camera = signal<CameraMode>('orbit');
+  /** Set when the browser took the 3D view's graphics away. */
+  readonly sceneLost = signal(false);
+  /** Whether the players' own Spartans were asked for. */
+  readonly spartansAsked = signal(false);
+  readonly spartansLoading = this.store.spartansLoading;
+  /** How many Spartans stand in the 3D view. */
+  readonly spartansShown = signal(0);
+
   private readonly court = viewChild<ElementRef<HTMLCanvasElement>>('court');
+  private readonly stage = viewChild<ElementRef<HTMLCanvasElement>>('stage');
+  /** The 3D view's scene, once it is made. */
+  private readonly scene = signal<ReplayScene | null>(null);
   /** The canvas's size on the page, in CSS pixels. */
   private readonly size = signal({ width: 0, height: 0 });
 
@@ -139,6 +159,53 @@ export class MatchReplayComponent {
       }
     });
 
+    // The 3D view: made when it is turned to (three.js loads then), let go of when it is turned from
+    effect(onCleanup => {
+      const replay = this.replay();
+      const canvas = this.stage()?.nativeElement;
+      if (this.view() !== '3d' || !replay || !canvas) return;
+      let gone = false;
+      let made: ReplayScene | null = null;
+      void this.makeScene(canvas, replay, readHudColors(canvas), () => this.sceneLost.set(true)).then(scene => {
+        if (gone) {
+          scene.dispose();
+          return;
+        }
+        made = scene;
+        this.scene.set(scene);
+      });
+      onCleanup(() => {
+        gone = true;
+        this.scene.set(null);
+        this.spartansShown.set(0);
+        made?.dispose();
+      });
+    });
+
+    // Everyone where they are at this moment, and the camera as asked
+    effect(() => {
+      const replay = this.replay();
+      const scene = this.scene();
+      if (!replay || !scene) return;
+      scene.look(this.camera(), this.selected());
+      scene.show(momentsAt(replay, this.tick()), looseBallAt(replay, this.tick()));
+    });
+
+    // The players' own Spartans, each standing in for its figure as it loads
+    effect(() => {
+      const replay = this.replay();
+      const scene = this.scene();
+      const spartans = this.store.spartans();
+      if (!replay || !scene) return;
+      for (const spartan of spartans) {
+        const player = replay.players.find(p => p.xuid === spartan.xuid);
+        if (!player) continue;
+        void scene.spartan(player.id, spartan.url).then(shown => {
+          if (shown && untracked(this.scene) === scene) this.spartansShown.update(n => n + 1);
+        });
+      }
+    });
+
     // Playback: each frame moves the moment on by the time since the last one
     effect(onCleanup => {
       const replay = this.replay();
@@ -197,6 +264,18 @@ export class MatchReplayComponent {
 
   skip(direction: 1 | -1): void {
     this.seek(this.seconds() + direction * skipSeconds);
+  }
+
+  /** Turns to the flat view or the 3D one. */
+  show(view: '2d' | '3d'): void {
+    this.sceneLost.set(false);
+    this.view.set(view);
+  }
+
+  /** Asks for the players' own Spartans (large files: only when asked). */
+  showSpartans(): void {
+    this.spartansAsked.set(true);
+    this.store.spartanUsers.use(this.users);
   }
 
   /** Picks a player (drawn larger, with their name), or lets go of the one picked. */

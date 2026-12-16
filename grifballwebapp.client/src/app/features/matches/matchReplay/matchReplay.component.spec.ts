@@ -2,6 +2,7 @@ import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { feedLine, MatchReplayComponent } from './matchReplay.component';
+import { REPLAY_SCENE, ReplayScene } from './replayScene';
 import { readReplay } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
 
@@ -12,8 +13,34 @@ describe('MatchReplayComponent', () => {
   let component: MatchReplayComponent;
   let http: HttpTestingController;
 
+  /** The 3D scenes made, each recording what it was asked. */
+  let scenes: jasmine.SpyObj<ReplayScene>[];
+  /** Tells the newest scene's maker that the browser took its WebGL away. */
+  let loseScene: () => void;
+  /** When set, a scene is made only once this is resolved. */
+  let whenMade: Promise<void> | null;
+
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [MatchReplayComponent], providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
+    scenes = [];
+    whenMade = null;
+    TestBed.configureTestingModule({
+      imports: [MatchReplayComponent],
+      providers: [
+        provideHttpClient(withXhr()),
+        provideHttpClientTesting(),
+        {
+          provide: REPLAY_SCENE,
+          useValue: async (_canvas: HTMLCanvasElement, _replay: unknown, _colors: unknown, lost: () => void) => {
+            await whenMade;
+            const scene = jasmine.createSpyObj<ReplayScene>('ReplayScene', ['show', 'look', 'spartan', 'dispose']);
+            scene.spartan.and.resolveTo(true);
+            scenes.push(scene);
+            loseScene = lost;
+            return scene;
+          },
+        },
+      ],
+    });
     fixture = TestBed.createComponent(MatchReplayComponent);
     component = fixture.componentInstance;
     fixture.componentRef.setInput('matchID', 'm-1');
@@ -173,12 +200,12 @@ describe('MatchReplayComponent', () => {
 
   it('turns names and trails off and on', async () => {
     await load();
-    const [names, trails] = [...element().querySelectorAll<HTMLInputElement>('.mr-check input')];
-
-    names.click();
-    trails.click();
+    button('Names').click();
+    button('Trails').click();
+    fixture.detectChanges();
     expect([component.names(), component.trails()]).toEqual([false, false]);
-    names.click();
+    expect([button('Names').getAttribute('aria-pressed'), button('Trails').getAttribute('aria-pressed')]).toEqual(['false', 'false']);
+    button('Names').click();
     expect(component.names()).toBeTrue();
   });
 
@@ -190,6 +217,122 @@ describe('MatchReplayComponent', () => {
     component.seek(5);
     expect([component.playing(), component.tick(), component.duration(), component.clock(), component.length(), component.aspect()]).toEqual([false, 0, 0, '0:00', '0:00', 4 / 3]);
     http.expectOne(r => decodeURIComponent(r.urlWithParams) === URL).flush(new Blob(), { status: 404, statusText: 'Not Found' });
+  });
+
+  /** Turns to the 3D view and waits for its scene. */
+  async function to3d(): Promise<void> {
+    button('3D').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
+
+  it('turns to a 3D view of the same moment, and back to the flat one, letting go of the scene', async () => {
+    await load();
+    await seek(12);
+
+    await to3d();
+
+    expect(element().querySelector('canvas.mr-stage')).not.toBeNull();
+    expect(element().querySelector('canvas.mr-court')).toBeNull();
+    expect(scenes).toHaveSize(1);
+    // Ana alone is alive at 0:12, and the ball lies where she left it
+    const [moments, ball] = scenes[0].show.calls.mostRecent().args;
+    expect(moments.map(m => m.player.name)).toEqual(['Ana']);
+    expect(ball).toEqual({ x: 100, y: 0 });
+    expect(scenes[0].look).toHaveBeenCalledWith('orbit', null);
+    // The flat view's own options are not offered here
+    expect(button('Names')).toBeUndefined();
+
+    button('2D').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(scenes[0].dispose).toHaveBeenCalledTimes(1);
+    expect(element().querySelector('canvas.mr-court')).not.toBeNull();
+  });
+
+  it('moves the 3D view with the slider, and holds its camera as asked, on the player picked', async () => {
+    await load();
+    await to3d();
+
+    await seek(5);
+    expect(scenes[0].show.calls.mostRecent().args[0].map(m => m.player.name)).toEqual(['Ana', 'Bo']);
+
+    element().querySelector<HTMLButtonElement>('.mr-player')!.click();
+    button('Follow').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(scenes[0].look).toHaveBeenCalledWith('follow', 0);
+    expect(button('Follow').getAttribute('aria-pressed')).toBe('true');
+    button('Top').click();
+    await fixture.whenStable();
+    expect(scenes[0].look).toHaveBeenCalledWith('top', 0);
+    button('Court').click();
+    await fixture.whenStable();
+    expect(scenes[0].look).toHaveBeenCalledWith('orbit', 0);
+  });
+
+  it('shows the players\' own Spartans when asked: only then are they looked for', async () => {
+    fixture.componentRef.setInput('users', [{ xuid: '1', userID: 7 }, { xuid: '2', userID: 8 }, { xuid: '9', userID: 9 }]);
+    await load();
+    await to3d();
+    http.expectNone(r => r.url.includes('/spartan'));
+
+    button('Show Spartans').click();
+    fixture.detectChanges();
+    expect(text('.mr-hint[aria-live]')).toBe('Looking for Spartans…');
+    http.expectOne('/api/users/7/spartan').flush({ files: ['glb'], renderedAt: '2026-11-30T10:00:00Z' });
+    // Bo has no model; the third account is nobody in this replay
+    http.expectOne('/api/users/8/spartan').flush({ files: [], renderedAt: null });
+    http.expectOne('/api/users/9/spartan').flush({ files: ['glb'], renderedAt: null });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(scenes[0].spartan.calls.allArgs()).toEqual([[0, '/api/users/7/spartan/glb?v=2026-11-30T10%3A00%3A00Z']]);
+    expect(text('.mr-hint[aria-live]')).toBe('1 Spartans shown');
+  });
+
+  it('offers no Spartans when no player has an account', async () => {
+    await load();
+    await to3d();
+
+    expect(button('Show Spartans').disabled).toBeTrue();
+  });
+
+  it('says so when the 3D view runs out of graphics memory, and turns back to the flat view', async () => {
+    await load();
+    await to3d();
+
+    loseScene();
+    fixture.detectChanges();
+    expect(text('[role=alert]')).toContain('ran out of graphics memory');
+    expect(element().querySelector('canvas.mr-stage')).toBeNull();
+
+    button('2D').click();
+    fixture.detectChanges();
+    expect(element().querySelector('[role=alert]')).toBeNull();
+    expect(component.sceneLost()).toBeFalse();
+  });
+
+  it('lets go of a scene that is ready only after the view was turned from', async () => {
+    await load();
+    let made!: () => void;
+    whenMade = new Promise<void>(resolve => { made = resolve; });
+
+    button('3D').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    button('2D').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    made();
+    await new Promise(resolve => setTimeout(resolve));
+
+    expect(scenes).toHaveSize(1);
+    expect(scenes[0].dispose).toHaveBeenCalledTimes(1);
+    expect(scenes[0].show).not.toHaveBeenCalled();
   });
 
   it('reads a kill as a feed line: the killer unless the death was the player\'s own', () => {

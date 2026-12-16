@@ -90,6 +90,8 @@ export interface Replay {
   end: number,
   /** The box every position lies in, in feet. */
   bounds: { minX: number, minY: number, maxX: number, maxY: number },
+  /** The height of the court's floor, in feet: the lowest anyone stands. */
+  floor: number,
   /** The players who were on a team, by team then name. */
   players: ReplayPlayer[],
   kills: ReplayKill[],
@@ -166,13 +168,14 @@ export function readReplay(file: ReplayFile): Replay {
   for (const player of players.values())
     player.lives.sort((a, b) => a.t[0] - b.t[0]);
 
-  const [minX, minY, , maxX, maxY] = file.bounds;
+  const [minX, minY, floor, maxX, maxY] = file.bounds;
   const sorted = [...players.values()].sort((a, b) => (a.team ?? 9) - (b.team ?? 9) || a.name.localeCompare(b.name));
   return {
     tickRate: file.film.tick_rate,
     start: file.film.match_start ?? 0,
     end: file.film.end,
     bounds: { minX, minY, maxX, maxY },
+    floor,
     players: sorted,
     kills: file.kills,
     carries: file.ball.carries.map(([player, from, to]) => ({ player, from, to })),
