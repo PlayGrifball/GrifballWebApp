@@ -52,10 +52,10 @@
 // The claims table's columns (Merges into only on the Pending tab, Decision on the Pending and Rejected ones; without them
 // the others share their room). The table is only a table at the page's full width (about 1190px); a list of seasons in
 // the Gamertag column breaks between seasons.
-.claims-col-gamertag { width: 18%; }
+.claims-col-gamertag { width: 20%; }
 .claims-col-xbox { width: 15%; }
-.claims-col-placeholder { width: 8%; }
-.claims-col-merge { width: 10%; }
+.claims-col-placeholder { width: 7%; }
+.claims-col-merge { width: 9%; }
 .claims-col-season { width: 11%; }
 .claims-col-team { width: 9%; }
 .claims-col-kind { width: 8%; }

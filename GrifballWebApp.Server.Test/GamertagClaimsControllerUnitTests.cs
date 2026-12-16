@@ -56,6 +56,28 @@ public class GamertagClaimsControllerUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
+    public async Task ReopenClaim_ARejectedClaim_IsPendingAgain_NoContent()
+    {
+        var claimant = await AddUser(77, "Claimant");
+        var placeholder = GrifballWebApp.Domain.Players.User.ImportPlaceholder("historical:Old Me", "Old Me", null);
+        Db.Users.Add(placeholder);
+        await Db.SaveChangesAsync();
+        var claim = GamertagClaim.ClaimedByUser(claimant.Id, null, "Old Me", "OLD ME", placeholder.Id, null, null);
+        claim.Reject(null, null, DateTime.UtcNow);
+        Db.GamertagClaims.Add(claim);
+        await Db.SaveChangesAsync();
+
+        var result = await Controller().ReopenClaim(claim.GamertagClaimID, CancellationToken.None);
+
+        Db.ChangeTracker.Clear();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.InstanceOf<Microsoft.AspNetCore.Mvc.NoContentResult>());
+            Assert.That((await Db.GamertagClaims.SingleAsync()).Status, Is.EqualTo(GamertagClaimStatus.Pending));
+        }
+    }
+
+    [Test]
     public async Task ReopenClaim_Throws_ForAnUnknownClaim()
     {
         var ex = await Assert.ThrowsAsync<GamertagClaimException>(() => Controller().ReopenClaim(999, CancellationToken.None));

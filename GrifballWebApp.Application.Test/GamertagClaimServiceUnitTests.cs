@@ -165,6 +165,64 @@ internal sealed class GamertagClaimServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task Reopen_ATwinReopenedBetweenTheCheckAndTheSave_IsAConflict_NotAnError()
+    {
+        // Two rejected copies of one claim; a second sysadmin reopens the other just as this reopen saves
+        var mine = await SeedRosterMatchClaim(1, "Alpha", 100);
+        await _service.Reject(mine.GamertagClaimID, null, CancellationToken.None);
+        var twin = GamertagClaim.Suggest(GamertagClaimKind.RosterMatch, 1, "Alpha", "ALPHA", 100);
+        twin.Reject(null, 9, Now);
+        Context.GamertagClaims.Add(twin);
+        await Context.SaveChangesAsync();
+        await using var racing = Context.NewContextLike(new BeforeFirstSave(async ct =>
+        {
+            await using var other = Context.NewContextLike();
+            var theirs = await other.GamertagClaims.SingleAsync(c => c.GamertagClaimID == twin.GamertagClaimID, ct);
+            theirs.Reopen(placeholderUndecided: true, []);
+            await other.SaveChangesAsync(ct);
+        }));
+        var service = new GamertagClaimService(racing, _mergeService, _currentUser, _time);
+
+        var ex = await Assert.ThrowsAsync<GamertagClaimConflictException>(() => service.Reopen(mine.GamertagClaimID, CancellationToken.None));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ex!.Message, Does.Contain("meanwhile"));
+            Assert.That((await Context.GamertagClaims.AsNoTracking().SingleAsync(c => c.GamertagClaimID == mine.GamertagClaimID)).Status,
+                Is.EqualTo(GamertagClaimStatus.Rejected));
+        }
+    }
+
+    [Test]
+    public async Task Reopen_AClaimWhosePlaceholderIsGone_IsRefused()
+    {
+        Context.Users.Add(User.Seed(userName: "claimant", id: 30));
+        await Context.SaveChangesAsync();
+        var gone = GamertagClaim.ClaimedByUser(30, "Old Me", "OLD ME");
+        gone.Reject(null, 9, Now);
+        Context.GamertagClaims.Add(gone);
+        await Context.SaveChangesAsync();
+
+        var ex = await Assert.ThrowsAsync<GamertagClaimException>(() => _service.Reopen(gone.GamertagClaimID, CancellationToken.None));
+
+        Assert.That(ex!.Message, Does.Contain("there is nothing left to decide"));
+    }
+
+    [Test]
+    public async Task List_APlaceholderThatIsTheAccountsUserAlready_MergesIntoNoOne()
+    {
+        Context.XboxUsers.Add(XboxUser.FromXbox(1, "Alpha"));
+        await Context.SaveChangesAsync();
+        Context.Users.Add(User.Seed(userName: "historical:Alpha", displayName: "Alpha", isDummyUser: true, xboxUser: await Context.XboxUsers.SingleAsync(), id: 100));
+        Context.GamertagClaims.Add(GamertagClaim.FromXuidLookup(1, "Alpha", "ALPHA", 100, "Alpha", Now));
+        await Context.SaveChangesAsync();
+
+        var listed = (await _service.List(GamertagClaimStatus.Pending, ct: CancellationToken.None)).Single();
+
+        Assert.That((listed.UserID, listed.MergeIntoUserID), Is.EqualTo(((int?)100, (int?)null)));
+    }
+
+    [Test]
     public async Task Reopen_AClaimNotRejected_IsAConflict_OneNotThereIsRefused()
     {
         // Not rejected (any more): someone reopened or decided it first, so the page shows the list as it is now

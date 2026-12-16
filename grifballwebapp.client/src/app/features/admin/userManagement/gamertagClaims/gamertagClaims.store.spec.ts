@@ -46,6 +46,14 @@ describe('GamertagClaimsStore', () => {
     return http.expectOne(r => r.url === '/api/gamertag-claims' && r.params.get('status') === wanted);
   }
 
+  it('loads no claims until its page hands the status over', () => {
+    const idle = TestBed.runInInjectionContext(() => new GamertagClaimsStore());
+    TestBed.tick();
+    http.expectOne('/api/xuid-lookups/status').flush({ placeholders: 3 });
+    http.expectNone(r => r.url === '/api/gamertag-claims');
+    expect(idle.rows()).toEqual([]);
+  });
+
   it('loads the claims with the status chosen, and the lookup status', async () => {
     expect(store.rows()).toHaveSize(1);
     expect(store.xuidStatusValue()!.placeholders).toBe(3);

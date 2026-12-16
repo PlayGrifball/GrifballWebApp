@@ -42,9 +42,8 @@ export class GamertagClaimsStore {
   private readonly claims = resourceView(rxResource({
     params: () => {
       const status = this.status.value();
-      const kind = this.kind.value();
-      // Idle until the component has handed both over
-      return status === undefined || kind === undefined ? undefined : { status, kind: kind ?? undefined };
+      // Idle until the component has handed its tab over; a kind not handed over (or null) is every kind
+      return status === undefined ? undefined : { status, kind: this.kind.value() ?? undefined };
     },
     stream: ({ params }) => this.api.getGamertagClaims(params),
   }), []);
