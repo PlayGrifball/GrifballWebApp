@@ -13,22 +13,27 @@ public class MapCourtModelAggregateTests
 {
     private static readonly DateTime Now = new(2026, 12, 16, 2, 0, 0, DateTimeKind.Utc);
 
-    private static MapCourtModel Requested() => MapCourtModel.Request(Guid.NewGuid(), Guid.NewGuid(), Now, "render-1");
+    private const string Recipe = "v1 radius 1000";
+
+    private static MapCourtModel Requested() => MapCourtModel.Request(Guid.NewGuid(), Guid.NewGuid(), Now, "render-1", Recipe);
 
     [Test]
     public void Request_Should_RecordTheRenderAskedFor_When_AMapHasNoModel()
     {
         var (asset, version) = (Guid.NewGuid(), Guid.NewGuid());
 
-        var model = MapCourtModel.Request(asset, version, Now, "render-1");
+        var model = MapCourtModel.Request(asset, version, Now, "render-1", Recipe);
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That((model.MapAssetID, model.MapVersionID, model.State, model.RenderID, model.RequestedAt),
                 Is.EqualTo((asset, version, MapCourtModelState.Rendering, "render-1", Now)));
             Assert.That((model.File, model.RenderedAt, model.RetryAfter, model.Error), Is.EqualTo(((MapCourtModelFile?)null, (DateTime?)null, (DateTime?)null, (string?)null)));
-            Assert.That(() => MapCourtModel.Request(asset, version, Now, " "), Throws.ArgumentException);
-            Assert.That(() => MapCourtModel.Request(asset, version, Now, new string('r', MapCourtModel.MaxRenderIDLength + 1)), Throws.ArgumentException);
+            Assert.That(model.Recipe, Is.EqualTo(Recipe), "What it was asked with is kept");
+            Assert.That(() => MapCourtModel.Request(asset, version, Now, " ", Recipe), Throws.ArgumentException);
+            Assert.That(() => MapCourtModel.Request(asset, version, Now, new string('r', MapCourtModel.MaxRenderIDLength + 1), Recipe), Throws.ArgumentException);
+            Assert.That(() => MapCourtModel.Request(asset, version, Now, "render-1", " "), Throws.ArgumentException);
+            Assert.That(() => MapCourtModel.Request(asset, version, Now, "render-1", new string('r', MapCourtModel.MaxRecipeLength + 1)), Throws.ArgumentException);
         }
     }
 
@@ -86,7 +91,7 @@ public class MapCourtModelAggregateTests
         var model = Requested();
         model.Fail(Now.AddHours(2), "the render failed", Now.AddHours(8));
 
-        model.RequestAgain(Now.AddHours(8), "render-2");
+        model.RequestAgain(Now.AddHours(8), "render-2", Recipe);
         model.Finish(Now.AddHours(9), [9, 9], 170, 11);
         var first = model.File;
 
@@ -94,8 +99,32 @@ public class MapCourtModelAggregateTests
         {
             Assert.That((model.State, model.RenderID, model.Error, model.RetryAfter), Is.EqualTo((MapCourtModelState.Done, "render-2", (string?)null, (DateTime?)null)));
             Assert.That(first!.Content, Has.Length.EqualTo(2));
-            Assert.That(() => model.RequestAgain(Now, "render-3"), Throws.InvalidOperationException, "Only a failed one is asked for again");
-            Assert.That(() => Requested().RequestAgain(Now, "render-3"), Throws.InvalidOperationException);
+            Assert.That(() => model.RequestAgain(Now, "render-3", Recipe), Throws.InvalidOperationException, "Done, and asked the way models now are: not asked for again");
+            Assert.That(() => Requested().RequestAgain(Now, "render-3", Recipe), Throws.InvalidOperationException);
+            Assert.That(() => Requested().RequestAgain(Now, "render-3", "v2 radius 1000"), Throws.InvalidOperationException, "Still being made: not asked for twice");
+        }
+    }
+
+    [Test]
+    public void RequestAgain_Should_KeepTheFileUntilTheNewOneIsDone_When_ADoneModelWasAskedAnotherWay()
+    {
+        var model = MapCourtModel.Request(Guid.NewGuid(), Guid.NewGuid(), Now, "render-1", "v1 radius 40");
+        model.Finish(Now.AddMinutes(5), [1, 2, 3], 20, 1);
+        var file = model.File;
+        var (same, other) = (model.IsOutdated("v1 radius 40"), model.IsOutdated(Recipe));
+
+        model.RequestAgain(Now.AddDays(1), "render-2", Recipe);
+        var (state, kept, renderedAt, outdated) = (model.State, model.File!.Content, model.RenderedAt, model.IsOutdated("v9 radius 5"));
+        model.Finish(Now.AddDays(1).AddMinutes(5), [4, 5, 6, 7], 169, 12);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((same, other), Is.EqualTo((false, true)));
+            Assert.That((state, model.RenderID, model.Recipe), Is.EqualTo((MapCourtModelState.Rendering, "render-2", Recipe)));
+            Assert.That((kept, renderedAt), Is.EqualTo((new byte[] { 1, 2, 3 }, (DateTime?)Now.AddMinutes(5))), "The old file is there, and served, while the new one is made");
+            Assert.That(outdated, Is.False, "One being made is not asked for again, whatever it was asked with");
+            Assert.That(model.File, Is.SameAs(file), "The file's row is kept: only what is in it changes");
+            Assert.That((model.File.Content, model.RenderedAt, model.Placed), Is.EqualTo((new byte[] { 4, 5, 6, 7 }, (DateTime?)Now.AddDays(1).AddMinutes(5), 169)));
         }
     }
 }

@@ -168,6 +168,7 @@ public static class InfrastructureServiceCollectionExtensions
         // Spartans'). One that has no such export yet answers 404, which is "nothing to ask now"
         services.AddHttpClient<ICourtRenderer, HttpCourtRenderer>(client => HttpCourtRenderer.Configure(client, configuration));
         services.AddTransient<MapCourtModelSource>();
+        services.AddScoped<Application.MatchDetails.ICourtModelFiles, CourtModelFiles>();
         // The game's own Spartan clips for the theater view, from the same render service
         services.AddMemoryCache();
         services.AddHttpClient<ISpartanAnimations, HttpSpartanAnimations>(client => HttpCourtRenderer.Configure(client, configuration));

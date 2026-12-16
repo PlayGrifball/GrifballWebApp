@@ -2,10 +2,12 @@ using System.IO.Compression;
 using System.Text;
 using GrifballWebApp.Application.MatchDetails;
 using GrifballWebApp.Domain.Halo;
+using GrifballWebApp.Infrastructure.HaloInfinite;
 using GrifballWebApp.Server.MatchDetails;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using NSubstitute;
 
 namespace GrifballWebApp.Server.Test;
 
@@ -108,28 +110,63 @@ public class MatchReplayEndpointUnitTests : SqliteGrifballContextFixture
         var film = MatchFilm.Save(match.MatchID, DecodedAt.AddHours(-1), new FilmFacts(41, 0, 600_000), [new FilmChunk(0, 1, [1])]);
         film.Decode(DecodedAt, "film-replay 0.2.0", 1, Compress(Replay), Replay.Length, asset, version);
         Db.MatchFilms.Add(film);
-        var rendering = MapCourtModel.Request(asset, version, DecodedAt, "render-1");
+        var rendering = MapCourtModel.Request(asset, version, DecodedAt, "render-1", "v1 radius 1000");
         Db.MapCourtModels.Add(rendering);
         await Db.SaveChangesAsync();
+        var files = new CourtModelFiles(Db);
 
         var before = (await Controller().GetMatchDetails(match.MatchID, CancellationToken.None)).Value!.Replay!;
-        var none = await Controller().GetMapCourtModel(asset, version, CancellationToken.None);
+        var none = await Controller().GetMapCourtModel(asset, version, files, CancellationToken.None);
         rendering.Finish(DecodedAt.AddMinutes(1), [0x67, 0x6C, 0x54, 0x46, 9], 169, 12);
         await Db.SaveChangesAsync();
         Db.ChangeTracker.Clear();
         var after = (await Controller().GetMatchDetails(match.MatchID, CancellationToken.None)).Value!.Replay!;
         var controller = Controller();
-        var served = await controller.GetMapCourtModel(asset, version, CancellationToken.None);
+        var served = await controller.GetMapCourtModel(asset, version, files, CancellationToken.None) as FileStreamResult;
+        using var sent = new MemoryStream();
+        await served!.FileStream.CopyToAsync(sent);
+        await served.FileStream.DisposeAsync();
+        var tag = $"\"{DecodedAt.AddMinutes(1).Ticks:x}\"";
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That((before.MapAssetID, before.MapVersionID, before.HasCourtModel), Is.EqualTo(((Guid?)asset, (Guid?)version, false)), "Still being rendered");
             Assert.That((none as ObjectResult)!.StatusCode, Is.EqualTo(StatusCodes.Status404NotFound));
             Assert.That(after.HasCourtModel, Is.True);
-            var file = served as FileContentResult;
-            Assert.That((file!.ContentType, file.FileContents), Is.EqualTo(("model/gltf-binary", new byte[] { 0x67, 0x6C, 0x54, 0x46, 9 })));
-            Assert.That(controller.Response.Headers.CacheControl.ToString(), Is.EqualTo("public, max-age=86400"));
-            Assert.That((await Controller().GetMapCourtModel(Guid.NewGuid(), version, CancellationToken.None) as ObjectResult)!.StatusCode, Is.EqualTo(StatusCodes.Status404NotFound));
+            Assert.That((served.ContentType, sent.ToArray()), Is.EqualTo(("model/gltf-binary", new byte[] { 0x67, 0x6C, 0x54, 0x46, 9 })));
+            // Named by when it was made, and asked about again within minutes: a model made again reaches every viewer
+            Assert.That(served.EntityTag?.ToString(), Is.EqualTo(tag));
+            Assert.That(controller.Response.Headers.CacheControl.ToString(), Is.EqualTo("public, max-age=300"));
+            Assert.That((await Controller().GetMapCourtModel(Guid.NewGuid(), version, files, CancellationToken.None) as ObjectResult)!.StatusCode, Is.EqualTo(StatusCodes.Status404NotFound));
+        }
+    }
+
+    [Test]
+    public async Task GetMapCourtModel_Should_SayNotChanged_WithoutReadingTheFile_When_TheBrowserHasIt()
+    {
+        var (asset, version) = (Guid.NewGuid(), Guid.NewGuid());
+        var model = MapCourtModel.Request(asset, version, DecodedAt, "render-1", "v1 radius 1000");
+        model.Finish(DecodedAt.AddMinutes(1), [0x67, 0x6C, 0x54, 0x46, 9], 169, 12);
+        Db.MapCourtModels.Add(model);
+        await Db.SaveChangesAsync();
+        Db.ChangeTracker.Clear();
+        var files = Substitute.For<ICourtModelFiles>();
+        var tag = $"\"{DecodedAt.AddMinutes(1).Ticks:x}\"";
+        var has = Controller();
+        has.Request.Headers.IfNoneMatch = tag;
+        var hasOlder = Controller();
+        hasOlder.Request.Headers.IfNoneMatch = "\"older\"";
+
+        var unchanged = await has.GetMapCourtModel(asset, version, files, CancellationToken.None);
+        // The model went between the two looks at it (a substitute opens nothing)
+        var gone = await hasOlder.GetMapCourtModel(asset, version, files, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((unchanged as StatusCodeResult)!.StatusCode, Is.EqualTo(StatusCodes.Status304NotModified));
+            Assert.That(has.Response.Headers.ETag.ToString(), Is.EqualTo(tag));
+            Assert.That((gone as ObjectResult)!.StatusCode, Is.EqualTo(StatusCodes.Status404NotFound));
+            await files.Received(1).OpenAsync(asset, version, Arg.Any<CancellationToken>());
         }
     }
 
