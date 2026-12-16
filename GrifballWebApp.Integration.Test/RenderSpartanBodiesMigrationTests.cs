@@ -75,7 +75,9 @@ public class RenderSpartanBodiesMigrationTests
 
         await migrator.MigrateAsync(mine);
 
-        var states = await _context.UserSpartanRenders.AsNoTracking().ToDictionaryAsync(r => r.UserId, r => (r.State, r.RequestedAt, r.LoadoutKey));
+        // Only the columns the table had then are read
+        var states = await _context.UserSpartanRenders.AsNoTracking().Select(r => new { r.UserId, r.State, r.RequestedAt, r.LoadoutKey })
+            .ToDictionaryAsync(r => r.UserId, r => (r.State, r.RequestedAt, r.LoadoutKey));
         using (Assert.EnterMultipleScope())
         {
             Assert.That(states[small], Is.EqualTo((UserSpartanRenderState.Requested, Asked, "key")), "asked again, in its old place, keeping its key");
