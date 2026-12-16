@@ -548,24 +548,6 @@ internal sealed class SpartanServiceTests : ApplicationDbContextTests
     }
 
     [Test]
-    public async Task File_GivesTheNamedFileOfTheUser_OrNull()
-    {
-        await StoreFileAsync("neutral-body", [7, 8]);
-
-        var file = await Service().File(_userId, "neutral-body");
-        var other = await Service().File(_userId, "neutral-head");
-        var wrongUser = await Service().File(_userId + 1, "neutral-body");
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(file!.ContentType, Is.EqualTo("image/png"));
-            Assert.That(file.Content, Is.EqualTo(new byte[] { 7, 8 }));
-            Assert.That(other, Is.Null);
-            Assert.That(wrongUser, Is.Null);
-        }
-    }
-
-    [Test]
     public async Task TheSpartanHeadshot_IsTheNeutralHeadFileWithWhenItWasRendered()
     {
         var images = new XboxImageService(Context);

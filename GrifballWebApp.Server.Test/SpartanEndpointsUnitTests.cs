@@ -3,6 +3,8 @@ using GrifballWebApp.Application.Spartan;
 using GrifballWebApp.Application.XboxAccounts;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Domain.Shared;
+using GrifballWebApp.Infrastructure.Spartan;
+using GrifballWebApp.Infrastructure.HaloInfinite;
 using GrifballWebApp.Server.Profile;
 using GrifballWebApp.Server.XboxAccounts;
 using Microsoft.AspNetCore.Http;
@@ -287,13 +289,14 @@ public class SpartanEndpointsUnitTests : SqliteGrifballContextFixture
         await StoreHeadshotAsync(user.Id, Start.UtcDateTime, "glb-lite");
 
         var profile = await Profile(null).UserSpartan(user.Id, CancellationToken.None);
-        var file = await Profile(null).SpartanFile(user.Id, "glb-lite", null, CancellationToken.None);
+        var file = await Profile(null).SpartanFile(user.Id, "glb-lite", null, new SpartanFiles(Db), CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(profile.Value!.Files, Is.EqualTo(new List<string> { "glb", "glb-lite" }));
-            Assert.That(file, Is.InstanceOf<FileContentResult>());
+            Assert.That(file, Is.InstanceOf<FileStreamResult>());
         }
+        await ((FileStreamResult)file).FileStream.DisposeAsync();
     }
 
     [Test]
@@ -311,12 +314,15 @@ public class SpartanEndpointsUnitTests : SqliteGrifballContextFixture
         await StoreHeadshotAsync(user.Id, Start.UtcDateTime, "neutral-body");
         var controller = Profile(null);
 
-        var result = await controller.SpartanFile(user.Id, "neutral-body", null, CancellationToken.None);
+        var result = await controller.SpartanFile(user.Id, "neutral-body", null, new SpartanFiles(Db), CancellationToken.None);
 
-        var file = (FileContentResult)result;
+        var file = (FileStreamResult)result;
+        using var sent = new MemoryStream();
+        await file.FileStream.CopyToAsync(sent);
+        await file.FileStream.DisposeAsync();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That((file.FileContents, file.ContentType), Is.EqualTo((Head, "image/png")));
+            Assert.That((sent.ToArray(), file.ContentType), Is.EqualTo((Head, "image/png")));
             Assert.That(controller.Response.Headers.CacheControl.ToString(), Is.EqualTo("public, max-age=300"));
         }
     }
@@ -331,13 +337,14 @@ public class SpartanEndpointsUnitTests : SqliteGrifballContextFixture
         await StoreHeadshotAsync(user.Id, Start.UtcDateTime, "glb");
         var controller = Profile(null);
 
-        var result = await controller.SpartanFile(user.Id, "glb", version, CancellationToken.None);
+        var result = await controller.SpartanFile(user.Id, "glb", version, new SpartanFiles(Db), CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(result, Is.TypeOf<FileContentResult>());
+            Assert.That(result, Is.TypeOf<FileStreamResult>());
             Assert.That(controller.Response.Headers.CacheControl.ToString(), Is.EqualTo(cacheControl));
         }
+        await ((FileStreamResult)result).FileStream.DisposeAsync();
     }
 
     [Test]
@@ -350,8 +357,8 @@ public class SpartanEndpointsUnitTests : SqliteGrifballContextFixture
         var user = await UserAsync();
         await StoreHeadshotAsync(user.Id, Start.UtcDateTime, "secret-name");
 
-        var unknownName = await Profile(null).SpartanFile(user.Id, "secret-name", null, CancellationToken.None);
-        var notRendered = await Profile(null).SpartanFile(user.Id, "glb", null, CancellationToken.None);
+        var unknownName = await Profile(null).SpartanFile(user.Id, "secret-name", null, new SpartanFiles(Db), CancellationToken.None);
+        var notRendered = await Profile(null).SpartanFile(user.Id, "glb", null, new SpartanFiles(Db), CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {

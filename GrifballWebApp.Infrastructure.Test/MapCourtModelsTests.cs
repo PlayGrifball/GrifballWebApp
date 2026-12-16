@@ -174,6 +174,38 @@ public class MapCourtModelsTests : SqliteContextFixture
     }
 
     [Test]
+    public async Task RunAsync_Should_GiveEveryModelItsNewFile_When_SeveralAreMadeAgainAtOnce()
+    {
+        var (otherAsset, otherVersion) = (Guid.NewGuid(), Guid.NewGuid());
+        await AddReplayAsync(Asset, Version);
+        await AddReplayAsync(otherAsset, otherVersion);
+        await Source().RunAsync();
+        _renderer.Status = _ => new CourtRenderStatus(CourtRenderState.Done);
+        _renderer.File = _ => [1, 1, 1, 1];
+        await Source().RunAsync();
+
+        // Both asked another way: each is rendering again, with its old file still kept
+        _options.CourtModelRadius = 40;
+        _renderer.NextID = "render-2";
+        _renderer.Status = id => new CourtRenderStatus(id == "render-2" ? CourtRenderState.Pending : CourtRenderState.Done);
+        var asked = await Source().RunAsync();
+        var meanwhile = await Context.MapCourtModels.AsNoTracking().Include(m => m.File).ToListAsync();
+        _renderer.Status = _ => new CourtRenderStatus(CourtRenderState.Done, Placed: 3, Skipped: 1);
+        _renderer.File = _ => [2, 2, 2, 2];
+        var finished = await Source().RunAsync();
+
+        var models = await Context.MapCourtModels.AsNoTracking().Include(m => m.File).ToListAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(asked.Requested, Is.EqualTo(2));
+            Assert.That(meanwhile.Select(m => (m.State, m.File!.Content[0])), Is.All.EqualTo((MapCourtModelState.Rendering, (byte)1)), "The old files are kept meanwhile");
+            Assert.That(finished.Finished, Is.EqualTo(2));
+            Assert.That(models.Select(m => (m.State, m.Placed, m.File!.Content[0])), Is.All.EqualTo((MapCourtModelState.Done, 3, (byte)2)));
+            Assert.That(await Context.Set<MapCourtModelFile>().CountAsync(), Is.EqualTo(2), "One file each, none left over");
+        }
+    }
+
+    [Test]
     public async Task RecipeOf_Should_NameTheVersionAndTheRadius_TheSameInEveryCulture()
     {
         var culture = System.Globalization.CultureInfo.CurrentCulture;
@@ -481,6 +513,27 @@ public class MapCourtModelsTests : SqliteContextFixture
         var id = await Http(new Server(_ => new HttpResponseMessage(status))).SubmitAsync([1], CancellationToken.None);
 
         Assert.That(id, Is.Null);
+    }
+
+    [TestCase(0)]
+    [TestCase(1)]
+    [TestCase(49_152)]
+    [TestCase(49_153)]
+    [TestCase(200_000)]
+    public async Task CourtJobContent_Should_BeTheJsonWithTheWholeMapInBase64_AtItsOwnLength_ForAnySizeOfMap(int size)
+    {
+        var map = new byte[size];
+        new Random(size).NextBytes(map);
+        using var content = new CourtJobContent(map, 35.5);
+
+        var body = await content.ReadAsStringAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(body, Is.EqualTo($$"""{"map":"{{Convert.ToBase64String(map)}}","radius":35.5}"""));
+            Assert.That(content.Headers.ContentLength, Is.EqualTo(System.Text.Encoding.UTF8.GetByteCount(body)));
+            Assert.That(content.Headers.ContentType!.ToString(), Is.EqualTo("application/json; charset=utf-8"));
+        }
     }
 
     [Test]

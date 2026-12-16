@@ -169,6 +169,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddHttpClient<ICourtRenderer, HttpCourtRenderer>(client => HttpCourtRenderer.Configure(client, configuration));
         services.AddTransient<MapCourtModelSource>();
         services.AddScoped<Application.MatchDetails.ICourtModelFiles, CourtModelFiles>();
+        services.AddScoped<Application.Spartan.ISpartanFiles, SpartanFiles>();
         // The game's own Spartan clips for the theater view, from the same render service
         services.AddMemoryCache();
         services.AddHttpClient<ISpartanAnimations, HttpSpartanAnimations>(client => HttpCourtRenderer.Configure(client, configuration));

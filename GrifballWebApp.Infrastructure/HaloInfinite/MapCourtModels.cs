@@ -119,17 +119,37 @@ public sealed class MapCourtModelSource(
         return report;
     }
 
-    /// <summary>The models being rendered: done (kept), failed, or still on their way.</summary>
+    /// <summary>
+    /// The models being rendered: done (kept), failed, or still on their way. One at a time and without the file a model
+    /// already has (a model made again keeps its old one, tens of megabytes, until the new one replaces it): reading every
+    /// rendering model with its file held all of them in memory at once.
+    /// </summary>
     private async Task LookInAsync(MapCourtModelsReport report, CancellationToken ct)
     {
-        var rendering = await context.MapCourtModels.Include(m => m.File).Where(m => m.State == MapCourtModelState.Rendering).ToListAsync(ct);
-        foreach (var model in rendering)
+        var rendering = await context.MapCourtModels.AsNoTracking().Where(m => m.State == MapCourtModelState.Rendering)
+            .Select(m => new { m.MapAssetID, m.MapVersionID }).ToListAsync(ct);
+        foreach (var key in rendering)
         {
             ct.ThrowIfCancellationRequested();
+            var model = await context.MapCourtModels.SingleAsync(m => m.MapAssetID == key.MapAssetID && m.MapVersionID == key.MapVersionID, ct);
             await LookInOnAsync(report, model, ct);
             await context.SaveChangesAsync(ct);
+            // A model's file is megabytes: not held for the rest of the run
+            context.ChangeTracker.Clear();
         }
-        context.ChangeTracker.Clear();
+    }
+
+    /// <summary>
+    /// A finished model's file in place of the one it has (the model was read without it): the old file's row is deleted
+    /// and the new one saved together, so a reader gets one or the other.
+    /// </summary>
+    private async Task KeepAsync(MapCourtModel model, byte[] content, DateTime now, CourtRenderStatus status, CancellationToken ct)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(ct);
+        await context.Set<MapCourtModelFile>().Where(f => f.MapAssetID == model.MapAssetID && f.MapVersionID == model.MapVersionID).ExecuteDeleteAsync(ct);
+        model.Finish(now, content, status.Placed, status.Skipped);
+        await context.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
     }
 
     /// <summary>Where one model's render stands, taken down on it.</summary>
@@ -141,7 +161,7 @@ public sealed class MapCourtModelSource(
             var status = await renderer.GetAsync(model.RenderID, ct);
             if (status.State == CourtRenderState.Done)
             {
-                model.Finish(now, await renderer.FileAsync(model.RenderID, ct), status.Placed, status.Skipped);
+                await KeepAsync(model, await renderer.FileAsync(model.RenderID, ct), now, status, ct);
                 report.Finished++;
             }
             else if (status.State != CourtRenderState.Pending || TimedOut(model, now))
@@ -276,18 +296,13 @@ public sealed class MapCourtModelSource(
     }
 }
 
-/// <summary>
-/// The courts' model files read straight from the database as they are sent: a whole map's model is tens of megabytes,
-/// which read into memory first would be held once for every visitor fetching it.
-/// </summary>
-public sealed class CourtModelFiles(GrifballContext context) : ICourtModelFiles
+/// <summary>A column of a stored file read straight from the database as it is sent, never whole.</summary>
+internal static class BlobStreams
 {
-    public async Task<CourtModelContent?> OpenAsync(Guid mapAssetID, Guid mapVersionID, CancellationToken ct)
+    /// <summary>The first value of <paramref name="blobs"/> (a query of one binary column) as a stream the caller lets go of; null for no row.</summary>
+    public static async Task<CourtModelContent?> OpenAsync(GrifballContext context, IQueryable<byte[]> blobs, CancellationToken ct)
     {
-        var command = context.MapCourtModels
-            .Where(m => m.MapAssetID == mapAssetID && m.MapVersionID == mapVersionID && m.File != null)
-            .Select(m => m.File!.Content)
-            .CreateDbCommand();
+        var command = blobs.CreateDbCommand();
         await context.Database.OpenConnectionAsync(ct);
         // Sequential: the column is read from the database as the stream is, never whole
         var reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess | CommandBehavior.SingleRow, ct);
@@ -302,6 +317,78 @@ public sealed class CourtModelFiles(GrifballContext context) : ICourtModelFiles
             await command.DisposeAsync();
             await context.Database.CloseConnectionAsync();
         }
+    }
+}
+
+/// <summary>
+/// The courts' model files read straight from the database as they are sent: a whole map's model is tens of megabytes,
+/// which read into memory first would be held once for every visitor fetching it.
+/// </summary>
+public sealed class CourtModelFiles(GrifballContext context) : ICourtModelFiles
+{
+    public Task<CourtModelContent?> OpenAsync(Guid mapAssetID, Guid mapVersionID, CancellationToken ct)
+        => BlobStreams.OpenAsync(context, context.MapCourtModels
+            .Where(m => m.MapAssetID == mapAssetID && m.MapVersionID == mapVersionID && m.File != null)
+            .Select(m => m.File!.Content), ct);
+}
+
+/// <summary>A user's rendered Spartan files (a model is megabytes) read straight from the database as they are sent.</summary>
+public sealed class SpartanFiles(GrifballContext context) : Application.Spartan.ISpartanFiles
+{
+    public async Task<Application.Spartan.SpartanFileContent?> OpenAsync(int userId, string name, CancellationToken ct)
+    {
+        var file = context.UserSpartanFiles.AsNoTracking().Where(f => f.UserId == userId && f.Name == name);
+        var facts = await file.Select(f => new { f.ContentType, f.Render.RenderedAt }).FirstOrDefaultAsync(ct);
+        if (facts is null || await BlobStreams.OpenAsync(context, file.Select(f => f.Content), ct) is not { } content)
+            return null;
+        return new Application.Spartan.SpartanFileContent(facts.ContentType, facts.RenderedAt, content);
+    }
+}
+
+/// <summary>
+/// The court job's JSON body, <c>{"map":"&lt;base64&gt;","radius":n}</c>, written in slices as it is sent: a map file of tens
+/// of megabytes as a base64 string and as UTF-8 JSON on top is three copies of it (a string holds two bytes a character).
+/// </summary>
+internal sealed class CourtJobContent : HttpContent
+{
+    private static readonly byte[] Start = "{\"map\":\""u8.ToArray();
+    // Whole groups of three bytes, so that only the last slice has padding
+    private const int SliceBytes = 3 * 16 * 1024;
+
+    private readonly byte[] _map;
+    private readonly byte[] _end;
+
+    public CourtJobContent(byte[] map, double radius)
+    {
+        _map = map;
+        _end = System.Text.Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture, $"\",\"radius\":{radius:R}}}"));
+        Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
+    }
+
+    protected override bool TryComputeLength(out long length)
+    {
+        length = Start.Length + System.Buffers.Text.Base64.GetMaxEncodedToUtf8Length(_map.Length) + _end.Length;
+        return true;
+    }
+
+    protected override async Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context)
+    {
+        await stream.WriteAsync(Start);
+        var slice = System.Buffers.ArrayPool<byte>.Shared.Rent(System.Buffers.Text.Base64.GetMaxEncodedToUtf8Length(SliceBytes));
+        try
+        {
+            for (var offset = 0; offset < _map.Length; offset += SliceBytes)
+            {
+                var count = Math.Min(SliceBytes, _map.Length - offset);
+                System.Buffers.Text.Base64.EncodeToUtf8(_map.AsSpan(offset, count), slice, out _, out var written);
+                await stream.WriteAsync(slice.AsMemory(0, written));
+            }
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(slice);
+        }
+        await stream.WriteAsync(_end);
     }
 }
 
@@ -331,7 +418,7 @@ public sealed class HttpCourtRenderer(HttpClient http, IOptions<MatchFilmsOption
     {
         try
         {
-            using var response = await http.PostAsJsonAsync("courts", new { map = Convert.ToBase64String(mapFile), radius = options.Value.CourtModelRadius }, ct);
+            using var response = await http.PostAsync("courts", new CourtJobContent(mapFile, options.Value.CourtModelRadius), ct);
             if (response.StatusCode is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.RequestEntityTooLarge or System.Net.HttpStatusCode.UnprocessableEntity)
                 throw new InvalidOperationException($"the render service refused the map file ({(int)response.StatusCode})");
             if (!response.IsSuccessStatusCode)

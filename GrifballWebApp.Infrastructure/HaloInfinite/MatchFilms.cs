@@ -151,7 +151,8 @@ public sealed class FilmChunkDownloader(HttpClient http) : IFilmChunkDownloader
         if (response.Content.Headers.ContentLength > maxBytes)
             throw new InvalidOperationException($"The map file is larger than {maxBytes} bytes");
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
-        using var buffer = new MemoryStream();
+        // The size it says, when it says: a buffer that grows by doubling leaves a copy of the file behind at each step
+        using var buffer = new MemoryStream(response.Content.Headers.ContentLength is > 0 and var announced ? (int)announced : 0);
         var chunk = new byte[64 * 1024];
         int read;
         while ((read = await stream.ReadAsync(chunk, ct)) > 0)
@@ -162,7 +163,8 @@ public sealed class FilmChunkDownloader(HttpClient http) : IFilmChunkDownloader
         }
         if (buffer.Length == 0)
             throw new InvalidOperationException("The map file is empty");
-        return buffer.ToArray();
+        // Exactly as large as announced: the buffer is the file, no second copy
+        return buffer.TryGetBuffer(out var whole) && whole.Offset == 0 && whole.Count == whole.Array!.Length ? whole.Array : buffer.ToArray();
     }
 
     public async Task<byte[]> DownloadAsync(Uri url, int size, CancellationToken ct)
@@ -210,8 +212,8 @@ public interface IFilmDecoder
     /// <summary>The decoder in use, as it names itself (its name, version and reader); null when it isn't installed.</summary>
     Task<string?> VersionAsync(CancellationToken ct);
 
-    /// <summary>The replay of the film whose chunks are <paramref name="chunks"/> (each its number in the film and its bytes).</summary>
-    Task<FilmDecodeResult> DecodeAsync(IReadOnlyList<(int Index, byte[] Content)> chunks, CancellationToken ct);
+    /// <summary>The replay of the film whose chunks are <paramref name="chunks"/> (each its number in the film and its bytes), read one at a time: only the chunk in hand is in memory.</summary>
+    Task<FilmDecodeResult> DecodeAsync(IAsyncEnumerable<(int Index, byte[] Content)> chunks, CancellationToken ct);
 
     /// <summary>The court a map file (map.mvar) is, as the decoder's court JSON; null when it could not read the file.</summary>
     Task<string?> CourtAsync(byte[] mapFile, CancellationToken ct);
@@ -246,14 +248,14 @@ public sealed class ProcessFilmDecoder(IOptions<MatchFilmsOptions> options, ILog
         }
     }
 
-    public async Task<FilmDecodeResult> DecodeAsync(IReadOnlyList<(int Index, byte[] Content)> chunks, CancellationToken ct)
+    public async Task<FilmDecodeResult> DecodeAsync(IAsyncEnumerable<(int Index, byte[] Content)> chunks, CancellationToken ct)
     {
         var folder = Path.Combine(Path.GetTempPath(), "grif-film-" + Guid.NewGuid().ToString("N"));
         var film = Path.Combine(folder, "film");
         Directory.CreateDirectory(film);
         try
         {
-            foreach (var (index, content) in chunks)
+            await foreach (var (index, content) in chunks.WithCancellation(ct))
                 await File.WriteAllBytesAsync(Path.Combine(film, $"filmChunk{index}"), content, ct);
             var replay = Path.Combine(folder, "replay.json");
             var (exit, _, error) = await RunAsync(["decode", film, "--out", replay], _options.DecodeTimeout, ct);
@@ -570,8 +572,9 @@ public sealed class MatchFilmSource(
         {
             ct.ThrowIfCancellationRequested();
             report.Tried++;
-            var film = await context.MatchFilms.Include(f => f.Chunks).Include(f => f.Replay).FirstAsync(f => f.MatchID == matchID, ct);
-            var result = await decoder.DecodeAsync([.. film.Chunks.OrderBy(c => c.Index).Select(c => (c.Index, c.Content))], ct);
+            // Without its chunks: the decoder is given them one at a time, so a film (up to MaxFilmBytes) is never held whole
+            var film = await context.MatchFilms.Include(f => f.Replay).FirstAsync(f => f.MatchID == matchID, ct);
+            var result = await decoder.DecodeAsync(ChunksOf(matchID, ct), ct);
             var now = time.GetUtcNow().UtcDateTime;
             if (result.Replay is { } replay && Describe(replay) is { } facts)
             {
@@ -594,6 +597,14 @@ public sealed class MatchFilmSource(
             await context.SaveChangesAsync(ct);
             context.ChangeTracker.Clear();
         }
+    }
+
+    /// <summary>A saved film's chunks in order, each read from the database as it is asked for and not tracked.</summary>
+    private async IAsyncEnumerable<(int Index, byte[] Content)> ChunksOf(Guid matchID, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        var chunks = context.MatchFilms.AsNoTracking().Where(f => f.MatchID == matchID).SelectMany(f => f.Chunks);
+        foreach (var index in await chunks.Select(c => c.Index).OrderBy(i => i).ToListAsync(ct))
+            yield return (index, await chunks.Where(c => c.Index == index).Select(c => c.Content).FirstAsync(ct));
     }
 
     /// <summary>
