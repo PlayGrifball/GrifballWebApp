@@ -433,6 +433,33 @@ it('poses a Spartan with the game\'s own clips once they are in, and shows the w
     });
   }
 
+  it('draws what a whole map places again and again far from the court in one go, and leaves the rest piece by piece', async () => {
+    // One rock placed three times far off and once near; another placed once far off
+    const gltf = JSON.parse(atob(triangle.split(',')[1]));
+    const height = replay.floor * metersPerFoot;
+    // The second rock has a look of its own
+    gltf.materials = [{ name: 'other' }];
+    gltf.meshes = [gltf.meshes[0], { primitives: [{ ...gltf.meshes[0].primitives[0], material: 0 }] }];
+    gltf.nodes = [
+      { mesh: 0, name: 'near', translation: [3, height, 3] },
+      { mesh: 0, name: 'rock', translation: [400, height, 0] }, { mesh: 0, name: 'rock-b', translation: [-400, height, 0] }, { mesh: 0, name: 'rock-c', translation: [0, height, 400] },
+      { mesh: 1, name: 'alone', translation: [0, height, -400] },
+    ];
+    gltf.scenes[0].nodes = [0, 1, 2, 3, 4];
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+
+    expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
+
+    const court = named('real-court');
+    const together = court.getObjectByName('far-rock') as unknown as { isInstancedMesh: boolean, count: number };
+    expect([together.isInstancedMesh, together.count]).toEqual([true, 3]);
+    expect(['rock', 'rock-b', 'rock-c'].map(name => court.getObjectByName(name))).toEqual([undefined, undefined, undefined]);
+    // The one near the court and the one of its kind stay as they came
+    expect(court.getObjectByName('near')).toBeDefined();
+    expect(court.getObjectByName('alone')).toBeDefined();
+    scene.dispose();
+  });
+
   it('hides a wall of the real court that stands between the camera and the court, and shows it again from above', async () => {
     // The triangle as a wall 3 m high on the near side of the middle, at the floor's height in the film
     const gltf = JSON.parse(atob(triangle.split(',')[1]));

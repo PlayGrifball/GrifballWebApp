@@ -46,6 +46,8 @@ const floorWithin = 2;
 const floorSearch = 60;
 /** How much higher a player's ring lies over the real court's floor than over the plain one, to clear it. */
 const ringLift = 0.05;
+/** Pieces of the real court wholly further than this from the court's middle (meters) never stand in the way of the view. */
+const farFrom = 150;
 /** A part of the real court whose top is this far (meters) above the floor stands in the way of a camera outside it. */
 const standsFrom = 0.6;
 /** How far above their feet a player is looked at, to tell what stands in the way. */
@@ -608,12 +610,35 @@ export const createReplayScene = async (
         sun.target.position.copy(center);
         model.add(sun, sun.target);
         model.updateMatrixWorld(true);
+        // A whole map is a couple of thousand pieces, most of them the same few rocks and trees placed again and
+        // again far from the court: each such set is drawn in one go. What is near the court stays piece by piece,
+        // since a piece of it may have to get out of the way of the view
         const parts: { part: Object3D, box: Box3 }[] = [];
+        const far = new Map<string, Mesh[]>();
         model.traverse(part => {
-          if (!(part as Mesh).isMesh) return;
-          const box = new THREE.Box3().setFromObject(part);
-          if (box.max.y > standsFrom) parts.push({ part, box });
+          const mesh = part as Mesh;
+          if (!mesh.isMesh) return;
+          const box = new THREE.Box3().setFromObject(mesh);
+          const reach = Math.hypot(box.clampPoint(center, met).x - center.x, met.z - center.z);
+          if (reach > farFrom && !Array.isArray(mesh.material)) {
+            const same = `${mesh.geometry.uuid} ${mesh.material.uuid}`;
+            far.set(same, [...(far.get(same) ?? []), mesh]);
+          } else if (box.max.y > standsFrom) {
+            parts.push({ part: mesh, box });
+          }
         });
+        const fromModel = new THREE.Matrix4().copy(model.matrixWorld).invert();
+        for (const placed of far.values()) {
+          if (placed.length < 2) continue;
+          const together = new THREE.InstancedMesh(placed[0].geometry, placed[0].material, placed.length);
+          together.name = `far-${placed[0].name}`;
+          placed.forEach((mesh, index) => {
+            together.setMatrixAt(index, new THREE.Matrix4().multiplyMatrices(fromModel, mesh.matrixWorld));
+            mesh.removeFromParent();
+          });
+          together.computeBoundingSphere();
+          model.add(together);
+        }
         standing = parts;
         if (realCourt) {
           scene.remove(realCourt);
