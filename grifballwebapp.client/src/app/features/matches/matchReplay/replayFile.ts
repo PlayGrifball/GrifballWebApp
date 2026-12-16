@@ -78,6 +78,8 @@ export interface ReplayLife {
   z: Float64Array | null,
   /** Null when the film has no aim for the life. */
   yaw: Float64Array | null,
+  /** How far up (or, negative, down) they aim; null when the film has none for the life. */
+  pitch: Float64Array | null,
   /** How far along the ground the player has gone by each sample, in feet. */
   walked: Float64Array,
   /** How far the player is from where they stand, by each sample, in feet: 0 on any floor, more through a jump or a fall. */
@@ -138,6 +140,8 @@ export interface PlayerMoment {
   z: number | null,
   /** Which way they aim; null when the film doesn't say. */
   yaw: number | null,
+  /** How far up (negative: down) they aim, in radians; null when the film doesn't say. */
+  pitch: number | null,
   /** Which way they are moving, as an angle like the aim's; null when they stand still. */
   heading: number | null,
   /** Which way they are going however slowly, as an angle like the aim's; null only when they do not move at all. */
@@ -243,6 +247,25 @@ function whole(column: number[] | undefined, samples: number): column is number[
   return column?.length === samples && samples > 0;
 }
 
+/** A life of the file ready to read; the levels stood on in it are added to `stood` (see `levels`). */
+function readLife(life: ReplayFileLife, units: ReplayFile['units'], stood: Map<number, number>): ReplayLife {
+  const samples = life.t.length;
+  const [t, x, y] = [sums(life.t), sums(life.x, units.position), sums(life.y, units.position)];
+  const z = whole(life.z, samples) ? sums(life.z, units.position) : null;
+  return {
+    player: life.player,
+    death: life.death,
+    t,
+    x,
+    y,
+    walked: walked(x, y),
+    above: z ? above(z, levels(t, z, stood)) : new Float64Array(samples),
+    z,
+    yaw: whole(life.yaw, samples) ? scaled(life.yaw, units.angle) : null,
+    pitch: whole(life.pitch, samples) ? scaled(life.pitch, units.angle) : null,
+  };
+}
+
 /**
  * The replay a file holds, ready to draw. Throws for a file in a format this viewer doesn't read (a newer decoder's:
  * the page is older than the file).
@@ -251,7 +274,6 @@ export function readReplay(file: ReplayFile): Replay {
   if (file.format !== replayFormat)
     throw new Error(`Replay format ${file.format} is not one this page reads`);
 
-  const position = file.units.position;
   const players = new Map<number, ReplayPlayer>();
   const stood = new Map<number, number>();
   for (const p of file.players) {
@@ -261,20 +283,7 @@ export function readReplay(file: ReplayFile): Replay {
   for (const life of file.lives) {
     const player = players.get(life.player);
     if (!player || life.t.length < 2) continue;
-    const samples = life.t.length;
-    const [t, x, y] = [sums(life.t), sums(life.x, position), sums(life.y, position)];
-    const z = whole(life.z, samples) ? sums(life.z, position) : null;
-    player.lives.push({
-      player: life.player,
-      death: life.death,
-      t,
-      x,
-      y,
-      walked: walked(x, y),
-      above: z ? above(z, levels(t, z, stood)) : new Float64Array(samples),
-      z,
-      yaw: whole(life.yaw, samples) ? scaled(life.yaw, file.units.angle) : null,
-    });
+    player.lives.push(readLife(life, file.units, stood));
   }
   for (const player of players.values())
     player.lives.sort((a, b) => a.t[0] - b.t[0]);
@@ -385,6 +394,7 @@ export function momentsAt(replay: Replay, tick: number): PlayerMoment[] {
       y: between(life.y),
       z: life.z ? between(life.z) : null,
       yaw: life.yaw ? turn(life.yaw[i], life.yaw[next], fraction) : null,
+      pitch: life.pitch ? between(life.pitch) : null,
       heading: speed >= movingSpeed ? course : null,
       course,
       height: between(life.above),

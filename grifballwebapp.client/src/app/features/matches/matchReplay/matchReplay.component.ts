@@ -89,6 +89,11 @@ export class MatchReplayComponent {
   readonly camera = signal<CameraMode>('orbit');
   /** Set when the browser took the 3D view's graphics away. */
   readonly sceneLost = signal(false);
+  /**
+   * Set once the theater lost its graphics with the map's real court in it (a whole map is the heaviest thing it
+   * shows): the theater is then made again on the plain court, and says so, rather than not at all.
+   */
+  readonly courtDropped = signal(false);
   /** How many Spartans' models are on their way into the theater view (large files: each takes a while). */
   private readonly spartansArriving = signal(0);
   /** Whether the Spartans are still being looked for, or their models loaded. */
@@ -183,7 +188,7 @@ export class MatchReplayComponent {
       if (this.view() === '2d' || !replay || !canvas) return;
       let gone = false;
       let made: ReplayScene | null = null;
-      void this.makeScene(canvas, replay, this.courtMarks(), readHudColors(canvas), () => this.sceneLost.set(true)).then(scene => {
+      void this.makeScene(canvas, replay, this.courtMarks(), readHudColors(canvas), () => this.lost()).then(scene => {
         if (gone) {
           scene.dispose();
           return;
@@ -242,7 +247,7 @@ export class MatchReplayComponent {
     effect(() => {
       const scene = this.scene();
       const url = this.courtModel();
-      if (!scene || !url || this.view() !== 'theater') return;
+      if (!scene || !url || this.view() !== 'theater' || this.courtDropped()) return;
       void scene.court(url);
     });
 
@@ -339,6 +344,17 @@ export class MatchReplayComponent {
 
   skip(direction: 1 | -1): void {
     this.seek(this.seconds() + direction * skipSeconds);
+  }
+
+  /**
+   * The browser took the view's graphics away. The first time that happens to the theater with the real court in it,
+   * the theater is made again without the court (on a new canvas: the lost one is done for); otherwise it says so.
+   */
+  private lost(): void {
+    this.sceneLost.set(true);
+    if (this.view() !== 'theater' || !this.courtModel() || this.courtDropped()) return;
+    this.courtDropped.set(true);
+    setTimeout(() => this.sceneLost.set(false));
   }
 
   /** Turns to a view. The theater looks for the players' own Spartans (large files: only once it is turned to). */

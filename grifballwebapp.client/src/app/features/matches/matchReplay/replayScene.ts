@@ -5,6 +5,7 @@ import { applyEnergySwords, boundsOf, keepInView, PHONE_WIDTH, releaseModel, Sce
 import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
 import { Gait, gaitAt } from './replayGait';
+import { chaseShot, eyeShot, Triple } from './replayCamera';
 import { animationLayers, ClipFacts, directionOf, strideCycles, WeaponClass, weaponClassOf } from './replayAnimation';
 import { heldClips } from './replayHeld';
 
@@ -12,6 +13,7 @@ type Three = typeof import('three');
 type Object3D = InstanceType<Three['Object3D']>;
 type Group = InstanceType<Three['Group']>;
 type Mesh = InstanceType<Three['Mesh']>;
+type SkinnedMesh = InstanceType<Three['SkinnedMesh']>;
 type Box3 = InstanceType<Three['Box3']>;
 type Quaternion = InstanceType<Three['Quaternion']>;
 type AnimationClip = InstanceType<Three['AnimationClip']>;
@@ -42,13 +44,41 @@ const floorWithin = 2;
 const floorSearch = 60;
 /** How much higher a player's ring lies over the real court's floor than over the plain one, to clear it. */
 const ringLift = 0.05;
+/** Pieces of the real court wholly further than this from the court's middle (meters) never stand in the way of the view. */
+const farFrom = 150;
 /** A part of the real court whose top is this far (meters) above the floor stands in the way of a camera outside it. */
 const standsFrom = 0.6;
 /** How far above their feet a player is looked at, to tell what stands in the way. */
 const chestHeight = 1.2;
 
-/** How the camera is held: turned about the court, kept on a player, or looking straight down. */
-export type CameraMode = 'orbit' | 'follow' | 'top';
+/**
+ * How the camera is held: turned about the court, looking straight down, flown freely, turned about a player, behind
+ * a player looking the way they aim (third person), or at their eyes (first person).
+ */
+export type CameraMode = 'orbit' | 'top' | 'free' | 'follow' | 'third' | 'first';
+/** The modes that put the camera where a player is, turned as they aim: the visitor does not move it. */
+const rides = (mode: CameraMode) => mode === 'third' || mode === 'first';
+
+/** How wide the view is, in degrees: wider through a player's eyes, as the game has it. */
+const viewAngle = 45;
+const eyeViewAngle = 78;
+/** How many times faster the keys fly with Shift held. */
+const flyFaster = 3;
+/** How far a dragged pixel turns the free camera, in radians, and how far up or down it may look. */
+const turnPerPixel = 0.005;
+const steepestLook = 1.5;
+/** How far a wheel's step moves the free camera along its view, in meters a pixel scrolled. */
+const wheelStep = 0.02;
+/** How quickly the third-person camera catches up with where it should be: the share of the way left, a second (as a rate). */
+const chaseCatchUp = 10;
+/** How far a Spartan's outline in its team's color stands off its armor, in the model's units (meters). */
+const outlineWidth = 0.022;
+/** From this far off (meters) the outline widens with the distance, up to so many times: it still reads from across the court. */
+const outlineNear = 6;
+const outlineWidest = 8;
+/** A Spartan in more pieces than this is tinted in its team's color instead: an outline doubles what is drawn. */
+const outlinePieces = 40;
+const tintStrength = 0.3;
 
 /** A stand-in figure's height and half its width, in meters: about a Spartan's. */
 const figureHeight = 2.1;
@@ -64,6 +94,9 @@ const followSpartan = [3.2, 6.5] as const;
 const flySpeed = 14;
 /** A Spartan's textures are kept at most this large a side: eight of them share the scene (smaller on a phone). */
 const spartanTexture = 256;
+/** The largest side of a picture of the real court, in pixels: smaller on a phone. */
+const courtTexture = 512;
+const courtTextureOnPhone = 256;
 const spartanTextureOnPhone = 128;
 
 /**
@@ -233,6 +266,8 @@ export const createReplayScene = async (
     holds: Record<WeaponClass, AnimationClip | null>, held: AnimationAction | null, holding: WeaponClass | null,
     /** The bone it holds things by, when its model has it. */
     grip: Object3D | null,
+    /** How far up they aim now, when the film says; their team's color. */
+    pitch: number | null, color: string,
   }
   const actors = new Map<number, Actor>();
   for (const player of replay.players) {
@@ -256,10 +291,10 @@ export const createReplayScene = async (
     visor.position.set(figureRadius * 0.75, figureHeight * 0.82, 0);
     figure.add(visor);
     visor.position.y -= figureHeight / 2;
-    group.add(figure, ring, carrier, nameTag(THREE, player.name, colors, keep));
+    group.add(figure, ring, carrier, nameTag(THREE, player.name, color, colors, keep));
     group.visible = false;
     scene.add(group);
-    actors.set(player.id, { group, figure, carrier, model: null, rig: null, mixer: null, actions: new Map(), playing: new Set(), stance: null, holds: { hammer: null, sword: null, ball: null }, held: null, holding: null, grip: null });
+    actors.set(player.id, { group, figure, carrier, model: null, rig: null, mixer: null, actions: new Map(), playing: new Set(), stance: null, holds: { hammer: null, sword: null, ball: null }, held: null, holding: null, grip: null, pitch: null, color });
   }
   const ball = new THREE.Mesh(keep(new THREE.SphereGeometry(ballRadius, 20, 12)), gold);
   ball.name = 'ball';
@@ -268,6 +303,15 @@ export const createReplayScene = async (
 
   let mode: CameraMode = 'orbit';
   let followed: number | null = null;
+  /** Who is alive at the moment shown. */
+  let alive = new Set<number>();
+  /** The riding camera goes straight to its place (not eased there) on its next frame. */
+  let snap = true;
+  /** The free camera's turn about the upright and its tilt up, in radians; Shift held; the drag turning it. */
+  let turn = 0;
+  let tilt = 0;
+  let fast = false;
+  let dragged: { id: number, x: number, y: number } | null = null;
   let disposed = false;
   let seen = true;
   let drawn = performance.now();
@@ -286,11 +330,11 @@ export const createReplayScene = async (
     controls.target.add(by);
   };
   const fly = (seconds: number) => {
-    if (held.size === 0) return;
+    if (held.size === 0 || rides(mode)) return;
     const forward = new THREE.Vector3();
     camera.getWorldDirection(forward);
-    forward.y = 0;
-    if (forward.lengthSq() < 1e-6) forward.set(0, 0, -1);
+    // The free camera flies the way it looks, up and down too; the others keep their height
+    if (mode !== 'free') forward.y = 0;
     forward.normalize();
     const side = new THREE.Vector3().crossVectors(forward, camera.up).normalize();
     const by = new THREE.Vector3();
@@ -300,7 +344,7 @@ export const createReplayScene = async (
       by.y += y;
     }
     if (by.lengthSq() === 0) return;
-    shift(by.normalize().multiplyScalar(flySpeed * seconds));
+    shift(by.normalize().multiplyScalar(flySpeed * (fast ? flyFaster : 1) * seconds));
     // Above the floor, whatever was pressed
     if (camera.position.y < 0.5) camera.position.y = 0.5;
     if (controls.target.y < 0) controls.target.y = 0;
@@ -314,6 +358,8 @@ export const createReplayScene = async (
   const clearView = () => {
     if (standing.length === 0) return;
     for (const { part } of standing) part.visible = true;
+    // Flown freely or through a player's eyes the camera is in the map: its walls are part of the view
+    if (mode === 'free' || mode === 'first') return;
     const looked = [controls.target, ...[...actors.values()].filter(a => a.group.visible).map(a => a.group.position)];
     for (const point of looked) {
       toward.set(point.x, point.y + chestHeight, point.z).sub(camera.position);
@@ -324,12 +370,31 @@ export const createReplayScene = async (
         if (part.visible && sight.intersectBox(box, met) && met.distanceTo(camera.position) < distance) part.visible = false;
     }
   };
+  const aim = new THREE.Vector3();
+  const place = new THREE.Vector3();
+  /** Puts the camera with the player it rides with, if they are alive: behind them, or at their eyes. */
+  const ride = (seconds: number) => {
+    const actor = followed === null || !alive.has(followed) ? undefined : actors.get(followed);
+    if (!actor) return;
+    const { x, y, z } = actor.group.position;
+    const feet: Triple = [x, y, z];
+    const shot = mode === 'first' ? eyeShot(feet, actor.group.rotation.y, actor.pitch) : chaseShot(feet, actor.group.rotation.y, actor.pitch);
+    // Eyes are where they are; a camera behind eases after them, so a quick turn is a swing, not a jump
+    const share = snap || mode === 'first' ? 1 : 1 - Math.exp(-chaseCatchUp * seconds);
+    snap = false;
+    camera.position.lerp(place.set(...shot.position), share);
+    controls.target.lerp(aim.set(...shot.target), share);
+    camera.lookAt(controls.target);
+  };
   const frame = () => {
     const now = performance.now();
     // A stalled frame (a hidden tab) does not fling the camera
-    fly(Math.min((now - drawn) / 1000, 0.1));
+    const seconds = Math.min((now - drawn) / 1000, 0.1);
+    fly(seconds);
     drawn = now;
-    controls.update();
+    if (rides(mode)) ride(seconds);
+    else if (mode === 'free') camera.rotation.set(tilt, turn, 0, 'YXZ');
+    else controls.update();
     clearView();
     renderer.render(scene, camera);
   };
@@ -349,14 +414,45 @@ export const createReplayScene = async (
   const onKeyDown = (event: KeyboardEvent) => {
     if (!(event.code in flyKeys) || event.ctrlKey || event.metaKey || event.altKey) return;
     held.add(event.code);
+    fast = event.shiftKey;
     // The arrows fly the camera here, not scroll the page
     event.preventDefault();
   };
-  const onKeyUp = (event: KeyboardEvent) => held.delete(event.code);
-  const onBlur = () => held.clear();
+  const onKeyUp = (event: KeyboardEvent) => {
+    held.delete(event.code);
+    fast = event.shiftKey;
+  };
+  const onBlur = () => {
+    held.clear();
+    fast = false;
+    dragged = null;
+  };
+  // The free camera is turned by dragging: the other modes' dragging is the orbit controls'
+  const onPointerDown = (event: PointerEvent) => {
+    if (mode === 'free') dragged = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  };
+  const onPointerMove = (event: PointerEvent) => {
+    if (dragged?.id !== event.pointerId || mode !== 'free') return;
+    turn -= (event.clientX - dragged.x) * turnPerPixel;
+    tilt = Math.max(-steepestLook, Math.min(steepestLook, tilt - (event.clientY - dragged.y) * turnPerPixel));
+    dragged = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  };
+  const onPointerUp = () => dragged = null;
+  const onWheel = (event: WheelEvent) => {
+    if (mode !== 'free') return;
+    // The wheel moves the free camera along its view, not the page
+    event.preventDefault();
+    camera.position.addScaledVector(camera.getWorldDirection(aim), -event.deltaY * wheelStep);
+  };
   canvas.addEventListener('keydown', onKeyDown);
   canvas.addEventListener('keyup', onKeyUp);
   canvas.addEventListener('blur', onBlur);
+  canvas.addEventListener('pointerdown', onPointerDown);
+  canvas.addEventListener('pointermove', onPointerMove);
+  canvas.addEventListener('pointerup', onPointerUp);
+  canvas.addEventListener('pointercancel', onPointerUp);
+  canvas.addEventListener('pointerleave', onPointerUp);
+  canvas.addEventListener('wheel', onWheel, { passive: false });
   // The browser can take the context away (a phone out of GPU memory): stop, and say so rather than show an empty box
   const onLost = (event: Event) => {
     event.preventDefault();
@@ -514,13 +610,15 @@ export const createReplayScene = async (
   const api: ReplayScene = {
     show(moments, looseBall) {
       shown = [moments, looseBall];
-      const alive = new Map(moments.map(m => [m.player.id, m]));
+      const now = new Map(moments.map(m => [m.player.id, m]));
       let carried = false;
       for (const [id, actor] of actors) {
-        const moment = alive.get(id);
-        const back = !actor.group.visible;
-        actor.group.visible = moment !== undefined;
+        const moment = now.get(id);
+        const back = !alive.has(id);
+        // Through their own eyes a player is not seen
+        actor.group.visible = moment !== undefined && !(mode === 'first' && followed === id);
         if (!moment) continue;
+        actor.pitch = moment.pitch;
         const [x, y, z] = toScene(replay, moment.x, moment.y, moment.z, realCourt !== null);
         actor.group.position.set(x, y, z);
         face(actor.group, moment, back);
@@ -534,6 +632,7 @@ export const createReplayScene = async (
         if (mode === 'follow' && followed === id)
           shift(new THREE.Vector3(x, y + figureHeight * 0.6, z).sub(controls.target));
       }
+      alive = new Set(now.keys());
       ball.visible = carried || looseBall !== null;
       if (!carried && looseBall) {
         const [x, , z] = toScene(replay, looseBall.x, looseBall.y, null);
@@ -542,10 +641,24 @@ export const createReplayScene = async (
     },
     look(next, player) {
       const changed = next !== mode;
+      if (changed || player !== followed) snap = true;
+      const direction = camera.getWorldDirection(aim);
       mode = next;
       followed = player;
       controls.enableRotate = next !== 'top';
+      // Flown freely or riding with a player, the camera is not the orbit controls' to move
+      controls.enabled = next !== 'free' && !rides(next);
+      for (const [id, actor] of actors) actor.group.visible = alive.has(id) && !(next === 'first' && player === id);
       if (!changed) return;
+      camera.fov = next === 'first' ? eyeViewAngle : viewAngle;
+      camera.updateProjectionMatrix();
+      if (next === 'free') {
+        // From where the camera is, looking as it looks
+        turn = Math.atan2(-direction.x, -direction.z);
+        tilt = Math.asin(Math.max(-1, Math.min(1, direction.y)));
+        return;
+      }
+      if (rides(next)) return;
       if (next === 'top') {
         // Straight down on the whole court, its length across the view
         controls.target.copy(center);
@@ -603,6 +716,7 @@ export const createReplayScene = async (
         actor.holding = null;
         actor.grip = model.getObjectByName(gripBone) ?? null;
         actor.figure.visible = false;
+        teamGlow(THREE, model, actor.color);
         showAgain();
         return true;
       } catch (error) {
@@ -639,6 +753,9 @@ export const createReplayScene = async (
     async court(url) {
       try {
         const model = (await loader.loadAsync(url)).scene;
+        // A whole map has a couple of hundred pictures: at the size they come in they are hundreds of megabytes of
+        // graphics memory, more than a phone has
+        if (!disposed) await shrinkTextures(THREE, model, window.innerWidth < PHONE_WIDTH ? courtTextureOnPhone : courtTexture, log);
         if (disposed) {
           releaseModel(THREE, scene, model);
           return false;
@@ -652,12 +769,35 @@ export const createReplayScene = async (
         sun.target.position.copy(center);
         model.add(sun, sun.target);
         model.updateMatrixWorld(true);
+        // A whole map is a couple of thousand pieces, most of them the same few rocks and trees placed again and
+        // again far from the court: each such set is drawn in one go. What is near the court stays piece by piece,
+        // since a piece of it may have to get out of the way of the view
         const parts: { part: Object3D, box: Box3 }[] = [];
+        const far = new Map<string, Mesh[]>();
         model.traverse(part => {
-          if (!(part as Mesh).isMesh) return;
-          const box = new THREE.Box3().setFromObject(part);
-          if (box.max.y > standsFrom) parts.push({ part, box });
+          const mesh = part as Mesh;
+          if (!mesh.isMesh) return;
+          const box = new THREE.Box3().setFromObject(mesh);
+          const reach = Math.hypot(box.clampPoint(center, met).x - center.x, met.z - center.z);
+          if (reach > farFrom && !Array.isArray(mesh.material)) {
+            const same = `${mesh.geometry.uuid} ${mesh.material.uuid}`;
+            far.set(same, [...(far.get(same) ?? []), mesh]);
+          } else if (box.max.y > standsFrom) {
+            parts.push({ part: mesh, box });
+          }
         });
+        const fromModel = new THREE.Matrix4().copy(model.matrixWorld).invert();
+        for (const placed of far.values()) {
+          if (placed.length < 2) continue;
+          const together = new THREE.InstancedMesh(placed[0].geometry, placed[0].material, placed.length);
+          together.name = `far-${placed[0].name}`;
+          placed.forEach((mesh, index) => {
+            together.setMatrixAt(index, new THREE.Matrix4().multiplyMatrices(fromModel, mesh.matrixWorld));
+            mesh.removeFromParent();
+          });
+          together.computeBoundingSphere();
+          model.add(together);
+        }
         standing = parts;
         if (realCourt) {
           scene.remove(realCourt);
@@ -685,6 +825,12 @@ export const createReplayScene = async (
       canvas.removeEventListener('keydown', onKeyDown);
       canvas.removeEventListener('keyup', onKeyUp);
       canvas.removeEventListener('blur', onBlur);
+      canvas.removeEventListener('pointerdown', onPointerDown);
+      canvas.removeEventListener('pointermove', onPointerMove);
+      canvas.removeEventListener('pointerup', onPointerUp);
+      canvas.removeEventListener('pointercancel', onPointerUp);
+      canvas.removeEventListener('pointerleave', onPointerUp);
+      canvas.removeEventListener('wheel', onWheel);
       renderer.setAnimationLoop(null);
       resizer.disconnect();
       watcher.disconnect();
@@ -699,8 +845,47 @@ export const createReplayScene = async (
   return api;
 };
 
+/**
+ * Marks a Spartan as its team's, as the game does: an outline in the team's color around the armor (the armor drawn
+ * again from behind, a little larger, in that color alone), which moves with it. One in many pieces is tinted instead.
+ */
+export function teamGlow(THREE: Three, model: Object3D, color: string): void {
+  const pieces: Mesh[] = [];
+  model.traverse(part => {
+    if ((part as Mesh).isMesh) pieces.push(part as Mesh);
+  });
+  if (pieces.length > outlinePieces) {
+    for (const lit of pieces.flatMap(piece => piece.material) as InstanceType<Three['MeshStandardMaterial']>[]) {
+      // What already glows by a picture of its own (lights, a visor) keeps it
+      if (!lit.emissive || lit.emissiveMap) continue;
+      lit.emissive.set(color);
+      lit.emissiveIntensity = tintStrength;
+    }
+    return;
+  }
+  const look = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide });
+  look.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n  float away = length((modelViewMatrix * vec4(position, 1.0)).xyz);\n  transformed += normalize(normal) * ${outlineWidth.toFixed(4)} * clamp(away / ${outlineNear.toFixed(1)}, 1.0, ${outlineWidest.toFixed(1)});`);
+  };
+  for (const piece of pieces) {
+    const skinned = piece as SkinnedMesh;
+    let shell: Mesh;
+    if (skinned.isSkinnedMesh) {
+      const bound = new THREE.SkinnedMesh(piece.geometry, look);
+      bound.bind(skinned.skeleton, skinned.bindMatrix);
+      shell = bound;
+    } else {
+      shell = new THREE.Mesh(piece.geometry, look);
+    }
+    shell.name = 'team-glow';
+    // Its piece's child: it moves, and hides, with it. Drawn wherever the armor may be, as the armor is
+    shell.frustumCulled = false;
+    piece.add(shell);
+  }
+}
+
 /** A player's name above their head, always facing the camera. */
-function nameTag(THREE: Three, name: string, colors: HudColors, keep: <T extends { dispose(): void }>(thing: T) => T): Object3D {
+function nameTag(THREE: Three, name: string, color: string, colors: HudColors, keep: <T extends { dispose(): void }>(thing: T) => T): Object3D {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 96;
@@ -712,7 +897,8 @@ function nameTag(THREE: Three, name: string, colors: HudColors, keep: <T extends
     ctx.lineWidth = 8;
     ctx.strokeStyle = colors.surface;
     ctx.strokeText(name, 256, 48, 496);
-    ctx.fillStyle = colors.heading;
+    // In their team's color: who is on which side reads from the names alone
+    ctx.fillStyle = color;
     ctx.fillText(name, 256, 48, 496);
   }
   const texture = keep(new THREE.CanvasTexture(canvas));
