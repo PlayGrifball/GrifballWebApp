@@ -6,6 +6,7 @@ import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
 import { Gait, gaitAt } from './replayGait';
 import { animationLayers, ClipFacts, directionOf, strideCycles, WeaponClass, weaponClassOf } from './replayAnimation';
+import { heldClips } from './replayHeld';
 
 type Three = typeof import('three');
 type Object3D = InstanceType<Three['Object3D']>;
@@ -19,15 +20,10 @@ type AnimationAction = NonNullable<ReturnType<AnimationMixer['clipAction']>>;
 
 /** A weapon class's clips, by name, with what the file says of each. */
 interface ClipSet { clips: Map<string, AnimationClip>, facts: Map<string, ClipFacts> }
-/**
- * A Spartan's model carries every weapon it can hold, each hidden until one of its own clips shows it. These are the
- * clips that show the weapon of a class, best first; the ball's class shows none (the ball is drawn by the scene).
- */
-const heldIn: Record<WeaponClass, readonly string[]> = {
-  hammer: ['Ruthless War Club'],
-  sword: ['Standing Slice', 'Clean Cut', 'Plasma\'s Edge', 'Captain\'s Pride', 'Crush Your Enemies', 'Steppin\' Razor'],
-  ball: [],
-};
+/** The weapon classes, in the order their clips stand in for a class whose own have not come: the hammer's first. */
+const weaponClasses: readonly WeaponClass[] = ['hammer', 'sword', 'ball'];
+/** The game's name for the bone a Spartan holds things by (its right palm). */
+const gripBone = 'b_r_grip';
 /** How much more than the whole-body clips a replacement at full strength weighs: its bones are then all but its own. */
 const replacementOver = 200;
 
@@ -223,8 +219,10 @@ export const createReplayScene = async (
     mixer: AnimationMixer | null, actions: Map<AnimationClip, AnimationAction>, playing: Set<AnimationAction>,
     /** The model's own stance, held until the game's clips take the body over. */
     stance: AnimationAction | null,
-    /** The model's own clips, and the one now showing what it holds (with the class it is for). */
-    clips: AnimationClip[], held: AnimationAction | null, holding: WeaponClass | null,
+    /** The clip that shows each class's weapon in its hands, and the one now playing (with the class it is for). */
+    holds: Record<WeaponClass, AnimationClip | null>, held: AnimationAction | null, holding: WeaponClass | null,
+    /** The bone it holds things by, when its model has it. */
+    grip: Object3D | null,
   }
   const actors = new Map<number, Actor>();
   for (const player of replay.players) {
@@ -250,7 +248,7 @@ export const createReplayScene = async (
     group.add(figure, ring, carrier, nameTag(THREE, player.name, colors, keep));
     group.visible = false;
     scene.add(group);
-    actors.set(player.id, { group, figure, carrier, model: null, rig: null, mixer: null, actions: new Map(), playing: new Set(), stance: null, clips: [], held: null, holding: null });
+    actors.set(player.id, { group, figure, carrier, model: null, rig: null, mixer: null, actions: new Map(), playing: new Set(), stance: null, holds: { hammer: null, sword: null, ball: null }, held: null, holding: null, grip: null });
   }
   const ball = new THREE.Mesh(keep(new THREE.SphereGeometry(ballRadius, 20, 12)), gold);
   ball.name = 'ball';
@@ -405,15 +403,25 @@ export const createReplayScene = async (
   };
 
   const sets = new Map<WeaponClass, ClipSet>();
-  /** Shows the weapon of a class in a Spartan's hands, and hides the others: the parts of its own clip that are not bones. */
-  const hold = (actor: Actor, weapon: WeaponClass) => {
-    if (actor.holding === weapon || !actor.mixer) return;
+  /** Shows the weapon of a class in a Spartan's hands, and hides the others (the mixer keeps one action a clip, however often they change). */
+  const hold = (actor: Actor, mixer: AnimationMixer, weapon: WeaponClass) => {
+    if (actor.holding === weapon) return;
     actor.held?.stop();
     actor.holding = weapon;
-    const shows = heldIn[weapon].map(name => actor.clips.find(clip => clip.name === name)).find(clip => clip !== undefined);
-    const parts = shows?.tracks.filter(track => !track.name.startsWith('b_') && !track.name.startsWith('spartan_armor')) ?? [];
-    actor.held = parts.length > 0 ? actor.mixer.clipAction(new THREE.AnimationClip(`held ${weapon}`, -1, parts)) : null;
+    const clip = actor.holds[weapon];
+    actor.held = clip ? mixer.clipAction(clip) : null;
     actor.held?.play();
+  };
+  /**
+   * The clips to pose a weapon class with, and the class they are of: its own, or until those have come another's (a
+   * hammer's stride with the ball beats legs that stop). Null while no class's have come.
+   */
+  const clipsFor = (weapon: WeaponClass): [WeaponClass, ClipSet] | null => {
+    for (const from of [weapon, ...weaponClasses]) {
+      const set = sets.get(from);
+      if (set) return [from, set];
+    }
+    return null;
   };
   /** The strides each life has taken by each of its samples, for each set of clips it has been posed with. */
   const strode = new WeakMap<ReplayLife, Map<ClipSet, Float64Array>>();
@@ -439,9 +447,9 @@ export const createReplayScene = async (
    */
   const animate = (actor: Actor, moment: PlayerMoment): boolean => {
     const weapon = weaponClassOf(moment.weapon, moment.hasBall);
-    const set = sets.get(weapon) ?? sets.get('hammer');
-    if (!actor.mixer || !actor.model || !set) return false;
-    const used = sets.has(weapon) ? weapon : 'hammer';
+    const found = clipsFor(weapon);
+    if (!actor.mixer || !actor.model || !found) return false;
+    const [used, set] = found;
     const swung = moment.swung;
     const layers = animationLayers(used, set.facts, {
       seconds: moment.seconds, cycles: stridesAt(set, used, moment), speed: moment.speed * metersPerFoot,
@@ -451,7 +459,8 @@ export const createReplayScene = async (
     });
     actor.stance?.stop();
     actor.stance = null;
-    hold(actor, used);
+    // What is in their hands is their own, whichever class's clips move them
+    hold(actor, actor.mixer, weapon);
     const now = new Set<AnimationAction>();
     for (const layer of layers) {
       // Every clip there are facts for is in the set: they were read together
@@ -478,8 +487,22 @@ export const createReplayScene = async (
   const loader = new GLTFLoader();
   let realCourt: Group | null = null;
 
-  return {
+  /** Puts the ball with its carrier: in the hand the game's clips hold it in, or without them (or the bone) held out ahead. */
+  const carry = (actor: Actor, posed: boolean) => {
+    const { x, y, z } = actor.group.position;
+    const yaw = actor.group.rotation.y;
+    if (posed && actor.grip) actor.grip.getWorldPosition(ball.position);
+    else ball.position.set(x + Math.cos(yaw) * carryAhead, y + carryHeight, z - Math.sin(yaw) * carryAhead);
+  };
+  /** What was last shown, to show again when something that changes it arrives (clips, a model, the court) while the replay is stopped. */
+  let shown: [readonly PlayerMoment[], { x: number, y: number } | null] | null = null;
+  const showAgain = () => {
+    if (shown) api.show(...shown);
+  };
+
+  const api: ReplayScene = {
     show(moments, looseBall) {
+      shown = [moments, looseBall];
       const alive = new Map(moments.map(m => [m.player.id, m]));
       let carried = false;
       for (const [id, actor] of actors) {
@@ -490,12 +513,12 @@ export const createReplayScene = async (
         const [x, y, z] = toScene(replay, moment.x, moment.y, moment.z, realCourt !== null);
         actor.group.position.set(x, y, z);
         face(actor.group, moment, back);
-        if (!animate(actor, moment) && actor.rig) pose(actor.rig, gaitAt(moment.walked, moment.speed, moment.swing));
+        const posed = animate(actor, moment);
+        if (!posed && actor.rig) pose(actor.rig, gaitAt(moment.walked, moment.speed, moment.swing));
         actor.carrier.visible = moment.hasBall;
         if (moment.hasBall) {
           carried = true;
-          const yaw = actor.group.rotation.y;
-          ball.position.set(x + Math.cos(yaw) * carryAhead, y + carryHeight, z - Math.sin(yaw) * carryAhead);
+          carry(actor, posed);
         }
         if (mode === 'follow' && followed === id)
           shift(new THREE.Vector3(x, y + figureHeight * 0.6, z).sub(controls.target));
@@ -530,6 +553,9 @@ export const createReplayScene = async (
       if (!actor) return false;
       try {
         const gltf = await loader.loadAsync(url);
+        const stance = gltf.animations.find(c => c.name === 'stance') ?? gltf.animations.find(c => c.name === 'neutral');
+        // Read before the blades are given their shader: a blade is known by its first material
+        const holds = heldClips(THREE, gltf.scene, gltf.animations, stance ?? null);
         await applyEnergySwords(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log);
         const model = gltf.scene;
         if (!disposed) await shrinkTextures(THREE, model, window.innerWidth < PHONE_WIDTH ? spartanTextureOnPhone : spartanTexture, log);
@@ -539,7 +565,6 @@ export const createReplayScene = async (
         }
         keepInView(THREE, model);
         // Standing as posed in its stance (still: a replay moves it about, it does not act yet), feet on the floor
-        const stance = gltf.animations.find(c => c.name === 'stance') ?? gltf.animations.find(c => c.name === 'neutral');
         const mixer = new THREE.AnimationMixer(model);
         let standing: AnimationAction | null = null;
         if (stance) {
@@ -562,10 +587,12 @@ export const createReplayScene = async (
         actor.actions = new Map();
         actor.playing = new Set();
         actor.stance = standing;
-        actor.clips = gltf.animations;
+        actor.holds = holds;
         actor.held = null;
         actor.holding = null;
+        actor.grip = model.getObjectByName(gripBone) ?? null;
         actor.figure.visible = false;
+        showAgain();
         return true;
       } catch (error) {
         log.warn('A Spartan could not be shown in the replay', { url, error: String(error) });
@@ -591,6 +618,7 @@ export const createReplayScene = async (
         });
         if (clips.size === 0) return false;
         sets.set(weapon, { clips, facts });
+        showAgain();
         return true;
       } catch (error) {
         log.warn('The Spartans\' clips could not be read', { url, error: String(error) });
@@ -627,6 +655,7 @@ export const createReplayScene = async (
         realCourt = model;
         scene.add(model);
         plain.visible = false;
+        showAgain();
         return true;
       } catch (error) {
         log.warn('A court could not be shown in the replay', { url, error: String(error) });
@@ -650,6 +679,7 @@ export const createReplayScene = async (
       drawing.dispose();
     },
   };
+  return api;
 };
 
 /** A player's name above their head, always facing the camera. */

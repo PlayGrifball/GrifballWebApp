@@ -235,8 +235,11 @@ export class MatchReplayComponent {
       const scene = this.scene();
       if (!scene || this.view() !== 'theater') return;
       void (async () => {
-        for (const weapon of ['hammer', 'ball', 'sword'] as const)
+        for (const weapon of ['hammer', 'ball', 'sword'] as const) {
+          // A scene let go of meanwhile (the view turned from) asks for no more
+          if (untracked(this.scene) !== scene) return;
           await scene.animations(weapon, `/api/spartan-animations/${weapon}`);
+        }
       })();
     });
 

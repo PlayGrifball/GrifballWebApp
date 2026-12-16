@@ -25,11 +25,14 @@ describe('MatchReplayComponent', () => {
   let whenMade: Promise<void> | null;
   /** When set, what a scene answers once a Spartan's model is in (or could not be shown); otherwise it is in at once. */
   let whenShown: Promise<boolean> | null;
+  /** When set, what a scene answers once a weapon class's clips are in; otherwise they are in at once. */
+  let whenClips: Promise<boolean> | null;
 
   beforeEach(() => {
     scenes = [];
     whenMade = null;
     whenShown = null;
+    whenClips = null;
     noScene = false;
     TestBed.configureTestingModule({
       imports: [MatchReplayComponent],
@@ -43,7 +46,7 @@ describe('MatchReplayComponent', () => {
             if (noScene) throw new Error('no WebGL');
             sceneCourts.push(court);
             const scene = jasmine.createSpyObj<ReplayScene>('ReplayScene', ['show', 'look', 'spartan', 'court', 'animations', 'dispose']);
-            scene.animations.and.resolveTo(true);
+            scene.animations.and.callFake(() => whenClips ?? Promise.resolve(true));
             scene.court.and.resolveTo(true);
             scene.spartan.and.callFake(() => whenShown ?? Promise.resolve(true));
             scenes.push(scene);
@@ -335,6 +338,26 @@ describe('MatchReplayComponent', () => {
     expect(scenes[1].animations.calls.allArgs()).toEqual([
       ['hammer', '/api/spartan-animations/hammer'], ['ball', '/api/spartan-animations/ball'], ['sword', '/api/spartan-animations/sword'],
     ]);
+  });
+
+  it('asks for no more clips once the theater is turned from', async () => {
+    let hammerIn!: (read: boolean) => void;
+    whenClips = new Promise<boolean>(resolve => { hammerIn = resolve; });
+    await load();
+    button('Theater').click();
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve));
+    await fixture.whenStable();
+    expect(scenes[0].animations.calls.allArgs()).toEqual([['hammer', '/api/spartan-animations/hammer']]);
+
+    button('2D').click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    hammerIn(true);
+    await new Promise(resolve => setTimeout(resolve));
+
+    // The ball's and the sword's are not asked of a scene that has gone
+    expect(scenes[0].animations).toHaveBeenCalledTimes(1);
   });
 
   it('stands the players in the map\'s real court in the theater, when it has a model', async () => {
