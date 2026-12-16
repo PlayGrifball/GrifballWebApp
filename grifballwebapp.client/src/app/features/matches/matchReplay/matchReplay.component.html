@@ -25,11 +25,13 @@
         </div>
 
         @if (view() === '2d') {
-          <canvas #court class="mr-court" role="img" [attr.aria-label]="description()" [style.aspect-ratio]="aspect()"></canvas>
+          <div class="mr-frame" role="img" [attr.aria-label]="description()">
+            <canvas #court class="mr-court" aria-hidden="true" [style.aspect-ratio]="aspect()"></canvas>
+          </div>
         } @else if (sceneLost()) {
           <p class="hud-empty hud-empty--error" role="alert">The 3D view ran out of graphics memory. The 2D view still works.</p>
         } @else {
-          <canvas #stage class="mr-stage" role="img" tabindex="0" [attr.aria-label]="description()"></canvas>
+          <canvas #stage class="mr-stage" role="application" tabindex="0" [attr.aria-label]="'3D view. ' + description()"></canvas>
           <div class="mr-options">
             <div class="mr-speeds" role="group" aria-label="Camera">
               <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="camera() === 'orbit'" (click)="camera.set('orbit')">Court</button>
@@ -47,8 +49,8 @@
 
         <div class="mr-controls">
           <button type="button" class="hud-btn hud-btn--primary mr-play" (click)="togglePlay()">{{playing() ? 'Pause' : atEnd() ? 'Play again' : 'Play'}}</button>
-          <button type="button" class="hud-btn" (click)="skip(-1)" aria-label="Back 10 seconds">−10 s</button>
-          <button type="button" class="hud-btn" (click)="skip(1)" aria-label="Forward 10 seconds">+10 s</button>
+          <button type="button" class="hud-btn" (click)="skip(-1)" aria-label="−10 s: back 10 seconds">−10 s</button>
+          <button type="button" class="hud-btn" (click)="skip(1)" aria-label="+10 s: forward 10 seconds">+10 s</button>
           <input class="mr-seek" type="range" min="0" [max]="duration()" step="0.1" [value]="seconds()" (input)="onSeek($event)"
             aria-label="Position in the match" [attr.aria-valuetext]="clock() + ' of ' + length()" />
         </div>

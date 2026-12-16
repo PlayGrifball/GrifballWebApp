@@ -85,7 +85,8 @@ describe('MatchReplayComponent', () => {
     fixture.detectChanges();
 
     expect(element().querySelector('app-skeleton')).toBeNull();
-    const court = element().querySelector('canvas.mr-court')!;
+    const court = element().querySelector('.mr-frame[role=img]')!;
+    expect(element().querySelector('canvas.mr-court')!.getAttribute('aria-hidden')).toBe('true');
     expect(court.getAttribute('aria-label')).toBe('The court from above at 0:00: Red Rampage 0, Blue Bombers 0; 2 of 2 players alive.');
     expect(texts(scoreParts)).toEqual(['Red Rampage', '0', 'Blue Bombers', '0', '0:00 / 0:20']);
     expect(button('Play')).toBeDefined();
@@ -132,7 +133,7 @@ describe('MatchReplayComponent', () => {
     expect(element().querySelector('input.mr-seek')!.getAttribute('aria-valuetext')).toBe('0:12 of 0:20');
     expect(texts('.mr-player__name, .mr-player__state')).toEqual(['Ana', 'Bo', 'down']);
     expect(texts('.mr-feed__line > span')).toEqual(['Ana', 'killed', 'Bo', '· Gravity Hammer']);
-    expect(element().querySelector('canvas')!.getAttribute('aria-label')).toContain('1 of 2 players alive');
+    expect(element().querySelector('.mr-frame')!.getAttribute('aria-label')).toContain('1 of 2 players alive');
   });
 
   it('words a death nobody else caused as the player dying, and has a line for no kills', async () => {
@@ -233,7 +234,7 @@ describe('MatchReplayComponent', () => {
 
     await to3d();
 
-    expect(element().querySelector('canvas.mr-stage')).not.toBeNull();
+    expect(element().querySelector('canvas.mr-stage')!.getAttribute('aria-label')).toContain('3D view. The court from above at 0:12');
     expect(element().querySelector('canvas.mr-court')).toBeNull();
     expect(scenes).toHaveSize(1);
     // Ana alone is alive at 0:12, and the ball lies where she left it

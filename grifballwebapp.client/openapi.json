@@ -10929,73 +10929,6 @@
         }
       }
     },
-    "/seasons/{seasonID}/standings": {
-      "get": {
-        "tags": [
-          "TeamStandings"
-        ],
-        "summary": "A season's team standings.",
-        "operationId": "GetTeamStandings",
-        "parameters": [
-          {
-            "name": "seasonID",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/TeamStandingDto"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/seasons/{seasonID}/standings/race": {
-      "get": {
-        "tags": [
-          "TeamStandings"
-        ],
-        "summary": "A season's standings week by week: each team's place and wins after every week of its regular season.",
-        "operationId": "GetStandingsRace",
-        "parameters": [
-          {
-            "name": "seasonID",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StandingsRaceDto"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/seasons/{seasonID}/draft/teams": {
       "get": {
         "tags": [
@@ -11729,6 +11662,73 @@
               "application/json": {
                 "schema": {
                   "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/seasons/{seasonID}/standings": {
+      "get": {
+        "tags": [
+          "TeamStandings"
+        ],
+        "summary": "A season's team standings.",
+        "operationId": "GetTeamStandings",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TeamStandingDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/seasons/{seasonID}/standings/race": {
+      "get": {
+        "tags": [
+          "TeamStandings"
+        ],
+        "summary": "A season's standings week by week: each team's place and wins after every week of its regular season.",
+        "operationId": "GetStandingsRace",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandingsRaceDto"
                 }
               }
             }
@@ -26084,10 +26084,10 @@
       "name": "Team"
     },
     {
-      "name": "TeamStandings"
+      "name": "Teams"
     },
     {
-      "name": "Teams"
+      "name": "TeamStandings"
     },
     {
       "name": "Telemetry"
