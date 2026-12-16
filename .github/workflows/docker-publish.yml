@@ -148,6 +148,16 @@ jobs:
         with:
           cosign-release: 'v3.1.6'
 
+      # Docker Hub answers 429 to anonymous pulls from the runners' shared addresses: the Docker daemon (and BuildKit,
+      # through the output below) pulls through Google's mirror, and logs in to Docker Hub when the repository has its
+      # secrets (a fork's PR has none)
+      - name: Docker Hub mirror
+        id: mirror
+        uses: PlayGrifball/setup-docker-mirror@3f898f4f1127771b02acadecebf0cc37ae49cebf
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
       # Emulation for the arm64 image's few RUN steps (apk add); the .NET and Node builds run natively
       # and target arm64 (see the Dockerfiles). Skipped on PRs where only amd64 is built.
       - name: Set up QEMU
@@ -163,6 +173,7 @@ jobs:
           # Pinned: BuildKit packs the layers, and another version may pack the same files into other bytes
           # (docs/reproducible-builds.md).
           driver-opts: ${{ env.BUILDKIT }}
+          buildkitd-config-inline: ${{ steps.mirror.outputs.buildkitd-config }}
 
       # Login against a Docker registry: from master, and for preview PRs (PUBLISH)
       # https://github.com/docker/login-action
@@ -338,6 +349,16 @@ jobs:
         with:
           cosign-release: 'v3.1.6'
 
+      # Docker Hub answers 429 to anonymous pulls from the runners' shared addresses: the Docker daemon (and BuildKit,
+      # through the output below) pulls through Google's mirror, and logs in to Docker Hub when the repository has its
+      # secrets (a fork's PR has none)
+      - name: Docker Hub mirror
+        id: mirror
+        uses: PlayGrifball/setup-docker-mirror@3f898f4f1127771b02acadecebf0cc37ae49cebf
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
       # Emulation for the arm64 image's few RUN steps (apk add); the .NET and Node builds run natively
       # and target arm64 (see the Dockerfiles). Skipped on PRs where only amd64 is built.
       - name: Set up QEMU
@@ -353,6 +374,7 @@ jobs:
           # Pinned: BuildKit packs the layers, and another version may pack the same files into other bytes
           # (docs/reproducible-builds.md).
           driver-opts: ${{ env.BUILDKIT }}
+          buildkitd-config-inline: ${{ steps.mirror.outputs.buildkitd-config }}
 
       # Login against a Docker registry: from master, and for preview PRs (PUBLISH)
       # https://github.com/docker/login-action
@@ -562,6 +584,17 @@ jobs:
           # PRs build their head commit, matching the sha- tag. Empty means the default (the pushed commit).
           ref: ${{ github.event.pull_request.head.sha || '' }}
 
+      # Docker Hub answers 429 to anonymous pulls from the runners' shared addresses: the Docker daemon (and BuildKit,
+      # through the output below) pulls through Google's mirror, and logs in to Docker Hub when the repository has its
+      # secrets (a fork's PR has none)
+      - name: Docker Hub mirror
+        id: mirror
+        if: env.RUN == 'true'
+        uses: PlayGrifball/setup-docker-mirror@3f898f4f1127771b02acadecebf0cc37ae49cebf
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
       # Emulation for the arm64 image's few RUN steps (apk add); the .NET and Node builds run natively
       # and target arm64 (see the Dockerfiles).
       - name: Set up QEMU
@@ -577,6 +610,7 @@ jobs:
           # Pinned: BuildKit packs the layers, and another version may pack the same files into other bytes
           # (docs/reproducible-builds.md).
           driver-opts: ${{ env.BUILDKIT }}
+          buildkitd-config-inline: ${{ steps.mirror.outputs.buildkitd-config }}
 
       # master's migration IDs into the build context (.master-migrations), which the image carries at
       # /app/master-migrations: a preview's migration Job resets its database only when what it has that the
@@ -643,12 +677,23 @@ jobs:
           persist-credentials: false
           sparse-checkout: .github/scripts
 
+      # Docker Hub answers 429 to anonymous pulls from the runners' shared addresses: the Docker daemon (and BuildKit,
+      # through the output below) pulls through Google's mirror, and logs in to Docker Hub when the repository has its
+      # secrets (a fork's PR has none)
+      - name: Docker Hub mirror
+        id: mirror
+        uses: PlayGrifball/setup-docker-mirror@3f898f4f1127771b02acadecebf0cc37ae49cebf
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           # Pinned: BuildKit packs the layers, and another version may pack the same files into other bytes
           # (docs/reproducible-builds.md).
           driver-opts: ${{ env.BUILDKIT }}
+          buildkitd-config-inline: ${{ steps.mirror.outputs.buildkitd-config }}
 
       - name: Log into registry ${{ env.REGISTRY }}
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -722,8 +767,21 @@ jobs:
           persist-credentials: false
           sparse-checkout: .github/scripts
 
+      # Docker Hub answers 429 to anonymous pulls from the runners' shared addresses: the Docker daemon (and BuildKit,
+      # through the output below) pulls through Google's mirror, and logs in to Docker Hub when the repository has its
+      # secrets (a fork's PR has none)
+      - name: Docker Hub mirror
+        id: mirror
+        uses: PlayGrifball/setup-docker-mirror@3f898f4f1127771b02acadecebf0cc37ae49cebf
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: ${{ env.BUILDKIT }}
+          buildkitd-config-inline: ${{ steps.mirror.outputs.buildkitd-config }}
 
       - name: Log into registry ${{ env.REGISTRY }}
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
