@@ -230,6 +230,16 @@ export class MatchReplayComponent {
       }
     });
 
+    // In the theater, the game's own clips for the Spartans: the hammer's first (everyone starts with one), then the others
+    effect(() => {
+      const scene = this.scene();
+      if (!scene || this.view() !== 'theater') return;
+      void (async () => {
+        for (const weapon of ['hammer', 'ball', 'sword'] as const)
+          await scene.animations(weapon, `/api/spartan-animations/${weapon}`);
+      })();
+    });
+
     // In the theater, the map's real court in place of the plain floor
     effect(() => {
       const scene = this.scene();

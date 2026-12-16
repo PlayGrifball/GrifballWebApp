@@ -517,6 +517,46 @@ public class MapCourtModelsTests : SqliteContextFixture
         }
     }
 
+    private static HttpSpartanAnimations Animations(Server server, Microsoft.Extensions.Caching.Memory.IMemoryCache cache) =>
+        new(new HttpClient(server) { BaseAddress = new Uri("http://render.test/") }, cache, NullLogger<HttpSpartanAnimations>.Instance);
+
+    [Test]
+    public async Task SpartanAnimations_Should_GiveAWeaponClassesClips_AskingTheRenderServiceOnce()
+    {
+        var server = new Server(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([0x67, 0x6C, 0x54, 0x46]) });
+        using var cache = new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions());
+        var animations = Animations(server, cache);
+
+        var first = await animations.GetAsync("hammer", CancellationToken.None);
+        var again = await animations.GetAsync("hammer", CancellationToken.None);
+        var other = await animations.GetAsync("rifle", CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Convert.ToHexString(first!), Is.EqualTo("676C5446"));
+            Assert.That(again, Is.SameAs(first));
+            Assert.That(other, Is.Null, "Not a class there are clips for: not asked");
+            Assert.That(server.Requests.Select(r => r.Path), Is.EqualTo(new List<string> { "/spartan-animations/hammer" }));
+        }
+    }
+
+    [Test]
+    public async Task SpartanAnimations_Should_GiveNoneAndAskAgain_When_TheRenderServiceHasNoneToGive()
+    {
+        using var cache = new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions());
+
+        var making = await Animations(new Server(_ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)), cache).GetAsync("sword", CancellationToken.None);
+        var down = await Animations(new Server(_ => throw new HttpRequestException("refused")), cache).GetAsync("sword", CancellationToken.None);
+        var empty = await Animations(new Server(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([]) }), cache).GetAsync("sword", CancellationToken.None);
+        var later = await Animations(new Server(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1]) }), cache).GetAsync("sword", CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((making, down, empty), Is.EqualTo(((byte[]?)null, (byte[]?)null, (byte[]?)null)));
+            Assert.That(later, Has.Length.EqualTo(1), "Nothing was kept of the failures");
+        }
+    }
+
     [Test]
     public void Report_Should_SayWhatBecameOfTheCourtModels_When_ARunTouchedThem()
     {

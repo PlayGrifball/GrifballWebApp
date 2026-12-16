@@ -312,6 +312,48 @@ describe('createReplayScene', () => {
     scene.dispose();
   });
 
+  it('poses a Spartan with the game\'s own clips once they are in, and shows the weapon they are for in its hands', async () => {
+    const file = (url: string) => JSON.parse(atob(url.split(',')[1]));
+    const address = (gltf: unknown) => 'data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf));
+    // A Spartan: a hammer its own "Ruthless War Club" clip shows (moves, here), and one bone
+    const model = file(triangleWith('Ruthless War Club'));
+    model.nodes = [{ mesh: 0, name: 'hammer' }, { name: 'b_pelvis' }];
+    model.scenes[0].nodes = [0, 1];
+    // The game's clips: an idle that puts that bone 5 m along
+    const clips = file(triangleWith('combat:hammer:idle'));
+    clips.nodes[0].name = 'b_pelvis';
+    clips.animations[0].extras = { speed: 0, layer: 'base' };
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+    expect(await scene.spartan(0, address(model))).toBeTrue();
+    const part = (name: string) => named('player-0').getObjectByName(name)!;
+
+    // Until the clips are in, it stands as its model has it
+    scene.show(momentsAt(replay, 1200), null);
+    expect([part('b_pelvis').position.x, part('hammer').position.x]).toEqual([0, 0]);
+
+    expect(await scene.animations('hammer', address(clips))).toBeTrue();
+    scene.show(momentsAt(replay, 1200), null);
+    expect(part('b_pelvis').position.x).toBeCloseTo(5, 5);
+    expect(part('hammer').position.x).toBeCloseTo(5, 5);
+    // The same again the next moment: nothing is started twice
+    scene.show(momentsAt(replay, 1210), null);
+    expect(part('b_pelvis').position.x).toBeCloseTo(5, 5);
+    scene.dispose();
+  });
+
+  it('keeps the swung legs when the game\'s clips cannot be read, or the file has none', async () => {
+    const warned = log();
+    const scene = await createReplayScene(sized(), replay, null, colors, none, warned, graphics);
+
+    expect(await scene.animations('hammer', 'data:model/gltf+json;base64,bm9wZQ==')).toBeFalse();
+    expect(await scene.animations('sword', triangle)).toBeFalse();
+
+    expect(warned.warn).toHaveBeenCalledTimes(1);
+    const late = scene.animations('ball', triangleWith('combat:ball:idle'));
+    scene.dispose();
+    expect(await late).toBeFalse();
+  });
+
   it('keeps the figure for a Spartan that cannot be loaded, and for a player it does not know', async () => {
     const warned = log();
     const scene = await createReplayScene(sized(), replay, null, colors, none, warned, graphics);

@@ -98,10 +98,29 @@ it('tells how far a player has gone this life, how fast, and how long since they
     // The latest of her swings, not Bo's after it
     expect(momentsAt(swinging, 1200)[0].swing).toBeCloseTo(10 / 60, 6);
     expect(momentsAt(swinging, 1180)[0].swing).toBeCloseTo(10 / 60, 6);
-    // A second on, it is over; before any, there is none
-    expect(momentsAt(swinging, 1250)[0].swing).toBeNull();
+    // Three seconds on, it is over; before any, there is none
+    expect(momentsAt(swinging, 1190 + 181)[0].swing).toBeNull();
     expect(momentsAt(swinging, 800)[0].swing).toBeNull();
     expect(momentsAt(replay, 1200)[0].swing).toBeNull();
+  });
+
+  it('tells how long since a player jumped and thrust, what they hold, and how far into the film it is', () => {
+    const file = sampleReplayFile();
+    file.actions.jump = [[1100, 0]];
+    file.actions.thrust = [[1150, 0], [1000, 1]];
+    file.weapons = [{ tick: 900, player: 0, weapon: 'Energy Sword' }, { tick: 600, player: 0, weapon: 'Gravity Hammer' }, { tick: 1300, player: 0 }, { tick: 700, player: 1, weapon: 'Generic Ball' }];
+    const acting = readReplay(file);
+
+    const [ana] = momentsAt(acting, 1160);
+    expect(ana.jump).toBeCloseTo(1, 6);
+    expect(ana.thrust).toBeCloseTo(10 / 60, 6);
+    expect(ana.weapon).toBe('Energy Sword');
+    expect(ana.seconds).toBeCloseTo(1160 / 60, 6);
+    expect(momentsAt(acting, 800)[0].weapon).toBe('Gravity Hammer');
+    // Empty hands from tick 1300; before the film says anything, nothing
+    expect(momentsAt(acting, 1400)[0].weapon).toBeNull();
+    expect(momentsAt(replay, 1200)[0].weapon).toBeNull();
+    expect(momentsAt(replay, 1200)[0].jump).toBeNull();
   });
 
   it('shows only who is alive: nobody before their first life, between lives or after their last sample', () => {

@@ -5,6 +5,7 @@ import { applyEnergySwords, boundsOf, keepInView, PHONE_WIDTH, releaseModel, Sce
 import { PlayerMoment, Replay, ReplayCourt } from './replayFile';
 import { teamColor } from './replayCourt';
 import { Gait, gaitAt } from './replayGait';
+import { animationLayers, ClipFacts, WeaponClass, weaponClassOf } from './replayAnimation';
 
 type Three = typeof import('three');
 type Object3D = InstanceType<Three['Object3D']>;
@@ -12,6 +13,23 @@ type Group = InstanceType<Three['Group']>;
 type Mesh = InstanceType<Three['Mesh']>;
 type Box3 = InstanceType<Three['Box3']>;
 type Quaternion = InstanceType<Three['Quaternion']>;
+type AnimationClip = InstanceType<Three['AnimationClip']>;
+type AnimationMixer = InstanceType<Three['AnimationMixer']>;
+type AnimationAction = NonNullable<ReturnType<AnimationMixer['clipAction']>>;
+
+/** A weapon class's clips, by name, with what the file says of each. */
+interface ClipSet { clips: Map<string, AnimationClip>, facts: Map<string, ClipFacts> }
+/**
+ * A Spartan's model carries every weapon it can hold, each hidden until one of its own clips shows it. These are the
+ * clips that show the weapon of a class, best first; the ball's class shows none (the ball is drawn by the scene).
+ */
+const heldIn: Record<WeaponClass, readonly string[]> = {
+  hammer: ['Ruthless War Club'],
+  sword: ['Standing Slice', 'Clean Cut', 'Plasma\'s Edge', 'Captain\'s Pride', 'Crush Your Enemies', 'Steppin\' Razor'],
+  ball: [],
+};
+/** How much more than the whole-body clips a replacement at full strength weighs: its bones are then all but its own. */
+const replacementOver = 200;
 
 /** A bone the scene moves, with how the model's stance holds it. */
 interface Joint { bone: Object3D, parent: Object3D, rest: Quaternion }
@@ -70,6 +88,11 @@ export interface ReplayScene {
   look(mode: CameraMode, player: number | null): void;
   /** Stands the player's own Spartan model in for their figure. False when it could not be shown. */
   spartan(player: number, url: string): Promise<boolean>;
+  /**
+   * Takes the game's own clips for a weapon class (one file for every Spartan): from then on the Spartans stand, run,
+   * jump, thrust and swing as the game has them, in place of the swung legs. False when the file could not be read.
+   */
+  animations(weapon: WeaponClass, url: string): Promise<boolean>;
   /** Stands the map's real court (its 3D model) in for the plain floor. False when it could not be shown. */
   court(url: string): Promise<boolean>;
   dispose(): void;
@@ -190,7 +213,15 @@ export const createReplayScene = async (
   const gold = keep(new THREE.MeshStandardMaterial({ color: colors.gold, emissive: colors.gold, emissiveIntensity: 0.4, roughness: 0.4 }));
   const visorShape = keep(new THREE.BoxGeometry(figureRadius * 0.7, 0.22, figureRadius * 1.3));
   const visorLook = flat(colors.heading);
-  interface Actor { group: Group, figure: Object3D, carrier: Object3D, model: Group | null, rig: Rig | null }
+  interface Actor {
+    group: Group, figure: Object3D, carrier: Object3D, model: Group | null, rig: Rig | null,
+    /** The model's mixer, the clips it has been given an action for, and those playing now. */
+    mixer: AnimationMixer | null, actions: Map<AnimationClip, AnimationAction>, playing: Set<AnimationAction>,
+    /** The model's own stance, held until the game's clips take the body over. */
+    stance: AnimationAction | null,
+    /** The model's own clips, and the one now showing what it holds (with the class it is for). */
+    clips: AnimationClip[], held: AnimationAction | null, holding: WeaponClass | null,
+  }
   const actors = new Map<number, Actor>();
   for (const player of replay.players) {
     const color = teamColor(colors, player.team);
@@ -215,7 +246,7 @@ export const createReplayScene = async (
     group.add(figure, ring, carrier, nameTag(THREE, player.name, colors, keep));
     group.visible = false;
     scene.add(group);
-    actors.set(player.id, { group, figure, carrier, model: null, rig: null });
+    actors.set(player.id, { group, figure, carrier, model: null, rig: null, mixer: null, actions: new Map(), playing: new Set(), stance: null, clips: [], held: null, holding: null });
   }
   const ball = new THREE.Mesh(keep(new THREE.SphereGeometry(ballRadius, 20, 12)), gold);
   ball.name = 'ball';
@@ -369,6 +400,59 @@ export const createReplayScene = async (
     turnJoint(rig.rightKnee, gait.rightKnee);
   };
 
+  const sets = new Map<WeaponClass, ClipSet>();
+  /** Shows the weapon of a class in a Spartan's hands, and hides the others: the parts of its own clip that are not bones. */
+  const hold = (actor: Actor, weapon: WeaponClass) => {
+    if (actor.holding === weapon || !actor.mixer) return;
+    actor.held?.stop();
+    actor.holding = weapon;
+    const shows = heldIn[weapon].map(name => actor.clips.find(clip => clip.name === name)).find(clip => clip !== undefined);
+    const parts = shows?.tracks.filter(track => !track.name.startsWith('b_') && !track.name.startsWith('spartan_armor')) ?? [];
+    actor.held = parts.length > 0 ? actor.mixer.clipAction(new THREE.AnimationClip(`held ${weapon}`, -1, parts)) : null;
+    actor.held?.play();
+  };
+  /**
+   * Poses a Spartan with the game's clips for what the film says they are doing. False when there are none to pose
+   * it with (the file has not come, or could not be read): the caller swings its legs instead.
+   */
+  const animate = (actor: Actor, moment: PlayerMoment): boolean => {
+    const weapon = weaponClassOf(moment.weapon, moment.hasBall);
+    const set = sets.get(weapon) ?? sets.get('hammer');
+    if (!actor.mixer || !actor.model || !set) return false;
+    const used = sets.has(weapon) ? weapon : 'hammer';
+    // The way they move against the way they face, in degrees to their left
+    const turned = moment.heading === null || moment.yaw === null ? 0 : ((moment.heading - moment.yaw) * 180) / Math.PI;
+    const direction = ((turned + 540) % 360) - 180;
+    const layers = animationLayers(used, set.facts, {
+      seconds: moment.seconds, walked: moment.walked * metersPerFoot, speed: moment.speed * metersPerFoot, direction,
+      height: actor.group.position.y, swing: moment.swing, jump: moment.jump, thrust: moment.thrust,
+    });
+    actor.stance?.stop();
+    actor.stance = null;
+    hold(actor, used);
+    const now = new Set<AnimationAction>();
+    for (const layer of layers) {
+      const clip = set.clips.get(layer.clip);
+      if (!clip) continue;
+      let action = actor.actions.get(clip);
+      if (!action) {
+        action = actor.mixer.clipAction(clip);
+        actor.actions.set(clip, action);
+      }
+      action.play();
+      action.time = layer.time;
+      // A replacement takes its bones over from the whole-body clips: the mixer shares a bone out by weight
+      action.setEffectiveWeight(layer.replacement ? (layer.weight * replacementOver) / (1 + (1 - layer.weight) * replacementOver) : layer.weight);
+      now.add(action);
+    }
+    for (const action of actor.playing) if (!now.has(action)) action.stop();
+    actor.playing = now;
+    // The clips keep a Spartan over its own origin with its feet on the floor
+    actor.model.position.y = 0;
+    actor.mixer.update(0);
+    return true;
+  };
+
   const loader = new GLTFLoader();
   let realCourt: Group | null = null;
 
@@ -384,7 +468,7 @@ export const createReplayScene = async (
         const [x, y, z] = toScene(replay, moment.x, moment.y, moment.z);
         actor.group.position.set(x, y, z);
         face(actor.group, moment, back);
-        if (actor.rig) pose(actor.rig, gaitAt(moment.walked, moment.speed, moment.swing));
+        if (!animate(actor, moment) && actor.rig) pose(actor.rig, gaitAt(moment.walked, moment.speed, moment.swing));
         actor.carrier.visible = moment.hasBall;
         if (moment.hasBall) {
           carried = true;
@@ -434,9 +518,11 @@ export const createReplayScene = async (
         keepInView(THREE, model);
         // Standing as posed in its stance (still: a replay moves it about, it does not act yet), feet on the floor
         const stance = gltf.animations.find(c => c.name === 'stance') ?? gltf.animations.find(c => c.name === 'neutral');
+        const mixer = new THREE.AnimationMixer(model);
+        let standing: AnimationAction | null = null;
         if (stance) {
-          const mixer = new THREE.AnimationMixer(model);
-          mixer.clipAction(stance).play();
+          standing = mixer.clipAction(stance);
+          standing.play();
           mixer.update(0);
         }
         // Where its own origin is (under its hips), not at the middle of its box: a hammer held out to one side would
@@ -450,10 +536,42 @@ export const createReplayScene = async (
         actor.group.add(model);
         actor.model = model;
         actor.rig = rigOf(model);
+        actor.mixer = mixer;
+        actor.actions = new Map();
+        actor.playing = new Set();
+        actor.stance = standing;
+        actor.clips = gltf.animations;
+        actor.held = null;
+        actor.holding = null;
         actor.figure.visible = false;
         return true;
       } catch (error) {
         log.warn('A Spartan could not be shown in the replay', { url, error: String(error) });
+        return false;
+      }
+    },
+    async animations(weapon, url) {
+      try {
+        const gltf = await loader.loadAsync(url);
+        if (disposed) return false;
+        const clips = new Map<string, AnimationClip>();
+        const facts = new Map<string, ClipFacts>();
+        // What the file says of each clip is beside it in the file (its "extras"), in the clips' own order
+        const described = (gltf.parser.json as { animations?: { name?: string, extras?: Record<string, unknown> }[] }).animations ?? [];
+        gltf.animations.forEach((clip, index) => {
+          const extras = described[index]?.extras ?? {};
+          clips.set(clip.name, clip);
+          facts.set(clip.name, {
+            duration: clip.duration,
+            speed: typeof extras['speed'] === 'number' ? extras['speed'] : 0,
+            replacement: extras['layer'] === 'replacement',
+          });
+        });
+        if (clips.size === 0) return false;
+        sets.set(weapon, { clips, facts });
+        return true;
+      } catch (error) {
+        log.warn('The Spartans\' clips could not be read', { url, error: String(error) });
         return false;
       }
     },
