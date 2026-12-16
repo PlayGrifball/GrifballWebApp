@@ -351,11 +351,9 @@ internal sealed class CourtJobContent : HttpContent
         return true;
     }
 
-    protected override Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context) => SerializeToStreamAsync(stream, context, CancellationToken.None);
-
-    protected override async Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context, CancellationToken cancellationToken)
+    protected override async Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context)
     {
-        await stream.WriteAsync(Start, cancellationToken);
+        await stream.WriteAsync(Start);
         var slice = System.Buffers.ArrayPool<byte>.Shared.Rent(System.Buffers.Text.Base64.GetMaxEncodedToUtf8Length(SliceBytes));
         try
         {
@@ -363,14 +361,14 @@ internal sealed class CourtJobContent : HttpContent
             {
                 var count = Math.Min(SliceBytes, _map.Length - offset);
                 System.Buffers.Text.Base64.EncodeToUtf8(_map.AsSpan(offset, count), slice, out _, out var written);
-                await stream.WriteAsync(slice.AsMemory(0, written), cancellationToken);
+                await stream.WriteAsync(slice.AsMemory(0, written));
             }
         }
         finally
         {
             System.Buffers.ArrayPool<byte>.Shared.Return(slice);
         }
-        await stream.WriteAsync(_end, cancellationToken);
+        await stream.WriteAsync(_end);
     }
 }
 
