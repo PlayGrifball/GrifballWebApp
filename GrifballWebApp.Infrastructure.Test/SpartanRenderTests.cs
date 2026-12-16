@@ -110,6 +110,7 @@ public class SpartanRenderTests : SqliteContextFixture
             : """
               {"id":"set1","state":"done","items":[
                {"name":"glb","state":"done","output":"glb","url":"/sets/set1/glb"},
+               {"name":"glb-lite","state":"done","output":"glb","url":"/sets/set1/glb-lite"},
                {"name":"stance-body","state":"done","output":"png","url":"/sets/set1/stance-body"},
                {"name":"stance-head","state":"done","output":"png","url":"/sets/set1/stance-head"},
                {"name":"neutral-body","state":"done","output":"png","url":"/sets/set1/neutral-body"},
@@ -284,7 +285,7 @@ public class SpartanRenderTests : SqliteContextFixture
     }
 
     [Test]
-    public async Task AnEquippedSet_IsRenderedInItsStance_FiveFilesFromTheSet()
+    public async Task AnEquippedSet_IsRenderedInItsStance_SixFilesFromTheSet()
     {
         var (userId, xuid) = await UserAsync();
         await EquipAsync(xuid);
@@ -296,7 +297,7 @@ public class SpartanRenderTests : SqliteContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That(report.Done, Is.EqualTo(1));
-            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(5));
+            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(6));
             Assert.That(_service.Loadouts.Single(), Does.Contain("\"stance\":77").And.Contain("\"core\":\"Mark VII\""));
             Assert.That((await Context.UserSpartanFiles.AsNoTracking().SingleAsync(f => f.UserId == userId && f.Name == "glb")).ContentType, Is.EqualTo("model/gltf-binary"));
             Assert.That((await RenderOf(userId)).State, Is.EqualTo(UserSpartanRenderState.Done));
@@ -506,7 +507,7 @@ public class SpartanRenderTests : SqliteContextFixture
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(5));
+            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(6));
             Assert.That(_service.Loadouts.Single(), Does.Contain("\"helmet\":\"Aviator\"").And.Contain("\"stance\":77"));
         }
     }
@@ -553,7 +554,30 @@ public class SpartanRenderTests : SqliteContextFixture
             Assert.That(report.Done, Is.EqualTo(1));
             Assert.That(_service.Requests, Is.Empty);
             Assert.That((await RenderOf(userId)).State, Is.EqualTo(UserSpartanRenderState.Done));
-            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(5));
+            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(6));
+        }
+    }
+
+    [Test]
+    public async Task AStancedRenderWithOneFileMissing_ForTheSameSpartan_IsMadeAgain()
+    {
+        var (userId, xuid) = await UserAsync(Choice);
+        await EquipAsync(xuid);
+        Serve("poses/p.json", stance: 77);
+        await Source().RunAsync();
+        // The files made before the light model existed: the key still matches, a file is not there
+        Context.UserSpartanFiles.RemoveRange(await Context.UserSpartanFiles.Where(f => f.UserId == userId && f.Name == "glb-lite").ToListAsync());
+        var render = await Context.UserSpartanRenders.SingleAsync();
+        render.State = UserSpartanRenderState.Requested;
+        await Context.SaveChangesAsync();
+        _service.Requests.Clear();
+
+        await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_service.Requests, Is.Not.Empty);
+            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(SpartanService.FileNames.Count));
         }
     }
 
@@ -629,7 +653,7 @@ public class SpartanRenderTests : SqliteContextFixture
         {
             Assert.That((report.Marked, report.Done), Is.EqualTo((1, 1)));
             Assert.That((await RenderOf(userId)).State, Is.EqualTo(UserSpartanRenderState.Done));
-            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(5));
+            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(6));
         }
     }
 
@@ -731,7 +755,7 @@ public class SpartanRenderTests : SqliteContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That((answered.Done, answered.Retrying), Is.EqualTo((1, 0)));
-            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(5));
+            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(6));
             Assert.That((render.State, render.Error), Is.EqualTo((UserSpartanRenderState.Done, (string?)null)));
         }
     }

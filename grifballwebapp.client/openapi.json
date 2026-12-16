@@ -10734,6 +10734,76 @@
         }
       }
     },
+    "/spartan/requeue": {
+      "post": {
+        "tags": [
+          "SpartanRenders"
+        ],
+        "summary": "Puts every finished render without the file `missingFile` (every finished render when it is left out) back in the\nline, to be made anew behind what people ask for. Sysadmins only.",
+        "operationId": "RequeueSpartans",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SpartanRequeueRequest"
+                  }
+                ],
+                "description": "Which finished renders to requeue: those without this file (one of GrifballWebApp.Application.Spartan.SpartanService.FileNames), or all of them when it is null."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpartanRequeueResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
     "/staff-actions": {
       "get": {
         "tags": [
@@ -24124,6 +24194,31 @@
         "additionalProperties": false,
         "description": "How far a render has got: how many of its pictures and models are made."
       },
+      "SpartanRequeueRequest": {
+        "type": "object",
+        "properties": {
+          "missingFile": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "Which finished renders to requeue: those without this file (one of GrifballWebApp.Application.Spartan.SpartanService.FileNames), or all of them when it is null."
+      },
+      "SpartanRequeueResponse": {
+        "required": [
+          "queued"
+        ],
+        "type": "object",
+        "properties": {
+          "queued": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "How many renders were put back in the line."
+      },
       "StaffActionDto": {
         "required": [
           "action",
@@ -26426,6 +26521,9 @@
     },
     {
       "name": "SpartanAnimations"
+    },
+    {
+      "name": "SpartanRenders"
     },
     {
       "name": "StaffActions"

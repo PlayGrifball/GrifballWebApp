@@ -228,7 +228,7 @@ public sealed class SpartanRenderSource(
         var stance = plan.Stance;
         var key = KeyOf(choice, stance, plan.Weapon, plan.WeaponCoating, plan.ExtraPoses, plan.WeaponCoatings);
         var have = await context.UserSpartanFiles.CountAsync(f => f.UserId == render.UserId, ct);
-        if (render.LoadoutKey == key && have == (stance is null ? 3 : 5))
+        if (render.LoadoutKey == key && have == (stance is null ? SpartanService.NeutralFileNames : SpartanService.FileNames).Count)
         {
             if (plan.Unanswered is { } missing)
                 return await RetryLaterAsync(render, asked, IncompleteText(missing), ct);

@@ -277,6 +277,8 @@ export type { SpartanChoice } from './models/spartan-choice';
 export type { SpartanPartChoice } from './models/spartan-part-choice';
 export type { SpartanProfileDto } from './models/spartan-profile-dto';
 export type { SpartanProgressDto } from './models/spartan-progress-dto';
+export type { SpartanRequeueRequest } from './models/spartan-requeue-request';
+export type { SpartanRequeueResponse } from './models/spartan-requeue-response';
 export type { StaffActionDto } from './models/staff-action-dto';
 export type { StaffMatchDto } from './models/staff-match-dto';
 export type { StaffMatchPlayerDto } from './models/staff-match-player-dto';
