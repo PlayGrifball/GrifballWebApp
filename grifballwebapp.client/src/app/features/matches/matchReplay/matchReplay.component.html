@@ -39,8 +39,11 @@
           <div class="mr-options">
             <div class="mr-speeds" role="group" aria-label="Camera">
               <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="camera() === 'orbit'" (click)="camera.set('orbit')">Court</button>
-              <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="camera() === 'follow'" (click)="camera.set('follow')">Follow</button>
               <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="camera() === 'top'" (click)="camera.set('top')">Top</button>
+              <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="camera() === 'free'" (click)="camera.set('free')">Free</button>
+              <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="camera() === 'follow'" (click)="camera.set('follow')">Follow</button>
+              <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="camera() === 'third'" (click)="camera.set('third')">Third person</button>
+              <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="camera() === 'first'" (click)="camera.set('first')">First person</button>
             </div>
             @if (view() === 'theater') {
               <span class="mr-hint mr-spartans" aria-live="polite">{{spartansLoading() ? 'Loading the players\' Spartans…' : spartansShown() + ' of ' + roster().length + ' players shown as their Spartan'}}</span>
@@ -49,7 +52,7 @@
               }
             }
           </div>
-          <p class="mr-hint">Drag to turn, scroll to zoom, W A S D to fly (click the view first). Follow stays on the player picked below.</p>
+          <p class="mr-hint">Drag to turn, scroll to zoom, W A S D to fly (click the view first). Free flies the way you look: Q and E go down and up, Shift is faster. Follow, Third person and First person stay with the player picked below.</p>
         }
 
         <div class="mr-controls">

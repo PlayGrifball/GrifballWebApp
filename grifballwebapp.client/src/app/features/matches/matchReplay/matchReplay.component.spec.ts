@@ -289,6 +289,13 @@ describe('MatchReplayComponent', () => {
     button('Top').click();
     await fixture.whenStable();
     expect(scenes[0].look).toHaveBeenCalledWith('top', 0);
+    for (const [label, mode] of [['Free', 'free'], ['Third person', 'third'], ['First person', 'first']] as const) {
+      button(label).click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(scenes[0].look).toHaveBeenCalledWith(mode, 0);
+      expect(button(label).getAttribute('aria-pressed')).toBe('true');
+    }
     button('Court').click();
     await fixture.whenStable();
     expect(scenes[0].look).toHaveBeenCalledWith('orbit', 0);

@@ -5,7 +5,8 @@ import { fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, 
 import type { Object3D, PerspectiveCamera, Scene } from 'three';
 import { momentsAt, readReplay } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
-import { createReplayScene, metersPerFoot, REPLAY_SCENE, toScene } from './replayScene';
+import { chaseShot, eyeHeight } from './replayCamera';
+import { createReplayScene, metersPerFoot, REPLAY_SCENE, teamGlow, toScene } from './replayScene';
 
 describe('toScene', () => {
   const replay = readReplay(sampleReplayFile());
@@ -219,6 +220,172 @@ describe('createReplayScene', () => {
     expect(spartan).toBeGreaterThan(3);
     expect(nobody).toBeCloseTo(figure - 2.1 * 0.6, 1);
     scene.dispose();
+  });
+
+  it('rides behind the player it watches in third person, easing after them as they turn', async () => {
+    const canvas = sized();
+    const scene = await createReplayScene(canvas, replay, null, colors, none, log(), graphics);
+    const behind = () => {
+      const ana = named('player-0');
+      return chaseShot([ana.position.x, ana.position.y, ana.position.z], ana.rotation.y, null).position;
+    };
+
+    scene.look('third', 0);
+    scene.show(momentsAt(replay, 1000), null);
+    const first = draw().camera.position.clone();
+    // Straight to its place behind her
+    expect(first.toArray().map(v => +v.toFixed(3))).toEqual(behind().map(v => +v.toFixed(3)));
+
+    // She turns: a frame on the camera is on its way round, and soon there
+    scene.show(momentsAt(replay, 1200), null);
+    const [x, , z] = behind();
+    const way = Math.hypot(x - first.x, z - first.z);
+    expect(way).toBeGreaterThan(0.5);
+    const soon = draw(16).camera.position;
+    expect(Math.hypot(x - soon.x, z - soon.z)).toBeLessThan(way);
+    expect(Math.hypot(x - soon.x, z - soon.z)).toBeGreaterThan(0.1);
+    for (let i = 0; i < 40; i++) draw(50);
+    expect(Math.hypot(x - draw().camera.position.x, z - draw().camera.position.z)).toBeLessThan(0.01);
+
+    // The camera is hers, not the keys'
+    key(canvas, 'keydown', 'KeyW');
+    expect(Math.hypot(x - draw(100).camera.position.x, z - draw(100).camera.position.z)).toBeLessThan(0.01);
+
+    // Bo is down at tick 1300: the camera asked onto him stays where it was
+    scene.look('third', 1);
+    scene.show(momentsAt(replay, 1300), null);
+    expect(draw(100).camera.position.x).toBeCloseTo(x, 1);
+    scene.dispose();
+  });
+
+  it('looks through the eyes of the player it watches in first person, who is not seen', async () => {
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+    scene.show(momentsAt(replay, 1200), null);
+
+    scene.look('first', 0);
+    const ana = named('player-0');
+    // Hidden at once, before the next moment is shown (a paused replay)
+    expect(ana.visible).toBeFalse();
+    const { camera } = draw();
+    expect(camera.position.x).toBeCloseTo(ana.position.x, 6);
+    expect(camera.position.y).toBeCloseTo(ana.position.y + eyeHeight, 6);
+    expect(camera.position.z).toBeCloseTo(ana.position.z, 6);
+    expect(camera.fov).toBe(78);
+    // Looking the way she faces: her front, turned, is toward -z
+    const ahead = camera.getWorldDirection(camera.position.clone());
+    expect(ahead.x).toBeCloseTo(Math.cos(ana.rotation.y), 3);
+    expect(ahead.z).toBeCloseTo(-Math.sin(ana.rotation.y), 3);
+    scene.show(momentsAt(replay, 1200), null);
+    expect(ana.visible).toBeFalse();
+
+    // Back outside, she is seen again and the view is as wide as it was
+    scene.look('orbit', 0);
+    expect(ana.visible).toBeTrue();
+    expect(draw().camera.fov).toBe(45);
+    scene.dispose();
+  });
+
+  it('flies freely the way it looks: dragged to turn, faster with Shift, the wheel along the view', async () => {
+    const canvas = sized();
+    const scene = await createReplayScene(canvas, replay, null, colors, none, log(), graphics);
+    const start = draw().camera;
+    const from = start.position.clone();
+    const looking = () => draw(0).camera.getWorldDirection(from.clone());
+    const before = looking();
+    const point = (type: string, x: number, y: number, id = 1) => canvas.dispatchEvent(new PointerEvent(type, { pointerId: id, clientX: x, clientY: y }));
+
+    // A move with nothing pressed, in another mode, is not the free camera's
+    point('pointermove', 300, 0);
+    scene.look('free', null);
+    // Where it was, looking as it looked
+    expect(draw(0).camera.position.distanceTo(from)).toBeLessThan(0.001);
+    expect(looking().distanceTo(before)).toBeLessThan(0.001);
+
+    // Dragged up the screen it looks up; another finger, or no button down, turns nothing
+    point('pointerdown', 100, 400);
+    point('pointermove', 100, 100);
+    point('pointermove', 500, 500, 2);
+    const up = looking();
+    expect(up.y).toBeGreaterThan(before.y + 0.5);
+    point('pointermove', 200, 100);
+    const turned = looking();
+    expect(turned.y).toBeCloseTo(up.y, 5);
+    expect(turned.distanceTo(up)).toBeGreaterThan(0.1);
+    point('pointerup', 200, 100);
+    point('pointermove', 900, 900);
+    expect(looking().distanceTo(turned)).toBeLessThan(0.001);
+    // Never over the top
+    point('pointerdown', 0, 5000);
+    point('pointermove', 0, 0);
+    point('pointercancel', 0, 0);
+    expect(looking().y).toBeLessThan(1);
+    const steep = looking();
+
+    // Forward is the way it looks: up, here
+    key(canvas, 'keydown', 'KeyW');
+    const flown = draw(100).camera.position.clone();
+    expect(flown.y).toBeGreaterThan(from.y + 1);
+    expect(flown.clone().sub(from).normalize().distanceTo(steep)).toBeLessThan(0.01);
+    key(canvas, 'keyup', 'KeyW');
+    // Three times as far with Shift
+    key(canvas, 'keydown', 'KeyW', { shiftKey: true });
+    const faster = draw(100).camera.position.clone();
+    expect(faster.distanceTo(flown)).toBeCloseTo(flown.distanceTo(from) * 3, 3);
+    key(canvas, 'keyup', 'KeyW');
+
+    // The wheel moves it along its view, and does not scroll the page
+    const wheel = new WheelEvent('wheel', { deltaY: -100, cancelable: true });
+    canvas.dispatchEvent(wheel);
+    expect(wheel.defaultPrevented).toBeTrue();
+    expect(draw(0).camera.position.distanceTo(faster)).toBeCloseTo(2, 3);
+    expect(draw(0).camera.position.clone().sub(faster).normalize().distanceTo(steep)).toBeLessThan(0.01);
+
+    // Leaving the view lets go of the drag too
+    point('pointerdown', 0, 0);
+    canvas.dispatchEvent(new Event('blur'));
+    point('pointermove', 300, 300);
+    expect(looking().distanceTo(steep)).toBeLessThan(0.001);
+    scene.dispose();
+  });
+
+  it('outlines a Spartan in its team\'s color, and tints one in many pieces instead', async () => {
+    const THREE = await import('three');
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+    expect(await scene.spartan(0, triangle)).toBeTrue();
+
+    const glow = named('player-0').getObjectByName('team-glow') as InstanceType<typeof THREE.Mesh>;
+    const look = glow.material as InstanceType<typeof THREE.MeshBasicMaterial>;
+    // The armor again from behind, in red, a little larger: its piece's child, so it moves with it
+    expect(look.side).toBe(THREE.BackSide);
+    expect(look.color.getHexString()).toBe(new THREE.Color(colors.red).getHexString());
+    expect((glow.parent as InstanceType<typeof THREE.Mesh>).geometry).toBe(glow.geometry);
+    const shader = { vertexShader: 'void main() {\n#include <begin_vertex>\n}' };
+    look.onBeforeCompile(shader as never, null as never);
+    expect(shader.vertexShader).toContain('transformed += normalize(normal) * 0.0220;');
+    scene.dispose();
+
+    // A skinned piece's outline is on the same bones
+    const bone = new THREE.Bone();
+    const skinned = new THREE.SkinnedMesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial());
+    skinned.add(bone);
+    skinned.bind(new THREE.Skeleton([bone]));
+    const body = new THREE.Group().add(skinned);
+    teamGlow(THREE, body, '#0000ff');
+    const shell = skinned.getObjectByName('team-glow') as InstanceType<typeof THREE.SkinnedMesh>;
+    expect(shell.isSkinnedMesh).toBeTrue();
+    expect(shell.skeleton).toBe(skinned.skeleton);
+
+    // Many pieces: no outlines, a tint, but not over what glows by its own picture or cannot glow
+    const many = new THREE.Group();
+    for (let i = 0; i < 9; i++) many.add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial()));
+    const lit = new THREE.MeshStandardMaterial({ emissiveMap: new THREE.Texture() });
+    many.add(new THREE.Mesh(new THREE.BufferGeometry(), [lit, new THREE.MeshBasicMaterial()]));
+    teamGlow(THREE, many, '#0000ff');
+    expect(many.getObjectByName('team-glow')).toBeUndefined();
+    const tinted = (many.children[0] as InstanceType<typeof THREE.Mesh>).material as InstanceType<typeof THREE.MeshStandardMaterial>;
+    expect(tinted.emissive.getHexString()).toBe('0000ff');
+    expect(tinted.emissiveIntensity).toBeCloseTo(0.3, 6);
+    expect(lit.emissive.getHexString()).toBe('000000');
   });
 
   it('flies the camera with the keys while they are held, and not below the floor', async () => {

@@ -104,6 +104,15 @@ it('tells how far a player has gone this life, how fast, and how long since they
     expect(momentsAt(replay, 1200)[0].swing).toBeNull();
   });
 
+  it('tells how far up or down a player aims, when the film has it', () => {
+    const file = sampleReplayFile();
+    file.lives[0] = { player: 0, t: [600, 1200], x: [0, 0], y: [0, 0], yaw: [0, 0], pitch: [0, 100] };
+
+    // 100 steps of 0.005 radians, halfway there at tick 1200
+    expect(momentsAt(readReplay(file), 1200)[0].pitch).toBeCloseTo(0.25, 6);
+    expect(momentsAt(replay, 1200)[0].pitch).toBeNull();
+  });
+
   it('tells how long since a player jumped and thrust, what they hold, and how far into the film it is', () => {
     const file = sampleReplayFile();
     file.actions.jump = [[1100, 0]];
