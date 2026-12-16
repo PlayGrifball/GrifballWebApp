@@ -25,7 +25,9 @@ export class SpartanAnimationsService extends BaseService {
   /**
    * The game's own Spartan clips for a weapon class (`hammer`, `sword` or `ball`): a GLB of animations
    * alone, the same for every Spartan, which the replay's theater view plays on the players' models. 404 for another
-   * class; 503 while the render service has none to give (asked again shortly).
+   * class; 503 while the render service has none to give (asked again shortly). The file carries an ETag (a browser
+   * that has it is told so, and keeps its copy) and is kept only a few minutes without asking, so a new set of clips
+   * reaches every viewer soon after the render service makes it.
    *
    *
    *
@@ -42,7 +44,9 @@ export class SpartanAnimationsService extends BaseService {
   /**
    * The game's own Spartan clips for a weapon class (`hammer`, `sword` or `ball`): a GLB of animations
    * alone, the same for every Spartan, which the replay's theater view plays on the players' models. 404 for another
-   * class; 503 while the render service has none to give (asked again shortly).
+   * class; 503 while the render service has none to give (asked again shortly). The file carries an ETag (a browser
+   * that has it is told so, and keeps its copy) and is kept only a few minutes without asking, so a new set of clips
+   * reaches every viewer soon after the render service makes it.
    *
    *
    *
