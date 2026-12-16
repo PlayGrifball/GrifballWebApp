@@ -561,6 +561,25 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
+  it('lifts the goals onto the real court\'s floor and the rings clear of it, where that floor is not the plain one\'s height', async () => {
+    const marks = { goals: [{ team: 0, x: -140, y: 0, z: 499.8, radius: 5 }], ball: null, spawns: [] };
+    // The triangle laid flat as a floor 20 cm above the plain one, wide enough to be under the spot looked at
+    const gltf = JSON.parse(atob(triangle.split(',')[1]));
+    gltf.nodes[0] = { ...gltf.nodes[0], name: 'floor', translation: [-100, replay.floor * metersPerFoot + 0.2, 100], rotation: [-Math.SQRT1_2, 0, 0, Math.SQRT1_2], scale: [400, 400, 1] };
+    const scene = await createReplayScene(sized(), replay, marks, colors, none, log(), graphics);
+    const ring = named('player-0').children[1];
+    expect([named('goal-0').position.y, ring.position.y]).toEqual([0.05, 0.03]);
+
+    expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
+
+    expect(named('goal-0').position.y).toBeCloseTo(0.25, 5);
+    expect(ring.position.y).toBeCloseTo(0.08, 5);
+    // A court with no floor there to find leaves the goals at the plain floor's height
+    expect(await scene.court(triangle)).toBeTrue();
+    expect(named('goal-0').position.y).toBeCloseTo(0.05, 5);
+    scene.dispose();
+  });
+
   it('hides a wall of the real court that stands between the camera and the court, and shows it again from above', async () => {
     // The triangle as a wall 3 m high on the near side of the middle, at the floor's height in the film
     const gltf = JSON.parse(atob(triangle.split(',')[1]));

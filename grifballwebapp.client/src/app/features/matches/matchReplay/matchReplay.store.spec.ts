@@ -73,13 +73,14 @@ describe('MatchReplayStore', () => {
     http.expectOne('/api/users/8/spartan').flush({ files: ['stance-body'], renderedAt: '2026-11-30T10:00:00Z' });
     // One that cannot be read leaves only that player out
     http.expectOne('/api/users/9/spartan').flush(null, { status: 500, statusText: 'Server Error' });
-    http.expectOne('/api/users/10/spartan').flush({ files: ['glb'], renderedAt: null });
+    http.expectOne('/api/users/10/spartan').flush({ files: ['glb', 'glb-lite'], renderedAt: null });
     await settle();
 
     expect(store.spartansLoading()).toBeFalse();
     expect(store.spartans()).toEqual([
       { xuid: '1', url: '/api/users/7/spartan/glb?v=2026-11-30T10%3A00%3A00Z' },
-      { xuid: '4', url: '/api/users/10/spartan/glb' },
+      // The light model when the render has one
+      { xuid: '4', url: '/api/users/10/spartan/glb-lite' },
     ]);
   });
 
