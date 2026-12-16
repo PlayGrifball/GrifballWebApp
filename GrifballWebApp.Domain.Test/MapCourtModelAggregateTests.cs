@@ -7,6 +7,7 @@ namespace GrifballWebApp.Domain.Test;
 /// failed and asked for again, through its methods alone, which refuse the moves no model makes.
 /// </summary>
 [TestFixture]
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 [Parallelizable(ParallelScope.All)]
 public class MapCourtModelAggregateTests
 {

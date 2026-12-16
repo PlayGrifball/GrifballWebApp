@@ -55,10 +55,12 @@ public class MatchFilmsTests : SqliteContextFixture
         /// <summary>The maps asked for, and what is served for one (a three-byte file unless set).</summary>
         public List<(Guid AssetID, Guid VersionID)> Maps { get; } = [];
         public Func<byte[]> ServeMap { get; set; } = () => [7, 7, 7];
+        public int MapsAsked { get; private set; }
 
         public Task<byte[]> DownloadMapAsync(Guid assetID, Guid versionID, int maxBytes, CancellationToken ct)
         {
             Maps.Add((assetID, versionID));
+            MapsAsked++;
             return Task.FromResult(ServeMap());
         }
     }
@@ -88,11 +90,12 @@ public class MatchFilmsTests : SqliteContextFixture
     private readonly FakeDecoder _decoder = new();
     private readonly FakeTimeProvider _time = new(Start);
     private readonly MatchFilmsOptions _options = new();
+    private readonly CourtWaits _waits = new();
     private SeasonMatch _seasonMatch = null!;
     private int _games;
 
     private MatchFilmSource Source() =>
-        new(Context, _halo, _storage, _decoder, Options.Create(_options), _time, NullLogger<MatchFilmSource>.Instance);
+        new(Context, _halo, _storage, _decoder, _waits, Options.Create(_options), _time, NullLogger<MatchFilmSource>.Instance);
 
     [SetUp]
     public async Task SeedSeasonMatch()
@@ -199,6 +202,29 @@ public class MatchFilmsTests : SqliteContextFixture
             Assert.That(afterOne, Is.EqualTo(new[] { newer }), "The newest league match first");
             Assert.That(await Context.MatchFilms.AsNoTracking().Select(f => f.MatchID).ToListAsync(), Is.EquivalentTo(new[] { newer, older }));
             await _halo.DidNotReceive().HIUGCDiscoverySpectateByMatchId(pickup.ToString());
+        }
+    }
+
+    [Test]
+    public async Task RunAsync_Should_AskAgainBeforeTakingNotFoundAsFinal_When_TheMatchIsNew()
+    {
+        var matchID = await AddMatchAsync(0);
+        Refuse(matchID, 404);
+
+        var first = await Source().RunAsync();
+        var early = await FilmAsync(matchID);
+        var tooSoon = await Source().RunAsync();
+        _time.Advance(_options.UnavailableAfter + TimeSpan.FromHours(1));
+        var later = await Source().RunAsync();
+
+        var film = await FilmAsync(matchID);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((first.FetchFailed, first.Unavailable), Is.EqualTo((1, 0)));
+            Assert.That((early.State, early.Error), Is.EqualTo((MatchFilmState.Failed, "Halo has no film of the match yet")));
+            Assert.That(tooSoon.Fetched, Is.Zero);
+            Assert.That((later.Fetched, later.Unavailable), Is.EqualTo((1, 1)));
+            Assert.That(film.State, Is.EqualTo(MatchFilmState.Unavailable));
         }
     }
 
@@ -528,7 +554,7 @@ public class MatchFilmsTests : SqliteContextFixture
 
         var noCourtExport = Substitute.For<ICourtRenderer>();
         noCourtExport.SubmitAsync(default!, default).ReturnsForAnyArgs((string?)null);
-        var models = new MapCourtModelSource(Context, _storage, noCourtExport, Options.Create(_options), _time, NullLogger<MapCourtModelSource>.Instance);
+        var models = new MapCourtModelSource(Context, _storage, noCourtExport, _waits, Options.Create(_options), _time, NullLogger<MapCourtModelSource>.Instance);
         await new MatchFilmJob(Source(), models).Execute(context);
 
         var report = context.Result as JobRunReport;
@@ -591,19 +617,28 @@ public class MatchFilmsTests : SqliteContextFixture
         _storage.ServeMap = () => throw new InvalidOperationException("The map's address answered 404");
 
         var notFetched = await Source().RunAsync();
+        // Not every run: the map is left alone for a while
+        var asked = _storage.MapsAsked;
+        var tooSoon = await Source().RunAsync();
+        var askedTooSoon = _storage.MapsAsked - asked;
+        _time.Advance(_options.RetryFailedAfter + TimeSpan.FromMinutes(1));
         _storage.ServeMap = () => throw new HttpRequestException("connection reset");
         var noAnswer = await Source().RunAsync();
+        _time.Advance(_options.RetryFailedAfter + TimeSpan.FromMinutes(1));
         _storage.ServeMap = () => [1];
         _decoder.Court = null;
         var notRead = await Source().RunAsync();
+        _time.Advance(_options.RetryFailedAfter + TimeSpan.FromMinutes(1));
         _decoder.Court = new string('x', MatchReplay.MaxCourtLength + 1);
         var tooLong = await Source().RunAsync();
+        _time.Advance(_options.RetryFailedAfter + TimeSpan.FromMinutes(1));
         _decoder.Court = CourtJson;
         var read = await Source().RunAsync();
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(new[] { notFetched, noAnswer, notRead, tooLong }.Select(r => (r.Courts, r.CourtsFailed)), Is.All.EqualTo((0, 1)));
+            Assert.That((tooSoon.Courts, tooSoon.CourtsFailed, askedTooSoon), Is.EqualTo((0, 0, 0)));
             Assert.That((read.Courts, read.CourtsFailed), Is.EqualTo((1, 0)));
             Assert.That((await FilmAsync(matchID)).Replay!.Court, Is.EqualTo(CourtJson));
             Assert.That(MatchFilmJob.Report(notRead).Summary, Is.EqualTo("0 replays given their court, 1 maps not read"));
@@ -774,6 +809,44 @@ public class MatchFilmsTests : SqliteContextFixture
             Assert.That(() => new FilmChunkDownloader(new HttpClient(server)).DownloadAsync(new Uri(url), 5, CancellationToken.None),
                 Throws.InvalidOperationException.With.Message.Contains("film storage"));
             Assert.That(server.Requests, Is.Empty);
+        }
+    }
+
+    /// <summary>A body that never comes: the headers are answered, then nothing.</summary>
+    private sealed class Stalled : HttpContent
+    {
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => Task.Delay(Timeout.Infinite);
+
+        protected override Task<Stream> CreateContentReadStreamAsync(CancellationToken cancellationToken) => Task.FromResult<Stream>(new Never());
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
+
+        private sealed class Never : MemoryStream
+        {
+            public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+                return 0;
+            }
+        }
+    }
+
+    [Test]
+    public void Downloads_Should_GiveUp_When_TheBodyStallsAfterTheHeaders()
+    {
+        var downloader = new FilmChunkDownloader(new HttpClient(new Server(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new Stalled() }))
+        {
+            Timeout = TimeSpan.FromMilliseconds(200),
+        });
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(() => downloader.DownloadAsync(Chunk, 5, CancellationToken.None), Throws.InstanceOf<OperationCanceledException>());
+            Assert.That(() => downloader.DownloadMapAsync(MapAsset, MapVersion, 100, CancellationToken.None), Throws.InstanceOf<OperationCanceledException>());
         }
     }
 

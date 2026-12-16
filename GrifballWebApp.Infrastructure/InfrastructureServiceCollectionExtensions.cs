@@ -162,6 +162,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddOptions<MatchFilmsOptions>().Bind(configuration.GetSection("MatchFilms"));
         services.AddHttpClient<IFilmChunkDownloader, FilmChunkDownloader>(FilmChunkDownloader.Configure);
         services.AddSingleton<IFilmDecoder, ProcessFilmDecoder>();
+        services.AddSingleton<CourtWaits>();
         services.AddTransient<MatchFilmSource>();
         // The courts' 3D models, asked of the render service's court export (the same service, address and key as the
         // Spartans'). One that has no such export yet answers 404, which is "nothing to ask now"

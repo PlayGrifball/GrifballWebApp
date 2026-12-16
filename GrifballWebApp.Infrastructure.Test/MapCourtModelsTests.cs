@@ -66,9 +66,10 @@ public class MapCourtModelsTests : SqliteContextFixture
     private readonly Renderer _renderer = new();
     private readonly FakeTimeProvider _time = new(Start);
     private readonly MatchFilmsOptions _options = new();
+    private readonly CourtWaits _waits = new();
 
     private MapCourtModelSource Source() =>
-        new(Context, _maps, _renderer, Options.Create(_options), _time, NullLogger<MapCourtModelSource>.Instance);
+        new(Context, _maps, _renderer, _waits, Options.Create(_options), _time, NullLogger<MapCourtModelSource>.Instance);
 
     /// <summary>A match with a decoded replay on the map, with its court when <paramref name="court"/>.</summary>
     private async Task AddReplayAsync(Guid? asset, Guid? version, bool court = true)
@@ -187,7 +188,11 @@ public class MapCourtModelsTests : SqliteContextFixture
         _renderer.NextID = null;
 
         var none = await Source().RunAsync();
+        // It is not sent a map file every run to find out again
         _renderer.NextID = "render-1";
+        var tooSoon = await Source().RunAsync();
+        var askedTooSoon = _maps.Asked.Count;
+        _time.Advance(_options.RetryFailedAfter + TimeSpan.FromMinutes(1));
         await Source().RunAsync();
         _renderer.Status = _ => throw new HttpRequestException("connection refused");
         var noAnswer = await Source().RunAsync();
@@ -195,6 +200,7 @@ public class MapCourtModelsTests : SqliteContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That((none.NoRenderer, none.Requested), Is.EqualTo((true, 0)));
+            Assert.That((tooSoon.NoRenderer, tooSoon.Requested, askedTooSoon), Is.EqualTo((true, 0, 1)));
             Assert.That((noAnswer.NoRenderer, noAnswer.Failed, noAnswer.Requested), Is.EqualTo((true, 0, 0)), "Looked in on again next run");
             Assert.That((await ModelAsync()).State, Is.EqualTo(MapCourtModelState.Rendering));
         }
@@ -207,15 +213,105 @@ public class MapCourtModelsTests : SqliteContextFixture
         _maps.Serve = () => throw new InvalidOperationException("The map's address answered 404");
 
         var notThere = await Source().RunAsync();
+        var tooSoon = await Source().RunAsync();
+        var askedTooSoon = _maps.Asked.Count;
+        _time.Advance(_options.RetryFailedAfter + TimeSpan.FromMinutes(1));
         _maps.Serve = () => throw new HttpRequestException("connection reset");
         var noAnswer = await Source().RunAsync();
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That((notThere.Failed, noAnswer.Failed), Is.EqualTo((1, 1)));
+            Assert.That((tooSoon.Failed, askedTooSoon), Is.EqualTo((0, 1)), "Not fetched again every run");
             Assert.That(_renderer.Submitted, Is.Empty);
             Assert.That(await Context.MapCourtModels.AnyAsync(), Is.False);
         }
+    }
+
+    [Test]
+    public async Task RunAsync_Should_FailADoneRenderWhoseFileNeverComes_OnlyOnceItHasTakenTooLong()
+    {
+        await AddReplayAsync(Asset, Version);
+        await Source().RunAsync();
+        _renderer.Status = _ => new CourtRenderStatus(CourtRenderState.Done, 5, 0);
+        _renderer.File = _ => throw new HttpRequestException("404");
+
+        var early = await Source().RunAsync();
+        var waiting = (await ModelAsync()).State;
+        _time.Advance(_options.CourtModelTimeout + TimeSpan.FromMinutes(1));
+        var late = await Source().RunAsync();
+
+        var model = await ModelAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((early.NoRenderer, early.Failed, waiting), Is.EqualTo((true, 0, MapCourtModelState.Rendering)));
+            Assert.That((late.NoRenderer, late.Failed), Is.EqualTo((false, 1)), "The other maps are no longer held up");
+            Assert.That((model.State, model.Error), Is.EqualTo((MapCourtModelState.Failed, $"the render service gave no model in {_options.CourtModelTimeout}")));
+        }
+    }
+
+    [Test]
+    public async Task RunAsync_Should_GoOn_When_TheRenderServiceAnswersWhatCannotBeRead()
+    {
+        await AddReplayAsync(Asset, Version);
+        await Source().RunAsync();
+        _renderer.Status = _ => throw new System.Text.Json.JsonException("not JSON");
+
+        var unread = await Source().RunAsync();
+        _renderer.Status = _ => new CourtRenderStatus(CourtRenderState.Failed, Error: "  ");
+        var blank = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((unread.NoRenderer, unread.Failed), Is.EqualTo((true, 0)));
+            Assert.That(blank.Failed, Is.EqualTo(1));
+            Assert.That((await ModelAsync()).Error, Is.EqualTo("the render failed"));
+        }
+    }
+
+    [Test]
+    public void CourtWaits_Should_LeaveAMapAloneUntilItsTime_AndTheRendererUntilItsOwn()
+    {
+        var waits = new CourtWaits();
+        var now = Start.UtcDateTime;
+
+        waits.Wait(Version, now.AddHours(1));
+        waits.RendererDue = now.AddHours(2);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(waits.Waiting(now), Is.EqualTo(new List<Guid> { Version }));
+            Assert.That(waits.Waiting(now.AddHours(1)), Is.Empty);
+            Assert.That(waits.RendererDue, Is.EqualTo(now.AddHours(2)));
+            Assert.That(new CourtWaits().RendererDue, Is.LessThan(now));
+        }
+    }
+
+    [Test]
+    public void HttpCourtRenderer_Should_GiveUp_When_TheModelStallsAfterItsHeaders()
+    {
+        var renderer = new HttpCourtRenderer(
+            new HttpClient(new Server(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new Never()) }))
+            {
+                BaseAddress = new Uri("http://render.test/"),
+                Timeout = TimeSpan.FromMilliseconds(200),
+            },
+            Options.Create(_options), NullLogger<HttpCourtRenderer>.Instance);
+
+        Assert.That(() => renderer.FileAsync("a", CancellationToken.None), Throws.InstanceOf<OperationCanceledException>());
+    }
+
+    /// <summary>A body that never comes.</summary>
+    private sealed class Never : MemoryStream
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return 0;
+        }
+
+        public override async Task CopyToAsync(Stream destination, int bufferSize, CancellationToken cancellationToken)
+            => await Task.Delay(Timeout.Infinite, cancellationToken);
     }
 
     [Test]

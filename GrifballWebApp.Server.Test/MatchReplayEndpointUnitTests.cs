@@ -128,7 +128,7 @@ public class MatchReplayEndpointUnitTests : SqliteGrifballContextFixture
             Assert.That(after.HasCourtModel, Is.True);
             var file = served as FileContentResult;
             Assert.That((file!.ContentType, file.FileContents), Is.EqualTo(("model/gltf-binary", new byte[] { 0x67, 0x6C, 0x54, 0x46, 9 })));
-            Assert.That(controller.Response.Headers.CacheControl.ToString(), Is.EqualTo("public, max-age=31536000, immutable"));
+            Assert.That(controller.Response.Headers.CacheControl.ToString(), Is.EqualTo("public, max-age=86400"));
             Assert.That((await Controller().GetMapCourtModel(Guid.NewGuid(), version, CancellationToken.None) as ObjectResult)!.StatusCode, Is.EqualTo(StatusCodes.Status404NotFound));
         }
     }

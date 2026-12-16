@@ -96,7 +96,9 @@ export class MatchReplayComponent {
   readonly spartansShown = signal(0);
 
   private readonly court = viewChild<ElementRef<HTMLCanvasElement>>('court');
+  /** The 3D view's canvas and the theater's: one each, since a canvas whose scene was let go of has lost its WebGL for good. */
   private readonly stage = viewChild<ElementRef<HTMLCanvasElement>>('stage');
+  private readonly theaterStage = viewChild<ElementRef<HTMLCanvasElement>>('theaterStage');
   /** The 3D view's scene, once it is made. */
   private readonly scene = signal<ReplayScene | null>(null);
   /** The canvas's size on the page, in CSS pixels. */
@@ -175,7 +177,8 @@ export class MatchReplayComponent {
     // The 3D view: made when it is turned to (three.js loads then), let go of when it is turned from
     effect(onCleanup => {
       const replay = this.replay();
-      const canvas = this.stage()?.nativeElement;
+      // The view's own canvas: not there yet just after a turn to the view, and the scene is made once it is
+      const canvas = (this.view() === 'theater' ? this.theaterStage() : this.stage())?.nativeElement;
       if (this.view() === '2d' || !replay || !canvas) return;
       let gone = false;
       let made: ReplayScene | null = null;
@@ -186,6 +189,9 @@ export class MatchReplayComponent {
         }
         made = scene;
         this.scene.set(scene);
+      }).catch(() => {
+        // No WebGL here, or the view's code did not load: say so rather than leave an empty box
+        if (!gone) this.sceneLost.set(true);
       });
       onCleanup(() => {
         gone = true;

@@ -39,6 +39,37 @@ public interface ICourtRenderer
     Task<byte[]> FileAsync(string renderID, CancellationToken ct);
 }
 
+/// <summary>
+/// What the film job waits on between its runs, so that a map that can't be fetched or read, or a render service that
+/// takes no court jobs, is not asked again every few minutes. Kept in memory: after a restart each is tried once more.
+/// </summary>
+public sealed class CourtWaits
+{
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, DateTime> _maps = new();
+    private long _rendererDue;
+
+    /// <summary>Leaves a map's version alone until <paramref name="until"/>.</summary>
+    public void Wait(Guid mapVersionID, DateTime until) => _maps[mapVersionID] = until;
+
+    /// <summary>The map versions left alone at <paramref name="now"/>.</summary>
+    public List<Guid> Waiting(DateTime now)
+    {
+        foreach (var (version, until) in _maps)
+        {
+            if (until <= now)
+                _maps.TryRemove(version, out _);
+        }
+        return [.. _maps.Keys];
+    }
+
+    /// <summary>When the render service is asked for a court again; it is, until one run found it takes none.</summary>
+    public DateTime RendererDue
+    {
+        get => new(Interlocked.Read(ref _rendererDue), DateTimeKind.Utc);
+        set => Interlocked.Exchange(ref _rendererDue, value.Ticks);
+    }
+}
+
 /// <summary>What a run did about the courts' models.</summary>
 public sealed class MapCourtModelsReport
 {
@@ -58,6 +89,7 @@ public sealed class MapCourtModelSource(
     GrifballContext context,
     IFilmChunkDownloader downloader,
     ICourtRenderer renderer,
+    CourtWaits waits,
     IOptions<MatchFilmsOptions> options,
     TimeProvider time,
     ILogger<MapCourtModelSource> logger)
@@ -81,37 +113,53 @@ public sealed class MapCourtModelSource(
         foreach (var model in rendering)
         {
             ct.ThrowIfCancellationRequested();
-            var now = time.GetUtcNow().UtcDateTime;
-            try
-            {
-                var status = await renderer.GetAsync(model.RenderID, ct);
-                if (status.State == CourtRenderState.Done)
-                {
-                    model.Finish(now, await renderer.FileAsync(model.RenderID, ct), status.Placed, status.Skipped);
-                    report.Finished++;
-                }
-                else if (status.State != CourtRenderState.Pending || now - model.RequestedAt > _options.CourtModelTimeout)
-                {
-                    var why = status.State switch
-                    {
-                        CourtRenderState.Failed => status.Error ?? "the render failed",
-                        CourtRenderState.Unknown => "the render service no longer knows the job",
-                        _ => $"the render took longer than {_options.CourtModelTimeout}",
-                    };
-                    model.Fail(now, why, now + _options.CourtModelRetryAfter);
-                    report.Failed++;
-                    logger.LogWarning("The court model of map {AssetID} version {VersionID} failed: {Error}", model.MapAssetID, model.MapVersionID, why);
-                }
-            }
-            catch (Exception e) when (e is HttpRequestException or IOException or InvalidOperationException || (e is OperationCanceledException && !ct.IsCancellationRequested))
-            {
-                // The render service not answering: looked in on again next run
-                logger.LogWarning("Could not look in on the court model of map {AssetID}: {Error}", model.MapAssetID, e.GetType().Name);
-                report.NoRenderer = true;
-            }
+            await LookInOnAsync(report, model, ct);
             await context.SaveChangesAsync(ct);
         }
         context.ChangeTracker.Clear();
+    }
+
+    /// <summary>Where one model's render stands, taken down on it.</summary>
+    private async Task LookInOnAsync(MapCourtModelsReport report, MapCourtModel model, CancellationToken ct)
+    {
+        var now = time.GetUtcNow().UtcDateTime;
+        try
+        {
+            var status = await renderer.GetAsync(model.RenderID, ct);
+            if (status.State == CourtRenderState.Done)
+            {
+                model.Finish(now, await renderer.FileAsync(model.RenderID, ct), status.Placed, status.Skipped);
+                report.Finished++;
+            }
+            else if (status.State != CourtRenderState.Pending || TimedOut(model, now))
+            {
+                Fail(report, model, now, status.State switch
+                {
+                    CourtRenderState.Failed => string.IsNullOrWhiteSpace(status.Error) ? "the render failed" : status.Error,
+                    CourtRenderState.Unknown => "the render service no longer knows the job",
+                    _ => $"the render took longer than {_options.CourtModelTimeout}",
+                });
+            }
+        }
+        catch (Exception e) when (e is HttpRequestException or IOException or InvalidOperationException or System.Text.Json.JsonException
+            || (e is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            // The render service not answering, or not handing its file over: looked in on again next run, but not for good
+            logger.LogWarning("Could not look in on the court model of map {AssetID}: {Error}", model.MapAssetID, e.GetType().Name);
+            if (TimedOut(model, now))
+                Fail(report, model, now, $"the render service gave no model in {_options.CourtModelTimeout}");
+            else
+                report.NoRenderer = true;
+        }
+    }
+
+    private bool TimedOut(MapCourtModel model, DateTime now) => now - model.RequestedAt > _options.CourtModelTimeout;
+
+    private void Fail(MapCourtModelsReport report, MapCourtModel model, DateTime now, string why)
+    {
+        model.Fail(now, why, now + _options.CourtModelRetryAfter);
+        report.Failed++;
+        logger.LogWarning("The court model of map {AssetID} version {VersionID} failed: {Error}", model.MapAssetID, model.MapVersionID, why);
     }
 
     /// <summary>Asks for the models of the maps that have none yet, or whose failed one is due again.</summary>
@@ -120,9 +168,17 @@ public sealed class MapCourtModelSource(
         if (report.NoRenderer)
             return;
         var now = time.GetUtcNow().UtcDateTime;
+        if (waits.RendererDue > now)
+        {
+            // It took no court job a while ago: not sent a map file every run to find out again
+            report.NoRenderer = true;
+            return;
+        }
+        var waiting = waits.Waiting(now);
         // A map some replay has a court for, with no model row, or a failed one that is due
         var maps = await context.MatchFilms
             .Where(f => f.Replay != null && f.Replay.Court != null && f.Replay.MapAssetID != null && f.Replay.MapVersionID != null)
+            .Where(f => !waiting.Contains(f.Replay!.MapVersionID!.Value))
             .Select(f => new { AssetID = f.Replay!.MapAssetID!.Value, VersionID = f.Replay.MapVersionID!.Value })
             .Distinct()
             .Where(m => !context.MapCourtModels.Any(c => c.MapAssetID == m.AssetID && c.MapVersionID == m.VersionID
@@ -137,6 +193,7 @@ public sealed class MapCourtModelSource(
             var file = await FetchMapAsync(map.AssetID, map.VersionID, ct);
             if (file is null)
             {
+                waits.Wait(map.VersionID, now + _options.RetryFailedAfter);
                 report.Failed++;
                 continue;
             }
@@ -155,6 +212,7 @@ public sealed class MapCourtModelSource(
             if (renderID is null)
             {
                 // No court export there (yet), or no answer: nothing recorded, every map stays due
+                waits.RendererDue = now + _options.RetryFailedAfter;
                 report.NoRenderer = true;
                 return;
             }
@@ -261,6 +319,12 @@ public sealed class HttpCourtRenderer(HttpClient http, IOptions<MatchFilmsOption
     }
 
     public async Task<byte[]> FileAsync(string renderID, CancellationToken ct)
+    {
+        using var limit = FilmChunkDownloader.Limit(http, ct);
+        return await ModelAsync(renderID, limit.Token);
+    }
+
+    private async Task<byte[]> ModelAsync(string renderID, CancellationToken ct)
     {
         using var response = await http.GetAsync($"courts/{Uri.EscapeDataString(renderID)}/file", HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode();

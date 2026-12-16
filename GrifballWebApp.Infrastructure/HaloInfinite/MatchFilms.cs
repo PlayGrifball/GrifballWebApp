@@ -39,6 +39,11 @@ public class MatchFilmsOptions
     public int MaxChunks { get; set; } = 2000;
     /// <summary>Replays one run gives their court (a map's file is fetched once for all the replays on it).</summary>
     public int CourtsPerRun { get; set; } = 50;
+    /// <summary>
+    /// How long after a match "no such film" is taken as "not yet": until then the match is asked about again (a film
+    /// can come late, and an answer on the way can be a 404 that is not Halo's).
+    /// </summary>
+    public TimeSpan UnavailableAfter { get; set; } = TimeSpan.FromDays(2);
     /// <summary>The largest map file read for its court.</summary>
     public int MaxMapBytes { get; set; } = 32 * 1024 * 1024;
     /// <summary>Whether the courts' 3D models (the theater view's) are asked of the render service.</summary>
@@ -117,7 +122,25 @@ public sealed class FilmChunkDownloader(HttpClient http) : IFilmChunkDownloader
     /// <summary>Where Halo keeps a map version's file: built from its two IDs alone, so no other address is asked.</summary>
     public static Uri MapAddress(Guid assetID, Guid versionID) => new($"https://{Host}/ugcstorage/map/{assetID:D}/{versionID:D}/map.mvar");
 
+    /// <summary>
+    /// A token that also ends when the whole download has taken the client's timeout: with the headers read first,
+    /// HttpClient's own timeout stops at them, and a body that stalls would hold the job for good.
+    /// </summary>
+    public static CancellationTokenSource Limit(HttpClient http, CancellationToken ct)
+    {
+        var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        if (http.Timeout > TimeSpan.Zero)
+            limit.CancelAfter(http.Timeout);
+        return limit;
+    }
+
     public async Task<byte[]> DownloadMapAsync(Guid assetID, Guid versionID, int maxBytes, CancellationToken ct)
+    {
+        using var limit = Limit(http, ct);
+        return await MapAsync(assetID, versionID, maxBytes, limit.Token);
+    }
+
+    private async Task<byte[]> MapAsync(Guid assetID, Guid versionID, int maxBytes, CancellationToken ct)
     {
         using var response = await http.GetAsync(MapAddress(assetID, versionID), HttpCompletionOption.ResponseHeadersRead, ct);
         if (!response.IsSuccessStatusCode)
@@ -143,6 +166,12 @@ public sealed class FilmChunkDownloader(HttpClient http) : IFilmChunkDownloader
     {
         if (!IsFilmStorage(url))
             throw new InvalidOperationException("The chunk's address isn't in Halo's film storage");
+        using var limit = Limit(http, ct);
+        return await ChunkAsync(url, size, limit.Token);
+    }
+
+    private async Task<byte[]> ChunkAsync(Uri url, int size, CancellationToken ct)
+    {
         using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
         if (!response.IsSuccessStatusCode)
             throw new InvalidOperationException($"The chunk's address answered {(int)response.StatusCode}");
@@ -329,6 +358,7 @@ public sealed class MatchFilmSource(
     IHaloInfiniteClient halo,
     IFilmChunkDownloader downloader,
     IFilmDecoder decoder,
+    CourtWaits waits,
     IOptions<MatchFilmsOptions> options,
     TimeProvider time,
     ILogger<MatchFilmSource> logger)
@@ -361,11 +391,11 @@ public sealed class MatchFilmSource(
             .Where(m => !context.MatchFilms.Any(f => f.MatchID == m.MatchID && (f.State != MatchFilmState.Failed || f.RetryAfter > now)))
             .OrderByDescending(m => m.EndTime ?? m.StartTime)
             .ThenBy(m => m.MatchID)
-            .Select(m => m.MatchID)
+            .Select(m => new { m.MatchID, Played = m.EndTime ?? m.StartTime })
             .Take(Math.Max(0, _options.MatchesPerRun))
             .ToListAsync(ct);
 
-        foreach (var matchID in due)
+        foreach (var (matchID, played) in due.Select(m => (m.MatchID, m.Played)))
         {
             ct.ThrowIfCancellationRequested();
             var film = await context.MatchFilms.FirstOrDefaultAsync(f => f.MatchID == matchID, ct);
@@ -377,7 +407,11 @@ public sealed class MatchFilmSource(
                 return;
             }
             report.Fetched++;
-            Record(report, matchID, film, outcome, time.GetUtcNow().UtcDateTime);
+            var recorded = time.GetUtcNow().UtcDateTime;
+            // "No such film" soon after the match is "not yet": asked again, and only later taken as Halo's last word
+            if (outcome is Fetch.None && recorded - played < _options.UnavailableAfter)
+                outcome = new Fetch.Problem("Halo has no film of the match yet");
+            Record(report, matchID, film, outcome, recorded);
             await context.SaveChangesAsync(ct);
             // A film's chunks are megabytes: don't hold them for the rest of the run
             context.ChangeTracker.Clear();
@@ -562,12 +596,16 @@ public sealed class MatchFilmSource(
     /// <summary>
     /// Gives the replays that have none their court: the newest first, a map at a time. A map another replay already has
     /// the court of is not read again; otherwise its file is fetched from Halo's map storage and read by the decoder. A
-    /// map that can't be fetched or read is left for the next run.
+    /// map that can't be fetched or read is left for a later run (<see cref="MatchFilmsOptions.RetryFailedAfter"/> on).
     /// </summary>
     private async Task CourtsAsync(MatchFilmsReport report, CancellationToken ct)
     {
+        var now = time.GetUtcNow().UtcDateTime;
+        // A map that could not be fetched or read is not tried again every run
+        var waiting = waits.Waiting(now);
         var due = await context.MatchFilms
             .Where(f => f.Replay != null && f.Replay.MapAssetID != null && f.Replay.MapVersionID != null && f.Replay.Court == null)
+            .Where(f => !waiting.Contains(f.Replay!.MapVersionID!.Value))
             .OrderByDescending(f => f.Match.EndTime ?? f.Match.StartTime)
             .ThenBy(f => f.MatchID)
             .Select(f => new { f.MatchID, AssetID = f.Replay!.MapAssetID!.Value, VersionID = f.Replay.MapVersionID!.Value })
@@ -585,6 +623,7 @@ public sealed class MatchFilmSource(
                 ?? await ReadCourtAsync(assetID, versionID, ct);
             if (court is null)
             {
+                waits.Wait(versionID, now + _options.RetryFailedAfter);
                 report.CourtsFailed++;
                 continue;
             }

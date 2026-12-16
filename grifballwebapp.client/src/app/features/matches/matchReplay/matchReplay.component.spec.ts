@@ -19,6 +19,8 @@ describe('MatchReplayComponent', () => {
   let scenes: jasmine.SpyObj<ReplayScene>[];
   /** Tells the newest scene's maker that the browser took its WebGL away. */
   let loseScene: () => void;
+  /** Set: the scene cannot be made (no WebGL). */
+  let noScene = false;
   /** When set, a scene is made only once this is resolved. */
   let whenMade: Promise<void> | null;
   /** When set, what a scene answers once a Spartan's model is in (or could not be shown); otherwise it is in at once. */
@@ -28,6 +30,7 @@ describe('MatchReplayComponent', () => {
     scenes = [];
     whenMade = null;
     whenShown = null;
+    noScene = false;
     TestBed.configureTestingModule({
       imports: [MatchReplayComponent],
       providers: [
@@ -37,6 +40,7 @@ describe('MatchReplayComponent', () => {
           provide: REPLAY_SCENE,
           useValue: async (_canvas: HTMLCanvasElement, _replay: unknown, court: unknown, _colors: unknown, lost: () => void) => {
             await whenMade;
+            if (noScene) throw new Error('no WebGL');
             sceneCourts.push(court);
             const scene = jasmine.createSpyObj<ReplayScene>('ReplayScene', ['show', 'look', 'spartan', 'court', 'dispose']);
             scene.court.and.resolveTo(true);
@@ -289,6 +293,34 @@ describe('MatchReplayComponent', () => {
     expect(scenes[0].look).toHaveBeenCalledWith('orbit', 0);
   });
 
+  it('gives the theater a canvas of its own, not the one the 3D view let go of', async () => {
+    await load();
+    await to3d();
+    const first = element().querySelector('canvas.mr-stage');
+
+    button('Theater').click();
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve));
+    fixture.detectChanges();
+
+    const second = element().querySelector('canvas.mr-stage');
+    expect(second).not.toBeNull();
+    expect(second).not.toBe(first);
+    expect(scenes).toHaveSize(2);
+  });
+
+  it('says so when the 3D view cannot be made at all', async () => {
+    noScene = true;
+    await load();
+    button('3D').click();
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve));
+    fixture.detectChanges();
+
+    expect(text('[role=alert]')).toContain('The 2D view still works');
+    expect(scenes).toHaveSize(0);
+  });
+
   it('stands the players in the map\'s real court in the theater, when it has a model', async () => {
     fixture.componentRef.setInput('courtModel', '/api/maps/a/b/court-model');
     await load();
@@ -409,7 +441,7 @@ describe('MatchReplayComponent', () => {
 
     loseScene();
     fixture.detectChanges();
-    expect(text('[role=alert]')).toContain('ran out of graphics memory');
+    expect(text('[role=alert]')).toContain('no graphics memory');
     expect(element().querySelector('canvas.mr-stage')).toBeNull();
 
     button('2D').click();

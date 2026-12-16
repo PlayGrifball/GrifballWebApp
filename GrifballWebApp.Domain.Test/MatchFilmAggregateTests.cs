@@ -8,6 +8,7 @@ namespace GrifballWebApp.Domain.Test;
 /// alone, which refuse the moves no film makes.
 /// </summary>
 [TestFixture]
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 [Parallelizable(ParallelScope.All)]
 public class MatchFilmAggregateTests
 {

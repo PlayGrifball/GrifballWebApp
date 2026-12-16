@@ -65,7 +65,8 @@ Without the decoder (a development machine), films are still saved; the job's su
 | `MatchFilms:Enabled` | `true` | Whether the job fetches or decodes anything |
 | `MatchFilms:MatchesPerRun` | 4 | Films one run fetches |
 | `MatchFilms:DecodesPerRun` | 12 | Saved films one run decodes |
-| `MatchFilms:RetryFailedAfter` | 1 hour | When a failed fetch is tried again |
+| `MatchFilms:RetryFailedAfter` | 1 hour | When a failed fetch is tried again; also how long a map that could not be fetched or read, or a render service that took no court job, is left alone (kept in memory: a restart tries once more) |
+| `MatchFilms:UnavailableAfter` | 2 days | How long after a match "no such film" is taken as "not yet" and asked again, before it is Halo's last word |
 | `MatchFilms:RetryRecordingAfter` | 10 minutes | When a film Halo is still writing is asked for again |
 | `MatchFilms:DecoderPath` | `film-replay` | The decoder's file: a name on the PATH, or a path |
 | `MatchFilms:DecodeTimeout` | 2 minutes | A decode that takes longer fails |
