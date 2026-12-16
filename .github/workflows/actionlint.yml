@@ -32,6 +32,16 @@ jobs:
         with:
           persist-credentials: false
 
+      # Docker Hub answers 429 to anonymous pulls from the runners' shared addresses: the Docker daemon (and BuildKit,
+      # through the output below) pulls through Google's mirror, and logs in to Docker Hub when the repository has its
+      # secrets (a fork's PR has none)
+      - name: Docker Hub mirror
+        id: mirror
+        uses: PlayGrifball/setup-docker-mirror@3f898f4f1127771b02acadecebf0cc37ae49cebf
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
       - name: actionlint
         uses: docker://rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
         with:

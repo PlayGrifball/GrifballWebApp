@@ -49,11 +49,22 @@ jobs:
           persist-credentials: false
           sparse-checkout: .github/scripts
 
+      # Docker Hub answers 429 to anonymous pulls from the runners' shared addresses: the Docker daemon (and BuildKit,
+      # through the output below) pulls through Google's mirror, and logs in to Docker Hub when the repository has its
+      # secrets (a fork's PR has none)
+      - name: Docker Hub mirror
+        id: mirror
+        uses: PlayGrifball/setup-docker-mirror@3f898f4f1127771b02acadecebf0cc37ae49cebf
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           # Google's mirror of Docker Hub, the same BuildKit digest as docker-publish.yml: Docker Hub answers 429 to anonymous pulls
           driver-opts: image=mirror.gcr.io/moby/buildkit:v0.34.2@sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe
+          buildkitd-config-inline: ${{ steps.mirror.outputs.buildkitd-config }}
 
       - name: Log into registry ${{ env.REGISTRY }}
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0

@@ -70,6 +70,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Docker Hub answers 429 to anonymous pulls from the runners' shared addresses: the Docker daemon (and BuildKit,
+      # through the output below) pulls through Google's mirror, and logs in to Docker Hub when the repository has its
+      # secrets (a fork's PR has none)
+      - name: Docker Hub mirror
+        id: mirror
+        uses: PlayGrifball/setup-docker-mirror@3f898f4f1127771b02acadecebf0cc37ae49cebf
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
       - name: Build in Alpine
         run: |
           mkdir out

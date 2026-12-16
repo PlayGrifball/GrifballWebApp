@@ -11,7 +11,7 @@
 # with Buildx, and emulation for each platform this machine can't run (the script says how).
 # Env: PLATFORMS (default linux/amd64,linux/arm64); OCI_OUT, to also write the image there as an OCI layout tarball (from
 # the same builder, nothing rebuilt), for diff-oci.py; COMPARE=false, to skip the comparison with the published image.
-# Writes digest= to $GITHUB_OUTPUT when it's set.
+# BUILDKITD_CONFIG: a buildkitd.toml's text for the builder (reproducible.yml's Docker Hub mirror). Writes digest= to $GITHUB_OUTPUT when it's set.
 set -euo pipefail
 
 image=${1:?usage: $0 <client|server> [master commit]}
@@ -31,8 +31,16 @@ if [[ "$image" = server ]]; then
 fi
 
 builder="rebuild-$$"
-docker buildx create --name "$builder" --driver docker-container --driver-opt "image=$buildkit" > /dev/null
-trap 'docker buildx rm -f "$builder" > /dev/null 2>&1 || true' EXIT
+# BUILDKITD_CONFIG, when set, is a buildkitd.toml's text (CI's: a mirror of Docker Hub for the Dockerfiles' FROM pulls).
+# Where the base images come from doesn't change the image.
+config=()
+configfile=$(mktemp)
+if [[ -n "${BUILDKITD_CONFIG:-}" ]]; then
+  printf '%s\n' "$BUILDKITD_CONFIG" > "$configfile"
+  config=(--buildkitd-config "$configfile")
+fi
+docker buildx create --name "$builder" --driver docker-container --driver-opt "image=$buildkit" "${config[@]}" > /dev/null
+trap 'docker buildx rm -f "$builder" > /dev/null 2>&1 || true; rm -f "$configfile"' EXIT
 supported=$(docker buildx inspect --bootstrap "$builder" | sed -n -E 's/^Platforms:[[:space:]]*//p')
 for platform in ${platforms//,/ }; do
   if ! grep -qE "(^|[ ,])$platform(\*)?(,|$)" <<< "$supported"; then
