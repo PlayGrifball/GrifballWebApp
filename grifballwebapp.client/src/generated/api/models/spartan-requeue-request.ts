@@ -6,5 +6,5 @@
  * Which finished renders to requeue: those without this file (one of GrifballWebApp.Application.Spartan.SpartanService.FileNames), or all of them when it is null.
  */
 export interface SpartanRequeueRequest {
-  missingFile: string | null;
+  missingFile?: string | null;
 }

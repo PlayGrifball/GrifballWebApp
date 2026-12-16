@@ -24195,9 +24195,6 @@
         "description": "How far a render has got: how many of its pictures and models are made."
       },
       "SpartanRequeueRequest": {
-        "required": [
-          "missingFile"
-        ],
         "type": "object",
         "properties": {
           "missingFile": {
