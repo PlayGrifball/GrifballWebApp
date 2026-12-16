@@ -3,10 +3,10 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace GrifballWebApp.Migrations.Postgres.Migrations;
+namespace GrifballWebApp.Migrations.Sqlite.Migrations;
 
 /// <inheritdoc />
-public partial class _20261215223947_MatchFilms : Migration
+public partial class _20261216014404_MatchFilms : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -16,28 +16,28 @@ public partial class _20261215223947_MatchFilms : Migration
             schema: "Infinite",
             columns: table => new
             {
-                MatchID = table.Column<Guid>(type: "uuid", nullable: false),
-                State = table.Column<int>(type: "integer", nullable: false),
-                CheckedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
-                Attempts = table.Column<int>(type: "integer", nullable: false),
-                RetryAfter = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
-                Error = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: true, collation: "case_insensitive"),
-                SavedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
-                MajorVersion = table.Column<int>(type: "integer", nullable: true),
-                MinorVersion = table.Column<int>(type: "integer", nullable: true),
-                LengthMs = table.Column<int>(type: "integer", nullable: true),
-                ChunkCount = table.Column<int>(type: "integer", nullable: false),
-                Bytes = table.Column<long>(type: "bigint", nullable: false),
-                ReplayState = table.Column<int>(type: "integer", nullable: false),
-                Decoder = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true, collation: "case_insensitive"),
-                DecodedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
-                ReplayError = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: true, collation: "case_insensitive")
+                MatchID = table.Column<Guid>(type: "TEXT", nullable: false),
+                State = table.Column<int>(type: "INTEGER", nullable: false),
+                CheckedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
+                Attempts = table.Column<int>(type: "INTEGER", nullable: false),
+                RetryAfter = table.Column<DateTime>(type: "TEXT", nullable: true),
+                Error = table.Column<string>(type: "TEXT", maxLength: 500, nullable: true, collation: "NOCASE"),
+                SavedAt = table.Column<DateTime>(type: "TEXT", nullable: true),
+                MajorVersion = table.Column<int>(type: "INTEGER", nullable: true),
+                MinorVersion = table.Column<int>(type: "INTEGER", nullable: true),
+                LengthMs = table.Column<int>(type: "INTEGER", nullable: true),
+                ChunkCount = table.Column<int>(type: "INTEGER", nullable: false),
+                Bytes = table.Column<long>(type: "INTEGER", nullable: false),
+                ReplayState = table.Column<int>(type: "INTEGER", nullable: false),
+                Decoder = table.Column<string>(type: "TEXT", maxLength: 100, nullable: true, collation: "NOCASE"),
+                DecodedAt = table.Column<DateTime>(type: "TEXT", nullable: true),
+                ReplayError = table.Column<string>(type: "TEXT", maxLength: 500, nullable: true, collation: "NOCASE")
             },
             constraints: table =>
             {
                 table.PrimaryKey("PK_MatchFilms", x => x.MatchID);
-                table.CheckConstraint("CK_Infinite_MatchFilms_KnownReplayState", "\"ReplayState\" IN (0, 1, 2, 3)");
-                table.CheckConstraint("CK_Infinite_MatchFilms_KnownState", "\"State\" IN (1, 2, 3)");
+                table.CheckConstraint("CK_Infinite_MatchFilms_KnownReplayState", "ReplayState IN (0, 1, 2, 3)");
+                table.CheckConstraint("CK_Infinite_MatchFilms_KnownState", "State IN (1, 2, 3)");
                 table.ForeignKey(
                     name: "FK_MatchFilms_Matches_MatchID",
                     column: x => x.MatchID,
@@ -52,10 +52,10 @@ public partial class _20261215223947_MatchFilms : Migration
             schema: "Infinite",
             columns: table => new
             {
-                MatchID = table.Column<Guid>(type: "uuid", nullable: false),
-                Index = table.Column<int>(type: "integer", nullable: false),
-                ChunkType = table.Column<int>(type: "integer", nullable: false),
-                Content = table.Column<byte[]>(type: "bytea", nullable: false)
+                MatchID = table.Column<Guid>(type: "TEXT", nullable: false),
+                Index = table.Column<int>(type: "INTEGER", nullable: false),
+                ChunkType = table.Column<int>(type: "INTEGER", nullable: false),
+                Content = table.Column<byte[]>(type: "BLOB", nullable: false)
             },
             constraints: table =>
             {
@@ -74,12 +74,13 @@ public partial class _20261215223947_MatchFilms : Migration
             schema: "Infinite",
             columns: table => new
             {
-                MatchID = table.Column<Guid>(type: "uuid", nullable: false),
-                Format = table.Column<int>(type: "integer", nullable: false),
-                Content = table.Column<byte[]>(type: "bytea", nullable: false),
-                Length = table.Column<int>(type: "integer", nullable: false),
-                MapAssetID = table.Column<Guid>(type: "uuid", nullable: true),
-                MapVersionID = table.Column<Guid>(type: "uuid", nullable: true)
+                MatchID = table.Column<Guid>(type: "TEXT", nullable: false),
+                Format = table.Column<int>(type: "INTEGER", nullable: false),
+                Content = table.Column<byte[]>(type: "BLOB", nullable: false),
+                Length = table.Column<int>(type: "INTEGER", nullable: false),
+                MapAssetID = table.Column<Guid>(type: "TEXT", nullable: true),
+                MapVersionID = table.Column<Guid>(type: "TEXT", nullable: true),
+                Court = table.Column<string>(type: "TEXT", maxLength: 16000, nullable: true, collation: "NOCASE")
             },
             constraints: table =>
             {
@@ -104,6 +105,12 @@ public partial class _20261215223947_MatchFilms : Migration
             schema: "Infinite",
             table: "MatchFilms",
             columns: new[] { "State", "RetryAfter" });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_MatchReplays_MapAssetID_MapVersionID",
+            schema: "Infinite",
+            table: "MatchReplays",
+            columns: new[] { "MapAssetID", "MapVersionID" });
     }
 
     /// <inheritdoc />

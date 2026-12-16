@@ -293,7 +293,9 @@ describe('MatchReplayComponent', () => {
     expect(element().querySelector('.mr-spartans')).toBeNull();
 
     button('Theater').click();
-    await fixture.whenStable();
+    fixture.detectChanges();
+    // The Spartans are being looked for, so the page is not at rest yet: only the scene's making is waited for
+    await new Promise(resolve => setTimeout(resolve));
     fixture.detectChanges();
     // Another view, another scene: the 3D one is let go of
     expect(scenes[0].dispose).toHaveBeenCalledTimes(1);

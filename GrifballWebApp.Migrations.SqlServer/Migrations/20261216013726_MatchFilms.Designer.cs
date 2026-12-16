@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace GrifballWebApp.Migrations.SqlServer.Migrations;
 
 [DbContext(typeof(GrifballContext))]
-[Migration("20261216004218_MatchReplayCourt")]
-partial class _20261216004218_MatchReplayCourt
+[Migration("20261216013726_MatchFilms")]
+partial class _20261216013726_MatchFilms
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)

@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace GrifballWebApp.Migrations.Postgres.Migrations;
 
 [DbContext(typeof(GrifballContext))]
-[Migration("20261216004431_MatchReplayCourt")]
-partial class _20261216004431_MatchReplayCourt
+[Migration("20261216013941_MatchFilms")]
+partial class _20261216013941_MatchFilms
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
