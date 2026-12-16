@@ -282,6 +282,36 @@ describe('createReplayScene', () => {
     scene.dispose();
   });
 
+  it('swings a Spartan\'s legs as they go and bows it through a swing, and leaves one without those bones as posed', async () => {
+    // The triangle with the legs and spine of the game's rig under it
+    const gltf = JSON.parse(atob(triangle.split(',')[1]));
+    gltf.nodes = [{ mesh: 0, children: [1, 3, 5] }, { name: 'b_l_thigh', children: [2] }, { name: 'b_l_calf' },
+      { name: 'b_r_thigh', children: [4] }, { name: 'b_r_calf' }, { name: 'b_spine1' }];
+    const file = sampleReplayFile();
+    // Ana runs 18 ft a second along +x, and swings at tick 1200
+    file.lives[0] = { player: 0, t: [600, 1200], x: [0, 7200], y: [0, 0] };
+    file.actions.melee = [[1200, 0]];
+    const running = readReplay(file);
+    const scene = await createReplayScene(sized(), running, null, colors, none, log(), graphics);
+    expect(await scene.spartan(0, 'data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
+    expect(await scene.spartan(1, triangle)).toBeTrue();
+    const bone = (name: string) => named('player-0').getObjectByName(name)!;
+    const about = (name: string) => 2 * Math.atan2(bone(name).quaternion.z, bone(name).quaternion.w);
+
+    // A quarter of a stride (9 ft) into the life: the left leg furthest forward, the right as far back
+    scene.show(momentsAt(running, 600 + 60 * (2.25 / 18)), null);
+    expect(about('b_l_thigh')).toBeCloseTo(0.75, 4);
+    expect(about('b_r_thigh')).toBeCloseTo(-0.75, 4);
+    // The knee turns with its thigh, and so only by its own bend against it
+    expect(about('b_l_calf')).toBeCloseTo(-0.2, 4);
+    expect(about('b_spine1')).toBeCloseTo(-0.16, 4);
+    // Mid swing the body is bowed further and turned about its upright
+    scene.show(momentsAt(running, 1200 + 60 * 0.225), null);
+    expect(about('b_spine1')).toBeLessThan(-0.5);
+    expect(Math.abs(bone('b_spine1').quaternion.y)).toBeGreaterThan(0.1);
+    scene.dispose();
+  });
+
   it('keeps the figure for a Spartan that cannot be loaded, and for a player it does not know', async () => {
     const warned = log();
     const scene = await createReplayScene(sized(), replay, null, colors, none, warned, graphics);

@@ -78,6 +78,8 @@ export interface ReplayLife {
   z: Float64Array | null,
   /** Null when the film has no aim for the life. */
   yaw: Float64Array | null,
+  /** How far along the ground the player has gone by each sample, in feet. */
+  walked: Float64Array,
 }
 
 export interface ReplayPlayer {
@@ -108,6 +110,8 @@ export interface Replay {
   carries: { player: number, from: number, to: number }[],
   /** The ball lying on the court. */
   loose: { from: number, to: number, x: number, y: number }[],
+  /** Each swing of a hammer (a melee): the tick and who swung, in tick order. */
+  swings: { tick: number, player: number }[],
   /** Each team's score where it changes, in tick order. */
   scores: { tick: number, team: number, score: number }[],
   /** The level the map is built on, when the film names it. */
@@ -127,6 +131,11 @@ export interface PlayerMoment {
   /** Which way they are moving, as an angle like the aim's; null when they stand still. */
   heading: number | null,
   hasBall: boolean,
+  /** How far along the ground they have gone this life, in feet, and how fast they are going, in feet a second. */
+  walked: number,
+  speed: number,
+  /** Seconds since they last swung their hammer, while that is under a second; null otherwise. */
+  swing: number | null,
 }
 
 function sums(column: number[], unit = 1): Float64Array {
@@ -136,6 +145,14 @@ function sums(column: number[], unit = 1): Float64Array {
     value += column[i];
     out[i] = value * unit;
   }
+  return out;
+}
+
+/** How far a path has gone by each of its points. */
+function walked(x: Float64Array, y: Float64Array): Float64Array {
+  const out = new Float64Array(x.length);
+  for (let i = 1; i < x.length; i++)
+    out[i] = out[i - 1] + Math.hypot(x[i] - x[i - 1], y[i] - y[i - 1]);
   return out;
 }
 
@@ -166,12 +183,14 @@ export function readReplay(file: ReplayFile): Replay {
     const player = players.get(life.player);
     if (!player || life.t.length < 2) continue;
     const samples = life.t.length;
+    const [x, y] = [sums(life.x, position), sums(life.y, position)];
     player.lives.push({
       player: life.player,
       death: life.death,
       t: sums(life.t),
-      x: sums(life.x, position),
-      y: sums(life.y, position),
+      x,
+      y,
+      walked: walked(x, y),
       z: whole(life.z, samples) ? sums(life.z, position) : null,
       yaw: whole(life.yaw, samples) ? scaled(life.yaw, file.units.angle) : null,
     });
@@ -191,6 +210,7 @@ export function readReplay(file: ReplayFile): Replay {
     kills: file.kills,
     carries: file.ball.carries.map(([player, from, to]) => ({ player, from, to })),
     loose: file.ball.loose.map(l => ({ from: l.from, to: l.to ?? file.film.end, x: l.at[0], y: l.at[1] })),
+    swings: file.actions.melee.map(([tick, player]) => ({ tick, player })).sort((a, b) => a.tick - b.tick),
     scores: file.score.teams.map(([tick, team, score]) => ({ tick, team, score })).sort((a, b) => a.tick - b.tick),
     level: file.map.level ?? null,
     lowEnd: lowEnd(sorted),
@@ -255,7 +275,8 @@ export function momentsAt(replay: Replay, tick: number): PlayerMoment[] {
     const fraction = span > 0 ? (tick - life.t[i]) / span : 0;
     const between = (column: Float64Array) => column[i] + (column[next] - column[i]) * fraction;
     const [alongX, alongY] = [life.x[next] - life.x[i], life.y[next] - life.y[i]];
-    const moving = span > 0 && Math.hypot(alongX, alongY) / span * replay.tickRate >= movingSpeed;
+    const speed = span > 0 ? Math.hypot(alongX, alongY) / span * replay.tickRate : 0;
+    const moving = speed >= movingSpeed;
     out.push({
       player,
       x: between(life.x),
@@ -264,9 +285,28 @@ export function momentsAt(replay: Replay, tick: number): PlayerMoment[] {
       yaw: life.yaw ? turn(life.yaw[i], life.yaw[next], fraction) : null,
       heading: moving ? Math.atan2(alongY, alongX) : null,
       hasBall: carrier === player.id,
+      walked: between(life.walked),
+      speed,
+      swing: swingAt(replay, player.id, tick),
     });
   }
   return out;
+}
+
+/** Seconds since a player last swung, at a tick, while under a second; null otherwise. */
+export function swingAt(replay: Replay, player: number, tick: number): number | null {
+  const from = tick - replay.tickRate;
+  // The swings are in tick order: back from the last at or before this tick
+  let low = 0;
+  let high = replay.swings.length;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (replay.swings[mid].tick <= tick) low = mid + 1;
+    else high = mid;
+  }
+  for (let i = low - 1; i >= 0 && replay.swings[i].tick > from; i--)
+    if (replay.swings[i].player === player) return (tick - replay.swings[i].tick) / replay.tickRate;
+  return null;
 }
 
 /** Who has the ball at a tick: their player ID, or null. */

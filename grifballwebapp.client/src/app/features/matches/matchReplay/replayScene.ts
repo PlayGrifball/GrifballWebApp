@@ -4,12 +4,21 @@ import { HudColors } from '@shared/charts/hudColors';
 import { applyEnergySwords, boundsOf, keepInView, PHONE_WIDTH, releaseModel, SceneGraphicsFactory, shrinkTextures, webglGraphics } from '../../players';
 import { PlayerMoment, Replay, ReplayCourt } from './replayFile';
 import { teamColor } from './replayCourt';
+import { Gait, gaitAt } from './replayGait';
 
 type Three = typeof import('three');
 type Object3D = InstanceType<Three['Object3D']>;
 type Group = InstanceType<Three['Group']>;
 type Mesh = InstanceType<Three['Mesh']>;
 type Box3 = InstanceType<Three['Box3']>;
+type Quaternion = InstanceType<Three['Quaternion']>;
+
+/** A bone the scene moves, with how the model's stance holds it. */
+interface Joint { bone: Object3D, parent: Object3D, rest: Quaternion }
+/** The bones of a Spartan that its gait moves. */
+interface Rig { model: Object3D, leftThigh: Joint, leftKnee: Joint, rightThigh: Joint, rightKnee: Joint, spine: Joint }
+/** The game's names for them. */
+const rigBones = { leftThigh: 'b_l_thigh', leftKnee: 'b_l_calf', rightThigh: 'b_r_thigh', rightKnee: 'b_r_calf', spine: 'b_spine1' } as const;
 type Vector3 = InstanceType<Three['Vector3']>;
 
 /** Meters a foot: the film's positions are feet, the scene's meters (a Spartan's model is in meters). */
@@ -183,7 +192,7 @@ export const createReplayScene = async (
   const gold = keep(new THREE.MeshStandardMaterial({ color: colors.gold, emissive: colors.gold, emissiveIntensity: 0.4, roughness: 0.4 }));
   const visorShape = keep(new THREE.BoxGeometry(figureRadius * 0.7, 0.22, figureRadius * 1.3));
   const visorLook = flat(colors.heading);
-  interface Actor { group: Group, figure: Object3D, carrier: Object3D, model: Group | null }
+  interface Actor { group: Group, figure: Object3D, carrier: Object3D, model: Group | null, rig: Rig | null }
   const actors = new Map<number, Actor>();
   for (const player of replay.players) {
     const color = teamColor(colors, player.team);
@@ -208,7 +217,7 @@ export const createReplayScene = async (
     group.add(figure, ring, carrier, nameTag(THREE, player.name, colors, keep));
     group.visible = false;
     scene.add(group);
-    actors.set(player.id, { group, figure, carrier, model: null });
+    actors.set(player.id, { group, figure, carrier, model: null, rig: null });
   }
   const ball = new THREE.Mesh(keep(new THREE.SphereGeometry(ballRadius, 20, 12)), gold);
   ball.name = 'ball';
@@ -328,6 +337,40 @@ export const createReplayScene = async (
       group.rotation.y = group.position.x < center.x ? 0 : Math.PI;
   };
 
+  /** The bones a model's gait moves, as its stance holds them now; null for a model without them (it stays as posed). */
+  const rigOf = (model: Object3D): Rig | null => {
+    const joint = (name: string): Joint | null => {
+      const bone = model.getObjectByName(name);
+      return bone?.parent ? { bone, parent: bone.parent, rest: bone.quaternion.clone() } : null;
+    };
+    const [leftThigh, leftKnee, rightThigh, rightKnee, spine] =
+      [joint(rigBones.leftThigh), joint(rigBones.leftKnee), joint(rigBones.rightThigh), joint(rigBones.rightKnee), joint(rigBones.spine)];
+    return leftThigh && leftKnee && rightThigh && rightKnee && spine ? { model, leftThigh, leftKnee, rightThigh, rightKnee, spine } : null;
+  };
+  const across = new THREE.Vector3();
+  const upright = new THREE.Vector3(0, 1, 0);
+  const facing = new THREE.Quaternion();
+  const scratch = { parent: new THREE.Quaternion(), turned: new THREE.Quaternion(), also: new THREE.Quaternion() };
+  /** Turns a bone from its stance by an angle about the Spartan's side-to-side axis, then (the body, in a swing) about the upright. */
+  const turnJoint = (joint: Joint, angle: number, twist = 0) => {
+    joint.parent.getWorldQuaternion(scratch.parent);
+    scratch.turned.setFromAxisAngle(across, angle);
+    if (twist !== 0) scratch.turned.premultiply(scratch.also.setFromAxisAngle(upright, twist));
+    joint.bone.quaternion.copy(scratch.parent).invert().multiply(scratch.turned).multiply(scratch.parent).multiply(joint.rest);
+  };
+  /** Holds a Spartan's body as its gait says. Its front is +x, so its side-to-side axis is its own z. */
+  const pose = (rig: Rig, gait: Gait) => {
+    rig.model.getWorldQuaternion(facing);
+    across.set(0, 0, 1).applyQuaternion(facing);
+    // The body bows forward (the other way about that axis from a leg swinging forward)
+    turnJoint(rig.spine, -gait.lean, gait.twist);
+    // A thigh before its knee: the knee bends from where the thigh now is
+    turnJoint(rig.leftThigh, gait.leftThigh);
+    turnJoint(rig.leftKnee, gait.leftKnee);
+    turnJoint(rig.rightThigh, gait.rightThigh);
+    turnJoint(rig.rightKnee, gait.rightKnee);
+  };
+
   const loader = new GLTFLoader();
   let realCourt: Group | null = null;
 
@@ -343,6 +386,7 @@ export const createReplayScene = async (
         const [x, y, z] = toScene(replay, moment.x, moment.y, moment.z);
         actor.group.position.set(x, y, z);
         face(actor.group, moment, back);
+        if (actor.rig) pose(actor.rig, gaitAt(moment.walked, moment.speed, moment.swing));
         actor.carrier.visible = moment.hasBall;
         if (moment.hasBall) {
           carried = true;
@@ -407,6 +451,7 @@ export const createReplayScene = async (
         }
         actor.group.add(model);
         actor.model = model;
+        actor.rig = rigOf(model);
         actor.figure.visible = false;
         return true;
       } catch (error) {

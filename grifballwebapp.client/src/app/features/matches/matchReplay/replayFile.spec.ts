@@ -83,6 +83,27 @@ describe('replayFile', () => {
     expect(momentsAt(readReplay(file), 1200)[0].heading).toBeCloseTo(Math.PI, 5);
   });
 
+it('tells how far a player has gone this life, how fast, and how long since they swung', () => {
+    const file = sampleReplayFile();
+    // Ana swings at tick 1170 and 1190 (Bo at 1195); her path turns a corner: 6 ft along x, then 8 ft along y
+    file.actions.melee = [[1190, 0], [1170, 0], [1195, 1], [900, 0]];
+    file.lives[0] = { player: 0, t: [600, 600, 600], x: [0, 120, 0], y: [0, 0, 160] };
+    const swinging = readReplay(file);
+
+    const [ana] = momentsAt(swinging, 1500);
+    expect(ana.walked).toBeCloseTo(6 + 4, 6);
+    // 8 ft in 10 seconds
+    expect(ana.speed).toBeCloseTo(0.8, 6);
+    expect(ana.swing).toBeNull();
+    // The latest of her swings, not Bo's after it
+    expect(momentsAt(swinging, 1200)[0].swing).toBeCloseTo(10 / 60, 6);
+    expect(momentsAt(swinging, 1180)[0].swing).toBeCloseTo(10 / 60, 6);
+    // A second on, it is over; before any, there is none
+    expect(momentsAt(swinging, 1250)[0].swing).toBeNull();
+    expect(momentsAt(swinging, 800)[0].swing).toBeNull();
+    expect(momentsAt(replay, 1200)[0].swing).toBeNull();
+  });
+
   it('shows only who is alive: nobody before their first life, between lives or after their last sample', () => {
     expect(momentsAt(replay, 100)).toEqual([]);
     expect(momentsAt(replay, 1300).map(m => m.player.name)).toEqual(['Ana']);
