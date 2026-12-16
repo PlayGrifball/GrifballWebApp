@@ -326,11 +326,11 @@ public class MapCourtModelsTests : SqliteContextFixture
     [Test]
     public void HttpCourtRenderer_Should_StopWithTheCaller_When_TheCallerCancels()
     {
-        using var cancelled = new CancellationTokenSource();
-        cancelled.Cancel();
-        var renderer = Http(new Server(_ => throw new OperationCanceledException(cancelled.Token)));
+        using var stopped = new CancellationTokenSource();
+        stopped.Cancel();
+        var renderer = Http(new Server(_ => throw new OperationCanceledException(stopped.Token)));
 
-        Assert.That(() => renderer.SubmitAsync([1], cancelled.Token), Throws.InstanceOf<OperationCanceledException>());
+        Assert.That(() => renderer.SubmitAsync([1], stopped.Token), Throws.InstanceOf<OperationCanceledException>());
     }
 
     [TestCase("""{"id":"a","state":"queued"}""", CourtRenderState.Pending)]
