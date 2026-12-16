@@ -2,10 +2,10 @@ import { inject, InjectionToken } from '@angular/core';
 import { AppLog } from '@core/telemetry/appLog';
 import { HudColors } from '@shared/charts/hudColors';
 import { applyEnergySwords, boundsOf, keepInView, PHONE_WIDTH, releaseModel, SceneGraphicsFactory, shrinkTextures, webglGraphics } from '../../players';
-import { PlayerMoment, Replay, ReplayCourt } from './replayFile';
+import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
 import { Gait, gaitAt } from './replayGait';
-import { animationLayers, ClipFacts, WeaponClass, weaponClassOf } from './replayAnimation';
+import { animationLayers, ClipFacts, directionOf, strideCycles, WeaponClass, weaponClassOf } from './replayAnimation';
 
 type Three = typeof import('three');
 type Object3D = InstanceType<Three['Object3D']>;
@@ -65,9 +65,13 @@ const flySpeed = 14;
 const spartanTexture = 256;
 const spartanTextureOnPhone = 128;
 
-/** A film position (feet; x and y the ground, z up) as a scene position (meters; y up, the film's +y into the screen). */
-export function toScene(replay: Replay, x: number, y: number, z: number | null): [number, number, number] {
-  return [x * metersPerFoot, Math.max(0, ((z ?? replay.floor) - replay.floor) * metersPerFoot), -y * metersPerFoot];
+/**
+ * A film position (feet; x and y the ground, z up) as a scene position (meters; y up, the film's +y into the screen).
+ * One under the floor is stood on it, unless it may be `sunk`: the plain court has no pit to be in, the real one does.
+ */
+export function toScene(replay: Replay, x: number, y: number, z: number | null, sunk = false): [number, number, number] {
+  const up = ((z ?? replay.floor) - replay.floor) * metersPerFoot;
+  return [x * metersPerFoot, sunk ? up : Math.max(0, up), -y * metersPerFoot];
 }
 
 /** The keys that fly the camera: forward, back, left, right, down and up. */
@@ -411,6 +415,24 @@ export const createReplayScene = async (
     actor.held = parts.length > 0 ? actor.mixer.clipAction(new THREE.AnimationClip(`held ${weapon}`, -1, parts)) : null;
     actor.held?.play();
   };
+  /** The strides each life has taken by each of its samples, for each set of clips it has been posed with. */
+  const strode = new WeakMap<ReplayLife, Map<ClipSet, Float64Array>>();
+  /** The strides a player has taken this life by a moment, as a set's clips take them. */
+  const stridesAt = (set: ClipSet, weapon: WeaponClass, moment: PlayerMoment): number => {
+    let sets = strode.get(moment.life);
+    if (!sets) {
+      sets = new Map();
+      strode.set(moment.life, sets);
+    }
+    let cycles = sets.get(set);
+    if (!cycles) {
+      cycles = strideCycles(moment.life, replay.tickRate, 1 / metersPerFoot, weapon, set.facts);
+      sets.set(set, cycles);
+    }
+    const from = Math.floor(moment.sample);
+    const next = Math.min(from + 1, cycles.length - 1);
+    return cycles[from] + (cycles[next] - cycles[from]) * (moment.sample - from);
+  };
   /**
    * Poses a Spartan with the game's clips for what the film says they are doing. False when there are none to pose
    * it with (the file has not come, or could not be read): the caller swings its legs instead.
@@ -420,12 +442,12 @@ export const createReplayScene = async (
     const set = sets.get(weapon) ?? sets.get('hammer');
     if (!actor.mixer || !actor.model || !set) return false;
     const used = sets.has(weapon) ? weapon : 'hammer';
-    // The way they move against the way they face, in degrees to their left
-    const turned = moment.heading === null || moment.yaw === null ? 0 : ((moment.heading - moment.yaw) * 180) / Math.PI;
-    const direction = ((turned + 540) % 360) - 180;
+    const swung = moment.swung;
     const layers = animationLayers(used, set.facts, {
-      seconds: moment.seconds, walked: moment.walked * metersPerFoot, speed: moment.speed * metersPerFoot, direction,
-      height: actor.group.position.y, swing: moment.swing, jump: moment.jump, thrust: moment.thrust,
+      seconds: moment.seconds, cycles: stridesAt(set, used, moment), speed: moment.speed * metersPerFoot,
+      direction: directionOf(moment.course, moment.yaw), height: moment.height * metersPerFoot,
+      swing: swung && { since: swung.since, height: swung.height * metersPerFoot, speed: swung.speed * metersPerFoot },
+      jump: moment.jump, thrust: moment.thrust,
     });
     actor.stance?.stop();
     actor.stance = null;
@@ -465,7 +487,7 @@ export const createReplayScene = async (
         const back = !actor.group.visible;
         actor.group.visible = moment !== undefined;
         if (!moment) continue;
-        const [x, y, z] = toScene(replay, moment.x, moment.y, moment.z);
+        const [x, y, z] = toScene(replay, moment.x, moment.y, moment.z, realCourt !== null);
         actor.group.position.set(x, y, z);
         face(actor.group, moment, back);
         if (!animate(actor, moment) && actor.rig) pose(actor.rig, gaitAt(moment.walked, moment.speed, moment.swing));

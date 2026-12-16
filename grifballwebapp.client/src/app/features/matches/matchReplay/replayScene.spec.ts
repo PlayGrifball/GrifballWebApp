@@ -19,6 +19,11 @@ describe('toScene', () => {
     expect(toScene(replay, 0, 0, null)[1]).toBe(0);
     expect(toScene(replay, 0, 0, replay.floor - 30)[1]).toBe(0);
   });
+
+  it('leaves a position under the floor there when it may be sunk', () => {
+    expect(toScene(replay, 0, 0, replay.floor - 30, true)[1]).toBeCloseTo(-30 * metersPerFoot, 6);
+    expect(toScene(replay, 0, 0, null, true)[1]).toBe(0);
+  });
 });
 
 describe('createReplayScene', () => {
@@ -395,6 +400,24 @@ it('poses a Spartan with the game\'s own clips once they are in, and shows the w
     // Loaded again, the newer one takes its place
     expect(await scene.court(triangle)).toBeTrue();
     expect(draw(0).scene.children.filter(child => child.name === 'real-court')).toHaveSize(1);
+    scene.dispose();
+  });
+
+  it('stands a player in a pit on the plain floor, and down in the pit once the real court is in', async () => {
+    const file = sampleReplayFile();
+    // Ana on the floor at 500 ft, Bo 20 ft under it
+    file.lives[0].z = [10000, 0];
+    file.lives[1] = { ...file.lives[1], t: [600, 500], z: [9600, 0] };
+    const pitted = readReplay(file);
+    const scene = await createReplayScene(sized(), pitted, null, colors, none, log(), graphics);
+
+    scene.show(momentsAt(pitted, 1000), null);
+    expect([named('player-0').position.y, named('player-1').position.y]).toEqual([0, 0]);
+
+    expect(await scene.court(triangle)).toBeTrue();
+    scene.show(momentsAt(pitted, 1000), null);
+    expect(named('player-0').position.y).toBe(0);
+    expect(named('player-1').position.y).toBeCloseTo(-20 * metersPerFoot, 6);
     scene.dispose();
   });
 
