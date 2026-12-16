@@ -418,11 +418,11 @@ describe('createReplayScene', () => {
 
   it('draws a court with no ends to tint when the film does not tell whose is which', async () => {
     const scene = await createReplayScene(sized(), { ...replay, lowEnd: null }, null, colors, none, log(), graphics);
-    const plain = draw().scene.children.length;
+    const plain = named('plain-court').children.length;
     scene.dispose();
     const tinted = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
 
-    expect(draw().scene.children).toHaveSize(plain + 2);
+    expect(named('plain-court').children).toHaveSize(plain + 2);
     tinted.dispose();
   });
 });
