@@ -36,9 +36,13 @@ public class SpartanService(IApplicationDbContext context, ISpartanCatalogSource
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    /// <summary>The names a render's files can have.</summary>
+    /// <summary>
+    /// The names a render's files can have. <c>glb-lite</c> is the model's light version (one mesh, one small set of
+    /// pictures, the stance alone), which the render service makes beside a posed Spartan's model: a viewer that shows
+    /// several Spartans at once (a replay's theater) takes it when there is one.
+    /// </summary>
     public static readonly IReadOnlyList<string> FileNames =
-        ["glb", "stance-body", "stance-head", "neutral-body", "neutral-head"];
+        ["glb", "glb-lite", "stance-body", "stance-head", "neutral-body", "neutral-head"];
 
     public Task<SpartanCatalog?> Catalog(CancellationToken ct = default) => catalogs.Get(ct);
 
