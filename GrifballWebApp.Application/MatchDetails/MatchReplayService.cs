@@ -9,6 +9,25 @@ namespace GrifballWebApp.Application.MatchDetails;
 /// before compression and when it was decoded (its version: a later decode is another file).</summary>
 public sealed record MatchReplayFile(byte[] Content, int Length, DateTime DecodedAt);
 
+/// <summary>A court model's file, open for reading: let go of (its place in the database with it) once it is sent.</summary>
+public sealed class CourtModelContent(Stream content, Func<ValueTask> release) : IAsyncDisposable
+{
+    public Stream Content { get; } = content;
+
+    public async ValueTask DisposeAsync()
+    {
+        await Content.DisposeAsync();
+        await release();
+    }
+}
+
+/// <summary>The courts' 3D models as they are kept, opened to be sent without being read whole first.</summary>
+public interface ICourtModelFiles
+{
+    /// <summary>The model (a GLB) of the court a map's version is; null when there is none (yet).</summary>
+    Task<CourtModelContent?> OpenAsync(Guid mapAssetID, Guid mapVersionID, CancellationToken ct);
+}
+
 /// <summary>The replays decoded from matches' theater films (docs/replays.md), for the match page's viewers.</summary>
 public class MatchReplayService
 {
@@ -55,11 +74,14 @@ public class MatchReplayService
         };
     }
 
-    /// <summary>The 3D model (a GLB) of the court a map's version is; null when there is none (yet).</summary>
-    public Task<byte[]?> CourtModelAsync(Guid mapAssetID, Guid mapVersionID, CancellationToken ct = default)
+    /// <summary>
+    /// When the 3D model of the court a map's version is was made (the file kept: one being made again is still the
+    /// older one); null when there is none (yet). It names the file: a model made again is another.
+    /// </summary>
+    public Task<DateTime?> CourtModelRenderedAtAsync(Guid mapAssetID, Guid mapVersionID, CancellationToken ct = default)
         => _context.MapCourtModels
             .Where(m => m.MapAssetID == mapAssetID && m.MapVersionID == mapVersionID && m.File != null)
-            .Select(m => m.File!.Content)
+            .Select(m => m.RenderedAt)
             .FirstOrDefaultAsync(ct);
 
     /// <summary>

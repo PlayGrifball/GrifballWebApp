@@ -25,11 +25,14 @@ describe('MatchReplayComponent', () => {
   let whenMade: Promise<void> | null;
   /** When set, what a scene answers once a Spartan's model is in (or could not be shown); otherwise it is in at once. */
   let whenShown: Promise<boolean> | null;
+  /** When set, what a scene answers once a weapon class's clips are in; otherwise they are in at once. */
+  let whenClips: Promise<boolean> | null;
 
   beforeEach(() => {
     scenes = [];
     whenMade = null;
     whenShown = null;
+    whenClips = null;
     noScene = false;
     TestBed.configureTestingModule({
       imports: [MatchReplayComponent],
@@ -43,7 +46,7 @@ describe('MatchReplayComponent', () => {
             if (noScene) throw new Error('no WebGL');
             sceneCourts.push(court);
             const scene = jasmine.createSpyObj<ReplayScene>('ReplayScene', ['show', 'look', 'spartan', 'court', 'animations', 'dispose']);
-            scene.animations.and.resolveTo(true);
+            scene.animations.and.callFake(() => whenClips ?? Promise.resolve(true));
             scene.court.and.resolveTo(true);
             scene.spartan.and.callFake(() => whenShown ?? Promise.resolve(true));
             scenes.push(scene);
@@ -61,7 +64,22 @@ describe('MatchReplayComponent', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    // The theater asks for the game's clips, which most tests here leave unanswered
+    http.match(isClips);
+    http.verify();
+  });
+
+  const isClips = (request: { url: string }) => request.url.startsWith('/api/spartan-animations/');
+  /** Lets what waits on an answer (a file read, a scene) go on. */
+  const settle = () => new Promise(resolve => setTimeout(resolve));
+  /** Answers the request for a weapon class's clips: with a file, or (given seconds) "not ready yet, ask again then". */
+  const answerClips = async (weapon: string, retryAfter?: number) => {
+    const request = http.expectOne(`/api/spartan-animations/${weapon}`);
+    if (retryAfter === undefined) request.flush(new Blob([weapon]));
+    else request.flush(new Blob(), { status: 503, statusText: 'Service Unavailable', headers: { 'Retry-After': String(retryAfter) } });
+    await settle();
+  };
 
   const element = () => fixture.nativeElement as HTMLElement;
   const text = (selector: string) => element().querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim();
@@ -330,18 +348,91 @@ describe('MatchReplayComponent', () => {
   });
 
   it('gives the theater the game\'s own clips, the hammer\'s first: the 3D view\'s figures need none', async () => {
+    const made = spyOn(globalThis.URL, 'createObjectURL').and.callThrough();
+    const freed = spyOn(globalThis.URL, 'revokeObjectURL').and.callThrough();
     await load();
     await to3d();
-    expect(scenes[0].animations).not.toHaveBeenCalled();
+    http.expectNone(isClips);
 
     button('Theater').click();
     fixture.detectChanges();
-    await new Promise(resolve => setTimeout(resolve));
+    await settle();
+    await fixture.whenStable();
+    // One at a time, each handed to the scene as a file of its own
+    for (const weapon of ['hammer', 'ball', 'sword']) {
+      await answerClips(weapon);
+      await settle();
+    }
+
+    expect(scenes[1].animations.calls.allArgs().map(([weapon, url]) => [weapon, url.split(':')[0]])).toEqual([['hammer', 'blob'], ['ball', 'blob'], ['sword', 'blob']]);
+    // Each file's address is let go of once the scene has read it
+    expect(freed.calls.allArgs().flat()).toEqual(made.calls.all().map(call => call.returnValue));
+    http.expectNone(isClips);
+  });
+
+  it('asks again for clips the server does not have yet, after the wait it names, and gives up on those it never will', async () => {
+    await load();
+    button('Theater').click();
+    fixture.detectChanges();
+    await settle();
     await fixture.whenStable();
 
-    expect(scenes[1].animations.calls.allArgs()).toEqual([
-      ['hammer', '/api/spartan-animations/hammer'], ['ball', '/api/spartan-animations/ball'], ['sword', '/api/spartan-animations/sword'],
-    ]);
+    // The hammer's are being made, the ball's are there, the sword's cannot be had
+    await answerClips('hammer', 0);
+    await answerClips('ball');
+    http.expectOne('/api/spartan-animations/sword').flush(new Blob(), { status: 404, statusText: 'Not Found' });
+    await settle();
+    expect(scenes[0].animations.calls.allArgs().map(([weapon]) => weapon)).toEqual(['ball']);
+
+    // Asked again: only the hammer's, and then they are there
+    await settle();
+    await answerClips('hammer', 0);
+    await settle();
+    await answerClips('hammer');
+    await settle();
+    expect(scenes[0].animations.calls.allArgs().map(([weapon]) => weapon)).toEqual(['ball', 'hammer']);
+    http.expectNone(isClips);
+  });
+
+  it('asks for no more clips once the theater is turned from', async () => {
+    let hammerIn!: (read: boolean) => void;
+    whenClips = new Promise<boolean>(resolve => { hammerIn = resolve; });
+    await load();
+    button('Theater').click();
+    fixture.detectChanges();
+    await settle();
+    await fixture.whenStable();
+    await answerClips('hammer');
+    expect(scenes[0].animations).toHaveBeenCalledTimes(1);
+
+    button('2D').click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    hammerIn(true);
+    await settle();
+
+    // The ball's and the sword's are not asked for a scene that has gone
+    http.expectNone(isClips);
+  });
+
+  it('gives a scene that has gone no clips that were on their way, and does not ask again for those not ready', async () => {
+    await load();
+    button('Theater').click();
+    fixture.detectChanges();
+    await settle();
+    await fixture.whenStable();
+    await answerClips('hammer', 0);
+    const ball = http.expectOne('/api/spartan-animations/ball');
+
+    button('2D').click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    ball.flush(new Blob(['ball']));
+    await settle();
+    await settle();
+
+    expect(scenes[0].animations).not.toHaveBeenCalled();
+    http.expectNone(isClips);
   });
 
   it('stands the players in the map\'s real court in the theater, when it has a model', async () => {
@@ -454,7 +545,7 @@ describe('MatchReplayComponent', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    http.expectNone(r => r.url.includes('/spartan'));
+    http.expectNone(r => r.url.endsWith('/spartan'));
     expect(text('.mr-spartans')).toBe('0 of 2 players shown as their Spartan');
   });
 

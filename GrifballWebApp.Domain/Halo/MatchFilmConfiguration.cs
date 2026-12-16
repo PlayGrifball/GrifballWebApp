@@ -78,6 +78,7 @@ public class MapCourtModelConfiguration : IEntityTypeConfiguration<MapCourtModel
         entity.HasKey(e => new { e.MapAssetID, e.MapVersionID });
         entity.Property(e => e.RenderID).HasMaxLength(MapCourtModel.MaxRenderIDLength);
         entity.Property(e => e.Error).HasMaxLength(MapCourtModel.MaxErrorLength);
+        entity.Property(e => e.Recipe).HasMaxLength(MapCourtModel.MaxRecipeLength);
     }
 }
 

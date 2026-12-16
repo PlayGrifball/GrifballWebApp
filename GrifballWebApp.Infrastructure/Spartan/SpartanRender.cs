@@ -78,7 +78,8 @@ public sealed class SpartanRenderSource(
         // Each with its user's display name for the report, in the same query
         var due = await context.UserSpartanRenders
             .Where(r => (r.State == UserSpartanRenderState.Requested && r.RequestedAt <= now) || (r.State == UserSpartanRenderState.Rendering && r.RequestedAt < expired))
-            .OrderBy(r => r.RequestedAt)
+            // Those a person asked for first, then the job's own, each the longest waiting first
+            .OrderByDescending(r => r.Asked).ThenBy(r => r.RequestedAt)
             .Take(Math.Max(1, _options.UsersPerRun))
             .Select(r => new { Render = r, Name = r.User.DisplayName })
             .ToListAsync(ct);
@@ -152,6 +153,8 @@ public sealed class SpartanRenderSource(
         {
             render.State = UserSpartanRenderState.Requested;
             render.RequestedAt = now;
+            // The job's own asking, not the person's: behind the renders people wait for
+            render.Asked = false;
         }
         if (missing.Count + stale.Count > 0)
             await context.SaveChangesAsync(ct);
@@ -245,7 +248,7 @@ public sealed class SpartanRenderSource(
         Dictionary<string, SpartanFileDto> files;
         try
         {
-            files = await MakeFilesAsync(render.UserId, plan, timeout.Token);
+            files = await MakeFilesAsync(render.UserId, plan, render.Asked, timeout.Token);
         }
         finally
         {
@@ -454,9 +457,14 @@ public sealed class SpartanRenderSource(
         }
     }
 
-    private async Task<Dictionary<string, SpartanFileDto>> MakeFilesAsync(int userId, Plan plan, CancellationToken ct)
+    /// <summary>
+    /// The files of a user's Spartan, from the render service. One a person <paramref name="asked"/> for is made ahead of
+    /// what the render service does in the background (the courts' models); the job's own waits behind them.
+    /// </summary>
+    private async Task<Dictionary<string, SpartanFileDto>> MakeFilesAsync(int userId, Plan plan, bool asked, CancellationToken ct)
     {
         var choice = plan.Choice!;
+        var priority = asked ? SpartanPriority.Asked : null;
         var armor = choice.Armor?.ToDictionary(p => p.Key, p => p.Value) ?? [];
         var parts = (choice.Parts ?? []).Select(p => new SpartanPart(p.Region, p.Permutation)).ToList();
         var body = choice.WithChosenBody();
@@ -467,7 +475,7 @@ public sealed class SpartanRenderSource(
             {
                 Core = choice.Core, Armor = armor, Parts = parts, Coating = choice.Coating, Visor = choice.Visor, DisableDamage = choice.DisableDamage, Stance = id,
                 BodyType = body.BodyType, LeftArm = body.LeftArm, RightArm = body.RightArm, LeftLeg = body.LeftLeg, RightLeg = body.RightLeg,
-                Weapon = plan.Weapon, WeaponCoating = plan.WeaponCoating,
+                Weapon = plan.Weapon, WeaponCoating = plan.WeaponCoating, Priority = priority,
                 ExtraPoses = plan.ExtraPoses is { Count: > 0 } extra ? [.. extra] : null,
                 WeaponCoatings = plan.WeaponCoatings is { Count: > 0 } coatings ? coatings.ToDictionary(c => c.Key, c => c.Value) : null,
             }, ct);
@@ -485,7 +493,7 @@ public sealed class SpartanRenderSource(
             var model = output == "glb";
             var bytes = await client.RenderAsync(new SpartanLoadout
             {
-                Core = choice.Core, Armor = armor, Parts = parts, Coating = choice.Coating, Visor = choice.Visor, DisableDamage = choice.DisableDamage, Output = output, Framing = framing,
+                Core = choice.Core, Armor = armor, Parts = parts, Coating = choice.Coating, Visor = choice.Visor, DisableDamage = choice.DisableDamage, Output = output, Framing = framing, Priority = priority,
                 BodyType = body.BodyType, LeftArm = body.LeftArm, RightArm = body.RightArm, LeftLeg = body.LeftLeg, RightLeg = body.RightLeg,
                 ExtraPoses = model && plan.ExtraPoses is { Count: > 0 } extra ? [.. extra] : null,
                 WeaponCoatings = model && plan.WeaponCoatings is { Count: > 0 } coatings ? coatings.ToDictionary(c => c.Key, c => c.Value) : null,

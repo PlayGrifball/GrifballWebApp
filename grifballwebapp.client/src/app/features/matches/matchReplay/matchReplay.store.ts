@@ -1,10 +1,13 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { computed, inject, Injectable } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatchDetailsService } from '@api/services/match-details.service';
 import { MyProfileService } from '@api/services/my-profile.service';
+import { SpartanAnimationsService } from '@api/services/spartan-animations.service';
 import { resourceView } from '@shared/resourceView';
 import { StoreInput } from '@shared/storeInput';
-import { catchError, forkJoin, from, map, of, switchMap } from 'rxjs';
+import { catchError, firstValueFrom, forkJoin, from, map, of, switchMap } from 'rxjs';
+import { WeaponClass } from './replayAnimation';
 import { readReplay, ReplayFile } from './replayFile';
 
 /** Which replay to load: the match's, as decoded at `version` (the match's `replay.decodedAt`, which names the file). */
@@ -37,6 +40,17 @@ export const theaterModelUrl = (userID: number, files: readonly string[], render
   return `/api/users/${userID}/spartan/${name}${version}`;
 };
 
+/** How long to wait before asking again for clips the server did not have, when it does not say; and the longest waited, in seconds. */
+const askAgainAfter = 30;
+const askAgainAtMost = 300;
+
+/** The seconds a "not ready yet" answer says to wait (its Retry-After), within reason. */
+const waitOf = (error: HttpErrorResponse): number => {
+  const said = error.headers.get('Retry-After');
+  const seconds = said === null ? Number.NaN : Number(said);
+  return Number.isFinite(seconds) ? Math.min(Math.max(seconds, 0), askAgainAtMost) : askAgainAfter;
+};
+
 /** What the viewer shows: loading, the replay, or that it could not be loaded or read. */
 export type MatchReplayState = 'loading' | 'loaded' | 'error';
 
@@ -45,6 +59,7 @@ export type MatchReplayState = 'loading' | 'loaded' | 'error';
 export class MatchReplayStore {
   private readonly api = inject(MatchDetailsService);
   private readonly profiles = inject(MyProfileService);
+  private readonly animations = inject(SpartanAnimationsService);
 
   /** The replay to load: the component's inputs. */
   readonly request = new StoreInput<MatchReplayRequest>();
@@ -80,6 +95,16 @@ export class MatchReplayStore {
   readonly spartans = this.models.value;
   /** Whether the Spartans are being looked for. */
   readonly spartansLoading = this.models.isLoading;
+
+  /**
+   * The game's own clips for a weapon class: the file; or, while the server has none to give yet (a 503), the seconds
+   * to wait before asking again; or null when there are none to be had.
+   */
+  clips(weapon: WeaponClass): Promise<Blob | number | null> {
+    return firstValueFrom(this.animations.getSpartanAnimations({ weaponClass: weapon }).pipe(
+      catchError((error: unknown) => of(error instanceof HttpErrorResponse && error.status === 503 ? waitOf(error) : null)),
+    ));
+  }
 
   /** Loading (also before the inputs are handed over), loaded, or failed. */
   readonly state = computed<MatchReplayState>(() => {

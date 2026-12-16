@@ -82,6 +82,8 @@ export interface ReplayLife {
   pitch: Float64Array | null,
   /** How far along the ground the player has gone by each sample, in feet. */
   walked: Float64Array,
+  /** How far the player is from where they stand, by each sample, in feet: 0 on any floor, more through a jump or a fall. */
+  above: Float64Array,
 }
 
 export interface ReplayPlayer {
@@ -103,7 +105,7 @@ export interface Replay {
   end: number,
   /** The box every position lies in, in feet. */
   bounds: { minX: number, minY: number, maxX: number, maxY: number },
-  /** The height of the court's floor, in feet: the lowest anyone stands. */
+  /** The height of the court's floor, in feet: the height the players stand at most (the film's lowest when it has no heights). */
   floor: number,
   /** The players who were on a team, by team then name. */
   players: ReplayPlayer[],
@@ -142,6 +144,13 @@ export interface PlayerMoment {
   pitch: number | null,
   /** Which way they are moving, as an angle like the aim's; null when they stand still. */
   heading: number | null,
+  /** Which way they are going however slowly, as an angle like the aim's; null only when they do not move at all. */
+  course: number | null,
+  /** How far they are from where they stand, in feet: 0 on any floor (the court's, a raised part's, a pit's), more in the air. */
+  height: number,
+  /** The life they are living, and how far into its samples this moment is (a whole number on a sample). */
+  life: ReplayLife,
+  sample: number,
   hasBall: boolean,
   /** How far along the ground they have gone this life, in feet, and how fast they are going, in feet a second. */
   walked: number,
@@ -150,6 +159,8 @@ export interface PlayerMoment {
   swing: number | null,
   jump: number | null,
   thrust: number | null,
+  /** Their last swing, when `swing` tells of one: the seconds since, and how high they were (as `height`) and how fast they went as they swung. */
+  swung: { since: number, height: number, speed: number } | null,
   /** The weapon they have out; null for empty hands or when the film doesn't say. */
   weapon: string | null,
   /** Seconds into the film. */
@@ -179,6 +190,54 @@ function walked(x: Float64Array, y: Float64Array): Float64Array {
   return out;
 }
 
+/** Heights within this many feet of each other are one level. */
+const levelWithin = 0.075;
+/** A level kept for this many ticks is stood on: the top of a jump is passed sooner. */
+const stoodTicks = 20;
+
+/**
+ * The level a player stands on at each sample of a life; NaN where they are not standing (rising or falling). Every
+ * level stood on is added to `stood`, by its height to a tenth of a foot, with the ticks spent on it.
+ */
+function levels(t: Float64Array, z: Float64Array, stood: Map<number, number>): Float64Array {
+  const level = new Float64Array(z.length).fill(Number.NaN);
+  let start = 0;
+  for (let i = 1; i <= z.length; i++) {
+    if (i < z.length && Math.abs(z[i] - z[start]) <= levelWithin) continue;
+    // A height is kept until the next sample says otherwise
+    const ticks = t[Math.min(i, z.length - 1)] - t[start];
+    if (ticks >= stoodTicks) {
+      level.fill(z[start], start, i);
+      const height = Math.round(z[start] * 10) / 10;
+      stood.set(height, (stood.get(height) ?? 0) + ticks);
+    }
+    start = i;
+  }
+  return level;
+}
+
+/**
+ * How far a player is from where they stand at each sample of a life: from the level they last stood on or the one
+ * they stand on next, whichever is nearer (so a jump onto a raised part, or a drop from one, ends on its feet). The
+ * film's lowest point tells nothing of this: one player in a pit would put everyone else in the air.
+ */
+function above(z: Float64Array, level: Float64Array): Float64Array {
+  const out = new Float64Array(z.length);
+  // A life never stood still in is measured from its own lowest point
+  let before = level.find(l => !Number.isNaN(l)) ?? z.reduce((low, value) => Math.min(low, value), Infinity);
+  const last = new Float64Array(z.length);
+  for (let i = 0; i < z.length; i++) {
+    if (!Number.isNaN(level[i])) before = level[i];
+    last[i] = before;
+  }
+  let next = before;
+  for (let i = z.length - 1; i >= 0; i--) {
+    if (!Number.isNaN(level[i])) next = level[i];
+    out[i] = Math.min(Math.abs(z[i] - last[i]), Math.abs(z[i] - next));
+  }
+  return out;
+}
+
 function scaled(column: number[], unit: number): Float64Array {
   return Float64Array.from(column, v => v * unit);
 }
@@ -186,6 +245,25 @@ function scaled(column: number[], unit: number): Float64Array {
 /** Whether a column has a value for every sample of a life. */
 function whole(column: number[] | undefined, samples: number): column is number[] {
   return column?.length === samples && samples > 0;
+}
+
+/** A life of the file ready to read; the levels stood on in it are added to `stood` (see `levels`). */
+function readLife(life: ReplayFileLife, units: ReplayFile['units'], stood: Map<number, number>): ReplayLife {
+  const samples = life.t.length;
+  const [t, x, y] = [sums(life.t), sums(life.x, units.position), sums(life.y, units.position)];
+  const z = whole(life.z, samples) ? sums(life.z, units.position) : null;
+  return {
+    player: life.player,
+    death: life.death,
+    t,
+    x,
+    y,
+    walked: walked(x, y),
+    above: z ? above(z, levels(t, z, stood)) : new Float64Array(samples),
+    z,
+    yaw: whole(life.yaw, samples) ? scaled(life.yaw, units.angle) : null,
+    pitch: whole(life.pitch, samples) ? scaled(life.pitch, units.angle) : null,
+  };
 }
 
 /**
@@ -196,8 +274,8 @@ export function readReplay(file: ReplayFile): Replay {
   if (file.format !== replayFormat)
     throw new Error(`Replay format ${file.format} is not one this page reads`);
 
-  const position = file.units.position;
   const players = new Map<number, ReplayPlayer>();
+  const stood = new Map<number, number>();
   for (const p of file.players) {
     if (p.team === undefined) continue;
     players.set(p.id, { id: p.id, name: p.name ?? `Player ${p.id + 1}`, team: p.team, xuid: p.xuid ?? null, lives: [] });
@@ -205,24 +283,14 @@ export function readReplay(file: ReplayFile): Replay {
   for (const life of file.lives) {
     const player = players.get(life.player);
     if (!player || life.t.length < 2) continue;
-    const samples = life.t.length;
-    const [x, y] = [sums(life.x, position), sums(life.y, position)];
-    player.lives.push({
-      player: life.player,
-      death: life.death,
-      t: sums(life.t),
-      x,
-      y,
-      walked: walked(x, y),
-      z: whole(life.z, samples) ? sums(life.z, position) : null,
-      yaw: whole(life.yaw, samples) ? scaled(life.yaw, file.units.angle) : null,
-      pitch: whole(life.pitch, samples) ? scaled(life.pitch, file.units.angle) : null,
-    });
+    player.lives.push(readLife(life, file.units, stood));
   }
   for (const player of players.values())
     player.lives.sort((a, b) => a.t[0] - b.t[0]);
 
-  const [minX, minY, floor, maxX, maxY] = file.bounds;
+  const [minX, minY, lowest, maxX, maxY] = file.bounds;
+  // The floor is where the players stand most, not the lowest anyone ever was: one fall off the court is not its floor
+  const floor = [...stood].reduce((most, level) => level[1] > most[1] ? level : most, [lowest, 0])[0];
   const sorted = [...players.values()].sort((a, b) => (a.team ?? 9) - (b.team ?? 9) || a.name.localeCompare(b.name));
   return {
     tickRate: file.film.tick_rate,
@@ -289,6 +357,28 @@ function turn(from: number, to: number, fraction: number): number {
 /** Slower than this many feet a second, a player is standing: the way they drift is not a heading. */
 const movingSpeed = 3;
 
+/** Where a tick falls in a life (clamped to it): between which two samples, how far from the first, and how they move there. */
+function placeIn(life: ReplayLife, tick: number, tickRate: number) {
+  const i = indexAt(life.t, tick);
+  const next = Math.min(i + 1, life.t.length - 1);
+  const span = life.t[next] - life.t[i];
+  const fraction = span > 0 ? Math.max(0, tick - life.t[i]) / span : 0;
+  const [alongX, alongY] = [life.x[next] - life.x[i], life.y[next] - life.y[i]];
+  const gone = Math.hypot(alongX, alongY);
+  return {
+    i, next, fraction,
+    speed: span > 0 ? gone / span * tickRate : 0,
+    course: span > 0 && gone > 0 ? Math.atan2(alongY, alongX) : null,
+    between: (column: Float64Array) => column[i] + (column[next] - column[i]) * fraction,
+  };
+}
+
+/** What a player was doing as they swung, `since` seconds before a tick: a swing's clip is chosen by that, not by what they have done since. */
+function swungAt(life: ReplayLife, tick: number, since: number, tickRate: number): NonNullable<PlayerMoment['swung']> {
+  const then = placeIn(life, tick - since * tickRate, tickRate);
+  return { since, height: then.between(life.above), speed: then.speed };
+}
+
 /** Where everyone alive is at a tick: between two samples, a straight line from one to the next. */
 export function momentsAt(replay: Replay, tick: number): PlayerMoment[] {
   const carrier = carrierAt(replay, tick);
@@ -296,14 +386,8 @@ export function momentsAt(replay: Replay, tick: number): PlayerMoment[] {
   for (const player of replay.players) {
     const life = lifeAt(player, tick);
     if (!life) continue;
-    const i = indexAt(life.t, tick);
-    const next = Math.min(i + 1, life.t.length - 1);
-    const span = life.t[next] - life.t[i];
-    const fraction = span > 0 ? (tick - life.t[i]) / span : 0;
-    const between = (column: Float64Array) => column[i] + (column[next] - column[i]) * fraction;
-    const [alongX, alongY] = [life.x[next] - life.x[i], life.y[next] - life.y[i]];
-    const speed = span > 0 ? Math.hypot(alongX, alongY) / span * replay.tickRate : 0;
-    const moving = speed >= movingSpeed;
+    const { i, next, fraction, speed, course, between } = placeIn(life, tick, replay.tickRate);
+    const swing = swingAt(replay, player.id, tick);
     out.push({
       player,
       x: between(life.x),
@@ -311,11 +395,16 @@ export function momentsAt(replay: Replay, tick: number): PlayerMoment[] {
       z: life.z ? between(life.z) : null,
       yaw: life.yaw ? turn(life.yaw[i], life.yaw[next], fraction) : null,
       pitch: life.pitch ? between(life.pitch) : null,
-      heading: moving ? Math.atan2(alongY, alongX) : null,
+      heading: speed >= movingSpeed ? course : null,
+      course,
+      height: between(life.above),
+      life,
+      sample: i + fraction,
       hasBall: carrier === player.id,
       walked: between(life.walked),
       speed,
-      swing: swingAt(replay, player.id, tick),
+      swing,
+      swung: swing === null ? null : swungAt(life, tick, swing, replay.tickRate),
       jump: sinceAction(replay.jumps, replay.tickRate, player.id, tick),
       thrust: sinceAction(replay.thrusts, replay.tickRate, player.id, tick),
       weapon: weaponAt(replay, player.id, tick),

@@ -104,7 +104,8 @@ export class MatchDetailsService extends BaseService {
   /**
    * The 3D model (a GLB) of the court a map's version is, for the replay's theater view: in meters, x the film's x,
    * y up, z the film's y turned about. 404 for a map without one. A map's version never changes but its model can be
-   * made again (a newer render service), so it is kept for a day.
+   * made again (a newer render service), so it carries an ETag (when it was made) and is asked about again after a
+   * few minutes: a browser that has it is told so without the file being read, and a new one reaches every viewer.
    *
    *
    *
@@ -121,7 +122,8 @@ export class MatchDetailsService extends BaseService {
   /**
    * The 3D model (a GLB) of the court a map's version is, for the replay's theater view: in meters, x the film's x,
    * y up, z the film's y turned about. 404 for a map without one. A map's version never changes but its model can be
-   * made again (a newer render service), so it is kept for a day.
+   * made again (a newer render service), so it carries an ETag (when it was made) and is asked about again after a
+   * few minutes: a browser that has it is told so without the file being read, and a new one reaches every viewer.
    *
    *
    *

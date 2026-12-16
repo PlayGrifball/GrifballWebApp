@@ -92,4 +92,24 @@ describe('MatchReplayStore', () => {
     http.expectNone(() => true);
     expect(store.spartans()).toEqual([]);
   });
+
+  it('gives a weapon class\'s clips, or how long to wait for them, or that there are none', async () => {
+    const hammer = store.clips('hammer');
+    http.expectOne('/api/spartan-animations/hammer').flush(new Blob(['glTF']));
+    expect(await (await hammer as Blob).text()).toBe('glTF');
+
+    // Not ready yet: the wait the server names, within reason, or half a minute when it names none (or a date)
+    const waits: (number | Blob | null)[] = [];
+    for (const said of ['7', '0', '-5', '86400', 'Wed, 16 Dec 2026 02:00:00 GMT', null]) {
+      const sword = store.clips('sword');
+      http.expectOne('/api/spartan-animations/sword').flush(new Blob(), { status: 503, statusText: 'Service Unavailable', headers: said === null ? {} : { 'Retry-After': said } });
+      waits.push(await sword);
+    }
+    expect(waits).toEqual([7, 0, 0, 300, 30, 30]);
+
+    // Any other failure: none to be had
+    const ball = store.clips('ball');
+    http.expectOne('/api/spartan-animations/ball').flush(new Blob(), { status: 404, statusText: 'Not Found' });
+    expect(await ball).toBeNull();
+  });
 });

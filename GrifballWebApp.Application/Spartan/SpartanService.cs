@@ -55,13 +55,13 @@ public class SpartanService(IApplicationDbContext context, ISpartanCatalogSource
         var hasEquipped = user.XboxUserID is long xuid
             && await context.XboxUserArmor.AnyAsync(a => a.XboxUserID == xuid && a.Status != XboxUserArmorStatus.NotFound && a.CoreId != null, ct);
         var render = await context.UserSpartanRenders.Where(r => r.UserId == userId)
-            .Select(r => new { r.State, r.RequestedAt, r.RenderedAt, r.Error, r.Weapon, Files = r.Files.Select(f => f.Name).ToList() })
+            .Select(r => new { r.State, r.RequestedAt, r.Asked, r.RenderedAt, r.Error, r.Weapon, Files = r.Files.Select(f => f.Name).ToList() })
             .FirstOrDefaultAsync(ct);
         var now = time.GetUtcNow().UtcDateTime;
         var waiting = render?.State == UserSpartanRenderState.Requested;
         // A render asked for later than now hit a passing problem and waits to be tried again: it is in no line yet
         var retryAt = waiting && render!.RequestedAt > now ? render.RequestedAt : (DateTime?)null;
-        int? position = waiting && retryAt is null ? 1 + await AheadOf(userId, render!.RequestedAt, ct) : null;
+        int? position = waiting && retryAt is null ? 1 + await AheadOf(userId, render!.Asked, render.RequestedAt, ct) : null;
         return new SpartanProfileDto(
             json is null ? null : JsonSerializer.Deserialize<SpartanChoice>(json, Json),
             hasEquipped,
@@ -75,11 +75,16 @@ public class SpartanService(IApplicationDbContext context, ISpartanCatalogSource
             render?.State == UserSpartanRenderState.Rendering ? progress.Of(userId) : null);
     }
 
-    /// <summary>The renders made before one asked for at <paramref name="asked"/>: those running, and those waiting longer.</summary>
-    private Task<int> AheadOf(int userId, DateTime asked, CancellationToken ct)
+    /// <summary>
+    /// The renders made before one asked for at <paramref name="asked"/>: those running, those a person asked for when
+    /// nobody asked for this one (<paramref name="byAPerson"/>), and of its own kind those waiting longer.
+    /// </summary>
+    private Task<int> AheadOf(int userId, bool byAPerson, DateTime asked, CancellationToken ct)
         => context.UserSpartanRenders.CountAsync(r => r.UserId != userId
             && (r.State == UserSpartanRenderState.Rendering
-                || (r.State == UserSpartanRenderState.Requested && (r.RequestedAt < asked || (r.RequestedAt == asked && r.UserId < userId)))), ct);
+                || (r.State == UserSpartanRenderState.Requested
+                    && ((r.Asked && !byAPerson)
+                        || (r.Asked == byAPerson && (r.RequestedAt < asked || (r.RequestedAt == asked && r.UserId < userId)))))), ct);
 
     /// <summary>Halo's items that have a name, for the editor to name and picture what it offers.</summary>
     public async Task<IReadOnlyList<HaloItemDto>> Items(CancellationToken ct = default)
@@ -160,6 +165,8 @@ public class SpartanService(IApplicationDbContext context, ISpartanCatalogSource
         }
         render.State = UserSpartanRenderState.Requested;
         render.RequestedAt = now;
+        // A person is waiting for this one: made before those the render job asks for on its own
+        render.Asked = true;
         render.Error = null;
         return render;
     }

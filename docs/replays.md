@@ -31,6 +31,12 @@ The `match-films` job ([Background jobs](jobs.md)) does every step.
    map version. A render that fails, or a map the render service refuses, is asked for again after `MatchFilms:CourtModelRetryAfter`. Until the render
    service has a court export there is nothing to ask, and the theater shows the plain court.
 
+   Each model's row keeps what it was asked with (`Recipe`: the radius, and `MapCourtModelSource.ModelVersion`, the
+   version of the app's way of making models). A finished model that was asked another way than models now are (a
+   smaller `MatchFilms:CourtModelRadius`, an older version, or one from before this was kept) is asked for again,
+   `MatchFilms:CourtModelsPerRun` a run; the file it has is served until the new one is done. To have every model made
+   again (a render service that now makes them better), raise `ModelVersion`.
+
 | Table | Holds |
 | --- | --- |
 | `Infinite.MatchFilms` | One row a match the job has asked Halo about: saved, not at Halo, or a fetch to try again; and whether its replay is decoded, and by which decoder |
@@ -93,3 +99,37 @@ A match with a replay has a Replay section (`features/matches/matchReplay`) with
   keys fly it.
 - **Theater**: the same scene with each player's own rendered Spartan in place of their figure (their profile's model,
   with its textures made small), looked for when the view is turned to. A player without one keeps a figure.
+
+### The theater's files
+
+- **The court's model** (`GET maps/{mapAssetID}/{mapVersionID}/court-model`) is a whole map, tens of megabytes: it is
+  sent as it is read from the database, never held whole in memory. Its ETag is when it was made, and a browser asks
+  about it again after five minutes: one that has the file is told so (304) without the file being read, and a model
+  made again reaches every viewer.
+- **The Spartans' clips** (`GET spartan-animations/{weaponClass}`: `hammer`, `sword`, `ball`) are the game's own
+  animations, one file a weapon class and the same for every Spartan, made by the render service. The app keeps each
+  in memory: asked of the render service again after an hour, served meanwhile, and still served when the render
+  service then has none to give. While there is none at all the answer is a 503 with `Retry-After`, the render service
+  is left alone for half a minute, and a class is fetched by one request at a time, so the endpoint (open to everyone)
+  cannot be used to load the render service. The file's ETag is a hash of it. The page asks again for clips that are
+  not ready, after the wait the server names, for as long as the theater is shown.
+
+### How the Spartans move
+
+`replayAnimation.ts` picks the clips for each player at each moment from the film alone (nothing keeps time of its
+own, so a replay can be scrubbed and played backward), and `replayScene.ts` plays them on the models:
+
+- **Standing, walking, running, sprinting**: by speed and by the way they go against the way they face (a walk and a
+  run each of eight directions, blended between the nearest two; a sprint only ahead). Every moving clip is played at
+  one stride phase, counted over the life from the clips' own stride lengths (`strideCycles`), so blended clips step
+  with the same foot.
+- **In the air**: told per player, from the height they last stood at or stand at next (`ReplayLife.above`): on a
+  raised part or in a pit they stand, and one player's fall off the court does not put the others in the air. The
+  court's floor is the height the players stand at most.
+- **A swing** plays over the body's clips, chosen by what the player was doing as they swung, and is gone by its
+  clip's own end.
+- **A clip a file lacks** has another stand in (a run for a sprint, the walk that way for a run, the idle at the
+  last), and the whole-body weights always add to 1: three.js gives any share left over to the model's rest pose.
+- **Whose clips**: a weapon class whose own file has not come is posed with another's. What is in the hands is found
+  from the model's own clips by what each shows (the sword by its blade's material), not by their names; a carrier
+  the clips pose has the ball in its hand.

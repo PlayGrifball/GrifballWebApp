@@ -20,6 +20,11 @@ describe('toScene', () => {
     expect(toScene(replay, 0, 0, null)[1]).toBe(0);
     expect(toScene(replay, 0, 0, replay.floor - 30)[1]).toBe(0);
   });
+
+  it('leaves a position under the floor there when it may be sunk', () => {
+    expect(toScene(replay, 0, 0, replay.floor - 30, true)[1]).toBeCloseTo(-30 * metersPerFoot, 6);
+    expect(toScene(replay, 0, 0, null, true)[1]).toBe(0);
+  });
 });
 
 describe('createReplayScene', () => {
@@ -480,48 +485,188 @@ describe('createReplayScene', () => {
     scene.dispose();
   });
 
-it('poses a Spartan with the game\'s own clips once they are in, and shows the weapon they are for in its hands', async () => {
+describe('with the game\'s own clips', () => {
     const read = (url: string) => JSON.parse(atob(url.split(',')[1]));
     const address = (gltf: unknown) => 'data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf));
-    // A Spartan: a hammer its own "Ruthless War Club" clip shows (moves, here), and one bone
-    const model = read(triangleWith('Ruthless War Club'));
-    model.nodes = [{ mesh: 0, name: 'hammer' }, { name: 'b_pelvis' }];
-    model.scenes[0].nodes = [0, 1];
-    // The game's clips, each putting that bone 5 m along: an idle (the file says nothing of it), a run and a swing
-    const clips = read(triangleWith('combat:hammer:idle'));
-    clips.nodes[0].name = 'b_pelvis';
-    const [idle] = clips.animations;
-    clips.animations = [idle, { ...idle, name: 'combat:hammer:locomote_run_front', extras: { speed: 6, layer: 'base' } },
-      { ...idle, name: 'combat:hammer:melee_lunge', extras: { layer: 'replacement' } }];
-    const ballClips = read(triangleWith('combat:ball:idle'));
-    ballClips.nodes[0].name = 'b_pelvis';
-    // Ana stands until tick 900 (swinging at 700), then runs 18 ft a second along +x, aiming that way; she has the ball 900 to 1100
-    const file = sampleReplayFile();
-    file.lives[0] = { player: 0, t: [600, 300, 300], x: [0, 0, 1800], y: [0, 0, 0], yaw: [0, 0, 0] };
-    file.actions.melee = [[700, 0]];
-    const acting = readReplay(file);
-    const scene = await createReplayScene(sized(), acting, null, colors, none, log(), graphics);
-    expect(await scene.spartan(0, address(model))).toBeTrue();
-    const part = (name: string) => named('player-0').getObjectByName(name)!;
+    type Weapon = 'hammer' | 'sword';
+    /**
+     * A Spartan: a hammer and a sword (known by the material of the blade in it), each scaled to nothing until a pose
+     * shows it, a pelvis, and (unless left out) the bone things are held by, 1 m up and 2 m to its side. `poses` are
+     * its own clips, by name, with the weapons each shows.
+     */
+    const spartan = (poses: Record<string, Weapon[]>, grip = true) => {
+      const model = read(triangleWith('pose'));
+      const roots = [{ mesh: 0, name: 'hammer', scale: [0, 0, 0] }, { name: 'sword', scale: [0, 0, 0], children: [grip ? 4 : 3] }, { name: 'b_pelvis' },
+        ...(grip ? [{ name: 'b_r_grip', translation: [0, 1, 2] }] : [])];
+      model.nodes = [...roots, { mesh: 1, name: 'blade' }];
+      model.scenes[0].nodes = roots.map((_, index) => index);
+      model.materials = [{ extensions: { PLAYGRIFBALL_energy_sword: { textures: {} } } }];
+      model.meshes.push({ primitives: [{ attributes: { POSITION: 0 }, material: 0 }] });
+      // Scales to give a part: nothing (the triangle's first corner) and something (its second)
+      model.accessors.push({ bufferView: 0, byteOffset: 0, componentType: 5126, count: 1, type: 'VEC3' }, { bufferView: 0, byteOffset: 12, componentType: 5126, count: 1, type: 'VEC3' });
+      const scaled = (shows: Weapon[], weapon: Weapon) => shows.includes(weapon) ? 1 : 0;
+      model.animations = Object.entries(poses).map(([name, shows]) => ({
+        name,
+        samplers: [{ input: 1, output: 3 }, { input: 1, output: 4 }],
+        // Each weapon is put in the hand (here, left where it is) and shown or not
+        channels: [{ sampler: 0, target: { node: 0, path: 'translation' } },
+          { sampler: scaled(shows, 'hammer'), target: { node: 0, path: 'scale' } }, { sampler: scaled(shows, 'sword'), target: { node: 1, path: 'scale' } }],
+      }));
+      if (model.animations.length === 0) delete model.animations;
+      return address(model);
+    };
+    /** A weapon class's clips, each putting the pelvis 5 m along: an idle (the file says nothing of it), a run and a swing. */
+    const clipsOf = (weapon: string) => {
+      const clips = read(triangleWith(`combat:${weapon}:idle`));
+      clips.nodes[0].name = 'b_pelvis';
+      const [idle] = clips.animations;
+      clips.animations = [idle, { ...idle, name: `combat:${weapon}:locomote_run_front`, extras: { speed: 6, layer: 'base' } },
+        { ...idle, name: `combat:${weapon}:melee_lunge`, extras: { layer: 'replacement' } }];
+      return address(clips);
+    };
+    /** Ana stands until tick 900 (swinging at 700), then runs 18 ft a second along +x, aiming that way; she has the ball 900 to 1100. */
+    const acting = () => {
+      const file = sampleReplayFile();
+      file.lives[0] = { player: 0, t: [600, 300, 300], x: [0, 0, 1800], y: [0, 0, 0], yaw: [0, 0, 0] };
+      file.actions.melee = [[700, 0]];
+      return file;
+    };
+    const part = (name: string, player = 0) => named(`player-${player}`).getObjectByName(name)!;
+    /** Which of its weapons a player's Spartan shows. */
+    const inHands = (player = 0) => (['hammer', 'sword'] as const).filter(weapon => part(weapon, player).scale.x > 0);
 
-    // Until the clips are in, it stands as its model has it
-    scene.show(momentsAt(acting, 650), null);
-    expect([part('b_pelvis').position.x, part('hammer').position.x]).toEqual([0, 0]);
+    it('poses a Spartan with them once they are in, with its own weapon in its hands', async () => {
+      const replay = readReplay(acting());
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+      expect(await scene.spartan(0, spartan({ stance: ['sword'], 'Any Pose': ['hammer'] }))).toBeTrue();
 
-    expect(await scene.animations('hammer', address(clips))).toBeTrue();
-    scene.show(momentsAt(acting, 650), null);
-    expect(part('b_pelvis').position.x).toBeCloseTo(5, 5);
-    expect(part('hammer').position.x).toBeCloseTo(5, 5);
-    // Through a swing, running (with the ball: no clips of its own yet, so the hammer's), and back again: one pose each time
-    for (const tick of [720, 1000, 1150, 650]) {
-      scene.show(momentsAt(acting, tick), null);
-      expect(part('b_pelvis').position.x).withContext(`tick ${tick}`).toBeCloseTo(5, 5);
-    }
-    // With the ball's own clips in, a carrier's hands hold no weapon: the hammer goes back to where the model has it
-    expect(await scene.animations('ball', address(ballClips))).toBeTrue();
-    scene.show(momentsAt(acting, 1000), null);
-    expect(part('hammer').position.x).toBe(0);
-    scene.dispose();
+      // Until the clips are in, it stands as its model's stance has it
+      scene.show(momentsAt(replay, 650), null);
+      expect(part('b_pelvis').position.x).toBe(0);
+      expect(inHands()).toEqual(['sword']);
+
+      expect(await scene.animations('hammer', clipsOf('hammer'))).toBeTrue();
+      scene.show(momentsAt(replay, 650), null);
+      expect(part('b_pelvis').position.x).toBeCloseTo(5, 5);
+      expect(inHands()).toEqual(['hammer']);
+      // Through a swing, running (with the ball: no clips of its own yet, so the hammer's), and back again: one pose each time
+      for (const tick of [720, 1000, 1150, 650]) {
+        scene.show(momentsAt(replay, tick), null);
+        expect(part('b_pelvis').position.x).withContext(`tick ${tick}`).toBeCloseTo(5, 5);
+      }
+      // A carrier's hands hold no weapon, whichever class's clips move them
+      scene.show(momentsAt(replay, 1000), null);
+      expect(inHands()).toEqual([]);
+      scene.dispose();
+    });
+
+    it('finds the pose that shows a weapon by what the pose shows, whatever it is called, or keeps the stance\'s', async () => {
+      const file = acting();
+      // Ana holds a sword from tick 800; Bo a hammer throughout
+      file.weapons = [{ tick: 800, player: 0, weapon: 'Energy Sword' }];
+      const replay = readReplay(file);
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+      expect(await scene.animations('hammer', clipsOf('hammer'))).toBeTrue();
+      expect(await scene.spartan(0, spartan({ neutral: [], 'Some Emote': [], 'Pose One': ['hammer'], 'Pose Two': ['sword', 'hammer'] }))).toBeTrue();
+      // Bo's model has only a stance, which shows its sword: better that in his hands than nothing
+      expect(await scene.spartan(1, spartan({ stance: ['sword'] }))).toBeTrue();
+
+      scene.show(momentsAt(replay, 650), null);
+      expect(inHands()).toEqual(['hammer']);
+      expect(inHands(1)).toEqual(['sword']);
+      // A pose that shows the blade is the sword's, whatever else it shows
+      scene.show(momentsAt(replay, 850), null);
+      expect(inHands()).toEqual(['hammer', 'sword']);
+      scene.dispose();
+    });
+
+    it('leaves the hands of a model with no clip of its own empty', async () => {
+      const replay = readReplay(acting());
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+      expect(await scene.animations('hammer', clipsOf('hammer'))).toBeTrue();
+      expect(await scene.spartan(0, spartan({}))).toBeTrue();
+
+      scene.show(momentsAt(replay, 650), null);
+
+      expect(part('b_pelvis').position.x).toBeCloseTo(5, 5);
+      expect(inHands()).toEqual([]);
+      scene.dispose();
+    });
+
+    it('makes one clip a weapon for a model, however often its player picks the ball up', async () => {
+      const THREE = await import('three');
+      const asked = spyOn(THREE.AnimationMixer.prototype, 'clipAction').and.callThrough();
+      const replay = readReplay(acting());
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+      expect(await scene.animations('hammer', clipsOf('hammer'))).toBeTrue();
+      expect(await scene.spartan(0, spartan({ stance: ['sword'], 'Any Pose': ['hammer'] }))).toBeTrue();
+
+      // With the ball, without it, twenty times over
+      for (let i = 0; i < 20; i++) {
+        scene.show(momentsAt(replay, 1000), null);
+        scene.show(momentsAt(replay, 1150), null);
+      }
+
+      const held = new Set(asked.calls.allArgs().map(([clip]) => clip).filter(clip => typeof clip !== 'string' && clip.name.startsWith('held')));
+      expect(held.size).toBe(1);
+      scene.dispose();
+    });
+
+    it('poses a player with another weapon\'s clips until their own come, and keeps their own weapon in their hands', async () => {
+      const replay = readReplay(acting());
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+      // Only the ball's clips have come (the hammer's file failed, say): nothing is shown yet, so nothing to show again
+      expect(await scene.animations('ball', clipsOf('ball'))).toBeTrue();
+      expect(await scene.spartan(0, spartan({ stance: ['sword'], 'Any Pose': ['hammer'] }))).toBeTrue();
+
+      // Ana with her hammer, then with the ball, then with her hammer again: posed by the ball's clips all along
+      for (const tick of [650, 1000, 1150]) {
+        scene.show(momentsAt(replay, tick), null);
+        expect(part('b_pelvis').position.x).withContext(`tick ${tick}`).toBeCloseTo(5, 5);
+      }
+      expect(inHands()).toEqual(['hammer']);
+      scene.dispose();
+    });
+
+    it('poses the players again as clips, a model or the court arrive, with the replay stopped', async () => {
+      const replay = readReplay(acting());
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+      expect(await scene.spartan(0, spartan({ stance: ['sword'], 'Any Pose': ['hammer'] }))).toBeTrue();
+      scene.show(momentsAt(replay, 650), null);
+      expect(part('b_pelvis').position.x).toBe(0);
+
+      // The clips come: posed at once, with no new moment to show
+      expect(await scene.animations('hammer', clipsOf('hammer'))).toBeTrue();
+      expect(part('b_pelvis').position.x).toBeCloseTo(5, 5);
+      expect(inHands()).toEqual(['hammer']);
+
+      // A newer model of hers comes: it too is posed at once, not left in its stance
+      expect(await scene.spartan(0, spartan({ stance: ['sword'], 'Any Pose': ['hammer'] }))).toBeTrue();
+      expect(part('b_pelvis').position.x).toBeCloseTo(5, 5);
+      expect(inHands()).toEqual(['hammer']);
+      scene.dispose();
+    });
+
+    it('puts the ball in the hand of a carrier the clips pose, and ahead of one whose model has no such bone', async () => {
+      const THREE = await import('three');
+      const replay = readReplay(acting());
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+      expect(await scene.animations('hammer', clipsOf('hammer'))).toBeTrue();
+      expect(await scene.spartan(0, spartan({ stance: ['sword'] }))).toBeTrue();
+
+      scene.show(momentsAt(replay, 1000), null);
+
+      const hand = part('b_r_grip').getWorldPosition(new THREE.Vector3());
+      const ana = named('player-0').position;
+      expect(named('ball').position.distanceTo(hand)).toBeCloseTo(0, 5);
+      // The bone is 1 m up and 2 m to the side of where she is
+      expect([hand.x - ana.x, hand.y - ana.y, hand.z - ana.z].map(v => Math.round(v * 1000) / 1000)).toEqual([0, 1, 2]);
+
+      expect(await scene.spartan(0, spartan({ stance: ['sword'] }, false))).toBeTrue();
+      expect(named('ball').position.y).toBeCloseTo(1.25, 5);
+      expect(named('ball').position.x - ana.x).toBeCloseTo(0.45, 5);
+      scene.dispose();
+    });
   });
 
   it('keeps the swung legs when the game\'s clips cannot be read, or the file has none', async () => {
@@ -563,6 +708,24 @@ it('poses a Spartan with the game\'s own clips once they are in, and shows the w
     // Loaded again, the newer one takes its place
     expect(await scene.court(triangle)).toBeTrue();
     expect(draw(0).scene.children.filter(child => child.name === 'real-court')).toHaveSize(1);
+    scene.dispose();
+  });
+
+  it('stands a player in a pit on the plain floor, and down in the pit once the real court is in', async () => {
+    const file = sampleReplayFile();
+    // Ana on the floor at 500 ft, Bo 20 ft under it
+    file.lives[0].z = [10000, 0];
+    file.lives[1] = { ...file.lives[1], t: [600, 500], z: [9600, 0] };
+    const pitted = readReplay(file);
+    const scene = await createReplayScene(sized(), pitted, null, colors, none, log(), graphics);
+
+    scene.show(momentsAt(pitted, 1000), null);
+    expect([named('player-0').position.y, named('player-1').position.y]).toEqual([0, 0]);
+
+    // The court comes with the replay stopped: everyone is put where they are at once
+    expect(await scene.court(triangle)).toBeTrue();
+    expect(named('player-0').position.y).toBe(0);
+    expect(named('player-1').position.y).toBeCloseTo(-20 * metersPerFoot, 6);
     scene.dispose();
   });
 

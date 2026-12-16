@@ -6810,7 +6810,7 @@
         "tags": [
           "MatchDetails"
         ],
-        "summary": "The 3D model (a GLB) of the court a map's version is, for the replay's theater view: in meters, x the film's x,\ny up, z the film's y turned about. 404 for a map without one. A map's version never changes but its model can be\nmade again (a newer render service), so it is kept for a day.",
+        "summary": "The 3D model (a GLB) of the court a map's version is, for the replay's theater view: in meters, x the film's x,\ny up, z the film's y turned about. 404 for a map without one. A map's version never changes but its model can be\nmade again (a newer render service), so it carries an ETag (when it was made) and is asked about again after a\nfew minutes: a browser that has it is told so without the file being read, and a new one reaches every viewer.",
         "operationId": "GetMapCourtModel",
         "parameters": [
           {
@@ -10687,7 +10687,7 @@
         "tags": [
           "SpartanAnimations"
         ],
-        "summary": "The game's own Spartan clips for a weapon class (`hammer`, `sword` or `ball`): a GLB of animations\nalone, the same for every Spartan, which the replay's theater view plays on the players' models. 404 for another\nclass; 503 while the render service has none to give (asked again shortly).",
+        "summary": "The game's own Spartan clips for a weapon class (`hammer`, `sword` or `ball`): a GLB of animations\nalone, the same for every Spartan, which the replay's theater view plays on the players' models. 404 for another\nclass; 503 while the render service has none to give (asked again shortly). The file carries an ETag (a browser\nthat has it is told so, and keeps its copy) and is kept only a few minutes without asking, so a new set of clips\nreaches every viewer soon after the render service makes it.",
         "operationId": "GetSpartanAnimations",
         "parameters": [
           {

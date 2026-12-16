@@ -8,7 +8,9 @@ namespace GrifballWebApp.Domain.Halo;
 /// <list type="bullet">
 /// <item>asked for (<see cref="Request"/>), with the render service's ID for the job;</item>
 /// <item>done with its file (<see cref="Finish"/>), or failed (<see cref="Fail"/>), to be asked for again
-/// (<see cref="RequestAgain"/>) once <see cref="RetryAfter"/> has passed.</item>
+/// (<see cref="RequestAgain"/>) once <see cref="RetryAfter"/> has passed;</item>
+/// <item>asked for again, too, when it is done but was asked for another way than models now are
+/// (<see cref="Recipe"/>): the file it has is kept, and served, until the new one is done.</item>
 /// </list>
 /// Bookkeeping of the film job with a whole file, so no history is kept.
 /// </summary>
@@ -17,15 +19,17 @@ public class MapCourtModel
 {
     public const int MaxRenderIDLength = 100;
     public const int MaxErrorLength = 500;
+    public const int MaxRecipeLength = 100;
 
     /// <summary>For EF. A model begins through <see cref="Request"/>.</summary>
     private MapCourtModel() { }
 
-    /// <summary>The model asked of the render service, which answers by <paramref name="renderID"/>.</summary>
-    public static MapCourtModel Request(Guid mapAssetID, Guid mapVersionID, DateTime now, string renderID)
+    /// <summary>The model asked of the render service the way <paramref name="recipe"/> says, which answers by
+    /// <paramref name="renderID"/>.</summary>
+    public static MapCourtModel Request(Guid mapAssetID, Guid mapVersionID, DateTime now, string renderID, string recipe)
     {
         var model = new MapCourtModel { MapAssetID = mapAssetID, MapVersionID = mapVersionID };
-        model.Ask(now, renderID);
+        model.Ask(now, renderID, recipe);
         return model;
     }
 
@@ -34,6 +38,12 @@ public class MapCourtModel
     public MapCourtModelState State { get; private set; }
     /// <summary>The render service's ID for the job that makes (or made) the model.</summary>
     public string RenderID { get; private set; } = "";
+    /// <summary>
+    /// What the model was last asked of the render service with (how far around the court it reaches, and which
+    /// version of the app's way of making models), in the asker's own words: a model asked another way than models now
+    /// are is made again. Empty for a model made before this was kept.
+    /// </summary>
+    public string Recipe { get; private set; } = "";
     /// <summary>When the render service was last asked for it.</summary>
     public DateTime RequestedAt { get; private set; }
     /// <summary>When the file was kept; null until it is.</summary>
@@ -58,7 +68,11 @@ public class MapCourtModel
             throw new ArgumentException("A model has content", nameof(content));
         ArgumentOutOfRangeException.ThrowIfNegative(placed);
         ArgumentOutOfRangeException.ThrowIfNegative(skipped);
-        File = new MapCourtModelFile(this, content);
+        // A model made again keeps its file's row: only what is in it changes
+        if (File is null)
+            File = new MapCourtModelFile(this, content);
+        else
+            File.Replace(content);
         State = MapCourtModelState.Done;
         RenderedAt = now;
         RetryAfter = null;
@@ -79,19 +93,28 @@ public class MapCourtModel
         Error = error.Length <= MaxErrorLength ? error : error[..MaxErrorLength];
     }
 
-    /// <summary>Asked for again after a failure.</summary>
-    public void RequestAgain(DateTime now, string renderID)
+    /// <summary>Whether the model is to be asked for again: it is done, but was asked another way than
+    /// <paramref name="recipe"/> (a failed one is due by its <see cref="RetryAfter"/>).</summary>
+    public bool IsOutdated(string recipe) => State == MapCourtModelState.Done && !string.Equals(Recipe, recipe, StringComparison.Ordinal);
+
+    /// <summary>Asked for again: after a failure, or a done one that was asked another way than <paramref name="recipe"/>
+    /// (its file stays until the new one is done).</summary>
+    public void RequestAgain(DateTime now, string renderID, string recipe)
     {
-        if (State != MapCourtModelState.Failed)
-            throw new InvalidOperationException($"The court model of map {MapAssetID} is {State}: only a failed one is asked for again");
-        Ask(now, renderID);
+        if (State != MapCourtModelState.Failed && !IsOutdated(recipe))
+            throw new InvalidOperationException($"The court model of map {MapAssetID} is {State}: only a failed one, or one asked for another way, is asked for again");
+        Ask(now, renderID, recipe);
     }
 
-    private void Ask(DateTime now, string renderID)
+    private void Ask(DateTime now, string renderID, string recipe)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(renderID);
         if (renderID.Length > MaxRenderIDLength)
             throw new ArgumentException($"A render ID is at most {MaxRenderIDLength} characters", nameof(renderID));
+        ArgumentException.ThrowIfNullOrWhiteSpace(recipe);
+        if (recipe.Length > MaxRecipeLength)
+            throw new ArgumentException($"A recipe is at most {MaxRecipeLength} characters", nameof(recipe));
+        Recipe = recipe;
         State = MapCourtModelState.Rendering;
         RenderID = renderID;
         RequestedAt = now;
@@ -140,4 +163,7 @@ public class MapCourtModelFile
     public byte[] Content { get; private set; } = [];
 
     public MapCourtModel Model { get; private set; } = null!;
+
+    /// <summary>The model made again: its new file in place of the old.</summary>
+    internal void Replace(byte[] content) => Content = content;
 }

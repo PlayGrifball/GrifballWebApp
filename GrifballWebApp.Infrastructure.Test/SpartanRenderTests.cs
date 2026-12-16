@@ -149,7 +149,7 @@ public class SpartanRenderTests : SqliteContextFixture
 
     /// <summary>A user with an Xbox account, asking for a render (and with a choice when <paramref name="choice"/> is given).</summary>
     private async Task<(int UserId, long Xuid)> UserAsync(SpartanChoice? choice = null, UserSpartanRenderState state = UserSpartanRenderState.Requested,
-        DateTime? requestedAt = null, DateTime? renderedAt = null, string? loadoutKey = null)
+        DateTime? requestedAt = null, DateTime? renderedAt = null, string? loadoutKey = null, bool asked = true)
     {
         var n = ++_seq;
         var user = User.Seed(userName: $"u{n}", displayName: $"Player {n}", xboxUser: XboxUser.FromXbox(900 + n, $"gt{n}"));
@@ -160,7 +160,7 @@ public class SpartanRenderTests : SqliteContextFixture
             Context.UserSpartans.Add(new UserSpartan { UserId = user.Id, ChoiceJson = JsonSerializer.Serialize(choice, SpartanService.Json), UpdatedAt = Start.UtcDateTime });
         Context.UserSpartanRenders.Add(new UserSpartanRender
         {
-            UserId = user.Id, State = state, RequestedAt = requestedAt ?? Start.UtcDateTime.AddMinutes(-n), RenderedAt = renderedAt, LoadoutKey = loadoutKey,
+            UserId = user.Id, State = state, RequestedAt = requestedAt ?? Start.UtcDateTime.AddMinutes(-n), RenderedAt = renderedAt, LoadoutKey = loadoutKey, Asked = asked,
         });
         await Context.SaveChangesAsync();
         return (user.Id, user.XboxUserID!.Value);
@@ -1171,6 +1171,73 @@ public class SpartanRenderTests : SqliteContextFixture
             Assert.That((await RenderOf(oldest.UserId)).State, Is.EqualTo(UserSpartanRenderState.Done));
             Assert.That((await RenderOf(middle.UserId)).State, Is.EqualTo(UserSpartanRenderState.Done));
             Assert.That((await RenderOf(newest.UserId)).State, Is.EqualTo(UserSpartanRenderState.Requested));
+        }
+    }
+
+    [Test]
+    public async Task ARun_TakesTheRendersAPersonAskedFor_BeforeTheJobsOwn_HoweverLongThoseWait()
+    {
+        _options = new SpartanRenderOptions { UsersPerRun = 2 };
+        var jobsOld = await UserAsync(Choice, requestedAt: Start.UtcDateTime.AddHours(-9), asked: false);
+        var personNew = await UserAsync(Choice, requestedAt: Start.UtcDateTime.AddMinutes(-1));
+        var personOld = await UserAsync(Choice, requestedAt: Start.UtcDateTime.AddMinutes(-30));
+        var jobsOlder = await UserAsync(Choice, requestedAt: Start.UtcDateTime.AddHours(-20), asked: false);
+
+        var first = await Source().RunAsync();
+        var states = new List<UserSpartanRenderState>();
+        foreach (var user in new[] { personOld, personNew, jobsOlder, jobsOld })
+            states.Add((await RenderOf(user.UserId)).State);
+        var second = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((first.Waiting, first.Done), Is.EqualTo((2, 2)));
+            Assert.That(states, Is.EqualTo(new[] { UserSpartanRenderState.Done, UserSpartanRenderState.Done, UserSpartanRenderState.Requested, UserSpartanRenderState.Requested }));
+            Assert.That(second.Done, Is.EqualTo(2), "Then the job's own, the longest waiting first");
+        }
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ARenderAPersonAskedFor_IsSentAheadOfTheRenderServicesBackgroundWork_AndTheJobsOwnIsNot(bool asked)
+    {
+        // One by a set in its stance, one by a choice in the neutral stance (three files, each its own request)
+        var (_, xuid) = await UserAsync(asked: asked);
+        await EquipAsync(xuid);
+        Serve("cores/mk7.json", "Mark VII");
+        Serve("poses/p.json", stance: 77);
+        await UserAsync(Choice, asked: asked);
+
+        var report = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.Done, Is.EqualTo(2));
+            Assert.That(_service.Loadouts, Has.Count.EqualTo(4));
+            Assert.That(_service.Loadouts.Count(body => body.Contains("\"priority\":\"asked\"")), Is.EqualTo(asked ? 4 : 0));
+        }
+    }
+
+    [Test]
+    public async Task TheJobsOwnAsking_ForAMissingOrAChangedSet_IsNotAPersons()
+    {
+        // One with no render yet, and one a person once asked for whose set has changed in the game since it was made
+        var (missing, missingXuid) = await UserAsync();
+        Context.UserSpartanRenders.RemoveRange(await Context.UserSpartanRenders.ToListAsync());
+        await Context.SaveChangesAsync();
+        await EquipAsync(missingXuid);
+        var (changed, changedXuid) = await UserAsync(state: UserSpartanRenderState.Done, renderedAt: Start.UtcDateTime.AddDays(-2));
+        await EquipAsync(changedXuid, changedAt: Start.UtcDateTime.AddDays(-1));
+        // The render service is not there: what the job asks for stays asked for
+        _catalogs = new FakeCatalogs(null);
+
+        var report = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.Marked, Is.EqualTo(2));
+            Assert.That(((await RenderOf(missing)).Asked, (await RenderOf(changed)).Asked), Is.EqualTo((false, false)));
+            Assert.That((await RenderOf(changed)).State, Is.EqualTo(UserSpartanRenderState.Requested));
         }
     }
 

@@ -18,9 +18,9 @@ public class SpartanAnimationsEndpointUnitTests
         new(_animations) { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
 
     [Test]
-    public async Task GetSpartanAnimations_Should_ServeTheClipsForADay_When_TheRenderServiceGaveThem()
+    public async Task GetSpartanAnimations_Should_ServeTheClipsWithTheirVersion_When_TheRenderServiceGaveThem()
     {
-        _animations.GetAsync("hammer", Arg.Any<CancellationToken>()).Returns([0x67, 0x6C, 0x54, 0x46]);
+        _animations.GetAsync("hammer", Arg.Any<CancellationToken>()).Returns(new SpartanAnimationFile([0x67, 0x6C, 0x54, 0x46], "abc123"));
         var controller = Controller();
 
         var served = await controller.GetSpartanAnimations("hammer", CancellationToken.None) as FileContentResult;
@@ -28,14 +28,16 @@ public class SpartanAnimationsEndpointUnitTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That((served!.ContentType, Convert.ToHexString(served.FileContents)), Is.EqualTo(("model/gltf-binary", "676C5446")));
-            Assert.That(controller.Response.Headers.CacheControl.ToString(), Is.EqualTo("public, max-age=86400"));
+            // Asked about again within minutes, and answered "not changed" by its tag: never a day-old set of clips
+            Assert.That(served.EntityTag?.ToString(), Is.EqualTo("\"abc123\""));
+            Assert.That(controller.Response.Headers.CacheControl.ToString(), Is.EqualTo("public, max-age=300"));
         }
     }
 
     [Test]
     public async Task GetSpartanAnimations_Should_SayToAskAgain_When_TheClipsAreNotReady()
     {
-        _animations.GetAsync("sword", Arg.Any<CancellationToken>()).Returns((byte[]?)null);
+        _animations.GetAsync("sword", Arg.Any<CancellationToken>()).Returns((SpartanAnimationFile?)null);
         var controller = Controller();
 
         var answer = await controller.GetSpartanAnimations("sword", CancellationToken.None) as ObjectResult;

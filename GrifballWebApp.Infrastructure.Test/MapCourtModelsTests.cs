@@ -107,6 +107,7 @@ public class MapCourtModelsTests : SqliteContextFixture
             Assert.That(_renderer.Submitted.Single(), Is.EqualTo(new byte[] { 7, 7, 7 }));
             Assert.That((model.MapAssetID, model.MapVersionID, model.State, model.RenderID, model.RequestedAt),
                 Is.EqualTo((Asset, Version, MapCourtModelState.Rendering, "render-1", Start.UtcDateTime)));
+            Assert.That(model.Recipe, Is.EqualTo("v1 radius 1000"), "What it was asked with: the whole map, by this version of the app's way");
             Assert.That((again.Requested, again.Finished), Is.EqualTo((0, 0)), "Still being rendered: not asked for twice");
         }
     }
@@ -131,6 +132,90 @@ public class MapCourtModelsTests : SqliteContextFixture
             Assert.That(model.File!.Content, Is.EqualTo(new byte[] { 0x67, 0x6C, 0x54, 0x46 }));
             Assert.That((idle.Requested, idle.Finished, idle.Failed), Is.EqualTo((0, 0, 0)), "Nothing left to do");
             Assert.That(_renderer.Submitted, Has.Count.EqualTo(1));
+        }
+    }
+
+    [Test]
+    public async Task RunAsync_Should_AskAgainForADoneModel_KeepingItsFileMeanwhile_When_ItWasAskedAnotherWay()
+    {
+        await AddReplayAsync(Asset, Version);
+        // Made when models reached 40 units around the court
+        _options.CourtModelRadius = 40;
+        await Source().RunAsync();
+        _renderer.Status = _ => new CourtRenderStatus(CourtRenderState.Done, Placed: 20, Skipped: 1);
+        await Source().RunAsync();
+        var small = await ModelAsync();
+
+        // Now they are the whole map
+        _options.CourtModelRadius = 1000;
+        _renderer.NextID = "render-2";
+        _renderer.Status = id => new CourtRenderStatus(id == "render-2" ? CourtRenderState.Pending : CourtRenderState.Done);
+        _time.Advance(TimeSpan.FromDays(1));
+        var asked = await Source().RunAsync();
+        var meanwhile = await ModelAsync();
+        _renderer.Status = _ => new CourtRenderStatus(CourtRenderState.Done, Placed: 169, Skipped: 12);
+        _renderer.File = _ => [0x67, 0x6C, 0x54, 0x46, 2];
+        _time.Advance(TimeSpan.FromMinutes(5));
+        var finished = await Source().RunAsync();
+        var idle = await Source().RunAsync();
+
+        var whole = await ModelAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((small.State, small.Recipe), Is.EqualTo((MapCourtModelState.Done, "v1 radius 40")));
+            Assert.That((asked.Requested, asked.Finished), Is.EqualTo((1, 0)));
+            Assert.That((meanwhile.State, meanwhile.RenderID, meanwhile.Recipe), Is.EqualTo((MapCourtModelState.Rendering, "render-2", "v1 radius 1000")));
+            Assert.That(meanwhile.File!.Content, Is.EqualTo(new byte[] { 0x67, 0x6C, 0x54, 0x46 }), "The old model is served until the new one is done");
+            Assert.That((finished.Finished, whole.State, whole.Placed), Is.EqualTo((1, MapCourtModelState.Done, 169)));
+            Assert.That(whole.File!.Content, Is.EqualTo(new byte[] { 0x67, 0x6C, 0x54, 0x46, 2 }));
+            Assert.That(whole.RenderedAt, Is.GreaterThan(small.RenderedAt!.Value));
+            Assert.That((idle.Requested, _renderer.Submitted.Count), Is.EqualTo((0, 2)), "Asked the way models now are: left alone");
+        }
+    }
+
+    [Test]
+    public async Task RecipeOf_Should_NameTheVersionAndTheRadius_TheSameInEveryCulture()
+    {
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("de-DE");
+            Assert.That(MapCourtModelSource.RecipeOf(new MatchFilmsOptions { CourtModelRadius = 35.5 }), Is.EqualTo($"v{MapCourtModelSource.ModelVersion} radius 35.5"));
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = culture;
+        }
+        await Task.CompletedTask;
+    }
+
+    [Test]
+    public async Task CourtModelFiles_Should_OpenTheKeptFileToRead_AndGiveNoneForAMapWithout()
+    {
+        await AddReplayAsync(Asset, Version);
+        await Source().RunAsync();
+        var files = new CourtModelFiles(Context);
+        var rendering = await files.OpenAsync(Asset, Version, CancellationToken.None);
+        _renderer.Status = _ => new CourtRenderStatus(CourtRenderState.Done);
+        _renderer.File = _ => [.. Enumerable.Range(0, 100_000).Select(i => (byte)i)];
+        await Source().RunAsync();
+
+        byte[] read;
+        await using (var model = await files.OpenAsync(Asset, Version, CancellationToken.None))
+        {
+            using var copy = new MemoryStream();
+            await model!.Content.CopyToAsync(copy);
+            read = copy.ToArray();
+        }
+        var other = await files.OpenAsync(Guid.NewGuid(), Version, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(rendering, Is.Null, "Still being made");
+            Assert.That(read, Has.Length.EqualTo(100_000));
+            Assert.That(read[..300], Is.EqualTo(Enumerable.Range(0, 300).Select(i => (byte)i).ToArray()));
+            Assert.That(other, Is.Null);
+            Assert.That(await Context.MapCourtModels.CountAsync(), Is.EqualTo(1), "The database is free for the next question once the file is let go of");
         }
     }
 
@@ -514,48 +599,6 @@ public class MapCourtModelsTests : SqliteContextFixture
             Assert.That(set.DefaultRequestHeaders.GetValues("X-Api-Key").Single(), Is.EqualTo("grif-key"));
             Assert.That(unset.BaseAddress, Is.EqualTo(new Uri(GrifballWebApp.Infrastructure.Spartan.SpartanRenderServiceExtensions.DefaultBaseAddress)));
             Assert.That(unset.DefaultRequestHeaders.Contains("X-Api-Key"), Is.False);
-        }
-    }
-
-    private static HttpSpartanAnimations Animations(Server server, Microsoft.Extensions.Caching.Memory.IMemoryCache cache) =>
-        new(new HttpClient(server) { BaseAddress = new Uri("http://render.test/") }, cache, new Microsoft.Extensions.Logging.Testing.FakeLogger<HttpSpartanAnimations>());
-
-    [Test]
-    public async Task SpartanAnimations_Should_GiveAWeaponClassesClips_AskingTheRenderServiceOnce()
-    {
-        var server = new Server(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([0x67, 0x6C, 0x54, 0x46]) });
-        using var cache = new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions());
-        var animations = Animations(server, cache);
-
-        var first = await animations.GetAsync("hammer", CancellationToken.None);
-        var ball = await animations.GetAsync("ball", CancellationToken.None);
-        var again = await animations.GetAsync("hammer", CancellationToken.None);
-        var other = await animations.GetAsync("rifle", CancellationToken.None);
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(Convert.ToHexString(first!), Is.EqualTo("676C5446"));
-            Assert.That(again, Is.SameAs(first));
-            Assert.That(other, Is.Null, "Not a class there are clips for: not asked");
-            Assert.That(ball, Is.Not.Null);
-            Assert.That(server.Requests.Select(r => r.Path), Is.EqualTo(new List<string> { "/spartan-animations/hammer", "/spartan-animations/ball" }));
-        }
-    }
-
-    [Test]
-    public async Task SpartanAnimations_Should_GiveNoneAndAskAgain_When_TheRenderServiceHasNoneToGive()
-    {
-        using var cache = new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions());
-
-        var making = await Animations(new Server(_ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)), cache).GetAsync("sword", CancellationToken.None);
-        var down = await Animations(new Server(_ => throw new HttpRequestException("refused")), cache).GetAsync("sword", CancellationToken.None);
-        var empty = await Animations(new Server(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([]) }), cache).GetAsync("sword", CancellationToken.None);
-        var later = await Animations(new Server(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1]) }), cache).GetAsync("sword", CancellationToken.None);
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That((making, down, empty), Is.EqualTo(((byte[]?)null, (byte[]?)null, (byte[]?)null)));
-            Assert.That(later, Has.Length.EqualTo(1), "Nothing was kept of the failures");
         }
     }
 

@@ -83,6 +83,96 @@ describe('replayFile', () => {
     expect(momentsAt(readReplay(file), 1200)[0].heading).toBeCloseTo(Math.PI, 5);
   });
 
+  it('tells the course of a player however slowly they go, and none for one who does not move', () => {
+    // Ana's foot a second along +x is no heading to face, but it is the way her legs go
+    expect(momentsAt(replay, 1200)[0].course).toBe(0);
+    // Bo stands; and at a life's last sample there is no next one to go toward
+    expect(momentsAt(replay, 1000)[1].course).toBeNull();
+    expect(momentsAt(replay, 1800)[0].course).toBeNull();
+  });
+
+  describe('heights', () => {
+    /**
+     * Ana stands on the floor at 500 ft, jumps 8 ft at tick 900 and is down by 920, then at 1260 steps up onto a part
+     * raised 6 ft and stays there. Bo stands in a pit at 480 ft, the film's lowest point.
+     */
+    const pitted = () => {
+      const file = sampleReplayFile();
+      file.bounds = [-150, -110, 480, 150, 110, 530];
+      file.lives[0] = { player: 0, t: [600, 300, 10, 10, 340, 10, 10, 520], x: [0, 0, 0, 0, 0, 0, 0, 0], y: [0, 0, 0, 0, 0, 0, 0, 0], z: [10000, 0, 160, -160, 0, 60, 60, 0] };
+      file.lives[1] = { ...file.lives[1], z: [9600, 0] };
+      return file;
+    };
+    const ana = (file: ReturnType<typeof sampleReplayFile>, tick: number) => momentsAt(readReplay(file), tick)[0];
+
+    it('measures a player from where they themselves stand, not from the film\'s lowest point', () => {
+      const file = pitted();
+
+      // Bo in his pit does not put Ana in the air: she is on her own floor
+      expect(ana(file, 700).height).toBe(0);
+      expect(momentsAt(readReplay(file), 700)[1].height).toBe(0);
+      // Through her jump she is: 8 ft up at its top, halfway there on the way
+      expect(ana(file, 910).height).toBeCloseTo(8, 6);
+      expect(ana(file, 905).height).toBeCloseTo(4, 6);
+      expect(ana(file, 1000).height).toBe(0);
+    });
+
+    it('stands a player on a raised part once they are on it', () => {
+      const file = pitted();
+
+      // On the way up she is between the two levels, nearer neither than 3 ft; once up, she stands
+      expect(ana(file, 1270).height).toBeCloseTo(3, 6);
+      expect(ana(file, 1280).height).toBe(0);
+      expect(ana(file, 1700).height).toBe(0);
+    });
+
+    it('takes the floor as the height the players stand at most', () => {
+      // Ana's 640 ticks at 500 ft outweigh Bo's 600 in the pit and her 520 on the raised part
+      expect(readReplay(pitted()).floor).toBe(500);
+      // A film with no heights has only its lowest point to go by
+      expect(readReplay(sampleReplayFile({ lives: sampleReplayFile().lives.filter(l => l.player === 1) })).floor).toBe(475);
+    });
+
+    it('measures a life never stood still in from its own lowest point', () => {
+      const file = pitted();
+      file.lives[0] = { player: 0, t: [600, 10, 10], x: [0, 0, 0], y: [0, 0, 0], z: [10000, 80, -40] };
+
+      expect([600, 610, 620].map(tick => Math.round(ana(file, tick).height * 1e6) / 1e6)).toEqual([0, 4, 2]);
+    });
+
+    it('gives a player the film has no heights for none', () => {
+      expect(momentsAt(replay, 1000).map(m => m.height)).toEqual([0, 0]);
+    });
+  });
+
+  it('tells what a player was doing as they swung, whatever they have done since', () => {
+    const file = sampleReplayFile();
+    // Ana runs 12 ft a second along +x until tick 900 and then stands; she is 8 ft up at tick 890. She swings at 890, and at 590 (before this life)
+    file.lives[0] = { player: 0, t: [600, 280, 10, 10, 900], x: [0, 1120, 40, 40, 0], y: [0, 0, 0, 0, 0], z: [10000, 0, 160, -160, 0] };
+    file.actions.melee = [[890, 0]];
+    const swinging = readReplay(file);
+
+    const [ana] = momentsAt(swinging, 950);
+
+    expect(ana.speed).toBe(0);
+    expect(ana.height).toBe(0);
+    expect(ana.swung!.since).toBeCloseTo(1, 6);
+    expect(ana.swung!.height).toBeCloseTo(8, 6);
+    expect(ana.swung!.speed).toBeCloseTo(12, 6);
+    expect(momentsAt(swinging, 800)[0].swung).toBeNull();
+    // A swing from before this life began is read at the life's first moment
+    file.actions.melee = [[590, 0]];
+    const early = momentsAt(readReplay(file), 620)[0].swung!;
+    expect([early.since, early.height, Math.round(early.speed * 1e6) / 1e6]).toEqual([0.5, 0, 12]);
+  });
+
+  it('tells which life a moment is in, and how far into its samples', () => {
+    const [ana] = momentsAt(replay, 900);
+
+    expect(ana.life).toBe(replay.players[0].lives[0]);
+    expect(ana.sample).toBeCloseTo(0.25, 6);
+  });
+
 it('tells how far a player has gone this life, how fast, and how long since they swung', () => {
     const file = sampleReplayFile();
     // Ana swings at tick 1170 and 1190 (Bo at 1195); her path turns a corner: 6 ft along x, then 8 ft along y

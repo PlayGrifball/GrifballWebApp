@@ -1,9 +1,12 @@
+using GrifballWebApp.Application.MatchDetails;
 using GrifballWebApp.Domain.Halo;
 using GrifballWebApp.Infrastructure.Spartan;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using System.Data;
+using System.Globalization;
 using System.Net.Http.Json;
 
 namespace GrifballWebApp.Infrastructure.HaloInfinite;
@@ -94,7 +97,17 @@ public sealed class MapCourtModelSource(
     TimeProvider time,
     ILogger<MapCourtModelSource> logger)
 {
+    /// <summary>
+    /// The version of the app's way of making court models. Raise it to have every kept model made again (a render
+    /// service that now makes them better: with materials, say), a few a run, each served as it is until its new one
+    /// is done.
+    /// </summary>
+    public const int ModelVersion = 1;
+
     private readonly MatchFilmsOptions _options = options.Value;
+
+    /// <summary>What a model is asked with now: one kept that was asked another way is asked for again.</summary>
+    public static string RecipeOf(MatchFilmsOptions options) => string.Create(CultureInfo.InvariantCulture, $"v{ModelVersion} radius {options.CourtModelRadius:R}");
 
     public async Task<MapCourtModelsReport> RunAsync(CancellationToken ct = default)
     {
@@ -162,7 +175,8 @@ public sealed class MapCourtModelSource(
         logger.LogWarning("The court model of map {AssetID} version {VersionID} failed: {Error}", model.MapAssetID, model.MapVersionID, why);
     }
 
-    /// <summary>Asks for the models of the maps that have none yet, or whose failed one is due again.</summary>
+    /// <summary>Asks for the models of the maps that have none yet, whose failed one is due again, or whose model was
+    /// asked for another way than models now are (a smaller radius, an older <see cref="ModelVersion"/>).</summary>
     private async Task RequestAsync(MapCourtModelsReport report, CancellationToken ct)
     {
         if (report.NoRenderer)
@@ -175,14 +189,17 @@ public sealed class MapCourtModelSource(
             return;
         }
         var waiting = waits.Waiting(now);
-        // A map some replay has a court for, with no model row, or a failed one that is due
+        var recipe = RecipeOf(_options);
+        // A map some replay has a court for, with no model row, a failed one that is due, or a done one asked another way
         var maps = await context.MatchFilms
             .Where(f => f.Replay != null && f.Replay.Court != null && f.Replay.MapAssetID != null && f.Replay.MapVersionID != null)
             .Where(f => !waiting.Contains(f.Replay!.MapVersionID!.Value))
             .Select(f => new { AssetID = f.Replay!.MapAssetID!.Value, VersionID = f.Replay.MapVersionID!.Value })
             .Distinct()
             .Where(m => !context.MapCourtModels.Any(c => c.MapAssetID == m.AssetID && c.MapVersionID == m.VersionID
-                && (c.State != MapCourtModelState.Failed || c.RetryAfter > now)))
+                && (c.State == MapCourtModelState.Rendering
+                    || (c.State == MapCourtModelState.Failed && c.RetryAfter > now)
+                    || (c.State == MapCourtModelState.Done && c.Recipe == recipe))))
             .OrderBy(m => m.AssetID).ThenBy(m => m.VersionID)
             .Take(Math.Max(0, _options.CourtModelsPerRun))
             .ToListAsync(ct);
@@ -237,24 +254,54 @@ public sealed class MapCourtModelSource(
         }
     }
 
-    /// <summary>The render asked for, on the map's model row: a new one, or the failed one asked for again.</summary>
     /// <summary>The render ID of a map the render service refused: there is no job.</summary>
     public const string RefusedID = "refused";
 
+    /// <summary>The render asked for, on the map's model row: a new one, or the one it has asked for again.</summary>
     private async Task RecordAsync(Guid assetID, Guid versionID, string renderID, CancellationToken ct, string? refused = null)
     {
         var now = time.GetUtcNow().UtcDateTime;
         var model = await context.MapCourtModels.FirstOrDefaultAsync(c => c.MapAssetID == assetID && c.MapVersionID == versionID, ct);
+        var recipe = RecipeOf(_options);
         if (model is null)
-            context.MapCourtModels.Add(model = MapCourtModel.Request(assetID, versionID, now, renderID));
+            context.MapCourtModels.Add(model = MapCourtModel.Request(assetID, versionID, now, renderID, recipe));
         else
-            model.RequestAgain(now, renderID);
+            model.RequestAgain(now, renderID, recipe);
         if (refused is not null)
         {
             model.Fail(now, refused, now + _options.CourtModelRetryAfter);
             logger.LogWarning("The court model of map {AssetID} version {VersionID} failed: {Error}", assetID, versionID, refused);
         }
         await context.SaveChangesAsync(ct);
+    }
+}
+
+/// <summary>
+/// The courts' model files read straight from the database as they are sent: a whole map's model is tens of megabytes,
+/// which read into memory first would be held once for every visitor fetching it.
+/// </summary>
+public sealed class CourtModelFiles(GrifballContext context) : ICourtModelFiles
+{
+    public async Task<CourtModelContent?> OpenAsync(Guid mapAssetID, Guid mapVersionID, CancellationToken ct)
+    {
+        var command = context.MapCourtModels
+            .Where(m => m.MapAssetID == mapAssetID && m.MapVersionID == mapVersionID && m.File != null)
+            .Select(m => m.File!.Content)
+            .CreateDbCommand();
+        await context.Database.OpenConnectionAsync(ct);
+        // Sequential: the column is read from the database as the stream is, never whole
+        var reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess | CommandBehavior.SingleRow, ct);
+        if (await reader.ReadAsync(ct))
+            return new CourtModelContent(reader.GetStream(0), Release);
+        await Release();
+        return null;
+
+        async ValueTask Release()
+        {
+            await reader.DisposeAsync();
+            await command.DisposeAsync();
+            await context.Database.CloseConnectionAsync();
+        }
     }
 }
 

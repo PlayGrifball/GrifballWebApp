@@ -15,7 +15,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261216024357_MatchFilms";
+    public override string LastMigrationId => "20261216110102_CourtModelRecipeAndAskedRenders";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1639,6 +1639,12 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
 
                 b.Property<int>("Placed")
                     .HasColumnType("INTEGER");
+
+                b.Property<string>("Recipe")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT")
+                    .UseCollation("NOCASE");
 
                 b.Property<string>("RenderID")
                     .IsRequired()
@@ -9050,6 +9056,9 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("GrifballWebApp.Domain.Players.UserSpartanRender", b =>
             {
                 b.Property<int>("UserId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<bool>("Asked")
                     .HasColumnType("INTEGER");
 
                 b.Property<string>("Error")
