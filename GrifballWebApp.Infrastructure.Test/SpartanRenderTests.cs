@@ -1197,6 +1197,27 @@ public class SpartanRenderTests : SqliteContextFixture
         }
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ARenderAPersonAskedFor_IsSentAheadOfTheRenderServicesBackgroundWork_AndTheJobsOwnIsNot(bool asked)
+    {
+        // One by a set in its stance, one by a choice in the neutral stance (three files, each its own request)
+        var (_, xuid) = await UserAsync(asked: asked);
+        await EquipAsync(xuid);
+        Serve("cores/mk7.json", "Mark VII");
+        Serve("poses/p.json", stance: 77);
+        await UserAsync(Choice, asked: asked);
+
+        var report = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.Done, Is.EqualTo(2));
+            Assert.That(_service.Loadouts, Has.Count.EqualTo(4));
+            Assert.That(_service.Loadouts.Count(body => body.Contains("\"priority\":\"asked\"")), Is.EqualTo(asked ? 4 : 0));
+        }
+    }
+
     [Test]
     public async Task TheJobsOwnAsking_ForAMissingOrAChangedSet_IsNotAPersons()
     {

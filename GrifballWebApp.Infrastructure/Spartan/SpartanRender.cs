@@ -248,7 +248,7 @@ public sealed class SpartanRenderSource(
         Dictionary<string, SpartanFileDto> files;
         try
         {
-            files = await MakeFilesAsync(render.UserId, plan, timeout.Token);
+            files = await MakeFilesAsync(render.UserId, plan, render.Asked, timeout.Token);
         }
         finally
         {
@@ -457,9 +457,14 @@ public sealed class SpartanRenderSource(
         }
     }
 
-    private async Task<Dictionary<string, SpartanFileDto>> MakeFilesAsync(int userId, Plan plan, CancellationToken ct)
+    /// <summary>
+    /// The files of a user's Spartan, from the render service. One a person <paramref name="asked"/> for is made ahead of
+    /// what the render service does in the background (the courts' models); the job's own waits behind them.
+    /// </summary>
+    private async Task<Dictionary<string, SpartanFileDto>> MakeFilesAsync(int userId, Plan plan, bool asked, CancellationToken ct)
     {
         var choice = plan.Choice!;
+        var priority = asked ? SpartanPriority.Asked : null;
         var armor = choice.Armor?.ToDictionary(p => p.Key, p => p.Value) ?? [];
         var parts = (choice.Parts ?? []).Select(p => new SpartanPart(p.Region, p.Permutation)).ToList();
         var body = choice.WithChosenBody();
@@ -470,7 +475,7 @@ public sealed class SpartanRenderSource(
             {
                 Core = choice.Core, Armor = armor, Parts = parts, Coating = choice.Coating, Visor = choice.Visor, DisableDamage = choice.DisableDamage, Stance = id,
                 BodyType = body.BodyType, LeftArm = body.LeftArm, RightArm = body.RightArm, LeftLeg = body.LeftLeg, RightLeg = body.RightLeg,
-                Weapon = plan.Weapon, WeaponCoating = plan.WeaponCoating,
+                Weapon = plan.Weapon, WeaponCoating = plan.WeaponCoating, Priority = priority,
                 ExtraPoses = plan.ExtraPoses is { Count: > 0 } extra ? [.. extra] : null,
                 WeaponCoatings = plan.WeaponCoatings is { Count: > 0 } coatings ? coatings.ToDictionary(c => c.Key, c => c.Value) : null,
             }, ct);
@@ -488,7 +493,7 @@ public sealed class SpartanRenderSource(
             var model = output == "glb";
             var bytes = await client.RenderAsync(new SpartanLoadout
             {
-                Core = choice.Core, Armor = armor, Parts = parts, Coating = choice.Coating, Visor = choice.Visor, DisableDamage = choice.DisableDamage, Output = output, Framing = framing,
+                Core = choice.Core, Armor = armor, Parts = parts, Coating = choice.Coating, Visor = choice.Visor, DisableDamage = choice.DisableDamage, Output = output, Framing = framing, Priority = priority,
                 BodyType = body.BodyType, LeftArm = body.LeftArm, RightArm = body.RightArm, LeftLeg = body.LeftLeg, RightLeg = body.RightLeg,
                 ExtraPoses = model && plan.ExtraPoses is { Count: > 0 } extra ? [.. extra] : null,
                 WeaponCoatings = model && plan.WeaponCoatings is { Count: > 0 } coatings ? coatings.ToDictionary(c => c.Key, c => c.Value) : null,
