@@ -131,9 +131,7 @@ public sealed class MapCourtModelSource(
         foreach (var key in rendering)
         {
             ct.ThrowIfCancellationRequested();
-            var model = await context.MapCourtModels.FirstOrDefaultAsync(m => m.MapAssetID == key.MapAssetID && m.MapVersionID == key.MapVersionID, ct);
-            if (model is null)
-                continue;
+            var model = await context.MapCourtModels.SingleAsync(m => m.MapAssetID == key.MapAssetID && m.MapVersionID == key.MapVersionID, ct);
             await LookInOnAsync(report, model, ct);
             await context.SaveChangesAsync(ct);
             // A model's file is megabytes: not held for the rest of the run

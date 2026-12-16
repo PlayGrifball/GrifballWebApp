@@ -850,6 +850,24 @@ public class MatchFilmsTests : SqliteContextFixture
         }
     }
 
+    [TestCase(9, 9, 9, TestName = "DownloadMapAsync_Should_GiveTheWholeMap_When_ItIsAsLargeAsItSaid")]
+    [TestCase(9, 12, 9, TestName = "DownloadMapAsync_Should_GiveWhatCame_When_ItIsSmallerThanItSaid")]
+    [TestCase(9, 0, 9, TestName = "DownloadMapAsync_Should_GiveWhatCame_When_ItSaidNothingOfItsSize")]
+    public async Task DownloadMapAsync_Should_GiveTheBytesThatCame_WhateverSizeItAnnounced(int sent, int announced, int expected)
+    {
+        var body = Enumerable.Range(0, sent).Select(i => (byte)(i + 1)).ToArray();
+        var server = new Server(_ =>
+        {
+            var content = new StreamContent(new MemoryStream(body));
+            content.Headers.ContentLength = announced == 0 ? null : announced;
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+        });
+
+        var bytes = await new FilmChunkDownloader(new HttpClient(server)).DownloadMapAsync(MapAsset, MapVersion, 100, CancellationToken.None);
+
+        Assert.That(bytes, Is.EqualTo(body).And.Length.EqualTo(expected));
+    }
+
     [Test]
     public async Task DownloadMapAsync_Should_GiveTheMapFile_FromTheAddressItsIDsMake()
     {
