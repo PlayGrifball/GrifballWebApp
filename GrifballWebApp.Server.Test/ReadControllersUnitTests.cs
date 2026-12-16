@@ -132,7 +132,7 @@ public class ReadControllersUnitTests : SqliteGrifballContextFixture
     [Test]
     public async Task MatchDetails_AGameNotPulled_IsNotFound()
     {
-        var controller = new MatchDetailsController(new MatchDetailsService(Db));
+        var controller = new MatchDetailsController(new MatchDetailsService(Db), new MatchReplayService(Db));
 
         var result = await controller.GetMatchDetails(Guid.NewGuid(), CancellationToken.None);
 

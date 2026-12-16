@@ -1,0 +1,545 @@
+import { inject, InjectionToken } from '@angular/core';
+import { AppLog } from '@core/telemetry/appLog';
+import { HudColors } from '@shared/charts/hudColors';
+import { applyEnergySwords, boundsOf, keepInView, PHONE_WIDTH, releaseModel, SceneGraphicsFactory, shrinkTextures, webglGraphics } from '../../players';
+import { PlayerMoment, Replay, ReplayCourt } from './replayFile';
+import { teamColor } from './replayCourt';
+import { Gait, gaitAt } from './replayGait';
+
+type Three = typeof import('three');
+type Object3D = InstanceType<Three['Object3D']>;
+type Group = InstanceType<Three['Group']>;
+type Mesh = InstanceType<Three['Mesh']>;
+type Box3 = InstanceType<Three['Box3']>;
+type Quaternion = InstanceType<Three['Quaternion']>;
+
+/** A bone the scene moves, with how the model's stance holds it. */
+interface Joint { bone: Object3D, parent: Object3D, rest: Quaternion }
+/** The bones of a Spartan that its gait moves. */
+interface Rig { model: Object3D, leftThigh: Joint, leftKnee: Joint, rightThigh: Joint, rightKnee: Joint, spine: Joint }
+/** The game's names for them. */
+const rigBones = { leftThigh: 'b_l_thigh', leftKnee: 'b_l_calf', rightThigh: 'b_r_thigh', rightKnee: 'b_r_calf', spine: 'b_spine1' } as const;
+type Vector3 = InstanceType<Three['Vector3']>;
+
+/** Meters a foot: the film's positions are feet, the scene's meters (a Spartan's model is in meters). */
+export const metersPerFoot = 0.3048;
+/** A part of the real court whose top is this far (meters) above the floor stands in the way of a camera outside it. */
+const standsFrom = 0.6;
+/** How far above their feet a player is looked at, to tell what stands in the way. */
+const chestHeight = 1.2;
+
+/** How the camera is held: turned about the court, kept on a player, or looking straight down. */
+export type CameraMode = 'orbit' | 'follow' | 'top';
+
+/** A stand-in figure's height and half its width, in meters: about a Spartan's. */
+const figureHeight = 2.1;
+const figureRadius = 0.36;
+/** The ball's radius, and how high and how far ahead a carrier holds it, in meters. */
+const ballRadius = 0.24;
+const carryHeight = 1.25;
+const carryAhead = 0.45;
+/** Where the camera is put from whoever it starts to follow, in meters (up, and back toward the viewer): nearer a Spartan, to see its armor. */
+const followFigure = [6, 11] as const;
+const followSpartan = [3.2, 6.5] as const;
+/** How fast the keys fly the camera, in meters a second. */
+const flySpeed = 14;
+/** A Spartan's textures are kept at most this large a side: eight of them share the scene (smaller on a phone). */
+const spartanTexture = 256;
+const spartanTextureOnPhone = 128;
+
+/** A film position (feet; x and y the ground, z up) as a scene position (meters; y up, the film's +y into the screen). */
+export function toScene(replay: Replay, x: number, y: number, z: number | null): [number, number, number] {
+  return [x * metersPerFoot, Math.max(0, ((z ?? replay.floor) - replay.floor) * metersPerFoot), -y * metersPerFoot];
+}
+
+/** The keys that fly the camera: forward, back, left, right, down and up. */
+const flyKeys: Record<string, [number, number, number]> = {
+  KeyW: [0, 0, 1], ArrowUp: [0, 0, 1],
+  KeyS: [0, 0, -1], ArrowDown: [0, 0, -1],
+  KeyA: [-1, 0, 0], ArrowLeft: [-1, 0, 0],
+  KeyD: [1, 0, 0], ArrowRight: [1, 0, 0],
+  KeyQ: [0, -1, 0],
+  KeyE: [0, 1, 0],
+};
+
+/** A match's court in 3D with its players and ball, moved to a moment at a time. */
+export interface ReplayScene {
+  /** Puts everyone alive where they are (the others are not shown), and the ball where it lies when nobody has it. */
+  show(moments: readonly PlayerMoment[], looseBall: { x: number, y: number } | null): void;
+  /** Holds the camera this way; `player` is who it stays on when following (null: nobody, so it only turns). */
+  look(mode: CameraMode, player: number | null): void;
+  /** Stands the player's own Spartan model in for their figure. False when it could not be shown. */
+  spartan(player: number, url: string): Promise<boolean>;
+  /** Stands the map's real court (its 3D model) in for the plain floor. False when it could not be shown. */
+  court(url: string): Promise<boolean>;
+  dispose(): void;
+}
+
+/** Makes the scene; `lost` is called if the browser takes the canvas's WebGL away (out of GPU memory, say). */
+export type ReplaySceneFactory = (canvas: HTMLCanvasElement, replay: Replay, court: ReplayCourt | null, colors: HudColors, lost: () => void) => Promise<ReplayScene>;
+
+/**
+ * three.js is loaded here, on first use, so only a replay watched in 3D pays for it. Drawn with WebGL unless other
+ * graphics are given (a test's stand-in).
+ */
+export const createReplayScene = async (
+  canvas: HTMLCanvasElement,
+  replay: Replay,
+  court: ReplayCourt | null,
+  colors: HudColors,
+  lost: () => void,
+  log: Pick<AppLog, 'warn'>,
+  graphics: SceneGraphicsFactory = webglGraphics,
+): Promise<ReplayScene> => {
+  const [THREE, { GLTFLoader }, { OrbitControls }] = await Promise.all([
+    import('three'),
+    import('three/examples/jsm/loaders/GLTFLoader.js'),
+    import('three/examples/jsm/controls/OrbitControls.js'),
+  ]);
+
+  const drawing = await graphics(THREE, canvas);
+  const { renderer } = drawing;
+  const scene = new THREE.Scene();
+  scene.environment = drawing.environment;
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x202830, 1.1));
+
+  const { minX, minY, maxX, maxY } = replay.bounds;
+  const [left, , near] = toScene(replay, minX, minY, null);
+  const [right, , far] = toScene(replay, maxX, maxY, null);
+  const center = new THREE.Vector3((left + right) / 2, 0, (near + far) / 2);
+  const length = right - left;
+  const depth = near - far;
+  const span = Math.max(length, depth);
+
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.2, span * 8);
+  const controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = true;
+  controls.target.copy(center);
+  // Never under the floor, never so far that the court is a dot
+  controls.maxPolarAngle = Math.PI / 2 - 0.03;
+  controls.minDistance = 2;
+  controls.maxDistance = span * 2.5;
+  const fromTheSide = () => camera.position.set(center.x, span * 0.42, center.z + span * 0.62);
+  fromTheSide();
+
+  // What the scene made itself, to free when it goes
+  const owned: { dispose(): void }[] = [];
+  const keep = <T extends { dispose(): void }>(thing: T): T => {
+    owned.push(thing);
+    return thing;
+  };
+  const flat = (color: string, opacity = 1) => keep(new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0, transparent: opacity < 1, opacity }));
+
+  // The floor, the line between the halves, the center circle and each team's end
+  const floor = new THREE.Mesh(keep(new THREE.PlaneGeometry(length, depth)), flat(colors.surface));
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.copy(center);
+  // The plain court: what is drawn until (or without) the map's real one
+  const plain = new THREE.Group();
+  plain.name = 'plain-court';
+  scene.add(plain);
+  plain.add(floor);
+  const marks = keep(new THREE.LineBasicMaterial({ color: colors.border }));
+  const outline = [
+    left, near, right, near, right, near, right, far, right, far, left, far, left, far, left, near,
+    center.x, near, center.x, far,
+  ];
+  const lines: number[] = [];
+  for (let i = 0; i < outline.length; i += 2) lines.push(outline[i], 0.02, outline[i + 1]);
+  const circle = 14 * metersPerFoot;
+  for (let i = 0; i < 48; i++) {
+    const [a, b] = [(i / 48) * 2 * Math.PI, ((i + 1) / 48) * 2 * Math.PI];
+    lines.push(center.x + circle * Math.cos(a), 0.02, center.z + circle * Math.sin(a), center.x + circle * Math.cos(b), 0.02, center.z + circle * Math.sin(b));
+  }
+  const lineGeometry = keep(new THREE.BufferGeometry());
+  lineGeometry.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
+  plain.add(new THREE.LineSegments(lineGeometry, marks));
+  if (replay.lowEnd !== null) {
+    const band = 6 * metersPerFoot;
+    for (const [team, x] of [[replay.lowEnd, left + band / 2], [1 - replay.lowEnd, right - band / 2]] as const) {
+      const end = new THREE.Mesh(keep(new THREE.PlaneGeometry(band, depth)), flat(teamColor(colors, team), 0.35));
+      end.rotation.x = -Math.PI / 2;
+      end.position.set(x, 0.01, center.z);
+      plain.add(end);
+    }
+  }
+
+  // The court's own marks, when its map was read: each team's goal as a plate in its color, and where the ball starts
+  for (const goal of court?.goals ?? []) {
+    const [x, , z] = toScene(replay, goal.x, goal.y, null);
+    const plate = new THREE.Mesh(keep(new THREE.CircleGeometry(Math.max(goal.radius * metersPerFoot, 1), 40)), flat(teamColor(colors, goal.team), 0.75));
+    plate.name = `goal-${goal.team}`;
+    plate.rotation.x = -Math.PI / 2;
+    plate.position.set(x, 0.05, z);
+    scene.add(plate);
+  }
+  if (court?.ball) {
+    const [x, , z] = toScene(replay, court.ball.x, court.ball.y, null);
+    const stand = new THREE.Mesh(keep(new THREE.RingGeometry(0.55, 0.75, 32)), flat(colors.gold, 0.8));
+    stand.name = 'ball-stand';
+    stand.rotation.x = -Math.PI / 2;
+    stand.position.set(x, 0.05, z);
+    scene.add(stand);
+  }
+
+  // One group a player: a ring on the floor in the team's color, a figure (until their Spartan stands in), their name
+  const body = keep(new THREE.CapsuleGeometry(figureRadius, figureHeight - 2 * figureRadius, 4, 12));
+  // Wide enough to find from across the court: a Spartan is small on a field this size
+  const ringShape = keep(new THREE.RingGeometry(1.0, 1.4, 40));
+  const carrierShape = keep(new THREE.RingGeometry(1.6, 1.9, 40));
+  const gold = keep(new THREE.MeshStandardMaterial({ color: colors.gold, emissive: colors.gold, emissiveIntensity: 0.4, roughness: 0.4 }));
+  const visorShape = keep(new THREE.BoxGeometry(figureRadius * 0.7, 0.22, figureRadius * 1.3));
+  const visorLook = flat(colors.heading);
+  interface Actor { group: Group, figure: Object3D, carrier: Object3D, model: Group | null, rig: Rig | null }
+  const actors = new Map<number, Actor>();
+  for (const player of replay.players) {
+    const color = teamColor(colors, player.team);
+    const group = new THREE.Group();
+    group.name = `player-${player.id}`;
+    const figure = new THREE.Mesh(body, flat(color));
+    figure.name = 'figure';
+    figure.position.y = figureHeight / 2;
+    const ring = new THREE.Mesh(ringShape, flat(color));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.03;
+    const carrier = new THREE.Mesh(carrierShape, gold);
+    carrier.rotation.x = -Math.PI / 2;
+    carrier.position.y = 0.04;
+    carrier.name = 'carrier';
+    carrier.visible = false;
+    // A visor on the figure's front (+x), so the way it faces shows
+    const visor = new THREE.Mesh(visorShape, visorLook);
+    visor.position.set(figureRadius * 0.75, figureHeight * 0.82, 0);
+    figure.add(visor);
+    visor.position.y -= figureHeight / 2;
+    group.add(figure, ring, carrier, nameTag(THREE, player.name, colors, keep));
+    group.visible = false;
+    scene.add(group);
+    actors.set(player.id, { group, figure, carrier, model: null, rig: null });
+  }
+  const ball = new THREE.Mesh(keep(new THREE.SphereGeometry(ballRadius, 20, 12)), gold);
+  ball.name = 'ball';
+  ball.visible = false;
+  scene.add(ball);
+
+  let mode: CameraMode = 'orbit';
+  let followed: number | null = null;
+  let disposed = false;
+  let seen = true;
+  let drawn = performance.now();
+  const held = new Set<string>();
+
+  const resize = () => {
+    const { clientWidth, clientHeight } = canvas;
+    if (clientWidth === 0 || clientHeight === 0) return;
+    renderer.setSize(clientWidth, clientHeight, false);
+    camera.aspect = clientWidth / clientHeight;
+    camera.updateProjectionMatrix();
+  };
+  /** Moves the camera and what it looks at together: the view is kept, only its place changes. */
+  const shift = (by: Vector3) => {
+    camera.position.add(by);
+    controls.target.add(by);
+  };
+  const fly = (seconds: number) => {
+    if (held.size === 0) return;
+    const forward = new THREE.Vector3();
+    camera.getWorldDirection(forward);
+    forward.y = 0;
+    if (forward.lengthSq() < 1e-6) forward.set(0, 0, -1);
+    forward.normalize();
+    const side = new THREE.Vector3().crossVectors(forward, camera.up).normalize();
+    const by = new THREE.Vector3();
+    for (const key of held) {
+      const [x, y, z] = flyKeys[key];
+      by.addScaledVector(side, x).addScaledVector(forward, z);
+      by.y += y;
+    }
+    if (by.lengthSq() === 0) return;
+    shift(by.normalize().multiplyScalar(flySpeed * seconds));
+    // Above the floor, whatever was pressed
+    if (camera.position.y < 0.5) camera.position.y = 0.5;
+    if (controls.target.y < 0) controls.target.y = 0;
+  };
+  // The real court's parts that stand above its floor (walls, goals, a roof), each with the box it fills
+  let standing: { part: Object3D, box: Box3 }[] = [];
+  const sight = new THREE.Ray();
+  const met = new THREE.Vector3();
+  const toward = new THREE.Vector3();
+  /** Hides what stands between the camera and anyone on the court (or what it looks at), as a wall seen from outside does. */
+  const clearView = () => {
+    if (standing.length === 0) return;
+    for (const { part } of standing) part.visible = true;
+    const looked = [controls.target, ...[...actors.values()].filter(a => a.group.visible).map(a => a.group.position)];
+    for (const point of looked) {
+      toward.set(point.x, point.y + chestHeight, point.z).sub(camera.position);
+      // A camera on the very spot it looks at sees nothing in the way
+      const distance = Math.max(toward.length(), 1e-6);
+      sight.set(camera.position, toward.divideScalar(distance));
+      for (const { part, box } of standing)
+        if (part.visible && sight.intersectBox(box, met) && met.distanceTo(camera.position) < distance) part.visible = false;
+    }
+  };
+  const frame = () => {
+    const now = performance.now();
+    // A stalled frame (a hidden tab) does not fling the camera
+    fly(Math.min((now - drawn) / 1000, 0.1));
+    drawn = now;
+    controls.update();
+    clearView();
+    renderer.render(scene, camera);
+  };
+  const resizer = new ResizeObserver(resize);
+  resizer.observe(canvas);
+  resize();
+  // Off screen, nothing is drawn
+  const watcher = new IntersectionObserver(entries => {
+    if (disposed) return;
+    seen = entries.some(e => e.isIntersecting);
+    drawn = performance.now();
+    renderer.setAnimationLoop(seen ? frame : null);
+  });
+  watcher.observe(canvas);
+  renderer.setAnimationLoop(frame);
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (!(event.code in flyKeys) || event.ctrlKey || event.metaKey || event.altKey) return;
+    held.add(event.code);
+    // The arrows fly the camera here, not scroll the page
+    event.preventDefault();
+  };
+  const onKeyUp = (event: KeyboardEvent) => held.delete(event.code);
+  const onBlur = () => held.clear();
+  canvas.addEventListener('keydown', onKeyDown);
+  canvas.addEventListener('keyup', onKeyUp);
+  canvas.addEventListener('blur', onBlur);
+  // The browser can take the context away (a phone out of GPU memory): stop, and say so rather than show an empty box
+  const onLost = (event: Event) => {
+    event.preventDefault();
+    renderer.setAnimationLoop(null);
+    disposed = true;
+    lost();
+  };
+  canvas.addEventListener('webglcontextlost', onLost);
+
+  /**
+   * Turns a player the way they face. A film's angle turns from +x toward +y, which is the scene's -z: the same turn
+   * about the scene's up. Where the film has no aim for a life, they face the way they move; standing, they stay as
+   * they were, or face the court's middle when just `back` (never the way an earlier life left them).
+   */
+  const face = (group: Group, moment: PlayerMoment, back: boolean) => {
+    const known = moment.yaw ?? moment.heading;
+    if (known !== null)
+      group.rotation.y = known;
+    else if (back)
+      group.rotation.y = group.position.x < center.x ? 0 : Math.PI;
+  };
+
+  /** The bones a model's gait moves, as its stance holds them now; null for a model without them (it stays as posed). */
+  const rigOf = (model: Object3D): Rig | null => {
+    const joint = (name: string): Joint | null => {
+      const bone = model.getObjectByName(name);
+      return bone?.parent ? { bone, parent: bone.parent, rest: bone.quaternion.clone() } : null;
+    };
+    const [leftThigh, leftKnee, rightThigh, rightKnee, spine] =
+      [joint(rigBones.leftThigh), joint(rigBones.leftKnee), joint(rigBones.rightThigh), joint(rigBones.rightKnee), joint(rigBones.spine)];
+    return leftThigh && leftKnee && rightThigh && rightKnee && spine ? { model, leftThigh, leftKnee, rightThigh, rightKnee, spine } : null;
+  };
+  const across = new THREE.Vector3();
+  const upright = new THREE.Vector3(0, 1, 0);
+  const facing = new THREE.Quaternion();
+  const scratch = { parent: new THREE.Quaternion(), turned: new THREE.Quaternion(), also: new THREE.Quaternion() };
+  /** Turns a bone from its stance by an angle about the Spartan's side-to-side axis, then (the body, in a swing) about the upright. */
+  const turnJoint = (joint: Joint, angle: number, twist = 0) => {
+    joint.parent.getWorldQuaternion(scratch.parent);
+    scratch.turned.setFromAxisAngle(across, angle);
+    if (twist !== 0) scratch.turned.premultiply(scratch.also.setFromAxisAngle(upright, twist));
+    joint.bone.quaternion.copy(scratch.parent).invert().multiply(scratch.turned).multiply(scratch.parent).multiply(joint.rest);
+  };
+  /** Holds a Spartan's body as its gait says. Its front is +x, so its side-to-side axis is its own z. */
+  const pose = (rig: Rig, gait: Gait) => {
+    rig.model.getWorldQuaternion(facing);
+    across.set(0, 0, 1).applyQuaternion(facing);
+    // The body bows forward (the other way about that axis from a leg swinging forward)
+    turnJoint(rig.spine, -gait.lean, gait.twist);
+    // A thigh before its knee: the knee bends from where the thigh now is
+    turnJoint(rig.leftThigh, gait.leftThigh);
+    turnJoint(rig.leftKnee, gait.leftKnee);
+    turnJoint(rig.rightThigh, gait.rightThigh);
+    turnJoint(rig.rightKnee, gait.rightKnee);
+  };
+
+  const loader = new GLTFLoader();
+  let realCourt: Group | null = null;
+
+  return {
+    show(moments, looseBall) {
+      const alive = new Map(moments.map(m => [m.player.id, m]));
+      let carried = false;
+      for (const [id, actor] of actors) {
+        const moment = alive.get(id);
+        const back = !actor.group.visible;
+        actor.group.visible = moment !== undefined;
+        if (!moment) continue;
+        const [x, y, z] = toScene(replay, moment.x, moment.y, moment.z);
+        actor.group.position.set(x, y, z);
+        face(actor.group, moment, back);
+        if (actor.rig) pose(actor.rig, gaitAt(moment.walked, moment.speed, moment.swing));
+        actor.carrier.visible = moment.hasBall;
+        if (moment.hasBall) {
+          carried = true;
+          const yaw = actor.group.rotation.y;
+          ball.position.set(x + Math.cos(yaw) * carryAhead, y + carryHeight, z - Math.sin(yaw) * carryAhead);
+        }
+        if (mode === 'follow' && followed === id)
+          shift(new THREE.Vector3(x, y + figureHeight * 0.6, z).sub(controls.target));
+      }
+      ball.visible = carried || looseBall !== null;
+      if (!carried && looseBall) {
+        const [x, , z] = toScene(replay, looseBall.x, looseBall.y, null);
+        ball.position.set(x, ballRadius, z);
+      }
+    },
+    look(next, player) {
+      const changed = next !== mode;
+      mode = next;
+      followed = player;
+      controls.enableRotate = next !== 'top';
+      if (!changed) return;
+      if (next === 'top') {
+        // Straight down on the whole court, its length across the view
+        controls.target.copy(center);
+        camera.position.set(center.x, span * 1.15, center.z + 0.01);
+      } else if (next === 'orbit') {
+        controls.target.copy(center);
+        fromTheSide();
+      } else {
+        // Close behind and above whoever is followed (show() then keeps the camera on them)
+        const [up, away] = player !== null && actors.get(player)?.model ? followSpartan : followFigure;
+        camera.position.copy(controls.target).add(new THREE.Vector3(0, up, away));
+      }
+    },
+    async spartan(player, url) {
+      const actor = actors.get(player);
+      if (!actor) return false;
+      try {
+        const gltf = await loader.loadAsync(url);
+        await applyEnergySwords(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log);
+        const model = gltf.scene;
+        if (!disposed) await shrinkTextures(THREE, model, window.innerWidth < PHONE_WIDTH ? spartanTextureOnPhone : spartanTexture, log);
+        if (disposed) {
+          releaseModel(THREE, scene, model);
+          return false;
+        }
+        keepInView(THREE, model);
+        // Standing as posed in its stance (still: a replay moves it about, it does not act yet), feet on the floor
+        const stance = gltf.animations.find(c => c.name === 'stance') ?? gltf.animations.find(c => c.name === 'neutral');
+        if (stance) {
+          const mixer = new THREE.AnimationMixer(model);
+          mixer.clipAction(stance).play();
+          mixer.update(0);
+        }
+        // Where its own origin is (under its hips), not at the middle of its box: a hammer held out to one side would
+        // push the Spartan off the spot the film has them on
+        model.position.set(0, -boundsOf(THREE, model).min.y, 0);
+        if (actor.model) {
+          // An older render of theirs gives way (it hangs on their group, not the scene)
+          actor.group.remove(actor.model);
+          releaseModel(THREE, scene, actor.model);
+        }
+        actor.group.add(model);
+        actor.model = model;
+        actor.rig = rigOf(model);
+        actor.figure.visible = false;
+        return true;
+      } catch (error) {
+        log.warn('A Spartan could not be shown in the replay', { url, error: String(error) });
+        return false;
+      }
+    },
+    async court(url) {
+      try {
+        const model = (await loader.loadAsync(url)).scene;
+        if (disposed) {
+          releaseModel(THREE, scene, model);
+          return false;
+        }
+        // The model is the map as the film measures it, in meters; the scene's floor is at height 0
+        model.name = 'real-court';
+        model.position.y = -replay.floor * metersPerFoot;
+        // It comes in its own colors. A sun from one side, so its walls and floor read apart
+        const sun = new THREE.DirectionalLight(0xffffff, 0.9);
+        sun.position.set(center.x + span * 0.4, span, center.z + span * 0.7);
+        sun.target.position.copy(center);
+        model.add(sun, sun.target);
+        model.updateMatrixWorld(true);
+        const parts: { part: Object3D, box: Box3 }[] = [];
+        model.traverse(part => {
+          if (!(part as Mesh).isMesh) return;
+          const box = new THREE.Box3().setFromObject(part);
+          if (box.max.y > standsFrom) parts.push({ part, box });
+        });
+        standing = parts;
+        if (realCourt) {
+          scene.remove(realCourt);
+          releaseModel(THREE, scene, realCourt);
+        }
+        realCourt = model;
+        scene.add(model);
+        plain.visible = false;
+        return true;
+      } catch (error) {
+        log.warn('A court could not be shown in the replay', { url, error: String(error) });
+        return false;
+      }
+    },
+    dispose() {
+      disposed = true;
+      canvas.removeEventListener('webglcontextlost', onLost);
+      canvas.removeEventListener('keydown', onKeyDown);
+      canvas.removeEventListener('keyup', onKeyUp);
+      canvas.removeEventListener('blur', onBlur);
+      renderer.setAnimationLoop(null);
+      resizer.disconnect();
+      watcher.disconnect();
+      controls.dispose();
+      for (const actor of actors.values()) if (actor.model) releaseModel(THREE, scene, actor.model);
+      if (realCourt) releaseModel(THREE, scene, realCourt);
+      for (const thing of owned) thing.dispose();
+      // The WebGL context goes back now (its loss no longer listened for, so not reported)
+      drawing.dispose();
+    },
+  };
+};
+
+/** A player's name above their head, always facing the camera. */
+function nameTag(THREE: Three, name: string, colors: HudColors, keep: <T extends { dispose(): void }>(thing: T) => T): Object3D {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 96;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.font = `600 56px ${colors.font}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = colors.surface;
+    ctx.strokeText(name, 256, 48, 496);
+    ctx.fillStyle = colors.heading;
+    ctx.fillText(name, 256, 48, 496);
+  }
+  const texture = keep(new THREE.CanvasTexture(canvas));
+  // The same size on screen however far the camera is: a name can be read from across the court
+  const sprite = new THREE.Sprite(keep(new THREE.SpriteMaterial({ map: texture, depthTest: false, transparent: true, sizeAttenuation: false })));
+  sprite.scale.set(0.16, 0.03, 1);
+  sprite.position.y = figureHeight + 0.55;
+  return sprite;
+}
+
+export const REPLAY_SCENE = new InjectionToken<ReplaySceneFactory>('REPLAY_SCENE', {
+  providedIn: 'root',
+  factory: (): ReplaySceneFactory => {
+    const log = inject(AppLog);
+    return (canvas, replay, court, colors, lost) => createReplayScene(canvas, replay, court, colors, lost, log);
+  },
+});

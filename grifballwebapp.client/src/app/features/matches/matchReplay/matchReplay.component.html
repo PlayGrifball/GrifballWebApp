@@ -1,0 +1,113 @@
+@let loaded = replay();
+@switch (state()) {
+  @case ('loading') {
+    <app-skeleton label="the replay" shape="block" height="420px" />
+  }
+  @case ('error') {
+    <p class="hud-empty hud-empty--error" role="alert">Could not load the replay right now.</p>
+  }
+  @default {
+    @if (loaded) {
+      <div class="mr">
+        <div class="mr-score" aria-live="off">
+          @for (side of sides(); track side.team) {
+            <span class="mr-score__side" [class.mr-score__side--first]="side.team === 0" [class.mr-score__side--second]="side.team === 1">
+              <span class="mr-score__name">{{side.name}}</span>
+              <span class="mr-score__points">{{side.score}}</span>
+            </span>
+          }
+          <span class="mr-score__clock">{{clock()}} / {{length()}}</span>
+        </div>
+
+        <div class="mr-views" role="group" aria-label="View">
+          <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="view() === '2d'" (click)="show('2d')">2D</button>
+          <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="view() === '3d'" (click)="show('3d')">3D</button>
+          <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="view() === 'theater'" (click)="show('theater')">Theater</button>
+        </div>
+
+        @if (view() === '2d') {
+          <canvas #court class="mr-court" [attr.aria-label]="description()" [style.aspect-ratio]="aspect()"></canvas>
+        } @else if (sceneLost()) {
+          <p class="hud-empty hud-empty--error" role="alert">The 3D view could not be shown here: the browser has no graphics memory for it. The 2D view still works.</p>
+        } @else {
+          <!-- A canvas of its own for each view: one whose scene was let go of has lost its WebGL for good -->
+          @if (view() === 'theater') {
+            <canvas #theaterStage class="mr-stage" tabindex="0" [attr.aria-label]="'Theater view. ' + description()"></canvas>
+          } @else {
+            <canvas #stage class="mr-stage" tabindex="0" [attr.aria-label]="'3D view. ' + description()"></canvas>
+          }
+          <div class="mr-options">
+            <div class="mr-speeds" role="group" aria-label="Camera">
+              <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="camera() === 'orbit'" (click)="camera.set('orbit')">Court</button>
+              <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="camera() === 'follow'" (click)="camera.set('follow')">Follow</button>
+              <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="camera() === 'top'" (click)="camera.set('top')">Top</button>
+            </div>
+            @if (view() === 'theater') {
+              <span class="mr-hint mr-spartans" aria-live="polite">{{spartansLoading() ? 'Loading the players\' Spartans…' : spartansShown() + ' of ' + roster().length + ' players shown as their Spartan'}}</span>
+            }
+          </div>
+          <p class="mr-hint">Drag to turn, scroll to zoom, W A S D to fly (click the view first). Follow stays on the player picked below.</p>
+        }
+
+        <div class="mr-controls">
+          <button type="button" class="hud-btn hud-btn--primary mr-play" (click)="togglePlay()">{{playing() ? 'Pause' : atEnd() ? 'Play again' : 'Play'}}</button>
+          <button type="button" class="hud-btn" (click)="skip(-1)" aria-label="−10 s: back 10 seconds">−10 s</button>
+          <button type="button" class="hud-btn" (click)="skip(1)" aria-label="+10 s: forward 10 seconds">+10 s</button>
+          <input class="mr-seek" type="range" min="0" [max]="duration()" step="0.1" [value]="seconds()" (input)="onSeek($event)"
+            aria-label="Position in the match" [attr.aria-valuetext]="clock() + ' of ' + length()" />
+        </div>
+
+        <div class="mr-options">
+          <div class="mr-speeds" role="group" aria-label="Playback speed">
+            @for (option of speeds; track option) {
+              <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="speed() === option" (click)="speed.set(option)">{{option}}×</button>
+            }
+          </div>
+          @if (view() === '2d') {
+            <div class="mr-speeds" role="group" aria-label="Shown on the court">
+              <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="names()" (click)="names.set(!names())">Names</button>
+              <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="trails()" (click)="trails.set(!trails())">Trails</button>
+            </div>
+          }
+        </div>
+
+        <div class="mr-below">
+          <ul class="mr-roster" aria-label="Players">
+            @for (entry of roster(); track entry.player.id) {
+              <li>
+                <button type="button" class="mr-player" [class.mr-player--first]="entry.player.team === 0" [class.mr-player--second]="entry.player.team === 1"
+                  [class.mr-player--dead]="!entry.alive" [attr.aria-pressed]="selected() === entry.player.id" (click)="select(entry.player.id)">
+                  <span class="mr-player__dot" aria-hidden="true"></span>
+                  <span class="mr-player__name">{{entry.player.name}}</span>
+                  @if (!entry.alive) {
+                    <span class="mr-player__state">down</span>
+                  }
+                </button>
+              </li>
+            }
+          </ul>
+
+          <ol class="mr-feed" aria-label="Recent kills">
+            @for (line of feed(); track line.tick + '-' + line.victim?.id) {
+              <li class="mr-feed__line">
+                @if (line.killer) {
+                  <span [class.mr-first]="line.killer.team === 0" [class.mr-second]="line.killer.team === 1">{{line.killer.name}}</span>
+                  <span class="mr-feed__verb">killed</span>
+                }
+                <span [class.mr-first]="line.victim?.team === 0" [class.mr-second]="line.victim?.team === 1">{{line.victim?.name ?? 'A player'}}</span>
+                @if (!line.killer) {
+                  <span class="mr-feed__verb">died</span>
+                }
+                @if (line.weapon) {
+                  <span class="mr-feed__weapon">· {{line.weapon}}</span>
+                }
+              </li>
+            } @empty {
+              <li class="mr-feed__line mr-feed__line--none">No kills in the last few seconds.</li>
+            }
+          </ol>
+        </div>
+      </div>
+    }
+  }
+}

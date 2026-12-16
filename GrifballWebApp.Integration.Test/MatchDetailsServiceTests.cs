@@ -241,7 +241,7 @@ public class MatchDetailsServiceTests
     [Test]
     public async Task Controller_Returns404_When_MatchNotPulled()
     {
-        var controller = new MatchDetailsController(_service);
+        var controller = new MatchDetailsController(_service, new MatchReplayService(_context));
 
         var result = await controller.GetMatchDetails(Guid.NewGuid(), CancellationToken.None);
 
@@ -253,7 +253,7 @@ public class MatchDetailsServiceTests
     {
         await SeasonMatchTestData.SeedAsync(_context);
         var match = await SeasonMatchTestData.AddMatchAsync(_context, DateTime.UtcNow, [301], Outcomes.Won, [302], Outcomes.Lost);
-        var controller = new MatchDetailsController(_service);
+        var controller = new MatchDetailsController(_service, new MatchReplayService(_context));
 
         var result = await controller.GetMatchDetails(match.MatchID, CancellationToken.None);
 

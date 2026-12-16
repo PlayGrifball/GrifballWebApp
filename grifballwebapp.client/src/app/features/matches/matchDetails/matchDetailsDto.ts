@@ -1,6 +1,6 @@
 import { DateTime } from 'luxon';
 import { fromApiDate } from '@shared/apiDates';
-import type { MatchDetailsDto as ApiMatchDetailsDto } from '@api/models';
+import type { MatchDetailsDto as ApiMatchDetailsDto, MatchReplayCourtDto } from '@api/models';
 
 /** One Halo Infinite match with every stat pulled for it (GET /api/matches/{matchID}). */
 export interface MatchDetailsDto {
@@ -15,6 +15,19 @@ export interface MatchDetailsDto {
   teams: MatchDetailsTeamDto[],
   /** Every medal earned in the match, most earned first. */
   medals: MatchDetailsMedalDto[],
+  /** The replay decoded from the match's theater film: its format, and when it was decoded (which names the file). Null without one. */
+  replay: MatchDetailsReplayDto | null,
+}
+
+export interface MatchDetailsReplayDto {
+  format: number,
+  decodedAt: string,
+  /** The court the match was played on (its goals, where the ball starts, each team's spawns); null until its map has been read. */
+  court: MatchReplayCourtDto | null,
+  /** The map the match was played on (its asset and that asset's version), and whether its court has a 3D model for the theater. */
+  mapAssetID: string | null,
+  mapVersionID: string | null,
+  hasCourtModel: boolean,
 }
 
 export interface MatchDetailsSeasonMatchDto {
@@ -121,5 +134,6 @@ export function parseMatchDetails(raw: ApiMatchDetailsDto | null): MatchDetailsD
       })),
     })),
     medals: raw.medals ?? [],
+    replay: raw.replay ?? null,
   };
 }

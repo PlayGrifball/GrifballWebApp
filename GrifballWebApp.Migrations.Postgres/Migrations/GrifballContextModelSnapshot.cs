@@ -16,7 +16,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209023753_BoundGamertags";
+    public override string LastMigrationId => "20261216023937_MatchFilms";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -24,7 +24,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
         modelBuilder
             .HasAnnotation("Grif:HistoryFunctions", 1)
             .HasAnnotation("Npgsql:CollationDefinition:case_insensitive", "und-u-ks-level2,und-u-ks-level2,icu,False")
-            .HasAnnotation("ProductVersion", "11.0.0")
+            .HasAnnotation("ProductVersion", "11.0.1")
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -1608,6 +1608,68 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.HasAnnotation("Grif:HistoryOf", "BlogPosts");
             });
 
+        modelBuilder.Entity("GrifballWebApp.Domain.Halo.MapCourtModel", b =>
+            {
+                b.Property<Guid>("MapAssetID")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("MapVersionID")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Error")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .UseCollation("case_insensitive");
+
+                b.Property<int>("Placed")
+                    .HasColumnType("integer");
+
+                b.Property<string>("RenderID")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .UseCollation("case_insensitive");
+
+                b.Property<DateTime?>("RenderedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTime>("RequestedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTime?>("RetryAfter")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("Skipped")
+                    .HasColumnType("integer");
+
+                b.Property<int>("State")
+                    .HasColumnType("integer");
+
+                b.HasKey("MapAssetID", "MapVersionID");
+
+                b.ToTable("MapCourtModels", "Infinite", t =>
+                    {
+                        t.HasCheckConstraint("CK_Infinite_MapCourtModels_KnownState", "\"State\" IN (1, 2, 3)");
+                    });
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.Halo.MapCourtModelFile", b =>
+            {
+                b.Property<Guid>("MapAssetID")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("MapVersionID")
+                    .HasColumnType("uuid");
+
+                b.Property<byte[]>("Content")
+                    .IsRequired()
+                    .HasColumnType("bytea");
+
+                b.HasKey("MapAssetID", "MapVersionID");
+
+                b.ToTable("MapCourtModelFiles", "Infinite");
+            });
+
         modelBuilder.Entity("GrifballWebApp.Domain.Halo.Match", b =>
             {
                 b.Property<Guid>("MatchID")
@@ -1728,6 +1790,96 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.ToTable("MatchesHistory", "Infinite");
 
                 b.HasAnnotation("Grif:HistoryOf", "Matches");
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.Halo.MatchFilm", b =>
+            {
+                b.Property<Guid>("MatchID")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("Attempts")
+                    .HasColumnType("integer");
+
+                b.Property<long>("Bytes")
+                    .HasColumnType("bigint");
+
+                b.Property<DateTime>("CheckedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("ChunkCount")
+                    .HasColumnType("integer");
+
+                b.Property<DateTime?>("DecodedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Decoder")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .UseCollation("case_insensitive");
+
+                b.Property<string>("Error")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .UseCollation("case_insensitive");
+
+                b.Property<int?>("LengthMs")
+                    .HasColumnType("integer");
+
+                b.Property<int?>("MajorVersion")
+                    .HasColumnType("integer");
+
+                b.Property<int?>("MinorVersion")
+                    .HasColumnType("integer");
+
+                b.Property<string>("ReplayError")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .UseCollation("case_insensitive");
+
+                b.Property<int>("ReplayState")
+                    .HasColumnType("integer");
+
+                b.Property<DateTime?>("RetryAfter")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTime?>("SavedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("State")
+                    .HasColumnType("integer");
+
+                b.HasKey("MatchID");
+
+                b.HasIndex("State", "Decoder");
+
+                b.HasIndex("State", "RetryAfter");
+
+                b.ToTable("MatchFilms", "Infinite", t =>
+                    {
+                        t.HasCheckConstraint("CK_Infinite_MatchFilms_KnownReplayState", "\"ReplayState\" IN (0, 1, 2, 3)");
+
+                        t.HasCheckConstraint("CK_Infinite_MatchFilms_KnownState", "\"State\" IN (1, 2, 3)");
+                    });
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.Halo.MatchFilmChunk", b =>
+            {
+                b.Property<Guid>("MatchID")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("Index")
+                    .HasColumnType("integer");
+
+                b.Property<int>("ChunkType")
+                    .HasColumnType("integer");
+
+                b.Property<byte[]>("Content")
+                    .IsRequired()
+                    .HasColumnType("bytea");
+
+                b.HasKey("MatchID", "Index");
+
+                b.ToTable("MatchFilmChunks", "Infinite");
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.Halo.MatchParticipant", b =>
@@ -2091,6 +2243,39 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.ToTable("MatchParticipantsHistory", "Infinite");
 
                 b.HasAnnotation("Grif:HistoryOf", "MatchParticipants");
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.Halo.MatchReplay", b =>
+            {
+                b.Property<Guid>("MatchID")
+                    .HasColumnType("uuid");
+
+                b.Property<byte[]>("Content")
+                    .IsRequired()
+                    .HasColumnType("bytea");
+
+                b.Property<string>("Court")
+                    .HasMaxLength(16000)
+                    .HasColumnType("character varying(16000)")
+                    .UseCollation("case_insensitive");
+
+                b.Property<int>("Format")
+                    .HasColumnType("integer");
+
+                b.Property<int>("Length")
+                    .HasColumnType("integer");
+
+                b.Property<Guid?>("MapAssetID")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("MapVersionID")
+                    .HasColumnType("uuid");
+
+                b.HasKey("MatchID");
+
+                b.HasIndex("MapAssetID", "MapVersionID");
+
+                b.ToTable("MatchReplays", "Infinite");
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.Halo.MatchTeam", b =>
@@ -10269,6 +10454,39 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("GrifballWebApp.Domain.Halo.MapCourtModelFile", b =>
+            {
+                b.HasOne("GrifballWebApp.Domain.Halo.MapCourtModel", "Model")
+                    .WithOne("File")
+                    .HasForeignKey("GrifballWebApp.Domain.Halo.MapCourtModelFile", "MapAssetID", "MapVersionID")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Model");
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.Halo.MatchFilm", b =>
+            {
+                b.HasOne("GrifballWebApp.Domain.Halo.Match", "Match")
+                    .WithOne()
+                    .HasForeignKey("GrifballWebApp.Domain.Halo.MatchFilm", "MatchID")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Match");
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.Halo.MatchFilmChunk", b =>
+            {
+                b.HasOne("GrifballWebApp.Domain.Halo.MatchFilm", "Film")
+                    .WithMany("Chunks")
+                    .HasForeignKey("MatchID")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Film");
+            });
+
         modelBuilder.Entity("GrifballWebApp.Domain.Halo.MatchParticipant", b =>
             {
                 b.HasOne("GrifballWebApp.Domain.Players.XboxUser", "XboxUser")
@@ -10286,6 +10504,17 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.Navigation("MatchTeam");
 
                 b.Navigation("XboxUser");
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.Halo.MatchReplay", b =>
+            {
+                b.HasOne("GrifballWebApp.Domain.Halo.MatchFilm", "Film")
+                    .WithOne("Replay")
+                    .HasForeignKey("GrifballWebApp.Domain.Halo.MatchReplay", "MatchID")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Film");
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.Halo.MatchTeam", b =>
@@ -11164,6 +11393,11 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.Navigation("Participants");
             });
 
+        modelBuilder.Entity("GrifballWebApp.Domain.Halo.MapCourtModel", b =>
+            {
+                b.Navigation("File");
+            });
+
         modelBuilder.Entity("GrifballWebApp.Domain.Halo.Match", b =>
             {
                 b.Navigation("MatchTeams");
@@ -11171,6 +11405,13 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.Navigation("MatchedMatch");
 
                 b.Navigation("SeriesGame");
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.Halo.MatchFilm", b =>
+            {
+                b.Navigation("Chunks");
+
+                b.Navigation("Replay");
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.Halo.MatchParticipant", b =>

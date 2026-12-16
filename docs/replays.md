@@ -1,0 +1,95 @@
+# Match replays
+
+Halo Infinite records every match as a theater film: the game's own recording of where everyone was and what happened,
+which the game plays back in its theater. The app keeps the films of league matches and decodes each into a replay the
+match page can draw.
+
+## Which matches
+
+A match gets a film when it is a league game: reported for a season match, or for a matchmaking (Late League) match.
+Pickup games that were only pulled get none. The most recently played match comes first, then the job works backwards
+through the older ones.
+
+## From Halo to a replay
+
+The `match-films` job ([Background jobs](jobs.md)) does every step.
+
+1. **Fetch.** It asks Halo (through the gateway, `HIUGCDiscoverySpectateByMatchId`) for the film's manifest: the
+   film's format version, its length and its list of chunks. It then downloads every chunk from Halo's film storage
+   (`blobs-infiniteugc.svc.halowaypoint.com/ugcstorage/film/`, the only address it fetches from, and only when each
+   chunk is exactly the size the manifest says) and keeps them as downloaded. A film is a few megabytes.
+2. **Decode.** It writes the chunks to a folder under the temp folder, runs `film-replay decode` on it, and keeps the
+   replay file it writes, compressed (Brotli).
+
+3. **Court.** The replay names the map it was played on (its asset and version). The job fetches that map's file
+   (`map.mvar`, from Halo's map storage beside the films') once, has `film-replay court` read it, and keeps the court
+   with every replay on that map: each team's goal, where the ball starts, and the spawn points a team owns. A map that
+   can't be fetched or read is tried again on the next run; the replay is shown without the court's marks meanwhile.
+
+4. **Court model.** For the theater view, the job asks the render service for a 3D model of each court: the map's
+   file goes to its court export, the job looks in on the render each run, and the finished model (a GLB) is kept, one a
+   map version. A render that fails, or a map the render service refuses, is asked for again after `MatchFilms:CourtModelRetryAfter`. Until the render
+   service has a court export there is nothing to ask, and the theater shows the plain court.
+
+| Table | Holds |
+| --- | --- |
+| `Infinite.MatchFilms` | One row a match the job has asked Halo about: saved, not at Halo, or a fetch to try again; and whether its replay is decoded, and by which decoder |
+| `Infinite.MatchFilmChunks` | The film itself, a row a chunk |
+| `Infinite.MatchReplays` | The replay file, with its format's version, the map the film names, and that map's court |
+| `Infinite.MapCourtModels`, `MapCourtModelFiles` | Each court's 3D model: where its render stands, and the file |
+
+The film is kept, not only the replay, so a better decoder can read it again. Halo keeps a film for a long time but
+not for ever, and the oldest matches have none left.
+
+## The decoder
+
+[`film-replay`](https://github.com/PlayGrifball/infinite-film-replay) is a small command-line tool, one static file in
+the image. `GrifballWebApp.Server/film-replay.lock` names its version and the sha256 of each architecture's file; the
+Dockerfile downloads it from that repository's release and checks it. To update it, change the version and the two
+sha256 lines.
+
+Each film row records the decoder that last tried it (the tool's `--version` line). A film is decoded when the decoder
+in use is another one, so a new decoder version reads every saved film again, the most recently played first, with
+nothing downloaded again.
+
+Halo has changed the film format over the years, and the decoder reads only the versions it knows. A film in another
+version is still fetched and kept (`ReplayState` `UnsupportedVersion`), and decoded once a decoder reads it.
+
+Without the decoder (a development machine), films are still saved; the job's summary says none is decoded.
+`MatchFilms:DecoderPath` points at the tool when it isn't on the PATH.
+
+## Settings
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `MatchFilms:Enabled` | `true` | Whether the job fetches or decodes anything |
+| `MatchFilms:MatchesPerRun` | 4 | Films one run fetches |
+| `MatchFilms:DecodesPerRun` | 12 | Saved films one run decodes |
+| `MatchFilms:RetryFailedAfter` | 1 hour | When a failed fetch is tried again; also how long a map that could not be fetched or read, or a render service that took no court job, is left alone (kept in memory: a restart tries once more) |
+| `MatchFilms:UnavailableAfter` | 2 days | How long after a match "no such film" is taken as "not yet" and asked again, before it is Halo's last word |
+| `MatchFilms:RetryRecordingAfter` | 10 minutes | When a film Halo is still writing is asked for again |
+| `MatchFilms:DecoderPath` | `film-replay` | The decoder's file: a name on the PATH, or a path |
+| `MatchFilms:DecodeTimeout` | 2 minutes | A decode that takes longer fails |
+| `MatchFilms:MaxFilmBytes` | 256 MiB | The largest film kept |
+| `MatchFilms:MaxChunkBytes` | 16 MiB | The largest chunk kept |
+| `MatchFilms:MaxChunks` | 2000 | The most chunks a film may have |
+| `MatchFilms:CourtsPerRun` | 50 | Replays one run gives their court |
+| `MatchFilms:MaxMapBytes` | 32 MiB | The largest map file read for its court |
+| `MatchFilms:CourtModels` | `true` | Whether the courts' 3D models are asked of the render service |
+| `MatchFilms:CourtModelRadius` | 40 | How far around the court its model reaches, in the game's units (10 ft) |
+| `MatchFilms:CourtModelsPerRun` | 2 | Maps one run asks for the model of |
+| `MatchFilms:CourtModelTimeout` | 2 hours | A model not finished after this long has failed |
+| `MatchFilms:CourtModelRetryAfter` | 6 hours | When a failed model is asked for again |
+
+## On the match page
+
+A match with a replay has a Replay section (`features/matches/matchReplay`) with three views of the same replay file
+(`GET matches/{matchID}/replay`), moved by one timeline, each drawing the court's marks from the match's details
+(`replay.court`):
+
+- **2D**: the court flat from above, on a canvas.
+- **3D**: the court in 3D (three.js, loaded when it is turned to) with a figure in the team's color for each player, so
+  jumps and launches show; the camera turns about the court, stays on a picked player, or looks straight down, and the
+  keys fly it.
+- **Theater**: the same scene with each player's own rendered Spartan in place of their figure (their profile's model,
+  with its textures made small), looked for when the view is turned to. A player without one keeps a figure.

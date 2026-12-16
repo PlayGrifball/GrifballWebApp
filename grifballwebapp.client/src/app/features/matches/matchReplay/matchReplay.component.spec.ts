@@ -1,0 +1,479 @@
+import { provideHttpClient, withXhr } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { feedLine, MatchReplayComponent } from './matchReplay.component';
+import { REPLAY_SCENE, ReplayScene } from './replayScene';
+import { readReplay } from './replayFile';
+import { sampleReplayFile } from './replayFile.testing';
+
+const URL = '/api/matches/m-1/replay?v=2026-10-30T23:40:00Z';
+
+describe('MatchReplayComponent', () => {
+  let fixture: ComponentFixture<MatchReplayComponent>;
+  let component: MatchReplayComponent;
+  let http: HttpTestingController;
+
+  /** The court each 3D scene was made with. */
+  const sceneCourts: unknown[] = [];
+  /** The 3D scenes made, each recording what it was asked. */
+  let scenes: jasmine.SpyObj<ReplayScene>[];
+  /** Tells the newest scene's maker that the browser took its WebGL away. */
+  let loseScene: () => void;
+  /** Set: the scene cannot be made (no WebGL). */
+  let noScene = false;
+  /** When set, a scene is made only once this is resolved. */
+  let whenMade: Promise<void> | null;
+  /** When set, what a scene answers once a Spartan's model is in (or could not be shown); otherwise it is in at once. */
+  let whenShown: Promise<boolean> | null;
+
+  beforeEach(() => {
+    scenes = [];
+    whenMade = null;
+    whenShown = null;
+    noScene = false;
+    TestBed.configureTestingModule({
+      imports: [MatchReplayComponent],
+      providers: [
+        provideHttpClient(withXhr()),
+        provideHttpClientTesting(),
+        {
+          provide: REPLAY_SCENE,
+          useValue: async (_canvas: HTMLCanvasElement, _replay: unknown, court: unknown, _colors: unknown, lost: () => void) => {
+            await whenMade;
+            if (noScene) throw new Error('no WebGL');
+            sceneCourts.push(court);
+            const scene = jasmine.createSpyObj<ReplayScene>('ReplayScene', ['show', 'look', 'spartan', 'court', 'dispose']);
+            scene.court.and.resolveTo(true);
+            scene.spartan.and.callFake(() => whenShown ?? Promise.resolve(true));
+            scenes.push(scene);
+            loseScene = lost;
+            return scene;
+          },
+        },
+      ],
+    });
+    fixture = TestBed.createComponent(MatchReplayComponent);
+    component = fixture.componentInstance;
+    fixture.componentRef.setInput('matchID', 'm-1');
+    fixture.componentRef.setInput('version', '2026-10-30T23:40:00Z');
+    fixture.componentRef.setInput('teamNames', ['Red Rampage', 'Blue Bombers']);
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  const element = () => fixture.nativeElement as HTMLElement;
+  const text = (selector: string) => element().querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim();
+  /** The text of each element matching `selector`, in order. */
+  const texts = (selector: string) => [...element().querySelectorAll(selector)].map(e => e.textContent?.replace(/\s+/g, ' ').trim());
+  const scoreParts = '.mr-score__name, .mr-score__points, .mr-score__clock';
+  const button = (label: string) => [...element().querySelectorAll('button')].find(b => b.textContent?.trim() === label)!;
+
+  /** Answers the replay's request and waits for the page to show it. */
+  async function load(file = sampleReplayFile()): Promise<void> {
+    fixture.detectChanges();
+    http.expectOne(r => decodeURIComponent(r.urlWithParams) === URL).flush(new Blob([JSON.stringify(file)]));
+    await new Promise(resolve => setTimeout(resolve));
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  /** Moves the slider to `seconds`. */
+  async function seek(seconds: number): Promise<void> {
+    const slider = element().querySelector<HTMLInputElement>('input.mr-seek')!;
+    slider.value = String(seconds);
+    slider.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  it('shows a skeleton until the replay is there, then the court at the match\'s start, stopped', async () => {
+    fixture.detectChanges();
+    expect(element().querySelector('app-skeleton')).not.toBeNull();
+    http.expectOne(r => decodeURIComponent(r.urlWithParams) === URL).flush(new Blob([JSON.stringify(sampleReplayFile())]));
+    await new Promise(resolve => setTimeout(resolve));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(element().querySelector('app-skeleton')).toBeNull();
+    const court = element().querySelector('canvas.mr-court')!;
+    expect(court.getAttribute('aria-label')).toBe('The court from above at 0:00: Red Rampage 0, Blue Bombers 0; 2 of 2 players alive.');
+    expect(texts(scoreParts)).toEqual(['Red Rampage', '0', 'Blue Bombers', '0', '0:00 / 0:20']);
+    expect(button('Play')).toBeDefined();
+    expect(component.tick()).toBe(600);
+  });
+
+  it('draws the court once the canvas has a size, and again when the moment changes', async () => {
+    const drawn = spyOn(CanvasRenderingContext2D.prototype, 'clearRect').and.callThrough();
+    document.body.appendChild(element());
+    try {
+      await load();
+      // The canvas is measured a frame after it is on the page
+      await new Promise(resolve => setTimeout(resolve, 100));
+      await fixture.whenStable();
+      const first = drawn.calls.count();
+      expect(first).toBeGreaterThan(0);
+      const canvas = element().querySelector('canvas')!;
+      expect(canvas.width).toBeGreaterThan(0);
+
+      await seek(5);
+      expect(drawn.calls.count()).toBeGreaterThan(first);
+    } finally {
+      element().remove();
+    }
+  });
+
+  it('says so when the replay cannot be loaded', async () => {
+    fixture.detectChanges();
+    http.expectOne(r => decodeURIComponent(r.urlWithParams) === URL).flush(new Blob(), { status: 500, statusText: 'Server Error' });
+    await new Promise(resolve => setTimeout(resolve));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(text('[role=alert]')).toBe('Could not load the replay right now.');
+    expect(element().querySelector('canvas')).toBeNull();
+  });
+
+  it('moves through the match with the slider: the clock, the score, who is down and the kill feed follow', async () => {
+    await load();
+
+    await seek(12);
+
+    expect(texts(scoreParts)).toEqual(['Red Rampage', '1', 'Blue Bombers', '0', '0:12 / 0:20']);
+    expect(element().querySelector('input.mr-seek')!.getAttribute('aria-valuetext')).toBe('0:12 of 0:20');
+    expect(texts('.mr-player__name, .mr-player__state')).toEqual(['Ana', 'Bo', 'down']);
+    expect(texts('.mr-feed__line > span')).toEqual(['Ana', 'killed', 'Bo', '· Gravity Hammer']);
+    expect(element().querySelector('canvas.mr-court')!.getAttribute('aria-label')).toContain('1 of 2 players alive');
+  });
+
+  it('words a death nobody else caused as the player dying, and has a line for no kills', async () => {
+    await load();
+    expect(text('.mr-feed')).toBe('No kills in the last few seconds.');
+
+    await seek(19);
+
+    expect(texts('.mr-feed__line > span')).toEqual(['Ana', 'died']);
+  });
+
+  it('skips ten seconds either way, never past the match\'s ends', async () => {
+    await load();
+
+    button('+10 s').click();
+    expect(component.seconds()).toBe(10);
+    button('+10 s').click();
+    button('+10 s').click();
+    expect(component.seconds()).toBe(20);
+    expect(component.atEnd()).toBeTrue();
+    button('−10 s').click();
+    button('−10 s').click();
+    button('−10 s').click();
+    expect(component.seconds()).toBe(0);
+    component.seek(Number.NaN);
+    expect(component.seconds()).toBe(0);
+  });
+
+  it('plays from where it is, at the speed picked, and stops at the end; then plays again from the start', async () => {
+    await load();
+    await seek(19.9);
+    button('4×').click();
+    fixture.detectChanges();
+    expect(button('4×').getAttribute('aria-pressed')).toBe('true');
+
+    button('Play').click();
+    fixture.detectChanges();
+    expect(button('Pause')).toBeDefined();
+    // A tenth of a match second at four times the speed: a few frames
+    await new Promise(resolve => setTimeout(resolve, 250));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(component.atEnd()).toBeTrue();
+    expect(component.playing()).toBeFalse();
+    button('Play again').click();
+    expect(component.tick()).toBe(600);
+    expect(component.playing()).toBeTrue();
+    button('Play again');
+    component.togglePlay();
+    expect(component.playing()).toBeFalse();
+  });
+
+  it('picks a player from the list, and lets go of them again', async () => {
+    await load();
+    const bo = [...element().querySelectorAll<HTMLButtonElement>('.mr-player')][1];
+
+    bo.click();
+    fixture.detectChanges();
+    expect([component.selected(), bo.getAttribute('aria-pressed')]).toEqual([1, 'true']);
+    bo.click();
+    fixture.detectChanges();
+    expect([component.selected(), bo.getAttribute('aria-pressed')]).toEqual([null, 'false']);
+  });
+
+  it('turns names and trails off and on', async () => {
+    await load();
+    button('Names').click();
+    button('Trails').click();
+    fixture.detectChanges();
+    expect([component.names(), component.trails()]).toEqual([false, false]);
+    expect([button('Names').getAttribute('aria-pressed'), button('Trails').getAttribute('aria-pressed')]).toEqual(['false', 'false']);
+    button('Names').click();
+    expect(component.names()).toBeTrue();
+  });
+
+  it('calls the teams Team 1 and Team 2 when it is given no names, and does nothing without a replay', () => {
+    fixture.componentRef.setInput('teamNames', []);
+    fixture.detectChanges();
+    expect(component.sides().map(s => s.name)).toEqual(['Team 1', 'Team 2']);
+    component.togglePlay();
+    component.seek(5);
+    expect([component.playing(), component.tick(), component.duration(), component.clock(), component.length(), component.aspect()]).toEqual([false, 0, 0, '0:00', '0:00', 4 / 3]);
+    http.expectOne(r => decodeURIComponent(r.urlWithParams) === URL).flush(new Blob(), { status: 404, statusText: 'Not Found' });
+  });
+
+  /** Turns to the 3D view and waits for its scene. */
+  async function to3d(): Promise<void> {
+    button('3D').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
+
+  it('turns to a 3D view of the same moment, and back to the flat one, letting go of the scene', async () => {
+    await load();
+    await seek(12);
+
+    await to3d();
+
+    expect(element().querySelector('canvas.mr-stage')!.getAttribute('aria-label')).toContain('3D view. The court from above at 0:12');
+    expect(element().querySelector('canvas.mr-court')).toBeNull();
+    expect(scenes).toHaveSize(1);
+    // Ana alone is alive at 0:12, and the ball lies where she left it
+    const [moments, ball] = scenes[0].show.calls.mostRecent().args;
+    expect(moments.map(m => m.player.name)).toEqual(['Ana']);
+    expect(ball).toEqual({ x: 100, y: 0 });
+    expect(scenes[0].look).toHaveBeenCalledWith('orbit', null);
+    // The flat view's own options are not offered here
+    expect(button('Names')).toBeUndefined();
+
+    button('2D').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(scenes[0].dispose).toHaveBeenCalledTimes(1);
+    expect(element().querySelector('canvas.mr-court')).not.toBeNull();
+  });
+
+  it('draws the court\'s own marks in both views when the match\'s details carry its court', async () => {
+    const court = { goals: [{ team: 0, x: -140, y: 0, z: 499.8, radius: 5 }], ball: { x: 0, y: 0, z: 499.8 }, spawns: [] };
+    fixture.componentRef.setInput('courtMarks', court);
+    await load();
+
+    await to3d();
+
+    expect(sceneCourts.at(-1)).toEqual(court);
+  });
+
+  it('moves the 3D view with the slider, and holds its camera as asked, on the player picked', async () => {
+    await load();
+    await to3d();
+
+    await seek(5);
+    expect(scenes[0].show.calls.mostRecent().args[0].map(m => m.player.name)).toEqual(['Ana', 'Bo']);
+
+    element().querySelector<HTMLButtonElement>('.mr-player')!.click();
+    button('Follow').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(scenes[0].look).toHaveBeenCalledWith('follow', 0);
+    expect(button('Follow').getAttribute('aria-pressed')).toBe('true');
+    button('Top').click();
+    await fixture.whenStable();
+    expect(scenes[0].look).toHaveBeenCalledWith('top', 0);
+    button('Court').click();
+    await fixture.whenStable();
+    expect(scenes[0].look).toHaveBeenCalledWith('orbit', 0);
+  });
+
+  it('gives the theater a canvas of its own, not the one the 3D view let go of', async () => {
+    await load();
+    await to3d();
+    const first = element().querySelector('canvas.mr-stage');
+
+    button('Theater').click();
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve));
+    fixture.detectChanges();
+
+    const second = element().querySelector('canvas.mr-stage');
+    expect(second).not.toBeNull();
+    expect(second).not.toBe(first);
+    expect(scenes).toHaveSize(2);
+  });
+
+  it('says so when the 3D view cannot be made at all', async () => {
+    noScene = true;
+    await load();
+    button('3D').click();
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve));
+    fixture.detectChanges();
+
+    expect(text('[role=alert]')).toContain('The 2D view still works');
+    expect(scenes).toHaveSize(0);
+  });
+
+  it('stands the players in the map\'s real court in the theater, when it has a model', async () => {
+    fixture.componentRef.setInput('courtModel', '/api/maps/a/b/court-model');
+    await load();
+    await to3d();
+    expect(scenes[0].court).not.toHaveBeenCalled();
+
+    button('Theater').click();
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve));
+    fixture.detectChanges();
+
+    expect(scenes[1].court.calls.allArgs()).toEqual([['/api/maps/a/b/court-model']]);
+  });
+
+  it('shows the players\' own Spartans in the theater: only there are they looked for', async () => {
+    fixture.componentRef.setInput('users', [{ xuid: '1', userID: 7 }, { xuid: '2', userID: 8 }, { xuid: '9', userID: 9 }]);
+    await load();
+    await to3d();
+    http.expectNone(r => r.url.includes('/spartan'));
+    expect(element().querySelector('.mr-spartans')).toBeNull();
+
+    button('Theater').click();
+    fixture.detectChanges();
+    // The Spartans are being looked for, so the page is not at rest yet: only the scene's making is waited for
+    await new Promise(resolve => setTimeout(resolve));
+    fixture.detectChanges();
+    // Another view, another scene: the 3D one is let go of
+    expect(scenes[0].dispose).toHaveBeenCalledTimes(1);
+    expect(element().querySelector('canvas.mr-stage')!.getAttribute('aria-label')).toContain('Theater view.');
+    expect(text('.mr-spartans')).toBe('Loading the players\' Spartans…');
+    http.expectOne('/api/users/7/spartan').flush({ files: ['glb'], renderedAt: '2026-11-30T10:00:00Z' });
+    // Bo has no model; the third account is nobody in this replay
+    http.expectOne('/api/users/8/spartan').flush({ files: [], renderedAt: null });
+    http.expectOne('/api/users/9/spartan').flush({ files: ['glb'], renderedAt: null });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(scenes[0].spartan).not.toHaveBeenCalled();
+    expect(scenes[1].spartan.calls.allArgs()).toEqual([[0, '/api/users/7/spartan/glb?v=2026-11-30T10%3A00%3A00Z']]);
+    expect(text('.mr-spartans')).toBe('1 of 2 players shown as their Spartan');
+
+    // Back in the 3D view everyone is a figure again: a new scene, given no Spartans
+    await to3d();
+    expect(scenes[2].spartan).not.toHaveBeenCalled();
+  });
+
+  it('says the Spartans are loading until their models are in, and forgets one whose view was turned from', async () => {
+    /** Turns to the theater and waits for its scene. */
+    const toTheater = async () => {
+      button('Theater').click();
+      fixture.detectChanges();
+      await new Promise(resolve => setTimeout(resolve));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    /** Lets what is already on its way arrive, and the page show it. */
+    const settle = async () => {
+      await new Promise(resolve => setTimeout(resolve));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    let arrive!: (shown: boolean) => void;
+    whenShown = new Promise<boolean>(resolve => { arrive = resolve; });
+    fixture.componentRef.setInput('users', [{ xuid: '1', userID: 7 }]);
+    await load();
+    button('Theater').click();
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve));
+    fixture.detectChanges();
+    http.expectOne('/api/users/7/spartan').flush({ files: ['glb'], renderedAt: null });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    // Found, but its model (a large file) is still on its way
+    expect(scenes[0].spartan).toHaveBeenCalledTimes(1);
+    expect(text('.mr-spartans')).toBe('Loading the players\' Spartans…');
+    arrive(true);
+    await settle();
+    expect(text('.mr-spartans')).toBe('1 of 2 players shown as their Spartan');
+
+    // Turned from while a model is on its way: it arrives for a scene that is gone, and is not counted in the next
+    await to3d();
+    whenShown = new Promise<boolean>(resolve => { arrive = resolve; });
+    await toTheater();
+    await settle();
+    expect(text('.mr-spartans')).toBe('Loading the players\' Spartans…');
+    await to3d();
+    whenShown = Promise.resolve(false);
+    arrive(true);
+    await toTheater();
+    await settle();
+    // This scene's own could not be shown
+    expect(text('.mr-spartans')).toBe('0 of 2 players shown as their Spartan');
+  });
+
+  it('shows figures in the theater when no player has an account', async () => {
+    await load();
+
+    button('Theater').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    http.expectNone(r => r.url.includes('/spartan'));
+    expect(text('.mr-spartans')).toBe('0 of 2 players shown as their Spartan');
+  });
+
+  it('says so when the 3D view runs out of graphics memory, and turns back to the flat view', async () => {
+    await load();
+    await to3d();
+
+    loseScene();
+    fixture.detectChanges();
+    expect(text('[role=alert]')).toContain('no graphics memory');
+    expect(element().querySelector('canvas.mr-stage')).toBeNull();
+
+    button('2D').click();
+    fixture.detectChanges();
+    expect(element().querySelector('[role=alert]')).toBeNull();
+    expect(component.sceneLost()).toBeFalse();
+  });
+
+  it('lets go of a scene that is ready only after the view was turned from', async () => {
+    await load();
+    let made!: () => void;
+    whenMade = new Promise<void>(resolve => { made = resolve; });
+
+    button('3D').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    button('2D').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    made();
+    await new Promise(resolve => setTimeout(resolve));
+
+    expect(scenes).toHaveSize(1);
+    expect(scenes[0].dispose).toHaveBeenCalledTimes(1);
+    expect(scenes[0].show).not.toHaveBeenCalled();
+  });
+
+  it('reads a kill as a feed line: the killer unless the death was the player\'s own', () => {
+    const replay = readReplay(sampleReplayFile());
+    expect(feedLine(replay, { tick: 1, victim: 1, killer: 0, weapon: 'Energy Sword' })).toEqual({ tick: 1, killer: replay.players[0], victim: replay.players[1], weapon: 'Energy Sword' });
+    expect(feedLine(replay, { tick: 1, victim: 1, killer: 1 }).killer).toBeNull();
+    expect(feedLine(replay, { tick: 1, victim: 1, killer: 0, suicide: true }).killer).toBeNull();
+    expect(feedLine(replay, { tick: 1, victim: 7 })).toEqual({ tick: 1, killer: null, victim: null, weapon: null });
+  });
+});

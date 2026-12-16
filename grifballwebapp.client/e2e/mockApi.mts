@@ -173,7 +173,63 @@ const matchDetails = (): MatchDetailsDto => ({
   seasonMatch: { seasonMatchID: 31, seasonID: 12, seasonName: 'Autumn Brawl', gameNumber: 1, bestOf: 3 },
   teams: [matchDetailsTeam(0, 1, 'Red Rampage', 5, 'Won', 0), matchDetailsTeam(1, 2, 'Blue Bombers', 3, 'Lost', 10)],
   medals: [medal(3, 'Double Kill', 6), medal(1, 'Grand Slam', 4), medal(2, 'Pancake', 2)],
+  replay: {
+    format: 1, decodedAt: '2026-10-30T23:40:00Z',
+    mapAssetID: 'b529f70d-0989-4d74-b688-baf51ca20f60', mapVersionID: 'f991948d-cf1e-4288-8ae7-7f3e64c88b74', hasCourtModel: false,
+    court: {
+      goals: [{ team: 0, x: -140, y: 0, z: 499.8, radius: 5 }, { team: 1, x: 140, y: 0, z: 499.8, radius: 5 }],
+      ball: { x: 0, y: 0, z: 499.8 },
+      spawns: [-50, -20, 20, 50].flatMap(y => [{ team: 0, x: -140, y, z: 500.3, initial: false }, { team: 1, x: 140, y, z: 500.3, initial: false }]),
+    },
+  },
 });
+
+/**
+ * The match's replay file, as the film decoder writes it (features/matches/matchReplay/replayFile.ts): a minute of both
+ * rosters running laps of their half, one carry of the ball, a goal and a kill. The client reads the answer as a file
+ * (a Blob) and parses it, so the mock answers its JSON.
+ */
+function matchReplay(): Blob {
+  const [rate, start, seconds, step, unit] = [60, 600, 60, 6, 0.05];
+  const samples = (seconds * rate) / step + 1;
+  const deltas = (values: number[]) => values.map((v, i) => Math.round(v) - (i === 0 ? 0 : Math.round(values[i - 1])));
+  const names = [...roster(1).players, ...roster(2).players].map(p => p.gamertag);
+  const lives = names.map((_, id) => {
+    const side = id < names.length / 2 ? -1 : 1;
+    const lane = (id % (names.length / 2)) - 1.5;
+    const angle = (i: number) => (i / samples) * 4 * Math.PI + id;
+    const along = Array.from({ length: samples }, (_, i) => (side * 70 + 45 * Math.cos(angle(i))) / unit);
+    const across = Array.from({ length: samples }, (_, i) => (lane * 40 + 25 * Math.sin(angle(i))) / unit);
+    return {
+      player: id,
+      t: [start, ...Array.from({ length: samples - 1 }, () => step)],
+      x: deltas(along),
+      y: deltas(across),
+      yaw: Array.from({ length: samples }, (_, i) => Math.round(((angle(i) + Math.PI / 2) % (2 * Math.PI) - Math.PI) / 0.005)),
+      ...(id === 5 ? { death: start + 40 * rate } : {}),
+    };
+  });
+  // The fallen player's life ends where they died
+  const fallen = lives[5];
+  const kept = (40 * rate) / step + 1;
+  for (const column of ['t', 'x', 'y', 'yaw'] as const)
+    fallen[column] = fallen[column].slice(0, kept);
+  const replay = {
+    format: 1,
+    film: { tick_rate: rate, end: start + seconds * rate, match_start: start, variant: 'Grifball' },
+    map: { level: 'fo11_blank', coordinates: 'LevelBox' },
+    units: { position: unit, angle: 0.005 },
+    bounds: [-149, -112, 475, 149, 112, 530],
+    players: names.map((name, id) => ({ id, xuid: String(2535400000000000 + id), name, team: id < names.length / 2 ? 0 : 1 })),
+    lives,
+    kills: [{ tick: start + 40 * rate, victim: 5, killer: 1, cause: 'world', weapon: 'Gravity Hammer', at: [40, 20] }],
+    actions: { jump: [], melee: [[start + 40 * rate - 20, 1, 5]], thrust: [], sprint: [] },
+    weapons: names.map((_, id) => ({ tick: start, player: id, weapon: 'Gravity Hammer' })),
+    ball: { carries: [[2, start + 10 * rate, start + 30 * rate]], loose: [{ from: 0, to: start + 10 * rate, at: [0, 0] }, { from: start + 30 * rate + 1, at: [0, 0] }] },
+    score: { teams: [[start + 30 * rate, 0, 1]], rounds: [start + 34 * rate] },
+  };
+  return replay as unknown as Blob;
+}
 
 const users: UserResponseDto[] = ([['admin', 'Commander Grif', 'CommanderGrif', 'grif#0001'], ['chief', 'MasterChief117', 'MasterChief117', 'chief'], ['tucker', 'Tucker Tactics', null, 'tucker.t']] as [string, string, string | null, string][])
   .map(([userName, displayName, gamertag, discord], i) => ({ userID: i + 1, userName, lockoutEnd: null, lockoutEnabled: true, isDummyUser: false,
@@ -871,6 +927,7 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     '/api/season-matches/31/possible-matches': answer('getPossibleMatches', [{ matchID: '7c9e6679-7425-40de-944b-e07fc1f90ae7', homeTeam: possibleTeam(1, 5, 'Won', 0), awayTeam: possibleTeam(2, 3, 'Lost', 10) }]),
     '/api/season-matches/31/match-pull': answer('getMatchPullStatus', { state: 'Idle', progress: null, progressMessage: null, startedAt: null, lastRun: { firedAt: '2026-10-30T18:00:00Z', durationMs: 42000, result: 'Succeeded', error: null } }),
     '/api/matches/0f8fad5b-d9cb-469f-a165-70867728950e': answer('getMatchDetails', matchDetails()),
+    '/api/matches/0f8fad5b-d9cb-469f-a165-70867728950e/replay': answer('getMatchReplay', matchReplay()),
     ...Object.fromEntries(teams.map(([id]) => [`/api/teams/${id}`, answer('team', roster(id))])),
     '/api/teams/1/matches': answer('matches', [
               { seasonMatchID: 21, scheduledTime: '2026-10-21T23:00:00Z', bestOf: 3, score: 2, result: 'Won', otherTeamID: 3, otherTeamName: 'Hammer Bros', otherScore: 1, otherResult: 'Loss' },

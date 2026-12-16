@@ -18,6 +18,61 @@ public record MatchDetailsDto
     public required MatchDetailsTeamDto[] Teams { get; set; }
     /// <summary>Every medal earned in the match, all players together, most earned first.</summary>
     public required MatchDetailsMedalDto[] Medals { get; set; }
+    /// <summary>The replay decoded from the match's theater film, when there is one (a league match whose film Halo
+    /// had and the decoder read): the file itself is the match's <c>replay</c>.</summary>
+    public MatchDetailsReplayDto? Replay { get; set; }
+}
+
+/// <summary>A match's replay: the replay file's format version, and when it was decoded, which names the file (a later
+/// decode is another one).</summary>
+public record MatchDetailsReplayDto
+{
+    public required int Format { get; set; }
+    public required DateTime DecodedAt { get; set; }
+    /// <summary>The court the match was played on, read from the map's own file; null until it has been read.</summary>
+    public MatchReplayCourtDto? Court { get; set; }
+    /// <summary>The map the match was played on, as its film names it: its asset and that asset's version.</summary>
+    public Guid? MapAssetID { get; set; }
+    public Guid? MapVersionID { get; set; }
+    /// <summary>Whether the map's court has a 3D model (the map's <c>court-model</c>), for the theater view.</summary>
+    public bool HasCourtModel { get; set; }
+}
+
+/// <summary>A Grifball court, in the replay's feet (x and y the ground, z up): each team's goal, where the ball starts,
+/// and the spawn points a team owns.</summary>
+public record MatchReplayCourtDto
+{
+    public required MatchReplayGoalDto[] Goals { get; set; }
+    public required MatchReplaySpotDto? Ball { get; set; }
+    public required MatchReplaySpawnDto[] Spawns { get; set; }
+}
+
+/// <summary>A team's goal: the plate at its own end, where the other team scores.</summary>
+public record MatchReplayGoalDto
+{
+    /// <summary>Infinite's team ID: 0 or 1.</summary>
+    public required int Team { get; set; }
+    public required double X { get; set; }
+    public required double Y { get; set; }
+    public required double Z { get; set; }
+    public required double Radius { get; set; }
+}
+
+public record MatchReplaySpotDto
+{
+    public required double X { get; set; }
+    public required double Y { get; set; }
+    public required double Z { get; set; }
+}
+
+public record MatchReplaySpawnDto
+{
+    public required int Team { get; set; }
+    public required double X { get; set; }
+    public required double Y { get; set; }
+    public required double Z { get; set; }
+    /// <summary>One of the match's first spawns, not one after a death.</summary>
+    public required bool Initial { get; set; }
 }
 
 public record MatchDetailsSeasonMatchDto

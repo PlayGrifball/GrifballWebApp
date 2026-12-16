@@ -128,6 +128,7 @@ export type { ManualGameRequestDto } from './models/manual-game-request-dto';
 export type { MatchDetailsDto } from './models/match-details-dto';
 export type { MatchDetailsMedalDto } from './models/match-details-medal-dto';
 export type { MatchDetailsPlayerDto } from './models/match-details-player-dto';
+export type { MatchDetailsReplayDto } from './models/match-details-replay-dto';
 export type { MatchDetailsSeasonMatchDto } from './models/match-details-season-match-dto';
 export type { MatchDetailsTeamDto } from './models/match-details-team-dto';
 export type { MatchedSide } from './models/matched-side';
@@ -138,6 +139,10 @@ export type { MatchmakingPlayerStatDto } from './models/matchmaking-player-stat-
 export type { MatchmakingQueueDto } from './models/matchmaking-queue-dto';
 export type { MatchmakingSeasonDetailDto } from './models/matchmaking-season-detail-dto';
 export type { MatchmakingSeasonDto } from './models/matchmaking-season-dto';
+export type { MatchReplayCourtDto } from './models/match-replay-court-dto';
+export type { MatchReplayGoalDto } from './models/match-replay-goal-dto';
+export type { MatchReplaySpawnDto } from './models/match-replay-spawn-dto';
+export type { MatchReplaySpotDto } from './models/match-replay-spot-dto';
 export type { MergeAccountsDto } from './models/merge-accounts-dto';
 export type { MergeRequest } from './models/merge-request';
 export type { MergeTableSummaryDto } from './models/merge-table-summary-dto';

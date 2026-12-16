@@ -1,0 +1,187 @@
+:host { display: block; }
+
+.mr {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mr-score {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mr-score__side {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.mr-score__side--first .mr-score__name,
+.mr-first { color: var(--hud-red-text); }
+
+.mr-score__side--second .mr-score__name,
+.mr-second { color: var(--hud-blue-text); }
+
+.mr-score__points {
+  color: var(--hud-heading);
+  font-size: var(--hud-text-heading);
+  line-height: 1;
+}
+
+.mr-score__clock {
+  margin-left: auto;
+  color: var(--hud-muted);
+  font-family: var(--hud-font-mono);
+}
+
+.mr-court {
+  display: block;
+  width: 100%;
+  // A tall phone still shows the whole court
+  max-height: 72vh;
+  border-radius: 4px;
+}
+
+.mr-views {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.mr-stage {
+  display: block;
+  width: 100%;
+  // Wide on a desktop, tall enough to see the court on a phone
+  aspect-ratio: 16 / 9;
+  min-height: 300px;
+  max-height: 72vh;
+  border-radius: 4px;
+  // Dragging turns the camera: the page does not scroll under the finger
+  touch-action: none;
+
+  &:focus-visible { outline: 2px solid var(--hud-accent); outline-offset: 2px; }
+}
+
+.mr-hint {
+  margin: 0;
+  color: var(--hud-muted);
+  font-size: var(--hud-text-xs);
+}
+
+.mr-controls,
+.mr-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.mr-play { min-width: 7.5em; }
+
+.mr-seek {
+  flex: 1 1 220px;
+  min-width: 0;
+  // A 44px tap target for the thumb
+  height: 44px;
+  accent-color: var(--hud-accent);
+}
+
+.mr-speeds {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+// Four across on a phone
+.mr-speed { min-width: 0; padding-inline: 12px; }
+
+.mr-speed[aria-pressed='true'] {
+  border-color: var(--hud-accent);
+  color: var(--hud-heading);
+  background: var(--hud-accent-tint-strong);
+}
+
+.mr-below {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px 24px;
+}
+
+.mr-roster,
+.mr-feed {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mr-roster {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 4px 12px;
+}
+
+.mr-player {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--hud-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover { border-color: var(--hud-border); }
+  &[aria-pressed='true'] { border-color: var(--hud-accent); background: var(--hud-accent-tint); }
+}
+
+.mr-player__dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--hud-muted);
+}
+
+.mr-player--first .mr-player__dot { background: var(--hud-red); }
+.mr-player--second .mr-player__dot { background: var(--hud-blue); }
+
+.mr-player__name {
+  min-width: 0;
+  // A long gamertag wraps: never cut short
+  overflow-wrap: anywhere;
+}
+
+.mr-player--dead .mr-player__name { color: var(--hud-muted); }
+
+.mr-player__state {
+  margin-left: auto;
+  color: var(--hud-muted);
+  font-size: var(--hud-text-xs);
+}
+
+.mr-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  // The feed's lines come and go: keep its height so the page below doesn't move
+  min-height: 9.5em;
+  font-size: var(--hud-text-sm);
+}
+
+.mr-feed__line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+}
+
+.mr-feed__verb,
+.mr-feed__weapon,
+.mr-feed__line--none { color: var(--hud-muted); }

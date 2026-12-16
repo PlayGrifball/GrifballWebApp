@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, DeferBlockState, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
@@ -186,6 +186,42 @@ describe('MatchDetailsComponent', () => {
     const chart = el.querySelector('section[aria-labelledby="md-head-to-head"] app-chart');
     expect(chart?.getAttribute('aria-label')).toBe('Head to head, Red Rampage against Team 2: Goals 6 to 0, Kills 24 to 0, Deaths 10 to 0, '
       + 'Assists 8 to 0, Damage /100 40 to 0, Melee kills 18 to 0, Medals 2 to 0');
+  });
+
+  it('gives the replay the address of its court\'s 3D model, once the map has one', async () => {
+    httpMock.expectOne(URL).flush(apiMatch({ replay: { format: 1, decodedAt: '2026-10-30T23:40:00Z', court: null,
+      mapAssetID: 'b529f70d-0989-4d74-b688-baf51ca20f60', mapVersionID: 'f991948d-cf1e-4288-8ae7-7f3e64c88b74', hasCourtModel: true } }));
+    await fixture.whenStable();
+
+    expect(fixture.componentInstance.courtModel()).toBe('/api/maps/b529f70d-0989-4d74-b688-baf51ca20f60/f991948d-cf1e-4288-8ae7-7f3e64c88b74/court-model');
+  });
+
+  it('offers the replay of a match that has one, under the sides\' names, and none otherwise', async () => {
+    httpMock.expectOne(URL).flush(apiMatch({ replay: { format: 1, decodedAt: '2026-10-30T23:40:00Z', court: null, mapAssetID: null, mapVersionID: null, hasCourtModel: false } }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const section = el.querySelector('section[aria-labelledby="md-replay"]');
+    expect(section?.querySelector('h2')?.textContent).toBe('Replay');
+    expect(fixture.componentInstance.sideNames()).toEqual(['Red Rampage', 'Team 2']);
+    // The players with an account (the ringer has none): whose Spartans the 3D view can show
+    expect(fixture.componentInstance.replayUsers()).toEqual([{ xuid: '2535400000000007', userID: 7 }]);
+    expect(fixture.componentInstance.courtModel()).toBeNull();
+    // The viewer's code loads when the section is scrolled to: here, at once
+    const [viewer] = await fixture.getDeferBlocks();
+    await viewer.render(DeferBlockState.Complete);
+    fixture.detectChanges();
+    expect(section?.querySelector('app-match-replay')).not.toBeNull();
+    httpMock.expectOne(r => decodeURIComponent(r.urlWithParams) === URL + '/replay?v=2026-10-30T23:40:00Z').flush(new Blob(), { status: 404, statusText: 'Not Found' });
+  });
+
+  it('offers no replay for a match without one', async () => {
+    httpMock.expectOne(URL).flush(apiMatch());
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(el.querySelector('section[aria-labelledby="md-replay"]')).toBeNull();
+    expect(parseMatchDetails(apiMatch())!.replay).toBeNull();
   });
 
   it('draws no head to head for a match without two teams', async () => {

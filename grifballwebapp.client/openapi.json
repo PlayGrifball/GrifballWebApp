@@ -6684,6 +6684,108 @@
         }
       }
     },
+    "/matches/{matchID}/replay": {
+      "get": {
+        "tags": [
+          "MatchDetails"
+        ],
+        "summary": "The replay decoded from the match's theater film: one JSON file the replay viewers draw from (who was where, and\nwhat happened; its fields are in the film-replay tool's README). 404 for a match without one. `v` names the\ndecode it is of (the match's `replay.decodedAt`), so the file can be kept for good.",
+        "operationId": "GetMatchReplay",
+        "parameters": [
+          {
+            "name": "matchID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "v",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/maps/{mapAssetID}/{mapVersionID}/court-model": {
+      "get": {
+        "tags": [
+          "MatchDetails"
+        ],
+        "summary": "The 3D model (a GLB) of the court a map's version is, for the replay's theater view: in meters, x the film's x,\ny up, z the film's y turned about. 404 for a map without one. A map's version never changes but its model can be\nmade again (a newer render service), so it is kept for a day.",
+        "operationId": "GetMapCourtModel",
+        "parameters": [
+          {
+            "name": "mapAssetID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "mapVersionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "model/gltf-binary": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/seasons/{seasonID}/matches/generate": {
       "post": {
         "tags": [
@@ -17927,6 +18029,7 @@
           "endTime",
           "matchID",
           "medals",
+          "replay",
           "seasonMatch",
           "startTime",
           "teams"
@@ -17973,6 +18076,15 @@
               "$ref": "#/components/schemas/MatchDetailsMedalDto"
             },
             "description": "Every medal earned in the match, all players together, most earned first."
+          },
+          "replay": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MatchDetailsReplayDto"
+              }
+            ],
+            "description": "The replay decoded from the match's theater film, when there is one (a league match whose film Halo\n            had and the decoder read): the file itself is the match's `replay`.",
+            "nullable": true
           }
         },
         "additionalProperties": false,
@@ -18166,6 +18278,53 @@
         },
         "additionalProperties": false
       },
+      "MatchDetailsReplayDto": {
+        "required": [
+          "court",
+          "decodedAt",
+          "format",
+          "hasCourtModel",
+          "mapAssetID",
+          "mapVersionID"
+        ],
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "decodedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "court": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MatchReplayCourtDto"
+              }
+            ],
+            "description": "The court the match was played on, read from the map's own file; null until it has been read.",
+            "nullable": true
+          },
+          "mapAssetID": {
+            "type": "string",
+            "description": "The map the match was played on, as its film names it: its asset and that asset's version.",
+            "format": "uuid",
+            "nullable": true
+          },
+          "mapVersionID": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "hasCourtModel": {
+            "type": "boolean",
+            "description": "Whether the map's court has a 3D model (the map's `court-model`), for the theater view."
+          }
+        },
+        "additionalProperties": false,
+        "description": "A match's replay: the replay file's format version, and when it was decoded, which names the file (a later\n            decode is another one)."
+      },
       "MatchDetailsSeasonMatchDto": {
         "required": [
           "bestOf",
@@ -18319,6 +18478,129 @@
         },
         "additionalProperties": false,
         "description": "brackets-model's MatchGame extends MatchResults (status, opponent1, opponent2), like Match."
+      },
+      "MatchReplayCourtDto": {
+        "required": [
+          "ball",
+          "goals",
+          "spawns"
+        ],
+        "type": "object",
+        "properties": {
+          "goals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MatchReplayGoalDto"
+            }
+          },
+          "ball": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MatchReplaySpotDto"
+              }
+            ],
+            "nullable": true
+          },
+          "spawns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MatchReplaySpawnDto"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "A Grifball court, in the replay's feet (x and y the ground, z up): each team's goal, where the ball starts,\n            and the spawn points a team owns."
+      },
+      "MatchReplayGoalDto": {
+        "required": [
+          "radius",
+          "team",
+          "x",
+          "y",
+          "z"
+        ],
+        "type": "object",
+        "properties": {
+          "team": {
+            "type": "integer",
+            "description": "Infinite's team ID: 0 or 1.",
+            "format": "int32"
+          },
+          "x": {
+            "type": "number",
+            "format": "double"
+          },
+          "y": {
+            "type": "number",
+            "format": "double"
+          },
+          "z": {
+            "type": "number",
+            "format": "double"
+          },
+          "radius": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false,
+        "description": "A team's goal: the plate at its own end, where the other team scores."
+      },
+      "MatchReplaySpawnDto": {
+        "required": [
+          "initial",
+          "team",
+          "x",
+          "y",
+          "z"
+        ],
+        "type": "object",
+        "properties": {
+          "team": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "x": {
+            "type": "number",
+            "format": "double"
+          },
+          "y": {
+            "type": "number",
+            "format": "double"
+          },
+          "z": {
+            "type": "number",
+            "format": "double"
+          },
+          "initial": {
+            "type": "boolean",
+            "description": "One of the match's first spawns, not one after a death."
+          }
+        },
+        "additionalProperties": false
+      },
+      "MatchReplaySpotDto": {
+        "required": [
+          "x",
+          "y",
+          "z"
+        ],
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number",
+            "format": "double"
+          },
+          "y": {
+            "type": "number",
+            "format": "double"
+          },
+          "z": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
       },
       "MatchedSide": {
         "enum": [
