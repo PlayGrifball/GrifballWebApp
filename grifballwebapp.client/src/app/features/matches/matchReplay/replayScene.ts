@@ -329,7 +329,11 @@ export const createReplayScene = async (
         const box = boundsOf(THREE, model);
         const middle = box.getCenter(new THREE.Vector3());
         model.position.set(-middle.x, -box.min.y, -middle.z);
-        if (actor.model) releaseModel(THREE, scene, actor.model);
+        if (actor.model) {
+          // An older render of theirs gives way (it hangs on their group, not the scene)
+          actor.group.remove(actor.model);
+          releaseModel(THREE, scene, actor.model);
+        }
         actor.group.add(model);
         actor.model = model;
         actor.figure.visible = false;
