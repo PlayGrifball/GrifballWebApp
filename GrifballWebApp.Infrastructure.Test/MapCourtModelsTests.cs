@@ -168,7 +168,7 @@ public class MapCourtModelsTests : SqliteContextFixture
             Assert.That(meanwhile.File!.Content, Is.EqualTo(new byte[] { 0x67, 0x6C, 0x54, 0x46 }), "The old model is served until the new one is done");
             Assert.That((finished.Finished, whole.State, whole.Placed), Is.EqualTo((1, MapCourtModelState.Done, 169)));
             Assert.That(whole.File!.Content, Is.EqualTo(new byte[] { 0x67, 0x6C, 0x54, 0x46, 2 }));
-            Assert.That(whole.RenderedAt, Is.GreaterThan(small.RenderedAt));
+            Assert.That(whole.RenderedAt, Is.GreaterThan(small.RenderedAt!.Value));
             Assert.That((idle.Requested, _renderer.Submitted.Count), Is.EqualTo((0, 2)), "Asked the way models now are: left alone");
         }
     }
