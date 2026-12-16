@@ -308,6 +308,112 @@ internal sealed class SpartanServiceTests : ApplicationDbContextTests
         }
     }
 
+    private async Task<int> RenderWithFilesAsync(string name, UserSpartanRenderState state, params string[] files)
+    {
+        var user = User.Seed(userName: name);
+        Context.Users.Add(user);
+        await Context.SaveChangesAsync();
+        Context.UserSpartanRenders.Add(new UserSpartanRender
+        {
+            UserId = user.Id, State = state, RequestedAt = Start.UtcDateTime.AddDays(-3), RenderedAt = Start.UtcDateTime.AddDays(-2),
+            LoadoutKey = "key", Asked = true, Error = "old",
+        });
+        Context.UserSpartanFiles.AddRange(files.Select(f => new UserSpartanFile { UserId = user.Id, Name = f, ContentType = "image/png", Content = [1] }));
+        await Context.SaveChangesAsync();
+        return user.Id;
+    }
+
+    private async Task<UserSpartanRender> RenderOfAsync(int userId)
+        => await Context.UserSpartanRenders.AsNoTracking().SingleAsync(r => r.UserId == userId);
+
+    [Test]
+    public async Task RequeueRenders_QueuesTheDoneRendersWithoutTheFile_AndNoOthers()
+    {
+        var old = await RenderWithFilesAsync("old", UserSpartanRenderState.Done, "glb", "stance-body");
+        var current = await RenderWithFilesAsync("current", UserSpartanRenderState.Done, "glb", "glb-lite");
+        var bare = await RenderWithFilesAsync("bare", UserSpartanRenderState.Done);
+
+        var result = await Service().RequeueRenders("glb-lite");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.EqualTo(new RequeueRendersResult(2, null)));
+            Assert.That((await RenderOfAsync(old)).State, Is.EqualTo(UserSpartanRenderState.Requested));
+            Assert.That((await RenderOfAsync(bare)).State, Is.EqualTo(UserSpartanRenderState.Requested));
+            Assert.That((await RenderOfAsync(current)).State, Is.EqualTo(UserSpartanRenderState.Done));
+            Assert.That((await RenderOfAsync(current)).LoadoutKey, Is.EqualTo("key"));
+        }
+    }
+
+    [Test]
+    public async Task RequeueRenders_WithNoFileGiven_QueuesEveryDoneRender()
+    {
+        await RenderWithFilesAsync("a", UserSpartanRenderState.Done, "glb", "glb-lite");
+        await RenderWithFilesAsync("b", UserSpartanRenderState.Done);
+
+        var result = await Service().RequeueRenders(null);
+
+        Assert.That(result, Is.EqualTo(new RequeueRendersResult(2, null)));
+    }
+
+    [Test]
+    public async Task RequeueRenders_AsksAgainInTheBackground_MakingTheFilesAnewWhateverTheLoadout()
+    {
+        var id = await RenderWithFilesAsync("a", UserSpartanRenderState.Done, "glb");
+
+        await Service().RequeueRenders(null);
+
+        var render = await RenderOfAsync(id);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(render.State, Is.EqualTo(UserSpartanRenderState.Requested));
+            Assert.That(render.RequestedAt, Is.EqualTo(Start.UtcDateTime));
+            Assert.That(render.LoadoutKey, Is.Null);
+            Assert.That(render.Asked, Is.False);
+            Assert.That(render.Error, Is.Null);
+        }
+    }
+
+    [Test]
+    public async Task RequeueRenders_LeavesTheRendersNotDoneAlone()
+    {
+        var ids = new[]
+        {
+            await RenderWithFilesAsync("waiting", UserSpartanRenderState.Requested),
+            await RenderWithFilesAsync("running", UserSpartanRenderState.Rendering),
+            await RenderWithFilesAsync("failed", UserSpartanRenderState.Failed),
+        };
+
+        var result = await Service().RequeueRenders(null);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Queued, Is.Zero);
+            foreach (var id in ids)
+            {
+                var render = await RenderOfAsync(id);
+                Assert.That((render.LoadoutKey, render.Asked, render.Error), Is.EqualTo(("key", true, "old")));
+            }
+            Assert.That((await RenderOfAsync(ids[1])).State, Is.EqualTo(UserSpartanRenderState.Rendering));
+            Assert.That((await RenderOfAsync(ids[2])).State, Is.EqualTo(UserSpartanRenderState.Failed));
+        }
+    }
+
+    [Test]
+    public async Task RequeueRenders_RefusesAFileNameNoRenderHas_AndChangesNothing()
+    {
+        var id = await RenderWithFilesAsync("a", UserSpartanRenderState.Done, "glb");
+
+        var result = await Service().RequeueRenders("mystery");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Queued, Is.Zero);
+            Assert.That(result.Problem, Does.Contain("mystery").And.Contain("glb-lite"));
+            Assert.That((await RenderOfAsync(id)).State, Is.EqualTo(UserSpartanRenderState.Done));
+        }
+    }
+
     [Test]
     public async Task Set_RefusesAChoiceTooLongToKeep()
     {

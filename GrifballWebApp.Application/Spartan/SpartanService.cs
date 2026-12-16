@@ -21,6 +21,9 @@ public sealed record SpartanProfileDto(
 /// <summary>A Halo item the editor shows: a helmet, a coating (<see cref="StyleId"/> is what the render service calls it), ...</summary>
 public sealed record HaloItemDto(int Id, string Type, string Name, int? StyleId, bool HasImage);
 
+/// <summary>How many renders a requeue put back in the line, or why it was refused (<see cref="Problem"/>).</summary>
+public sealed record RequeueRendersResult(int Queued, string? Problem);
+
 public enum SetSpartanOutcome { Saved, Invalid, CatalogUnavailable, NoSuchUser }
 
 public sealed record SetSpartanResult(SetSpartanOutcome Outcome, IReadOnlyList<string> Problems);
@@ -43,6 +46,9 @@ public class SpartanService(IApplicationDbContext context, ISpartanCatalogSource
     /// </summary>
     public static readonly IReadOnlyList<string> FileNames =
         ["glb", "glb-lite", "stance-body", "stance-head", "neutral-body", "neutral-head"];
+
+    /// <summary>The files of a render with no stance: the model (with its hammer and sword poses) and the neutral pictures.</summary>
+    public static readonly IReadOnlyList<string> NeutralFileNames = ["glb", "neutral-body", "neutral-head"];
 
     public Task<SpartanCatalog?> Catalog(CancellationToken ct = default) => catalogs.Get(ct);
 
@@ -149,6 +155,28 @@ public class SpartanService(IApplicationDbContext context, ISpartanCatalogSource
         render.LoadoutKey = null;
         await context.SaveChangesAsync(ct);
         return true;
+    }
+
+    /// <summary>
+    /// Puts the finished renders without a file called <paramref name="missingFile"/> (every finished render when null) back in
+    /// the line, for when what a render makes has changed (a new file): in the background, made anew even where the Spartan
+    /// is the one the files show. One statement, so a few thousand renders are no more work than one. Refuses a name no
+    /// render file has.
+    /// </summary>
+    public async Task<RequeueRendersResult> RequeueRenders(string? missingFile, CancellationToken ct = default)
+    {
+        if (missingFile is not null && !FileNames.Contains(missingFile))
+            return new(0, $"There is no render file '{missingFile}': the files are {string.Join(", ", FileNames)}");
+        var now = time.GetUtcNow().UtcDateTime;
+        var queued = await context.UserSpartanRenders
+            .Where(r => r.State == UserSpartanRenderState.Done && (missingFile == null || !r.Files.Any(f => f.Name == missingFile)))
+            .ExecuteUpdateAsync(u => u
+                .SetProperty(r => r.State, UserSpartanRenderState.Requested)
+                .SetProperty(r => r.RequestedAt, now)
+                .SetProperty(r => r.LoadoutKey, (string?)null)
+                .SetProperty(r => r.Asked, false)
+                .SetProperty(r => r.Error, (string?)null), ct);
+        return new(queued, null);
     }
 
     public Task<SpartanFileDto?> File(int userId, string name, CancellationToken ct = default)

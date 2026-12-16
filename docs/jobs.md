@@ -24,6 +24,29 @@ pauses and run history are shared by every pod and outlive restarts and deploys.
 Each runs one at a time, on every pod together. A tick missed while no worker was up is skipped for the 10-second
 jobs, and run once when a worker is back for the others.
 
+### Re-making finished Spartan renders
+
+When what a render makes changes (a new file in the set, such as `glb-lite`), the renders already done are still the old
+ones: the job takes a render with an unchanged loadout and a full set of files as finished. A sysadmin puts them back
+in the line with one call, with no edit of the database:
+
+```sh
+# Every finished render that has no glb-lite file
+curl -X POST https://grifball.xyz/api/spartan/requeue -H "Authorization: Bearer grif_..." \
+  -H "Content-Type: application/json" -d '{"missingFile":"glb-lite"}'
+# Every finished render
+curl -X POST https://grifball.xyz/api/spartan/requeue -H "Authorization: Bearer grif_..." \
+  -H "Content-Type: application/json" -d '{}'
+```
+
+It answers `{"queued": n}`. `missingFile` is one of the render's file names (`glb`, `glb-lite`, `stance-body`, `stance-head`,
+`neutral-body`, `neutral-head`); any other is a 400. Only renders that are done change: each goes back to waiting, with its
+loadout key cleared (so the files are made anew even for an unchanged Spartan) and marked as the job's own request, so
+`spartan-render` makes them in the background, behind what people ask for, `SpartanRender:UsersPerRun` users a run. Those
+waiting, running or failed are left as they are. The call is Sysadmin only (a personal access token of a sysadmin works,
+see [api-tokens.md](api-tokens.md)) and writes no staff audit entry, as the audit log records changes to the league, not
+the job's renders.
+
 ## Manual-only jobs
 
 A recurring job with `ManualOnly` has no trigger. The worker never makes one, so it never runs on a schedule. The Jobs page
