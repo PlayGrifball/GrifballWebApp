@@ -52,7 +52,7 @@ public class SpartanRendersControllerUnitTests : SqliteGrifballContextFixture
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(((result.Result as OkObjectResult)!.Value as SpartanRequeueResponse)!.Queued, Is.EqualTo(1));
+            Assert.That(result.Value!.Queued, Is.EqualTo(1));
             Assert.That((await Db.UserSpartanRenders.AsNoTracking().SingleAsync()).State, Is.EqualTo(UserSpartanRenderState.Requested));
         }
     }
@@ -62,7 +62,7 @@ public class SpartanRendersControllerUnitTests : SqliteGrifballContextFixture
     {
         var result = await Controller().Requeue(new SpartanRequeueRequest(null), CancellationToken.None);
 
-        Assert.That(((result.Result as OkObjectResult)!.Value as SpartanRequeueResponse)!.Queued, Is.Zero);
+        Assert.That(result.Value!.Queued, Is.Zero);
     }
 
     [Test]
