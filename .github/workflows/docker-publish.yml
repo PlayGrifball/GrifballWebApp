@@ -35,7 +35,9 @@ env:
   # (k1-k3; k0, the arm64 one, is tainted for the control plane), so its images are ready in about a third of the time.
   PLATFORMS: ${{ github.event_name == 'pull_request' && 'linux/amd64' || 'linux/amd64,linux/arm64' }}
   # The BuildKit that builds the images. Part of what makes a build reproducible: docs/reproducible-builds.md
-  BUILDKIT: image=moby/buildkit:v0.34.2@sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe
+  # From Google's mirror of Docker Hub, by the same digest (the bytes are the same): Docker Hub answers 429 Too Many
+  # Requests to anonymous pulls from the shared runners, and failed the builds of 2026-12-16.
+  BUILDKIT: image=mirror.gcr.io/moby/buildkit:v0.34.2@sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe
 
 # A newer push to a PR replaces its build still going (a label or reopen doesn't: it may be what publishes the preview)
 # Every other run (a push to master) is its own group, so each commit still gets its images.
