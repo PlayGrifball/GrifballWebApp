@@ -145,10 +145,6 @@ public partial class XboxProofService : IXboxProofService
         {
             return await Rollback(XboxProofOutcome.Refused, "Your past records could not be joined to your account: " + e.Message + " Contact a commissioner.", ct);
         }
-        catch (MergeDeniedToAccessTokenException e)
-        {
-            return await Rollback(XboxProofOutcome.Refused, e.Message, ct);
-        }
         if (hasAnother)
         {
             await _context.SaveChangesAsync(ct);

@@ -99,18 +99,6 @@ internal sealed class UserMergeAuditServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
-    public async Task Undo_RefusesAnAccessToken_EvenWhenEverythingElseWouldSucceed()
-    {
-        await _merges.Merge(_real.Id, _placeholder.Id);
-        var mergeId = await Context.UserMerges.Select(m => m.UserMergeID).SingleAsync();
-        var currentUser = Substitute.For<ICurrentUserService>();
-        currentUser.IsAccessToken.Returns(true);
-        var audit = new UserMergeAuditService(Context, _time, currentUser);
-
-        await Assert.ThrowsAsync<MergeDeniedToAccessTokenException>(() => audit.Undo(mergeId, null));
-    }
-
-    [Test]
     public async Task Merge_WritesAnAuditRecord_WithEverythingItChanged()
     {
         await GiveThePlaceholderEverything();

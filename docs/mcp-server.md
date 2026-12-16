@@ -25,12 +25,10 @@ at the time of each call. Everything it reads or does shows up as that user.
 - A token can be **read-only**, chosen when it is made: on MCP, only tools that don't change data (`ChangingData`) or
   queue a pull from Halo (`QueuesHaloPull`, which saves games it finds); on the REST API, only `GET` and `HEAD`.
 - Whatever its scope or read-only flag, a token may never make, list or revoke a token, change the account's email or
-  linked logins, or delete the account: those stay the browser's own. Merging accounts, or undoing a merge, is
-  refused too, but enforced at the merge itself rather than on a tool or endpoint list: `decide_gamertag_claim`'s
-  approve, historical import matching a Discord ID, setting a gamertag onto a placeholder, and the REST endpoints all
-  end up at the one merge service, which refuses a token caller regardless of which of these started it. Resetting
-  the password is different and is allowed with a token: the one-time reset link's own token in the request body is
-  the real boundary there, not who is sending the request.
+  linked logins, or delete the account: those stay the browser's own. Merging accounts (`decide_gamertag_claim`'s
+  approve, `merge_users`, `merge_duplicate_user`) and undoing a merge are allowed: every merge is audited and can be
+  undone on the User Merges page. Resetting the password is different and is allowed with a token: the one-time reset
+  link's own token in the request body is the real boundary there, not who is sending the request.
 - The browser's sign-in cookie doesn't open the MCP endpoint, but it does reach every REST endpoint a token can (and
   more: the ones no token may ever call, above) - the cookie is a signed-in browser, not a narrower surface.
 - A `grif_` token that's unknown, revoked or expired, or whose scope doesn't allow the endpoint it's sent to, is
@@ -111,7 +109,7 @@ done by someone (a schedule applied, a job paused) is the token's user name (`To
 | Tool | Roles | What it does |
 | --- | --- | --- |
 | `get_commissioner_dashboard` | Commissioner, Sysadmin | Pending reschedules, overdue matches, seasons that won't be public by their signups, and the counts |
-| `list_pending_gamertag_claims` | Sysadmin | The claims waiting for a decision |
+| `list_pending_gamertag_claims` | Sysadmin | The claims waiting for a decision, of one kind or every kind, with the user approving each would merge it into |
 | `list_duplicate_users` | Sysadmin | Possible duplicate users, as the claims page lists them |
 | `list_user_merges` | Sysadmin | The merges of users, newest first, with their IDs |
 | `decide_reschedule` | Commissioner, Sysadmin | Approves or rejects a reschedule request |
@@ -124,6 +122,7 @@ done by someone (a schedule applied, a job paused) is the token's user name (`To
 | `seed_season_bracket` | Commissioner | Seeds the bracket by the standings |
 | `set_captains_locked` | Commissioner | Locks or unlocks the draft's captains |
 | `decide_gamertag_claim` | Sysadmin | Approves or rejects a gamertag claim |
+| `reopen_gamertag_claim` | Sysadmin | Takes a claim's rejection back: it's pending again |
 | `set_user_gamertag` | Sysadmin | Sets a user's gamertag by site user ID or Discord ID, with the rules a verification follows (a player proves theirs: `/verify`). A Discord user with no account gets one made (give `discordUsername`), or takes over the account signed in with their Discord or a placeholder linked to them |
 | `merge_duplicate_user` | Sysadmin | Merges a placeholder into the user it duplicates, as the claims page does (audited) |
 | `dismiss_duplicate_user` | Sysadmin | Says a suggested pair are different players |

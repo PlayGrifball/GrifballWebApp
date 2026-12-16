@@ -555,17 +555,17 @@ const veteranSeasons = [
 // without, an XUID lookup (who holds the gamertag now) and a user's claim of a past gamertag
 const unclaimed = { claimantUserID: null, claimantName: null, firstSeen: null, lastSeen: null, rejectionReason: null };
 const gamertagClaims: GamertagClaimDto[] = [
-  { ...unclaimed, gamertagClaimID: 1, kind: 'RosterMatch', status: 'Pending', xboxUserID: 2535400000000117, xboxGamertag: 'MasterChief117', userID: 117,
+  { ...unclaimed, gamertagClaimID: 1, kind: 'RosterMatch', status: 'Pending', xboxUserID: 2535400000000117, xboxGamertag: 'MasterChief117', userID: 117, userName: 'MasterChief117', mergeIntoUserID: 117,
     gamertag: 'Legendary', placeholderUserID: 501, seasonID: 5, seasonName: 'Summer League 2010', teamID: 41, teamName: 'Relentless',
     createdAt: '2026-10-27T15:20:00Z', currentGamertag: null, lookedUpAt: null, placeholderSeasons: [] },
-  { ...unclaimed, gamertagClaimID: 2, kind: 'SetGamertag', status: 'Pending', xboxUserID: 2535400000000002, xboxGamertag: 'Old Timer', userID: 2,
+  { ...unclaimed, gamertagClaimID: 2, kind: 'SetGamertag', status: 'Pending', xboxUserID: 2535400000000002, xboxGamertag: 'Old Timer', userID: 2, userName: 'Old Timer', mergeIntoUserID: 2,
     gamertag: 'Old Timer', placeholderUserID: 502, seasonID: 5, seasonName: 'Summer League 2010', teamID: null, teamName: null,
     createdAt: '2026-10-28T09:05:00Z', currentGamertag: null, lookedUpAt: null, placeholderSeasons: [] },
-  { ...unclaimed, gamertagClaimID: 3, kind: 'XuidLookup', status: 'Pending', xboxUserID: 2535400000000503, xboxGamertag: null, userID: null,
+  { ...unclaimed, gamertagClaimID: 3, kind: 'XuidLookup', status: 'Pending', xboxUserID: 2535400000000503, xboxGamertag: null, userID: null, userName: null, mergeIntoUserID: null,
     gamertag: 'Old School', placeholderUserID: 503, seasonID: 5, seasonName: 'Summer League 2010', teamID: null, teamName: null,
     createdAt: '2026-10-29T08:00:00Z', currentGamertag: 'ClutchKing22', lookedUpAt: '2026-10-29T09:00:00Z',
     placeholderSeasons: veteranSeasons },
-  { gamertagClaimID: 4, kind: 'UserClaim', status: 'Pending', xboxUserID: null, xboxGamertag: null, userID: 2, claimantUserID: 2,
+  { gamertagClaimID: 4, kind: 'UserClaim', status: 'Pending', xboxUserID: null, xboxGamertag: null, userID: 2, userName: 'Old Timer', mergeIntoUserID: 2, claimantUserID: 2,
     claimantName: 'Old Timer', firstSeen: '2009-06-01T00:00:00Z', lastSeen: null, rejectionReason: null,
     gamertag: 'Timer Old', placeholderUserID: 504, seasonID: null, seasonName: null, teamID: null, teamName: null,
     createdAt: '2026-10-30T08:00:00Z', currentGamertag: null, lookedUpAt: null, placeholderSeasons: [{ seasonID: 5, seasonName: 'Summer League 2010', year: 2010 }] },

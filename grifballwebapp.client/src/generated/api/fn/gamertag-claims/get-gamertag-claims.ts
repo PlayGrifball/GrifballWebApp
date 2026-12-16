@@ -8,16 +8,19 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { GamertagClaimDto } from '../../models/gamertag-claim-dto';
+import { GamertagClaimKind } from '../../models/gamertag-claim-kind';
 import { GamertagClaimStatus } from '../../models/gamertag-claim-status';
 
 export interface GetGamertagClaims$Params {
   status?: GamertagClaimStatus;
+  kind?: GamertagClaimKind;
 }
 
 export function getGamertagClaims(http: HttpClient, rootUrl: string, params?: GetGamertagClaims$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<GamertagClaimDto>>> {
   const rb = new RequestBuilder(rootUrl, getGamertagClaims.PATH, 'get');
   if (params) {
     rb.query('status', params.status, {});
+    rb.query('kind', params.kind, {});
   }
 
   return http.request(

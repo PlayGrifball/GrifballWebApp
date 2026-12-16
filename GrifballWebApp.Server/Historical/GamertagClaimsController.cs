@@ -10,12 +10,8 @@ namespace GrifballWebApp.Server.Historical;
 
 /// <summary>
 /// Gamertag claims (roster matches the import suggests, placeholders users claimed by setting a gamertag) and the
-/// gamertag history they write: sysadmin only. Most of this is a normal staff action, same as the MCP tools
-/// (decide_gamertag_claim), that a token may call; approving a claim and merging a suggested duplicate actually merge a
-/// placeholder into another user, so those two stay <see cref="DenyAccessTokenAttribute"/>, an early, cheap refusal -
-/// the real guarantee against a token merging through either of them, through decide_gamertag_claim on MCP, or through
-/// anything else that reaches a merge, is at the one place every merge path ends up
-/// (<see cref="GrifballWebApp.Application.Profile.UserMergeService.Merge"/>, #549 review).
+/// gamertag history they write: sysadmin only. Normal staff actions, same as the MCP tools (decide_gamertag_claim,
+/// merge_duplicate_user): a token may call any of it, merges included (audited, and undone on the User Merges page).
 /// </summary>
 [ApiController]
 [Authorize(Roles = "Sysadmin")]
@@ -49,7 +45,7 @@ public class GamertagClaimsController : ControllerBase
 
     /// <summary>Merges a suggested placeholder into the other user (audited).</summary>
     [HttpPost("duplicate-suggestions/merge", Name = "MergeDuplicate")]
-    [DenyAccessToken]
+    [AllowAccessToken]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
     public async Task<IActionResult> MergeDuplicate([FromBody] DuplicatePairRequest request, CancellationToken ct)
@@ -116,16 +112,17 @@ public class GamertagClaimsController : ControllerBase
         return NoContent();
     }
 
-    /// <summary>Gamertag claims, pending by default.</summary>
+    /// <summary>Gamertag claims, pending by default, of one kind or (left out) every kind.</summary>
     [HttpGet("gamertag-claims", Name = "GetGamertagClaims")]
     [AllowAccessToken]
     [ProducesResponseType<List<GamertagClaimDto>>(StatusCodes.Status200OK)]
-    public Task<List<GamertagClaimDto>> GetClaims([FromQuery] GamertagClaimStatus? status = GamertagClaimStatus.Pending, CancellationToken ct = default)
-        => _claims.List(status, ct);
+    public Task<List<GamertagClaimDto>> GetClaims([FromQuery] GamertagClaimStatus? status = GamertagClaimStatus.Pending, [FromQuery] GamertagClaimKind? kind = null,
+        CancellationToken ct = default)
+        => _claims.List(status, kind, ct);
 
     /// <summary>Records the gamertag as the Xbox account's and merges the placeholder into the account's user.</summary>
     [HttpPost("gamertag-claims/{claimID:int}/approve", Name = "ApproveGamertagClaim")]
-    [DenyAccessToken]
+    [AllowAccessToken]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
@@ -143,6 +140,19 @@ public class GamertagClaimsController : ControllerBase
     public async Task<IActionResult> RejectClaim([FromRoute] int claimID, [FromBody] RejectGamertagClaimRequest? request, CancellationToken ct)
     {
         await _claims.Reject(claimID, request?.Reason, ct);
+        return NoContent();
+    }
+
+    /// <summary>Takes a rejection back: the claim is pending again. 400 for a claim not rejected or whose placeholder is gone,
+    /// 409 while another open claim is the same one.</summary>
+    [HttpPost("gamertag-claims/{claimID:int}/reopen", Name = "ReopenGamertagClaim")]
+    [AllowAccessToken]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
+    public async Task<IActionResult> ReopenClaim([FromRoute] int claimID, CancellationToken ct)
+    {
+        await _claims.Reopen(claimID, ct);
         return NoContent();
     }
 

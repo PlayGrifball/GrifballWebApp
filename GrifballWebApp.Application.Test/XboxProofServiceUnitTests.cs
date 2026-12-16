@@ -165,15 +165,13 @@ internal sealed class XboxProofServiceUnitTests : ApplicationDbContextTests
         Assert.That(result.Refusal, Is.EqualTo(XboxProofService.HolderNeedsSysadmin));
     }
 
-    [TestCase(true)]
-    [TestCase(false)]
-    public async Task Prove_AMergeThatCantBeMade_IsRefused(bool accessToken)
+    [Test]
+    public async Task Prove_AMergeThatCantBeMade_IsRefused()
     {
         var user = await Add(User.Seed(userName: "alice"));
         await Add(User.ImportPlaceholder("historical:Proven", "Proven", Xuid));
         var merges = Substitute.For<IUserMergeService>();
-        Exception failure = accessToken ? new MergeDeniedToAccessTokenException() : new MergeConflictException("two teams");
-        merges.Merge(default, default, default, default).ReturnsForAnyArgs(Task.FromException(failure));
+        merges.Merge(default, default, default, default).ReturnsForAnyArgs(Task.FromException(new MergeConflictException("two teams")));
         var service = new XboxProofService(Context, _xboxUsers, merges, new GamertagMatching(Context), new FakeTimeProvider(Now), NullLogger<XboxProofService>.Instance);
 
         var result = await service.Prove(user.Id, Xuid);
@@ -181,7 +179,7 @@ internal sealed class XboxProofServiceUnitTests : ApplicationDbContextTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Outcome, Is.EqualTo(XboxProofOutcome.Refused));
-            Assert.That(result.Refusal, Does.Contain(accessToken ? "access token" : "two teams"));
+            Assert.That(result.Refusal, Does.Contain("two teams"));
         }
     }
 

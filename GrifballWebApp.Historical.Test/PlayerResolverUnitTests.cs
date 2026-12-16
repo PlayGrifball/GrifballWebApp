@@ -80,6 +80,57 @@ internal sealed class PlayerResolverUnitTests : ApplicationDbContextTests
     private static readonly string[] SharedTagOnly = ["Shared Tag"];
 
     [Test]
+    public async Task Resolve_ASheetsSuffixedGamertag_IsTheAccountWhoseHistoryHasItsHaloForm()
+    {
+        // A sheet copies Xbox's "ThePro#1771"; Halo knew the account as "ThePro1771" before its rename to "ongobbles"
+        Context.XboxUsers.Add(XboxUser.FromXbox(1, "ongobbles"));
+        Context.Set<XboxGamertagHistory>().Add(new XboxGamertagHistory(1, "ThePro1771"));
+        var placeholder = User.ImportPlaceholder(HistoricalKeys.DummyUserName("ThePro1771"), "ThePro1771", 1);
+        Context.Users.Add(placeholder);
+        await Context.SaveChangesAsync();
+
+        var resolver = Resolver();
+        var resolution = await resolver.Resolve("ThePro#1771", null, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(resolution, Is.EqualTo(new Resolution(placeholder.Id, ResolvedBy.GamertagHistory)));
+            Assert.That(resolver.DummiesCreated, Is.Zero, "no second placeholder for the # spelling");
+        }
+    }
+
+    [Test]
+    public async Task Resolve_ASheetsSuffixedGamertag_NeverTakesAnOldClassicGamertagsPlaceholder()
+    {
+        // "Sniper1234" with no Xbox account behind it is an old classic gamertag, likely somebody else: no date says otherwise
+        var classic = await Placeholder("Sniper1234");
+
+        var resolver = Resolver();
+        var resolution = await resolver.Resolve("Sniper#1234", null, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(resolution.UserId, Is.Not.EqualTo(classic.Id));
+            Assert.That(resolution.By, Is.EqualTo(ResolvedBy.NewPlaceholder));
+        }
+    }
+
+    [Test]
+    public async Task Resolve_ASheetsSuffixedGamertag_TwoAccountsHistoriesHave_IsAmbiguous_AsTheSheetSpellsIt()
+    {
+        Context.XboxUsers.AddRange(XboxUser.FromXbox(1, "First Now"), XboxUser.FromXbox(2, "Second Now"));
+        Context.Set<XboxGamertagHistory>().AddRange(new XboxGamertagHistory(1, "Shared1234"), new XboxGamertagHistory(2, "Shared1234"));
+        await Context.SaveChangesAsync();
+
+        var resolver = Resolver();
+        await resolver.Resolve("Shared#1234", null, CancellationToken.None);
+
+        Assert.That(resolver.Ambiguous, Is.EqualTo(SharedSuffixedOnly));
+    }
+
+    private static readonly string[] SharedSuffixedOnly = ["Shared#1234"];
+
+    [Test]
     public async Task Resolve_AnUnheldAccountsHistory_TiesTheGamertagsUntiedPlaceholder()
     {
         Context.XboxUsers.Add(XboxUser.FromXbox(1, "New Name"));

@@ -18,6 +18,7 @@ namespace GrifballWebApp.Application.Test;
 internal sealed class GamertagClaimServiceMoreUnitTests : ApplicationDbContextTests
 {
     private static readonly DateTime Now = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+    private static readonly string[] OnlyHalosSpelling = ["ThePro1771"];
 
     private IUserMergeService _mergeService = null!;
     private GamertagClaimService _service = null!;
@@ -29,30 +30,6 @@ internal sealed class GamertagClaimServiceMoreUnitTests : ApplicationDbContextTe
         var currentUser = Substitute.For<ICurrentUserService>();
         currentUser.GetCurrentUserId().Returns(9);
         _service = new GamertagClaimService(Context, _mergeService, currentUser, new FakeTimeProvider(Now));
-    }
-
-    /// <summary>
-    /// GamertagClaimServiceUnitTests and the test above mock IUserMergeService, which proves this service calls it but
-    /// not that a real merge service's own refusal actually reaches a caller through Approve: decide_gamertag_claim's
-    /// approve=true is exactly this path, on MCP (#549 review).
-    /// </summary>
-    [Test]
-    public async Task Approve_RefusesAnAccessToken_ThroughTheRealMergeService()
-    {
-        var claimant = User.Seed(userName: "claimant", displayName: "Claimant");
-        Context.Users.Add(claimant);
-        await Context.SaveChangesAsync();
-        var placeholder = User.ImportPlaceholder("historical:OldName", "OldName", null);
-        Context.Users.Add(placeholder);
-        await Context.SaveChangesAsync();
-        var claim = GamertagClaim.FromDiscordMatch(claimant.Id, null, "OldName", "OLDNAME", placeholder.Id);
-        Context.GamertagClaims.Add(claim);
-        await Context.SaveChangesAsync();
-        var currentUser = Substitute.For<ICurrentUserService>();
-        currentUser.IsAccessToken.Returns(true);
-        var service = new GamertagClaimService(Context, new UserMergeService(Context, currentUser: currentUser), currentUser, new FakeTimeProvider(Now));
-
-        await Assert.ThrowsAsync<MergeDeniedToAccessTokenException>(() => service.Approve(claim.GamertagClaimID, CancellationToken.None));
     }
 
     [Test]
@@ -105,6 +82,27 @@ internal sealed class GamertagClaimServiceMoreUnitTests : ApplicationDbContextTe
             Assert.That((await Context.Users.AsNoTracking().SingleAsync(u => u.Id == notAPlaceholder.Id)).XboxUserID, Is.Null);
         }
         await _mergeService.DidNotReceiveWithAnyArgs().Merge(default, default, default, default);
+    }
+
+    [Test]
+    public async Task Approve_ASuffixedGamertag_RecordsItAsHaloWritesIt_NotASecondRow()
+    {
+        // The account was "ThePro1771" to Halo; the sheet wrote it as Xbox shows it, "ThePro#1771"
+        Context.XboxUsers.Add(XboxUser.FromXbox(1, "ongobbles"));
+        Context.Set<XboxGamertagHistory>().Add(new XboxGamertagHistory(1, "ThePro1771", source: GamertagHistorySource.RenameDetected));
+        var holder = User.ImportPlaceholder("historical:ThePro1771", "ThePro1771", 1);
+        var sheets = User.ImportPlaceholder("historical:ThePro#1771", "ThePro#1771", null);
+        Context.Users.AddRange(holder, sheets);
+        await Context.SaveChangesAsync();
+        var claim = GamertagClaim.Suggest(GamertagClaimKind.RosterMatch, 1, "ThePro#1771", "THEPRO#1771", sheets.Id);
+        Context.GamertagClaims.Add(claim);
+        await Context.SaveChangesAsync();
+
+        await _service.Approve(claim.GamertagClaimID, CancellationToken.None);
+
+        var past = await Context.XboxUsers.SelectMany(x => x.PastGamertags).Select(h => h.Gamertag).ToListAsync();
+        Assert.That(past, Is.EqualTo(OnlyHalosSpelling));
+        await _mergeService.Received(1).Merge(holder.Id, sheets.Id, Arg.Any<MergeOptions>(), Arg.Any<CancellationToken>());
     }
 
     [Test]

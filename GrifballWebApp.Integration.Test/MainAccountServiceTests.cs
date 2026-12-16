@@ -288,21 +288,20 @@ public class MainAccountServiceTests
         }
     }
 
-    [TestCase(false)]
-    [TestCase(true)]
-    public async Task AMainThatIsRefused_AddsNoLoginEither(bool accessToken)
+    [Test]
+    public async Task AMainThatIsRefused_AddsNoLoginEither()
     {
         _context.Users.Add(User.ImportPlaceholder("historical:Two", "Two", 200));
         await _context.SaveChangesAsync();
         var merges = Substitute.For<IUserMergeService>();
-        merges.Merge(default, default, default, default).ThrowsAsyncForAnyArgs(accessToken ? new MergeDeniedToAccessTokenException() : new MergeConflictException("two teams"));
+        merges.Merge(default, default, default, default).ThrowsAsyncForAnyArgs(new MergeConflictException("two teams"));
         var service = new MainAccountService(_context, _xboxUsers, merges, new GamertagMatching(_context));
 
         var refusal = await service.AddLogin(_user.Id, "Xbox", "200", main: true);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(refusal, accessToken ? Is.Not.Empty : Does.Contain("two teams"));
+            Assert.That(refusal, Does.Contain("two teams"));
             Assert.That(await LoginsOf(_user), Is.EqualTo("Discord:7 Xbox:100"), "All or nothing");
             Assert.That((await Reload(_user)).XboxUserID, Is.EqualTo(100));
             Assert.That(_context.ChangeTracker.Entries().Count(), Is.Zero);

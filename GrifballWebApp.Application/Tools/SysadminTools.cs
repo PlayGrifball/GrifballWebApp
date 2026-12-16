@@ -63,6 +63,17 @@ public class SysadminTools
         return approve ? "Approved." : "Rejected.";
     }
 
+    [Description("Takes a gamertag claim's rejection back, as the claims page's Reopen does: it's pending again, to decide afresh. Refused for a claim "
+        + "not rejected, one whose placeholder was merged or deleted, or while another open claim is the same one. Sysadmins.")]
+    public async Task<string> ReopenGamertagClaim(
+        [Description("The claim's ID.")] int claimID,
+        CancellationToken ct = default)
+    {
+        _caller.RequireRolesOf();
+        await _claims.Reopen(claimID, ct);
+        return "Reopened: it's pending again.";
+    }
+
     [Description("Links an Xbox account to a site user by setting that user's gamertag, with the rules a player's own verification follows, though a sysadmin types it: "
         + "refused when the user has a gamertag already or another user holds it (the site's Edit User page, in a browser, can change one or take it over); a placeholder holding it is merged into the user. Name the user by their site "
         + "user ID (search gives it) or by their Discord user ID: a Discord user with no account yet gets one made, as the bot once made it for them "
@@ -166,7 +177,7 @@ public class SysadminTools
         return $"Undone: merge {mergeID} is put back.";
     }
 
-    /// <summary>Runs a merge's step; a refusal the site would answer 404, 409 or 403 is the tool's answer.</summary>
+    /// <summary>Runs a merge's step; a refusal the site would answer 404 or 409 is the tool's answer.</summary>
     private static async Task Merging(Func<Task> step)
     {
         try
@@ -174,10 +185,6 @@ public class SysadminTools
             await step();
         }
         catch (Exception e) when (e is UserNotFoundException or MergeConflictException or MergeUndoRefusedException or GamertagClaimException)
-        {
-            throw new ToolException(e.Message);
-        }
-        catch (MergeDeniedToAccessTokenException e)
         {
             throw new ToolException(e.Message);
         }
@@ -242,7 +249,6 @@ public class SysadminTools
     {
         JobControlResult.Done => done,
         JobControlResult.NotFound => throw new ToolException("There is no such job: list_jobs gives each one's group and name."),
-        JobControlResult.DeniedToAccessToken => throw new ToolException("An access token may not run this job."),
         _ => throw new ToolException("The job can't do that now: it's off, running, or needs its page's input."),
     };
 }

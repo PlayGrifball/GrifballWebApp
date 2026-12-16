@@ -38,6 +38,8 @@ import { rejectGamertagClaim } from '../fn/gamertag-claims/reject-gamertag-claim
 import { RejectGamertagClaim$Params } from '../fn/gamertag-claims/reject-gamertag-claim';
 import { removeGamertagHistory } from '../fn/gamertag-claims/remove-gamertag-history';
 import { RemoveGamertagHistory$Params } from '../fn/gamertag-claims/remove-gamertag-history';
+import { reopenGamertagClaim } from '../fn/gamertag-claims/reopen-gamertag-claim';
+import { ReopenGamertagClaim$Params } from '../fn/gamertag-claims/reopen-gamertag-claim';
 import { XuidLookupStatusDto } from '../models/xuid-lookup-status-dto';
 
 @Injectable({ providedIn: 'root' })
@@ -367,7 +369,7 @@ export class GamertagClaimsService extends BaseService {
   static readonly GetGamertagClaimsPath = '/gamertag-claims';
 
   /**
-   * Gamertag claims, pending by default.
+   * Gamertag claims, pending by default, of one kind or (left out) every kind.
    *
    *
    *
@@ -382,7 +384,7 @@ export class GamertagClaimsService extends BaseService {
   }
 
   /**
-   * Gamertag claims, pending by default.
+   * Gamertag claims, pending by default, of one kind or (left out) every kind.
    *
    *
    *
@@ -463,6 +465,43 @@ export class GamertagClaimsService extends BaseService {
    */
   rejectGamertagClaim(params: RejectGamertagClaim$Params, context?: HttpContext): Observable<void> {
     const resp = this.rejectGamertagClaim$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
+  /** Path part for operation `reopenGamertagClaim()` */
+  static readonly ReopenGamertagClaimPath = '/gamertag-claims/{claimID}/reopen';
+
+  /**
+   * Takes a rejection back: the claim is pending again. 400 for a claim not rejected or whose placeholder is gone,
+   *             409 while another open claim is the same one.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `reopenGamertagClaim()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  reopenGamertagClaim$Response(params: ReopenGamertagClaim$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = reopenGamertagClaim(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Takes a rejection back: the claim is pending again. 400 for a claim not rejected or whose placeholder is gone,
+   *             409 while another open claim is the same one.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `reopenGamertagClaim$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  reopenGamertagClaim(params: ReopenGamertagClaim$Params, context?: HttpContext): Observable<void> {
+    const resp = this.reopenGamertagClaim$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
     );

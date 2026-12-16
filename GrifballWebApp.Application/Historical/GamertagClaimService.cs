@@ -21,6 +21,13 @@ public class GamertagClaimDto
     public string? XboxGamertag { get; set; }
     /// <summary>The user the placeholder is merged into on approval: the claimant, or the Xbox account's user.</summary>
     public int? UserID { get; set; }
+    /// <summary><see cref="UserID"/>'s display name (else user name).</summary>
+    public string? UserName { get; set; }
+    /// <summary>
+    /// The user approving it merges the placeholder into (<see cref="UserID"/>). Null when there is none (approving ties
+    /// the placeholder to the Xbox account instead) or the placeholder is that user already.
+    /// </summary>
+    public int? MergeIntoUserID => UserID is not null && UserID != PlaceholderUserID ? UserID : null;
     /// <summary>A user's or Discord claim: the user it is about.</summary>
     public int? ClaimantUserID { get; set; }
     public string? ClaimantName { get; set; }
@@ -104,10 +111,12 @@ public class GamertagClaimService
         _time = time ?? TimeProvider.System;
     }
 
-    public async Task<List<GamertagClaimDto>> List(GamertagClaimStatus? status, CancellationToken ct = default)
+    /// <summary>The claims of a status and of a kind (each, every one when null), oldest first.</summary>
+    public async Task<List<GamertagClaimDto>> List(GamertagClaimStatus? status, GamertagClaimKind? kind = null, CancellationToken ct = default)
     {
         var claims = await Project(_context.GamertagClaims.AsNoTracking()
                 .Where(c => status == null || c.Status == status)
+                .Where(c => kind == null || c.Kind == kind)
                 .OrderBy(c => c.GamertagClaimID))
             .ToListAsync(ct);
         await AddPlaceholderSeasons(claims, ct);
@@ -122,6 +131,9 @@ public class GamertagClaimService
         XboxUserID = c.XboxUserID,
         XboxGamertag = c.XboxUser != null ? c.XboxUser.Gamertag : null,
         UserID = c.ClaimantUserID ?? (c.XboxUser != null && c.XboxUser.User != null ? (int?)c.XboxUser.User.Id : null),
+        UserName = c.ClaimantUser != null
+            ? c.ClaimantUser.DisplayName ?? c.ClaimantUser.UserName
+            : c.XboxUser!.User!.DisplayName ?? c.XboxUser.User.UserName,
         ClaimantUserID = c.ClaimantUserID,
         ClaimantName = c.ClaimantUser != null ? (c.ClaimantUser.DisplayName ?? c.ClaimantUser.UserName) : null,
         FirstSeen = c.FirstSeen,
@@ -198,7 +210,9 @@ public class GamertagClaimService
         }
     }
 
-    /// <summary>The claimed gamertag into the Xbox account's history: dated by the claimant's sightings, else by the claim's season.</summary>
+    /// <summary>The claimed gamertag into the Xbox account's history: dated by the claimant's sightings, else by the claim's season.
+    /// A modern gamertag as Xbox shows it ("Name#1234") is recorded as Halo writes it ("Name1234"), so it is the one row Halo's
+    /// own renames keep.</summary>
     private async Task RecordPastGamertag(GamertagClaim claim, long xuid, CancellationToken ct)
     {
         var source = claim.Kind == GamertagClaimKind.RosterMatch ? GamertagHistorySource.RosterMatch : GamertagHistorySource.Manual;
@@ -206,7 +220,7 @@ public class GamertagClaimService
             ? (claim.FirstSeen, claim.LastSeen)
             : (claim.Season?.SeasonStart, claim.Season?.SeasonEnd);
         var account = await _context.XboxUsers.WithPastGamertags().FirstAsync(x => x.XboxUserID == xuid, ct);
-        ThrowIfNotRecorded(account.RecordPastGamertag(claim.Gamertag, from, to, source));
+        ThrowIfNotRecorded(account.RecordPastGamertag(HistoricalKeys.HaloForm(claim.Gamertag) ?? claim.Gamertag, from, to, source));
     }
 
     /// <summary>
@@ -260,6 +274,47 @@ public class GamertagClaimService
         ThrowIfDecided(claim.Reject(reason, decidedBy, decidedAt), claimId);
         await _context.SaveChangesAsync(ct);
     }
+
+    /// <summary>
+    /// Takes a rejection back: the claim is pending again (<see cref="GamertagClaim.Reopen"/>), to approve or reject afresh.
+    /// Refused (400) for a claim whose placeholder is gone or settled since (<see cref="PlaceholderUndecided"/>), and (409)
+    /// for one not rejected (any more: someone got there first) or while another open claim is the same one.
+    /// </summary>
+    public async Task Reopen(int claimId, CancellationToken ct = default)
+    {
+        var claim = await _context.GamertagClaims.FirstOrDefaultAsync(c => c.GamertagClaimID == claimId, ct)
+            ?? throw new GamertagClaimException($"There is no claim {claimId}");
+        var undecided = claim.PlaceholderUserID is int placeholder && await PlaceholderUndecided(placeholder, ct);
+        // The candidates the aggregate looks through for the same claim: the open ones of its kind and gamertag
+        var open = await _context.GamertagClaims.Where(GamertagClaim.Open)
+            .Where(c => c.GamertagClaimID != claimId && c.Kind == claim.Kind && c.NormalizedGamertag == claim.NormalizedGamertag)
+            .ToListAsync(ct);
+        switch (claim.Reopen(undecided, open))
+        {
+            case GamertagClaimReopening.NotRejected:
+                throw new GamertagClaimConflictException($"Claim {claimId} isn't rejected (any more)");
+            case GamertagClaimReopening.PlaceholderSettled:
+                throw new GamertagClaimException($"Claim {claimId}'s placeholder was merged, deleted or linked to an Xbox account since: there is nothing left to decide");
+            case GamertagClaimReopening.SameClaimOpen:
+                throw new GamertagClaimConflictException($"An open claim is the same one (claim {claim.SameOpenClaimIn(open)!.GamertagClaimID}): decide that one instead");
+        }
+        try
+        {
+            await _context.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // Another reopen of the same claim's twin got in between the check and this save: the unique index refused it
+            _context.ChangeTracker.Clear();
+            throw new GamertagClaimConflictException($"An open claim became the same one as claim {claimId} meanwhile: decide that one instead");
+        }
+    }
+
+    /// <summary>Whether the placeholder still waits for a decision: an unlinked import placeholder no standing merge took
+    /// (a merge that keeps its source leaves it, emptied, in place).</summary>
+    private async Task<bool> PlaceholderUndecided(int placeholderId, CancellationToken ct)
+        => await _context.Users.Where(User.IsImportPlaceholderExpression).AnyAsync(u => u.Id == placeholderId, ct)
+            && !await _context.UserMerges.Where(UserMerge.Standing).AnyAsync(m => m.SourceUserID == placeholderId, ct);
 
     /// <summary>Who decides a claim now, and when: the signed-in sysadmin.</summary>
     private (int? By, DateTime At) Decider() => (_currentUser?.GetCurrentUserId(), _time.GetUtcNow().UtcDateTime);

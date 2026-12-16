@@ -74,6 +74,7 @@ export type { ExternalProviderDto } from './models/external-provider-dto';
 export type { GameCareerSummaryDto } from './models/game-career-summary-dto';
 export type { GamertagCheckDto } from './models/gamertag-check-dto';
 export type { GamertagClaimDto } from './models/gamertag-claim-dto';
+export type { GamertagClaimKind } from './models/gamertag-claim-kind';
 export type { GamertagClaimStatus } from './models/gamertag-claim-status';
 export type { GameVersionOptionDto } from './models/game-version-option-dto';
 export type { GeneratePasswordResetLinkRequestDto } from './models/generate-password-reset-link-request-dto';
