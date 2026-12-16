@@ -115,6 +115,11 @@ describe('GamertagClaimsComponent', () => {
     expect(button(row, 'Reject')).toBeDefined();
   });
 
+  it("says approving merges no one when the placeholder is the Xbox account's user already", async () => {
+    await loadPending([claim(10, { userID: 501, userName: 'Legendary', mergeIntoUserID: null })]);
+    expect(cells(rows()[0])[3]).toBe("No one: the placeholder is the account's already");
+  });
+
   it('says a lookup is still pending when it has none to show yet', async () => {
     const lookup = claim(9, { kind: 'XuidLookup', xboxGamertag: null, userID: null });
     await loadPending([lookup]);

@@ -158,15 +158,20 @@ public class GamertagClaim : AuditableEntity
 
     /// <summary>
     /// A sysadmin takes a rejection back: the claim is pending again, with no decision on record, to approve or reject
-    /// afresh. Only a rejected claim whose placeholder is still there (a merge or a deletion leaves nothing to decide).
-    /// Whether another open claim is the same one is the caller's to check (it needs the database).
+    /// afresh. Only a rejected claim whose placeholder is still undecided, <paramref name="placeholderUndecided"/>: an
+    /// unlinked import placeholder no standing merge took (a merge, a deletion or a link to an Xbox account settled it,
+    /// and approving now would write the gamertag where that decision said it doesn't belong). And never while one of
+    /// <paramref name="openClaims"/> is the same claim (<see cref="SameOpenClaimIn"/>): one open per kind, account (or
+    /// claimant) and gamertag.
     /// </summary>
-    public GamertagClaimReopening Reopen()
+    public GamertagClaimReopening Reopen(bool placeholderUndecided, IEnumerable<GamertagClaim> openClaims)
     {
         if (Status is not GamertagClaimStatus.Rejected)
             return GamertagClaimReopening.NotRejected;
-        if (PlaceholderUserID is null)
-            return GamertagClaimReopening.PlaceholderGone;
+        if (PlaceholderUserID is null || !placeholderUndecided)
+            return GamertagClaimReopening.PlaceholderSettled;
+        if (SameOpenClaimIn(openClaims) is not null)
+            return GamertagClaimReopening.SameClaimOpen;
         Status = GamertagClaimStatus.Pending;
         DecidedAt = null;
         DecidedByUserID = null;
@@ -174,6 +179,12 @@ public class GamertagClaim : AuditableEntity
         Raise(new GamertagClaimChanged(this));
         return GamertagClaimReopening.Reopened;
     }
+
+    /// <summary>The one of <paramref name="claims"/>, other than this, that is open and the same claim: its kind, its
+    /// claimant (or, for a claim about an Xbox account, that account) and its gamertag. Null when none is.</summary>
+    public GamertagClaim? SameOpenClaimIn(IEnumerable<GamertagClaim> claims)
+        => claims.FirstOrDefault(c => c != this && c.IsOpen && c.Kind == Kind && c.NormalizedGamertag == NormalizedGamertag
+            && (ClaimantUserID is int claimant ? c.ClaimantUserID == claimant : c.ClaimantUserID is null && c.XboxUserID == XboxUserID));
 
     /// <summary>A claim made (the factories), with the event that says so.</summary>
     private static GamertagClaim Created(GamertagClaim claim)
@@ -313,8 +324,10 @@ public enum GamertagClaimReopening
 {
     Reopened = 1,
     NotRejected = 2,
-    /// <summary>Its placeholder was merged or deleted: nothing is left to decide.</summary>
-    PlaceholderGone = 3,
+    /// <summary>Its placeholder was merged, deleted or linked to an Xbox account since: nothing is left to decide.</summary>
+    PlaceholderSettled = 3,
+    /// <summary>Another open claim is the same one.</summary>
+    SameClaimOpen = 4,
 }
 
 /// <summary>What <see cref="GamertagClaim.Approve"/> or <see cref="GamertagClaim.Reject"/> did.</summary>

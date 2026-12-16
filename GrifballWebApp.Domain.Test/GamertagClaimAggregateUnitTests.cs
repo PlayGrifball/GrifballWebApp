@@ -276,7 +276,7 @@ public class GamertagClaimAggregateUnitTests
         var claim = GamertagClaim.FromXuidLookup(10, "Old Tag", "OLD TAG", 5, "Old Tag", At);
         claim.Reject("not them", 7, At);
 
-        var reopened = claim.Reopen();
+        var reopened = claim.Reopen(placeholderUndecided: true, []);
 
         using (Assert.EnterMultipleScope())
         {
@@ -287,7 +287,7 @@ public class GamertagClaimAggregateUnitTests
     }
 
     [Test]
-    public void Reopen_OnlyARejectedClaimWhosePlaceholderIsStillThere()
+    public void Reopen_OnlyARejectedClaimWhosePlaceholderIsStillUndecided()
     {
         var pending = GamertagClaim.FromXuidLookup(10, "Old Tag", "OLD TAG", 5, "Old Tag", At);
         var approved = GamertagClaim.FromXuidLookup(10, "Old Tag", "OLD TAG", 5, "Old Tag", At);
@@ -295,13 +295,36 @@ public class GamertagClaimAggregateUnitTests
         // A user's claim whose placeholder was merged or deleted already
         var gone = GamertagClaim.ClaimedByUser(3, "Old Tag", "OLD TAG");
         gone.Reject(null, 7, At);
+        // One a merge or another approval settled: the placeholder is still there, but linked or merged away
+        var settled = GamertagClaim.FromXuidLookup(10, "Old Tag", "OLD TAG", 5, "Old Tag", At);
+        settled.Reject(null, 7, At);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(pending.Reopen(), Is.EqualTo(GamertagClaimReopening.NotRejected));
-            Assert.That(approved.Reopen(), Is.EqualTo(GamertagClaimReopening.NotRejected));
-            Assert.That(gone.Reopen(), Is.EqualTo(GamertagClaimReopening.PlaceholderGone));
-            Assert.That((approved.Status, gone.Status), Is.EqualTo((GamertagClaimStatus.Approved, GamertagClaimStatus.Rejected)), "unchanged");
+            Assert.That(pending.Reopen(placeholderUndecided: true, []), Is.EqualTo(GamertagClaimReopening.NotRejected));
+            Assert.That(approved.Reopen(placeholderUndecided: true, []), Is.EqualTo(GamertagClaimReopening.NotRejected));
+            Assert.That(gone.Reopen(placeholderUndecided: true, []), Is.EqualTo(GamertagClaimReopening.PlaceholderSettled));
+            Assert.That(settled.Reopen(placeholderUndecided: false, []), Is.EqualTo(GamertagClaimReopening.PlaceholderSettled));
+            Assert.That((approved.Status, gone.Status, settled.Status),
+                Is.EqualTo((GamertagClaimStatus.Approved, GamertagClaimStatus.Rejected, GamertagClaimStatus.Rejected)), "unchanged");
+        }
+    }
+
+    [Test]
+    public void Reopen_WhileTheSameClaimIsOpen_IsRefused_ButNotForAnotherKindAccountOrGamertag()
+    {
+        var rejected = GamertagClaim.FromXuidLookup(10, "Old Tag", "OLD TAG", 5, "Old Tag", At);
+        rejected.Reject(null, 7, At);
+        var same = GamertagClaim.FromXuidLookup(10, "Old Tag", "OLD TAG", 6, "Old Tag", At);
+        var otherAccount = GamertagClaim.FromXuidLookup(11, "Old Tag", "OLD TAG", 5, "Old Tag", At);
+        var otherKind = GamertagClaim.Suggest(GamertagClaimKind.RosterMatch, 10, "Old Tag", "OLD TAG", 5);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(rejected.SameOpenClaimIn([otherAccount, otherKind, same]), Is.SameAs(same));
+            Assert.That(rejected.Reopen(placeholderUndecided: true, [otherAccount, otherKind, same]), Is.EqualTo(GamertagClaimReopening.SameClaimOpen));
+            Assert.That(rejected.Status, Is.EqualTo(GamertagClaimStatus.Rejected), "unchanged");
+            Assert.That(rejected.Reopen(placeholderUndecided: true, [otherAccount, otherKind]), Is.EqualTo(GamertagClaimReopening.Reopened));
         }
     }
 }

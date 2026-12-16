@@ -91,9 +91,12 @@ public class StaffTools
         _caller.RequireRolesOf();
         GamertagClaimKind? only = null;
         if (kind is not null)
-            only = Enum.TryParse<GamertagClaimKind>(kind, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed)
-                ? parsed
-                : throw new ToolException($"There is no kind {kind}: RosterMatch, SetGamertag, XuidLookup, UserClaim or DiscordMatch.");
+        {
+            // By name only: Enum.TryParse would also take a number or "RosterMatch,SetGamertag", which it ORs into another kind
+            var name = Enum.GetNames<GamertagClaimKind>().FirstOrDefault(n => string.Equals(n, kind.Trim(), StringComparison.OrdinalIgnoreCase))
+                ?? throw new ToolException($"There is no kind {kind}: RosterMatch, SetGamertag, XuidLookup, UserClaim or DiscordMatch.");
+            only = Enum.Parse<GamertagClaimKind>(name);
+        }
         return await _claims.List(GamertagClaimStatus.Pending, only, ct);
     }
 

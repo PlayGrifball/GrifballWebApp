@@ -136,17 +136,46 @@ internal sealed class GamertagClaimServiceUnitTests : ApplicationDbContextTests
         }
     }
 
-    [Test]
-    public async Task Reopen_AClaimNotRejected_OrNotThere_IsRefused()
+    [TestCase(true, TestName = "Reopen_APlaceholderLinkedToAnXboxAccountSince_IsRefused")]
+    [TestCase(false, TestName = "Reopen_APlaceholderAStandingMergeTookSince_IsRefused")]
+    public async Task Reopen_APlaceholderSettledSince_IsRefused(bool linked)
     {
+        // A merge or another claim's approval settled the placeholder: approving this one now would write the gamertag
+        // where that decision said it doesn't belong
+        var claim = await SeedRosterMatchClaim(1, "Alpha", 100);
+        await _service.Reject(claim.GamertagClaimID, null, CancellationToken.None);
+        if (linked)
+        {
+            (await Context.Users.SingleAsync(u => u.Id == 100)).TieToXbox(1);
+        }
+        else
+        {
+            Context.Users.Add(User.Seed(userName: "target", id: 50));
+            Context.UserMerges.Add(UserMerge.Record(Now, MergeTrigger.Manual, 9, null, 100, "historical:Alpha", 50, "target", "{}", 0, 0, 0));
+        }
+        await Context.SaveChangesAsync();
+
+        var ex = await Assert.ThrowsAsync<GamertagClaimException>(() => _service.Reopen(claim.GamertagClaimID, CancellationToken.None));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ex!.Message, Does.Contain("was merged, deleted or linked to an Xbox account since"));
+            Assert.That((await Context.GamertagClaims.AsNoTracking().SingleAsync()).Status, Is.EqualTo(GamertagClaimStatus.Rejected));
+        }
+    }
+
+    [Test]
+    public async Task Reopen_AClaimNotRejected_IsAConflict_OneNotThereIsRefused()
+    {
+        // Not rejected (any more): someone reopened or decided it first, so the page shows the list as it is now
         var pending = await SeedRosterMatchClaim(1, "Alpha", 100);
 
-        var notRejected = await Assert.ThrowsAsync<GamertagClaimException>(() => _service.Reopen(pending.GamertagClaimID, CancellationToken.None));
+        var notRejected = await Assert.ThrowsAsync<GamertagClaimConflictException>(() => _service.Reopen(pending.GamertagClaimID, CancellationToken.None));
         var missing = await Assert.ThrowsAsync<GamertagClaimException>(() => _service.Reopen(999, CancellationToken.None));
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(notRejected!.Message, Is.EqualTo($"Claim {pending.GamertagClaimID} isn't rejected"));
+            Assert.That(notRejected!.Message, Is.EqualTo($"Claim {pending.GamertagClaimID} isn't rejected (any more)"));
             Assert.That(missing!.Message, Is.EqualTo("There is no claim 999"));
         }
     }

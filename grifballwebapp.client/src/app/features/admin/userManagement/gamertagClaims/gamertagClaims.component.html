@@ -113,6 +113,8 @@
                 <td data-label="Merges into">
                   @if (c.mergeIntoUserID) {
                     <a [routerLink]="['/profile', c.mergeIntoUserID]">{{c.userName ?? 'User ' + c.mergeIntoUserID}}</a>
+                  } @else if (c.userID && c.userID === c.placeholderUserID) {
+                    <span class="hud-muted">No one: the placeholder is the account's already</span>
                   } @else if (c.xboxUserID && c.placeholderUserID) {
                     <span class="hud-muted">No one: ties the placeholder to the Xbox account</span>
                   } @else {

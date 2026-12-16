@@ -323,7 +323,9 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
     public async Task ARejectedClaim_IsReopened_AndListedByItsKind()
     {
         var claimant = await AddUser(78, "Claimant");
-        var placeholder = await AddUser(79, "Grifter1");
+        var placeholder = GrifballWebApp.Domain.Players.User.ImportPlaceholder("historical:Grifter1", "Grifter1", null);
+        Db.Users.Add(placeholder);
+        await Db.SaveChangesAsync();
         var claim = GamertagClaim.ClaimedByUser(claimant.Id, null, "Grifter1", "GRIFTER1", placeholder.Id, null, null);
         claim.Reject("Not yours", null, DateTime.UtcNow);
         Db.GamertagClaims.Add(claim);
@@ -333,6 +335,9 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
         var userClaims = await Staff(Sysadmin).ListPendingGamertagClaims(kind: "UserClaim");
         var lookups = await Staff(Sysadmin).ListPendingGamertagClaims(kind: "XuidLookup");
         var unknown = await Assert.ThrowsAsync<ToolException>(() => Staff(Sysadmin).ListPendingGamertagClaims(kind: "Nope"));
+        // Never parsed into another kind: "1,2" or "RosterMatch,SetGamertag" would OR into XuidLookup (3)
+        var combined = await Assert.ThrowsAsync<ToolException>(() => Staff(Sysadmin).ListPendingGamertagClaims(kind: "RosterMatch,SetGamertag"));
+        var numeric = await Assert.ThrowsAsync<ToolException>(() => Staff(Sysadmin).ListPendingGamertagClaims(kind: "3"));
 
         using (Assert.EnterMultipleScope())
         {
@@ -340,6 +345,7 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
             Assert.That(userClaims.Select(c => c.GamertagClaimID).Single(), Is.EqualTo(claim.GamertagClaimID));
             Assert.That(lookups, Is.Empty);
             Assert.That(unknown!.Message, Does.StartWith("There is no kind Nope"));
+            Assert.That((combined!.Message, numeric!.Message), Is.EqualTo(("There is no kind RosterMatch,SetGamertag: RosterMatch, SetGamertag, XuidLookup, UserClaim or DiscordMatch.", "There is no kind 3: RosterMatch, SetGamertag, XuidLookup, UserClaim or DiscordMatch.")));
         }
     }
 
