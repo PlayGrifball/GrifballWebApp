@@ -86,7 +86,10 @@ export class MatchReplayComponent {
   readonly camera = signal<CameraMode>('orbit');
   /** Set when the browser took the 3D view's graphics away. */
   readonly sceneLost = signal(false);
-  readonly spartansLoading = this.store.spartansLoading;
+  /** How many Spartans' models are on their way into the theater view (large files: each takes a while). */
+  private readonly spartansArriving = signal(0);
+  /** Whether the Spartans are still being looked for, or their models loaded. */
+  readonly spartansLoading = computed(() => this.store.spartansLoading() || this.spartansArriving() > 0);
   /** How many Spartans stand in the theater view. */
   readonly spartansShown = signal(0);
 
@@ -186,6 +189,7 @@ export class MatchReplayComponent {
         gone = true;
         this.scene.set(null);
         this.spartansShown.set(0);
+        this.spartansArriving.set(0);
         made?.dispose();
       });
     });
@@ -208,8 +212,12 @@ export class MatchReplayComponent {
       for (const spartan of spartans) {
         const player = replay.players.find(p => p.xuid === spartan.xuid);
         if (!player) continue;
+        untracked(() => this.spartansArriving.update(n => n + 1));
         void scene.spartan(player.id, spartan.url).then(shown => {
-          if (shown && untracked(this.scene) === scene) this.spartansShown.update(n => n + 1);
+          // A scene since let go of has had its counts cleared
+          if (untracked(this.scene) !== scene) return;
+          this.spartansArriving.update(n => n - 1);
+          if (shown) this.spartansShown.update(n => n + 1);
         });
       }
     });

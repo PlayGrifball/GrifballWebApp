@@ -21,10 +21,13 @@ describe('MatchReplayComponent', () => {
   let loseScene: () => void;
   /** When set, a scene is made only once this is resolved. */
   let whenMade: Promise<void> | null;
+  /** When set, what a scene answers once a Spartan's model is in (or could not be shown); otherwise it is in at once. */
+  let whenShown: Promise<boolean> | null;
 
   beforeEach(() => {
     scenes = [];
     whenMade = null;
+    whenShown = null;
     TestBed.configureTestingModule({
       imports: [MatchReplayComponent],
       providers: [
@@ -36,7 +39,7 @@ describe('MatchReplayComponent', () => {
             await whenMade;
             sceneCourts.push(court);
             const scene = jasmine.createSpyObj<ReplayScene>('ReplayScene', ['show', 'look', 'spartan', 'dispose']);
-            scene.spartan.and.resolveTo(true);
+            scene.spartan.and.callFake(() => whenShown ?? Promise.resolve(true));
             scenes.push(scene);
             loseScene = lost;
             return scene;
@@ -317,6 +320,59 @@ describe('MatchReplayComponent', () => {
     // Back in the 3D view everyone is a figure again: a new scene, given no Spartans
     await to3d();
     expect(scenes[2].spartan).not.toHaveBeenCalled();
+  });
+
+  it('says the Spartans are loading until their models are in, and forgets one whose view was turned from', async () => {
+    /** Turns to the theater and waits for its scene. */
+    const toTheater = async () => {
+      button('Theater').click();
+      fixture.detectChanges();
+      await new Promise(resolve => setTimeout(resolve));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    /** Lets what is already on its way arrive, and the page show it. */
+    const settle = async () => {
+      await new Promise(resolve => setTimeout(resolve));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    let arrive!: (shown: boolean) => void;
+    whenShown = new Promise<boolean>(resolve => { arrive = resolve; });
+    fixture.componentRef.setInput('users', [{ xuid: '1', userID: 7 }]);
+    await load();
+    button('Theater').click();
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve));
+    fixture.detectChanges();
+    http.expectOne('/api/users/7/spartan').flush({ files: ['glb'], renderedAt: null });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    // Found, but its model (a large file) is still on its way
+    expect(scenes[0].spartan).toHaveBeenCalledTimes(1);
+    expect(text('.mr-spartans')).toBe('Loading the players\' Spartans…');
+    arrive(true);
+    await settle();
+    expect(text('.mr-spartans')).toBe('1 of 2 players shown as their Spartan');
+
+    // Turned from while a model is on its way: it arrives for a scene that is gone, and is not counted in the next
+    await to3d();
+    whenShown = new Promise<boolean>(resolve => { arrive = resolve; });
+    await toTheater();
+    await settle();
+    expect(text('.mr-spartans')).toBe('Loading the players\' Spartans…');
+    await to3d();
+    whenShown = Promise.resolve(false);
+    arrive(true);
+    await toTheater();
+    await settle();
+    // This scene's own could not be shown
+    expect(text('.mr-spartans')).toBe('0 of 2 players shown as their Spartan');
   });
 
   it('shows figures in the theater when no player has an account', async () => {
