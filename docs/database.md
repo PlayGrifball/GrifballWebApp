@@ -715,13 +715,13 @@ would only grow:
 | `Xbox.XboxUserImages` | The gamer pictures and emblems the image jobs keep: whole images, rewritten when one changes |
 | `Xbox.XboxUserArmor` | What each account has equipped in Halo Infinite, rewritten on every change |
 | `Xbox.XboxUserGamertagChecks` | When the gamertag refresh last got an answer from Halo for each account, and whether Halo still resolves it (`NoLongerResolves`); `HaloErrors` (with `HaloErrorsSince`) marks an account Halo returns a server error for when asked alone, which is also unresolved, left out of the regular batches and asked again about once a month; rewritten on every check |
-| `Xbox.UserSpartanRenders` | Whether a user's Spartan render is asked for, running, done or failed; bookkeeping the render job rewrites |
+| `Xbox.UserSpartanRenders` | Whether a user's Spartan render is asked for, running, done or failed, and whether a person asked for it (`Asked`: made before the ones the job asks for on its own); bookkeeping the render job rewrites |
 | `Xbox.UserSpartanFiles` | The six rendered files (models and pictures) of a user's Spartan, replaced whole by each render |
 | `Xbox.HaloItems` | Halo Infinite's armor and coatings as the item job read them: Halo's data, whole pictures |
 | `Infinite.MatchFilms` | Where each match's theater film stands (saved, not at Halo, or a fetch to try again) and whether it is decoded; bookkeeping the film job rewrites |
 | `Infinite.MatchFilmChunks` | The film itself as downloaded from Halo: whole files that never change |
 | `Infinite.MatchReplays` | The replay decoded from a film: one whole file, replaced when a newer decoder reads the film again |
-| `Infinite.MapCourtModels` | Where the 3D model of each court (a map's version) stands with the render service; bookkeeping the film job rewrites |
+| `Infinite.MapCourtModels` | Where the 3D model of each court (a map's version) stands with the render service, and what it was asked with (`Recipe`: one asked another way than models now are is made again); bookkeeping the film job rewrites |
 | `Infinite.MapCourtModelFiles` | A court's 3D model: one whole file |
 
 A test (`EveryTable_KeepsHistory_ButTheBackgroundJobsBookkeeping`) fails for any other table without history. This section is about SQL Server and Postgres; SQLite keeps the same history with a few
