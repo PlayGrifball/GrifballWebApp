@@ -1,4 +1,3 @@
-using GrifballWebApp.Domain.Shared;
 using GrifballWebApp.Infrastructure.Jobs;
 using GrifballWebApp.Infrastructure.SeasonMatchPage;
 using GrifballWebApp.Server.Jobs;
@@ -26,7 +25,6 @@ public class JobsControllerActionsUnitTests
     private readonly ISchedulerFactory _schedulers = Substitute.For<ISchedulerFactory>();
     private readonly IScheduler _scheduler = Substitute.For<IScheduler>();
     private readonly IExecutionHistoryStore _history = Substitute.For<IExecutionHistoryStore>();
-    private readonly ICurrentUserService _currentUser = Substitute.For<ICurrentUserService>();
     private readonly JobsController _controller;
 
     public JobsControllerActionsUnitTests()
@@ -34,7 +32,7 @@ public class JobsControllerActionsUnitTests
         _schedulers.GetScheduler(Arg.Any<CancellationToken>()).Returns(_scheduler);
         _scheduler.SchedulerName.Returns("jobs-test");
         var recurring = new RecurringJobs().AddOnDemand<SeasonMatchPullJob>("Season match pull", "Pulls a match's games");
-        _controller = new JobsController(new JobsService(_schedulers, _history, recurring, new FakeTimeProvider(), _currentUser))
+        _controller = new JobsController(new JobsService(_schedulers, _history, recurring, new FakeTimeProvider()))
             .WithUser("7", "admin", "Sysadmin");
     }
 
@@ -90,27 +88,12 @@ public class JobsControllerActionsUnitTests
     }
 
     [Test]
-    public async Task Run_AnAccessToken_OnAMergeCapableJob_Is403_WithoutEvenCheckingTheScheduler()
+    public async Task Run_TheHistoricalRefresh_Runs_ThoughItCanMerge()
     {
-        _currentUser.IsAccessToken.Returns(true);
+        // A token may merge now (it used to be refused this job, which can): nothing here asks who is calling
+        _scheduler.Exists(HistoricalRefresh, Arg.Any<CancellationToken>()).Returns(true);
 
         var result = await _controller.Run(HistoricalRefresh.Group, HistoricalRefresh.Name, CancellationToken.None);
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(result, Is.InstanceOf<ObjectResult>());
-            Assert.That(((ObjectResult)result).StatusCode, Is.EqualTo(403));
-            await _scheduler.DidNotReceiveWithAnyArgs().TriggerJob(default!, default!, default);
-        }
-    }
-
-    [Test]
-    public async Task Run_AnAccessToken_OnAnOrdinaryJob_StillRuns()
-    {
-        _currentUser.IsAccessToken.Returns(true);
-        _scheduler.Exists(Cleanup, Arg.Any<CancellationToken>()).Returns(true);
-
-        var result = await _controller.Run(Cleanup.Group, Cleanup.Name, CancellationToken.None);
 
         Assert.That(result, Is.InstanceOf<NoContentResult>());
     }

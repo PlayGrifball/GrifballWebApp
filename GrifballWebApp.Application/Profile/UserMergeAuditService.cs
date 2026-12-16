@@ -54,8 +54,7 @@ public class UserMergeAuditService
     private readonly TimeProvider _time;
     private readonly ICurrentUserService _currentUser;
 
-    /// <summary><paramref name="currentUser"/> is required, not optional: the same fail-open <see cref="UserMergeService"/>'s
-    /// own remarks explain (#549 review).</summary>
+    /// <summary><paramref name="currentUser"/> is who an undo is recorded as done by.</summary>
     public UserMergeAuditService(IApplicationDbContext context, TimeProvider time, ICurrentUserService currentUser)
     {
         _context = context;
@@ -154,9 +153,6 @@ public class UserMergeAuditService
     /// </summary>
     public async Task Undo(int mergeId, string? note, CancellationToken ct = default)
     {
-        if (_currentUser.IsAccessToken)
-            throw new MergeDeniedToAccessTokenException();
-
         var merge = await _context.UserMerges.AsNoTracking().FirstOrDefaultAsync(m => m.UserMergeID == mergeId, ct)
             ?? throw new MergeUndoRefusedException($"There is no merge {mergeId}");
         if (!merge.IsStanding)

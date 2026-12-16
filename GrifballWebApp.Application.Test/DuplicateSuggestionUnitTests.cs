@@ -25,6 +25,18 @@ public class DuplicateSuggestionUnitTests
     public void WithoutSuffix_DropsAModernSuffix(string gamertag, string expected)
         => Assert.That(HistoricalKeys.WithoutSuffix(gamertag), Is.EqualTo(expected));
 
+    [TestCase("ThePro#1771", "ThePro1771")]
+    [TestCase("Name #12", "Name12")]
+    [TestCase("  Two  Words#9 ", "Two Words9")]
+    public void HaloForm_DropsTheHashOfAModernSuffix(string gamertag, string expected)
+        => Assert.That(HistoricalKeys.HaloForm(gamertag), Is.EqualTo(expected));
+
+    [TestCase("Name")]
+    [TestCase("#123")]
+    [TestCase("Name#12ab")]
+    public void HaloForm_OfAGamertagWithNoSuffix_IsNull(string gamertag)
+        => Assert.That(HistoricalKeys.HaloForm(gamertag), Is.Null);
+
     [Test]
     public void LooseKey_IgnoresCaseSpacesPunctuationAndSuffix()
         => Assert.That(SpellingsOfOneName.Select(HistoricalKeys.LooseKey).Distinct(), Is.EqualTo(OneLooseKey));

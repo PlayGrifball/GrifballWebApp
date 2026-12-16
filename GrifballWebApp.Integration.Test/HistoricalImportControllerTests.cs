@@ -396,7 +396,7 @@ public class HistoricalImportControllerTests
             Assert.That(await _claims.AddGamertagHistory(new AddGamertagHistoryRequest { XboxUserID = 2, Gamertag = "Older" }, CancellationToken.None), Is.InstanceOf<NoContentResult>());
 
             Assert.That(await _claims.GetClaims(ct: CancellationToken.None), Is.Empty);
-            Assert.That(await _claims.GetClaims(GamertagClaimStatus.Approved, CancellationToken.None), Has.Count.EqualTo(1));
+            Assert.That(await _claims.GetClaims(GamertagClaimStatus.Approved, ct: CancellationToken.None), Has.Count.EqualTo(1));
             Assert.That(await _context.Set<XboxGamertagHistory>().CountAsync(), Is.EqualTo(2));
         }
     }

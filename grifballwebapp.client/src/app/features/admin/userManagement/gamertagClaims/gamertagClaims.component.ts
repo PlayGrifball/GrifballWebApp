@@ -2,8 +2,8 @@ import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { GAMERTAG_CLAIM_STATUS } from '@api/models/gamertag-claim-status-array';
-import type { DuplicateSuggestionDto, GamertagClaimDto, GamertagClaimStatus } from '@api/models';
-import type { GamertagClaimKind } from '../../api/gamertagClaims';
+import type { DuplicateSuggestionDto, GamertagClaimDto, GamertagClaimKind, GamertagClaimStatus } from '@api/models';
+import { GAMERTAG_CLAIM_KIND } from '@api/models/gamertag-claim-kind-array';
 import { problemText } from '@shared/errorText';
 import { SeasonLinksComponent } from '@shared/seasonLinks/seasonLinks.component';
 import { GamertagClaimsStore, pairKey } from './gamertagClaims.store';
@@ -39,6 +39,9 @@ export class GamertagClaimsComponent {
   readonly statuses = GAMERTAG_CLAIM_STATUS;
   readonly kindLabels = KIND_LABELS;
   readonly status = signal<GamertagClaimStatus>('Pending');
+  readonly kinds = GAMERTAG_CLAIM_KIND;
+  /** The kind of claims shown; null: every kind. */
+  readonly kind = signal<GamertagClaimKind | null>(null);
 
   /** The claims with the chosen status (none while they load, or if they could not be loaded). */
   readonly rows = this.store.rows;
@@ -46,9 +49,16 @@ export class GamertagClaimsComponent {
   /** The first load of a status: laid out but hidden (a reload after a decision keeps the list shown). */
   readonly waiting = this.store.waiting;
   readonly empty = this.store.empty;
-  readonly emptyText = computed(() => `No ${this.status().toLowerCase()} claims.`);
-  /** Only a pending claim can be decided, and never an informational Xbox lookup note. */
+  readonly emptyText = computed(() => {
+    const kind = this.kind();
+    return `No ${this.status().toLowerCase()} ${kind ? KIND_LABELS[kind].toLowerCase() + ' ' : ''}claims.`;
+  });
+  /** Only a pending claim can be decided. */
   readonly decidable = computed(() => this.status() === 'Pending');
+  /** A rejected claim can be taken back, to decide again. */
+  readonly reopenable = computed(() => this.status() === 'Rejected');
+  /** The Decision column: Approve and Reject on the Pending tab, Reopen on the Rejected one. */
+  readonly actionable = computed(() => this.decidable() || this.reopenable());
   canDecide(claim: GamertagClaimDto): boolean {
     // An XUID lookup is decided like any claim: approving links the placeholder to the XUID or merges it into its user
     return this.decidable() && claim.status === 'Pending';
@@ -62,10 +72,20 @@ export class GamertagClaimsComponent {
 
   constructor() {
     this.store.status.use(this.status);
+    this.store.kind.use(this.kind);
   }
 
   lookUpXuids(): void {
     this.store.lookUpXuids();
+  }
+
+  /** A rejected claim whose placeholder is still there: one a merge or a deletion settled has nothing left to decide. */
+  canReopen(claim: GamertagClaimDto): boolean {
+    return this.reopenable() && claim.status === 'Rejected' && claim.placeholderUserID != null;
+  }
+
+  reopen(claim: GamertagClaimDto): void {
+    this.store.reopen(claim);
   }
 
   approve(claim: GamertagClaimDto): void {

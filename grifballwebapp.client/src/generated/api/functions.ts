@@ -157,6 +157,8 @@ export type { ApproveGamertagClaim$Params as ApproveGamertagClaim$Params } from 
 export { approveGamertagClaim as approveGamertagClaim } from './fn/gamertag-claims/approve-gamertag-claim';
 export type { RejectGamertagClaim$Params as RejectGamertagClaim$Params } from './fn/gamertag-claims/reject-gamertag-claim';
 export { rejectGamertagClaim as rejectGamertagClaim } from './fn/gamertag-claims/reject-gamertag-claim';
+export type { ReopenGamertagClaim$Params as ReopenGamertagClaim$Params } from './fn/gamertag-claims/reopen-gamertag-claim';
+export { reopenGamertagClaim as reopenGamertagClaim } from './fn/gamertag-claims/reopen-gamertag-claim';
 export type { GetGrades$Params as GetGrades$Params } from './fn/grades/get-grades';
 export { getGrades as getGrades } from './fn/grades/get-grades';
 export type { GetHistoricalImportJobs$Params as GetHistoricalImportJobs$Params } from './fn/historical-import/get-historical-import-jobs';

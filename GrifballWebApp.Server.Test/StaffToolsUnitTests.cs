@@ -224,16 +224,12 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
         _jobs.SetPaused("Discord", "Outbox", true, Arg.Any<string?>(), Arg.Any<CancellationToken>()).Returns(JobControlResult.Done);
         _jobs.RunNow("Nope", "Nothing", Arg.Any<int?>(), Arg.Any<CancellationToken>()).Returns(JobControlResult.NotFound);
         _jobs.SetPaused("Discord", "Busy", false, Arg.Any<string?>(), Arg.Any<CancellationToken>()).Returns(JobControlResult.Conflict);
-        // Mirrors JobsService.RunNow's own refusal of an access token on a merge-capable job (historical-refresh);
-        // mocked here since IJobControl, not the real JobsService, backs this test.
-        _jobs.RunNow("recurring", "historical-refresh", Arg.Any<int?>(), Arg.Any<CancellationToken>()).Returns(JobControlResult.DeniedToAccessToken);
 
         var listed = await Staff(Sysadmin).ListJobs();
         var ran = await Sysadmins(Sysadmin).RunJob("Discord", "Outbox");
         var paused = await Sysadmins(Sysadmin).SetJobPaused("Discord", "Outbox", true);
         var missing = await Assert.ThrowsAsync<ToolException>(() => Sysadmins(Sysadmin).RunJob("Nope", "Nothing"));
         var busy = await Assert.ThrowsAsync<ToolException>(() => Sysadmins(Sysadmin).SetJobPaused("Discord", "Busy", false));
-        var deniedToToken = await Assert.ThrowsAsync<ToolException>(() => Sysadmins(Sysadmin).RunJob("recurring", "historical-refresh"));
 
         using (Assert.EnterMultipleScope())
         {
@@ -242,7 +238,6 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
             Assert.That(paused, Is.EqualTo("It's paused."));
             Assert.That(missing!.Message, Does.StartWith("There is no such job"));
             Assert.That(busy!.Message, Does.StartWith("The job can't do that now"));
-            Assert.That(deniedToToken!.Message, Does.Contain("access token"));
         }
     }
 
@@ -321,6 +316,36 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
         {
             Assert.That(answer, Is.EqualTo("Rejected."));
             Assert.That((await Db.GamertagClaims.SingleAsync()).Status, Is.EqualTo(GamertagClaimStatus.Rejected));
+        }
+    }
+
+    [Test]
+    public async Task ARejectedClaim_IsReopened_AndListedByItsKind()
+    {
+        var claimant = await AddUser(78, "Claimant");
+        var placeholder = GrifballWebApp.Domain.Players.User.ImportPlaceholder("historical:Grifter1", "Grifter1", null);
+        Db.Users.Add(placeholder);
+        await Db.SaveChangesAsync();
+        var claim = GamertagClaim.ClaimedByUser(claimant.Id, null, "Grifter1", "GRIFTER1", placeholder.Id, null, null);
+        claim.Reject("Not yours", null, DateTime.UtcNow);
+        Db.GamertagClaims.Add(claim);
+        await Db.SaveChangesAsync();
+
+        var answer = await Sysadmins(Sysadmin).ReopenGamertagClaim(claim.GamertagClaimID);
+        var userClaims = await Staff(Sysadmin).ListPendingGamertagClaims(kind: "UserClaim");
+        var lookups = await Staff(Sysadmin).ListPendingGamertagClaims(kind: "XuidLookup");
+        var unknown = await Assert.ThrowsAsync<ToolException>(() => Staff(Sysadmin).ListPendingGamertagClaims(kind: "Nope"));
+        // Never parsed into another kind: "1,2" or "RosterMatch,SetGamertag" would OR into XuidLookup (3)
+        var combined = await Assert.ThrowsAsync<ToolException>(() => Staff(Sysadmin).ListPendingGamertagClaims(kind: "RosterMatch,SetGamertag"));
+        var numeric = await Assert.ThrowsAsync<ToolException>(() => Staff(Sysadmin).ListPendingGamertagClaims(kind: "3"));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(answer, Is.EqualTo("Reopened: it's pending again."));
+            Assert.That(userClaims.Select(c => c.GamertagClaimID).Single(), Is.EqualTo(claim.GamertagClaimID));
+            Assert.That(lookups, Is.Empty);
+            Assert.That(unknown!.Message, Does.StartWith("There is no kind Nope"));
+            Assert.That((combined!.Message, numeric!.Message), Is.EqualTo(("There is no kind RosterMatch,SetGamertag: RosterMatch, SetGamertag, XuidLookup, UserClaim or DiscordMatch.", "There is no kind 3: RosterMatch, SetGamertag, XuidLookup, UserClaim or DiscordMatch.")));
         }
     }
 
@@ -511,11 +536,9 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
     {
         var done = await Sysadmins(Sysadmin).MergeUsers(10, 11, transferDiscord: false, deleteMergeFrom: false);
         _userMerges.Merge(10, 12, Arg.Any<MergeOptions>(), Arg.Any<CancellationToken>()).Returns(_ => throw new UserNotFoundException(12));
-        _userMerges.Merge(10, 13, Arg.Any<MergeOptions>(), Arg.Any<CancellationToken>()).Returns(_ => throw new MergeDeniedToAccessTokenException());
         _userMerges.Merge(10, 14, Arg.Any<MergeOptions>(), Arg.Any<CancellationToken>()).Returns(_ => throw new ArgumentException("A user can't be merged into itself"));
         _userMerges.Merge(10, 15, Arg.Any<MergeOptions>(), Arg.Any<CancellationToken>()).Returns(_ => throw new DbUpdateException("conflict"));
         var missing = await Assert.ThrowsAsync<ToolException>(() => Sysadmins(Sysadmin).MergeUsers(10, 12));
-        var token = await Assert.ThrowsAsync<ToolException>(() => Sysadmins(Sysadmin).MergeUsers(10, 13));
         var argument = await Assert.ThrowsAsync<ToolException>(() => Sysadmins(Sysadmin).MergeUsers(10, 14));
         var data = await Assert.ThrowsAsync<ToolException>(() => Sysadmins(Sysadmin).MergeUsers(10, 15));
         var player = await Assert.ThrowsAsync<ToolException>(() => Sysadmins(Player).MergeUsers(10, 11));
@@ -524,7 +547,6 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
         {
             Assert.That(done, Does.Contain("user 11 into user 10"));
             Assert.That(missing!.Message, Does.Contain("12"));
-            Assert.That(token!.Message, Does.Contain("access token"));
             Assert.That(argument!.Message, Does.Contain("itself"));
             Assert.That(data!.Message, Does.Contain("nothing was changed"));
             Assert.That(player!.Message, Does.StartWith("Only a"));

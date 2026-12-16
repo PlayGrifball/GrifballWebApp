@@ -81,13 +81,23 @@ public class StaffTools
         return await _merges.List(new PaginationFilter { PageNumber = page, PageSize = Math.Clamp(pageSize, 1, 100) }, ct);
     }
 
-    [Description("The gamertag claims waiting for a decision: each one's ID (for decide_gamertag_claim), the gamertag, who claims it and the "
-        + "season it was played in. Sysadmins.")]
+    [Description("The gamertag claims waiting for a decision: each one's ID (for decide_gamertag_claim), the gamertag, who claims it, the "
+        + "season it was played in, and the user approving it would merge the placeholder into (mergeIntoUserID), if any. Sysadmins.")]
     [ToolRoles(SiteRoles.Sysadmin)]
-    public async Task<List<GamertagClaimDto>> ListPendingGamertagClaims(CancellationToken ct = default)
+    public async Task<List<GamertagClaimDto>> ListPendingGamertagClaims(
+        [Description("Only claims of this kind: RosterMatch, SetGamertag, XuidLookup, UserClaim or DiscordMatch. Left out, every kind.")] string? kind = null,
+        CancellationToken ct = default)
     {
         _caller.RequireRolesOf();
-        return await _claims.List(GamertagClaimStatus.Pending, ct);
+        GamertagClaimKind? only = null;
+        if (kind is not null)
+        {
+            // By name only: Enum.TryParse would also take a number or "RosterMatch,SetGamertag", which it ORs into another kind
+            var name = Enum.GetNames<GamertagClaimKind>().FirstOrDefault(n => string.Equals(n, kind.Trim(), StringComparison.OrdinalIgnoreCase))
+                ?? throw new ToolException($"There is no kind {kind}: RosterMatch, SetGamertag, XuidLookup, UserClaim or DiscordMatch.");
+            only = Enum.Parse<GamertagClaimKind>(name);
+        }
+        return await _claims.List(GamertagClaimStatus.Pending, only, ct);
     }
 
     [Description("A season's schedule recommendation, as the scheduler page shows it: whether one is being worked out (run_schedule_recommendation "

@@ -49,17 +49,18 @@
   color: var(--hud-muted);
 }
 
-// The claims table's columns (Decision only on the Pending tab; without it the others share its room). The table is
-// only a table at the page's full width (about 1190px), where the Gamertag column fits the longest season name (each
-// stays on one line; a list of them breaks between seasons).
+// The claims table's columns (Merges into only on the Pending tab, Decision on the Pending and Rejected ones; without them
+// the others share their room). The table is only a table at the page's full width (about 1190px); a list of seasons in
+// the Gamertag column breaks between seasons.
 .claims-col-gamertag { width: 20%; }
 .claims-col-xbox { width: 17%; }
-.claims-col-placeholder { width: 9%; }
-.claims-col-season { width: 12%; }
-.claims-col-team { width: 10%; }
-.claims-col-kind { width: 9%; }
-.claims-col-created { width: 9%; }
-.claims-col-decision { width: 14%; }
+.claims-col-placeholder { width: 7%; }
+.claims-col-merge { width: 9%; }
+.claims-col-season { width: 11%; }
+.claims-col-team { width: 9%; }
+.claims-col-kind { width: 7%; }
+.claims-col-created { width: 7%; }
+.claims-col-decision { width: 13%; }
 // The possible duplicates table's
 .claims-col-pair { width: 40%; }
 .claims-col-pair-decision { width: 20%; }
