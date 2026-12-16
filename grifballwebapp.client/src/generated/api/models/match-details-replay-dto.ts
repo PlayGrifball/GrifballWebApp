@@ -15,4 +15,15 @@ export interface MatchDetailsReplayDto {
   court: MatchReplayCourtDto | null;
   decodedAt: string;
   format: number;
+
+  /**
+   * Whether the map's court has a 3D model (the map's `court-model`), for the theater view.
+   */
+  hasCourtModel: boolean;
+
+  /**
+   * The map the match was played on, as its film names it: its asset and that asset's version.
+   */
+  mapAssetID: string | null;
+  mapVersionID: string | null;
 }

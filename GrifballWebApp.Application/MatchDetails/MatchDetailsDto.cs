@@ -31,6 +31,11 @@ public record MatchDetailsReplayDto
     public required DateTime DecodedAt { get; set; }
     /// <summary>The court the match was played on, read from the map's own file; null until it has been read.</summary>
     public MatchReplayCourtDto? Court { get; set; }
+    /// <summary>The map the match was played on, as its film names it: its asset and that asset's version.</summary>
+    public Guid? MapAssetID { get; set; }
+    public Guid? MapVersionID { get; set; }
+    /// <summary>Whether the map's court has a 3D model (the map's <c>court-model</c>), for the theater view.</summary>
+    public bool HasCourtModel { get; set; }
 }
 
 /// <summary>A Grifball court, in the replay's feet (x and y the ground, z up): each team's goal, where the ball starts,

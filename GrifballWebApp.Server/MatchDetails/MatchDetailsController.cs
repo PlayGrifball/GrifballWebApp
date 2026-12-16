@@ -56,6 +56,23 @@ public class MatchDetailsController : ControllerBase
         return File(Decompress(replay.Content, replay.Length), "application/json");
     }
 
+    /// <summary>
+    /// The 3D model (a GLB) of the court a map's version is, for the replay's theater view: in meters, x the film's x,
+    /// y up, z the film's y turned about. 404 for a map without one. A map's version never changes, so it is kept for
+    /// good.
+    /// </summary>
+    [AllowAnonymous]
+    [HttpGet("maps/{mapAssetID:guid}/{mapVersionID:guid}/court-model", Name = "GetMapCourtModel")]
+    [ProducesResponseType<FileResult>(StatusCodes.Status200OK, MapCourtModelFile.ContentType)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    public async Task<IActionResult> GetMapCourtModel([FromRoute] Guid mapAssetID, [FromRoute] Guid mapVersionID, CancellationToken ct)
+    {
+        if (await _replays.CourtModelAsync(mapAssetID, mapVersionID, ct) is not { } model)
+            return this.NotFoundProblem("That map has no court model");
+        Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+        return File(model, MapCourtModelFile.ContentType);
+    }
+
     /// <summary>Whether <paramref name="version"/> is the time of this decode, as the match's details give it.</summary>
     internal static bool IsDecodeOf(string? version, DateTime decodedAt)
         => DateTime.TryParse(version, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var named)

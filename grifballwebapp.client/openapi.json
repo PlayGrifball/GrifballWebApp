@@ -6734,6 +6734,58 @@
         }
       }
     },
+    "/maps/{mapAssetID}/{mapVersionID}/court-model": {
+      "get": {
+        "tags": [
+          "MatchDetails"
+        ],
+        "summary": "The 3D model (a GLB) of the court a map's version is, for the replay's theater view: in meters, x the film's x,\ny up, z the film's y turned about. 404 for a map without one. A map's version never changes, so it is kept for\ngood.",
+        "operationId": "GetMapCourtModel",
+        "parameters": [
+          {
+            "name": "mapAssetID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "mapVersionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "model/gltf-binary": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/seasons/{seasonID}/matches/generate": {
       "post": {
         "tags": [
@@ -18230,7 +18282,10 @@
         "required": [
           "court",
           "decodedAt",
-          "format"
+          "format",
+          "hasCourtModel",
+          "mapAssetID",
+          "mapVersionID"
         ],
         "type": "object",
         "properties": {
@@ -18250,6 +18305,21 @@
             ],
             "description": "The court the match was played on, read from the map's own file; null until it has been read.",
             "nullable": true
+          },
+          "mapAssetID": {
+            "type": "string",
+            "description": "The map the match was played on, as its film names it: its asset and that asset's version.",
+            "format": "uuid",
+            "nullable": true
+          },
+          "mapVersionID": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "hasCourtModel": {
+            "type": "boolean",
+            "description": "Whether the map's court has a 3D model (the map's `court-model`), for the theater view."
           }
         },
         "additionalProperties": false,

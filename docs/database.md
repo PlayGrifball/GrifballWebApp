@@ -363,10 +363,18 @@ erDiagram
 
 ### Infinite
 
-Halo Infinite matches, participants and medals (10 tables).
+Halo Infinite matches, participants and medals (12 tables).
 
 ```mermaid
 erDiagram
+    MapCourtModelFiles {
+        Guid MapAssetID PK, FK
+        Guid MapVersionID PK, FK
+    }
+    MapCourtModels {
+        Guid MapAssetID PK
+        Guid MapVersionID PK
+    }
     MatchFilmChunks {
         Guid MatchID PK, FK
         int Index PK
@@ -408,6 +416,7 @@ erDiagram
     XboxUsers {
         external Xbox
     }
+    MapCourtModels ||--o| MapCourtModelFiles : "MapAssetID, MapVersionID"
     MatchFilms ||--o{ MatchFilmChunks : "MatchID"
     MatchFilms ||--o| MatchReplays : "MatchID"
     MatchParticipants ||--o{ MedalEarned : "MatchID, XboxUserID"
@@ -712,6 +721,8 @@ would only grow:
 | `Infinite.MatchFilms` | Where each match's theater film stands (saved, not at Halo, or a fetch to try again) and whether it is decoded; bookkeeping the film job rewrites |
 | `Infinite.MatchFilmChunks` | The film itself as downloaded from Halo: whole files that never change |
 | `Infinite.MatchReplays` | The replay decoded from a film: one whole file, replaced when a newer decoder reads the film again |
+| `Infinite.MapCourtModels` | Where the 3D model of each court (a map's version) stands with the render service; bookkeeping the film job rewrites |
+| `Infinite.MapCourtModelFiles` | A court's 3D model: one whole file |
 
 A test (`EveryTable_KeepsHistory_ButTheBackgroundJobsBookkeeping`) fails for any other table without history. This section is about SQL Server and Postgres; SQLite keeps the same history with a few
 differences ([sqlite.md](sqlite.md)).

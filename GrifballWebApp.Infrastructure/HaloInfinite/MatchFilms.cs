@@ -41,6 +41,14 @@ public class MatchFilmsOptions
     public int CourtsPerRun { get; set; } = 50;
     /// <summary>The largest map file read for its court.</summary>
     public int MaxMapBytes { get; set; } = 32 * 1024 * 1024;
+    /// <summary>Whether the courts' 3D models (the theater view's) are asked of the render service.</summary>
+    public bool CourtModels { get; set; } = true;
+    /// <summary>Maps one run asks the render service for the model of.</summary>
+    public int CourtModelsPerRun { get; set; } = 2;
+    /// <summary>A court model the render service has not finished after this long has failed.</summary>
+    public TimeSpan CourtModelTimeout { get; set; } = TimeSpan.FromHours(2);
+    /// <summary>A court model that failed is asked for again after this long.</summary>
+    public TimeSpan CourtModelRetryAfter { get; set; } = TimeSpan.FromHours(6);
 }
 
 /// <summary>What a run of the film job did.</summary>
@@ -643,7 +651,7 @@ public sealed class MatchFilmSource(
 /// tried. Once every league match has its film and replay, a run is two queries.
 /// </summary>
 [DisallowConcurrentExecution]
-public sealed class MatchFilmJob(MatchFilmSource films) : IJob
+public sealed class MatchFilmJob(MatchFilmSource films, MapCourtModelSource courtModels) : IJob
 {
     public static readonly JobKey Key = new("match-films", RecurringJobs.Group);
 
@@ -658,14 +666,20 @@ public sealed class MatchFilmJob(MatchFilmSource films) : IJob
 
     public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
     {
-        context.Result = Report(await films.RunAsync(cancellationToken));
+        var report = await films.RunAsync(cancellationToken);
+        var models = await courtModels.RunAsync(cancellationToken);
+        context.Result = Report(report, models);
     }
 
-    internal static JobRunReport Report(MatchFilmsReport report)
+    internal static JobRunReport Report(MatchFilmsReport report, MapCourtModelsReport? models = null)
     {
-        var nothing = report.Fetched == 0 && report.Tried == 0 && report.Courts == 0 && report.CourtsFailed == 0;
+        var courtModels = models is null ? 0 : models.Requested + models.Finished + models.Failed;
+        var nothing = report.Fetched == 0 && report.Tried == 0 && report.Courts == 0 && report.CourtsFailed == 0 && courtModels == 0;
         var summary = report.Disabled || nothing ? IdleSummary(report) : RunSummary(report);
+        if (models is not null && courtModels > 0)
+            summary = (summary.Length > 0 ? summary + "; " : "") + $"court models: {models.Requested} asked for, {models.Finished} kept, {models.Failed} failed";
         return Result(report, nothing, summary)
+            .With("courtModelsRequested", models?.Requested ?? 0).With("courtModelsKept", models?.Finished ?? 0).With("courtModelsFailed", models?.Failed ?? 0)
             .With("saved", report.Saved).With("unavailable", report.Unavailable).With("fetchFailed", report.FetchFailed)
             .With("decoded", report.Decoded).With("unsupported", report.Unsupported).With("decodeFailed", report.DecodeFailed)
             .With("courts", report.Courts).With("courtsFailed", report.CourtsFailed);

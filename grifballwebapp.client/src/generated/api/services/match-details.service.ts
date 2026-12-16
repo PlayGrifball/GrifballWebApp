@@ -10,6 +10,8 @@ import { BaseService } from '../base-service';
 import { ApiConfiguration } from '../api-configuration';
 import { StrictHttpResponse } from '../strict-http-response';
 
+import { getMapCourtModel } from '../fn/match-details/get-map-court-model';
+import { GetMapCourtModel$Params } from '../fn/match-details/get-map-court-model';
 import { getMatchDetails } from '../fn/match-details/get-match-details';
 import { GetMatchDetails$Params } from '../fn/match-details/get-match-details';
 import { getMatchReplay } from '../fn/match-details/get-match-replay';
@@ -91,6 +93,45 @@ export class MatchDetailsService extends BaseService {
    */
   getMatchReplay(params: GetMatchReplay$Params, context?: HttpContext): Observable<Blob> {
     const resp = this.getMatchReplay$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<Blob>): Blob => r.body)
+    );
+  }
+
+  /** Path part for operation `getMapCourtModel()` */
+  static readonly GetMapCourtModelPath = '/maps/{mapAssetID}/{mapVersionID}/court-model';
+
+  /**
+   * The 3D model (a GLB) of the court a map's version is, for the replay's theater view: in meters, x the film's x,
+   * y up, z the film's y turned about. 404 for a map without one. A map's version never changes, so it is kept for
+   * good.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getMapCourtModel()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getMapCourtModel$Response(params: GetMapCourtModel$Params, context?: HttpContext): Observable<StrictHttpResponse<Blob>> {
+    const obs = getMapCourtModel(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * The 3D model (a GLB) of the court a map's version is, for the replay's theater view: in meters, x the film's x,
+   * y up, z the film's y turned about. 404 for a map without one. A map's version never changes, so it is kept for
+   * good.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getMapCourtModel$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getMapCourtModel(params: GetMapCourtModel$Params, context?: HttpContext): Observable<Blob> {
+    const resp = this.getMapCourtModel$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<Blob>): Blob => r.body)
     );

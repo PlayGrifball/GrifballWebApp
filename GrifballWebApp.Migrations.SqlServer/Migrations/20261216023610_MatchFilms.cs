@@ -6,11 +6,33 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace GrifballWebApp.Migrations.SqlServer.Migrations;
 
 /// <inheritdoc />
-public partial class _20261216013726_MatchFilms : Migration
+public partial class _20261216023610_MatchFilms : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.CreateTable(
+            name: "MapCourtModels",
+            schema: "Infinite",
+            columns: table => new
+            {
+                MapAssetID = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                MapVersionID = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                State = table.Column<int>(type: "int", nullable: false),
+                RenderID = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
+                RequestedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
+                RenderedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                RetryAfter = table.Column<DateTime>(type: "datetime2", nullable: true),
+                Error = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true),
+                Placed = table.Column<int>(type: "int", nullable: false),
+                Skipped = table.Column<int>(type: "int", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_MapCourtModels", x => new { x.MapAssetID, x.MapVersionID });
+                table.CheckConstraint("CK_Infinite_MapCourtModels_KnownState", "State IN (1, 2, 3)");
+            });
+
         migrationBuilder.CreateTable(
             name: "MatchFilms",
             schema: "Infinite",
@@ -44,6 +66,27 @@ public partial class _20261216013726_MatchFilms : Migration
                     principalSchema: "Infinite",
                     principalTable: "Matches",
                     principalColumn: "MatchID",
+                    onDelete: ReferentialAction.Cascade);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "MapCourtModelFiles",
+            schema: "Infinite",
+            columns: table => new
+            {
+                MapAssetID = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                MapVersionID = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                Content = table.Column<byte[]>(type: "varbinary(max)", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_MapCourtModelFiles", x => new { x.MapAssetID, x.MapVersionID });
+                table.ForeignKey(
+                    name: "FK_MapCourtModelFiles_MapCourtModels_MapAssetID_MapVersionID",
+                    columns: x => new { x.MapAssetID, x.MapVersionID },
+                    principalSchema: "Infinite",
+                    principalTable: "MapCourtModels",
+                    principalColumns: new[] { "MapAssetID", "MapVersionID" },
                     onDelete: ReferentialAction.Cascade);
             });
 
@@ -117,11 +160,19 @@ public partial class _20261216013726_MatchFilms : Migration
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropTable(
+            name: "MapCourtModelFiles",
+            schema: "Infinite");
+
+        migrationBuilder.DropTable(
             name: "MatchFilmChunks",
             schema: "Infinite");
 
         migrationBuilder.DropTable(
             name: "MatchReplays",
+            schema: "Infinite");
+
+        migrationBuilder.DropTable(
+            name: "MapCourtModels",
             schema: "Infinite");
 
         migrationBuilder.DropTable(

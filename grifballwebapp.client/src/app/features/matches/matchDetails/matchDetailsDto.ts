@@ -24,6 +24,10 @@ export interface MatchDetailsReplayDto {
   decodedAt: string,
   /** The court the match was played on (its goals, where the ball starts, each team's spawns); null until its map has been read. */
   court: MatchReplayCourtDto | null,
+  /** The map the match was played on (its asset and that asset's version), and whether its court has a 3D model for the theater. */
+  mapAssetID: string | null,
+  mapVersionID: string | null,
+  hasCourtModel: boolean,
 }
 
 export interface MatchDetailsSeasonMatchDto {

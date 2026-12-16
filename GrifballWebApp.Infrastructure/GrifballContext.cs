@@ -36,6 +36,7 @@ public class GrifballContext :
     public virtual DbSet<GameVersion> GameVersions { get; set; }
     public virtual DbSet<Match> Matches { get; set; }
     public virtual DbSet<MatchFilm> MatchFilms { get; set; }
+    public virtual DbSet<MapCourtModel> MapCourtModels { get; set; }
     public virtual DbSet<RecordedGame> RecordedGames { get; set; }
     public virtual DbSet<Medal> Medals { get; set; }
     public virtual DbSet<MedalDifficulty> MedalDifficulties { get; set; }
@@ -142,6 +143,8 @@ public class GrifballContext :
         builder.ApplyConfiguration(new MatchFilmConfiguration());
         builder.ApplyConfiguration(new MatchFilmChunkConfiguration());
         builder.ApplyConfiguration(new MatchReplayConfiguration());
+        builder.ApplyConfiguration(new MapCourtModelConfiguration());
+        builder.ApplyConfiguration(new MapCourtModelFileConfiguration());
         builder.ApplyConfiguration(new MatchBracketInfoConfiguration());
         builder.ApplyConfiguration(new SeriesGameConfiguration());
         // A game is in one series at most: unique where set, in each database's own quoting

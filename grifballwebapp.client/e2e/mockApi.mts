@@ -175,6 +175,7 @@ const matchDetails = (): MatchDetailsDto => ({
   medals: [medal(3, 'Double Kill', 6), medal(1, 'Grand Slam', 4), medal(2, 'Pancake', 2)],
   replay: {
     format: 1, decodedAt: '2026-10-30T23:40:00Z',
+    mapAssetID: 'b529f70d-0989-4d74-b688-baf51ca20f60', mapVersionID: 'f991948d-cf1e-4288-8ae7-7f3e64c88b74', hasCourtModel: false,
     court: {
       goals: [{ team: 0, x: -140, y: 0, z: 499.8, radius: 5 }, { team: 1, x: 140, y: 0, z: 499.8, radius: 5 }],
       ball: { x: 0, y: 0, z: 499.8 },

@@ -65,3 +65,32 @@ public class MatchReplayConfiguration : IEntityTypeConfiguration<MatchReplay>
             .OnDelete(DeleteBehavior.Cascade);
     }
 }
+
+public class MapCourtModelConfiguration : IEntityTypeConfiguration<MapCourtModel>
+{
+    /// <summary>A state the model knows (<see cref="MapCourtModelState"/>).</summary>
+    public static readonly string KnownState = $"State IN ({string.Join(", ", Enum.GetValues<MapCourtModelState>().Select(s => (int)s))})";
+
+    public void Configure(EntityTypeBuilder<MapCourtModel> entity)
+    {
+        // Bookkeeping of the film job: rewritten as the render goes, no history kept
+        entity.ToTable("MapCourtModels", "Infinite", tb => tb.HasCheckConstraint("CK_Infinite_MapCourtModels_KnownState", KnownState));
+        entity.HasKey(e => new { e.MapAssetID, e.MapVersionID });
+        entity.Property(e => e.RenderID).HasMaxLength(MapCourtModel.MaxRenderIDLength);
+        entity.Property(e => e.Error).HasMaxLength(MapCourtModel.MaxErrorLength);
+    }
+}
+
+public class MapCourtModelFileConfiguration : IEntityTypeConfiguration<MapCourtModelFile>
+{
+    public void Configure(EntityTypeBuilder<MapCourtModelFile> entity)
+    {
+        // A whole file, replaced when the model is rendered again: no history kept
+        entity.ToTable("MapCourtModelFiles", "Infinite");
+        entity.HasKey(e => new { e.MapAssetID, e.MapVersionID });
+        entity.HasOne(e => e.Model)
+            .WithOne(m => m.File)
+            .HasForeignKey<MapCourtModelFile>(e => new { e.MapAssetID, e.MapVersionID })
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}

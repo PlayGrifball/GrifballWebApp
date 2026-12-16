@@ -99,6 +99,41 @@ public class MatchReplayEndpointUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
+    public async Task GetMapCourtModel_Should_ServeTheModel_AndTheDetailsSayThereIsOne_When_TheMapHasIt()
+    {
+        var (asset, version) = (Guid.NewGuid(), Guid.NewGuid());
+        var match = Match.Seed(Guid.NewGuid(), startTime: DecodedAt.AddHours(-2), duration: TimeSpan.FromMinutes(10));
+        match.AddTeam(0, 5, Outcomes.Won);
+        Db.Matches.Add(match);
+        var film = MatchFilm.Save(match.MatchID, DecodedAt.AddHours(-1), new FilmFacts(41, 0, 600_000), [new FilmChunk(0, 1, [1])]);
+        film.Decode(DecodedAt, "film-replay 0.2.0", 1, Compress(Replay), Replay.Length, asset, version);
+        Db.MatchFilms.Add(film);
+        var rendering = MapCourtModel.Request(asset, version, DecodedAt, "render-1");
+        Db.MapCourtModels.Add(rendering);
+        await Db.SaveChangesAsync();
+
+        var before = (await Controller().GetMatchDetails(match.MatchID, CancellationToken.None)).Value!.Replay!;
+        var none = await Controller().GetMapCourtModel(asset, version, CancellationToken.None);
+        rendering.Finish(DecodedAt.AddMinutes(1), [0x67, 0x6C, 0x54, 0x46, 9], 169, 12);
+        await Db.SaveChangesAsync();
+        Db.ChangeTracker.Clear();
+        var after = (await Controller().GetMatchDetails(match.MatchID, CancellationToken.None)).Value!.Replay!;
+        var controller = Controller();
+        var served = await controller.GetMapCourtModel(asset, version, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((before.MapAssetID, before.MapVersionID, before.HasCourtModel), Is.EqualTo(((Guid?)asset, (Guid?)version, false)), "Still being rendered");
+            Assert.That((none as ObjectResult)!.StatusCode, Is.EqualTo(StatusCodes.Status404NotFound));
+            Assert.That(after.HasCourtModel, Is.True);
+            var file = served as FileContentResult;
+            Assert.That((file!.ContentType, file.FileContents), Is.EqualTo(("model/gltf-binary", new byte[] { 0x67, 0x6C, 0x54, 0x46, 9 })));
+            Assert.That(controller.Response.Headers.CacheControl.ToString(), Is.EqualTo("public, max-age=31536000, immutable"));
+            Assert.That((await Controller().GetMapCourtModel(Guid.NewGuid(), version, CancellationToken.None) as ObjectResult)!.StatusCode, Is.EqualTo(StatusCodes.Status404NotFound));
+        }
+    }
+
+    [Test]
     public void ReadCourt_Should_GiveNone_When_ThereIsNoCourtOrItIsNotOne()
     {
         using (Assert.EnterMultipleScope())

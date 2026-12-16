@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace GrifballWebApp.Migrations.SqlServer.Migrations;
 
 [DbContext(typeof(GrifballContext))]
-[Migration("20261216013726_MatchFilms")]
-partial class _20261216013726_MatchFilms
+[Migration("20261216023610_MatchFilms")]
+partial class _20261216023610_MatchFilms
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -1081,6 +1081,66 @@ partial class _20261216013726_MatchFilms
                                 .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("PeriodEnd");
                         }));
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.Halo.MapCourtModel", b =>
+            {
+                b.Property<Guid>("MapAssetID")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("MapVersionID")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("Error")
+                    .HasMaxLength(500)
+                    .HasColumnType("nvarchar(500)");
+
+                b.Property<int>("Placed")
+                    .HasColumnType("int");
+
+                b.Property<string>("RenderID")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
+
+                b.Property<DateTime?>("RenderedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<DateTime>("RequestedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<DateTime?>("RetryAfter")
+                    .HasColumnType("datetime2");
+
+                b.Property<int>("Skipped")
+                    .HasColumnType("int");
+
+                b.Property<int>("State")
+                    .HasColumnType("int");
+
+                b.HasKey("MapAssetID", "MapVersionID");
+
+                b.ToTable("MapCourtModels", "Infinite", t =>
+                    {
+                        t.HasCheckConstraint("CK_Infinite_MapCourtModels_KnownState", "State IN (1, 2, 3)");
+                    });
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.Halo.MapCourtModelFile", b =>
+            {
+                b.Property<Guid>("MapAssetID")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("MapVersionID")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<byte[]>("Content")
+                    .IsRequired()
+                    .HasColumnType("varbinary(max)");
+
+                b.HasKey("MapAssetID", "MapVersionID");
+
+                b.ToTable("MapCourtModelFiles", "Infinite");
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.Halo.Match", b =>
@@ -6389,6 +6449,17 @@ partial class _20261216013726_MatchFilms
                     .IsRequired();
             });
 
+        modelBuilder.Entity("GrifballWebApp.Domain.Halo.MapCourtModelFile", b =>
+            {
+                b.HasOne("GrifballWebApp.Domain.Halo.MapCourtModel", "Model")
+                    .WithOne("File")
+                    .HasForeignKey("GrifballWebApp.Domain.Halo.MapCourtModelFile", "MapAssetID", "MapVersionID")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Model");
+            });
+
         modelBuilder.Entity("GrifballWebApp.Domain.Halo.MatchFilm", b =>
             {
                 b.HasOne("GrifballWebApp.Domain.Halo.Match", "Match")
@@ -7315,6 +7386,11 @@ partial class _20261216013726_MatchFilms
         modelBuilder.Entity("GrifballWebApp.Domain.Archive.RecordedGameTeam", b =>
             {
                 b.Navigation("Participants");
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.Halo.MapCourtModel", b =>
+            {
+                b.Navigation("File");
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.Halo.Match", b =>

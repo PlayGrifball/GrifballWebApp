@@ -16,7 +16,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261216013941_MatchFilms";
+    public override string LastMigrationId => "20261216023937_MatchFilms";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1606,6 +1606,68 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.ToTable("BlogPostsHistory", "Blog");
 
                 b.HasAnnotation("Grif:HistoryOf", "BlogPosts");
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.Halo.MapCourtModel", b =>
+            {
+                b.Property<Guid>("MapAssetID")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("MapVersionID")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Error")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .UseCollation("case_insensitive");
+
+                b.Property<int>("Placed")
+                    .HasColumnType("integer");
+
+                b.Property<string>("RenderID")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .UseCollation("case_insensitive");
+
+                b.Property<DateTime?>("RenderedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTime>("RequestedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTime?>("RetryAfter")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("Skipped")
+                    .HasColumnType("integer");
+
+                b.Property<int>("State")
+                    .HasColumnType("integer");
+
+                b.HasKey("MapAssetID", "MapVersionID");
+
+                b.ToTable("MapCourtModels", "Infinite", t =>
+                    {
+                        t.HasCheckConstraint("CK_Infinite_MapCourtModels_KnownState", "\"State\" IN (1, 2, 3)");
+                    });
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.Halo.MapCourtModelFile", b =>
+            {
+                b.Property<Guid>("MapAssetID")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("MapVersionID")
+                    .HasColumnType("uuid");
+
+                b.Property<byte[]>("Content")
+                    .IsRequired()
+                    .HasColumnType("bytea");
+
+                b.HasKey("MapAssetID", "MapVersionID");
+
+                b.ToTable("MapCourtModelFiles", "Infinite");
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.Halo.Match", b =>
@@ -10392,6 +10454,17 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("GrifballWebApp.Domain.Halo.MapCourtModelFile", b =>
+            {
+                b.HasOne("GrifballWebApp.Domain.Halo.MapCourtModel", "Model")
+                    .WithOne("File")
+                    .HasForeignKey("GrifballWebApp.Domain.Halo.MapCourtModelFile", "MapAssetID", "MapVersionID")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Model");
+            });
+
         modelBuilder.Entity("GrifballWebApp.Domain.Halo.MatchFilm", b =>
             {
                 b.HasOne("GrifballWebApp.Domain.Halo.Match", "Match")
@@ -11318,6 +11391,11 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("GrifballWebApp.Domain.Archive.RecordedGameTeam", b =>
             {
                 b.Navigation("Participants");
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.Halo.MapCourtModel", b =>
+            {
+                b.Navigation("File");
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.Halo.Match", b =>

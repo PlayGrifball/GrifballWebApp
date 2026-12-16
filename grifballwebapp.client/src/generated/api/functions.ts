@@ -285,6 +285,8 @@ export type { GetMatchDetails$Params as GetMatchDetails$Params } from './fn/matc
 export { getMatchDetails as getMatchDetails } from './fn/match-details/get-match-details';
 export type { GetMatchReplay$Params as GetMatchReplay$Params } from './fn/match-details/get-match-replay';
 export { getMatchReplay as getMatchReplay } from './fn/match-details/get-match-replay';
+export type { GetMapCourtModel$Params as GetMapCourtModel$Params } from './fn/match-details/get-map-court-model';
+export { getMapCourtModel as getMapCourtModel } from './fn/match-details/get-map-court-model';
 export type { CreateSeasonMatches$Params as CreateSeasonMatches$Params } from './fn/match-planner/create-season-matches';
 export { createSeasonMatches as createSeasonMatches } from './fn/match-planner/create-season-matches';
 export type { GetUnscheduledMatches$Params as GetUnscheduledMatches$Params } from './fn/match-planner/get-unscheduled-matches';

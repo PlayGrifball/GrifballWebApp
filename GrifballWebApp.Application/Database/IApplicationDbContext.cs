@@ -25,6 +25,7 @@ public interface IApplicationDbContext
     DbSet<GameVersion> GameVersions { get; }
     DbSet<Match> Matches { get; }
     DbSet<MatchFilm> MatchFilms { get; }
+    DbSet<MapCourtModel> MapCourtModels { get; }
     DbSet<RecordedGame> RecordedGames { get; }
     DbSet<Medal> Medals { get; }
     DbSet<MedalDifficulty> MedalDifficulties { get; }

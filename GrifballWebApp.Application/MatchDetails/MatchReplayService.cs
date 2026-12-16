@@ -34,10 +34,33 @@ public class MatchReplayService
     {
         var replay = await _context.MatchFilms
             .Where(f => f.MatchID == matchID && f.Replay != null && f.DecodedAt != null)
-            .Select(f => new { f.Replay!.Format, DecodedAt = f.DecodedAt!.Value, f.Replay.Court })
+            .Select(f => new
+            {
+                f.Replay!.Format,
+                DecodedAt = f.DecodedAt!.Value,
+                f.Replay.Court,
+                f.Replay.MapAssetID,
+                f.Replay.MapVersionID,
+                HasCourtModel = _context.MapCourtModels.Any(m => m.MapAssetID == f.Replay.MapAssetID && m.MapVersionID == f.Replay.MapVersionID && m.File != null),
+            })
             .FirstOrDefaultAsync(ct);
-        return replay is null ? null : new MatchDetailsReplayDto { Format = replay.Format, DecodedAt = replay.DecodedAt, Court = ReadCourt(replay.Court) };
+        return replay is null ? null : new MatchDetailsReplayDto
+        {
+            Format = replay.Format,
+            DecodedAt = replay.DecodedAt,
+            Court = ReadCourt(replay.Court),
+            MapAssetID = replay.MapAssetID,
+            MapVersionID = replay.MapVersionID,
+            HasCourtModel = replay.HasCourtModel,
+        };
     }
+
+    /// <summary>The 3D model (a GLB) of the court a map's version is; null when there is none (yet).</summary>
+    public Task<byte[]?> CourtModelAsync(Guid mapAssetID, Guid mapVersionID, CancellationToken ct = default)
+        => _context.MapCourtModels
+            .Where(m => m.MapAssetID == mapAssetID && m.MapVersionID == mapVersionID && m.File != null)
+            .Select(m => m.File!.Content)
+            .FirstOrDefaultAsync(ct);
 
     /// <summary>
     /// A court as the page draws it, from the decoder's court file (JSON: <c>goals</c> each with <c>team</c>,

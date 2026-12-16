@@ -163,6 +163,9 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddHttpClient<IFilmChunkDownloader, FilmChunkDownloader>(FilmChunkDownloader.Configure);
         services.AddSingleton<IFilmDecoder, ProcessFilmDecoder>();
         services.AddTransient<MatchFilmSource>();
+        // The courts' 3D models, asked of the render service once it exports them (until then there is no renderer to ask)
+        services.AddSingleton<ICourtRenderer, NoCourtRenderer>();
+        services.AddTransient<MapCourtModelSource>();
         // The names and pictures of Halo's armor and coatings, for the Spartan editor (HaloItemSource, run by the item job below)
         services.AddOptions<HaloItemOptions>().Bind(configuration.GetSection("HaloItems"));
         services.AddSingleton<HaloItemState>();

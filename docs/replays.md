@@ -26,11 +26,17 @@ The `match-films` job ([Background jobs](jobs.md)) does every step.
    with every replay on that map: each team's goal, where the ball starts, and the spawn points a team owns. A map that
    can't be fetched or read is tried again on the next run; the replay is shown without the court's marks meanwhile.
 
+4. **Court model.** For the theater view, the job asks the render service for a 3D model of each court: the map's
+   file goes to its court export, the job looks in on the render each run, and the finished model (a GLB) is kept, one a
+   map version. A render that fails is asked for again after `MatchFilms:CourtModelRetryAfter`. Until the render
+   service has a court export there is nothing to ask, and the theater shows the plain court.
+
 | Table | Holds |
 | --- | --- |
 | `Infinite.MatchFilms` | One row a match the job has asked Halo about: saved, not at Halo, or a fetch to try again; and whether its replay is decoded, and by which decoder |
 | `Infinite.MatchFilmChunks` | The film itself, a row a chunk |
 | `Infinite.MatchReplays` | The replay file, with its format's version, the map the film names, and that map's court |
+| `Infinite.MapCourtModels`, `MapCourtModelFiles` | Each court's 3D model: where its render stands, and the file |
 
 The film is kept, not only the replay, so a better decoder can read it again. Halo keeps a film for a long time but
 not for ever, and the oldest matches have none left.
@@ -68,6 +74,10 @@ Without the decoder (a development machine), films are still saved; the job's su
 | `MatchFilms:MaxChunks` | 2000 | The most chunks a film may have |
 | `MatchFilms:CourtsPerRun` | 50 | Replays one run gives their court |
 | `MatchFilms:MaxMapBytes` | 32 MiB | The largest map file read for its court |
+| `MatchFilms:CourtModels` | `true` | Whether the courts' 3D models are asked of the render service |
+| `MatchFilms:CourtModelsPerRun` | 2 | Maps one run asks for the model of |
+| `MatchFilms:CourtModelTimeout` | 2 hours | A model not finished after this long has failed |
+| `MatchFilms:CourtModelRetryAfter` | 6 hours | When a failed model is asked for again |
 
 ## On the match page
 
