@@ -23,8 +23,6 @@ type Vector3 = InstanceType<Three['Vector3']>;
 
 /** Meters a foot: the film's positions are feet, the scene's meters (a Spartan's model is in meters). */
 export const metersPerFoot = 0.3048;
-/** The real court's color: it comes as shapes alone. */
-const courtColor = 0x6f7889;
 /** A part of the real court whose top is this far (meters) above the floor stands in the way of a camera outside it. */
 const standsFrom = 0.6;
 /** How far above their feet a player is looked at, to tell what stands in the way. */
@@ -469,11 +467,8 @@ export const createReplayScene = async (
         // The model is the map as the film measures it, in meters; the scene's floor is at height 0
         model.name = 'real-court';
         model.position.y = -replay.floor * metersPerFoot;
-        // It comes as shapes alone: one matte material for all of it, its sides drawn from within too (the camera flies
-        // inside its walls)
-        const material = keep(new THREE.MeshStandardMaterial({ color: courtColor, roughness: 0.85, metalness: 0.05, side: THREE.DoubleSide }));
-        // A sun from one side, so its walls and floor read apart
-        const sun = new THREE.DirectionalLight(0xffffff, 0.7);
+        // It comes in its own colors. A sun from one side, so its walls and floor read apart
+        const sun = new THREE.DirectionalLight(0xffffff, 0.9);
         sun.position.set(center.x + span * 0.4, span, center.z + span * 0.7);
         sun.target.position.copy(center);
         model.add(sun, sun.target);
@@ -481,7 +476,6 @@ export const createReplayScene = async (
         const parts: { part: Object3D, box: Box3 }[] = [];
         model.traverse(part => {
           if (!(part as Mesh).isMesh) return;
-          (part as Mesh).material = material;
           const box = new THREE.Box3().setFromObject(part);
           if (box.max.y > standsFrom) parts.push({ part, box });
         });
