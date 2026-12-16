@@ -111,7 +111,12 @@ export interface Replay {
   /** The ball lying on the court. */
   loose: { from: number, to: number, x: number, y: number }[],
   /** Each swing of a hammer (a melee): the tick and who swung, in tick order. */
-  swings: { tick: number, player: number }[],
+  swings: ReplayAction[],
+  /** Each jump and each thrust, the same way. */
+  jumps: ReplayAction[],
+  thrusts: ReplayAction[],
+  /** The weapon each player has out, from a tick on (null: empty hands), in tick order. */
+  weapons: { tick: number, player: number, weapon: string | null }[],
   /** Each team's score where it changes, in tick order. */
   scores: { tick: number, team: number, score: number }[],
   /** The level the map is built on, when the film names it. */
@@ -119,6 +124,9 @@ export interface Replay {
   /** The team whose end is the low-x one (the left of the court as drawn): where its players first stand. Null when the film doesn't tell. */
   lowEnd: number | null,
 }
+
+/** Something a player did at a tick. */
+export interface ReplayAction { tick: number, player: number }
 
 /** Where a player is at a moment. */
 export interface PlayerMoment {
@@ -134,8 +142,14 @@ export interface PlayerMoment {
   /** How far along the ground they have gone this life, in feet, and how fast they are going, in feet a second. */
   walked: number,
   speed: number,
-  /** Seconds since they last swung their hammer, while that is under a second; null otherwise. */
+  /** Seconds since they last swung their hammer, jumped and thrust, while each is under three seconds; null otherwise. */
   swing: number | null,
+  jump: number | null,
+  thrust: number | null,
+  /** The weapon they have out; null for empty hands or when the film doesn't say. */
+  weapon: string | null,
+  /** Seconds into the film. */
+  seconds: number,
 }
 
 function sums(column: number[], unit = 1): Float64Array {
@@ -146,6 +160,11 @@ function sums(column: number[], unit = 1): Float64Array {
     out[i] = value * unit;
   }
   return out;
+}
+
+/** A file's [tick, player, …] rows as actions, in tick order. */
+function actions(rows: number[][]): ReplayAction[] {
+  return rows.map(([tick, player]) => ({ tick, player })).sort((a, b) => a.tick - b.tick);
 }
 
 /** How far a path has gone by each of its points. */
@@ -210,7 +229,10 @@ export function readReplay(file: ReplayFile): Replay {
     kills: file.kills,
     carries: file.ball.carries.map(([player, from, to]) => ({ player, from, to })),
     loose: file.ball.loose.map(l => ({ from: l.from, to: l.to ?? file.film.end, x: l.at[0], y: l.at[1] })),
-    swings: file.actions.melee.map(([tick, player]) => ({ tick, player })).sort((a, b) => a.tick - b.tick),
+    swings: actions(file.actions.melee),
+    jumps: actions(file.actions.jump),
+    thrusts: actions(file.actions.thrust),
+    weapons: file.weapons.map(w => ({ tick: w.tick, player: w.player, weapon: w.weapon ?? null })).sort((a, b) => a.tick - b.tick),
     scores: file.score.teams.map(([tick, team, score]) => ({ tick, team, score })).sort((a, b) => a.tick - b.tick),
     level: file.map.level ?? null,
     lowEnd: lowEnd(sorted),
@@ -288,25 +310,47 @@ export function momentsAt(replay: Replay, tick: number): PlayerMoment[] {
       walked: between(life.walked),
       speed,
       swing: swingAt(replay, player.id, tick),
+      jump: sinceAction(replay.jumps, replay.tickRate, player.id, tick),
+      thrust: sinceAction(replay.thrusts, replay.tickRate, player.id, tick),
+      weapon: weaponAt(replay, player.id, tick),
+      seconds: tick / replay.tickRate,
     });
   }
   return out;
 }
 
-/** Seconds since a player last swung, at a tick, while under a second; null otherwise. */
-export function swingAt(replay: Replay, player: number, tick: number): number | null {
-  const from = tick - replay.tickRate;
-  // The swings are in tick order: back from the last at or before this tick
+/** How long after a swing, a jump and a thrust each still counts as "lately", in seconds. */
+const actionWindow = 3;
+
+/** Seconds since a player's last of these actions (in tick order) at a tick, while under the window; null otherwise. */
+function sinceAction(actions: readonly ReplayAction[], tickRate: number, player: number, tick: number): number | null {
+  const from = tick - actionWindow * tickRate;
+  // Back from the last at or before this tick
   let low = 0;
-  let high = replay.swings.length;
+  let high = actions.length;
   while (low < high) {
     const mid = (low + high) >> 1;
-    if (replay.swings[mid].tick <= tick) low = mid + 1;
+    if (actions[mid].tick <= tick) low = mid + 1;
     else high = mid;
   }
-  for (let i = low - 1; i >= 0 && replay.swings[i].tick > from; i--)
-    if (replay.swings[i].player === player) return (tick - replay.swings[i].tick) / replay.tickRate;
+  for (let i = low - 1; i >= 0 && actions[i].tick > from; i--)
+    if (actions[i].player === player) return (tick - actions[i].tick) / tickRate;
   return null;
+}
+
+/** Seconds since a player last swung, at a tick, while under three seconds; null otherwise. */
+export function swingAt(replay: Replay, player: number, tick: number): number | null {
+  return sinceAction(replay.swings, replay.tickRate, player, tick);
+}
+
+/** The weapon a player has out at a tick: its name, or null for empty hands or when the film doesn't say. */
+export function weaponAt(replay: Replay, player: number, tick: number): string | null {
+  let weapon: string | null = null;
+  for (const change of replay.weapons) {
+    if (change.tick > tick) break;
+    if (change.player === player) weapon = change.weapon;
+  }
+  return weapon;
 }
 
 /** Who has the ball at a tick: their player ID, or null. */

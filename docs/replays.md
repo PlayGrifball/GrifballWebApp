@@ -76,7 +76,7 @@ Without the decoder (a development machine), films are still saved; the job's su
 | `MatchFilms:CourtsPerRun` | 50 | Replays one run gives their court |
 | `MatchFilms:MaxMapBytes` | 32 MiB | The largest map file read for its court |
 | `MatchFilms:CourtModels` | `true` | Whether the courts' 3D models are asked of the render service |
-| `MatchFilms:CourtModelRadius` | 40 | How far around the court its model reaches, in the game's units (10 ft) |
+| `MatchFilms:CourtModelRadius` | 1000 | How far around the court its model reaches, in the game's units (10 ft): the largest the render service takes, so the whole map |
 | `MatchFilms:CourtModelsPerRun` | 2 | Maps one run asks for the model of |
 | `MatchFilms:CourtModelTimeout` | 2 hours | A model not finished after this long has failed |
 | `MatchFilms:CourtModelRetryAfter` | 6 hours | When a failed model is asked for again |

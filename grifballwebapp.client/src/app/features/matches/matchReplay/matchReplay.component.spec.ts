@@ -42,7 +42,8 @@ describe('MatchReplayComponent', () => {
             await whenMade;
             if (noScene) throw new Error('no WebGL');
             sceneCourts.push(court);
-            const scene = jasmine.createSpyObj<ReplayScene>('ReplayScene', ['show', 'look', 'spartan', 'court', 'dispose']);
+            const scene = jasmine.createSpyObj<ReplayScene>('ReplayScene', ['show', 'look', 'spartan', 'court', 'animations', 'dispose']);
+            scene.animations.and.resolveTo(true);
             scene.court.and.resolveTo(true);
             scene.spartan.and.callFake(() => whenShown ?? Promise.resolve(true));
             scenes.push(scene);
@@ -319,6 +320,21 @@ describe('MatchReplayComponent', () => {
 
     expect(text('[role=alert]')).toContain('The 2D view still works');
     expect(scenes).toHaveSize(0);
+  });
+
+  it('gives the theater the game\'s own clips, the hammer\'s first: the 3D view\'s figures need none', async () => {
+    await load();
+    await to3d();
+    expect(scenes[0].animations).not.toHaveBeenCalled();
+
+    button('Theater').click();
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve));
+    await fixture.whenStable();
+
+    expect(scenes[1].animations.calls.allArgs()).toEqual([
+      ['hammer', '/api/spartan-animations/hammer'], ['ball', '/api/spartan-animations/ball'], ['sword', '/api/spartan-animations/sword'],
+    ]);
   });
 
   it('stands the players in the map\'s real court in the theater, when it has a model', async () => {

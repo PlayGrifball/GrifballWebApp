@@ -168,6 +168,9 @@ public static class InfrastructureServiceCollectionExtensions
         // Spartans'). One that has no such export yet answers 404, which is "nothing to ask now"
         services.AddHttpClient<ICourtRenderer, HttpCourtRenderer>(client => HttpCourtRenderer.Configure(client, configuration));
         services.AddTransient<MapCourtModelSource>();
+        // The game's own Spartan clips for the theater view, from the same render service
+        services.AddMemoryCache();
+        services.AddHttpClient<ISpartanAnimations, HttpSpartanAnimations>(client => HttpCourtRenderer.Configure(client, configuration));
         // The names and pictures of Halo's armor and coatings, for the Spartan editor (HaloItemSource, run by the item job below)
         services.AddOptions<HaloItemOptions>().Bind(configuration.GetSection("HaloItems"));
         services.AddSingleton<HaloItemState>();

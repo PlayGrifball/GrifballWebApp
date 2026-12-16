@@ -10611,6 +10611,58 @@
         ]
       }
     },
+    "/spartan-animations/{weaponClass}": {
+      "get": {
+        "tags": [
+          "SpartanAnimations"
+        ],
+        "summary": "The game's own Spartan clips for a weapon class (`hammer`, `sword` or `ball`): a GLB of animations\nalone, the same for every Spartan, which the replay's theater view plays on the players' models. 404 for another\nclass; 503 while the render service has none to give (asked again shortly).",
+        "operationId": "GetSpartanAnimations",
+        "parameters": [
+          {
+            "name": "weaponClass",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "model/gltf-binary": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/staff-actions": {
       "get": {
         "tags": [
@@ -26276,6 +26328,9 @@
     },
     {
       "name": "Signups"
+    },
+    {
+      "name": "SpartanAnimations"
     },
     {
       "name": "StaffActions"
