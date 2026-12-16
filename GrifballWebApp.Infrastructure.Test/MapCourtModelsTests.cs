@@ -107,7 +107,7 @@ public class MapCourtModelsTests : SqliteContextFixture
             Assert.That(_renderer.Submitted.Single(), Is.EqualTo(new byte[] { 7, 7, 7 }));
             Assert.That((model.MapAssetID, model.MapVersionID, model.State, model.RenderID, model.RequestedAt),
                 Is.EqualTo((Asset, Version, MapCourtModelState.Rendering, "render-1", Start.UtcDateTime)));
-            Assert.That(model.Recipe, Is.EqualTo("v1 radius 1000"), "What it was asked with: the whole map, by this version of the app's way");
+            Assert.That(model.Recipe, Is.EqualTo($"v{MapCourtModelSource.ModelVersion} radius 1000"), "What it was asked with: the whole map, by this version of the app's way");
             Assert.That((again.Requested, again.Finished), Is.EqualTo((0, 0)), "Still being rendered: not asked for twice");
         }
     }
@@ -162,9 +162,9 @@ public class MapCourtModelsTests : SqliteContextFixture
         var whole = await ModelAsync();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That((small.State, small.Recipe), Is.EqualTo((MapCourtModelState.Done, "v1 radius 40")));
+            Assert.That((small.State, small.Recipe), Is.EqualTo((MapCourtModelState.Done, $"v{MapCourtModelSource.ModelVersion} radius 40")));
             Assert.That((asked.Requested, asked.Finished), Is.EqualTo((1, 0)));
-            Assert.That((meanwhile.State, meanwhile.RenderID, meanwhile.Recipe), Is.EqualTo((MapCourtModelState.Rendering, "render-2", "v1 radius 1000")));
+            Assert.That((meanwhile.State, meanwhile.RenderID, meanwhile.Recipe), Is.EqualTo((MapCourtModelState.Rendering, "render-2", $"v{MapCourtModelSource.ModelVersion} radius 1000")));
             Assert.That(meanwhile.File!.Content, Is.EqualTo(new byte[] { 0x67, 0x6C, 0x54, 0x46 }), "The old model is served until the new one is done");
             Assert.That((finished.Finished, whole.State, whole.Placed), Is.EqualTo((1, MapCourtModelState.Done, 169)));
             Assert.That(whole.File!.Content, Is.EqualTo(new byte[] { 0x67, 0x6C, 0x54, 0x46, 2 }));
