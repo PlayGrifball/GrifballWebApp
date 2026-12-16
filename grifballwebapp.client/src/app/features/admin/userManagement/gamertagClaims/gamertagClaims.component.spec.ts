@@ -328,7 +328,7 @@ describe('GamertagClaimsComponent: user claims and possible duplicates', () => {
   }
 
   const userClaim = claim(7, {
-    kind: 'UserClaim', xboxUserID: null, xboxGamertag: null, userID: 30, claimantUserID: 30, claimantName: 'Spartan', gamertag: 'Old Me',
+    kind: 'UserClaim', xboxUserID: null, xboxGamertag: null, userID: 30, userName: 'Spartan', mergeIntoUserID: 30, claimantUserID: 30, claimantName: 'Spartan', gamertag: 'Old Me',
     seasonID: null, seasonName: null, teamID: null, teamName: null, firstSeen: '2018-06-01T00:00:00Z', lastSeen: null,
   });
 
@@ -339,7 +339,7 @@ describe('GamertagClaimsComponent: user claims and possible duplicates', () => {
     expect(row.textContent).toContain('Claimed by Spartan');
     expect(row.textContent).toContain('User claim');
     expect(row.textContent).toContain('Had it');
-    expect(Array.from(row.querySelectorAll('a')).map(a => a.getAttribute('href'))).toEqual(['/profile/30', '/profile/501']);
+    expect(Array.from(row.querySelectorAll('a')).map(a => a.getAttribute('href'))).toEqual(['/profile/30', '/profile/501', '/profile/30']);
     const reason = row.querySelector<HTMLInputElement>('input.claims-reason')!;
     expect(reason.getAttribute('aria-label')).toBe('Reason for rejecting the claim to Old Me');
     reason.value = '  Not you  ';
