@@ -3,6 +3,7 @@ using GrifballWebApp.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace GrifballWebApp.Integration.Test;
 
@@ -41,8 +42,14 @@ public class RenderSpartanBodiesMigrationTests
         }
         if (chose)
             _context.UserSpartans.Add(new UserSpartan { UserId = user.Id, ChoiceJson = """{"core":"Mark VII"}""", UpdatedAt = Asked });
-        _context.UserSpartanRenders.Add(new UserSpartanRender { UserId = user.Id, State = state, RequestedAt = Asked, RenderedAt = Asked, LoadoutKey = "key" });
         await _context.SaveChangesAsync();
+        // The render's row as the table was then: the model has columns since (later migrations') that it lacks here
+        var table = _context.Model.FindEntityType(typeof(UserSpartanRender))!;
+        var sql = _context.GetService<ISqlGenerationHelper>();
+        var columns = string.Join(", ", new[] { "UserId", "State", "RequestedAt", "RenderedAt", "LoadoutKey" }.Select(column => sql.DelimitIdentifier(column)));
+        // Only the model's own names go into the statement; the values are its parameters
+        var insert = $"INSERT INTO {sql.DelimitIdentifier(table.GetTableName()!, table.GetSchema())} ({columns}) VALUES ({{0}}, {{1}}, {{2}}, {{3}}, {{4}})";
+        await _context.Database.ExecuteSqlRawAsync(insert, user.Id, (int)state, Asked, Asked, "key");
         return user.Id;
     }
 
