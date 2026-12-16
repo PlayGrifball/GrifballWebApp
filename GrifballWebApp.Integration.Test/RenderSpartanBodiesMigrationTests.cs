@@ -19,6 +19,9 @@ public class RenderSpartanBodiesMigrationTests
 {
     private static readonly DateTime Asked = new(2026, 12, 1, 12, 0, 0, DateTimeKind.Utc);
 
+    /// <summary>The columns a render's row had when the migration was made.</summary>
+    private static readonly string[] RenderColumns = ["UserId", "State", "RequestedAt", "RenderedAt", "LoadoutKey"];
+
     private GrifballContext _context;
     private int _seq;
 
@@ -46,7 +49,7 @@ public class RenderSpartanBodiesMigrationTests
         // The render's row as the table was then: the model has columns since (later migrations') that it lacks here
         var table = _context.Model.FindEntityType(typeof(UserSpartanRender))!;
         var sql = _context.GetService<ISqlGenerationHelper>();
-        var columns = string.Join(", ", new[] { "UserId", "State", "RequestedAt", "RenderedAt", "LoadoutKey" }.Select(column => sql.DelimitIdentifier(column)));
+        var columns = string.Join(", ", RenderColumns.Select(column => sql.DelimitIdentifier(column)));
         // Only the model's own names go into the statement; the values are its parameters
         var insert = $"INSERT INTO {sql.DelimitIdentifier(table.GetTableName()!, table.GetSchema())} ({columns}) VALUES ({{0}}, {{1}}, {{2}}, {{3}}, {{4}})";
         await _context.Database.ExecuteSqlRawAsync(insert, user.Id, (int)state, Asked, Asked, "key");
