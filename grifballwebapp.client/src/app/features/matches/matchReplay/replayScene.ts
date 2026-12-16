@@ -275,8 +275,8 @@ export const createReplayScene = async (
     const looked = [controls.target, ...[...actors.values()].filter(a => a.group.visible).map(a => a.group.position)];
     for (const point of looked) {
       toward.set(point.x, point.y + chestHeight, point.z).sub(camera.position);
-      const distance = toward.length();
-      if (distance < 0.01) continue;
+      // A camera on the very spot it looks at sees nothing in the way
+      const distance = Math.max(toward.length(), 1e-6);
       sight.set(camera.position, toward.divideScalar(distance));
       for (const { part, box } of standing)
         if (part.visible && sight.intersectBox(box, met) && met.distanceTo(camera.position) < distance) part.visible = false;
