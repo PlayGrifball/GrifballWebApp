@@ -73,10 +73,21 @@ public class MatchFilmsTests : SqliteContextFixture
 
         public Task<string?> VersionAsync(CancellationToken ct) => Task.FromResult(Version);
 
-        public Task<FilmDecodeResult> DecodeAsync(IReadOnlyList<(int Index, byte[] Content)> chunks, CancellationToken ct)
+        public Task<FilmDecodeResult> DecodeAsync(IAsyncEnumerable<(int Index, byte[] Content)> chunks, CancellationToken ct) => DecodeListAsync(chunks, ct);
+
+        /// <summary>Called as each chunk is given, before the next is asked for.</summary>
+        public Action<int>? OnChunk { get; set; }
+
+        private async Task<FilmDecodeResult> DecodeListAsync(IAsyncEnumerable<(int Index, byte[] Content)> chunks, CancellationToken ct)
         {
-            Films.Add(chunks);
-            return Task.FromResult(Result(chunks));
+            var list = new List<(int Index, byte[] Content)>();
+            await foreach (var chunk in chunks.WithCancellation(ct))
+            {
+                OnChunk?.Invoke(chunk.Index);
+                list.Add(chunk);
+            }
+            Films.Add(list);
+            return Result(list);
         }
 
         /// <summary>The court read from a map file; null for one the decoder can't read.</summary>
@@ -368,6 +379,28 @@ public class MatchFilmsTests : SqliteContextFixture
             Assert.That(report.FetchFailed, Is.EqualTo(1));
             Assert.That((film.State, film.Chunks.Count), Is.EqualTo((MatchFilmState.Failed, 0)));
             Assert.That(film.Error, Is.EqualTo("chunk 1: The chunk was cut short at 1 of 2 bytes"));
+        }
+    }
+
+    [Test]
+    public async Task RunAsync_Should_GiveTheDecoderOneChunkAtATime_NeverHoldingTheFilm()
+    {
+        var matchID = await AddMatchAsync(1);
+        Serve(matchID, Manifest(3, 5, 7));
+        await Source().RunAsync();
+        // Decoded again by a newer decoder, now that the film is only saved
+        _decoder.Version = "film-replay 0.2.0 (filmshell abc)";
+        _decoder.Films.Clear();
+        var held = new List<int>();
+        _decoder.OnChunk = _ => held.Add(Context.ChangeTracker.Entries<MatchFilmChunk>().Count());
+
+        var report = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.Decoded, Is.EqualTo(1));
+            Assert.That(_decoder.Films.Single().Select(c => (c.Index, c.Content.Length)), Is.EqualTo(new[] { (0, 3), (1, 5), (2, 7) }), "In order, as saved");
+            Assert.That(held, Is.All.Zero.And.Count.EqualTo(3), "No chunk is tracked by the context while the decoder reads them");
         }
     }
 
@@ -929,7 +962,7 @@ public class MatchFilmsTests : SqliteContextFixture
             var decoder = Process(script);
 
             var version = await decoder.VersionAsync(CancellationToken.None);
-            var result = await decoder.DecodeAsync(TwoChunks, CancellationToken.None);
+            var result = await decoder.DecodeAsync(TwoChunks.ToAsyncEnumerable(), CancellationToken.None);
 
             using (Assert.EnterMultipleScope())
             {
@@ -955,11 +988,11 @@ public class MatchFilmsTests : SqliteContextFixture
         var slow = Script("sleep 30");
         try
         {
-            var notRead = await Process(unsupported).DecodeAsync(TwoChunks, CancellationToken.None);
-            var failed = await Process(failing).DecodeAsync(TwoChunks, CancellationToken.None);
-            var nothing = await Process(silent).DecodeAsync(TwoChunks, CancellationToken.None);
-            var quiet = await Process(quietFailure).DecodeAsync(TwoChunks, CancellationToken.None);
-            var timedOut = await Process(slow, TimeSpan.FromMilliseconds(300)).DecodeAsync(TwoChunks, CancellationToken.None);
+            var notRead = await Process(unsupported).DecodeAsync(TwoChunks.ToAsyncEnumerable(), CancellationToken.None);
+            var failed = await Process(failing).DecodeAsync(TwoChunks.ToAsyncEnumerable(), CancellationToken.None);
+            var nothing = await Process(silent).DecodeAsync(TwoChunks.ToAsyncEnumerable(), CancellationToken.None);
+            var quiet = await Process(quietFailure).DecodeAsync(TwoChunks.ToAsyncEnumerable(), CancellationToken.None);
+            var timedOut = await Process(slow, TimeSpan.FromMilliseconds(300)).DecodeAsync(TwoChunks.ToAsyncEnumerable(), CancellationToken.None);
 
             using (Assert.EnterMultipleScope())
             {
@@ -1032,7 +1065,7 @@ public class MatchFilmsTests : SqliteContextFixture
         {
             var decoder = new ProcessFilmDecoder(Options.Create(new MatchFilmsOptions { DecoderPath = script }), log);
 
-            var result = await decoder.DecodeAsync(TwoChunks, CancellationToken.None);
+            var result = await decoder.DecodeAsync(TwoChunks.ToAsyncEnumerable(), CancellationToken.None);
 
             using (Assert.EnterMultipleScope())
             {

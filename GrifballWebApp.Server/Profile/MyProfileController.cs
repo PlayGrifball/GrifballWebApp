@@ -176,10 +176,12 @@ public class MyProfileController : ControllerBase
     [HttpGet("users/{userId:int}/spartan/{name}", Name = "GetUserSpartanFile")]
     [ProducesResponseType<FileResult>(StatusCodes.Status200OK, "image/png", "model/gltf-binary")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
-    public async Task<IActionResult> SpartanFile([FromRoute] int userId, [FromRoute] string name, [FromQuery] string? v, CancellationToken ct)
+    public async Task<IActionResult> SpartanFile([FromRoute] int userId, [FromRoute] string name, [FromQuery] string? v, [FromServices] ISpartanFiles files, CancellationToken ct)
     {
-        if (!SpartanService.FileNames.Contains(name) || await _spartans.File(userId, name, ct) is not { } file)
+        if (!SpartanService.FileNames.Contains(name) || await files.OpenAsync(userId, name, ct) is not { } file)
             return this.NotFoundProblem("There is no such file");
+        // Sent as it is read from the database, and let go of once the response is done
+        Response.RegisterForDisposeAsync(file);
         Response.Headers.CacheControl = IsRenderOf(v, file.RenderedAt) ? ForeverCached : "public, max-age=300";
         return File(file.Content, file.ContentType);
     }

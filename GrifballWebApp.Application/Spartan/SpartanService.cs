@@ -186,10 +186,6 @@ public class SpartanService(IApplicationDbContext context, ISpartanCatalogSource
         return new(queued, null);
     }
 
-    public Task<SpartanFileDto?> File(int userId, string name, CancellationToken ct = default)
-        => context.UserSpartanFiles.Where(f => f.UserId == userId && f.Name == name)
-            .Select(f => new SpartanFileDto(f.ContentType, f.Content, f.Render.RenderedAt)).FirstOrDefaultAsync(ct);
-
     private async Task<Domain.Players.UserSpartanRender> AskForRender(int userId, DateTime now, CancellationToken ct)
     {
         var render = await context.UserSpartanRenders.FirstOrDefaultAsync(r => r.UserId == userId, ct);
@@ -205,4 +201,22 @@ public class SpartanService(IApplicationDbContext context, ISpartanCatalogSource
         render.Error = null;
         return render;
     }
+}
+
+/// <summary>A user's rendered file, open for reading: let go of (its place in the database with it) once it is sent.</summary>
+public sealed class SpartanFileContent(string contentType, DateTime? renderedAt, MatchDetails.CourtModelContent content) : IAsyncDisposable
+{
+    public string ContentType { get; } = contentType;
+    /// <summary>When its render was made; null for none recorded.</summary>
+    public DateTime? RenderedAt { get; } = renderedAt;
+    public Stream Content => content.Content;
+
+    public ValueTask DisposeAsync() => content.DisposeAsync();
+}
+
+/// <summary>The users' rendered Spartan files as they are kept, opened to be sent without being read whole first.</summary>
+public interface ISpartanFiles
+{
+    /// <summary>The named file of the user's render; null when there is none.</summary>
+    Task<SpartanFileContent?> OpenAsync(int userId, string name, CancellationToken ct);
 }

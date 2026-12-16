@@ -239,6 +239,32 @@ public class SpartanRenderTests : SqliteContextFixture
     }
 
     [Test]
+    public async Task SpartanFiles_Should_OpenTheNamedFileToRead_WithItsTypeAndRenderTime_AndGiveNoneForAnyOther()
+    {
+        var renderedAt = Start.UtcDateTime.AddMinutes(-7);
+        var (userId, _) = await UserAsync(state: UserSpartanRenderState.Done, renderedAt: renderedAt);
+        byte[] big = [.. Enumerable.Range(0, 200_000).Select(i => (byte)i)];
+        Context.UserSpartanFiles.Add(new UserSpartanFile { UserId = userId, Name = "glb", ContentType = "model/gltf-binary", Content = big });
+        await Context.SaveChangesAsync();
+        var files = new SpartanFiles(Context);
+
+        var opened = await files.OpenAsync(userId, "glb", CancellationToken.None);
+        using var read = new MemoryStream();
+        await opened!.Content.CopyToAsync(read);
+        await opened.DisposeAsync();
+        var otherName = await files.OpenAsync(userId, "neutral-head", CancellationToken.None);
+        var otherUser = await files.OpenAsync(userId + 1, "glb", CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((opened.ContentType, opened.RenderedAt), Is.EqualTo(("model/gltf-binary", (DateTime?)renderedAt)));
+            Assert.That(read.ToArray(), Is.EqualTo(big));
+            Assert.That(otherName, Is.Null);
+            Assert.That(otherUser, Is.Null);
+        }
+    }
+
+    [Test]
     public async Task ARendersFiles_AreNotHeldByTheContext_OnceTheyAreKept()
     {
         var (userId, _) = await UserAsync(Choice);

@@ -296,18 +296,13 @@ public sealed class MapCourtModelSource(
     }
 }
 
-/// <summary>
-/// The courts' model files read straight from the database as they are sent: a whole map's model is tens of megabytes,
-/// which read into memory first would be held once for every visitor fetching it.
-/// </summary>
-public sealed class CourtModelFiles(GrifballContext context) : ICourtModelFiles
+/// <summary>A column of a stored file read straight from the database as it is sent, never whole.</summary>
+internal static class BlobStreams
 {
-    public async Task<CourtModelContent?> OpenAsync(Guid mapAssetID, Guid mapVersionID, CancellationToken ct)
+    /// <summary>The first value of <paramref name="blobs"/> (a query of one binary column) as a stream the caller lets go of; null for no row.</summary>
+    public static async Task<CourtModelContent?> OpenAsync(GrifballContext context, IQueryable<byte[]> blobs, CancellationToken ct)
     {
-        var command = context.MapCourtModels
-            .Where(m => m.MapAssetID == mapAssetID && m.MapVersionID == mapVersionID && m.File != null)
-            .Select(m => m.File!.Content)
-            .CreateDbCommand();
+        var command = blobs.CreateDbCommand();
         await context.Database.OpenConnectionAsync(ct);
         // Sequential: the column is read from the database as the stream is, never whole
         var reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess | CommandBehavior.SingleRow, ct);
@@ -322,6 +317,31 @@ public sealed class CourtModelFiles(GrifballContext context) : ICourtModelFiles
             await command.DisposeAsync();
             await context.Database.CloseConnectionAsync();
         }
+    }
+}
+
+/// <summary>
+/// The courts' model files read straight from the database as they are sent: a whole map's model is tens of megabytes,
+/// which read into memory first would be held once for every visitor fetching it.
+/// </summary>
+public sealed class CourtModelFiles(GrifballContext context) : ICourtModelFiles
+{
+    public Task<CourtModelContent?> OpenAsync(Guid mapAssetID, Guid mapVersionID, CancellationToken ct)
+        => BlobStreams.OpenAsync(context, context.MapCourtModels
+            .Where(m => m.MapAssetID == mapAssetID && m.MapVersionID == mapVersionID && m.File != null)
+            .Select(m => m.File!.Content), ct);
+}
+
+/// <summary>A user's rendered Spartan files (a model is megabytes) read straight from the database as they are sent.</summary>
+public sealed class SpartanFiles(GrifballContext context) : Application.Spartan.ISpartanFiles
+{
+    public async Task<Application.Spartan.SpartanFileContent?> OpenAsync(int userId, string name, CancellationToken ct)
+    {
+        var file = context.UserSpartanFiles.AsNoTracking().Where(f => f.UserId == userId && f.Name == name);
+        var facts = await file.Select(f => new { f.ContentType, f.Render.RenderedAt }).FirstOrDefaultAsync(ct);
+        if (facts is null || await BlobStreams.OpenAsync(context, file.Select(f => f.Content), ct) is not { } content)
+            return null;
+        return new Application.Spartan.SpartanFileContent(facts.ContentType, facts.RenderedAt, content);
     }
 }
 
