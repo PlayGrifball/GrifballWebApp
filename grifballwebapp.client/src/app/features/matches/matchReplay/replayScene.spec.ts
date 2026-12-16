@@ -247,7 +247,8 @@ describe('createReplayScene', () => {
     for (let i = 0; i < 40; i++) draw(50);
     expect(Math.hypot(x - draw().camera.position.x, z - draw().camera.position.z)).toBeLessThan(0.01);
 
-    // The camera is hers, not the keys'
+    // The camera is hers, not the keys' or the wheel's
+    canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: -500 }));
     key(canvas, 'keydown', 'KeyW');
     expect(Math.hypot(x - draw(100).camera.position.x, z - draw(100).camera.position.z)).toBeLessThan(0.01);
 
@@ -361,7 +362,7 @@ describe('createReplayScene', () => {
     expect((glow.parent as InstanceType<typeof THREE.Mesh>).geometry).toBe(glow.geometry);
     const shader = { vertexShader: 'void main() {\n#include <begin_vertex>\n}' };
     look.onBeforeCompile(shader as never, null as never);
-    expect(shader.vertexShader).toContain('transformed += normalize(normal) * 0.0220;');
+    expect(shader.vertexShader).toContain('transformed += normalize(normal) * 0.0220 * clamp(away / 6.0, 1.0, 8.0);');
     scene.dispose();
 
     // A skinned piece's outline is on the same bones
@@ -377,7 +378,7 @@ describe('createReplayScene', () => {
 
     // Many pieces: no outlines, a tint, but not over what glows by its own picture or cannot glow
     const many = new THREE.Group();
-    for (let i = 0; i < 9; i++) many.add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial()));
+    for (let i = 0; i < 41; i++) many.add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial()));
     const lit = new THREE.MeshStandardMaterial({ emissiveMap: new THREE.Texture() });
     many.add(new THREE.Mesh(new THREE.BufferGeometry(), [lit, new THREE.MeshBasicMaterial()]));
     teamGlow(THREE, many, '#0000ff');
@@ -637,6 +638,11 @@ it('poses a Spartan with the game\'s own clips once they are in, and shows the w
     // From the side the camera looks through it at the middle
     expect(draw().scene.getObjectByName('wall')!.visible).toBeFalse();
     scene.look('top', null);
+    expect(draw().scene.getObjectByName('wall')!.visible).toBeTrue();
+    // Flown freely the camera is in the map: from the side again, the wall is part of the view
+    scene.look('orbit', null);
+    expect(draw().scene.getObjectByName('wall')!.visible).toBeFalse();
+    scene.look('free', null);
     expect(draw().scene.getObjectByName('wall')!.visible).toBeTrue();
     scene.dispose();
   });

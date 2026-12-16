@@ -77,8 +77,11 @@ const wheelStep = 0.02;
 const chaseCatchUp = 10;
 /** How far a Spartan's outline in its team's color stands off its armor, in the model's units (meters). */
 const outlineWidth = 0.022;
+/** From this far off (meters) the outline widens with the distance, up to so many times: it still reads from across the court. */
+const outlineNear = 6;
+const outlineWidest = 8;
 /** A Spartan in more pieces than this is tinted in its team's color instead: an outline doubles what is drawn. */
-const outlinePieces = 8;
+const outlinePieces = 40;
 const tintStrength = 0.3;
 
 /** A stand-in figure's height and half its width, in meters: about a Spartan's. */
@@ -261,8 +264,8 @@ export const createReplayScene = async (
     stance: AnimationAction | null,
     /** The model's own clips, and the one now showing what it holds (with the class it is for). */
     clips: AnimationClip[], held: AnimationAction | null, holding: WeaponClass | null,
-    /** How far up they aim now, when the film says. */
-    pitch: number | null,
+    /** How far up they aim now, when the film says; their team's color. */
+    pitch: number | null, color: string,
   }
   const actors = new Map<number, Actor>();
   for (const player of replay.players) {
@@ -289,7 +292,7 @@ export const createReplayScene = async (
     group.add(figure, ring, carrier, nameTag(THREE, player.name, color, colors, keep));
     group.visible = false;
     scene.add(group);
-    actors.set(player.id, { group, figure, carrier, model: null, rig: null, mixer: null, actions: new Map(), playing: new Set(), stance: null, clips: [], held: null, holding: null, pitch: null });
+    actors.set(player.id, { group, figure, carrier, model: null, rig: null, mixer: null, actions: new Map(), playing: new Set(), stance: null, clips: [], held: null, holding: null, pitch: null, color });
   }
   const ball = new THREE.Mesh(keep(new THREE.SphereGeometry(ballRadius, 20, 12)), gold);
   ball.name = 'ball';
@@ -330,7 +333,6 @@ export const createReplayScene = async (
     camera.getWorldDirection(forward);
     // The free camera flies the way it looks, up and down too; the others keep their height
     if (mode !== 'free') forward.y = 0;
-    if (forward.lengthSq() < 1e-6) forward.set(0, 0, -1);
     forward.normalize();
     const side = new THREE.Vector3().crossVectors(forward, camera.up).normalize();
     const by = new THREE.Vector3();
@@ -666,7 +668,7 @@ export const createReplayScene = async (
         actor.held = null;
         actor.holding = null;
         actor.figure.visible = false;
-        teamGlow(THREE, model, teamColor(colors, replay.players.find(p => p.id === player)?.team ?? null));
+        teamGlow(THREE, model, actor.color);
         return true;
       } catch (error) {
         log.warn('A Spartan could not be shown in the replay', { url, error: String(error) });
@@ -811,7 +813,7 @@ export function teamGlow(THREE: Three, model: Object3D, color: string): void {
   }
   const look = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide });
   look.onBeforeCompile = shader => {
-    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n  transformed += normalize(normal) * ${outlineWidth.toFixed(4)};`);
+    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n  float away = length((modelViewMatrix * vec4(position, 1.0)).xyz);\n  transformed += normalize(normal) * ${outlineWidth.toFixed(4)} * clamp(away / ${outlineNear.toFixed(1)}, 1.0, ${outlineWidest.toFixed(1)});`);
   };
   for (const piece of pieces) {
     const skinned = piece as SkinnedMesh;
