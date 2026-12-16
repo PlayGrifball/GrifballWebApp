@@ -8,6 +8,7 @@ import { Gait, gaitAt } from './replayGait';
 import { chaseShot, eyeShot, Triple } from './replayCamera';
 import { animationLayers, ClipFacts, directionOf, strideCycles, WeaponClass, weaponClassOf } from './replayAnimation';
 import { heldClips } from './replayHeld';
+import { GROUND_TINT, HEMISPHERE_GROUND, HEMISPHERE_INTENSITY, HEMISPHERE_SKY, linear, readEnvironment, SKY_TINT, skyBackground, SUN_DISTANCE_SPANS, sunDirection, sunIntensity } from './replaySky';
 
 type Three = typeof import('three');
 type Object3D = InstanceType<Three['Object3D']>;
@@ -162,7 +163,10 @@ export const createReplayScene = async (
   const { renderer } = drawing;
   const scene = new THREE.Scene();
   scene.environment = drawing.environment;
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x202830, 1.1));
+  const hemisphere = new THREE.HemisphereLight(HEMISPHERE_SKY, HEMISPHERE_GROUND, HEMISPHERE_INTENSITY);
+  scene.add(hemisphere);
+  /** The sky behind the real court, when its file gives one (freed with the scene, or when another court replaces it). */
+  let sky: { dispose(): void } | null = null;
 
   const { minX, minY, maxX, maxY } = replay.bounds;
   const [left, , near] = toScene(replay, minX, minY, null);
@@ -607,6 +611,35 @@ export const createReplayScene = async (
     if (shown) api.show(...shown);
   };
 
+  /** Lights the real court and its sky: as its file says, or as they always were. */
+  const lightCourt = (model: Object3D): void => {
+    // It comes in its own colors. A sun from one side, so its walls and floor read apart; the level's own light and
+    // sky when its file carries them (the maps' are the level template's placeholder probe: a dusk, a low orange sun)
+    const environment = readEnvironment(model.userData['environment']);
+    const sun = new THREE.DirectionalLight(0xffffff, 0.9);
+    sun.position.set(center.x + span * 0.4, span, center.z + span * 0.7);
+    if (environment?.sun) {
+      sun.color.copy(linear(THREE, environment.sun.color ?? [1, 1, 1]));
+      sun.intensity = sunIntensity(environment.sun.intensity);
+      sun.position.copy(sunDirection(THREE, environment.sun.direction).multiplyScalar(span * SUN_DISTANCE_SPANS)).add(center);
+    }
+    sun.target.position.copy(center);
+    model.add(sun, sun.target);
+    // The hemisphere light and the background, as the level says or as they always were
+    hemisphere.color.set(HEMISPHERE_SKY);
+    hemisphere.groundColor.set(HEMISPHERE_GROUND);
+    sky?.dispose();
+    sky = null;
+    scene.background = null;
+    if (environment?.horizon && environment.zenith) {
+      hemisphere.color.lerp(linear(THREE, environment.horizon), SKY_TINT);
+      const texture = skyBackground(THREE, environment.zenith, environment.horizon);
+      sky = texture;
+      scene.background = texture;
+    }
+    if (environment?.ambient) hemisphere.groundColor.lerp(linear(THREE, environment.ambient), GROUND_TINT);
+  };
+
   const api: ReplayScene = {
     show(moments, looseBall) {
       shown = [moments, looseBall];
@@ -763,11 +796,7 @@ export const createReplayScene = async (
         // The model is the map as the film measures it, in meters; the scene's floor is at height 0
         model.name = 'real-court';
         model.position.y = -replay.floor * metersPerFoot;
-        // It comes in its own colors. A sun from one side, so its walls and floor read apart
-        const sun = new THREE.DirectionalLight(0xffffff, 0.9);
-        sun.position.set(center.x + span * 0.4, span, center.z + span * 0.7);
-        sun.target.position.copy(center);
-        model.add(sun, sun.target);
+        lightCourt(model);
         model.updateMatrixWorld(true);
         // A whole map is a couple of thousand pieces, most of them the same few rocks and trees placed again and
         // again far from the court: each such set is drawn in one go. What is near the court stays piece by piece,
@@ -837,6 +866,7 @@ export const createReplayScene = async (
       controls.dispose();
       for (const actor of actors.values()) if (actor.model) releaseModel(THREE, scene, actor.model);
       if (realCourt) releaseModel(THREE, scene, realCourt);
+      sky?.dispose();
       for (const thing of owned) thing.dispose();
       // The WebGL context goes back now (its loss no longer listened for, so not reported)
       drawing.dispose();
