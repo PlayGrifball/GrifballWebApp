@@ -28,15 +28,23 @@ public sealed class HttpSpartanAnimations(HttpClient http, IMemoryCache cache, I
 
     public async Task<byte[]?> GetAsync(string weaponClass, CancellationToken ct)
     {
-        if (!WeaponClasses.Contains(weaponClass))
+        // The address asked of the render service is one of these, never the caller's own words
+        var address = weaponClass switch
+        {
+            "hammer" => "spartan-animations/hammer",
+            "sword" => "spartan-animations/sword",
+            "ball" => "spartan-animations/ball",
+            _ => null,
+        };
+        if (address is null)
             return null;
-        var key = $"spartan-animations:{weaponClass}";
+        var key = address;
         if (cache.TryGetValue(key, out byte[]? kept) && kept is not null)
             return kept;
         try
         {
             using var limit = FilmChunkDownloader.Limit(http, ct);
-            using var response = await http.GetAsync($"spartan-animations/{weaponClass}", limit.Token);
+            using var response = await http.GetAsync(address, limit.Token);
             if (!response.IsSuccessStatusCode)
             {
                 if (logger.IsEnabled(LogLevel.Information))

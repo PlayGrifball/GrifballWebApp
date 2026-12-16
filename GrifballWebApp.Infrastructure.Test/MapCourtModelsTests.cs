@@ -518,7 +518,7 @@ public class MapCourtModelsTests : SqliteContextFixture
     }
 
     private static HttpSpartanAnimations Animations(Server server, Microsoft.Extensions.Caching.Memory.IMemoryCache cache) =>
-        new(new HttpClient(server) { BaseAddress = new Uri("http://render.test/") }, cache, NullLogger<HttpSpartanAnimations>.Instance);
+        new(new HttpClient(server) { BaseAddress = new Uri("http://render.test/") }, cache, new Microsoft.Extensions.Logging.Testing.FakeLogger<HttpSpartanAnimations>());
 
     [Test]
     public async Task SpartanAnimations_Should_GiveAWeaponClassesClips_AskingTheRenderServiceOnce()
