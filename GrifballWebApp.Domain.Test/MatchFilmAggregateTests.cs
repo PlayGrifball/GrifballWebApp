@@ -218,4 +218,42 @@ public class MatchFilmAggregateTests
             Assert.That(() => film.CannotDecode(Now, Decoder, unsupported: false, error: null), Throws.InstanceOf<ArgumentException>(), "A failure has a reason");
         }
     }
+
+    [Test]
+    public void GiveCourt_Should_KeepTheCourtWithTheReplay_When_TheMapWasRead()
+    {
+        var film = Saved();
+        var (asset, version) = (Guid.NewGuid(), Guid.NewGuid());
+        film.Decode(Now, Decoder, 1, [9], 10, asset, version);
+
+        film.GiveCourt("""{"format":1,"goals":[]}""");
+        var kept = film.Replay!.Court;
+        // The same film read again by a newer decoder, on the same map: the court stays
+        film.Decode(Now.AddDays(1), "film-replay 0.3.0", 1, [8], 10, asset, version);
+        var sameMap = film.Replay.Court;
+        // Read as another map: its court is another one, to be read again
+        film.Decode(Now.AddDays(2), "film-replay 0.4.0", 1, [7], 10, asset, Guid.NewGuid());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(kept, Is.EqualTo("""{"format":1,"goals":[]}"""));
+            Assert.That(sameMap, Is.EqualTo(kept));
+            Assert.That(film.Replay.Court, Is.Null);
+        }
+    }
+
+    [Test]
+    public void GiveCourt_Should_Throw_When_ThereIsNoReplayOrNoCourt()
+    {
+        var decoded = Saved();
+        decoded.Decode(Now, Decoder, 1, [9], 10, null, null);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(() => Saved().GiveCourt("{}"), Throws.InvalidOperationException, "No replay yet");
+            Assert.That(() => decoded.GiveCourt(" "), Throws.ArgumentException);
+            Assert.That(() => decoded.GiveCourt(new string('x', MatchReplay.MaxCourtLength + 1)), Throws.ArgumentException);
+            Assert.That(decoded.Replay!.Court, Is.Null);
+        }
+    }
 }

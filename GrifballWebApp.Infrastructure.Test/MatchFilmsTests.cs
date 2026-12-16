@@ -39,6 +39,8 @@ public class MatchFilmsTests : SqliteContextFixture
     private static readonly byte[] Replay = Encoding.UTF8.GetBytes(
         $$"""{"format":1,"map":{"asset_id":"{{MapAsset}}","version_id":"{{MapVersion}}","level":"fo11_blank"},"lives":[]}""");
 
+    private const string CourtJson = """{"format":1,"goals":[{"team":0,"at":[-140.0,0.0,499.8],"radius":5.0}],"ball":[0.0,0.0,499.8],"spawns":[]}""";
+
     private sealed class Storage_ : IFilmChunkDownloader
     {
         public List<string> Asked { get; } = [];
@@ -48,6 +50,16 @@ public class MatchFilmsTests : SqliteContextFixture
         {
             Asked.Add(url.AbsoluteUri);
             return Task.FromResult(Serve is null ? Enumerable.Repeat((byte)Asked.Count, size).ToArray() : Serve(url, size));
+        }
+
+        /// <summary>The maps asked for, and what is served for one (a three-byte file unless set).</summary>
+        public List<(Guid AssetID, Guid VersionID)> Maps { get; } = [];
+        public Func<byte[]> ServeMap { get; set; } = () => [7, 7, 7];
+
+        public Task<byte[]> DownloadMapAsync(Guid assetID, Guid versionID, int maxBytes, CancellationToken ct)
+        {
+            Maps.Add((assetID, versionID));
+            return Task.FromResult(ServeMap());
         }
     }
 
@@ -64,6 +76,11 @@ public class MatchFilmsTests : SqliteContextFixture
             Films.Add(chunks);
             return Task.FromResult(Result(chunks));
         }
+
+        /// <summary>The court read from a map file; null for one the decoder can't read.</summary>
+        public string? Court { get; set; } = CourtJson;
+
+        public Task<string?> CourtAsync(byte[] mapFile, CancellationToken ct) => Task.FromResult(Court);
     }
 
     private readonly IHaloInfiniteClient _halo = Substitute.For<IHaloInfiniteClient>();
@@ -95,6 +112,9 @@ public class MatchFilmsTests : SqliteContextFixture
     /// <summary>A match played <paramref name="daysAgo"/> days ago: a game of the season match, or (not a league game) on its own.</summary>
     private async Task<Guid> AddMatchAsync(int daysAgo, bool league = true)
     {
+        // A run of the job lets go of everything the context tracked: the season match is read again
+        Context.ChangeTracker.Clear();
+        _seasonMatch = await Context.SeasonMatches.Include(m => m.SeriesGames).FirstAsync();
         var played = Start.UtcDateTime.AddDays(-daysAgo);
         var match = Match.Seed(Guid.NewGuid(), startTime: played, endTime: played.AddMinutes(10), duration: TimeSpan.FromMinutes(10));
         match.AddTeam(0, 5, Outcomes.Won);
@@ -516,7 +536,95 @@ public class MatchFilmsTests : SqliteContextFixture
             var trigger = MatchFilmJob.Definition.DefaultSchedule(TriggerBuilder.Create().ForJob(MatchFilmJob.Key), Start).Build();
             Assert.That(trigger.StartTimeUtc, Is.EqualTo(Start.AddMinutes(6)), "Its first run, a few minutes after a worker starts");
             Assert.That((report!.Result, report.Summary), Is.EqualTo((JobRunResult.Succeeded,
-                "1 films saved, 0 not at Halo, 0 to try again; 1 decoded, 0 in a version the decoder doesn't read, 0 failed")));
+                "1 films saved, 0 not at Halo, 0 to try again; 1 decoded, 0 in a version the decoder doesn't read, 0 failed; 1 replays given their court, 0 maps not read")));
+        }
+    }
+
+    [Test]
+    public async Task RunAsync_Should_GiveEveryReplayOnAMapItsCourt_FetchingTheMapOnce()
+    {
+        var first = await AddMatchAsync(1);
+        var second = await AddMatchAsync(2);
+        Serve(first, Manifest(1));
+        Serve(second, Manifest(1));
+
+        var report = await Source().RunAsync();
+        var again = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((report.Courts, report.CourtsFailed), Is.EqualTo((2, 0)));
+            Assert.That(_storage.Maps, Is.EqualTo(new[] { (MapAsset, MapVersion) }), "One map, fetched once");
+            Assert.That((await FilmAsync(first)).Replay!.Court, Is.EqualTo(CourtJson));
+            Assert.That((await FilmAsync(second)).Replay!.Court, Is.EqualTo(CourtJson));
+            Assert.That((again.Courts, again.CourtsFailed), Is.EqualTo((0, 0)), "Nothing left to give");
+        }
+    }
+
+    [Test]
+    public async Task RunAsync_Should_NotFetchAMapAgain_When_AnotherReplayHasItsCourt()
+    {
+        var first = await AddMatchAsync(1);
+        Serve(first, Manifest(1));
+        await Source().RunAsync();
+        var later = await AddMatchAsync(0);
+        Serve(later, Manifest(1));
+
+        var report = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.Courts, Is.EqualTo(1));
+            Assert.That(_storage.Maps, Has.Count.EqualTo(1), "Read from the replay that has it");
+            Assert.That((await FilmAsync(later)).Replay!.Court, Is.EqualTo(CourtJson));
+        }
+    }
+
+    [Test]
+    public async Task RunAsync_Should_LeaveTheCourtForTheNextRun_When_TheMapCannotBeFetchedOrRead()
+    {
+        var matchID = await AddMatchAsync(1);
+        Serve(matchID, Manifest(1));
+        _storage.ServeMap = () => throw new InvalidOperationException("The map's address answered 404");
+
+        var notFetched = await Source().RunAsync();
+        _storage.ServeMap = () => throw new HttpRequestException("connection reset");
+        var noAnswer = await Source().RunAsync();
+        _storage.ServeMap = () => [1];
+        _decoder.Court = null;
+        var notRead = await Source().RunAsync();
+        _decoder.Court = new string('x', MatchReplay.MaxCourtLength + 1);
+        var tooLong = await Source().RunAsync();
+        _decoder.Court = CourtJson;
+        var read = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(new[] { notFetched, noAnswer, notRead, tooLong }.Select(r => (r.Courts, r.CourtsFailed)), Is.All.EqualTo((0, 1)));
+            Assert.That((read.Courts, read.CourtsFailed), Is.EqualTo((1, 0)));
+            Assert.That((await FilmAsync(matchID)).Replay!.Court, Is.EqualTo(CourtJson));
+            Assert.That(MatchFilmJob.Report(notRead).Summary, Is.EqualTo("0 replays given their court, 1 maps not read"));
+            Assert.That(MatchFilmJob.Report(notRead).Result, Is.EqualTo(JobRunResult.Failed));
+        }
+    }
+
+    [Test]
+    public async Task RunAsync_Should_AskForNoCourt_When_TheReplayNamesNoMapOrThereIsNoDecoder()
+    {
+        var noMap = await AddMatchAsync(1);
+        Serve(noMap, Manifest(1));
+        _decoder.Result = _ => FilmDecodeResult.Decoded("""{"format":1,"map":{}}"""u8.ToArray());
+        await Source().RunAsync();
+        var withMap = await AddMatchAsync(0);
+        Serve(withMap, Manifest(1));
+        _decoder.Version = null;
+
+        var report = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_storage.Maps, Is.Empty);
+            Assert.That((report.Courts, report.NoDecoder), Is.EqualTo((0, true)));
         }
     }
 
@@ -666,6 +774,39 @@ public class MatchFilmsTests : SqliteContextFixture
         }
     }
 
+    [Test]
+    public async Task DownloadMapAsync_Should_GiveTheMapFile_FromTheAddressItsIDsMake()
+    {
+        var server = new Server(_ => Unsized(9));
+
+        var bytes = await new FilmChunkDownloader(new HttpClient(server)).DownloadMapAsync(MapAsset, MapVersion, 100, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(bytes, Has.Length.EqualTo(9));
+            Assert.That(server.Requests.Single().AbsoluteUri,
+                Is.EqualTo($"https://blobs-infiniteugc.svc.halowaypoint.com/ugcstorage/map/{MapAsset}/{MapVersion}/map.mvar"));
+        }
+    }
+
+    [Test]
+    public void DownloadMapAsync_Should_Throw_When_ThereIsNoMapFileOrItIsTooLarge()
+    {
+        var downloader = (Func<HttpRequestMessage, HttpResponseMessage> answer) => new FilmChunkDownloader(new HttpClient(new Server(answer)));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(() => downloader(_ => new HttpResponseMessage(HttpStatusCode.NotFound)).DownloadMapAsync(MapAsset, MapVersion, 100, CancellationToken.None),
+                Throws.InvalidOperationException.With.Message.Contains("answered 404"));
+            Assert.That(() => downloader(_ => Bytes(101)).DownloadMapAsync(MapAsset, MapVersion, 100, CancellationToken.None),
+                Throws.InvalidOperationException.With.Message.Contains("larger than 100 bytes"));
+            Assert.That(() => downloader(_ => Unsized(101)).DownloadMapAsync(MapAsset, MapVersion, 100, CancellationToken.None),
+                Throws.InvalidOperationException.With.Message.Contains("larger than 100 bytes"));
+            Assert.That(() => downloader(_ => Unsized(0)).DownloadMapAsync(MapAsset, MapVersion, 100, CancellationToken.None),
+                Throws.InvalidOperationException.With.Message.Contains("empty"));
+        }
+    }
+
     // ---- The decoder process ----
 
     /// <summary>A stand-in for film-replay: a shell script that answers --version and writes <paramref name="decode"/>'s output.</summary>
@@ -754,6 +895,34 @@ public class MatchFilmsTests : SqliteContextFixture
         {
             Assert.That(version, Is.Null);
             Assert.That(log.Collector.GetSnapshot().Select(r => r.Level), Is.EqualTo(new[] { Microsoft.Extensions.Logging.LogLevel.Debug }));
+        }
+    }
+
+    [Test]
+    public async Task ProcessDecoder_Should_GiveTheCourtTheDecoderWrote_OrNoneWhenItCannot()
+    {
+        Assume.That(OperatingSystem.IsLinux() || OperatingSystem.IsMacOS(), "The stand-in decoder is a shell script");
+        // $1 is "court", $2 the map file and $4 the court file: the court says how large the map file was
+        var reading = Script("""[ "$1" = court ] && printf '{"bytes":%s}' "$(wc -c < "$2" | tr -d ' ')" > "$4" """);
+        var failing = Script("echo 'error: not a map variant' >&2; exit 1");
+        var slow = Script("sleep 30");
+        try
+        {
+            var court = await Process(reading).CourtAsync([1, 2, 3, 4], CancellationToken.None);
+            var none = await Process(failing).CourtAsync([1], CancellationToken.None);
+            var timedOut = await Process(slow, TimeSpan.FromMilliseconds(300)).CourtAsync([1], CancellationToken.None);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(court, Is.EqualTo("""{"bytes":4}"""));
+                Assert.That(none, Is.Null);
+                Assert.That(timedOut, Is.Null);
+            }
+        }
+        finally
+        {
+            foreach (var script in new[] { reading, failing, slow })
+                File.Delete(script);
         }
     }
 

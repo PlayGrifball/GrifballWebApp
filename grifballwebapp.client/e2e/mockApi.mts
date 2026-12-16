@@ -173,7 +173,14 @@ const matchDetails = (): MatchDetailsDto => ({
   seasonMatch: { seasonMatchID: 31, seasonID: 12, seasonName: 'Autumn Brawl', gameNumber: 1, bestOf: 3 },
   teams: [matchDetailsTeam(0, 1, 'Red Rampage', 5, 'Won', 0), matchDetailsTeam(1, 2, 'Blue Bombers', 3, 'Lost', 10)],
   medals: [medal(3, 'Double Kill', 6), medal(1, 'Grand Slam', 4), medal(2, 'Pancake', 2)],
-  replay: { format: 1, decodedAt: '2026-10-30T23:40:00Z' },
+  replay: {
+    format: 1, decodedAt: '2026-10-30T23:40:00Z',
+    court: {
+      goals: [{ team: 0, x: -140, y: 0, z: 499.8, radius: 5 }, { team: 1, x: 140, y: 0, z: 499.8, radius: 5 }],
+      ball: { x: 0, y: 0, z: 499.8 },
+      spawns: [-50, -20, 20, 50].flatMap(y => [{ team: 0, x: -140, y, z: 500.3, initial: false }, { team: 1, x: 140, y, z: 500.3, initial: false }]),
+    },
+  },
 });
 
 /**

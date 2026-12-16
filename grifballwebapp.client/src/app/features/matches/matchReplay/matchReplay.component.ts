@@ -2,7 +2,7 @@ import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyR
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { readHudColors } from '@shared/charts/hudColors';
 import { MatchReplayStore, ReplayUser } from './matchReplay.store';
-import { clock, lifeAt, looseBallAt, momentsAt, recentKills, Replay, ReplayKill, ReplayPlayer, scoreAt } from './replayFile';
+import { clock, lifeAt, looseBallAt, momentsAt, recentKills, Replay, ReplayCourt, ReplayKill, ReplayPlayer, scoreAt } from './replayFile';
 import { courtAspect, drawCourt } from './replayCourt';
 import { CameraMode, REPLAY_SCENE, ReplayScene } from './replayScene';
 
@@ -57,6 +57,9 @@ export class MatchReplayComponent {
 
   /** The players who have an account, by their Xbox user ID: whose Spartans the 3D view can show. */
   readonly users = input<readonly ReplayUser[]>([]);
+
+  /** The court the match was played on, when its map has been read: its goals and where the ball starts are drawn. */
+  readonly courtMarks = input<ReplayCourt | null>(null);
 
   readonly replay = this.store.replay;
   readonly state = this.store.state;
@@ -146,6 +149,7 @@ export class MatchReplayComponent {
       const { width, height } = this.size();
       const tick = this.tick();
       const options = { names: this.names(), trails: this.trails(), selected: this.selected() };
+      const marks = this.courtMarks();
       if (!replay || !canvas || width === 0 || height === 0) return;
       const ratio = globalThis.devicePixelRatio || 1;
       if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
@@ -155,7 +159,7 @@ export class MatchReplayComponent {
       const ctx = canvas.getContext('2d');
       if (ctx) {
         ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-        drawCourt(ctx, width, height, replay, tick, readHudColors(canvas), options);
+        drawCourt(ctx, width, height, replay, tick, readHudColors(canvas), options, marks);
       }
     });
 
@@ -166,7 +170,7 @@ export class MatchReplayComponent {
       if (this.view() !== '3d' || !replay || !canvas) return;
       let gone = false;
       let made: ReplayScene | null = null;
-      void this.makeScene(canvas, replay, readHudColors(canvas), () => this.sceneLost.set(true)).then(scene => {
+      void this.makeScene(canvas, replay, this.courtMarks(), readHudColors(canvas), () => this.sceneLost.set(true)).then(scene => {
         if (gone) {
           scene.dispose();
           return;

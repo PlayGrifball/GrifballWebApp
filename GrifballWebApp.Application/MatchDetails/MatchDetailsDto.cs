@@ -29,6 +29,45 @@ public record MatchDetailsReplayDto
 {
     public required int Format { get; set; }
     public required DateTime DecodedAt { get; set; }
+    /// <summary>The court the match was played on, read from the map's own file; null until it has been read.</summary>
+    public MatchReplayCourtDto? Court { get; set; }
+}
+
+/// <summary>A Grifball court, in the replay's feet (x and y the ground, z up): each team's goal, where the ball starts,
+/// and the spawn points a team owns.</summary>
+public record MatchReplayCourtDto
+{
+    public required MatchReplayGoalDto[] Goals { get; set; }
+    public required MatchReplaySpotDto? Ball { get; set; }
+    public required MatchReplaySpawnDto[] Spawns { get; set; }
+}
+
+/// <summary>A team's goal: the plate at its own end, where the other team scores.</summary>
+public record MatchReplayGoalDto
+{
+    /// <summary>Infinite's team ID: 0 or 1.</summary>
+    public required int Team { get; set; }
+    public required double X { get; set; }
+    public required double Y { get; set; }
+    public required double Z { get; set; }
+    public required double Radius { get; set; }
+}
+
+public record MatchReplaySpotDto
+{
+    public required double X { get; set; }
+    public required double Y { get; set; }
+    public required double Z { get; set; }
+}
+
+public record MatchReplaySpawnDto
+{
+    public required int Team { get; set; }
+    public required double X { get; set; }
+    public required double Y { get; set; }
+    public required double Z { get; set; }
+    /// <summary>One of the match's first spawns, not one after a death.</summary>
+    public required bool Initial { get; set; }
 }
 
 public record MatchDetailsSeasonMatchDto

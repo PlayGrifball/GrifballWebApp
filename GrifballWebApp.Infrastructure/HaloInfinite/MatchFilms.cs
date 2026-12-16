@@ -37,6 +37,10 @@ public class MatchFilmsOptions
     public int MaxChunkBytes { get; set; } = 16 * 1024 * 1024;
     /// <summary>The most chunks a film may have.</summary>
     public int MaxChunks { get; set; } = 2000;
+    /// <summary>Replays one run gives their court (a map's file is fetched once for all the replays on it).</summary>
+    public int CourtsPerRun { get; set; } = 50;
+    /// <summary>The largest map file read for its court.</summary>
+    public int MaxMapBytes { get; set; } = 32 * 1024 * 1024;
 }
 
 /// <summary>What a run of the film job did.</summary>
@@ -55,6 +59,9 @@ public sealed class MatchFilmsReport
     public int Decoded { get; set; }
     public int Unsupported { get; set; }
     public int DecodeFailed { get; set; }
+    /// <summary>Replays given their court, and maps whose file could not be fetched or read (tried again next run).</summary>
+    public int Courts { get; set; }
+    public int CourtsFailed { get; set; }
     /// <summary>Set when the decoder isn't installed (a development machine): films are still saved.</summary>
     public bool NoDecoder { get; set; }
     /// <summary>One line per match with a problem.</summary>
@@ -69,6 +76,12 @@ public interface IFilmChunkDownloader
     /// <see cref="InvalidOperationException"/> (its message says why) for anything else.
     /// </summary>
     Task<byte[]> DownloadAsync(Uri url, int size, CancellationToken ct);
+
+    /// <summary>
+    /// The map file (map.mvar) of a map's version, from Halo's map storage beside the films', at most
+    /// <paramref name="maxBytes"/>; throws <see cref="InvalidOperationException"/> (its message says why) for anything else.
+    /// </summary>
+    Task<byte[]> DownloadMapAsync(Guid assetID, Guid versionID, int maxBytes, CancellationToken ct);
 }
 
 public sealed class FilmChunkDownloader(HttpClient http) : IFilmChunkDownloader
@@ -90,6 +103,31 @@ public sealed class FilmChunkDownloader(HttpClient http) : IFilmChunkDownloader
         && url.AbsolutePath.StartsWith(PathPrefix, StringComparison.Ordinal)
         && !url.AbsolutePath.Contains("..", StringComparison.Ordinal)
         && url.Query.Length == 0 && url.UserInfo.Length == 0;
+
+    /// <summary>Where Halo keeps a map version's file: built from its two IDs alone, so no other address is asked.</summary>
+    public static Uri MapAddress(Guid assetID, Guid versionID) => new($"https://{Host}/ugcstorage/map/{assetID:D}/{versionID:D}/map.mvar");
+
+    public async Task<byte[]> DownloadMapAsync(Guid assetID, Guid versionID, int maxBytes, CancellationToken ct)
+    {
+        using var response = await http.GetAsync(MapAddress(assetID, versionID), HttpCompletionOption.ResponseHeadersRead, ct);
+        if (!response.IsSuccessStatusCode)
+            throw new InvalidOperationException($"The map's address answered {(int)response.StatusCode}");
+        if (response.Content.Headers.ContentLength > maxBytes)
+            throw new InvalidOperationException($"The map file is larger than {maxBytes} bytes");
+        await using var stream = await response.Content.ReadAsStreamAsync(ct);
+        using var buffer = new MemoryStream();
+        var chunk = new byte[64 * 1024];
+        int read;
+        while ((read = await stream.ReadAsync(chunk, ct)) > 0)
+        {
+            if (buffer.Length + read > maxBytes)
+                throw new InvalidOperationException($"The map file is larger than {maxBytes} bytes");
+            await buffer.WriteAsync(chunk.AsMemory(0, read), ct);
+        }
+        if (buffer.Length == 0)
+            throw new InvalidOperationException("The map file is empty");
+        return buffer.ToArray();
+    }
 
     public async Task<byte[]> DownloadAsync(Uri url, int size, CancellationToken ct)
     {
@@ -132,6 +170,9 @@ public interface IFilmDecoder
 
     /// <summary>The replay of the film whose chunks are <paramref name="chunks"/> (each its number in the film and its bytes).</summary>
     Task<FilmDecodeResult> DecodeAsync(IReadOnlyList<(int Index, byte[] Content)> chunks, CancellationToken ct);
+
+    /// <summary>The court a map file (map.mvar) is, as the decoder's court JSON; null when it could not read the file.</summary>
+    Task<string?> CourtAsync(byte[] mapFile, CancellationToken ct);
 }
 
 /// <summary>
@@ -188,14 +229,47 @@ public sealed class ProcessFilmDecoder(IOptions<MatchFilmsOptions> options, ILog
         }
         finally
         {
-            try
+            Remove(folder);
+        }
+    }
+
+    public async Task<string?> CourtAsync(byte[] mapFile, CancellationToken ct)
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "grif-map-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var map = Path.Combine(folder, "map.mvar");
+            var court = Path.Combine(folder, "court.json");
+            await File.WriteAllBytesAsync(map, mapFile, ct);
+            var (exit, _, error) = await RunAsync(["court", map, "--out", court], _options.DecodeTimeout, ct);
+            if (exit != 0 || !File.Exists(court))
             {
-                Directory.Delete(folder, recursive: true);
+                logger.LogWarning("The decoder could not read a map's court: exit code {Exit}, {Error}", exit, error.Trim());
+                return null;
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                logger.LogWarning(e, "Could not remove the film folder {Folder}", folder);
-            }
+            return await File.ReadAllTextAsync(court, ct);
+        }
+        catch (TimeoutException)
+        {
+            logger.LogWarning("The decoder took longer than {Timeout} to read a map's court", _options.DecodeTimeout);
+            return null;
+        }
+        finally
+        {
+            Remove(folder);
+        }
+    }
+
+    private void Remove(string folder)
+    {
+        try
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(e, "Could not remove the film folder {Folder}", folder);
         }
     }
 
@@ -263,6 +337,8 @@ public sealed class MatchFilmSource(
         }
         await FetchAsync(report, ct);
         await DecodeAsync(report, ct);
+        if (!report.NoDecoder)
+            await CourtsAsync(report, ct);
         return report;
     }
 
@@ -473,6 +549,63 @@ public sealed class MatchFilmSource(
         }
     }
 
+    /// <summary>
+    /// Gives the replays that have none their court: the newest first, a map at a time. A map another replay already has
+    /// the court of is not read again; otherwise its file is fetched from Halo's map storage and read by the decoder. A
+    /// map that can't be fetched or read is left for the next run.
+    /// </summary>
+    private async Task CourtsAsync(MatchFilmsReport report, CancellationToken ct)
+    {
+        var due = await context.MatchFilms
+            .Where(f => f.Replay != null && f.Replay.MapAssetID != null && f.Replay.MapVersionID != null && f.Replay.Court == null)
+            .OrderByDescending(f => f.Match.EndTime ?? f.Match.StartTime)
+            .ThenBy(f => f.MatchID)
+            .Select(f => new { f.MatchID, AssetID = f.Replay!.MapAssetID!.Value, VersionID = f.Replay.MapVersionID!.Value })
+            .Take(Math.Max(0, _options.CourtsPerRun))
+            .ToListAsync(ct);
+
+        foreach (var map in due.GroupBy(d => (d.AssetID, d.VersionID)))
+        {
+            ct.ThrowIfCancellationRequested();
+            var (assetID, versionID) = map.Key;
+            var court = await context.MatchFilms
+                .Where(f => f.Replay != null && f.Replay.MapAssetID == assetID && f.Replay.MapVersionID == versionID && f.Replay.Court != null)
+                .Select(f => f.Replay!.Court)
+                .FirstOrDefaultAsync(ct)
+                ?? await ReadCourtAsync(assetID, versionID, ct);
+            if (court is null)
+            {
+                report.CourtsFailed++;
+                continue;
+            }
+            foreach (var matchID in map.Select(m => m.MatchID))
+            {
+                var film = await context.MatchFilms.Include(f => f.Replay).FirstAsync(f => f.MatchID == matchID, ct);
+                film.GiveCourt(court);
+                report.Courts++;
+            }
+            await context.SaveChangesAsync(ct);
+            context.ChangeTracker.Clear();
+        }
+    }
+
+    /// <summary>A map's court, from its file in Halo's map storage; null (logged) when it can't be fetched or read.</summary>
+    private async Task<string?> ReadCourtAsync(Guid assetID, Guid versionID, CancellationToken ct)
+    {
+        byte[] file;
+        try
+        {
+            file = await downloader.DownloadMapAsync(assetID, versionID, _options.MaxMapBytes, ct);
+        }
+        catch (Exception e) when (e is InvalidOperationException or HttpRequestException or IOException || (e is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            logger.LogWarning("Could not fetch map {AssetID} version {VersionID}: {Error}", assetID, versionID, e is InvalidOperationException ? e.Message : e.GetType().Name);
+            return null;
+        }
+        var court = await decoder.CourtAsync(file, ct);
+        return court is { Length: > 0 and <= MatchReplay.MaxCourtLength } ? court : null;
+    }
+
     /// <summary>What a replay file says of itself: its format's version and the map it was played on. Null when it isn't
     /// a replay file.</summary>
     internal static (int Format, Guid? MapAssetID, Guid? MapVersionID)? Describe(byte[] replay)
@@ -530,11 +663,12 @@ public sealed class MatchFilmJob(MatchFilmSource films) : IJob
 
     internal static JobRunReport Report(MatchFilmsReport report)
     {
-        var nothing = report.Fetched == 0 && report.Tried == 0;
+        var nothing = report.Fetched == 0 && report.Tried == 0 && report.Courts == 0 && report.CourtsFailed == 0;
         var summary = report.Disabled || nothing ? IdleSummary(report) : RunSummary(report);
         return Result(report, nothing, summary)
             .With("saved", report.Saved).With("unavailable", report.Unavailable).With("fetchFailed", report.FetchFailed)
-            .With("decoded", report.Decoded).With("unsupported", report.Unsupported).With("decodeFailed", report.DecodeFailed);
+            .With("decoded", report.Decoded).With("unsupported", report.Unsupported).With("decodeFailed", report.DecodeFailed)
+            .With("courts", report.Courts).With("courtsFailed", report.CourtsFailed);
     }
 
     /// <summary>A run with something to fetch or decode succeeded unless all it tried failed; one with nothing was skipped,
@@ -543,8 +677,8 @@ public sealed class MatchFilmJob(MatchFilmSource films) : IJob
     {
         if (report.Disabled || (nothing && !report.Throttled))
             return JobRunReport.Skipped(summary);
-        var failed = report.FetchFailed + report.DecodeFailed;
-        var done = report.Saved + report.Unavailable + report.Decoded + report.Unsupported;
+        var failed = report.FetchFailed + report.DecodeFailed + report.CourtsFailed;
+        var done = report.Saved + report.Unavailable + report.Decoded + report.Unsupported + report.Courts;
         return failed > 0 && done == 0 ? JobRunReport.Failed(summary) : JobRunReport.Succeeded(summary);
     }
 
@@ -566,6 +700,8 @@ public sealed class MatchFilmJob(MatchFilmSource films) : IJob
             parts.Add($"{report.Saved} films saved, {report.Unavailable} not at Halo, {report.FetchFailed} to try again");
         if (report.Tried > 0)
             parts.Add($"{report.Decoded} decoded, {report.Unsupported} in a version the decoder doesn't read, {report.DecodeFailed} failed");
+        if (report.Courts > 0 || report.CourtsFailed > 0)
+            parts.Add($"{report.Courts} replays given their court, {report.CourtsFailed} maps not read");
         if (report.NoDecoder)
             parts.Add("the decoder isn't installed");
         if (report.Throttled)

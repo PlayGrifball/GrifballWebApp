@@ -56,6 +56,9 @@ public class MatchReplayConfiguration : IEntityTypeConfiguration<MatchReplay>
         entity.ToTable("MatchReplays", "Infinite");
         entity.HasKey(e => e.MatchID);
         entity.Property(e => e.MatchID).ValueGeneratedNever();
+        entity.Property(e => e.Court).HasMaxLength(MatchReplay.MaxCourtLength);
+        // The job's question: which map's court is already read (another replay on the same map has it)
+        entity.HasIndex(e => new { e.MapAssetID, e.MapVersionID });
         entity.HasOne(e => e.Film)
             .WithOne(f => f.Replay)
             .HasForeignKey<MatchReplay>(e => e.MatchID)

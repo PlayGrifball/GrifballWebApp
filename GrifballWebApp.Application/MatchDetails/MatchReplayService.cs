@@ -1,3 +1,4 @@
+using System.Text.Json;
 using GrifballWebApp.Application.Database;
 using GrifballWebApp.Domain.Halo;
 using Microsoft.EntityFrameworkCore;
@@ -33,8 +34,62 @@ public class MatchReplayService
     {
         var replay = await _context.MatchFilms
             .Where(f => f.MatchID == matchID && f.Replay != null && f.DecodedAt != null)
-            .Select(f => new { f.Replay!.Format, DecodedAt = f.DecodedAt!.Value })
+            .Select(f => new { f.Replay!.Format, DecodedAt = f.DecodedAt!.Value, f.Replay.Court })
             .FirstOrDefaultAsync(ct);
-        return replay is null ? null : new MatchDetailsReplayDto { Format = replay.Format, DecodedAt = replay.DecodedAt };
+        return replay is null ? null : new MatchDetailsReplayDto { Format = replay.Format, DecodedAt = replay.DecodedAt, Court = ReadCourt(replay.Court) };
+    }
+
+    /// <summary>
+    /// A court as the page draws it, from the decoder's court file (JSON: <c>goals</c> each with <c>team</c>,
+    /// <c>at</c> [x, y, z] and <c>radius</c>; <c>ball</c> [x, y, z]; <c>spawns</c> each with <c>team</c>, <c>at</c> and
+    /// <c>initial</c>). Null for none, and for a file that isn't one.
+    /// </summary>
+    public static MatchReplayCourtDto? ReadCourt(string? court)
+    {
+        if (string.IsNullOrWhiteSpace(court))
+            return null;
+        try
+        {
+            using var document = JsonDocument.Parse(court);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return null;
+            return new MatchReplayCourtDto
+            {
+                Goals = [.. Items(root, "goals").Select(goal => Spot(goal, "at") is { } at && Team(goal) is { } team
+                    ? new MatchReplayGoalDto { Team = team, X = at.X, Y = at.Y, Z = at.Z, Radius = Number(goal, "radius") ?? 0 }
+                    : null).OfType<MatchReplayGoalDto>()],
+                Ball = Spot(root, "ball"),
+                Spawns = [.. Items(root, "spawns").Select(spawn => Spot(spawn, "at") is { } at && Team(spawn) is { } team
+                    ? new MatchReplaySpawnDto { Team = team, X = at.X, Y = at.Y, Z = at.Z, Initial = spawn.TryGetProperty("initial", out var initial) && initial.ValueKind == JsonValueKind.True }
+                    : null).OfType<MatchReplaySpawnDto>()],
+            };
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static IEnumerable<JsonElement> Items(JsonElement parent, string name)
+        => parent.TryGetProperty(name, out var list) && list.ValueKind == JsonValueKind.Array
+            ? list.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.Object)
+            : [];
+
+    private static int? Team(JsonElement item)
+        => item.TryGetProperty("team", out var team) && team.ValueKind == JsonValueKind.Number && team.TryGetInt32(out var id) ? id : null;
+
+    private static double? Number(JsonElement item, string name)
+        => item.TryGetProperty(name, out var number) && number.ValueKind == JsonValueKind.Number ? number.GetDouble() : null;
+
+    /// <summary>The [x, y, z] under <paramref name="name"/>; null when it isn't three numbers.</summary>
+    private static MatchReplaySpotDto? Spot(JsonElement parent, string name)
+    {
+        if (!parent.TryGetProperty(name, out var at) || at.ValueKind != JsonValueKind.Array || at.GetArrayLength() != 3)
+            return null;
+        var numbers = at.EnumerateArray().ToList();
+        return numbers.TrueForAll(n => n.ValueKind == JsonValueKind.Number)
+            ? new MatchReplaySpotDto { X = numbers[0].GetDouble(), Y = numbers[1].GetDouble(), Z = numbers[2].GetDouble() }
+            : null;
     }
 }

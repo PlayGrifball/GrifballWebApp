@@ -5,6 +5,7 @@ using GrifballWebApp.Domain.Halo;
 using GrifballWebApp.Server.MatchDetails;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace GrifballWebApp.Server.Test;
 
@@ -60,8 +61,55 @@ public class MatchReplayEndpointUnitTests : SqliteGrifballContextFixture
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(decoded.Replay, Is.EqualTo(new MatchDetailsReplayDto { Format = 1, DecodedAt = DecodedAt }));
+            Assert.That(decoded.Replay, Is.EqualTo(new MatchDetailsReplayDto { Format = 1, DecodedAt = DecodedAt }), "No court yet");
             Assert.That(undecoded.Replay, Is.Null, "A film not decoded yet is no replay");
+        }
+    }
+
+    [Test]
+    public async Task GetMatchDetails_Should_GiveTheCourt_When_TheReplaysMapWasRead()
+    {
+        var matchID = await AddMatchAsync();
+        var film = await Db.MatchFilms.Include(f => f.Replay).FirstAsync(f => f.MatchID == matchID);
+        film.GiveCourt("""
+            {"format":1,"level":"fo11_blank","objects":2024,
+             "goals":[{"team":0,"at":[-140.0,0.02,499.8],"radius":5.0},{"team":1,"at":[140.0,0.0,499.8],"radius":5.0},{"at":[1,2,3]},{"team":1,"at":[1,2]}],
+             "ball":[0.0,0.01,499.8],
+             "spawns":[{"team":0,"at":[-140.0,-49.99,500.28]},{"team":1,"at":[140.0,20.01,500.26],"initial":true},{"team":"x","at":[1,2,3]},7]}
+            """);
+        await Db.SaveChangesAsync();
+        Db.ChangeTracker.Clear();
+
+        var court = (await Controller().GetMatchDetails(matchID, CancellationToken.None)).Value!.Replay!.Court!;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(court.Goals, Is.EqualTo(new[]
+            {
+                new MatchReplayGoalDto { Team = 0, X = -140, Y = 0.02, Z = 499.8, Radius = 5 },
+                new MatchReplayGoalDto { Team = 1, X = 140, Y = 0, Z = 499.8, Radius = 5 },
+            }), "A goal without a team or a whole position is left out");
+            Assert.That(court.Ball, Is.EqualTo(new MatchReplaySpotDto { X = 0, Y = 0.01, Z = 499.8 }));
+            Assert.That(court.Spawns, Is.EqualTo(new[]
+            {
+                new MatchReplaySpawnDto { Team = 0, X = -140, Y = -49.99, Z = 500.28, Initial = false },
+                new MatchReplaySpawnDto { Team = 1, X = 140, Y = 20.01, Z = 500.26, Initial = true },
+            }));
+        }
+    }
+
+    [Test]
+    public void ReadCourt_Should_GiveNone_When_ThereIsNoCourtOrItIsNotOne()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(MatchReplayService.ReadCourt(null), Is.Null);
+            Assert.That(MatchReplayService.ReadCourt(" "), Is.Null);
+            Assert.That(MatchReplayService.ReadCourt("not json"), Is.Null);
+            Assert.That(MatchReplayService.ReadCourt("[1]"), Is.Null);
+            var empty = MatchReplayService.ReadCourt("""{"goals":7,"ball":["a",1,2],"spawns":[{"team":0,"at":[1,"b",3]}]}""")!;
+            Assert.That((empty.Goals.Length, empty.Ball, empty.Spawns.Length), Is.EqualTo((0, (MatchReplaySpotDto?)null, 0)), "A map that is no court");
+            Assert.That(MatchReplayService.ReadCourt("""{"goals":[{"team":0,"at":[1,2,3]}]}""")!.Goals[0].Radius, Is.Zero);
         }
     }
 

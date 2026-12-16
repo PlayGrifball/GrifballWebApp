@@ -78,7 +78,7 @@ describe('createReplayScene', () => {
   };
 
   it('draws at the canvas\'s size, with the whole court in view from the side', async () => {
-    const scene = await createReplayScene(sized(), replay, colors, none, log(), graphics);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
 
     const { camera } = draw();
     expect(fake.size).toEqual([800, 450]);
@@ -90,14 +90,14 @@ describe('createReplayScene', () => {
   });
 
   it('keeps its size when the canvas has none yet', async () => {
-    const scene = await createReplayScene(document.createElement('canvas'), replay, colors, none, log(), graphics);
+    const scene = await createReplayScene(document.createElement('canvas'), replay, null, colors, none, log(), graphics);
 
     expect(fake.size).toBeNull();
     scene.dispose();
   });
 
   it('puts everyone alive where they are, facing the way they aim, and hides the others', async () => {
-    const scene = await createReplayScene(sized(), replay, colors, none, log(), graphics);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
 
     scene.show(momentsAt(replay, 1200), null);
 
@@ -120,7 +120,7 @@ describe('createReplayScene', () => {
   });
 
   it('shows the ball in its carrier\'s hands, ringed, or lying where it was left, or not at all', async () => {
-    const scene = await createReplayScene(sized(), replay, colors, none, log(), graphics);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
 
     scene.show(momentsAt(replay, 1000), null);
     const ball = named('ball');
@@ -143,7 +143,7 @@ describe('createReplayScene', () => {
   });
 
   it('looks straight down on the court from the top, and back from the side again', async () => {
-    const scene = await createReplayScene(sized(), replay, colors, none, log(), graphics);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
     const side = draw().camera.position.clone();
 
     scene.look('top', null);
@@ -161,7 +161,7 @@ describe('createReplayScene', () => {
   });
 
   it('stays on the player it follows as they move, and on nobody when none is picked', async () => {
-    const scene = await createReplayScene(sized(), replay, colors, none, log(), graphics);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
 
     scene.look('follow', 1);
     scene.show(momentsAt(replay, 1600), null);
@@ -178,7 +178,7 @@ describe('createReplayScene', () => {
 
   it('flies the camera with the keys while they are held, and not below the floor', async () => {
     const canvas = sized();
-    const scene = await createReplayScene(canvas, replay, colors, none, log(), graphics);
+    const scene = await createReplayScene(canvas, replay, null, colors, none, log(), graphics);
     const start = draw().camera.position.clone();
 
     const pressed = key(canvas, 'keydown', 'KeyW');
@@ -219,7 +219,7 @@ describe('createReplayScene', () => {
   });
 
   it('stands a player\'s own Spartan in for their figure, feet on the floor', async () => {
-    const scene = await createReplayScene(sized(), replay, colors, none, log(), graphics);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
 
     expect(await scene.spartan(0, triangleWith('stance'))).toBeTrue();
 
@@ -235,7 +235,7 @@ describe('createReplayScene', () => {
 
   it('keeps the figure for a Spartan that cannot be loaded, and for a player it does not know', async () => {
     const warned = log();
-    const scene = await createReplayScene(sized(), replay, colors, none, warned, graphics);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, warned, graphics);
 
     expect(await scene.spartan(0, 'data:model/gltf+json;base64,bm9wZQ==')).toBeFalse();
     expect(await scene.spartan(99, triangle)).toBeFalse();
@@ -246,7 +246,7 @@ describe('createReplayScene', () => {
   });
 
   it('draws nothing while it is off screen, and lets go of everything when it goes', async () => {
-    const scene = await createReplayScene(sized(), replay, colors, none, log(), graphics);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
     expect(fake.loop).not.toBeNull();
 
     onScreen(false);
@@ -268,7 +268,7 @@ describe('createReplayScene', () => {
   it('stops and says so when the browser takes its WebGL away', async () => {
     const lost = jasmine.createSpy('lost');
     const canvas = sized();
-    const scene = await createReplayScene(canvas, replay, colors, lost, log(), graphics);
+    const scene = await createReplayScene(canvas, replay, null, colors, lost, log(), graphics);
 
     const event = new Event('webglcontextlost', { cancelable: true });
     canvas.dispatchEvent(event);
@@ -279,11 +279,25 @@ describe('createReplayScene', () => {
     scene.dispose();
   });
 
+  it('lays each team\'s goal and the ball\'s stand on the floor when the court is known', async () => {
+    const court = { goals: [{ team: 0, x: -140, y: 0, z: 499.8, radius: 5 }, { team: 1, x: 140, y: 0, z: 499.8, radius: 5 }], ball: { x: 0, y: 0, z: 499.8 }, spawns: [] };
+    const scene = await createReplayScene(sized(), replay, court, colors, none, log(), graphics);
+
+    expect(named('goal-0').position.x).toBeCloseTo(-140 * metersPerFoot, 5);
+    expect(named('goal-1').position.x).toBeCloseTo(140 * metersPerFoot, 5);
+    expect(named('ball-stand').position.x).toBeCloseTo(0, 5);
+    scene.dispose();
+    // A court without a ball start has only its goals
+    const goalsOnly = await createReplayScene(sized(), replay, { ...court, ball: null }, colors, none, log(), graphics);
+    expect(draw().scene.getObjectByName('ball-stand')).toBeUndefined();
+    goalsOnly.dispose();
+  });
+
   it('draws a court with no ends to tint when the film does not tell whose is which', async () => {
-    const scene = await createReplayScene(sized(), { ...replay, lowEnd: null }, colors, none, log(), graphics);
+    const scene = await createReplayScene(sized(), { ...replay, lowEnd: null }, null, colors, none, log(), graphics);
     const plain = draw().scene.children.length;
     scene.dispose();
-    const tinted = await createReplayScene(sized(), replay, colors, none, log(), graphics);
+    const tinted = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
 
     expect(draw().scene.children).toHaveSize(plain + 2);
     tinted.dispose();
@@ -299,7 +313,7 @@ describe('REPLAY_SCENE', () => {
     await skipHeavyGraphics();
     const canvas = document.createElement('canvas');
 
-    const scene = await TestBed.inject(REPLAY_SCENE)(canvas, readReplay(sampleReplayFile()), DEFAULT_HUD_COLORS, () => undefined);
+    const scene = await TestBed.inject(REPLAY_SCENE)(canvas, readReplay(sampleReplayFile()), null, DEFAULT_HUD_COLORS, () => undefined);
 
     scene.show([], null);
     scene.dispose();

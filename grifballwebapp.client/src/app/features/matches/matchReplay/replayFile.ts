@@ -57,6 +57,15 @@ export interface ReplayKill {
   unscored?: boolean,
 }
 
+/** The court a match was played on, read from its map's own file (the match's details carry it): in feet, as a replay. */
+export interface ReplayCourt {
+  /** Each team's goal: the plate at its own end, where the other team scores. */
+  goals: { team: number, x: number, y: number, z: number, radius: number }[],
+  /** Where the ball starts. */
+  ball: { x: number, y: number, z: number } | null,
+  spawns: { team: number, x: number, y: number, z: number, initial: boolean }[],
+}
+
 /** A life ready to read: its samples' ticks and positions in feet, its aim in radians. */
 export interface ReplayLife {
   player: number,

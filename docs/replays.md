@@ -12,7 +12,7 @@ through the older ones.
 
 ## From Halo to a replay
 
-The `match-films` job ([Background jobs](jobs.md)) does both steps.
+The `match-films` job ([Background jobs](jobs.md)) does every step.
 
 1. **Fetch.** It asks Halo (through the gateway, `HIUGCDiscoverySpectateByMatchId`) for the film's manifest: the
    film's format version, its length and its list of chunks. It then downloads every chunk from Halo's film storage
@@ -21,11 +21,16 @@ The `match-films` job ([Background jobs](jobs.md)) does both steps.
 2. **Decode.** It writes the chunks to a folder under the temp folder, runs `film-replay decode` on it, and keeps the
    replay file it writes, compressed (Brotli).
 
+3. **Court.** The replay names the map it was played on (its asset and version). The job fetches that map's file
+   (`map.mvar`, from Halo's map storage beside the films') once, has `film-replay court` read it, and keeps the court
+   with every replay on that map: each team's goal, where the ball starts, and the spawn points a team owns. A map that
+   can't be fetched or read is tried again on the next run; the replay is shown without the court's marks meanwhile.
+
 | Table | Holds |
 | --- | --- |
 | `Infinite.MatchFilms` | One row a match the job has asked Halo about: saved, not at Halo, or a fetch to try again; and whether its replay is decoded, and by which decoder |
 | `Infinite.MatchFilmChunks` | The film itself, a row a chunk |
-| `Infinite.MatchReplays` | The replay file, with its format's version and the map the film names |
+| `Infinite.MatchReplays` | The replay file, with its format's version, the map the film names, and that map's court |
 
 The film is kept, not only the replay, so a better decoder can read it again. Halo keeps a film for a long time but
 not for ever, and the oldest matches have none left.
@@ -61,3 +66,13 @@ Without the decoder (a development machine), films are still saved; the job's su
 | `MatchFilms:MaxFilmBytes` | 256 MiB | The largest film kept |
 | `MatchFilms:MaxChunkBytes` | 16 MiB | The largest chunk kept |
 | `MatchFilms:MaxChunks` | 2000 | The most chunks a film may have |
+| `MatchFilms:CourtsPerRun` | 50 | Replays one run gives their court |
+| `MatchFilms:MaxMapBytes` | 32 MiB | The largest map file read for its court |
+
+## On the match page
+
+A match with a replay has a Replay section (`features/matches/matchReplay`): a flat view of the court from above, and
+a 3D one (three.js, loaded when it is turned to). Both draw the same replay file (`GET matches/{matchID}/replay`) at
+one moment, moved by the same timeline, and the court's marks from the match's details (`replay.court`). The 3D view
+shows a figure for each player; "Show Spartans" stands the rendered Spartan of each player who has one in its place
+(their profile's model, with its textures made small).

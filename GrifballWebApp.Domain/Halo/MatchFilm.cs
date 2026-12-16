@@ -160,6 +160,20 @@ public class MatchFilm
         ReplayError = unsupported ? null : Shorten(error!, MaxErrorLength);
     }
 
+    /// <summary>
+    /// The court the match was played on (<paramref name="court"/>: the decoder's court file for the replay's map, as
+    /// JSON), for the replay viewers to draw. Given once the map's own file has been read; a replay keeps its court.
+    /// </summary>
+    public void GiveCourt(string court)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(court);
+        if (court.Length > MatchReplay.MaxCourtLength)
+            throw new ArgumentException($"A court is at most {MatchReplay.MaxCourtLength} characters", nameof(court));
+        if (Replay is null)
+            throw new InvalidOperationException($"Match {MatchID} has no replay to give a court");
+        Replay.SetCourt(court);
+    }
+
     private void Keep(DateTime now, FilmFacts facts, IEnumerable<FilmChunk> chunks)
     {
         ArgumentNullException.ThrowIfNull(facts);
@@ -274,6 +288,8 @@ public class MatchReplay
 {
     /// <summary>How <see cref="Content"/> is compressed: the Content-Encoding it is served with.</summary>
     public const string ContentEncoding = "br";
+    /// <summary>The longest a court's JSON is kept (a Grifball court's is under a kilobyte).</summary>
+    public const int MaxCourtLength = 16000;
 
     /// <summary>For EF.</summary>
     private MatchReplay() { }
@@ -287,12 +303,17 @@ public class MatchReplay
 
     internal void Replace(int format, byte[] content, int length, Guid? mapAssetID, Guid? mapVersionID)
     {
+        // Another map (a newer decoder read the film's map differently) has another court
+        if (mapAssetID != MapAssetID || mapVersionID != MapVersionID)
+            Court = null;
         Format = format;
         Content = content;
         Length = length;
         MapAssetID = mapAssetID;
         MapVersionID = mapVersionID;
     }
+
+    internal void SetCourt(string court) => Court = court;
 
     public Guid MatchID { get; private set; }
     /// <summary>The replay file's format version, as the decoder wrote it: a viewer refuses one it doesn't know.</summary>
@@ -304,6 +325,9 @@ public class MatchReplay
     /// <summary>The map the match was played on, as the film names it: its asset and that asset's version.</summary>
     public Guid? MapAssetID { get; private set; }
     public Guid? MapVersionID { get; private set; }
+    /// <summary>The court the map is (its goals, where the ball starts, each team's spawns), as the decoder reads it
+    /// from the map's own file: JSON. Null until that file has been read, and for a map that could not be.</summary>
+    public string? Court { get; private set; }
 
     public MatchFilm Film { get; private set; } = null!;
 }

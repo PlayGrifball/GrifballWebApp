@@ -15,7 +15,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261215224116_MatchFilms";
+    public override string LastMigrationId => "20261216004853_MatchReplayCourt";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2221,6 +2221,11 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("BLOB");
 
+                b.Property<string>("Court")
+                    .HasMaxLength(16000)
+                    .HasColumnType("TEXT")
+                    .UseCollation("NOCASE");
+
                 b.Property<int>("Format")
                     .HasColumnType("INTEGER");
 
@@ -2234,6 +2239,8 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                     .HasColumnType("TEXT");
 
                 b.HasKey("MatchID");
+
+                b.HasIndex("MapAssetID", "MapVersionID");
 
                 b.ToTable("MatchReplays", "Infinite");
             });

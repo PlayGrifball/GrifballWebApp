@@ -189,7 +189,7 @@ describe('MatchDetailsComponent', () => {
   });
 
   it('offers the replay of a match that has one, under the sides\' names, and none otherwise', async () => {
-    httpMock.expectOne(URL).flush(apiMatch({ replay: { format: 1, decodedAt: '2026-10-30T23:40:00Z' } }));
+    httpMock.expectOne(URL).flush(apiMatch({ replay: { format: 1, decodedAt: '2026-10-30T23:40:00Z', court: null } }));
     await fixture.whenStable();
     fixture.detectChanges();
 

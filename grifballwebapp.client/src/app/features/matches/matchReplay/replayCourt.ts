@@ -1,5 +1,5 @@
 import { HudColors, withAlpha } from '@shared/charts/hudColors';
-import { looseBallAt, momentsAt, PlayerMoment, Replay } from './replayFile';
+import { looseBallAt, momentsAt, PlayerMoment, Replay, ReplayCourt } from './replayFile';
 
 /** How the court sits on the canvas: feet to pixels, x to the right and y up the page. */
 export interface CourtView {
@@ -63,6 +63,29 @@ export function teamColor(colors: HudColors, team: number | null): string {
 /** A marker's radius for a court drawn at this scale: about a Spartan's reach, never too small to see. */
 export function markerRadius(view: CourtView): number {
   return Math.max(6, Math.min(13, view.scale * 3.2));
+}
+
+/** The court's own marks: each team's goal in its color, and where the ball starts. */
+function drawMarks(ctx: CanvasRenderingContext2D, view: CourtView, court: ReplayCourt, colors: HudColors): void {
+  for (const goal of court.goals) {
+    const [x, y] = toCanvas(view, goal.x, goal.y);
+    const radius = Math.max(7, goal.radius * view.scale);
+    ctx.fillStyle = withAlpha(teamColor(colors, goal.team), 0.45);
+    ctx.strokeStyle = teamColor(colors, goal.team);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.stroke();
+  }
+  if (court.ball) {
+    const [x, y] = toCanvas(view, court.ball.x, court.ball.y);
+    ctx.strokeStyle = withAlpha(colors.gold, 0.7);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(x, y, Math.max(5, view.scale * 3), 0, 2 * Math.PI);
+    ctx.stroke();
+  }
 }
 
 function drawFloor(ctx: CanvasRenderingContext2D, view: CourtView, replay: Replay, colors: HudColors): void {
@@ -182,11 +205,16 @@ function drawDeaths(ctx: CanvasRenderingContext2D, view: CourtView, replay: Repl
   }
 }
 
-/** The court at a tick: the floor, recent deaths, the loose ball, then everyone alive, the picked player last (on top). */
-export function drawCourt(ctx: CanvasRenderingContext2D, width: number, height: number, replay: Replay, tick: number, colors: HudColors, options: CourtOptions): void {
+/**
+ * The court at a tick: the floor and its marks (when the map's court is known), recent deaths, the loose ball, then
+ * everyone alive, the picked player last (on top).
+ */
+export function drawCourt(ctx: CanvasRenderingContext2D, width: number, height: number, replay: Replay, tick: number, colors: HudColors, options: CourtOptions,
+  court: ReplayCourt | null = null): void {
   const view = fitCourt(replay, width, height);
   ctx.clearRect(0, 0, width, height);
   drawFloor(ctx, view, replay, colors);
+  if (court) drawMarks(ctx, view, court, colors);
   drawDeaths(ctx, view, replay, tick, colors);
 
   const ball = looseBallAt(replay, tick);

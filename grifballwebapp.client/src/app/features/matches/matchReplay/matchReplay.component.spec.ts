@@ -13,6 +13,8 @@ describe('MatchReplayComponent', () => {
   let component: MatchReplayComponent;
   let http: HttpTestingController;
 
+  /** The court each 3D scene was made with. */
+  const sceneCourts: unknown[] = [];
   /** The 3D scenes made, each recording what it was asked. */
   let scenes: jasmine.SpyObj<ReplayScene>[];
   /** Tells the newest scene's maker that the browser took its WebGL away. */
@@ -30,8 +32,9 @@ describe('MatchReplayComponent', () => {
         provideHttpClientTesting(),
         {
           provide: REPLAY_SCENE,
-          useValue: async (_canvas: HTMLCanvasElement, _replay: unknown, _colors: unknown, lost: () => void) => {
+          useValue: async (_canvas: HTMLCanvasElement, _replay: unknown, court: unknown, _colors: unknown, lost: () => void) => {
             await whenMade;
+            sceneCourts.push(court);
             const scene = jasmine.createSpyObj<ReplayScene>('ReplayScene', ['show', 'look', 'spartan', 'dispose']);
             scene.spartan.and.resolveTo(true);
             scenes.push(scene);
@@ -250,6 +253,16 @@ describe('MatchReplayComponent', () => {
     fixture.detectChanges();
     expect(scenes[0].dispose).toHaveBeenCalledTimes(1);
     expect(element().querySelector('canvas.mr-court')).not.toBeNull();
+  });
+
+  it('draws the court\'s own marks in both views when the match\'s details carry its court', async () => {
+    const court = { goals: [{ team: 0, x: -140, y: 0, z: 499.8, radius: 5 }], ball: { x: 0, y: 0, z: 499.8 }, spawns: [] };
+    fixture.componentRef.setInput('courtMarks', court);
+    await load();
+
+    await to3d();
+
+    expect(sceneCourts.at(-1)).toEqual(court);
   });
 
   it('moves the 3D view with the slider, and holds its camera as asked, on the player picked', async () => {

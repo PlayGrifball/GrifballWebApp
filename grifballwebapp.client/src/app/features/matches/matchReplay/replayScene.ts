@@ -2,7 +2,7 @@ import { inject, InjectionToken } from '@angular/core';
 import { AppLog } from '@core/telemetry/appLog';
 import { HudColors } from '@shared/charts/hudColors';
 import { applyEnergySwords, boundsOf, keepInView, PHONE_WIDTH, releaseModel, SceneGraphicsFactory, shrinkTextures, webglGraphics } from '../../players';
-import { PlayerMoment, Replay } from './replayFile';
+import { PlayerMoment, Replay, ReplayCourt } from './replayFile';
 import { teamColor } from './replayCourt';
 
 type Three = typeof import('three');
@@ -56,7 +56,7 @@ export interface ReplayScene {
 }
 
 /** Makes the scene; `lost` is called if the browser takes the canvas's WebGL away (out of GPU memory, say). */
-export type ReplaySceneFactory = (canvas: HTMLCanvasElement, replay: Replay, colors: HudColors, lost: () => void) => Promise<ReplayScene>;
+export type ReplaySceneFactory = (canvas: HTMLCanvasElement, replay: Replay, court: ReplayCourt | null, colors: HudColors, lost: () => void) => Promise<ReplayScene>;
 
 /**
  * three.js is loaded here, on first use, so only a replay watched in 3D pays for it. Drawn with WebGL unless other
@@ -65,6 +65,7 @@ export type ReplaySceneFactory = (canvas: HTMLCanvasElement, replay: Replay, col
 export const createReplayScene = async (
   canvas: HTMLCanvasElement,
   replay: Replay,
+  court: ReplayCourt | null,
   colors: HudColors,
   lost: () => void,
   log: Pick<AppLog, 'warn'>,
@@ -137,6 +138,24 @@ export const createReplayScene = async (
       end.position.set(x, 0.01, center.z);
       scene.add(end);
     }
+  }
+
+  // The court's own marks, when its map was read: each team's goal as a plate in its color, and where the ball starts
+  for (const goal of court?.goals ?? []) {
+    const [x, , z] = toScene(replay, goal.x, goal.y, null);
+    const plate = new THREE.Mesh(keep(new THREE.CircleGeometry(Math.max(goal.radius * metersPerFoot, 1), 40)), flat(teamColor(colors, goal.team), 0.75));
+    plate.name = `goal-${goal.team}`;
+    plate.rotation.x = -Math.PI / 2;
+    plate.position.set(x, 0.05, z);
+    scene.add(plate);
+  }
+  if (court?.ball) {
+    const [x, , z] = toScene(replay, court.ball.x, court.ball.y, null);
+    const stand = new THREE.Mesh(keep(new THREE.RingGeometry(0.55, 0.75, 32)), flat(colors.gold, 0.8));
+    stand.name = 'ball-stand';
+    stand.rotation.x = -Math.PI / 2;
+    stand.position.set(x, 0.05, z);
+    scene.add(stand);
   }
 
   // One group a player: a ring on the floor in the team's color, a figure (until their Spartan stands in), their name
@@ -389,6 +408,6 @@ export const REPLAY_SCENE = new InjectionToken<ReplaySceneFactory>('REPLAY_SCENE
   providedIn: 'root',
   factory: (): ReplaySceneFactory => {
     const log = inject(AppLog);
-    return (canvas, replay, colors, lost) => createReplayScene(canvas, replay, colors, lost, log);
+    return (canvas, replay, court, colors, lost) => createReplayScene(canvas, replay, court, colors, lost, log);
   },
 });

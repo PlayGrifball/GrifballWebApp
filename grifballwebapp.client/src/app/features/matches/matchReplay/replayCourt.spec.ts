@@ -88,6 +88,21 @@ describe('replayCourt', () => {
     expect([fills(0), fills(1), fills(null)]).toEqual([2, 2, 0]);
   });
 
+  it('draws each team\'s goal and where the ball starts when the court is known', () => {
+    const plain = context();
+    drawCourt(plain, 1000, 800, replay, 700, colors, { names: false, trails: false, selected: null });
+    const marked = context();
+    drawCourt(marked, 1000, 800, replay, 700, colors, { names: false, trails: false, selected: null },
+      { goals: [{ team: 0, x: -140, y: 0, z: 499.8, radius: 5 }, { team: 1, x: 140, y: 0, z: 499.8, radius: 5 }], ball: { x: 0, y: 0, z: 499.8 }, spawns: [] });
+    const goalsOnly = context();
+    drawCourt(goalsOnly, 1000, 800, replay, 700, colors, { names: false, trails: false, selected: null }, { goals: [{ team: 0, x: -140, y: 0, z: 499.8, radius: 5 }], ball: null, spawns: [] });
+    const arcs = (ctx: CanvasRenderingContext2D) => (ctx.arc as jasmine.Spy).calls.count();
+
+    // Two goals and the ball's start; then one goal and no start
+    expect(arcs(marked)).toBe(arcs(plain) + 3);
+    expect(arcs(goalsOnly)).toBe(arcs(plain) + 1);
+  });
+
   it('marks a death where it happened for a few seconds, and draws the loose ball', () => {
     const before = context();
     drawCourt(before, 1000, 800, replay, 1190, colors, { names: false, trails: false, selected: null });

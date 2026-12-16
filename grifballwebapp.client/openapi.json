@@ -18228,6 +18228,7 @@
       },
       "MatchDetailsReplayDto": {
         "required": [
+          "court",
           "decodedAt",
           "format"
         ],
@@ -18240,6 +18241,15 @@
           "decodedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "court": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MatchReplayCourtDto"
+              }
+            ],
+            "description": "The court the match was played on, read from the map's own file; null until it has been read.",
+            "nullable": true
           }
         },
         "additionalProperties": false,
@@ -18398,6 +18408,129 @@
         },
         "additionalProperties": false,
         "description": "brackets-model's MatchGame extends MatchResults (status, opponent1, opponent2), like Match."
+      },
+      "MatchReplayCourtDto": {
+        "required": [
+          "ball",
+          "goals",
+          "spawns"
+        ],
+        "type": "object",
+        "properties": {
+          "goals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MatchReplayGoalDto"
+            }
+          },
+          "ball": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MatchReplaySpotDto"
+              }
+            ],
+            "nullable": true
+          },
+          "spawns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MatchReplaySpawnDto"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "A Grifball court, in the replay's feet (x and y the ground, z up): each team's goal, where the ball starts,\n            and the spawn points a team owns."
+      },
+      "MatchReplayGoalDto": {
+        "required": [
+          "radius",
+          "team",
+          "x",
+          "y",
+          "z"
+        ],
+        "type": "object",
+        "properties": {
+          "team": {
+            "type": "integer",
+            "description": "Infinite's team ID: 0 or 1.",
+            "format": "int32"
+          },
+          "x": {
+            "type": "number",
+            "format": "double"
+          },
+          "y": {
+            "type": "number",
+            "format": "double"
+          },
+          "z": {
+            "type": "number",
+            "format": "double"
+          },
+          "radius": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false,
+        "description": "A team's goal: the plate at its own end, where the other team scores."
+      },
+      "MatchReplaySpawnDto": {
+        "required": [
+          "initial",
+          "team",
+          "x",
+          "y",
+          "z"
+        ],
+        "type": "object",
+        "properties": {
+          "team": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "x": {
+            "type": "number",
+            "format": "double"
+          },
+          "y": {
+            "type": "number",
+            "format": "double"
+          },
+          "z": {
+            "type": "number",
+            "format": "double"
+          },
+          "initial": {
+            "type": "boolean",
+            "description": "One of the match's first spawns, not one after a death."
+          }
+        },
+        "additionalProperties": false
+      },
+      "MatchReplaySpotDto": {
+        "required": [
+          "x",
+          "y",
+          "z"
+        ],
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number",
+            "format": "double"
+          },
+          "y": {
+            "type": "number",
+            "format": "double"
+          },
+          "z": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
       },
       "MatchedSide": {
         "enum": [
