@@ -151,7 +151,8 @@ public sealed class FilmChunkDownloader(HttpClient http) : IFilmChunkDownloader
         if (response.Content.Headers.ContentLength > maxBytes)
             throw new InvalidOperationException($"The map file is larger than {maxBytes} bytes");
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
-        using var buffer = new MemoryStream();
+        // The size it says, when it says: a buffer that grows by doubling leaves a copy of the file behind at each step
+        using var buffer = new MemoryStream(response.Content.Headers.ContentLength is > 0 and var announced ? (int)announced : 0);
         var chunk = new byte[64 * 1024];
         int read;
         while ((read = await stream.ReadAsync(chunk, ct)) > 0)
@@ -162,7 +163,8 @@ public sealed class FilmChunkDownloader(HttpClient http) : IFilmChunkDownloader
         }
         if (buffer.Length == 0)
             throw new InvalidOperationException("The map file is empty");
-        return buffer.ToArray();
+        // Exactly as large as announced: the buffer is the file, no second copy
+        return buffer.TryGetBuffer(out var whole) && whole.Offset == 0 && whole.Count == whole.Array!.Length ? whole.Array : buffer.ToArray();
     }
 
     public async Task<byte[]> DownloadAsync(Uri url, int size, CancellationToken ct)

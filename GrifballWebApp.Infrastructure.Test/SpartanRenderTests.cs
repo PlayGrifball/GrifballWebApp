@@ -239,6 +239,21 @@ public class SpartanRenderTests : SqliteContextFixture
     }
 
     [Test]
+    public async Task ARendersFiles_AreNotHeldByTheContext_OnceTheyAreKept()
+    {
+        var (userId, _) = await UserAsync(Choice);
+
+        await Source().RunAsync();
+
+        // Tens of megabytes of models and pictures are not kept for the rest of the run, nor the next user's
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Context.ChangeTracker.Entries<UserSpartanFile>(), Is.Empty);
+            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(3));
+        }
+    }
+
+    [Test]
     public async Task AUsersChoice_IsRenderedInTheNeutralStance_ThreeFiles_AndKept()
     {
         var (userId, _) = await UserAsync(Choice);

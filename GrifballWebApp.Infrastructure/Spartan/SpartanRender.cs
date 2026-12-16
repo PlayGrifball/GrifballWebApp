@@ -260,6 +260,8 @@ public sealed class SpartanRenderSource(
         foreach (var (name, file) in files)
             context.UserSpartanFiles.Add(new UserSpartanFile { UserId = render.UserId, Name = name, ContentType = file.ContentType, Content = file.Content });
         await context.SaveChangesAsync(ct);
+        // The files are a model and pictures, megabytes: not held for the rest of the run
+        DetachFiles(render.UserId);
 
         // A choice made while this rendered asks again: the update only finishes the request this render began from
         var renderedAt = time.GetUtcNow().UtcDateTime;
@@ -295,6 +297,11 @@ public sealed class SpartanRenderSource(
     private async Task DeleteFilesAsync(int userId, CancellationToken ct)
     {
         await context.UserSpartanFiles.Where(f => f.UserId == userId).ExecuteDeleteAsync(ct);
+        DetachFiles(userId);
+    }
+
+    private void DetachFiles(int userId)
+    {
         foreach (var tracked in context.ChangeTracker.Entries<UserSpartanFile>().Where(e => e.Entity.UserId == userId).ToList())
             tracked.State = EntityState.Detached;
     }
