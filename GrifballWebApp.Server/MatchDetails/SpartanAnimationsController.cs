@@ -1,6 +1,7 @@
 using GrifballWebApp.Infrastructure.HaloInfinite;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Net.Http.Headers;
 
 namespace GrifballWebApp.Server.MatchDetails;
 
@@ -10,7 +11,9 @@ public class SpartanAnimationsController(ISpartanAnimations animations) : Contro
     /// <summary>
     /// The game's own Spartan clips for a weapon class (<c>hammer</c>, <c>sword</c> or <c>ball</c>): a GLB of animations
     /// alone, the same for every Spartan, which the replay's theater view plays on the players' models. 404 for another
-    /// class; 503 while the render service has none to give (asked again shortly).
+    /// class; 503 while the render service has none to give (asked again shortly). The file carries an ETag (a browser
+    /// that has it is told so, and keeps its copy) and is kept only a few minutes without asking, so a new set of clips
+    /// reaches every viewer soon after the render service makes it.
     /// </summary>
     [AllowAnonymous]
     [HttpGet("spartan-animations/{weaponClass}", Name = "GetSpartanAnimations")]
@@ -26,7 +29,7 @@ public class SpartanAnimationsController(ISpartanAnimations animations) : Contro
             Response.Headers.RetryAfter = "30";
             return this.Refusal(StatusCodes.Status503ServiceUnavailable, "The clips are not ready yet");
         }
-        Response.Headers.CacheControl = "public, max-age=86400";
-        return File(file, "model/gltf-binary");
+        Response.Headers.CacheControl = "public, max-age=300";
+        return File(file.Bytes, "model/gltf-binary", lastModified: null, entityTag: new EntityTagHeaderValue($"\"{file.Version}\""));
     }
 }

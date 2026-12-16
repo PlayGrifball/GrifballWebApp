@@ -5,6 +5,7 @@ import { MatchReplayStore, ReplayUser } from './matchReplay.store';
 import { clock, lifeAt, looseBallAt, momentsAt, recentKills, Replay, ReplayCourt, ReplayKill, ReplayPlayer, scoreAt } from './replayFile';
 import { courtAspect, drawCourt } from './replayCourt';
 import { CameraMode, REPLAY_SCENE, ReplayScene } from './replayScene';
+import { WeaponClass } from './replayAnimation';
 
 /** How fast the replay can play, times real time. */
 export const replaySpeeds = [0.5, 1, 2, 4] as const;
@@ -234,13 +235,7 @@ export class MatchReplayComponent {
     effect(() => {
       const scene = this.scene();
       if (!scene || this.view() !== 'theater') return;
-      void (async () => {
-        for (const weapon of ['hammer', 'ball', 'sword'] as const) {
-          // A scene let go of meanwhile (the view turned from) asks for no more
-          if (untracked(this.scene) !== scene) return;
-          await scene.animations(weapon, `/api/spartan-animations/${weapon}`);
-        }
-      })();
+      void this.loadClips(scene);
     });
 
     // In the theater, the map's real court in place of the plain floor
@@ -284,6 +279,41 @@ export class MatchReplayComponent {
       }, { injector: this.injector });
       this.destroyRef.onDestroy(() => { watch.destroy(); observer.disconnect(); });
     });
+  }
+
+  /**
+   * Gives a scene each weapon class's clips, asking again (after the wait the server names) for those it has none of
+   * yet, for as long as the scene is the one shown: a scene let go of (the view turned from) asks for no more.
+   */
+  private async loadClips(scene: ReplayScene): Promise<void> {
+    const shown = () => untracked(this.scene) === scene;
+    let wanted: WeaponClass[] = ['hammer', 'ball', 'sword'];
+    while (wanted.length > 0) {
+      const later: WeaponClass[] = [];
+      let wait = 0;
+      for (const weapon of wanted) {
+        if (!shown()) return;
+        const answer = await this.store.clips(weapon);
+        if (typeof answer === 'number') {
+          later.push(weapon);
+          wait = Math.max(wait, answer);
+        } else if (answer && shown()) {
+          await this.giveClips(scene, weapon, answer);
+        }
+      }
+      wanted = later;
+      if (wanted.length > 0) await new Promise(resolve => setTimeout(resolve, wait * 1000));
+    }
+  }
+
+  /** Hands a scene a file of clips, by an address of its own for as long as the scene reads it. */
+  private async giveClips(scene: ReplayScene, weapon: WeaponClass, file: Blob): Promise<void> {
+    const url = URL.createObjectURL(file);
+    try {
+      await scene.animations(weapon, url);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
   }
 
   /** Plays, pauses, or plays again from the start when the replay has run out. */
