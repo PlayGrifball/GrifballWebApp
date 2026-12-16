@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { AppLog } from '@core/telemetry/appLog';
 import { DEFAULT_HUD_COLORS } from '@shared/charts/hudColors';
-import { fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl } from '@shared/testing/spartanModels';
+import { fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
 import type { Object3D, PerspectiveCamera, Scene } from 'three';
 import { momentsAt, readReplay } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
@@ -416,6 +416,22 @@ it('poses a Spartan with the game\'s own clips once they are in, and shows the w
     expect(named('goal-0').position.y).toBeCloseTo(0.05, 5);
     scene.dispose();
   });
+
+  for (const { screen, width, kept } of [
+    { screen: 'a desktop', width: 1200, kept: 512 },
+    { screen: 'a phone', width: 390, kept: 256 },
+  ]) {
+    it(`scales the real court\'s pictures down to ${kept} on ${screen}: a whole map has hundreds of them`, async () => {
+      spyOnProperty(window, 'innerWidth').and.returnValue(width);
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+
+      expect(await scene.court(texturedTriangle(1024))).toBeTrue();
+
+      const mesh = named('real-court').children[0] as unknown as { material: { map: { image: { width: number } } } };
+      expect(mesh.material.map.image.width).toBe(kept);
+      scene.dispose();
+    });
+  }
 
   it('hides a wall of the real court that stands between the camera and the court, and shows it again from above', async () => {
     // The triangle as a wall 3 m high on the near side of the middle, at the floor's height in the film

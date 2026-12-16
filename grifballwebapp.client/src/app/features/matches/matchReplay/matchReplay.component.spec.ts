@@ -451,6 +451,33 @@ describe('MatchReplayComponent', () => {
     expect(text('.mr-spartans')).toBe('0 of 2 players shown as their Spartan');
   });
 
+  it('makes the theater again on the plain court when the map\'s real court costs it its graphics, and only once', async () => {
+    fixture.componentRef.setInput('courtModel', '/api/maps/a/b/court-model');
+    await load();
+    button('Theater').click();
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve));
+    fixture.detectChanges();
+    expect(scenes[0].court).toHaveBeenCalledTimes(1);
+
+    loseScene();
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve));
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve));
+    fixture.detectChanges();
+
+    // A new canvas, a new scene, and no court asked of it
+    expect(element().querySelector('[role=alert]')).toBeNull();
+    expect(scenes).toHaveSize(2);
+    expect(scenes[1].court).not.toHaveBeenCalled();
+    expect(text('.mr-court-dropped')).toContain('shown on the plain court');
+    // Lost again, there is nothing lighter to fall back to
+    loseScene();
+    fixture.detectChanges();
+    expect(text('[role=alert]')).toContain('no graphics memory');
+  });
+
   it('says so when the 3D view runs out of graphics memory, and turns back to the flat view', async () => {
     await load();
     await to3d();

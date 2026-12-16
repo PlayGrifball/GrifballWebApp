@@ -68,6 +68,9 @@ const followSpartan = [3.2, 6.5] as const;
 const flySpeed = 14;
 /** A Spartan's textures are kept at most this large a side: eight of them share the scene (smaller on a phone). */
 const spartanTexture = 256;
+/** The largest side of a picture of the real court, in pixels: smaller on a phone. */
+const courtTexture = 512;
+const courtTextureOnPhone = 256;
 const spartanTextureOnPhone = 128;
 
 /** A film position (feet; x and y the ground, z up) as a scene position (meters; y up, the film's +y into the screen). */
@@ -589,6 +592,9 @@ export const createReplayScene = async (
     async court(url) {
       try {
         const model = (await loader.loadAsync(url)).scene;
+        // A whole map has a couple of hundred pictures: at the size they come in they are hundreds of megabytes of
+        // graphics memory, more than a phone has
+        if (!disposed) await shrinkTextures(THREE, model, window.innerWidth < PHONE_WIDTH ? courtTextureOnPhone : courtTexture, log);
         if (disposed) {
           releaseModel(THREE, scene, model);
           return false;
