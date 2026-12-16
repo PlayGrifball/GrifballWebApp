@@ -312,32 +312,47 @@ describe('createReplayScene', () => {
     scene.dispose();
   });
 
-  it('poses a Spartan with the game\'s own clips once they are in, and shows the weapon they are for in its hands', async () => {
-    const file = (url: string) => JSON.parse(atob(url.split(',')[1]));
+it('poses a Spartan with the game\'s own clips once they are in, and shows the weapon they are for in its hands', async () => {
+    const read = (url: string) => JSON.parse(atob(url.split(',')[1]));
     const address = (gltf: unknown) => 'data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf));
     // A Spartan: a hammer its own "Ruthless War Club" clip shows (moves, here), and one bone
-    const model = file(triangleWith('Ruthless War Club'));
+    const model = read(triangleWith('Ruthless War Club'));
     model.nodes = [{ mesh: 0, name: 'hammer' }, { name: 'b_pelvis' }];
     model.scenes[0].nodes = [0, 1];
-    // The game's clips: an idle that puts that bone 5 m along
-    const clips = file(triangleWith('combat:hammer:idle'));
+    // The game's clips, each putting that bone 5 m along: an idle (the file says nothing of it), a run and a swing
+    const clips = read(triangleWith('combat:hammer:idle'));
     clips.nodes[0].name = 'b_pelvis';
-    clips.animations[0].extras = { speed: 0, layer: 'base' };
-    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+    const [idle] = clips.animations;
+    clips.animations = [idle, { ...idle, name: 'combat:hammer:locomote_run_front', extras: { speed: 6, layer: 'base' } },
+      { ...idle, name: 'combat:hammer:melee_lunge', extras: { layer: 'replacement' } }];
+    const ballClips = read(triangleWith('combat:ball:idle'));
+    ballClips.nodes[0].name = 'b_pelvis';
+    // Ana stands until tick 900 (swinging at 700), then runs 18 ft a second along +x, aiming that way; she has the ball 900 to 1100
+    const file = sampleReplayFile();
+    file.lives[0] = { player: 0, t: [600, 300, 300], x: [0, 0, 1800], y: [0, 0, 0], yaw: [0, 0, 0] };
+    file.actions.melee = [[700, 0]];
+    const acting = readReplay(file);
+    const scene = await createReplayScene(sized(), acting, null, colors, none, log(), graphics);
     expect(await scene.spartan(0, address(model))).toBeTrue();
     const part = (name: string) => named('player-0').getObjectByName(name)!;
 
     // Until the clips are in, it stands as its model has it
-    scene.show(momentsAt(replay, 1200), null);
+    scene.show(momentsAt(acting, 650), null);
     expect([part('b_pelvis').position.x, part('hammer').position.x]).toEqual([0, 0]);
 
     expect(await scene.animations('hammer', address(clips))).toBeTrue();
-    scene.show(momentsAt(replay, 1200), null);
+    scene.show(momentsAt(acting, 650), null);
     expect(part('b_pelvis').position.x).toBeCloseTo(5, 5);
     expect(part('hammer').position.x).toBeCloseTo(5, 5);
-    // The same again the next moment: nothing is started twice
-    scene.show(momentsAt(replay, 1210), null);
-    expect(part('b_pelvis').position.x).toBeCloseTo(5, 5);
+    // Through a swing, running (with the ball: no clips of its own yet, so the hammer's), and back again: one pose each time
+    for (const tick of [720, 1000, 1150, 650]) {
+      scene.show(momentsAt(acting, tick), null);
+      expect(part('b_pelvis').position.x).withContext(`tick ${tick}`).toBeCloseTo(5, 5);
+    }
+    // With the ball's own clips in, a carrier's hands hold no weapon: the hammer goes back to where the model has it
+    expect(await scene.animations('ball', address(ballClips))).toBeTrue();
+    scene.show(momentsAt(acting, 1000), null);
+    expect(part('hammer').position.x).toBe(0);
     scene.dispose();
   });
 

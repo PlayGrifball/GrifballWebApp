@@ -106,7 +106,9 @@ export function animationLayers(weapon: WeaponClass, facts: ReadonlyMap<string, 
   /** Where a moving clip is: as far through its stride as the ground covered says, so feet stay where they land. */
   const stride = (fact: ClipFacts) => fact.speed > 0 ? (motion.walked / fact.speed) % fact.duration : motion.seconds % fact.duration;
 
-  const thrust = motion.thrust !== null && motion.thrust >= 0 && motion.thrust < thrustSeconds ? ramp(thrustSeconds - motion.thrust, 0, thrustOut) : 0;
+  // How much of a thrust's clip is still to play; none when they have not thrust lately
+  const thrustLeft = motion.thrust !== null && motion.thrust >= 0 && motion.thrust < thrustSeconds ? thrustSeconds - motion.thrust : 0;
+  const thrust = ramp(thrustLeft, 0, thrustOut);
   const air = ramp(motion.height, floorBelow, airFrom) * (1 - thrust);
   const ground = (1 - ramp(motion.height, floorBelow, airFrom)) * (1 - thrust);
   const moving = ramp(motion.speed, standBelow, moveFrom);
@@ -120,7 +122,7 @@ export function animationLayers(weapon: WeaponClass, facts: ReadonlyMap<string, 
     add(named('combat', `locomote_walk_${direction}`), ground * moving * (1 - sprint) * (1 - run) * share, stride);
   }
   add(named('combat', 'airborne_arc'), air, () => motion.jump ?? midAir);
-  add(named('combat', `dodge_${thrustWay(motion.direction)}`), thrust, () => motion.thrust ?? 0);
+  add(named('combat', `dodge_${thrustWay(motion.direction)}`), thrust, () => thrustSeconds - thrustLeft);
 
   const since = motion.swing;
   if (since !== null && since >= 0 && since < swingShown) {

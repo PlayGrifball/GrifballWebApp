@@ -432,8 +432,8 @@ export const createReplayScene = async (
     hold(actor, used);
     const now = new Set<AnimationAction>();
     for (const layer of layers) {
-      const clip = set.clips.get(layer.clip);
-      if (!clip) continue;
+      // Every clip there are facts for is in the set: they were read together
+      const clip = set.clips.get(layer.clip) as AnimationClip;
       let action = actor.actions.get(clip);
       if (!action) {
         action = actor.mixer.clipAction(clip);
@@ -557,9 +557,9 @@ export const createReplayScene = async (
         const clips = new Map<string, AnimationClip>();
         const facts = new Map<string, ClipFacts>();
         // What the file says of each clip is beside it in the file (its "extras"), in the clips' own order
-        const described = (gltf.parser.json as { animations?: { name?: string, extras?: Record<string, unknown> }[] }).animations ?? [];
+        const described = (gltf.parser.json as { animations: { extras?: Record<string, unknown> }[] }).animations;
         gltf.animations.forEach((clip, index) => {
-          const extras = described[index]?.extras ?? {};
+          const extras = described[index].extras ?? {};
           clips.set(clip.name, clip);
           facts.set(clip.name, {
             duration: clip.duration,

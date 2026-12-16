@@ -78,6 +78,12 @@ describe('animationLayers', () => {
     expect(layers({ swing: swingShown }).map(l => l.clip)).toEqual(['combat:hammer:idle']);
   });
 
+  it('keeps a moving clip the file gives no speed for in step with the film instead', () => {
+    const [run] = layers({ speed: 6, walked: 9, seconds: 12.5 }, new Map([['combat:hammer:locomote_run_front', whole(0.8)]]));
+
+    expect(run.time).toBeCloseTo(12.5 % 0.8, 6);
+  });
+
   it('holds a clip of a single pose at its start', () => {
     expect(layers({}, new Map([['combat:hammer:idle', whole(0)]]))).toEqual([{ clip: 'combat:hammer:idle', weight: 1, time: 0, replacement: false }]);
   });

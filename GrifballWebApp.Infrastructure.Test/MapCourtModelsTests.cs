@@ -528,6 +528,7 @@ public class MapCourtModelsTests : SqliteContextFixture
         var animations = Animations(server, cache);
 
         var first = await animations.GetAsync("hammer", CancellationToken.None);
+        var ball = await animations.GetAsync("ball", CancellationToken.None);
         var again = await animations.GetAsync("hammer", CancellationToken.None);
         var other = await animations.GetAsync("rifle", CancellationToken.None);
 
@@ -536,7 +537,8 @@ public class MapCourtModelsTests : SqliteContextFixture
             Assert.That(Convert.ToHexString(first!), Is.EqualTo("676C5446"));
             Assert.That(again, Is.SameAs(first));
             Assert.That(other, Is.Null, "Not a class there are clips for: not asked");
-            Assert.That(server.Requests.Select(r => r.Path), Is.EqualTo(new List<string> { "/spartan-animations/hammer" }));
+            Assert.That(ball, Is.Not.Null);
+            Assert.That(server.Requests.Select(r => r.Path), Is.EqualTo(new List<string> { "/spartan-animations/hammer", "/spartan-animations/ball" }));
         }
     }
 
