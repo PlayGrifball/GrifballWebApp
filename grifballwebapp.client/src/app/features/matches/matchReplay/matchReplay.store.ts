@@ -25,10 +25,16 @@ export interface ReplaySpartan {
   url: string,
 }
 
-/** The render's time is in the address, so a new render is not shown from the cache of an old one. */
-const modelUrl = (userID: number, renderedAt: string | null): string => {
+/**
+ * The address of a Spartan's model for the theater: its light version when the render has one (several stand on the
+ * court at once), else the full model; null when it has no model. The render's time is in the address, so a new
+ * render is not shown from the cache of an old one.
+ */
+export const theaterModelUrl = (userID: number, files: readonly string[], renderedAt: string | null): string | null => {
+  const name = ['glb-lite', 'glb'].find(model => files.includes(model));
+  if (!name) return null;
   const version = renderedAt ? '?v=' + encodeURIComponent(renderedAt) : '';
-  return `/api/users/${userID}/spartan/glb${version}`;
+  return `/api/users/${userID}/spartan/${name}${version}`;
 };
 
 /** What the viewer shows: loading, the replay, or that it could not be loaded or read. */
@@ -61,7 +67,10 @@ export class MatchReplayStore {
     params: () => this.spartanUsers.value(),
     stream: ({ params }) => params.length === 0 ? of([]) : forkJoin(params.map(user =>
       this.profiles.getUserSpartan({ userId: user.userID }).pipe(
-        map(profile => profile.files.includes('glb') ? { xuid: user.xuid, url: modelUrl(user.userID, profile.renderedAt) } : null),
+        map(profile => {
+          const url = theaterModelUrl(user.userID, profile.files, profile.renderedAt);
+          return url ? { xuid: user.xuid, url } : null;
+        }),
         // One player's Spartan that cannot be read leaves only them a figure
         catchError(() => of(null)),
       ))).pipe(map(found => found.filter((s): s is ReplaySpartan => s !== null))),

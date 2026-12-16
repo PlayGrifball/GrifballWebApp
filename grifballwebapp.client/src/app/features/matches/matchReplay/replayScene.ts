@@ -41,6 +41,11 @@ type Vector3 = InstanceType<Three['Vector3']>;
 
 /** Meters a foot: the film's positions are feet, the scene's meters (a Spartan's model is in meters). */
 export const metersPerFoot = 0.3048;
+/** How far above and below the plain floor the real court's floor is looked for, in meters, and from how high. */
+const floorWithin = 2;
+const floorSearch = 60;
+/** How much higher a player's ring lies over the real court's floor than over the plain one, to clear it. */
+const ringLift = 0.05;
 /** A part of the real court whose top is this far (meters) above the floor stands in the way of a camera outside it. */
 const standsFrom = 0.6;
 /** How far above their feet a player is looked at, to tell what stands in the way. */
@@ -187,6 +192,9 @@ export const createReplayScene = async (
     }
   }
 
+  // What lies flat just over the floor, with the height it has over the plain one: lifted onto the real court's floor
+  // when that is shown (it is not at the plain floor's height to the centimeter)
+  const lying: { part: Object3D, over: number, atFeet: boolean }[] = [];
   // The court's own marks, when its map was read: each team's goal as a plate in its color, and where the ball starts
   for (const goal of court?.goals ?? []) {
     const [x, , z] = toScene(replay, goal.x, goal.y, null);
@@ -194,6 +202,7 @@ export const createReplayScene = async (
     plate.name = `goal-${goal.team}`;
     plate.rotation.x = -Math.PI / 2;
     plate.position.set(x, 0.05, z);
+    lying.push({ part: plate, over: 0.05, atFeet: false });
     scene.add(plate);
   }
   if (court?.ball) {
@@ -202,6 +211,7 @@ export const createReplayScene = async (
     stand.name = 'ball-stand';
     stand.rotation.x = -Math.PI / 2;
     stand.position.set(x, 0.05, z);
+    lying.push({ part: stand, over: 0.05, atFeet: false });
     scene.add(stand);
   }
 
@@ -236,6 +246,7 @@ export const createReplayScene = async (
     const carrier = new THREE.Mesh(carrierShape, gold);
     carrier.rotation.x = -Math.PI / 2;
     carrier.position.y = 0.04;
+    lying.push({ part: ring, over: 0.03, atFeet: true }, { part: carrier, over: 0.04, atFeet: true });
     carrier.name = 'carrier';
     carrier.visible = false;
     // A visor on the figure's front (+x), so the way it faces shows
@@ -605,6 +616,12 @@ export const createReplayScene = async (
         realCourt = model;
         scene.add(model);
         plain.visible = false;
+        // Where the real floor is, a little off the middle (where the ball's stand is): the marks go just over it,
+        // and the rings a little over the players' feet, which are on it
+        const down = new THREE.Raycaster(new THREE.Vector3(center.x + length * 0.2, floorSearch, center.z + depth * 0.2), new THREE.Vector3(0, -1, 0));
+        const heights = down.intersectObject(model, true).map(hit => hit.point.y).filter(y => Math.abs(y) < floorWithin);
+        const floorAt = heights.length > 0 ? Math.max(...heights) : 0;
+        for (const mark of lying) mark.part.position.y = mark.over + (mark.atFeet ? ringLift : floorAt);
         return true;
       } catch (error) {
         log.warn('A court could not be shown in the replay', { url, error: String(error) });
