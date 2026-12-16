@@ -566,7 +566,7 @@ public class SpartanRenderTests : SqliteContextFixture
         Serve("poses/p.json", stance: 77);
         await Source().RunAsync();
         // The files made before the light model existed: the key still matches, a file is not there
-        Context.UserSpartanFiles.RemoveRange(Context.UserSpartanFiles.Where(f => f.UserId == userId && f.Name == "glb-lite"));
+        Context.UserSpartanFiles.RemoveRange(await Context.UserSpartanFiles.Where(f => f.UserId == userId && f.Name == "glb-lite").ToListAsync());
         var render = await Context.UserSpartanRenders.SingleAsync();
         render.State = UserSpartanRenderState.Requested;
         await Context.SaveChangesAsync();
