@@ -78,6 +78,8 @@ export interface ReplayLife {
   z: Float64Array | null,
   /** Null when the film has no aim for the life. */
   yaw: Float64Array | null,
+  /** How far up (or, negative, down) they aim; null when the film has none for the life. */
+  pitch: Float64Array | null,
   /** How far along the ground the player has gone by each sample, in feet. */
   walked: Float64Array,
 }
@@ -136,6 +138,8 @@ export interface PlayerMoment {
   z: number | null,
   /** Which way they aim; null when the film doesn't say. */
   yaw: number | null,
+  /** How far up (negative: down) they aim, in radians; null when the film doesn't say. */
+  pitch: number | null,
   /** Which way they are moving, as an angle like the aim's; null when they stand still. */
   heading: number | null,
   hasBall: boolean,
@@ -212,6 +216,7 @@ export function readReplay(file: ReplayFile): Replay {
       walked: walked(x, y),
       z: whole(life.z, samples) ? sums(life.z, position) : null,
       yaw: whole(life.yaw, samples) ? scaled(life.yaw, file.units.angle) : null,
+      pitch: whole(life.pitch, samples) ? scaled(life.pitch, file.units.angle) : null,
     });
   }
   for (const player of players.values())
@@ -305,6 +310,7 @@ export function momentsAt(replay: Replay, tick: number): PlayerMoment[] {
       y: between(life.y),
       z: life.z ? between(life.z) : null,
       yaw: life.yaw ? turn(life.yaw[i], life.yaw[next], fraction) : null,
+      pitch: life.pitch ? between(life.pitch) : null,
       heading: moving ? Math.atan2(alongY, alongX) : null,
       hasBall: carrier === player.id,
       walked: between(life.walked),

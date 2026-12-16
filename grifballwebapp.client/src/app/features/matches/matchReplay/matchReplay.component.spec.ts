@@ -289,6 +289,13 @@ describe('MatchReplayComponent', () => {
     button('Top').click();
     await fixture.whenStable();
     expect(scenes[0].look).toHaveBeenCalledWith('top', 0);
+    for (const [label, mode] of [['Free', 'free'], ['Third person', 'third'], ['First person', 'first']] as const) {
+      button(label).click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(scenes[0].look).toHaveBeenCalledWith(mode, 0);
+      expect(button(label).getAttribute('aria-pressed')).toBe('true');
+    }
     button('Court').click();
     await fixture.whenStable();
     expect(scenes[0].look).toHaveBeenCalledWith('orbit', 0);
@@ -449,6 +456,33 @@ describe('MatchReplayComponent', () => {
 
     http.expectNone(r => r.url.includes('/spartan'));
     expect(text('.mr-spartans')).toBe('0 of 2 players shown as their Spartan');
+  });
+
+  it('makes the theater again on the plain court when the map\'s real court costs it its graphics, and only once', async () => {
+    fixture.componentRef.setInput('courtModel', '/api/maps/a/b/court-model');
+    await load();
+    button('Theater').click();
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve));
+    fixture.detectChanges();
+    expect(scenes[0].court).toHaveBeenCalledTimes(1);
+
+    loseScene();
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve));
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve));
+    fixture.detectChanges();
+
+    // A new canvas, a new scene, and no court asked of it
+    expect(element().querySelector('[role=alert]')).toBeNull();
+    expect(scenes).toHaveSize(2);
+    expect(scenes[1].court).not.toHaveBeenCalled();
+    expect(text('.mr-court-dropped')).toContain('shown on the plain court');
+    // Lost again, there is nothing lighter to fall back to
+    loseScene();
+    fixture.detectChanges();
+    expect(text('[role=alert]')).toContain('no graphics memory');
   });
 
   it('says so when the 3D view runs out of graphics memory, and turns back to the flat view', async () => {
