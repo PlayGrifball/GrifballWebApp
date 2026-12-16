@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { AppLog } from '@core/telemetry/appLog';
 import { DEFAULT_HUD_COLORS } from '@shared/charts/hudColors';
 import { fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
-import type { Object3D, PerspectiveCamera, Scene } from 'three';
+import type { Object3D, PerspectiveCamera, Scene, Texture } from 'three';
 import { momentsAt, readReplay } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
 import { chaseShot, eyeHeight } from './replayCamera';
@@ -708,6 +708,105 @@ describe('with the game\'s own clips', () => {
     // Loaded again, the newer one takes its place
     expect(await scene.court(triangle)).toBeTrue();
     expect(draw(0).scene.children.filter(child => child.name === 'real-court')).toHaveSize(1);
+    scene.dispose();
+  });
+
+  /** The triangle court with an `environment` in its scene's extras, as the render service writes it. */
+  const withEnvironment = (environment: unknown): string => {
+    const gltf = JSON.parse(atob(triangle.split(',')[1]));
+    gltf.scenes[0].extras = { environment };
+    return 'data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf));
+  };
+  const probe = {
+    sky: { zenith: [0.05, 0.1, 0.4], horizon: [0.9, 0.5, 0.2] },
+    sun: { direction: [0, 0, 1], color: [1, 0.5, 0.25], intensity: 50 },
+    ambient: [0.2, 0.2, 0.4],
+    source: 'level-template-probe',
+  };
+  const sunOf = () => named('real-court').children.find(child => (child as { isDirectionalLight?: boolean }).isDirectionalLight) as unknown as
+    { color: { r: number, g: number, b: number }, intensity: number, position: { x: number, y: number, z: number } };
+  const hemisphereOf = () => draw(0).scene.children.find(child => (child as { isHemisphereLight?: boolean }).isHemisphereLight) as unknown as
+    { color: { getHex(): number }, groundColor: { getHex(): number } };
+
+  it('shows the court\'s own sky, sun and light when its file has them: the sun from where the file says, bounded', async () => {
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+    const before = [hemisphereOf().color.getHex(), hemisphereOf().groundColor.getHex()];
+    expect(draw(0).scene.background).toBeNull();
+
+    expect(await scene.court(withEnvironment(probe))).toBeTrue();
+
+    expect(draw(0).scene.background).toEqual(jasmine.objectContaining({ isTexture: true }));
+    const sun = sunOf();
+    expect(sun.color.r).toBeCloseTo(1, 6);
+    expect(sun.color.g).toBeCloseTo(0.5, 6);
+    expect(sun.color.b).toBeCloseTo(0.25, 6);
+    // A probe's 50 is bounded; the light is a span from the court's middle toward the sun (its low height lifted)
+    expect(sun.intensity).toBeCloseTo(1.6, 6);
+    expect(sun.position.y).toBeGreaterThan(0);
+    expect(sun.position.z).toBeGreaterThan(sun.position.x);
+    expect([hemisphereOf().color.getHex(), hemisphereOf().groundColor.getHex()]).not.toEqual(before);
+    scene.dispose();
+  });
+
+  it('takes a sun\'s missing color and strength from the court\'s old light, and a sky with no ambient leaves the ground as it was', async () => {
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+    const ground = hemisphereOf().groundColor.getHex();
+
+    expect(await scene.court(withEnvironment({ sky: { horizon: [0.5, 0.5, 0.5] }, sun: { direction: [1, 1, 0] } }))).toBeTrue();
+
+    const sun = sunOf();
+    expect([sun.color.r, sun.color.g, sun.color.b, sun.intensity]).toEqual([1, 1, 1, 0.9]);
+    expect(hemisphereOf().groundColor.getHex()).toBe(ground);
+    expect(draw(0).scene.background).not.toBeNull();
+    scene.dispose();
+  });
+
+  it('ignores a file\'s environment that is not usable, and shows what the court always had without one', async () => {
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+    const hemisphere = [hemisphereOf().color.getHex(), hemisphereOf().groundColor.getHex()];
+
+    for (const environment of [undefined, 'dusk', { sky: { zenith: [1, 2] }, sun: { direction: [0, 0, 0] }, ambient: 'dark' }]) {
+      expect(await scene.court(withEnvironment(environment))).toBeTrue();
+
+      expect(draw(0).scene.background).toBeNull();
+      const sun = sunOf();
+      expect([sun.color.r, sun.color.g, sun.color.b, sun.intensity]).toEqual([1, 1, 1, 0.9]);
+      expect([hemisphereOf().color.getHex(), hemisphereOf().groundColor.getHex()]).toEqual(hemisphere);
+    }
+    scene.dispose();
+  });
+
+  it('puts the plain look back when a court without an environment replaces one with it, freeing the sky it had', async () => {
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+    const hemisphere = [hemisphereOf().color.getHex(), hemisphereOf().groundColor.getHex()];
+    expect(await scene.court(withEnvironment(probe))).toBeTrue();
+    const sky = draw(0).scene.background as Texture;
+    const freed = jasmine.createSpy('dispose');
+    sky.addEventListener('dispose', freed);
+
+    expect(await scene.court(triangle)).toBeTrue();
+
+    expect(freed).toHaveBeenCalledTimes(1);
+    expect(draw(0).scene.background).toBeNull();
+    expect([hemisphereOf().color.getHex(), hemisphereOf().groundColor.getHex()]).toEqual(hemisphere);
+    scene.dispose();
+  });
+
+  it('frees the sky with the scene', async () => {
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+    expect(await scene.court(withEnvironment(probe))).toBeTrue();
+    const freed = jasmine.createSpy('dispose');
+    (draw(0).scene.background as Texture).addEventListener('dispose', freed);
+
+    scene.dispose();
+
+    expect(freed).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows no sky in a scene made on the plain court, as after a lost context', async () => {
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+
+    expect(draw(0).scene.background).toBeNull();
     scene.dispose();
   });
 
