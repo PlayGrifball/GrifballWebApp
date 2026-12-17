@@ -74,9 +74,9 @@ const wheelStep = 0.02;
 const chaseCatchUp = 10;
 /** How far a Spartan's outline in its team's color stands off its armor, in the model's units (meters). */
 const outlineWidth = 0.022;
-/** From this far off (meters) the outline widens with the distance, up to so many times: it still reads from across the court. */
-const outlineNear = 6;
-const outlineWidest = 8;
+/** From this far off (meters) the outline widens a little with the distance, up to so many times: more made a far-off Spartan a blob. */
+const outlineNear = 20;
+const outlineWidest = 2;
 /** A Spartan in more pieces than this is tinted in its team's color instead: an outline doubles what is drawn. */
 const outlinePieces = 40;
 const tintStrength = 0.3;
