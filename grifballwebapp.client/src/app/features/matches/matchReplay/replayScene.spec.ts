@@ -367,7 +367,7 @@ describe('createReplayScene', () => {
     expect((glow.parent as InstanceType<typeof THREE.Mesh>).geometry).toBe(glow.geometry);
     const shader = { vertexShader: 'void main() {\n#include <begin_vertex>\n}' };
     look.onBeforeCompile(shader as never, null as never);
-    expect(shader.vertexShader).toContain('transformed += normalize(normal) * 0.0220 * clamp(away / 6.0, 1.0, 8.0);');
+    expect(shader.vertexShader).toContain('transformed += normalize(normal) * 0.0220 * clamp(away / 20.0, 1.0, 2.0);');
     scene.dispose();
 
     // A skinned piece's outline is on the same bones
