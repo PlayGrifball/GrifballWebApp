@@ -331,10 +331,17 @@ describe('createReplayScene', () => {
     draw();
     expect(stage.scene.getObjectByName('weaponGravity_Hammer')!.visible).toBeFalse();
 
+    // Lit as the court is: on the real court, by its sun too
+    const armsSunOf = () => stage.scene.children.find(child => (child as { isDirectionalLight?: boolean }).isDirectionalLight) as unknown as { intensity: number };
+    expect(armsSunOf().intensity).toBe(0);
+    expect(await scene.court(triangle)).toBeTrue();
+    draw();
+    expect(armsSunOf().intensity).toBeCloseTo(0.9, 6);
+
     // Another camera draws no arms
     scene.look('third', 0);
     draw();
-    expect(fake.depthCleared).toBe(3);
+    expect(fake.depthCleared).toBe(4);
     scene.dispose();
   });
 

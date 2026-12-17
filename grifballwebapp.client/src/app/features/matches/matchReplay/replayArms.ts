@@ -204,9 +204,9 @@ export function createFirstPersonArms(
         const gltf = await load(url);
         const model = gltf.scene;
         const eye = model.getObjectByName(eyeBone);
-        if (disposed || !eye) {
+        if (!eye) {
           releaseModel(THREE, scene, model);
-          if (!disposed) log.warn('A player\'s first-person arms have no eye', { url });
+          log.warn('A player\'s first-person arms have no eye', { url });
           return false;
         }
         // Read before the blades are given their shader: a weapon is known by its mark

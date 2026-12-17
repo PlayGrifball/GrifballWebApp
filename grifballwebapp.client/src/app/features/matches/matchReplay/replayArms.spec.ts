@@ -70,6 +70,9 @@ describe('createFirstPersonArms', () => {
     arms.pose(posed({ layers: [{ clip: 'hold', weight: 1, time: 0, additive: false }, { clip: 'moving', weight: 0.5, time: 0.5, additive: true }] }), camera);
 
     near(part('b_c_root').position.toArray(), [held.x, held.y + 0.1, held.z]);
+    // A clip the file lacks plays nothing
+    expect(arms.pose(posed({ layers: [{ clip: 'nope', weight: 1, time: 0, additive: false }, { clip: 'hold', weight: 1, time: 0, additive: false }] }), camera)).toBeTrue();
+    near(part('b_c_root').position.toArray(), held.toArray());
   });
 
   it('shows the weapon in hand and no other, and the ball in a carrier\'s hands at its own size', async () => {
@@ -174,13 +177,18 @@ describe('createFirstPersonArms', () => {
     const kept = createFirstPersonArms(THREE, load, { warn });
     for (const player of [1, 2, 3, 4, 5]) expect(await kept.arms(player, testArms())).toBeTrue();
     expect([1, 2, 3, 4, 5].map(player => kept.has(player))).toEqual([false, true, true, true, true]);
+    // The arms looked through now are kept whatever came after: the next oldest go
+    kept.pose(posed({ player: 2 }), camera);
+    expect(await kept.arms(6, testArms())).toBeTrue();
+    expect([2, 3, 6].map(player => kept.has(player))).toEqual([true, false, true]);
     expect(await kept.arms(5, testArms())).toBeTrue();
-    expect(load).toHaveBeenCalledTimes(5);
+    expect(load).toHaveBeenCalledTimes(6);
     // A newer render of theirs takes the older one's place
     expect(await kept.arms(5, testArms() + '#new')).toBeTrue();
     expect(kept.scene.children.filter(child => child.name === 'arms-5')).toHaveSize(1);
     kept.dispose();
     expect(await kept.arms(9, testArms())).toBeFalse();
+    expect(await kept.clips('hammer', testFirstPersonClips())).toBeFalse();
   });
 
   it('turns the eye bone into a camera that looks along its +X with its +Z up', () => {

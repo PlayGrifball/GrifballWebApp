@@ -371,6 +371,29 @@ describe('MatchReplayComponent', () => {
     http.expectNone(isFirstPersonClips);
   });
 
+  it('asks for no more first-person clips for a theater turned from', async () => {
+    await load();
+    button('Theater').click();
+    fixture.detectChanges();
+    await settle();
+    component.select(0);
+    button('First person').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await settle();
+    const hammer = http.expectOne('/api/first-person-animations/hammer');
+
+    button('2D').click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    hammer.flush(new Blob(['hammer']));
+    await settle();
+    await settle();
+
+    expect(scenes[0].firstPersonAnimations).not.toHaveBeenCalled();
+    http.expectNone(isFirstPersonClips);
+  });
+
   it('gives the theater a canvas of its own, not the one the 3D view let go of', async () => {
     await load();
     await to3d();

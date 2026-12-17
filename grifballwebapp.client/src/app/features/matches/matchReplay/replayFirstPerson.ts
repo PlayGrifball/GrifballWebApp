@@ -178,7 +178,6 @@ function readyAt(replay: Replay, player: number, life: ReplayLife, tick: number,
   for (const at of changes) {
     const [before, after] = [classAt(replay, player, at - 1), classAt(replay, player, at)];
     if (before === after) continue;
-    if (after !== now) return null;
     const earlier = changes.filter(c => c < at).some(c => classAt(replay, player, c) !== null) || classAt(replay, player, life.t[0]) !== null;
     return { since: (tick - at) / replay.tickRate, initial: !earlier };
   }

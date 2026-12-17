@@ -381,8 +381,6 @@ export const createReplayScene = async (
     if (clientWidth === 0 || clientHeight === 0) return;
     renderer.setSize(clientWidth, clientHeight, false);
     camera.aspect = clientWidth / clientHeight;
-    // Through a player's eyes the view is as wide across as the game's, whatever its height
-    if (mode === 'first') camera.fov = eyeFieldOfView(camera.aspect);
     camera.updateProjectionMatrix();
   };
   /** Moves the camera and what it looks at together: the view is kept, only its place changes. */
@@ -435,6 +433,11 @@ export const createReplayScene = async (
   const place = new THREE.Vector3();
   /** Puts the camera with the player it rides with, if they are alive: behind them, or at their eyes. */
   const ride = (seconds: number) => {
+    // Through a player's eyes the view is as wide across as the game's, whatever the canvas's shape now
+    if (mode === 'first') {
+      camera.fov = eyeFieldOfView(camera.aspect);
+      camera.updateProjectionMatrix();
+    }
     const actor = followed === null || !alive.has(followed) ? undefined : actors.get(followed);
     if (!actor) return;
     // Through their eyes with their own arms, the camera is the arms' eye bone
