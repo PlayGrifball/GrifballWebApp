@@ -187,8 +187,8 @@ describe('firstPersonMotion', () => {
     };
     expect(motionAt(file, 790).landing).toEqual({ since: 0.5, hard: true });
     expect(motionAt(file, 950).landing).toEqual({ since: 0.5, hard: false });
-    // Long since down, standing on: no landing
-    expect(motionAt(file, 1000).landing).toBeNull();
+    // Standing again by the next samples, the last landing is still the one found
+    expect(motionAt(file, 905).landing!.since).toBeCloseTo(145 / 60, 6);
     expect(motionAt(file, 650).landing).toBeNull();
   });
 });
