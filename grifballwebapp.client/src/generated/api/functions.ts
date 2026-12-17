@@ -21,10 +21,6 @@ export type { GeneratePasswordResetLink$Params as GeneratePasswordResetLink$Para
 export { generatePasswordResetLink as generatePasswordResetLink } from './fn/admin/generate-password-reset-link';
 export type { CleanupExpiredPasswordResetLinks$Params as CleanupExpiredPasswordResetLinks$Params } from './fn/admin/cleanup-expired-password-reset-links';
 export { cleanupExpiredPasswordResetLinks as cleanupExpiredPasswordResetLinks } from './fn/admin/cleanup-expired-password-reset-links';
-export type { GetBallModel$Params as GetBallModel$Params } from './fn/spartan-animations/get-ball-model';
-export { getBallModel as getBallModel } from './fn/spartan-animations/get-ball-model';
-export type { GetSpartanAnimations$Params as GetSpartanAnimations$Params } from './fn/spartan-animations/get-spartan-animations';
-export { getSpartanAnimations as getSpartanAnimations } from './fn/spartan-animations/get-spartan-animations';
 export type { GetSeasonAvailability$Params as GetSeasonAvailability$Params } from './fn/availability/get-season-availability';
 export { getSeasonAvailability as getSeasonAvailability } from './fn/availability/get-season-availability';
 export type { UpdateSeasonAvailability$Params as UpdateSeasonAvailability$Params } from './fn/availability/update-season-availability';
@@ -433,6 +429,10 @@ export type { GetSignup$Params as GetSignup$Params } from './fn/signups/get-sign
 export { getSignup as getSignup } from './fn/signups/get-signup';
 export type { UpsertSignup$Params as UpsertSignup$Params } from './fn/signups/upsert-signup';
 export { upsertSignup as upsertSignup } from './fn/signups/upsert-signup';
+export type { GetSpartanAnimations$Params as GetSpartanAnimations$Params } from './fn/spartan-animations/get-spartan-animations';
+export { getSpartanAnimations as getSpartanAnimations } from './fn/spartan-animations/get-spartan-animations';
+export type { GetBallModel$Params as GetBallModel$Params } from './fn/spartan-animations/get-ball-model';
+export { getBallModel as getBallModel } from './fn/spartan-animations/get-ball-model';
 export type { RequeueSpartans$Params as RequeueSpartans$Params } from './fn/spartan-renders/requeue-spartans';
 export { requeueSpartans as requeueSpartans } from './fn/spartan-renders/requeue-spartans';
 export type { GetStaffActions$Params as GetStaffActions$Params } from './fn/staff-actions/get-staff-actions';
