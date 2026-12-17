@@ -14,6 +14,7 @@ type Three = typeof import('three');
 type Object3D = InstanceType<Three['Object3D']>;
 type Group = InstanceType<Three['Group']>;
 type Mesh = InstanceType<Three['Mesh']>;
+type InstancedMesh = InstanceType<Three['InstancedMesh']>;
 type SkinnedMesh = InstanceType<Three['SkinnedMesh']>;
 type Box3 = InstanceType<Three['Box3']>;
 type Quaternion = InstanceType<Three['Quaternion']>;
@@ -153,10 +154,11 @@ export const createReplayScene = async (
   log: Pick<AppLog, 'warn'>,
   graphics: SceneGraphicsFactory = webglGraphics,
 ): Promise<ReplayScene> => {
-  const [THREE, { GLTFLoader }, { OrbitControls }] = await Promise.all([
+  const [THREE, { GLTFLoader }, { OrbitControls }, { MeshoptDecoder }] = await Promise.all([
     import('three'),
     import('three/examples/jsm/loaders/GLTFLoader.js'),
     import('three/examples/jsm/controls/OrbitControls.js'),
+    import('three/examples/jsm/libs/meshopt_decoder.module.js'),
   ]);
 
   const drawing = await graphics(THREE, canvas);
@@ -596,6 +598,8 @@ export const createReplayScene = async (
   };
 
   const loader = new GLTFLoader();
+  // The lighter courts have their geometry compressed (EXT_meshopt_compression)
+  loader.setMeshoptDecoder(MeshoptDecoder);
   let realCourt: Group | null = null;
 
   /** Puts the ball with its carrier: in the hand the game's clips hold it in, or without them (or the bone) held out ahead. */
@@ -806,6 +810,11 @@ export const createReplayScene = async (
         model.traverse(part => {
           const mesh = part as Mesh;
           if (!mesh.isMesh) return;
+          // A court that comes with its far objects already instanced (EXT_mesh_gpu_instancing) keeps them as they are
+          if ((mesh as InstancedMesh).isInstancedMesh) {
+            (mesh as InstancedMesh).computeBoundingSphere();
+            return;
+          }
           const box = new THREE.Box3().setFromObject(mesh);
           const reach = Math.hypot(box.clampPoint(center, met).x - center.x, met.z - center.z);
           if (reach > farFrom && !Array.isArray(mesh.material)) {
