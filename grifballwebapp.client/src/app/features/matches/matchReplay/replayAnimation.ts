@@ -47,19 +47,19 @@ export interface Motion {
 }
 
 /** Slower than the first they stand; faster than the second they only move. */
-const standBelow = 0.4;
-const moveFrom = 1.2;
+export const standBelow = 0.4;
+export const moveFrom = 1.2;
 /** Lower than the first they are on the floor; higher than the second, in the air. */
 const floorBelow = 0.25;
 const airFrom = 0.6;
 /** The speeds (m/s) a walk gives way to a run between, and a run to a sprint. */
 const walkUntil = 3.4;
 const runFrom = 5.4;
-const runUntil = 7.2;
-const sprintFrom = 8;
+export const runUntil = 7.2;
+export const sprintFrom = 8;
 /** A sprint is only ever ahead: all of one within the first of these degrees either side, none of one past the second. */
-const sprintWithin = 30;
-const sprintUntil = 40;
+export const sprintWithin = 30;
+export const sprintUntil = 40;
 /** How long a thrust's clip and a swing are shown, and how long each takes to give way, in seconds. */
 export const thrustSeconds = 0.6;
 export const swingShown = 1.3;
@@ -73,12 +73,12 @@ const midAir = 0.9;
 const directions = ['front', 'frontleft', 'left', 'backleft', 'back', 'backright', 'right', 'frontright'] as const;
 
 /** 0 at or below `from`, 1 at or above `to`, straight between. */
-function ramp(value: number, from: number, to: number): number {
+export function ramp(value: number, from: number, to: number): number {
   return Math.max(0, Math.min(1, (value - from) / (to - from)));
 }
 
 /** The difference between two directions in degrees, 0 to 180. */
-function apart(a: number, b: number): number {
+export function apart(a: number, b: number): number {
   const d = Math.abs(a - b) % 360;
   return d > 180 ? 360 - d : d;
 }
@@ -233,7 +233,7 @@ function swingLayer(weapon: WeaponClass, facts: ReadonlyMap<string, ClipFacts>, 
 }
 
 /** The way a thrust goes, of the four the game has a clip for. */
-function thrustWay(direction: number): string {
+export function thrustWay(direction: number): string {
   if (apart(direction, 0) <= 45) return 'front';
   if (apart(direction, 180) <= 45) return 'back';
   return direction > 0 ? 'left' : 'right';

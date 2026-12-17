@@ -73,14 +73,15 @@ describe('MatchReplayStore', () => {
     http.expectOne('/api/users/8/spartan').flush({ files: ['stance-body'], renderedAt: '2026-11-30T10:00:00Z' });
     // One that cannot be read leaves only that player out
     http.expectOne('/api/users/9/spartan').flush(null, { status: 500, statusText: 'Server Error' });
-    http.expectOne('/api/users/10/spartan').flush({ files: ['glb', 'glb-lite'], renderedAt: null });
+    http.expectOne('/api/users/10/spartan').flush({ files: ['glb', 'glb-lite', 'fp-arms'], renderedAt: null });
     await settle();
 
     expect(store.spartansLoading()).toBeFalse();
     expect(store.spartans()).toEqual([
-      { xuid: '1', url: '/api/users/7/spartan/glb?v=2026-11-30T10%3A00%3A00Z' },
-      // The light model when the render has one
-      { xuid: '4', url: '/api/users/10/spartan/glb-lite' },
+      // No first-person arms: a render made before them
+      { xuid: '1', url: '/api/users/7/spartan/glb?v=2026-11-30T10%3A00%3A00Z', arms: null },
+      // The light model when the render has one, and the first-person arms
+      { xuid: '4', url: '/api/users/10/spartan/glb-lite', arms: '/api/users/10/spartan/fp-arms' },
     ]);
   });
 
@@ -112,6 +113,20 @@ describe('MatchReplayStore', () => {
     http.expectOne('/api/spartan-animations/ball').flush(new Blob(), { status: 404, statusText: 'Not Found' });
     expect(await ball).toBeNull();
   });
+  it('gives a weapon class\'s first-person clips, or how long to wait for them, or that there are none', async () => {
+    const hammer = store.firstPersonClips('hammer');
+    http.expectOne('/api/first-person-animations/hammer').flush(new Blob(['glTF']));
+    expect(await (await hammer as Blob).text()).toBe('glTF');
+
+    const sword = store.firstPersonClips('sword');
+    http.expectOne('/api/first-person-animations/sword').flush(new Blob(), { status: 503, statusText: 'Service Unavailable', headers: { 'Retry-After': '12' } });
+    expect(await sword).toBe(12);
+
+    const ball = store.firstPersonClips('ball');
+    http.expectOne('/api/first-person-animations/ball').flush(new Blob(), { status: 404, statusText: 'Not Found' });
+    expect(await ball).toBeNull();
+  });
+
   it('gives the ball model, or how long to wait for it, or that there is none, and keeps it once it has come', async () => {
     const notReady = store.ballModel();
     http.expectOne('/api/objects/ball').flush(new Blob(), { status: 503, statusText: 'Service Unavailable', headers: { 'Retry-After': '7' } });

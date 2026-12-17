@@ -5,7 +5,9 @@ import { applyEnergySwords, boundsOf, keepInView, PHONE_WIDTH, releaseModel, Sce
 import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
 import { Gait, gaitAt } from './replayGait';
-import { chaseShot, eyeShot, Triple } from './replayCamera';
+import { chaseShot, eyeFieldOfView, eyeShot, Triple } from './replayCamera';
+import { createFirstPersonArms, FirstPersonPose } from './replayArms';
+import { firstPersonClassOf, firstPersonLayers, firstPersonMotion } from './replayFirstPerson';
 import { animationLayers, ClipFacts, directionOf, HeldClass, heldClassOf, strideCycles, WeaponClass, weaponClassOf } from './replayAnimation';
 import { bodyOnly, heldClips, showWeapon, weaponNodes } from './replayHeld';
 import { GROUND_TINT, HEMISPHERE_GROUND, HEMISPHERE_INTENSITY, HEMISPHERE_SKY, linear, readEnvironment, SKY_TINT, skyBackground, SUN_DISTANCE_SPANS, sunDirection, sunIntensity } from './replaySky';
@@ -61,9 +63,8 @@ export type CameraMode = 'orbit' | 'top' | 'free' | 'follow' | 'third' | 'first'
 /** The modes that put the camera where a player is, turned as they aim: the visitor does not move it. */
 const rides = (mode: CameraMode) => mode === 'third' || mode === 'first';
 
-/** How wide the view is, in degrees: wider through a player's eyes, as the game has it. */
+/** How wide the view is, in degrees from top to bottom (through a player's eyes, as wide across as the game has it: eyeFieldOfView). */
 const viewAngle = 45;
-const eyeViewAngle = 78;
 /** How many times faster the keys fly with Shift held. */
 const flyFaster = 3;
 /** How far a dragged pixel turns the free camera, in radians, and how far up or down it may look. */
@@ -134,6 +135,14 @@ export interface ReplayScene {
    * jump, thrust and swing as the game has them, in place of the swung legs. False when the file could not be read.
    */
   animations(weapon: WeaponClass, url: string): Promise<boolean>;
+  /**
+   * Takes a player's own first-person arms (their render's `fp-arms`): from then on, looked through with the first-person
+   * camera, they are drawn holding what the film says, posed by the game's first-person clips. Kept for when the camera
+   * comes back to them. False when the file could not be read (the camera is at their eyes, nothing drawn).
+   */
+  arms(player: number, url: string): Promise<boolean>;
+  /** Takes the game's first-person clips for a weapon class (one file for every player's arms). False when the file could not be read. */
+  firstPersonAnimations(weapon: WeaponClass, url: string): Promise<boolean>;
   /**
    * Stands the game's own ball model in for the gold sphere, carried and lying: the model's node `ball`, sized to the real ball.
    * False when it could not be shown (the sphere stays).
@@ -206,6 +215,29 @@ export const createReplayScene = async (
     return thing;
   };
   const flat = (color: string, opacity = 1) => keep(new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0, transparent: opacity < 1, opacity }));
+
+  // Through a player's eyes, their own arms, drawn over the court and lit as it is (its sky's light and its sun)
+  const firstPerson = createFirstPersonArms(THREE, url => loader.loadAsync(url), log);
+  firstPerson.scene.environment = scene.environment;
+  const armsSky = new THREE.HemisphereLight(HEMISPHERE_SKY, HEMISPHERE_GROUND, HEMISPHERE_INTENSITY);
+  const armsSun = new THREE.DirectionalLight(0xffffff, 0);
+  firstPerson.scene.add(armsSky, armsSun, armsSun.target);
+  /** The real court's sun, when it has one. */
+  let courtSun: InstanceType<Three['DirectionalLight']> | null = null;
+  /** How the watched player's arms are posed now; null when none are drawn (another camera, empty hands, nobody alive). */
+  let firstPersonPose: FirstPersonPose | null = null;
+  /** The arms' lights as the court's are now. */
+  const lightArms = () => {
+    armsSky.color.copy(hemisphere.color);
+    armsSky.groundColor.copy(hemisphere.groundColor);
+    armsSky.intensity = hemisphere.intensity;
+    armsSun.intensity = courtSun?.intensity ?? 0;
+    if (!courtSun) return;
+    armsSun.color.copy(courtSun.color);
+    // A sun's light is all one way: from where it is toward what it shines on
+    courtSun.getWorldPosition(armsSun.position).sub(courtSun.target.getWorldPosition(armsSun.target.position));
+    armsSun.target.position.set(0, 0, 0);
+  };
 
   // The floor, the line between the halves, the center circle and each team's end
   const floor = new THREE.Mesh(keep(new THREE.PlaneGeometry(length, depth)), flat(colors.surface));
@@ -349,6 +381,8 @@ export const createReplayScene = async (
     if (clientWidth === 0 || clientHeight === 0) return;
     renderer.setSize(clientWidth, clientHeight, false);
     camera.aspect = clientWidth / clientHeight;
+    // Through a player's eyes the view is as wide across as the game's, whatever its height
+    if (mode === 'first') camera.fov = eyeFieldOfView(camera.aspect);
     camera.updateProjectionMatrix();
   };
   /** Moves the camera and what it looks at together: the view is kept, only its place changes. */
@@ -403,6 +437,13 @@ export const createReplayScene = async (
   const ride = (seconds: number) => {
     const actor = followed === null || !alive.has(followed) ? undefined : actors.get(followed);
     if (!actor) return;
+    // Through their eyes with their own arms, the camera is the arms' eye bone
+    if (mode === 'first' && firstPersonPose && firstPerson.pose(firstPersonPose, camera)) {
+      controls.target.copy(camera.position).add(camera.getWorldDirection(aim));
+      snap = false;
+      return;
+    }
+    firstPerson.hide();
     const { x, y, z } = actor.group.position;
     const feet: Triple = [x, y, z];
     const shot = mode === 'first' ? eyeShot(feet, actor.group.rotation.y, actor.pitch) : chaseShot(feet, actor.group.rotation.y, actor.pitch);
@@ -424,6 +465,9 @@ export const createReplayScene = async (
     else controls.update();
     clearView();
     renderer.render(scene, camera);
+    if (mode !== 'first') return;
+    lightArms();
+    firstPerson.draw(renderer, camera);
   };
   const resizer = new ResizeObserver(resize);
   resizer.observe(canvas);
@@ -623,6 +667,32 @@ export const createReplayScene = async (
     return true;
   };
 
+  /**
+   * How the watched player's own arms are posed at a moment (their feet at `feet`, facing `yaw`): the game's first-person
+   * clips for what they hold, synced to what the film says they did. Null when their hands hold nothing of Grifball's (empty
+   * hands, or the rifle of a spawn): nothing is drawn then.
+   */
+  const firstPersonPoseOf = (moment: PlayerMoment, feet: Triple, yaw: number): FirstPersonPose | null => {
+    const tick = moment.seconds * replay.tickRate;
+    const motion = firstPersonMotion(replay, moment, tick, metersPerFoot);
+    const throwing = firstPerson.facts('ball')?.get('throw_weapon');
+    // A throw plays the ball's clip to its end, the ball gone from the hands once it leaves them
+    const weapon = motion.thrown !== null && throwing && motion.thrown < throwing.duration ? 'ball' : firstPersonClassOf(moment.weapon, moment.hasBall);
+    if (weapon === null) return null;
+    const shot = eyeShot(feet, yaw, moment.pitch);
+    const [ax, ay, az] = [shot.target[0] - shot.position[0], shot.target[1] - shot.position[1], shot.target[2] - shot.position[2]];
+    return {
+      player: moment.player.id,
+      weapon,
+      layers: firstPersonLayers(weapon, firstPerson.facts(weapon) ?? new Map(), motion),
+      ball: moment.hasBall,
+      eye: shot.position,
+      yaw,
+      // The aim as the eye shot has it (no steeper than the camera ever looks)
+      pitch: Math.atan2(ay, Math.hypot(ax, az)),
+    };
+  };
+
   const loader = new GLTFLoader();
   // The lighter courts have their geometry compressed (EXT_meshopt_compression)
   loader.setMeshoptDecoder(MeshoptDecoder);
@@ -651,6 +721,7 @@ export const createReplayScene = async (
     sky?.dispose();
     sky = null;
     scene.background = null;
+    courtSun = null;
   };
 
   /** Lights the real court and its sky: as its file says, or as they always were. */
@@ -669,6 +740,7 @@ export const createReplayScene = async (
     model.add(sun, sun.target);
     // The hemisphere light and the background, as the level says or as they always were
     plainLook();
+    courtSun = sun;
     if (environment?.horizon && environment.zenith) {
       hemisphere.color.lerp(linear(THREE, environment.horizon), SKY_TINT);
       const texture = skyBackground(THREE, environment.zenith, environment.horizon);
@@ -682,6 +754,13 @@ export const createReplayScene = async (
   const swing = (actor: Actor, moment: PlayerMoment) => {
     if (actor.mixer && hold(actor, actor.mixer, heldClassOf(moment.weapon, moment.hasBall))) actor.mixer.update(0);
     if (actor.rig) pose(actor.rig, gaitAt(moment.walked, moment.speed, moment.swing));
+  };
+
+  /** The arms' pose of the player looked through, placed where show() put them: none unless the one watched is alive now. */
+  const watchedPose = (now: ReadonlyMap<number, PlayerMoment>): FirstPersonPose | null => {
+    const watched = mode === 'first' && followed !== null ? now.get(followed) : undefined;
+    const eyes = watched && actors.get(watched.player.id)?.group;
+    return watched && eyes ? firstPersonPoseOf(watched, eyes.position.toArray(), eyes.rotation.y) : null;
   };
 
   const api: ReplayScene = {
@@ -710,6 +789,7 @@ export const createReplayScene = async (
           shift(new THREE.Vector3(x, y + figureHeight * 0.6, z).sub(controls.target));
       }
       alive = new Set(now.keys());
+      firstPersonPose = watchedPose(now);
       ball.visible = carried || looseBall !== null;
       if (!carried && looseBall) {
         const [x, , z] = toScene(replay, looseBall.x, looseBall.y, null);
@@ -727,7 +807,7 @@ export const createReplayScene = async (
       controls.enabled = next !== 'free' && !rides(next);
       for (const [id, actor] of actors) actor.group.visible = alive.has(id) && !(next === 'first' && player === id);
       if (!changed) return;
-      camera.fov = next === 'first' ? eyeViewAngle : viewAngle;
+      camera.fov = next === 'first' ? eyeFieldOfView(camera.aspect) : viewAngle;
       camera.updateProjectionMatrix();
       if (next === 'free') {
         // From where the camera is, looking as it looks
@@ -806,6 +886,16 @@ export const createReplayScene = async (
         return false;
       }
     },
+    async arms(player, url) {
+      const shownNow = await firstPerson.arms(player, url);
+      if (shownNow) showAgain();
+      return shownNow;
+    },
+    async firstPersonAnimations(weapon, url) {
+      const read = await firstPerson.clips(weapon, url);
+      if (read) showAgain();
+      return read;
+    },
     async animations(weapon, url) {
       try {
         const gltf = await loader.loadAsync(url);
@@ -859,6 +949,7 @@ export const createReplayScene = async (
         }
         ball.add(pivot);
         ballModel = pivot;
+        firstPerson.ballModel(pivot);
         ballRest = ballDiameter / 2;
         sphere.visible = false;
         showAgain();
@@ -976,6 +1067,7 @@ export const createReplayScene = async (
       if (realCourt) releaseModel(THREE, scene, realCourt);
       if (ballModel) releaseModel(THREE, scene, ballModel);
       sky?.dispose();
+      firstPerson.dispose();
       for (const thing of owned) thing.dispose();
       // The WebGL context goes back now (its loss no longer listened for, so not reported)
       drawing.dispose();

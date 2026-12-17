@@ -183,3 +183,32 @@ own, so a replay can be scrubbed and played backward), and `replayScene.ts` play
   (`visible` and a scale of 1), nothing else (not the stance's weapon either), and none for the ball's carrier or empty
   hands. A model rendered before the mark existed has no such nodes, and keeps the older way above (clips and what they
   show) until it is rendered again.
+
+### First person
+
+The first-person camera on a player looks through their eyes as the game's theater does: their own arms (their render's
+`fp-arms`) hold what the film says, posed by the game's first-person clips. `replayFirstPerson.ts` picks the clips from
+the film alone (scrubbing and pausing re-pose at once; nothing keeps time of its own) and `replayArms.ts` plays them:
+
+- **What is held**: the ball's clips for its carrier (the ball's model hangs from the weapon root `b_c_root`, at its own
+  0.30 m), the sword's or the hammer's for those weapons (the arms' own weapon node, by `userData.weapon`). Empty hands
+  and a weapon Grifball has not (the spawn's rifle) draw no arms: the three first-person graphs all hold something, and a
+  hold with its weapon hidden would grip air. The camera is then at the eyes as before.
+- **Standing** is the `hold` clip (the pose `ready` ends on), never the game's `idle` (a raised fidget for the hammer and
+  the ball). **Walking** adds the `moving` overlay by speed (over the rest pose, `AnimationUtils.makeClipAdditive`), and
+  **sprinting** ahead crossfades to `sprint_loop` at the third-person sprint's speeds (7.2 to 8 m/s).
+- **Actions**, each from when the film says it began, crossfaded in and out over 0.15 s, a newer one taking over from an
+  older one: a swing is `melee_strike_1` and `melee_strike_2` in turn for the hammer and the ball (by the swing's count in
+  the life), `melee_lunge` for the sword (`melee_lunge_airborne` off the ground); a thrust is `evade_front`, `_back`,
+  `_left` or `_right` by the way it goes; a change of what is held is `ready` (`ready_initial` for the first of a life);
+  a carry that ends with the thrower alive and the ball loose is `throw_weapon`, begun 0.37 s before the ball leaves the
+  hand (where the clip's hand moves fastest). A landing (feet back on a floor after more than 0.6 m in the air) adds
+  `land_soft`, or `land_hard` after more than 3 m.
+- **The camera** is the arms' eye bone `b_camera_control`: the arms are placed so that the bone, in the standing pose, is
+  at the player's eyes (1.9 m over their feet) turned the way they aim; then the camera follows the bone each frame, the
+  clips' own camera motion with it. The view is 78 degrees across, the game's default.
+- **Drawn over the court**: the arms are a scene of their own, lit like the court (its sky's light and its sun), drawn after
+  it with the depth cleared by a camera whose near plane is 1 cm: no wall or teammate before the eye cuts into them.
+- **Not there yet**: a player whose render has no `fp-arms` (renders made before them) is looked through as before. Until
+  a class's clips come, another class's `hold` stands in; with none, the arms stand as loaded. The arms of the last four
+  players looked through are kept.

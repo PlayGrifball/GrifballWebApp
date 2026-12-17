@@ -47,7 +47,9 @@ describe('MatchReplayComponent', () => {
             await whenMade;
             if (noScene) throw new Error('no WebGL');
             sceneCourts.push(court);
-            const scene = jasmine.createSpyObj<ReplayScene>('ReplayScene', ['show', 'look', 'spartan', 'court', 'plainCourt', 'outlines', 'animations', 'ballModel', 'dispose']);
+            const scene = jasmine.createSpyObj<ReplayScene>('ReplayScene', ['show', 'look', 'spartan', 'court', 'plainCourt', 'outlines', 'animations', 'ballModel', 'arms', 'firstPersonAnimations', 'dispose']);
+            scene.arms.and.resolveTo(true);
+            scene.firstPersonAnimations.and.resolveTo(true);
             scene.animations.and.callFake(() => whenClips ?? Promise.resolve(true));
             scene.ballModel.and.resolveTo(true);
             scene.court.and.resolveTo(true);
@@ -72,11 +74,13 @@ describe('MatchReplayComponent', () => {
     // The theater asks for the game's clips, which most tests here leave unanswered
     http.match(isClips);
     http.match(isBall);
+    http.match(isFirstPersonClips);
     http.verify();
   });
 
   const isClips = (request: { url: string }) => request.url.startsWith('/api/spartan-animations/');
   const isBall = (request: { url: string }) => request.url === '/api/objects/ball';
+  const isFirstPersonClips = (request: { url: string }) => request.url.startsWith('/api/first-person-animations/');
   /** Lets what waits on an answer (a file read, a scene) go on. */
   const settle = () => new Promise(resolve => setTimeout(resolve));
   /** Answers the request for a weapon class's clips: with a file, or (given seconds) "not ready yet, ask again then". */
@@ -323,6 +327,48 @@ describe('MatchReplayComponent', () => {
     button('Court').click();
     await fixture.whenStable();
     expect(scenes[0].look).toHaveBeenCalledWith('orbit', 0);
+  });
+
+  it('looks through a player\'s eyes with their own arms, and asks for the first-person clips only then', async () => {
+    fixture.componentRef.setInput('users', [{ xuid: '1', userID: 7 }, { xuid: '2', userID: 8 }]);
+    await load();
+    button('Theater').click();
+    fixture.detectChanges();
+    await settle();
+    fixture.detectChanges();
+    http.expectOne('/api/users/7/spartan').flush({ files: ['glb-lite', 'fp-arms'], renderedAt: null });
+    // Bo's render was made before the arms were
+    http.expectOne('/api/users/8/spartan').flush({ files: ['glb-lite'], renderedAt: null });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    http.expectNone(isFirstPersonClips);
+
+    component.select(0);
+    button('First person').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await settle();
+
+    expect(scenes[0].arms.calls.allArgs()).toEqual([[0, '/api/users/7/spartan/fp-arms']]);
+    http.expectOne('/api/first-person-animations/hammer').flush(new Blob(['hammer']));
+    await settle();
+    http.expectOne('/api/first-person-animations/ball').flush(new Blob(), { status: 503, statusText: 'Service Unavailable', headers: { 'Retry-After': '0' } });
+    await settle();
+    http.expectOne('/api/first-person-animations/sword').flush(new Blob(), { status: 404, statusText: 'Not Found' });
+    await settle();
+    await settle();
+    // The class not ready is asked for again
+    http.expectOne('/api/first-person-animations/ball').flush(new Blob(['ball']));
+    await settle();
+    expect(scenes[0].firstPersonAnimations.calls.allArgs().map(([weapon, url]) => [weapon, url.split(':')[0]])).toEqual([['hammer', 'blob'], ['ball', 'blob']]);
+
+    // Through Bo's eyes: no arms to take (he is seen through as before), and the clips are not asked for again
+    component.select(1);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await settle();
+    expect(scenes[0].arms).toHaveBeenCalledTimes(1);
+    http.expectNone(isFirstPersonClips);
   });
 
   it('gives the theater a canvas of its own, not the one the 3D view let go of', async () => {

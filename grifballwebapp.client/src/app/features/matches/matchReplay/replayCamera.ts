@@ -43,3 +43,12 @@ export function eyeShot(feet: Triple, yaw: number, pitch: number | null): Camera
   const eye: Triple = [feet[0], feet[1] + eyeHeight, feet[2]];
   return { position: eye, target: [eye[0] + ax, eye[1] + ay, eye[2] + az] };
 }
+
+/** How wide the game's view is across, in degrees: its default field of view. */
+export const eyeAcross = 78;
+
+/** The view's height in degrees (what a three.js camera's `fov` is) for the game's width across, on a view `aspect` wide to its height. */
+export function eyeFieldOfView(aspect: number): number {
+  const half = (eyeAcross * Math.PI) / 360;
+  return (2 * Math.atan(Math.tan(half) / (aspect > 0 ? aspect : 1)) * 180) / Math.PI;
+}

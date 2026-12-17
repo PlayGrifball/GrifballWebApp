@@ -1,4 +1,4 @@
-import { aimOf, chaseAhead, chaseBack, chaseShot, chaseUp, eyeHeight, eyeShot } from './replayCamera';
+import { aimOf, chaseAhead, chaseBack, chaseShot, chaseUp, eyeAcross, eyeFieldOfView, eyeHeight, eyeShot } from './replayCamera';
 
 describe('aimOf', () => {
   it('points along +x at no turn, into the screen (-z) a quarter turn on, and up with the pitch', () => {
@@ -41,5 +41,18 @@ describe('eyeShot', () => {
     expect(shot.target[0]).toBeCloseTo(2 + Math.cos(0.3), 6);
     expect(shot.target[1]).toBeCloseTo(1 + eyeHeight + Math.sin(0.3), 6);
     expect(shot.target[2]).toBeCloseTo(3, 6);
+  });
+});
+
+describe('eyeFieldOfView', () => {
+  it('keeps the game\'s 78 degrees across whatever the view\'s shape', () => {
+    expect(eyeFieldOfView(1)).toBeCloseTo(78, 6);
+    // On a 16:9 view, 78 across is about 48 from top to bottom
+    const tall = eyeFieldOfView(16 / 9);
+    expect(tall).toBeCloseTo(48.4, 1);
+    const across = (2 * Math.atan(Math.tan((tall * Math.PI) / 360) * (16 / 9)) * 180) / Math.PI;
+    expect(across).toBeCloseTo(eyeAcross, 6);
+    // A view with no size yet is taken as square
+    expect(eyeFieldOfView(0)).toBeCloseTo(78, 6);
   });
 });

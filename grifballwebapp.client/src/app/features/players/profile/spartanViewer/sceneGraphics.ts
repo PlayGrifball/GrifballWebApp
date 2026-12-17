@@ -9,6 +9,10 @@ export interface SceneRenderer {
   /** Draws frame after frame with this (null stops). */
   setAnimationLoop(frame: ((time: number) => void) | null): void;
   render(scene: Object3D, camera: Camera): void;
+  /** Whether a render clears what was drawn first; a scene drawn over another turns it off for that render. */
+  autoClear: boolean;
+  /** Clears the depth alone: what is drawn next is drawn over what was drawn, whatever its distance. */
+  clearDepth(): void;
 }
 
 /** A canvas's renderer and the light its models reflect, and the way to let go of both. */

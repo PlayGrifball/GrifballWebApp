@@ -11,6 +11,8 @@ export interface FakeGraphics {
       setSize(width: number, height: number, updateStyle?: boolean): void;
       setAnimationLoop(frame: ((time: number) => void) | null): void;
       render(scene: unknown, camera: unknown): void;
+      autoClear: boolean;
+      clearDepth(): void;
     };
     environment: InstanceType<Three['Texture']>;
     dispose(): void;
@@ -21,6 +23,8 @@ export interface FakeGraphics {
   loop: ((time: number) => void) | null;
   /** How many frames were drawn. */
   draws: number;
+  /** How many times a frame's depth was cleared, to draw over it. */
+  depthCleared: number;
   /** How many times the scene let go of it. */
   disposed: number;
 }
@@ -36,6 +40,7 @@ export function fakeGraphics(pixelRatio = 1): FakeGraphics {
     size: null,
     loop: null,
     draws: 0,
+    depthCleared: 0,
     disposed: 0,
     graphics: async THREE => ({
       renderer: {
@@ -43,6 +48,8 @@ export function fakeGraphics(pixelRatio = 1): FakeGraphics {
         setSize: (width, height) => { fake.size = [width, height]; },
         setAnimationLoop: frame => { fake.loop = frame; },
         render: () => { fake.draws++; },
+        autoClear: true,
+        clearDepth: () => { fake.depthCleared++; },
       },
       environment: new THREE.Texture(),
       dispose: () => { fake.disposed++; },

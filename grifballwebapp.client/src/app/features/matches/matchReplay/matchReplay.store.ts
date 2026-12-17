@@ -22,10 +22,11 @@ export interface ReplayUser {
   userID: number,
 }
 
-/** A player's rendered Spartan: the address of its 3D model. */
+/** A player's rendered Spartan: the address of its 3D model, and of their first-person arms when the render has them. */
 export interface ReplaySpartan {
   xuid: string,
   url: string,
+  arms: string | null,
 }
 
 /**
@@ -40,6 +41,13 @@ export const theaterModelUrl = (userID: number, files: readonly string[], render
   return `/api/users/${userID}/spartan/${name}${version}`;
 };
 
+/** The address of a player's first-person arms (their render's `fp-arms`), versioned by the render's time as the model is; null when the render has none (made before the arms were). */
+export const firstPersonArmsUrl = (userID: number, files: readonly string[], renderedAt: string | null): string | null => {
+  if (!files.includes('fp-arms')) return null;
+  const version = renderedAt ? '?v=' + encodeURIComponent(renderedAt) : '';
+  return `/api/users/${userID}/spartan/fp-arms${version}`;
+};
+
 /** How long to wait before asking again for clips the server did not have, when it does not say; and the longest waited, in seconds. */
 const askAgainAfter = 30;
 const askAgainAtMost = 300;
@@ -50,6 +58,9 @@ const waitOf = (error: HttpErrorResponse): number => {
   const seconds = said === null ? Number.NaN : Number(said);
   return Number.isFinite(seconds) ? Math.min(Math.max(seconds, 0), askAgainAtMost) : askAgainAfter;
 };
+
+/** A file the server keeps for the theater: the file, or (not ready yet) the seconds to wait before asking again, or null when there is none to be had. */
+export type ServedFile = Blob | number | null;
 
 /** What the viewer shows: loading, the replay, or that it could not be loaded or read. */
 export type MatchReplayState = 'loading' | 'loaded' | 'error';
@@ -85,7 +96,7 @@ export class MatchReplayStore {
       this.profiles.getUserSpartan({ userId: user.userID }).pipe(
         map(profile => {
           const url = theaterModelUrl(user.userID, profile.files, profile.renderedAt);
-          return url ? { xuid: user.xuid, url } : null;
+          return url ? { xuid: user.xuid, url, arms: firstPersonArmsUrl(user.userID, profile.files, profile.renderedAt) } : null;
         }),
         // One player's Spartan that cannot be read leaves only them a figure
         catchError(() => of(null)),
@@ -101,14 +112,21 @@ export class MatchReplayStore {
    * The game's own clips for a weapon class: the file; or, while the server has none to give yet (a 503), the seconds
    * to wait before asking again; or null when there are none to be had.
    */
-  clips(weapon: WeaponClass): Promise<Blob | number | null> {
+  clips(weapon: WeaponClass): Promise<ServedFile> {
     return firstValueFrom(this.animations.getSpartanAnimations({ weaponClass: weapon }).pipe(
       catchError((error: unknown) => of(error instanceof HttpErrorResponse && error.status === 503 ? waitOf(error) : null)),
     ));
   }
 
+  /** The game's first-person clips for a weapon class, as the clips are: the file, the seconds to wait before asking again, or null. */
+  firstPersonClips(weapon: WeaponClass): Promise<ServedFile> {
+    return firstValueFrom(this.animations.getFirstPersonAnimations({ weaponClass: weapon }).pipe(
+      catchError((error: unknown) => of(error instanceof HttpErrorResponse && error.status === 503 ? waitOf(error) : null)),
+    ));
+  }
+
   /** The game's own ball model, as the clips are: the file, or the seconds to wait before asking again, or null when there is none to be had. */
-  async ballModel(): Promise<Blob | number | null> {
+  async ballModel(): Promise<ServedFile> {
     // Once it has come it is kept for the viewer's other scenes (the theater turned from and back to)
     if (this.ball) return this.ball;
     const answer = await firstValueFrom(this.animations.getBallModel().pipe(
