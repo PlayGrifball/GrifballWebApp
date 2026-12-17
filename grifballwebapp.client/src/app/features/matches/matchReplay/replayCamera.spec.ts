@@ -47,9 +47,9 @@ describe('eyeShot', () => {
 describe('eyeFieldOfView', () => {
   it('keeps the game\'s 78 degrees across whatever the view\'s shape', () => {
     expect(eyeFieldOfView(1)).toBeCloseTo(78, 6);
-    // On a 16:9 view, 78 across is about 48 from top to bottom
+    // On a 16:9 view, 78 across is about 49 from top to bottom
     const tall = eyeFieldOfView(16 / 9);
-    expect(tall).toBeCloseTo(48.4, 1);
+    expect(tall).toBeCloseTo(48.98, 2);
     const across = (2 * Math.atan(Math.tan((tall * Math.PI) / 360) * (16 / 9)) * 180) / Math.PI;
     expect(across).toBeCloseTo(eyeAcross, 6);
     // A view with no size yet is taken as square

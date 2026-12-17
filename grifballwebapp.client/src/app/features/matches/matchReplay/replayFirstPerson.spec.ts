@@ -137,8 +137,8 @@ describe('firstPersonMotion', () => {
   it('gives a thrust with the way it goes, and their speed in meters a second', () => {
     const motion = motionAt(acting(), 1240);
     expect(motion.thrust).toEqual({ since: 0.5, direction: jasmine.any(Number) });
-    // Ana walks 20 ft in 10 s
-    expect(motion.speed).toBeCloseTo(2 * metersPerFoot, 6);
+    // Ana walks 20 ft in 20 s
+    expect(motion.speed).toBeCloseTo(metersPerFoot, 6);
   });
 
   it('tells a carry that ends in a throw, from shortly before the ball leaves the hand', () => {
@@ -148,7 +148,7 @@ describe('firstPersonMotion', () => {
     expect(motionAt(file, 1000 - lead)).toEqual(jasmine.objectContaining({ thrown: 0 }));
     expect(motionAt(file, 1030).thrown).toBeCloseTo(throwRelease + 0.5, 6);
     expect(motionAt(file, 900).thrown).toBeNull();
-    // A score (the ball not loose after) is no throw
+    // A score (the ball put back loose at once) is no throw
     expect(motionAt(sampleReplayFile(), 1090).thrown).toBeNull();
   });
 
@@ -162,10 +162,13 @@ describe('firstPersonMotion', () => {
 
   it('finds a landing in the height they fall from, hard from high up', () => {
     const file = acting();
-    // Ana 13 ft (4 m) up at tick 760, down at 820; 3 ft up at 930, down at 940
-    file.lives[0] = { player: 0, t: [600, 100, 60, 60, 100, 10, 10, 300], x: [0, 0, 0, 0, 0, 0, 0, 0], y: [0, 0, 0, 0, 0, 0, 0, 0], z: [9500, 0, 260, -260, 0, 60, -60, 0] };
-    expect(motionAt(file, 850).landing).toEqual({ since: 0.5, hard: true });
-    expect(motionAt(file, 970).landing).toEqual({ since: 0.5, hard: false });
+    // Ana jumps from tick 700, 13 ft (4 m) up at 730, down at 760; 3 ft up at 910, down at 920 (a level held 20 ticks would be stood on)
+    file.lives[0] = {
+      player: 0, t: [600, 100, 10, 10, 10, 10, 10, 10, 140, 10, 10, 300], x: Array(12).fill(0), y: Array(12).fill(0),
+      z: [9500, 0, 100, 100, 60, -60, -100, -100, 0, 60, -60, 0],
+    };
+    expect(motionAt(file, 790).landing).toEqual({ since: 0.5, hard: true });
+    expect(motionAt(file, 950).landing).toEqual({ since: 0.5, hard: false });
     expect(motionAt(file, 650).landing).toBeNull();
   });
 });

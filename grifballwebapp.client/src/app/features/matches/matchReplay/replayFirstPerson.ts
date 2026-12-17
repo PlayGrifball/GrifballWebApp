@@ -197,7 +197,9 @@ function thrownAt(replay: Replay, player: number, life: ReplayLife, tick: number
     // A throw: the thrower lives on, and the ball lies loose from about then (a carry that ends in a score or a death is none)
     const lives = carry.to >= life.t[0] && (life.death === undefined || life.death > carry.to + throwWithinTicks);
     const loose = replay.loose.some(l => Math.abs(l.from - carry.to) <= throwWithinTicks);
-    if (lives && loose) return (tick - start) / replay.tickRate;
+    // A score puts the ball back loose at once too: a carry that ends within a second of one is no throw
+    const scored = replay.scores.some(s => Math.abs(s.tick - carry.to) <= replay.tickRate);
+    if (lives && loose && !scored) return (tick - start) / replay.tickRate;
   }
   return null;
 }
