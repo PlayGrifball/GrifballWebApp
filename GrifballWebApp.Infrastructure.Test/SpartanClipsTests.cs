@@ -113,7 +113,8 @@ public class SpartanClipsTests : SqliteContextFixture
         await Source().RunAsync();
 
         var retries = (await RowsAsync()).OrderBy(r => r.Key).Select(r => r.Value.RetryAfter - Start.UtcDateTime).ToList();
-        Assert.That(retries, Is.EquivalentTo(new TimeSpan?[] { TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(10), TimeSpan.FromMinutes(10), .. Enumerable.Repeat<TimeSpan?>(TimeSpan.FromMinutes(1), Kept - 4) }));
+        TimeSpan?[] expected = [TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(10), TimeSpan.FromMinutes(10), .. Enumerable.Repeat<TimeSpan?>(TimeSpan.FromMinutes(1), Kept - 4)];
+        Assert.That(retries, Is.EquivalentTo(expected));
     }
 
     [Test]
