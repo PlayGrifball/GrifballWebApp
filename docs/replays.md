@@ -134,6 +134,18 @@ A match with a replay has a Replay section (`features/matches/matchReplay`) with
   The theater asks for it once (the page keeps it) and stands it in for the gold sphere, carried and lying, sized to the
   real ball; the sphere stays until it comes, or when it cannot be read. The carrier's ring stays.
 
+- **The first-person clips** (`GET first-person-animations/{weaponClass}`: `hammer`, `sword`, `ball`) are the game's own
+  first-person animations, one file a weapon class (400 to 650 KB, no mesh: the 80 bones of the first-person skeleton),
+  made by the render service's `GET /first-person-animations/{weaponClass}`. They are kept and served exactly as the
+  third-person clips are, in the same two tables under the keys `fp-hammer`, `fp-sword` and `fp-ball`, by the same job,
+  daily check, 503 with `Retry-After` while nothing has ever been kept, and ETag. The theater asks for them only when a
+  visitor looks through a player's eyes (the first-person camera), the class that player holds first.
+- **A player's first-person arms** (`GET users/{id}/spartan/fp-arms`) are the seventh file of their Spartan's render: their
+  own gloves, arms and shoulders in their coating on the first-person skeleton, holding their Gravity Hammer and Energy
+  Sword in their coatings (hidden until shown), as the render service's set makes them (`fp-arms`; a render without a
+  stance asks for them on their own, size `fp`). Kept and served as the render's other files; see
+  [First person](#first-person) for how the theater shows them.
+
 | Table | Holds |
 | --- | --- |
 | `Infinite.SpartanClips` | A row a weapon class: waiting, done or failed, the app's `Version` that fetched it, the file's hash and the render service's ETag, when it was fetched and last checked, when it is asked again, and why it failed |

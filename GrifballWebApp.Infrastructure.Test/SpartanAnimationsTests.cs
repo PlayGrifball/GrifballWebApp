@@ -59,6 +59,18 @@ public class SpartanAnimationsTests
         Assert.That((answer.Outcome, server.Asked), Is.EqualTo((SpartanAnimationsOutcome.File, new List<string> { "/objects/ball" })));
     }
 
+    [TestCase("fp-hammer", "/first-person-animations/hammer")]
+    [TestCase("fp-sword", "/first-person-animations/sword")]
+    [TestCase("fp-ball", "/first-person-animations/ball")]
+    public async Task FetchAsync_Should_AskForAClassesFirstPersonClipsAtTheirOwnAddress(string key, string address)
+    {
+        var server = new Server(_ => File(0x67, 0x6C));
+
+        var answer = await Animations(server).FetchAsync(key, null, CancellationToken.None);
+
+        Assert.That((answer.Outcome, server.Asked), Is.EqualTo((SpartanAnimationsOutcome.File, new List<string> { address })));
+    }
+
     [Test]
     public async Task FetchAsync_Should_AskWhetherTheFileHasChanged_When_GivenItsETag()
     {

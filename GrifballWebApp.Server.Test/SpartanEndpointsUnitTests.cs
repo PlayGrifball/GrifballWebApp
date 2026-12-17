@@ -282,6 +282,24 @@ public class SpartanEndpointsUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
+    public async Task UserSpartan_ListsTheFirstPersonArms_AndServesThem_When_TheRenderHasThem()
+    {
+        var user = await UserAsync();
+        await StoreHeadshotAsync(user.Id, Start.UtcDateTime, "glb");
+        await StoreHeadshotAsync(user.Id, Start.UtcDateTime, "fp-arms");
+
+        var profile = await Profile(null).UserSpartan(user.Id, CancellationToken.None);
+        var file = await Profile(null).SpartanFile(user.Id, "fp-arms", null, new SpartanFiles(Db), CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(profile.Value!.Files, Is.EqualTo(new List<string> { "glb", "fp-arms" }));
+            Assert.That(file, Is.InstanceOf<FileStreamResult>());
+        }
+        await ((FileStreamResult)file).FileStream.DisposeAsync();
+    }
+
+    [Test]
     public async Task UserSpartan_ListsTheLightModel_AndServesIt_When_TheRenderHasOne()
     {
         var user = await UserAsync();

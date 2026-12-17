@@ -34,7 +34,8 @@ public interface ISpartanAnimations
     Task<SpartanAnimationsAnswer> FetchAsync(string weaponClass, string? ifNoneMatch, CancellationToken ct);
 }
 
-/// <summary>The clips from the render service's <c>GET /spartan-animations/{weaponClass}</c>.</summary>
+/// <summary>The clips from the render service's <c>GET /spartan-animations/{weaponClass}</c>, the first-person clips from its
+/// <c>GET /first-person-animations/{weaponClass}</c> and the ball model from its <c>GET /objects/ball</c>.</summary>
 public sealed class HttpSpartanAnimations(HttpClient http, ILogger<HttpSpartanAnimations> logger) : ISpartanAnimations
 {
     /// <summary>The largest file kept.</summary>
@@ -48,6 +49,9 @@ public sealed class HttpSpartanAnimations(HttpClient http, ILogger<HttpSpartanAn
             "hammer" => "spartan-animations/hammer",
             "sword" => "spartan-animations/sword",
             "ball" => "spartan-animations/ball",
+            "fp-hammer" => "first-person-animations/hammer",
+            "fp-sword" => "first-person-animations/sword",
+            "fp-ball" => "first-person-animations/ball",
             SpartanClips.BallModel => "objects/ball",
             _ => null,
         };

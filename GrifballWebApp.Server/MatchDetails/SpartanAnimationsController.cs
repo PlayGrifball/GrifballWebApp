@@ -31,6 +31,25 @@ public class SpartanAnimationsController(ISpartanClipFiles clips, ISpartanClipsN
     }
 
     /// <summary>
+    /// The game's own first-person clips for a weapon class (<c>hammer</c>, <c>sword</c> or <c>ball</c>): a GLB of animations alone
+    /// on the first-person skeleton (the eye is its bone <c>b_camera_control</c>), the same for every player, which the replay's
+    /// theater view plays on the watched player's own first-person arms (their render's <c>fp-arms</c>). Kept and served as
+    /// the third-person clips are: from the database, with an ETag, answering while the render service is down; 404 for another
+    /// class; 503 only while none has ever been kept.
+    /// </summary>
+    [AllowAnonymous]
+    [HttpGet("first-person-animations/{weaponClass}", Name = "GetFirstPersonAnimations")]
+    [ProducesResponseType<FileResult>(StatusCodes.Status200OK, SpartanClipsFile.ContentType)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable, "application/problem+json")]
+    public async Task<IActionResult> GetFirstPersonAnimations([FromRoute] string weaponClass, CancellationToken ct)
+    {
+        if (!SpartanClips.WeaponClasses.Contains(weaponClass))
+            return this.NotFoundProblem("There are no first-person clips for that weapon class");
+        return await ServeAsync(SpartanClips.FirstPersonKey(weaponClass), ct);
+    }
+
+    /// <summary>
     /// The game's own ball model (a GLB: the scene's node <c>ball</c>, about 0.30 m across), which the replay's theater view
     /// draws as the ball. Kept and served as the clips are: from the database, with an ETag, answering while the render
     /// service is down; 503 only while none has ever been kept.

@@ -107,6 +107,53 @@ public class SpartanAnimationsEndpointUnitTests
     }
 
     [Test]
+    public async Task GetFirstPersonAnimations_Should_ServeTheClassesKeptFirstPersonClipsWithTheirVersion()
+    {
+        _clips.VersionAsync("fp-sword", Arg.Any<CancellationToken>()).Returns("f1");
+        _clips.OpenAsync("fp-sword", Arg.Any<CancellationToken>()).Returns(Content(1, 2));
+        var controller = Controller();
+
+        var served = await controller.GetFirstPersonAnimations("sword", CancellationToken.None) as FileStreamResult;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((served!.ContentType, served.EntityTag?.ToString()), Is.EqualTo(("model/gltf-binary", "\"f1\"")));
+            Assert.That(controller.Response.Headers.CacheControl.ToString(), Is.EqualTo("public, max-age=300"));
+            await _clips.DidNotReceive().OpenAsync("sword", Arg.Any<CancellationToken>());
+        }
+    }
+
+    [Test]
+    public async Task GetFirstPersonAnimations_Should_SayToAskAgainAndRunTheJob_When_NoneAreKept()
+    {
+        _clips.VersionAsync("fp-ball", Arg.Any<CancellationToken>()).Returns((string?)null);
+        var controller = Controller();
+
+        var answer = await controller.GetFirstPersonAnimations("ball", CancellationToken.None) as ObjectResult;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(answer!.StatusCode, Is.EqualTo(StatusCodes.Status503ServiceUnavailable));
+            Assert.That(controller.Response.Headers.RetryAfter.ToString(), Is.EqualTo("30"));
+            await _nudge.Received(1).NudgeAsync(Arg.Any<CancellationToken>());
+        }
+    }
+
+    [TestCase("rifle")]
+    [TestCase("fp-hammer")]
+    [TestCase("ball-model")]
+    public async Task GetFirstPersonAnimations_Should_SayNotFound_When_ItIsNoWeaponClass(string weaponClass)
+    {
+        var answer = await Controller().GetFirstPersonAnimations(weaponClass, CancellationToken.None) as ObjectResult;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(answer!.StatusCode, Is.EqualTo(StatusCodes.Status404NotFound));
+            await _clips.DidNotReceiveWithAnyArgs().VersionAsync(default!, default);
+        }
+    }
+
+    [Test]
     public async Task GetBallModel_Should_ServeTheKeptBallModelWithItsVersion()
     {
         _clips.VersionAsync("ball-model", Arg.Any<CancellationToken>()).Returns("b411");

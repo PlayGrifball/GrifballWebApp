@@ -79,6 +79,8 @@ public class SpartanRenderTests : SqliteContextFixture
                 Loadouts.Add(body);
                 using var json = JsonDocument.Parse(body);
                 var name = $"{json.RootElement.GetProperty("output").GetString()}-{json.RootElement.GetProperty("framing").GetString()}";
+                if (json.RootElement.TryGetProperty("size", out var size) && size.GetString() == "fp")
+                    name += "-fp";
                 return Json($$"""{"id":"{{name}}","state":"done","output":"{{json.RootElement.GetProperty("output").GetString()}}"}""");
             }
             if (request.Method == HttpMethod.Post && path == "/spartan-sets")
@@ -111,6 +113,7 @@ public class SpartanRenderTests : SqliteContextFixture
               {"id":"set1","state":"done","items":[
                {"name":"glb","state":"done","output":"glb","url":"/sets/set1/glb"},
                {"name":"glb-lite","state":"done","output":"glb","url":"/sets/set1/glb-lite"},
+               {"name":"fp-arms","state":"done","output":"glb","url":"/sets/set1/fp-arms"},
                {"name":"stance-body","state":"done","output":"png","url":"/sets/set1/stance-body"},
                {"name":"stance-head","state":"done","output":"png","url":"/sets/set1/stance-head"},
                {"name":"neutral-body","state":"done","output":"png","url":"/sets/set1/neutral-body"},
@@ -275,12 +278,12 @@ public class SpartanRenderTests : SqliteContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That(Context.ChangeTracker.Entries<UserSpartanFile>(), Is.Empty);
-            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(3));
+            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(4));
         }
     }
 
     [Test]
-    public async Task AUsersChoice_IsRenderedInTheNeutralStance_ThreeFiles_AndKept()
+    public async Task AUsersChoice_IsRenderedInTheNeutralStance_FourFiles_AndKept()
     {
         var (userId, _) = await UserAsync(Choice);
 
@@ -292,13 +295,17 @@ public class SpartanRenderTests : SqliteContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That((report.Done, report.Failed), Is.EqualTo((1, 0)));
-            Assert.That(await FileNamesOf(userId), Is.EqualTo(new List<string> { "glb", "neutral-body", "neutral-head" }));
+            Assert.That(await FileNamesOf(userId), Is.EqualTo(new List<string> { "fp-arms", "glb", "neutral-body", "neutral-head" }));
             Assert.That((head.ContentType, Encoding.UTF8.GetString(head.Content)), Is.EqualTo(("image/png", "png-head")));
             Assert.That((glb.ContentType, Encoding.UTF8.GetString(glb.Content)), Is.EqualTo(("model/gltf-binary", "glb-body")));
             Assert.That((render.State, render.RenderedAt, render.Error), Is.EqualTo((UserSpartanRenderState.Done, Start.UtcDateTime, (string?)null)));
             Assert.That(render.LoadoutKey, Has.Length.EqualTo(64));
-            Assert.That(_service.Loadouts, Has.Count.EqualTo(3));
+            Assert.That(_service.Loadouts, Has.Count.EqualTo(4));
             Assert.That(_service.Loadouts[0], Does.Contain("\"core\":\"Mark VII\"").And.Contain("\"helmet\":\"Aviator\""));
+            // The first-person arms: the same loadout at the render service's first-person size, a model of their own
+            var arms = await Context.UserSpartanFiles.AsNoTracking().SingleAsync(f => f.UserId == userId && f.Name == "fp-arms");
+            Assert.That((arms.ContentType, Encoding.UTF8.GetString(arms.Content)), Is.EqualTo(("model/gltf-binary", "glb-body-fp")));
+            Assert.That(_service.Loadouts.Count(l => l.Contains("\"size\":\"fp\"") && l.Contains("\"helmet\":\"Aviator\"")), Is.EqualTo(1));
         }
     }
 
@@ -307,12 +314,12 @@ public class SpartanRenderTests : SqliteContextFixture
     {
         await UserAsync(Choice);
         await Source().RunAsync();
-        Assert.That(_service.Loadouts, Has.Count.EqualTo(3).And.All.Contain("\"disableDamage\":true"));
+        Assert.That(_service.Loadouts, Has.Count.EqualTo(4).And.All.Contain("\"disableDamage\":true"));
 
         _service.Loadouts.Clear();
         await UserAsync(Choice with { DisableDamage = false });
         await Source().RunAsync();
-        Assert.That(_service.Loadouts, Has.Count.EqualTo(3).And.All.Contain("\"disableDamage\":false"));
+        Assert.That(_service.Loadouts, Has.Count.EqualTo(4).And.All.Contain("\"disableDamage\":false"));
     }
 
     [Test]
@@ -322,11 +329,11 @@ public class SpartanRenderTests : SqliteContextFixture
 
         await Source().RunAsync();
 
-        Assert.That(_service.Loadouts, Has.Count.EqualTo(3).And.All.Contain("\"visor\":\"Reflection\""));
+        Assert.That(_service.Loadouts, Has.Count.EqualTo(4).And.All.Contain("\"visor\":\"Reflection\""));
     }
 
     [Test]
-    public async Task AnEquippedSet_IsRenderedInItsStance_SixFilesFromTheSet()
+    public async Task AnEquippedSet_IsRenderedInItsStance_SevenFilesFromTheSet()
     {
         var (userId, xuid) = await UserAsync();
         await EquipAsync(xuid);
@@ -338,7 +345,7 @@ public class SpartanRenderTests : SqliteContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That(report.Done, Is.EqualTo(1));
-            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(6));
+            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(7));
             Assert.That(_service.Loadouts.Single(), Does.Contain("\"stance\":77").And.Contain("\"core\":\"Mark VII\""));
             Assert.That((await Context.UserSpartanFiles.AsNoTracking().SingleAsync(f => f.UserId == userId && f.Name == "glb")).ContentType, Is.EqualTo("model/gltf-binary"));
             Assert.That((await RenderOf(userId)).State, Is.EqualTo(UserSpartanRenderState.Done));
@@ -470,9 +477,12 @@ public class SpartanRenderTests : SqliteContextFixture
 
         // No pose of their own: the neutral loadouts, the model among them carrying the extra poses, the pictures not
         var loadouts = _service.Loadouts.Select(l => JsonDocument.Parse(l).RootElement).ToList();
-        var set = loadouts.Single(l => l.GetProperty("output").GetString() == "glb");
+        var set = loadouts.Single(l => l.GetProperty("output").GetString() == "glb" && l.GetProperty("size").GetString() != "fp");
+        var arms = loadouts.Single(l => l.GetProperty("size").GetString() == "fp");
         using (Assert.EnterMultipleScope())
         {
+            Assert.That(arms.TryGetProperty("extraPoses", out var armsPoses) is false || armsPoses.ValueKind == JsonValueKind.Null, "the arms hold no pose");
+            Assert.That(arms.GetProperty("output").GetString(), Is.EqualTo("glb"));
             Assert.That(loadouts.Where(l => l.GetProperty("output").GetString() == "png").All(l => l.TryGetProperty("extraPoses", out var p) is false || p.ValueKind == JsonValueKind.Null), "pictures carry no extra poses");
             Assert.That(set.GetProperty("extraPoses").GetArrayLength(), Is.EqualTo(2));
             Assert.That(set.TryGetProperty("weaponCoatings", out var coatings) && coatings.ValueKind == JsonValueKind.Object && coatings.EnumerateObject().Any(), Is.False);
@@ -548,7 +558,7 @@ public class SpartanRenderTests : SqliteContextFixture
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(6));
+            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(7));
             Assert.That(_service.Loadouts.Single(), Does.Contain("\"helmet\":\"Aviator\"").And.Contain("\"stance\":77"));
         }
     }
@@ -595,7 +605,7 @@ public class SpartanRenderTests : SqliteContextFixture
             Assert.That(report.Done, Is.EqualTo(1));
             Assert.That(_service.Requests, Is.Empty);
             Assert.That((await RenderOf(userId)).State, Is.EqualTo(UserSpartanRenderState.Done));
-            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(6));
+            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(7));
         }
     }
 
@@ -640,8 +650,8 @@ public class SpartanRenderTests : SqliteContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That((await RenderOf(userId)).LoadoutKey, Is.Not.EqualTo(before));
-            Assert.That(_service.Loadouts, Has.Count.EqualTo(3));
-            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(3));
+            Assert.That(_service.Loadouts, Has.Count.EqualTo(4));
+            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(4));
         }
     }
 
@@ -694,7 +704,7 @@ public class SpartanRenderTests : SqliteContextFixture
         {
             Assert.That((report.Marked, report.Done), Is.EqualTo((1, 1)));
             Assert.That((await RenderOf(userId)).State, Is.EqualTo(UserSpartanRenderState.Done));
-            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(6));
+            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(7));
         }
     }
 
@@ -761,7 +771,7 @@ public class SpartanRenderTests : SqliteContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That((report.Done, report.Failed, report.Retrying), Is.EqualTo((0, 0, 1)));
-            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(3));
+            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(4));
             Assert.That((render.State, render.RequestedAt, render.RenderedAt), Is.EqualTo((UserSpartanRenderState.Requested, Start.UtcDateTime + _options.RetryAfter, (DateTime?)Start.UtcDateTime)));
             Assert.That(render.Error, Is.EqualTo("Rendered without all that is equipped: Halo answered 503 for poses/p.json"));
             await _halo.DidNotReceive().GameCmsGetItem("cores/mk7.json", string.Empty);
@@ -796,7 +806,7 @@ public class SpartanRenderTests : SqliteContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That((answered.Done, answered.Retrying), Is.EqualTo((1, 0)));
-            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(6));
+            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(7));
             Assert.That((render.State, render.Error), Is.EqualTo((UserSpartanRenderState.Done, (string?)null)));
         }
     }
@@ -878,7 +888,7 @@ public class SpartanRenderTests : SqliteContextFixture
             Assert.That((report.Done, report.Retrying), Is.EqualTo((1, 1)));
             Assert.That((render.State, render.RequestedAt), Is.EqualTo((UserSpartanRenderState.Requested, Start.UtcDateTime.AddMinutes(10))));
             Assert.That(await FileNamesOf(first), Is.Empty);
-            Assert.That(await FileNamesOf(second), Has.Count.EqualTo(3));
+            Assert.That(await FileNamesOf(second), Has.Count.EqualTo(4));
             Assert.That(report.Lines, Is.EquivalentTo(new[] { $"{Who(first)}: will try again, The render could not be saved", $"{Who(second)}: rendered" }));
         }
     }
@@ -1187,7 +1197,7 @@ public class SpartanRenderTests : SqliteContextFixture
         {
             Assert.That(after.State, Is.EqualTo(UserSpartanRenderState.Requested));
             Assert.That(after.RenderedAt, Is.EqualTo(Start.UtcDateTime));
-            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(3));
+            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(4));
         }
     }
 
@@ -1266,7 +1276,7 @@ public class SpartanRenderTests : SqliteContextFixture
     [TestCase(false)]
     public async Task ARenderAPersonAskedFor_IsSentAheadOfTheRenderServicesBackgroundWork_AndTheJobsOwnIsNot(bool asked)
     {
-        // One by a set in its stance, one by a choice in the neutral stance (three files, each its own request)
+        // One by a set in its stance, one by a choice in the neutral stance (four files, each its own request)
         var (_, xuid) = await UserAsync(asked: asked);
         await EquipAsync(xuid);
         Serve("cores/mk7.json", "Mark VII");
@@ -1435,7 +1445,7 @@ public class SpartanRenderTests : SqliteContextFixture
         var sent = _service.Loadouts.Select(l => JsonElement.Parse(l)).ToList();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(sent, Has.Count.EqualTo(3));
+            Assert.That(sent, Has.Count.EqualTo(4));
             Assert.That(sent.Select(l => $"{l.GetProperty("bodyType").GetString()}/{l.GetProperty("leftArm").GetString()}/{l.GetProperty("leftLeg").GetString()}"),
                 Is.All.EqualTo("Small/Full/Full"));
             Assert.That(sent.Select(l => l.GetProperty("rightArm").ValueKind), Is.All.EqualTo(JsonValueKind.Null));

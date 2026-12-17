@@ -493,22 +493,30 @@ public sealed class SpartanRenderSource(
                 files[item.Name] = new SpartanFileDto(ContentTypeOf(item.Output), await client.GetFileAsync(item, ct));
             return files;
         }
-        foreach (var (name, output, framing) in new[] { ("glb", "glb", "body"), ("neutral-body", "png", "body"), ("neutral-head", "png", "head") })
+        // The first-person arms (size "fp") are a GLB too: the arm pieces of the same loadout, holding the hammer and the sword
+        // in the coatings the model's poses give them (a set makes them as its seventh item)
+        var made = new[] { ("glb", "glb", "body", "small"), (SpartanService.FirstPersonArms, "glb", "body", FirstPersonSize), ("neutral-body", "png", "body", "small"), ("neutral-head", "png", "head", "small") };
+        foreach (var (name, output, framing, size) in made)
         {
-            progress.Report(userId, files.Count, 3);
+            progress.Report(userId, files.Count, made.Length);
             // Without a pose of their own, the model still carries the hammer and sword poses
             var model = output == "glb";
             var bytes = await client.RenderAsync(new SpartanLoadout
             {
-                Core = choice.Core, Armor = armor, Parts = parts, Coating = choice.Coating, Visor = choice.Visor, DisableDamage = choice.DisableDamage, Output = output, Framing = framing, Priority = priority,
+                Core = choice.Core, Armor = armor, Parts = parts, Coating = choice.Coating, Visor = choice.Visor, DisableDamage = choice.DisableDamage, Output = output, Framing = framing, Priority = priority, Size = size,
                 BodyType = body.BodyType, LeftArm = body.LeftArm, RightArm = body.RightArm, LeftLeg = body.LeftLeg, RightLeg = body.RightLeg,
-                ExtraPoses = model && plan.ExtraPoses is { Count: > 0 } extra ? [.. extra] : null,
+                // The arms hold no pose: only their weapons' coatings
+                ExtraPoses = model && size != FirstPersonSize && plan.ExtraPoses is { Count: > 0 } extra ? [.. extra] : null,
                 WeaponCoatings = model && plan.WeaponCoatings is { Count: > 0 } coatings ? coatings.ToDictionary(c => c.Key, c => c.Value) : null,
             }, TimeSpan.FromSeconds(5), ct);
             files[name] = new SpartanFileDto(ContentTypeOf(output), bytes);
         }
         return files;
     }
+
+    /// <summary>The render service's size of the first-person arms (its client's <c>SpartanLoadout.FirstPerson</c>, in a later
+    /// release of it than the one used here).</summary>
+    internal const string FirstPersonSize = "fp";
 
     private static string ContentTypeOf(string output) => output == "glb" ? "model/gltf-binary" : "image/png";
 
