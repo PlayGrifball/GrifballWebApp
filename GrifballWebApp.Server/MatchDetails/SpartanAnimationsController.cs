@@ -1,4 +1,5 @@
-using GrifballWebApp.Infrastructure.HaloInfinite;
+using GrifballWebApp.Application.MatchDetails;
+using GrifballWebApp.Domain.Halo;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Net.Http.Headers;
@@ -6,30 +7,49 @@ using Microsoft.Net.Http.Headers;
 namespace GrifballWebApp.Server.MatchDetails;
 
 [ApiController]
-public class SpartanAnimationsController(ISpartanAnimations animations) : ControllerBase
+public class SpartanAnimationsController(ISpartanClipFiles clips, ISpartanClipsNudge nudge) : ControllerBase
 {
     /// <summary>
     /// The game's own Spartan clips for a weapon class (<c>hammer</c>, <c>sword</c> or <c>ball</c>): a GLB of animations
-    /// alone, the same for every Spartan, which the replay's theater view plays on the players' models. 404 for another
-    /// class; 503 while the render service has none to give (asked again shortly). The file carries an ETag (a browser
-    /// that has it is told so, and keeps its copy) and is kept only a few minutes without asking, so a new set of clips
-    /// reaches every viewer soon after the render service makes it.
+    /// alone, the same for every Spartan, which the replay's theater view plays on the players' models. Served from the
+    /// database, where the clips job keeps what the render service made, so it answers while the render service is down or
+    /// building. 404 for another class; 503 only while none has ever been kept (a new environment's first visit: the job
+    /// is asked to run now, and the caller to ask again shortly). The file carries an ETag (a browser that has it is told
+    /// so, and keeps its copy) and is kept only a few minutes without asking, so a newer set of clips reaches every viewer
+    /// soon after the job keeps it.
     /// </summary>
     [AllowAnonymous]
     [HttpGet("spartan-animations/{weaponClass}", Name = "GetSpartanAnimations")]
-    [ProducesResponseType<FileResult>(StatusCodes.Status200OK, "model/gltf-binary")]
+    [ProducesResponseType<FileResult>(StatusCodes.Status200OK, SpartanClipsFile.ContentType)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable, "application/problem+json")]
     public async Task<IActionResult> GetSpartanAnimations([FromRoute] string weaponClass, CancellationToken ct)
     {
-        if (!HttpSpartanAnimations.WeaponClasses.Contains(weaponClass))
+        if (!SpartanClips.WeaponClasses.Contains(weaponClass))
             return this.NotFoundProblem("There are no clips for that weapon class");
-        if (await animations.GetAsync(weaponClass, ct) is not { } file)
-        {
-            Response.Headers.RetryAfter = "30";
-            return this.Refusal(StatusCodes.Status503ServiceUnavailable, "The clips are not ready yet");
-        }
+        if (await clips.VersionAsync(weaponClass, ct) is not { } version)
+            return await NotReadyAsync(ct);
+        var tag = new EntityTagHeaderValue($"\"{version}\"");
         Response.Headers.CacheControl = "public, max-age=300";
-        return File(file.Bytes, "model/gltf-binary", lastModified: null, entityTag: new EntityTagHeaderValue($"\"{file.Version}\""));
+        if (Request.GetTypedHeaders().IfNoneMatch.Any(had => had.Compare(tag, useStrongComparison: false)))
+        {
+            // The browser has this very file: told so before any of it is read
+            Response.Headers.ETag = tag.ToString();
+            return StatusCode(StatusCodes.Status304NotModified);
+        }
+        if (await clips.OpenAsync(weaponClass, ct) is not { } file)
+            return await NotReadyAsync(ct);
+        // Sent as it is read from the database, and let go of once the response is done
+        Response.RegisterForDisposeAsync(file);
+        return File(file.Content, SpartanClipsFile.ContentType, lastModified: null, entityTag: tag);
+    }
+
+    /// <summary>No clips are kept (yet): the clips job is asked to run now, and the caller to come back.</summary>
+    private async Task<IActionResult> NotReadyAsync(CancellationToken ct)
+    {
+        await nudge.NudgeAsync(ct);
+        Response.Headers.Remove(HeaderNames.CacheControl);
+        Response.Headers.RetryAfter = "30";
+        return this.Refusal(StatusCodes.Status503ServiceUnavailable, "The clips are not ready yet");
     }
 }

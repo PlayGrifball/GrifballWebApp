@@ -15,6 +15,8 @@ const skipSeconds = 10;
 /** How long a kill stays in the feed, in seconds, and how many lines the feed has. */
 const feedSeconds = 8;
 const feedLines = 5;
+/** How many times a weapon class's clips are asked for while the server says they are not ready, before the theater does without. */
+const maxClipTries = 10;
 
 /**
  * How a replay is watched: flat from above; the court in 3D with a figure for each player; or as in the game's theater,
@@ -288,12 +290,13 @@ export class MatchReplayComponent {
 
   /**
    * Gives a scene each weapon class's clips, asking again (after the wait the server names) for those it has none of
-   * yet, for as long as the scene is the one shown: a scene let go of (the view turned from) asks for no more.
+   * yet, for as long as the scene is the one shown: a scene let go of (the view turned from) asks for no more. A class
+   * still not ready after maxClipTries asks is left alone (the scene keeps its fallback pose), without a word.
    */
   private async loadClips(scene: ReplayScene): Promise<void> {
     const shown = () => untracked(this.scene) === scene;
     let wanted: WeaponClass[] = ['hammer', 'ball', 'sword'];
-    while (wanted.length > 0) {
+    for (let tries = 1; wanted.length > 0 && tries <= maxClipTries; tries++) {
       const later: WeaponClass[] = [];
       let wait = 0;
       for (const weapon of wanted) {
@@ -307,7 +310,7 @@ export class MatchReplayComponent {
         }
       }
       wanted = later;
-      if (wanted.length > 0) await new Promise(resolve => setTimeout(resolve, wait * 1000));
+      if (wanted.length > 0 && tries < maxClipTries) await new Promise(resolve => setTimeout(resolve, wait * 1000));
     }
   }
 

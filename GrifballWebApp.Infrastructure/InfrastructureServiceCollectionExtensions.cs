@@ -171,8 +171,12 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<Application.MatchDetails.ICourtModelFiles, CourtModelFiles>();
         services.AddScoped<Application.Spartan.ISpartanFiles, SpartanFiles>();
         // The game's own Spartan clips for the theater view, from the same render service
-        services.AddMemoryCache();
+        // (kept in the database by SpartanClipsSource, run by the job below, and served from there)
+        services.AddOptions<SpartanClipsOptions>().Bind(configuration.GetSection("SpartanClips"));
         services.AddHttpClient<ISpartanAnimations, HttpSpartanAnimations>(client => HttpCourtRenderer.Configure(client, configuration));
+        services.AddTransient<SpartanClipsSource>();
+        services.AddScoped<Application.MatchDetails.ISpartanClipFiles, SpartanClipFiles>();
+        services.AddSingleton<Application.MatchDetails.ISpartanClipsNudge, SpartanClipsNudge>();
         // The names and pictures of Halo's armor and coatings, for the Spartan editor (HaloItemSource, run by the item job below)
         services.AddOptions<HaloItemOptions>().Bind(configuration.GetSection("HaloItems"));
         services.AddSingleton<HaloItemState>();
@@ -199,6 +203,7 @@ public static class InfrastructureServiceCollectionExtensions
             jobs.Add<ActiveSeasonPullJob>(ActiveSeasonPullJob.Definition);
             jobs.Add<MatchVariantBackfillJob>(MatchVariantBackfillJob.Definition);
             jobs.Add<MatchFilmJob>(MatchFilmJob.Definition);
+            jobs.Add<SpartanClipsJob>(SpartanClipsJob.Definition);
             jobs.Add<PasswordResetLinkCleanupJob>(PasswordResetLinkCleanupJob.Definition);
             jobs.Add<GrifballWebApp.Infrastructure.Blog.BlogImageCleanupJob>(GrifballWebApp.Infrastructure.Blog.BlogImageCleanupJob.Definition);
             // Discord's: off while Discord is (a preview without a bot)

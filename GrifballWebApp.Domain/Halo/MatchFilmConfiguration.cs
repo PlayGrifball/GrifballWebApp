@@ -95,3 +95,35 @@ public class MapCourtModelFileConfiguration : IEntityTypeConfiguration<MapCourtM
             .OnDelete(DeleteBehavior.Cascade);
     }
 }
+
+public class SpartanClipsConfiguration : IEntityTypeConfiguration<SpartanClips>
+{
+    /// <summary>A state the clips know (<see cref="SpartanClipsState"/>).</summary>
+    public static readonly string KnownState = $"State IN ({string.Join(", ", Enum.GetValues<SpartanClipsState>().Select(s => (int)s))})";
+
+    public void Configure(EntityTypeBuilder<SpartanClips> entity)
+    {
+        // Bookkeeping of the clips job: rewritten as the render service gives its files, no history kept
+        entity.ToTable("SpartanClips", "Infinite", tb => tb.HasCheckConstraint("CK_Infinite_SpartanClips_KnownState", KnownState));
+        entity.HasKey(e => e.WeaponClass);
+        entity.Property(e => e.WeaponClass).HasMaxLength(SpartanClips.MaxWeaponClassLength).ValueGeneratedNever();
+        entity.Property(e => e.ContentHash).HasMaxLength(SpartanClips.MaxHashLength);
+        entity.Property(e => e.RendererETag).HasMaxLength(SpartanClips.MaxETagLength);
+        entity.Property(e => e.Error).HasMaxLength(SpartanClips.MaxErrorLength);
+    }
+}
+
+public class SpartanClipsFileConfiguration : IEntityTypeConfiguration<SpartanClipsFile>
+{
+    public void Configure(EntityTypeBuilder<SpartanClipsFile> entity)
+    {
+        // A whole file, replaced when the render service gives a newer one: no history kept
+        entity.ToTable("SpartanClipFiles", "Infinite");
+        entity.HasKey(e => e.WeaponClass);
+        entity.Property(e => e.WeaponClass).HasMaxLength(SpartanClips.MaxWeaponClassLength).ValueGeneratedNever();
+        entity.HasOne(e => e.Clips)
+            .WithOne(c => c.File)
+            .HasForeignKey<SpartanClipsFile>(e => e.WeaponClass)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}

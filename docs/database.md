@@ -363,7 +363,7 @@ erDiagram
 
 ### Infinite
 
-Halo Infinite matches, participants and medals (12 tables).
+Halo Infinite matches, participants and medals (14 tables).
 
 ```mermaid
 erDiagram
@@ -413,6 +413,12 @@ erDiagram
         int MedalDifficultyID FK
         int MedalTypeID FK
     }
+    SpartanClipFiles {
+        string WeaponClass PK, FK
+    }
+    SpartanClips {
+        string WeaponClass PK
+    }
     XboxUsers {
         external Xbox
     }
@@ -426,6 +432,7 @@ erDiagram
     MedalDifficulties ||--o{ Medals : "MedalDifficultyID"
     MedalTypes ||--o{ Medals : "MedalTypeID"
     Medals ||--o{ MedalEarned : "MedalID"
+    SpartanClips ||--o| SpartanClipFiles : "WeaponClass"
     XboxUsers ||--o{ MatchParticipants : "XboxUserID"
 ```
 
@@ -723,6 +730,8 @@ would only grow:
 | `Infinite.MatchReplays` | The replay decoded from a film: one whole file, replaced when a newer decoder reads the film again |
 | `Infinite.MapCourtModels` | Where the 3D model of each court (a map's version) stands with the render service, and what it was asked with (`Recipe`: one asked another way than models now are is made again); bookkeeping the film job rewrites |
 | `Infinite.MapCourtModelFiles` | A court's 3D model: one whole file |
+| `Infinite.SpartanClips` | Where the game's Spartan clips of each weapon class stand (kept, waiting for the render service to build them, or refused), and the version of the app's fetching that kept them; bookkeeping the clips job rewrites |
+| `Infinite.SpartanClipFiles` | A weapon class's clips: one whole file, replaced when the render service gives a newer one |
 
 A test (`EveryTable_KeepsHistory_ButTheBackgroundJobsBookkeeping`) fails for any other table without history. This section is about SQL Server and Postgres; SQLite keeps the same history with a few
 differences ([sqlite.md](sqlite.md)).

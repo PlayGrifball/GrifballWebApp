@@ -24,10 +24,12 @@ export class SpartanAnimationsService extends BaseService {
 
   /**
    * The game's own Spartan clips for a weapon class (`hammer`, `sword` or `ball`): a GLB of animations
-   * alone, the same for every Spartan, which the replay's theater view plays on the players' models. 404 for another
-   * class; 503 while the render service has none to give (asked again shortly). The file carries an ETag (a browser
-   * that has it is told so, and keeps its copy) and is kept only a few minutes without asking, so a new set of clips
-   * reaches every viewer soon after the render service makes it.
+   * alone, the same for every Spartan, which the replay's theater view plays on the players' models. Served from the
+   * database, where the clips job keeps what the render service made, so it answers while the render service is down or
+   * building. 404 for another class; 503 only while none has ever been kept (a new environment's first visit: the job
+   * is asked to run now, and the caller to ask again shortly). The file carries an ETag (a browser that has it is told
+   * so, and keeps its copy) and is kept only a few minutes without asking, so a newer set of clips reaches every viewer
+   * soon after the job keeps it.
    *
    *
    *
@@ -43,10 +45,12 @@ export class SpartanAnimationsService extends BaseService {
 
   /**
    * The game's own Spartan clips for a weapon class (`hammer`, `sword` or `ball`): a GLB of animations
-   * alone, the same for every Spartan, which the replay's theater view plays on the players' models. 404 for another
-   * class; 503 while the render service has none to give (asked again shortly). The file carries an ETag (a browser
-   * that has it is told so, and keeps its copy) and is kept only a few minutes without asking, so a new set of clips
-   * reaches every viewer soon after the render service makes it.
+   * alone, the same for every Spartan, which the replay's theater view plays on the players' models. Served from the
+   * database, where the clips job keeps what the render service made, so it answers while the render service is down or
+   * building. 404 for another class; 503 only while none has ever been kept (a new environment's first visit: the job
+   * is asked to run now, and the caller to ask again shortly). The file carries an ETag (a browser that has it is told
+   * so, and keeps its copy) and is kept only a few minutes without asking, so a newer set of clips reaches every viewer
+   * soon after the job keeps it.
    *
    *
    *

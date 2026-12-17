@@ -1,52 +1,46 @@
-using Microsoft.Extensions.Caching.Memory;
+using GrifballWebApp.Domain.Halo;
 using Microsoft.Extensions.Logging;
-using System.Collections.Frozen;
-using System.Security.Cryptography;
+using System.Net;
 
 namespace GrifballWebApp.Infrastructure.HaloInfinite;
 
-/// <summary>A weapon class's clips: the file, and a name for its contents that changes when they do.</summary>
-public sealed record SpartanAnimationFile(byte[] Bytes, string Version);
+/// <summary>How the render service answered for a weapon class's clips.</summary>
+public enum SpartanAnimationsOutcome
+{
+    /// <summary>It gave the file.</summary>
+    File,
+    /// <summary>The file asked about (by its ETag) is still its current one.</summary>
+    NotModified,
+    /// <summary>It is making the clips (it builds each class's file on demand: a 503): asked again shortly.</summary>
+    NotReady,
+    /// <summary>It answered, but with no usable file (an older render service without them, an empty or oversize file).</summary>
+    Refused,
+    /// <summary>It did not answer.</summary>
+    Unreachable,
+}
+
+/// <summary>What the render service said: the file and its ETag, or how long it asks to wait, or why it gave none.</summary>
+public sealed record SpartanAnimationsAnswer(SpartanAnimationsOutcome Outcome, byte[]? Bytes = null, string? ETag = null, TimeSpan? RetryAfter = null, string? Error = null);
 
 /// <summary>
-/// The game's own Spartan clips for the replay's theater view: one file (a GLB of animations alone) a weapon class,
-/// the same for every Spartan, made by the render service.
+/// The render service's Spartan clips for the replay's theater view: one file (a GLB of animations alone) a weapon class,
+/// the same for every Spartan. Only the clips job asks it (<see cref="SpartanClipsSource"/>); the site serves what the job
+/// keeps in the database.
 /// </summary>
 public interface ISpartanAnimations
 {
-    /// <summary>The clips of a weapon class; null when the render service has none to give now (it is making them, is
-    /// an older one without them, or does not answer) and none were had before.</summary>
-    Task<SpartanAnimationFile?> GetAsync(string weaponClass, CancellationToken ct);
+    /// <summary>The clips of a weapon class, or its ETag's "not modified" when <paramref name="ifNoneMatch"/> is still its
+    /// current one.</summary>
+    Task<SpartanAnimationsAnswer> FetchAsync(string weaponClass, string? ifNoneMatch, CancellationToken ct);
 }
 
-/// <summary>
-/// The clips from the render service's <c>GET /spartan-animations/{weaponClass}</c>, kept in memory once had. A kept
-/// file is asked for again after <see cref="KeptFor"/> and served meanwhile, and still served when the render service
-/// then has none to give. "None to give" is itself kept for <see cref="NoneFor"/>, and a class is fetched by one
-/// asker at a time, so the endpoint's visitors cannot each start a download.
-/// </summary>
-public sealed class HttpSpartanAnimations(HttpClient http, IMemoryCache cache, ILogger<HttpSpartanAnimations> logger, TimeProvider? time = null) : ISpartanAnimations
+/// <summary>The clips from the render service's <c>GET /spartan-animations/{weaponClass}</c>.</summary>
+public sealed class HttpSpartanAnimations(HttpClient http, ILogger<HttpSpartanAnimations> logger) : ISpartanAnimations
 {
-    /// <summary>The weapon classes the render service has clips for.</summary>
-    public static readonly IReadOnlySet<string> WeaponClasses = new HashSet<string>(StringComparer.Ordinal) { "hammer", "sword", "ball" };
-
     /// <summary>The largest file kept.</summary>
     public const int MaxBytes = 16 * 1024 * 1024;
 
-    /// <summary>How long a file is served before the render service is asked again (a newer one may make it anew).</summary>
-    public static readonly TimeSpan KeptFor = TimeSpan.FromHours(1);
-
-    /// <summary>How long the render service is left alone after it had none to give.</summary>
-    public static readonly TimeSpan NoneFor = TimeSpan.FromSeconds(30);
-
-    /// <summary>One fetch a weapon class at a time, across every instance (each request makes its own).</summary>
-    private static readonly FrozenDictionary<string, SemaphoreSlim> Gates = WeaponClasses.ToFrozenDictionary(c => c, _ => new SemaphoreSlim(1, 1), StringComparer.Ordinal);
-
-    private readonly TimeProvider _time = time ?? TimeProvider.System;
-
-    private sealed record Kept(SpartanAnimationFile File, DateTimeOffset FreshUntil);
-
-    public async Task<SpartanAnimationFile?> GetAsync(string weaponClass, CancellationToken ct)
+    public async Task<SpartanAnimationsAnswer> FetchAsync(string weaponClass, string? ifNoneMatch, CancellationToken ct)
     {
         // The address asked of the render service is one of these, never the caller's own words
         var address = weaponClass switch
@@ -57,67 +51,39 @@ public sealed class HttpSpartanAnimations(HttpClient http, IMemoryCache cache, I
             _ => null,
         };
         if (address is null)
-            return null;
-        if (Settled(address, out var file))
-            return file;
-        var gate = Gates[weaponClass];
-        await gate.WaitAsync(ct);
-        try
-        {
-            // Whoever held the gate may have fetched it, or found there is none
-            if (Settled(address, out file))
-                return file;
-            var now = _time.GetUtcNow();
-            if (await FetchAsync(weaponClass, address, ct) is not { } bytes)
-            {
-                cache.Set(NoneKey(address), now + NoneFor, NoneFor);
-                // The copy had before, when there is one: old clips beat none
-                return file;
-            }
-            var fresh = new SpartanAnimationFile(bytes, Convert.ToHexStringLower(SHA256.HashData(bytes))[..32]);
-            cache.Set(address, new Kept(fresh, now + KeptFor));
-            return fresh;
-        }
-        finally
-        {
-            gate.Release();
-        }
-    }
-
-    private static string NoneKey(string address) => address + ":none";
-
-    /// <summary>
-    /// Whether there is an answer without asking the render service: a file still fresh, or (it had none to give a
-    /// moment ago) the old file or nothing. <paramref name="file"/> is the kept file either way, however old.
-    /// </summary>
-    private bool Settled(string address, out SpartanAnimationFile? file)
-    {
-        var now = _time.GetUtcNow();
-        var kept = cache.Get<Kept>(address);
-        file = kept?.File;
-        return kept?.FreshUntil > now || cache.Get<DateTimeOffset?>(NoneKey(address)) > now;
-    }
-
-    /// <summary>The file from the render service; null (logged) when it has none to give or does not answer.</summary>
-    private async Task<byte[]?> FetchAsync(string weaponClass, string address, CancellationToken ct)
-    {
+            return new SpartanAnimationsAnswer(SpartanAnimationsOutcome.Refused, Error: $"there are no clips for '{weaponClass}'");
         try
         {
             using var limit = FilmChunkDownloader.Limit(http, ct);
-            using var response = await http.GetAsync(address, limit.Token);
-            if (!response.IsSuccessStatusCode)
+            using var request = new HttpRequestMessage(HttpMethod.Get, address);
+            if (ifNoneMatch is not null)
+                request.Headers.TryAddWithoutValidation("If-None-Match", ifNoneMatch);
+            using var response = await http.SendAsync(request, limit.Token);
+            switch (response.StatusCode)
             {
-                if (logger.IsEnabled(LogLevel.Information))
-                    logger.LogInformation("The render service gave no {WeaponClass} clips: {Status}", weaponClass, (int)response.StatusCode);
-                return null;
+                case HttpStatusCode.NotModified:
+                    return new SpartanAnimationsAnswer(SpartanAnimationsOutcome.NotModified);
+                case HttpStatusCode.ServiceUnavailable:
+                    return new SpartanAnimationsAnswer(SpartanAnimationsOutcome.NotReady, RetryAfter: response.Headers.RetryAfter?.Delta);
             }
+            if (!response.IsSuccessStatusCode)
+                return Refused(weaponClass, $"the render service answered {(int)response.StatusCode}");
             var bytes = await response.Content.ReadAsByteArrayAsync(limit.Token);
-            return bytes.Length is 0 or > MaxBytes ? null : bytes;
+            return bytes.Length is 0 or > MaxBytes
+                ? Refused(weaponClass, $"the render service gave a file of {bytes.Length} bytes")
+                : new SpartanAnimationsAnswer(SpartanAnimationsOutcome.File, bytes, response.Headers.ETag?.ToString());
         }
         catch (Exception e) when (e is HttpRequestException or IOException || (e is OperationCanceledException && !ct.IsCancellationRequested))
         {
             logger.LogWarning("The render service did not answer for the {WeaponClass} clips: {Error}", weaponClass, e.GetType().Name);
-            return null;
+            return new SpartanAnimationsAnswer(SpartanAnimationsOutcome.Unreachable, Error: e.GetType().Name);
         }
+    }
+
+    private SpartanAnimationsAnswer Refused(string weaponClass, string why)
+    {
+        if (logger.IsEnabled(LogLevel.Information))
+            logger.LogInformation("The render service gave no {WeaponClass} clips: {Why}", weaponClass, why);
+        return new SpartanAnimationsAnswer(SpartanAnimationsOutcome.Refused, Error: why);
     }
 }

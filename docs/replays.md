@@ -107,12 +107,37 @@ A match with a replay has a Replay section (`features/matches/matchReplay`) with
   about it again after five minutes: one that has the file is told so (304) without the file being read, and a model
   made again reaches every viewer.
 - **The Spartans' clips** (`GET spartan-animations/{weaponClass}`: `hammer`, `sword`, `ball`) are the game's own
-  animations, one file a weapon class and the same for every Spartan, made by the render service. The app keeps each
-  in memory: asked of the render service again after an hour, served meanwhile, and still served when the render
-  service then has none to give. While there is none at all the answer is a 503 with `Retry-After`, the render service
-  is left alone for half a minute, and a class is fetched by one request at a time, so the endpoint (open to everyone)
-  cannot be used to load the render service. The file's ETag is a hash of it. The page asks again for clips that are
-  not ready, after the wait the server names, for as long as the theater is shown.
+  animations, one file a weapon class (about a megabyte) and the same for every Spartan, made by the render service.
+  They are kept in the database (`Infinite.SpartanClips`, `SpartanClipFiles`) by the `spartan-clips` job, like the
+  court models, and the endpoint serves them from there (streamed as it reads), so the theater has them when the render
+  service is down or building. The file's ETag is a hash of it, and a browser asks about it again after five minutes.
+  Only while no file has ever been kept (the first visit of a new environment) is the answer a 503 with `Retry-After`,
+  and that visit asks the job to run now (at most every half minute). The page asks again for clips that are not ready,
+  after the wait the server names, up to ten times, then the theater keeps its fallback pose.
+
+  The job (every minute; a run with every file kept and checked lately is one query) asks the render service for each
+  class with no file, whose failed answer is due, or whose file was fetched by an older `SpartanClipsSource.Version`
+  (raise it to have every file fetched again; each is served as it is until its new one is kept). The render service
+  builds each class's file on demand, so after a deploy or a data change its first answer is a 503: that is not a
+  failure, and the class is asked again at the render service's `Retry-After` (kept between 10 seconds and 10 minutes,
+  a minute when it names none). A file the render service refuses (an older one without clips, an empty or oversize file)
+  is a failed row, asked again after `SpartanClips:RetryFailedAfter`. Every `SpartanClips:RefreshEvery` (a day) a kept
+  file is asked about again with the render service's ETag (`If-None-Match`; a 304 keeps it, and one that sends no ETag
+  is fetched whole and compared by its hash); a newer file replaces it. A render service that does not answer, or
+  refuses a refresh, leaves the kept file served and costs no error row (one warning a run). The render service's
+  `crouch` variant of the clips is not used by the theater, so it is not kept.
+
+| Table | Holds |
+| --- | --- |
+| `Infinite.SpartanClips` | A row a weapon class: waiting, done or failed, the app's `Version` that fetched it, the file's hash and the render service's ETag, when it was fetched and last checked, when it is asked again, and why it failed |
+| `Infinite.SpartanClipFiles` | The clips file (a GLB), kept apart from the row so that reading where the clips stand does not read it |
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `SpartanClips:Enabled` | `true` | Whether the job asks the render service for anything |
+| `SpartanClips:RefreshEvery` | 1 day | How often a kept file is asked about again |
+| `SpartanClips:NotReadyRetryAfter` | 1 minute | How long the render service is left alone after a 503 that names no wait |
+| `SpartanClips:RetryFailedAfter` | 1 hour | When a refused class, or a refused refresh, is asked again |
 
 ### How the Spartans move
 
