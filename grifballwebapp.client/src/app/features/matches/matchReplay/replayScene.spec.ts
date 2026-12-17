@@ -3,6 +3,7 @@ import { AppLog } from '@core/telemetry/appLog';
 import { DEFAULT_HUD_COLORS } from '@shared/charts/hudColors';
 import { fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
 import type { Object3D, PerspectiveCamera, Scene, Texture } from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { momentsAt, readReplay } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
 import { chaseShot, eyeHeight } from './replayCamera';
@@ -887,6 +888,71 @@ describe('with the game\'s own clips', () => {
     // The one near the court and the one of its kind stay as they came
     expect(court.getObjectByName('near')).toBeDefined();
     expect(court.getObjectByName('alone')).toBeDefined();
+    scene.dispose();
+  });
+
+  /** The triangle court with a rock the file itself places three times far off (EXT_mesh_gpu_instancing), and two old-format ones. */
+  const instancedCourt = () => {
+    const height = replay.floor * metersPerFoot;
+    const bytes = new Uint8Array(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 400, height, 0, -400, height, 0, 0, height, 400]).buffer);
+    const gltf = JSON.parse(atob(triangle.split(',')[1]));
+    gltf.extensionsUsed = ['EXT_mesh_gpu_instancing'];
+    gltf.accessors.push({ bufferView: 0, byteOffset: 36, componentType: 5126, count: 3, type: 'VEC3' });
+    gltf.bufferViews = [{ buffer: 0, byteLength: 72 }];
+    gltf.buffers = [{ byteLength: 72, uri: `data:application/octet-stream;base64,${btoa(String.fromCodePoint(...bytes))}` }];
+    gltf.nodes = [
+      { mesh: 0, name: 'placed', extensions: { EXT_mesh_gpu_instancing: { attributes: { TRANSLATION: 1 } } } },
+      { mesh: 0, name: 'old', translation: [0, height, -400] }, { mesh: 0, name: 'old-b', translation: [0, height, -420] },
+    ];
+    gltf.scenes[0].nodes = [0, 1, 2];
+    return 'data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf));
+  };
+
+  it('keeps the far objects a court file already instanced as they are, beside the manual instancing of an old one\'s', async () => {
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+
+    expect(await scene.court(instancedCourt())).toBeTrue();
+
+    const court = named('real-court');
+    const placed = court.getObjectByName('placed') as unknown as { isInstancedMesh: boolean, count: number, boundingSphere: unknown };
+    expect([placed.isInstancedMesh, placed.count]).toEqual([true, 3]);
+    expect(placed.boundingSphere).not.toBeNull();
+    // Not instanced a second time; the two old-format ones are, as before
+    expect(court.getObjectByName('far-placed')).toBeUndefined();
+    expect((court.getObjectByName('far-old') as unknown as { count: number }).count).toBe(2);
+    scene.dispose();
+  });
+
+  it('frees the instanced meshes of a court with the court', async () => {
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+    expect(await scene.court(instancedCourt())).toBeTrue();
+    const placed = named('real-court').getObjectByName('placed')!;
+    const freed = spyOn(placed as unknown as { dispose(): void }, 'dispose').and.callThrough();
+
+    scene.dispose();
+
+    expect(freed).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the geometry of a court compressed with meshopt', async () => {
+    const decoder = spyOn(GLTFLoader.prototype, 'setMeshoptDecoder').and.callThrough();
+
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+
+    expect(decoder).toHaveBeenCalledOnceWith(jasmine.objectContaining({ decodeGltfBuffer: jasmine.any(Function) }));
+    scene.dispose();
+  });
+
+  it('does not draw again a picture of the court that is already small enough', async () => {
+    const drawn = spyOn(window, 'createImageBitmap').and.callThrough();
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+
+    expect(await scene.court(texturedTriangle(128))).toBeTrue();
+
+    // The loader decodes the picture; nothing resizes it
+    expect(drawn.calls.allArgs().filter(([, options]) => (options as { resizeWidth?: number } | undefined)?.resizeWidth !== undefined)).toEqual([]);
+    const mesh = named('real-court').children[0] as unknown as { material: { map: { image: { width: number } } } };
+    expect(mesh.material.map.image.width).toBe(128);
     scene.dispose();
   });
 
