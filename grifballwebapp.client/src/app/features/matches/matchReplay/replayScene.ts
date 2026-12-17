@@ -853,7 +853,10 @@ export const createReplayScene = async (
         pivot.name = 'ball-pivot';
         pivot.scale.setScalar(ballDiameter / biggest);
         pivot.add(model);
-        if (ballModel) releaseModel(THREE, scene, ballModel);
+        if (ballModel) {
+          ball.remove(ballModel);
+          releaseModel(THREE, scene, ballModel);
+        }
         ball.add(pivot);
         ballModel = pivot;
         ballRest = ballDiameter / 2;

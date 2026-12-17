@@ -876,6 +876,7 @@ describe('with the game\'s own clips', () => {
     /** The size across of what a node draws, and where its middle is, in the scene's meters. */
     const extent = async (node: Object3D) => {
       const THREE = await import('three');
+      node.updateWorldMatrix(true, true);
       const box = new THREE.Box3().setFromObject(node);
       return { size: Math.max(...box.getSize(new THREE.Vector3()).toArray()), middle: box.getCenter(new THREE.Vector3()) };
     };
