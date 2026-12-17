@@ -12,6 +12,8 @@ import { StrictHttpResponse } from '../strict-http-response';
 
 import { getBallModel } from '../fn/spartan-animations/get-ball-model';
 import { GetBallModel$Params } from '../fn/spartan-animations/get-ball-model';
+import { getFirstPersonAnimations } from '../fn/spartan-animations/get-first-person-animations';
+import { GetFirstPersonAnimations$Params } from '../fn/spartan-animations/get-first-person-animations';
 import { getSpartanAnimations } from '../fn/spartan-animations/get-spartan-animations';
 import { GetSpartanAnimations$Params } from '../fn/spartan-animations/get-spartan-animations';
 
@@ -63,6 +65,49 @@ export class SpartanAnimationsService extends BaseService {
    */
   getSpartanAnimations(params: GetSpartanAnimations$Params, context?: HttpContext): Observable<Blob> {
     const resp = this.getSpartanAnimations$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<Blob>): Blob => r.body)
+    );
+  }
+
+  /** Path part for operation `getFirstPersonAnimations()` */
+  static readonly GetFirstPersonAnimationsPath = '/first-person-animations/{weaponClass}';
+
+  /**
+   * The game's own first-person clips for a weapon class (`hammer`, `sword` or `ball`): a GLB of animations alone
+   * on the first-person skeleton (the eye is its bone `b_camera_control`), the same for every player, which the replay's
+   * theater view plays on the watched player's own first-person arms (their render's `fp-arms`). Kept and served as
+   * the third-person clips are: from the database, with an ETag, answering while the render service is down; 404 for another
+   * class; 503 only while none has ever been kept.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getFirstPersonAnimations()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getFirstPersonAnimations$Response(params: GetFirstPersonAnimations$Params, context?: HttpContext): Observable<StrictHttpResponse<Blob>> {
+    const obs = getFirstPersonAnimations(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * The game's own first-person clips for a weapon class (`hammer`, `sword` or `ball`): a GLB of animations alone
+   * on the first-person skeleton (the eye is its bone `b_camera_control`), the same for every player, which the replay's
+   * theater view plays on the watched player's own first-person arms (their render's `fp-arms`). Kept and served as
+   * the third-person clips are: from the database, with an ETag, answering while the render service is down; 404 for another
+   * class; 503 only while none has ever been kept.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getFirstPersonAnimations$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getFirstPersonAnimations(params: GetFirstPersonAnimations$Params, context?: HttpContext): Observable<Blob> {
+    const resp = this.getFirstPersonAnimations$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<Blob>): Blob => r.body)
     );
