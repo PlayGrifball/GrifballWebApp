@@ -16,7 +16,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261216105722_CourtModelRecipeAndAskedRenders";
+    public override string LastMigrationId => "20261217051556_SpartanClips";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2757,6 +2757,68 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.ToTable("MedalTypesHistory", "Infinite");
 
                 b.HasAnnotation("Grif:HistoryOf", "MedalTypes");
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.Halo.SpartanClips", b =>
+            {
+                b.Property<string>("WeaponClass")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .UseCollation("case_insensitive");
+
+                b.Property<DateTime?>("CheckedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("ContentHash")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .UseCollation("case_insensitive");
+
+                b.Property<string>("Error")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .UseCollation("case_insensitive");
+
+                b.Property<DateTime?>("FetchedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("RendererETag")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .UseCollation("case_insensitive");
+
+                b.Property<DateTime?>("RetryAfter")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("State")
+                    .HasColumnType("integer");
+
+                b.Property<int>("Version")
+                    .HasColumnType("integer");
+
+                b.HasKey("WeaponClass");
+
+                b.ToTable("SpartanClips", "Infinite", t =>
+                    {
+                        t.HasCheckConstraint("CK_Infinite_SpartanClips_KnownState", "\"State\" IN (1, 2, 3)");
+                    });
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.Halo.SpartanClipsFile", b =>
+            {
+                b.Property<string>("WeaponClass")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .UseCollation("case_insensitive");
+
+                b.Property<byte[]>("Content")
+                    .IsRequired()
+                    .HasColumnType("bytea");
+
+                b.HasKey("WeaponClass");
+
+                b.ToTable("SpartanClipFiles", "Infinite");
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.LateLeague.LateLeagueEvent", b =>
@@ -10575,6 +10637,17 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.Navigation("Medal");
             });
 
+        modelBuilder.Entity("GrifballWebApp.Domain.Halo.SpartanClipsFile", b =>
+            {
+                b.HasOne("GrifballWebApp.Domain.Halo.SpartanClips", "Clips")
+                    .WithOne("File")
+                    .HasForeignKey("GrifballWebApp.Domain.Halo.SpartanClipsFile", "WeaponClass")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Clips");
+            });
+
         modelBuilder.Entity("GrifballWebApp.Domain.LateLeague.MatchedKickVote", b =>
             {
                 b.HasOne("GrifballWebApp.Domain.LateLeague.MatchedPlayer", "KickMatchedPlayer")
@@ -11446,6 +11519,11 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("GrifballWebApp.Domain.Halo.MedalType", b =>
             {
                 b.Navigation("Medals");
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.Halo.SpartanClips", b =>
+            {
+                b.Navigation("File");
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.LateLeague.MatchedMatch", b =>
