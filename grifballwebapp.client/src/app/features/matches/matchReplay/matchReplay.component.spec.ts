@@ -519,6 +519,8 @@ describe('MatchReplayComponent', () => {
 
   it('starts on the plain court, never asking for the real one, when the visitor chose it last time', async () => {
     localStorage.setItem(THEATER_STORAGE_KEY, JSON.stringify({ map: 'plain', outlines: false }));
+    // The one made before the choice was kept would ask for the replay too
+    fixture.destroy();
     fixture = TestBed.createComponent(MatchReplayComponent);
     component = fixture.componentInstance;
     fixture.componentRef.setInput('matchID', 'm-1');

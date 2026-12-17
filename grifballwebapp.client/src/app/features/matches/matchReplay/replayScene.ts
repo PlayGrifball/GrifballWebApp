@@ -952,6 +952,7 @@ export function teamGlow(THREE: Three, model: Object3D, color: string): Glow {
         lit.emissiveIntensity = on ? tintStrength : intensity;
       }
     };
+    tint(true);
     return { show: tint };
   }
   const shells: Mesh[] = [];
