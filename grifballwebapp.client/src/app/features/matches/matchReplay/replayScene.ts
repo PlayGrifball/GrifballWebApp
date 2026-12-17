@@ -6,8 +6,8 @@ import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
 import { Gait, gaitAt } from './replayGait';
 import { chaseShot, eyeShot, Triple } from './replayCamera';
-import { animationLayers, ClipFacts, directionOf, strideCycles, WeaponClass, weaponClassOf } from './replayAnimation';
-import { heldClips } from './replayHeld';
+import { animationLayers, ClipFacts, directionOf, HeldClass, heldClassOf, strideCycles, WeaponClass, weaponClassOf } from './replayAnimation';
+import { bodyOnly, heldClips } from './replayHeld';
 import { GROUND_TINT, HEMISPHERE_GROUND, HEMISPHERE_INTENSITY, HEMISPHERE_SKY, linear, readEnvironment, SKY_TINT, skyBackground, SUN_DISTANCE_SPANS, sunDirection, sunIntensity } from './replaySky';
 
 type Three = typeof import('three');
@@ -135,6 +135,10 @@ export interface ReplayScene {
   animations(weapon: WeaponClass, url: string): Promise<boolean>;
   /** Stands the map's real court (its 3D model) in for the plain floor. False when it could not be shown. */
   court(url: string): Promise<boolean>;
+  /** Puts the plain court back, letting go of the real one (and of one still on its way): what the visitor chose, not a fallback. */
+  plainCourt(): void;
+  /** Shows or hides the outlines (tints) in the teams' colors on every Spartan, those that come later too. */
+  outlines(on: boolean): void;
   dispose(): void;
 }
 
@@ -268,8 +272,10 @@ export const createReplayScene = async (
     mixer: AnimationMixer | null, actions: Map<AnimationClip, AnimationAction>, playing: Set<AnimationAction>,
     /** The model's own stance, held until the game's clips take the body over. */
     stance: AnimationAction | null,
-    /** The clip that shows each class's weapon in its hands, and the one now playing (with the class it is for). */
-    holds: Record<WeaponClass, AnimationClip | null>, held: AnimationAction | null, holding: WeaponClass | null,
+    /** The clip that shows each weapon (or none) in its hands, and the one now playing (with what it is for). */
+    holds: Record<HeldClass, AnimationClip | null>, held: AnimationAction | null, holding: HeldClass | null,
+    /** Its outlines, to show or hide. */
+    glow: Glow | null,
     /** The bone it holds things by, when its model has it. */
     grip: Object3D | null,
     /** How far up they aim now, when the film says; their team's color. */
@@ -300,7 +306,7 @@ export const createReplayScene = async (
     group.add(figure, ring, carrier, nameTag(THREE, player.name, color, colors, keep));
     group.visible = false;
     scene.add(group);
-    actors.set(player.id, { group, figure, carrier, model: null, rig: null, mixer: null, actions: new Map(), playing: new Set(), stance: null, holds: { hammer: null, sword: null, ball: null }, held: null, holding: null, grip: null, pitch: null, color });
+    actors.set(player.id, { group, figure, carrier, model: null, rig: null, mixer: null, actions: new Map(), playing: new Set(), stance: null, holds: { hammer: null, sword: null, none: null }, held: null, holding: null, glow: null, grip: null, pitch: null, color });
   }
   const ball = new THREE.Mesh(keep(new THREE.SphereGeometry(ballRadius, 20, 12)), gold);
   ball.name = 'ball';
@@ -516,14 +522,15 @@ export const createReplayScene = async (
   };
 
   const sets = new Map<WeaponClass, ClipSet>();
-  /** Shows the weapon of a class in a Spartan's hands, and hides the others (the mixer keeps one action a clip, however often they change). */
-  const hold = (actor: Actor, mixer: AnimationMixer, weapon: WeaponClass) => {
-    if (actor.holding === weapon) return;
+  /** Shows what the film says is in a Spartan's hands (a weapon or nothing), and hides every other weapon part (the mixer keeps one action a clip, however often they change). */
+  const hold = (actor: Actor, mixer: AnimationMixer, weapon: HeldClass): boolean => {
+    if (actor.holding === weapon) return false;
     actor.held?.stop();
     actor.holding = weapon;
     const clip = actor.holds[weapon];
     actor.held = clip ? mixer.clipAction(clip) : null;
     actor.held?.play();
+    return true;
   };
   /**
    * The clips to pose a weapon class with, and the class they are of: its own, or until those have come another's (a
@@ -572,8 +579,8 @@ export const createReplayScene = async (
     });
     actor.stance?.stop();
     actor.stance = null;
-    // What is in their hands is their own, whichever class's clips move them
-    hold(actor, actor.mixer, weapon);
+    // What is in their hands is what the film says, whichever class's clips move them
+    hold(actor, actor.mixer, heldClassOf(moment.weapon, moment.hasBall));
     const now = new Set<AnimationAction>();
     for (const layer of layers) {
       // Every clip there are facts for is in the set: they were read together
@@ -601,6 +608,9 @@ export const createReplayScene = async (
   // The lighter courts have their geometry compressed (EXT_meshopt_compression)
   loader.setMeshoptDecoder(MeshoptDecoder);
   let realCourt: Group | null = null;
+  /** Bumped when the real court is no longer wanted, so one still being loaded is let go of when it arrives. */
+  let courtTurn = 0;
+  let outlinesOn = true;
 
   /** Puts the ball with its carrier: in the hand the game's clips hold it in, or without them (or the bone) held out ahead. */
   const carry = (actor: Actor, posed: boolean) => {
@@ -613,6 +623,15 @@ export const createReplayScene = async (
   let shown: [readonly PlayerMoment[], { x: number, y: number } | null] | null = null;
   const showAgain = () => {
     if (shown) api.show(...shown);
+  };
+
+  /** The light and background of the plain court. */
+  const plainLook = () => {
+    hemisphere.color.set(HEMISPHERE_SKY);
+    hemisphere.groundColor.set(HEMISPHERE_GROUND);
+    sky?.dispose();
+    sky = null;
+    scene.background = null;
   };
 
   /** Lights the real court and its sky: as its file says, or as they always were. */
@@ -630,11 +649,7 @@ export const createReplayScene = async (
     sun.target.position.copy(center);
     model.add(sun, sun.target);
     // The hemisphere light and the background, as the level says or as they always were
-    hemisphere.color.set(HEMISPHERE_SKY);
-    hemisphere.groundColor.set(HEMISPHERE_GROUND);
-    sky?.dispose();
-    sky = null;
-    scene.background = null;
+    plainLook();
     if (environment?.horizon && environment.zenith) {
       hemisphere.color.lerp(linear(THREE, environment.horizon), SKY_TINT);
       const texture = skyBackground(THREE, environment.zenith, environment.horizon);
@@ -642,6 +657,12 @@ export const createReplayScene = async (
       scene.background = texture;
     }
     if (environment?.ambient) hemisphere.groundColor.lerp(linear(THREE, environment.ambient), GROUND_TINT);
+  };
+
+  /** Poses a Spartan the game's clips could not: its legs swung as it goes, the hands holding what the film says (the stance would show what the model's owner picked). */
+  const swing = (actor: Actor, moment: PlayerMoment) => {
+    if (actor.mixer && hold(actor, actor.mixer, heldClassOf(moment.weapon, moment.hasBall))) actor.mixer.update(0);
+    if (actor.rig) pose(actor.rig, gaitAt(moment.walked, moment.speed, moment.swing));
   };
 
   const api: ReplayScene = {
@@ -660,7 +681,7 @@ export const createReplayScene = async (
         actor.group.position.set(x, y, z);
         face(actor.group, moment, back);
         const posed = animate(actor, moment);
-        if (!posed && actor.rig) pose(actor.rig, gaitAt(moment.walked, moment.speed, moment.swing));
+        if (!posed) swing(actor, moment);
         actor.carrier.visible = moment.hasBall;
         if (moment.hasBall) {
           carried = true;
@@ -716,7 +737,7 @@ export const createReplayScene = async (
         const gltf = await loader.loadAsync(url);
         const stance = gltf.animations.find(c => c.name === 'stance') ?? gltf.animations.find(c => c.name === 'neutral');
         // Read before the blades are given their shader: a blade is known by its first material
-        const holds = heldClips(THREE, gltf.scene, gltf.animations, stance ?? null);
+        const holds = heldClips(THREE, gltf.scene, gltf.animations);
         await applyEnergySwords(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log);
         const model = gltf.scene;
         if (!disposed) await shrinkTextures(THREE, model, window.innerWidth < PHONE_WIDTH ? spartanTextureOnPhone : spartanTexture, log);
@@ -729,7 +750,8 @@ export const createReplayScene = async (
         const mixer = new THREE.AnimationMixer(model);
         let standing: AnimationAction | null = null;
         if (stance) {
-          standing = mixer.clipAction(stance);
+          // Its body only: what is in the hands is the film's to say (the stance shows what its owner picked)
+          standing = mixer.clipAction(bodyOnly(THREE, stance));
           standing.play();
           mixer.update(0);
         }
@@ -753,7 +775,8 @@ export const createReplayScene = async (
         actor.holding = null;
         actor.grip = model.getObjectByName(gripBone) ?? null;
         actor.figure.visible = false;
-        teamGlow(THREE, model, actor.color);
+        actor.glow = teamGlow(THREE, model, actor.color);
+        actor.glow.show(outlinesOn);
         showAgain();
         return true;
       } catch (error) {
@@ -788,12 +811,14 @@ export const createReplayScene = async (
       }
     },
     async court(url) {
+      const turn = ++courtTurn;
       try {
         const model = (await loader.loadAsync(url)).scene;
         // A whole map has a couple of hundred pictures: at the size they come in they are hundreds of megabytes of
         // graphics memory, more than a phone has
-        if (!disposed) await shrinkTextures(THREE, model, window.innerWidth < PHONE_WIDTH ? courtTextureOnPhone : courtTexture, log);
-        if (disposed) {
+        if (!disposed && turn === courtTurn) await shrinkTextures(THREE, model, window.innerWidth < PHONE_WIDTH ? courtTextureOnPhone : courtTexture, log);
+        // The scene gone, or the plain court asked for while this one came
+        if (disposed || turn !== courtTurn) {
           releaseModel(THREE, scene, model);
           return false;
         }
@@ -857,6 +882,22 @@ export const createReplayScene = async (
         return false;
       }
     },
+    plainCourt() {
+      courtTurn++;
+      if (!realCourt) return;
+      scene.remove(realCourt);
+      releaseModel(THREE, scene, realCourt);
+      realCourt = null;
+      standing = [];
+      plain.visible = true;
+      plainLook();
+      for (const mark of lying) mark.part.position.y = mark.over;
+      showAgain();
+    },
+    outlines(on) {
+      outlinesOn = on;
+      for (const actor of actors.values()) actor.glow?.show(on);
+    },
     dispose() {
       disposed = true;
       canvas.removeEventListener('webglcontextlost', onLost);
@@ -884,24 +925,37 @@ export const createReplayScene = async (
   return api;
 };
 
+/** A Spartan's team marking, which can be shown or hidden (the outline shells' visibility, or the tint put on and given back). */
+export interface Glow { show(on: boolean): void }
+
 /**
  * Marks a Spartan as its team's, as the game does: an outline in the team's color around the armor (the armor drawn
  * again from behind, a little larger, in that color alone), which moves with it. One in many pieces is tinted instead.
  */
-export function teamGlow(THREE: Three, model: Object3D, color: string): void {
+export function teamGlow(THREE: Three, model: Object3D, color: string): Glow {
   const pieces: Mesh[] = [];
   model.traverse(part => {
     if ((part as Mesh).isMesh) pieces.push(part as Mesh);
   });
   if (pieces.length > outlinePieces) {
+    // What each material had, to give back when the outline is turned off
+    const tinted: { lit: InstanceType<Three['MeshStandardMaterial']>, emissive: InstanceType<Three['Color']>, intensity: number }[] = [];
     for (const lit of pieces.flatMap(piece => piece.material) as InstanceType<Three['MeshStandardMaterial']>[]) {
       // What already glows by a picture of its own (lights, a visor) keeps it
       if (!lit.emissive || lit.emissiveMap) continue;
-      lit.emissive.set(color);
-      lit.emissiveIntensity = tintStrength;
+      tinted.push({ lit, emissive: lit.emissive.clone(), intensity: lit.emissiveIntensity });
     }
-    return;
+    const tint = (on: boolean) => {
+      for (const { lit, emissive, intensity } of tinted) {
+        if (on) lit.emissive.set(color);
+        else lit.emissive.copy(emissive);
+        lit.emissiveIntensity = on ? tintStrength : intensity;
+      }
+    };
+    tint(true);
+    return { show: tint };
   }
+  const shells: Mesh[] = [];
   const look = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide });
   look.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n  float away = length((modelViewMatrix * vec4(position, 1.0)).xyz);\n  transformed += normalize(normal) * ${outlineWidth.toFixed(4)} * clamp(away / ${outlineNear.toFixed(1)}, 1.0, ${outlineWidest.toFixed(1)});`);
@@ -920,7 +974,9 @@ export function teamGlow(THREE: Three, model: Object3D, color: string): void {
     // Its piece's child: it moves, and hides, with it. Drawn wherever the armor may be, as the armor is
     shell.frustumCulled = false;
     piece.add(shell);
+    shells.push(shell);
   }
+  return { show: on => { for (const shell of shells) shell.visible = on; } };
 }
 
 /** A player's name above their head, always facing the camera. */

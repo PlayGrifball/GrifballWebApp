@@ -251,3 +251,17 @@ export function weaponClassOf(weapon: string | null, hasBall: boolean): WeaponCl
   if (hasBall) return 'ball';
   return weapon?.toLowerCase().includes('sword') ? 'sword' : 'hammer';
 }
+
+/** What a Spartan holds in its hands: one of the weapons Grifball has, or nothing. */
+export type HeldClass = 'hammer' | 'sword' | 'none';
+
+/**
+ * What the film says is in a player's hands: nothing for the ball's carrier, for empty hands (the film says so after each
+ * swing and between weapons) and for a weapon Grifball does not have (an assault rifle, held a moment on spawning).
+ */
+export function heldClassOf(weapon: string | null, hasBall: boolean): HeldClass {
+  if (hasBall) return 'none';
+  const name = weapon?.toLowerCase() ?? '';
+  if (name.includes('sword')) return 'sword';
+  return name.includes('hammer') ? 'hammer' : 'none';
+}

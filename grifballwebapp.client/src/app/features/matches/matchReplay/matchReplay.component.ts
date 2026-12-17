@@ -1,4 +1,5 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, signal, untracked, viewChild } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, PLATFORM_ID, signal, untracked, viewChild } from '@angular/core';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { readHudColors } from '@shared/charts/hudColors';
 import { MatchReplayStore, ReplayUser } from './matchReplay.store';
@@ -6,6 +7,7 @@ import { clock, lifeAt, looseBallAt, momentsAt, recentKills, Replay, ReplayCourt
 import { courtAspect, drawCourt } from './replayCourt';
 import { CameraMode, REPLAY_SCENE, ReplayScene } from './replayScene';
 import { WeaponClass } from './replayAnimation';
+import { defaultTheaterPreferences, readTheaterPreferences, saveTheaterPreferences, TheaterMap } from './replayPreferences';
 
 /** How fast the replay can play, times real time. */
 export const replaySpeeds = [0.5, 1, 2, 4] as const;
@@ -96,6 +98,10 @@ export class MatchReplayComponent {
    * shows): the theater is then made again on the plain court, and says so, rather than not at all.
    */
   readonly courtDropped = signal(false);
+  /** Which court the visitor chose for the theater, and whether the Spartans have their team's outline: kept for their next visit. */
+  private readonly chosen = isPlatformBrowser(inject(PLATFORM_ID)) ? readTheaterPreferences() : defaultTheaterPreferences;
+  readonly map = signal<TheaterMap>(this.chosen.map);
+  readonly outlines = signal(this.chosen.outlines);
   /** How many Spartans' models are on their way into the theater view (large files: each takes a while). */
   private readonly spartansArriving = signal(0);
   /** Whether the Spartans are still being looked for, or their models loaded. */
@@ -245,13 +251,17 @@ export class MatchReplayComponent {
       void this.loadClips(scene);
     });
 
-    // In the theater, the map's real court in place of the plain floor
+    // In the theater, the map's real court in place of the plain floor: not loaded at all when the visitor chose the plain one
     effect(() => {
       const scene = this.scene();
       const url = this.courtModel();
-      if (!scene || !url || this.view() !== 'theater' || this.courtDropped()) return;
-      void scene.court(url);
+      if (!scene || this.view() !== 'theater') return;
+      if (!url || this.courtDropped() || this.map() === 'plain') scene.plainCourt();
+      else void scene.court(url);
     });
+
+    // The outlines, on every Spartan (those still to come too: the scene keeps the choice)
+    effect(() => this.scene()?.outlines(this.outlines()));
 
     // Playback: each frame moves the moment on by the time since the last one
     effect(onCleanup => {
@@ -355,7 +365,7 @@ export class MatchReplayComponent {
    */
   private lost(): void {
     this.sceneLost.set(true);
-    if (this.view() !== 'theater' || !this.courtModel() || this.courtDropped()) return;
+    if (this.view() !== 'theater' || !this.courtModel() || this.map() === 'plain' || this.courtDropped()) return;
     this.courtDropped.set(true);
     setTimeout(() => this.sceneLost.set(false));
   }
@@ -366,6 +376,18 @@ export class MatchReplayComponent {
     this.view.set(view);
     if (view === 'theater')
       this.store.spartanUsers.use(this.users);
+  }
+
+  /** Chooses the map's real court or the plain one for the theater, and keeps the choice. */
+  chooseMap(map: TheaterMap): void {
+    this.map.set(map);
+    saveTheaterPreferences({ map, outlines: this.outlines() });
+  }
+
+  /** Shows or hides the Spartans' team outlines, and keeps the choice. */
+  chooseOutlines(on: boolean): void {
+    this.outlines.set(on);
+    saveTheaterPreferences({ map: this.map(), outlines: on });
   }
 
   /** Picks a player (drawn larger, with their name), or lets go of the one picked. */

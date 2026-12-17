@@ -1,4 +1,4 @@
-import { animationLayers, ClipFacts, ClipLayer, directionOf, Motion, nearestDirections, strideCycles, strideLength, swingShown, thrustSeconds, weaponClassOf } from './replayAnimation';
+import { animationLayers, ClipFacts, ClipLayer, directionOf, Motion, nearestDirections, strideCycles, strideLength, swingShown, thrustSeconds, heldClassOf, weaponClassOf } from './replayAnimation';
 
 const whole = (duration: number, speed = 0): ClipFacts => ({ duration, speed, replacement: false });
 const over = (duration: number): ClipFacts => ({ duration, speed: 0, replacement: true });
@@ -238,5 +238,19 @@ describe('weaponClassOf', () => {
     expect(weaponClassOf('Gravity Hammer', false)).toBe('hammer');
     expect(weaponClassOf('MA40 Assault Rifle', false)).toBe('hammer');
     expect(weaponClassOf(null, false)).toBe('hammer');
+  });
+});
+
+describe('heldClassOf', () => {
+  it('is nothing for the ball\'s carrier, whatever weapon the film names, and for empty hands', () => {
+    expect(heldClassOf('Gravity Hammer', true)).toBe('none');
+    expect(heldClassOf('Generic Ball', false)).toBe('none');
+    expect(heldClassOf(null, false)).toBe('none');
+  });
+
+  it('is the hammer for a hammer and the sword for a sword, and nothing for a weapon Grifball does not have', () => {
+    expect(heldClassOf('Gravity Hammer', false)).toBe('hammer');
+    expect(heldClassOf('Energy Sword', false)).toBe('sword');
+    expect(heldClassOf('MA40 Assault Rifle', false)).toBe('none');
   });
 });
