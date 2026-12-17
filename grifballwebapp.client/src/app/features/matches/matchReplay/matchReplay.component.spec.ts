@@ -5,6 +5,7 @@ import { feedLine, MatchReplayComponent } from './matchReplay.component';
 import { REPLAY_SCENE, ReplayScene } from './replayScene';
 import { readReplay } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
+import { THEATER_STORAGE_KEY } from './replayPreferences';
 
 const URL = '/api/matches/m-1/replay?v=2026-10-30T23:40:00Z';
 
@@ -29,6 +30,7 @@ describe('MatchReplayComponent', () => {
   let whenClips: Promise<boolean> | null;
 
   beforeEach(() => {
+    localStorage.removeItem(THEATER_STORAGE_KEY);
     scenes = [];
     whenMade = null;
     whenShown = null;
@@ -45,7 +47,7 @@ describe('MatchReplayComponent', () => {
             await whenMade;
             if (noScene) throw new Error('no WebGL');
             sceneCourts.push(court);
-            const scene = jasmine.createSpyObj<ReplayScene>('ReplayScene', ['show', 'look', 'spartan', 'court', 'animations', 'dispose']);
+            const scene = jasmine.createSpyObj<ReplayScene>('ReplayScene', ['show', 'look', 'spartan', 'court', 'plainCourt', 'outlines', 'animations', 'dispose']);
             scene.animations.and.callFake(() => whenClips ?? Promise.resolve(true));
             scene.court.and.resolveTo(true);
             scene.spartan.and.callFake(() => whenShown ?? Promise.resolve(true));
@@ -65,6 +67,7 @@ describe('MatchReplayComponent', () => {
   });
 
   afterEach(() => {
+    localStorage.removeItem(THEATER_STORAGE_KEY);
     // The theater asks for the game's clips, which most tests here leave unanswered
     http.match(isClips);
     http.verify();
@@ -473,6 +476,95 @@ describe('MatchReplayComponent', () => {
     fixture.detectChanges();
 
     expect(scenes[1].court.calls.allArgs()).toEqual([['/api/maps/a/b/court-model']]);
+  });
+
+  /** Turns to the theater and lets its scene be made. */
+  const toTheater = async () => {
+    button('Theater').click();
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve));
+    fixture.detectChanges();
+  };
+  const pressed = (label: string) => button(label).getAttribute('aria-pressed');
+
+  it('offers the real map and the plain court next to the camera, the real map chosen, and the outlines on', async () => {
+    fixture.componentRef.setInput('courtModel', '/api/maps/a/b/court-model');
+    await load();
+    await toTheater();
+
+    expect(element().querySelector('[role=group][aria-label=Court]')).not.toBeNull();
+    expect(element().querySelector('[role=group][aria-label=Outlines]')).not.toBeNull();
+    expect([pressed('Real map'), pressed('Plain court'), pressed('Outlines on'), pressed('Outlines off')]).toEqual(['true', 'false', 'true', 'false']);
+    expect(scenes[0].outlines).toHaveBeenCalledWith(true);
+    expect(scenes[0].court).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not load the court at all on the plain court, and loads it when the real map is chosen again', async () => {
+    fixture.componentRef.setInput('courtModel', '/api/maps/a/b/court-model');
+    await load();
+    await toTheater();
+    expect(scenes[0].court).toHaveBeenCalledTimes(1);
+
+    button('Plain court').click();
+    fixture.detectChanges();
+    expect(scenes[0].plainCourt).toHaveBeenCalled();
+    expect([pressed('Real map'), pressed('Plain court')]).toEqual(['false', 'true']);
+    expect(JSON.parse(localStorage.getItem(THEATER_STORAGE_KEY)!)).toEqual({ map: 'plain', outlines: true });
+
+    button('Real map').click();
+    fixture.detectChanges();
+    expect(scenes[0].court).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(localStorage.getItem(THEATER_STORAGE_KEY)!)).toEqual({ map: 'real', outlines: true });
+  });
+
+  it('starts on the plain court, never asking for the real one, when the visitor chose it last time', async () => {
+    localStorage.setItem(THEATER_STORAGE_KEY, JSON.stringify({ map: 'plain', outlines: false }));
+    fixture = TestBed.createComponent(MatchReplayComponent);
+    component = fixture.componentInstance;
+    fixture.componentRef.setInput('matchID', 'm-1');
+    fixture.componentRef.setInput('version', '2026-10-30T23:40:00Z');
+    fixture.componentRef.setInput('courtModel', '/api/maps/a/b/court-model');
+    await load();
+    await toTheater();
+
+    expect(scenes[0].court).not.toHaveBeenCalled();
+    expect(scenes[0].outlines).toHaveBeenCalledWith(false);
+    expect([pressed('Plain court'), pressed('Outlines off')]).toEqual(['true', 'true']);
+    // Lost on the plain court: there is no court to drop, so it only says so
+    loseScene();
+    fixture.detectChanges();
+    expect(text('[role=alert]')).toContain('no graphics memory');
+    expect(component.courtDropped()).toBeFalse();
+  });
+
+  it('turns the outlines off and on, and keeps the choice', async () => {
+    await load();
+    await toTheater();
+
+    button('Outlines off').click();
+    fixture.detectChanges();
+    expect(scenes[0].outlines).toHaveBeenCalledWith(false);
+    expect(JSON.parse(localStorage.getItem(THEATER_STORAGE_KEY)!)).toEqual({ map: 'real', outlines: false });
+    button('Outlines on').click();
+    fixture.detectChanges();
+    expect(scenes[0].outlines.calls.mostRecent().args).toEqual([true]);
+  });
+
+  it('uses the defaults when what is kept is not a choice, or storage is blocked', async () => {
+    localStorage.setItem(THEATER_STORAGE_KEY, '{"map":"moon","outlines":"yes"}');
+    const fresh = () => {
+      fixture = TestBed.createComponent(MatchReplayComponent);
+      return fixture.componentInstance;
+    };
+    expect([fresh().map(), fresh().outlines()]).toEqual(['real', true]);
+    localStorage.setItem(THEATER_STORAGE_KEY, 'not json');
+    expect([fresh().map(), fresh().outlines()]).toEqual(['real', true]);
+    localStorage.setItem(THEATER_STORAGE_KEY, 'null');
+    expect([fresh().map(), fresh().outlines()]).toEqual(['real', true]);
+    spyOn(Storage.prototype, 'setItem').and.throwError('blocked');
+    const blocked = fresh();
+    blocked.chooseMap('plain');
+    expect(blocked.map()).toBe('plain');
   });
 
   it('shows the players\' own Spartans in the theater: only there are they looked for', async () => {

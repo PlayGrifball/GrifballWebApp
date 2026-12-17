@@ -525,11 +525,12 @@ describe('with the game\'s own clips', () => {
         { ...idle, name: `combat:${weapon}:melee_lunge`, extras: { layer: 'replacement' } }];
       return address(clips);
     };
-    /** Ana stands until tick 900 (swinging at 700), then runs 18 ft a second along +x, aiming that way; she has the ball 900 to 1100. */
+    /** Ana stands until tick 900 (swinging at 700), then runs 18 ft a second along +x, aiming that way; she has the ball 900 to 1100, and a hammer in hand throughout. */
     const acting = () => {
       const file = sampleReplayFile();
       file.lives[0] = { player: 0, t: [600, 300, 300], x: [0, 0, 1800], y: [0, 0, 0], yaw: [0, 0, 0] };
       file.actions.melee = [[700, 0]];
+      file.weapons = [{ tick: 600, player: 0, weapon: 'Gravity Hammer' }];
       return file;
     };
     const part = (name: string, player = 0) => named(`player-${player}`).getObjectByName(name)!;
@@ -541,10 +542,10 @@ describe('with the game\'s own clips', () => {
       const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
       expect(await scene.spartan(0, spartan({ stance: ['sword'], 'Any Pose': ['hammer'] }))).toBeTrue();
 
-      // Until the clips are in, it stands as its model's stance has it
+      // Until the clips are in, it stands as its model's stance has it, with the hammer the film says is in its hands
       scene.show(momentsAt(replay, 650), null);
       expect(part('b_pelvis').position.x).toBe(0);
-      expect(inHands()).toEqual(['sword']);
+      expect(inHands()).toEqual(['hammer']);
 
       expect(await scene.animations('hammer', clipsOf('hammer'))).toBeTrue();
       scene.show(momentsAt(replay, 650), null);
@@ -561,15 +562,15 @@ describe('with the game\'s own clips', () => {
       scene.dispose();
     });
 
-    it('finds the pose that shows a weapon by what the pose shows, whatever it is called, or keeps the stance\'s', async () => {
+    it('finds the pose that shows a weapon by what the pose shows, whatever it is called, or the stance\'s', async () => {
       const file = acting();
-      // Ana holds a sword from tick 800; Bo a hammer throughout
-      file.weapons = [{ tick: 800, player: 0, weapon: 'Energy Sword' }];
+      // Ana holds a sword from tick 800; Bo a sword throughout
+      file.weapons = [{ tick: 600, player: 0, weapon: 'Gravity Hammer' }, { tick: 800, player: 0, weapon: 'Energy Sword' }, { tick: 600, player: 1, weapon: 'Energy Sword' }];
       const replay = readReplay(file);
       const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
       expect(await scene.animations('hammer', clipsOf('hammer'))).toBeTrue();
       expect(await scene.spartan(0, spartan({ neutral: [], 'Some Emote': [], 'Pose One': ['hammer'], 'Pose Two': ['sword', 'hammer'] }))).toBeTrue();
-      // Bo's model has only a stance, which shows its sword: better that in his hands than nothing
+      // Bo's model has only a stance, which shows its sword: that is the sword the film says he holds
       expect(await scene.spartan(1, spartan({ stance: ['sword'] }))).toBeTrue();
 
       scene.show(momentsAt(replay, 650), null);
@@ -608,8 +609,9 @@ describe('with the game\'s own clips', () => {
         scene.show(momentsAt(replay, 1150), null);
       }
 
+      // One for the hammer, one for the ball's empty hands
       const held = new Set(asked.calls.allArgs().map(([clip]) => clip).filter(clip => typeof clip !== 'string' && clip.name.startsWith('held')));
-      expect(held.size).toBe(1);
+      expect(held.size).toBe(2);
       scene.dispose();
     });
 
@@ -645,6 +647,116 @@ describe('with the game\'s own clips', () => {
       expect(await scene.spartan(0, spartan({ stance: ['sword'], 'Any Pose': ['hammer'] }))).toBeTrue();
       expect(part('b_pelvis').position.x).toBeCloseTo(5, 5);
       expect(inHands()).toEqual(['hammer']);
+      scene.dispose();
+    });
+
+    /**
+     * The light model of a Spartan whose owner picked one weapon: that weapon alone, at full size where the model rests
+     * (a pose scales it, to full size in the stance), with a blade if it is a sword.
+     */
+    const lite = (weapon: string, blade = false) => {
+      const model = read(triangleWith('stance'));
+      model.nodes = [{ mesh: 0, name: weapon, scale: [1, 1, 1], ...(blade ? { children: [3] } : {}) }, { name: 'b_pelvis' }, { name: 'b_r_grip', translation: [0, 1, 2] }, { mesh: 1, name: 'blade' }];
+      model.scenes[0].nodes = [0, 1, 2];
+      model.materials = [{ extensions: { PLAYGRIFBALL_energy_sword: { textures: {} } } }];
+      model.meshes.push({ primitives: [{ attributes: { POSITION: 0 }, material: 0 }] });
+      model.accessors.push({ bufferView: 0, byteOffset: 0, componentType: 5126, count: 1, type: 'VEC3' }, { bufferView: 0, byteOffset: 12, componentType: 5126, count: 1, type: 'VEC3' });
+      model.animations = [{ name: 'stance', samplers: [{ input: 1, output: 3 }, { input: 1, output: 4 }], channels: [{ sampler: 1, target: { node: 0, path: 'scale' } }] }];
+      return address(model);
+    };
+    /** Ana carries the ball (7256 to 9295) and Bo holds what a Spartan of the film's match did: a hammer, the sword, nothing after a swing, a rifle. Real ticks. */
+    const realMoments = () => {
+      const file = sampleReplayFile({
+        film: { tick_rate: 60, end: 10200, match_start: 7000 },
+        players: [{ id: 0, xuid: '1', name: 'Ana', team: 0 }, { id: 1, xuid: '2', name: 'Bo', team: 1 }],
+        lives: [{ player: 0, t: [7000, 3200], x: [0, 600], y: [0, 0], yaw: [0, 0] }, { player: 1, t: [7000, 3200], x: [100, 600], y: [100, 0], yaw: [0, 0] }],
+        kills: [],
+        actions: { jump: [], melee: [[8472, 0], [9293, 0], [7523, 1], [7820, 1], [7897, 1], [8458, 1]], thrust: [], sprint: [] },
+        ball: { carries: [[0, 7256, 9295]], loose: [] },
+        score: { teams: [], rounds: [] },
+      });
+      const change = (player: number, ...changes: [number, string?][]) => changes.map(([tick, weapon]) => ({ tick, player, ...(weapon ? { weapon } : {}) }));
+      file.weapons = [
+        ...change(0, [7000, 'Gravity Hammer'], [7256, 'Generic Ball'], [9296], [9537, 'Gravity Hammer']),
+        ...change(1, [7141], [7382, 'Gravity Hammer'], [7388, 'Energy Sword'], [7427, 'Gravity Hammer'], [7561, 'Energy Sword'], [7606, 'Gravity Hammer'],
+          [7911], [7944, 'MA40 Assault Rifle'], [8152, 'Gravity Hammer'], [8480], [8721, 'Gravity Hammer']),
+      ].sort((a, b) => a.tick - b.tick);
+      return file;
+    };
+    const ticks = [7100, 7390, 7570, 7700, 7930, 8000, 8300, 8473, 8600, 9100, 9300, 9400, 9600];
+
+    it('never shows a weapon the film did not name: a light model\'s own pick (a skewer) stays out of the hands', async () => {
+      const replay = readReplay(realMoments());
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+      expect(await scene.animations('hammer', clipsOf('hammer'))).toBeTrue();
+      expect(await scene.spartan(1, lite('skewer'))).toBeTrue();
+
+      // Every moment of the film's, with the clips in: held out neither with the hammer, the sword, the rifle or empty hands
+      for (const tick of ticks) {
+        scene.show(momentsAt(replay, tick), null);
+        expect(part('skewer', 1).scale.x).withContext(`tick ${tick}`).toBeCloseTo(0, 6);
+      }
+      scene.dispose();
+    });
+
+    it('does the same before the clips have come (the legs swung), and for the stance the model stands in', async () => {
+      const replay = readReplay(realMoments());
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+      expect(await scene.spartan(1, lite('sniper'))).toBeTrue();
+
+      for (const tick of ticks) {
+        scene.show(momentsAt(replay, tick), null);
+        expect(part('sniper', 1).scale.x).withContext(`tick ${tick}`).toBeCloseTo(0, 6);
+      }
+      scene.dispose();
+    });
+
+    it('holds nothing but the ball while carrying it, and nothing in empty hands, even where the model shows a sword at rest', async () => {
+      const replay = readReplay(realMoments());
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+      expect(await scene.animations('hammer', clipsOf('hammer'))).toBeTrue();
+      expect(await scene.animations('ball', clipsOf('ball'))).toBeTrue();
+      expect(await scene.spartan(0, lite('sword', true))).toBeTrue();
+
+      // Carrying (7256 to 9295, a swing at 8472 in it), hands empty after (9296), and a hammer in hand again from 9537: the model has no hammer
+      for (const tick of [7300, 8000, 8473, 9100, 9300, 9400, 9600]) {
+        scene.show(momentsAt(replay, tick), null);
+        expect(part('sword').scale.x).withContext(`tick ${tick}`).toBeCloseTo(0, 6);
+      }
+      scene.dispose();
+    });
+
+    it('shows a light model\'s sword when the film says sword, and its hammer when it says hammer, never the other', async () => {
+      const replay = readReplay(realMoments());
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+      expect(await scene.animations('hammer', clipsOf('hammer'))).toBeTrue();
+      expect(await scene.spartan(0, lite('sword', true))).toBeTrue();
+      expect(await scene.spartan(1, lite('hammer'))).toBeTrue();
+
+      // Bo has the sword 7388 to 7427 and 7561 to 7606; the hammer 7606 to 7911
+      scene.show(momentsAt(replay, 7400), null);
+      expect([part('sword').scale.x, part('hammer', 1).scale.x].map(x => Math.abs(x) < 1e-6)).toEqual([true, true]);
+      scene.show(momentsAt(replay, 7580), null);
+      expect([part('sword').scale.x, part('hammer', 1).scale.x].map(x => Math.abs(x) < 1e-6)).toEqual([true, true]);
+      scene.show(momentsAt(replay, 7700), null);
+      expect(part('hammer', 1).scale.x).toBeGreaterThan(0);
+      scene.show(momentsAt(replay, 7930), null);
+      expect(part('hammer', 1).scale.x).withContext('empty hands, then a rifle').toBeCloseTo(0, 6);
+      scene.dispose();
+    });
+
+    it('shows the sword of a model that has one at the moments the film says sword', async () => {
+      const replay = readReplay(realMoments());
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+      expect(await scene.animations('hammer', clipsOf('hammer'))).toBeTrue();
+      expect(await scene.animations('sword', clipsOf('sword'))).toBeTrue();
+      expect(await scene.spartan(1, lite('sword', true))).toBeTrue();
+
+      scene.show(momentsAt(replay, 7400), null);
+      expect(part('sword', 1).scale.x).toBeGreaterThan(0);
+      // The hammer is back in the film's hands, which this model has no hammer for
+      scene.show(momentsAt(replay, 7700), null);
+      expect(part('sword', 1).scale.x).toBeCloseTo(0, 6);
       scene.dispose();
     });
 
@@ -710,6 +822,80 @@ describe('with the game\'s own clips', () => {
     expect(await scene.court(triangle)).toBeTrue();
     expect(draw(0).scene.children.filter(child => child.name === 'real-court')).toHaveSize(1);
     scene.dispose();
+  });
+
+  it('puts the plain court back, with its look, when asked, and lets go of the real one', async () => {
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+    const hemisphere = () => hemisphereOf().color.getHex();
+    const before = [hemisphere(), hemisphereOf().groundColor.getHex()];
+    // Nothing to put back before a court came
+    scene.plainCourt();
+    expect(named('plain-court').visible).toBeTrue();
+    expect(await scene.court(withEnvironment(probe))).toBeTrue();
+    expect(draw(0).scene.background).not.toBeNull();
+
+    scene.plainCourt();
+
+    expect(draw(0).scene.getObjectByName('real-court')).toBeUndefined();
+    expect(named('plain-court').visible).toBeTrue();
+    expect(draw(0).scene.background).toBeNull();
+    expect([hemisphere(), hemisphereOf().groundColor.getHex()]).toEqual(before);
+    scene.dispose();
+  });
+
+  it('lets a court still on its way go when the plain one was asked for meanwhile', async () => {
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+    const coming = scene.court(triangle);
+    scene.plainCourt();
+
+    expect(await coming).toBeFalse();
+
+    expect(draw(0).scene.getObjectByName('real-court')).toBeUndefined();
+    expect(named('plain-court').visible).toBeTrue();
+    // Asked for again, it comes
+    expect(await scene.court(triangle)).toBeTrue();
+    expect(named('plain-court').visible).toBeFalse();
+    scene.dispose();
+  });
+
+  it('stands the players on the plain floor again once the real court has gone, and the marks back at its height', async () => {
+    const withGoals = { goals: [{ team: 0, x: 0, y: 0, z: 0, radius: 5 }], ball: null, spawns: [] };
+    const scene = await createReplayScene(sized(), replay, withGoals, colors, none, log(), graphics);
+    expect(await scene.court(triangle)).toBeTrue();
+    scene.plainCourt();
+
+    expect(named('goal-0').position.y).toBeCloseTo(0.05, 6);
+    scene.dispose();
+  });
+
+  it('shows and hides the team outlines of every Spartan, those that load later too, and gives the tint back', async () => {
+    const THREE = await import('three');
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+    expect(await scene.spartan(0, triangle)).toBeTrue();
+    const glows = () => [0, 1].flatMap(id => named(`player-${id}`).getObjectByName('team-glow') ? [named(`player-${id}`).getObjectByName('team-glow')!.visible] : []);
+    expect(glows()).toEqual([true]);
+
+    scene.outlines(false);
+    expect(await scene.spartan(1, triangle)).toBeTrue();
+    // Hidden for the one that was there, and for the one that came after the choice
+    expect(glows()).toEqual([false, false]);
+    scene.outlines(true);
+    expect(glows()).toEqual([true, true]);
+    scene.dispose();
+
+    // The tint of a Spartan in many pieces: given back as it was, not left in the team's color
+    const many = new THREE.Group();
+    const material = new THREE.MeshStandardMaterial({ emissive: '#102030' });
+    material.emissiveIntensity = 0.7;
+    for (let i = 0; i < 41; i++) many.add(new THREE.Mesh(new THREE.BufferGeometry(), material));
+    const glow = teamGlow(THREE, many, '#0000ff');
+    expect([material.emissive.getHexString(), material.emissiveIntensity]).toEqual(['0000ff', jasmine.any(Number) as unknown as number]);
+    expect(material.emissiveIntensity).toBeCloseTo(0.3, 6);
+    glow.show(false);
+    expect([material.emissive.getHexString(), material.emissiveIntensity]).toEqual(['102030', jasmine.any(Number) as unknown as number]);
+    expect(material.emissiveIntensity).toBeCloseTo(0.7, 6);
+    glow.show(true);
+    expect(material.emissive.getHexString()).toBe('0000ff');
   });
 
   /** The triangle court with an `environment` in its scene's extras, as the render service writes it. */

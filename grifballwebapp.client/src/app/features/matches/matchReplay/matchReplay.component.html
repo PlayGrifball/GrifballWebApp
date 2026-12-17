@@ -46,6 +46,14 @@
               <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="camera() === 'first'" (click)="camera.set('first')">First person</button>
             </div>
             @if (view() === 'theater') {
+              <div class="mr-speeds" role="group" aria-label="Court">
+                <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="map() === 'real'" (click)="chooseMap('real')">Real map</button>
+                <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="map() === 'plain'" (click)="chooseMap('plain')">Plain court</button>
+              </div>
+              <div class="mr-speeds" role="group" aria-label="Outlines">
+                <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="outlines()" (click)="chooseOutlines(true)">Outlines on</button>
+                <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="!outlines()" (click)="chooseOutlines(false)">Outlines off</button>
+              </div>
               <span class="mr-hint mr-spartans" aria-live="polite">{{spartansLoading() ? 'Loading the players\' Spartans…' : spartansShown() + ' of ' + roster().length + ' players shown as their Spartan'}}</span>
               @if (courtDropped()) {
                 <span class="mr-hint mr-court-dropped">The map itself needs more graphics memory than this browser has: shown on the plain court.</span>
