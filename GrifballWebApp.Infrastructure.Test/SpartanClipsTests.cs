@@ -306,6 +306,27 @@ public class SpartanClipsTests : SqliteContextFixture
     }
 
     [Test]
+    public async Task Execute_Should_GiveTheRunsReportToTheJobsPage()
+    {
+        var context = Substitute.For<IJobExecutionContext>();
+
+        await new SpartanClipsJob(Source()).Execute(context);
+
+        var report = (JobRunReport)context.Result!;
+        Assert.That((report.Result, report.Summary), Is.EqualTo((JobRunResult.Succeeded, "3 files kept, 0 unchanged, 0 not ready at the render service, 0 refused")));
+    }
+
+    [Test]
+    public async Task RunAsync_Should_SayWhyInGeneral_When_TheRenderServiceRefusesWithoutSayingWhy()
+    {
+        _renderer.Answer = (_, _) => new SpartanAnimationsAnswer(SpartanAnimationsOutcome.Refused);
+
+        await Source().RunAsync();
+
+        Assert.That((await RowsAsync()).Values.All(c => c.Error == "the render service gave no clips"), Is.True);
+    }
+
+    [Test]
     public void Definition_Should_RunEveryMinute()
     {
         var trigger = SpartanClipsJob.Definition.DefaultTrigger(Start);
