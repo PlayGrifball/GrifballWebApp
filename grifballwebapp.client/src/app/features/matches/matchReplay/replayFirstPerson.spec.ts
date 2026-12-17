@@ -1,4 +1,4 @@
-import { FirstPersonClipFacts, FirstPersonMotion, crossfade, firstPersonClassOf, firstPersonLayers, firstPersonMotion, throwRelease } from './replayFirstPerson';
+import { FirstPersonClipFacts, FirstPersonMotion, crossfade, firstPersonClassOf, firstPersonLayers, firstPersonMotion, firstPersonWeapon, throwRelease } from './replayFirstPerson';
 import { momentsAt, readReplay } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
 
@@ -105,6 +105,15 @@ describe('firstPersonClassOf', () => {
   });
 });
 
+describe('firstPersonWeapon', () => {
+  it('keeps the ball\'s clips through a throw, as long as the ball\'s throw lasts once its clips have come', () => {
+    expect(firstPersonWeapon(still({ thrown: 0.5 }), 'Gravity Hammer', false, 1.2)).toBe('ball');
+    expect(firstPersonWeapon(still({ thrown: 1.5 }), 'Gravity Hammer', false, 1.2)).toBe('hammer');
+    expect(firstPersonWeapon(still({ thrown: 0.5 }), 'Gravity Hammer', false, undefined)).toBe('hammer');
+    expect(firstPersonWeapon(still(), null, false, 1.2)).toBeNull();
+  });
+});
+
 describe('firstPersonMotion', () => {
   /** Ana with a hammer from tick 600 (her life's start) and a sword from 1000, swinging at 700 and 760 and thrusting at 1000. */
   const acting = () => {
@@ -152,6 +161,11 @@ describe('firstPersonMotion', () => {
     expect(motionAt(file, 1000 - lead)).toEqual(jasmine.objectContaining({ thrown: 0 }));
     expect(motionAt(file, 1030).thrown).toBeCloseTo(throwRelease + 0.5, 6);
     expect(motionAt(file, 900).thrown).toBeNull();
+    // A thrower who dies as the ball goes did not throw it
+    const died = acting();
+    died.ball = file.ball;
+    died.lives[0].death = 1003;
+    expect(motionAt(died, 1030).thrown).toBeNull();
     // A score (the ball put back loose at once) is no throw
     expect(motionAt(sampleReplayFile(), 1090).thrown).toBeNull();
   });
@@ -173,6 +187,8 @@ describe('firstPersonMotion', () => {
     };
     expect(motionAt(file, 790).landing).toEqual({ since: 0.5, hard: true });
     expect(motionAt(file, 950).landing).toEqual({ since: 0.5, hard: false });
+    // Long since down, standing on: no landing
+    expect(motionAt(file, 1000).landing).toBeNull();
     expect(motionAt(file, 650).landing).toBeNull();
   });
 });

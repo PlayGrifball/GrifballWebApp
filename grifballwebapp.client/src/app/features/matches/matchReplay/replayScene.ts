@@ -7,7 +7,7 @@ import { teamColor } from './replayCourt';
 import { Gait, gaitAt } from './replayGait';
 import { chaseShot, eyeFieldOfView, eyeShot, Triple } from './replayCamera';
 import { createFirstPersonArms, FirstPersonPose } from './replayArms';
-import { firstPersonClassOf, firstPersonLayers, firstPersonMotion } from './replayFirstPerson';
+import { firstPersonLayers, firstPersonMotion, firstPersonWeapon } from './replayFirstPerson';
 import { animationLayers, ClipFacts, directionOf, HeldClass, heldClassOf, strideCycles, WeaponClass, weaponClassOf } from './replayAnimation';
 import { bodyOnly, heldClips, showWeapon, weaponNodes } from './replayHeld';
 import { GROUND_TINT, HEMISPHERE_GROUND, HEMISPHERE_INTENSITY, HEMISPHERE_SKY, linear, readEnvironment, SKY_TINT, skyBackground, SUN_DISTANCE_SPANS, sunDirection, sunIntensity } from './replaySky';
@@ -678,9 +678,7 @@ export const createReplayScene = async (
   const firstPersonPoseOf = (moment: PlayerMoment, feet: Triple, yaw: number): FirstPersonPose | null => {
     const tick = moment.seconds * replay.tickRate;
     const motion = firstPersonMotion(replay, moment, tick, metersPerFoot);
-    const throwing = firstPerson.facts('ball')?.get('throw_weapon');
-    // A throw plays the ball's clip to its end, the ball gone from the hands once it leaves them
-    const weapon = motion.thrown !== null && throwing && motion.thrown < throwing.duration ? 'ball' : firstPersonClassOf(moment.weapon, moment.hasBall);
+    const weapon = firstPersonWeapon(motion, moment.weapon, moment.hasBall, firstPerson.facts('ball')?.get('throw_weapon')?.duration);
     if (weapon === null) return null;
     const shot = eyeShot(feet, yaw, moment.pitch);
     const [ax, ay, az] = [shot.target[0] - shot.position[0], shot.target[1] - shot.position[1], shot.target[2] - shot.position[2]];

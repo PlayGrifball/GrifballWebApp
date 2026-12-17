@@ -66,22 +66,25 @@ describe('MatchReplayStore', () => {
     http.expectNone(() => true);
     expect(store.spartans()).toEqual([]);
 
-    store.spartanUsers.use(signal([{ xuid: '1', userID: 7 }, { xuid: '2', userID: 8 }, { xuid: '3', userID: 9 }, { xuid: '4', userID: 10 }]));
+    store.spartanUsers.use(signal([{ xuid: '1', userID: 7 }, { xuid: '2', userID: 8 }, { xuid: '3', userID: 9 }, { xuid: '4', userID: 10 }, { xuid: '5', userID: 11 }]));
     TestBed.tick();
     expect(store.spartansLoading()).toBeTrue();
-    http.expectOne('/api/users/7/spartan').flush({ files: ['glb', 'stance-body'], renderedAt: '2026-11-30T10:00:00Z' });
+    http.expectOne('/api/users/7/spartan').flush({ files: ['glb', 'stance-body', 'fp-arms'], renderedAt: '2026-11-30T10:00:00Z' });
     http.expectOne('/api/users/8/spartan').flush({ files: ['stance-body'], renderedAt: '2026-11-30T10:00:00Z' });
     // One that cannot be read leaves only that player out
     http.expectOne('/api/users/9/spartan').flush(null, { status: 500, statusText: 'Server Error' });
     http.expectOne('/api/users/10/spartan').flush({ files: ['glb', 'glb-lite', 'fp-arms'], renderedAt: null });
+    // A render made before the first-person arms were
+    http.expectOne('/api/users/11/spartan').flush({ files: ['glb'], renderedAt: null });
     await settle();
 
     expect(store.spartansLoading()).toBeFalse();
     expect(store.spartans()).toEqual([
-      // No first-person arms: a render made before them
-      { xuid: '1', url: '/api/users/7/spartan/glb?v=2026-11-30T10%3A00%3A00Z', arms: null },
+      // The first-person arms, versioned by the render's time as the model is
+      { xuid: '1', url: '/api/users/7/spartan/glb?v=2026-11-30T10%3A00%3A00Z', arms: '/api/users/7/spartan/fp-arms?v=2026-11-30T10%3A00%3A00Z' },
       // The light model when the render has one, and the first-person arms
       { xuid: '4', url: '/api/users/10/spartan/glb-lite', arms: '/api/users/10/spartan/fp-arms' },
+      { xuid: '5', url: '/api/users/11/spartan/glb', arms: null },
     ]);
   });
 

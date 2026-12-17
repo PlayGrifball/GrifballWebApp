@@ -168,8 +168,11 @@ describe('createFirstPersonArms', () => {
   });
 
   it('leaves out overlays when the file has no rest pose to add them to', async () => {
-    expect(await arms.clips('ball', testFirstPersonClips(testClips.filter(clip => clip.name !== 'rest')))).toBeTrue();
-    expect([...arms.facts('ball')!.keys()]).toEqual(['hold', 'melee_strike_1']);
+    // And a clip the file says nothing of is a whole pose as long as its keys
+    const unsaid = { name: 'ready', extras: undefined as unknown as Record<string, unknown>, moves: { b_c_root: { times: [0, 0.5], values: [0, 0, 0, 0, 0, 1] } } };
+    expect(await arms.clips('ball', testFirstPersonClips([...testClips.filter(clip => clip.name !== 'rest'), unsaid]))).toBeTrue();
+    expect([...arms.facts('ball')!.keys()]).toEqual(['hold', 'melee_strike_1', 'ready']);
+    expect(arms.facts('ball')!.get('ready')).toEqual({ duration: 0.5, layer: 'base' });
   });
 
   it('keeps the arms of the last few players looked through, the same file loaded once', async () => {

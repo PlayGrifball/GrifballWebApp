@@ -194,7 +194,7 @@ function thrownAt(replay: Replay, player: number, life: ReplayLife, tick: number
     // Not yet begun, or long done (no throw clip is longer than a few seconds)
     if (tick < start || tick > carry.to + 3 * replay.tickRate) continue;
     // A throw: the thrower lives on, and the ball lies loose from about then (a carry that ends in a score or a death is none)
-    const lives = carry.to >= life.t[0] && (life.death === undefined || life.death > carry.to + throwWithinTicks);
+    const lives = life.death === undefined || life.death > carry.to + throwWithinTicks;
     const loose = replay.loose.some(l => Math.abs(l.from - carry.to) <= throwWithinTicks);
     // A score puts the ball back loose at once too: a carry that ends within a second of one is no throw
     const scored = replay.scores.some(s => Math.abs(s.tick - carry.to) <= replay.tickRate);
@@ -236,4 +236,14 @@ export function firstPersonMotion(replay: Replay, moment: PlayerMoment, tick: nu
     ready: readyAt(replay, player.id, life, tick, firstPersonClassOf(moment.weapon, moment.hasBall)),
     thrown: thrownAt(replay, player.id, life, tick),
   };
+}
+
+/**
+ * The weapon class whose clips pose a player's arms at a moment: the ball's through a throw (the ball gone from the hands once
+ * it leaves them) for as long as the ball's throw lasts (`throwDuration`, unknown until the ball's clips come), else what
+ * they hold (firstPersonClassOf).
+ */
+export function firstPersonWeapon(motion: FirstPersonMotion, weapon: string | null, hasBall: boolean, throwDuration: number | undefined): WeaponClass | null {
+  const throwing = motion.thrown !== null && motion.thrown < (throwDuration ?? 0);
+  return throwing ? 'ball' : firstPersonClassOf(weapon, hasBall);
 }

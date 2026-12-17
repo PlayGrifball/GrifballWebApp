@@ -48,7 +48,7 @@ interface Arms {
   weapons: Object3D[],
   /** The ball as it hangs from the weapon's root, when the ball's model has come; null until then (or without the bone). */
   ball: Object3D | null,
-  weaponRoot: Object3D | null,
+  weaponRoot: Object3D | undefined,
   /** The bones from the model down to the eye, each with its pose as loaded (before any clip moved it). */
   chain: { bone: Object3D, position: Vector3, quaternion: Quaternion, scale: Vector3 }[],
   /** Where the eye is in the model's own frame in each class's standing pose. */
@@ -137,15 +137,15 @@ export function createFirstPersonArms(
     const had = arms.anchors.get(set);
     if (had) return had;
     const clip = anchorClips.map(name => set.clips.get(name)).find(found => found !== undefined);
-    const keyOf = (bone: Object3D, property: string) => clip?.tracks.find(track => track.name === `${bone.name}.${property}`)?.values;
+    // A bone's first key of a move the clip has, else its pose as loaded
+    const keyOf = <T extends Vector3 | Quaternion>(bone: Object3D, property: string, loaded: T): T => {
+      const values = clip?.tracks.find(track => track.name === `${bone.name}.${property}`)?.values;
+      return values ? loaded.clone().fromArray(Array.from(values)) as T : loaded;
+    };
     const anchor = new THREE.Matrix4();
     const local = new THREE.Matrix4();
     for (const { bone, position, quaternion, scale } of arms.chain) {
-      const [p, q, s] = [keyOf(bone, 'position'), keyOf(bone, 'quaternion'), keyOf(bone, 'scale')];
-      local.compose(
-        p ? new THREE.Vector3(p[0], p[1], p[2]) : position,
-        q ? new THREE.Quaternion(q[0], q[1], q[2], q[3]) : quaternion,
-        s ? new THREE.Vector3(s[0], s[1], s[2]) : scale);
+      local.compose(keyOf(bone, 'position', position), keyOf(bone, 'quaternion', quaternion), keyOf(bone, 'scale', scale));
       anchor.multiply(local);
     }
     arms.anchors.set(set, anchor);
@@ -227,7 +227,7 @@ export function createFirstPersonArms(
         holder.visible = false;
         scene.add(holder);
         const arms: Arms = {
-          url, model, holder, eye, weapons, chain, ball: null, weaponRoot: model.getObjectByName(weaponRootBone) ?? null,
+          url, model, holder, eye, weapons, chain, ball: null, weaponRoot: model.getObjectByName(weaponRootBone),
           mixer: new THREE.AnimationMixer(model), anchors: new Map(), actions: new Map(), playing: new Set(),
         };
         showWeapon(weapons, 'none');
@@ -258,7 +258,7 @@ export function createFirstPersonArms(
         // What the file says of each clip is beside it (its extras), in the clips' own order
         const described = (gltf.parser.json as { animations?: { extras?: Record<string, unknown> }[] }).animations ?? [];
         gltf.animations.forEach((clip, index) => {
-          const extras = described[index]?.extras ?? {};
+          const extras = described[index].extras ?? {};
           const layer = extras['layer'] === 'overlay' || extras['layer'] === 'rest' ? extras['layer'] : 'base';
           clips.set(clip.name, clip);
           facts.set(clip.name, { duration: typeof extras['duration'] === 'number' ? extras['duration'] : clip.duration, layer });
