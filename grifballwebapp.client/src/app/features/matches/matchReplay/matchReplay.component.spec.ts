@@ -394,6 +394,32 @@ describe('MatchReplayComponent', () => {
     http.expectNone(isClips);
   });
 
+  it('gives up quietly on clips still not ready after the tenth try, the theater keeping its fallback pose', async () => {
+    await load();
+    button('Theater').click();
+    fixture.detectChanges();
+    await settle();
+    await fixture.whenStable();
+
+    // The ball's and sword's cannot be had; the hammer's are never ready
+    http.expectOne('/api/spartan-animations/hammer').flush(new Blob(), { status: 503, statusText: 'Service Unavailable', headers: { 'Retry-After': '0' } });
+    await settle();
+    http.expectOne('/api/spartan-animations/ball').flush(new Blob(), { status: 404, statusText: 'Not Found' });
+    await settle();
+    http.expectOne('/api/spartan-animations/sword').flush(new Blob(), { status: 404, statusText: 'Not Found' });
+    await settle();
+    // Nine tries more, each waiting its turn
+    for (let tries = 2; tries <= 10; tries++) {
+      await settle();
+      await answerClips('hammer', 0);
+    }
+    await settle();
+    await settle();
+
+    http.expectNone(isClips);
+    expect(scenes[0].animations).not.toHaveBeenCalled();
+  });
+
   it('asks for no more clips once the theater is turned from', async () => {
     let hammerIn!: (read: boolean) => void;
     whenClips = new Promise<boolean>(resolve => { hammerIn = resolve; });
