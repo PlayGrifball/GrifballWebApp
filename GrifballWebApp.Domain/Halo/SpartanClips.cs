@@ -26,14 +26,22 @@ public class SpartanClips
     /// <summary>The weapon classes the render service has clips for.</summary>
     public static readonly IReadOnlyList<string> WeaponClasses = ["hammer", "sword", "ball"];
 
+    /// <summary>The key of the game's ball model (a GLB, the render service's <c>GET /objects/ball</c>), kept in the same
+    /// rows as the clips: a file the render service makes for the theater view, kept so the site serves it when the render
+    /// service is down. It is no weapon class, and a class's clips are not it.</summary>
+    public const string BallModel = "ball-model";
+
+    /// <summary>Every file kept here: the weapon classes' clips and the ball model.</summary>
+    public static readonly IReadOnlyList<string> Keys = [.. WeaponClasses, BallModel];
+
     /// <summary>For EF. Clips begin through <see cref="Ask"/>.</summary>
     private SpartanClips() { }
 
     /// <summary>The clips of <paramref name="weaponClass"/>, due to be asked of the render service.</summary>
     public static SpartanClips Ask(string weaponClass)
     {
-        if (!WeaponClasses.Contains(weaponClass))
-            throw new ArgumentException($"There are no clips for the weapon class '{weaponClass}'", nameof(weaponClass));
+        if (!Keys.Contains(weaponClass))
+            throw new ArgumentException($"There is no file kept under '{weaponClass}'", nameof(weaponClass));
         return new SpartanClips { WeaponClass = weaponClass, State = SpartanClipsState.Waiting };
     }
 

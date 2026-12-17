@@ -780,6 +780,151 @@ describe('with the game\'s own clips', () => {
       expect(named('ball').position.x - ana.x).toBeCloseTo(0.45, 5);
       scene.dispose();
     });
+
+    /**
+     * A light model made to the render service's contract: each weapon one node under the grip bone, marked
+     * `extras.weapon` with its catalog name and resting at scale 0, the node's own name as a loader rewrites it. The stance
+     * weapon (the first of `weapons` when `stanceHolds`) is scaled to full size by the `stance` clip, as the file does.
+     */
+    const marked = (weapons: string[], stanceHolds = true) => {
+      const model = read(triangleWith('stance'));
+      const nodes = weapons.map(weapon => ({ mesh: 0, name: `weapon:${weapon}`, extras: { weapon }, scale: [0, 0, 0] }));
+      model.nodes = [{ name: 'b_pelvis' }, { name: 'b_r_grip', translation: [0, 1, 2], children: weapons.map((_, i) => i + 2) }, ...nodes];
+      model.scenes[0].nodes = [0, 1];
+      model.accessors.push({ bufferView: 0, byteOffset: 0, componentType: 5126, count: 1, type: 'VEC3' }, { bufferView: 0, byteOffset: 12, componentType: 5126, count: 1, type: 'VEC3' });
+      model.animations = [{ name: 'stance', samplers: [{ input: 1, output: 3 }, { input: 1, output: 4 }], channels: stanceHolds ? [{ sampler: 1, target: { node: 2, path: 'scale' } }] : [] }];
+      if (!stanceHolds) delete model.animations;
+      return address(model);
+    };
+    /** The catalog names of the weapons a player's Spartan shows now: seen and with size. */
+    const shownWeapons = (player = 0) => {
+      const names: string[] = [];
+      named(`player-${player}`).traverse(o => {
+        if (typeof o.userData['weapon'] === 'string' && o.visible && o.scale.x > 0) names.push(o.userData['weapon']);
+      });
+      return names;
+    };
+
+    it('shows the weapon the film says by the mark on the weapon\'s node, and never the stance\'s or another', async () => {
+      const replay = readReplay(realMoments());
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+      expect(await scene.animations('hammer', clipsOf('hammer'))).toBeTrue();
+      // The stance holds a skewer (shown by the stance clip): the model carries the hammer and the sword besides
+      expect(await scene.spartan(0, marked(['Skewer', 'Gravity Hammer', 'Energy Sword']))).toBeTrue();
+      expect(await scene.spartan(1, marked(['Skewer', 'Gravity Hammer', 'Energy Sword']))).toBeTrue();
+
+      // Before any moment is shown: nothing, not even the stance's weapon
+      expect(shownWeapons(1)).toEqual([]);
+      // Bo: the sword 7388 to 7427, the hammer 7606 to 7911, empty hands (7930), a rifle (8000); Ana carries the ball from 7256
+      const seen = new Map<number, string[]>();
+      for (const tick of [7400, 7700, 7930, 8000, 8300, 8600]) {
+        scene.show(momentsAt(replay, tick), null);
+        seen.set(tick, shownWeapons(1));
+        expect(shownWeapons(0)).withContext(`Ana, tick ${tick}`).toEqual([]);
+      }
+      expect([...seen]).toEqual([[7400, ['Energy Sword']], [7700, ['Gravity Hammer']], [7930, []], [8000, []], [8300, ['Gravity Hammer']], [8600, []]]);
+      scene.dispose();
+    });
+
+    it('shows nothing, rather than another weapon, when the model does not carry the one the film names', async () => {
+      const replay = readReplay(realMoments());
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+      expect(await scene.spartan(1, marked(['Skewer', 'Gravity Hammer']))).toBeTrue();
+
+      scene.show(momentsAt(replay, 7400), null);
+      expect(shownWeapons(1)).toEqual([]);
+      scene.show(momentsAt(replay, 7700), null);
+      expect(shownWeapons(1)).toEqual(['Gravity Hammer']);
+      scene.dispose();
+    });
+
+    it('sizes the weapon it shows to full, whatever size the file rests it at', async () => {
+      const replay = readReplay(realMoments());
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+      expect(await scene.spartan(1, marked(['Gravity Hammer'], false))).toBeTrue();
+
+      scene.show(momentsAt(replay, 7700), null);
+
+      const hammer = named('player-1');
+      let scale = -1;
+      hammer.traverse(o => { if (o.userData['weapon'] === 'Gravity Hammer') scale = o.scale.y; });
+      expect(scale).toBe(1);
+      scene.dispose();
+    });
+
+    it('poses a model with the weapons\' marks the same before the clips have come and after', async () => {
+      const replay = readReplay(realMoments());
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+      expect(await scene.spartan(1, marked(['Skewer', 'Gravity Hammer']))).toBeTrue();
+
+      scene.show(momentsAt(replay, 7700), null);
+      expect(shownWeapons(1)).toEqual(['Gravity Hammer']);
+      expect(await scene.animations('hammer', clipsOf('hammer'))).toBeTrue();
+      expect(shownWeapons(1)).toEqual(['Gravity Hammer']);
+      scene.dispose();
+    });
+  });
+
+  describe('with the game\'s own ball model', () => {
+    const read = (url: string) => JSON.parse(atob(url.split(',')[1]));
+    /** The model as the render service makes it: a `court` node (the game's unit, 3.048, and a turn) with the one node `ball` in it. */
+    const ballModel = () => {
+      const model = read(triangle);
+      model.nodes = [{ name: 'court', scale: [3.048, 3.048, 3.048], rotation: [0, 0.38268343, 0, 0.92387953], children: [1] }, { name: 'ball', mesh: 0, translation: [10, 0, 0] }];
+      return 'data:model/gltf+json;base64,' + btoa(JSON.stringify(model));
+    };
+    /** The size across of what a node draws, and where its middle is, in the scene's meters. */
+    const extent = async (node: Object3D) => {
+      const THREE = await import('three');
+      const box = new THREE.Box3().setFromObject(node);
+      return { size: Math.max(...box.getSize(new THREE.Vector3()).toArray()), middle: box.getCenter(new THREE.Vector3()) };
+    };
+
+    it('draws the gold sphere until the model comes, then the model in its place, about 0.30 m across, carried and lying', async () => {
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+      scene.show(momentsAt(replay, 1000), null);
+      expect(named('ball-sphere').visible).toBeTrue();
+
+      expect(await scene.ballModel(ballModel())).toBeTrue();
+
+      expect(named('ball-sphere').visible).toBeFalse();
+      const ball = named('ball');
+      // Carried: its middle is where the sphere's was, ahead of the carrier and up
+      const carried = await extent(named('ball-model'));
+      expect(carried.size).toBeCloseTo(0.3, 5);
+      expect(carried.middle.distanceTo(ball.position)).toBeCloseTo(0, 5);
+      expect(ball.position.y).toBeGreaterThan(1);
+      // Lying: its underside on the floor
+      scene.show(momentsAt(replay, 1500), { x: 100, y: 0 });
+      const lying = await extent(named('ball-model'));
+      expect(lying.middle.y).toBeCloseTo(0.15, 5);
+      expect(lying.middle.x).toBeCloseTo(100 * metersPerFoot, 5);
+      scene.dispose();
+    });
+
+    it('keeps the gold sphere when the file cannot be read or has no ball in it, and says so', async () => {
+      const warned = log();
+      const scene = await createReplayScene(sized(), replay, null, colors, none, warned, graphics);
+
+      expect(await scene.ballModel('data:model/gltf+json;base64,bm9wZQ==')).toBeFalse();
+      expect(await scene.ballModel(triangle)).toBeFalse();
+
+      scene.show(momentsAt(replay, 1500), { x: 100, y: 0 });
+      expect(named('ball-sphere').visible).toBeTrue();
+      expect(named('ball').position.y).toBeCloseTo(0.24, 5);
+      expect(warned.warn).toHaveBeenCalledTimes(2);
+      scene.dispose();
+    });
+
+    it('gives way to a newer model, and lets go of the ball with the scene, or when it arrives after the scene has gone', async () => {
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+      expect(await scene.ballModel(ballModel())).toBeTrue();
+      expect(await scene.ballModel(ballModel())).toBeTrue();
+
+      expect(draw(0).scene.getObjectByName('ball')!.children.filter(c => c.name === 'ball-pivot')).toHaveSize(1);
+      scene.dispose();
+      expect(await scene.ballModel(ballModel())).toBeFalse();
+    });
   });
 
   it('keeps the swung legs when the game\'s clips cannot be read, or the file has none', async () => {

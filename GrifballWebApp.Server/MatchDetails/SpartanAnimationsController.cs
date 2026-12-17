@@ -27,6 +27,22 @@ public class SpartanAnimationsController(ISpartanClipFiles clips, ISpartanClipsN
     {
         if (!SpartanClips.WeaponClasses.Contains(weaponClass))
             return this.NotFoundProblem("There are no clips for that weapon class");
+        return await ServeAsync(weaponClass, ct);
+    }
+
+    /// <summary>
+    /// The game's own ball model (a GLB: the scene's node <c>ball</c>, about 0.30 m across), which the replay's theater view
+    /// draws as the ball. Kept and served as the clips are: from the database, with an ETag, answering while the render
+    /// service is down; 503 only while none has ever been kept.
+    /// </summary>
+    [AllowAnonymous]
+    [HttpGet("objects/ball", Name = "GetBallModel")]
+    [ProducesResponseType<FileResult>(StatusCodes.Status200OK, SpartanClipsFile.ContentType)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable, "application/problem+json")]
+    public Task<IActionResult> GetBallModel(CancellationToken ct) => ServeAsync(SpartanClips.BallModel, ct);
+
+    private async Task<IActionResult> ServeAsync(string weaponClass, CancellationToken ct)
+    {
         if (await clips.VersionAsync(weaponClass, ct) is not { } version)
             return await NotReadyAsync(ct);
         var tag = new EntityTagHeaderValue($"\"{version}\"");
@@ -50,6 +66,6 @@ public class SpartanAnimationsController(ISpartanClipFiles clips, ISpartanClipsN
         await nudge.NudgeAsync(ct);
         Response.Headers.Remove(HeaderNames.CacheControl);
         Response.Headers.RetryAfter = "30";
-        return this.Refusal(StatusCodes.Status503ServiceUnavailable, "The clips are not ready yet");
+        return this.Refusal(StatusCodes.Status503ServiceUnavailable, "The file is not ready yet");
     }
 }

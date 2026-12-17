@@ -730,7 +730,7 @@ would only grow:
 | `Infinite.MatchReplays` | The replay decoded from a film: one whole file, replaced when a newer decoder reads the film again |
 | `Infinite.MapCourtModels` | Where the 3D model of each court (a map's version) stands with the render service, and what it was asked with (`Recipe`: one asked another way than models now are is made again); bookkeeping the film job rewrites |
 | `Infinite.MapCourtModelFiles` | A court's 3D model: one whole file |
-| `Infinite.SpartanClips` | Where the game's Spartan clips of each weapon class stand (kept, waiting for the render service to build them, or refused), and the version of the app's fetching that kept them; bookkeeping the clips job rewrites |
+| `Infinite.SpartanClips` | Where the game's Spartan clips of each weapon class, and the game's ball model (key `ball-model`), stand (kept, waiting for the render service to build them, or refused), and the version of the app's fetching that kept them; bookkeeping the clips job rewrites |
 | `Infinite.SpartanClipFiles` | A weapon class's clips: one whole file, replaced when the render service gives a newer one |
 
 A test (`EveryTable_KeepsHistory_ButTheBackgroundJobsBookkeeping`) fails for any other table without history. This section is about SQL Server and Postgres; SQLite keeps the same history with a few

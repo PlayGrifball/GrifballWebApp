@@ -321,6 +321,38 @@
         ]
       }
     },
+    "/objects/ball": {
+      "get": {
+        "tags": [
+          "SpartanAnimations"
+        ],
+        "summary": "The game's own ball model (a GLB: the scene's node `ball`, about 0.30 m across), which the replay's theater view\ndraws as the ball. Kept and served as the clips are: from the database, with an ETag, answering while the render\nservice is down; 503 only while none has ever been kept.",
+        "operationId": "GetBallModel",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "model/gltf-binary": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/password-reset-links": {
       "post": {
         "tags": [

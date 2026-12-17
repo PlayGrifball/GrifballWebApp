@@ -58,6 +58,7 @@ export type MatchReplayState = 'loading' | 'loaded' | 'error';
 @Injectable()
 export class MatchReplayStore {
   private readonly api = inject(MatchDetailsService);
+  private ball: Blob | null = null;
   private readonly profiles = inject(MyProfileService);
   private readonly animations = inject(SpartanAnimationsService);
 
@@ -104,6 +105,17 @@ export class MatchReplayStore {
     return firstValueFrom(this.animations.getSpartanAnimations({ weaponClass: weapon }).pipe(
       catchError((error: unknown) => of(error instanceof HttpErrorResponse && error.status === 503 ? waitOf(error) : null)),
     ));
+  }
+
+  /** The game's own ball model, as the clips are: the file, or the seconds to wait before asking again, or null when there is none to be had. */
+  async ballModel(): Promise<Blob | number | null> {
+    // Once it has come it is kept for the viewer's other scenes (the theater turned from and back to)
+    if (this.ball) return this.ball;
+    const answer = await firstValueFrom(this.animations.getBallModel().pipe(
+      catchError((error: unknown) => of(error instanceof HttpErrorResponse && error.status === 503 ? waitOf(error) : null)),
+    ));
+    if (answer instanceof Blob) this.ball = answer;
+    return answer;
   }
 
   /** Loading (also before the inputs are handed over), loaded, or failed. */

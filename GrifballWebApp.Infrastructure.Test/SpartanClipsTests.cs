@@ -59,8 +59,8 @@ public class SpartanClipsTests : SqliteContextFixture
         var rows = await RowsAsync();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That((report.Asked, report.Kept, report.Unchanged, report.NotReady, report.Refused, report.Unreachable), Is.EqualTo((3, 3, 0, 0, 0, false)));
-            Assert.That(rows.Keys, Is.EquivalentTo(SpartanClips.WeaponClasses));
+            Assert.That((report.Asked, report.Kept, report.Unchanged, report.NotReady, report.Refused, report.Unreachable), Is.EqualTo((4, 4, 0, 0, 0, false)));
+            Assert.That(rows.Keys, Is.EquivalentTo(SpartanClips.Keys));
             Assert.That(rows.Values.All(c => c.State == SpartanClipsState.Done && c.Version == SpartanClipsSource.Version
                 && c.RendererETag == "\"v1\"" && c.File!.Content.SequenceEqual(Pair) && c.FetchedAt == Start.UtcDateTime && c.ContentHash.Length == 32), Is.True);
             Assert.That(_renderer.Asked.Select(a => a.IfNoneMatch), Has.All.Null, "Nothing kept to ask about");
@@ -95,7 +95,7 @@ public class SpartanClipsTests : SqliteContextFixture
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That((report.NotReady, report.Kept, early.Asked, later.Kept), Is.EqualTo((3, 0, 0, 3)));
+            Assert.That((report.NotReady, report.Kept, early.Asked, later.Kept), Is.EqualTo((4, 0, 0, 4)));
             Assert.That(rows.Values.All(c => c.State == SpartanClipsState.Waiting && c.Error == null && c.RetryAfter == Start.UtcDateTime.AddSeconds(45) && c.File == null), Is.True);
             Assert.That((await RowsAsync()).Values.All(c => c.State == SpartanClipsState.Done), Is.True);
         }
@@ -104,13 +104,13 @@ public class SpartanClipsTests : SqliteContextFixture
     [Test]
     public async Task RunAsync_Should_KeepTheWaitWithinReason_When_TheRenderServiceNamesNoneOrAnOddOne()
     {
-        var waits = new Queue<TimeSpan?>([null, TimeSpan.Zero, TimeSpan.FromDays(1)]);
+        var waits = new Queue<TimeSpan?>([null, TimeSpan.Zero, TimeSpan.FromDays(1), TimeSpan.FromSeconds(30)]);
         _renderer.Answer = (_, _) => new SpartanAnimationsAnswer(SpartanAnimationsOutcome.NotReady, RetryAfter: waits.Dequeue());
 
         await Source().RunAsync();
 
         var retries = (await RowsAsync()).OrderBy(r => r.Key).Select(r => r.Value.RetryAfter - Start.UtcDateTime).ToList();
-        Assert.That(retries, Is.EquivalentTo(new TimeSpan?[] { TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(10), TimeSpan.FromMinutes(10) }));
+        Assert.That(retries, Is.EquivalentTo(new TimeSpan?[] { TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(10), TimeSpan.FromMinutes(10) }));
     }
 
     [Test]
@@ -138,7 +138,7 @@ public class SpartanClipsTests : SqliteContextFixture
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That((report.Refused, early.Asked, due.Asked), Is.EqualTo((3, 0, 3)));
+            Assert.That((report.Refused, early.Asked, due.Asked), Is.EqualTo((4, 0, 4)));
             Assert.That(rows.Values.All(c => c.State == SpartanClipsState.Failed && c.Error == "the render service answered 404"), Is.True);
         }
     }
@@ -187,8 +187,8 @@ public class SpartanClipsTests : SqliteContextFixture
         var rows = await RowsAsync();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That((report.Unchanged, report.Kept), Is.EqualTo((3, 0)));
-            Assert.That(_renderer.Asked.Select(a => a.IfNoneMatch), Is.EqualTo(Enumerable.Repeat("\"v1\"", 3)));
+            Assert.That((report.Unchanged, report.Kept), Is.EqualTo((4, 0)));
+            Assert.That(_renderer.Asked.Select(a => a.IfNoneMatch), Is.EqualTo(Enumerable.Repeat("\"v1\"", 4)));
             Assert.That(rows.Values.All(c => c.CheckedAt == Start.UtcDateTime.AddDays(1) && c.FetchedAt == Start.UtcDateTime), Is.True);
         }
     }
@@ -206,11 +206,11 @@ public class SpartanClipsTests : SqliteContextFixture
         var rows = await RowsAsync();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(report.Kept, Is.EqualTo(3));
+            Assert.That(report.Kept, Is.EqualTo(4));
             Assert.That(rows["hammer"].File!.Content, Is.EqualTo(new byte[] { 9, 9 }));
             Assert.That((rows["hammer"].ContentHash, rows["hammer"].RendererETag, rows["hammer"].FetchedAt), Is.EqualTo((rows["hammer"].ContentHash, "\"v2\"", (DateTime?)Start.UtcDateTime.AddDays(1))));
             Assert.That(rows["hammer"].ContentHash, Is.Not.EqualTo(before));
-            Assert.That(await Context.Set<SpartanClipsFile>().CountAsync(), Is.EqualTo(3), "One file's row a class");
+            Assert.That(await Context.Set<SpartanClipsFile>().CountAsync(), Is.EqualTo(4), "One file's row a class");
         }
     }
 
@@ -226,7 +226,7 @@ public class SpartanClipsTests : SqliteContextFixture
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That((report.Kept, report.Unchanged), Is.EqualTo((0, 3)));
+            Assert.That((report.Kept, report.Unchanged), Is.EqualTo((0, 4)));
             Assert.That(_renderer.Asked.Select(a => a.IfNoneMatch), Has.All.Null, "It sent no ETag to ask with");
             Assert.That((await RowsAsync()).Values.All(c => c.CheckedAt == Start.UtcDateTime.AddDays(1)), Is.True);
         }
@@ -246,7 +246,7 @@ public class SpartanClipsTests : SqliteContextFixture
         var rows = await RowsAsync();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(report.Kept, Is.EqualTo(3));
+            Assert.That(report.Kept, Is.EqualTo(4));
             Assert.That(_renderer.Asked.Select(a => a.IfNoneMatch), Has.All.Null, "Not asked about: the new version wants the file");
             Assert.That(rows.Values.All(c => c.Version == SpartanClipsSource.Version && c.File!.Content[0] == 5), Is.True);
         }
@@ -313,7 +313,7 @@ public class SpartanClipsTests : SqliteContextFixture
         await new SpartanClipsJob(Source()).Execute(context);
 
         var report = (JobRunReport)context.Result!;
-        Assert.That((report.Result, report.Summary), Is.EqualTo((JobRunResult.Succeeded, "3 files kept, 0 unchanged, 0 not ready at the render service, 0 refused")));
+        Assert.That((report.Result, report.Summary), Is.EqualTo((JobRunResult.Succeeded, "4 files kept, 0 unchanged, 0 not ready at the render service, 0 refused")));
     }
 
     [Test]
@@ -354,6 +354,20 @@ public class SpartanClipsTests : SqliteContextFixture
             Assert.That(read.ToArray(), Is.EqualTo(new byte[] { 4, 4 }));
             Assert.That(await files.VersionAsync("ball", CancellationToken.None), Is.Null, "Waiting: nothing to serve");
         }
+    }
+
+    [Test]
+    public async Task Files_Should_ServeTheBallModelUnderItsOwnKey_AndNotAsAWeaponClassesClips()
+    {
+        _renderer.Answer = (cls, _) => Of(cls == SpartanClips.BallModel ? (byte)7 : (byte)4);
+        await Source().RunAsync();
+        var files = new SpartanClipFiles(Context);
+
+        await using var file = await files.OpenAsync(SpartanClips.BallModel, CancellationToken.None);
+        using var read = new MemoryStream();
+        await file!.Content.CopyToAsync(read);
+
+        Assert.That(read.ToArray(), Is.EqualTo(new byte[] { 7, 7 }));
     }
 
     private static (SpartanClipsNudge Nudge, IJobControl Control, FakeTimeProvider Time) NudgeOf()

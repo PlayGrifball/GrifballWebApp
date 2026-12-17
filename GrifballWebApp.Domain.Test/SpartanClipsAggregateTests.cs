@@ -33,6 +33,8 @@ public class SpartanClipsAggregateTests
                 Is.EqualTo(("sword", SpartanClipsState.Waiting, (SpartanClipsFile?)null, (DateTime?)null, (DateTime?)null, (DateTime?)null, (string?)null)));
             Assert.That(() => SpartanClips.Ask("rifle"), Throws.ArgumentException, "Not a class there are clips for");
             Assert.That(SpartanClips.WeaponClasses, Is.EquivalentTo(Classes));
+            Assert.That(SpartanClips.Keys, Is.EquivalentTo([.. Classes, "ball-model"]), "The ball model is kept beside the clips");
+            Assert.That(SpartanClips.Ask(SpartanClips.BallModel).WeaponClass, Is.EqualTo("ball-model"));
         }
     }
 
