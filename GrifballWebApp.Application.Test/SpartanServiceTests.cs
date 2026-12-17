@@ -223,6 +223,7 @@ internal sealed class SpartanServiceTests : ApplicationDbContextTests
         Context.UserSpartanFiles.AddRange(
             new UserSpartanFile { UserId = _userId, Name = "neutral-head", ContentType = "image/png", Content = [1] },
             new UserSpartanFile { UserId = _userId, Name = "glb", ContentType = "model/gltf-binary", Content = [2] },
+            new UserSpartanFile { UserId = _userId, Name = "fp-arms", ContentType = "model/gltf-binary", Content = [4] },
             new UserSpartanFile { UserId = _userId, Name = "mystery", ContentType = "image/png", Content = [3] });
         await Context.SaveChangesAsync();
 
@@ -236,7 +237,7 @@ internal sealed class SpartanServiceTests : ApplicationDbContextTests
             Assert.That(dto.RenderState, Is.EqualTo("Failed"));
             Assert.That(dto.RenderError, Is.EqualTo("boom"));
             Assert.That(dto.RenderedAt, Is.EqualTo(Start.UtcDateTime));
-            Assert.That(dto.Files, Is.EqualTo(new List<string> { "glb", "neutral-head" }));
+            Assert.That(dto.Files, Is.EqualTo(new List<string> { "glb", "fp-arms", "neutral-head" }));
             Assert.That(dto.Weapon, Is.EqualTo("VK78 Commando Rifle"), "the weapon the stance holds, so its coatings can be offered");
         }
     }
@@ -360,6 +361,24 @@ internal sealed class SpartanServiceTests : ApplicationDbContextTests
             Assert.That(neutralFile.Queued, Is.EqualTo(1), "the neutral one lacks neutral-head, which every render makes; the stance one was queued already");
             Assert.That((await RenderOfAsync(neutral)).State, Is.EqualTo(UserSpartanRenderState.Requested));
             Assert.That((await RenderOfAsync(stance)).State, Is.EqualTo(UserSpartanRenderState.Requested));
+        }
+    }
+
+    [Test]
+    public async Task RequeueRenders_TheFirstPersonArms_QueuesEveryDoneRenderWithoutThem_WithAStanceOrNot()
+    {
+        var stance = await RenderWithFilesAsync("stance", UserSpartanRenderState.Done, "glb", "glb-lite", "stance-body");
+        var neutral = await RenderWithFilesAsync("neutral", UserSpartanRenderState.Done, "glb", "neutral-body");
+        var made = await RenderWithFilesAsync("made", UserSpartanRenderState.Done, "glb", "fp-arms", "neutral-body");
+
+        var result = await Service().RequeueRenders("fp-arms");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((result.Queued, result.Problem), Is.EqualTo((2, (string?)null)), "every render makes the arms");
+            Assert.That((await RenderOfAsync(stance)).State, Is.EqualTo(UserSpartanRenderState.Requested));
+            Assert.That((await RenderOfAsync(neutral)).State, Is.EqualTo(UserSpartanRenderState.Requested));
+            Assert.That((await RenderOfAsync(made)).State, Is.EqualTo(UserSpartanRenderState.Done));
         }
     }
 

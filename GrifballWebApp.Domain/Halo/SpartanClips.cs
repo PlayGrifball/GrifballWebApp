@@ -31,8 +31,14 @@ public class SpartanClips
     /// service is down. It is no weapon class, and a class's clips are not it.</summary>
     public const string BallModel = "ball-model";
 
-    /// <summary>Every file kept here: the weapon classes' clips and the ball model.</summary>
-    public static readonly IReadOnlyList<string> Keys = [.. WeaponClasses, BallModel];
+    /// <summary>The key a weapon class's first-person clips are kept under (the render service's
+    /// <c>GET /first-person-animations/{weaponClass}</c>): the class with <c>fp-</c> before it, <c>fp-hammer</c>, <c>fp-sword</c>
+    /// and <c>fp-ball</c>. The game's first-person clips play on a player's first-person arms, not on their whole Spartan,
+    /// so a class's two files are kept apart.</summary>
+    public static string FirstPersonKey(string weaponClass) => $"fp-{weaponClass}";
+
+    /// <summary>Every file kept here: the weapon classes' clips, their first-person clips and the ball model.</summary>
+    public static readonly IReadOnlyList<string> Keys = [.. WeaponClasses, .. WeaponClasses.Select(FirstPersonKey), BallModel];
 
     /// <summary>For EF. Clips begin through <see cref="Ask"/>.</summary>
     private SpartanClips() { }

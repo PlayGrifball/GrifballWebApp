@@ -42,13 +42,21 @@ public class SpartanService(IApplicationDbContext context, ISpartanCatalogSource
     /// <summary>
     /// The names a render's files can have. <c>glb-lite</c> is the model's light version (one mesh, one small set of
     /// pictures, the stance alone), which the render service makes beside a posed Spartan's model: a viewer that shows
-    /// several Spartans at once (a replay's theater) takes it when there is one.
+    /// several Spartans at once (a replay's theater) takes it when there is one. <c>fp-arms</c> is the first-person arms: the
+    /// Spartan's own gloves, arms and shoulders on the game's first-person skeleton, holding its Gravity Hammer and Energy Sword
+    /// (hidden until shown), which a replay's theater shows when it looks through that player's eyes.
     /// </summary>
     public static readonly IReadOnlyList<string> FileNames =
-        ["glb", "glb-lite", "stance-body", "stance-head", "neutral-body", "neutral-head"];
+        [Glb, "glb-lite", FirstPersonArms, "stance-body", "stance-head", "neutral-body", "neutral-head"];
 
-    /// <summary>The files of a render with no stance: the model (with its hammer and sword poses) and the neutral pictures.</summary>
-    public static readonly IReadOnlyList<string> NeutralFileNames = ["glb", "neutral-body", "neutral-head"];
+    /// <summary>The files of a render with no stance: the model (with its hammer and sword poses), the first-person arms and the
+    /// neutral pictures.</summary>
+    public static readonly IReadOnlyList<string> NeutralFileNames = [Glb, FirstPersonArms, "neutral-body", "neutral-head"];
+
+    /// <summary>The first-person arms' file (a GLB), which every render has.</summary>
+    public const string FirstPersonArms = "fp-arms";
+
+    private const string Glb = "glb";
 
     /// <summary>The picture only a render with a stance has: how a render shows it has one.</summary>
     private const string StanceBodyFile = "stance-body";

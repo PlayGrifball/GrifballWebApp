@@ -115,6 +115,8 @@ export class MatchReplayComponent {
   private readonly theaterStage = viewChild<ElementRef<HTMLCanvasElement>>('theaterStage');
   /** The 3D view's scene, once it is made. */
   private readonly scene = signal<ReplayScene | null>(null);
+  /** The scenes already asked to take the first-person clips. */
+  private readonly firstPersonAsked = new WeakSet<ReplayScene>();
   /** The canvas's size on the page, in CSS pixels. */
   private readonly size = signal({ width: 0, height: 0 });
 
@@ -251,6 +253,25 @@ export class MatchReplayComponent {
       void this.loadClips(scene);
     });
 
+    // In the theater through a player's eyes: their own first-person arms, and the game's first-person clips (asked for only
+    // once someone is looked through: most visitors never do)
+    effect(() => {
+      const replay = this.replay();
+      const scene = this.scene();
+      const player = this.selected();
+      if (!replay || !scene || this.view() !== 'theater' || this.camera() !== 'first' || player === null) return;
+      const xuid = replay.players.find(p => p.id === player)?.xuid;
+      const arms = this.store.spartans().find(s => s.xuid === xuid)?.arms;
+      untracked(() => {
+        if (!this.firstPersonAsked.has(scene)) {
+          this.firstPersonAsked.add(scene);
+          void this.loadFirstPersonClips(scene);
+        }
+        // A player whose render has no arms yet is looked through as before: the camera at their eyes
+        if (arms) void scene.arms(player, arms);
+      });
+    });
+
     // In the theater, the game's own ball in place of the gold sphere (which stays until it comes, or when it cannot)
     effect(() => {
       const scene = this.scene();
@@ -324,6 +345,36 @@ export class MatchReplayComponent {
           wait = Math.max(wait, answer);
         } else if (answer && shown()) {
           await this.giveClips(scene, weapon, answer);
+        }
+      }
+      wanted = later;
+      if (wanted.length > 0 && tries < maxClipTries) await new Promise(resolve => setTimeout(resolve, wait * 1000));
+    }
+  }
+
+  /**
+   * Gives a scene each weapon class's first-person clips as loadClips gives the others: asking again after the server's wait
+   * for those not ready, while the scene is the one shown, up to maxClipTries asks.
+   */
+  private async loadFirstPersonClips(scene: ReplayScene): Promise<void> {
+    const shown = () => untracked(this.scene) === scene;
+    let wanted: WeaponClass[] = ['hammer', 'ball', 'sword'];
+    for (let tries = 1; wanted.length > 0 && tries <= maxClipTries; tries++) {
+      const later: WeaponClass[] = [];
+      let wait = 0;
+      for (const weapon of wanted) {
+        if (!shown()) return;
+        const answer = await this.store.firstPersonClips(weapon);
+        if (typeof answer === 'number') {
+          later.push(weapon);
+          wait = Math.max(wait, answer);
+        } else if (answer && shown()) {
+          const url = URL.createObjectURL(answer);
+          try {
+            await scene.firstPersonAnimations(weapon, url);
+          } finally {
+            URL.revokeObjectURL(url);
+          }
         }
       }
       wanted = later;

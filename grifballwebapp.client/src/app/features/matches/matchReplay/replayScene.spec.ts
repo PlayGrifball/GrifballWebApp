@@ -6,7 +6,8 @@ import type { Object3D, PerspectiveCamera, Scene, Texture } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { momentsAt, readReplay } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
-import { chaseShot, eyeHeight } from './replayCamera';
+import { aimOf, chaseShot, eyeFieldOfView, eyeHeight, eyeShot } from './replayCamera';
+import { testArms, testFirstPersonClips } from './replayArms.testing';
 import { createReplayScene, metersPerFoot, REPLAY_SCENE, teamGlow, toScene } from './replayScene';
 
 describe('toScene', () => {
@@ -277,7 +278,10 @@ describe('createReplayScene', () => {
     expect(camera.position.x).toBeCloseTo(ana.position.x, 6);
     expect(camera.position.y).toBeCloseTo(ana.position.y + eyeHeight, 6);
     expect(camera.position.z).toBeCloseTo(ana.position.z, 6);
-    expect(camera.fov).toBe(78);
+    // As wide across as the game's view: 78 degrees
+    expect(camera.fov).toBeCloseTo(eyeFieldOfView(800 / 450), 6);
+    // Nobody's arms have come: nothing drawn over the court
+    expect(fake.depthCleared).toBe(0);
     // Looking the way she faces: her front, turned, is toward -z
     const ahead = camera.getWorldDirection(camera.position.clone());
     expect(ahead.x).toBeCloseTo(Math.cos(ana.rotation.y), 3);
@@ -289,6 +293,78 @@ describe('createReplayScene', () => {
     scene.look('orbit', 0);
     expect(ana.visible).toBeTrue();
     expect(draw().camera.fov).toBe(45);
+    scene.dispose();
+  });
+
+  it('draws the watched player\'s own arms at their eyes in first person, posed as the film has them', async () => {
+    const file = sampleReplayFile();
+    // Ana stands with a hammer from tick 600, swings at 900 and carries the ball from 1000 to 1100
+    file.lives[0] = { player: 0, t: [600, 1200], x: [0, 0], y: [0, 0], yaw: [0, 0] };
+    file.weapons = [{ tick: 600, player: 0, weapon: 'Gravity Hammer' }];
+    file.actions.melee = [[900, 0]];
+    file.ball.carries = [[0, 1000, 1100]];
+    const standing = readReplay(file);
+    const scene = await createReplayScene(sized(), standing, null, colors, none, log(), graphics);
+    expect(await scene.arms(0, testArms())).toBeTrue();
+    expect(await scene.firstPersonAnimations('hammer', testFirstPersonClips())).toBeTrue();
+    expect(await scene.arms(0, 'data:model/gltf+json;base64,bm9wZQ==')).toBeFalse();
+    expect(await scene.firstPersonAnimations('sword', 'data:model/gltf+json;base64,bm9wZQ==')).toBeFalse();
+
+    scene.look('first', 0);
+    scene.show(momentsAt(standing, 800), null);
+    let { camera } = draw();
+    // At her eyes, looking ahead, her arms drawn over the court
+    const eye = eyeShot([0, 0, 0], 0, null).position;
+    expect(camera.position.toArray().map(v => Math.round(v * 1e5) / 1e5)).toEqual(eye.map(v => Math.round(v * 1e5) / 1e5));
+    camera.getWorldDirection(camera.position.clone()).toArray().forEach((v, i) => expect(v).toBeCloseTo(aimOf(0, 0)[i], 5));
+    expect(fake.depthCleared).toBe(1);
+    expect(stage.scene.name).toBe('first-person');
+    expect(stage.scene.getObjectByName('weaponGravity_Hammer')!.visible).toBeTrue();
+
+    // Mid swing the strike lifts the eye (the clip's camera motion), and the camera with it
+    scene.show(momentsAt(standing, 945), null);
+    ({ camera } = draw());
+    expect(camera.position.y).toBeGreaterThan(eye[1] + 0.1);
+
+    // With the ball: no weapon in the hands (the ball's clips not come yet, the hammer's hold stands in)
+    scene.show(momentsAt(standing, 1050), null);
+    draw();
+    expect(stage.scene.getObjectByName('weaponGravity_Hammer')!.visible).toBeFalse();
+
+    // Lit as the court is: on the real court, by its sun too
+    const armsSunOf = () => stage.scene.children.find(child => (child as { isDirectionalLight?: boolean }).isDirectionalLight) as unknown as { intensity: number };
+    expect(armsSunOf().intensity).toBe(0);
+    expect(await scene.court(triangle)).toBeTrue();
+    draw();
+    expect(armsSunOf().intensity).toBeCloseTo(0.9, 6);
+
+    // Another camera draws no arms
+    scene.look('third', 0);
+    draw();
+    expect(fake.depthCleared).toBe(4);
+    scene.dispose();
+  });
+
+  it('looks through the eyes of a player whose arms have not come, or whose hands are empty, as before', async () => {
+    const file = sampleReplayFile();
+    file.weapons = [{ tick: 600, player: 0, weapon: 'Gravity Hammer' }, { tick: 1150, player: 0 }];
+    const empty = readReplay(file);
+    const scene = await createReplayScene(sized(), empty, null, colors, none, log(), graphics);
+    scene.look('first', 1);
+    scene.show(momentsAt(empty, 700), null);
+    draw();
+    expect(fake.depthCleared).toBe(0);
+
+    expect(await scene.arms(0, testArms())).toBeTrue();
+    scene.look('first', 0);
+    scene.show(momentsAt(empty, 1160), null);
+    const { camera } = draw();
+    expect(fake.depthCleared).toBe(0);
+    expect(camera.position.y).toBeCloseTo(eyeHeight, 6);
+    // Holding the hammer again: the arms, at rest without any clips
+    scene.show(momentsAt(empty, 1100), null);
+    draw();
+    expect(fake.depthCleared).toBe(1);
     scene.dispose();
   });
 

@@ -10734,6 +10734,58 @@
         }
       }
     },
+    "/first-person-animations/{weaponClass}": {
+      "get": {
+        "tags": [
+          "SpartanAnimations"
+        ],
+        "summary": "The game's own first-person clips for a weapon class (`hammer`, `sword` or `ball`): a GLB of animations alone\non the first-person skeleton (the eye is its bone `b_camera_control`), the same for every player, which the replay's\ntheater view plays on the watched player's own first-person arms (their render's `fp-arms`). Kept and served as\nthe third-person clips are: from the database, with an ETag, answering while the render service is down; 404 for another\nclass; 503 only while none has ever been kept.",
+        "operationId": "GetFirstPersonAnimations",
+        "parameters": [
+          {
+            "name": "weaponClass",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "model/gltf-binary": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/objects/ball": {
       "get": {
         "tags": [
