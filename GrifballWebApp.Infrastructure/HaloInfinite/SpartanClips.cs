@@ -75,11 +75,11 @@ public sealed class SpartanClipsSource(
             report.Disabled = true;
             return report;
         }
-        var kept = await context.SpartanClips.ToDictionaryAsync(c => c.WeaponClass, ct);
         foreach (var weaponClass in SpartanClips.WeaponClasses)
         {
             ct.ThrowIfCancellationRequested();
-            kept.TryGetValue(weaponClass, out var clips);
+            // One class at a time: its file is megabytes, not held (nor its row tracked) for the rest of the run
+            var clips = await context.SpartanClips.SingleOrDefaultAsync(c => c.WeaponClass == weaponClass, ct);
             if (clips is not null && !clips.IsDue(Now(), Version, _options.RefreshEvery))
                 continue;
             report.Asked++;
@@ -89,13 +89,12 @@ public sealed class SpartanClipsSource(
             {
                 // Not asked again for the other classes: they would not answer either. A kept file is served as it is
                 report.Unreachable = true;
-                logger.LogWarning("The render service did not answer for the clips; {Kept} classes keep serving what they have", kept.Count);
+                logger.LogWarning("The render service did not answer for the {WeaponClass} clips; what is kept keeps being served", weaponClass);
                 break;
             }
             if (clips is null)
                 context.SpartanClips.Add(clips = SpartanClips.Ask(weaponClass));
             await ApplyAsync(report, clips, answer, ct);
-            // A file is megabytes: not held for the rest of the run
             context.ChangeTracker.Clear();
         }
         return report;
