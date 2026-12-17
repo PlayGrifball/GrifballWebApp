@@ -10,6 +10,8 @@ import { BaseService } from '../base-service';
 import { ApiConfiguration } from '../api-configuration';
 import { StrictHttpResponse } from '../strict-http-response';
 
+import { getBallModel } from '../fn/spartan-animations/get-ball-model';
+import { GetBallModel$Params } from '../fn/spartan-animations/get-ball-model';
 import { getSpartanAnimations } from '../fn/spartan-animations/get-spartan-animations';
 import { GetSpartanAnimations$Params } from '../fn/spartan-animations/get-spartan-animations';
 
@@ -61,6 +63,45 @@ export class SpartanAnimationsService extends BaseService {
    */
   getSpartanAnimations(params: GetSpartanAnimations$Params, context?: HttpContext): Observable<Blob> {
     const resp = this.getSpartanAnimations$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<Blob>): Blob => r.body)
+    );
+  }
+
+  /** Path part for operation `getBallModel()` */
+  static readonly GetBallModelPath = '/objects/ball';
+
+  /**
+   * The game's own ball model (a GLB: the scene's node `ball`, about 0.30 m across), which the replay's theater view
+   * draws as the ball. Kept and served as the clips are: from the database, with an ETag, answering while the render
+   * service is down; 503 only while none has ever been kept.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getBallModel()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getBallModel$Response(params?: GetBallModel$Params, context?: HttpContext): Observable<StrictHttpResponse<Blob>> {
+    const obs = getBallModel(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * The game's own ball model (a GLB: the scene's node `ball`, about 0.30 m across), which the replay's theater view
+   * draws as the ball. Kept and served as the clips are: from the database, with an ETag, answering while the render
+   * service is down; 503 only while none has ever been kept.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getBallModel$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getBallModel(params?: GetBallModel$Params, context?: HttpContext): Observable<Blob> {
+    const resp = this.getBallModel$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<Blob>): Blob => r.body)
     );

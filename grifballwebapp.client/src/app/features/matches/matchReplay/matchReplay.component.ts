@@ -251,6 +251,13 @@ export class MatchReplayComponent {
       void this.loadClips(scene);
     });
 
+    // In the theater, the game's own ball in place of the gold sphere (which stays until it comes, or when it cannot)
+    effect(() => {
+      const scene = this.scene();
+      if (!scene || this.view() !== 'theater') return;
+      void this.loadBallModel(scene);
+    });
+
     // In the theater, the map's real court in place of the plain floor: not loaded at all when the visitor chose the plain one
     effect(() => {
       const scene = this.scene();
@@ -321,6 +328,29 @@ export class MatchReplayComponent {
       }
       wanted = later;
       if (wanted.length > 0 && tries < maxClipTries) await new Promise(resolve => setTimeout(resolve, wait * 1000));
+    }
+  }
+
+  /** Gives a scene the game's ball model, asking again (after the wait the server names) while it is not ready, as the clips are asked for. */
+  private async loadBallModel(scene: ReplayScene): Promise<void> {
+    for (let tries = 1; tries <= maxClipTries; tries++) {
+      if (untracked(this.scene) !== scene) return;
+      const answer = await this.store.ballModel();
+      if (typeof answer !== 'number') {
+        if (answer && untracked(this.scene) === scene) await this.giveBallModel(scene, answer);
+        return;
+      }
+      if (tries < maxClipTries) await new Promise(resolve => setTimeout(resolve, answer * 1000));
+    }
+  }
+
+  /** Hands a scene the ball model, by an address of its own for as long as the scene reads it. */
+  private async giveBallModel(scene: ReplayScene, file: Blob): Promise<void> {
+    const url = URL.createObjectURL(file);
+    try {
+      await scene.ballModel(url);
+    } finally {
+      URL.revokeObjectURL(url);
     }
   }
 

@@ -107,6 +107,38 @@ public class SpartanAnimationsEndpointUnitTests
     }
 
     [Test]
+    public async Task GetBallModel_Should_ServeTheKeptBallModelWithItsVersion()
+    {
+        _clips.VersionAsync("ball-model", Arg.Any<CancellationToken>()).Returns("b411");
+        _clips.OpenAsync("ball-model", Arg.Any<CancellationToken>()).Returns(Content(1, 2));
+        var controller = Controller();
+
+        var served = await controller.GetBallModel(CancellationToken.None) as FileStreamResult;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((served!.ContentType, served.EntityTag?.ToString()), Is.EqualTo(("model/gltf-binary", "\"b411\"")));
+            Assert.That(controller.Response.Headers.CacheControl.ToString(), Is.EqualTo("public, max-age=300"));
+        }
+    }
+
+    [Test]
+    public async Task GetBallModel_Should_SayToAskAgainAndRunTheJob_When_NoneIsKept()
+    {
+        _clips.VersionAsync("ball-model", Arg.Any<CancellationToken>()).Returns((string?)null);
+        var controller = Controller();
+
+        var answer = await controller.GetBallModel(CancellationToken.None) as ObjectResult;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(answer!.StatusCode, Is.EqualTo(StatusCodes.Status503ServiceUnavailable));
+            Assert.That(controller.Response.Headers.RetryAfter.ToString(), Is.EqualTo("30"));
+            await _nudge.Received(1).NudgeAsync(Arg.Any<CancellationToken>());
+        }
+    }
+
+    [Test]
     public async Task GetSpartanAnimations_Should_BeNotFound_When_TheWeaponClassIsNotOneThereAreClipsFor()
     {
         var answer = await Controller().GetSpartanAnimations("rifle", CancellationToken.None) as ObjectResult;

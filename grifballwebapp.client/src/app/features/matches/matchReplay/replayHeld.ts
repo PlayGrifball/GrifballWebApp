@@ -89,3 +89,33 @@ export function bodyOnly(THREE: Three, clip: AnimationClip): AnimationClip {
   const weapons = new Set(weaponTracks(clip));
   return new THREE.AnimationClip(clip.name, clip.duration, clip.tracks.filter(track => !weapons.has(track)));
 }
+
+/** The catalog's names of Grifball's two weapons, as the light model's weapon nodes carry them (`userData.weapon`). */
+const weaponNames: Record<HeldClass, string | null> = { hammer: 'Gravity Hammer', sword: 'Energy Sword', none: null };
+
+/**
+ * The weapons a light model carries, each one node under the grip bone that the render service marks with
+ * `extras: { weapon: "<catalog name>" }` (three.js: `userData.weapon`). Found only by that mark, never by node name (a
+ * loader rewrites names). Empty for a model that has none: an older render, whose weapons are told apart by the heuristics above.
+ */
+export function weaponNodes(model: Object3D): Object3D[] {
+  const nodes: Object3D[] = [];
+  model.traverse(o => {
+    if (typeof o.userData['weapon'] === 'string') nodes.push(o);
+  });
+  return nodes;
+}
+
+/**
+ * Shows what the film says is in the hands among a model's weapon nodes: the hammer or the sword when the model carries it,
+ * nothing else; every other weapon (the stance's too, which the model's stance clip would show) is hidden, and so is
+ * every one for the ball's carrier and for empty hands.
+ */
+export function showWeapon(nodes: readonly Object3D[], held: HeldClass): void {
+  for (const node of nodes) {
+    const shown = node.userData['weapon'] === weaponNames[held];
+    node.visible = shown;
+    // A node rests at scale 0 until shown
+    if (shown) node.scale.set(1, 1, 1);
+  }
+}

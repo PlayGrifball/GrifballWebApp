@@ -431,6 +431,8 @@ export type { UpsertSignup$Params as UpsertSignup$Params } from './fn/signups/up
 export { upsertSignup as upsertSignup } from './fn/signups/upsert-signup';
 export type { GetSpartanAnimations$Params as GetSpartanAnimations$Params } from './fn/spartan-animations/get-spartan-animations';
 export { getSpartanAnimations as getSpartanAnimations } from './fn/spartan-animations/get-spartan-animations';
+export type { GetBallModel$Params as GetBallModel$Params } from './fn/spartan-animations/get-ball-model';
+export { getBallModel as getBallModel } from './fn/spartan-animations/get-ball-model';
 export type { RequeueSpartans$Params as RequeueSpartans$Params } from './fn/spartan-renders/requeue-spartans';
 export { requeueSpartans as requeueSpartans } from './fn/spartan-renders/requeue-spartans';
 export type { GetStaffActions$Params as GetStaffActions$Params } from './fn/staff-actions/get-staff-actions';

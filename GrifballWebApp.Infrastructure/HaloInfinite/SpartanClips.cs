@@ -75,7 +75,7 @@ public sealed class SpartanClipsSource(
             report.Disabled = true;
             return report;
         }
-        foreach (var weaponClass in SpartanClips.WeaponClasses)
+        foreach (var weaponClass in SpartanClips.Keys)
         {
             ct.ThrowIfCancellationRequested();
             // One class at a time: its file is megabytes, not held (nor its row tracked) for the rest of the run

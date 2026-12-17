@@ -7,7 +7,7 @@ import { teamColor } from './replayCourt';
 import { Gait, gaitAt } from './replayGait';
 import { chaseShot, eyeShot, Triple } from './replayCamera';
 import { animationLayers, ClipFacts, directionOf, HeldClass, heldClassOf, strideCycles, WeaponClass, weaponClassOf } from './replayAnimation';
-import { bodyOnly, heldClips } from './replayHeld';
+import { bodyOnly, heldClips, showWeapon, weaponNodes } from './replayHeld';
 import { GROUND_TINT, HEMISPHERE_GROUND, HEMISPHERE_INTENSITY, HEMISPHERE_SKY, linear, readEnvironment, SKY_TINT, skyBackground, SUN_DISTANCE_SPANS, sunDirection, sunIntensity } from './replaySky';
 
 type Three = typeof import('three');
@@ -85,8 +85,9 @@ const tintStrength = 0.3;
 /** A stand-in figure's height and half its width, in meters: about a Spartan's. */
 const figureHeight = 2.1;
 const figureRadius = 0.36;
-/** The ball's radius, and how high and how far ahead a carrier holds it, in meters. */
+/** The stand-in ball's radius, the real ball's size across (the game's ball is about 0.30 m), and how high and how far ahead a carrier holds it, in meters. */
 const ballRadius = 0.24;
+const ballDiameter = 0.3;
 const carryHeight = 1.25;
 const carryAhead = 0.45;
 /** Where the camera is put from whoever it starts to follow, in meters (up, and back toward the viewer): nearer a Spartan, to see its armor. */
@@ -133,6 +134,11 @@ export interface ReplayScene {
    * jump, thrust and swing as the game has them, in place of the swung legs. False when the file could not be read.
    */
   animations(weapon: WeaponClass, url: string): Promise<boolean>;
+  /**
+   * Stands the game's own ball model in for the gold sphere, carried and lying: the model's node `ball`, sized to the real ball.
+   * False when it could not be shown (the sphere stays).
+   */
+  ballModel(url: string): Promise<boolean>;
   /** Stands the map's real court (its 3D model) in for the plain floor. False when it could not be shown. */
   court(url: string): Promise<boolean>;
   /** Puts the plain court back, letting go of the real one (and of one still on its way): what the visitor chose, not a fallback. */
@@ -274,6 +280,8 @@ export const createReplayScene = async (
     stance: AnimationAction | null,
     /** The clip that shows each weapon (or none) in its hands, and the one now playing (with what it is for). */
     holds: Record<HeldClass, AnimationClip | null>, held: AnimationAction | null, holding: HeldClass | null,
+    /** The weapon nodes a light model made to the render service's contract carries (none: an older render, held by the clips above). */
+    weapons: Object3D[],
     /** Its outlines, to show or hide. */
     glow: Glow | null,
     /** The bone it holds things by, when its model has it. */
@@ -306,12 +314,19 @@ export const createReplayScene = async (
     group.add(figure, ring, carrier, nameTag(THREE, player.name, color, colors, keep));
     group.visible = false;
     scene.add(group);
-    actors.set(player.id, { group, figure, carrier, model: null, rig: null, mixer: null, actions: new Map(), playing: new Set(), stance: null, holds: { hammer: null, sword: null, none: null }, held: null, holding: null, glow: null, grip: null, pitch: null, color });
+    actors.set(player.id, { group, figure, carrier, model: null, rig: null, mixer: null, actions: new Map(), playing: new Set(), stance: null, holds: { hammer: null, sword: null, none: null }, held: null, holding: null, weapons: [], glow: null, grip: null, pitch: null, color });
   }
-  const ball = new THREE.Mesh(keep(new THREE.SphereGeometry(ballRadius, 20, 12)), gold);
+  // The ball: a gold sphere until the game's own model comes (or when it cannot), which takes its place in the same group
+  const ball = new THREE.Group();
   ball.name = 'ball';
   ball.visible = false;
+  const sphere = new THREE.Mesh(keep(new THREE.SphereGeometry(ballRadius, 20, 12)), gold);
+  sphere.name = 'ball-sphere';
+  ball.add(sphere);
   scene.add(ball);
+  /** The game's ball model, centered and sized, once it has come; and how high the ball's middle is where it lies on the floor. */
+  let ballModel: Group | null = null;
+  let ballRest = ballRadius;
 
   let mode: CameraMode = 'orbit';
   let followed: number | null = null;
@@ -527,6 +542,10 @@ export const createReplayScene = async (
     if (actor.holding === weapon) return false;
     actor.held?.stop();
     actor.holding = weapon;
+    if (actor.weapons.length > 0) {
+      showWeapon(actor.weapons, weapon);
+      return true;
+    }
     const clip = actor.holds[weapon];
     actor.held = clip ? mixer.clipAction(clip) : null;
     actor.held?.play();
@@ -694,7 +713,7 @@ export const createReplayScene = async (
       ball.visible = carried || looseBall !== null;
       if (!carried && looseBall) {
         const [x, , z] = toScene(replay, looseBall.x, looseBall.y, null);
-        ball.position.set(x, ballRadius, z);
+        ball.position.set(x, ballRest, z);
       }
     },
     look(next, player) {
@@ -737,7 +756,8 @@ export const createReplayScene = async (
         const gltf = await loader.loadAsync(url);
         const stance = gltf.animations.find(c => c.name === 'stance') ?? gltf.animations.find(c => c.name === 'neutral');
         // Read before the blades are given their shader: a blade is known by its first material
-        const holds = heldClips(THREE, gltf.scene, gltf.animations);
+        const weapons = weaponNodes(gltf.scene);
+        const holds = weapons.length > 0 ? { hammer: null, sword: null, none: null } : heldClips(THREE, gltf.scene, gltf.animations);
         await applyEnergySwords(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log);
         const model = gltf.scene;
         if (!disposed) await shrinkTextures(THREE, model, window.innerWidth < PHONE_WIDTH ? spartanTextureOnPhone : spartanTexture, log);
@@ -771,6 +791,8 @@ export const createReplayScene = async (
         actor.playing = new Set();
         actor.stance = standing;
         actor.holds = holds;
+        actor.weapons = weapons;
+        showWeapon(weapons, 'none');
         actor.held = null;
         actor.holding = null;
         actor.grip = model.getObjectByName(gripBone) ?? null;
@@ -807,6 +829,42 @@ export const createReplayScene = async (
         return true;
       } catch (error) {
         log.warn('The Spartans\' clips could not be read', { url, error: String(error) });
+        return false;
+      }
+    },
+    async ballModel(url) {
+      try {
+        const model = (await loader.loadAsync(url)).scene;
+        const real = model.getObjectByName('ball');
+        model.updateMatrixWorld(true);
+        // The model's node is the ball: sized to the real one whatever unit the file scales it from (the game's 3.048), and centered
+        const box = real ? new THREE.Box3().setFromObject(real) : null;
+        const size = box?.getSize(new THREE.Vector3());
+        const biggest = size ? Math.max(size.x, size.y, size.z) : 0;
+        if (disposed || !box || biggest <= 0) {
+          releaseModel(THREE, scene, model);
+          if (!disposed) log.warn('The game\'s ball model has no ball in it', { url });
+          return false;
+        }
+        // Named apart, so that the ball's own group is the one found by the name `ball`
+        real!.name = 'ball-model';
+        model.position.sub(box.getCenter(new THREE.Vector3()));
+        const pivot = new THREE.Group();
+        pivot.name = 'ball-pivot';
+        pivot.scale.setScalar(ballDiameter / biggest);
+        pivot.add(model);
+        if (ballModel) {
+          ball.remove(ballModel);
+          releaseModel(THREE, scene, ballModel);
+        }
+        ball.add(pivot);
+        ballModel = pivot;
+        ballRest = ballDiameter / 2;
+        sphere.visible = false;
+        showAgain();
+        return true;
+      } catch (error) {
+        log.warn('The game\'s ball model could not be read', { url, error: String(error) });
         return false;
       }
     },
@@ -916,6 +974,7 @@ export const createReplayScene = async (
       controls.dispose();
       for (const actor of actors.values()) if (actor.model) releaseModel(THREE, scene, actor.model);
       if (realCourt) releaseModel(THREE, scene, realCourt);
+      if (ballModel) releaseModel(THREE, scene, ballModel);
       sky?.dispose();
       for (const thing of owned) thing.dispose();
       // The WebGL context goes back now (its loss no longer listened for, so not reported)

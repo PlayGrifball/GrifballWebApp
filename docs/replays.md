@@ -127,6 +127,13 @@ A match with a replay has a Replay section (`features/matches/matchReplay`) with
   refuses a refresh, leaves the kept file served and costs no error row (one warning a run). The render service's
   `crouch` variant of the clips is not used by the theater, so it is not kept.
 
+- **The ball's model** (`GET objects/ball`) is the game's own ball (a GLB of about 165 KB: the scene's node `ball`, about 0.30 m
+  across, centered on its origin), made by the render service's `GET /objects/ball`. It is kept and served exactly as the
+  clips are, in the same two tables under the key `ball-model` (it is no weapon class: `spartan-animations/ball` is the
+  clips of a ball carrier), by the same job, daily check, 503 with `Retry-After` while nothing has ever been kept, and ETag.
+  The theater asks for it once (the page keeps it) and stands it in for the gold sphere, carried and lying, sized to the
+  real ball; the sphere stays until it comes, or when it cannot be read. The carrier's ring stays.
+
 | Table | Holds |
 | --- | --- |
 | `Infinite.SpartanClips` | A row a weapon class: waiting, done or failed, the app's `Version` that fetched it, the file's hash and the render service's ETag, when it was fetched and last checked, when it is asked again, and why it failed |
@@ -158,3 +165,9 @@ own, so a replay can be scrubbed and played backward), and `replayScene.ts` play
 - **Whose clips**: a weapon class whose own file has not come is posed with another's. What is in the hands is found
   from the model's own clips by what each shows (the sword by its blade's material), not by their names; a carrier
   the clips pose has the ball in its hand.
+- **Weapons**: a Spartan's light model carries each weapon as one node under the grip bone, marked `userData.weapon` with
+  the catalog's name (`Gravity Hammer`, `Energy Sword`, or the stance's own weapon). The theater finds them by that mark
+  only, never by node name, and every pose sets every one of them: the film's hammer or sword when the model carries it
+  (`visible` and a scale of 1), nothing else (not the stance's weapon either), and none for the ball's carrier or empty
+  hands. A model rendered before the mark existed has no such nodes, and keeps the older way above (clips and what they
+  show) until it is rendered again.

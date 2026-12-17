@@ -47,8 +47,9 @@ describe('MatchReplayComponent', () => {
             await whenMade;
             if (noScene) throw new Error('no WebGL');
             sceneCourts.push(court);
-            const scene = jasmine.createSpyObj<ReplayScene>('ReplayScene', ['show', 'look', 'spartan', 'court', 'plainCourt', 'outlines', 'animations', 'dispose']);
+            const scene = jasmine.createSpyObj<ReplayScene>('ReplayScene', ['show', 'look', 'spartan', 'court', 'plainCourt', 'outlines', 'animations', 'ballModel', 'dispose']);
             scene.animations.and.callFake(() => whenClips ?? Promise.resolve(true));
+            scene.ballModel.and.resolveTo(true);
             scene.court.and.resolveTo(true);
             scene.spartan.and.callFake(() => whenShown ?? Promise.resolve(true));
             scenes.push(scene);
@@ -70,10 +71,12 @@ describe('MatchReplayComponent', () => {
     localStorage.removeItem(THEATER_STORAGE_KEY);
     // The theater asks for the game's clips, which most tests here leave unanswered
     http.match(isClips);
+    http.match(isBall);
     http.verify();
   });
 
   const isClips = (request: { url: string }) => request.url.startsWith('/api/spartan-animations/');
+  const isBall = (request: { url: string }) => request.url === '/api/objects/ball';
   /** Lets what waits on an answer (a file read, a scene) go on. */
   const settle = () => new Promise(resolve => setTimeout(resolve));
   /** Answers the request for a weapon class's clips: with a file, or (given seconds) "not ready yet, ask again then". */
@@ -462,6 +465,73 @@ describe('MatchReplayComponent', () => {
 
     expect(scenes[0].animations).not.toHaveBeenCalled();
     http.expectNone(isClips);
+  });
+
+  it('gives the theater the stored ball model as a file of its own address, let go of once the scene has read it', async () => {
+    const made = spyOn(globalThis.URL, 'createObjectURL').and.callThrough();
+    const freed = spyOn(globalThis.URL, 'revokeObjectURL').and.callThrough();
+    await load();
+    button('Theater').click();
+    fixture.detectChanges();
+    await settle();
+    await fixture.whenStable();
+
+    http.expectOne(isBall).flush(new Blob(['glTF']));
+    await settle();
+
+    expect(scenes[0].ballModel.calls.allArgs().map(([url]) => url.split(':')[0])).toEqual(['blob']);
+    expect(freed.calls.allArgs().flat()).toContain(made.calls.mostRecent().returnValue);
+    http.expectNone(isBall);
+  });
+
+  it('asks again for the ball model after the wait the server names, and keeps the sphere when there is none', async () => {
+    await load();
+    button('Theater').click();
+    fixture.detectChanges();
+    await settle();
+    await fixture.whenStable();
+
+    http.expectOne(isBall).flush(new Blob(), { status: 503, statusText: 'Service Unavailable', headers: { 'Retry-After': '0' } });
+    await settle();
+    await settle();
+    http.expectOne(isBall).flush(new Blob(), { status: 404, statusText: 'Not Found' });
+    await settle();
+
+    expect(scenes[0].ballModel).not.toHaveBeenCalled();
+    http.expectNone(isBall);
+  });
+
+  it('gives a scene that has gone no ball model', async () => {
+    await load();
+    button('Theater').click();
+    fixture.detectChanges();
+    await settle();
+    await fixture.whenStable();
+    const first = http.expectOne(isBall);
+
+    button('2D').click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    first.flush(new Blob(['glTF']));
+    await settle();
+    await settle();
+
+    expect(scenes[0].ballModel).not.toHaveBeenCalled();
+  });
+
+  it('gives up on a ball model that is never ready after the tenth ask', async () => {
+    await load();
+    button('Theater').click();
+    fixture.detectChanges();
+    await settle();
+    await fixture.whenStable();
+    for (let tries = 1; tries <= 10; tries++) {
+      http.expectOne(isBall).flush(new Blob(), { status: 503, statusText: 'Service Unavailable', headers: { 'Retry-After': '0' } });
+      await settle();
+      await settle();
+    }
+    expect(scenes[0].ballModel).not.toHaveBeenCalled();
+    http.expectNone(isBall);
   });
 
   it('stands the players in the map\'s real court in the theater, when it has a model', async () => {

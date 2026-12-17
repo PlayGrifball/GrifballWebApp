@@ -50,6 +50,16 @@ public class SpartanAnimationsTests
     }
 
     [Test]
+    public async Task FetchAsync_Should_AskForTheBallModelAtItsOwnAddress()
+    {
+        var server = new Server(_ => File(0x67, 0x6C));
+
+        var answer = await Animations(server).FetchAsync("ball-model", null, CancellationToken.None);
+
+        Assert.That((answer.Outcome, server.Asked), Is.EqualTo((SpartanAnimationsOutcome.File, new List<string> { "/objects/ball" })));
+    }
+
+    [Test]
     public async Task FetchAsync_Should_AskWhetherTheFileHasChanged_When_GivenItsETag()
     {
         var server = new Server(_ => new HttpResponseMessage(HttpStatusCode.NotModified));

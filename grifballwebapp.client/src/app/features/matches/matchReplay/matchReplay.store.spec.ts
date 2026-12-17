@@ -112,4 +112,21 @@ describe('MatchReplayStore', () => {
     http.expectOne('/api/spartan-animations/ball').flush(new Blob(), { status: 404, statusText: 'Not Found' });
     expect(await ball).toBeNull();
   });
+  it('gives the ball model, or how long to wait for it, or that there is none, and keeps it once it has come', async () => {
+    const notReady = store.ballModel();
+    http.expectOne('/api/objects/ball').flush(new Blob(), { status: 503, statusText: 'Service Unavailable', headers: { 'Retry-After': '7' } });
+    expect(await notReady).toBe(7);
+
+    const missing = store.ballModel();
+    http.expectOne('/api/objects/ball').flush(new Blob(), { status: 500, statusText: 'Server Error' });
+    expect(await missing).toBeNull();
+
+    const first = store.ballModel();
+    http.expectOne('/api/objects/ball').flush(new Blob(['glTF']));
+    expect(await (await first as Blob).text()).toBe('glTF');
+
+    // Kept: the theater turned from and back to does not fetch it again
+    expect(await (await store.ballModel() as Blob).text()).toBe('glTF');
+    http.expectNone('/api/objects/ball');
+  });
 });
