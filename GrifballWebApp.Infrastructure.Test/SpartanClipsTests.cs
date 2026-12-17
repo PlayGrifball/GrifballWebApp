@@ -106,13 +106,14 @@ public class SpartanClipsTests : SqliteContextFixture
     [Test]
     public async Task RunAsync_Should_KeepTheWaitWithinReason_When_TheRenderServiceNamesNoneOrAnOddOne()
     {
-        var waits = new Queue<TimeSpan?>([null, TimeSpan.Zero, TimeSpan.FromDays(1), TimeSpan.FromSeconds(30)]);
+        // Four odd waits, then (for the other keys) none named
+        var waits = new Queue<TimeSpan?>([null, TimeSpan.Zero, TimeSpan.FromDays(1), TimeSpan.FromSeconds(30), .. Enumerable.Repeat<TimeSpan?>(null, Kept - 4)]);
         _renderer.Answer = (_, _) => new SpartanAnimationsAnswer(SpartanAnimationsOutcome.NotReady, RetryAfter: waits.Dequeue());
 
         await Source().RunAsync();
 
         var retries = (await RowsAsync()).OrderBy(r => r.Key).Select(r => r.Value.RetryAfter - Start.UtcDateTime).ToList();
-        Assert.That(retries, Is.EquivalentTo(new TimeSpan?[] { TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(10), TimeSpan.FromMinutes(10) }));
+        Assert.That(retries, Is.EquivalentTo(new TimeSpan?[] { TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(10), TimeSpan.FromMinutes(10), .. Enumerable.Repeat<TimeSpan?>(TimeSpan.FromMinutes(1), Kept - 4) }));
     }
 
     [Test]

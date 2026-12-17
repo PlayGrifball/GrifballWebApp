@@ -1288,8 +1288,8 @@ public class SpartanRenderTests : SqliteContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That(report.Done, Is.EqualTo(2));
-            Assert.That(_service.Loadouts, Has.Count.EqualTo(4));
-            Assert.That(_service.Loadouts.Count(body => body.Contains("\"priority\":\"asked\"")), Is.EqualTo(asked ? 4 : 0));
+            Assert.That(_service.Loadouts, Has.Count.EqualTo(5));
+            Assert.That(_service.Loadouts.Count(body => body.Contains("\"priority\":\"asked\"")), Is.EqualTo(asked ? 5 : 0));
         }
     }
 
