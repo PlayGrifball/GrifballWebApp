@@ -18,6 +18,10 @@ public class GamertagClaim : AuditableEntity
     /// <summary>Why a lookup's claim was rejected when its placeholder was linked to an account other than the one found.</summary>
     public const string TiedToAnotherAccount = "The placeholder was linked to another Xbox account";
 
+    /// <summary>Why approving one claim rejected another on the same placeholder: the placeholder is settled by the approved one,
+    /// so this one can't be (shown with the claim, so nobody wonders why it was rejected).</summary>
+    public static string DuplicateOfApproved(int approvedClaimId) => $"Duplicate: claim {approvedClaimId} on the same placeholder was approved";
+
     /// <summary>For EF. A claim is made by <see cref="Suggest"/>, <see cref="FromXuidLookup"/>, <see cref="FromDiscordMatch"/>
     /// or <see cref="ClaimedByUser(int, long?, string, string, int, DateTime?, DateTime?)"/>, the ways one begins.</summary>
     private GamertagClaim() { }
