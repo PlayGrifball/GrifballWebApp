@@ -193,7 +193,7 @@ public class GamertagClaimService
                     .Where(c => c.GamertagClaimID != claimId && c.Status == GamertagClaimStatus.Pending && c.PlaceholderUserID == placeholderId)
                     .ToListAsync(ct);
                 // Said on the claim, so nobody wonders why it was rejected
-                others.ForEach(c => c.Reject(GamertagClaim.DuplicateOfApproved(claimId), decidedBy, decidedAt));
+                others.ForEach(c => c.Reject(GamertagClaim.DuplicateOfApproved, decidedBy, decidedAt));
             }
             await _context.SaveChangesAsync(ct);
 

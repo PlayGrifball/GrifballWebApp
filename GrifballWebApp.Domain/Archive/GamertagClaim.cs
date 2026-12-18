@@ -19,8 +19,12 @@ public class GamertagClaim : AuditableEntity
     public const string TiedToAnotherAccount = "The placeholder was linked to another Xbox account";
 
     /// <summary>Why approving one claim rejected another on the same placeholder: the placeholder is settled by the approved one,
-    /// so this one can't be (shown with the claim, so nobody wonders why it was rejected).</summary>
-    public static string DuplicateOfApproved(int approvedClaimId) => $"Duplicate: claim {approvedClaimId} on the same placeholder was approved";
+    /// so this one can't be (shown with the claim, to the claimant too: so nobody wonders why it was rejected, and without the
+    /// other claim's ID, which is someone else's).</summary>
+    public const string DuplicateOfApproved = "Duplicate: another claim on the same placeholder was approved";
+
+    /// <summary>Why a merge rejected a pending claim on the placeholder it merged into a user the claim isn't about.</summary>
+    public const string PlaceholderMergedAway = "The placeholder was merged into another account";
 
     /// <summary>For EF. A claim is made by <see cref="Suggest"/>, <see cref="FromXuidLookup"/>, <see cref="FromDiscordMatch"/>
     /// or <see cref="ClaimedByUser(int, long?, string, string, int, DateTime?, DateTime?)"/>, the ways one begins.</summary>
@@ -268,7 +272,7 @@ public class GamertagClaim : AuditableEntity
         if (ClaimantUserID == into.Id || (XboxUserID is not null && into.XboxUserID == XboxUserID))
             Approve(decidedByUserID, decidedAt);
         else
-            Reject(null, decidedByUserID, decidedAt);
+            Reject(PlaceholderMergedAway, decidedByUserID, decidedAt);
     }
 
     /// <summary>

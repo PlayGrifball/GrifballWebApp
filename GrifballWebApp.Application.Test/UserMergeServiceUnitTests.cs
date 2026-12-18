@@ -43,6 +43,10 @@ internal sealed class UserMergeServiceUnitTests : ApplicationDbContextTests
         return (to, from);
     }
 
+    private void Provenance(string entity, int key, string sheet, string cells)
+        => Context.HistoricalProvenance.Add(HistoricalProvenance.Record(entity, key.ToString(), HistoricalProvenanceKind.Read, Guid.NewGuid(),
+            DateTime.UtcNow, "wl23", sheet, cells));
+
     private async Task AddLogin(int userId, string provider, string key)
     {
         Context.UserLogins.Add(new UserLogin { UserId = userId, LoginProvider = provider, ProviderKey = key, ProviderDisplayName = provider });
@@ -280,9 +284,33 @@ internal sealed class UserMergeServiceUnitTests : ApplicationDbContextTests
         }
     }
 
-    private void Provenance(string entity, int key, string sheet, string cells)
-        => Context.HistoricalProvenance.Add(HistoricalProvenance.Record(entity, key.ToString(), HistoricalProvenanceKind.Read, Guid.NewGuid(),
-            DateTime.UtcNow, "wl23", sheet, cells));
+    [Test]
+    public async Task Merge_ASpotOnATeamTheTargetIsNotOn_MovesToTheTarget_WithItsProvenanceWhereItWas()
+    {
+        var (to, from) = await TwoUsers();
+        var season = Season.Seed(seasonName: "Test Season").WithDates(seasonStart: DateTime.UtcNow, seasonEnd: DateTime.UtcNow.AddDays(30));
+        Context.Seasons.Add(season);
+        await Context.SaveChangesAsync();
+        var team = Team.Seed(seasonID: season.SeasonID, teamName: "Test Team");
+        Context.Teams.Add(team);
+        await Context.SaveChangesAsync();
+        await Context.Teams.WithRoster().Where(t => t.TeamID == team.TeamID).LoadAsync();
+        team.AddPlayer(from.Id);
+        await Context.SaveChangesAsync();
+        var spotId = (await Context.Teams.Rosters().SingleAsync(tp => tp.TeamID == team.TeamID)).TeamPlayerID;
+        Provenance("TeamPlayer", spotId, "Teams", "B5:B10");
+        await Context.SaveChangesAsync();
+
+        await _service.Merge(to.Id, from.Id, new MergeOptions { TransferTeamPlayers = true });
+
+        Context.ChangeTracker.Clear();
+        var spot = await Context.Teams.Rosters().SingleAsync(tp => tp.TeamID == team.TeamID);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((spot.TeamPlayerID, spot.UserID), Is.EqualTo((spotId, to.Id)), "the same spot, now the target's");
+            Assert.That((await Context.HistoricalProvenance.AsNoTracking().SingleAsync()).EntityKey, Is.EqualTo(spotId.ToString()));
+        }
+    }
 
     [Test]
     public async Task TeamPlayers_OnDifferentTeamsInOneSeason_IsAConflict_AndNothingChanges()

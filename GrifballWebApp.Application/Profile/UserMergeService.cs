@@ -406,14 +406,19 @@ public class UserMergeService : IUserMergeService
             if (gone is not null && kept is not null)
                 goneToKept[KeyOf(gone.TeamPlayerID)] = KeyOf(kept.TeamPlayerID);
         }
+        // The captain moves before the source's row goes (Teams.CaptainID has no cascade).
+        await _recorder.SaveChangesAsync(ct);
+
+        // Saved on its own, not through the recorder: the import replaces the Read rows of what it reads again, so a row it
+        // took since is not one an undo may need (it would be refused). An undo leaves them on the kept spot.
         if (goneToKept.Count > 0)
         {
             var keys = goneToKept.Keys.ToList();
-            foreach (var row in await _context.HistoricalProvenance.Where(p => p.Entity == "TeamPlayer" && keys.Contains(p.EntityKey)).ToListAsync(ct))
+            var entity = nameof(TeamPlayer);
+            foreach (var row in await _context.HistoricalProvenance.Where(p => p.Entity == entity && keys.Contains(p.EntityKey)).ToListAsync(ct))
                 row.MovedTo(goneToKept[row.EntityKey]);
+            await _context.SaveChangesAsync(ct);
         }
-        // The captain moves before the source's row goes (Teams.CaptainID has no cascade).
-        await _recorder.SaveChangesAsync(ct);
     }
 
     private static string KeyOf(int id) => id.ToString(System.Globalization.CultureInfo.InvariantCulture);

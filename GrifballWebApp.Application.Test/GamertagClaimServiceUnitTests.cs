@@ -361,7 +361,7 @@ internal sealed class GamertagClaimServiceUnitTests : ApplicationDbContextTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(claims[guess.GamertagClaimID].Status, Is.EqualTo(GamertagClaimStatus.Rejected));
-            Assert.That(claims[guess.GamertagClaimID].RejectionReason, Is.EqualTo($"Duplicate: claim {lookup.GamertagClaimID} on the same placeholder was approved"));
+            Assert.That(claims[guess.GamertagClaimID].RejectionReason, Is.EqualTo("Duplicate: another claim on the same placeholder was approved"));
             Assert.That(claims[elsewhere.GamertagClaimID].Status, Is.EqualTo(GamertagClaimStatus.Pending), "another placeholder's claim is left alone");
         }
     }
