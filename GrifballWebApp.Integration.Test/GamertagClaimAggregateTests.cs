@@ -99,7 +99,7 @@ public class GamertagClaimAggregateTests
             Assert.That(claims.Select(c => (c.Status, c.DecidedAt, c.DecidedByUserID, c.RejectionReason)), Is.EqualTo(new[]
             {
                 (GamertagClaimStatus.Approved, (DateTime?)At, (int?)sysadmin.Id, (string?)null),
-                (GamertagClaimStatus.Rejected, (DateTime?)At, (int?)sysadmin.Id, (string?)null),
+                (GamertagClaimStatus.Rejected, (DateTime?)At, (int?)sysadmin.Id, (string?)GamertagClaim.DuplicateOfApproved(approved.GamertagClaimID)),
                 (GamertagClaimStatus.Rejected, (DateTime?)At.AddHours(1), (int?)sysadmin.Id, (string?)"Not them"),
             }), "The other claim on the placeholder is decided with the approval; a rejection by who made it, when");
             var again = await Assert.ThrowsAsync<GamertagClaimException>(() => service.Approve(approved.GamertagClaimID));
