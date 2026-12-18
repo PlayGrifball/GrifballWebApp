@@ -182,7 +182,7 @@ public class GamertagClaimAggregateUnitTests
             Assert.That((intoPlaceholder.Status, intoPlaceholder.PlaceholderUserID, intoPlaceholder.DecidedAt), Is.EqualTo((GamertagClaimStatus.Pending, (int?)6, (DateTime?)null)));
             Assert.That((theirs.Status, theirs.DecidedAt, theirs.DecidedByUserID), Is.EqualTo((GamertagClaimStatus.Approved, (DateTime?)At, (int?)7)), "About their Xbox account");
             Assert.That(claimedByThem.Status, Is.EqualTo(GamertagClaimStatus.Approved), "Made by them");
-            Assert.That((someoneElses.Status, someoneElses.RejectionReason, someoneElses.DecidedByUserID), Is.EqualTo((GamertagClaimStatus.Rejected, (string?)null, (int?)7)));
+            Assert.That((someoneElses.Status, someoneElses.RejectionReason, someoneElses.DecidedByUserID), Is.EqualTo((GamertagClaimStatus.Rejected, (string?)GamertagClaim.PlaceholderMergedAway, (int?)7)));
             Assert.That(noAccount.Status, Is.EqualTo(GamertagClaimStatus.Rejected), "Another user's, about no Xbox account");
             Assert.That(() => decided.PlaceholderMergedInto(real, 7, At), Throws.InvalidOperationException, "A decided claim stays the record of its decision");
         }

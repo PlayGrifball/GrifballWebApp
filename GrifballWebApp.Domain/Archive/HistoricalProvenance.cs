@@ -85,6 +85,16 @@ public class HistoricalProvenance
     /// <summary>Why the import did what it did, when it decided something.</summary>
     public string? Detail { get; private set; }
 
+    /// <summary>
+    /// The entity it is about became another (a merge kept the target's roster spot and removed the source's): the cells that
+    /// made the removed one are the answer for the one kept, so the row shows with it. Nothing else changes.
+    /// </summary>
+    public void MovedTo(string entityKey)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(entityKey);
+        EntityKey = Cut(entityKey, MaxEntityKeyLength)!;
+    }
+
     private static string? Cut(string? text, int length)
     {
         var trimmed = text?.Trim();

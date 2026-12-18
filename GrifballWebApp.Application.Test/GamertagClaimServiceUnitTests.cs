@@ -340,6 +340,33 @@ internal sealed class GamertagClaimServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task Approve_RejectsTheOtherPendingClaimsOnThePlaceholder_AsDuplicates_SayingWhichWasApproved()
+    {
+        // A roster match and an Xbox lookup on one placeholder: approving the lookup settles the placeholder, so the roster
+        // match is rejected, with the reason shown on the page instead of nothing
+        await SeedXboxUser(777, "NewHolder");
+        await SeedXboxUser(888, "Guessed");
+        await SeedPlaceholder("OldName", 100);
+        await SeedPlaceholder("Other", 101);
+        var lookup = GamertagClaim.FromXuidLookup(777, "OldName", "OLDNAME", 100, "NewHolder", Now);
+        var guess = GamertagClaim.Suggest(GamertagClaimKind.RosterMatch, 888, "OldName", "OLDNAME", 100);
+        var elsewhere = GamertagClaim.Suggest(GamertagClaimKind.RosterMatch, 777, "Other", "OTHER", 101);
+        Context.GamertagClaims.AddRange(lookup, guess, elsewhere);
+        await Context.SaveChangesAsync();
+
+        await _service.Approve(lookup.GamertagClaimID, CancellationToken.None);
+
+        Context.ChangeTracker.Clear();
+        var claims = await Context.GamertagClaims.AsNoTracking().ToDictionaryAsync(c => c.GamertagClaimID);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(claims[guess.GamertagClaimID].Status, Is.EqualTo(GamertagClaimStatus.Rejected));
+            Assert.That(claims[guess.GamertagClaimID].RejectionReason, Is.EqualTo("Duplicate: another claim on the same placeholder was approved"));
+            Assert.That(claims[elsewhere.GamertagClaimID].Status, Is.EqualTo(GamertagClaimStatus.Pending), "another placeholder's claim is left alone");
+        }
+    }
+
+    [Test]
     public async Task Approve_XuidLookup_OfAnAccountSomeoneSignsInWith_IsAConflict()
     {
         Context.XboxUsers.Add(XboxUser.FromXbox(777, "NewHolder"));

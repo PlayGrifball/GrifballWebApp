@@ -181,6 +181,26 @@ internal sealed class UserMergeAuditServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task Undo_StillWorks_AfterAReImportReplacedTheProvenanceTheMergeMoved()
+    {
+        // The merge moves the removed roster spot's provenance to the kept one, outside its audit record: a later import run
+        // replaces the Read rows of what it reads again, and an undo must not need rows that are gone by then
+        await GiveThePlaceholderEverything();
+        var gone = (await Context.Teams.Rosters().SingleAsync(tp => tp.TeamID == _team.TeamID && tp.UserID == _placeholder.Id)).TeamPlayerID;
+        Context.HistoricalProvenance.Add(HistoricalProvenance.Record("TeamPlayer", gone.ToString(), HistoricalProvenanceKind.Read, Guid.NewGuid(),
+            _time.GetUtcNow().UtcDateTime, "wl19", "Teams", "B5"));
+        await Context.SaveChangesAsync();
+        await _merges.Merge(_real.Id, _placeholder.Id);
+        Context.HistoricalProvenance.RemoveRange(await Context.HistoricalProvenance.ToListAsync());
+        await Context.SaveChangesAsync();
+
+        await _audit.Undo((await Context.UserMerges.SingleAsync()).UserMergeID, null);
+
+        Context.ChangeTracker.Clear();
+        Assert.That((await Context.UserMerges.SingleAsync()).UndoneAt, Is.Not.Null);
+    }
+
+    [Test]
     public async Task Undo_OfAMergeOfTwoPlayersOfARecordedGame_BringsTheDroppedLineBack()
     {
         var game = RecordedGame.Seed("mcc/1", seasonID: _season.SeasonID);

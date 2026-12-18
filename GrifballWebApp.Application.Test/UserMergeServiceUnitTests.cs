@@ -24,6 +24,7 @@ internal sealed class UserMergeServiceUnitTests : ApplicationDbContextTests
 {
     private static readonly string[] DiscordThenGoogle = ["Discord", "Google"];
     private static readonly string[] BothLoginKeys = ["111", "222"];
+    private static readonly string[] AllThreeCells = ["A13:AF13", "B5:B10", "F114"];
 
     private UserMergeService _service = null!;
 
@@ -41,6 +42,10 @@ internal sealed class UserMergeServiceUnitTests : ApplicationDbContextTests
         await Context.SaveChangesAsync();
         return (to, from);
     }
+
+    private void Provenance(string entity, int key, string sheet, string cells)
+        => Context.HistoricalProvenance.Add(HistoricalProvenance.Record(entity, key.ToString(), HistoricalProvenanceKind.Read, Guid.NewGuid(),
+            DateTime.UtcNow, "wl23", sheet, cells));
 
     private async Task AddLogin(int userId, string provider, string key)
     {
@@ -234,6 +239,76 @@ internal sealed class UserMergeServiceUnitTests : ApplicationDbContextTests
         {
             Assert.That(players.Select(p => p.UserID), Is.EqualTo(new[] { to.Id }));
             Assert.That(dbTeam.CaptainID, Is.EqualTo(players.Single().TeamPlayerID), "The source captained the team: the target now does");
+        }
+    }
+
+    [Test]
+    public async Task Merge_OnTheSameTeam_KeepsTheTargetsSpot_AndMovesTheSourcesProvenanceToIt()
+    {
+        // Both users have a spot on the team: the target's is kept, the source's goes. Where the source's spot came from (the
+        // schedule cell that made its captain, the roster tab) is still the answer for the kept one, so it moves with it
+        var (to, from) = await TwoUsers();
+        var season = Season.Seed(seasonName: "Test Season").WithDates(seasonStart: DateTime.UtcNow, seasonEnd: DateTime.UtcNow.AddDays(30));
+        Context.Seasons.Add(season);
+        await Context.SaveChangesAsync();
+        var team = Team.Seed(seasonID: season.SeasonID, teamName: "Test Team");
+        var other = Team.Seed(seasonID: season.SeasonID, teamName: "Other Team");
+        Context.Teams.AddRange(team, other);
+        await Context.SaveChangesAsync();
+        await Context.Teams.WithRoster().Where(t => t.TeamID == team.TeamID || t.TeamID == other.TeamID).LoadAsync();
+        team.AddPlayer(to.Id);
+        team.AddPlayer(from.Id);
+        var bystander = User.Seed(userName: "bystander");
+        Context.Users.Add(bystander);
+        await Context.SaveChangesAsync();
+        other.AddPlayer(bystander.Id);
+        await Context.SaveChangesAsync();
+        var spots = await Context.Teams.Rosters().Where(tp => tp.TeamID == team.TeamID).ToListAsync();
+        var (keptId, goneId) = (spots.Single(p => p.UserID == to.Id).TeamPlayerID, spots.Single(p => p.UserID == from.Id).TeamPlayerID);
+        var bystanderId = (await Context.Teams.Rosters().SingleAsync(tp => tp.TeamID == other.TeamID)).TeamPlayerID;
+        Provenance("TeamPlayer", goneId, "Schedule", "A13:AF13");
+        Provenance("TeamPlayer", goneId, "Teams", "B5:B10");
+        Provenance("TeamPlayer", keptId, "Match History", "F114");
+        Provenance("TeamPlayer", bystanderId, "Teams", "B7");
+        await Context.SaveChangesAsync();
+
+        await _service.Merge(to.Id, from.Id, new MergeOptions { TransferTeamPlayers = true });
+
+        Context.ChangeTracker.Clear();
+        var rows = await Context.HistoricalProvenance.AsNoTracking().Select(p => new { p.Entity, p.EntityKey, p.Cells }).ToListAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(rows.Where(r => r.EntityKey == keptId.ToString()).Select(r => r.Cells).Order(), Is.EqualTo(AllThreeCells));
+            Assert.That(rows.Any(r => r.EntityKey == goneId.ToString()), Is.False, "nothing is left pointing at the spot that went");
+            Assert.That(rows.Single(r => r.EntityKey == bystanderId.ToString()).Cells, Is.EqualTo("B7"), "another team's spot is not touched");
+        }
+    }
+
+    [Test]
+    public async Task Merge_ASpotOnATeamTheTargetIsNotOn_MovesToTheTarget_WithItsProvenanceWhereItWas()
+    {
+        var (to, from) = await TwoUsers();
+        var season = Season.Seed(seasonName: "Test Season").WithDates(seasonStart: DateTime.UtcNow, seasonEnd: DateTime.UtcNow.AddDays(30));
+        Context.Seasons.Add(season);
+        await Context.SaveChangesAsync();
+        var team = Team.Seed(seasonID: season.SeasonID, teamName: "Test Team");
+        Context.Teams.Add(team);
+        await Context.SaveChangesAsync();
+        await Context.Teams.WithRoster().Where(t => t.TeamID == team.TeamID).LoadAsync();
+        team.AddPlayer(from.Id);
+        await Context.SaveChangesAsync();
+        var spotId = (await Context.Teams.Rosters().SingleAsync(tp => tp.TeamID == team.TeamID)).TeamPlayerID;
+        Provenance("TeamPlayer", spotId, "Teams", "B5:B10");
+        await Context.SaveChangesAsync();
+
+        await _service.Merge(to.Id, from.Id, new MergeOptions { TransferTeamPlayers = true });
+
+        Context.ChangeTracker.Clear();
+        var spot = await Context.Teams.Rosters().SingleAsync(tp => tp.TeamID == team.TeamID);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((spot.TeamPlayerID, spot.UserID), Is.EqualTo((spotId, to.Id)), "the same spot, now the target's");
+            Assert.That((await Context.HistoricalProvenance.AsNoTracking().SingleAsync()).EntityKey, Is.EqualTo(spotId.ToString()));
         }
     }
 

@@ -396,11 +396,32 @@ public class UserMergeService : IUserMergeService
     private async Task TransferTeamPlayers(int mergeToId, int mergeFromId, CancellationToken ct)
     {
         var teams = await _context.Teams.WithRoster().Where(t => t.TeamPlayers.Any(tp => tp.UserID == mergeFromId)).ToListAsync(ct);
+        // Where both are on a team the target's spot is kept and the source's goes: its provenance moves to the kept one
+        var goneToKept = new Dictionary<string, string>();
         foreach (var team in teams)
+        {
+            var gone = team.TeamPlayers.FirstOrDefault(p => p.UserID == mergeFromId);
+            var kept = team.TeamPlayers.FirstOrDefault(p => p.UserID == mergeToId);
             team.MergePlayer(mergeFromId, mergeToId);
+            if (gone is not null && kept is not null)
+                goneToKept[KeyOf(gone.TeamPlayerID)] = KeyOf(kept.TeamPlayerID);
+        }
         // The captain moves before the source's row goes (Teams.CaptainID has no cascade).
         await _recorder.SaveChangesAsync(ct);
+
+        // Saved on its own, not through the recorder: the import replaces the Read rows of what it reads again, so a row it
+        // took since is not one an undo may need (it would be refused). An undo leaves them on the kept spot.
+        if (goneToKept.Count > 0)
+        {
+            var keys = goneToKept.Keys.ToList();
+            var entity = nameof(TeamPlayer);
+            foreach (var row in await _context.HistoricalProvenance.Where(p => p.Entity == entity && keys.Contains(p.EntityKey)).ToListAsync(ct))
+                row.MovedTo(goneToKept[row.EntityKey]);
+            await _context.SaveChangesAsync(ct);
+        }
     }
+
+    private static string KeyOf(int id) => id.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>
     /// UserExperience is only which game versions a user has played, keyed (UserID, GameVersionID): the key can't be
