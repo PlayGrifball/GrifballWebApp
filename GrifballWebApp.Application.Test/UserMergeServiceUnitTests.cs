@@ -24,6 +24,7 @@ internal sealed class UserMergeServiceUnitTests : ApplicationDbContextTests
 {
     private static readonly string[] DiscordThenGoogle = ["Discord", "Google"];
     private static readonly string[] BothLoginKeys = ["111", "222"];
+    private static readonly string[] AllThreeCells = ["A13:AF13", "B5:B10", "F114"];
 
     private UserMergeService _service = null!;
 
@@ -273,7 +274,7 @@ internal sealed class UserMergeServiceUnitTests : ApplicationDbContextTests
         var rows = await Context.HistoricalProvenance.AsNoTracking().Select(p => new { p.Entity, p.EntityKey, p.Cells }).ToListAsync();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(rows.Where(r => r.EntityKey == keptId.ToString()).Select(r => r.Cells).Order(), Is.EqualTo(new[] { "A13:AF13", "B5:B10", "F114" }));
+            Assert.That(rows.Where(r => r.EntityKey == keptId.ToString()).Select(r => r.Cells).Order(), Is.EqualTo(AllThreeCells));
             Assert.That(rows.Any(r => r.EntityKey == goneId.ToString()), Is.False, "nothing is left pointing at the spot that went");
             Assert.That(rows.Single(r => r.EntityKey == bystanderId.ToString()).Cells, Is.EqualTo("B7"), "another team's spot is not touched");
         }
