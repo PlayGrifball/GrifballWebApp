@@ -5,7 +5,7 @@
 {{- $b := .Values.backend -}}
 {{- $w := .Values.worker -}}
 {{- /* The backend's pod settings, with the worker's own where it sets them. */}}
-{{- $pod := dict "resources" ($w.resources | default $b.resources) "podLabels" (merge (dict) $w.podLabels $b.podLabels) "podAnnotations" (merge (dict) $w.podAnnotations $b.podAnnotations) "nodeSelector" ($w.nodeSelector | default $b.nodeSelector) "tolerations" ($w.tolerations | default $b.tolerations) "affinity" ($w.affinity | default $b.affinity) }}
+{{- $pod := dict "resources" ($w.resources | default $b.resources) "podLabels" (merge (dict) $w.podLabels $b.podLabels) "podAnnotations" (merge (dict) $w.podAnnotations $b.podAnnotations) "nodeSelector" ($w.nodeSelector | default $b.nodeSelector) "tolerations" ($w.tolerations | default $b.tolerations) "affinity" ($w.affinity | default $b.affinity) "priorityClassName" ($w.priorityClassName | default $b.priorityClassName) }}
 {{- /* grif-discord's: the same, with its own resources where set. */}}
 {{- $discordPod := set (deepCopy $pod) "resources" (dig "discord" "resources" (dict) $w | default $pod.resources) }}
 # The workers (App:Role worker): the jobs and the background services that claim their work in the
