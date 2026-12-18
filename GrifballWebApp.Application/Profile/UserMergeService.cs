@@ -396,11 +396,27 @@ public class UserMergeService : IUserMergeService
     private async Task TransferTeamPlayers(int mergeToId, int mergeFromId, CancellationToken ct)
     {
         var teams = await _context.Teams.WithRoster().Where(t => t.TeamPlayers.Any(tp => tp.UserID == mergeFromId)).ToListAsync(ct);
+        // Where both are on a team the target's spot is kept and the source's goes: its provenance moves to the kept one
+        var goneToKept = new Dictionary<string, string>();
         foreach (var team in teams)
+        {
+            var gone = team.TeamPlayers.FirstOrDefault(p => p.UserID == mergeFromId);
+            var kept = team.TeamPlayers.FirstOrDefault(p => p.UserID == mergeToId);
             team.MergePlayer(mergeFromId, mergeToId);
+            if (gone is not null && kept is not null)
+                goneToKept[KeyOf(gone.TeamPlayerID)] = KeyOf(kept.TeamPlayerID);
+        }
+        if (goneToKept.Count > 0)
+        {
+            var keys = goneToKept.Keys.ToList();
+            foreach (var row in await _context.HistoricalProvenance.Where(p => p.Entity == "TeamPlayer" && keys.Contains(p.EntityKey)).ToListAsync(ct))
+                row.MovedTo(goneToKept[row.EntityKey]);
+        }
         // The captain moves before the source's row goes (Teams.CaptainID has no cascade).
         await _recorder.SaveChangesAsync(ct);
     }
+
+    private static string KeyOf(int id) => id.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>
     /// UserExperience is only which game versions a user has played, keyed (UserID, GameVersionID): the key can't be
