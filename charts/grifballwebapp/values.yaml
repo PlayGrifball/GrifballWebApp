@@ -396,6 +396,11 @@ backend:
   extraEnvFrom: []
   extraVolumes: []
   extraVolumeMounts: []
+  # The PriorityClass of the backend pod, and of the worker and Discord pods that take the rest of its pod settings. Empty:
+  # the cluster's default (0). Under node memory pressure the kubelet evicts pods over their requests first and goes by
+  # priority only among them, so this protects a pod that also requests what it uses. The class must exist (a pod naming a
+  # missing one is refused).
+  priorityClassName: ""
   podAnnotations: {}
   podLabels: {}
   nodeSelector: {}
@@ -433,6 +438,8 @@ worker:
   strategy: {}
   # Empty: the backend's. grif-discord has the same, but its own resources where set (discord.resources).
   resources: {}
+  # Empty: the backend's (backend.priorityClassName). grif-discord has the workers'.
+  priorityClassName: ""
   nodeSelector: {}
   tolerations: []
   affinity: {}
@@ -725,6 +732,8 @@ frontend:
     pullPolicy: IfNotPresent
   replicas: 1
   strategy: {}
+  # The PriorityClass of the frontend pod; empty is the cluster's default (see backend.priorityClassName).
+  priorityClassName: ""
   service:
     name: grif-frontend
     type: ClusterIP

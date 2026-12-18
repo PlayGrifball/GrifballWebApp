@@ -169,6 +169,7 @@
       "additionalProperties": false,
       "properties": {
         "image": { "$ref": "#/definitions/image" },
+        "priorityClassName": { "type": "string" },
         "replicas": { "type": "integer", "minimum": 0 },
         "strategy": { "$ref": "#/definitions/k8sObject" },
         "port": { "$ref": "#/definitions/port" },
@@ -316,6 +317,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "priorityClassName": { "type": "string" },
         "enabled": { "type": "boolean" },
         "replicas": { "type": "integer", "minimum": 1 },
         "strategy": { "$ref": "#/definitions/k8sObject" },
@@ -482,6 +484,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "priorityClassName": { "type": "string" },
         "image": { "$ref": "#/definitions/image" },
         "replicas": { "type": "integer", "minimum": 0 },
         "strategy": { "$ref": "#/definitions/k8sObject" },

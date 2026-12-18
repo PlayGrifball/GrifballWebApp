@@ -37,6 +37,9 @@ spec:
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- with $f.priorityClassName }}
+      priorityClassName: {{ . | quote }}
+      {{- end }}
       {{- with $f.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}

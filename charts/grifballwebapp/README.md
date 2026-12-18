@@ -209,6 +209,12 @@ environment variable (`Discord__DraftChannel`, `GoogleSheets__Sheets__0__Name`),
 reads ahead of appsettings.json. `backend.secretConfig` does the same from Secrets. values.yaml lists
 every setting the app reads.
 
+**Priority classes.** `backend.priorityClassName` and `frontend.priorityClassName` (empty by default) give those pods a
+PriorityClass; the worker pods take the backend's unless `worker.priorityClassName` names another, and grif-discord the
+workers'. Under node memory pressure the kubelet evicts pods using more than they request first and goes by priority only
+among them, so the class protects a pod that also requests what it uses. The class must exist: a pod naming a missing one
+is refused.
+
 **Quote Discord channel IDs and other large numbers.** Helm reads unquoted numbers as floating point,
 which rounds anything above 2^53; the chart fails rather than deploy a rounded ID.
 

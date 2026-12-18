@@ -1,0 +1,76 @@
+suite: priority classes
+templates:
+  - templates/backend.yaml
+  - templates/worker.yaml
+  - templates/frontend.yaml
+release:
+  namespace: grif-x
+set:
+  mssql.acceptEula: true
+tests:
+  - it: sets no priority class on the backend or the frontend by default
+    asserts:
+      - notExists:
+          path: spec.template.spec.priorityClassName
+        template: templates/backend.yaml
+        documentSelector:
+          path: kind
+          value: Deployment
+      - notExists:
+          path: spec.template.spec.priorityClassName
+        template: templates/frontend.yaml
+        documentSelector:
+          path: kind
+          value: Deployment
+
+  - it: gives the backend pod the priority class backend.priorityClassName names
+    set:
+      backend.priorityClassName: production
+    template: templates/backend.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: production
+
+  - it: gives the worker pods the backend's priority class, as they take the rest of its pod settings
+    set:
+      worker.enabled: true
+      backend.priorityClassName: production
+    template: templates/worker.yaml
+    documentSelector:
+      path: metadata.name
+      value: grif-worker
+    asserts:
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: production
+
+  - it: gives the frontend pod the priority class frontend.priorityClassName names
+    set:
+      frontend.priorityClassName: production
+    template: templates/frontend.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: production
+
+  - it: lets the workers name their own class, and grif-discord takes the workers'
+    set:
+      worker.enabled: true
+      backend.priorityClassName: production
+      worker.priorityClassName: workers
+    template: templates/worker.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+      matchMany: true
+    asserts:
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: workers
