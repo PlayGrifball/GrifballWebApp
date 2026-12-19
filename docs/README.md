@@ -14,6 +14,7 @@
 - [Frontend testing](frontend-testing.md) - Karma and Jasmine, coverage, and writing client tests
 - [Code coverage](code-coverage.md) - Running the tests with coverage
 - [Reproducible builds](reproducible-builds.md) - Rebuilding the images byte for byte, their attestations, and checking the live site against the build
+- [Proving bracket seeding](bracket-seeding-proof.md) - A plan, not built: what a machine-checked proof of the first-round seeding would change, and what it would cost
 
 ## Features
 
