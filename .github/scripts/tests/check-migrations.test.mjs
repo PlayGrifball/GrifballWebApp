@@ -235,6 +235,8 @@ test('--base checks only the migrations added since the merge base', () => {
     addMigration(root, '20261226093000_Ok');
     commit(root, '2026-12-26T09:31:00Z', 'ok');
     assert.deepEqual(run(root, '--dir', dir, '--base', 'master'), { code: 0, out: 'check-migrations: 1 new migration(s), all fine\n' });
+    assert.deepEqual(run(root, '--dir', `${dir}//`, '--base', 'master'), { code: 0, out: 'check-migrations: 1 new migration(s), all fine\n' },
+      'a trailing slash on the folder');
 
     addMigration(root, '20261226100000_Handwritten', { designer: false });
     commit(root, '2026-12-26T09:40:00Z', 'hand-written');

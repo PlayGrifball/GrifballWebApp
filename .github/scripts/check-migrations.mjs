@@ -138,7 +138,8 @@ export function findProblems({ existing, added, removed = [], renames = new Map(
       problems.push(`${id} is renamed to ${to}, which isn't there`);
     }
   }
-  const last = [...existing].sort().at(-1);
+  // Ordinal, as EF orders migrations.
+  const last = existing.reduce((max, id) => (max === undefined || id > max ? id : max), undefined);
   for (const item of added) {
     problems.push(designerProblem(item), timeProblem(item));
     if (last !== undefined && item.migration <= last) {
@@ -155,7 +156,8 @@ export function findProblems({ existing, added, removed = [], renames = new Map(
 }
 
 function git(...args) {
-  return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+  return execFileSync('git', args, { // NOSONAR(S4036): the developer's own git, found as their shell finds it
+    encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
 const lines = (text) => text.split('\n').filter((l) => l !== '');
@@ -228,7 +230,8 @@ function fromIndex(dir, renamesFile) {
 
 function show(object) {
   try {
-    return execFileSync('git', ['show', object], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    return execFileSync('git', ['show', object], { // NOSONAR(S4036): the developer's own git, found as their shell finds it
+      encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   } catch {
     return null;
   }
@@ -239,7 +242,10 @@ function main(argv) {
     const i = argv.indexOf(name);
     return i >= 0 ? argv[i + 1] : undefined;
   };
-  const dir = option('--dir')?.replace(/\/+$/, '');
+  let dir = option('--dir');
+  while (dir?.endsWith('/')) {
+    dir = dir.slice(0, -1);
+  }
   const ref = option('--base');
   if (dir === undefined || (ref === undefined) === !argv.includes('--staged')) {
     console.error('usage: check-migrations.mjs --dir <migrations folder> [--renames <file>] (--base <ref> | --staged)');
