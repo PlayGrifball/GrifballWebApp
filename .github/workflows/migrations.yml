@@ -6,17 +6,28 @@ name: Migrations
 # the files, if it changes a migration file that already exists on master
 # (.github/scripts/check-master-migrations.sh). New migrations and the model snapshots are fine. It also fails
 # if the PR adds more than one migration to a project (.github/scripts/check-one-migration.sh).
+# "Migrations made by the EF tool" (.github/scripts/check-migrations.mjs, on pull requests and pushes to master): every
+# migration added since the merge base has its Designer file, an id no later than the commit that added it, and sorts
+# after the migrations already there. The ones that were there before are not checked.
 on:
   pull_request:
+    branches: [ "master" ]
+  push:
     branches: [ "master" ]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   master-migrations-unchanged:
     name: Master migrations unchanged
+    # A push to master has no master to compare with: "Migrations made by the EF tool" checks those.
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -41,3 +52,34 @@ jobs:
       # so a PR adds at most one per project (.github/scripts/check-one-migration.sh).
       - name: At most one new migration per project
         run: .github/scripts/check-one-migration.sh origin/master
+
+  ef-tool-migrations:
+    name: Migrations made by the EF tool
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The check reads when each migration was committed, and the merge base with master.
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || '' }}
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.x'
+
+      - name: Test the check
+        run: node --test .github/scripts/tests/check-migrations.test.mjs
+
+      # Migrations new since the merge base: a Designer file, an id not after its commit, sorting after the rest. A push
+      # without a "before" (a new branch) checks HEAD's own commit; workflow_dispatch checks against master.
+      - name: New migrations made by dotnet ef migrations add
+        env:
+          BASE: ${{ github.event_name == 'push' && github.event.before || 'origin/master' }}
+        run: |
+          set -euo pipefail
+          status=0
+          for project in SqlServer Postgres Sqlite; do
+            node .github/scripts/check-migrations.mjs --dir "GrifballWebApp.Migrations.$project/Migrations" --base "$BASE" || status=1
+          done
+          exit "$status"

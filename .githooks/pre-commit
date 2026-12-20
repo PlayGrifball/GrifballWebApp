@@ -1,0 +1,20 @@
+#!/bin/sh
+# Refuses a commit that adds an EF Core migration not made by `dotnet ef migrations add` (no Designer file, an id dated
+# after now, or one sorting before an existing migration), in any of the three migrations projects. CI (the Migrations
+# workflow) runs the same check. Turn it on once per clone:
+#   git config core.hooksPath .githooks
+# Merge commits are left to CI: the merge base, not the branch, decides what is new there.
+root="$(git rev-parse --show-toplevel)" || exit 1
+if [ -f "$(git rev-parse --git-path MERGE_HEAD)" ]; then
+  exit 0
+fi
+if ! command -v node >/dev/null 2>&1; then
+  echo "pre-commit: node is not installed, so new migrations were not checked (CI still checks them)" >&2
+  exit 0
+fi
+status=0
+for dir in GrifballWebApp.Migrations.SqlServer/Migrations GrifballWebApp.Migrations.Postgres/Migrations \
+  GrifballWebApp.Migrations.Sqlite/Migrations; do
+  node "$root/.github/scripts/check-migrations.mjs" --dir "$dir" --staged || status=1
+done
+exit $status
