@@ -699,6 +699,24 @@ ConnectionStrings__GrifballWebApp="Data Source=design.db" dotnet ef migrations a
 `dotnet ef database update`, `migrations remove` and `migrations script` take the same `--project` and
 `--startup-project`.
 
+Only `dotnet ef migrations add` makes a migration: never write one (or its ID) by hand. Editing the generated `Up`/`Down`
+body is fine. The "Migrations made by the EF tool" check (`.github/workflows/migrations.yml`, on pull requests and pushes
+to master) runs `.github/scripts/check-migrations.mjs` on each project's migrations added since the merge base with
+master, and fails when one:
+
+- has no `.Designer.cs`, or one without its `[Migration("<id>")]` attribute or a `BuildTargetModel` that builds the model
+  (in code, not in comments);
+- has an ID that isn't a `yyyyMMddHHmmss` time, or is dated more than an hour (clock skew) after the commit that added it;
+- sorts before a migration that was there already, or before a new one committed earlier;
+- or when a migration that was there is gone.
+
+Migrations already on master are not checked. The same check runs before each commit if you turn on the repository's
+hooks, once per clone (it needs node; merge commits are left to CI):
+```sh
+git config core.hooksPath .githooks
+```
+Its tests: `node --test .github/scripts/tests/check-migrations.test.mjs`.
+
 Never edit, delete, rename or regenerate a migration that is already on master (its `.cs` or `.Designer.cs`; the
 `GrifballContextModelSnapshot.cs` files are expected to change): databases apply a migration's ID once and never again.
 Add a new migration instead. The "Master migrations unchanged" check (`.github/workflows/migrations.yml`) fails any PR

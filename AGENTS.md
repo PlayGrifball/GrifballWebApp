@@ -67,6 +67,9 @@ To run the app without any credentials (Discord, OAuth, Halo), set `Preview:Enab
 - **Never edit, delete, rename or regenerate a migration that is already on master.** Add a new one. The snapshot
   files are expected to change. The "Master migrations unchanged" check fails a PR that does. A PR's own new
   migrations can be regenerated freely.
+- **Make migrations only with `dotnet ef migrations add`**, never by hand and never with a picked ID; editing the
+  generated `Up`/`Down` is fine. The "Migrations made by the EF tool" check fails a migration without its Designer
+  file or dated after its commit ([docs/database.md](docs/database.md#migrations)).
 
 ### Tests
 
