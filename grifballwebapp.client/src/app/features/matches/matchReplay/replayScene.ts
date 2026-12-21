@@ -98,10 +98,11 @@ const followSpartan = [3.2, 6.5] as const;
 /** How fast the keys fly the camera, in meters a second. */
 const flySpeed = 14;
 /**
- * A Spartan's textures are kept at most this large a side. On a desktop, the light model's whole atlas (1024): seen up
- * close, 256 left each armor piece a smear. A phone shares its little graphics memory with eight of them.
+ * A Spartan's textures are kept at most this large a side. On a desktop, the light model's whole atlas (2048, up to 512
+ * px an armor piece): eight of them take about 680 MB of graphics memory. A phone shares its little graphics memory
+ * with eight of them.
  */
-const spartanTexture = 1024;
+const spartanTexture = 2048;
 /**
  * The largest side of a picture of the real court, in pixels: on a desktop, all the render service bakes (1024 for what
  * stands near the court); on a phone, 256.
