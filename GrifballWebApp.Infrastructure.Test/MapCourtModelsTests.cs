@@ -276,7 +276,7 @@ public class MapCourtModelsTests : SqliteContextFixture
             Assert.That(tooSoon.Requested, Is.Zero, "Waits for its retry time");
             Assert.That(retried.Requested, Is.EqualTo(1));
             Assert.That((model.State, model.RenderID, model.Error), Is.EqualTo((MapCourtModelState.Rendering, "render-2", (string?)null)));
-            Assert.That(_maps.Asked, Has.Count.EqualTo(2), "The map's file is fetched again for the new job");
+            Assert.That(_maps.Asked, Has.Count.EqualTo(1), "The new job sends the map's kept file: Halo is not asked again");
         }
     }
 
