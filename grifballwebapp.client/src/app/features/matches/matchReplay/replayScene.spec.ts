@@ -1284,14 +1284,14 @@ describe('with the game\'s own clips', () => {
   };
 
   for (const { screen, width, kept } of [
-    { screen: 'a desktop', width: 1200, kept: 1024 },
+    { screen: 'a desktop', width: 1200, kept: 2048 },
     { screen: 'a phone', width: 390, kept: 128 },
   ]) {
     it(`keeps a Spartan's pictures at most ${kept} on ${screen}: a desktop shows the light model's whole atlas`, async () => {
       spyOnProperty(window, 'innerWidth').and.returnValue(width);
       const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
 
-      expect(await scene.spartan(0, texturedTriangle(2048))).toBeTrue();
+      expect(await scene.spartan(0, texturedTriangle(4096))).toBeTrue();
 
       expect(firstPicture(named('player-0')).image.width).toBe(kept);
       scene.dispose();
