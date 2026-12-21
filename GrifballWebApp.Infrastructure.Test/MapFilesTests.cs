@@ -117,6 +117,26 @@ public class MapFilesTests : SqliteContextFixture
         }
     }
 
+    [Test]
+    public void GetAsync_Should_FailAsTheDatabaseDoes_When_SavingFailsAndNoRunKeptTheMap()
+    {
+        // The database's own failure, not another run's copy: it is not swallowed
+        using var failing = new GrifballContext(new DbContextOptionsBuilder<GrifballContext>()
+            .UseGrifballDatabase(DatabaseProvider.Sqlite, ConnectionString).AddInterceptors(new FailingSave()).Options);
+        var maps = new MapFiles(failing, _storage, _time);
+
+        Assert.That(() => maps.GetAsync(Asset, Version, 100, CancellationToken.None), Throws.InstanceOf<DbUpdateException>());
+        Assert.That(Context.MapFiles.Count(), Is.Zero);
+    }
+
+    /// <summary>A database that refuses every save.</summary>
+    private sealed class FailingSave : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+    {
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> SavingChangesAsync(
+            Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken cancellationToken = default) =>
+            throw new DbUpdateException("the database is down");
+    }
+
     /// <summary>Halo's storage, slow: while it answers, another run keeps the same map.</summary>
     private sealed class RacingStorage(MapFilesTests test) : IFilmChunkDownloader
     {
