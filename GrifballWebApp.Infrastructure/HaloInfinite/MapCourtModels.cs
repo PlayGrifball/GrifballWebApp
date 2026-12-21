@@ -90,7 +90,7 @@ public sealed class MapCourtModelsReport
 /// </summary>
 public sealed class MapCourtModelSource(
     GrifballContext context,
-    IFilmChunkDownloader downloader,
+    MapFiles maps,
     ICourtRenderer renderer,
     CourtWaits waits,
     IOptions<MatchFilmsOptions> options,
@@ -259,12 +259,12 @@ public sealed class MapCourtModelSource(
         context.ChangeTracker.Clear();
     }
 
-    /// <summary>A map's file from Halo's map storage; null (logged) when it can't be fetched.</summary>
+    /// <summary>A map's file, kept or from Halo's map storage (<see cref="MapFiles"/>); null (logged) when it can't be fetched.</summary>
     private async Task<byte[]?> FetchMapAsync(Guid assetID, Guid versionID, CancellationToken ct)
     {
         try
         {
-            return await downloader.DownloadMapAsync(assetID, versionID, _options.MaxMapBytes, ct);
+            return await maps.GetAsync(assetID, versionID, _options.MaxMapBytes, ct);
         }
         catch (Exception e) when (e is InvalidOperationException or HttpRequestException or IOException || (e is OperationCanceledException && !ct.IsCancellationRequested))
         {

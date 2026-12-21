@@ -96,6 +96,16 @@ public class MapCourtModelFileConfiguration : IEntityTypeConfiguration<MapCourtM
     }
 }
 
+public class MapFileConfiguration : IEntityTypeConfiguration<MapFile>
+{
+    public void Configure(EntityTypeBuilder<MapFile> entity)
+    {
+        // A version's whole file, kept once and never changed: no history kept
+        entity.ToTable("MapFiles", "Infinite");
+        entity.HasKey(e => new { e.MapAssetID, e.MapVersionID });
+    }
+}
+
 public class SpartanClipsConfiguration : IEntityTypeConfiguration<SpartanClips>
 {
     /// <summary>A state the clips know (<see cref="SpartanClipsState"/>).</summary>

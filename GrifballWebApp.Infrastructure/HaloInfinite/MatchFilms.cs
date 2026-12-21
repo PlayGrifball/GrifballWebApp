@@ -362,6 +362,7 @@ public sealed class MatchFilmSource(
     GrifballContext context,
     IHaloInfiniteClient halo,
     IFilmChunkDownloader downloader,
+    MapFiles maps,
     IFilmDecoder decoder,
     CourtWaits waits,
     IOptions<MatchFilmsOptions> options,
@@ -652,13 +653,13 @@ public sealed class MatchFilmSource(
         }
     }
 
-    /// <summary>A map's court, from its file in Halo's map storage; null (logged) when it can't be fetched or read.</summary>
+    /// <summary>A map's court, from its file (kept, or from Halo's map storage: <see cref="MapFiles"/>); null (logged) when it can't be fetched or read.</summary>
     private async Task<string?> ReadCourtAsync(Guid assetID, Guid versionID, CancellationToken ct)
     {
         byte[] file;
         try
         {
-            file = await downloader.DownloadMapAsync(assetID, versionID, _options.MaxMapBytes, ct);
+            file = await maps.GetAsync(assetID, versionID, _options.MaxMapBytes, ct);
         }
         catch (Exception e) when (e is InvalidOperationException or HttpRequestException or IOException || (e is OperationCanceledException && !ct.IsCancellationRequested))
         {
