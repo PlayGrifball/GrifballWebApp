@@ -40,9 +40,9 @@ curl -X POST https://grifball.xyz/api/spartan/requeue -H "Authorization: Bearer 
   -H "Content-Type: application/json" -d '{}'
 ```
 
-It answers `{"queued": n}`. `missingFile` is one of the render's file names (`glb`, `glb-lite`, `fp-arms`, `stance-body`, `stance-head`,
+It answers `{"queued": n}`. `missingFile` is one of the render's file names (`glb`, `glb-lite`, `glb-phone`, `fp-arms`, `stance-body`, `stance-head`,
 `neutral-body`, `neutral-head`); any other is a 400, and it can be left out (`{}`). A file only a render with a stance makes
-(`glb-lite`, `stance-body`, `stance-head`) is asked of the renders that have one: a render without a stance makes `glb`, `fp-arms` (the first-person arms, which every render makes) and
+(`glb-lite`, `glb-phone`, `stance-body`, `stance-head`) is asked of the renders that have one: a render without a stance makes `glb`, `fp-arms` (the first-person arms, which every render makes) and
 the neutral pictures only, so asking it again would remake it to the same files. Only renders that are done change: each goes back to waiting, with its
 loadout key cleared (so the files are made anew even for an unchanged Spartan) and marked as the job's own request, so
 `spartan-render` makes them in the background, behind what people ask for, `SpartanRender:UsersPerRun` users a run. Those

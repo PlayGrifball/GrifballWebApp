@@ -113,6 +113,7 @@ public class SpartanRenderTests : SqliteContextFixture
               {"id":"set1","state":"done","items":[
                {"name":"glb","state":"done","output":"glb","url":"/sets/set1/glb"},
                {"name":"glb-lite","state":"done","output":"glb","url":"/sets/set1/glb-lite"},
+               {"name":"glb-phone","state":"done","output":"glb","url":"/sets/set1/glb-lite?phone=true"},
                {"name":"fp-arms","state":"done","output":"glb","url":"/sets/set1/fp-arms"},
                {"name":"stance-body","state":"done","output":"png","url":"/sets/set1/stance-body"},
                {"name":"stance-head","state":"done","output":"png","url":"/sets/set1/stance-head"},
@@ -345,7 +346,7 @@ public class SpartanRenderTests : SqliteContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That(report.Done, Is.EqualTo(1));
-            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(7));
+            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(8), "with the phone copy");
             Assert.That(_service.Loadouts.Single(), Does.Contain("\"stance\":77").And.Contain("\"core\":\"Mark VII\""));
             Assert.That((await Context.UserSpartanFiles.AsNoTracking().SingleAsync(f => f.UserId == userId && f.Name == "glb")).ContentType, Is.EqualTo("model/gltf-binary"));
             Assert.That((await RenderOf(userId)).State, Is.EqualTo(UserSpartanRenderState.Done));
@@ -558,7 +559,7 @@ public class SpartanRenderTests : SqliteContextFixture
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(7));
+            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(8), "with the phone copy");
             Assert.That(_service.Loadouts.Single(), Does.Contain("\"helmet\":\"Aviator\"").And.Contain("\"stance\":77"));
         }
     }
@@ -605,7 +606,7 @@ public class SpartanRenderTests : SqliteContextFixture
             Assert.That(report.Done, Is.EqualTo(1));
             Assert.That(_service.Requests, Is.Empty);
             Assert.That((await RenderOf(userId)).State, Is.EqualTo(UserSpartanRenderState.Done));
-            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(7));
+            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(8), "with the phone copy");
         }
     }
 
@@ -704,7 +705,7 @@ public class SpartanRenderTests : SqliteContextFixture
         {
             Assert.That((report.Marked, report.Done), Is.EqualTo((1, 1)));
             Assert.That((await RenderOf(userId)).State, Is.EqualTo(UserSpartanRenderState.Done));
-            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(7));
+            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(8), "with the phone copy");
         }
     }
 
@@ -806,7 +807,7 @@ public class SpartanRenderTests : SqliteContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That((answered.Done, answered.Retrying), Is.EqualTo((1, 0)));
-            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(7));
+            Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(8), "with the phone copy");
             Assert.That((render.State, render.Error), Is.EqualTo((UserSpartanRenderState.Done, (string?)null)));
         }
     }

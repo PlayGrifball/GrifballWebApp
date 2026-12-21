@@ -56,6 +56,23 @@ public class MapCourtModelAggregateTests
     }
 
     [Test]
+    public void Finish_Should_KeepThePhoneCopy_AndAModelMadeAgainWithoutOneHasNone()
+    {
+        var model = Requested();
+
+        model.Finish(Now.AddMinutes(1), [1, 2, 3], 169, 12, [9]);
+        var phone = model.File!.PhoneContent;
+        model.RequestAgain(Now.AddDays(1), "render-2", "v9 radius 1");
+        model.Finish(Now.AddDays(1), [4, 5], 169, 12);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(phone, Is.EqualTo(new byte[] { 9 }));
+            Assert.That((model.File.Content, model.File.PhoneContent), Is.EqualTo((new byte[] { 4, 5 }, (byte[]?)null)), "no stale copy of the old model");
+        }
+    }
+
+    [Test]
     public void Finish_Should_Throw_When_TheModelIsNotOne()
     {
         var model = Requested();
@@ -66,6 +83,7 @@ public class MapCourtModelAggregateTests
             Assert.That(() => model.Finish(Now, null!, 1, 0), Throws.ArgumentNullException);
             Assert.That(() => model.Finish(Now, [1], -1, 0), Throws.InstanceOf<ArgumentOutOfRangeException>());
             Assert.That(() => model.Finish(Now, [1], 1, -1), Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(() => model.Finish(Now, [1], 1, 0, []), Throws.ArgumentException, "An empty phone copy");
             Assert.That(model.State, Is.EqualTo(MapCourtModelState.Rendering), "Left as it was");
         }
     }

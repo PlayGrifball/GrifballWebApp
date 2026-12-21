@@ -59,20 +59,22 @@ public class MapCourtModel
 
     public MapCourtModelFile? File { get; private set; }
 
-    /// <summary>The model the render service made (<paramref name="content"/>: a GLB).</summary>
-    public void Finish(DateTime now, byte[] content, int placed, int skipped)
+    /// <summary>The model the render service made (<paramref name="content"/>: a GLB), and its phone copy when it made one.</summary>
+    public void Finish(DateTime now, byte[] content, int placed, int skipped, byte[]? phoneContent = null)
     {
         RequireRendering();
         ArgumentNullException.ThrowIfNull(content);
         if (content.Length == 0)
             throw new ArgumentException("A model has content", nameof(content));
+        if (phoneContent is { Length: 0 })
+            throw new ArgumentException("A phone copy has content", nameof(phoneContent));
         ArgumentOutOfRangeException.ThrowIfNegative(placed);
         ArgumentOutOfRangeException.ThrowIfNegative(skipped);
         // A model made again keeps its file's row: only what is in it changes
         if (File is null)
-            File = new MapCourtModelFile(this, content);
+            File = new MapCourtModelFile(this, content, phoneContent);
         else
-            File.Replace(content);
+            File.Replace(content, phoneContent);
         State = MapCourtModelState.Done;
         RenderedAt = now;
         RetryAfter = null;
@@ -150,20 +152,31 @@ public class MapCourtModelFile
     /// <summary>For EF.</summary>
     private MapCourtModelFile() { }
 
-    internal MapCourtModelFile(MapCourtModel model, byte[] content)
+    internal MapCourtModelFile(MapCourtModel model, byte[] content, byte[]? phoneContent)
     {
         Model = model;
         MapAssetID = model.MapAssetID;
         MapVersionID = model.MapVersionID;
         Content = content;
+        PhoneContent = phoneContent;
     }
 
     public Guid MapAssetID { get; private set; }
     public Guid MapVersionID { get; private set; }
     public byte[] Content { get; private set; } = [];
+    /// <summary>
+    /// The model's phone copy (a GLB): the same court, its pictures already as small as a phone keeps them, so a phone
+    /// never downloads or decodes the large ones. Null when the render service made none (an older one, or its step
+    /// failed): a phone is then given <see cref="Content"/>.
+    /// </summary>
+    public byte[]? PhoneContent { get; private set; }
 
     public MapCourtModel Model { get; private set; } = null!;
 
     /// <summary>The model made again: its new file in place of the old.</summary>
-    internal void Replace(byte[] content) => Content = content;
+    internal void Replace(byte[] content, byte[]? phoneContent)
+    {
+        Content = content;
+        PhoneContent = phoneContent;
+    }
 }

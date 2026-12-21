@@ -11,6 +11,7 @@ import { RequestBuilder } from '../../request-builder';
 export interface GetMapCourtModel$Params {
   mapAssetID: string;
   mapVersionID: string;
+  phone?: boolean;
 }
 
 export function getMapCourtModel(http: HttpClient, rootUrl: string, params: GetMapCourtModel$Params, context?: HttpContext): Observable<StrictHttpResponse<Blob>> {
@@ -18,6 +19,7 @@ export function getMapCourtModel(http: HttpClient, rootUrl: string, params: GetM
   if (params) {
     rb.path('mapAssetID', params.mapAssetID, {});
     rb.path('mapVersionID', params.mapVersionID, {});
+    rb.query('phone', params.phone, {});
   }
 
   return http.request(

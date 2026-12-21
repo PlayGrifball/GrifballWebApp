@@ -44,6 +44,8 @@ public class MapCourtModelsTests : SqliteContextFixture
         public string? NextID { get; set; } = "render-1";
         public Func<string, CourtRenderStatus> Status { get; set; } = _ => new CourtRenderStatus(CourtRenderState.Pending);
         public Func<string, byte[]> File { get; set; } = _ => [0x67, 0x6C, 0x54, 0x46];
+        /// <summary>The phone copy of a job's model: none by default (a service older than the copies).</summary>
+        public Func<string, byte[]?> PhoneFile { get; set; } = _ => null;
 
         /// <summary>Set: the render service refuses the map file.</summary>
         public string? Refuses { get; set; }
@@ -60,6 +62,8 @@ public class MapCourtModelsTests : SqliteContextFixture
         public Task<CourtRenderStatus> GetAsync(string renderID, CancellationToken ct) => Task.FromResult(Status(renderID));
 
         public Task<byte[]> FileAsync(string renderID, CancellationToken ct) => Task.FromResult(File(renderID));
+
+        public Task<byte[]?> PhoneFileAsync(string renderID, CancellationToken ct) => Task.FromResult(PhoneFile(renderID));
     }
 
     private readonly Maps _maps = new();
@@ -133,6 +137,61 @@ public class MapCourtModelsTests : SqliteContextFixture
             Assert.That((idle.Requested, idle.Finished, idle.Failed), Is.EqualTo((0, 0, 0)), "Nothing left to do");
             Assert.That(_renderer.Submitted, Has.Count.EqualTo(1));
         }
+    }
+
+    [Test]
+    public async Task RunAsync_Should_KeepThePhoneCopy_AndAPhoneIsGivenIt_When_TheRenderServiceMadeOne()
+    {
+        await AddReplayAsync(Asset, Version);
+        await Source().RunAsync();
+        _renderer.Status = _ => new CourtRenderStatus(CourtRenderState.Done, Placed: 169, Skipped: 12);
+        _renderer.PhoneFile = _ => [0x67, 0x6C, 0x54, 0x46, 0x50];
+
+        await Source().RunAsync();
+
+        var files = new CourtModelFiles(Context);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await ModelAsync()).File!.PhoneContent, Is.EqualTo(new byte[] { 0x67, 0x6C, 0x54, 0x46, 0x50 }));
+            Assert.That(await ReadAsync(files, phone: true), Is.EqualTo(new byte[] { 0x67, 0x6C, 0x54, 0x46, 0x50 }));
+            Assert.That(await ReadAsync(files, phone: false), Is.EqualTo(new byte[] { 0x67, 0x6C, 0x54, 0x46 }));
+        }
+    }
+
+    [Test]
+    public async Task RunAsync_Should_GiveAPhoneTheModelItself_When_ThereIsNoCopyOrTheCopyIsTheModelOrItCannotBeFetched()
+    {
+        foreach (var (phone, why) in new (Func<string, byte[]?>, string)[]
+        {
+            (_ => null, "none made"),
+            // A service older than the copies gives the court itself: not kept twice
+            (_ => [0x67, 0x6C, 0x54, 0x46], "the court itself"),
+            (_ => throw new HttpRequestException("down"), "the copy could not be fetched: the model is still kept"),
+        })
+        {
+            var asset = Guid.NewGuid();
+            await AddReplayAsync(asset, Version);
+            _renderer.Status = _ => new CourtRenderStatus(CourtRenderState.Pending);
+            await Source().RunAsync();
+            _renderer.Status = _ => new CourtRenderStatus(CourtRenderState.Done);
+            _renderer.PhoneFile = phone;
+
+            await Source().RunAsync();
+
+            var model = await Context.MapCourtModels.AsNoTracking().Include(m => m.File).SingleAsync(m => m.MapAssetID == asset);
+            Assert.That((model.State, model.File!.PhoneContent), Is.EqualTo((MapCourtModelState.Done, (byte[]?)null)), why);
+            Assert.That(await ReadAsync(new CourtModelFiles(Context), phone: true, asset), Is.EqualTo(new byte[] { 0x67, 0x6C, 0x54, 0x46 }), why);
+        }
+    }
+
+    private static async Task<byte[]?> ReadAsync(CourtModelFiles files, bool phone, Guid? asset = null)
+    {
+        await using var model = await files.OpenAsync(asset ?? Asset, Version, phone, CancellationToken.None);
+        if (model is null)
+            return null;
+        using var copy = new MemoryStream();
+        await model.Content.CopyToAsync(copy);
+        return copy.ToArray();
     }
 
     [Test]
@@ -227,19 +286,19 @@ public class MapCourtModelsTests : SqliteContextFixture
         await AddReplayAsync(Asset, Version);
         await Source().RunAsync();
         var files = new CourtModelFiles(Context);
-        var rendering = await files.OpenAsync(Asset, Version, CancellationToken.None);
+        var rendering = await files.OpenAsync(Asset, Version, false, CancellationToken.None);
         _renderer.Status = _ => new CourtRenderStatus(CourtRenderState.Done);
         _renderer.File = _ => [.. Enumerable.Range(0, 100_000).Select(i => (byte)i)];
         await Source().RunAsync();
 
         byte[] read;
-        await using (var model = await files.OpenAsync(Asset, Version, CancellationToken.None))
+        await using (var model = await files.OpenAsync(Asset, Version, false, CancellationToken.None))
         {
             using var copy = new MemoryStream();
             await model!.Content.CopyToAsync(copy);
             read = copy.ToArray();
         }
-        var other = await files.OpenAsync(Guid.NewGuid(), Version, CancellationToken.None);
+        var other = await files.OpenAsync(Guid.NewGuid(), Version, false, CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {
@@ -479,7 +538,7 @@ public class MapCourtModelsTests : SqliteContextFixture
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            Requests.Add((request.Method, request.RequestUri!.AbsolutePath, request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken)));
+            Requests.Add((request.Method, request.RequestUri!.PathAndQuery, request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken)));
             return answer(request);
         }
     }
@@ -618,6 +677,20 @@ public class MapCourtModelsTests : SqliteContextFixture
         {
             Assert.That(Convert.ToHexString(bytes), Is.EqualTo("676C5446"));
             Assert.That(server.Requests.Single().Path, Is.EqualTo("/courts/abc/file"));
+        }
+    }
+
+    [Test]
+    public async Task HttpCourtRenderer_Should_AskForThePhoneCopy_ByTheFilesPhoneQuery()
+    {
+        var server = new Server(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([0x67, 0x6C, 0x54, 0x46, 0x50]) });
+
+        var bytes = await Http(server).PhoneFileAsync("abc", CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Convert.ToHexString(bytes!), Is.EqualTo("676C544650"));
+            Assert.That(server.Requests.Single().Path, Is.EqualTo("/courts/abc/file?phone=true"));
         }
     }
 

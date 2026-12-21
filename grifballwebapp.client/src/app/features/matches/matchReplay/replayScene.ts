@@ -1,7 +1,7 @@
 import { inject, InjectionToken } from '@angular/core';
 import { AppLog } from '@core/telemetry/appLog';
 import { HudColors } from '@shared/charts/hudColors';
-import { applyEnergySwords, boundsOf, keepInView, PHONE_WIDTH, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
+import { applyEnergySwords, boundsOf, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
 import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
 import { Gait, gaitAt } from './replayGait';
@@ -119,11 +119,6 @@ const spartanTextureOnPhone = 128;
  * for a desktop (up to 4096), so a phone's graphics memory holds what it did.
  */
 const armsTextureOnPhone = 2048;
-/**
- * Whether to keep a phone's pictures: a narrow screen, or one used by touch whatever its width (a phone held sideways is
- * past PHONE_WIDTH, and a tablet has a phone's graphics memory more than a desktop's).
- */
-const onPhone = (): boolean => window.innerWidth < PHONE_WIDTH || window.matchMedia('(pointer: coarse)').matches;
 
 /**
  * A film position (feet; x and y the ground, z up) as a scene position (meters; y up, the film's +y into the screen).

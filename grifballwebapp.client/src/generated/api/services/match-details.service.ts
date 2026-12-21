@@ -106,6 +106,8 @@ export class MatchDetailsService extends BaseService {
    * y up, z the film's y turned about. 404 for a map without one. A map's version never changes but its model can be
    * made again (a newer render service), so it carries an ETag (when it was made) and is asked about again after a
    * few minutes: a browser that has it is told so without the file being read, and a new one reaches every viewer.
+   * With ?phone=true, the model's phone copy: its pictures already as small as a phone keeps them (the model itself
+   * for one made before there were copies).
    *
    *
    *
@@ -124,6 +126,8 @@ export class MatchDetailsService extends BaseService {
    * y up, z the film's y turned about. 404 for a map without one. A map's version never changes but its model can be
    * made again (a newer render service), so it carries an ETag (when it was made) and is asked about again after a
    * few minutes: a browser that has it is told so without the file being read, and a new one reaches every viewer.
+   * With ?phone=true, the model's phone copy: its pictures already as small as a phone keeps them (the model itself
+   * for one made before there were copies).
    *
    *
    *

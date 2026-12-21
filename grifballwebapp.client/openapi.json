@@ -6810,7 +6810,7 @@
         "tags": [
           "MatchDetails"
         ],
-        "summary": "The 3D model (a GLB) of the court a map's version is, for the replay's theater view: in meters, x the film's x,\ny up, z the film's y turned about. 404 for a map without one. A map's version never changes but its model can be\nmade again (a newer render service), so it carries an ETag (when it was made) and is asked about again after a\nfew minutes: a browser that has it is told so without the file being read, and a new one reaches every viewer.",
+        "summary": "The 3D model (a GLB) of the court a map's version is, for the replay's theater view: in meters, x the film's x,\ny up, z the film's y turned about. 404 for a map without one. A map's version never changes but its model can be\nmade again (a newer render service), so it carries an ETag (when it was made) and is asked about again after a\nfew minutes: a browser that has it is told so without the file being read, and a new one reaches every viewer.\nWith ?phone=true, the model's phone copy: its pictures already as small as a phone keeps them (the model itself\nfor one made before there were copies).",
         "operationId": "GetMapCourtModel",
         "parameters": [
           {
@@ -6829,6 +6829,14 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "phone",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
             }
           }
         ],

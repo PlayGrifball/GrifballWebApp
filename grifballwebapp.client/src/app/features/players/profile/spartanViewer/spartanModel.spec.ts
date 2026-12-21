@@ -1,5 +1,5 @@
 import { AppLog } from '@core/telemetry/appLog';
-import { boundsOf, FACING_CAMERA, PHONE_WIDTH, releaseDecodedPictures, sharpenTextures, shrinkTextures, textureMegabytes, textureSize } from './spartanModel';
+import { boundsOf, FACING_CAMERA, onPhone, PHONE_WIDTH, phoneCopy, releaseDecodedPictures, sharpenTextures, shrinkTextures, textureMegabytes, textureSize } from './spartanModel';
 
 describe('FACING_CAMERA', () => {
   it('turns a model\'s front (+x) to the camera (+z)', async () => {
@@ -225,5 +225,21 @@ describe('releaseDecodedPictures', () => {
 
     expect(() => map.onUpdate?.(map)).not.toThrow();
     expect(map.image).toBe(canvas);
+  });
+});
+
+describe('onPhone and phoneCopy', () => {
+  it('takes a narrow screen, or one used by touch whatever its width, for a phone', () => {
+    const width = spyOnProperty(window, 'innerWidth').and.returnValue(PHONE_WIDTH - 1);
+    expect(onPhone()).toBeTrue();
+    width.and.returnValue(1200);
+    expect(onPhone()).toBeFalse();
+    spyOn(window, 'matchMedia').and.callFake(query => ({ matches: query === '(pointer: coarse)' }) as MediaQueryList);
+    expect(onPhone()).toBeTrue();
+  });
+
+  it('asks for the phone copy of a model by its address', () => {
+    expect(phoneCopy('/api/maps/a/b/court-model')).toBe('/api/maps/a/b/court-model?phone=true');
+    expect(phoneCopy('/api/maps/a/b/court-model?v=1')).toBe('/api/maps/a/b/court-model?v=1&phone=true');
   });
 });
