@@ -88,7 +88,7 @@ describe('MatchReplayStore', () => {
     ]);
   });
 
-  it('gives a phone a render's phone copy, whose pictures are as small as a phone keeps them, else its light model', async () => {
+  it('gives a phone a render\'s phone copy, whose pictures are as small as a phone keeps them, else its light model', async () => {
     spyOn(window, 'matchMedia').and.callFake(query => ({ matches: query === '(pointer: coarse)' }) as MediaQueryList);
     store.spartanUsers.use(signal([{ xuid: '1', userID: 7 }, { xuid: '2', userID: 8 }]));
     TestBed.tick();

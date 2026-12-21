@@ -617,7 +617,7 @@ describe('MatchReplayComponent', () => {
     expect(scenes[1].court.calls.allArgs()).toEqual([['/api/maps/a/b/court-model']]);
   });
 
-  it('asks a phone for the court's phone copy: its pictures already as small as a phone keeps them', async () => {
+  it('asks a phone for the court\'s phone copy: its pictures already as small as a phone keeps them', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(390);
     fixture.componentRef.setInput('courtModel', '/api/maps/a/b/court-model');
     await load();
