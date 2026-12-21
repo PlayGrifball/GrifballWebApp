@@ -130,7 +130,7 @@ public class MapFilesTests : SqliteContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That(bytes, Is.EqualTo(new byte[] { 1, 2, 3 }));
-            Assert.That(Context.MapFiles.Count(), Is.Zero);
+            Assert.That(await Context.MapFiles.CountAsync(), Is.Zero);
             Assert.That(failing.ChangeTracker.Entries<MapFile>(), Is.Empty);
         }
     }
