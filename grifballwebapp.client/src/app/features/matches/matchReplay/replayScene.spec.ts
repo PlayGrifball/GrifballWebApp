@@ -1334,6 +1334,41 @@ describe('with the game\'s own clips', () => {
     });
   }
 
+  it('keeps a Spartan\'s 2048 atlas on a desktop exactly as it came: not scaled again', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1200);
+    const scale = spyOn(window, 'createImageBitmap').and.callThrough();
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+
+    expect(await scene.spartan(0, texturedTriangle(2048))).toBeTrue();
+
+    expect(firstPicture(named('player-0')).image.width).toBe(2048);
+    // The loader decodes it; nothing resizes it
+    expect(scale.calls.all().some(call => (call.args[1] as ImageBitmapOptions | undefined)?.resizeWidth !== undefined)).toBeFalse();
+    scene.dispose();
+  });
+
+  it('keeps a Spartan\'s pictures at 1024 on a desktop that says it has little memory: eight 2048 atlases would not fit', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1200);
+    spyOnProperty(navigator as Navigator & { deviceMemory: number }, 'deviceMemory').and.returnValue(4);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+
+    expect(await scene.spartan(0, texturedTriangle(4096))).toBeTrue();
+
+    expect(firstPicture(named('player-0')).image.width).toBe(1024);
+    scene.dispose();
+  });
+
+  it('keeps a Spartan\'s pictures at 1024 on a desktop whose GPU takes no picture over 2048', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1200);
+    const small: FakeGraphics['graphics'] = async (THREE, canvas) => ({ ...await graphics(THREE, canvas), gpu: { name: 'small', maxTextureSize: 2048 } });
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), small);
+
+    expect(await scene.spartan(0, texturedTriangle(4096))).toBeTrue();
+
+    expect(firstPicture(named('player-0')).image.width).toBe(1024);
+    scene.dispose();
+  });
+
   it('draws the Spartans\' and the real court\'s pictures as sharp at a slant as the GPU allows', async () => {
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
 
