@@ -69,7 +69,7 @@ public class MapCourtModelsTests : SqliteContextFixture
     private readonly CourtWaits _waits = new();
 
     private MapCourtModelSource Source() =>
-        new(Context, _maps, _renderer, _waits, Options.Create(_options), _time, NullLogger<MapCourtModelSource>.Instance);
+        new(Context, new MapFiles(Context, _maps, _time), _renderer, _waits, Options.Create(_options), _time, NullLogger<MapCourtModelSource>.Instance);
 
     /// <summary>A match with a decoded replay on the map, with its court when <paramref name="court"/>.</summary>
     private async Task AddReplayAsync(Guid? asset, Guid? version, bool court = true)

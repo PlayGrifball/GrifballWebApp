@@ -106,7 +106,7 @@ public class MatchFilmsTests : SqliteContextFixture
     private int _games;
 
     private MatchFilmSource Source() =>
-        new(Context, _halo, _storage, _decoder, _waits, Options.Create(_options), _time, NullLogger<MatchFilmSource>.Instance);
+        new(Context, _halo, _storage, new MapFiles(Context, _storage, _time), _decoder, _waits, Options.Create(_options), _time, NullLogger<MatchFilmSource>.Instance);
 
     [SetUp]
     public async Task SeedSeasonMatch()
@@ -588,7 +588,7 @@ public class MatchFilmsTests : SqliteContextFixture
 
         var noCourtExport = Substitute.For<ICourtRenderer>();
         noCourtExport.SubmitAsync(default!, default).ReturnsForAnyArgs((string?)null);
-        var models = new MapCourtModelSource(Context, _storage, noCourtExport, _waits, Options.Create(_options), _time, NullLogger<MapCourtModelSource>.Instance);
+        var models = new MapCourtModelSource(Context, new MapFiles(Context, _storage, _time), noCourtExport, _waits, Options.Create(_options), _time, NullLogger<MapCourtModelSource>.Instance);
         await new MatchFilmJob(Source(), models).Execute(context);
 
         var report = context.Result as JobRunReport;
