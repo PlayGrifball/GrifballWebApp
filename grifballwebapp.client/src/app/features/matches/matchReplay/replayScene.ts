@@ -106,6 +106,11 @@ const spartanTexture = 1024;
 const courtTexture = 512;
 const courtTextureOnPhone = 256;
 const spartanTextureOnPhone = 128;
+/**
+ * The first-person arms' atlas on a phone, at most this large a side: what the arms took before they were baked sharper
+ * for a desktop (up to 4096), so a phone's graphics memory holds what it did.
+ */
+const armsTextureOnPhone = 2048;
 
 /**
  * A film position (feet; x and y the ground, z up) as a scene position (meters; y up, the film's +y into the screen).
@@ -221,7 +226,11 @@ export const createReplayScene = async (
   const flat = (color: string, opacity = 1) => keep(new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0, transparent: opacity < 1, opacity }));
 
   // Through a player's eyes, their own arms, drawn over the court and lit as it is (its sky's light and its sun)
-  const firstPerson = createFirstPersonArms(THREE, url => loadModel(url), log);
+  const firstPerson = createFirstPersonArms(THREE, async url => {
+    const gltf = await loadModel(url);
+    if (window.innerWidth < PHONE_WIDTH) await shrinkTextures(THREE, gltf.scene, armsTextureOnPhone, log);
+    return gltf;
+  }, log);
   firstPerson.scene.environment = scene.environment;
   const armsSky = new THREE.HemisphereLight(HEMISPHERE_SKY, HEMISPHERE_GROUND, HEMISPHERE_INTENSITY);
   const armsSun = new THREE.DirectionalLight(0xffffff, 0);
