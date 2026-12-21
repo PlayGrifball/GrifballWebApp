@@ -160,7 +160,7 @@ public class DatabaseProviderUnitTests
     // without end: the outbox (sent messages deleted after their retention), the historical import's jobs (a heartbeat
     // every few seconds) and their reviews (deleted with them), its sources (each refresh stamps every one), their
     // snapshots (whole downloaded files) and its provenance (each run replaces the rows it read), the XUID lookups (a retry queue), the gamertag checks (every refresh restamps every account), the chat's monthly spend (every paid reply
-    // adds to it), the stat flags (#548: re-running the checks rewrites a game's open ones in place), and the blog's images (whole files that never change). A new table
+    // adds to it), the stat flags (#548: re-running the checks rewrites a game's open ones in place), the blog's images (whole files that never change), and the map files Halo gave (whole files kept once, never changed). A new table
     // gets history unless it joins them here.
     [Test]
     public void EveryTable_KeepsHistory_ButTheBackgroundJobsBookkeeping()

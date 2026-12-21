@@ -22,12 +22,12 @@ The `match-films` job ([Background jobs](jobs.md)) does every step.
    replay file it writes, compressed (Brotli).
 
 3. **Court.** The replay names the map it was played on (its asset and version). The job fetches that map's file
-   (`map.mvar`, from Halo's map storage beside the films') once, has `film-replay court` read it, and keeps the court
+   (`map.mvar`, from Halo's map storage beside the films', and keeps it in `Infinite.MapFiles`, since Halo may stop serving it) once, has `film-replay court` read it, and keeps the court
    with every replay on that map: each team's goal, where the ball starts, and the spawn points a team owns. A map that
-   can't be fetched or read is tried again on the next run; the replay is shown without the court's marks meanwhile.
+   can't be fetched or read is tried again on the next run (a file it reads no court from is not kept: it may be a bad download); the replay is shown without the court's marks meanwhile.
 
 4. **Court model.** For the theater view, the job asks the render service for a 3D model of each court: the map's
-   file goes to its court export, the job looks in on the render each run, and the finished model (a GLB) is kept, one a
+   file (the kept one) goes to its court export (a file it refuses is not kept, and is fetched again for the retry), the job looks in on the render each run, and the finished model (a GLB) is kept, one a
    map version. A render that fails, or a map the render service refuses, is asked for again after `MatchFilms:CourtModelRetryAfter`. Until the render
    service has a court export there is nothing to ask, and the theater shows the plain court.
 
@@ -42,6 +42,7 @@ The `match-films` job ([Background jobs](jobs.md)) does every step.
 | `Infinite.MatchFilms` | One row a match the job has asked Halo about: saved, not at Halo, or a fetch to try again; and whether its replay is decoded, and by which decoder |
 | `Infinite.MatchFilmChunks` | The film itself, a row a chunk |
 | `Infinite.MatchReplays` | The replay file, with its format's version, the map the film names, and that map's court |
+| `Infinite.MapFiles` | Each map version's file (`map.mvar`) as Halo gave it, kept the first time it is fetched |
 | `Infinite.MapCourtModels`, `MapCourtModelFiles` | Each court's 3D model: where its render stands, and the file |
 
 The film is kept, not only the replay, so a better decoder can read it again. Halo keeps a film for a long time but

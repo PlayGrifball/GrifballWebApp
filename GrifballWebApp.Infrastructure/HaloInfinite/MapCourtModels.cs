@@ -85,7 +85,7 @@ public sealed class MapCourtModelsReport
 
 /// <summary>
 /// Keeps a 3D model of every court a replay was played on, for the theater view: for each map (its asset and
-/// version) a replay with a court names, the map's file is fetched from Halo's map storage and handed to the render
+/// version) a replay with a court names, the map's file (kept, or fetched from Halo's map storage and kept: <see cref="MapFiles"/>) is handed to the render
 /// service, whose job is looked in on each run until it is done (its GLB is kept) or failed (asked for again later).
 /// </summary>
 public sealed class MapCourtModelSource(
@@ -241,7 +241,9 @@ public sealed class MapCourtModelSource(
             }
             catch (InvalidOperationException e)
             {
-                // The render service will not take this map: it is failed and asked for again later, the others go on
+                // The render service will not take this map: it is failed and asked for again later, the others go on.
+                // The file may be a bad download, so it is not kept: the retry fetches it again.
+                await maps.ForgetAsync(map.AssetID, map.VersionID, ct);
                 await RecordAsync(map.AssetID, map.VersionID, RefusedID, ct, refused: e.Message);
                 report.Failed++;
                 continue;

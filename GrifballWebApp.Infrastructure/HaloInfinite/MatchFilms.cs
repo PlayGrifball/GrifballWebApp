@@ -667,7 +667,11 @@ public sealed class MatchFilmSource(
             return null;
         }
         var court = await decoder.CourtAsync(file, ct);
-        return court is { Length: > 0 and <= MatchReplay.MaxCourtLength } ? court : null;
+        if (court is { Length: > 0 and <= MatchReplay.MaxCourtLength })
+            return court;
+        // No court in it: perhaps a bad download, so it is not kept, and the next try fetches it again
+        await maps.ForgetAsync(assetID, versionID, ct);
+        return null;
     }
 
     /// <summary>What a replay file says of itself: its format's version and the map it was played on. Null when it isn't

@@ -1,3 +1,5 @@
+using GrifballWebApp.Domain.Shared;
+
 namespace GrifballWebApp.Domain.Halo;
 
 /// <summary>
@@ -5,6 +7,7 @@ namespace GrifballWebApp.Domain.Halo;
 /// from it and its 3D model made from it again (a better render service, a replay of a new match), and Halo may one day
 /// stop serving it. A version's file never changes, so it is kept as it came, once.
 /// </summary>
+[AggregateRoot]
 public class MapFile
 {
     /// <summary>For EF.</summary>
