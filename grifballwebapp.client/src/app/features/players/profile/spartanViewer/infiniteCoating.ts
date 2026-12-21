@@ -228,83 +228,111 @@ export const applyInfiniteCoatings = async (
   log: Pick<AppLog, 'warn'>,
   anisotropy = 1,
 ): Promise<number> => {
-  const meshes: InstanceType<Three['Mesh']>[] = [];
+  const meshes: Mesh[] = [];
   root.traverse(o => { if (o instanceof THREE.Mesh) meshes.push(o); });
-  const extOf = (m: InstanceType<Three['Material']>) =>
-    (m.userData?.['gltfExtensions'] as Record<string, CoatingExtension> | undefined)?.[INFINITE_COATING_EXTENSION];
-  const coated = new Set<InstanceType<Three['Material']>>();
-  for (const mesh of meshes) for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) if (extOf(m)) coated.add(m);
+  const coated = new Set(meshes.flatMap(materialsOf).filter(m => extOf(m)));
   if (coated.size === 0) return 0;
-
-  const swatches = { gradients: new Map<number, number>(), normals: new Map<number, number>() };
-  for (const m of coated) for (const z of extOf(m)!.zones) {
-    if (z?.gradient != null && !swatches.gradients.has(z.gradient)) swatches.gradients.set(z.gradient, swatches.gradients.size);
-    if (z?.normal != null && !swatches.normals.has(z.normal)) swatches.normals.set(z.normal, swatches.normals.size);
-  }
-  let arrays: { gradients: Texture, normals: Texture };
+  const swatches = swatchLayers(coated);
   const textures = new Map<number, Texture>();
-  const texture = async (index: number) => {
-    if (!textures.has(index)) textures.set(index, await loadTexture(index));
-    return textures.get(index)!;
-  };
+  let arrays: Arrays;
   try {
-    const picture = async (index: number) => (await texture(index)).image as ImageBitmap;
-    const gradients = await Promise.all([...swatches.gradients.keys()].map(picture));
-    const normals = await Promise.all([...swatches.normals.keys()].map(picture));
-    arrays = { gradients: pictureArray(THREE, gradients, arraySide(gradients)), normals: pictureArray(THREE, normals, arraySide(normals)) };
-    for (const m of coated) for (const index of Object.values(extOf(m)!.textures)) await texture(index);
+    arrays = await loadPictures(THREE, coated, swatches, textures, loadTexture);
   } catch (error) {
     log.warn('The armor coating\'s pictures did not load: the baked look stays', error);
     return 0;
   }
   arrays.gradients.anisotropy = arrays.normals.anisotropy = anisotropy;
+  const fallbacks = { none: single(THREE, [0, 0, 0, 255]), lit: single(THREE, [255, 0, 0, 255]), flat: single(THREE, [128, 128, 255, 255]) };
+  const made = new Map([...coated].map(old => [old, coatedMaterial(THREE, old, { textures, arrays, swatches, fallbacks, anisotropy })] as const));
+  for (const mesh of meshes) replaceIn(mesh, made);
+  releaseBaked(THREE, meshes, made, textures);
+  return made.size;
+};
 
-  const none = single(THREE, [0, 0, 0, 255]);
-  const lit = single(THREE, [255, 0, 0, 255]);
-  const flat = single(THREE, [128, 128, 255, 255]);
-  const made = new Map<InstanceType<Three['Material']>, InstanceType<Three['MeshStandardMaterial']>>();
-  for (const old of coated) {
-    const ext = extOf(old)!;
-    const part = (key: keyof CoatingExtension['textures'], fallback: Texture) => {
-      const index = ext.textures[key];
-      if (index === undefined) return fallback;
-      const t = textures.get(index)!;
-      t.colorSpace = THREE.NoColorSpace;
-      t.channel = ext.texCoord;
-      t.anisotropy = anisotropy;
-      return t;
-    };
-    const pictures = { asg: part('asg', lit), mask0: part('mask0', none), mask1: part('mask1', none), normal: part('normal', flat) };
-    // The normal map is what turns on three.js's per-pixel tangent frame, read through the coating's UV set
-    const material = new THREE.MeshStandardMaterial({ name: old.name, side: old.side, normalMap: pictures.normal });
-    const uniforms = coatingUniforms(THREE, ext, pictures, arrays, swatches);
-    material.onBeforeCompile = shader => {
-      Object.assign(shader.uniforms, uniforms);
-      shader.fragmentShader = patchCoatingShader(shader.fragmentShader);
-    };
-    material.customProgramCacheKey = () => INFINITE_COATING_EXTENSION;
-    // Released with the model (releaseModel): the textures here are the material's, as a shader material's are
-    (material as unknown as { uniforms: typeof uniforms }).uniforms = uniforms;
-    material.userData['coated'] = true;
-    made.set(old, material);
+type Mesh = InstanceType<Three['Mesh']>;
+type Material = InstanceType<Three['Material']>;
+type Arrays = { gradients: Texture, normals: Texture };
+type Swatches = { gradients: Map<number, number>, normals: Map<number, number> };
+
+const materialsOf = (mesh: Mesh): Material[] => (Array.isArray(mesh.material) ? mesh.material : [mesh.material]);
+const extOf = (m: Material) => (m.userData?.['gltfExtensions'] as Record<string, CoatingExtension> | undefined)?.[INFINITE_COATING_EXTENSION];
+
+/** Each swatch picture the coatings use, once, numbered as its layer: the patterns and the normal maps apart. */
+const swatchLayers = (coated: Set<Material>): Swatches => {
+  const swatches: Swatches = { gradients: new Map(), normals: new Map() };
+  const add = (layers: Map<number, number>, index: number | null | undefined) => {
+    if (index != null && !layers.has(index)) layers.set(index, layers.size);
+  };
+  for (const m of coated) for (const z of extOf(m)!.zones) {
+    add(swatches.gradients, z?.gradient);
+    add(swatches.normals, z?.normal);
   }
-  for (const mesh of meshes) {
-    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    if (!materials.some(m => made.has(m))) continue;
-    mesh.geometry.deleteAttribute('tangent');
-    const replaced = materials.map(m => made.get(m) ?? m);
-    mesh.material = Array.isArray(mesh.material) ? replaced : replaced[0];
-  }
-  // The baked pictures only the replaced materials showed are let go of, their decoded copies too: the coating stands in
-  const kept = new Set<unknown>();
-  for (const mesh of meshes) for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) for (const v of Object.values(m)) kept.add(v);
+  return swatches;
+};
+
+/** Every picture the coatings use, loaded once (into `textures`); the swatches stacked into their two arrays. */
+const loadPictures = async (THREE: Three, coated: Set<Material>, swatches: Swatches, textures: Map<number, Texture>, loadTexture: (index: number) => Promise<Texture>): Promise<Arrays> => {
+  const texture = async (index: number) => {
+    if (!textures.has(index)) textures.set(index, await loadTexture(index));
+    return textures.get(index)!;
+  };
+  const picture = async (index: number) => (await texture(index)).image as ImageBitmap;
+  const gradients = await Promise.all([...swatches.gradients.keys()].map(picture));
+  const normals = await Promise.all([...swatches.normals.keys()].map(picture));
+  for (const m of coated) for (const index of Object.values(extOf(m)!.textures)) await texture(index);
+  return { gradients: pictureArray(THREE, gradients, arraySide(gradients)), normals: pictureArray(THREE, normals, arraySide(normals)) };
+};
+
+/** The coated MeshStandardMaterial in place of `old`: its name and sides, its part's pictures read through the coating's UV set. */
+const coatedMaterial = (
+  THREE: Three,
+  old: Material,
+  { textures, arrays, swatches, fallbacks, anisotropy }: { textures: Map<number, Texture>, arrays: Arrays, swatches: Swatches, fallbacks: Record<'none' | 'lit' | 'flat', Texture>, anisotropy: number },
+) => {
+  const ext = extOf(old)!;
+  const part = (key: keyof CoatingExtension['textures'], fallback: Texture) => {
+    const index = ext.textures[key];
+    if (index === undefined) return fallback;
+    const t = textures.get(index)!;
+    t.colorSpace = THREE.NoColorSpace;
+    t.channel = ext.texCoord;
+    t.anisotropy = anisotropy;
+    return t;
+  };
+  const pictures = { asg: part('asg', fallbacks.lit), mask0: part('mask0', fallbacks.none), mask1: part('mask1', fallbacks.none), normal: part('normal', fallbacks.flat) };
+  // The normal map is what turns on three.js's per-pixel tangent frame, read through the coating's UV set
+  const material = new THREE.MeshStandardMaterial({ name: old.name, side: old.side, normalMap: pictures.normal });
+  const uniforms = coatingUniforms(THREE, ext, pictures, arrays, swatches);
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.fragmentShader = patchCoatingShader(shader.fragmentShader);
+  };
+  material.customProgramCacheKey = () => INFINITE_COATING_EXTENSION;
+  // Released with the model (releaseModel): the textures here are the material's, as a shader material's are
+  (material as unknown as { uniforms: typeof uniforms }).uniforms = uniforms;
+  material.userData['coated'] = true;
+  return material;
+};
+
+/** A mesh wearing a coated material wears its replacement, and loses the bake unwrap's tangents. */
+const replaceIn = (mesh: Mesh, made: Map<Material, Material>) => {
+  const materials = materialsOf(mesh);
+  if (!materials.some(m => made.has(m))) return;
+  mesh.geometry.deleteAttribute('tangent');
+  const replaced = materials.map(m => made.get(m) ?? m);
+  mesh.material = Array.isArray(mesh.material) ? replaced : replaced[0];
+};
+
+/** The baked pictures only the replaced materials showed are let go of, their decoded copies too: the coating stands in. */
+const releaseBaked = (THREE: Three, meshes: Mesh[], made: Map<Material, Material>, textures: Map<number, Texture>) => {
+  const kept = new Set<unknown>([...textures.values()]);
+  for (const m of meshes.flatMap(materialsOf)) for (const v of Object.values(m)) kept.add(v);
   for (const old of made.keys()) {
     for (const value of Object.values(old)) {
-      if (!(value instanceof THREE.Texture) || kept.has(value) || [...textures.values()].includes(value)) continue;
+      if (!(value instanceof THREE.Texture) || kept.has(value)) continue;
       (value.image as { close?: () => void } | null)?.close?.();
       value.dispose();
     }
     old.dispose();
   }
-  return made.size;
 };
