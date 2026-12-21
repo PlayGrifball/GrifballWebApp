@@ -170,7 +170,8 @@ public sealed class MapCourtModelSource(
             // A service older than the copies gives the court itself for ?phone=true: that is no copy, and is not kept twice
             return phone is null || phone.AsSpan().SequenceEqual(content) ? null : phone;
         }
-        catch (Exception e) when (e is HttpRequestException or InvalidOperationException or TaskCanceledException && !ct.IsCancellationRequested)
+        // A download that broke off or ran out its own time too: only the job's own cancellation goes on
+        catch (Exception e) when (e is HttpRequestException or IOException or InvalidOperationException || (e is OperationCanceledException && !ct.IsCancellationRequested))
         {
             logger.LogWarning(e, "The phone copy of map {MapAssetID} version {MapVersionID}'s court could not be fetched: phones get the court itself", model.MapAssetID, model.MapVersionID);
             return null;
@@ -490,7 +491,15 @@ public sealed class HttpCourtRenderer(HttpClient http, IOptions<MatchFilmsOption
     public async Task<byte[]?> PhoneFileAsync(string renderID, CancellationToken ct)
     {
         using var limit = FilmChunkDownloader.Limit(http, ct);
-        return await ModelAsync(renderID, limit.Token, "?phone=true");
+        try
+        {
+            return await ModelAsync(renderID, limit.Token, "?phone=true");
+        }
+        catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            // No copy (its step failed): the court itself serves phones
+            return null;
+        }
     }
 
     private async Task<byte[]> ModelAsync(string renderID, CancellationToken ct, string query = "")

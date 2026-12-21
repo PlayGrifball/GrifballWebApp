@@ -81,9 +81,10 @@ export const textureMegabytes = (THREE: Three, root: InstanceType<Three['Object3
   });
   let bytes = 0;
   for (const source of seen) {
-    const image = source.data as { width?: number, height?: number } | null;
+    const image = source.data as { width?: number, height?: number, depth?: number } | null;
     const [width, height] = (source as { uploadedSize?: [number, number] }).uploadedSize ?? [image?.width ?? 0, image?.height ?? 0];
-    bytes += width * height * 4 * 4 / 3;
+    // An array texture's layers (the coating's swatches) each take as much
+    bytes += width * height * (image?.depth ?? 1) * 4 * 4 / 3;
   }
   return bytes / 1048576;
 };
@@ -126,15 +127,19 @@ export const releaseDecodedPictures = (THREE: Three, root: InstanceType<Three['O
     if (!(object instanceof THREE.Mesh)) return;
     for (const material of Array.isArray(object.material) ? object.material : [object.material])
       for (const value of Object.values(material))
-        if (value instanceof THREE.Texture)
-          value.onUpdate = (texture: InstanceType<Three['Texture']>) => {
-            const data: unknown = texture.source.data;
-            if (typeof ImageBitmap === 'undefined' || !(data instanceof ImageBitmap)) return;
-            // Its size, for textureMegabytes: a closed bitmap reads 0 by 0
-            (texture.source as { uploadedSize?: [number, number] }).uploadedSize = [data.width, data.height];
-            data.close();
-          };
+        if (value instanceof THREE.Texture) closeOnUpload(value);
   });
+};
+
+/** Lets go of a picture's decoded copy once it is on the GPU: the one it has then (a scaled one too). */
+export const closeOnUpload = (texture: InstanceType<Three['Texture']>): void => {
+  texture.onUpdate = (uploaded: InstanceType<Three['Texture']>) => {
+    const data: unknown = uploaded.source.data;
+    if (typeof ImageBitmap === 'undefined' || !(data instanceof ImageBitmap)) return;
+    // Its size, for textureMegabytes: a closed bitmap reads 0 by 0
+    (uploaded.source as { uploadedSize?: [number, number] }).uploadedSize = [data.width, data.height];
+    data.close();
+  };
 };
 
 /**

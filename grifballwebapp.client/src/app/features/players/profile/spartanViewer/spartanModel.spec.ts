@@ -243,3 +243,15 @@ describe('onPhone and phoneCopy', () => {
     expect(phoneCopy('/api/maps/a/b/court-model?v=1')).toBe('/api/maps/a/b/court-model?v=1&phone=true');
   });
 });
+
+describe('textureMegabytes of an array', () => {
+  it('counts every layer of an array texture', async () => {
+    const THREE = await import('three');
+    const array = new THREE.DataArrayTexture(new Uint8Array(512 * 512 * 4 * 3), 512, 512, 3);
+    const material = new THREE.MeshStandardMaterial();
+    (material as unknown as { uniforms: Record<string, { value: unknown }> }).uniforms = { cGradients: { value: array } };
+    const root = new THREE.Group().add(new THREE.Mesh(new THREE.BufferGeometry(), material));
+
+    expect(textureMegabytes(THREE, root)).toBeCloseTo(3 * 512 * 512 * 4 * 4 / 3 / 1048576, 3);
+  });
+});

@@ -55,6 +55,12 @@ public class SpartanService(IApplicationDbContext context, ISpartanCatalogSource
     /// neutral pictures.</summary>
     public static readonly IReadOnlyList<string> NeutralFileNames = [Glb, FirstPersonArms, "neutral-body", "neutral-head"];
 
+    /// <summary>
+    /// Files a render may be without and still be the Spartan's: one made before them (or by a render service rolled back)
+    /// is not made again on every request for that alone. <see cref="RequeueRenders"/> asks for them on purpose.
+    /// </summary>
+    public static readonly IReadOnlyList<string> OptionalFileNames = ["glb-phone"];
+
     /// <summary>The first-person arms' file (a GLB), which every render has.</summary>
     public const string FirstPersonArms = "fp-arms";
 

@@ -611,6 +611,29 @@ public class SpartanRenderTests : SqliteContextFixture
     }
 
     [Test]
+    public async Task ARenderWithoutOnlyItsPhoneCopy_ForTheSameSpartan_IsDone_NotMadeAgain()
+    {
+        var (userId, xuid) = await UserAsync(Choice);
+        await EquipAsync(xuid);
+        Serve("poses/p.json", stance: 77);
+        await Source().RunAsync();
+        // Made by a render service before the phone copies, or one rolled back: the requeue tool (glb-phone) asks for it
+        Context.UserSpartanFiles.RemoveRange(await Context.UserSpartanFiles.Where(f => f.UserId == userId && f.Name == "glb-phone").ToListAsync());
+        var render = await Context.UserSpartanRenders.SingleAsync();
+        render.State = UserSpartanRenderState.Requested;
+        await Context.SaveChangesAsync();
+        _service.Requests.Clear();
+
+        await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_service.Requests, Is.Empty, "not rendered again on every request");
+            Assert.That((await Context.UserSpartanRenders.AsNoTracking().SingleAsync()).State, Is.EqualTo(UserSpartanRenderState.Done));
+        }
+    }
+
+    [Test]
     public async Task AStancedRenderWithOneFileMissing_ForTheSameSpartan_IsMadeAgain()
     {
         var (userId, xuid) = await UserAsync(Choice);

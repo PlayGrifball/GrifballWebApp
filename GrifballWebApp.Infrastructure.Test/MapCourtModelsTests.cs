@@ -167,6 +167,8 @@ public class MapCourtModelsTests : SqliteContextFixture
             // A service older than the copies gives the court itself: not kept twice
             (_ => [0x67, 0x6C, 0x54, 0x46], "the court itself"),
             (_ => throw new HttpRequestException("down"), "the copy could not be fetched: the model is still kept"),
+            (_ => throw new IOException("the body was cut short"), "the copy's download broke off: the model is still kept"),
+            (_ => throw new OperationCanceledException("the download's own limit"), "the copy took too long: the model is still kept"),
         })
         {
             var asset = Guid.NewGuid();
@@ -696,6 +698,14 @@ public class MapCourtModelsTests : SqliteContextFixture
             Assert.That(Convert.ToHexString(bytes!), Is.EqualTo("676C544650"));
             Assert.That(server.Requests.Single().Path, Is.EqualTo("/courts/abc/file?phone=true"));
         }
+    }
+
+    [Test]
+    public async Task HttpCourtRenderer_Should_GiveNoPhoneCopy_When_TheRenderServiceHasNone()
+    {
+        var server = new Server(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
+
+        Assert.That(await Http(server).PhoneFileAsync("abc", CancellationToken.None), Is.Null);
     }
 
     [Test]

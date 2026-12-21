@@ -9,6 +9,7 @@
  * layer, better_uv_scaling, roughness_math), patched into a MeshStandardMaterial so three.js lights it as any other.
  */
 import type { AppLog } from '@core/telemetry/appLog';
+import { closeOnUpload } from './spartanModel';
 
 type Three = typeof import('three');
 type Texture = InstanceType<Three['Texture']>;
@@ -150,7 +151,8 @@ export const patchCoatingShader = (fragmentShader: string): string => fragmentSh
   .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = co.roughness;')
   .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = co.metallic;')
   .replace('#include <normal_fragment_maps>', 'vec3 mapN = co.normal * 2.0 - 1.0;\n  normal = normalize( tbn * mapN );')
-  .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = co.color * co.emissive;');
+  // Beside the material's own glow (the theater's team tint), never in place of it
+  .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += co.color * co.emissive;');
 
 type Vec = number[] | undefined;
 const triple = (c: Vec): [number, number, number] => [c?.[0] ?? 0, c?.[1] ?? 0, c?.[2] ?? 0];
@@ -230,7 +232,8 @@ export const applyInfiniteCoatings = async (
 ): Promise<number> => {
   const meshes: Mesh[] = [];
   root.traverse(o => { if (o instanceof THREE.Mesh) meshes.push(o); });
-  const coated = new Set(meshes.flatMap(materialsOf).filter(m => extOf(m)));
+  // A see-through or cut-out part keeps its baked look: the coating draws neither
+  const coated = new Set(meshes.flatMap(materialsOf).filter(m => extOf(m) && !m.transparent && m.alphaTest <= 0));
   if (coated.size === 0) return 0;
   const swatches = swatchLayers(coated);
   const textures = new Map<number, Texture>();
@@ -280,7 +283,14 @@ const loadPictures = async (THREE: Three, coated: Set<Material>, swatches: Swatc
   const gradients = await Promise.all([...swatches.gradients.keys()].map(picture));
   const normals = await Promise.all([...swatches.normals.keys()].map(picture));
   for (const m of coated) for (const index of Object.values(extOf(m)!.textures)) await texture(index);
-  return { gradients: pictureArray(THREE, gradients, arraySide(gradients)), normals: pictureArray(THREE, normals, arraySide(normals)) };
+  const arrays = { gradients: pictureArray(THREE, gradients, arraySide(gradients)), normals: pictureArray(THREE, normals, arraySide(normals)) };
+  // The swatches are in the arrays now: their own pictures go
+  for (const index of [...swatches.gradients.keys(), ...swatches.normals.keys()]) {
+    const t = textures.get(index)!;
+    (t.image as { close?: () => void } | null)?.close?.();
+    t.dispose();
+  }
+  return arrays;
 };
 
 /** The coated MeshStandardMaterial in place of `old`: its name and sides, its part's pictures read through the coating's UV set. */
@@ -297,9 +307,13 @@ const coatedMaterial = (
     t.colorSpace = THREE.NoColorSpace;
     t.channel = ext.texCoord;
     t.anisotropy = anisotropy;
+    closeOnUpload(t);
     return t;
   };
-  const pictures = { asg: part('asg', fallbacks.lit), mask0: part('mask0', fallbacks.none), mask1: part('mask1', fallbacks.none), normal: part('normal', fallbacks.flat) };
+  // The flat normal's own copy, read through the coating's UV set: the shader reads every picture through the normal map's
+  const flat = fallbacks.flat.clone();
+  flat.channel = ext.texCoord;
+  const pictures = { asg: part('asg', fallbacks.lit), mask0: part('mask0', fallbacks.none), mask1: part('mask1', fallbacks.none), normal: part('normal', flat) };
   // The normal map is what turns on three.js's per-pixel tangent frame, read through the coating's UV set
   const material = new THREE.MeshStandardMaterial({ name: old.name, side: old.side, normalMap: pictures.normal });
   const uniforms = coatingUniforms(THREE, ext, pictures, arrays, swatches);
@@ -325,11 +339,12 @@ const replaceIn = (mesh: Mesh, made: Map<Material, Material>) => {
 
 /** The baked pictures only the replaced materials showed are let go of, their decoded copies too: the coating stands in. */
 const releaseBaked = (THREE: Three, meshes: Mesh[], made: Map<Material, Material>, textures: Map<number, Texture>) => {
-  const kept = new Set<unknown>([...textures.values()]);
-  for (const m of meshes.flatMap(materialsOf)) for (const v of Object.values(m)) kept.add(v);
+  // By picture, not by texture: the loader gives a texture read through another UV set its own copy of one picture
+  const kept = new Set<unknown>([...textures.values()].map(t => t.source));
+  for (const m of meshes.flatMap(materialsOf)) for (const v of Object.values(m)) if (v instanceof THREE.Texture) kept.add(v.source);
   for (const old of made.keys()) {
     for (const value of Object.values(old)) {
-      if (!(value instanceof THREE.Texture) || kept.has(value)) continue;
+      if (!(value instanceof THREE.Texture) || kept.has(value.source)) continue;
       (value.image as { close?: () => void } | null)?.close?.();
       value.dispose();
     }

@@ -185,6 +185,77 @@ describe('applyInfiniteCoatings', () => {
     expect(data[layer]).toBe(255);
   });
 
+  it('keeps a material\'s own glow (the theater\'s team tint) beside the coating\'s', () => {
+    const patched = patchCoatingShader('#include <emissivemap_fragment>');
+
+    expect(patched).toContain('totalEmissiveRadiance += co.color * co.emissive;');
+  });
+
+  it('reads a part without its own normal map through the coating\'s UV set all the same', async () => {
+    const { coated } = await setup(coating({ textures: { asg: 0, mask0: 1 } }));
+    const material = coated.material as InstanceType<typeof import('three').MeshStandardMaterial>;
+
+    // vNormalMapUv, which the shader reads every picture through, is the normal map's set
+    expect(material.normalMap?.channel).toBe(1);
+  });
+
+  it('lets go of a coated part\'s decoded pictures once they are on the GPU', async () => {
+    const { coated } = await setup(coating());
+    const asg = uniformsOf(coated.material)['cAsg'].value as InstanceType<typeof import('three').Texture>;
+    const bitmap = asg.image as ImageBitmap;
+
+    asg.onUpdate!(asg);
+
+    expect(bitmap.width).toBe(0);
+  });
+
+  it('keeps the baked look of a part that is see-through or cut out: the coating draws neither', async () => {
+    const THREE = await import('three');
+    const cutOut = new THREE.MeshStandardMaterial({ alphaTest: 0.5 });
+    cutOut.userData['gltfExtensions'] = { [INFINITE_COATING_EXTENSION]: coating() };
+    const blended = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.6 });
+    blended.userData['gltfExtensions'] = { [INFINITE_COATING_EXTENSION]: coating() };
+    const root = new THREE.Group().add(new THREE.Mesh(new THREE.BufferGeometry(), cutOut), new THREE.Mesh(new THREE.BufferGeometry(), blended));
+
+    const count = await applyInfiniteCoatings(THREE, root, async () => new THREE.Texture(await createImageBitmap(new ImageData(4, 4))), { warn: () => undefined });
+
+    expect(count).toBe(0);
+    expect((root.children[0] as InstanceType<typeof THREE.Mesh>).material as unknown).toBe(cutOut);
+  });
+
+  it('never closes a picture another material still shows, though the loader gave each its own copy of it', async () => {
+    const THREE = await import('three');
+    const bitmap = await createImageBitmap(new ImageData(4, 4));
+    const baked = new THREE.Texture(bitmap);
+    // GLTFLoader clones a texture read through another UV set: two textures, one picture
+    const clone = baked.clone();
+    const coatedMaterial = new THREE.MeshStandardMaterial({ map: clone });
+    coatedMaterial.userData['gltfExtensions'] = { [INFINITE_COATING_EXTENSION]: coating() };
+    const root = new THREE.Group().add(
+      new THREE.Mesh(new THREE.BufferGeometry(), coatedMaterial),
+      new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ map: baked })));
+
+    await applyInfiniteCoatings(THREE, root, async () => new THREE.Texture(await createImageBitmap(new ImageData(4, 4))), { warn: () => undefined });
+
+    expect(bitmap.width).toBe(4);
+  });
+
+  it('lets go of the swatch pictures once they are in the arrays', async () => {
+    const THREE = await import('three');
+    const swatches: ImageBitmap[] = [];
+    const material = new THREE.MeshStandardMaterial();
+    material.userData['gltfExtensions'] = { [INFINITE_COATING_EXTENSION]: coating() };
+    const root = new THREE.Group().add(new THREE.Mesh(new THREE.BufferGeometry(), material));
+
+    await applyInfiniteCoatings(THREE, root, async index => {
+      const bitmap = await createImageBitmap(new ImageData(4, 4));
+      if (index >= 4) swatches.push(bitmap);
+      return new THREE.Texture(bitmap);
+    }, { warn: () => undefined });
+
+    expect(swatches.map(b => b.width)).toEqual(swatches.map(() => 0));
+  });
+
   it('sizes an array by its largest picture, never past the largest swatch', () => {
     expect(arraySide([{ width: 256, height: 128 }, null])).toBe(256);
     expect(arraySide([{ width: 4096, height: 4096 }])).toBe(SWATCH_SIDE);
