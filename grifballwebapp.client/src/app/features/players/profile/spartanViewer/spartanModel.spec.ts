@@ -202,6 +202,19 @@ describe('releaseDecodedPictures', () => {
     expect(textureMegabytes(THREE, root)).toBeCloseTo(4 * 4 * 4 * 4 / 3 / 1048576, 9);
   });
 
+  it('releases the pictures of every material of a mesh that has several', async () => {
+    const THREE = await import('three');
+    const color = new THREE.Texture(await createImageBitmap(new ImageData(8, 8)));
+    const glow = new THREE.Texture(await createImageBitmap(new ImageData(8, 8)));
+    const root = new THREE.Group().add(new THREE.Mesh(new THREE.BufferGeometry(), [new THREE.MeshBasicMaterial({ map: color }), new THREE.MeshStandardMaterial({ emissiveMap: glow })]));
+
+    releaseDecodedPictures(THREE, root);
+    color.onUpdate!(color);
+    glow.onUpdate!(glow);
+
+    expect([color.image.width, glow.image.width]).toEqual([0, 0]);
+  });
+
   it('leaves a picture that is not a decoded bitmap alone (a canvas the scene draws on)', async () => {
     const THREE = await import('three');
     const canvas = document.createElement('canvas');
