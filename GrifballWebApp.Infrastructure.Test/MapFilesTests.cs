@@ -36,7 +36,7 @@ public class MapFilesTests : SqliteContextFixture
     private readonly Storage _storage = new();
     private readonly FakeTimeProvider _time = new(Start);
 
-    private MapFiles Maps() => new(Context, _storage, _time);
+    private MapFiles Maps() => new(Context, _storage, _time, Microsoft.Extensions.Logging.Abstractions.NullLogger<MapFiles>.Instance);
 
     [Test]
     public async Task GetAsync_Should_KeepTheMap_When_ItIsFetchedTheFirstTime()
@@ -106,7 +106,7 @@ public class MapFilesTests : SqliteContextFixture
     public async Task GetAsync_Should_GiveTheMap_When_AnotherRunKeptItMeanwhile()
     {
         // Two jobs fetch the same new map at once: the second to save finds it kept, and still gives the map
-        var racing = new MapFiles(Context, new RacingStorage(this), _time);
+        var racing = new MapFiles(Context, new RacingStorage(this), _time, Microsoft.Extensions.Logging.Abstractions.NullLogger<MapFiles>.Instance);
 
         var bytes = await racing.GetAsync(Asset, Version, 100, CancellationToken.None);
 
@@ -118,15 +118,48 @@ public class MapFilesTests : SqliteContextFixture
     }
 
     [Test]
-    public void GetAsync_Should_FailAsTheDatabaseDoes_When_SavingFailsAndNoRunKeptTheMap()
+    public async Task GetAsync_Should_GiveTheDownloadedMap_When_KeepingItFails()
     {
-        // The database's own failure, not another run's copy: it is not swallowed
+        // Keeping is a cache: a database that will not take the file does not stop the court being read or made
         using var failing = new GrifballContext(new DbContextOptionsBuilder<GrifballContext>()
             .UseGrifballDatabase(DatabaseProvider.Sqlite, ConnectionString).AddInterceptors(new FailingSave()).Options);
-        var maps = new MapFiles(failing, _storage, _time);
+        var maps = new MapFiles(failing, _storage, _time, Microsoft.Extensions.Logging.Abstractions.NullLogger<MapFiles>.Instance);
 
-        Assert.That(() => maps.GetAsync(Asset, Version, 100, CancellationToken.None), Throws.InstanceOf<DbUpdateException>());
-        Assert.That(Context.MapFiles.Count(), Is.Zero);
+        var bytes = await maps.GetAsync(Asset, Version, 100, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(bytes, Is.EqualTo(new byte[] { 1, 2, 3 }));
+            Assert.That(Context.MapFiles.Count(), Is.Zero);
+            Assert.That(failing.ChangeTracker.Entries<MapFile>(), Is.Empty);
+        }
+    }
+
+    [Test]
+    public async Task ForgetAsync_Should_HaveTheMapFetchedAgain()
+    {
+        // A file the decoder reads no court from, or the render service refuses, may be a bad download: it is not kept
+        await Maps().GetAsync(Asset, Version, 100, CancellationToken.None);
+        _storage.Serves = [8, 8];
+
+        await Maps().ForgetAsync(Asset, Version, CancellationToken.None);
+        var bytes = await Maps().GetAsync(Asset, Version, 100, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(bytes, Is.EqualTo(new byte[] { 8, 8 }));
+            Assert.That(_storage.Asked, Has.Count.EqualTo(2));
+            Assert.That(await Context.MapFiles.AsNoTracking().Select(f => f.Content).SingleAsync(), Is.EqualTo(new byte[] { 8, 8 }));
+        }
+    }
+
+    [Test]
+    public async Task GetAsync_Should_RefuseAKeptMap_When_ItIsLargerThanTheLimitNow()
+    {
+        // The limit is lowered after a file was kept: the kept one is held to it as a download is
+        await Maps().GetAsync(Asset, Version, 100, CancellationToken.None);
+
+        Assert.That(() => Maps().GetAsync(Asset, Version, 2, CancellationToken.None), Throws.InvalidOperationException.With.Message.Contains("larger than"));
     }
 
     /// <summary>A database that refuses every save.</summary>

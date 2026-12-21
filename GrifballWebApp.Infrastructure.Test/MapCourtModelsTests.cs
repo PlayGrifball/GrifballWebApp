@@ -69,7 +69,7 @@ public class MapCourtModelsTests : SqliteContextFixture
     private readonly CourtWaits _waits = new();
 
     private MapCourtModelSource Source() =>
-        new(Context, new MapFiles(Context, _maps, _time), _renderer, _waits, Options.Create(_options), _time, NullLogger<MapCourtModelSource>.Instance);
+        new(Context, new MapFiles(Context, _maps, _time, Microsoft.Extensions.Logging.Abstractions.NullLogger<MapFiles>.Instance), _renderer, _waits, Options.Create(_options), _time, NullLogger<MapCourtModelSource>.Instance);
 
     /// <summary>A match with a decoded replay on the map, with its court when <paramref name="court"/>.</summary>
     private async Task AddReplayAsync(Guid? asset, Guid? version, bool court = true)
@@ -465,6 +465,8 @@ public class MapCourtModelsTests : SqliteContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That((refused.Failed, refused.Requested, refused.NoRenderer), Is.EqualTo((1, 0, false)));
+            // The refused file may be a bad download: it is not kept, and the retry fetches it again
+            Assert.That(_maps.Asked, Has.Count.EqualTo(2));
             Assert.That(early.Requested, Is.Zero);
             Assert.That(later.Requested, Is.EqualTo(1));
             Assert.That((model.State, model.RenderID), Is.EqualTo((MapCourtModelState.Rendering, "render-1")));
