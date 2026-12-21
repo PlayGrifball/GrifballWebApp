@@ -1,6 +1,6 @@
 import { webgl } from '@shared/testing/spartanModels';
 import { releaseModel } from './spartanScene';
-import { applyInfiniteCoatings, arraySide, CoatingExtension, CoatingZone, INFINITE_COATING_EXTENSION, patchCoatingShader, SWATCH_SIDE, ZONES } from './infiniteCoating';
+import { applyInfiniteCoatings, arraySide, CoatingExtension, CoatingZone, INFINITE_COATING_EXTENSION, patchCoatingShader, pictureArray, SWATCH_SIDE, ZONES } from './infiniteCoating';
 
 describe('applyInfiniteCoatings', () => {
   const zone = (gradient: number, normal: number, changes: Partial<CoatingZone> = {}): CoatingZone => ({
@@ -156,6 +156,33 @@ describe('applyInfiniteCoatings', () => {
     releaseModel(THREE, scene, root);
 
     expect(freed).toBeGreaterThan(0);
+  });
+
+  it('gives the shader its uniforms and its coating code when three.js compiles it', async () => {
+    const { coated } = await setup(coating({ detailNormals: false }));
+    const material = coated.material as InstanceType<typeof import('three').MeshStandardMaterial>;
+    const shader = { uniforms: {} as Record<string, unknown>, fragmentShader: '#include <common>\n#include <map_fragment>' };
+
+    material.onBeforeCompile(shader as never, undefined as never);
+
+    expect(shader.uniforms['cGradients']).toBe(uniformsOf(material)['cGradients']);
+    expect(shader.fragmentShader).toContain('Coating co = coating(vNormalMapUv);');
+    expect(material.customProgramCacheKey()).toBe(INFINITE_COATING_EXTENSION);
+    // Without its swatches' normal maps: the part's own alone
+    expect((uniformsOf(material)['cGlobal'].value as { w: number }).w).toBe(0);
+  });
+
+  it('stacks pictures at the largest swatch side unless told, leaving a missing one's layer empty', async () => {
+    const THREE = await import('three');
+    const full = await createImageBitmap(new ImageData(new Uint8ClampedArray(4 * 4 * 4).fill(255), 4, 4));
+
+    const array = pictureArray(THREE, [null, full]);
+    const { width, depth, data } = array.image as unknown as { width: number, depth: number, data: Uint8Array };
+
+    expect([width, depth]).toEqual([SWATCH_SIDE, 2]);
+    const layer = SWATCH_SIDE * SWATCH_SIDE * 4;
+    expect(data.subarray(0, layer).every(v => v === 0)).toBeTrue();
+    expect(data[layer]).toBe(255);
   });
 
   it('sizes an array by its largest picture, never past the largest swatch', () => {
