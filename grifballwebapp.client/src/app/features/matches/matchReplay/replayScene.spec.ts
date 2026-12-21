@@ -1345,6 +1345,26 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
+  it('treats a touch screen as a phone whatever its width: a phone held sideways or a tablet keeps the small pictures', async () => {
+    // An iPhone on its side is about 844 px wide, past the phone width, and its main pointer is a finger
+    spyOnProperty(window, 'innerWidth').and.returnValue(844);
+    spyOn(window, 'matchMedia').and.callFake(query => ({ matches: query === '(pointer: coarse)' }) as MediaQueryList);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+
+    expect(await scene.court(texturedTriangle(2048))).toBeTrue();
+    expect(await scene.spartan(0, texturedTriangle(2048))).toBeTrue();
+
+    const court = named('real-court').children[0] as unknown as { material: { map: { image: { width: number } } } };
+    expect(court.material.map.image.width).toBe(256);
+    let spartan = 0;
+    named('player-0').traverse(object => {
+      const map = (object as unknown as { isSprite?: boolean, material?: { map?: { image: { width: number } } } });
+      if (!map.isSprite && map.material?.map) spartan ||= map.material.map.image.width;
+    });
+    expect(spartan).toBe(128);
+    scene.dispose();
+  });
+
   it('draws what a whole map places again and again far from the court in one go, and leaves the rest piece by piece', async () => {
     // One rock placed three times far off and once near; another placed once far off
     const gltf = JSON.parse(atob(triangle.split(',')[1]));
