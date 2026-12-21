@@ -114,6 +114,11 @@ const spartanTextureOnPhone = 128;
  * for a desktop (up to 4096), so a phone's graphics memory holds what it did.
  */
 const armsTextureOnPhone = 2048;
+/**
+ * Whether to keep a phone's pictures: a narrow screen, or one used by touch whatever its width (a phone held sideways is
+ * past PHONE_WIDTH, and a tablet has a phone's graphics memory more than a desktop's).
+ */
+const onPhone = (): boolean => window.innerWidth < PHONE_WIDTH || (window.matchMedia?.('(pointer: coarse)').matches ?? false);
 
 /**
  * A film position (feet; x and y the ground, z up) as a scene position (meters; y up, the film's +y into the screen).
@@ -231,7 +236,7 @@ export const createReplayScene = async (
   // Through a player's eyes, their own arms, drawn over the court and lit as it is (its sky's light and its sun)
   const firstPerson = createFirstPersonArms(THREE, async url => {
     const gltf = await loadModel(url);
-    if (window.innerWidth < PHONE_WIDTH) await shrinkTextures(THREE, gltf.scene, armsTextureOnPhone, log);
+    if (onPhone()) await shrinkTextures(THREE, gltf.scene, armsTextureOnPhone, log);
     return gltf;
   }, log);
   firstPerson.scene.environment = scene.environment;
@@ -863,7 +868,7 @@ export const createReplayScene = async (
         const holds = weapons.length > 0 ? { hammer: null, sword: null, none: null } : heldClips(THREE, gltf.scene, gltf.animations);
         await applyEnergySwords(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log);
         const model = gltf.scene;
-        if (!disposed) await shrinkTextures(THREE, model, window.innerWidth < PHONE_WIDTH ? spartanTextureOnPhone : spartanTexture, log);
+        if (!disposed) await shrinkTextures(THREE, model, onPhone() ? spartanTextureOnPhone : spartanTexture, log);
         if (disposed) {
           releaseModel(THREE, scene, model);
           return false;
@@ -988,7 +993,7 @@ export const createReplayScene = async (
         const model = (await loadModel(url)).scene;
         // A whole map has a couple of hundred pictures: at the size they come in they are hundreds of megabytes of
         // graphics memory, more than a phone has
-        if (!disposed && turn === courtTurn) await shrinkTextures(THREE, model, window.innerWidth < PHONE_WIDTH ? courtTextureOnPhone : courtTexture, log);
+        if (!disposed && turn === courtTurn) await shrinkTextures(THREE, model, onPhone() ? courtTextureOnPhone : courtTexture, log);
         // The scene gone, or the plain court asked for while this one came
         if (disposed || turn !== courtTurn) {
           releaseModel(THREE, scene, model);
