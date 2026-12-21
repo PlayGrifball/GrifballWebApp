@@ -1,7 +1,7 @@
 import { inject, InjectionToken } from '@angular/core';
 import { AppLog } from '@core/telemetry/appLog';
 import { HudColors } from '@shared/charts/hudColors';
-import { applyEnergySwords, boundsOf, keepInView, PHONE_WIDTH, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, webglGraphics } from '../../players';
+import { applyEnergySwords, boundsOf, keepInView, PHONE_WIDTH, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
 import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
 import { Gait, gaitAt } from './replayGait';
@@ -102,8 +102,11 @@ const flySpeed = 14;
  * close, 256 left each armor piece a smear. A phone shares its little graphics memory with eight of them.
  */
 const spartanTexture = 1024;
-/** The largest side of a picture of the real court, in pixels: smaller on a phone. */
-const courtTexture = 512;
+/**
+ * The largest side of a picture of the real court, in pixels: on a desktop, all the render service bakes (1024 for what
+ * stands near the court); on a phone, 256.
+ */
+const courtTexture = 1024;
 const courtTextureOnPhone = 256;
 const spartanTextureOnPhone = 128;
 /**
@@ -111,6 +114,11 @@ const spartanTextureOnPhone = 128;
  * for a desktop (up to 4096), so a phone's graphics memory holds what it did.
  */
 const armsTextureOnPhone = 2048;
+/**
+ * Whether to keep a phone's pictures: a narrow screen, or one used by touch whatever its width (a phone held sideways is
+ * past PHONE_WIDTH, and a tablet has a phone's graphics memory more than a desktop's).
+ */
+const onPhone = (): boolean => window.innerWidth < PHONE_WIDTH || window.matchMedia('(pointer: coarse)').matches;
 
 /**
  * A film position (feet; x and y the ground, z up) as a scene position (meters; y up, the film's +y into the screen).
@@ -179,7 +187,7 @@ export const createReplayScene = async (
   court: ReplayCourt | null,
   colors: HudColors,
   lost: () => void,
-  log: Pick<AppLog, 'warn'>,
+  log: Pick<AppLog, 'warn' | 'info'>,
   graphics: SceneGraphicsFactory = webglGraphics,
 ): Promise<ReplayScene> => {
   const [THREE, { GLTFLoader }, { OrbitControls }, { MeshoptDecoder }] = await Promise.all([
@@ -228,7 +236,7 @@ export const createReplayScene = async (
   // Through a player's eyes, their own arms, drawn over the court and lit as it is (its sky's light and its sun)
   const firstPerson = createFirstPersonArms(THREE, async url => {
     const gltf = await loadModel(url);
-    if (window.innerWidth < PHONE_WIDTH) await shrinkTextures(THREE, gltf.scene, armsTextureOnPhone, log);
+    if (onPhone()) await shrinkTextures(THREE, gltf.scene, armsTextureOnPhone, log);
     return gltf;
   }, log);
   firstPerson.scene.environment = scene.environment;
@@ -544,6 +552,8 @@ export const createReplayScene = async (
   const onLost = (event: Event) => {
     event.preventDefault();
     renderer.setAnimationLoop(null);
+    // Which GPUs give out on what: the theater as it was (read before it is let go of)
+    log.warn('The theater lost its WebGL', undefined, facts());
     disposed = true;
     lost();
   };
@@ -717,6 +727,26 @@ export const createReplayScene = async (
     return gltf;
   };
   let realCourt: Group | null = null;
+  /** Whether the real court's showing was logged: once a theater. */
+  let courtLogged = false;
+  /**
+   * The GPU and what the theater holds, for the logs: set beside a lost WebGL, they say which GPUs give out on which
+   * textures; beside a court that shows, which manage it.
+   */
+  const facts = () => ({
+    'gpu.name': drawing.gpu.name ?? 'unknown',
+    'gpu.max_texture_size': drawing.gpu.maxTextureSize,
+    'device.memory_gb': (navigator as { deviceMemory?: number }).deviceMemory,
+    'screen.width': window.innerWidth,
+    'screen.height': window.innerHeight,
+    'screen.pixel_ratio': window.devicePixelRatio,
+    'input.touch': window.matchMedia('(pointer: coarse)').matches,
+    'theater.phone_caps': onPhone(),
+    'theater.spartans': [...actors.values()].filter(actor => actor.model).length,
+    'theater.arms': firstPerson.scene.children.filter(child => child.name.startsWith('arms-')).length,
+    'theater.real_court': realCourt !== null,
+    'theater.texture_mb': Math.round((textureMegabytes(THREE, scene) + textureMegabytes(THREE, firstPerson.scene)) * 10) / 10,
+  });
   /** Bumped when the real court is no longer wanted, so one still being loaded is let go of when it arrives. */
   let courtTurn = 0;
   let outlinesOn = true;
@@ -860,7 +890,7 @@ export const createReplayScene = async (
         const holds = weapons.length > 0 ? { hammer: null, sword: null, none: null } : heldClips(THREE, gltf.scene, gltf.animations);
         await applyEnergySwords(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log);
         const model = gltf.scene;
-        if (!disposed) await shrinkTextures(THREE, model, window.innerWidth < PHONE_WIDTH ? spartanTextureOnPhone : spartanTexture, log);
+        if (!disposed) await shrinkTextures(THREE, model, onPhone() ? spartanTextureOnPhone : spartanTexture, log);
         if (disposed) {
           releaseModel(THREE, scene, model);
           return false;
@@ -985,7 +1015,7 @@ export const createReplayScene = async (
         const model = (await loadModel(url)).scene;
         // A whole map has a couple of hundred pictures: at the size they come in they are hundreds of megabytes of
         // graphics memory, more than a phone has
-        if (!disposed && turn === courtTurn) await shrinkTextures(THREE, model, window.innerWidth < PHONE_WIDTH ? courtTextureOnPhone : courtTexture, log);
+        if (!disposed && turn === courtTurn) await shrinkTextures(THREE, model, onPhone() ? courtTextureOnPhone : courtTexture, log);
         // The scene gone, or the plain court asked for while this one came
         if (disposed || turn !== courtTurn) {
           releaseModel(THREE, scene, model);
@@ -1045,6 +1075,8 @@ export const createReplayScene = async (
         const floorAt = heights.length > 0 ? Math.max(...heights) : 0;
         for (const mark of lying) mark.part.position.y = mark.over + (mark.atFeet ? ringLift : floorAt);
         showAgain();
+        if (!courtLogged) log.info('The theater shows the real court', undefined, facts());
+        courtLogged = true;
         return true;
       } catch (error) {
         log.warn('A court could not be shown in the replay', { url, error: String(error) });

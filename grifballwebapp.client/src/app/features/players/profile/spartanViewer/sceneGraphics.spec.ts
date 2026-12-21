@@ -1,5 +1,5 @@
 import { skipHeavyGraphics, webgl } from '@shared/testing/spartanModels';
-import { webglGraphics } from './sceneGraphics';
+import { gpuName, webglGraphics } from './sceneGraphics';
 
 describe('webglGraphics', () => {
   it('draws with WebGL at up to twice the screen\'s pixels, toned and lit as the renders are, and gives it all back', async () => {
@@ -27,9 +27,29 @@ describe('webglGraphics', () => {
     expect(room).toHaveBeenCalledTimes(1);
     // Textures seen at a slant are drawn with as many samples as the GPU allows
     expect(graphics.anisotropy).toBe(renderer.capabilities.getMaxAnisotropy());
+    // The GPU, for the logs: its name as the browser gives it, and its largest texture
+    expect(graphics.gpu.name).toEqual(jasmine.any(String));
+    expect(graphics.gpu.maxTextureSize).toBe(renderer.capabilities.maxTextureSize);
 
     graphics.dispose();
 
     expect(gl.isContextLost()).toBeTrue();
+  });
+});
+
+describe('gpuName', () => {
+  const RENDERER = 0x1f01;
+  const UNMASKED = 0x9246;
+  const context = (extension: boolean, names: Record<number, unknown>) => ({
+    RENDERER,
+    getExtension: (name: string) => (extension && name === 'WEBGL_debug_renderer_info' ? { UNMASKED_RENDERER_WEBGL: UNMASKED } : null),
+    getParameter: (parameter: number) => names[parameter],
+  }) as unknown as Parameters<typeof gpuName>[0];
+
+  it('gives the real name where the browser allows it, else its generic one, and null for none', () => {
+    expect(gpuName(context(true, { [UNMASKED]: 'ANGLE (Apple, Apple A15 GPU)', [RENDERER]: 'WebKit WebGL' }))).toBe('ANGLE (Apple, Apple A15 GPU)');
+    expect(gpuName(context(false, { [RENDERER]: 'WebKit WebGL' }))).toBe('WebKit WebGL');
+    expect(gpuName(context(true, { [UNMASKED]: '' }))).toBeNull();
+    expect(gpuName(context(false, {}))).toBeNull();
   });
 });

@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { AppLog } from '@core/telemetry/appLog';
 import { DEFAULT_HUD_COLORS } from '@shared/charts/hudColors';
-import { fakeAnisotropy, fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
+import { fakeAnisotropy, fakeGpu, fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
 import type { Object3D, PerspectiveCamera, Scene, Texture } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { momentsAt, readReplay } from './replayFile';
@@ -32,7 +32,7 @@ describe('toScene', () => {
 describe('createReplayScene', () => {
   const replay = readReplay(sampleReplayFile());
   const colors = DEFAULT_HUD_COLORS;
-  const log = () => jasmine.createSpyObj<AppLog>('AppLog', ['warn']);
+  const log = () => jasmine.createSpyObj<AppLog>('AppLog', ['warn', 'info']);
   const none = () => undefined;
   let fake: FakeGraphics;
   /** What the scene last drew: its objects and its camera. */
@@ -1257,14 +1257,14 @@ describe('with the game\'s own clips', () => {
   });
 
   for (const { screen, width, kept } of [
-    { screen: 'a desktop', width: 1200, kept: 512 },
+    { screen: 'a desktop', width: 1200, kept: 1024 },
     { screen: 'a phone', width: 390, kept: 256 },
   ]) {
     it(`scales the real court\'s pictures down to ${kept} on ${screen}: a whole map has hundreds of them`, async () => {
       spyOnProperty(window, 'innerWidth').and.returnValue(width);
       const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
 
-      expect(await scene.court(texturedTriangle(1024))).toBeTrue();
+      expect(await scene.court(texturedTriangle(2048))).toBeTrue();
 
       const mesh = named('real-court').children[0] as unknown as { material: { map: { image: { width: number } } } };
       expect(mesh.material.map.image.width).toBe(kept);
@@ -1342,6 +1342,45 @@ describe('with the game\'s own clips', () => {
 
     expect(firstPicture(named('player-0')).anisotropy).toBe(fakeAnisotropy);
     expect(firstPicture(named('real-court')).anisotropy).toBe(fakeAnisotropy);
+    scene.dispose();
+  });
+
+  it('treats a touch screen as a phone whatever its width: a phone held sideways or a tablet keeps the small pictures', async () => {
+    // An iPhone on its side is about 844 px wide, past the phone width, and its main pointer is a finger
+    spyOnProperty(window, 'innerWidth').and.returnValue(844);
+    spyOn(window, 'matchMedia').and.callFake(query => ({ matches: query === '(pointer: coarse)' }) as MediaQueryList);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+
+    expect(await scene.court(texturedTriangle(2048))).toBeTrue();
+    expect(await scene.spartan(0, texturedTriangle(2048))).toBeTrue();
+
+    const court = named('real-court').children[0] as unknown as { material: { map: { image: { width: number } } } };
+    expect(court.material.map.image.width).toBe(256);
+    let spartan = 0;
+    named('player-0').traverse(object => {
+      const map = (object as unknown as { isSprite?: boolean, material?: { map?: { image: { width: number } } } });
+      if (!map.isSprite && map.material?.map) spartan ||= map.material.map.image.width;
+    });
+    expect(spartan).toBe(128);
+    scene.dispose();
+  });
+
+  it('logs once that the real court is shown, with the GPU and what the theater holds, to compare with the GPUs that lose it', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(390);
+    const logged = log();
+    // A browser that names no GPU
+    const unnamed: FakeGraphics['graphics'] = async (THREE, canvas) => ({ ...await graphics(THREE, canvas), gpu: { name: null, maxTextureSize: 2048 } });
+    const scene = await createReplayScene(sized(), replay, null, colors, none, logged, unnamed);
+
+    expect(await scene.court(texturedTriangle(2048))).toBeTrue();
+    // Another court later is not logged again
+    expect(await scene.court(texturedTriangle(64))).toBeTrue();
+
+    expect(logged.info).toHaveBeenCalledOnceWith('The theater shows the real court', undefined, jasmine.objectContaining({
+      'gpu.name': 'unknown', 'gpu.max_texture_size': 2048, 'theater.phone_caps': true, 'theater.real_court': true, 'theater.spartans': 0,
+    }));
+    // The court's 2048 px picture kept at the phone's 256: 256 x 256 x 4 bytes and its mipmaps, a third more, to a tenth of a MB
+    expect(logged.info.calls.mostRecent().args[2]!['theater.texture_mb']).toBe(Math.round(256 * 256 * 4 * 4 / 3 / 1048576 * 10) / 10);
     scene.dispose();
   });
 
@@ -1489,15 +1528,23 @@ describe('with the game\'s own clips', () => {
     expect(fake.loop).toBeNull();
   });
 
-  it('stops and says so when the browser takes its WebGL away', async () => {
+  it('stops and says so when the browser takes its WebGL away, and logs the GPU and what the theater held', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1200);
     const lost = jasmine.createSpy('lost');
     const canvas = sized();
-    const scene = await createReplayScene(canvas, replay, null, colors, lost, log(), graphics);
+    const logged = log();
+    const scene = await createReplayScene(canvas, replay, null, colors, lost, logged, graphics);
+    expect(await scene.spartan(0, texturedTriangle(512))).toBeTrue();
 
     const event = new Event('webglcontextlost', { cancelable: true });
     canvas.dispatchEvent(event);
 
     expect(lost).toHaveBeenCalledTimes(1);
+    expect(logged.warn).toHaveBeenCalledOnceWith('The theater lost its WebGL', undefined, jasmine.objectContaining({
+      'gpu.name': fakeGpu.name, 'gpu.max_texture_size': fakeGpu.maxTextureSize, 'screen.width': 1200, 'theater.phone_caps': false,
+      'theater.spartans': 1, 'theater.real_court': false,
+    }));
+    expect(logged.warn.calls.mostRecent().args[2]!['theater.texture_mb']).toBeGreaterThan(0);
     expect(event.defaultPrevented).toBeTrue();
     expect(fake.loop).toBeNull();
     scene.dispose();

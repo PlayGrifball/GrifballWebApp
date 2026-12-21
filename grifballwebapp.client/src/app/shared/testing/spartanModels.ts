@@ -16,6 +16,7 @@ export interface FakeGraphics {
     };
     environment: InstanceType<Three['Texture']>;
     anisotropy: number;
+    gpu: { name: string | null, maxTextureSize: number };
     dispose(): void;
   }>;
   /** The size, in CSS pixels, it was last asked to draw at. */
@@ -29,6 +30,9 @@ export interface FakeGraphics {
   /** How many times the scene let go of it. */
   disposed: number;
 }
+
+/** The GPU fakeGraphics says it draws with. */
+export const fakeGpu = { name: 'Test GPU', maxTextureSize: 4096 };
 
 /** The anisotropic filtering fakeGraphics says its GPU allows. */
 export const fakeAnisotropy = 8;
@@ -57,6 +61,7 @@ export function fakeGraphics(pixelRatio = 1): FakeGraphics {
       },
       environment: new THREE.Texture(),
       anisotropy: fakeAnisotropy,
+      gpu: fakeGpu,
       dispose: () => { fake.disposed++; },
     }),
   };
