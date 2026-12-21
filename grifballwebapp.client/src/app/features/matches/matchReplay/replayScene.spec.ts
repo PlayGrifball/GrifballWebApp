@@ -1297,7 +1297,7 @@ describe('with the game\'s own clips', () => {
     });
   }
 
-  it('draws the Spartans'' and the real court''s pictures as sharp at a slant as the GPU allows', async () => {
+  it('draws the Spartans\' and the real court\'s pictures as sharp at a slant as the GPU allows', async () => {
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
 
     expect(await scene.spartan(0, texturedTriangle(64))).toBeTrue();

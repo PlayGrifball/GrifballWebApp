@@ -146,7 +146,7 @@ describe('shrinkTextures', () => {
 });
 
 describe('sharpenTextures', () => {
-  it('draws every picture of every material with the samples given, and leaves the blade shader''s palette as it is', async () => {
+  it('draws every picture of every material with the samples given, and leaves the blade shader\'s palette as it is', async () => {
     const THREE = await import('three');
     const map = new THREE.Texture();
     const normalMap = new THREE.Texture();
