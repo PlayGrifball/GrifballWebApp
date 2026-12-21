@@ -33,7 +33,7 @@ export type SceneGraphicsFactory = (THREE: Three, canvas: HTMLCanvasElement) => 
  * The GPU's name as the browser gives it: the real one where it allows (WEBGL_debug_renderer_info, Chrome's "ANGLE (...)"),
  * else its generic one (Firefox and Safari may say only "WebKit WebGL"). Null when it says nothing.
  */
-const gpuName = (gl: WebGLRenderingContext | WebGL2RenderingContext): string | null => {
+export const gpuName = (gl: Pick<WebGLRenderingContext, 'getExtension' | 'getParameter' | 'RENDERER'>): string | null => {
   const info = gl.getExtension('WEBGL_debug_renderer_info');
   const name: unknown = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
   return typeof name === 'string' && name.length > 0 ? name : null;

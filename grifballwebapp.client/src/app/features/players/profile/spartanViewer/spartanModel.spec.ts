@@ -175,6 +175,8 @@ describe('textureMegabytes', () => {
     const root = new THREE.Group().add(
       new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ map, emissiveMap: map.clone() })),
       new THREE.Mesh(new THREE.BufferGeometry(), [blade, new THREE.MeshBasicMaterial()]),
+      // A texture with no picture yet takes nothing
+      new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ map: new THREE.Texture() })),
     );
 
     expect(textureMegabytes(THREE, root)).toBeCloseTo(((1024 * 512) + (64 * 8)) * 4 * 4 / 3 / 1048576, 6);

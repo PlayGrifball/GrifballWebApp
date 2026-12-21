@@ -1368,15 +1368,19 @@ describe('with the game\'s own clips', () => {
   it('logs once that the real court is shown, with the GPU and what the theater holds, to compare with the GPUs that lose it', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(390);
     const logged = log();
-    const scene = await createReplayScene(sized(), replay, null, colors, none, logged, graphics);
+    // A browser that names no GPU
+    const unnamed: FakeGraphics['graphics'] = async (THREE, canvas) => ({ ...await graphics(THREE, canvas), gpu: { name: null, maxTextureSize: 2048 } });
+    const scene = await createReplayScene(sized(), replay, null, colors, none, logged, unnamed);
 
     expect(await scene.court(texturedTriangle(2048))).toBeTrue();
+    // Another court later is not logged again
+    expect(await scene.court(texturedTriangle(64))).toBeTrue();
 
     expect(logged.info).toHaveBeenCalledOnceWith('The theater shows the real court', undefined, jasmine.objectContaining({
-      'gpu.name': fakeGpu.name, 'theater.phone_caps': true, 'theater.real_court': true, 'theater.spartans': 0,
+      'gpu.name': 'unknown', 'gpu.max_texture_size': 2048, 'theater.phone_caps': true, 'theater.real_court': true, 'theater.spartans': 0,
     }));
-    // The court's 2048 px picture kept at the phone's 256: 256 x 256 x 4 bytes and its mipmaps, a third more
-    expect(logged.info.calls.mostRecent().args[2]!['theater.texture_mb']).toBeCloseTo(256 * 256 * 4 * 4 / 3 / 1048576, 3);
+    // The court's 2048 px picture kept at the phone's 256: 256 x 256 x 4 bytes and its mipmaps, a third more, to a tenth of a MB
+    expect(logged.info.calls.mostRecent().args[2]!['theater.texture_mb']).toBe(Math.round(256 * 256 * 4 * 4 / 3 / 1048576 * 10) / 10);
     scene.dispose();
   });
 
@@ -1530,7 +1534,7 @@ describe('with the game\'s own clips', () => {
     const canvas = sized();
     const logged = log();
     const scene = await createReplayScene(canvas, replay, null, colors, lost, logged, graphics);
-    expect(await scene.spartan(0, texturedTriangle(64))).toBeTrue();
+    expect(await scene.spartan(0, texturedTriangle(512))).toBeTrue();
 
     const event = new Event('webglcontextlost', { cancelable: true });
     canvas.dispatchEvent(event);

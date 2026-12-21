@@ -118,7 +118,7 @@ const armsTextureOnPhone = 2048;
  * Whether to keep a phone's pictures: a narrow screen, or one used by touch whatever its width (a phone held sideways is
  * past PHONE_WIDTH, and a tablet has a phone's graphics memory more than a desktop's).
  */
-const onPhone = (): boolean => window.innerWidth < PHONE_WIDTH || (window.matchMedia?.('(pointer: coarse)').matches ?? false);
+const onPhone = (): boolean => window.innerWidth < PHONE_WIDTH || window.matchMedia('(pointer: coarse)').matches;
 
 /**
  * A film position (feet; x and y the ground, z up) as a scene position (meters; y up, the film's +y into the screen).
@@ -740,7 +740,7 @@ export const createReplayScene = async (
     'screen.width': window.innerWidth,
     'screen.height': window.innerHeight,
     'screen.pixel_ratio': window.devicePixelRatio,
-    'input.touch': window.matchMedia?.('(pointer: coarse)').matches ?? false,
+    'input.touch': window.matchMedia('(pointer: coarse)').matches,
     'theater.phone_caps': onPhone(),
     'theater.spartans': [...actors.values()].filter(actor => actor.model).length,
     'theater.arms': firstPerson.scene.children.filter(child => child.name.startsWith('arms-')).length,
