@@ -172,7 +172,7 @@ describe('applyInfiniteCoatings', () => {
     expect((uniformsOf(material)['cGlobal'].value as { w: number }).w).toBe(0);
   });
 
-  it('stacks pictures at the largest swatch side unless told, leaving a missing one's layer empty', async () => {
+  it('stacks pictures at the largest swatch side unless told, leaving a missing one\'s layer empty', async () => {
     const THREE = await import('three');
     const full = await createImageBitmap(new ImageData(new Uint8ClampedArray(4 * 4 * 4).fill(255), 4, 4));
 
