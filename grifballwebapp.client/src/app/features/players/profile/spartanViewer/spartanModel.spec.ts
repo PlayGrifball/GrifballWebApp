@@ -198,6 +198,8 @@ describe('releaseDecodedPictures', () => {
     map.onUpdate!(map);
 
     expect([scaled.width, first.width]).toEqual([0, 8]);
+    // Still counted at its size for the logs once its copy is gone
+    expect(textureMegabytes(THREE, root)).toBeCloseTo(4 * 4 * 4 * 4 / 3 / 1048576, 9);
   });
 
   it('leaves a picture that is not a decoded bitmap alone (a canvas the scene draws on)', async () => {
