@@ -1,7 +1,8 @@
 import { inject, InjectionToken } from '@angular/core';
 import { AppLog } from '@core/telemetry/appLog';
 import { applyEnergySwords } from './energySword';
-import { boundsOf, FACING_CAMERA, shrinkTextures, textureSize } from './spartanModel';
+import { applyInfiniteCoatings } from './infiniteCoating';
+import { boundsOf, FACING_CAMERA, onPhone, shrinkTextures, textureSize } from './spartanModel';
 import { SceneGraphicsFactory, webglGraphics } from './sceneGraphics';
 
 /** A 3D view of one model in a canvas: show a model by its address, play one of its clips, and let go of everything the view holds. */
@@ -120,6 +121,8 @@ export const createSpartanScene = async (
       const mine = ++latest;
       const gltf = await loader.loadAsync(url);
       const swords = await applyEnergySwords(THREE, gltf.scene, index => gltf.parser.getDependency('texture', index), log);
+      // A desktop draws the armour's coating as the game does; a phone keeps the baked pictures
+      if (!onPhone()) await applyInfiniteCoatings(THREE, gltf.scene, index => gltf.parser.getDependency('texture', index), log, drawing.anisotropy);
       // The textures as large as the model is on screen (it fills the view's height, less a margin); on a phone, smaller
       const textures = textureSize(window.innerWidth, 1, canvas.clientHeight * renderer.getPixelRatio() / FRAMING);
       if (textures !== null && !disposed && mine === latest) await shrinkTextures(THREE, gltf.scene, textures, log);
