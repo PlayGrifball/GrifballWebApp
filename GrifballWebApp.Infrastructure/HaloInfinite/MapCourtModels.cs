@@ -90,7 +90,7 @@ public sealed class MapCourtModelsReport
 /// </summary>
 public sealed class MapCourtModelSource(
     GrifballContext context,
-    MapFiles maps,
+    MapFiles mapFiles,
     ICourtRenderer renderer,
     CourtWaits waits,
     IOptions<MatchFilmsOptions> options,
@@ -243,7 +243,7 @@ public sealed class MapCourtModelSource(
             {
                 // The render service will not take this map: it is failed and asked for again later, the others go on.
                 // The file may be a bad download, so it is not kept: the retry fetches it again.
-                await maps.ForgetAsync(map.AssetID, map.VersionID, ct);
+                await mapFiles.ForgetAsync(map.AssetID, map.VersionID, ct);
                 await RecordAsync(map.AssetID, map.VersionID, RefusedID, ct, refused: e.Message);
                 report.Failed++;
                 continue;
@@ -266,7 +266,7 @@ public sealed class MapCourtModelSource(
     {
         try
         {
-            return await maps.GetAsync(assetID, versionID, _options.MaxMapBytes, ct);
+            return await mapFiles.GetAsync(assetID, versionID, _options.MaxMapBytes, ct);
         }
         catch (Exception e) when (e is InvalidOperationException or HttpRequestException or IOException || (e is OperationCanceledException && !ct.IsCancellationRequested))
         {
