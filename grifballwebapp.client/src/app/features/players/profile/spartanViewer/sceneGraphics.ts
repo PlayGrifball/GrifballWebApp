@@ -19,6 +19,8 @@ export interface SceneRenderer {
 export interface SceneGraphics {
   readonly renderer: SceneRenderer;
   readonly environment: Texture;
+  /** How many samples a texture seen at a slant may take (anisotropic filtering): the most the GPU allows; 1 is none. */
+  readonly anisotropy: number;
   dispose(): void;
 }
 
@@ -39,6 +41,7 @@ export const webglGraphics: SceneGraphicsFactory = async (THREE, canvas) => {
   return {
     renderer,
     environment: environment.texture,
+    anisotropy: renderer.capabilities.getMaxAnisotropy(),
     dispose() {
       environment.dispose();
       generator.dispose();

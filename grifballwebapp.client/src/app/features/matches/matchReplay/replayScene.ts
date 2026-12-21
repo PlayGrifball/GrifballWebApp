@@ -1,7 +1,7 @@
 import { inject, InjectionToken } from '@angular/core';
 import { AppLog } from '@core/telemetry/appLog';
 import { HudColors } from '@shared/charts/hudColors';
-import { applyEnergySwords, boundsOf, keepInView, PHONE_WIDTH, releaseModel, SceneGraphicsFactory, shrinkTextures, webglGraphics } from '../../players';
+import { applyEnergySwords, boundsOf, keepInView, PHONE_WIDTH, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, webglGraphics } from '../../players';
 import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
 import { Gait, gaitAt } from './replayGait';
@@ -13,6 +13,7 @@ import { bodyOnly, heldClips, showWeapon, weaponNodes } from './replayHeld';
 import { GROUND_TINT, HEMISPHERE_GROUND, HEMISPHERE_INTENSITY, HEMISPHERE_SKY, linear, readEnvironment, SKY_TINT, skyBackground, SUN_DISTANCE_SPANS, sunDirection, sunIntensity } from './replaySky';
 
 type Three = typeof import('three');
+type GLTF = import('three/examples/jsm/loaders/GLTFLoader.js').GLTF;
 type Object3D = InstanceType<Three['Object3D']>;
 type Group = InstanceType<Three['Group']>;
 type Mesh = InstanceType<Three['Mesh']>;
@@ -96,8 +97,11 @@ const followFigure = [6, 11] as const;
 const followSpartan = [3.2, 6.5] as const;
 /** How fast the keys fly the camera, in meters a second. */
 const flySpeed = 14;
-/** A Spartan's textures are kept at most this large a side: eight of them share the scene (smaller on a phone). */
-const spartanTexture = 256;
+/**
+ * A Spartan's textures are kept at most this large a side. On a desktop, the light model's whole atlas (1024): seen up
+ * close, 256 left each armor piece a smear. A phone shares its little graphics memory with eight of them.
+ */
+const spartanTexture = 1024;
 /** The largest side of a picture of the real court, in pixels: smaller on a phone. */
 const courtTexture = 512;
 const courtTextureOnPhone = 256;
@@ -217,7 +221,7 @@ export const createReplayScene = async (
   const flat = (color: string, opacity = 1) => keep(new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0, transparent: opacity < 1, opacity }));
 
   // Through a player's eyes, their own arms, drawn over the court and lit as it is (its sky's light and its sun)
-  const firstPerson = createFirstPersonArms(THREE, url => loader.loadAsync(url), log);
+  const firstPerson = createFirstPersonArms(THREE, url => loadModel(url), log);
   firstPerson.scene.environment = scene.environment;
   const armsSky = new THREE.HemisphereLight(HEMISPHERE_SKY, HEMISPHERE_GROUND, HEMISPHERE_INTENSITY);
   const armsSun = new THREE.DirectionalLight(0xffffff, 0);
@@ -697,6 +701,12 @@ export const createReplayScene = async (
   const loader = new GLTFLoader();
   // The lighter courts have their geometry compressed (EXT_meshopt_compression)
   loader.setMeshoptDecoder(MeshoptDecoder);
+  /** A model's file, its pictures drawn as sharp at a slant as the GPU allows. */
+  const loadModel = async (url: string): Promise<GLTF> => {
+    const gltf = await loader.loadAsync(url);
+    sharpenTextures(THREE, gltf.scene, drawing.anisotropy);
+    return gltf;
+  };
   let realCourt: Group | null = null;
   /** Bumped when the real court is no longer wanted, so one still being loaded is let go of when it arrives. */
   let courtTurn = 0;
@@ -834,7 +844,7 @@ export const createReplayScene = async (
       const actor = actors.get(player);
       if (!actor) return false;
       try {
-        const gltf = await loader.loadAsync(url);
+        const gltf = await loadModel(url);
         const stance = gltf.animations.find(c => c.name === 'stance') ?? gltf.animations.find(c => c.name === 'neutral');
         // Read before the blades are given their shader: a blade is known by its first material
         const weapons = weaponNodes(gltf.scene);
@@ -925,7 +935,7 @@ export const createReplayScene = async (
     },
     async ballModel(url) {
       try {
-        const model = (await loader.loadAsync(url)).scene;
+        const model = (await loadModel(url)).scene;
         const real = model.getObjectByName('ball');
         model.updateMatrixWorld(true);
         // The model's node is the ball: sized to the real one whatever unit the file scales it from (the game's 3.048), and centered
@@ -963,7 +973,7 @@ export const createReplayScene = async (
     async court(url) {
       const turn = ++courtTurn;
       try {
-        const model = (await loader.loadAsync(url)).scene;
+        const model = (await loadModel(url)).scene;
         // A whole map has a couple of hundred pictures: at the size they come in they are hundreds of megabytes of
         // graphics memory, more than a phone has
         if (!disposed && turn === courtTurn) await shrinkTextures(THREE, model, window.innerWidth < PHONE_WIDTH ? courtTextureOnPhone : courtTexture, log);
