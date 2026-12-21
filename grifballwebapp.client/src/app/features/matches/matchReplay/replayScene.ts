@@ -236,7 +236,7 @@ export const createReplayScene = async (
   // Through a player's eyes, their own arms, drawn over the court and lit as it is (its sky's light and its sun)
   const firstPerson = createFirstPersonArms(THREE, async url => {
     const gltf = await loadModel(url);
-    // A phone keeps the baked pictures, small; a desktop draws the armour's coating as the game does
+    // A phone keeps the baked pictures, small; a desktop draws the armor's coating as the game does
     if (onPhone()) await shrinkTextures(THREE, gltf.scene, armsTextureOnPhone, log);
     else await applyInfiniteCoatings(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log, drawing.anisotropy);
     return gltf;

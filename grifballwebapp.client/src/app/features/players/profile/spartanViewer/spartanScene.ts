@@ -121,7 +121,7 @@ export const createSpartanScene = async (
       const mine = ++latest;
       const gltf = await loader.loadAsync(url);
       const swords = await applyEnergySwords(THREE, gltf.scene, index => gltf.parser.getDependency('texture', index), log);
-      // A desktop draws the armour's coating as the game does; a phone keeps the baked pictures
+      // A desktop draws the armor's coating as the game does; a phone keeps the baked pictures
       if (!onPhone()) await applyInfiniteCoatings(THREE, gltf.scene, index => gltf.parser.getDependency('texture', index), log, drawing.anisotropy);
       // The textures as large as the model is on screen (it fills the view's height, less a margin); on a phone, smaller
       const textures = textureSize(window.innerWidth, 1, canvas.clientHeight * renderer.getPixelRatio() / FRAMING);

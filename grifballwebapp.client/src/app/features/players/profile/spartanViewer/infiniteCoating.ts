@@ -1,8 +1,8 @@
 /**
- * Halo Infinite's layered armour coating, drawn per pixel as the game does. The render service bakes each part's look
+ * Halo Infinite's layered armor coating, drawn per pixel as the game does. The render service bakes each part's look
  * into one picture, which up close is a blur of the coating's patterns; it also carries the coating itself in the
  * PLAYGRIFBALL_infinite_coating material extension, and this draws it: up to 7 zones and grime, each a swatch tiled over
- * the part (a pattern picture whose red places it on the zone's colour ramp and whose blue sets its roughness, and a
+ * the part (a pattern picture whose red places it on the zone's color ramp and whose blue sets its roughness, and a
  * detail normal map), placed by the part's masks (Mask 0, Mask 1) and its ASG picture (ambient occlusion, scratches,
  * grime). A port of Ekur's Halo Infinite Shader node groups (the add-on's src/nodes: hims, color_mixer, infinite_color,
  * infinite_matts, infinite_masking_sorter*, emission, detail_normals, norm_normalize, normal_map_combine_orientation,
@@ -78,7 +78,7 @@ vec3 coatingRamp(float g, vec3 top, vec3 mid, vec3 bot) {
   return clamp(mix(c, bot, clamp(1.0 - 2.0 * g, 0.0, 1.0)), 0.0, 1.0);
 }
 
-// norm_normalize: a normal map's colour as a unit normal, its green flipped (the game's are DirectX's), back as a colour
+// norm_normalize: a normal map's color as a unit normal, its green flipped (the game's are DirectX's), back as a color
 vec3 coatingNormalized(vec3 c) {
   float x = c.r * 2.0 - 1.0;
   float y = (1.0 - c.g) * 2.0 - 1.0;
@@ -143,7 +143,7 @@ Coating coating(vec2 uv) {
 }
 `;
 
-/** Patches a MeshStandardMaterial's shader to draw the coating: its colour, roughness, metalness, normal and glow. */
+/** Patches a MeshStandardMaterial's shader to draw the coating: its color, roughness, metalness, normal and glow. */
 export const patchCoatingShader = (fragmentShader: string): string => fragmentShader
   .replace('#include <common>', `#include <common>\n${coatingDeclarations}`)
   .replace('#include <map_fragment>', 'Coating co = coating(vNormalMapUv);\n  diffuseColor.rgb = co.color * co.ao;')
@@ -183,7 +183,7 @@ export const coatingUniforms = (
   };
 };
 
-/** One picture of each colour, for a part missing one: no mask, no grime or scratches and full light, a flat normal. */
+/** One picture of each color, for a part missing one: no mask, no grime or scratches and full light, a flat normal. */
 const single = (THREE: Three, rgba: [number, number, number, number]) => {
   const t = new THREE.DataTexture(new Uint8Array(rgba), 1, 1);
   t.needsUpdate = true;
@@ -254,7 +254,7 @@ export const applyInfiniteCoatings = async (
     arrays = { gradients: pictureArray(THREE, gradients, arraySide(gradients)), normals: pictureArray(THREE, normals, arraySide(normals)) };
     for (const m of coated) for (const index of Object.values(extOf(m)!.textures)) await texture(index);
   } catch (error) {
-    log.warn('The armour coating\'s pictures did not load: the baked look stays', error);
+    log.warn('The armor coating\'s pictures did not load: the baked look stays', error);
     return 0;
   }
   arrays.gradients.anisotropy = arrays.normals.anisotropy = anisotropy;
