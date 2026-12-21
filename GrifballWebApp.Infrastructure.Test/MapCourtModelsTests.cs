@@ -179,8 +179,12 @@ public class MapCourtModelsTests : SqliteContextFixture
             await Source().RunAsync();
 
             var model = await Context.MapCourtModels.AsNoTracking().Include(m => m.File).SingleAsync(m => m.MapAssetID == asset);
-            Assert.That((model.State, model.File!.PhoneContent), Is.EqualTo((MapCourtModelState.Done, (byte[]?)null)), why);
-            Assert.That(await ReadAsync(new CourtModelFiles(Context), phone: true, asset), Is.EqualTo(new byte[] { 0x67, 0x6C, 0x54, 0x46 }), why);
+            var served = await ReadAsync(new CourtModelFiles(Context), phone: true, asset);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That((model.State, model.File!.PhoneContent), Is.EqualTo((MapCourtModelState.Done, (byte[]?)null)), why);
+                Assert.That(served, Is.EqualTo(new byte[] { 0x67, 0x6C, 0x54, 0x46 }), why);
+            }
         }
     }
 
