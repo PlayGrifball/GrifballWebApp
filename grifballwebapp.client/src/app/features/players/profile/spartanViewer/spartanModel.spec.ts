@@ -1,5 +1,5 @@
 import { AppLog } from '@core/telemetry/appLog';
-import { boundsOf, FACING_CAMERA, PHONE_WIDTH, sharpenTextures, shrinkTextures, textureMegabytes, textureSize } from './spartanModel';
+import { boundsOf, FACING_CAMERA, PHONE_WIDTH, releaseDecodedPictures, sharpenTextures, shrinkTextures, textureMegabytes, textureSize } from './spartanModel';
 
 describe('FACING_CAMERA', () => {
   it('turns a model\'s front (+x) to the camera (+z)', async () => {
@@ -181,5 +181,49 @@ describe('textureMegabytes', () => {
 
     expect(textureMegabytes(THREE, root)).toBeCloseTo(((1024 * 512) + (64 * 8)) * 4 * 4 / 3 / 1048576, 6);
     expect(textureMegabytes(THREE, new THREE.Group())).toBe(0);
+  });
+});
+
+describe('releaseDecodedPictures', () => {
+  it('closes a picture\'s decoded copy once it is on the GPU, the one it has then (a scaled one too)', async () => {
+    const THREE = await import('three');
+    const first = await createImageBitmap(new ImageData(8, 8));
+    const map = new THREE.Texture(first);
+    const root = new THREE.Group().add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ map })));
+
+    releaseDecodedPictures(THREE, root);
+    // Scaled before it is drawn: the copy then is the one let go of
+    const scaled = await createImageBitmap(new ImageData(4, 4));
+    map.source.data = scaled;
+    map.onUpdate!(map);
+
+    expect([scaled.width, first.width]).toEqual([0, 8]);
+    // Still counted at its size for the logs once its copy is gone
+    expect(textureMegabytes(THREE, root)).toBeCloseTo(4 * 4 * 4 * 4 / 3 / 1048576, 9);
+  });
+
+  it('releases the pictures of every material of a mesh that has several', async () => {
+    const THREE = await import('three');
+    const color = new THREE.Texture(await createImageBitmap(new ImageData(8, 8)));
+    const glow = new THREE.Texture(await createImageBitmap(new ImageData(8, 8)));
+    const root = new THREE.Group().add(new THREE.Mesh(new THREE.BufferGeometry(), [new THREE.MeshBasicMaterial({ map: color }), new THREE.MeshStandardMaterial({ emissiveMap: glow })]));
+
+    releaseDecodedPictures(THREE, root);
+    color.onUpdate!(color);
+    glow.onUpdate!(glow);
+
+    expect([color.image.width, glow.image.width]).toEqual([0, 0]);
+  });
+
+  it('leaves a picture that is not a decoded bitmap alone (a canvas the scene draws on)', async () => {
+    const THREE = await import('three');
+    const canvas = document.createElement('canvas');
+    const map = new THREE.CanvasTexture(canvas);
+    const root = new THREE.Group().add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ map })));
+
+    releaseDecodedPictures(THREE, root);
+
+    expect(() => map.onUpdate?.(map)).not.toThrow();
+    expect(map.image).toBe(canvas);
   });
 });
