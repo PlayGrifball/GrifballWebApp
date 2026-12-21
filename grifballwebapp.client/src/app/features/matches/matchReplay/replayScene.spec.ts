@@ -1257,14 +1257,14 @@ describe('with the game\'s own clips', () => {
   });
 
   for (const { screen, width, kept } of [
-    { screen: 'a desktop', width: 1200, kept: 512 },
+    { screen: 'a desktop', width: 1200, kept: 1024 },
     { screen: 'a phone', width: 390, kept: 256 },
   ]) {
     it(`scales the real court\'s pictures down to ${kept} on ${screen}: a whole map has hundreds of them`, async () => {
       spyOnProperty(window, 'innerWidth').and.returnValue(width);
       const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
 
-      expect(await scene.court(texturedTriangle(1024))).toBeTrue();
+      expect(await scene.court(texturedTriangle(2048))).toBeTrue();
 
       const mesh = named('real-court').children[0] as unknown as { material: { map: { image: { width: number } } } };
       expect(mesh.material.map.image.width).toBe(kept);

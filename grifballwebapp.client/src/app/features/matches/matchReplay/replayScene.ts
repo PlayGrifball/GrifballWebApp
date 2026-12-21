@@ -102,8 +102,11 @@ const flySpeed = 14;
  * close, 256 left each armor piece a smear. A phone shares its little graphics memory with eight of them.
  */
 const spartanTexture = 1024;
-/** The largest side of a picture of the real court, in pixels: smaller on a phone. */
-const courtTexture = 512;
+/**
+ * The largest side of a picture of the real court, in pixels: on a desktop, all the render service bakes (1024 for what
+ * stands near the court); on a phone, 256.
+ */
+const courtTexture = 1024;
 const courtTextureOnPhone = 256;
 const spartanTextureOnPhone = 128;
 /**
