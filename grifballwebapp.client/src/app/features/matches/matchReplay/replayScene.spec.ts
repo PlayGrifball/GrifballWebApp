@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { AppLog } from '@core/telemetry/appLog';
 import { DEFAULT_HUD_COLORS } from '@shared/charts/hudColors';
-import { fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
+import { fakeAnisotropy, fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
 import type { Object3D, PerspectiveCamera, Scene, Texture } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { momentsAt, readReplay } from './replayFile';
@@ -1271,6 +1271,79 @@ describe('with the game\'s own clips', () => {
       scene.dispose();
     });
   }
+
+  /** The first picture drawn on a mesh under `root`. */
+  const firstPicture = (root: Object3D) => {
+    let found: { image: { width: number }, anisotropy: number } | undefined;
+    root.traverse(object => {
+      if ((object as unknown as { isSprite?: boolean }).isSprite) return;
+      const map = (object as unknown as { material?: { map?: { image: { width: number }, anisotropy: number } } }).material?.map;
+      found ??= map ?? undefined;
+    });
+    return found!;
+  };
+
+  for (const { screen, width, kept } of [
+    { screen: 'a desktop', width: 1200, kept: 1024 },
+    { screen: 'a phone', width: 390, kept: 128 },
+  ]) {
+    it(`keeps a Spartan's pictures at most ${kept} on ${screen}: a desktop shows the light model's whole atlas`, async () => {
+      spyOnProperty(window, 'innerWidth').and.returnValue(width);
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+
+      expect(await scene.spartan(0, texturedTriangle(2048))).toBeTrue();
+
+      expect(firstPicture(named('player-0')).image.width).toBe(kept);
+      scene.dispose();
+    });
+  }
+
+  /** testArms with a picture `size` a side on every mesh. */
+  const texturedArms = (size: number): string => {
+    const gltf = JSON.parse(atob(testArms().split(',')[1]));
+    const picture = document.createElement('canvas');
+    picture.width = picture.height = size;
+    gltf.images = [{ uri: picture.toDataURL('image/png') }];
+    gltf.textures = [{ source: 0 }];
+    gltf.materials = [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }];
+    for (const mesh of gltf.meshes) for (const primitive of mesh.primitives) primitive.material = 0;
+    return `data:model/gltf+json;base64,${btoa(JSON.stringify(gltf))}`;
+  };
+
+  for (const { screen, width, kept } of [
+    { screen: 'a desktop', width: 1200, kept: 4096 },
+    { screen: 'a phone', width: 390, kept: 2048 },
+  ]) {
+    it(`keeps the first-person arms\' pictures at most ${kept} on ${screen}, as sharp at a slant as the GPU allows`, async () => {
+      spyOnProperty(window, 'innerWidth').and.returnValue(width);
+      const file = sampleReplayFile();
+      file.lives[0] = { player: 0, t: [600, 1200], x: [0, 0], y: [0, 0], yaw: [0, 0] };
+      // The arms are drawn while a weapon is in hand
+      file.weapons = [{ tick: 600, player: 0, weapon: 'Gravity Hammer' }];
+      const standing = readReplay(file);
+      const scene = await createReplayScene(sized(), standing, null, colors, none, log(), graphics);
+      expect(await scene.arms(0, texturedArms(4096))).toBeTrue();
+
+      scene.look('first', 0);
+      scene.show(momentsAt(standing, 800), null);
+      const picture = firstPicture(draw().scene.getObjectByName('arms-0')!);
+
+      expect(picture.image.width).toBe(kept);
+      expect(picture.anisotropy).toBe(fakeAnisotropy);
+      scene.dispose();
+    });
+  }
+
+  it('draws the Spartans\' and the real court\'s pictures as sharp at a slant as the GPU allows', async () => {
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+
+    expect(await scene.spartan(0, texturedTriangle(64))).toBeTrue();
+    expect(await scene.court(texturedTriangle(64))).toBeTrue();
+
+    expect(firstPicture(named('player-0')).anisotropy).toBe(fakeAnisotropy);
+    expect(firstPicture(named('real-court')).anisotropy).toBe(fakeAnisotropy);
+    scene.dispose();
+  });
 
   it('draws what a whole map places again and again far from the court in one go, and leaves the rest piece by piece', async () => {
     // One rock placed three times far off and once near; another placed once far off

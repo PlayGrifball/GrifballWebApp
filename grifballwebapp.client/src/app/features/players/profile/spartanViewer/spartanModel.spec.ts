@@ -1,5 +1,5 @@
 import { AppLog } from '@core/telemetry/appLog';
-import { boundsOf, FACING_CAMERA, PHONE_WIDTH, shrinkTextures, textureSize } from './spartanModel';
+import { boundsOf, FACING_CAMERA, PHONE_WIDTH, sharpenTextures, shrinkTextures, textureSize } from './spartanModel';
 
 describe('FACING_CAMERA', () => {
   it('turns a model\'s front (+x) to the camera (+z)', async () => {
@@ -142,5 +142,25 @@ describe('shrinkTextures', () => {
     await shrinkTextures(THREE, root, 16, warnings());
 
     expect(empty.source.version).toBe(0);
+  });
+});
+
+describe('sharpenTextures', () => {
+  it('draws every picture of every material with the samples given, and leaves the blade shader\'s palette as it is', async () => {
+    const THREE = await import('three');
+    const map = new THREE.Texture();
+    const normalMap = new THREE.Texture();
+    const hilt = new THREE.Texture();
+    const palette = new THREE.Texture();
+    const blade = new THREE.ShaderMaterial({ uniforms: { palette: { value: palette } } });
+    const root = new THREE.Group().add(
+      new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ map, normalMap })),
+      new THREE.Group().add(new THREE.Mesh(new THREE.BufferGeometry(), [blade, new THREE.MeshBasicMaterial({ map: hilt })])),
+    );
+
+    sharpenTextures(THREE, root, 8);
+
+    expect([map, normalMap, hilt].map(t => t.anisotropy)).toEqual([8, 8, 8]);
+    expect(palette.anisotropy).toBe(1);
   });
 });

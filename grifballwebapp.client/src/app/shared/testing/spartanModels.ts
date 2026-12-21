@@ -15,6 +15,7 @@ export interface FakeGraphics {
       clearDepth(): void;
     };
     environment: InstanceType<Three['Texture']>;
+    anisotropy: number;
     dispose(): void;
   }>;
   /** The size, in CSS pixels, it was last asked to draw at. */
@@ -28,6 +29,9 @@ export interface FakeGraphics {
   /** How many times the scene let go of it. */
   disposed: number;
 }
+
+/** The anisotropic filtering fakeGraphics says its GPU allows. */
+export const fakeAnisotropy = 8;
 
 /**
  * Graphics for a scene that draw nothing. On CI's software WebGL (no GPU), drawing a lit model compiles its shaders on the
@@ -52,6 +56,7 @@ export function fakeGraphics(pixelRatio = 1): FakeGraphics {
         clearDepth: () => { fake.depthCleared++; },
       },
       environment: new THREE.Texture(),
+      anisotropy: fakeAnisotropy,
       dispose: () => { fake.disposed++; },
     }),
   };

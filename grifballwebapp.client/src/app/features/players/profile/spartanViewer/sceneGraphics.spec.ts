@@ -25,6 +25,8 @@ describe('webglGraphics', () => {
     expect(lit).toHaveBeenCalledOnceWith(jasmine.any(RoomEnvironment), 0.04);
     expect(graphics.environment).toBe(lit.calls.mostRecent().returnValue.texture);
     expect(room).toHaveBeenCalledTimes(1);
+    // Textures seen at a slant are drawn with as many samples as the GPU allows
+    expect(graphics.anisotropy).toBe(renderer.capabilities.getMaxAnisotropy());
 
     graphics.dispose();
 

@@ -80,6 +80,21 @@ export const shrinkTextures = async (THREE: Three, root: InstanceType<Three['Obj
 };
 
 /**
+ * Lets every picture of the model be drawn with `anisotropy` samples where it is seen at a slant (a floor, the side of an
+ * arm), so it stays sharp there instead of smearing. A blade's shader picture is left as it is.
+ */
+export const sharpenTextures = (THREE: Three, root: InstanceType<Three['Object3D']>, anisotropy: number): void => {
+  root.traverse(object => {
+    if (!(object instanceof THREE.Mesh)) return;
+    for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+      if (material instanceof THREE.ShaderMaterial) continue;
+      for (const value of Object.values(material))
+        if (value instanceof THREE.Texture) value.anisotropy = anisotropy;
+    }
+  });
+};
+
+/**
  * Where a skinned model is, as its bones place it. A skinned mesh is measured through its skeleton's matrices, which are
  * worked out only as a frame is drawn: before the first, they are all zero, and the box is not where the model stands.
  */
