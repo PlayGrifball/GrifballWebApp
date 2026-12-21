@@ -27,6 +27,9 @@ describe('webglGraphics', () => {
     expect(room).toHaveBeenCalledTimes(1);
     // Textures seen at a slant are drawn with as many samples as the GPU allows
     expect(graphics.anisotropy).toBe(renderer.capabilities.getMaxAnisotropy());
+    // The GPU, for the logs: its name as the browser gives it, and its largest texture
+    expect(graphics.gpu.name).toEqual(jasmine.any(String));
+    expect(graphics.gpu.maxTextureSize).toBe(renderer.capabilities.maxTextureSize);
 
     graphics.dispose();
 

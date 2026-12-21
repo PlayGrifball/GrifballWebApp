@@ -1,5 +1,5 @@
 import { AppLog } from '@core/telemetry/appLog';
-import { boundsOf, FACING_CAMERA, PHONE_WIDTH, sharpenTextures, shrinkTextures, textureSize } from './spartanModel';
+import { boundsOf, FACING_CAMERA, PHONE_WIDTH, sharpenTextures, shrinkTextures, textureMegabytes, textureSize } from './spartanModel';
 
 describe('FACING_CAMERA', () => {
   it('turns a model\'s front (+x) to the camera (+z)', async () => {
@@ -162,5 +162,22 @@ describe('sharpenTextures', () => {
 
     expect([map, normalMap, hilt].map(t => t.anisotropy)).toEqual([8, 8, 8]);
     expect(palette.anisotropy).toBe(1);
+  });
+});
+
+describe('textureMegabytes', () => {
+  it('counts each picture once, its mipmaps a third more, the blade shader\'s too', async () => {
+    const THREE = await import('three');
+    const picture = (width: number, height: number) => new THREE.Texture({ width, height } as unknown as HTMLImageElement);
+    const map = picture(1024, 512);
+    const palette = picture(64, 8);
+    const blade = new THREE.ShaderMaterial({ uniforms: { palette: { value: palette } } });
+    const root = new THREE.Group().add(
+      new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ map, emissiveMap: map.clone() })),
+      new THREE.Mesh(new THREE.BufferGeometry(), [blade, new THREE.MeshBasicMaterial()]),
+    );
+
+    expect(textureMegabytes(THREE, root)).toBeCloseTo(((1024 * 512) + (64 * 8)) * 4 * 4 / 3 / 1048576, 6);
+    expect(textureMegabytes(THREE, new THREE.Group())).toBe(0);
   });
 });

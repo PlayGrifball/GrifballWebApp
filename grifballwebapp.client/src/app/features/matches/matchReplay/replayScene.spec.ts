@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { AppLog } from '@core/telemetry/appLog';
 import { DEFAULT_HUD_COLORS } from '@shared/charts/hudColors';
-import { fakeAnisotropy, fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
+import { fakeAnisotropy, fakeGpu, fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
 import type { Object3D, PerspectiveCamera, Scene, Texture } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { momentsAt, readReplay } from './replayFile';
@@ -32,7 +32,7 @@ describe('toScene', () => {
 describe('createReplayScene', () => {
   const replay = readReplay(sampleReplayFile());
   const colors = DEFAULT_HUD_COLORS;
-  const log = () => jasmine.createSpyObj<AppLog>('AppLog', ['warn']);
+  const log = () => jasmine.createSpyObj<AppLog>('AppLog', ['warn', 'info']);
   const none = () => undefined;
   let fake: FakeGraphics;
   /** What the scene last drew: its objects and its camera. */
@@ -1365,6 +1365,21 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
+  it('logs once that the real court is shown, with the GPU and what the theater holds, to compare with the GPUs that lose it', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(390);
+    const logged = log();
+    const scene = await createReplayScene(sized(), replay, null, colors, none, logged, graphics);
+
+    expect(await scene.court(texturedTriangle(2048))).toBeTrue();
+
+    expect(logged.info).toHaveBeenCalledOnceWith('The theater shows the real court', undefined, jasmine.objectContaining({
+      'gpu.name': fakeGpu.name, 'theater.phone_caps': true, 'theater.real_court': true, 'theater.spartans': 0,
+    }));
+    // The court's 2048 px picture kept at the phone's 256: 256 x 256 x 4 bytes and its mipmaps, a third more
+    expect(logged.info.calls.mostRecent().args[2]!['theater.texture_mb']).toBeCloseTo(256 * 256 * 4 * 4 / 3 / 1048576, 3);
+    scene.dispose();
+  });
+
   it('draws what a whole map places again and again far from the court in one go, and leaves the rest piece by piece', async () => {
     // One rock placed three times far off and once near; another placed once far off
     const gltf = JSON.parse(atob(triangle.split(',')[1]));
@@ -1509,15 +1524,23 @@ describe('with the game\'s own clips', () => {
     expect(fake.loop).toBeNull();
   });
 
-  it('stops and says so when the browser takes its WebGL away', async () => {
+  it('stops and says so when the browser takes its WebGL away, and logs the GPU and what the theater held', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1200);
     const lost = jasmine.createSpy('lost');
     const canvas = sized();
-    const scene = await createReplayScene(canvas, replay, null, colors, lost, log(), graphics);
+    const logged = log();
+    const scene = await createReplayScene(canvas, replay, null, colors, lost, logged, graphics);
+    expect(await scene.spartan(0, texturedTriangle(64))).toBeTrue();
 
     const event = new Event('webglcontextlost', { cancelable: true });
     canvas.dispatchEvent(event);
 
     expect(lost).toHaveBeenCalledTimes(1);
+    expect(logged.warn).toHaveBeenCalledOnceWith('The theater lost its WebGL', undefined, jasmine.objectContaining({
+      'gpu.name': fakeGpu.name, 'gpu.max_texture_size': fakeGpu.maxTextureSize, 'screen.width': 1200, 'theater.phone_caps': false,
+      'theater.spartans': 1, 'theater.real_court': false,
+    }));
+    expect(logged.warn.calls.mostRecent().args[2]!['theater.texture_mb']).toBeGreaterThan(0);
     expect(event.defaultPrevented).toBeTrue();
     expect(fake.loop).toBeNull();
     scene.dispose();
