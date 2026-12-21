@@ -53,6 +53,29 @@ const sourcesOf = (THREE: Three, root: InstanceType<Three['Object3D']>): Set<Ins
 };
 
 /**
+ * About how much graphics memory the model's pictures take, in megabytes: each picture once (shared ones too, the blade
+ * shader's included), 4 bytes a texel and a third more for its mipmaps. For the logs, not exact: a compressed picture
+ * takes less.
+ */
+export const textureMegabytes = (THREE: Three, root: InstanceType<Three['Object3D']>): number => {
+  const seen = new Set<InstanceType<Three['Texture']>['source']>();
+  const add = (value: unknown) => { if (value instanceof THREE.Texture) seen.add(value.source); };
+  root.traverse(object => {
+    if (!(object instanceof THREE.Mesh)) return;
+    for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+      for (const { value } of Object.values((material as { uniforms?: Record<string, { value: unknown }> }).uniforms ?? {})) add(value);
+      for (const value of Object.values(material)) add(value);
+    }
+  });
+  let bytes = 0;
+  for (const source of seen) {
+    const image = source.data as { width?: number, height?: number } | null;
+    bytes += (image?.width ?? 0) * (image?.height ?? 0) * 4 * 4 / 3;
+  }
+  return bytes / 1048576;
+};
+
+/**
  * Scales each of the model's pictures larger than `size` down to it, before it is ever drawn, and lets go of the full
  * size one. Their data is kept as it is (no premultiplied alpha, no color conversion): many are masks and normals. A
  * picture that cannot be scaled (the browser short of memory) is kept as it is: the Spartan still stands.

@@ -21,11 +21,23 @@ export interface SceneGraphics {
   readonly environment: Texture;
   /** How many samples a texture seen at a slant may take (anisotropic filtering): the most the GPU allows; 1 is none. */
   readonly anisotropy: number;
+  /** The GPU, for the logs: its name as the browser gives it (null when it gives none), and its largest texture side. */
+  readonly gpu: { readonly name: string | null, readonly maxTextureSize: number };
   dispose(): void;
 }
 
 /** Makes a canvas's graphics: WebGL in the app (webglGraphics); the scenes' tests give a stand-in that draws nothing. */
 export type SceneGraphicsFactory = (THREE: Three, canvas: HTMLCanvasElement) => Promise<SceneGraphics>;
+
+/**
+ * The GPU's name as the browser gives it: the real one where it allows (WEBGL_debug_renderer_info, Chrome's "ANGLE (...)"),
+ * else its generic one (Firefox and Safari may say only "WebKit WebGL"). Null when it says nothing.
+ */
+const gpuName = (gl: WebGLRenderingContext | WebGL2RenderingContext): string | null => {
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const name: unknown = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+  return typeof name === 'string' && name.length > 0 ? name : null;
+};
 
 /** three.js's WebGL renderer, lit by a room's reflections, in the renders' view transform. */
 export const webglGraphics: SceneGraphicsFactory = async (THREE, canvas) => {
@@ -42,6 +54,7 @@ export const webglGraphics: SceneGraphicsFactory = async (THREE, canvas) => {
     renderer,
     environment: environment.texture,
     anisotropy: renderer.capabilities.getMaxAnisotropy(),
+    gpu: { name: gpuName(renderer.getContext()), maxTextureSize: renderer.capabilities.maxTextureSize },
     dispose() {
       environment.dispose();
       generator.dispose();
