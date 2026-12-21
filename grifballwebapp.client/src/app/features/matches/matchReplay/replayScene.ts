@@ -1,7 +1,7 @@
 import { inject, InjectionToken } from '@angular/core';
 import { AppLog } from '@core/telemetry/appLog';
 import { HudColors } from '@shared/charts/hudColors';
-import { applyEnergySwords, boundsOf, keepInView, PHONE_WIDTH, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
+import { applyEnergySwords, boundsOf, keepInView, PHONE_WIDTH, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
 import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
 import { Gait, gaitAt } from './replayGait';
@@ -98,11 +98,15 @@ const followSpartan = [3.2, 6.5] as const;
 /** How fast the keys fly the camera, in meters a second. */
 const flySpeed = 14;
 /**
- * A Spartan's textures are kept at most this large a side. On a desktop, the light model's whole atlas (2048, up to 512
- * px an armor piece): eight of them take about 680 MB of graphics memory. A phone shares its little graphics memory
- * with eight of them.
+ * A Spartan's textures are kept at most this large a side. On a desktop with room, the light model's whole atlas (2048,
+ * up to 512 px an armor piece): eight of them take about 680 MB of graphics memory (their decoded copies are let go of
+ * once uploaded). One that says it has under ROOMY_GB of memory, or whose GPU takes no picture over 2048, keeps
+ * spartanTextureOnSmallDesktop. A phone shares its little graphics memory with eight of them.
  */
 const spartanTexture = 2048;
+const spartanTextureOnSmallDesktop = 1024;
+/** The memory a desktop says it has (navigator.deviceMemory, GB; Chrome only, and at most 8) to keep the whole atlas. */
+const ROOMY_GB = 8;
 /**
  * The largest side of a picture of the real court, in pixels: on a desktop, all the render service bakes (1024 for what
  * stands near the court); on a phone, 256.
@@ -725,9 +729,17 @@ export const createReplayScene = async (
   const loadModel = async (url: string): Promise<GLTF> => {
     const gltf = await loader.loadAsync(url);
     sharpenTextures(THREE, gltf.scene, drawing.anisotropy);
+    releaseDecodedPictures(THREE, gltf.scene);
     return gltf;
   };
   let realCourt: Group | null = null;
+  /** The largest side this device keeps a Spartan's pictures at (spartanTexture). */
+  const spartanTextureHere = (): number => {
+    if (onPhone()) return spartanTextureOnPhone;
+    const memory = (navigator as { deviceMemory?: number }).deviceMemory;
+    const roomy = (memory === undefined || memory >= ROOMY_GB) && drawing.gpu.maxTextureSize >= spartanTexture * 2;
+    return roomy ? spartanTexture : spartanTextureOnSmallDesktop;
+  };
   /** Whether the real court's showing was logged: once a theater. */
   let courtLogged = false;
   /**
@@ -891,7 +903,7 @@ export const createReplayScene = async (
         const holds = weapons.length > 0 ? { hammer: null, sword: null, none: null } : heldClips(THREE, gltf.scene, gltf.animations);
         await applyEnergySwords(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log);
         const model = gltf.scene;
-        if (!disposed) await shrinkTextures(THREE, model, onPhone() ? spartanTextureOnPhone : spartanTexture, log);
+        if (!disposed) await shrinkTextures(THREE, model, spartanTextureHere(), log);
         if (disposed) {
           releaseModel(THREE, scene, model);
           return false;

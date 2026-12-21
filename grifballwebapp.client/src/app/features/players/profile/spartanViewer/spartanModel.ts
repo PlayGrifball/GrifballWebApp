@@ -70,7 +70,8 @@ export const textureMegabytes = (THREE: Three, root: InstanceType<Three['Object3
   let bytes = 0;
   for (const source of seen) {
     const image = source.data as { width?: number, height?: number } | null;
-    bytes += (image?.width ?? 0) * (image?.height ?? 0) * 4 * 4 / 3;
+    const [width, height] = (source as { uploadedSize?: [number, number] }).uploadedSize ?? [image?.width ?? 0, image?.height ?? 0];
+    bytes += width * height * 4 * 4 / 3;
   }
   return bytes / 1048576;
 };
@@ -100,6 +101,28 @@ export const shrinkTextures = async (THREE: Three, root: InstanceType<Three['Obj
     image.close?.();
     source.needsUpdate = true;
   }));
+};
+
+/**
+ * Lets go of each picture's decoded copy (an ImageBitmap) once the GPU has its own: the browser kept both, and on an
+ * integrated GPU they are the same memory. The copy closed is the one the picture has when it is uploaded, so one
+ * scaled down before it is drawn (shrinkTextures) is the one let go of. Pictures that are no bitmap (a canvas the scene
+ * draws on) are left alone.
+ */
+export const releaseDecodedPictures = (THREE: Three, root: InstanceType<Three['Object3D']>): void => {
+  root.traverse(object => {
+    if (!(object instanceof THREE.Mesh)) return;
+    for (const material of Array.isArray(object.material) ? object.material : [object.material])
+      for (const value of Object.values(material))
+        if (value instanceof THREE.Texture)
+          value.onUpdate = (texture: InstanceType<Three['Texture']>) => {
+            const data: unknown = texture.source.data;
+            if (typeof ImageBitmap === 'undefined' || !(data instanceof ImageBitmap)) return;
+            // Its size, for textureMegabytes: a closed bitmap reads 0 by 0
+            (texture.source as { uploadedSize?: [number, number] }).uploadedSize = [data.width, data.height];
+            data.close();
+          };
+  });
 };
 
 /**
