@@ -37,6 +37,7 @@ public class GrifballContext :
     public virtual DbSet<Match> Matches { get; set; }
     public virtual DbSet<MatchFilm> MatchFilms { get; set; }
     public virtual DbSet<MapCourtModel> MapCourtModels { get; set; }
+    public virtual DbSet<MapFile> MapFiles { get; set; }
     public virtual DbSet<SpartanClips> SpartanClips { get; set; }
     public virtual DbSet<RecordedGame> RecordedGames { get; set; }
     public virtual DbSet<Medal> Medals { get; set; }
@@ -146,6 +147,7 @@ public class GrifballContext :
         builder.ApplyConfiguration(new MatchReplayConfiguration());
         builder.ApplyConfiguration(new MapCourtModelConfiguration());
         builder.ApplyConfiguration(new MapCourtModelFileConfiguration());
+        builder.ApplyConfiguration(new MapFileConfiguration());
         builder.ApplyConfiguration(new SpartanClipsConfiguration());
         builder.ApplyConfiguration(new SpartanClipsFileConfiguration());
         builder.ApplyConfiguration(new MatchBracketInfoConfiguration());

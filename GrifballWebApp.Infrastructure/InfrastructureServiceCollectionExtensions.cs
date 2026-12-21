@@ -167,6 +167,7 @@ public static class InfrastructureServiceCollectionExtensions
         // The courts' 3D models, asked of the render service's court export (the same service, address and key as the
         // Spartans'). One that has no such export yet answers 404, which is "nothing to ask now"
         services.AddHttpClient<ICourtRenderer, HttpCourtRenderer>(client => HttpCourtRenderer.Configure(client, configuration));
+        services.AddTransient<MapFiles>();
         services.AddTransient<MapCourtModelSource>();
         services.AddScoped<Application.MatchDetails.ICourtModelFiles, CourtModelFiles>();
         services.AddScoped<Application.Spartan.ISpartanFiles, SpartanFiles>();

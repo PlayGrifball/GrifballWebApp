@@ -362,6 +362,7 @@ public sealed class MatchFilmSource(
     GrifballContext context,
     IHaloInfiniteClient halo,
     IFilmChunkDownloader downloader,
+    MapFiles maps,
     IFilmDecoder decoder,
     CourtWaits waits,
     IOptions<MatchFilmsOptions> options,
@@ -652,13 +653,13 @@ public sealed class MatchFilmSource(
         }
     }
 
-    /// <summary>A map's court, from its file in Halo's map storage; null (logged) when it can't be fetched or read.</summary>
+    /// <summary>A map's court, from its file (kept, or from Halo's map storage: <see cref="MapFiles"/>); null (logged) when it can't be fetched or read.</summary>
     private async Task<string?> ReadCourtAsync(Guid assetID, Guid versionID, CancellationToken ct)
     {
         byte[] file;
         try
         {
-            file = await downloader.DownloadMapAsync(assetID, versionID, _options.MaxMapBytes, ct);
+            file = await maps.GetAsync(assetID, versionID, _options.MaxMapBytes, ct);
         }
         catch (Exception e) when (e is InvalidOperationException or HttpRequestException or IOException || (e is OperationCanceledException && !ct.IsCancellationRequested))
         {
@@ -666,7 +667,11 @@ public sealed class MatchFilmSource(
             return null;
         }
         var court = await decoder.CourtAsync(file, ct);
-        return court is { Length: > 0 and <= MatchReplay.MaxCourtLength } ? court : null;
+        if (court is { Length: > 0 and <= MatchReplay.MaxCourtLength })
+            return court;
+        // No court in it: perhaps a bad download, so it is not kept, and the next try fetches it again
+        await maps.ForgetAsync(assetID, versionID, ct);
+        return null;
     }
 
     /// <summary>What a replay file says of itself: its format's version and the map it was played on. Null when it isn't

@@ -69,7 +69,7 @@ public class MapCourtModelsTests : SqliteContextFixture
     private readonly CourtWaits _waits = new();
 
     private MapCourtModelSource Source() =>
-        new(Context, _maps, _renderer, _waits, Options.Create(_options), _time, NullLogger<MapCourtModelSource>.Instance);
+        new(Context, new MapFiles(Context, _maps, _time, Microsoft.Extensions.Logging.Abstractions.NullLogger<MapFiles>.Instance), _renderer, _waits, Options.Create(_options), _time, NullLogger<MapCourtModelSource>.Instance);
 
     /// <summary>A match with a decoded replay on the map, with its court when <paramref name="court"/>.</summary>
     private async Task AddReplayAsync(Guid? asset, Guid? version, bool court = true)
@@ -276,7 +276,7 @@ public class MapCourtModelsTests : SqliteContextFixture
             Assert.That(tooSoon.Requested, Is.Zero, "Waits for its retry time");
             Assert.That(retried.Requested, Is.EqualTo(1));
             Assert.That((model.State, model.RenderID, model.Error), Is.EqualTo((MapCourtModelState.Rendering, "render-2", (string?)null)));
-            Assert.That(_maps.Asked, Has.Count.EqualTo(2), "The map's file is fetched again for the new job");
+            Assert.That(_maps.Asked, Has.Count.EqualTo(1), "The new job sends the map's kept file: Halo is not asked again");
         }
     }
 
@@ -465,6 +465,8 @@ public class MapCourtModelsTests : SqliteContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That((refused.Failed, refused.Requested, refused.NoRenderer), Is.EqualTo((1, 0, false)));
+            // The refused file may be a bad download: it is not kept, and the retry fetches it again
+            Assert.That(_maps.Asked, Has.Count.EqualTo(2));
             Assert.That(early.Requested, Is.Zero);
             Assert.That(later.Requested, Is.EqualTo(1));
             Assert.That((model.State, model.RenderID), Is.EqualTo((MapCourtModelState.Rendering, "render-1")));

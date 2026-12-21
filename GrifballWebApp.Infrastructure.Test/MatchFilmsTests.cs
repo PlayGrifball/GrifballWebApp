@@ -106,7 +106,7 @@ public class MatchFilmsTests : SqliteContextFixture
     private int _games;
 
     private MatchFilmSource Source() =>
-        new(Context, _halo, _storage, _decoder, _waits, Options.Create(_options), _time, NullLogger<MatchFilmSource>.Instance);
+        new(Context, _halo, _storage, new MapFiles(Context, _storage, _time, Microsoft.Extensions.Logging.Abstractions.NullLogger<MapFiles>.Instance), _decoder, _waits, Options.Create(_options), _time, NullLogger<MatchFilmSource>.Instance);
 
     [SetUp]
     public async Task SeedSeasonMatch()
@@ -588,7 +588,7 @@ public class MatchFilmsTests : SqliteContextFixture
 
         var noCourtExport = Substitute.For<ICourtRenderer>();
         noCourtExport.SubmitAsync(default!, default).ReturnsForAnyArgs((string?)null);
-        var models = new MapCourtModelSource(Context, _storage, noCourtExport, _waits, Options.Create(_options), _time, NullLogger<MapCourtModelSource>.Instance);
+        var models = new MapCourtModelSource(Context, new MapFiles(Context, _storage, _time, Microsoft.Extensions.Logging.Abstractions.NullLogger<MapFiles>.Instance), noCourtExport, _waits, Options.Create(_options), _time, NullLogger<MapCourtModelSource>.Instance);
         await new MatchFilmJob(Source(), models).Execute(context);
 
         var report = context.Result as JobRunReport;
@@ -662,6 +662,8 @@ public class MatchFilmsTests : SqliteContextFixture
         _storage.ServeMap = () => [1];
         _decoder.Court = null;
         var notRead = await Source().RunAsync();
+        // A file the decoder reads no court from may be a bad download: it is not kept, and is fetched again
+        var keptAfterNotRead = await Context.MapFiles.CountAsync();
         _time.Advance(_options.RetryFailedAfter + TimeSpan.FromMinutes(1));
         _decoder.Court = new string('x', MatchReplay.MaxCourtLength + 1);
         var tooLong = await Source().RunAsync();
@@ -674,6 +676,8 @@ public class MatchFilmsTests : SqliteContextFixture
             Assert.That(new[] { notFetched, noAnswer, notRead, tooLong }.Select(r => (r.Courts, r.CourtsFailed)), Is.All.EqualTo((0, 1)));
             Assert.That((tooSoon.Courts, tooSoon.CourtsFailed, askedTooSoon), Is.EqualTo((0, 0, 0)));
             Assert.That((read.Courts, read.CourtsFailed), Is.EqualTo((1, 0)));
+            Assert.That(keptAfterNotRead, Is.Zero);
+            Assert.That(await Context.MapFiles.CountAsync(), Is.EqualTo(1), "the file a court was read from is kept");
             Assert.That((await FilmAsync(matchID)).Replay!.Court, Is.EqualTo(CourtJson));
             Assert.That(MatchFilmJob.Report(notRead).Summary, Is.EqualTo("0 replays given their court, 1 maps not read"));
             Assert.That(MatchFilmJob.Report(notRead).Result, Is.EqualTo(JobRunResult.Failed));

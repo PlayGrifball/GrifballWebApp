@@ -363,7 +363,7 @@ erDiagram
 
 ### Infinite
 
-Halo Infinite matches, participants and medals (14 tables).
+Halo Infinite matches, participants and medals (15 tables).
 
 ```mermaid
 erDiagram
@@ -372,6 +372,10 @@ erDiagram
         Guid MapVersionID PK, FK
     }
     MapCourtModels {
+        Guid MapAssetID PK
+        Guid MapVersionID PK
+    }
+    MapFiles {
         Guid MapAssetID PK
         Guid MapVersionID PK
     }
@@ -748,6 +752,7 @@ would only grow:
 | `Infinite.MatchReplays` | The replay decoded from a film: one whole file, replaced when a newer decoder reads the film again |
 | `Infinite.MapCourtModels` | Where the 3D model of each court (a map's version) stands with the render service, and what it was asked with (`Recipe`: one asked another way than models now are is made again); bookkeeping the film job rewrites |
 | `Infinite.MapCourtModelFiles` | A court's 3D model: one whole file |
+| `Infinite.MapFiles` | A map version's file (map.mvar) as Halo's map storage gave it, kept the first time it was fetched: one whole file that never changes |
 | `Infinite.SpartanClips` | Where the game's Spartan clips of each weapon class, their first-person clips (keys `fp-hammer`, `fp-sword`, `fp-ball`), and the game's ball model (key `ball-model`), stand (kept, waiting for the render service to build them, or refused), and the version of the app's fetching that kept them; bookkeeping the clips job rewrites |
 | `Infinite.SpartanClipFiles` | A weapon class's clips: one whole file, replaced when the render service gives a newer one |
 
