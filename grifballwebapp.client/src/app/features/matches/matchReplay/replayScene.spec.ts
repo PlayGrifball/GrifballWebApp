@@ -1318,6 +1318,8 @@ describe('with the game\'s own clips', () => {
       spyOnProperty(window, 'innerWidth').and.returnValue(width);
       const file = sampleReplayFile();
       file.lives[0] = { player: 0, t: [600, 1200], x: [0, 0], y: [0, 0], yaw: [0, 0] };
+      // The arms are drawn while a weapon is in hand
+      file.weapons = [{ tick: 600, player: 0, weapon: 'Gravity Hammer' }];
       const standing = readReplay(file);
       const scene = await createReplayScene(sized(), standing, null, colors, none, log(), graphics);
       expect(await scene.arms(0, texturedArms(4096))).toBeTrue();
