@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text;
 using GrifballWebApp.Application.MatchDetails;
 using GrifballWebApp.Domain.Halo;
+using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Infrastructure.HaloInfinite;
 using GrifballWebApp.Server.MatchDetails;
 using Microsoft.AspNetCore.Http;
@@ -98,6 +99,53 @@ public class MatchReplayEndpointUnitTests : SqliteGrifballContextFixture
                 new MatchReplaySpawnDto { Team = 1, X = 140, Y = 20.01, Z = 500.26, Initial = true },
             }));
         }
+    }
+
+    [Test]
+    public async Task GetMatchDetails_Should_NameTheMap_WithItsAuthorsGamertag_OnceHalosMapServiceWasRead()
+    {
+        var (asset, version, latest) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var match = Match.Seed(Guid.NewGuid(), startTime: DecodedAt.AddHours(-2), duration: TimeSpan.FromMinutes(10));
+        match.AddTeam(0, 5, Outcomes.Won);
+        Db.Matches.Add(match);
+        var film = MatchFilm.Save(match.MatchID, DecodedAt.AddHours(-1), new FilmFacts(41, 0, 600_000), [new FilmChunk(0, 1, [1])]);
+        film.Decode(DecodedAt, "film-replay 0.2.0", 1, Compress(Replay), Replay.Length, asset, version);
+        Db.MatchFilms.Add(film);
+        await Db.SaveChangesAsync();
+
+        var unread = (await Controller().GetMatchDetails(match.MatchID, CancellationToken.None)).Value!.Replay!;
+        Db.MapInfos.Add(MapInfo.Unread(asset, version, DecodedAt, "the map service answered 404", DecodedAt.AddHours(6)));
+        await Db.SaveChangesAsync();
+        var failed = (await Controller().GetMatchDetails(match.MatchID, CancellationToken.None)).Value!.Replay!;
+        Db.MapInfos.Remove(await Db.MapInfos.SingleAsync());
+        Db.MapInfos.Add(MapInfo.Read(asset, version, DecodedAt, "Grifball Court", "A court", "xuid(2535400000000042)", latest));
+        Db.XboxUsers.Add(XboxUser.FromXbox(2535400000000042, "Sgt Grif"));
+        await Db.SaveChangesAsync();
+        Db.ChangeTracker.Clear();
+        var map = (await Controller().GetMatchDetails(match.MatchID, CancellationToken.None)).Value!.Replay!.Map;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(unread.Map, Is.Null, "Not read yet");
+            Assert.That(failed.Map, Is.Null, "Not found: no name to show");
+            Assert.That((map!.Name, map.Description, map.AuthorGamertag, map.IsLatestVersion), Is.EqualTo(("Grifball Court", "A court", "Sgt Grif", (bool?)false)));
+            Assert.That(map.WaypointUrl, Is.EqualTo(MapInfo.WaypointPage + asset.ToString("D")));
+            Assert.That(map.ThumbnailUrl, Does.EndWith($"{asset:D}/{version:D}/images/thumbnail.jpg"));
+        }
+    }
+
+    [Test]
+    public async Task DescribeMapAsync_Should_LeaveTheAuthorOut_When_TheSiteDoesNotKnowTheirXboxAccount()
+    {
+        var (asset, version) = (Guid.NewGuid(), Guid.NewGuid());
+        Db.MapInfos.Add(MapInfo.Read(asset, version, DecodedAt, "Court", null, "xuid(77)", null));
+        Db.MapInfos.Add(MapInfo.Read(version, asset, DecodedAt, "Other", null, "aaid(5)", null));
+        await Db.SaveChangesAsync();
+
+        var unknown = await new MatchReplayService(Db).DescribeMapAsync(asset, version);
+        var notAPlayer = await new MatchReplayService(Db).DescribeMapAsync(version, asset);
+
+        Assert.That((unknown!.AuthorGamertag, unknown.IsLatestVersion, notAPlayer!.AuthorGamertag), Is.EqualTo(((string?)null, (bool?)null, (string?)null)));
     }
 
     [Test]

@@ -16,7 +16,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221203827_KeepCourtPhoneCopies";
+    public override string LastMigrationId => "20261222205514_MapInfos";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1171,6 +1171,44 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.HasKey("MapAssetID", "MapVersionID");
 
                 b.ToTable("MapFiles", "Infinite");
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.Halo.MapInfo", b =>
+            {
+                b.Property<Guid>("MapAssetID")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("MapVersionID")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("Author")
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
+
+                b.Property<DateTime>("CheckedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<string>("Description")
+                    .HasMaxLength(1000)
+                    .HasColumnType("nvarchar(1000)");
+
+                b.Property<string>("Error")
+                    .HasMaxLength(500)
+                    .HasColumnType("nvarchar(500)");
+
+                b.Property<Guid?>("LatestVersionID")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("Name")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<DateTime?>("RetryAfter")
+                    .HasColumnType("datetime2");
+
+                b.HasKey("MapAssetID", "MapVersionID");
+
+                b.ToTable("MapInfos", "Infinite");
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.Halo.Match", b =>

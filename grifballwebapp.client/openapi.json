@@ -18593,6 +18593,7 @@
           "decodedAt",
           "format",
           "hasCourtModel",
+          "map",
           "mapAssetID",
           "mapVersionID"
         ],
@@ -18629,6 +18630,15 @@
           "hasCourtModel": {
             "type": "boolean",
             "description": "Whether the map's court has a 3D model (the map's `court-model`), for the theater view."
+          },
+          "map": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MatchMapDto"
+              }
+            ],
+            "description": "What Halo's map service says of the map's version; null until it has been read.",
+            "nullable": true
           }
         },
         "additionalProperties": false,
@@ -18787,6 +18797,46 @@
         },
         "additionalProperties": false,
         "description": "brackets-model's MatchGame extends MatchResults (status, opponent1, opponent2), like Match."
+      },
+      "MatchMapDto": {
+        "required": [
+          "authorGamertag",
+          "description",
+          "isLatestVersion",
+          "name",
+          "thumbnailUrl",
+          "waypointUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "authorGamertag": {
+            "type": "string",
+            "description": "The author's gamertag, when the site knows their Xbox account.",
+            "nullable": true
+          },
+          "isLatestVersion": {
+            "type": "boolean",
+            "description": "Whether the match's version is the map's latest; null when Halo did not say which is.",
+            "nullable": true
+          },
+          "waypointUrl": {
+            "type": "string",
+            "description": "The map's page on Waypoint (where it is bookmarked to play in the game)."
+          },
+          "thumbnailUrl": {
+            "type": "string",
+            "description": "The version's thumbnail on Halo's storage."
+          }
+        },
+        "additionalProperties": false,
+        "description": "A map as Halo's map service names it, and where it is on Waypoint."
       },
       "MatchReplayCourtDto": {
         "required": [

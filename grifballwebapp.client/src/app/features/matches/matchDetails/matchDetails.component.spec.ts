@@ -196,6 +196,35 @@ describe('MatchDetailsComponent', () => {
     expect(fixture.componentInstance.courtModel()).toBe('/api/maps/b529f70d-0989-4d74-b688-baf51ca20f60/f991948d-cf1e-4288-8ae7-7f3e64c88b74/court-model');
   });
 
+  it('names the map the match was played on, links its Waypoint page, and says when the version is not the latest', async () => {
+    const map = { name: 'Grifball Court', description: 'A court', authorGamertag: 'Sgt Grif', isLatestVersion: false,
+      waypointUrl: 'https://www.halowaypoint.com/halo-infinite/ugc/browse/maps/b529f70d-0989-4d74-b688-baf51ca20f60',
+      thumbnailUrl: 'https://blobs-infiniteugc.svc.halowaypoint.com/ugcstorage/map/b529f70d-0989-4d74-b688-baf51ca20f60/f991948d-cf1e-4288-8ae7-7f3e64c88b74/images/thumbnail.jpg' };
+    httpMock.expectOne(URL).flush(apiMatch({ replay: { format: 1, decodedAt: '2026-10-30T23:40:00Z', court: null,
+      mapAssetID: 'b529f70d-0989-4d74-b688-baf51ca20f60', mapVersionID: 'f991948d-cf1e-4288-8ae7-7f3e64c88b74', hasCourtModel: false, map } }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const line = el.querySelector('.md-map');
+    const link = line?.querySelector('a');
+    expect(link?.textContent).toBe('Grifball Court');
+    expect(link?.getAttribute('href')).toBe(map.waypointUrl);
+    expect(link?.getAttribute('rel')).toBe('noopener');
+    expect(line?.textContent).toContain('by Sgt Grif');
+    expect(line?.querySelector('.md-note')?.textContent).toBe('Older version');
+  });
+
+  it('says no author it does not know, and no note on the map\'s latest version', async () => {
+    httpMock.expectOne(URL).flush(apiMatch({ replay: { format: 1, decodedAt: '2026-10-30T23:40:00Z', court: null, mapAssetID: null, mapVersionID: null, hasCourtModel: false,
+      map: { name: 'Court', description: null, authorGamertag: null, isLatestVersion: true, waypointUrl: 'https://example.test/m', thumbnailUrl: 'https://example.test/t.jpg' } } }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const line = el.querySelector('.md-map');
+    expect(line?.textContent).not.toContain('by ');
+    expect(line?.querySelector('.md-note')).toBeNull();
+  });
+
   it('offers the replay of a match that has one, under the sides\' names, and none otherwise', async () => {
     httpMock.expectOne(URL).flush(apiMatch({ replay: { format: 1, decodedAt: '2026-10-30T23:40:00Z', court: null, mapAssetID: null, mapVersionID: null, hasCourtModel: false } }));
     await fixture.whenStable();
@@ -207,6 +236,7 @@ describe('MatchDetailsComponent', () => {
     // The players with an account (the ringer has none): whose Spartans the 3D view can show
     expect(fixture.componentInstance.replayUsers()).toEqual([{ xuid: '2535400000000007', userID: 7 }]);
     expect(fixture.componentInstance.courtModel()).toBeNull();
+    expect(el.querySelector('.md-map')).toBeNull(); // no map named until Halo's map service was read
     // The viewer's code loads when the section is scrolled to: here, at once
     const [viewer] = await fixture.getDeferBlocks();
     await viewer.render(DeferBlockState.Complete);

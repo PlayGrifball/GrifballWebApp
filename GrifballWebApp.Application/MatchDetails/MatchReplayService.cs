@@ -72,6 +72,29 @@ public class MatchReplayService
             MapAssetID = replay.MapAssetID,
             MapVersionID = replay.MapVersionID,
             HasCourtModel = replay.HasCourtModel,
+            Map = replay.MapAssetID is { } asset && replay.MapVersionID is { } version ? await DescribeMapAsync(asset, version, ct) : null,
+        };
+    }
+
+    /// <summary>What Halo's map service said of a map's version, with its author's gamertag when the site knows them;
+    /// null until it has been read.</summary>
+    public async Task<MatchMapDto?> DescribeMapAsync(Guid mapAssetID, Guid mapVersionID, CancellationToken ct = default)
+    {
+        var info = await _context.MapInfos.AsNoTracking()
+            .FirstOrDefaultAsync(m => m.MapAssetID == mapAssetID && m.MapVersionID == mapVersionID && m.Name != null, ct);
+        if (info is null)
+            return null;
+        var gamertag = info.AuthorXuid is { } xuid
+            ? await _context.XboxUsers.Where(x => x.XboxUserID == xuid).Select(x => x.Gamertag).FirstOrDefaultAsync(ct)
+            : null;
+        return new MatchMapDto
+        {
+            Name = info.Name!,
+            Description = info.Description,
+            AuthorGamertag = gamertag,
+            IsLatestVersion = info.IsLatest,
+            WaypointUrl = info.WaypointUrl,
+            ThumbnailUrl = info.ThumbnailUrl,
         };
     }
 

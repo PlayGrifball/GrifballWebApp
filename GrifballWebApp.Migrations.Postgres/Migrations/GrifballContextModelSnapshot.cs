@@ -16,7 +16,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221203955_KeepCourtPhoneCopies";
+    public override string LastMigrationId => "20261222205520_MapInfos";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1697,6 +1697,48 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.HasKey("MapAssetID", "MapVersionID");
 
                 b.ToTable("MapFiles", "Infinite");
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.Halo.MapInfo", b =>
+            {
+                b.Property<Guid>("MapAssetID")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("MapVersionID")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Author")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .UseCollation("case_insensitive");
+
+                b.Property<DateTime>("CheckedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Description")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)")
+                    .UseCollation("case_insensitive");
+
+                b.Property<string>("Error")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .UseCollation("case_insensitive");
+
+                b.Property<Guid?>("LatestVersionID")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Name")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .UseCollation("case_insensitive");
+
+                b.Property<DateTime?>("RetryAfter")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("MapAssetID", "MapVersionID");
+
+                b.ToTable("MapInfos", "Infinite");
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.Halo.Match", b =>

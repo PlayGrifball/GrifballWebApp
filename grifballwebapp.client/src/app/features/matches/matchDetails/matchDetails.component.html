@@ -48,6 +48,13 @@
               <span>Played {{match.startTime | toDate | date:'medium'}}</span>
             }
             <span>Length {{formatSeconds(match.duration)}}</span>
+            @if (match.replay?.map; as map) {
+              <span class="md-map">
+                Map <a class="hud-text-link" [href]="map.waypointUrl" target="_blank" rel="noopener" [attr.title]="map.description">{{map.name}}</a>
+                @if (map.authorGamertag) { <span>by {{map.authorGamertag}}</span> }
+                @if (map.isLatestVersion === false) { <span class="md-note">Older version</span> }
+              </span>
+            }
           </div>
         </section>
 
