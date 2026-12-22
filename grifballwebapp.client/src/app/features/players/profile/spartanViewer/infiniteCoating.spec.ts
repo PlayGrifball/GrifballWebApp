@@ -72,6 +72,15 @@ describe('applyInfiniteCoatings', () => {
     expect(material.normalMap?.channel).toBe(1);
   });
 
+  it('repeats the swatches over the coating\'s own UV set, or the one it names for them (a court\'s Forge block: UV0, its pictures UV1)', async () => {
+    const part = (await setup(coating())).coated.material as InstanceType<typeof import('three').MeshStandardMaterial>;
+    const block = (await setup(coating({ texCoord: 1, swatchTexCoord: 0 }))).coated.material as InstanceType<typeof import('three').MeshStandardMaterial>;
+
+    expect([part.map?.channel, part.normalMap?.channel]).toEqual([1, 1]);
+    expect([block.map?.channel, block.normalMap?.channel]).toEqual([0, 1]);
+    expect((uniformsOf(block)['cAsg'].value as { channel: number }).channel).toBe(1);
+  });
+
   it('reads the part\'s pictures as data through the coating\'s UV set, and each zone\'s numbers', async () => {
     const { THREE, coated } = await setup(coating());
     const u = uniformsOf(coated.material);
@@ -267,7 +276,7 @@ describe('applyInfiniteCoatings', () => {
     const patched = patchCoatingShader(chunks.map(c => `#include <${c}>`).join('\n'));
 
     expect(chunks.filter(c => patched.includes(`#include <${c}>`))).toEqual(['common']);
-    expect(patched).toContain('Coating co = coating(vNormalMapUv);');
+    expect(patched).toContain('Coating co = coating(vNormalMapUv, vMapUv);');
   });
 
   // Draws with WebGL: the patched standard shader is compiled, and the context is given back

@@ -110,6 +110,11 @@ A match with a replay has a Replay section (`features/matches/matchReplay`) with
   render service beside the model), the same court with its pictures already at the 256 px a phone keeps, so a phone
   never downloads or decodes the large ones; the model itself for one made before there were copies. It has a tag of
   its own.
+  On a desktop, the floor and walls near the court are drawn as the game draws them: the render service gives each of
+  their Forge blocks its coating (`PLAYGRIFBALL_infinite_coating`, the Spartans' armor coating; its swatches repeat
+  over the block's `UV0`, `swatchTexCoord`, its masks are read through `UV1`), and `infiniteCoating.ts` draws it
+  per pixel: the floor's tiles, which a baked picture of a floor 94 m long is far too small to hold. The phone copy has
+  none, and shows the bake. Courts made before (`ModelVersion` 6) are made again for it.
 - **A Spartan on a phone** is its render's `glb-phone`: the light model with its pictures already at the 128 px a phone
   keeps (eight Spartans' 2048 px atlases decoded at once were more memory than a phone's tab has); `glb-lite` for a
   render made before there were copies.

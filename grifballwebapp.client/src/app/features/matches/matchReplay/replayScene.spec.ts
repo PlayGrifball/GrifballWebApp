@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { AppLog } from '@core/telemetry/appLog';
 import { DEFAULT_HUD_COLORS } from '@shared/charts/hudColors';
-import { fakeAnisotropy, fakeGpu, fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
+import { coatedTriangle, fakeAnisotropy, fakeGpu, fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
 import type { Object3D, PerspectiveCamera, Scene, Texture } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { momentsAt, readReplay } from './replayFile';
@@ -1377,6 +1377,28 @@ describe('with the game\'s own clips', () => {
 
     expect(firstPicture(named('player-0')).anisotropy).toBe(fakeAnisotropy);
     expect(firstPicture(named('real-court')).anisotropy).toBe(fakeAnisotropy);
+    scene.dispose();
+  });
+
+  it('draws the real court\'s coatings on a desktop: the floor\'s tiles, which its baked picture is too small to hold', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+
+    expect(await scene.court(coatedTriangle(64))).toBeTrue();
+
+    const court = named('real-court').children[0] as unknown as { material: { name: string, userData: Record<string, unknown> } };
+    expect([court.material.name, court.material.userData['coated']]).toEqual(['floor|coating:0', true]);
+    scene.dispose();
+  });
+
+  it('leaves a phone\'s real court baked, coatings or not', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(390);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+
+    expect(await scene.court(coatedTriangle(64))).toBeTrue();
+
+    const court = named('real-court').children[0] as unknown as { material: { userData: Record<string, unknown> } };
+    expect(court.material.userData['coated']).toBeUndefined();
     scene.dispose();
   });
 

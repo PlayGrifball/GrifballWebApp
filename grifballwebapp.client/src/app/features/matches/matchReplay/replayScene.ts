@@ -233,6 +233,16 @@ export const createReplayScene = async (
   };
   const flat = (color: string, opacity = 1) => keep(new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0, transparent: opacity < 1, opacity }));
 
+  /** The real court's pictures as this device draws them. */
+  const courtPictures = async (gltf: GLTF) => {
+    // A whole map has a couple of hundred pictures: at the size they come in they are hundreds of megabytes of
+    // graphics memory, more than a phone has
+    await shrinkTextures(THREE, gltf.scene, onPhone() ? courtTextureOnPhone : courtTexture, log);
+    // A desktop draws the floor and walls near the court as the game does (their Forge blocks' coatings): the floor's
+    // tiles, which its baked picture is far too small to hold. A phone's copy has no coatings
+    if (!onPhone()) await applyInfiniteCoatings(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log, drawing.anisotropy);
+  };
+
   // Through a player's eyes, their own arms, drawn over the court and lit as it is (its sky's light and its sun)
   const firstPerson = createFirstPersonArms(THREE, async url => {
     const gltf = await loadModel(url);
@@ -1023,10 +1033,9 @@ export const createReplayScene = async (
     async court(url) {
       const turn = ++courtTurn;
       try {
-        const model = (await loadModel(url)).scene;
-        // A whole map has a couple of hundred pictures: at the size they come in they are hundreds of megabytes of
-        // graphics memory, more than a phone has
-        if (!disposed && turn === courtTurn) await shrinkTextures(THREE, model, onPhone() ? courtTextureOnPhone : courtTexture, log);
+        const gltf = await loadModel(url);
+        const model = gltf.scene;
+        if (!disposed && turn === courtTurn) await courtPictures(gltf);
         // The scene gone, or the plain court asked for while this one came
         if (disposed || turn !== courtTurn) {
           releaseModel(THREE, scene, model);

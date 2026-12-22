@@ -106,6 +106,22 @@ export const texturedTriangle = (size: number): string => {
   return `data:model/gltf+json;base64,${btoa(JSON.stringify(gltf))}`;
 };
 
+/** The textured triangle wearing a coating (PLAYGRIFBALL_infinite_coating) whose zone 1 swatch is its picture. */
+export const coatedTriangle = (size: number): string => {
+  const gltf = JSON.parse(atob(texturedTriangle(size).split(',')[1]));
+  const zone = {
+    on: true, gradient: 0, normal: null, gradientScale: [1, 1], normalScale: [1, 1], top: [1, 1, 1], mid: [0.5, 0.5, 0.5], bot: [0, 0, 0],
+    roughness: 4, roughnessBlack: 0.1, roughnessWhite: 0.4, metallic: 0, scratchColor: [1, 1, 1], scratchMetallic: 0, scratchRoughness: 1, emissive: 0,
+  };
+  gltf.extensionsUsed = ['PLAYGRIFBALL_infinite_coating'];
+  gltf.materials[0].name = 'floor|coating:0';
+  gltf.materials[0].extensions = { PLAYGRIFBALL_infinite_coating: {
+    texCoord: 0, swatchTexCoord: 0, textures: {}, density: [1, 1], offset: [0, 0], grime: 0, scratch: 0, ao: 1, detailNormals: false,
+    zones: [zone, null, null, null, null, null, null, null],
+  } };
+  return `data:model/gltf+json;base64,${btoa(JSON.stringify(gltf))}`;
+};
+
 // The triangle with a clip that moves it from 2 to 3 over a second
 export const movingTriangle = (): string => {
   const bytes = new Uint8Array(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 2, 0, 0, 3, 0, 0]).buffer);

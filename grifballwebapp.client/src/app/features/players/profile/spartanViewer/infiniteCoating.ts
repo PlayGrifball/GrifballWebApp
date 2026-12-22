@@ -39,6 +39,8 @@ export interface CoatingZone {
 /** The extension as the render service writes it (blender/coating.py add_coatings). */
 export interface CoatingExtension {
   texCoord: number;
+  /** The set the swatches are read through, where it is another (a court's Forge block: its UV0, its pictures' UV1). */
+  swatchTexCoord?: number;
   textures: Partial<Record<'asg' | 'mask0' | 'mask1' | 'normal', number>>;
   density: [number, number];
   offset: [number, number];
@@ -96,9 +98,10 @@ vec3 coatingCombined(vec3 base, vec3 detail) {
 
 struct Coating { vec3 color; float roughness; float metallic; float emissive; vec3 normal; float ao; };
 
-// uv: the part's UV0 as glTF holds it (v down), which its own pictures are read with as they are
-Coating coating(vec2 uv) {
-  vec2 blender = vec2(uv.x, 1.0 - uv.y);
+// uv: the part's own set as glTF holds it (v down), which its own pictures are read with as they are; tiles: the set its
+// swatches repeat over (the same, but for a Forge block: its UV0, beside its pictures' UV1)
+Coating coating(vec2 uv, vec2 tiles) {
+  vec2 blender = vec2(tiles.x, 1.0 - tiles.y);
   vec3 asg = texture2D(cAsg, uv).rgb;
   // mask_toggles: a zone that is off has no mask
   vec3 m0 = clamp(texture2D(cMask0, uv).rgb + vec3(cExtra[1].w, cExtra[2].w, cExtra[3].w) - 1.0, 0.0, 1.0);
@@ -147,7 +150,7 @@ Coating coating(vec2 uv) {
 /** Patches a MeshStandardMaterial's shader to draw the coating: its color, roughness, metalness, normal and glow. */
 export const patchCoatingShader = (fragmentShader: string): string => fragmentShader
   .replace('#include <common>', `#include <common>\n${coatingDeclarations}`)
-  .replace('#include <map_fragment>', 'Coating co = coating(vNormalMapUv);\n  diffuseColor.rgb = co.color * co.ao;')
+  .replace('#include <map_fragment>', 'Coating co = coating(vNormalMapUv, vMapUv);\n  diffuseColor.rgb = co.color * co.ao;')
   .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = co.roughness;')
   .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = co.metallic;')
   .replace('#include <normal_fragment_maps>', 'vec3 mapN = co.normal * 2.0 - 1.0;\n  normal = normalize( tbn * mapN );')
@@ -314,8 +317,11 @@ const coatedMaterial = (
   const flat = fallbacks.flat.clone();
   flat.channel = ext.texCoord;
   const pictures = { asg: part('asg', fallbacks.lit), mask0: part('mask0', fallbacks.none), mask1: part('mask1', fallbacks.none), normal: part('normal', flat) };
+  // The map is never drawn (the coating's color stands in its place): it gives the shader the swatches' UV set
+  const tiles = fallbacks.none.clone();
+  tiles.channel = ext.swatchTexCoord ?? ext.texCoord;
   // The normal map is what turns on three.js's per-pixel tangent frame, read through the coating's UV set
-  const material = new THREE.MeshStandardMaterial({ name: old.name, side: old.side, normalMap: pictures.normal });
+  const material = new THREE.MeshStandardMaterial({ name: old.name, side: old.side, normalMap: pictures.normal, map: tiles });
   const uniforms = coatingUniforms(THREE, ext, pictures, arrays, swatches);
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
