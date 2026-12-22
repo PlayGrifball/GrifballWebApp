@@ -66,13 +66,13 @@ describe('gameDisplay', () => {
     expect(uniforms['scene'].value).toBe(pass.target.texture);
   });
 
-  it('turns the table into half floats the GPU filters, and lets go of all it made', async () => {
+  it('turns the table into floats the pass filters by hand (texel by texel, as the game\'s trilinear sampler), and lets go of all it made', async () => {
     const THREE = await import('three');
     const pass = gameDisplayPass(THREE, recording(), readGameDisplay({ display: testDisplay(2, 65535) })!);
     const lut = pass.material.uniforms['lut'].value as InstanceType<typeof THREE.Data3DTexture>;
 
-    expect([lut.image.width, lut.image.height, lut.image.depth, lut.type, lut.minFilter]).toEqual([2, 2, 2, THREE.HalfFloatType, THREE.LinearFilter]);
-    expect(THREE.DataUtils.fromHalfFloat((lut.image.data as Uint16Array)[0])).toBe(1);
+    expect([lut.image.width, lut.image.height, lut.image.depth, lut.type, lut.minFilter]).toEqual([2, 2, 2, THREE.FloatType, THREE.NearestFilter]);
+    expect((lut.image.data as Float32Array)[0]).toBe(1);
     // The frame as it is drawn: the camera's exposure is the sky's and the light bridges' own
     expect(pass.material.uniforms['exposure'].value).toBe(1);
     const freed = jasmine.createSpy('dispose');
