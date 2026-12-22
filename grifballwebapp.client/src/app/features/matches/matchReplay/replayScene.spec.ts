@@ -1218,7 +1218,6 @@ describe('with the game\'s own clips', () => {
   let frames: { scene: unknown, display: unknown }[] = [];
   /** The sky lights the graphics made: what lit each (the names of the scene's children), and whether it was freed. */
   let skyLights: { texture: Texture, lit: string[], dispose: jasmine.Spy }[] = [];
-  beforeEach(() => skyLights = []);
   /**
    * Graphics whose renderer can draw into targets, as WebGL's can: the game's sky and display transform are built on it
    * (`fails`: it cannot). What the scene draws stays what the specs look at; the display pass's draws are kept apart.
@@ -1227,6 +1226,7 @@ describe('with the game\'s own clips', () => {
     const made = await graphics(THREE, canvas);
     let current: unknown = null;
     frames = [];
+    skyLights = [];
     return {
       ...made,
       environmentOf: (lit: Object3D) => {
@@ -1309,7 +1309,7 @@ describe('with the game\'s own clips', () => {
     expect(await scene.court(withEnvironment(gameSkyEnvironment))).toBeTrue();
 
     const drawn = draw(0).scene;
-    expect(skyLights.length).toBe(1);
+    expect(skyLights).toHaveSize(1);
     expect(skyLights[0].lit).toEqual(['game-sky']);
     expect(drawn.environment).toBe(skyLights[0].texture);
     expect(drawn.environmentIntensity).toBe(GAME_SKY_LIGHT);
