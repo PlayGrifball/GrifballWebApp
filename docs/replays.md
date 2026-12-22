@@ -119,6 +119,11 @@ A match with a replay has a Replay section (`features/matches/matchReplay`) with
   and the beam over it their shaders' fields and pictures (`PLAYGRIFBALL_hard_light`), and `hardLight.ts` ports both
   shaders: the pill-shaped frame, glyphs, circuits, scrolling energy and pulse of the panel, the rising glow of the beam.
   The game's colors are before its camera's exposure, which the theater stands in for with `HARD_LIGHT_EXPOSURE`.
+  Behind it, on a desktop, is the game's own sky when the court's file carries the level's sky settings (`dws`, with
+  the map's `mapLighting`): `gameSky.ts` ports the game's atmospheric sky shader and builds its two lookup tables on the
+  GPU at load, as the game does. The values the game's native code decides (the sun's direction from the map's yaw and
+  pitch, the tables' physical parameters, the exposure) are marked INFERRED or FITTED there until that code is traced. A
+  phone, and a court without `dws`, keep the level's gradient sky.
 - **A Spartan on a phone** is its render's `glb-phone`: the light model with its pictures already at the 128 px a phone
   keeps (eight Spartans' 2048 px atlases decoded at once were more memory than a phone's tab has); `glb-lite` for a
   render made before there were copies.

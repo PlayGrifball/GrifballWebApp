@@ -1,6 +1,7 @@
 import { inject, InjectionToken } from '@angular/core';
 import { AppLog } from '@core/telemetry/appLog';
 import { HudColors } from '@shared/charts/hudColors';
+import { gameSkyMesh, readGameSky, SkyRenderer, sunInScene } from './gameSky';
 import { applyEnergySwords, applyHardLights, applyInfiniteCoatings, boundsOf, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
 import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
@@ -798,6 +799,27 @@ export const createReplayScene = async (
     courtSun = null;
   };
 
+  /**
+   * The game's own sky behind the real court, on a desktop whose renderer can build its tables, when the court's file
+   * carries the level's dws: the sun light turned to its sun. Whether it is shown; a sky that cannot be built is said
+   * and the court keeps the sky it had.
+   */
+  const gameSky = (model: Object3D, sun: InstanceType<Three['DirectionalLight']>): boolean => {
+    const settings = onPhone() ? null : readGameSky(model.userData['environment']);
+    const renderer = drawing.renderer as unknown as Partial<SkyRenderer>;
+    if (!settings || typeof renderer.setRenderTarget !== 'function' || typeof renderer.getRenderTarget !== 'function') return false;
+    try {
+      const built = gameSkyMesh(THREE, renderer as SkyRenderer, settings, replay.floor * metersPerFoot);
+      scene.add(built.mesh);
+      sky = { dispose: () => { scene.remove(built.mesh); built.dispose(); } };
+      sun.position.copy(sunInScene(THREE, settings.sun).multiplyScalar(span * SUN_DISTANCE_SPANS)).add(center);
+      return true;
+    } catch (error) {
+      log.warn('The game\'s sky could not be built: the court keeps its own', error);
+      return false;
+    }
+  };
+
   /** Lights the real court and its sky: as its file says, or as they always were. */
   const lightCourt = (model: Object3D): void => {
     // It comes in its own colors. A sun from one side, so its walls and floor read apart; the level's own light and
@@ -815,6 +837,7 @@ export const createReplayScene = async (
     // The hemisphere light and the background, as the level says or as they always were
     plainLook();
     courtSun = sun;
+    if (gameSky(model, sun)) return;
     if (environment?.horizon && environment.zenith) {
       hemisphere.color.lerp(linear(THREE, environment.horizon), SKY_TINT);
       const texture = skyBackground(THREE, environment.zenith, environment.horizon);
