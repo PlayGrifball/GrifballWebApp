@@ -108,4 +108,56 @@ describe('gameBeams', () => {
     beams.dispose();
     expect(freed).toHaveBeenCalledTimes(loaded.length);
   });
+
+  it('takes a function\'s last segment past its end, and its minimum without segments', () => {
+    const short: GameFunction = { min: 0, max: 10, of: 'age', segments: [[0.5, 0, 0, 0, 0.5]] };
+    expect(gameFunction(short, { age: 0.8, system: 0, random: 0 })).toBe(5);
+    expect(gameFunction({ min: 3, max: 9, of: 'age' }, { age: 0.5, system: 0, random: 0 })).toBe(3);
+  });
+
+  it('drops no streaks for an emitter without a rate, and leaves them where they were born without a speed or drag', () => {
+    const still: GameSystem = { ...column, speed: undefined, drag: undefined, emitters: [{ color: 'override1' }, { color: 'override1', rate: constant(10) }] };
+
+    const streaks = columnStreaks(still, 2, loop);
+
+    expect(streaks.length).toBeGreaterThan(0);
+    expect(streaks.every(s => s.emitter === 1)).toBeTrue();
+    // Born on the path at their emitter's place when they were spawned, not fallen since
+    expect(streaks.every(s => s.up >= 2.5 && s.up <= emitterUp(still, 0.5) + 1e-9)).toBeTrue();
+  });
+
+  it('plays every kind of system it is given: stretched, scrolling, unexposed, in an unknown colour, by the page\'s clock', async () => {
+    const THREE = await import('three');
+    const shaped: GameSystem = {
+      ...column, emitters: [{ color: 'nowhere', rate: constant(10) }],
+      scaleX: constant(0.5), alpha2: constant(0.5),
+      scaleY: { min: 1, max: 2, of: 'age', ranged: true, fA: [[1, 0, 0, 0, 1]], fB: [[1, 0, 0, 0, 0]] },
+      pixel: { distortionScale: [0.5, 1], distortionSlide: [-0.5, 0.5], distortionStrength: 0.1 },
+    };
+    const sphere = (name: string, extra: Partial<GameSystem>): GameSystem => ({
+      name, space: 'local', path: [0, 80], emitters: [], lifespan: constant(4), size: constant(16), model: 'sphere',
+      intensity: constant(2), alpha: constant(0.2), pixel: { base: 'ballBase' }, ...extra,
+    });
+    const beams = readGameBeams({
+      ...environment,
+      beam: {
+        ...environment.beam,
+        systems: [shaped, sphere('ballLayer', { pixel: { base: 'ballBase', scrollV: 'base', exposed: true } }), sphere('haze', { scaleX: constant(2) })],
+      },
+    }) as GameBeams;
+    spyOn(performance, 'now').and.returnValue(1000);
+
+    const built = gameBeams(THREE, beams, () => new THREE.Texture());
+
+    const layer = built.group.getObjectByName('game-beam-ballLayer') as InstanceType<typeof THREE.Mesh>;
+    const haze = built.group.getObjectByName('game-beam-haze') as InstanceType<typeof THREE.Mesh>;
+    // 1000 ms: 1 s into "main"
+    expect((layer.material as InstanceType<typeof THREE.ShaderMaterial>).uniforms['scrollBase'].value).toBe(1);
+    expect((layer.material as InstanceType<typeof THREE.ShaderMaterial>).uniforms['intensity'].value).toBe(2);
+    expect(haze.scale.y).toBeCloseTo(haze.scale.x * 2, 9);
+    expect((haze.material as InstanceType<typeof THREE.ShaderMaterial>).uniforms['color'].value.getHex()).toBe(new THREE.Color(0.4, 0.7, 0.8).getHex());
+    const column3 = built.group.getObjectByName('game-beam-column') as InstanceType<typeof THREE.Mesh>;
+    expect((column3.geometry as InstanceType<typeof THREE.InstancedBufferGeometry>).instanceCount).toBeGreaterThan(0);
+    built.dispose();
+  });
 });
