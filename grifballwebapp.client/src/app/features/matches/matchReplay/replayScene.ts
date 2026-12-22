@@ -954,7 +954,7 @@ export const createReplayScene = async (
       mesh.receiveShadow = true;
     });
     const made: Cascades = { csm, ready: new WeakSet(), sun };
-    receiveCascades(made);
+    receiveCascades(made, model);
     return made;
   };
 
@@ -962,8 +962,8 @@ export const createReplayScene = async (
    * Every lit material in the scene takes the cascades' shadows (a Spartan's too, which may come after the court): the
    * cascades' part of its shader joined to what its own does (a coating's).
    */
-  const receiveCascades = (made: Cascades) => {
-    scene.traverse(part => {
+  const receiveCascades = (made: Cascades, root: Object3D = scene) => {
+    root.traverse(part => {
       const mesh = part as Mesh;
       if (!mesh.isMesh) return;
       for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
@@ -1278,6 +1278,8 @@ export const createReplayScene = async (
         }
         realCourt = model;
         scene.add(model);
+        // What the court made of its pieces since it was lit (a far set drawn in one go) takes the shadows too
+        if (cascades) receiveCascades(cascades);
         plain.visible = false;
         // Where the real floor is, a little off the middle (where the ball's stand is): the marks go just over it,
         // and the rings a little over the players' feet, which are on it
