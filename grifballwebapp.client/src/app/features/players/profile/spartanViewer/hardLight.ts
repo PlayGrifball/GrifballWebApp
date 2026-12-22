@@ -201,8 +201,10 @@ void main() {
   vec4 am = texture2D(hlAlpha, uv * alpha_map_transform.xy + alpha_map_transform.zw + alpha_map_uv_distortion_strength * warp);
   float shown = use_alpha_map_red != 0.0 ? am.r : am.a;
   float alpha = keep_diffuse_textures_alphas == 0.0 ? shown : shown * a;
-  // The fresnel (%573-%585): with fresnel_inv 1 the beam shows where the surface is seen edge on, not face on
-  float f = clamp(abs(dot(normalize(vViewPosition), normalize(vNormal))), 0.0, 1.0);
+  // The fresnel (%573-%585): saturate(dot(-V, N)), V being the vertex shader's TEXCOORD4 (the surface less the camera's
+  // position, normalized) and N its normal as the mesh has it: toward the camera, face on, it is 1 (with fresnel_inv 1,
+  // no beam); edge on or from behind, 0 (all of it)
+  float f = clamp(dot(normalize(vViewPosition), normalize(vNormal)), 0.0, 1.0);
   float fresnel = min(pow(max(f + fresnel_inv - 2.0 * fresnel_inv * f, 0.0), fresnel_power), 1.0);
   gl_FragColor = vec4(color * hlExposure, clamp(fresnel_intensity * alpha * fresnel * alpha_multiplier, 0.0, 1.0));
   #include <tonemapping_fragment>
@@ -225,7 +227,7 @@ const fieldUniform = (THREE: Three, values: number[] | undefined, size: FieldSiz
   return { value: new THREE.Vector4(v[0], v[1], v[2], v[3]) };
 };
 
-/** The hard light material in place of `old`: its name and sides, drawn see-through over what is behind it. */
+/** The hard light material in place of `old`: its name, drawn see-through over what is behind it. */
 export const hardLightMaterial = (THREE: Three, old: Material, ext: HardLightExtension, textures: Partial<Record<Slot, Texture>>, time: { value: number }, exposure = HARD_LIGHT_EXPOSURE) => {
   const beam = ext.shader === 'lightBeam';
   const uniforms: Record<string, { value: unknown }> = { hlTime: time, hlExposure: { value: exposure } };
@@ -242,7 +244,10 @@ export const hardLightMaterial = (THREE: Three, old: Material, ext: HardLightExt
   // three.js declares a second, third or fourth UV set's attribute when asked for it
   for (const set of sets) if (set > 0) defines[`USE_UV${set}`] = '';
   const material = new THREE.ShaderMaterial({
-    name: old.name, side: old.side, uniforms, defines, transparent: true, depthWrite: false,
+    // Front faces only, as the game draws them: a panel is a thin closed box, and seen from inside the court its far
+    // side faces away (the game shows nothing of a wall from behind it). The file says double-sided for every court
+    // material (Blender's default), which is not the game's
+    name: old.name, side: THREE.FrontSide, uniforms, defines, transparent: true, depthWrite: false,
     vertexShader: hardLightVertex, fragmentShader: beam ? lightBeamFragment() : hardLightFragment(),
   });
   // The beam is added to what is behind it, as much as its alpha says (the game's AddSrcTimesSrcAlpha)

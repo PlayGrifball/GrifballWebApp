@@ -46,7 +46,8 @@ describe('applyHardLights', () => {
 
     expect(count).toBe(1);
     expect(material).toBeInstanceOf(THREE.ShaderMaterial);
-    expect([material.name, material.side, material.transparent, material.depthWrite]).toEqual(['bridge-0', THREE.DoubleSide, true, false]);
+    // Front faces only, whatever the file says: the game draws nothing of a panel from behind it
+    expect([material.name, material.side, material.transparent, material.depthWrite]).toEqual(['bridge-0', THREE.FrontSide, true, false]);
     expect((u['Color_Emissive'].value as InstanceType<typeof THREE.Vector3>).toArray()).toEqual([0, 0.38, 0.78]);
     expect((u['Pattern_Tile'].value as InstanceType<typeof THREE.Vector2>).toArray()).toEqual([2, 4]);
     expect(u['Global_Opacity'].value).toBe(1);
