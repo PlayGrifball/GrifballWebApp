@@ -43,7 +43,7 @@ const positive = (v: unknown): v is number => typeof v === 'number' && Number.is
 
 const fromBase64 = (text: string): Uint8Array | null => {
   try {
-    return Uint8Array.from(atob(text), c => c.charCodeAt(0));
+    return Uint8Array.from(atob(text), c => c.codePointAt(0) ?? 0);
   } catch {
     return null;
   }
