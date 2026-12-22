@@ -3,13 +3,14 @@ import { AppLog } from '@core/telemetry/appLog';
 import { DEFAULT_HUD_COLORS } from '@shared/charts/hudColors';
 import { testDisplay } from './gameDisplay.testing';
 import { coatedTriangle, fakeAnisotropy, fakeGpu, fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
-import type { Camera, Mesh, Object3D, PerspectiveCamera, Scene, Texture } from 'three';
+import type { Camera, DirectionalLight, Mesh, Object3D, PerspectiveCamera, Scene, Texture } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { momentsAt, readReplay } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
 import { aimOf, chaseShot, eyeFieldOfView, eyeHeight, eyeShot } from './replayCamera';
 import { testArms, testFirstPersonClips } from './replayArms.testing';
-import { createReplayScene, metersPerFoot, REPLAY_SCENE, SHADOW_MAP_SIZE, teamGlow, toScene } from './replayScene';
+import { createReplayScene, GAME_SKY_LIGHT, GAME_SUN_COLOR, GAME_SUN_INTENSITY, metersPerFoot, REPLAY_SCENE, SHADOW_MAP_SIZE, teamGlow, toScene } from './replayScene';
+import { HEMISPHERE_INTENSITY } from './replaySky';
 
 describe('toScene', () => {
   const replay = readReplay(sampleReplayFile());
@@ -1215,6 +1216,8 @@ describe('with the game\'s own clips', () => {
 
   /** Where the frames were drawn: the scene's target (null: the screen), and the game's display pass's, as drawn. */
   let frames: { scene: unknown, display: unknown }[] = [];
+  /** The sky lights the graphics made: what lit each (the names of the scene's children), and whether it was freed. */
+  let skyLights: { texture: Texture, lit: string[], dispose: jasmine.Spy }[] = [];
   /**
    * Graphics whose renderer can draw into targets, as WebGL's can: the game's sky and display transform are built on it
    * (`fails`: it cannot). What the scene draws stays what the specs look at; the display pass's draws are kept apart.
@@ -1223,8 +1226,13 @@ describe('with the game\'s own clips', () => {
     const made = await graphics(THREE, canvas);
     let current: unknown = null;
     frames = [];
+    skyLights = [];
     return {
       ...made,
+      environmentOf: (lit: Object3D) => {
+        skyLights.push({ texture: new THREE.Texture(), lit: lit.children.map(child => child.name), dispose: jasmine.createSpy('dispose') });
+        return skyLights[skyLights.length - 1];
+      },
       renderer: {
         ...made.renderer,
         getRenderTarget: () => current,
@@ -1275,6 +1283,51 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
+  it('centers the sun\'s shadows on the court where it stands, not where the map file has it (its floor high above the file\'s 0)', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    expect(await scene.court(withEnvironment(gameSkyEnvironment))).toBeTrue();
+    expect(replay.floor).not.toBe(0);
+
+    const sun = sunOf() as unknown as DirectionalLight;
+    const target = sun.target.getWorldPosition(sun.target.position.clone());
+    const from = sun.getWorldPosition(sun.position.clone());
+
+    // The court's middle at the floor's height (0 in the scene): what the shadow camera is centered on
+    const { minX, minY, maxX, maxY } = replay.bounds;
+    expect(target.x).toBeCloseTo((minX + maxX) / 2 * metersPerFoot, 3);
+    expect(target.y).toBeCloseTo(0, 3);
+    expect(target.z).toBeCloseTo(-(minY + maxY) / 2 * metersPerFoot, 3);
+    expect(from.y).toBeGreaterThan(0);
+    scene.dispose();
+  });
+
+  it('lights the court as the game does behind its sky: the sky\'s light from all round, no white hemisphere, the map\'s sun; the room\'s light back without it', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    const room = draw(0).scene.environment;
+    expect(await scene.court(withEnvironment(gameSkyEnvironment))).toBeTrue();
+
+    const drawn = draw(0).scene;
+    expect(skyLights).toHaveSize(1);
+    expect(skyLights[0].lit).toEqual(['game-sky']);
+    expect(drawn.environment).toBe(skyLights[0].texture);
+    expect(drawn.environmentIntensity).toBe(GAME_SKY_LIGHT);
+    expect(gameSkyOf()).toBeDefined(); // back in the scene once it lit the sky light
+    const sun = sunOf();
+    expect([sun.color.r, sun.color.g, sun.color.b]).toEqual([...GAME_SUN_COLOR]);
+    expect(sun.intensity).toBe(GAME_SUN_INTENSITY);
+    expect((hemisphereOf() as unknown as { intensity: number }).intensity).toBe(0);
+
+    expect(await scene.court(triangle)).toBeTrue();
+    const plain = draw(0).scene;
+    expect(skyLights[0].dispose).toHaveBeenCalled();
+    expect(plain.environment).toBe(room);
+    expect(plain.environmentIntensity).toBe(1);
+    expect((hemisphereOf() as unknown as { intensity: number }).intensity).toBe(HEMISPHERE_INTENSITY);
+    scene.dispose();
+  });
+
   it('draws the frame through the game\'s display transform with its sky: into the pass\'s target, then that to the screen', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(1600);
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
@@ -1307,6 +1360,28 @@ describe('with the game\'s own clips', () => {
 
     expect(gameSkyOf()).toBeDefined();
     expect((sunOf() as unknown as { castShadow: boolean }).castShadow).toBeFalse();
+    scene.dispose();
+  });
+
+  it('plays the Forge beacons\' effect on the court when its file has it, and takes it away with the court', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    const still = (value: number) => ({ min: value, max: value, of: 'age', segments: [[1, 0, 0, 0, 0]] });
+    const withBeams = {
+      ...gameSkyEnvironment,
+      beacons: [{ position: [0, 10, 0], up: [0, 1, 0] }],
+      beam: {
+        unitMeters: 3.048, rise: 80, loop: { main: 4, delay: 4 }, colors: { override1: [0.4, 0.7, 0.8] }, pictures: { haze: 'data:image/png;base64,iVBORw0KGgo=' },
+        systems: [{ name: 'haze', space: 'local', path: [0, 80], emitters: [{ color: 'override1', count: 1 }], lifespan: still(4),
+          size: still(16), model: 'sphere', intensity: still(1), alpha: still(0.2), pixel: { base: 'haze', exposed: true } }],
+      },
+    };
+
+    expect(await scene.court(withEnvironment(withBeams))).toBeTrue();
+
+    expect(named('real-court').getObjectByName('game-beams')).toBeDefined();
+    expect(await scene.court(triangle)).toBeTrue();
+    expect(draw(0).scene.getObjectByName('game-beams')).toBeUndefined();
     scene.dispose();
   });
 
