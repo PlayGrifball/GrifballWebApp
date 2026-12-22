@@ -89,6 +89,28 @@ describe('applyHardLights', () => {
     expect(uniformsOf(meshes[1].material)['hlTime']).toBe(time);
   });
 
+  it('swaps a light bridge among a mesh\'s materials and leaves the rest, and the meshes without one, as they were', async () => {
+    const THREE = await import('three');
+    const lit = new THREE.MeshStandardMaterial({ name: 'bridge' });
+    lit.userData['gltfExtensions'] = { [HARD_LIGHT_EXTENSION]: panel() };
+    const plain = new THREE.MeshStandardMaterial({ name: 'base' });
+    const mixed = new THREE.Mesh(new THREE.BufferGeometry(), [plain, lit]);
+    const other = new THREE.Mesh(new THREE.BufferGeometry(), plain);
+    const root = new THREE.Group().add(mixed, other);
+
+    // The shader's clock is the page's by default
+    const count = await applyHardLights(THREE, root, async () => new THREE.Texture(), { warn: () => undefined });
+
+    const materials = mixed.material as unknown as InstanceType<typeof THREE.Material>[];
+    expect(count).toBe(1);
+    expect(materials[0]).toBe(plain);
+    expect(materials[1]).toBeInstanceOf(THREE.ShaderMaterial);
+    expect(other.material).toBe(plain);
+    expect(other.onBeforeRender).toBe(THREE.Object3D.prototype.onBeforeRender);
+    mixed.onBeforeRender(null as never, new THREE.Scene(), new THREE.Camera(), mixed.geometry, plain, null as never);
+    expect(uniformsOf(materials[1])['hlTime'].value).toBeGreaterThan(0);
+  });
+
   it('keeps the flat panels, and says so, when the pictures fail to load', async () => {
     const { THREE, meshes, count, warned } = await setup([panel()], { failing: true });
 
