@@ -17,6 +17,8 @@ import { GROUND_TINT, HEMISPHERE_GROUND, HEMISPHERE_INTENSITY, HEMISPHERE_SKY, l
 
 type Three = typeof import('three');
 type GLTF = import('three/examples/jsm/loaders/GLTFLoader.js').GLTF;
+type CSM = import('three/examples/jsm/csm/CSM.js').CSM;
+type Material = InstanceType<Three['Material']>;
 type Object3D = InstanceType<Three['Object3D']>;
 type Group = InstanceType<Three['Group']>;
 type Mesh = InstanceType<Three['Mesh']>;
@@ -41,6 +43,8 @@ const replacementOver = 200;
 interface Joint { bone: Object3D, parent: Object3D, rest: Quaternion }
 /** The bones of a Spartan that its gait moves. */
 interface Rig { model: Object3D, leftThigh: Joint, leftKnee: Joint, rightThigh: Joint, rightKnee: Joint, spine: Joint }
+/** The sun's shadow cascades, the materials set up to take them, and the sun they stand in for. */
+interface Cascades { csm: CSM, ready: WeakSet<Material>, sun: InstanceType<Three['DirectionalLight']> }
 /** The game's names for them. */
 const rigBones = { leftThigh: 'b_l_thigh', leftKnee: 'b_l_calf', rightThigh: 'b_r_thigh', rightKnee: 'b_r_calf', spine: 'b_spine1' } as const;
 type Vector3 = InstanceType<Three['Vector3']>;
@@ -87,9 +91,14 @@ const outlineWidest = 2;
  * The sun's shadow map: its texels a side, and how far from the court's middle it reaches, in court spans: far enough
  * that the map's tall pieces round the court (its towers, which shade half the floor in the game's pictures) are in it.
  */
-export const SHADOW_MAP_SIZE = 4096;
-export const SHADOW_REACH_SPANS = 7;
-/** How far out the sun's shadow camera stands, in court spans: what stands that far on the sun's side still shades the court. */
+export const SHADOW_MAP_SIZE = 2048;
+/**
+ * The sun's shadows in cascades over the view, as the game's cascaded shadow maps: so many maps, each farther and
+ * coarser, sharp near the camera, out to this many court spans from it (the map's towers and cliffs round the court).
+ */
+export const SHADOW_CASCADES = 4;
+export const SHADOW_FAR_SPANS = 15;
+/** How far out the sun's shadow cameras stand, in court spans: what stands that far on the sun's side still shades the view. */
 export const SHADOW_SUN_SPANS = 22;
 /**
  * MEASURED: the court lit as the game lights it, behind the game's sky and through its display (the pass's exposure 0).
@@ -212,11 +221,12 @@ export const createReplayScene = async (
   log: Pick<AppLog, 'warn' | 'info'>,
   graphics: SceneGraphicsFactory = webglGraphics,
 ): Promise<ReplayScene> => {
-  const [THREE, { GLTFLoader }, { OrbitControls }, { MeshoptDecoder }] = await Promise.all([
+  const [THREE, { GLTFLoader }, { OrbitControls }, { MeshoptDecoder }, { CSM }] = await Promise.all([
     import('three'),
     import('three/examples/jsm/loaders/GLTFLoader.js'),
     import('three/examples/jsm/controls/OrbitControls.js'),
     import('three/examples/jsm/libs/meshopt_decoder.module.js'),
+    import('three/examples/jsm/csm/CSM.js'),
   ]);
 
   const drawing = await graphics(THREE, canvas);
@@ -227,6 +237,8 @@ export const createReplayScene = async (
   scene.add(hemisphere);
   /** The sky behind the real court, when its file gives one (freed with the scene, or when another court replaces it). */
   let sky: { dispose(): void } | null = null;
+  /** The sun's shadow cascades over the view, with the game's sky (null without it). */
+  let cascades: Cascades | null = null;
   /** The game's display transform the frame is drawn through, with the game's sky (null: three.js's own). */
   let display: GameDisplayPass | null = null;
 
@@ -522,6 +534,7 @@ export const createReplayScene = async (
     controls.target.lerp(aim.set(...shot.target), share);
     camera.lookAt(controls.target);
   };
+  let cascadeFrames = 0;
   const frame = () => {
     const now = performance.now();
     // A stalled frame (a hidden tab) does not fling the camera
@@ -532,6 +545,11 @@ export const createReplayScene = async (
     else if (mode === 'free') camera.rotation.set(tilt, turn, 0, 'YXZ');
     else controls.update();
     clearView();
+    if (cascades) {
+      // A Spartan may have come since: its materials take the shadows too (one look every second or so)
+      if (++cascadeFrames % 60 === 0) receiveCascades(cascades);
+      cascades.csm.update();
+    }
     display?.begin();
     renderer.render(scene, camera);
     if (mode === 'first') {
@@ -883,7 +901,17 @@ export const createReplayScene = async (
         },
       };
       sun.position.copy(sunInScene(THREE, settings.sun).multiplyScalar(span * SUN_DISTANCE_SPANS)).add(middle);
-      castShadows(model, sun, middle);
+      const shading = castShadows(model, sun, middle);
+      cascades = shading;
+      const before = sky;
+      sky = {
+        dispose: () => {
+          before?.dispose();
+          shading?.csm.remove();
+          shading?.csm.dispose();
+          if (cascades === shading) cascades = null;
+        },
+      };
       return true;
     } catch (error) {
       made?.dispose();
@@ -898,26 +926,58 @@ export const createReplayScene = async (
    * sides, so a tall piece out along the sun's way still shades the floor. See-through pieces (the light bridges, glass)
    * cast none.
    */
-  const castShadows = (model: Object3D, sun: InstanceType<Three['DirectionalLight']>, middle: InstanceType<Three['Vector3']>) => {
+  const castShadows = (model: Object3D, sun: InstanceType<Three['DirectionalLight']>, middle: InstanceType<Three['Vector3']>): Cascades | null => {
     const shadowed = drawing.renderer as unknown as { shadowMap?: { enabled: boolean, type: number } };
-    if (!shadowed.shadowMap) return;
+    if (!shadowed.shadowMap) return null;
     shadowed.shadowMap.enabled = true;
     shadowed.shadowMap.type = THREE.PCFShadowMap;
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
-    // Its light is the same from any distance; far out, so what stands on the sun's side of the court is in the box
+    // Its light is the same from any distance: the cascades' lights shine the sun's way, in its color and strength,
+    // and it stands in for them (in the arms' light) without shining itself
     sun.position.sub(middle).setLength(span * SHADOW_SUN_SPANS).add(middle);
-    const reach = span * SHADOW_REACH_SPANS;
-    Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 0.5, far: span * SHADOW_SUN_SPANS * 2 });
-    sun.shadow.camera.updateProjectionMatrix();
-    sun.shadow.bias = -0.0005;
-    sun.shadow.normalBias = 0.05;
+    model.updateMatrixWorld(true);
+    const toward = sun.target.getWorldPosition(new THREE.Vector3()).sub(sun.getWorldPosition(new THREE.Vector3())).normalize();
+    const csm = new CSM({
+      camera, parent: scene, cascades: SHADOW_CASCADES, maxFar: span * SHADOW_FAR_SPANS, mode: 'practical',
+      shadowMapSize: SHADOW_MAP_SIZE, shadowBias: -0.0003, lightDirection: toward, lightIntensity: sun.intensity,
+      lightMargin: span * SHADOW_SUN_SPANS, lightFar: span * SHADOW_SUN_SPANS * 2,
+    });
+    for (const light of csm.lights) {
+      light.color.copy(sun.color);
+      light.shadow.normalBias = 0.05;
+    }
+    sun.visible = false;
     model.traverse(part => {
       const mesh = part as Mesh;
       if (!mesh.isMesh) return;
       const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       mesh.castShadow = materials.every(m => !m.transparent);
       mesh.receiveShadow = true;
+    });
+    const made: Cascades = { csm, ready: new WeakSet(), sun };
+    receiveCascades(made);
+    return made;
+  };
+
+  /**
+   * Every lit material in the scene takes the cascades' shadows (a Spartan's too, which may come after the court): the
+   * cascades' part of its shader joined to what its own does (a coating's).
+   */
+  const receiveCascades = (made: Cascades) => {
+    scene.traverse(part => {
+      const mesh = part as Mesh;
+      if (!mesh.isMesh) return;
+      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        if (made.ready.has(material) || (material as { isShaderMaterial?: boolean }).isShaderMaterial) continue;
+        made.ready.add(material);
+        const own = material.onBeforeCompile;
+        made.csm.setupMaterial(material);
+        const theirs = material.onBeforeCompile;
+        material.onBeforeCompile = (shader, renderer) => {
+          own.call(material, shader, renderer);
+          theirs.call(material, shader, renderer);
+        };
+        material.needsUpdate = true;
+      }
     });
   };
 

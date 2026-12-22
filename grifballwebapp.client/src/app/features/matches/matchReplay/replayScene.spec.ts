@@ -9,7 +9,7 @@ import { momentsAt, readReplay } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
 import { aimOf, chaseShot, eyeFieldOfView, eyeHeight, eyeShot } from './replayCamera';
 import { testArms, testFirstPersonClips } from './replayArms.testing';
-import { createReplayScene, GAME_SKY_LIGHT, GAME_SUN_COLOR, GAME_SUN_INTENSITY, metersPerFoot, REPLAY_SCENE, SHADOW_MAP_SIZE, teamGlow, toScene } from './replayScene';
+import { createReplayScene, GAME_SKY_LIGHT, GAME_SUN_COLOR, GAME_SUN_INTENSITY, metersPerFoot, REPLAY_SCENE, SHADOW_CASCADES, SHADOW_MAP_SIZE, teamGlow, toScene } from './replayScene';
 import { HEMISPHERE_INTENSITY } from './replaySky';
 
 describe('toScene', () => {
@@ -1273,13 +1273,25 @@ describe('with the game\'s own clips', () => {
     // The game's sun is at 30 degrees azimuth and 35 up (the map's yaw 210 turned round): above the court, toward -z and +x
     const sun = sunOf();
     expect(sun.position.y).toBeGreaterThan(0);
-    // It casts the game's shadows: from the court's solid pieces onto all of them
-    const light = sun as unknown as { castShadow: boolean, shadow: { mapSize: { x: number }, camera: { far: number } } };
-    expect([light.castShadow, light.shadow.mapSize.x]).toEqual([true, SHADOW_MAP_SIZE]);
+    // It casts the game's shadows in cascades over the view: so many shadowed lights the sun's way, in its color and
+    // strength, the sun itself standing in for them; from the court's solid pieces onto all of them
+    const drawn = draw(0).scene;
+    const cascades: { castShadow: boolean, intensity: number, color: { r: number }, shadow: { mapSize: { x: number } } }[] = [];
+    drawn.traverse(o => { if ((o as { isDirectionalLight?: boolean }).isDirectionalLight && o.parent === drawn) cascades.push(o as never); });
+    expect(cascades.length).toBe(SHADOW_CASCADES);
+    expect(cascades.every(l => l.castShadow && l.shadow.mapSize.x === SHADOW_MAP_SIZE && l.intensity === sun.intensity && l.color.r === sun.color.r)).toBeTrue();
+    expect((sun as unknown as { visible: boolean }).visible).toBeFalse();
     const meshes: Mesh[] = [];
     named('real-court').traverse(o => { if ((o as Mesh).isMesh) meshes.push(o as Mesh); });
     expect(meshes.length).toBeGreaterThan(0);
     expect(meshes.every(m => m.castShadow && m.receiveShadow)).toBeTrue();
+    const material = meshes[0].material as { defines?: Record<string, unknown> };
+    expect(material.defines?.['USE_CSM']).toBe(1);
+    // Gone with the game's sky
+    expect(await scene.court(triangle)).toBeTrue();
+    const after: unknown[] = [];
+    draw(0).scene.traverse(o => { if ((o as { isDirectionalLight?: boolean }).isDirectionalLight && o.parent === draw(0).scene) after.push(o); });
+    expect(after).toEqual([]);
     scene.dispose();
   });
 
