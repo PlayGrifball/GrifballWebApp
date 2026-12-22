@@ -1263,8 +1263,12 @@ describe('with the game\'s own clips', () => {
     expect(gameSkyOf()).toBeUndefined();
     expect(freed).toHaveBeenCalledTimes(1);
     expect(await scene.court(withEnvironment(gameSkyEnvironment))).toBeTrue();
+    const drawn = draw(0).scene;
+    const again = jasmine.createSpy('dispose');
+    (gameSkyOf() as unknown as { material: Texture }).material.addEventListener('dispose', again);
     scene.dispose();
-    expect(gameSkyOf()).toBeUndefined();
+    expect(drawn.getObjectByName('game-sky')).toBeUndefined();
+    expect(again).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the court\'s own sky, and says so, when the game\'s cannot be built', async () => {
