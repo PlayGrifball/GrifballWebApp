@@ -1,7 +1,9 @@
 import { inject, InjectionToken } from '@angular/core';
 import { AppLog } from '@core/telemetry/appLog';
 import { HudColors } from '@shared/charts/hudColors';
-import { applyEnergySwords, applyInfiniteCoatings, boundsOf, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
+import { gameSkyMesh, readGameSky, SkyRenderer, sunInScene } from './gameSky';
+import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, readGameDisplay } from './gameDisplay';
+import { applyEnergySwords, applyHardLights, applyInfiniteCoatings, boundsOf, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
 import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
 import { Gait, gaitAt } from './replayGait';
@@ -80,6 +82,11 @@ const outlineWidth = 0.022;
 /** From this far off (meters) the outline widens a little with the distance, up to so many times: more made a far-off Spartan a blob. */
 const outlineNear = 20;
 const outlineWidest = 2;
+/** The sun's shadow map: its texels a side, and how far from the court's middle it reaches, in court spans (its walls and what stands round them). */
+export const SHADOW_MAP_SIZE = 4096;
+export const SHADOW_REACH_SPANS = 0.9;
+/** How far out the sun's shadow camera stands, in court spans: what stands that far on the sun's side still shades the court. */
+export const SHADOW_SUN_SPANS = 3;
 /** A Spartan in more pieces than this is tinted in its team's color instead: an outline doubles what is drawn. */
 const outlinePieces = 40;
 const tintStrength = 0.3;
@@ -205,6 +212,8 @@ export const createReplayScene = async (
   scene.add(hemisphere);
   /** The sky behind the real court, when its file gives one (freed with the scene, or when another court replaces it). */
   let sky: { dispose(): void } | null = null;
+  /** The game's display transform the frame is drawn through, with the game's sky (null: three.js's own). */
+  let display: GameDisplayPass | null = null;
 
   const { minX, minY, maxX, maxY } = replay.bounds;
   const [left, , near] = toScene(replay, minX, minY, null);
@@ -232,6 +241,22 @@ export const createReplayScene = async (
     return thing;
   };
   const flat = (color: string, opacity = 1) => keep(new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0, transparent: opacity < 1, opacity }));
+
+  /** The real court's pictures as this device draws them. */
+  const courtPictures = async (gltf: GLTF) => {
+    // A whole map has a couple of hundred pictures: at the size they come in they are hundreds of megabytes of
+    // graphics memory, more than a phone has
+    await shrinkTextures(THREE, gltf.scene, onPhone() ? courtTextureOnPhone : courtTexture, log);
+    // A desktop draws the floor and walls near the court as the game does (their Forge blocks' coatings): the floor's
+    // tiles, which its baked picture is far too small to hold. A phone's copy has no coatings
+    if (onPhone()) return;
+    const texture = (i: number) => gltf.parser.getDependency('texture', i);
+    await applyInfiniteCoatings(THREE, gltf.scene, texture, log, drawing.anisotropy);
+    // The light bridges' panels as the game draws them: their frame, glyphs, circuits and moving energy. Through the
+    // game's display transform they take the game's camera exposure, as the game's shader does
+    const throughGame = readGameDisplay(gltf.scene.userData['environment']) !== null;
+    await applyHardLights(THREE, gltf.scene, texture, log, undefined, throughGame ? 2 ** GAME_EXPOSURE_EV : undefined);
+  };
 
   // Through a player's eyes, their own arms, drawn over the court and lit as it is (its sky's light and its sun)
   const firstPerson = createFirstPersonArms(THREE, async url => {
@@ -490,10 +515,13 @@ export const createReplayScene = async (
     else if (mode === 'free') camera.rotation.set(tilt, turn, 0, 'YXZ');
     else controls.update();
     clearView();
+    display?.begin();
     renderer.render(scene, camera);
-    if (mode !== 'first') return;
-    lightArms();
-    firstPerson.draw(renderer, camera);
+    if (mode === 'first') {
+      lightArms();
+      firstPerson.draw(renderer, camera);
+    }
+    display?.end();
   };
   const resizer = new ResizeObserver(resize);
   resizer.observe(canvas);
@@ -784,6 +812,72 @@ export const createReplayScene = async (
     courtSun = null;
   };
 
+  /**
+   * The game's own sky behind the real court and its display transform over the frame, on a desktop whose renderer can
+   * draw into targets, when the court's file carries the level's dws and the game's grade table (both or neither: the
+   * sky's light is the game's, which only its display shows as the game does): the sun light turned to its sun. Whether
+   * they are shown; when they cannot be built that is said and the court keeps the sky it had.
+   */
+  const gameSky = (model: Object3D, sun: InstanceType<Three['DirectionalLight']>): boolean => {
+    const environment: unknown = model.userData['environment'];
+    const settings = onPhone() ? null : readGameSky(environment);
+    const shown = settings ? readGameDisplay(environment) : null;
+    const renderer = drawing.renderer as unknown as Partial<SkyRenderer & DisplayRenderer>;
+    if (!settings || !shown || typeof renderer.setRenderTarget !== 'function' || typeof renderer.getRenderTarget !== 'function' || typeof renderer.getDrawingBufferSize !== 'function') return false;
+    let made: GameDisplayPass | null = null;
+    try {
+      made = gameDisplayPass(THREE, renderer as DisplayRenderer, shown);
+      const built = gameSkyMesh(THREE, renderer as SkyRenderer, settings, replay.floor * metersPerFoot, GAME_EXPOSURE_EV);
+      scene.add(built.mesh);
+      const pass = made;
+      display = pass;
+      sky = {
+        dispose: () => {
+          scene.remove(built.mesh);
+          built.dispose();
+          pass.dispose();
+          if (display === pass) display = null;
+        },
+      };
+      sun.position.copy(sunInScene(THREE, settings.sun).multiplyScalar(span * SUN_DISTANCE_SPANS)).add(center);
+      castShadows(model, sun);
+      return true;
+    } catch (error) {
+      made?.dispose();
+      log.warn('The game\'s sky could not be built: the court keeps its own', error);
+      return false;
+    }
+  };
+
+  /**
+   * The game's sun casts shadows (its cascaded shadow maps): the court's solid pieces cast them and every piece takes
+   * them, over a box as wide as the court and its walls around it, as deep as the sun is far beyond the court on both
+   * sides, so a tall piece out along the sun's way still shades the floor. See-through pieces (the light bridges, glass)
+   * cast none.
+   */
+  const castShadows = (model: Object3D, sun: InstanceType<Three['DirectionalLight']>) => {
+    const shadowed = drawing.renderer as unknown as { shadowMap?: { enabled: boolean, type: number } };
+    if (!shadowed.shadowMap) return;
+    shadowed.shadowMap.enabled = true;
+    shadowed.shadowMap.type = THREE.PCFShadowMap;
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
+    // Its light is the same from any distance; far out, so what stands on the sun's side of the court is in the box
+    sun.position.sub(center).setLength(span * SHADOW_SUN_SPANS).add(center);
+    const reach = span * SHADOW_REACH_SPANS;
+    Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 0.5, far: span * SHADOW_SUN_SPANS * 2 });
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.bias = -0.0005;
+    sun.shadow.normalBias = 0.05;
+    model.traverse(part => {
+      const mesh = part as Mesh;
+      if (!mesh.isMesh) return;
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      mesh.castShadow = materials.every(m => !m.transparent);
+      mesh.receiveShadow = true;
+    });
+  };
+
   /** Lights the real court and its sky: as its file says, or as they always were. */
   const lightCourt = (model: Object3D): void => {
     // It comes in its own colors. A sun from one side, so its walls and floor read apart; the level's own light and
@@ -801,6 +895,7 @@ export const createReplayScene = async (
     // The hemisphere light and the background, as the level says or as they always were
     plainLook();
     courtSun = sun;
+    if (gameSky(model, sun)) return;
     if (environment?.horizon && environment.zenith) {
       hemisphere.color.lerp(linear(THREE, environment.horizon), SKY_TINT);
       const texture = skyBackground(THREE, environment.zenith, environment.horizon);
@@ -1023,10 +1118,9 @@ export const createReplayScene = async (
     async court(url) {
       const turn = ++courtTurn;
       try {
-        const model = (await loadModel(url)).scene;
-        // A whole map has a couple of hundred pictures: at the size they come in they are hundreds of megabytes of
-        // graphics memory, more than a phone has
-        if (!disposed && turn === courtTurn) await shrinkTextures(THREE, model, onPhone() ? courtTextureOnPhone : courtTexture, log);
+        const gltf = await loadModel(url);
+        const model = gltf.scene;
+        if (!disposed && turn === courtTurn) await courtPictures(gltf);
         // The scene gone, or the plain court asked for while this one came
         if (disposed || turn !== courtTurn) {
           releaseModel(THREE, scene, model);

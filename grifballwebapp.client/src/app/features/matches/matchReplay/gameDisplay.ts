@@ -1,0 +1,173 @@
+/**
+ * Halo Infinite's own SDR display transform, for the real court when its file carries the game's grade table
+ * (scene.extras.environment.display, baked by the render service from the game's display LUTs). The scene is drawn into
+ * a float target and one fullscreen pass turns it into the screen's colors as the game's final passes do:
+ *
+ * - the final pixel shader (exsh 16, ps -1131650826, chosen by postprocess_player_view 0x140682b10): each channel above
+ *   t0 eases toward t1 (psPreGradeTonemapAndPaperWhite = 10, 50, 200 nits paper white), then PQ (ST.2084) of the value
+ *   times 1e-4 times the paper white, then the grade table at (pq - 0.5) * 31/32 + 0.5 (its 32 texels);
+ * - the composite to the display (cbCompositeToDisplayConstants, 0x1404a5028): back from PQ, over the paper white, and
+ *   the sRGB curve, into the screen's 8 bits (clipped at 1).
+ *
+ * The game multiplies its light by the camera's exposure, 2^E (pvExposure), in its shaders. Here only what is in the
+ * game's own units takes it, in its own shader: the game's sky and the light bridges. The rest of the court is lit by
+ * this scene's lights, not the game's, and is drawn through the transform as it is (the pass's exposure 0). The game's E
+ * is measured from its own lit scene (its auto-exposure, 0x140596ca8), which this scene is not lit like.
+ * Not ported: the bloom added before the shoulder, and the CAS sharpening of the composite.
+ */
+type Three = typeof import('three');
+
+/** The level's exposure range (cfxs 1596218168: minimum 0, maximum 4 stops) and its sky offset (-2.5 stops). Exact. */
+export const EXPOSURE_RANGE_EV = [0, 4] as const;
+export const SKY_EXPOSURE_OFFSET_EV = -2.5;
+/**
+ * FITTED: the camera's exposure, in stops (the game measures it; see above), matched to the game's pictures of a court
+ * through this transform: its sky at 3.4 is within a few levels of the game's (119, 172, 208 against 120, 175, 213 of
+ * 255 in the hero picture's upper sky). Within the level's range.
+ */
+export const GAME_EXPOSURE_EV = 3.4;
+/** Exact (ps -1131650826): the grade table is read at (pq - 0.5) * (n - 1) / n + 0.5. */
+export const lutScale = (size: number): number => (size - 1) / size;
+
+/** The game's display settings and grade table, from the court's environment; null when the file has none. */
+export interface GameDisplaySettings {
+  size: number;
+  /** The table's PQ values, 0 to 65535, RGB, red fastest, then green, then blue. */
+  lut: Uint16Array;
+  paperWhite: number;
+  shoulder: [number, number];
+}
+
+const record = (v: unknown): Record<string, unknown> => (v !== null && typeof v === 'object' ? v as Record<string, unknown> : {});
+const positive = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
+
+const fromBase64 = (text: string): Uint8Array | null => {
+  try {
+    return Uint8Array.from(atob(text), c => c.codePointAt(0) ?? 0);
+  } catch {
+    return null;
+  }
+};
+
+/** The display transform's settings from a court's environment (scene.extras.environment), or null without a usable one. */
+export function readGameDisplay(raw: unknown): GameDisplaySettings | null {
+  const display = record(record(raw)['display']);
+  const { size, lut, paperWhite, shoulder, encoding } = display;
+  if (!positive(size) || !Number.isInteger(size) || typeof lut !== 'string' || encoding !== 'uint16-le-rgb') return null;
+  if (!positive(paperWhite) || !Array.isArray(shoulder) || shoulder.length !== 2 || !shoulder.every(positive) || shoulder[1] <= shoulder[0]) return null;
+  const bytes = fromBase64(lut);
+  if (bytes?.length !== size ** 3 * 3 * 2) return null;
+  const view = new DataView(bytes.buffer);
+  const values = new Uint16Array(size ** 3 * 3);
+  for (let i = 0; i < values.length; i++) values[i] = view.getUint16(i * 2, true);
+  return { size, lut: values, paperWhite, shoulder: [shoulder[0], shoulder[1]] };
+}
+
+const VERTEX = /* glsl */ `
+varying vec2 vUv;
+void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+
+/** The final pass and the composite (see the top), with their constants as the listings have them. */
+export const DISPLAY = /* glsl */ `
+precision highp float;
+precision highp sampler3D;
+varying vec2 vUv;
+uniform sampler2D scene;
+uniform sampler3D lut;
+uniform float exposure, t0, t1, paperWhite, lutScale;
+// ST.2084 (PQ): from a light in units of 10000 nits, and back
+vec3 pq(vec3 l) {
+  vec3 p = exp2(log2(max(l, vec3(0.0))) * 0.159301758);
+  return exp2(log2((p * 18.8515625 + 0.8359375) / (p * 18.6875 + 1.0)) * 78.84375);
+}
+vec3 pqInverse(vec3 v) {
+  vec3 p = exp2(log2(max(v, vec3(0.0))) * (1.0 / 78.84375));
+  return exp2(log2(max(p - 0.8359375, vec3(0.0)) / (18.8515625 - 18.6875 * p)) * (1.0 / 0.159301758));
+}
+float shoulder(float c) { return c < t0 ? c : t0 + (t1 - t0) * (1.0 - exp2((c - t0) / (t1 - t0) * -1.44269502)); }
+// The table filtered by hand as the game's trilinear clamp sampler does: a GPU may not filter a float 3D texture
+vec3 graded(vec3 uvw) {
+  float n = float(textureSize(lut, 0).x);
+  vec3 p = clamp(uvw * n - 0.5, 0.0, n - 1.0), base = min(floor(p), vec3(n - 2.0)), f = p - base;
+  ivec3 a = ivec3(base);
+  vec3 c00 = mix(texelFetch(lut, a, 0).rgb, texelFetch(lut, a + ivec3(1, 0, 0), 0).rgb, f.x);
+  vec3 c10 = mix(texelFetch(lut, a + ivec3(0, 1, 0), 0).rgb, texelFetch(lut, a + ivec3(1, 1, 0), 0).rgb, f.x);
+  vec3 c01 = mix(texelFetch(lut, a + ivec3(0, 0, 1), 0).rgb, texelFetch(lut, a + ivec3(1, 0, 1), 0).rgb, f.x);
+  vec3 c11 = mix(texelFetch(lut, a + ivec3(0, 1, 1), 0).rgb, texelFetch(lut, a + ivec3(1, 1, 1), 0).rgb, f.x);
+  return mix(mix(c00, c10, f.y), mix(c01, c11, f.y), f.z);
+}
+vec3 srgb(vec3 l) { return mix(l * 12.92, 1.055 * pow(l, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), l)); }
+void main() {
+  vec4 drawn = texture2D(scene, vUv);
+  vec3 c = min(drawn.rgb * exposure, vec3(65504.0));
+  c = vec3(shoulder(c.r), shoulder(c.g), shoulder(c.b));
+  vec3 g = graded((pq(c * 0.0001 * paperWhite) - 0.5) * lutScale + 0.5);
+  vec3 shown = clamp(pqInverse(g) * 10000.0 / paperWhite, 0.0, 1.0);
+  gl_FragColor = vec4(srgb(shown), drawn.a);
+}`;
+
+/** What the pass asks of the renderer: WebGL's own. */
+export interface DisplayRenderer {
+  setRenderTarget(target: unknown): void;
+  getRenderTarget(): unknown;
+  getDrawingBufferSize(target: InstanceType<Three['Vector2']>): InstanceType<Three['Vector2']>;
+  render(scene: InstanceType<Three['Object3D']>, camera: InstanceType<Three['Camera']>): void;
+}
+
+/**
+ * The game's display transform as a pass: `begin` before drawing the frame (it is drawn into the pass's float target, as
+ * big as the canvas), `end` after it (the pass draws it to the screen). `exposure`, in stops, multiplies the whole frame
+ * (0: what is drawn is taken as it is; see the top).
+ */
+export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, settings: GameDisplaySettings, exposure = 0) {
+  const { size } = settings;
+  const rgba = new Float32Array(size ** 3 * 4);
+  for (let i = 0; i < size ** 3; i++) {
+    for (let c = 0; c < 3; c++) rgba[i * 4 + c] = settings.lut[i * 3 + c] / 65535;
+    rgba[i * 4 + 3] = 1;
+  }
+  const lut = new THREE.Data3DTexture(rgba, size, size, size);
+  lut.type = THREE.FloatType;
+  lut.format = THREE.RGBAFormat;
+  lut.minFilter = lut.magFilter = THREE.NearestFilter;
+  lut.wrapS = lut.wrapT = lut.wrapR = THREE.ClampToEdgeWrapping;
+  lut.needsUpdate = true;
+  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+  const material = new THREE.ShaderMaterial({
+    vertexShader: VERTEX, fragmentShader: DISPLAY, depthTest: false, depthWrite: false,
+    uniforms: {
+      scene: { value: target.texture }, lut: { value: lut }, exposure: { value: 2 ** exposure },
+      t0: { value: settings.shoulder[0] }, t1: { value: settings.shoulder[1] }, paperWhite: { value: settings.paperWhite }, lutScale: { value: lutScale(size) },
+    },
+  });
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
+  quad.frustumCulled = false;
+  const screen = new THREE.Scene();
+  screen.name = 'game-display';
+  screen.add(quad);
+  const camera = new THREE.Camera();
+  const canvasSize = new THREE.Vector2();
+  let before: unknown = null;
+  return {
+    material,
+    target,
+    begin() {
+      renderer.getDrawingBufferSize(canvasSize);
+      if (target.width !== canvasSize.x || target.height !== canvasSize.y) target.setSize(canvasSize.x, canvasSize.y);
+      before = renderer.getRenderTarget();
+      renderer.setRenderTarget(target);
+    },
+    end() {
+      renderer.setRenderTarget(before);
+      renderer.render(screen, camera);
+    },
+    dispose() {
+      target.dispose();
+      lut.dispose();
+      material.dispose();
+      quad.geometry.dispose();
+    },
+  };
+}
+
+export type GameDisplayPass = ReturnType<typeof gameDisplayPass>;

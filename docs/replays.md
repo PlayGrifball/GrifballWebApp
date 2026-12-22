@@ -110,6 +110,20 @@ A match with a replay has a Replay section (`features/matches/matchReplay`) with
   render service beside the model), the same court with its pictures already at the 256 px a phone keeps, so a phone
   never downloads or decodes the large ones; the model itself for one made before there were copies. It has a tag of
   its own.
+  On a desktop, the floor and walls near the court are drawn as the game draws them: the render service gives each of
+  their Forge blocks its coating (`PLAYGRIFBALL_infinite_coating`, the Spartans' armor coating; its swatches repeat
+  over the block's `UV0`, `swatchTexCoord`, its masks are read through `UV1`), and `infiniteCoating.ts` draws it
+  per pixel: the floor's tiles, which a baked picture of a floor 94 m long is far too small to hold. The phone copy has
+  none, and shows the bake. Courts made before (`ModelVersion` 6) are made again for it.
+  The light bridges (the see-through walls) are drawn the same way on a desktop: the render service gives each panel
+  and the beam over it their shaders' fields and pictures (`PLAYGRIFBALL_hard_light`), and `hardLight.ts` ports both
+  shaders: the pill-shaped frame, glyphs, circuits, scrolling energy and pulse of the panel, the rising glow of the beam.
+  The game's colors are before its camera's exposure, which the theater stands in for with `HARD_LIGHT_EXPOSURE`.
+  Behind it, on a desktop, is the game's own sky when the court's file carries the level's sky settings (`dws`, with
+  the map's `mapLighting`): `gameSky.ts` ports the game's atmospheric sky shader and builds its two lookup tables on the
+  GPU at load, as the game does. The values the game's native code decides (the sun's direction from the map's yaw and
+  pitch, the tables' physical parameters, the exposure) are marked INFERRED or FITTED there until that code is traced. A
+  phone, and a court without `dws`, keep the level's gradient sky.
 - **A Spartan on a phone** is its render's `glb-phone`: the light model with its pictures already at the 128 px a phone
   keeps (eight Spartans' 2048 px atlases decoded at once were more memory than a phone's tab has); `glb-lite` for a
   render made before there were copies.

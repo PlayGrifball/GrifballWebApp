@@ -1,14 +1,15 @@
 import { TestBed } from '@angular/core/testing';
 import { AppLog } from '@core/telemetry/appLog';
 import { DEFAULT_HUD_COLORS } from '@shared/charts/hudColors';
-import { fakeAnisotropy, fakeGpu, fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
-import type { Object3D, PerspectiveCamera, Scene, Texture } from 'three';
+import { testDisplay } from './gameDisplay.testing';
+import { coatedTriangle, fakeAnisotropy, fakeGpu, fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
+import type { Camera, Mesh, Object3D, PerspectiveCamera, Scene, Texture } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { momentsAt, readReplay } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
 import { aimOf, chaseShot, eyeFieldOfView, eyeHeight, eyeShot } from './replayCamera';
 import { testArms, testFirstPersonClips } from './replayArms.testing';
-import { createReplayScene, metersPerFoot, REPLAY_SCENE, teamGlow, toScene } from './replayScene';
+import { createReplayScene, metersPerFoot, REPLAY_SCENE, SHADOW_MAP_SIZE, teamGlow, toScene } from './replayScene';
 
 describe('toScene', () => {
   const replay = readReplay(sampleReplayFile());
@@ -1212,6 +1213,149 @@ describe('with the game\'s own clips', () => {
     expect(freed).toHaveBeenCalledTimes(1);
   });
 
+  /** Where the frames were drawn: the scene's target (null: the screen), and the game's display pass's, as drawn. */
+  let frames: { scene: unknown, display: unknown }[] = [];
+  /**
+   * Graphics whose renderer can draw into targets, as WebGL's can: the game's sky and display transform are built on it
+   * (`fails`: it cannot). What the scene draws stays what the specs look at; the display pass's draws are kept apart.
+   */
+  const targets = (fails = false): FakeGraphics['graphics'] => async (THREE, canvas) => {
+    const made = await graphics(THREE, canvas);
+    let current: unknown = null;
+    frames = [];
+    return {
+      ...made,
+      renderer: {
+        ...made.renderer,
+        getRenderTarget: () => current,
+        setRenderTarget: (target: unknown) => {
+          if (fails && target) throw new Error('no float targets');
+          current = target;
+        },
+        getDrawingBufferSize: <T extends { set(x: number, y: number): T }>(size: T) => size.set(800, 450),
+        shadowMap: { enabled: false, type: 0 },
+        render: (drawn: Object3D, camera: Camera) => {
+          if (drawn.name === 'game-display') {
+            frames[frames.length - 1].display = current;
+            return;
+          }
+          if (drawn instanceof THREE.Scene && drawn.children.length > 1) frames.push({ scene: current, display: undefined });
+          made.renderer.render(drawn, camera);
+        },
+      },
+    };
+  };
+  /** The level's dws, map lighting and the game's grade table, as the render service writes them beside the probe. */
+  const gameSkyEnvironment = {
+    ...probe,
+    dws: { atmosphere: { sunDiskSize: 1.5, aerosolDensity: 10000, rayleighScale: 22 } },
+    mapLighting: { sunDirection: { yaw: 210, pitch: 35 } },
+    display: testDisplay(),
+  };
+  const gameSkyOf = () => draw(0).scene.getObjectByName('game-sky');
+
+  it('draws the game\'s own sky on a desktop when the court\'s file has the level\'s dws, the sun light turned to its sun', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+
+    expect(await scene.court(withEnvironment(gameSkyEnvironment))).toBeTrue();
+
+    expect(gameSkyOf()).toBeDefined();
+    expect(draw(0).scene.background).toBeNull();
+    // The game's sun is at 30 degrees azimuth and 35 up (the map's yaw 210 turned round): above the court, toward -z and +x
+    const sun = sunOf();
+    expect(sun.position.y).toBeGreaterThan(0);
+    // It casts the game's shadows: from the court's solid pieces onto all of them
+    const light = sun as unknown as { castShadow: boolean, shadow: { mapSize: { x: number }, camera: { far: number } } };
+    expect([light.castShadow, light.shadow.mapSize.x]).toEqual([true, SHADOW_MAP_SIZE]);
+    const meshes: Mesh[] = [];
+    named('real-court').traverse(o => { if ((o as Mesh).isMesh) meshes.push(o as Mesh); });
+    expect(meshes.length).toBeGreaterThan(0);
+    expect(meshes.every(m => m.castShadow && m.receiveShadow)).toBeTrue();
+    scene.dispose();
+  });
+
+  it('draws the frame through the game\'s display transform with its sky: into the pass\'s target, then that to the screen', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    expect(await scene.court(withEnvironment(gameSkyEnvironment))).toBeTrue();
+
+    draw(0);
+
+    const last = frames[frames.length - 1];
+    expect(last.scene).toEqual(jasmine.objectContaining({ isWebGLRenderTarget: true, width: 800, height: 450 }));
+    expect(last.display).toBeNull();
+    // A court without them is drawn straight to the screen again
+    expect(await scene.court(triangle)).toBeTrue();
+    draw(0);
+    expect(frames[frames.length - 1]).toEqual({ scene: null, display: undefined });
+    scene.dispose();
+  });
+
+  it('draws the game\'s sky without shadows on a renderer that has no shadow map', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const withMap = targets();
+    const noShadowMap: FakeGraphics['graphics'] = async (THREE, canvas) => {
+      const made = await withMap(THREE, canvas);
+      const renderer: typeof made.renderer & { shadowMap?: unknown } = { ...made.renderer };
+      delete renderer.shadowMap;
+      return { ...made, renderer };
+    };
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), noShadowMap);
+
+    expect(await scene.court(withEnvironment(gameSkyEnvironment))).toBeTrue();
+
+    expect(gameSkyOf()).toBeDefined();
+    expect((sunOf() as unknown as { castShadow: boolean }).castShadow).toBeFalse();
+    scene.dispose();
+  });
+
+  it('keeps three.js\'s own sky and look for a file with the level\'s dws but not the game\'s grade table', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+
+    expect(await scene.court(withEnvironment({ ...gameSkyEnvironment, display: undefined }))).toBeTrue();
+
+    expect(gameSkyOf()).toBeUndefined();
+    expect(draw(0).scene.background).toEqual(jasmine.objectContaining({ isTexture: true }));
+    expect(frames[frames.length - 1]).toEqual({ scene: null, display: undefined });
+    scene.dispose();
+  });
+
+  it('takes the game\'s sky away with the court it came with, and with the scene', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    expect(await scene.court(withEnvironment(gameSkyEnvironment))).toBeTrue();
+    const material = (gameSkyOf() as unknown as { material: Texture }).material;
+    const freed = jasmine.createSpy('dispose');
+    material.addEventListener('dispose', freed);
+
+    expect(await scene.court(triangle)).toBeTrue();
+
+    expect(gameSkyOf()).toBeUndefined();
+    expect(freed).toHaveBeenCalledTimes(1);
+    expect(await scene.court(withEnvironment(gameSkyEnvironment))).toBeTrue();
+    const drawn = draw(0).scene;
+    const again = jasmine.createSpy('dispose');
+    (gameSkyOf() as unknown as { material: Texture }).material.addEventListener('dispose', again);
+    scene.dispose();
+    expect(drawn.getObjectByName('game-sky')).toBeUndefined();
+    expect(again).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the court\'s own sky, and says so, when the game\'s cannot be built', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const said = log();
+    const scene = await createReplayScene(sized(), replay, null, colors, none, said, targets(true));
+
+    expect(await scene.court(withEnvironment(gameSkyEnvironment))).toBeTrue();
+
+    expect(gameSkyOf()).toBeUndefined();
+    expect(draw(0).scene.background).toEqual(jasmine.objectContaining({ isTexture: true }));
+    expect(said.warn).toHaveBeenCalledWith(jasmine.stringContaining('sky could not be built'), jasmine.any(Error));
+    scene.dispose();
+  });
+
   it('shows no sky in a scene made on the plain court, as after a lost context', async () => {
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
 
@@ -1377,6 +1521,28 @@ describe('with the game\'s own clips', () => {
 
     expect(firstPicture(named('player-0')).anisotropy).toBe(fakeAnisotropy);
     expect(firstPicture(named('real-court')).anisotropy).toBe(fakeAnisotropy);
+    scene.dispose();
+  });
+
+  it('draws the real court\'s coatings on a desktop: the floor\'s tiles, which its baked picture is too small to hold', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+
+    expect(await scene.court(coatedTriangle(64))).toBeTrue();
+
+    const court = named('real-court').children[0] as unknown as { material: { name: string, userData: Record<string, unknown> } };
+    expect([court.material.name, court.material.userData['coated']]).toEqual(['floor|coating:0', true]);
+    scene.dispose();
+  });
+
+  it('leaves a phone\'s real court baked, coatings or not', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(390);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+
+    expect(await scene.court(coatedTriangle(64))).toBeTrue();
+
+    const court = named('real-court').children[0] as unknown as { material: { userData: Record<string, unknown> } };
+    expect(court.material.userData['coated']).toBeUndefined();
     scene.dispose();
   });
 

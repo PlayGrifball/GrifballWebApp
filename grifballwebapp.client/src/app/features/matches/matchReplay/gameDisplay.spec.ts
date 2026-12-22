@@ -1,0 +1,101 @@
+import { webgl } from '@shared/testing/spartanModels';
+import { DISPLAY, EXPOSURE_RANGE_EV, GAME_EXPOSURE_EV, gameDisplayPass, lutScale, readGameDisplay, SKY_EXPOSURE_OFFSET_EV } from './gameDisplay';
+import { testDisplay } from './gameDisplay.testing';
+
+describe('gameDisplay', () => {
+  it('reads the grade table the render service bakes: its values little-endian, red fastest, and its settings', () => {
+    const display = readGameDisplay({ display: testDisplay(2, 0x1234) })!;
+
+    expect(display.size).toBe(2);
+    expect(display.lut).toHaveSize(2 ** 3 * 3);
+    expect([...new Set(display.lut)]).toEqual([0x1234]);
+    expect([display.paperWhite, display.shoulder]).toEqual([200, [10, 50]]);
+  });
+
+  it('has no display transform for a file without a usable one', () => {
+    const good = testDisplay();
+    for (const display of [
+      undefined, 'pq', { ...good, encoding: 'float32' }, { ...good, size: 3 }, { ...good, size: 1.5 }, { ...good, lut: 'not base64!' },
+      { ...good, paperWhite: 0 }, { ...good, shoulder: [50, 10] }, { ...good, shoulder: [10] },
+    ]) {
+      expect(readGameDisplay({ display })).withContext(JSON.stringify(display)?.slice(0, 60) ?? 'undefined').toBeNull();
+    }
+    expect(readGameDisplay(null)).toBeNull();
+  });
+
+  it('keeps the game\'s exposure values in one place: the level\'s range and sky offset, the camera\'s fitted within it', () => {
+    expect(EXPOSURE_RANGE_EV).toEqual([0, 4]);
+    expect(SKY_EXPOSURE_OFFSET_EV).toBe(-2.5);
+    expect(GAME_EXPOSURE_EV).toBeGreaterThanOrEqual(EXPOSURE_RANGE_EV[0]);
+    expect(GAME_EXPOSURE_EV).toBeLessThanOrEqual(EXPOSURE_RANGE_EV[1]);
+    expect(lutScale(32)).toBe(31 / 32);
+    // The game's constants, as its final pass has them: the shoulder's ln 2, PQ's m1, m2, c1, c2, c3
+    for (const constant of ['1.44269502', '0.159301758', '78.84375', '0.8359375', '18.8515625', '18.6875']) expect(DISPLAY).toContain(constant);
+  });
+
+  /** A renderer that keeps where it draws, as WebGL's would, with a drawing buffer of 640 by 360. */
+  const recording = () => {
+    let current: unknown = null;
+    const drawn: { target: unknown, scene: unknown }[] = [];
+    return {
+      drawn,
+      setRenderTarget: (target: unknown) => { current = target; },
+      getRenderTarget: () => current,
+      getDrawingBufferSize: <T extends { set(x: number, y: number): T }>(size: T) => size.set(640, 360),
+      render: (scene: unknown) => { drawn.push({ target: current, scene }); },
+    };
+  };
+
+  it('draws the frame into its float target, the canvas\'s size, then that through the transform to where the frame was going', async () => {
+    const THREE = await import('three');
+    const renderer = recording();
+    const pass = gameDisplayPass(THREE, renderer, readGameDisplay({ display: testDisplay() })!, 3);
+    const scene = new THREE.Scene();
+
+    pass.begin();
+    renderer.render(scene);
+    pass.end();
+
+    expect(renderer.drawn.map(d => d.target)).toEqual([pass.target, null]);
+    expect(renderer.drawn[0].scene).toBe(scene);
+    expect([pass.target.width, pass.target.height, pass.target.texture.type]).toEqual([640, 360, THREE.HalfFloatType]);
+    expect(renderer.getRenderTarget()).toBeNull();
+    const uniforms = pass.material.uniforms;
+    expect(uniforms['exposure'].value).toBe(8);
+    expect([uniforms['t0'].value, uniforms['t1'].value, uniforms['paperWhite'].value, uniforms['lutScale'].value]).toEqual([10, 50, 200, 0.5]);
+    expect(uniforms['scene'].value).toBe(pass.target.texture);
+  });
+
+  it('turns the table into floats the pass filters by hand (texel by texel, as the game\'s trilinear sampler), and lets go of all it made', async () => {
+    const THREE = await import('three');
+    const pass = gameDisplayPass(THREE, recording(), readGameDisplay({ display: testDisplay(2, 65535) })!);
+    const lut = pass.material.uniforms['lut'].value as InstanceType<typeof THREE.Data3DTexture>;
+
+    expect([lut.image.width, lut.image.height, lut.image.depth, lut.type, lut.minFilter]).toEqual([2, 2, 2, THREE.FloatType, THREE.NearestFilter]);
+    expect((lut.image.data as Float32Array)[0]).toBe(1);
+    // The frame as it is drawn: the camera's exposure is the sky's and the light bridges' own
+    expect(pass.material.uniforms['exposure'].value).toBe(1);
+    const freed = jasmine.createSpy('dispose');
+    for (const thing of [pass.target, lut, pass.material]) thing.addEventListener('dispose', freed);
+    pass.dispose();
+    expect(freed).toHaveBeenCalledTimes(3);
+  });
+
+  it('compiles and draws, where the browser can draw WebGL', async () => {
+    if (!webgl) { pending('This browser has no WebGL.'); return; }
+    const THREE = await import('three');
+    const renderer = new THREE.WebGLRenderer({ canvas: document.createElement('canvas') });
+    let error = '';
+    renderer.debug.onShaderError = (gl, program, vertex, fragment) => { error += `${gl.getShaderInfoLog(vertex)} ${gl.getShaderInfoLog(fragment)}`; };
+    const pass = gameDisplayPass(THREE, renderer, readGameDisplay({ display: testDisplay(4) })!);
+
+    pass.begin();
+    renderer.render(new THREE.Scene(), new THREE.PerspectiveCamera());
+    pass.end();
+
+    expect(error).toBe('');
+    pass.dispose();
+    renderer.forceContextLoss();
+    renderer.dispose();
+  });
+});
