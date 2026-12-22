@@ -617,6 +617,20 @@ describe('MatchReplayComponent', () => {
     expect(scenes[1].court.calls.allArgs()).toEqual([['/api/maps/a/b/court-model']]);
   });
 
+  it('asks a phone for the court\'s phone copy: its pictures already as small as a phone keeps them', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(390);
+    fixture.componentRef.setInput('courtModel', '/api/maps/a/b/court-model');
+    await load();
+    await to3d();
+
+    button('Theater').click();
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve));
+    fixture.detectChanges();
+
+    expect(scenes[1].court.calls.allArgs()).toEqual([['/api/maps/a/b/court-model?phone=true']]);
+  });
+
   /** Turns to the theater and lets its scene be made. */
   const toTheater = async () => {
     button('Theater').click();

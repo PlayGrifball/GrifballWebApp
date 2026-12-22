@@ -2,7 +2,8 @@ import { inject, InjectionToken } from '@angular/core';
 import { AppLog } from '@core/telemetry/appLog';
 import { applyEnergySwords } from '../profile/spartanViewer/energySword';
 import { keepInView, releaseModel } from '../profile/spartanViewer/spartanScene';
-import { boundsOf, FACING_CAMERA, shrinkTextures, textureSize } from '../profile/spartanViewer/spartanModel';
+import { applyInfiniteCoatings } from '../profile/spartanViewer/infiniteCoating';
+import { boundsOf, FACING_CAMERA, onPhone, shrinkTextures, textureSize } from '../profile/spartanViewer/spartanModel';
 import { SceneGraphicsFactory, webglGraphics } from '../profile/spartanViewer/sceneGraphics';
 
 /** Meters between two Spartans' middles: room for a floss or a dab without hitting the next one. */
@@ -119,6 +120,7 @@ export const createLineupScene = async (
     async place(index, url, clips) {
       const gltf = await loader.loadAsync(url);
       const swords = await applyEnergySwords(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log);
+      if (!onPhone()) await applyInfiniteCoatings(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log, drawing.anisotropy);
       const model = gltf.scene;
       const size = textureSize(window.innerWidth, places, canvas.clientHeight * renderer.getPixelRatio() * SPARTAN_HEIGHT / LINEUP_HEIGHT);
       if (!disposed && size !== null) await shrinkTextures(THREE, model, size, log);

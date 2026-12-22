@@ -437,6 +437,24 @@ internal sealed class SpartanServiceTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task RequeueRenders_QueuesTheStanceRendersWithoutAPhoneCopy_WhichTheirSetsNowHave()
+    {
+        var before = await RenderWithFilesAsync("before", UserSpartanRenderState.Done, "glb", "glb-lite", "stance-body");
+        var after = await RenderWithFilesAsync("after", UserSpartanRenderState.Done, "glb", "glb-lite", "glb-phone", "stance-body");
+
+        var result = await Service().RequeueRenders("glb-phone");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(SpartanService.FileNames, Does.Contain("glb-phone"));
+            Assert.That(SpartanService.NeutralFileNames, Does.Not.Contain("glb-phone"), "a render with no stance has no light model, so no copy of one");
+            Assert.That(result, Is.EqualTo(new RequeueRendersResult(1, null)));
+            Assert.That((await RenderOfAsync(before)).State, Is.EqualTo(UserSpartanRenderState.Requested));
+            Assert.That((await RenderOfAsync(after)).State, Is.EqualTo(UserSpartanRenderState.Done));
+        }
+    }
+
+    [Test]
     public async Task RequeueRenders_RefusesAFileNameNoRenderHas_AndChangesNothing()
     {
         var id = await RenderWithFilesAsync("a", UserSpartanRenderState.Done, "glb");

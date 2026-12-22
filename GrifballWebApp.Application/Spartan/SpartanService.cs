@@ -44,14 +44,22 @@ public class SpartanService(IApplicationDbContext context, ISpartanCatalogSource
     /// pictures, the stance alone), which the render service makes beside a posed Spartan's model: a viewer that shows
     /// several Spartans at once (a replay's theater) takes it when there is one. <c>fp-arms</c> is the first-person arms: the
     /// Spartan's own gloves, arms and shoulders on the game's first-person skeleton, holding its Gravity Hammer and Energy Sword
-    /// (hidden until shown), which a replay's theater shows when it looks through that player's eyes.
+    /// (hidden until shown), which a replay's theater shows when it looks through that player's eyes. <c>glb-phone</c> is the
+    /// light version's phone copy: the same model, its pictures already as small as a phone keeps them (a phone that
+    /// decoded eight Spartans' large pictures only to shrink them ran out of memory), which a phone's theater takes.
     /// </summary>
     public static readonly IReadOnlyList<string> FileNames =
-        [Glb, "glb-lite", FirstPersonArms, "stance-body", "stance-head", "neutral-body", "neutral-head"];
+        [Glb, "glb-lite", "glb-phone", FirstPersonArms, "stance-body", "stance-head", "neutral-body", "neutral-head"];
 
     /// <summary>The files of a render with no stance: the model (with its hammer and sword poses), the first-person arms and the
     /// neutral pictures.</summary>
     public static readonly IReadOnlyList<string> NeutralFileNames = [Glb, FirstPersonArms, "neutral-body", "neutral-head"];
+
+    /// <summary>
+    /// Files a render may be without and still be the Spartan's: one made before them (or by a render service rolled back)
+    /// is not made again on every request for that alone. <see cref="RequeueRenders"/> asks for them on purpose.
+    /// </summary>
+    public static readonly IReadOnlyList<string> OptionalFileNames = ["glb-phone"];
 
     /// <summary>The first-person arms' file (a GLB), which every render has.</summary>
     public const string FirstPersonArms = "fp-arms";

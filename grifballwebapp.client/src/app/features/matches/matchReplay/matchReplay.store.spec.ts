@@ -88,6 +88,18 @@ describe('MatchReplayStore', () => {
     ]);
   });
 
+  it('gives a phone a render\'s phone copy, whose pictures are as small as a phone keeps them, else its light model', async () => {
+    spyOn(window, 'matchMedia').and.callFake(query => ({ matches: query === '(pointer: coarse)' }) as MediaQueryList);
+    store.spartanUsers.use(signal([{ xuid: '1', userID: 7 }, { xuid: '2', userID: 8 }]));
+    TestBed.tick();
+    http.expectOne('/api/users/7/spartan').flush({ files: ['glb', 'glb-lite', 'glb-phone', 'fp-arms'], renderedAt: null });
+    // A render made before the phone copies were
+    http.expectOne('/api/users/8/spartan').flush({ files: ['glb', 'glb-lite', 'fp-arms'], renderedAt: null });
+    await settle();
+
+    expect(store.spartans().map(spartan => spartan.url)).toEqual(['/api/users/7/spartan/glb-phone', '/api/users/8/spartan/glb-lite']);
+  });
+
   it('asks for nothing when no player has an account', async () => {
     store.spartanUsers.use(signal([]));
     TestBed.tick();

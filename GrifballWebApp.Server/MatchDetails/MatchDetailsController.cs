@@ -61,16 +61,19 @@ public class MatchDetailsController : ControllerBase
     /// y up, z the film's y turned about. 404 for a map without one. A map's version never changes but its model can be
     /// made again (a newer render service), so it carries an ETag (when it was made) and is asked about again after a
     /// few minutes: a browser that has it is told so without the file being read, and a new one reaches every viewer.
+    /// With ?phone=true, the model's phone copy: its pictures already as small as a phone keeps them (the model itself
+    /// for one made before there were copies).
     /// </summary>
     [AllowAnonymous]
     [HttpGet("maps/{mapAssetID:guid}/{mapVersionID:guid}/court-model", Name = "GetMapCourtModel")]
     [ProducesResponseType<FileResult>(StatusCodes.Status200OK, MapCourtModelFile.ContentType)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
-    public async Task<IActionResult> GetMapCourtModel([FromRoute] Guid mapAssetID, [FromRoute] Guid mapVersionID, [FromServices] ICourtModelFiles files, CancellationToken ct)
+    public async Task<IActionResult> GetMapCourtModel([FromRoute] Guid mapAssetID, [FromRoute] Guid mapVersionID, [FromServices] ICourtModelFiles files, CancellationToken ct, [FromQuery] bool phone = false)
     {
         if (await _replays.CourtModelRenderedAtAsync(mapAssetID, mapVersionID, ct) is not { } renderedAt)
             return this.NotFoundProblem("That map has no court model");
-        var tag = new EntityTagHeaderValue($"\"{renderedAt.Ticks:x}\"");
+        // The copy is another file than the model: a tag of its own
+        var tag = new EntityTagHeaderValue($"\"{renderedAt.Ticks:x}{(phone ? "-phone" : "")}\"");
         Response.Headers.CacheControl = "public, max-age=300";
         if (Request.GetTypedHeaders().IfNoneMatch.Any(had => had.Compare(tag, useStrongComparison: false)))
         {
@@ -78,7 +81,7 @@ public class MatchDetailsController : ControllerBase
             Response.Headers.ETag = tag.ToString();
             return StatusCode(StatusCodes.Status304NotModified);
         }
-        if (await files.OpenAsync(mapAssetID, mapVersionID, ct) is not { } model)
+        if (await files.OpenAsync(mapAssetID, mapVersionID, phone, ct) is not { } model)
             return this.NotFoundProblem("That map has no court model");
         // Sent as it is read from the database, and let go of once the response is done
         Response.RegisterForDisposeAsync(model);

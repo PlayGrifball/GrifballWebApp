@@ -1,0 +1,292 @@
+import { webgl } from '@shared/testing/spartanModels';
+import { releaseModel } from './spartanScene';
+import { applyInfiniteCoatings, arraySide, CoatingExtension, CoatingZone, INFINITE_COATING_EXTENSION, patchCoatingShader, pictureArray, SWATCH_SIDE, ZONES } from './infiniteCoating';
+
+describe('applyInfiniteCoatings', () => {
+  const zone = (gradient: number, normal: number, changes: Partial<CoatingZone> = {}): CoatingZone => ({
+    on: true, gradient, normal, gradientScale: [2, 3], normalScale: [5, 6],
+    top: [1, 1, 1], mid: [0.2, 0.4, 0.6], bot: [0, 0, 0],
+    roughness: 0.8, roughnessBlack: 0.1, roughnessWhite: 0.9, metallic: 0.3,
+    scratchColor: [0.5, 0.5, 0.5], scratchMetallic: 1, scratchRoughness: 0.2, emissive: 0,
+    ...changes,
+  });
+  // As the render service writes it: the part's pictures 0-3, zone 1 and grime, zone 2 off; swatches 4..9
+  const coating = (changes: Partial<CoatingExtension> = {}): CoatingExtension => ({
+    texCoord: 1,
+    textures: { asg: 0, mask0: 1, mask1: 2, normal: 3 },
+    density: [4, 2], offset: [0, 1], grime: 0.85, scratch: 0.8, ao: 1, detailNormals: true,
+    zones: [zone(4, 5), zone(6, 7, { on: false }), null, null, null, null, null, zone(8, 9)],
+    ...changes,
+  });
+
+  async function setup(ext: CoatingExtension | null, { failing = false, side = 8 } = {}) {
+    const warned: unknown[] = [];
+    const THREE = await import('three');
+    const root = new THREE.Group();
+    const baked = new THREE.Texture();
+    const shared = new THREE.Texture();
+    const coatedMaterial = new THREE.MeshStandardMaterial({ name: 'armor|coating:0', side: THREE.DoubleSide, map: baked, normalMap: shared });
+    if (ext) coatedMaterial.userData['gltfExtensions'] = { [INFINITE_COATING_EXTENSION]: ext };
+    const plainMaterial = new THREE.MeshStandardMaterial({ name: 'armor', normalMap: shared });
+    const geometry = () => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('tangent', new THREE.BufferAttribute(new Float32Array(4), 4));
+      return g;
+    };
+    const coated = new THREE.Mesh(geometry(), coatedMaterial);
+    const mixed = new THREE.Mesh(geometry(), [plainMaterial, coatedMaterial]);
+    const plain = new THREE.Mesh(geometry(), plainMaterial);
+    root.add(coated, mixed, plain);
+    const loaded: number[] = [];
+    const count = await applyInfiniteCoatings(THREE, root, async index => {
+      loaded.push(index);
+      if (failing) throw new Error('The picture would not decode');
+      return new THREE.Texture(await createImageBitmap(new ImageData(side, side)));
+    }, { warn: (_message, cause) => warned.push(cause) }, 4);
+    return { THREE, root, coated, mixed, plain, coatedMaterial, plainMaterial, baked, shared, count, loaded, warned };
+  }
+
+  const uniformsOf = (material: unknown) => (material as { uniforms: Record<string, { value: never }> }).uniforms;
+
+  it('draws a coated material with the coating, once for every mesh that shares it, and leaves the rest alone', async () => {
+    const { THREE, coated, mixed, plain, plainMaterial, count } = await setup(coating());
+
+    expect(count).toBe(1);
+    const material = coated.material as InstanceType<typeof THREE.MeshStandardMaterial>;
+    expect(material).toBeInstanceOf(THREE.MeshStandardMaterial);
+    expect(material.userData['coated']).toBeTrue();
+    expect((mixed.material as unknown[])[1]).toBe(material);
+    expect((mixed.material as unknown[])[0]).toBe(plainMaterial);
+    expect(plain.material as unknown).toBe(plainMaterial);
+    // It keeps the name (the coating it wears) and its sides
+    expect([material.name, material.side]).toEqual(['armor|coating:0', THREE.DoubleSide]);
+  });
+
+  it('turns the coating\'s normals by its own UV set: its meshes lose the bake unwrap\'s tangents, the rest keep theirs', async () => {
+    const { coated, mixed, plain } = await setup(coating());
+
+    expect(coated.geometry.getAttribute('tangent')).toBeUndefined();
+    expect(mixed.geometry.getAttribute('tangent')).toBeUndefined();
+    expect(plain.geometry.getAttribute('tangent')).toBeDefined();
+    const material = coated.material as InstanceType<typeof import('three').MeshStandardMaterial>;
+    expect(material.normalMap?.channel).toBe(1);
+  });
+
+  it('reads the part\'s pictures as data through the coating\'s UV set, and each zone\'s numbers', async () => {
+    const { THREE, coated } = await setup(coating());
+    const u = uniformsOf(coated.material);
+    const asg = u['cAsg'].value as InstanceType<typeof THREE.Texture>;
+
+    expect([asg.channel, asg.colorSpace, asg.anisotropy]).toEqual([1, THREE.NoColorSpace, 4]);
+    expect((u['cDensity'].value as InstanceType<typeof THREE.Vector2>).toArray()).toEqual([4, 2]);
+    expect((u['cGlobal'].value as InstanceType<typeof THREE.Vector4>).toArray()).toEqual([0.85, 0.8, 1, 1]);
+    const scale = u['cScale'].value as InstanceType<typeof THREE.Vector4>[];
+    expect(scale).toHaveSize(ZONES);
+    expect(scale[0].toArray()).toEqual([2, 3, 5, 6]);
+    const mid = (u['cMid'].value as InstanceType<typeof THREE.Vector3>[])[0];
+    expect(mid.toArray()).toEqual([0.2, 0.4, 0.6]);
+    const extra = (u['cExtra'].value as InstanceType<typeof THREE.Vector4>[]).map(v => v.w);
+    expect(extra).toEqual([1, 0, 0, 0, 0, 0, 0, 1]);
+  });
+
+  it('stacks the zones\' swatches in two arrays, patterns and normal maps, each picture once at the pictures\' side', async () => {
+    const { THREE, coated, loaded } = await setup(coating(), { side: 16 });
+    const u = uniformsOf(coated.material);
+    const layers = (u['cLayers'].value as InstanceType<typeof THREE.Vector2>[]).map(v => v.toArray());
+    const gradients = u['cGradients'].value as InstanceType<typeof THREE.DataArrayTexture>;
+
+    expect(layers.slice(0, 2)).toEqual([[0, 0], [1, 1]]);
+    expect(layers[7]).toEqual([2, 2]);
+    expect([gradients.image.width, gradients.image.depth]).toEqual([16, 3]);
+    expect(gradients.wrapS).toBe(THREE.RepeatWrapping);
+    expect([...new Set(loaded)].sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(loaded).toHaveSize(10);
+  });
+
+  it('draws a part without masks or ASG as its first zone, fully lit', async () => {
+    const { coated } = await setup(coating({ textures: { normal: 3 } }));
+    const u = uniformsOf(coated.material);
+    const pixel = (name: string) => [...((u[name].value as { image: { data: Uint8Array } }).image.data)];
+
+    expect(pixel('cMask0')).toEqual([0, 0, 0, 255]);
+    expect(pixel('cMask1')).toEqual([0, 0, 0, 255]);
+    expect(pixel('cAsg')).toEqual([255, 0, 0, 255]);
+  });
+
+  it('keeps the baked look, and says so, when the coating\'s pictures fail to load', async () => {
+    const { coated, coatedMaterial, count, warned } = await setup(coating(), { failing: true });
+
+    expect(count).toBe(0);
+    expect(coated.material as unknown).toBe(coatedMaterial);
+    expect(coated.geometry.getAttribute('tangent')).toBeDefined();
+    expect(warned).toHaveSize(1);
+  });
+
+  it('changes nothing in a model without coatings', async () => {
+    const { coated, coatedMaterial, count, loaded } = await setup(null);
+
+    expect([count, loaded]).toEqual([0, []]);
+    expect(coated.material as unknown).toBe(coatedMaterial);
+  });
+
+  it('lets go of the baked pictures only the coated materials showed, and keeps the ones others still show', async () => {
+    const THREE = await import('three');
+    const baked = new THREE.Texture(), shared = new THREE.Texture();
+    const freed: string[] = [];
+    baked.addEventListener('dispose', () => freed.push('baked'));
+    shared.addEventListener('dispose', () => freed.push('shared'));
+    const coatedMaterial = new THREE.MeshStandardMaterial({ map: baked, normalMap: shared });
+    coatedMaterial.userData['gltfExtensions'] = { [INFINITE_COATING_EXTENSION]: coating() };
+    const root = new THREE.Group().add(
+      new THREE.Mesh(new THREE.BufferGeometry(), coatedMaterial),
+      new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ normalMap: shared })));
+
+    await applyInfiniteCoatings(THREE, root, async () => new THREE.Texture(await createImageBitmap(new ImageData(4, 4))), { warn: () => undefined });
+
+    expect(freed).toEqual(['baked']);
+  });
+
+  it('frees the coating\'s arrays with the model', async () => {
+    const { THREE, root, coated } = await setup(coating());
+    const scene = new THREE.Scene();
+    scene.add(root);
+    let freed = 0;
+    (uniformsOf(coated.material)['cGradients'].value as InstanceType<typeof THREE.Texture>).addEventListener('dispose', () => freed++);
+
+    releaseModel(THREE, scene, root);
+
+    expect(freed).toBeGreaterThan(0);
+  });
+
+  it('gives the shader its uniforms and its coating code when three.js compiles it', async () => {
+    const { coated } = await setup(coating({ detailNormals: false }));
+    const material = coated.material as InstanceType<typeof import('three').MeshStandardMaterial>;
+    const shader = { uniforms: {} as Record<string, unknown>, fragmentShader: '#include <common>\n#include <map_fragment>' };
+
+    material.onBeforeCompile(shader as never, undefined as never);
+
+    expect(shader.uniforms['cGradients']).toBe(uniformsOf(material)['cGradients']);
+    expect(shader.fragmentShader).toContain('Coating co = coating(vNormalMapUv);');
+    expect(material.customProgramCacheKey()).toBe(INFINITE_COATING_EXTENSION);
+    // Without its swatches' normal maps: the part's own alone
+    expect((uniformsOf(material)['cGlobal'].value as { w: number }).w).toBe(0);
+  });
+
+  it('stacks pictures at the largest swatch side unless told, leaving a missing one\'s layer empty', async () => {
+    const THREE = await import('three');
+    const full = await createImageBitmap(new ImageData(new Uint8ClampedArray(4 * 4 * 4).fill(255), 4, 4));
+
+    const array = pictureArray(THREE, [null, full]);
+    const { width, depth, data } = array.image as unknown as { width: number, depth: number, data: Uint8Array };
+
+    expect([width, depth]).toEqual([SWATCH_SIDE, 2]);
+    const layer = SWATCH_SIDE * SWATCH_SIDE * 4;
+    expect(data.subarray(0, layer).every(v => v === 0)).toBeTrue();
+    expect(data[layer]).toBe(255);
+  });
+
+  it('keeps a material\'s own glow (the theater\'s team tint) beside the coating\'s', () => {
+    const patched = patchCoatingShader('#include <emissivemap_fragment>');
+
+    expect(patched).toContain('totalEmissiveRadiance += co.color * co.emissive;');
+  });
+
+  it('reads a part without its own normal map through the coating\'s UV set all the same', async () => {
+    const { coated } = await setup(coating({ textures: { asg: 0, mask0: 1 } }));
+    const material = coated.material as InstanceType<typeof import('three').MeshStandardMaterial>;
+
+    // vNormalMapUv, which the shader reads every picture through, is the normal map's set
+    expect(material.normalMap?.channel).toBe(1);
+  });
+
+  it('lets go of a coated part\'s decoded pictures once they are on the GPU', async () => {
+    const { coated } = await setup(coating());
+    const asg = uniformsOf(coated.material)['cAsg'].value as InstanceType<typeof import('three').Texture>;
+    const bitmap = asg.image as ImageBitmap;
+
+    asg.onUpdate!(asg);
+
+    expect(bitmap.width).toBe(0);
+  });
+
+  it('keeps the baked look of a part that is see-through or cut out: the coating draws neither', async () => {
+    const THREE = await import('three');
+    const cutOut = new THREE.MeshStandardMaterial({ alphaTest: 0.5 });
+    cutOut.userData['gltfExtensions'] = { [INFINITE_COATING_EXTENSION]: coating() };
+    const blended = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.6 });
+    blended.userData['gltfExtensions'] = { [INFINITE_COATING_EXTENSION]: coating() };
+    const root = new THREE.Group().add(new THREE.Mesh(new THREE.BufferGeometry(), cutOut), new THREE.Mesh(new THREE.BufferGeometry(), blended));
+
+    const count = await applyInfiniteCoatings(THREE, root, async () => new THREE.Texture(await createImageBitmap(new ImageData(4, 4))), { warn: () => undefined });
+
+    expect(count).toBe(0);
+    expect((root.children[0] as InstanceType<typeof THREE.Mesh>).material as unknown).toBe(cutOut);
+  });
+
+  it('never closes a picture another material still shows, though the loader gave each its own copy of it', async () => {
+    const THREE = await import('three');
+    const bitmap = await createImageBitmap(new ImageData(4, 4));
+    const baked = new THREE.Texture(bitmap);
+    // GLTFLoader clones a texture read through another UV set: two textures, one picture
+    const clone = baked.clone();
+    const coatedMaterial = new THREE.MeshStandardMaterial({ map: clone });
+    coatedMaterial.userData['gltfExtensions'] = { [INFINITE_COATING_EXTENSION]: coating() };
+    const root = new THREE.Group().add(
+      new THREE.Mesh(new THREE.BufferGeometry(), coatedMaterial),
+      new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ map: baked })));
+
+    await applyInfiniteCoatings(THREE, root, async () => new THREE.Texture(await createImageBitmap(new ImageData(4, 4))), { warn: () => undefined });
+
+    expect(bitmap.width).toBe(4);
+  });
+
+  it('lets go of the swatch pictures once they are in the arrays', async () => {
+    const THREE = await import('three');
+    const swatches: ImageBitmap[] = [];
+    const material = new THREE.MeshStandardMaterial();
+    material.userData['gltfExtensions'] = { [INFINITE_COATING_EXTENSION]: coating() };
+    const root = new THREE.Group().add(new THREE.Mesh(new THREE.BufferGeometry(), material));
+
+    await applyInfiniteCoatings(THREE, root, async index => {
+      const bitmap = await createImageBitmap(new ImageData(4, 4));
+      if (index >= 4) swatches.push(bitmap);
+      return new THREE.Texture(bitmap);
+    }, { warn: () => undefined });
+
+    expect(swatches.map(b => b.width)).toEqual(swatches.map(() => 0));
+  });
+
+  it('sizes an array by its largest picture, never past the largest swatch', () => {
+    expect(arraySide([{ width: 256, height: 128 }, null])).toBe(256);
+    expect(arraySide([{ width: 4096, height: 4096 }])).toBe(SWATCH_SIDE);
+    expect(arraySide([])).toBe(1);
+  });
+
+  it('replaces each of the standard shader\'s chunks the coating decides', () => {
+    const chunks = ['common', 'map_fragment', 'roughnessmap_fragment', 'metalnessmap_fragment', 'normal_fragment_maps', 'emissivemap_fragment'];
+    const patched = patchCoatingShader(chunks.map(c => `#include <${c}>`).join('\n'));
+
+    expect(chunks.filter(c => patched.includes(`#include <${c}>`))).toEqual(['common']);
+    expect(patched).toContain('Coating co = coating(vNormalMapUv);');
+  });
+
+  // Draws with WebGL: the patched standard shader is compiled, and the context is given back
+  it('compiles, where the browser can draw WebGL', async () => {
+    if (!webgl) { pending('This browser has no WebGL.'); return; }
+    const { THREE, coated } = await setup(coating());
+    const renderer = new THREE.WebGLRenderer({ canvas: document.createElement('canvas') });
+    let error = '';
+    renderer.debug.onShaderError = (gl, program, vertex, fragment) => { error = `${gl.getShaderInfoLog(vertex)} ${gl.getShaderInfoLog(fragment)}`; };
+    const geometry = new THREE.BufferGeometry();
+    for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['uv1', 2]] as const)
+      geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(size * 3), size));
+    const scene = new THREE.Scene();
+    scene.add(new THREE.Mesh(geometry, coated.material), new THREE.AmbientLight());
+
+    renderer.compile(scene, new THREE.PerspectiveCamera());
+    renderer.forceContextLoss();
+    renderer.dispose();
+
+    expect(error).toBe('');
+  });
+});

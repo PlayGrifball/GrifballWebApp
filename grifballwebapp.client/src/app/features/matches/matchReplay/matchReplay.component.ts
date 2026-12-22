@@ -6,6 +6,7 @@ import { MatchReplayStore, ReplayUser } from './matchReplay.store';
 import { clock, lifeAt, looseBallAt, momentsAt, recentKills, Replay, ReplayCourt, ReplayKill, ReplayPlayer, scoreAt } from './replayFile';
 import { courtAspect, drawCourt } from './replayCourt';
 import { CameraMode, REPLAY_SCENE, ReplayScene } from './replayScene';
+import { onPhone, phoneCopy } from '../../players';
 import { WeaponClass } from './replayAnimation';
 import { defaultTheaterPreferences, readTheaterPreferences, saveTheaterPreferences, TheaterMap } from './replayPreferences';
 
@@ -285,7 +286,8 @@ export class MatchReplayComponent {
       const url = this.courtModel();
       if (!scene || this.view() !== 'theater') return;
       if (!url || this.courtDropped() || this.map() === 'plain') scene.plainCourt();
-      else void scene.court(url);
+      // A phone gets the court's phone copy: its pictures already as small as a phone keeps them
+      else void scene.court(onPhone() ? phoneCopy(url) : url);
     });
 
     // The outlines, on every Spartan (those still to come too: the scene keeps the choice)

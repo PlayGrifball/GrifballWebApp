@@ -106,7 +106,13 @@ A match with a replay has a Replay section (`features/matches/matchReplay`) with
 - **The court's model** (`GET maps/{mapAssetID}/{mapVersionID}/court-model`) is a whole map, tens of megabytes: it is
   sent as it is read from the database, never held whole in memory. Its ETag is when it was made, and a browser asks
   about it again after five minutes: one that has the file is told so (304) without the file being read, and a model
-  made again reaches every viewer.
+  made again reaches every viewer. A phone asks for `?phone=true`: the model's phone copy (`PhoneContent`, made by the
+  render service beside the model), the same court with its pictures already at the 256 px a phone keeps, so a phone
+  never downloads or decodes the large ones; the model itself for one made before there were copies. It has a tag of
+  its own.
+- **A Spartan on a phone** is its render's `glb-phone`: the light model with its pictures already at the 128 px a phone
+  keeps (eight Spartans' 2048 px atlases decoded at once were more memory than a phone's tab has); `glb-lite` for a
+  render made before there were copies.
 - **The Spartans' clips** (`GET spartan-animations/{weaponClass}`: `hammer`, `sword`, `ball`) are the game's own
   animations, one file a weapon class (about a megabyte) and the same for every Spartan, made by the render service.
   They are kept in the database (`Infinite.SpartanClips`, `SpartanClipFiles`) by the `spartan-clips` job, like the

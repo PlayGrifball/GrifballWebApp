@@ -142,6 +142,33 @@ public class MatchReplayEndpointUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
+    public async Task GetMapCourtModel_Should_GiveAPhoneTheCopy_UnderATagOfItsOwn()
+    {
+        var (asset, version) = (Guid.NewGuid(), Guid.NewGuid());
+        var model = MapCourtModel.Request(asset, version, DecodedAt, "render-1", "v1 radius 1000");
+        model.Finish(DecodedAt.AddMinutes(1), [0x67, 0x6C, 0x54, 0x46, 9], 169, 12, [0x67, 0x6C, 0x54, 0x46, 1]);
+        Db.MapCourtModels.Add(model);
+        await Db.SaveChangesAsync();
+        Db.ChangeTracker.Clear();
+        var files = new CourtModelFiles(Db);
+        var court = $"\"{DecodedAt.AddMinutes(1).Ticks:x}\"";
+        var has = Controller();
+        // The browser has the court: that is not the copy
+        has.Request.Headers.IfNoneMatch = court;
+
+        var served = await has.GetMapCourtModel(asset, version, files, CancellationToken.None, phone: true) as FileStreamResult;
+        using var sent = new MemoryStream();
+        await served!.FileStream.CopyToAsync(sent);
+        await served.FileStream.DisposeAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(sent.ToArray(), Is.EqualTo(new byte[] { 0x67, 0x6C, 0x54, 0x46, 1 }));
+            Assert.That(served.EntityTag?.ToString(), Is.EqualTo($"\"{DecodedAt.AddMinutes(1).Ticks:x}-phone\""));
+        }
+    }
+
+    [Test]
     public async Task GetMapCourtModel_Should_SayNotChanged_WithoutReadingTheFile_When_TheBrowserHasIt()
     {
         var (asset, version) = (Guid.NewGuid(), Guid.NewGuid());
@@ -166,7 +193,7 @@ public class MatchReplayEndpointUnitTests : SqliteGrifballContextFixture
             Assert.That((unchanged as StatusCodeResult)!.StatusCode, Is.EqualTo(StatusCodes.Status304NotModified));
             Assert.That(has.Response.Headers.ETag.ToString(), Is.EqualTo(tag));
             Assert.That((gone as ObjectResult)!.StatusCode, Is.EqualTo(StatusCodes.Status404NotFound));
-            await files.Received(1).OpenAsync(asset, version, Arg.Any<CancellationToken>());
+            await files.Received(1).OpenAsync(asset, version, false, Arg.Any<CancellationToken>());
         }
     }
 

@@ -1,7 +1,7 @@
 import { inject, InjectionToken } from '@angular/core';
 import { AppLog } from '@core/telemetry/appLog';
 import { HudColors } from '@shared/charts/hudColors';
-import { applyEnergySwords, boundsOf, keepInView, PHONE_WIDTH, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
+import { applyEnergySwords, applyInfiniteCoatings, boundsOf, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
 import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
 import { Gait, gaitAt } from './replayGait';
@@ -119,11 +119,6 @@ const spartanTextureOnPhone = 128;
  * for a desktop (up to 4096), so a phone's graphics memory holds what it did.
  */
 const armsTextureOnPhone = 2048;
-/**
- * Whether to keep a phone's pictures: a narrow screen, or one used by touch whatever its width (a phone held sideways is
- * past PHONE_WIDTH, and a tablet has a phone's graphics memory more than a desktop's).
- */
-const onPhone = (): boolean => window.innerWidth < PHONE_WIDTH || window.matchMedia('(pointer: coarse)').matches;
 
 /**
  * A film position (feet; x and y the ground, z up) as a scene position (meters; y up, the film's +y into the screen).
@@ -241,7 +236,9 @@ export const createReplayScene = async (
   // Through a player's eyes, their own arms, drawn over the court and lit as it is (its sky's light and its sun)
   const firstPerson = createFirstPersonArms(THREE, async url => {
     const gltf = await loadModel(url);
+    // A phone keeps the baked pictures, small; a desktop draws the armor's coating as the game does
     if (onPhone()) await shrinkTextures(THREE, gltf.scene, armsTextureOnPhone, log);
+    else await applyInfiniteCoatings(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log, drawing.anisotropy);
     return gltf;
   }, log);
   firstPerson.scene.environment = scene.environment;
@@ -902,6 +899,7 @@ export const createReplayScene = async (
         const weapons = weaponNodes(gltf.scene);
         const holds = weapons.length > 0 ? { hammer: null, sword: null, none: null } : heldClips(THREE, gltf.scene, gltf.animations);
         await applyEnergySwords(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log);
+        if (!onPhone()) await applyInfiniteCoatings(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log, drawing.anisotropy);
         const model = gltf.scene;
         if (!disposed) await shrinkTextures(THREE, model, spartanTextureHere(), log);
         if (disposed) {

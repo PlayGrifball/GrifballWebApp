@@ -9,6 +9,7 @@ import { StoreInput } from '@shared/storeInput';
 import { catchError, firstValueFrom, forkJoin, from, map, of, switchMap } from 'rxjs';
 import { WeaponClass } from './replayAnimation';
 import { readReplay, ReplayFile } from './replayFile';
+import { onPhone } from '../../players';
 
 /** Which replay to load: the match's, as decoded at `version` (the match's `replay.decodedAt`, which names the file). */
 export interface MatchReplayRequest {
@@ -31,11 +32,12 @@ export interface ReplaySpartan {
 
 /**
  * The address of a Spartan's model for the theater: its light version when the render has one (several stand on the
- * court at once), else the full model; null when it has no model. The render's time is in the address, so a new
- * render is not shown from the cache of an old one.
+ * court at once), and on a phone that version's phone copy (its pictures already as small as a phone keeps them: eight
+ * Spartans' large pictures decoded at once were more than a phone's tab has), else the full model; null when it has no
+ * model. The render's time is in the address, so a new render is not shown from the cache of an old one.
  */
-export const theaterModelUrl = (userID: number, files: readonly string[], renderedAt: string | null): string | null => {
-  const name = ['glb-lite', 'glb'].find(model => files.includes(model));
+export const theaterModelUrl = (userID: number, files: readonly string[], renderedAt: string | null, phone = onPhone()): string | null => {
+  const name = [...(phone ? ['glb-phone'] : []), 'glb-lite', 'glb'].find(model => files.includes(model));
   if (!name) return null;
   const version = renderedAt ? '?v=' + encodeURIComponent(renderedAt) : '';
   return `/api/users/${userID}/spartan/${name}${version}`;

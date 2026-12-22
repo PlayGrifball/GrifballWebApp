@@ -1,5 +1,5 @@
 import { AppLog } from '@core/telemetry/appLog';
-import { boundsOf, FACING_CAMERA, PHONE_WIDTH, releaseDecodedPictures, sharpenTextures, shrinkTextures, textureMegabytes, textureSize } from './spartanModel';
+import { boundsOf, FACING_CAMERA, onPhone, PHONE_WIDTH, phoneCopy, releaseDecodedPictures, sharpenTextures, shrinkTextures, textureMegabytes, textureSize } from './spartanModel';
 
 describe('FACING_CAMERA', () => {
   it('turns a model\'s front (+x) to the camera (+z)', async () => {
@@ -225,5 +225,33 @@ describe('releaseDecodedPictures', () => {
 
     expect(() => map.onUpdate?.(map)).not.toThrow();
     expect(map.image).toBe(canvas);
+  });
+});
+
+describe('onPhone and phoneCopy', () => {
+  it('takes a narrow screen, or one used by touch whatever its width, for a phone', () => {
+    const width = spyOnProperty(window, 'innerWidth').and.returnValue(PHONE_WIDTH - 1);
+    expect(onPhone()).toBeTrue();
+    width.and.returnValue(1200);
+    expect(onPhone()).toBeFalse();
+    spyOn(window, 'matchMedia').and.callFake(query => ({ matches: query === '(pointer: coarse)' }) as MediaQueryList);
+    expect(onPhone()).toBeTrue();
+  });
+
+  it('asks for the phone copy of a model by its address', () => {
+    expect(phoneCopy('/api/maps/a/b/court-model')).toBe('/api/maps/a/b/court-model?phone=true');
+    expect(phoneCopy('/api/maps/a/b/court-model?v=1')).toBe('/api/maps/a/b/court-model?v=1&phone=true');
+  });
+});
+
+describe('textureMegabytes of an array', () => {
+  it('counts every layer of an array texture', async () => {
+    const THREE = await import('three');
+    const array = new THREE.DataArrayTexture(new Uint8Array(512 * 512 * 4 * 3), 512, 512, 3);
+    const material = new THREE.MeshStandardMaterial();
+    (material as unknown as { uniforms: Record<string, { value: unknown }> }).uniforms = { cGradients: { value: array } };
+    const root = new THREE.Group().add(new THREE.Mesh(new THREE.BufferGeometry(), material));
+
+    expect(textureMegabytes(THREE, root)).toBeCloseTo(3 * 512 * 512 * 4 * 4 / 3 / 1048576, 3);
   });
 });

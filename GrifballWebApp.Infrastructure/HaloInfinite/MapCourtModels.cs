@@ -40,6 +40,12 @@ public interface ICourtRenderer
 
     /// <summary>The model a finished job made (a GLB).</summary>
     Task<byte[]> FileAsync(string renderID, CancellationToken ct);
+
+    /// <summary>
+    /// The phone copy of the model a finished job made (a GLB: its pictures as small as a phone keeps them); null when it
+    /// has none (an older render service, or its step failed).
+    /// </summary>
+    Task<byte[]?> PhoneFileAsync(string renderID, CancellationToken ct);
 }
 
 /// <summary>
@@ -102,7 +108,7 @@ public sealed class MapCourtModelSource(
     /// service that now makes them better: with materials, say), a few a run, each served as it is until its new one
     /// is done.
     /// </summary>
-    public const int ModelVersion = 5;
+    public const int ModelVersion = 6;
 
     private readonly MatchFilmsOptions _options = options.Value;
 
@@ -143,13 +149,33 @@ public sealed class MapCourtModelSource(
     /// A finished model's file in place of the one it has (the model was read without it): the old file's row is deleted
     /// and the new one saved together, so a reader gets one or the other.
     /// </summary>
-    private async Task KeepAsync(MapCourtModel model, byte[] content, DateTime now, CourtRenderStatus status, CancellationToken ct)
+    private async Task KeepAsync(MapCourtModel model, byte[] content, byte[]? phone, DateTime now, CourtRenderStatus status, CancellationToken ct)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(ct);
         await context.Set<MapCourtModelFile>().Where(f => f.MapAssetID == model.MapAssetID && f.MapVersionID == model.MapVersionID).ExecuteDeleteAsync(ct);
-        model.Finish(now, content, status.Placed, status.Skipped);
+        model.Finish(now, content, status.Placed, status.Skipped, phone);
         await context.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+    }
+
+    /// <summary>
+    /// The phone copy of a finished model, when the render service has one. It never fails the model: without it a phone
+    /// is given the model itself, as before there were copies.
+    /// </summary>
+    private async Task<byte[]?> PhoneCopyAsync(MapCourtModel model, byte[] content, CancellationToken ct)
+    {
+        try
+        {
+            var phone = await renderer.PhoneFileAsync(model.RenderID, ct);
+            // A service older than the copies gives the court itself for ?phone=true: that is no copy, and is not kept twice
+            return phone is null || phone.AsSpan().SequenceEqual(content) ? null : phone;
+        }
+        // A download that broke off or ran out its own time too: only the job's own cancellation goes on
+        catch (Exception e) when (e is HttpRequestException or IOException or InvalidOperationException || (e is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            logger.LogWarning(e, "The phone copy of map {MapAssetID} version {MapVersionID}'s court could not be fetched: phones get the court itself", model.MapAssetID, model.MapVersionID);
+            return null;
+        }
     }
 
     /// <summary>Where one model's render stands, taken down on it.</summary>
@@ -161,7 +187,8 @@ public sealed class MapCourtModelSource(
             var status = await renderer.GetAsync(model.RenderID, ct);
             if (status.State == CourtRenderState.Done)
             {
-                await KeepAsync(model, await renderer.FileAsync(model.RenderID, ct), now, status, ct);
+                var content = await renderer.FileAsync(model.RenderID, ct);
+                await KeepAsync(model, content, await PhoneCopyAsync(model, content, ct), now, status, ct);
                 report.Finished++;
             }
             else if (status.State != CourtRenderState.Pending || TimedOut(model, now))
@@ -328,10 +355,11 @@ internal static class BlobStreams
 /// </summary>
 public sealed class CourtModelFiles(GrifballContext context) : ICourtModelFiles
 {
-    public Task<CourtModelContent?> OpenAsync(Guid mapAssetID, Guid mapVersionID, CancellationToken ct)
+    public Task<CourtModelContent?> OpenAsync(Guid mapAssetID, Guid mapVersionID, bool phone, CancellationToken ct)
         => BlobStreams.OpenAsync(context, context.MapCourtModels
             .Where(m => m.MapAssetID == mapAssetID && m.MapVersionID == mapVersionID && m.File != null)
-            .Select(m => m.File!.Content), ct);
+            // A phone's copy, or the court itself when it has none
+            .Select(m => phone ? m.File!.PhoneContent ?? m.File.Content : m.File!.Content), ct);
 }
 
 /// <summary>A user's rendered Spartan files (a model is megabytes) read straight from the database as they are sent.</summary>
@@ -460,9 +488,23 @@ public sealed class HttpCourtRenderer(HttpClient http, IOptions<MatchFilmsOption
         return await ModelAsync(renderID, limit.Token);
     }
 
-    private async Task<byte[]> ModelAsync(string renderID, CancellationToken ct)
+    public async Task<byte[]?> PhoneFileAsync(string renderID, CancellationToken ct)
     {
-        using var response = await http.GetAsync($"courts/{Uri.EscapeDataString(renderID)}/file", HttpCompletionOption.ResponseHeadersRead, ct);
+        using var limit = FilmChunkDownloader.Limit(http, ct);
+        try
+        {
+            return await ModelAsync(renderID, limit.Token, "?phone=true");
+        }
+        catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            // No copy (its step failed): the court itself serves phones
+            return null;
+        }
+    }
+
+    private async Task<byte[]> ModelAsync(string renderID, CancellationToken ct, string query = "")
+    {
+        using var response = await http.GetAsync($"courts/{Uri.EscapeDataString(renderID)}/file{query}", HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode();
         if (response.Content.Headers.ContentLength > MaxModelBytes)
             throw new InvalidOperationException($"The court model is larger than {MaxModelBytes} bytes");

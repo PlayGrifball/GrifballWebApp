@@ -24,8 +24,9 @@ public sealed class CourtModelContent(Stream content, Func<ValueTask> release) :
 /// <summary>The courts' 3D models as they are kept, opened to be sent without being read whole first.</summary>
 public interface ICourtModelFiles
 {
-    /// <summary>The model (a GLB) of the court a map's version is; null when there is none (yet).</summary>
-    Task<CourtModelContent?> OpenAsync(Guid mapAssetID, Guid mapVersionID, CancellationToken ct);
+    /// <summary>The model (a GLB) of the court a map's version is, or with <paramref name="phone"/> its phone copy (the
+    /// model itself when it has none); null when there is none (yet).</summary>
+    Task<CourtModelContent?> OpenAsync(Guid mapAssetID, Guid mapVersionID, bool phone, CancellationToken ct);
 }
 
 /// <summary>The replays decoded from matches' theater films (docs/replays.md), for the match page's viewers.</summary>

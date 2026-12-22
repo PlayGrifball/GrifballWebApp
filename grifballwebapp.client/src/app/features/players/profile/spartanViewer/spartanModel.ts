@@ -12,6 +12,18 @@ export const FACING_CAMERA = -Math.PI / 2;
 export const PHONE_WIDTH = 700;
 
 /**
+ * Whether to keep a phone's pictures: a narrow screen, or one used by touch whatever its width (a phone held sideways is
+ * past PHONE_WIDTH, and a tablet has a phone's graphics memory more than a desktop's). Never on the server.
+ */
+export const onPhone = (): boolean => typeof window !== 'undefined' && (window.innerWidth < PHONE_WIDTH || window.matchMedia('(pointer: coarse)').matches);
+
+/**
+ * The address of a model's phone copy (the render service's ?phone=true): the same model, its pictures already as small
+ * as a phone keeps them, so a phone never downloads or decodes the large ones only to shrink them.
+ */
+export const phoneCopy = (url: string): string => url + (url.includes('?') ? '&' : '?') + 'phone=true';
+
+/**
  * The largest side a texture is kept at, for a view of this many Spartans in a window this wide: the Spartan's height on
  * screen in device pixels, as a power of two from 128 to 512 (the renders' own size), since a texture covers one piece
  * of armor, a small part of the Spartan. On a phone, at most 256 for one Spartan and 128 for a row, even with no size
@@ -69,9 +81,10 @@ export const textureMegabytes = (THREE: Three, root: InstanceType<Three['Object3
   });
   let bytes = 0;
   for (const source of seen) {
-    const image = source.data as { width?: number, height?: number } | null;
+    const image = source.data as { width?: number, height?: number, depth?: number } | null;
     const [width, height] = (source as { uploadedSize?: [number, number] }).uploadedSize ?? [image?.width ?? 0, image?.height ?? 0];
-    bytes += width * height * 4 * 4 / 3;
+    // An array texture's layers (the coating's swatches) each take as much
+    bytes += width * height * (image?.depth ?? 1) * 4 * 4 / 3;
   }
   return bytes / 1048576;
 };
@@ -114,15 +127,19 @@ export const releaseDecodedPictures = (THREE: Three, root: InstanceType<Three['O
     if (!(object instanceof THREE.Mesh)) return;
     for (const material of Array.isArray(object.material) ? object.material : [object.material])
       for (const value of Object.values(material))
-        if (value instanceof THREE.Texture)
-          value.onUpdate = (texture: InstanceType<Three['Texture']>) => {
-            const data: unknown = texture.source.data;
-            if (typeof ImageBitmap === 'undefined' || !(data instanceof ImageBitmap)) return;
-            // Its size, for textureMegabytes: a closed bitmap reads 0 by 0
-            (texture.source as { uploadedSize?: [number, number] }).uploadedSize = [data.width, data.height];
-            data.close();
-          };
+        if (value instanceof THREE.Texture) closeOnUpload(value);
   });
+};
+
+/** Lets go of a picture's decoded copy once it is on the GPU: the one it has then (a scaled one too). */
+export const closeOnUpload = (texture: InstanceType<Three['Texture']>): void => {
+  texture.onUpdate = (uploaded: InstanceType<Three['Texture']>) => {
+    const data: unknown = uploaded.source.data;
+    if (typeof ImageBitmap === 'undefined' || !(data instanceof ImageBitmap)) return;
+    // Its size, for textureMegabytes: a closed bitmap reads 0 by 0
+    (uploaded.source as { uploadedSize?: [number, number] }).uploadedSize = [data.width, data.height];
+    data.close();
+  };
 };
 
 /**
