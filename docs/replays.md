@@ -115,6 +115,10 @@ A match with a replay has a Replay section (`features/matches/matchReplay`) with
   over the block's `UV0`, `swatchTexCoord`, its masks are read through `UV1`), and `infiniteCoating.ts` draws it
   per pixel: the floor's tiles, which a baked picture of a floor 94 m long is far too small to hold. The phone copy has
   none, and shows the bake. Courts made before (`ModelVersion` 6) are made again for it.
+  The light bridges (the see-through walls) are drawn the same way on a desktop: the render service gives each panel
+  and the beam over it their shaders' fields and pictures (`PLAYGRIFBALL_hard_light`), and `hardLight.ts` ports both
+  shaders: the pill-shaped frame, glyphs, circuits, scrolling energy and pulse of the panel, the rising glow of the beam.
+  The game's colours are before its camera's exposure, which the theater stands in for with `HARD_LIGHT_EXPOSURE`.
 - **A Spartan on a phone** is its render's `glb-phone`: the light model with its pictures already at the 128 px a phone
   keeps (eight Spartans' 2048 px atlases decoded at once were more memory than a phone's tab has); `glb-lite` for a
   render made before there were copies.

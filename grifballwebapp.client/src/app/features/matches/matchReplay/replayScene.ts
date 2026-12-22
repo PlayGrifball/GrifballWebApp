@@ -1,7 +1,7 @@
 import { inject, InjectionToken } from '@angular/core';
 import { AppLog } from '@core/telemetry/appLog';
 import { HudColors } from '@shared/charts/hudColors';
-import { applyEnergySwords, applyInfiniteCoatings, boundsOf, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
+import { applyEnergySwords, applyHardLights, applyInfiniteCoatings, boundsOf, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
 import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
 import { Gait, gaitAt } from './replayGait';
@@ -240,7 +240,11 @@ export const createReplayScene = async (
     await shrinkTextures(THREE, gltf.scene, onPhone() ? courtTextureOnPhone : courtTexture, log);
     // A desktop draws the floor and walls near the court as the game does (their Forge blocks' coatings): the floor's
     // tiles, which its baked picture is far too small to hold. A phone's copy has no coatings
-    if (!onPhone()) await applyInfiniteCoatings(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log, drawing.anisotropy);
+    if (onPhone()) return;
+    const texture = (i: number) => gltf.parser.getDependency('texture', i);
+    await applyInfiniteCoatings(THREE, gltf.scene, texture, log, drawing.anisotropy);
+    // The light bridges' panels as the game draws them: their frame, glyphs, circuits and moving energy
+    await applyHardLights(THREE, gltf.scene, texture, log);
   };
 
   // Through a player's eyes, their own arms, drawn over the court and lit as it is (its sky's light and its sun)
