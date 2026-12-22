@@ -37,8 +37,9 @@ describe('gameSky', () => {
   it('turns the game\'s sun into the scene\'s axes (y up, the game\'s y to the scene\'s -z)', async () => {
     const THREE = await import('three');
 
-    expect(sunInScene(THREE, [0, 0, 1]).toArray()).toEqual([0, 1, 0]);
-    expect(sunInScene(THREE, [0, 1, 0]).toArray()).toEqual([0, 0, -1]);
+    // + 0 makes a -0 (the game's y of 0 turned to the scene's -z) the 0 it is
+    expect(sunInScene(THREE, [0, 0, 1]).toArray().map(v => v + 0)).toEqual([0, 1, 0]);
+    expect(sunInScene(THREE, [0, 1, 0]).toArray().map(v => v + 0)).toEqual([0, 0, -1]);
   });
 
   it('keeps the values matched to the game\'s pictures in one place', () => {
