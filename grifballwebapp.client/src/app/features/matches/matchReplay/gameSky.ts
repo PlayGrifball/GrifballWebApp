@@ -11,6 +11,8 @@
  * constants). What the game's native code decides instead (the sun's direction from the map's yaw and pitch, the exposure) is not in its files: those values are marked INFERRED or FITTED (matched to the
  * game's own pictures of a court) where they are set, until that code is traced.
  */
+import { SKY_EXPOSURE_OFFSET_EV } from './gameDisplay';
+
 type Three = typeof import('three');
 type Texture = InstanceType<Three['Texture']>;
 type Vector3 = InstanceType<Three['Vector3']>;
@@ -40,9 +42,14 @@ export const HR_BASE = 8;
 /** Exact (per km): Rayleigh's beta, and the ozone's before the level's contribution scales it. */
 export const BETA_R_PER_KM = [0.0058, 0.0135, 0.0331] as const;
 export const BETA_O_PER_KM = [0.0020556, 0.0049788, 0.0002136] as const;
-/** FITTED to the game's pictures: the Mie strength (a host value in the sky shader) and the exposure of the sky. */
+/** FITTED to the game's pictures: the Mie strength (a host value in the sky shader). */
 export const MIE_STRENGTH = 3;
-export const SKY_EXPOSURE = 3.6;
+/**
+ * Exact (the sky pixel shader and 0x140a7ca74): the sky is multiplied by pvExposure and by scaled_exposure, 2 to the
+ * level's sky offset (cfxs: -2.5 stops). pvExposure, the camera's own, is applied over the whole frame by the game's
+ * display transform (gameDisplay.ts), which the sky is only drawn through.
+ */
+export const SKY_EXPOSURE = 2 ** SKY_EXPOSURE_OFFSET_EV;
 /** INFERRED: the sun stands opposite the map's Sun Direction yaw (it matches the sun in the game's picture of a court). */
 export const SUN_AZIMUTH_OFFSET = 180;
 

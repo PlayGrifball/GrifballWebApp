@@ -46,7 +46,9 @@ describe('gameSky', () => {
   });
 
   it('keeps the values matched to the game\'s pictures in one place, and the precompute\'s exact ones', () => {
-    expect([MIE_STRENGTH, SKY_EXPOSURE]).toEqual([3, 3.6]);
+    expect(MIE_STRENGTH).toBe(3);
+    // 2 to the level's sky offset of -2.5 stops: the camera's own exposure is the display transform's
+    expect(SKY_EXPOSURE).toBeCloseTo(0.1767767, 6);
     expect(TRANSMITTANCE_SIZE).toEqual([256, 64]);
     expect(SCATTERING.muS * SCATTERING.nu).toBe(256);
     // The game's own, in its km: 6360, 6420 and 6421, a 1.2 Mie scale height, 0.004 and 0.00444 per km, 0.1 reflectance

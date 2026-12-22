@@ -2,6 +2,7 @@ import { inject, InjectionToken } from '@angular/core';
 import { AppLog } from '@core/telemetry/appLog';
 import { HudColors } from '@shared/charts/hudColors';
 import { gameSkyMesh, readGameSky, SkyRenderer, sunInScene } from './gameSky';
+import { DisplayRenderer, GameDisplayPass, gameDisplayPass, readGameDisplay } from './gameDisplay';
 import { applyEnergySwords, applyHardLights, applyInfiniteCoatings, boundsOf, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
 import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
@@ -206,6 +207,8 @@ export const createReplayScene = async (
   scene.add(hemisphere);
   /** The sky behind the real court, when its file gives one (freed with the scene, or when another court replaces it). */
   let sky: { dispose(): void } | null = null;
+  /** The game's display transform the frame is drawn through, with the game's sky (null: three.js's own). */
+  let display: GameDisplayPass | null = null;
 
   const { minX, minY, maxX, maxY } = replay.bounds;
   const [left, , near] = toScene(replay, minX, minY, null);
@@ -244,8 +247,10 @@ export const createReplayScene = async (
     if (onPhone()) return;
     const texture = (i: number) => gltf.parser.getDependency('texture', i);
     await applyInfiniteCoatings(THREE, gltf.scene, texture, log, drawing.anisotropy);
-    // The light bridges' panels as the game draws them: their frame, glyphs, circuits and moving energy
-    await applyHardLights(THREE, gltf.scene, texture, log);
+    // The light bridges' panels as the game draws them: their frame, glyphs, circuits and moving energy. Through the
+    // game's display transform the camera's exposure is the pass's, so their own is 1
+    const throughGame = readGameDisplay(gltf.scene.userData['environment']) !== null;
+    await applyHardLights(THREE, gltf.scene, texture, log, undefined, throughGame ? 1 : undefined);
   };
 
   // Through a player's eyes, their own arms, drawn over the court and lit as it is (its sky's light and its sun)
@@ -505,10 +510,13 @@ export const createReplayScene = async (
     else if (mode === 'free') camera.rotation.set(tilt, turn, 0, 'YXZ');
     else controls.update();
     clearView();
+    display?.begin();
     renderer.render(scene, camera);
-    if (mode !== 'first') return;
-    lightArms();
-    firstPerson.draw(renderer, camera);
+    if (mode === 'first') {
+      lightArms();
+      firstPerson.draw(renderer, camera);
+    }
+    display?.end();
   };
   const resizer = new ResizeObserver(resize);
   resizer.observe(canvas);
@@ -800,21 +808,36 @@ export const createReplayScene = async (
   };
 
   /**
-   * The game's own sky behind the real court, on a desktop whose renderer can build its tables, when the court's file
-   * carries the level's dws: the sun light turned to its sun. Whether it is shown; a sky that cannot be built is said
-   * and the court keeps the sky it had.
+   * The game's own sky behind the real court and its display transform over the frame, on a desktop whose renderer can
+   * draw into targets, when the court's file carries the level's dws and the game's grade table (both or neither: the
+   * sky's light is the game's, which only its display shows as the game does): the sun light turned to its sun. Whether
+   * they are shown; when they cannot be built that is said and the court keeps the sky it had.
    */
   const gameSky = (model: Object3D, sun: InstanceType<Three['DirectionalLight']>): boolean => {
-    const settings = onPhone() ? null : readGameSky(model.userData['environment']);
-    const renderer = drawing.renderer as unknown as Partial<SkyRenderer>;
-    if (!settings || typeof renderer.setRenderTarget !== 'function' || typeof renderer.getRenderTarget !== 'function') return false;
+    const environment: unknown = model.userData['environment'];
+    const settings = onPhone() ? null : readGameSky(environment);
+    const shown = settings ? readGameDisplay(environment) : null;
+    const renderer = drawing.renderer as unknown as Partial<SkyRenderer & DisplayRenderer>;
+    if (!settings || !shown || typeof renderer.setRenderTarget !== 'function' || typeof renderer.getRenderTarget !== 'function' || typeof renderer.getDrawingBufferSize !== 'function') return false;
+    let made: GameDisplayPass | null = null;
     try {
+      made = gameDisplayPass(THREE, renderer as DisplayRenderer, shown);
       const built = gameSkyMesh(THREE, renderer as SkyRenderer, settings, replay.floor * metersPerFoot);
       scene.add(built.mesh);
-      sky = { dispose: () => { scene.remove(built.mesh); built.dispose(); } };
+      const pass = made;
+      display = pass;
+      sky = {
+        dispose: () => {
+          scene.remove(built.mesh);
+          built.dispose();
+          pass.dispose();
+          if (display === pass) display = null;
+        },
+      };
       sun.position.copy(sunInScene(THREE, settings.sun).multiplyScalar(span * SUN_DISTANCE_SPANS)).add(center);
       return true;
     } catch (error) {
+      made?.dispose();
       log.warn('The game\'s sky could not be built: the court keeps its own', error);
       return false;
     }
