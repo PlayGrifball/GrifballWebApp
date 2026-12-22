@@ -1,6 +1,6 @@
 import { DateTime } from 'luxon';
 import { fromApiDate } from '@shared/apiDates';
-import type { MatchDetailsDto as ApiMatchDetailsDto, MatchReplayCourtDto } from '@api/models';
+import type { MatchDetailsDto as ApiMatchDetailsDto, MatchMapDto, MatchReplayCourtDto } from '@api/models';
 
 /** One Halo Infinite match with every stat pulled for it (GET /api/matches/{matchID}). */
 export interface MatchDetailsDto {
@@ -28,6 +28,8 @@ export interface MatchDetailsReplayDto {
   mapAssetID: string | null,
   mapVersionID: string | null,
   hasCourtModel: boolean,
+  /** The map as Halo's map service names it (name, author, whether this is its latest version, its Waypoint page); null until read. */
+  map?: MatchMapDto | null,
 }
 
 export interface MatchDetailsSeasonMatchDto {
