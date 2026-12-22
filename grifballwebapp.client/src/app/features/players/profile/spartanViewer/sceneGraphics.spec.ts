@@ -35,7 +35,7 @@ describe('webglGraphics', () => {
     const sky = new THREE.Scene();
     const skyLight = graphics.environmentOf!(sky);
     expect(lit).toHaveBeenCalledWith(sky, 0, 0.1, 1000);
-    const made = lit.calls.mostRecent().returnValue as InstanceType<typeof THREE.WebGLRenderTarget>;
+    const made = lit.calls.mostRecent().returnValue as InstanceType<typeof THREE.WebGLCubeRenderTarget>;
     expect(skyLight.texture).toBe(made.texture);
     const freed = spyOn(made, 'dispose').and.callThrough();
     skyLight.dispose();
