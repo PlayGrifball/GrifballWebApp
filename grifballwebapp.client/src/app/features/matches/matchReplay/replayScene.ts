@@ -82,6 +82,11 @@ const outlineWidth = 0.022;
 /** From this far off (meters) the outline widens a little with the distance, up to so many times: more made a far-off Spartan a blob. */
 const outlineNear = 20;
 const outlineWidest = 2;
+/** The sun's shadow map: its texels a side, and how far from the court's middle it reaches, in court spans (its walls and what stands round them). */
+export const SHADOW_MAP_SIZE = 4096;
+export const SHADOW_REACH_SPANS = 0.9;
+/** How far out the sun's shadow camera stands, in court spans: what stands that far on the sun's side still shades the court. */
+export const SHADOW_SUN_SPANS = 3;
 /** A Spartan in more pieces than this is tinted in its team's color instead: an outline doubles what is drawn. */
 const outlinePieces = 40;
 const tintStrength = 0.3;
@@ -835,12 +840,42 @@ export const createReplayScene = async (
         },
       };
       sun.position.copy(sunInScene(THREE, settings.sun).multiplyScalar(span * SUN_DISTANCE_SPANS)).add(center);
+      castShadows(model, sun);
       return true;
     } catch (error) {
       made?.dispose();
       log.warn('The game\'s sky could not be built: the court keeps its own', error);
       return false;
     }
+  };
+
+  /**
+   * The game's sun casts shadows (its cascaded shadow maps): the court's solid pieces cast them and every piece takes
+   * them, over a box as wide as the court and its walls around it, as deep as the sun is far beyond the court on both
+   * sides, so a tall piece out along the sun's way still shades the floor. See-through pieces (the light bridges, glass)
+   * cast none.
+   */
+  const castShadows = (model: Object3D, sun: InstanceType<Three['DirectionalLight']>) => {
+    const shadowed = drawing.renderer as unknown as { shadowMap?: { enabled: boolean, type: number } };
+    if (!shadowed.shadowMap) return;
+    shadowed.shadowMap.enabled = true;
+    shadowed.shadowMap.type = THREE.PCFShadowMap;
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
+    // Its light is the same from any distance; far out, so what stands on the sun's side of the court is in the box
+    sun.position.sub(center).setLength(span * SHADOW_SUN_SPANS).add(center);
+    const reach = span * SHADOW_REACH_SPANS;
+    Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 0.5, far: span * SHADOW_SUN_SPANS * 2 });
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.bias = -0.0005;
+    sun.shadow.normalBias = 0.05;
+    model.traverse(part => {
+      const mesh = part as Mesh;
+      if (!mesh.isMesh) return;
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      mesh.castShadow = materials.every(m => !m.transparent);
+      mesh.receiveShadow = true;
+    });
   };
 
   /** Lights the real court and its sky: as its file says, or as they always were. */

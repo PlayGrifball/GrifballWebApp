@@ -3,13 +3,13 @@ import { AppLog } from '@core/telemetry/appLog';
 import { DEFAULT_HUD_COLORS } from '@shared/charts/hudColors';
 import { testDisplay } from './gameDisplay.testing';
 import { coatedTriangle, fakeAnisotropy, fakeGpu, fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
-import type { Camera, Object3D, PerspectiveCamera, Scene, Texture } from 'three';
+import type { Camera, Mesh, Object3D, PerspectiveCamera, Scene, Texture } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { momentsAt, readReplay } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
 import { aimOf, chaseShot, eyeFieldOfView, eyeHeight, eyeShot } from './replayCamera';
 import { testArms, testFirstPersonClips } from './replayArms.testing';
-import { createReplayScene, metersPerFoot, REPLAY_SCENE, teamGlow, toScene } from './replayScene';
+import { createReplayScene, metersPerFoot, REPLAY_SCENE, SHADOW_MAP_SIZE, teamGlow, toScene } from './replayScene';
 
 describe('toScene', () => {
   const replay = readReplay(sampleReplayFile());
@@ -1233,6 +1233,7 @@ describe('with the game\'s own clips', () => {
           current = target;
         },
         getDrawingBufferSize: <T extends { set(x: number, y: number): T }>(size: T) => size.set(800, 450),
+        shadowMap: { enabled: false, type: 0 },
         render: (drawn: Object3D, camera: Camera) => {
           if (drawn.name === 'game-display') {
             frames[frames.length - 1].display = current;
@@ -1264,6 +1265,13 @@ describe('with the game\'s own clips', () => {
     // The game's sun is at 30 degrees azimuth and 35 up (the map's yaw 210 turned round): above the court, toward -z and +x
     const sun = sunOf();
     expect(sun.position.y).toBeGreaterThan(0);
+    // It casts the game's shadows: from the court's solid pieces onto all of them
+    const light = sun as unknown as { castShadow: boolean, shadow: { mapSize: { x: number }, camera: { far: number } } };
+    expect([light.castShadow, light.shadow.mapSize.x]).toEqual([true, SHADOW_MAP_SIZE]);
+    const meshes: Mesh[] = [];
+    named('real-court').traverse(o => { if ((o as Mesh).isMesh) meshes.push(o as Mesh); });
+    expect(meshes.length).toBeGreaterThan(0);
+    expect(meshes.every(m => m.castShadow && m.receiveShadow)).toBeTrue();
     scene.dispose();
   });
 
