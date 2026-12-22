@@ -48,6 +48,62 @@ describe('gameSky', () => {
     expect(SCATTERING.muS * SCATTERING.nu).toBe(256);
   });
 
+  /** A renderer that keeps where each pass draws, as WebGL's would take them. */
+  const recording = () => {
+    let current: unknown = 'screen';
+    const passes: { target: unknown, layer: number | undefined }[] = [];
+    return {
+      passes,
+      setRenderTarget: (target: unknown, layer?: number) => { current = target; if (target !== 'screen') passes.push({ target, layer }); },
+      getRenderTarget: () => current,
+      render: jasmine.createSpy('render'),
+    };
+  };
+
+  it('builds the transmittance table in one pass and the scattering table a layer a pass, giving the target back', async () => {
+    const THREE = await import('three');
+    const renderer = recording();
+
+    const tables = buildSkyTables(THREE, renderer);
+
+    expect(renderer.passes).toHaveSize(1 + SCATTERING.r);
+    expect(renderer.passes[0].target).toBe(tables.transmittance);
+    expect(renderer.passes.slice(1).map(p => p.layer)).toEqual([...Array(SCATTERING.r).keys()]);
+    expect(renderer.passes.slice(1).every(p => p.target === tables.scattering)).toBeTrue();
+    expect([tables.scattering.width, tables.scattering.height, tables.scattering.depth]).toEqual([SCATTERING.muS * SCATTERING.nu, SCATTERING.mu, SCATTERING.r]);
+    expect(renderer.getRenderTarget()).toBe('screen');
+    const freed = jasmine.createSpy('dispose');
+    tables.transmittance.addEventListener('dispose', freed);
+    tables.scattering.addEventListener('dispose', freed);
+    tables.dispose();
+    expect(freed).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives its sky the level\'s settings, and the camera\'s height in the file\'s units with the court\'s lowering', async () => {
+    const THREE = await import('three');
+    const settings = readGameSky(environment)!;
+
+    const sky = gameSkyMesh(THREE, recording(), settings, 2);
+
+    const material = sky.mesh.material as InstanceType<typeof THREE.ShaderMaterial>;
+    expect(material.uniforms['rayleighStrength'].value).toBe(25);
+    expect(material.uniforms['mieStrength'].value).toBe(MIE_STRENGTH);
+    expect(material.uniforms['exposure'].value).toBe(SKY_EXPOSURE);
+    expect(material.uniforms['sunDiskSize'].value).toBe(1.5);
+    expect(material.uniforms['sun'].value.toArray()).toEqual(settings.sun);
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.set(1, 4.096, 3);
+    camera.updateMatrixWorld();
+    sky.mesh.onBeforeRender(null as never, null as never, camera, null as never, null as never, null as never);
+    expect(material.uniforms['cameraZ'].value).toBeCloseTo(2, 6);
+    expect(material.uniforms['cameraWorld'].value.elements).toEqual(camera.matrixWorld.elements);
+    expect(sky.mesh.name).toBe('game-sky');
+    const freed = jasmine.createSpy('dispose');
+    material.addEventListener('dispose', freed);
+    sky.dispose();
+    expect(freed).toHaveBeenCalledTimes(1);
+  });
+
   // Builds the tables and compiles the sky with WebGL, and gives the context back
   it('builds its tables and draws, where the browser can draw WebGL', async () => {
     if (!webgl) { pending('This browser has no WebGL.'); return; }

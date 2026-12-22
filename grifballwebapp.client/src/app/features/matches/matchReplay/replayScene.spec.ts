@@ -1212,6 +1212,74 @@ describe('with the game\'s own clips', () => {
     expect(freed).toHaveBeenCalledTimes(1);
   });
 
+  /** Graphics whose renderer can draw into targets, as WebGL's can: the game's sky is built on it (`fails`: it cannot). */
+  const targets = (fails = false): FakeGraphics['graphics'] => async (THREE, canvas) => {
+    const made = await graphics(THREE, canvas);
+    let current: unknown = null;
+    return {
+      ...made,
+      renderer: {
+        ...made.renderer,
+        getRenderTarget: () => current,
+        setRenderTarget: (target: unknown) => {
+          if (fails && target) throw new Error('no float targets');
+          current = target;
+        },
+      },
+    };
+  };
+  /** The level's dws and map lighting, as the render service writes them beside the probe. */
+  const gameSkyEnvironment = {
+    ...probe,
+    dws: { atmosphere: { sunDiskSize: 1.5, aerosolDensity: 10000, rayleighScale: 22 } },
+    mapLighting: { sunDirection: { yaw: 210, pitch: 35 } },
+  };
+  const gameSkyOf = () => draw(0).scene.getObjectByName('game-sky');
+
+  it('draws the game\'s own sky on a desktop when the court\'s file has the level\'s dws, the sun light turned to its sun', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+
+    expect(await scene.court(withEnvironment(gameSkyEnvironment))).toBeTrue();
+
+    expect(gameSkyOf()).toBeDefined();
+    expect(draw(0).scene.background).toBeNull();
+    // The game's sun is at 30 degrees azimuth and 35 up (the map's yaw 210 turned round): above the court, toward -z and +x
+    const sun = sunOf();
+    expect(sun.position.y).toBeGreaterThan(0);
+    scene.dispose();
+  });
+
+  it('takes the game\'s sky away with the court it came with, and with the scene', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    expect(await scene.court(withEnvironment(gameSkyEnvironment))).toBeTrue();
+    const material = (gameSkyOf() as unknown as { material: Texture }).material;
+    const freed = jasmine.createSpy('dispose');
+    material.addEventListener('dispose', freed);
+
+    expect(await scene.court(triangle)).toBeTrue();
+
+    expect(gameSkyOf()).toBeUndefined();
+    expect(freed).toHaveBeenCalledTimes(1);
+    expect(await scene.court(withEnvironment(gameSkyEnvironment))).toBeTrue();
+    scene.dispose();
+    expect(gameSkyOf()).toBeUndefined();
+  });
+
+  it('keeps the court\'s own sky, and says so, when the game\'s cannot be built', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const said = log();
+    const scene = await createReplayScene(sized(), replay, null, colors, none, said, targets(true));
+
+    expect(await scene.court(withEnvironment(gameSkyEnvironment))).toBeTrue();
+
+    expect(gameSkyOf()).toBeUndefined();
+    expect(draw(0).scene.background).toEqual(jasmine.objectContaining({ isTexture: true }));
+    expect(said.warn).toHaveBeenCalledWith(jasmine.stringContaining('sky could not be built'), jasmine.any(Error));
+    scene.dispose();
+  });
+
   it('shows no sky in a scene made on the plain court, as after a lost context', async () => {
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
 
