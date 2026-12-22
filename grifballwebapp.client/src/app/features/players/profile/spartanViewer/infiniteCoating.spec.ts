@@ -175,7 +175,7 @@ describe('applyInfiniteCoatings', () => {
     material.onBeforeCompile(shader as never, undefined as never);
 
     expect(shader.uniforms['cGradients']).toBe(uniformsOf(material)['cGradients']);
-    expect(shader.fragmentShader).toContain('Coating co = coating(vNormalMapUv);');
+    expect(shader.fragmentShader).toContain('Coating co = coating(vNormalMapUv, vMapUv);');
     expect(material.customProgramCacheKey()).toBe(INFINITE_COATING_EXTENSION);
     // Without its swatches' normal maps: the part's own alone
     expect((uniformsOf(material)['cGlobal'].value as { w: number }).w).toBe(0);
