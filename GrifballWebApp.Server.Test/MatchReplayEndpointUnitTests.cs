@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text;
 using GrifballWebApp.Application.MatchDetails;
 using GrifballWebApp.Domain.Halo;
+using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Infrastructure.HaloInfinite;
 using GrifballWebApp.Server.MatchDetails;
 using Microsoft.AspNetCore.Http;
