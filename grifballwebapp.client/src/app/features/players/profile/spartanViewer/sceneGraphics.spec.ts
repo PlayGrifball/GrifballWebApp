@@ -31,6 +31,16 @@ describe('webglGraphics', () => {
     expect(graphics.gpu.name).toEqual(jasmine.any(String));
     expect(graphics.gpu.maxTextureSize).toBe(renderer.capabilities.maxTextureSize);
 
+    // A sky's light from all round, worked out as the room's is (sharp, from near to far round the court), freed on its own
+    const sky = new THREE.Scene();
+    const skyLight = graphics.environmentOf!(sky);
+    expect(lit).toHaveBeenCalledWith(sky, 0, 0.1, 1000);
+    const made = lit.calls.mostRecent().returnValue as InstanceType<typeof THREE.WebGLRenderTarget>;
+    expect(skyLight.texture).toBe(made.texture);
+    const freed = spyOn(made, 'dispose').and.callThrough();
+    skyLight.dispose();
+    expect(freed).toHaveBeenCalledTimes(1);
+
     graphics.dispose();
 
     expect(gl.isContextLost()).toBeTrue();

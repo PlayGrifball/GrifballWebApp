@@ -83,11 +83,25 @@ const outlineWidth = 0.022;
 /** From this far off (meters) the outline widens a little with the distance, up to so many times: more made a far-off Spartan a blob. */
 const outlineNear = 20;
 const outlineWidest = 2;
-/** The sun's shadow map: its texels a side, and how far from the court's middle it reaches, in court spans (its walls and what stands round them). */
+/**
+ * The sun's shadow map: its texels a side, and how far from the court's middle it reaches, in court spans: far enough
+ * that the map's tall pieces round the court (its towers, which shade half the floor in the game's pictures) are in it.
+ */
 export const SHADOW_MAP_SIZE = 4096;
-export const SHADOW_REACH_SPANS = 0.9;
+export const SHADOW_REACH_SPANS = 7;
 /** How far out the sun's shadow camera stands, in court spans: what stands that far on the sun's side still shades the court. */
-export const SHADOW_SUN_SPANS = 3;
+export const SHADOW_SUN_SPANS = 22;
+/**
+ * MEASURED: the court lit as the game lights it, behind the game's sky and through its display (the pass's exposure 0).
+ * The game's display transform undone on its own pictures of the court (sunlit and shaded floor, the light bridges,
+ * rocks, the sky) gives the light there; these give the same here. The sun (its direct light on the floor, about four
+ * times the shade's, near white: the map's sun, not the level's orange one), the sky's light from all round (the
+ * shade's, bluish), and the light bridges' strength against them.
+ */
+export const GAME_SUN_INTENSITY = 7.4;
+export const GAME_SUN_COLOR: readonly [number, number, number] = [1, 0.99, 0.84];
+export const GAME_SKY_LIGHT = 0.3;
+export const GAME_HARD_LIGHT = 0.45;
 /** A Spartan in more pieces than this is tinted in its team's color instead: an outline doubles what is drawn. */
 const outlinePieces = 40;
 const tintStrength = 0.3;
@@ -256,7 +270,7 @@ export const createReplayScene = async (
     // The light bridges' panels as the game draws them: their frame, glyphs, circuits and moving energy. Through the
     // game's display transform they take the game's camera exposure, as the game's shader does
     const throughGame = readGameDisplay(gltf.scene.userData['environment']) !== null;
-    await applyHardLights(THREE, gltf.scene, texture, log, undefined, throughGame ? 2 ** GAME_EXPOSURE_EV : undefined);
+    await applyHardLights(THREE, gltf.scene, texture, log, undefined, throughGame ? GAME_HARD_LIGHT : undefined);
   };
 
   // Through a player's eyes, their own arms, drawn over the court and lit as it is (its sky's light and its sun)
@@ -280,6 +294,8 @@ export const createReplayScene = async (
     armsSky.color.copy(hemisphere.color);
     armsSky.groundColor.copy(hemisphere.groundColor);
     armsSky.intensity = hemisphere.intensity;
+    firstPerson.scene.environment = scene.environment;
+    firstPerson.scene.environmentIntensity = scene.environmentIntensity;
     armsSun.intensity = courtSun?.intensity ?? 0;
     if (!courtSun) return;
     armsSun.color.copy(courtSun.color);
@@ -819,7 +835,7 @@ export const createReplayScene = async (
    * sky's light is the game's, which only its display shows as the game does): the sun light turned to its sun. Whether
    * they are shown; when they cannot be built that is said and the court keeps the sky it had.
    */
-  const gameSky = (model: Object3D, sun: InstanceType<Three['DirectionalLight']>): boolean => {
+  const gameSky = (model: Object3D, sun: InstanceType<Three['DirectionalLight']>, middle: InstanceType<Three['Vector3']>): boolean => {
     const environment: unknown = model.userData['environment'];
     const settings = onPhone() ? null : readGameSky(environment);
     const shown = settings ? readGameDisplay(environment) : null;
@@ -835,20 +851,39 @@ export const createReplayScene = async (
       const textures = new THREE.TextureLoader();
       const beams = effect ? gameBeams(THREE, effect, url => textures.load(url), undefined, 2 ** GAME_EXPOSURE_EV) : null;
       if (beams) model.add(beams.group);
+      // The court lit as the game lights it: the sky's own light from all round in place of the room's, no white
+      // hemisphere, the map's sun (all MEASURED, see GAME_SUN_INTENSITY)
+      const holder = new THREE.Scene();
+      holder.add(built.mesh);
+      let skyLight: ReturnType<NonNullable<typeof drawing.environmentOf>> | null = null;
+      try {
+        skyLight = drawing.environmentOf?.(holder) ?? null;
+      } finally {
+        scene.add(built.mesh);
+      }
+      if (skyLight) scene.environment = skyLight.texture;
+      scene.environmentIntensity = GAME_SKY_LIGHT;
+      hemisphere.intensity = 0;
+      sun.color.setRGB(...GAME_SUN_COLOR, THREE.LinearSRGBColorSpace);
+      sun.intensity = GAME_SUN_INTENSITY;
       const pass = made;
       display = pass;
       sky = {
         dispose: () => {
           scene.remove(built.mesh);
           built.dispose();
+          skyLight?.dispose();
+          scene.environment = drawing.environment;
+          scene.environmentIntensity = 1;
+          hemisphere.intensity = HEMISPHERE_INTENSITY;
           beams?.group.removeFromParent();
           beams?.dispose();
           pass.dispose();
           if (display === pass) display = null;
         },
       };
-      sun.position.copy(sunInScene(THREE, settings.sun).multiplyScalar(span * SUN_DISTANCE_SPANS)).add(center);
-      castShadows(model, sun);
+      sun.position.copy(sunInScene(THREE, settings.sun).multiplyScalar(span * SUN_DISTANCE_SPANS)).add(middle);
+      castShadows(model, sun, middle);
       return true;
     } catch (error) {
       made?.dispose();
@@ -863,7 +898,7 @@ export const createReplayScene = async (
    * sides, so a tall piece out along the sun's way still shades the floor. See-through pieces (the light bridges, glass)
    * cast none.
    */
-  const castShadows = (model: Object3D, sun: InstanceType<Three['DirectionalLight']>) => {
+  const castShadows = (model: Object3D, sun: InstanceType<Three['DirectionalLight']>, middle: InstanceType<Three['Vector3']>) => {
     const shadowed = drawing.renderer as unknown as { shadowMap?: { enabled: boolean, type: number } };
     if (!shadowed.shadowMap) return;
     shadowed.shadowMap.enabled = true;
@@ -871,7 +906,7 @@ export const createReplayScene = async (
     sun.castShadow = true;
     sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
     // Its light is the same from any distance; far out, so what stands on the sun's side of the court is in the box
-    sun.position.sub(center).setLength(span * SHADOW_SUN_SPANS).add(center);
+    sun.position.sub(middle).setLength(span * SHADOW_SUN_SPANS).add(middle);
     const reach = span * SHADOW_REACH_SPANS;
     Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 0.5, far: span * SHADOW_SUN_SPANS * 2 });
     sun.shadow.camera.updateProjectionMatrix();
@@ -891,19 +926,22 @@ export const createReplayScene = async (
     // It comes in its own colors. A sun from one side, so its walls and floor read apart; the level's own light and
     // sky when its file carries them (the maps' are the level template's placeholder probe: a dusk, a low orange sun)
     const environment = readEnvironment(model.userData['environment']);
+    // The sun goes in the model, which stands lowered so its floor is the scene's 0: the court's middle in the model's
+    // own axes, or the shadow camera would be centered that far under the court and shade none of it
+    const middle = center.clone().sub(model.position);
     const sun = new THREE.DirectionalLight(0xffffff, 0.9);
-    sun.position.set(center.x + span * 0.4, span, center.z + span * 0.7);
+    sun.position.set(middle.x + span * 0.4, middle.y + span, middle.z + span * 0.7);
     if (environment?.sun) {
       sun.color.copy(linear(THREE, environment.sun.color ?? [1, 1, 1]));
       sun.intensity = sunIntensity(environment.sun.intensity);
-      sun.position.copy(sunDirection(THREE, environment.sun.direction).multiplyScalar(span * SUN_DISTANCE_SPANS)).add(center);
+      sun.position.copy(sunDirection(THREE, environment.sun.direction).multiplyScalar(span * SUN_DISTANCE_SPANS)).add(middle);
     }
-    sun.target.position.copy(center);
+    sun.target.position.copy(middle);
     model.add(sun, sun.target);
     // The hemisphere light and the background, as the level says or as they always were
     plainLook();
     courtSun = sun;
-    if (gameSky(model, sun)) return;
+    if (gameSky(model, sun, middle)) return;
     if (environment?.horizon && environment.zenith) {
       hemisphere.color.lerp(linear(THREE, environment.horizon), SKY_TINT);
       const texture = skyBackground(THREE, environment.zenith, environment.horizon);

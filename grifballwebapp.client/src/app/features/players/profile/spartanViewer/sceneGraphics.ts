@@ -19,6 +19,11 @@ export interface SceneRenderer {
 export interface SceneGraphics {
   readonly renderer: SceneRenderer;
   readonly environment: Texture;
+  /**
+   * The light a scene (a sky) gives from all round, as the environment's is made (prefiltered for reflections); freed
+   * with dispose. None where the graphics cannot make one: the room's environment stays.
+   */
+  environmentOf?(scene: Object3D): { readonly texture: Texture, dispose(): void };
   /** How many samples a texture seen at a slant may take (anisotropic filtering): the most the GPU allows; 1 is none. */
   readonly anisotropy: number;
   /** The GPU, for the logs: its name as the browser gives it (null when it gives none), and its largest texture side. */
@@ -55,6 +60,10 @@ export const webglGraphics: SceneGraphicsFactory = async (THREE, canvas) => {
     environment: environment.texture,
     anisotropy: renderer.capabilities.getMaxAnisotropy(),
     gpu: { name: gpuName(renderer.getContext()), maxTextureSize: renderer.capabilities.maxTextureSize },
+    environmentOf(scene) {
+      const made = generator.fromScene(scene as InstanceType<Three['Scene']>, 0, 0.1, 1000);
+      return { texture: made.texture, dispose: () => made.dispose() };
+    },
     dispose() {
       environment.dispose();
       generator.dispose();
