@@ -2,7 +2,7 @@ import { inject, InjectionToken } from '@angular/core';
 import { AppLog } from '@core/telemetry/appLog';
 import { HudColors } from '@shared/charts/hudColors';
 import { gameSkyMesh, readGameSky, SkyRenderer, sunInScene } from './gameSky';
-import { DisplayRenderer, GameDisplayPass, gameDisplayPass, readGameDisplay } from './gameDisplay';
+import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, readGameDisplay } from './gameDisplay';
 import { applyEnergySwords, applyHardLights, applyInfiniteCoatings, boundsOf, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
 import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
@@ -248,9 +248,9 @@ export const createReplayScene = async (
     const texture = (i: number) => gltf.parser.getDependency('texture', i);
     await applyInfiniteCoatings(THREE, gltf.scene, texture, log, drawing.anisotropy);
     // The light bridges' panels as the game draws them: their frame, glyphs, circuits and moving energy. Through the
-    // game's display transform the camera's exposure is the pass's, so their own is 1
+    // game's display transform they take the game's camera exposure, as the game's shader does
     const throughGame = readGameDisplay(gltf.scene.userData['environment']) !== null;
-    await applyHardLights(THREE, gltf.scene, texture, log, undefined, throughGame ? 1 : undefined);
+    await applyHardLights(THREE, gltf.scene, texture, log, undefined, throughGame ? 2 ** GAME_EXPOSURE_EV : undefined);
   };
 
   // Through a player's eyes, their own arms, drawn over the court and lit as it is (its sky's light and its sun)
@@ -822,7 +822,7 @@ export const createReplayScene = async (
     let made: GameDisplayPass | null = null;
     try {
       made = gameDisplayPass(THREE, renderer as DisplayRenderer, shown);
-      const built = gameSkyMesh(THREE, renderer as SkyRenderer, settings, replay.floor * metersPerFoot);
+      const built = gameSkyMesh(THREE, renderer as SkyRenderer, settings, replay.floor * metersPerFoot, GAME_EXPOSURE_EV);
       scene.add(built.mesh);
       const pass = made;
       display = pass;

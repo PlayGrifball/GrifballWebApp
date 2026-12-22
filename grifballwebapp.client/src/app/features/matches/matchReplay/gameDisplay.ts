@@ -9,9 +9,10 @@
  * - the composite to the display (cbCompositeToDisplayConstants, 0x1404a5028): back from PQ, over the paper white, and
  *   the sRGB curve, into the screen's 8 bits (clipped at 1).
  *
- * The game multiplies its light by the camera's exposure, 2^E (pvExposure), in its shaders; here it multiplies the whole
- * scene first, the same product. The game's E is measured from its own lit scene (its auto-exposure, 0x140596ca8), which
- * this scene is not lit like: GAME_EXPOSURE_EV is matched to the game's pictures of a court, within the level's own range.
+ * The game multiplies its light by the camera's exposure, 2^E (pvExposure), in its shaders. Here only what is in the
+ * game's own units takes it, in its own shader: the game's sky and the light bridges. The rest of the court is lit by
+ * this scene's lights, not the game's, and is drawn through the transform as it is (the pass's exposure 0). The game's E
+ * is measured from its own lit scene (its auto-exposure, 0x140596ca8), which this scene is not lit like.
  * Not ported: the bloom added before the shoulder, and the CAS sharpening of the composite.
  */
 type Three = typeof import('three');
@@ -20,10 +21,11 @@ type Three = typeof import('three');
 export const EXPOSURE_RANGE_EV = [0, 4] as const;
 export const SKY_EXPOSURE_OFFSET_EV = -2.5;
 /**
- * The camera's exposure, in stops (the game measures it; see above). NOT YET FITTED: a placeholder within the level's
- * range until it is matched to the game's pictures of a court through the game's own grade table.
+ * FITTED: the camera's exposure, in stops (the game measures it; see above), matched to the game's pictures of a court
+ * through this transform: its sky at 3.4 is within a few levels of the game's (119, 172, 208 against 120, 175, 213 of
+ * 255 in the hero picture's upper sky). Within the level's range.
  */
-export const GAME_EXPOSURE_EV = 2;
+export const GAME_EXPOSURE_EV = 3.4;
 /** Exact (ps -1131650826): the grade table is read at (pq - 0.5) * (n - 1) / n + 0.5. */
 export const lutScale = (size: number): number => (size - 1) / size;
 
@@ -83,13 +85,24 @@ vec3 pqInverse(vec3 v) {
   return exp2(log2(max(p - 0.8359375, vec3(0.0)) / (18.8515625 - 18.6875 * p)) * (1.0 / 0.159301758));
 }
 float shoulder(float c) { return c < t0 ? c : t0 + (t1 - t0) * (1.0 - exp2((c - t0) / (t1 - t0) * -1.44269502)); }
+// The table filtered by hand as the game's trilinear clamp sampler does: a GPU may not filter a float 3D texture
+vec3 graded(vec3 uvw) {
+  float n = float(textureSize(lut, 0).x);
+  vec3 p = clamp(uvw * n - 0.5, 0.0, n - 1.0), base = min(floor(p), vec3(n - 2.0)), f = p - base;
+  ivec3 a = ivec3(base);
+  vec3 c00 = mix(texelFetch(lut, a, 0).rgb, texelFetch(lut, a + ivec3(1, 0, 0), 0).rgb, f.x);
+  vec3 c10 = mix(texelFetch(lut, a + ivec3(0, 1, 0), 0).rgb, texelFetch(lut, a + ivec3(1, 1, 0), 0).rgb, f.x);
+  vec3 c01 = mix(texelFetch(lut, a + ivec3(0, 0, 1), 0).rgb, texelFetch(lut, a + ivec3(1, 0, 1), 0).rgb, f.x);
+  vec3 c11 = mix(texelFetch(lut, a + ivec3(0, 1, 1), 0).rgb, texelFetch(lut, a + ivec3(1, 1, 1), 0).rgb, f.x);
+  return mix(mix(c00, c10, f.y), mix(c01, c11, f.y), f.z);
+}
 vec3 srgb(vec3 l) { return mix(l * 12.92, 1.055 * pow(l, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), l)); }
 void main() {
   vec4 drawn = texture2D(scene, vUv);
   vec3 c = min(drawn.rgb * exposure, vec3(65504.0));
   c = vec3(shoulder(c.r), shoulder(c.g), shoulder(c.b));
-  vec3 graded = texture(lut, (pq(c * 0.0001 * paperWhite) - 0.5) * lutScale + 0.5).rgb;
-  vec3 shown = clamp(pqInverse(graded) * 10000.0 / paperWhite, 0.0, 1.0);
+  vec3 g = graded((pq(c * 0.0001 * paperWhite) - 0.5) * lutScale + 0.5);
+  vec3 shown = clamp(pqInverse(g) * 10000.0 / paperWhite, 0.0, 1.0);
   gl_FragColor = vec4(srgb(shown), drawn.a);
 }`;
 
@@ -103,19 +116,20 @@ export interface DisplayRenderer {
 
 /**
  * The game's display transform as a pass: `begin` before drawing the frame (it is drawn into the pass's float target, as
- * big as the canvas), `end` after it (the pass draws it to the screen). `exposure` is the camera's, in stops.
+ * big as the canvas), `end` after it (the pass draws it to the screen). `exposure`, in stops, multiplies the whole frame
+ * (0: what is drawn is taken as it is; see the top).
  */
-export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, settings: GameDisplaySettings, exposure = GAME_EXPOSURE_EV) {
+export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, settings: GameDisplaySettings, exposure = 0) {
   const { size } = settings;
-  const rgba = new Uint16Array(size ** 3 * 4);
+  const rgba = new Float32Array(size ** 3 * 4);
   for (let i = 0; i < size ** 3; i++) {
-    for (let c = 0; c < 3; c++) rgba[i * 4 + c] = THREE.DataUtils.toHalfFloat(settings.lut[i * 3 + c] / 65535);
-    rgba[i * 4 + 3] = THREE.DataUtils.toHalfFloat(1);
+    for (let c = 0; c < 3; c++) rgba[i * 4 + c] = settings.lut[i * 3 + c] / 65535;
+    rgba[i * 4 + 3] = 1;
   }
   const lut = new THREE.Data3DTexture(rgba, size, size, size);
-  lut.type = THREE.HalfFloatType;
+  lut.type = THREE.FloatType;
   lut.format = THREE.RGBAFormat;
-  lut.minFilter = lut.magFilter = THREE.LinearFilter;
+  lut.minFilter = lut.magFilter = THREE.NearestFilter;
   lut.wrapS = lut.wrapT = lut.wrapR = THREE.ClampToEdgeWrapping;
   lut.needsUpdate = true;
   const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });

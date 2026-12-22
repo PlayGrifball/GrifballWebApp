@@ -173,6 +173,10 @@ describe('gameSky', () => {
     expect(material.uniforms['rayleighStrength'].value).toBe(25);
     expect(material.uniforms['mieStrength'].value).toBe(MIE_STRENGTH);
     expect(material.uniforms['exposure'].value).toBe(SKY_EXPOSURE);
+    // The camera's exposure multiplies it as pvExposure does: 2 to it
+    const brighter = gameSkyMesh(THREE, recording(), settings, 0, 2);
+    expect((brighter.mesh.material as InstanceType<typeof THREE.ShaderMaterial>).uniforms['exposure'].value).toBeCloseTo(4 * SKY_EXPOSURE, 9);
+    brighter.dispose();
     expect(material.uniforms['sunDiskSize'].value).toBe(1.5);
     expect(material.uniforms['sun'].value.toArray()).toEqual(settings.sun);
     const camera = new THREE.PerspectiveCamera();

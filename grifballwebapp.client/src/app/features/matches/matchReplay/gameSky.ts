@@ -46,8 +46,8 @@ export const BETA_O_PER_KM = [0.0020556, 0.0049788, 0.0002136] as const;
 export const MIE_STRENGTH = 3;
 /**
  * Exact (the sky pixel shader and 0x140a7ca74): the sky is multiplied by pvExposure and by scaled_exposure, 2 to the
- * level's sky offset (cfxs: -2.5 stops). pvExposure, the camera's own, is applied over the whole frame by the game's
- * display transform (gameDisplay.ts), which the sky is only drawn through.
+ * level's sky offset (cfxs: -2.5 stops). pvExposure, 2 to the camera's exposure, is gameSkyMesh's cameraExposure (the
+ * game's, gameDisplay.ts's GAME_EXPOSURE_EV); the sky is only drawn through the game's display transform.
  */
 export const SKY_EXPOSURE = 2 ** SKY_EXPOSURE_OFFSET_EV;
 /** INFERRED: the sun stands opposite the map's Sun Direction yaw (it matches the sun in the game's picture of a court). */
@@ -418,9 +418,10 @@ export function buildSkyTables(THREE: Three, renderer: SkyRenderer, atmosphere: 
 
 /**
  * The game's sky as a mesh drawn behind everything (put it in the scene): its tables built on `renderer`. `floor` is the
- * height (scene units, meters) the court's file is lowered by, so the camera's height is the file's. Release with dispose.
+ * height (scene units, meters) the court's file is lowered by, so the camera's height is the file's; `cameraExposure` the
+ * camera's exposure in stops (pvExposure is 2 to it). Release with dispose.
  */
-export function gameSkyMesh(THREE: Three, renderer: SkyRenderer, settings: GameSkySettings, floor = 0) {
+export function gameSkyMesh(THREE: Three, renderer: SkyRenderer, settings: GameSkySettings, floor = 0, cameraExposure = 0) {
   const tables = buildSkyTables(THREE, renderer, settings);
   const v3 = (c: readonly number[]) => new THREE.Vector3(c[0], c[1], c[2]);
   const material = new THREE.ShaderMaterial({
@@ -430,7 +431,7 @@ export function gameSkyMesh(THREE: Three, renderer: SkyRenderer, settings: GameS
       inverseProjection: { value: new THREE.Matrix4() }, cameraWorld: { value: new THREE.Matrix4() }, cameraZ: { value: 0 },
       sun: { value: v3(settings.sun) }, sunColor: { value: v3(settings.sunColor) }, sunDiskSize: { value: settings.sunDiskSize },
       aerosol: { value: settings.aerosolDensity }, cameraHeight: { value: settings.cameraHeight },
-      rayleighStrength: { value: settings.rayleighStrength }, mieStrength: { value: MIE_STRENGTH }, exposure: { value: SKY_EXPOSURE },
+      rayleighStrength: { value: settings.rayleighStrength }, mieStrength: { value: MIE_STRENGTH }, exposure: { value: 2 ** cameraExposure * SKY_EXPOSURE },
       rayleighMul: { value: v3(settings.rayleigh.mul) }, rayleighMulStrength: { value: settings.rayleigh.mulStrength },
       rayleighAdd: { value: v3(settings.rayleigh.add) }, rayleighAddStrength: { value: settings.rayleigh.addStrength },
       mieMul: { value: v3(settings.mie.mul) }, mieMulStrength: { value: settings.mie.mulStrength },

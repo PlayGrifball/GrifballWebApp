@@ -73,7 +73,8 @@ describe('gameDisplay', () => {
 
     expect([lut.image.width, lut.image.height, lut.image.depth, lut.type, lut.minFilter]).toEqual([2, 2, 2, THREE.HalfFloatType, THREE.LinearFilter]);
     expect(THREE.DataUtils.fromHalfFloat((lut.image.data as Uint16Array)[0])).toBe(1);
-    expect(pass.material.uniforms['exposure'].value).toBe(2 ** GAME_EXPOSURE_EV);
+    // The frame as it is drawn: the camera's exposure is the sky's and the light bridges' own
+    expect(pass.material.uniforms['exposure'].value).toBe(1);
     const freed = jasmine.createSpy('dispose');
     for (const thing of [pass.target, lut, pass.material]) thing.addEventListener('dispose', freed);
     pass.dispose();
