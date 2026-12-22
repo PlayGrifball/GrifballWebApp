@@ -1310,6 +1310,28 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
+  it('plays the Forge beacons\' effect on the court when its file has it, and takes it away with the court', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    const still = (value: number) => ({ min: value, max: value, of: 'age', segments: [[1, 0, 0, 0, 0]] });
+    const withBeams = {
+      ...gameSkyEnvironment,
+      beacons: [{ position: [0, 10, 0], up: [0, 1, 0] }],
+      beam: {
+        unitMeters: 3.048, rise: 80, loop: { main: 4, delay: 4 }, colors: { override1: [0.4, 0.7, 0.8] }, pictures: { haze: 'data:image/png;base64,iVBORw0KGgo=' },
+        systems: [{ name: 'haze', space: 'local', path: [0, 80], emitters: [{ color: 'override1', count: 1 }], lifespan: still(4),
+          size: still(16), model: 'sphere', intensity: still(1), alpha: still(0.2), pixel: { base: 'haze', exposed: true } }],
+      },
+    };
+
+    expect(await scene.court(withEnvironment(withBeams))).toBeTrue();
+
+    expect(named('real-court').getObjectByName('game-beams')).toBeDefined();
+    expect(await scene.court(triangle)).toBeTrue();
+    expect(draw(0).scene.getObjectByName('game-beams')).toBeUndefined();
+    scene.dispose();
+  });
+
   it('keeps three.js\'s own sky and look for a file with the level\'s dws but not the game\'s grade table', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(1600);
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());

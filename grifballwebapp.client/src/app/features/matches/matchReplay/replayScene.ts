@@ -3,6 +3,7 @@ import { AppLog } from '@core/telemetry/appLog';
 import { HudColors } from '@shared/charts/hudColors';
 import { gameSkyMesh, readGameSky, SkyRenderer, sunInScene } from './gameSky';
 import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, readGameDisplay } from './gameDisplay';
+import { gameBeams, readGameBeams } from './gameBeams';
 import { applyEnergySwords, applyHardLights, applyInfiniteCoatings, boundsOf, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
 import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
@@ -829,12 +830,19 @@ export const createReplayScene = async (
       made = gameDisplayPass(THREE, renderer as DisplayRenderer, shown);
       const built = gameSkyMesh(THREE, renderer as SkyRenderer, settings, replay.floor * metersPerFoot, GAME_EXPOSURE_EV);
       scene.add(built.mesh);
+      // The Forge beacons' effect, in the court file's own axes (the model's)
+      const effect = readGameBeams(environment);
+      const textures = new THREE.TextureLoader();
+      const beams = effect ? gameBeams(THREE, effect, url => textures.load(url), undefined, 2 ** GAME_EXPOSURE_EV) : null;
+      if (beams) model.add(beams.group);
       const pass = made;
       display = pass;
       sky = {
         dispose: () => {
           scene.remove(built.mesh);
           built.dispose();
+          beams?.group.removeFromParent();
+          beams?.dispose();
           pass.dispose();
           if (display === pass) display = null;
         },

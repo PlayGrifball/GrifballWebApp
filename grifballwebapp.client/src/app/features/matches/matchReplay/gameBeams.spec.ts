@@ -1,0 +1,110 @@
+import { columnStreaks, effectTime, emitterUp, GameBeams, gameBeams, gameFunction, GameFunction, GameSystem, hash, readGameBeams } from './gameBeams';
+
+describe('gameBeams', () => {
+  const loop = { main: 4, delay: 4 };
+  const constant = (value: number): GameFunction => ({ min: value, max: value, of: 'age', segments: [[1, 0, 0, 0, 0]] });
+  const ranged = (lo: number, hi: number): GameFunction => ({ min: lo, max: hi, of: 'random', segments: [[1, 0, 0, 1, 0]] });
+
+  it('evaluates the game\'s functions: the first segment reaching x, its cubic, the clamp and the range', () => {
+    // Two segments: 2x up to 0.5, then 1 (clamped); range 10..20
+    const f: GameFunction = { min: 10, max: 20, of: 'age', clamp: true, segments: [[0.5, 0, 0, 2, 0], [1, 0, 0, 0, 1]] };
+    expect(gameFunction(f, { age: 0.25, system: 0, random: 0 })).toBeCloseTo(15, 9);
+    expect(gameFunction(f, { age: 0.75, system: 0, random: 0 })).toBeCloseTo(20, 9);
+    // Its input is saturated, and the cubic's terms are c3 x^3 + c2 x^2 + c1 x + c0
+    expect(gameFunction({ min: 0, max: 1, of: 'system', segments: [[1, 1, 0, 0, 0]] }, { age: 0, system: 2, random: 0 })).toBe(1);
+    expect(gameFunction({ min: 0, max: 1, of: 'system', segments: [[1, 1, 1, 1, 1]] }, { age: 0, system: 0.5, random: 0 })).toBeCloseTo(1.875, 9);
+    // A ranged one is lerp(fB(x), fA(x), the particle's random number)
+    const r: GameFunction = { min: 0, max: 1, of: 'age', ranged: true, fA: [[1, 0, 0, 0, 1]], fB: [[1, 0, 0, 0, 0]] };
+    expect(gameFunction(r, { age: 0.3, system: 0, random: 0.25 })).toBeCloseTo(0.25, 9);
+    expect(gameFunction(ranged(2, 4), { age: 0, system: 0, random: 0.5 })).toBe(3);
+  });
+
+  it('plays "main" then "delay": the system age is the event\'s age over its duration, 1 once it is over', () => {
+    expect(effectTime(1, loop)).toEqual({ cycle: 0, at: 1, main: true, system: 0.25 });
+    expect(effectTime(5, loop)).toEqual({ cycle: 0, at: 5, main: false, system: 1 });
+    expect(effectTime(9, loop).system).toBe(0.125);
+    expect(effectTime(-1, loop)).toEqual({ cycle: -1, at: 7, main: false, system: 1 });
+  });
+
+  const column: GameSystem = {
+    name: 'column', space: 'world', path: [2.5, 82.5], drag: 0.2,
+    emitters: [{ color: 'override1', rate: constant(10) }],
+    speed: ranged(-4, -2), lifespan: ranged(1, 2), size: constant(1), intensity: constant(100), alpha: constant(1), pixel: {},
+  };
+
+  it('drops the column\'s streaks at its rate during "main", falling back down the axis, none outliving its lifespan', () => {
+    const streaks = columnStreaks(column, 3, loop);
+
+    // 10 a second, living 1 to 2 s: about 15 alive 3 s in
+    expect(streaks.length).toBeGreaterThan(8);
+    expect(streaks.length).toBeLessThan(22);
+    for (const s of streaks) {
+      expect(s.age).toBeGreaterThanOrEqual(0);
+      expect(s.age).toBeLessThan(1);
+      // Born between the path's start and where the emitter is now, then fallen (never above the emitter)
+      expect(s.up).toBeLessThanOrEqual(emitterUp(column, 0.75) + 1e-9);
+    }
+    // The same moment, the same streaks; none in a quiet "delay" once the last have died
+    expect(columnStreaks(column, 3, loop)).toEqual(streaks);
+    expect(columnStreaks(column, 7.5, loop)).toEqual([]);
+  });
+
+  it('draws the same random numbers for the same particle', () => {
+    expect(hash(1, 2, 3)).toBe(hash(1, 2, 3));
+    expect(hash(1, 2, 3)).not.toBe(hash(1, 2, 4));
+    expect(hash(5)).toBeGreaterThanOrEqual(0);
+    expect(hash(5)).toBeLessThan(1);
+  });
+
+  const picture = 'data:image/png;base64,iVBORw0KGgo=';
+  const environment = {
+    beacons: [{ position: [1, 2, 3], up: [0, 1, 0] }, { position: [1, 2], up: [0, 1, 0] }],
+    beam: {
+      unitMeters: 3.048, rise: 80, loop, colors: { override1: [0.4, 0.7, 0.8] },
+      pictures: { streak: picture, distortion: picture, ballBase: picture, ballAlpha: picture },
+      systems: [
+        column,
+        { name: 'ball', space: 'local', path: [0, 80], emitters: [{ color: 'override1', count: 1 }], lifespan: constant(2), size: constant(7.5),
+          model: 'sphere', intensity: constant(150), alpha: constant(1), pixel: { base: 'ballBase', alpha: 'ballAlpha', distortion: 'distortion', exposed: true } },
+      ],
+    },
+  };
+
+  it('reads the level\'s effect and the map\'s beacons (dropping any without a place), and has none without them', () => {
+    const beams = readGameBeams(environment)!;
+    expect(beams.beacons).toEqual([{ position: [1, 2, 3], up: [0, 1, 0] }]);
+    expect([beams.unitMeters, beams.rise, beams.loop]).toEqual([3.048, 80, loop]);
+    expect(beams.systems.map(s => s.name)).toEqual(['column', 'ball']);
+
+    expect(readGameBeams({ ...environment, beacons: [] })).toBeNull();
+    expect(readGameBeams({ beacons: environment.beacons })).toBeNull();
+    expect(readGameBeams({ ...environment, beam: { ...environment.beam, loop: {} } })).toBeNull();
+    expect(readGameBeams(null)).toBeNull();
+  });
+
+  it('builds a column and a ball a beacon, plays them by the clock (the ball while it lives), and lets go of all it made', async () => {
+    const THREE = await import('three');
+    let now = 1;
+    const loaded: InstanceType<typeof THREE.Texture>[] = [];
+    const beams = gameBeams(THREE, readGameBeams(environment) as GameBeams, () => { const t = new THREE.Texture(); loaded.push(t); return t; }, () => now, 8);
+
+    const column = beams.group.getObjectByName('game-beam-column') as InstanceType<typeof THREE.Mesh>;
+    const ball = beams.group.getObjectByName('game-beam-ball') as InstanceType<typeof THREE.Mesh>;
+    expect(column).toBeDefined();
+    // 1 s into "main": the ball is a quarter of the way up (20 units of 3.048 m) and lit at 150 times the exposure
+    expect(ball.visible).toBeTrue();
+    expect(ball.position.y).toBeCloseTo(2 + 20 * 3.048, 6);
+    expect((ball.material as InstanceType<typeof THREE.ShaderMaterial>).uniforms['intensity'].value).toBe(150 * 8);
+    expect((column.geometry as InstanceType<typeof THREE.InstancedBufferGeometry>).instanceCount).toBeGreaterThan(0);
+
+    // Past its 2 s life the ball is gone until the next "main"
+    now = 3;
+    column.onBeforeRender(null as never, null as never, null as never, null as never, null as never, null as never);
+    expect(ball.visible).toBeFalse();
+
+    const freed = jasmine.createSpy('dispose');
+    for (const texture of loaded) texture.addEventListener('dispose', freed);
+    beams.dispose();
+    expect(freed).toHaveBeenCalledTimes(loaded.length);
+  });
+});
