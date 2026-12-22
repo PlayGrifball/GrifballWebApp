@@ -172,7 +172,7 @@ export function columnStreaks(system: GameSystem, seconds: number, loop: { main:
 const QUAD_VERTEX = /* glsl */ `
 attribute vec3 center;
 attribute vec4 shape;    // half length along the axis, half width, rotation (turns), unused
-attribute vec4 tint;     // rgb (colour x intensity), alpha
+attribute vec4 tint;     // rgb (color x intensity), alpha
 attribute vec2 timing;   // seconds alive, random
 uniform vec3 axis;       // the streaks' velocity direction (down the beam's up axis)
 varying vec2 vUv;
@@ -192,7 +192,7 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
 }`;
 
-/** The column's pixel shader (ps -206122370): the streak's red, warped by the distortion map, for colour and alpha. */
+/** The column's pixel shader (ps -206122370): the streak's red, warped by the distortion map, for color and alpha. */
 export const COLUMN_FRAGMENT = /* glsl */ `
 uniform sampler2D streak, distortion;
 uniform vec2 distortionScale, distortionSlide;
