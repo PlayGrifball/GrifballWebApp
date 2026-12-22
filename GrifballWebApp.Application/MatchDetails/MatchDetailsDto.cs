@@ -36,6 +36,23 @@ public record MatchDetailsReplayDto
     public Guid? MapVersionID { get; set; }
     /// <summary>Whether the map's court has a 3D model (the map's <c>court-model</c>), for the theater view.</summary>
     public bool HasCourtModel { get; set; }
+    /// <summary>What Halo's map service says of the map's version; null until it has been read.</summary>
+    public MatchMapDto? Map { get; set; }
+}
+
+/// <summary>A map as Halo's map service names it, and where it is on Waypoint.</summary>
+public record MatchMapDto
+{
+    public required string Name { get; set; }
+    public string? Description { get; set; }
+    /// <summary>The author's gamertag, when the site knows their Xbox account.</summary>
+    public string? AuthorGamertag { get; set; }
+    /// <summary>Whether the match's version is the map's latest; null when Halo did not say which is.</summary>
+    public bool? IsLatestVersion { get; set; }
+    /// <summary>The map's page on Waypoint (where it is bookmarked to play in the game).</summary>
+    public required string WaypointUrl { get; set; }
+    /// <summary>The version's thumbnail on Halo's storage.</summary>
+    public required string ThumbnailUrl { get; set; }
 }
 
 /// <summary>A Grifball court, in the replay's feet (x and y the ground, z up): each team's goal, where the ball starts,

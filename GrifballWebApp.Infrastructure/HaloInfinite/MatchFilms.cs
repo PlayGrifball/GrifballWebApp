@@ -711,7 +711,7 @@ public sealed class MatchFilmSource(
 /// tried. Once every league match has its film and replay, a run is two queries.
 /// </summary>
 [DisallowConcurrentExecution]
-public sealed class MatchFilmJob(MatchFilmSource films, MapCourtModelSource courtModels) : IJob
+public sealed class MatchFilmJob(MatchFilmSource films, MapCourtModelSource courtModels, MapInfoSource? mapInfos = null) : IJob
 {
     public static readonly JobKey Key = new("match-films", RecurringJobs.Group);
 
@@ -728,17 +728,23 @@ public sealed class MatchFilmJob(MatchFilmSource films, MapCourtModelSource cour
     {
         var report = await films.RunAsync(cancellationToken);
         var models = await courtModels.RunAsync(cancellationToken);
-        context.Result = Report(report, models);
+        // The names of the maps the replays were played on, from Halo's map service
+        var maps = mapInfos is null ? null : await mapInfos.RunAsync(cancellationToken);
+        context.Result = Report(report, models, maps);
     }
 
-    internal static JobRunReport Report(MatchFilmsReport report, MapCourtModelsReport? models = null)
+    internal static JobRunReport Report(MatchFilmsReport report, MapCourtModelsReport? models = null, MapInfosReport? maps = null)
     {
         var courtModels = models is null ? 0 : models.Requested + models.Finished + models.Failed;
-        var nothing = report.Fetched == 0 && report.Tried == 0 && report.Courts == 0 && report.CourtsFailed == 0 && courtModels == 0;
+        var mapNames = maps is null ? 0 : maps.Read + maps.Failed;
+        var nothing = report.Fetched == 0 && report.Tried == 0 && report.Courts == 0 && report.CourtsFailed == 0 && courtModels == 0 && mapNames == 0;
         var summary = report.Disabled || nothing ? IdleSummary(report) : RunSummary(report);
         if (models is not null && courtModels > 0)
             summary = (summary.Length > 0 ? summary + "; " : "") + $"court models: {models.Requested} asked for, {models.Finished} kept, {models.Failed} failed";
+        if (maps is not null && mapNames > 0)
+            summary = (summary.Length > 0 ? summary + "; " : "") + $"map names: {maps.Read} read, {maps.Failed} not found" + (maps.Throttled ? " (Halo said to wait)" : "");
         return Result(report, nothing, summary)
+            .With("mapsRead", maps?.Read ?? 0).With("mapsFailed", maps?.Failed ?? 0)
             .With("courtModelsRequested", models?.Requested ?? 0).With("courtModelsKept", models?.Finished ?? 0).With("courtModelsFailed", models?.Failed ?? 0)
             .With("saved", report.Saved).With("unavailable", report.Unavailable).With("fetchFailed", report.FetchFailed)
             .With("decoded", report.Decoded).With("unsupported", report.Unsupported).With("decodeFailed", report.DecodeFailed)

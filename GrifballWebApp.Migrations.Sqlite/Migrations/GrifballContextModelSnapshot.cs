@@ -15,7 +15,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221204132_KeepCourtPhoneCopies";
+    public override string LastMigrationId => "20261222204214_MapInfos";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1713,6 +1713,48 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.HasKey("MapAssetID", "MapVersionID");
 
                 b.ToTable("MapFiles", "Infinite");
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.Halo.MapInfo", b =>
+            {
+                b.Property<Guid>("MapAssetID")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("MapVersionID")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Author")
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT")
+                    .UseCollation("NOCASE");
+
+                b.Property<DateTime>("CheckedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Description")
+                    .HasMaxLength(1000)
+                    .HasColumnType("TEXT")
+                    .UseCollation("NOCASE");
+
+                b.Property<string>("Error")
+                    .HasMaxLength(500)
+                    .HasColumnType("TEXT")
+                    .UseCollation("NOCASE");
+
+                b.Property<Guid?>("LatestVersionID")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Name")
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT")
+                    .UseCollation("NOCASE");
+
+                b.Property<DateTime?>("RetryAfter")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("MapAssetID", "MapVersionID");
+
+                b.ToTable("MapInfos", "Infinite");
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.Halo.Match", b =>

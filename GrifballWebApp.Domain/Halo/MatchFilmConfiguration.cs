@@ -82,6 +82,24 @@ public class MapCourtModelConfiguration : IEntityTypeConfiguration<MapCourtModel
     }
 }
 
+public class MapInfoConfiguration : IEntityTypeConfiguration<MapInfo>
+{
+    public void Configure(EntityTypeBuilder<MapInfo> entity)
+    {
+        // What Halo's map service said last: rewritten when asked again, no history kept
+        entity.ToTable("MapInfos", "Infinite");
+        entity.HasKey(e => new { e.MapAssetID, e.MapVersionID });
+        entity.Property(e => e.Name).HasMaxLength(MapInfo.MaxNameLength);
+        entity.Property(e => e.Description).HasMaxLength(MapInfo.MaxDescriptionLength);
+        entity.Property(e => e.Author).HasMaxLength(MapInfo.MaxAuthorLength);
+        entity.Property(e => e.Error).HasMaxLength(MapInfo.MaxErrorLength);
+        entity.Ignore(e => e.IsLatest);
+        entity.Ignore(e => e.AuthorXuid);
+        entity.Ignore(e => e.WaypointUrl);
+        entity.Ignore(e => e.ThumbnailUrl);
+    }
+}
+
 public class MapCourtModelFileConfiguration : IEntityTypeConfiguration<MapCourtModelFile>
 {
     public void Configure(EntityTypeBuilder<MapCourtModelFile> entity)
