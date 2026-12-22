@@ -1278,7 +1278,7 @@ describe('with the game\'s own clips', () => {
     const drawn = draw(0).scene;
     const cascades: { castShadow: boolean, intensity: number, color: { r: number }, shadow: { mapSize: { x: number } } }[] = [];
     drawn.traverse(o => { if ((o as { isDirectionalLight?: boolean }).isDirectionalLight && o.parent === drawn) cascades.push(o as never); });
-    expect(cascades.length).toBe(SHADOW_CASCADES);
+    expect(cascades).toHaveSize(SHADOW_CASCADES);
     expect(cascades.every(l => l.castShadow && l.shadow.mapSize.x === SHADOW_MAP_SIZE && l.intensity === sun.intensity && l.color.r === sun.color.r)).toBeTrue();
     expect((sun as unknown as { visible: boolean }).visible).toBeFalse();
     const meshes: Mesh[] = [];
