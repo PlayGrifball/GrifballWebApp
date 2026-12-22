@@ -1,5 +1,8 @@
 import { webgl } from '@shared/testing/spartanModels';
-import { buildSkyTables, gameSkyMesh, MIE_STRENGTH, readGameSky, SCATTERING, SKY_EXPOSURE, sunInScene, TRANSMITTANCE_SIZE } from './gameSky';
+import {
+  atmosphereTerms, ATMOSPHERE, BETA_O_PER_KM, BETA_R_PER_KM, buildSkyTables, gameSkyMesh, MIE_STRENGTH, MULTIPLE_SCATTERING_ORDERS, readGameSky, SCATTERING,
+  SKY_EXPOSURE, sunInScene, TRANSMITTANCE_SIZE,
+} from './gameSky';
 
 describe('gameSky', () => {
   // As the render service writes it: the level's dws and the map's Light & Atmosphere settings
@@ -7,7 +10,7 @@ describe('gameSky', () => {
     sun: { direction: [0, 1, 0] },
     dws: {
       atmosphere: {
-        sunDiskSize: 1.5, aerosolDensity: 10000, cameraHeight: 0, sunLightColor: [1, 1, 1], rayleighScale: 22,
+        sunDiskSize: 1.5, aerosolDensity: 10000, atmosphereDensity: 5, ozoneContribution: 0.6, wavelengthVariance: [0, 0, 0], cameraHeight: 0, sunLightColor: [1, 1, 1], rayleighScale: 22,
         rayleighMultipliedTint: [0.27, 0.46, 0.51], rayleighMultipliedTintStrength: 1, rayleighAdditiveTint: [1, 1, 1],
         rayleighAdditiveTintStrength: 0.02, mieMultipliedTint: [0.72, 0.66, 0.22], mieMultipliedTintStrength: 0.06,
       },
@@ -42,41 +45,128 @@ describe('gameSky', () => {
     expect(sunInScene(THREE, [0, 1, 0]).toArray().map(v => v + 0)).toEqual([0, 0, -1]);
   });
 
-  it('keeps the values matched to the game\'s pictures in one place', () => {
-    expect([MIE_STRENGTH, SKY_EXPOSURE]).toEqual([30, 3.6]);
+  it('keeps the values matched to the game\'s pictures in one place, and the precompute\'s exact ones', () => {
+    expect([MIE_STRENGTH, SKY_EXPOSURE]).toEqual([3, 3.6]);
     expect(TRANSMITTANCE_SIZE).toEqual([256, 64]);
     expect(SCATTERING.muS * SCATTERING.nu).toBe(256);
+    // The game's own, in its km: 6360, 6420 and 6421, a 1.2 Mie scale height, 0.004 and 0.00444 per km, 0.1 reflectance
+    expect([ATMOSPHERE.rg, ATMOSPHERE.rt, ATMOSPHERE.rl, ATMOSPHERE.hm]).toEqual([6360, 6420, 6421, 1.2]);
+    expect([ATMOSPHERE.betaMSca, ATMOSPHERE.betaMEx, ATMOSPHERE.groundReflectance]).toEqual([0.004, 0.00444, 0.1]);
   });
 
-  /** A renderer that keeps where each pass draws, as WebGL's would take them. */
-  const recording = () => {
-    let current: unknown = 'screen';
-    const passes: { target: unknown, layer: number | undefined }[] = [];
+  it('reads the level\'s atmosphere density, ozone contribution and wavelength variance, with the dws\'s defaults without them', () => {
+    const sky = readGameSky(environment)!;
+    expect([sky.atmosphereDensity, sky.ozoneContribution, sky.wavelengthVariance]).toEqual([5, 0.6, [0, 0, 0]]);
+
+    const bare = readGameSky({ dws: { atmosphere: {} } })!;
+    expect([bare.atmosphereDensity, bare.ozoneContribution, bare.wavelengthVariance]).toEqual([5, 0.6, [0, 0, 0]]);
+  });
+
+  /** Each of an array's values within a relative 1e-9 of the expected. */
+  const near = (actual: readonly number[], expected: readonly number[]) => {
+    expect(actual).toHaveSize(expected.length);
+    actual.forEach((value, i) => expect(Math.abs(value - expected[i])).toBeLessThanOrEqual(Math.abs(expected[i]) * 1e-9));
+  };
+
+  it('takes the Rayleigh scale height (km) from the density plus 8, the ozone beta times its contribution, and the variance onto betaR', () => {
+    const level = atmosphereTerms({ atmosphereDensity: 5, ozoneContribution: 0.6, wavelengthVariance: [0, 0, 0] });
+    expect(level.hr).toBe(13);
+    near(level.betaR, BETA_R_PER_KM);
+    near(level.betaO, BETA_O_PER_KM.map(b => b * 0.6));
+
+    const other = atmosphereTerms({ atmosphereDensity: 0, ozoneContribution: 1, wavelengthVariance: [0.001, -0.002, 0] });
+    expect(other.hr).toBe(8);
+    near(other.betaR, [0.0058 + 0.001, 0.0135 - 0.002, 0.0331]);
+    near(other.betaO, [0.0020556, 0.0049788, 0.0002136]);
+  });
+
+  /** A pass the recording renderer saw: where it drew, and the shader's uniforms as they were then. */
+  interface Pass { target: { texture: { name: string }, addEventListener: (type: string, listener: () => void) => void }, layer: number, uniforms: Record<string, unknown> }
+
+  /** A renderer that keeps where each pass draws and with what, as WebGL's would take them, and which targets are released. */
+  const recording = (failAt = -1) => {
+    let current: unknown = 'screen', layer = 0;
+    const passes: Pass[] = [];
+    const disposed = new Set<unknown>();
     return {
-      passes,
-      setRenderTarget: (target: unknown, layer?: number) => { current = target; if (target !== 'screen') passes.push({ target, layer }); },
+      passes, disposed, autoClear: true,
+      setRenderTarget: (target: unknown, at = 0) => { current = target; layer = at; },
       getRenderTarget: () => current,
-      render: jasmine.createSpy('render'),
+      render: (scene: { children: unknown[] }) => {
+        if (current === 'screen') return;
+        const target = current as Pass['target'];
+        if (!passes.some(p => p.target === target)) target.addEventListener('dispose', () => disposed.add(target));
+        passes.push({ target, layer, uniforms: Object.fromEntries(Object.entries((scene.children[0] as { material: { uniforms: Record<string, { value: unknown }> } }).material.uniforms).map(([k, u]) => [k, u.value])) });
+        if (passes.length === failAt) throw new Error('lost context');
+      },
     };
   };
 
-  it('builds the transmittance table in one pass and the scattering table a layer a pass, giving the target back', async () => {
+  const atmosphere = { atmosphereDensity: 5, ozoneContribution: 0.6, wavelengthVariance: [0, 0, 0] as [number, number, number] };
+  const layers = (name: string) => Array<string>(SCATTERING.r).fill(name);
+
+  it('builds the tables in the precompute\'s order: transmittance (then its copy for the sky), irradiance, the first order, then each higher order\'s source, irradiance, in-scattering and add', async () => {
     const THREE = await import('three');
     const renderer = recording();
 
-    const tables = buildSkyTables(THREE, renderer);
+    const tables = buildSkyTables(THREE, renderer, atmosphere);
 
-    expect(renderer.passes).toHaveSize(1 + SCATTERING.r);
-    expect(renderer.passes[0].target).toBe(tables.transmittance);
-    expect(renderer.passes.slice(1).map(p => p.layer)).toEqual([...Array(SCATTERING.r).keys()]);
-    expect(renderer.passes.slice(1).every(p => p.target === tables.scattering)).toBeTrue();
+    const higher = [...layers('deltaJ'), 'deltaE', ...layers('deltaSR'), ...layers('skyScattering')];
+    const expected = [
+      'transmittance', 'skyTransmittance', 'deltaE', ...layers('deltaSR').flatMap(n => [n, 'deltaSM']), ...layers('skyScattering'),
+      ...Array.from({ length: MULTIPLE_SCATTERING_ORDERS }, () => higher).flat(),
+    ];
+    expect(MULTIPLE_SCATTERING_ORDERS).toBe(2);
+    expect(renderer.passes.map(p => p.target.texture.name)).toEqual(expected);
+    expect(renderer.passes).toHaveSize(3 + 2 * SCATTERING.r + SCATTERING.r + MULTIPLE_SCATTERING_ORDERS * (3 * SCATTERING.r + 1));
+    // A 3D table is written a layer a pass, in order
+    const written = (name: string) => renderer.passes.filter(p => p.target.texture.name === name).map(p => p.layer);
+    expect(written('skyScattering')).toEqual(Array.from({ length: 3 }, () => [...Array(SCATTERING.r).keys()]).flat());
+    expect(written('deltaJ')).toEqual(Array.from({ length: 2 }, () => [...Array(SCATTERING.r).keys()]).flat());
+    expect(renderer.passes.filter(p => p.target.texture.name === 'deltaSM').map(p => p.uniforms['mieOutput'])).toEqual(Array(SCATTERING.r).fill(1));
+    // Only the first higher order reads the first order without its phases being applied already
+    expect(renderer.passes.filter(p => p.target.texture.name === 'deltaJ').map(p => p.uniforms['first'])).toEqual([...Array(SCATTERING.r).fill(1), ...Array(SCATTERING.r).fill(0)]);
+    expect(renderer.passes.filter(p => p.target.texture.name === 'deltaE').slice(1).map(p => p.uniforms['first'])).toEqual([1, 0]);
+    expect(renderer.passes[1].target).toBe(tables.transmittance);
+    const last = renderer.passes[renderer.passes.length - 1];
+    expect(last.target).toBe(tables.scattering);
     expect([tables.scattering.width, tables.scattering.height, tables.scattering.depth]).toEqual([SCATTERING.muS * SCATTERING.nu, SCATTERING.mu, SCATTERING.r]);
     expect(renderer.getRenderTarget()).toBe('screen');
-    const freed = jasmine.createSpy('dispose');
-    tables.transmittance.addEventListener('dispose', freed);
-    tables.scattering.addEventListener('dispose', freed);
+    expect(renderer.autoClear).toBeTrue();
+  });
+
+  it('draws every pass with the level\'s scale height and betas, and releases every intermediate but keeps the two tables until told', async () => {
+    const THREE = await import('three');
+    const renderer = recording();
+    const level = { atmosphereDensity: 7, ozoneContribution: 0.5, wavelengthVariance: [0.001, 0, 0] as [number, number, number] };
+
+    const tables = buildSkyTables(THREE, renderer, level);
+
+    const terms = atmosphereTerms(level);
+    expect(terms.hr).toBe(15);
+    for (const pass of renderer.passes) {
+      expect(pass.uniforms['hr']).toBe(15);
+      expect((pass.uniforms['betaR'] as { toArray: () => number[] }).toArray()).toEqual(terms.betaR);
+      expect((pass.uniforms['betaO'] as { toArray: () => number[] }).toArray()).toEqual(terms.betaO);
+    }
+    const names = [...new Set(renderer.passes.map(p => p.target.texture.name))];
+    expect(names).toEqual(['transmittance', 'skyTransmittance', 'deltaE', 'deltaSR', 'deltaSM', 'skyScattering', 'deltaJ']);
+    const released = (name: string) => renderer.passes.filter(p => p.target.texture.name === name).every(p => renderer.disposed.has(p.target));
+    expect(['transmittance', 'deltaE', 'deltaSR', 'deltaSM', 'deltaJ'].map(released)).toEqual([true, true, true, true, true]);
+    expect(['skyTransmittance', 'skyScattering'].map(released)).toEqual([false, false]);
     tables.dispose();
-    expect(freed).toHaveBeenCalledTimes(2);
+    expect(['skyTransmittance', 'skyScattering'].map(released)).toEqual([true, true]);
+  });
+
+  it('releases the tables too when a pass fails', async () => {
+    const THREE = await import('three');
+    const renderer = recording(3);
+
+    expect(() => buildSkyTables(THREE, renderer, atmosphere)).toThrowError('lost context');
+
+    // The transmittance, its half-float copy and deltaE it had drawn into are released, and the scene's own target is given back
+    expect(renderer.passes.map(p => renderer.disposed.has(p.target))).toEqual([true, true, true]);
+    expect(renderer.getRenderTarget()).toBe('screen');
   });
 
   it('gives its sky the level\'s settings, and the camera\'s height in the file\'s units with the court\'s lowering', async () => {
@@ -112,7 +202,7 @@ describe('gameSky', () => {
     let error = '';
     renderer.debug.onShaderError = (gl, program, vertex, fragment) => { error += `${gl.getShaderInfoLog(vertex)} ${gl.getShaderInfoLog(fragment)}`; };
 
-    const tables = buildSkyTables(THREE, renderer);
+    const tables = buildSkyTables(THREE, renderer, atmosphere);
     const sky = gameSkyMesh(THREE, renderer, readGameSky(environment)!, 152);
     const scene = new THREE.Scene();
     scene.add(sky.mesh);
