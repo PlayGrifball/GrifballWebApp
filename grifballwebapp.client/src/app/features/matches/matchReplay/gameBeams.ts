@@ -323,13 +323,14 @@ function columnOf(THREE: Three, column: GameSystem, up: Vector3, along: Along, p
   geometry.setAttribute('shape', shape);
   geometry.setAttribute('tint', tint);
   geometry.setAttribute('timing', timing);
-  const pixel = column.pixel as { distortionScale: [number, number], distortionSlide: [number, number], distortionStrength: number };
+  const pixel = column.pixel as { distortionScale?: [number, number], distortionSlide?: [number, number], distortionStrength?: number };
   const material = new THREE.ShaderMaterial({
     vertexShader: QUAD_VERTEX, fragmentShader: COLUMN_FRAGMENT, ...additive,
     uniforms: {
       streak: { value: picture('streak') }, distortion: { value: picture('distortion') },
-      distortionScale: { value: new THREE.Vector2(...pixel.distortionScale) }, distortionSlide: { value: new THREE.Vector2(...pixel.distortionSlide) },
-      distortionStrength: { value: pixel.distortionStrength }, axis: { value: up.clone().negate() },
+      // Without a distortion map's settings the streak is drawn unwarped
+      distortionScale: { value: new THREE.Vector2(...(pixel.distortionScale ?? [1, 1])) }, distortionSlide: { value: new THREE.Vector2(...(pixel.distortionSlide ?? [0, 0])) },
+      distortionStrength: { value: pixel.distortionStrength ?? 0 }, axis: { value: up.clone().negate() },
     },
   });
   const mesh = new THREE.Mesh(geometry, material);

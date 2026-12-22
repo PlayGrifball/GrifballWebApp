@@ -22,7 +22,8 @@ describe('gameBeams', () => {
   it('plays "main" then "delay": the system age is the event\'s age over its duration, 1 once it is over', () => {
     expect(effectTime(1, loop)).toEqual({ cycle: 0, at: 1, main: true, system: 0.25 });
     expect(effectTime(5, loop)).toEqual({ cycle: 0, at: 5, main: false, system: 1 });
-    expect(effectTime(9, loop).system).toBe(0.125);
+    // The next loop: 1 s into its "main"
+    expect(effectTime(9, loop).system).toBe(0.25);
     expect(effectTime(-1, loop)).toEqual({ cycle: -1, at: 7, main: false, system: 1 });
   });
 
