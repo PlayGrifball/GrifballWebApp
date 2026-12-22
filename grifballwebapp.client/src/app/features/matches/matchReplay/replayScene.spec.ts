@@ -1292,6 +1292,24 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
+  it('draws the game\'s sky without shadows on a renderer that has no shadow map', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const withMap = targets();
+    const noShadowMap: FakeGraphics['graphics'] = async (THREE, canvas) => {
+      const made = await withMap(THREE, canvas);
+      const renderer: typeof made.renderer & { shadowMap?: unknown } = { ...made.renderer };
+      delete renderer.shadowMap;
+      return { ...made, renderer };
+    };
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), noShadowMap);
+
+    expect(await scene.court(withEnvironment(gameSkyEnvironment))).toBeTrue();
+
+    expect(gameSkyOf()).toBeDefined();
+    expect((sunOf() as unknown as { castShadow: boolean }).castShadow).toBeFalse();
+    scene.dispose();
+  });
+
   it('keeps three.js\'s own sky and look for a file with the level\'s dws but not the game\'s grade table', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(1600);
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
