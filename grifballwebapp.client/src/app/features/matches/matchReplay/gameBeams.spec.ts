@@ -126,7 +126,7 @@ describe('gameBeams', () => {
     expect(streaks.every(s => s.up >= 2.5 && s.up <= emitterUp(still, 0.5) + 1e-9)).toBeTrue();
   });
 
-  it('plays every kind of system it is given: stretched, scrolling, unexposed, in an unknown colour, by the page\'s clock', async () => {
+  it('plays every kind of system it is given: stretched, scrolling, unexposed, in an unknown color, by the page\'s clock', async () => {
     const THREE = await import('three');
     const shaped: GameSystem = {
       ...column, emitters: [{ color: 'nowhere', rate: constant(10) }],
