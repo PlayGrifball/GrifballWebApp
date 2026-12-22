@@ -82,7 +82,8 @@ describe('applyHardLights', () => {
     const time = uniformsOf(meshes[0].material)['hlTime'];
 
     tick(42);
-    meshes[1].onBeforeRender(new THREE.WebGLRenderer({ canvas: document.createElement('canvas') }), new THREE.Scene(), new THREE.Camera(), meshes[1].geometry, meshes[1].material as never, null as never);
+    // What three.js passes it is not read: no renderer is needed (CI's browser has no WebGL)
+    meshes[1].onBeforeRender(null as never, new THREE.Scene(), new THREE.Camera(), meshes[1].geometry, meshes[1].material as never, null as never);
 
     expect(time.value).toBe(42);
     expect(uniformsOf(meshes[1].material)['hlTime']).toBe(time);
