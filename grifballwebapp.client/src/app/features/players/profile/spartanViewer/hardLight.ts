@@ -1,7 +1,7 @@
 /**
  * A Forerunner light bridge's hard light, drawn as the game draws it. The render service carries each panel's in the
  * PLAYGRIFBALL_hard_light material extension (its shader's fields, its six pictures, its two UV sets and the object's
- * scales per face); without it a panel is one flat see-through colour. A port of the forward pass of the game's hard light
+ * scales per face); without it a panel is one flat see-through color. A port of the forward pass of the game's hard light
  * shader (1814234000), read from its bytecode: a pill-shaped frame from the panel's second UV set, a glyph pattern and
  * circuits tiled over its first, two scrolling energy layers warped by a distortion picture, a pulse that runs along the
  * panel and the reveal a bridge turns on with; the circuits and the energy sit behind the surface by parallax. The values
@@ -58,7 +58,7 @@ export const LIGHT_BEAM_FIELDS: Record<string, FieldSize> = {
 
 const GLSL_TYPE = { 1: 'float', 2: 'vec2', 3: 'vec3', 4: 'vec4' } as const;
 /**
- * The game's shaders give their colour before the camera's exposure, which the game multiplies it by (cbPerViewConstants
+ * The game's shaders give their color before the camera's exposure, which the game multiplies it by (cbPerViewConstants
  * row 37): HDR light, the beam's tints up to 100. The theater has no such exposure, so the light bridges take this one,
  * matched to the game's pictures of a court (the frame's pale cyan, the panel's blue).
  */
@@ -130,9 +130,9 @@ void main() {
   float longOffset = mix(LongEdge_Offset, LongEdge_Offset_02, noise);
   float border = clamp(Border_Tex_Mult * pow(texture2D(hlBorder, hlAt(uv1, Border_transform)).r, Border_Tex_Pow), 0.0, 1.0);
   float u1 = 1.0 - uv1.x, v1 = 1.0 - uv1.y;
-  vec2 centred = sc * (uv0 - 0.5);
+  vec2 centered = sc * (uv0 - 0.5);
   // The energy's coordinates: distorted, behind the surface (%657, %660)
-  vec2 energyUv = Energy_UVD_Mult * uvd + 0.5 + centred - Energy_Parallax * par;
+  vec2 energyUv = Energy_UVD_Mult * uvd + 0.5 + centered - Energy_Parallax * par;
   float pulseUvd = Pulse_UVD_Mult * uvd.x;
   // The pill-shaped frame: each pair of edges a falloff, squared (%664-%689)
   float le = LongEdge_Steepness * u1;
@@ -142,7 +142,7 @@ void main() {
   float revealEdge = clamp(20.0 - reveal * 20.0, 0.0, 1.0);
   float frame = clamp(clamp(longFall * longFall, 0.0, 1.0) + clamp(shortFall * shortFall, 0.0, 1.0), 0.0, 1.0);
   // The circuits, behind the surface (%821-%847)
-  vec2 circuitsUv = centred + 0.5 - Circuit_Parallax * par;
+  vec2 circuitsUv = centered + 0.5 - Circuit_Parallax * par;
   vec3 circuits = Circuits_Tex_Mult * texture2D(hlCircuits, Circuits_Tile * Circuits_transform.xy * circuitsUv + Circuits_transform.zw).rgb;
   // The pattern at its multiplier, brought up to all of it where the border picture is (%853-%867)
   vec3 dim = Pattern_Tex_Mult * pattern;
@@ -161,11 +161,11 @@ void main() {
   float p1 = pow(clamp(sin((v1 + pulseT + pulseUvd) * pulseTile), 0.0, 1.0), Pulse_Pow);
   float p2 = pow(clamp(sin((pulseT + uv1.y + pulseUvd) * pulseTile), 0.0, 1.0), Pulse_Pow);
   vec3 pulse = ((p1 + p2) * lit + revealGlow) * Pulse_Mult;
-  // The colour: the emissive one, toward the pulse's where the pulse and the frame are (%995-%1022)
-  vec3 colour = mix(Color_Emissive, Color_Pulse, pow(clamp(pulse + frame, 0.0, 1.0), vec3(5.0)));
+  // The color: the emissive one, toward the pulse's where the pulse and the frame are (%995-%1022)
+  vec3 color = mix(Color_Emissive, Color_Pulse, pow(clamp(pulse + frame, 0.0, 1.0), vec3(5.0)));
   // How dense the light is, its opacity, and how much brighter that makes it (%1027-%1045)
   float density = (revealGlow + lit.r + pulse.r + Density_Add + Density_Mult * frame) * shown;
-  gl_FragColor = vec4(colour * (1.0 + Emissive_Mult * density) * hlExposure, Global_Opacity * clamp(density, 0.0, 1.0));
+  gl_FragColor = vec4(color * (1.0 + Emissive_Mult * density) * hlExposure, Global_Opacity * clamp(density, 0.0, 1.0));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
@@ -195,7 +195,7 @@ void main() {
   vec4 s2 = texture2D(hlDiffuse2, base * diffuse_texture2_transform.xy + diffuse_texture2_transform.zw + basemap_uv_distortion_strength * warp);
   // The two, tinted, blended by the mask (%343-%501)
   float m = clamp(mask_texture_bias + texture2D(hlMask, uv * mask_texture_transform.xy + mask_texture_transform.zw + mask_texture_uv_distortion_strength * warp).r, 0.0, 1.0);
-  vec3 colour = mix(diffuse_texture1_tint * s1.rgb * diffuse_texture1_intensity, diffuse_texture2_tint * s2.rgb * diffuse_texture2_intensity, m);
+  vec3 color = mix(diffuse_texture1_tint * s1.rgb * diffuse_texture1_intensity, diffuse_texture2_tint * s2.rgb * diffuse_texture2_intensity, m);
   float a = mix(diffuse_texture1_intensity * s1.a, diffuse_texture2_intensity * s2.a, m);
   // Through the alpha picture (%507-%568)
   vec4 am = texture2D(hlAlpha, uv * alpha_map_transform.xy + alpha_map_transform.zw + alpha_map_uv_distortion_strength * warp);
@@ -204,7 +204,7 @@ void main() {
   // The fresnel (%573-%585): with fresnel_inv 1 the beam shows where the surface is seen edge on, not face on
   float f = clamp(abs(dot(normalize(vViewPosition), normalize(vNormal))), 0.0, 1.0);
   float fresnel = min(pow(max(f + fresnel_inv - 2.0 * fresnel_inv * f, 0.0), fresnel_power), 1.0);
-  gl_FragColor = vec4(colour * hlExposure, clamp(fresnel_intensity * alpha * fresnel * alpha_multiplier, 0.0, 1.0));
+  gl_FragColor = vec4(color * hlExposure, clamp(fresnel_intensity * alpha * fresnel * alpha_multiplier, 0.0, 1.0));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
