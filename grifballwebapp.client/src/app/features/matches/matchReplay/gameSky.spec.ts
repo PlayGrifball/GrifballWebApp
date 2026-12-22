@@ -125,6 +125,11 @@ describe('gameSky', () => {
     const last = renderer.passes[renderer.passes.length - 1];
     expect(last.target).toBe(tables.scattering);
     expect([tables.scattering.width, tables.scattering.height, tables.scattering.depth]).toEqual([SCATTERING.muS * SCATTERING.nu, SCATTERING.mu, SCATTERING.r]);
+    // The sky reads both tables filtered, as the game's trilinear sampler does (a 3D texture is nearest unless told:
+    // its rows then show as bands across the sky)
+    for (const table of [tables.transmittance, tables.scattering]) {
+      expect([table.texture.minFilter, table.texture.magFilter]).toEqual([THREE.LinearFilter, THREE.LinearFilter]);
+    }
     expect(renderer.getRenderTarget()).toBe('screen');
     expect(renderer.autoClear).toBeTrue();
   });

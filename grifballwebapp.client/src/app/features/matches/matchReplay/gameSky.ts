@@ -376,6 +376,8 @@ export function buildSkyTables(THREE: Three, renderer: SkyRenderer, atmosphere: 
   const exact = named(new THREE.WebGLRenderTarget(tw, th, { type: THREE.FloatType, depthBuffer: false, ...nearest }), 'transmittance');
   const scattering = table(THREE.HalfFloatType, 'skyScattering', {});
   scattering.texture.wrapS = scattering.texture.wrapT = scattering.texture.wrapR = THREE.RepeatWrapping;
+  // Filtered as the game's sampler does: a 3D target's texture is nearest unless told, and its rows show as bands
+  scattering.texture.minFilter = scattering.texture.magFilter = THREE.LinearFilter;
   // The intermediates are full floats read by texel (no filtering), and gone when the tables are built
   const deltaSR = table(THREE.FloatType, 'deltaSR', nearest), deltaSM = table(THREE.FloatType, 'deltaSM', nearest);
   const passes: { dispose: () => void }[] = [];
