@@ -6,7 +6,7 @@ import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, re
 import { gameBeams, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
 import { keepFarMeshes } from './gameFar';
-import { GAME_FOG_ACTIVE, gameFogUniforms, readGameFog, withGameFog } from './gameFog';
+import { fogTheSky, GAME_FOG_ACTIVE, gameFogUniforms, readGameFog, withGameFog } from './gameFog';
 import { gameStarsMesh, readGameStars, starsView } from './gameStars';
 import { gameStream, readGameStream } from './gameStream';
 import { AoRenderer, GameAo, gameAo } from './gameAo';
@@ -891,7 +891,11 @@ export const createReplayScene = async (
       // The game's atmospheric fog over the court, through the sky's own tables
       const fog = GAME_FOG_ACTIVE ? readGameFog(environment) : null;
       const fogged = fog ? { uniforms: gameFogUniforms(THREE, (built.mesh.material as InstanceType<Three['ShaderMaterial']>).uniforms, fog, replay.floor * metersPerFoot, 1), ready: new WeakSet<Material>() } : null;
-      if (fogged) withGameFog(model, fogged.uniforms, fogged.ready);
+      if (fogged) {
+        withGameFog(model, fogged.uniforms, fogged.ready);
+        // The sky too, as the farthest thing the fog covers
+        fogTheSky(built.mesh.material as InstanceType<Three['ShaderMaterial']>, fogged.uniforms);
+      }
       fogging = fogged;
       // The court lit as the game lights it (GAME_LIGHT_SCALE): the game's sky light on every lit material, no white
       // hemisphere, the map's sun; the sky's own picture in place of the room's, for the reflections alone

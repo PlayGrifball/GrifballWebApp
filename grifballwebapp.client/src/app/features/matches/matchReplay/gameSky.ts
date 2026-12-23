@@ -42,8 +42,12 @@ export const HR_BASE = 8;
 /** Exact (per km): Rayleigh's beta, and the ozone's before the level's contribution scales it. */
 export const BETA_R_PER_KM = [0.0058, 0.0135, 0.0331] as const;
 export const BETA_O_PER_KM = [0.0020556, 0.0049788, 0.0002136] as const;
-/** FITTED to the game's pictures: the Mie strength (a host value in the sky shader). */
-export const MIE_STRENGTH = 3;
+/**
+ * INFERRED: the Mie strength (a host value in the sky shader) is the map's Sky Rendering Mie intensity, else the
+ * level's Mie scale, as the Rayleigh strength beside it is the map's Rayleigh intensity, else the level's Rayleigh
+ * scale (the level's when its file has neither).
+ */
+export const MIE_STRENGTH = 150;
 /**
  * Exact (the sky pixel shader and 0x140a7ca74): the sky is multiplied by pvExposure and by scaled_exposure, 2 to the
  * sky exposure offset of the level's dws (0 stops: 1). pvExposure, 2 to the camera's exposure, multiplies the whole
@@ -104,6 +108,7 @@ export interface GameSkySettings {
    */
   sunLight: [number, number, number];
   rayleighStrength: number;
+  mieStrength: number;
   rayleigh: { mul: [number, number, number], mulStrength: number, add: [number, number, number], addStrength: number };
   mie: { mul: [number, number, number], mulStrength: number, add: [number, number, number], addStrength: number };
 }
@@ -143,6 +148,7 @@ export function readGameSky(raw: unknown): GameSkySettings | null {
     sunColor: rgb(atmosphere['sunLightColor'], [1, 1, 1]),
     // The map's Sky Intensity (Rayleigh), else the level's Rayleigh scale
     rayleighStrength: num(record(lighting['skyRendering'])['rayleighIntensity'], num(atmosphere['rayleighScale'], 22)),
+    mieStrength: num(record(lighting['skyRendering'])['mieIntensity'], num(atmosphere['mieScale'], MIE_STRENGTH)),
     rayleigh: {
       mul: rgb(atmosphere['rayleighMultipliedTint'], [1, 1, 1]), mulStrength: num(atmosphere['rayleighMultipliedTintStrength'], 1),
       add: rgb(atmosphere['rayleighAdditiveTint'], [1, 1, 1]), addStrength: num(atmosphere['rayleighAdditiveTintStrength'], 0),
@@ -487,7 +493,7 @@ export function gameSkyMesh(THREE: Three, renderer: SkyRenderer, settings: GameS
       inverseProjection: { value: new THREE.Matrix4() }, cameraWorld: { value: new THREE.Matrix4() }, cameraZ: { value: 0 },
       sun: { value: v3(settings.sun) }, sunColor: { value: v3(settings.sunColor) }, sunDiskSize: { value: settings.sunDiskSize },
       aerosol: { value: settings.aerosolDensity }, cameraHeight: { value: settings.cameraHeight },
-      rayleighStrength: { value: settings.rayleighStrength }, mieStrength: { value: MIE_STRENGTH }, exposure: { value: 2 ** cameraExposure * SKY_EXPOSURE },
+      rayleighStrength: { value: settings.rayleighStrength }, mieStrength: { value: settings.mieStrength }, exposure: { value: 2 ** cameraExposure * SKY_EXPOSURE },
       rayleighMul: { value: v3(settings.rayleigh.mul) }, rayleighMulStrength: { value: settings.rayleigh.mulStrength },
       rayleighAdd: { value: v3(settings.rayleigh.add) }, rayleighAddStrength: { value: settings.rayleigh.addStrength },
       mieMul: { value: v3(settings.mie.mul) }, mieMulStrength: { value: settings.mie.mulStrength },
