@@ -2,6 +2,7 @@ import { inject, InjectionToken } from '@angular/core';
 import { AppLog } from '@core/telemetry/appLog';
 import { HudColors } from '@shared/charts/hudColors';
 import { gameSkyMesh, readGameSky, SkyRenderer, sunInScene } from './gameSky';
+import { holdCourtGlow } from './gameGlow';
 import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, readGameDisplay } from './gameDisplay';
 import { gameBeams, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
@@ -13,7 +14,7 @@ import { gameStream, readGameStream } from './gameStream';
 import { AoRenderer, GameAo, gameAo } from './gameAo';
 import { gameLights } from './gameLights';
 import { gameAmbientUniforms, readGameAmbient, withGameAmbient } from './gameAmbient';
-import { applyEnergySwords, applyHardLights, applyInfiniteCoatings, boundsOf, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
+import { applyEnergySwords, applyHardLights, applyInfiniteCoatings, boundsOf, hardLightSort, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
 import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
 import { Gait, gaitAt } from './replayGait';
@@ -294,6 +295,10 @@ export const createReplayScene = async (
     // A whole map has a couple of hundred pictures: at the size they come in they are hundreds of megabytes of
     // graphics memory, more than a phone has
     await shrinkTextures(THREE, gltf.scene, onPhone() ? courtTextureOnPhone : courtTexture, log);
+    // The file's glow is in the game's units (gameGlow.ts): drawn so through the game's display alone, else held to
+    // its own colors, before the coatings read their zones
+    const throughGame = !onPhone() && readGameDisplay(gltf.scene.userData['environment']) !== null;
+    if (!throughGame) holdCourtGlow(gltf.scene);
     // A desktop draws the floor and walls near the court as the game does (their Forge blocks' coatings): the floor's
     // tiles, which its baked picture is far too small to hold. A phone's copy has no coatings
     if (onPhone()) return;
@@ -301,8 +306,9 @@ export const createReplayScene = async (
     await applyInfiniteCoatings(THREE, gltf.scene, texture, log, drawing.anisotropy);
     // The light bridges' panels as the game draws them: their frame, glyphs, circuits and moving energy. Through the
     // game's display transform they take the game's camera exposure, as the game's shader does
-    const throughGame = readGameDisplay(gltf.scene.userData['environment']) !== null;
     await applyHardLights(THREE, gltf.scene, texture, log, undefined, throughGame ? GAME_HARD_LIGHT : undefined);
+    // Their light over the glass panes inside them, as the game shows it (three.js's own order for everything else)
+    (drawing.renderer as unknown as { setTransparentSort?: (order: typeof hardLightSort) => void }).setTransparentSort?.(hardLightSort);
   };
 
   // Through a player's eyes, their own arms, drawn over the court and lit as it is (its sky's light and its sun)
