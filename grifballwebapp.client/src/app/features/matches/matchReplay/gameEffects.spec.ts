@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { EffectSystem, fadeAt, gameEffects, GameEffects, particlesOf, readGameEffects } from './gameEffects';
+import { EffectSystem, fadeAt, GAME_GRAVITY, gameEffects, GameEffects, particlesOf, readGameEffects } from './gameEffects';
 
 const flat = (value: number) => ({ min: value, max: value, of: 'random' as const, segments: [[1, 0, 0, 0, 0] as [number, number, number, number, number]] });
 
@@ -16,7 +16,7 @@ const steam = (): EffectSystem => ({
 });
 
 const environment = (system = steam()) => ({
-  effects: { unitMeters: 3.048, gravity: 4.1667, systems: { steamFalling: system }, pictures: { steam: { uri: 'data:image/png;base64,AA==', columns: 4, rows: 4 } } },
+  effects: { unitMeters: 3.048, gravity: 3.2174, systems: { steamFalling: system }, pictures: { steam: { uri: 'data:image/png;base64,AA==', columns: 4, rows: 4 } } },
   placedEffects: [{ effect: 'steamFalling', position: [10, 20, 30], up: [0, 1, 0], forward: [1, 0, 0], fxScale: 2, primary: [1, 1, 1], secondary: [0.4, 0.7, 0.8] }],
 });
 
@@ -28,7 +28,7 @@ describe('readGameEffects', () => {
     const read = readGameEffects(raw)!;
 
     expect(read.placed.map(p => p.effect)).toEqual(['steamFalling']);
-    expect([read.unitMeters, read.gravity]).toEqual([3.048, 4.1667]);
+    expect([read.unitMeters, read.gravity]).toEqual([3.048, 3.2174]);
   });
 
   it('is null for a court with nothing to play, and takes the game\'s gravity when the file gives none', () => {
@@ -36,7 +36,7 @@ describe('readGameEffects', () => {
     expect(readGameEffects({ ...environment(), placedEffects: [] })).toBeNull();
     expect(readGameEffects({ effects: { ...environment().effects, unitMeters: 0 }, placedEffects: environment().placedEffects })).toBeNull();
     const raw = environment();
-    expect(readGameEffects({ ...raw, effects: { ...raw.effects, gravity: 'none' } })!.gravity).toBeCloseTo(4.1667, 6);
+    expect(readGameEffects({ ...raw, effects: { ...raw.effects, gravity: 'none' } })!.gravity).toBeCloseTo(GAME_GRAVITY, 6);
   });
 });
 
@@ -60,6 +60,15 @@ describe('particlesOf', () => {
     const dragged = { ...steam(), drag: flat(2), gravity: 0 };
     const [slowed] = particlesOf(dragged, 1, 4.1667, down).filter(p => Math.abs(p.seconds - 1) < 1e-9);
     expect(slowed.at[0]).toBeCloseTo((1 - Math.exp(-2)) / 2, 6);
+  });
+
+  it('starts them in the effect\'s FX scale but moves them in the game\'s units', () => {
+    const still = { ...steam(), gravity: 0, emitters: [{ shape: 'plane' as const, axis: [0, 1, 1] as [number, number, number], angle: 0, offset: [[0, 0, 2], [0, 0, 2]] as [[number, number, number], [number, number, number]], rate: 2 }] };
+    const [one] = particlesOf(still, 1, GAME_GRAVITY, down, 1).filter(p => Math.abs(p.seconds - 1) < 1e-9);
+    const [three] = particlesOf(still, 1, GAME_GRAVITY, down, 3).filter(p => Math.abs(p.seconds - 1) < 1e-9);
+    // Offset 2 across, three times as far; the 1 unit up it moved, the same
+    expect(three.at[2]).toBeCloseTo(one.at[2] * 3, 6);
+    expect(three.at[0]).toBeCloseTo(one.at[0], 6);
   });
 
   it('starts a plane emitter\'s particles across its plane, between its offsets, and none from an emitter with no rate', () => {

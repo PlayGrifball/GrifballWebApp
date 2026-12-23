@@ -61,6 +61,9 @@ export interface GameEffects {
   placed: PlacedEffect[];
 }
 
+/** INFERRED: the gravity the particle simulation's multiplier scales, when the file gives none: real gravity, 9.80665 m/s² in units of 3.048 m. */
+export const GAME_GRAVITY = 3.2174;
+
 const record = (v: unknown): Record<string, unknown> => (v !== null && typeof v === 'object' ? v as Record<string, unknown> : {});
 const triple = (v: unknown): v is Triple => Array.isArray(v) && v.length === 3 && v.every(n => typeof n === 'number' && Number.isFinite(n));
 const positive = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
@@ -74,7 +77,7 @@ export function readGameEffects(raw: unknown): GameEffects | null {
   const placed = (Array.isArray(environment['placedEffects']) ? environment['placedEffects'] as PlacedEffect[] : [])
     .filter(p => triple(p?.position) && triple(p?.up) && systems[p.effect] && pictures[systems[p.effect].picture]);
   if (!positive(effects['unitMeters']) || placed.length === 0) return null;
-  return { unitMeters: effects['unitMeters'], gravity: positive(effects['gravity']) ? effects['gravity'] : 4.1667, systems, pictures, placed };
+  return { unitMeters: effects['unitMeters'], gravity: positive(effects['gravity']) ? effects['gravity'] : GAME_GRAVITY, systems, pictures, placed };
 }
 
 /** A live particle: where it is in the effect's own frame (game units, x up the effect, y and z across), its age 0..1, its random numbers' seed. */
@@ -103,9 +106,11 @@ function startOf(emitter: EffectEmitter, seed: number): Triple {
  * The particles alive at `seconds` (pure: the same moment gives the same particles): each emitter's particles are born
  * at its rate, each living its own lifespan, leaving in the emitter's cone at its start speed, slowed by drag
  * (v(t) = v0 e^-kt) and pulled down (`down`: the world's down in the effect's frame) by 0.5 x the gravity multiplier
- * x the game's gravity (the particle simulation's step). INFERRED: the flipbook runs `animationRate` of its frames a second.
+ * x the game's gravity (the particle simulation's step). The effect's FX scale (`shapeScale`) scales where they start,
+ * not how they move (INFERRED: the particle shaders scale initial sizes and emission-shape offsets by the instance's
+ * scale, not speeds, gravity or lifetimes). INFERRED: the flipbook runs `animationRate` of its frames a second.
  */
-export function particlesOf(system: EffectSystem, seconds: number, gravity: number, down: Triple): Particle[] {
+export function particlesOf(system: EffectSystem, seconds: number, gravity: number, down: Triple, shapeScale = 1): Particle[] {
   const out: Particle[] = [];
   const longest = Math.max(system.lifespan.min, system.lifespan.max);
   const pull = 0.5 * system.gravity * gravity;
@@ -119,7 +124,7 @@ export function particlesOf(system: EffectSystem, seconds: number, gravity: numb
       const lifespan = value(system.lifespan, 1, 0, seed, 1);
       const alive = seconds - born;
       if (alive < 0 || alive >= lifespan) continue;
-      const start = startOf(emitter, seed);
+      const start = startOf(emitter, seed).map(v => v * shapeScale) as Triple;
       // Its way: up the effect, tilted within the cone
       const tilt = Math.acos(1 - random(seed, 9) * (1 - Math.cos(emitter.angle * Math.PI / 180))), turn = random(seed, 10) * 2 * Math.PI;
       const way: Triple = [Math.cos(tilt), Math.sin(tilt) * Math.cos(turn), Math.sin(tilt) * Math.sin(turn)];
@@ -213,7 +218,9 @@ export function gameEffects(THREE: Three, effects: GameEffects, load: (url: stri
     const worldDown = new THREE.Vector3(0, -1, 0);
     const down: Triple = [worldDown.dot(up), worldDown.dot(across), worldDown.dot(third)];
     const origin = new THREE.Vector3(...placed.position);
-    const meters = unit * placed.fxScale;
+    // Sizes (and where particles start) in the effect's FX scale; how they move in the game's units
+    const meters = unit;
+    const sized = unit * placed.fxScale;
     const color = new THREE.Color(...(system.color === 'primary' ? placed.primary : placed.secondary));
 
     const most = system.emitters.reduce((n, e) => n + Math.ceil(e.rate * Math.max(system.lifespan.min, system.lifespan.max)) + 2, 0);
@@ -246,20 +253,21 @@ export function gameEffects(THREE: Three, effects: GameEffects, load: (url: stri
     const eye = new THREE.Vector3();
     mesh.onBeforeRender = (_renderer, _scene, camera: Camera) => {
       camera.getWorldPosition(eye);
-      // Beyond the distance the game drops it at (its lod, in the effect's own scale): nothing
-      if (eye.distanceTo(origin) / meters > system.lodDropDistance) {
+      // Beyond the distance the game drops it at (its lod; INFERRED: in the effect's FX scale, as the game's pictures
+      // show the waterfall from far beyond its unscaled 20 units): nothing
+      if (eye.distanceTo(origin) / sized > system.lodDropDistance) {
         geometry.instanceCount = 0;
         return;
       }
-      const live = particlesOf(system, clock(), effects.gravity, down);
+      const live = particlesOf(system, clock(), effects.gravity, down, placed.fxScale);
       let count = 0;
       for (const particle of live) {
         if (count >= most) break;
         const [x, y, z] = particle.at;
         where.copy(origin).addScaledVector(up, x * meters).addScaledVector(across, y * meters).addScaledVector(third, z * meters);
-        const fade = fadeAt(system.fades, where.distanceTo(eye) / meters);
+        const fade = fadeAt(system.fades, where.distanceTo(eye) / sized);
         const emitter = system.emitters[particle.emitter];
-        const size = value(system.size, 1, particle.age, particle.seed, 20) * value(emitter.scale ?? system.scale, 1, particle.age, particle.seed, 21) * meters;
+        const size = value(system.size, 1, particle.age, particle.seed, 20) * value(emitter.scale ?? system.scale, 1, particle.age, particle.seed, 21) * sized;
         const alpha = value(system.alpha, 1, particle.age, particle.seed, 22) * (system.alpha2 ?? 1) * fade;
         if (alpha <= 0 || size <= 0) continue;
         const shade = system.tint ? random(particle.seed, 23) : 0;
