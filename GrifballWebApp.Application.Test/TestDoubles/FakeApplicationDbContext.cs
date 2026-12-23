@@ -172,6 +172,7 @@ internal sealed class FakeApplicationDbContext :
         builder.ApplyConfiguration(new MatchReplayConfiguration());
         builder.ApplyConfiguration(new MapCourtModelConfiguration());
         builder.ApplyConfiguration(new MapInfoConfiguration());
+        builder.ApplyConfiguration(new ModeInfoConfiguration());
         builder.ApplyConfiguration(new MapCourtModelFileConfiguration());
         builder.ApplyConfiguration(new MapFileConfiguration());
         builder.ApplyConfiguration(new SpartanClipsConfiguration());
