@@ -55,7 +55,7 @@ public class CourtModelQueueService
     {
         var queue = await CourtModelQueue.ReadAsync(_context, _recipe.Current, _time.GetUtcNow().UtcDateTime, ct);
         var names = await _context.MapInfos.AsNoTracking().Where(m => m.Name != null)
-            .ToDictionaryAsync(m => (m.MapAssetID, m.MapVersionID), m => m.Name, ct);
+            .ToDictionaryAsync(m => (m.AssetID, m.VersionID), m => m.Name, ct);
         var position = 0;
         return [.. queue.Select(e => new CourtModelQueueItemDto
         {
