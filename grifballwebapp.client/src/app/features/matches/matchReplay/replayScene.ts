@@ -881,9 +881,6 @@ export const createReplayScene = async (
       const placedEffects = readGameEffects(environment);
       const effects = placedEffects ? gameEffects(THREE, placedEffects, url => textures.load(url), undefined, 2 ** GAME_EXPOSURE_EV) : null;
       if (effects) model.add(effects.group);
-      // The map's own lights, against the sun as in the game (those with something of the court's in their reach)
-      const mapLights = gameLights(THREE, environment, GAME_SUN_INTENSITY / GAME_SUN_VALUE, model);
-      if (mapLights) model.add(mapLights);
       // The game's atmospheric fog over the court, through the sky's own tables
       const fog = GAME_FOG_ACTIVE ? readGameFog(environment) : null;
       const fogged = fog ? { uniforms: gameFogUniforms(THREE, (built.mesh.material as InstanceType<Three['ShaderMaterial']>).uniforms, fog, replay.floor * metersPerFoot, 2 ** GAME_EXPOSURE_EV), ready: new WeakSet<Material>() } : null;
@@ -918,7 +915,6 @@ export const createReplayScene = async (
           beams?.dispose();
           effects?.group.removeFromParent();
           effects?.dispose();
-          mapLights?.removeFromParent();
           if (fogging === fogged) fogging = null;
           pass.dispose();
           if (display === pass) display = null;
@@ -927,10 +923,14 @@ export const createReplayScene = async (
       sun.position.copy(sunInScene(THREE, settings.sun).multiplyScalar(span * SUN_DISTANCE_SPANS)).add(middle);
       const shading = castShadows(model, sun, middle);
       cascades = shading;
+      // The map's own lights, against the sun as in the game: after the cascades, which put their own light shader back
+      const mapLights = gameLights(THREE, environment, GAME_SUN_INTENSITY / GAME_SUN_VALUE, model);
+      if (mapLights) model.add(mapLights);
       const before = sky;
       sky = {
         dispose: () => {
           before?.dispose();
+          mapLights?.removeFromParent();
           shading?.csm.remove();
           shading?.csm.dispose();
           if (cascades === shading) cascades = null;
