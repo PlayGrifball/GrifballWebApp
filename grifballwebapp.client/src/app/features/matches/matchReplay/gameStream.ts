@@ -116,7 +116,7 @@ export function readGameStream(raw: unknown): GameStream | null {
 const words = (base64: string): Uint16Array => {
   const text = atob(base64);
   const out = new Uint16Array(text.length >> 1);
-  for (let i = 0; i < out.length; i++) out[i] = text.charCodeAt(2 * i) | (text.charCodeAt(2 * i + 1) << 8);
+  for (let i = 0; i < out.length; i++) out[i] = (text.codePointAt(2 * i) ?? 0) | ((text.codePointAt(2 * i + 1) ?? 0) << 8);
   return out;
 };
 
