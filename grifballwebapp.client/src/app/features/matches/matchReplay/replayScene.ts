@@ -890,10 +890,11 @@ export const createReplayScene = async (
       made = gameDisplayPass(THREE, renderer as DisplayRenderer, shown, GAME_EXPOSURE_EV);
       const built = gameSkyMesh(THREE, renderer as SkyRenderer, settings, replay.floor * metersPerFoot);
       scene.add(built.mesh);
-      const sights = gameSights(model, environment);
       // The game's atmospheric fog over the court, through the sky's own tables
       const fog = GAME_FOG_ACTIVE ? readGameFog(environment) : null;
       const fogged = fog ? { uniforms: gameFogUniforms(THREE, (built.mesh.material as InstanceType<Three['ShaderMaterial']>).uniforms, fog, replay.floor * metersPerFoot, 1), ready: new WeakSet<Material>() } : null;
+      // After the fog's uniforms: the beacons' fogged systems read them (their own shaders, not the lit materials below)
+      const sights = gameSights(model, environment, fogged?.uniforms ?? null);
       if (fogged) withGameFog(model, fogged.uniforms, fogged.ready);
       fogging = fogged;
       // The court lit as the game lights it (GAME_LIGHT_SCALE): the game's sky light on every lit material, no white
@@ -957,16 +958,17 @@ export const createReplayScene = async (
    * What a court's file places with the game's sky, each when the file carries it: the sky dome's stars beside the sky,
    * and in the court file's own axes (the model's) the Forge beacons' effect, the map's other effects (its waterfall)
    * and the waterfall's streaks (the map's energy stream). All in the game's own units: the display pass takes the
-   * camera's exposure for the whole frame. Gives what takes them away again.
+   * camera's exposure for the whole frame. `fog` is the scene's fog, when it has one: the beacons' fogged systems take
+   * it. Gives what takes them away again.
    */
-  const gameSights = (model: Object3D, environment: unknown): (() => void) => {
+  const gameSights = (model: Object3D, environment: unknown, fog: Record<string, { value: unknown }> | null): (() => void) => {
     const textures = new THREE.TextureLoader();
     const load = (url: string) => textures.load(url);
     const starSphere = readGameStars(environment);
     const stars = starSphere ? gameStarsMesh(THREE, starSphere, load, 1, starsView(environment)) : null;
     if (stars) scene.add(stars.mesh);
     const effect = readGameBeams(environment);
-    const beams = effect ? gameBeams(THREE, effect, load, undefined, 1) : null;
+    const beams = effect ? gameBeams(THREE, effect, load, undefined, 1, fog) : null;
     if (beams) model.add(beams.group);
     const placedEffects = readGameEffects(environment);
     const effects = placedEffects ? gameEffects(THREE, placedEffects, load, undefined, 1) : null;
