@@ -17,6 +17,7 @@ import { gameCubemapUniforms, globalSurroundings, readGameCubemap, showCubemap, 
 import { gameCloudUniforms, readGameCloudShadows, withGameCloudShadows } from './gameCloudShadows';
 import { gameStream, readGameStream } from './gameStream';
 import { AoRenderer, GameAo, gameAo } from './gameAo';
+import { GameWater, gameWater, readGameWater, WaterRenderer } from './gameWater';
 import { gameLights } from './gameLights';
 import { gameAmbientUniforms, readGameAmbient, withGameAmbient } from './gameAmbient';
 import { gameDiffuseUniforms, withGameDiffuse, withGameDiffuseChunk } from './gameDiffuse';
@@ -285,6 +286,8 @@ export const createReplayScene = async (
   let display: GameDisplayPass | null = null;
   /** The game's contact shading, with the game's sky (null without it). */
   let occlusion: GameAo | null = null;
+  /** The court's water drawn as the game's shader draws it (gameWater.ts), when its file carries it. */
+  let water: GameWater | null = null;
 
   const { minX, minY, maxX, maxY } = replay.bounds;
   const [left, , near] = toScene(replay, minX, minY, null);
@@ -596,6 +599,19 @@ export const createReplayScene = async (
     if (mirrored) withGameReflectionVolume(THREE, scene, mirrored.uniforms, mirrored.ready);
     if (diffusing) withGameDiffuse(scene, diffusing.uniforms, diffusing.ready);
   };
+  /**
+   * Draws the scene into the display pass (or the canvas): the contact shading first, then the frame. A court with
+   * water (gameWater.ts) is drawn in the water's two steps, and its contact shading's depth without the water: the
+   * water reads what lies under it there.
+   */
+  const drawCourt = () => {
+    const lake = water, shade = occlusion;
+    if (lake && shade) lake.without(() => shade.draw(scene, camera));
+    else shade?.draw(scene, camera);
+    display?.begin();
+    if (lake) lake.draw(scene, camera, display && shade ? { color: display.target.texture, depth: shade.depth, width: display.target.width, height: display.target.height } : null);
+    else renderer.render(scene, camera);
+  };
   const frame = () => {
     const now = performance.now();
     // A stalled frame (a hidden tab) does not fling the camera
@@ -611,9 +627,7 @@ export const createReplayScene = async (
       if (++cascadeFrames % 60 === 0) joinNewcomers(cascades);
       cascades.csm.update();
     }
-    occlusion?.draw(scene, camera);
-    display?.begin();
-    renderer.render(scene, camera);
+    drawCourt();
     if (mode === 'first') {
       lightArms();
       firstPerson.draw(renderer, camera);
@@ -1181,7 +1195,13 @@ export const createReplayScene = async (
     for (const ready of [...joined, shading?.ready]) for (const material of far.materials) ready?.add(material);
     const shade = gameAo(THREE, renderer);
     occlusion = shade;
+    // After the fog and every other join: the water's shader takes the material's fog by pixel
+    const settings = readGameWater(model.userData['environment']);
+    const lake = settings ? gameWater(THREE, drawing.renderer as unknown as WaterRenderer, model, settings, url => new THREE.TextureLoader().load(url)) : null;
+    water = lake;
     return () => {
+      lake?.dispose();
+      if (water === lake) water = null;
       mapLights?.removeFromParent();
       shading?.csm.remove();
       shading?.csm.dispose();

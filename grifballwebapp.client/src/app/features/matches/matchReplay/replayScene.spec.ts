@@ -4,6 +4,7 @@ import { DEFAULT_HUD_COLORS } from '@shared/charts/hudColors';
 import { testDisplay } from './gameDisplay.testing';
 import { AMBIENT_PATCH, GAME_SKY_REACH } from './gameAmbient';
 import { AO_PATCH } from './gameAo';
+import { WATER_FIELDS, WATER_PATCH, WATER_PICTURES } from './gameWater';
 import { FAR_DEPTH } from './gameFar';
 import { FOG_PATCH } from './gameFog';
 import { DIFFUSE_GLSL, DIFFUSE_CHUNK, DIFFUSE_PATCH } from './gameDiffuse';
@@ -1716,6 +1717,40 @@ describe('with the game\'s own clips', () => {
     expect(await scene.court(triangle)).toBeTrue();
     draw(0);
     expect(frames[frames.length - 1]).toEqual({ scene: null, display: undefined });
+    scene.dispose();
+  });
+
+  it('draws a court whose file carries its water in the water\'s two steps, its contact shading without the water', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    // The triangle as a lake: its material named as the file's water names it
+    const gltf = JSON.parse(atob(triangle.split(',')[1]));
+    gltf.materials = [{ name: 'lake' }];
+    gltf.meshes[0].primitives[0].material = 0;
+    const values = Object.fromEntries(Object.entries(WATER_FIELDS).map(([field, count]) => [field, new Array(count).fill(0.5)]));
+    const water = { unitMeters: 3.048, curves: { noise: 'srgb' }, surfaces: [{ material: 'lake', values, pictures: Object.fromEntries(WATER_PICTURES.map(name => [name, 'data:image/png;base64,iVBORw0KGgo='])) }] };
+    gltf.scenes[0].extras = { environment: { ...gameSkyEnvironment, water } };
+    expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
+    const lake = named('real-court').getObjectByProperty('isMesh', true) as unknown as { layers: { mask: number }, material: { customProgramCacheKey(): string } };
+    expect(lake.material.customProgramCacheKey()).toContain(WATER_PATCH);
+    // Never joined to the contact shading: its depth is drawn without the water
+    expect(lake.material.customProgramCacheKey()).not.toContain(AO_PATCH);
+
+    const before = frames.length;
+    draw(0);
+
+    // The contact shading's depth, then the two steps into the display pass's target, which is then shown
+    const drawn = frames.slice(before);
+    expect(drawn).toHaveSize(3);
+    expect(drawn[1].scene).toBe(drawn[2].scene);
+    expect(drawn[1].scene).toEqual(jasmine.objectContaining({ isWebGLRenderTarget: true, width: 800, height: 450 }));
+    expect(drawn[0].scene).not.toBe(drawn[1].scene);
+    expect(lake.layers.mask).toBe(1);
+    // The court gone, the frame is drawn in one step again
+    expect(await scene.court(triangle)).toBeTrue();
+    const after = frames.length;
+    draw(0);
+    expect(frames.length - after).toBe(1);
     scene.dispose();
   });
 
