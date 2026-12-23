@@ -200,6 +200,18 @@ describe('gameBeams', () => {
     beams.dispose();
   });
 
+  it('draws a sprite system that names no picture through the spark\'s', async () => {
+    const THREE = await import('three');
+    const read = readGameBeams(environment) as GameBeams;
+    const asked: string[] = [];
+    const beams = gameBeams(THREE, { ...read, pictures: { ...read.pictures, spark: 'spark.png' }, systems: [{ ...glow, name: 'bare', pixel: {} }] },
+      url => { asked.push(url); return new THREE.Texture(); }, () => 0.5);
+    expect(asked).toEqual(['spark.png']);
+    const material = (beams.group.getObjectByName('game-beam-bare') as InstanceType<typeof THREE.Mesh>).material as InstanceType<typeof THREE.ShaderMaterial>;
+    expect(material.uniforms['redOnly'].value).toBe(0);
+    beams.dispose();
+  });
+
   it('fades a particle by its depth from the camera as the game\'s vertex shader does: in over the near range, out over the far range up to the cutoff', () => {
     // The glows and the ball (far range 140, cutoff 160): from the court, 93 to 102 units deep, under half their light
     const glows = { nearCutoff: 0.5, nearRange: 1, farRange: 140, farCutoff: 160 };

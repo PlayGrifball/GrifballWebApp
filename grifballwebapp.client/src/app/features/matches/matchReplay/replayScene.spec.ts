@@ -1493,6 +1493,45 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
+  it('gives what comes into the scene after the court its reflection volume too', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    mirrors = true;
+    const THREE = await import('three');
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    expect(await scene.court(withEnvironment({ ...gameSkyEnvironment, reflectionVolumes: [slab] }))).toBeTrue();
+    const court = draw(0).scene.getObjectByName('real-court')!;
+    // A lit piece that was not there when the court was lit: its shader reads no volume yet
+    const late = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial());
+    draw(0).scene.add(late);
+    expect(volumeOf(late)!['gameVolumeOn']).toBeUndefined();
+
+    // Within sixty drawn frames it joins: the same uniforms as the court's pieces, so the one cubemap shows on both
+    for (let frames = 0; frames < 60; frames++) draw();
+    expect(volumeOf(late)!['gameVolumeOn']).toBe(volumeOf(court)!['gameVolumeOn']);
+    expect(volumeOf(late)!['gameVolumeMap']).toBe(volumeOf(court)!['gameVolumeMap']);
+    scene.dispose();
+  });
+
+  it('keeps the room\'s reflections, and mirrors no volume, when the graphics cannot draw surroundings', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const plain: FakeGraphics['graphics'] = async (three, canvas) => ({ ...await targets()(three, canvas), environmentOf: undefined });
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), plain);
+    const room = draw(0).scene.environment;
+
+    expect(await scene.court(withEnvironment({ ...gameSkyEnvironment, reflectionVolumes: [slab] }))).toBeTrue();
+
+    // The game's sky is drawn and back in the scene; no picture of it was made, so the reflections stay the room's
+    expect(gameSkyOf()).toBeDefined();
+    expect(skyLights).toEqual([]);
+    expect(draw(0).scene.environment).toBe(room);
+    expect(draw(0).scene.environmentIntensity).toBe(GAME_SKY_REFLECTION);
+    // And the file's reflection volume is left alone: no cubemap to draw it with
+    for (let frame = 0; frame < VOLUME_AFTER_FRAMES + 3; frame++) draw();
+    expect(skyLights).toEqual([]);
+    expect(volumeOf(draw(0).scene.getObjectByName('real-court')!)?.['gameVolumeOn']).toBeUndefined();
+    scene.dispose();
+  });
+
   it('lights the court as the game does behind its sky: the sky\'s picture for the reflections, no white hemisphere, the map\'s sun in the game\'s units; the room\'s light back without it', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(1600);
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
