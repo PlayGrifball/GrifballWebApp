@@ -4,6 +4,7 @@ import { HudColors } from '@shared/charts/hudColors';
 import { gameSkyMesh, readGameSky, SkyRenderer, sunInScene } from './gameSky';
 import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, readGameDisplay } from './gameDisplay';
 import { gameBeams, readGameBeams } from './gameBeams';
+import { gameEffects, readGameEffects } from './gameEffects';
 import { applyEnergySwords, applyHardLights, applyInfiniteCoatings, boundsOf, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
 import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
@@ -869,6 +870,10 @@ export const createReplayScene = async (
       const textures = new THREE.TextureLoader();
       const beams = effect ? gameBeams(THREE, effect, url => textures.load(url), undefined, 2 ** GAME_EXPOSURE_EV) : null;
       if (beams) model.add(beams.group);
+      // The map's other effects (its waterfall), as the game plays them
+      const placedEffects = readGameEffects(environment);
+      const effects = placedEffects ? gameEffects(THREE, placedEffects, url => textures.load(url), undefined, 2 ** GAME_EXPOSURE_EV) : null;
+      if (effects) model.add(effects.group);
       // The court lit as the game lights it: the sky's own light from all round in place of the room's, no white
       // hemisphere, the map's sun (all MEASURED, see GAME_SUN_INTENSITY)
       const holder = new THREE.Scene();
@@ -896,6 +901,8 @@ export const createReplayScene = async (
           hemisphere.intensity = HEMISPHERE_INTENSITY;
           beams?.group.removeFromParent();
           beams?.dispose();
+          effects?.group.removeFromParent();
+          effects?.dispose();
           pass.dispose();
           if (display === pass) display = null;
         },

@@ -28,8 +28,9 @@ export interface GameFunction {
   of: 'age' | 'system' | 'random';
   clamp?: boolean;
   segments?: Segment[];
-  /** A ranged property: lerp(fB(x), fA(x), the particle's random number). */
+  /** A ranged property: lerp(fB(x), fA(x), the particle's random number, or its age when `rangeOf` says so). */
   ranged?: boolean;
+  rangeOf?: 'random' | 'age';
   fA?: Segment[];
   fB?: Segment[];
 }
@@ -49,7 +50,7 @@ export function gameFunction(f: GameFunction, inputs: Inputs): number {
   let v: number;
   if (f.ranged && f.fA && f.fB) {
     const b = segmentAt(f.fB, x), a = segmentAt(f.fA, x);
-    v = b + (a - b) * inputs.random;
+    v = b + (a - b) * (f.rangeOf === 'age' ? x : inputs.random);
   } else {
     v = segmentAt(f.segments ?? [[1, 0, 0, 0, 0]], x);
   }
