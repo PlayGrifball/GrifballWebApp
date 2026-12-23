@@ -13,7 +13,7 @@ import { gameStream, readGameStream } from './gameStream';
 import { AoRenderer, GameAo, gameAo } from './gameAo';
 import { gameLights } from './gameLights';
 import { gameAmbientUniforms, readGameAmbient, withGameAmbient } from './gameAmbient';
-import { applyEnergySwords, applyHardLights, applyInfiniteCoatings, boundsOf, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
+import { applyEnergySwords, applyHardLights, applyInfiniteCoatings, boundsOf, hardLightSort, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
 import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
 import { Gait, gaitAt } from './replayGait';
@@ -303,6 +303,8 @@ export const createReplayScene = async (
     // game's display transform they take the game's camera exposure, as the game's shader does
     const throughGame = readGameDisplay(gltf.scene.userData['environment']) !== null;
     await applyHardLights(THREE, gltf.scene, texture, log, undefined, throughGame ? GAME_HARD_LIGHT : undefined);
+    // Their light over the glass panes inside them, as the game shows it (three.js's own order for everything else)
+    (drawing.renderer as unknown as { setTransparentSort?: (order: typeof hardLightSort) => void }).setTransparentSort?.(hardLightSort);
   };
 
   // Through a player's eyes, their own arms, drawn over the court and lit as it is (its sky's light and its sun)

@@ -1,5 +1,5 @@
 import { webgl } from '@shared/testing/spartanModels';
-import { applyHardLights, HARD_LIGHT_EXTENSION, HARD_LIGHT_EXPOSURE, HARD_LIGHT_FIELDS, HARD_LIGHT_SLOTS, HardLightExtension, LIGHT_BEAM_SLOTS } from './hardLight';
+import { applyHardLights, HARD_LIGHT_EXTENSION, HARD_LIGHT_EXPOSURE, HARD_LIGHT_FIELDS, HARD_LIGHT_SLOTS, HARD_LIGHT_SORT_BIAS, HardLightExtension, hardLightSort, LIGHT_BEAM_SLOTS, SortedDraw } from './hardLight';
 
 describe('applyHardLights', () => {
   // As the render service writes them: a panel's hard light read through sets 0, 1 and 2, its six pictures 0..5; a beam
@@ -55,7 +55,9 @@ describe('applyHardLights', () => {
     expect(u['Density_Add'].value).toBe(0);
     expect(Object.keys(HARD_LIGHT_FIELDS).every(name => name in u)).toBeTrue();
     expect(u['hlExposure'].value).toBe(HARD_LIGHT_EXPOSURE);
-    expect((u['hlPattern'].value as InstanceType<typeof THREE.Texture>).colorSpace).toBe(THREE.NoColorSpace);
+    // Each picture in its bitmap tag's curve: the game samples the sRGB ones as linear light, the distortion as it is
+    const spaces = ['hlPattern', 'hlCircuits', 'hlEnergy', 'hlUvd', 'hlEdgeNoise', 'hlBorder'].map(name => (u[name].value as InstanceType<typeof THREE.Texture>).colorSpace);
+    expect(spaces).toEqual([THREE.SRGBColorSpace, THREE.SRGBColorSpace, THREE.SRGBColorSpace, THREE.NoColorSpace, THREE.SRGBColorSpace, THREE.SRGBColorSpace]);
     expect([...loaded].sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5]);
   });
 
@@ -75,7 +77,35 @@ describe('applyHardLights', () => {
     expect(uniformsOf(material)['diffuse_texture2_intensity'].value).toBe(100);
     expect(uniformsOf(material)['use_alpha_map_red'].value).toBe(1);
     expect(material.fragmentShader).toContain('fresnel_power');
+    // Its first picture, mask and alpha picture are sRGB in the game; its second picture and its distortion are linear
+    const spaces = ['hlDiffuse1', 'hlDiffuse2', 'hlMask', 'hlAlpha', 'hlUvd'].map(name => (uniformsOf(material)[name].value as InstanceType<typeof THREE.Texture>).colorSpace);
+    expect(spaces).toEqual([THREE.SRGBColorSpace, THREE.NoColorSpace, THREE.SRGBColorSpace, THREE.SRGBColorSpace, THREE.NoColorSpace]);
     expect([...loaded].sort((a, b) => a - b)).toEqual([6, 7, 8, 9, 10]);
+  });
+
+  describe('hardLightSort', () => {
+    const draw = (z: number, hardLight = false, more: Partial<SortedDraw> = {}): SortedDraw => ({ groupOrder: 0, renderOrder: 0, z, id: 1, material: { userData: hardLight ? { hardLight: true } : {} }, ...more });
+
+    it('draws a light bridge after the glass pane inside its panel, whichever of their middles is nearer', () => {
+      const pane = draw(20), bridge = draw(20.08, true);
+
+      expect([bridge, pane].sort(hardLightSort)).toEqual([pane, bridge]);
+      expect([draw(19.92, true), pane].sort(hardLightSort)[1].material.userData['hardLight']).toBeTrue();
+    });
+
+    it('keeps the farthest first for everything else, a far wall\'s light before a near pane', () => {
+      const farBridge = draw(60, true), nearPane = draw(20), beyond = draw(20 + HARD_LIGHT_SORT_BIAS + 0.1, true);
+
+      expect([nearPane, farBridge].sort(hardLightSort)).toEqual([farBridge, nearPane]);
+      expect([nearPane, beyond].sort(hardLightSort)).toEqual([beyond, nearPane]);
+      expect([draw(5), draw(9)].sort(hardLightSort).map(d => d.z)).toEqual([9, 5]);
+    });
+
+    it('keeps three.js\'s group and render orders first, and its order of two at one depth', () => {
+      expect([draw(1, false, { renderOrder: 1 }), draw(9, true)].sort(hardLightSort).map(d => d.z)).toEqual([9, 1]);
+      expect([draw(1, false, { groupOrder: 1 }), draw(9)].sort(hardLightSort).map(d => d.z)).toEqual([9, 1]);
+      expect([draw(4, false, { id: 7 }), draw(4, false, { id: 3 })].sort(hardLightSort).map(d => d.id)).toEqual([3, 7]);
+    });
   });
 
   it('moves the shared clock on as a panel is drawn', async () => {
