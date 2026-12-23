@@ -9,7 +9,7 @@ import { gameEffects, readGameEffects } from './gameEffects';
 import { keepFarMeshes } from './gameFar';
 import { joinShader } from './shaderPatch';
 import { fogTheSky, GAME_FOG_ACTIVE, gameFogUniforms, readGameFog, withGameFog } from './gameFog';
-import { gameStarsMesh, readGameStars, starsView } from './gameStars';
+import { gameStarsMesh, readGameStars, starsThroughFog, starsView } from './gameStars';
 import { gameStream, readGameStream } from './gameStream';
 import { AoRenderer, GameAo, gameAo } from './gameAo';
 import { gameLights } from './gameLights';
@@ -913,6 +913,8 @@ export const createReplayScene = async (
       const fog = GAME_FOG_ACTIVE ? readGameFog(environment) : null;
       const fogged = fog ? { uniforms: gameFogUniforms(THREE, (built.mesh.material as InstanceType<Three['ShaderMaterial']>).uniforms, fog, replay.floor * metersPerFoot, 1), ready: new WeakSet<Material>() } : null;
       if (fogged) withGameFog(model, fogged.uniforms, fogged.ready);
+      // The stars are behind the fog as the sky is: what of them it lets through
+      if (fogged && sights.stars) starsThroughFog(sights.stars, fogged.uniforms);
       fogging = fogged;
       // The court lit as the game lights it (GAME_LIGHT_SCALE): the game's sky light on every lit material, no white
       // hemisphere, the map's sun; the sky's own picture in place of the room's, for the reflections alone
@@ -947,7 +949,7 @@ export const createReplayScene = async (
           scene.environment = drawing.environment;
           scene.environmentIntensity = 1;
           hemisphere.intensity = HEMISPHERE_INTENSITY;
-          sights();
+          sights.remove();
           // What stays in the scene (a Spartan) keeps the shaders: the fog and the sky light switched off in them
           if (fogged) (fogged.uniforms.gameFogB.value as InstanceType<Three['Vector4']>).x = 0;
           if (fogging === fogged) fogging = null;
@@ -978,9 +980,10 @@ export const createReplayScene = async (
    * What a court's file places with the game's sky, each when the file carries it: the sky dome's stars beside the sky,
    * and in the court file's own axes (the model's) the Forge beacons' effect, the map's other effects (its waterfall)
    * and the waterfall's streaks (the map's energy stream). All in the game's own units: the display pass takes the
-   * camera's exposure for the whole frame. Gives what takes them away again.
+   * camera's exposure for the whole frame. Gives the stars' material (the fog covers them with the sky) and what takes
+   * them all away again.
    */
-  const gameSights = (model: Object3D, environment: unknown): (() => void) => {
+  const gameSights = (model: Object3D, environment: unknown): { stars: InstanceType<Three['ShaderMaterial']> | null, remove: () => void } => {
     const textures = new THREE.TextureLoader();
     const load = (url: string) => textures.load(url);
     const starSphere = readGameStars(environment);
@@ -995,7 +998,7 @@ export const createReplayScene = async (
     const placedStream = readGameStream(environment);
     const stream = placedStream ? gameStream(THREE, placedStream, load, undefined, 1) : null;
     if (stream) model.add(stream.group);
-    return () => {
+    return { stars: stars?.mesh.material ?? null, remove: () => {
       stars?.mesh.removeFromParent();
       stars?.dispose();
       beams?.group.removeFromParent();
@@ -1004,7 +1007,7 @@ export const createReplayScene = async (
       effects?.dispose();
       stream?.group.removeFromParent();
       stream?.dispose();
-    };
+    } };
   };
 
   /**
