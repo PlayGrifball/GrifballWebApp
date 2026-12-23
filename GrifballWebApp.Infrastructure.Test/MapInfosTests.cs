@@ -76,7 +76,7 @@ public class MapInfosTests : SqliteContextFixture
             Assert.That((info.Name, info.Description, info.Author), Is.EqualTo(("Grifball Court", "A court", "xuid(2533274800000001)")));
             Assert.That(info.AuthorXuid, Is.EqualTo(2533274800000001L));
             Assert.That((info.LatestVersionID, info.IsLatest), Is.EqualTo(((Guid?)Newer, (bool?)false)), "An older version than the map's latest");
-            Assert.That(info.WaypointUrl, Is.EqualTo("https://www.halowaypoint.com/halo-infinite/ugc/browse/maps/b529f70d-0989-4d74-b688-baf51ca20f60"));
+            Assert.That(info.WaypointUrl, Is.EqualTo("https://www.halowaypoint.com/halo-infinite/ugc/maps/b529f70d-0989-4d74-b688-baf51ca20f60"));
             Assert.That(info.ThumbnailUrl, Does.EndWith("/b529f70d-0989-4d74-b688-baf51ca20f60/f991948d-cf1e-4288-8ae7-7f3e64c88b74/images/thumbnail.jpg"));
         }
         await _halo.Received(1).HIUGCDiscoveryGetMap(Asset.ToString(), Version.ToString());

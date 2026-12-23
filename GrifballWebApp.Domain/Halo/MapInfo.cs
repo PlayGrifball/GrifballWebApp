@@ -20,7 +20,7 @@ public class MapInfo
     public const int MaxErrorLength = 500;
 
     /// <summary>Waypoint's page of a map, where players bookmark it to play it in the game.</summary>
-    public const string WaypointPage = "https://www.halowaypoint.com/halo-infinite/ugc/browse/maps/";
+    public const string WaypointPage = "https://www.halowaypoint.com/halo-infinite/ugc/maps/";
     /// <summary>Where Halo keeps a map version's pictures: <c>{asset}/{version}/images/thumbnail.jpg</c> (and hero, screenshot1...).</summary>
     public const string PicturesRoot = "https://blobs-infiniteugc.svc.halowaypoint.com/ugcstorage/map/";
 

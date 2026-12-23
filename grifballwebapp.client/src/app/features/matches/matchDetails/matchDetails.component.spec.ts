@@ -198,7 +198,7 @@ describe('MatchDetailsComponent', () => {
 
   it('names the map the match was played on, links its Waypoint page, and says when the version is not the latest', async () => {
     const map = { name: 'Grifball Court', description: 'A court', authorGamertag: 'Sgt Grif', isLatestVersion: false,
-      waypointUrl: 'https://www.halowaypoint.com/halo-infinite/ugc/browse/maps/b529f70d-0989-4d74-b688-baf51ca20f60',
+      waypointUrl: 'https://www.halowaypoint.com/halo-infinite/ugc/maps/b529f70d-0989-4d74-b688-baf51ca20f60',
       thumbnailUrl: 'https://blobs-infiniteugc.svc.halowaypoint.com/ugcstorage/map/b529f70d-0989-4d74-b688-baf51ca20f60/f991948d-cf1e-4288-8ae7-7f3e64c88b74/images/thumbnail.jpg' };
     httpMock.expectOne(URL).flush(apiMatch({ replay: { format: 1, decodedAt: '2026-10-30T23:40:00Z', court: null,
       mapAssetID: 'b529f70d-0989-4d74-b688-baf51ca20f60', mapVersionID: 'f991948d-cf1e-4288-8ae7-7f3e64c88b74', hasCourtModel: false, map } }));
