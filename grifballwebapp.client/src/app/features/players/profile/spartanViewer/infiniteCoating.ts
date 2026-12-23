@@ -59,13 +59,6 @@ export interface CoatingExtension {
   scratchClip?: number; grungeClip?: number;
 }
 
-/**
- * A Forge block's roughness as the game's shader works it out: pattern blue x rm_white + rm_black (shbc 1172209746,
- * %949..%955: exact). That the two registers hold the swatch's roughness_white and roughness_black as they are is
- * inferred (the CPU's fill is not read): until that is measured the range stays between black and white, as before.
- */
-export const FORGE_ROUGHNESS_REGISTERS = false;
-
 export const coatingDeclarations = /* glsl */ `
 uniform sampler2D cAsg, cMask0, cMask1, cBaseNormal;
 uniform highp sampler2DArray cGradients, cNormals;
@@ -80,7 +73,7 @@ uniform vec4 cExtra[${ZONES}]; // scratch metallic, scratch roughness, emissive 
 uniform float cForge;          // 1: a court's Forge block, drawn as the game's Forge layered shader does
 uniform vec2 cClip;            // scratch_clip, grunge_clip, each / 255
 uniform vec4 cForgeSlot[${ZONES}];    // forge_layer_opacity, ior, albedo tint spec, normal_blend
-uniform vec4 cForgeScratch[${ZONES}]; // scratch ior, scratch albedo tint spec, color_blend, roughness: 1 = the registers' sum
+uniform vec3 cForgeScratch[${ZONES}]; // scratch ior, scratch albedo tint spec, color_blend
 
 // better_uv_scaling: the part's UV0 (Blender's orientation, v up) scaled by its texel density and the swatch's own
 // scale, moved by the material offset
@@ -197,8 +190,8 @@ Coating forge(vec2 uv, vec2 tiles) {
     vec2 d = forgeXy(swatch(cNormals, swatchUv(blender, cScale[k].zw), cLayers[k].y).rgb) * cGlobal.w;
     float share = g.g * cForgeSlot[k].x * cExtra[k].w * (k == 0 ? 1.0 : mask[max(k - 1, 0)]);
     vec3 ramp = coatingRamp(g.r, cTop[k], cMid[k], cBot[k]);
-    float range = mix(mix(cSpec[k].y, cSpec[k].z, g.b), g.b * cSpec[k].z + cSpec[k].y, cForgeScratch[k].w);
-    float rough = range * (cSpec[k].x / 4.0);
+    // The shader's pattern blue x rm_white + rm_black: the game fills them with white - black and black
+    float rough = mix(cSpec[k].y, cSpec[k].z, g.b) * (cSpec[k].x / 4.0);
     if (k == 0) {
       c = ramp * share * cForgeScratch[k].z;
       n = d * share;
@@ -221,7 +214,7 @@ Coating forge(vec2 uv, vec2 tiles) {
   vec4 gg = swatch(cGradients, swatchUv(own, cScale[7].xy), cLayers[7].x);
   vec2 gd = forgeXy(swatch(cNormals, swatchUv(own, cScale[7].zw), cLayers[7].y).rgb) * cGlobal.w;
   float grime = gg.g * grungeMask * cExtra[7].w;
-  r = mix(r, mix(mix(cSpec[7].y, cSpec[7].z, gg.b), gg.b * cSpec[7].z + cSpec[7].y, cForgeScratch[7].w), grime);
+  r = mix(r, mix(cSpec[7].y, cSpec[7].z, gg.b), grime);
   m = mix(m, cSpec[7].w, grime); f = mix(f, cForgeSlot[7].y, grime); t = mix(t, cForgeSlot[7].z, grime);
   n += (gd + vec2(dFdx(asg.b), dFdy(asg.b))) * grime;
   // The glow: the slots' amounts by their shares, off where scratched or under grime, in the color before the grime
@@ -309,7 +302,7 @@ export const coatingUniforms = (
     cClip: { value: new THREE.Vector2((ext.scratchClip ?? 255) / 255, (ext.grungeClip ?? 255) / 255) },
     // The shader's defaults (shdv -611533125): layer opacity 1, ior 0.04, albedo tint spec 0, color and normal blend on
     cForgeSlot: { value: each(z => new THREE.Vector4(z?.layerOpacity ?? 1, z?.ior ?? 0.04, z?.albedoTintSpec ?? 0, (z?.normalBlend ?? true) ? 1 : 0)) },
-    cForgeScratch: { value: each(z => new THREE.Vector4(z?.scratchIor ?? 0.04, z?.scratchAlbedoTintSpec ?? 0, (z?.colorBlend ?? true) ? 1 : 0, FORGE_ROUGHNESS_REGISTERS ? 1 : 0)) },
+    cForgeScratch: { value: each(z => new THREE.Vector3(z?.scratchIor ?? 0.04, z?.scratchAlbedoTintSpec ?? 0, (z?.colorBlend ?? true) ? 1 : 0)) },
     cLayers: { value: each(z => new THREE.Vector2(layers.gradients.get(z?.gradient ?? -1) ?? 0, layers.normals.get(z?.normal ?? -1) ?? 0)) },
     cScale: { value: each(z => new THREE.Vector4(...(z?.gradientScale ?? [1, 1]), ...(z?.normalScale ?? [1, 1]))) },
     cTop: { value: each(z => new THREE.Vector3(...triple(z?.top))) },

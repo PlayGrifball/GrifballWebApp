@@ -1,6 +1,6 @@
 import { webgl } from '@shared/testing/spartanModels';
 import { releaseModel } from './spartanScene';
-import { applyInfiniteCoatings, arraySide, coatingDeclarations, coatingNormal, CoatingExtension, CoatingZone, FORGE_ROUGHNESS_REGISTERS, forgeBlock, INFINITE_COATING_EXTENSION, patchCoatingShader, pictureArray, SWATCH_SIDE, ZONES } from './infiniteCoating';
+import { applyInfiniteCoatings, arraySide, coatingDeclarations, coatingNormal, CoatingExtension, CoatingZone, forgeBlock, INFINITE_COATING_EXTENSION, patchCoatingShader, pictureArray, SWATCH_SIDE, ZONES } from './infiniteCoating';
 
 describe('applyInfiniteCoatings', () => {
   const zone = (gradient: number, normal: number, changes: Partial<CoatingZone> = {}): CoatingZone => ({
@@ -305,7 +305,7 @@ describe('applyInfiniteCoatings', () => {
 
       // layer opacity 1, ior 0.04, albedo tint spec 0, normal blend on; scratch ior 0.04, tint 0, color blend on
       expect(numbers(coated.material, 'cForgeSlot')[0]).toEqual([1, 0.04, 0, 1]);
-      expect(numbers(coated.material, 'cForgeScratch')[0]).toEqual([0.04, 0, 1, FORGE_ROUGHNESS_REGISTERS ? 1 : 0]);
+      expect(numbers(coated.material, 'cForgeScratch')[0]).toEqual([0.04, 0, 1]);
       // scratch_clip and grunge_clip 255: the ASG picture's scratches and grime cut in over its whole range
       expect((uniformsOf(coated.material)['cClip'].value as { toArray(): number[] }).toArray()).toEqual([1, 1]);
     });
@@ -315,12 +315,17 @@ describe('applyInfiniteCoatings', () => {
       const { coated } = await setup(block({ zones, scratchClip: 51, grungeClip: 102 }));
 
       expect(numbers(coated.material, 'cForgeSlot')[0]).toEqual([0.75, 0, 0.5, 0]);
-      expect(numbers(coated.material, 'cForgeScratch')[0].slice(0, 3)).toEqual([0.02, 0.25, 0]);
+      expect(numbers(coated.material, 'cForgeScratch')[0]).toEqual([0.02, 0.25, 0]);
       expect((uniformsOf(coated.material)['cClip'].value as { toArray(): number[] }).toArray()).toEqual([0.2, 0.4]);
     });
 
     it('layers the slots by their pattern\'s green, their layer opacity and their mask, the base by the first two', () => {
       expect(coatingDeclarations).toContain('float share = g.g * cForgeSlot[k].x * cExtra[k].w * (k == 0 ? 1.0 : mask[max(k - 1, 0)]);');
+    });
+
+    it('runs a slot\'s and the grime\'s roughness from black to white by the pattern\'s blue, as the game fills its registers', () => {
+      expect(coatingDeclarations).toContain('float rough = mix(cSpec[k].y, cSpec[k].z, g.b) * (cSpec[k].x / 4.0);');
+      expect(coatingDeclarations).toContain('r = mix(r, mix(cSpec[7].y, cSpec[7].z, gg.b), grime);');
     });
 
     it('adds a slot\'s normal to the last, or goes over it where its normal blend is off', () => {
