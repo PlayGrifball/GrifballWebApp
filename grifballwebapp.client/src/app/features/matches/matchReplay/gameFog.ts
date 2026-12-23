@@ -32,12 +32,21 @@ export interface GameFogSettings {
   falloffPower: number;
 }
 
-/** The level template's fog settings the map does not set (dwsg -760765905). */
+/** The level template's fog settings the map does not set: EXACT, its dwsg (-760765905) as the game copies it into the
+ * view's constants (0x140a7c828), which takes a fake-inscattering distance of 0 as 0.1. */
 export const LEVEL_FOG = {
   mieFadeDistance: 20000, mieStrength: 400, fakeInscatteringIntensity: 1, fakeInscatteringExtinction: 0.25,
-  fakeInscatteringDistance: 0, fakeInscatteringColor: [0.35153, 0.56471, 0.84687] as Triple,
+  fakeInscatteringDistance: 0.1, fakeInscatteringColor: [0.35153, 0.56471, 0.84687] as Triple,
   falloffStartUp: 0, falloffStartDown: 0, falloffPower: 1,
 };
+
+/**
+ * Whether the court is drawn through the fog. The game runs it only while a per-view flag is on
+ * (is_sky_scattering_active, from the view's spec settings at run time: not in any file), and with this map's settings
+ * it would fog the whole map; the game's pictures of the map show almost none. Off until the game's own pictures of
+ * this map's version say otherwise.
+ */
+export const GAME_FOG_ACTIVE = false;
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 

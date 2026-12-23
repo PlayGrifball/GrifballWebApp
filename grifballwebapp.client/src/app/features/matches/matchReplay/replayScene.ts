@@ -5,7 +5,7 @@ import { gameSkyMesh, readGameSky, SkyRenderer, sunInScene } from './gameSky';
 import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, readGameDisplay } from './gameDisplay';
 import { gameBeams, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
-import { gameFogUniforms, readGameFog, withGameFog } from './gameFog';
+import { GAME_FOG_ACTIVE, gameFogUniforms, readGameFog, withGameFog } from './gameFog';
 import { applyEnergySwords, applyHardLights, applyInfiniteCoatings, boundsOf, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
 import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
@@ -881,7 +881,7 @@ export const createReplayScene = async (
       const effects = placedEffects ? gameEffects(THREE, placedEffects, url => textures.load(url), undefined, 2 ** GAME_EXPOSURE_EV) : null;
       if (effects) model.add(effects.group);
       // The game's atmospheric fog over the court, through the sky's own tables
-      const fog = readGameFog(environment);
+      const fog = GAME_FOG_ACTIVE ? readGameFog(environment) : null;
       const fogged = fog ? { uniforms: gameFogUniforms(THREE, (built.mesh.material as InstanceType<Three['ShaderMaterial']>).uniforms, fog, replay.floor * metersPerFoot, 2 ** GAME_EXPOSURE_EV), ready: new WeakSet<Material>() } : null;
       if (fogged) withGameFog(model, fogged.uniforms, fogged.ready);
       fogging = fogged;

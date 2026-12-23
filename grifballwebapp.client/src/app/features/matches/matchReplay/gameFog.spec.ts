@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FOG_VERTEX, gameFogUniforms, LEVEL_FOG, readGameFog, withGameFog } from './gameFog';
+import { FOG_VERTEX, GAME_FOG_ACTIVE, gameFogUniforms, LEVEL_FOG, readGameFog, withGameFog } from './gameFog';
 
 describe('gameFog', () => {
   const environment = {
@@ -13,6 +13,10 @@ describe('gameFog', () => {
     expect([fog.falloffEndUp, fog.falloffEndDown, fog.rayleighStrength, fog.inscatteringStrength]).toEqual([5, 5, 120, 0.5]);
     expect(fog.mieStrength).toBe(LEVEL_FOG.mieStrength);
     expect(fog.fakeInscatteringColor).toEqual(LEVEL_FOG.fakeInscatteringColor);
+    // The game takes a stored distance of 0 as 0.1
+    expect(fog.fakeInscatteringDistance).toBeCloseTo(0.1, 9);
+    // Not drawn until the game's own pictures say it shows
+    expect(GAME_FOG_ACTIVE).toBeFalse();
   });
 
   it('is null without the map\'s fog, or with any of its numbers missing', () => {
