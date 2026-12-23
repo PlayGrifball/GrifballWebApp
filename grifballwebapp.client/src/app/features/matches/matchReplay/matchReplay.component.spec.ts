@@ -47,7 +47,7 @@ describe('MatchReplayComponent', () => {
             await whenMade;
             if (noScene) throw new Error('no WebGL');
             sceneCourts.push(court);
-            const scene = jasmine.createSpyObj<ReplayScene>('ReplayScene', ['show', 'look', 'spartan', 'court', 'plainCourt', 'outlines', 'animations', 'ballModel', 'arms', 'firstPersonAnimations', 'dispose']);
+            const scene = jasmine.createSpyObj<ReplayScene>('ReplayScene', ['show', 'score', 'look', 'spartan', 'court', 'plainCourt', 'outlines', 'animations', 'ballModel', 'arms', 'firstPersonAnimations', 'dispose']);
             scene.arms.and.resolveTo(true);
             scene.firstPersonAnimations.and.resolveTo(true);
             scene.animations.and.callFake(() => whenClips ?? Promise.resolve(true));
@@ -281,6 +281,8 @@ describe('MatchReplayComponent', () => {
     expect(moments.map(m => m.player.name)).toEqual(['Ana']);
     expect(ball).toEqual({ x: 100, y: 0 });
     expect(scenes[0].look).toHaveBeenCalledWith('orbit', null);
+    // The court's own scoreboard is given the score of the same moment
+    expect(scenes[0].score.calls.mostRecent().args[0]).toEqual(component.sides().map(side => side.score));
     // The flat view's own options are not offered here
     expect(button('Names')).toBeUndefined();
 

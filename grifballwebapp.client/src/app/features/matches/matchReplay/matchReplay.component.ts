@@ -226,6 +226,7 @@ export class MatchReplayComponent {
       if (!replay || !scene) return;
       scene.look(this.camera(), this.selected());
       scene.show(momentsAt(replay, this.tick()), looseBallAt(replay, this.tick()));
+      scene.score([0, 1].map(team => scoreAt(replay, team, this.tick())));
     });
 
     // In the theater, the players' own Spartans, each standing in for its figure as it loads
