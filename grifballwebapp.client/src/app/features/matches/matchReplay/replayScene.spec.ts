@@ -1419,6 +1419,10 @@ describe('with the game\'s own clips', () => {
   };
   const wholeLook = {
     ...gameSkyEnvironment,
+    dws: {
+      ...gameSkyEnvironment.dws,
+      sky: { skyTint: [1, 1, 1], intensity: 1, colorPositiveZ: [1, 1, 1], colorPositiveX: [1, 1, 1], colorNegativeX: [1, 1, 1], colorPositiveY: [1, 1, 1], colorNegativeY: [1, 1, 1] },
+    },
     stars: {
       tint: [1, 1, 1], colorIntensity: 5, tiling: [8, 8], emissiveColor: [1, 1, 1], emissiveIntensity: 0.86275, emissiveTiling: [8, 8],
       skyColorPosZ: [1, 1, 1], skyIntensity: 1, primarySunColor: [1, 0.5, 0.25], staticTint: [1, 1, 1], staticTintIntensity: 0, blend: 'additive',
@@ -1460,6 +1464,18 @@ describe('with the game\'s own clips', () => {
     expect(lights.children.map(light => (light as { isPointLight?: boolean }).isPointLight)).toEqual([true]);
     // Made after the sun's cascades, which put three.js's own light shader back: the game's falloff is in it
     expect(THREE.ShaderChunk.lights_pars_begin).toContain(GAME_DISTANCE);
+    // A lit piece's shader takes them all, whatever joined it first: the sky's light goes into the light the contact
+    // shading then takes its share of, and the map's lights' loops are the ones written out
+    for (let frames = 0; frames < 60; frames++) draw();
+    const pieces: Mesh[] = [];
+    named('real-court').traverse(part => { if ((part as Mesh).isMesh && !((part as Mesh).material as { isShaderMaterial?: boolean }).isShaderMaterial) pieces.push(part as Mesh); });
+    const shader = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+    (pieces[0].material as unknown as { onBeforeCompile(shader: unknown, renderer: unknown): void }).onBeforeCompile(shader, null);
+    expect(Object.keys(shader.uniforms)).toEqual(jasmine.arrayContaining(['gameSkyReach', 'gameAoMap', 'CSM_cascades']));
+    const sky = shader.fragmentShader.indexOf('irradiance += PI * gameAmbient('), shaded = shader.fragmentShader.indexOf('reflectedLight.indirectDiffuse *= gameAoBoth;');
+    expect(sky).toBeGreaterThan(0);
+    expect(shaded).toBeGreaterThan(sky);
+    expect(shader.fragmentShader).toContain('float gameSurfaceRoughness = material.roughness;');
     expect(await scene.court(triangle)).toBeTrue();
     expect(['game-stars', 'game-stream', 'forge-lights'].map(name => draw(0).scene.getObjectByName(name))).toEqual([undefined, undefined, undefined]);
     scene.dispose();

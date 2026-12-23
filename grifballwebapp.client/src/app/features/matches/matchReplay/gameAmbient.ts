@@ -61,7 +61,8 @@ export function readGameAmbient(raw: unknown): GameAmbientSettings | null {
   const levelIntensity = sky['intensity'];
   const own = finite(mapIntensity) && mapOverrides(lighting, 11, SKY_INTENSITY_FLAG);
   // The game clamps the intensity at 0
-  const intensity = Math.max(0, own ? mapIntensity : finite(levelIntensity) ? levelIntensity : 1);
+  const level = finite(levelIntensity) ? levelIntensity : 1;
+  const intensity = Math.max(0, own ? mapIntensity : level);
   return { tint: [tint[0] * intensity, tint[1] * intensity, tint[2] * intensity], colors: colors as GameAmbientSettings['colors'] };
 }
 
