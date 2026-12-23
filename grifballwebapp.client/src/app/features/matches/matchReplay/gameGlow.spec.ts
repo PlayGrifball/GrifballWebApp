@@ -36,7 +36,7 @@ describe('gameGlow', () => {
     expect(holdCourtGlow(court(dim, plain, unlit))).toBe(0);
 
     expect(amounts(dim)).toEqual([1, 0.25]);
-    expect(dim.emissiveIntensity).toBe(0.4);
+    expect(dim.emissiveIntensity).toBeCloseTo(0.4, 6);
     expect(plain.emissiveIntensity).toBe(1);
   });
 
