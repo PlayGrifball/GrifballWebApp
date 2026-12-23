@@ -7,6 +7,7 @@ import { gameBeams, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
 import { keepFarMeshes } from './gameFar';
 import { joinShader } from './shaderPatch';
+import { applyGameRocks } from './gameRocks';
 import { fogTheSky, GAME_FOG_ACTIVE, gameFogUniforms, readGameFog, withGameFog } from './gameFog';
 import { gameStarsMesh, readGameStars, starsView } from './gameStars';
 import { gameStream, readGameStream } from './gameStream';
@@ -303,6 +304,9 @@ export const createReplayScene = async (
     // game's display transform they take the game's camera exposure, as the game's shader does
     const throughGame = readGameDisplay(gltf.scene.userData['environment']) !== null;
     await applyHardLights(THREE, gltf.scene, texture, log, undefined, throughGame ? GAME_HARD_LIGHT : undefined);
+    // The rocks' three layers laid per pixel over each rock's own normals, as the game lays them: the grain of a
+    // rock face, which a baked picture (a texel every meter or two of a cliff) cannot hold
+    await applyGameRocks(THREE, gltf.scene, texture, log, drawing.anisotropy);
   };
 
   // Through a player's eyes, their own arms, drawn over the court and lit as it is (its sky's light and its sun)
