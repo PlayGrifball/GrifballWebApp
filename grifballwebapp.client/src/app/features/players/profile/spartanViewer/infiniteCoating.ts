@@ -56,6 +56,7 @@ uniform sampler2D cAsg, cMask0, cMask1, cBaseNormal;
 uniform highp sampler2DArray cGradients, cNormals;
 uniform vec2 cDensity, cOffset;
 uniform vec4 cGlobal; // grime amount, scratch amount, AO amount, detail normals on
+uniform float cFrames; // 1: the swatches repeat over another UV set than the part's own pictures (a court's Forge block)
 uniform vec2 cLayers[${ZONES}];
 uniform vec4 cScale[${ZONES}];
 uniform vec3 cTop[${ZONES}], cMid[${ZONES}], cBot[${ZONES}], cScratchColor[${ZONES}];
@@ -96,7 +97,9 @@ vec3 coatingCombined(vec3 base, vec3 detail) {
   return normalize(t * dot(t, u) / t.z - u) * 0.5 + 0.5;
 }
 
-struct Coating { vec3 color; float roughness; float metallic; float emissive; vec3 normal; float ao; };
+// normal: the part's and its swatches' as one, in one UV set's frame; base and detail: each apart, for a part whose
+// swatches repeat over another set (each then turns in its own set's frame)
+struct Coating { vec3 color; float roughness; float metallic; float emissive; vec3 normal; float ao; vec3 base; vec3 detail; };
 
 // uv: the part's own set as glTF holds it (v down), which its own pictures are read with as they are; tiles: the set its
 // swatches repeat over (the same, but for a Forge block: its UV0, beside its pictures' UV1)
@@ -142,10 +145,30 @@ Coating coating(vec2 uv, vec2 tiles) {
   n = mix(n, vec3(0.5), scratch);
   n = clamp(mix(n, norm[7], grime), 0.0, 1.0);
   vec3 base = coatingNormalized(texture2D(cBaseNormal, uv).rgb);
-  vec3 normal = mix(base, coatingCombined(base, coatingNormalized(n)), cGlobal.w);
-  return Coating(c, r, m, e, normal, pow(max(asg.r, 1e-4), cGlobal.z));
+  vec3 detail = coatingNormalized(n);
+  vec3 normal = mix(base, coatingCombined(base, detail), cGlobal.w);
+  return Coating(c, r, m, e, normal, pow(max(asg.r, 1e-4), cGlobal.z), base, mix(vec3(0.5, 0.5, 1.0), detail, cGlobal.w));
 }
 `;
+
+/**
+ * The coating's normal in the view: the part's own normal map and its swatches' as one, turned by the frame of the UV set
+ * both are read through. A court's Forge block reads them through two sets (its own pictures unwrap all of it once, its
+ * swatches repeat about once a meter, and on most of a tower's faces the two run a quarter turn apart): there the
+ * part's normal is turned by its own set's frame, and the swatches' by the frame of the set they repeat over, about it.
+ */
+export const coatingNormal = /* glsl */ `vec3 mapN = co.normal * 2.0 - 1.0;
+  if ( cFrames > 0.5 ) {
+    vec3 own = normalize( tbn * ( co.base * 2.0 - 1.0 ) );
+    mat3 tiles = getTangentFrame( - vViewPosition, own, vMapUv );
+    #if defined( DOUBLE_SIDED ) && ! defined( FLAT_SHADED )
+      tiles[0] *= faceDirection;
+      tiles[1] *= faceDirection;
+    #endif
+    normal = normalize( tiles * ( co.detail * 2.0 - 1.0 ) );
+  } else {
+    normal = normalize( tbn * mapN );
+  }`;
 
 /** Patches a MeshStandardMaterial's shader to draw the coating: its color, roughness, metalness, normal and glow. */
 export const patchCoatingShader = (fragmentShader: string): string => fragmentShader
@@ -153,7 +176,7 @@ export const patchCoatingShader = (fragmentShader: string): string => fragmentSh
   .replace('#include <map_fragment>', 'Coating co = coating(vNormalMapUv, vMapUv);\n  diffuseColor.rgb = co.color * co.ao;')
   .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = co.roughness;')
   .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = co.metallic;')
-  .replace('#include <normal_fragment_maps>', 'vec3 mapN = co.normal * 2.0 - 1.0;\n  normal = normalize( tbn * mapN );')
+  .replace('#include <normal_fragment_maps>', coatingNormal)
   // Beside the material's own glow (the theater's team tint), never in place of it
   .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += co.color * co.emissive;');
 
@@ -176,6 +199,7 @@ export const coatingUniforms = (
     cDensity: { value: new THREE.Vector2(...ext.density) },
     cOffset: { value: new THREE.Vector2(...ext.offset) },
     cGlobal: { value: new THREE.Vector4(ext.grime, ext.scratch, ext.ao, ext.detailNormals ? 1 : 0) },
+    cFrames: { value: ext.swatchTexCoord !== undefined && ext.swatchTexCoord !== ext.texCoord ? 1 : 0 },
     cLayers: { value: each(z => new THREE.Vector2(layers.gradients.get(z?.gradient ?? -1) ?? 0, layers.normals.get(z?.normal ?? -1) ?? 0)) },
     cScale: { value: each(z => new THREE.Vector4(...(z?.gradientScale ?? [1, 1]), ...(z?.normalScale ?? [1, 1]))) },
     cTop: { value: each(z => new THREE.Vector3(...triple(z?.top))) },
