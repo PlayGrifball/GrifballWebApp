@@ -29,9 +29,12 @@ public enum CourtModelQueueState
 /// A map's version some replay with a court was played on, with where its court model stands: one line of the film
 /// job's queue.
 /// </summary>
+/// <param name="MapAssetID">The map.</param>
+/// <param name="MapVersionID">Its version.</param>
 /// <param name="Games">The replays with a court played on it.</param>
 /// <param name="Model">Its model; null when the render service was never asked for it.</param>
 /// <param name="AskedAt">When the staff asked for it next; null when they did not.</param>
+/// <param name="State">Where its model stands, as the staff are told.</param>
 /// <param name="Due">Whether the film job asks the render service for it on its next runs.</param>
 public sealed record CourtModelQueueEntry(Guid MapAssetID, Guid MapVersionID, int Games, MapCourtModel? Model, DateTime? AskedAt, CourtModelQueueState State, bool Due);
 
