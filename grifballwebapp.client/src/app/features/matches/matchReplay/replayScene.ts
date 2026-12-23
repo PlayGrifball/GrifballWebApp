@@ -186,8 +186,12 @@ const flyKeys: Record<string, [number, number, number]> = {
 
 /** A match's court in 3D with its players and ball, moved to a moment at a time. */
 export interface ReplayScene {
-  /** Puts everyone alive where they are (the others are not shown), and the ball where it lies when nobody has it. */
-  show(moments: readonly PlayerMoment[], looseBall: { x: number, y: number } | null): void;
+  /**
+   * Puts everyone alive where they are (the others are not shown), and the ball where it lies when nobody has it.
+   * `seconds` is the film's time at this moment: the map's beacons play by it from then on (stopped with the film, as
+   * the game's effects stop with its time), and by the page's clock until a film's time is given.
+   */
+  show(moments: readonly PlayerMoment[], looseBall: { x: number, y: number } | null, seconds?: number): void;
   /** Holds the camera this way; `player` is who it stays on when following (null: nobody, so it only turns). */
   look(mode: CameraMode, player: number | null): void;
   /** Stands the player's own Spartan model in for their figure. False when it could not be shown. */
@@ -858,6 +862,12 @@ export const createReplayScene = async (
   };
   /** What was last shown, to show again when something that changes it arrives (clips, a model, the court) while the replay is stopped. */
   let shown: [readonly PlayerMoment[], { x: number, y: number } | null] | null = null;
+  /**
+   * The film's time last shown, which the beacons' effect plays by. INFERRED: that the effect's loop starts with the
+   * film (the game starts it when the map makes the beacon; how long before the film's first tick was not read).
+   */
+  let filmSeconds: number | null = null;
+  const filmClock = () => filmSeconds ?? performance.now() / 1000;
   const showAgain = () => {
     if (shown) api.show(...shown);
   };
@@ -968,7 +978,7 @@ export const createReplayScene = async (
     const stars = starSphere ? gameStarsMesh(THREE, starSphere, load, 1, starsView(environment)) : null;
     if (stars) scene.add(stars.mesh);
     const effect = readGameBeams(environment);
-    const beams = effect ? gameBeams(THREE, effect, load, undefined, 1, fog) : null;
+    const beams = effect ? gameBeams(THREE, effect, load, filmClock, 1, fog) : null;
     if (beams) model.add(beams.group);
     const placedEffects = readGameEffects(environment);
     const effects = placedEffects ? gameEffects(THREE, placedEffects, load, undefined, 1) : null;
@@ -1124,8 +1134,9 @@ export const createReplayScene = async (
   };
 
   const api: ReplayScene = {
-    show(moments, looseBall) {
+    show(moments, looseBall, seconds) {
       shown = [moments, looseBall];
+      if (seconds !== undefined) filmSeconds = seconds;
       const now = new Map(moments.map(m => [m.player.id, m]));
       let carried = false;
       for (const [id, actor] of actors) {
