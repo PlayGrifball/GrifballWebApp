@@ -559,6 +559,13 @@ export const createReplayScene = async (
     camera.lookAt(controls.target);
   };
   let cascadeFrames = 0;
+  /** What came into the scene since the court was lit takes what the court's pieces took: the sun's shadows, the fog, the sky's light and the game's reflections. */
+  const joinNewcomers = (shading: Cascades) => {
+    receiveCascades(shading);
+    if (fogging) withGameFog(scene, fogging.uniforms, fogging.ready);
+    if (skyLit) lightBySky(skyLit);
+    if (grazing) withGameGrazing(scene, grazing.uniforms, grazing.ready);
+  };
   const frame = () => {
     const now = performance.now();
     // A stalled frame (a hidden tab) does not fling the camera
@@ -571,12 +578,7 @@ export const createReplayScene = async (
     clearView();
     if (cascades) {
       // A Spartan may have come since: its materials take the shadows too (one look every second or so)
-      if (++cascadeFrames % 60 === 0) {
-        receiveCascades(cascades);
-        if (fogging) withGameFog(scene, fogging.uniforms, fogging.ready);
-        if (skyLit) lightBySky(skyLit);
-        if (grazing) withGameGrazing(scene, grazing.uniforms, grazing.ready);
-      }
+      if (++cascadeFrames % 60 === 0) joinNewcomers(cascades);
       cascades.csm.update();
     }
     occlusion?.draw(scene, camera);

@@ -68,7 +68,7 @@ export function withGameGrazing(root: Object3D, uniforms: Record<string, { value
       joinShader(material, GRAZING_PATCH, shader => {
         if (!shader.fragmentShader.includes(GRAZING_AT)) return;
         Object.assign(shader.uniforms, uniforms);
-        shader.fragmentShader = `uniform float gameGrazing;\n${shader.fragmentShader.replace(GRAZING_AT, `${GRAZING_GLSL}${GRAZING_AT}`)}`;
+        shader.fragmentShader = 'uniform float gameGrazing;\n' + shader.fragmentShader.replace(GRAZING_AT, GRAZING_GLSL + GRAZING_AT);
       });
     }
   });
