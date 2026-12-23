@@ -1057,6 +1057,33 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
+  it('shows the score of the moment on the real court\'s own scoreboard, whichever way the replay is moved', async () => {
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+    // Asked before the court is there: the court comes showing it
+    scene.score([1, 0]);
+    const gltf = JSON.parse(atob(withEnvironment({ scoreboard: { teams: [{ team: 0, segments: [5], scores: { 1: [5] } }] } }).split(',')[1]));
+    gltf.nodes[0].name = 'Lamp @5';
+    expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
+    const lamp = (): Object3D => {
+      const found: Object3D[] = [];
+      named('real-court').traverse(part => { if (part.userData['name'] === 'Lamp @5') found.push(part); });
+      return found[0];
+    };
+
+    expect(lamp().visible).toBeTrue();
+    scene.score([0, 0]);
+    expect(lamp().visible).withContext('a score the board has no segment for').toBeFalse();
+    scene.score([1, 3]);
+    expect(lamp().visible).toBeTrue();
+    // A court whose file has no board is left as it is, and so is the plain court
+    expect(await scene.court(triangle)).toBeTrue();
+    scene.score([0, 0]);
+    scene.plainCourt();
+    scene.score([2, 2]);
+    expect(named('plain-court').visible).toBeTrue();
+    scene.dispose();
+  });
+
   it('puts the plain court back, with its look, when asked, and lets go of the real one', async () => {
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
     const hemisphere = () => hemisphereOf().color.getHex();

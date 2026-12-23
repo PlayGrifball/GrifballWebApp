@@ -3,6 +3,7 @@ import { AppLog } from '@core/telemetry/appLog';
 import { HudColors } from '@shared/charts/hudColors';
 import { asLevelSky, gameSkyMesh, readGameSky, SkyRenderer, sunInScene } from './gameSky';
 import { holdCourtGlow } from './gameGlow';
+import { gameScoreboard, ScoreboardView } from './gameScoreboard';
 import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, readGameDisplay } from './gameDisplay';
 import { gameBeams, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
@@ -200,6 +201,8 @@ const flyKeys: Record<string, [number, number, number]> = {
 export interface ReplayScene {
   /** Puts everyone alive where they are (the others are not shown), and the ball where it lies when nobody has it. */
   show(moments: readonly PlayerMoment[], looseBall: { x: number, y: number } | null): void;
+  /** Shows each team's score of the moment (the first team's first) on the real court's own scoreboard, where its file has one. */
+  score(scores: readonly number[]): void;
   /** Holds the camera this way; `player` is who it stays on when following (null: nobody, so it only turns). */
   look(mode: CameraMode, player: number | null): void;
   /** Stands the player's own Spartan model in for their figure. False when it could not be shown. */
@@ -867,6 +870,9 @@ export const createReplayScene = async (
     return gltf;
   };
   let realCourt: Group | null = null;
+  // The real court's own scoreboard (gameScoreboard.ts), and the score it was last asked to show
+  let scoreboard: ScoreboardView | null = null;
+  let scores: readonly number[] = [];
   /** The largest side this device keeps a Spartan's pictures at (spartanTexture). */
   const spartanTextureHere = (): number => {
     if (onPhone()) return spartanTextureOnPhone;
@@ -1314,6 +1320,10 @@ export const createReplayScene = async (
   };
 
   const api: ReplayScene = {
+    score(now) {
+      scores = [...now];
+      scoreboard?.show(scores);
+    },
     show(moments, looseBall) {
       shown = [moments, looseBall];
       const now = new Map(moments.map(m => [m.player.id, m]));
@@ -1531,9 +1541,11 @@ export const createReplayScene = async (
         // since a piece of it may have to get out of the way of the view
         const parts: { part: Object3D, box: Box3 }[] = [];
         const far = new Map<string, Mesh[]>();
+        const board = gameScoreboard(model, model.userData['environment']);
         model.traverse(part => {
           const mesh = part as Mesh;
-          if (!mesh.isMesh) return;
+          // A segment of the scoreboard is shown by the score alone: it is never drawn with others in one go, nor shown again for being out of the view's way
+          if (!mesh.isMesh || board?.has(mesh)) return;
           // A court that comes with its far objects already instanced (EXT_mesh_gpu_instancing) keeps them as they are
           if ((mesh as InstancedMesh).isInstancedMesh) {
             (mesh as InstancedMesh).computeBoundingSphere();
@@ -1566,6 +1578,8 @@ export const createReplayScene = async (
           releaseModel(THREE, scene, realCourt);
         }
         realCourt = model;
+        scoreboard = board;
+        board?.show(scores);
         scene.add(model);
         // What the court made of its pieces since it was lit (a far set drawn in one go) takes the shadows too
         if (cascades) receiveCascades(cascades);
@@ -1591,6 +1605,7 @@ export const createReplayScene = async (
       scene.remove(realCourt);
       releaseModel(THREE, scene, realCourt);
       realCourt = null;
+      scoreboard = null;
       standing = [];
       plain.visible = true;
       plainLook();
