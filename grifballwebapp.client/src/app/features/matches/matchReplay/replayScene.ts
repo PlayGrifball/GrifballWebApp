@@ -14,6 +14,7 @@ import { gameStream, readGameStream } from './gameStream';
 import { AoRenderer, GameAo, gameAo } from './gameAo';
 import { gameLights } from './gameLights';
 import { gameAmbientUniforms, readGameAmbient, withGameAmbient } from './gameAmbient';
+import { gameDiffuseUniforms, withGameDiffuse, withGameDiffuseChunk } from './gameDiffuse';
 import { GAME_VOLUME_FOG, gameVolumeUniforms, GameReflectionVolume, GameVolumeUniforms, readGameReflectionVolumes, showVolume, VOLUME_AFTER_FRAMES, volumeInScene, withGameReflectionVolume, withTheCourtAlone } from './gameReflectionVolume';
 import { applyEnergySwords, applyHardLights, applyInfiniteCoatings, boundsOf, hardLightSort, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
 import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
@@ -262,6 +263,8 @@ export const createReplayScene = async (
   let skyLit: { uniforms: Record<string, { value: unknown }>, ready: WeakSet<Material> } | null = null;
   /** The game's reflections at a grazing angle on lit materials, with the game's sky (null without it): its uniform and the materials it is on. */
   let grazing: { uniforms: Record<string, { value: unknown }>, ready: WeakSet<Material> } | null = null;
+  /** The game's diffuse light from its sun and lights on lit materials, with the game's sky (null without it, or where three.js's shader is not the one known). */
+  let diffusing: { uniforms: ReturnType<typeof gameDiffuseUniforms>, ready: WeakSet<Material> } | null = null;
   /**
    * The map's reflection volume, with the game's sky when the court's file carries one (null without): what its
    * cubemap is drawn of (the court and the sky), how many frames the court has been drawn, the cubemap once it is, and
@@ -580,6 +583,7 @@ export const createReplayScene = async (
     if (skyLit) lightBySky(skyLit);
     if (grazing) withGameGrazing(scene, grazing.uniforms, grazing.ready);
     if (mirrored) withGameReflectionVolume(THREE, scene, mirrored.uniforms, mirrored.ready);
+    if (diffusing) withGameDiffuse(scene, diffusing.uniforms, diffusing.ready);
   };
   const frame = () => {
     const now = performance.now();
@@ -918,6 +922,10 @@ export const createReplayScene = async (
       const grazed = { uniforms: gameGrazingUniforms(), ready: new WeakSet<Material>() };
       withGameGrazing(model, grazed.uniforms, grazed.ready);
       grazing = grazed;
+      // The sun's and the lights' diffuse light as the game gives it
+      const diffused = withGameDiffuseChunk(THREE) ? { uniforms: gameDiffuseUniforms(), ready: new WeakSet<Material>() } : null;
+      if (diffused) withGameDiffuse(model, diffused.uniforms, diffused.ready);
+      diffusing = diffused;
       // The map's own reflection volume: its cubemap is drawn once the court shows (frame), for what lies in its box to mirror
       const volume = drawing.environmentOf ? readGameReflectionVolumes(environment)[0] : undefined;
       const mirror: typeof mirrored = volume
@@ -977,13 +985,15 @@ export const createReplayScene = async (
             mirror.made?.dispose();
           }
           if (mirrored === mirror) mirrored = null;
+          if (diffused) diffused.uniforms.gameDiffuse.value = 0;
+          if (diffusing === diffused) diffusing = null;
           pass.dispose();
           if (display === pass) display = null;
         },
       };
       sun.position.copy(sunInScene(THREE, settings.sun).multiplyScalar(span * SUN_DISTANCE_SPANS)).add(middle);
       const lighting = sky;
-      const unshade = shadeCourt(model, sun, middle, renderer as AoRenderer, [fogged?.ready, lit?.ready, grazed.ready]);
+      const unshade = shadeCourt(model, sun, middle, renderer as AoRenderer, [fogged?.ready, lit?.ready, grazed.ready, mirror?.ready, diffused?.ready]);
       sky = { dispose: () => { lighting?.dispose(); unshade(); } };
       return true;
     } catch (error) {
