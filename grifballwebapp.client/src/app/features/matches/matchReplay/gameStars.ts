@@ -190,6 +190,10 @@ export function gameStarsMesh(THREE: Three, stars: GameStars, load: (url: string
   return {
     mesh,
     uniforms: material.uniforms,
-    dispose: () => { for (const texture of textures) texture.dispose(); material.dispose(); mesh.geometry.dispose(); },
+    dispose: () => {
+      for (const texture of textures) texture.dispose();
+      material.dispose();
+      mesh.geometry.dispose();
+    },
   };
 }

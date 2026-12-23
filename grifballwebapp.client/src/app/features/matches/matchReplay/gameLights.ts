@@ -218,7 +218,7 @@ export function readForgeLights(raw: unknown): ForgeLight[] {
   if (!Array.isArray(lights)) return [];
   return lights.flatMap((light: Record<string, unknown> | null) => {
     const fields = light?.['fields'] as Record<string, unknown> | undefined;
-    if (!light || !triple(light['position']) || !triple(light['color']) || !(number(light['brightness'], 0) > 0)) return [];
+    if (!light || !triple(light['position']) || !triple(light['color']) || number(light['brightness'], 0) <= 0) return [];
     return [{
       type: number(light['type'], 1), position: light['position'], direction: triple(light['direction']) ? light['direction'] : null,
       color: light['color'], brightness: number(light['brightness'], 0), innerCone: number(light['innerCone'], 0),
@@ -248,7 +248,7 @@ export function forgeLights(THREE: Three, lights: ForgeLight[], perGameValue = T
     if (reaches && !reaches(light.position, meters)) continue;
     const distance = rangeWithRoughness(meters, rows.minRoughness);
     const strength = Math.max(...rows.color);
-    if (!(strength > 0)) continue;
+    if (strength <= 0) continue;
     const color = new THREE.Color().setRGB(rows.color[0] / strength, rows.color[1] / strength, rows.color[2] / strength, THREE.LinearSRGBColorSpace);
     const intensity = strength * perGameValue * UNIT_METERS * UNIT_METERS;
     const decay = 2 + Math.max(rows.farStart * UNIT_METERS, SMALLEST_START) / START_IN_DECAY;

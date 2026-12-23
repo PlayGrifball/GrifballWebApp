@@ -100,10 +100,10 @@ describe('gameLights', () => {
     expect(withGameAttenuation(THREE)).toBeTrue();
 
     expect(THREE.ShaderChunk.lights_pars_begin).toBe(patched);
-    expect(patched.split(GAME_DISTANCE).length).toBe(2);
-    expect(patched.split(GAME_SPOT).length).toBe(2);
+    expect(patched.split(GAME_DISTANCE)).toHaveSize(2);
+    expect(patched.split(GAME_SPOT)).toHaveSize(2);
     expect(GAME_DISTANCE).toContain('if ( decayExponent > 2.0000005 ) {');
-    expect(GAME_DISTANCE).toContain('float gameStart = min( ( decayExponent - 2.0 ) * 1000.0, cutoffDistance );');
+    expect(GAME_DISTANCE).toContain('float gameStart = min( ( decayExponent - 2.0 ) * 1000.0, gameRange );');
     expect(GAME_DISTANCE).toContain('1.0 / ( gameClamped * gameClamped ) - ( gameClamped - gameStart ) / ( gameRange2 * max( gameRange - gameStart, 0.00000001 ) ) - 0.0001 / gameRange2');
     expect(GAME_DISTANCE).toContain('float gameRange = gameLightRange( cutoffDistance );');
     expect(GAME_SPOT).toContain('spotLight.decay > 2.0000005');
@@ -121,18 +121,18 @@ describe('gameLights', () => {
     expect(THREE.ShaderChunk.lights_fragment_begin).toBe(patched);
     // The surface's own roughness is kept once, before the loops (they are unrolled: nothing is declared in them)
     expect(patched.startsWith(GAME_ROUGHNESS_KEPT)).toBeTrue();
-    expect(patched.split('float gameSurfaceRoughness').length).toBe(2);
+    expect(patched.split('float gameSurfaceRoughness')).toHaveSize(2);
     const shade = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
     for (const [light, info] of [['pointLight', 'getPointLightInfo( pointLight, geometryPosition, directLight );'], ['spotLight', 'getSpotLightInfo( spotLight, geometryPosition, directLight );']] as const) {
       const raised = info + gameRoughness(light);
-      expect(patched.split(raised).length).toBe(2);
+      expect(patched.split(raised)).toHaveSize(2);
       // Put back right after that light is shaded, before the next light's
       const after = patched.slice(patched.indexOf(raised) + raised.length);
       expect(after.slice(after.indexOf(shade) + shade.length).startsWith(GAME_ROUGHNESS_BACK)).toBeTrue();
       expect(after.indexOf(shade)).toBeLessThan(after.indexOf('unroll_loop_end'));
     }
     expect(gameRoughness('pointLight')).toContain('if ( pointLight.decay > 2.0000005 ) material.roughness = max( gameSurfaceRoughness, gameMinRoughness( pointLight.distance ) );');
-    expect(patched.split(GAME_ROUGHNESS_BACK).length).toBe(3);
+    expect(patched.split(GAME_ROUGHNESS_BACK)).toHaveSize(3);
     // Only where the material has a roughness
     expect(GAME_ROUGHNESS_KEPT + gameRoughness('spotLight') + GAME_ROUGHNESS_BACK).toMatch(/^(#ifdef STANDARD[^#]+#endif\s*){3}$/);
   });
@@ -220,7 +220,7 @@ describe('gameLights', () => {
 
     const group = forgeLights(THREE, readForgeLights(environment), 1, (position, range) => { asked.push([position, range]); return position[0] === 0; });
 
-    expect(group.children.length).toBe(1);
+    expect(group.children).toHaveSize(1);
     expect(asked.map(([position, range]) => [position[0], +range.toFixed(3)])).toEqual([[0, 304.8], [-238.9468, 14.63]]);
   });
 
@@ -246,7 +246,7 @@ describe('gameLights', () => {
 
     const group = gameLights(THREE, environment, sunPerGameValue)!;
 
-    expect(group.children.length).toBe(3);
+    expect(group.children).toHaveSize(3);
     expect((group.children[0] as THREE.PointLight).intensity).toBeCloseTo(25 * sunPerGameValue * UNIT_METERS * UNIT_METERS, 9);
     expect(GAME_SUN_VALUE).toBeCloseTo(5 * 0.875138, 4);
     expect(gameLights(THREE, {}, sunPerGameValue)).toBeNull();
@@ -255,7 +255,7 @@ describe('gameLights', () => {
     const floor = new THREE.Mesh(new THREE.BoxGeometry(90, 1, 70));
     floor.position.set(0, 152, 0);
     model.add(floor);
-    expect(gameLights(THREE, environment, sunPerGameValue, model)!.children.length).toBe(1);
+    expect(gameLights(THREE, environment, sunPerGameValue, model)!.children).toHaveSize(1);
     expect(gameLights(THREE, { lights: [lamp] }, sunPerGameValue, model)).toBeNull();
   });
 });

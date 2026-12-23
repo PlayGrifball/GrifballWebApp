@@ -64,7 +64,7 @@ describe('readGameStream', () => {
     const read = readGameStream(environment())!;
 
     expect(read.placed.map(p => p.effect)).toEqual(['energyStream']);
-    expect(read.layers.length).toBe(2);
+    expect(read.layers).toHaveSize(2);
     expect(read.pictures).toEqual({ 11: 'data:11', 12: 'data:12', 13: 'data:13', 15: 'data:15', 14: 'data:beam-distortion' });
     expect([read.unitMeters, read.cameraRange, read.lodDropDistance]).toEqual([3.048, [0, 200], 200]);
   });
@@ -131,7 +131,7 @@ describe('the stream\'s light and slide', () => {
   it('slides each picture by its rate, wrapped to one tile, and leaves the fifth still', () => {
     const slid = streamSlide(layer() as never, 0.5);
 
-    expect(slid.length).toBe(STREAM_PICTURES.length);
+    expect(slid).toHaveSize(STREAM_PICTURES.length);
     expect(slid[0][1]).toBeCloseTo(-0.5, 6);
     expect(slid[1][1]).toBeCloseTo(-0.7, 6);
     expect(slid[2][0]).toBeCloseTo(0.1, 6);

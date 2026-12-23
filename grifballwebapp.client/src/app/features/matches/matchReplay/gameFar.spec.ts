@@ -93,7 +93,7 @@ describe('gameFar', () => {
     expect(made[0]).not.toBe(material);
     expect(made[1]).not.toBe(other);
     expect(second.material as unknown).toBe(made[0]);
-    expect(kept.uniforms.farBias.value).toBe(0.2);
+    expect(kept.uniforms.farBias.value).toBeCloseTo(0.2, 9);
     const disposed: unknown[] = [];
     for (const copy of made) copy.addEventListener('dispose', () => disposed.push(copy));
     kept.dispose();

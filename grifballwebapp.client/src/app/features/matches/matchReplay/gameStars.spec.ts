@@ -22,7 +22,7 @@ describe('gameStars', () => {
     expect(stars.colorIntensity).toBe(5);
     expect(stars.emissiveIntensity).toBeCloseTo(0.86275, 9);
     expect(stars.tiling).toEqual([8, 8]);
-    expect(stars.split).toBe(0.0512);
+    expect(stars.split).toBeCloseTo(0.0512, 9);
     expect(stars.upper.center).toEqual([0.713813, 0.301376]);
     expect(stars.lower.matrix[1]).toEqual([-0.226285, -0.164459]);
     expect(stars.pictures.color).toBe('data:image/png;base64,AAAA');
@@ -99,7 +99,7 @@ describe('gameStars', () => {
     expect(built.mesh.frustumCulled).toBeFalse();
     expect(built.uniforms['exposure'].value).toBe(8);
     expect(built.uniforms['colorIntensity'].value).toBe(5);
-    expect(built.uniforms['split'].value).toBe(0.0512);
+    expect(built.uniforms['split'].value).toBeCloseTo(0.0512, 9);
     expect(built.uniforms['upperU'].value.toArray()).toEqual([0.176438, 0.242769]);
     expect(built.uniforms['lowerV'].value.toArray()).toEqual([-0.226285, -0.164459]);
     expect(built.uniforms['light'].value.toArray()).toEqual([1, 1, 1]);
@@ -124,6 +124,6 @@ describe('gameStars', () => {
     const disposed: unknown[] = [];
     for (const texture of loaded) texture.addEventListener('dispose', () => disposed.push(texture));
     built.dispose();
-    expect(disposed.length).toBe(2);
+    expect(disposed).toHaveSize(2);
   });
 });

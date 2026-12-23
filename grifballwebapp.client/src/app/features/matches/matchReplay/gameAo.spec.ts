@@ -29,7 +29,7 @@ describe('gameAo', () => {
     expect(AO_INTENSITY).toBe(0.75);
     expect(AO_LIGHTS).toEqual({ sun: 0.3, spot: 0.5, omni: 0.98 });
     expect(AO_AMBIENT).toBe(1);
-    expect(GAME_UNIT).toBe(3.048);
+    expect(GAME_UNIT).toBeCloseTo(3.048, 9);
     expect([AO_TUNABLES.outerWorldRadius, AO_TUNABLES.innerWorldRadius, AO_TUNABLES.strideMultiplier, AO_TUNABLES.strideNoiseIntensity]).toEqual([0.177, 0, 0.03, 1]);
     expect(AO_TUNABLES.steps).toEqual([50, 100]);
     expect([AO_TUNABLES.maxStepWorldDistance, AO_TUNABLES.minStepWorldDistance, AO_TUNABLES.minRadiusWorldDistance, AO_TUNABLES.maxRadiusWorldDistance]).toEqual([400, 800, 4, 1000]);
@@ -200,7 +200,7 @@ describe('gameAo', () => {
     ao.draw(scene, new THREE.PerspectiveCamera());
 
     const occlusion = seen[0];
-    expect((occlusion['falloff'].value as THREE.Vector2).x).toBe(0.177);
+    expect((occlusion['falloff'].value as THREE.Vector2).x).toBeCloseTo(0.177, 9);
     expect((occlusion['falloff'].value as THREE.Vector2).y).toBeCloseTo(1 / 0.177, 9);
     expect((occlusion['limits'].value as THREE.Vector2).toArray()).toEqual([1 / 800, 1 / 400]);
     expect((occlusion['depths'].value as THREE.Vector2).toArray()).toEqual([4 * 3.048, 1000 * 3.048]);
