@@ -1,4 +1,4 @@
-import { domeUv, gameDirection, gameStarsMesh, GameStars, readGameStars, starsLight } from './gameStars';
+import { domeUv, gameDirection, gameStarsMesh, GameStars, readGameStars, STARS_SKY_TRANSMITTANCE, starsLight, starsView } from './gameStars';
 
 describe('gameStars', () => {
   // As the render service writes it (stars.py)
@@ -66,9 +66,26 @@ describe('gameStars', () => {
 
   it('lights the stars with the material\'s own light and the view\'s sky tint and sun', () => {
     expect(starsLight(stars)).toEqual([1, 1, 1]);
-    const lit = starsLight({ ...stars, skyIntensity: 2, staticTintIntensity: 3 }, { skyTint: [0.5, 0, 0], sunIntensity: [4, 4, 4] });
+    const lit = starsLight({ ...stars, skyIntensity: 2, staticTintIntensity: 3 }, { skyTint: [0.5, 0, 0], sunIntensity: [4, 4, 4], transmittance: 1 });
     // (1 + 0.5) * 2 + 1 * 4 + 1 * 3, (1 + 0) * 2 + 0.5 * 4 + 3, (1 + 0) * 2 + 0.25 * 4 + 3
     expect(lit).toEqual([10, 7, 6]);
+  });
+
+  it('takes the view\'s sky tint and sun from the level and the map, the map\'s first, with the fitted transmittance', () => {
+    const level = { dws: { sky: { skyTint: [0.5, 0.25, 0.125], intensity: 2 }, sun: { intensity: 3 } } };
+    expect(starsView(level)).toEqual({ skyTint: [1, 0.5, 0.25], sunIntensity: [3, 3, 3], transmittance: STARS_SKY_TRANSMITTANCE });
+    expect(starsView({ ...level, mapLighting: { skyLightIntensity: 100, sunIntensity: 5 } }))
+      .toEqual({ skyTint: [50, 25, 12.5], sunIntensity: [5, 5, 5], transmittance: STARS_SKY_TRANSMITTANCE });
+    // Sigma Stadium's: (1 + 0.846873 x 100) x 1 + 1 x 5, of which an eighth arrives
+    const sigma = starsView({ dws: { sky: { skyTint: [0.846873, 0.846873, 0.846873], intensity: 1 }, sun: { intensity: 5 } }, mapLighting: { skyLightIntensity: 100, sunIntensity: 5 } });
+    expect(starsLight({ ...stars, primarySunColor: [1, 1, 1] }, sigma)[0] * sigma.transmittance).toBeCloseTo(11.3359, 4);
+    expect(STARS_SKY_TRANSMITTANCE).toBe(0.125);
+  });
+
+  it('adds nothing for an environment without the level\'s sky', () => {
+    expect(starsView(null)).toEqual({ skyTint: [0, 0, 0], sunIntensity: [0, 0, 0], transmittance: STARS_SKY_TRANSMITTANCE });
+    expect(starsView({ dws: { sky: { skyTint: [1, 1], intensity: 1 } } }).skyTint).toEqual([0, 0, 0]);
+    expect(starsView({ dws: { sky: { skyTint: [1, 1, 1] } } }).skyTint).toEqual([0, 0, 0]);
   });
 
   it('draws the stars over the sky, added to it, with the dome\'s discs and the pictures as the game samples them', async () => {
@@ -93,7 +110,11 @@ describe('gameStars', () => {
     expect(material.blendDst).toBe(THREE.OneFactor);
     expect(material.depthTest).toBeFalse();
     expect(material.depthWrite).toBeFalse();
+    // In the solid pieces' list, right after the sky: a see-through one would be drawn after the court
+    expect(material.transparent).toBeFalse();
     expect(built.mesh.renderOrder).toBe(-999);
+    expect(built.uniforms['transmittance'].value).toBe(1);
+    expect(material.fragmentShader).toContain('* exposure * transmittance');
     expect(built.mesh.frustumCulled).toBeFalse();
     expect(built.uniforms['exposure'].value).toBe(8);
     expect(built.uniforms['colorIntensity'].value).toBe(5);
@@ -118,6 +139,10 @@ describe('gameStars', () => {
     expect(built.uniforms['cameraWorld'].value.elements).toEqual(camera.matrixWorld.elements);
     expect(built.uniforms['inverseProjection'].value.elements).toEqual(camera.projectionMatrixInverse.elements);
     expect(built.uniforms['exposure'].value).toBe(1);
+    const dimmed = gameStarsMesh(THREE, stars, () => new THREE.Texture(), 1, { skyTint: [9, 9, 9], sunIntensity: [0, 0, 0], transmittance: 0.125 });
+    expect(dimmed.uniforms['transmittance'].value).toBe(0.125);
+    expect(dimmed.uniforms['light'].value.toArray()).toEqual([10, 10, 10]);
+    dimmed.dispose();
 
     const disposed: unknown[] = [];
     for (const texture of loaded) texture.addEventListener('dispose', () => disposed.push(texture));
