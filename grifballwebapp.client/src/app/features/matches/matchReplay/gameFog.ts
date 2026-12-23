@@ -1,4 +1,5 @@
 import { GAME_AXES } from './gameSky';
+import { joinShader } from './shaderPatch';
 
 type Three = typeof import('three');
 type Material = InstanceType<Three['Material']>;
@@ -189,9 +190,14 @@ export function fogTheSky(sky: { fragmentShader: string, uniforms: Record<string
   return true;
 }
 
+/** The fog's name in a lit material's program cache key. */
+export const FOG_PATCH = 'game-fog';
+
 /**
  * Every lit material under `root` takes the game's fog (its own shader joined first): the vertex's fog in its vertex
  * shader, color x transmittance + inscatter x `exposure` at the end of its fragment shader. `uniforms` are shared by all.
+ * The fog is named in the material's program cache key (joinShader): its two tables are samplers, and a material
+ * without the fog must never draw with a fogged one's program.
  */
 export function withGameFog(root: Object3D, uniforms: Record<string, { value: unknown }>, ready: WeakSet<Material>) {
   root.traverse(part => {
@@ -204,16 +210,13 @@ export function withGameFog(root: Object3D, uniforms: Record<string, { value: un
         continue;
       }
       ready.add(material);
-      const own = material.onBeforeCompile;
-      material.onBeforeCompile = (shader, renderer) => {
-        own.call(material, shader, renderer);
+      joinShader(material, FOG_PATCH, shader => {
         Object.assign(shader.uniforms, uniforms);
         shader.vertexShader = FOG_VERTEX + shader.vertexShader.replace('#include <worldpos_vertex>',
           '#include <worldpos_vertex>\n\tvGameFog = gameFog((modelMatrix * vec4(transformed, 1.0)).xyz, cameraPosition);');
         shader.fragmentShader = 'varying vec4 vGameFog;\nuniform float gameFogExposure;\n' + shader.fragmentShader.replace('#include <opaque_fragment>',
           '#include <opaque_fragment>\n\tgl_FragColor.rgb = gl_FragColor.rgb * vGameFog.a + vGameFog.rgb * gameFogExposure;');
-      };
-      material.needsUpdate = true;
+      });
     }
   });
 }

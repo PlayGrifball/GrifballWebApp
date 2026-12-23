@@ -41,6 +41,8 @@
  * normals are the pieces' own (no normal maps); see-through and cut-out pieces neither shade nor are shaded (the
  * game's are drawn after its lighting too).
  */
+import { joinShader } from './shaderPatch';
+
 type Three = typeof import('three');
 type Material = InstanceType<Three['Material']>;
 type Object3D = InstanceType<Three['Object3D']>;
@@ -50,6 +52,8 @@ type Shader = { uniforms: Record<string, { value: unknown }>, vertexShader: stri
 
 /** Exact: the level's GTAO intensity (see the top for how it is applied). */
 export const AO_INTENSITY = 0.75;
+/** The contact shading's name in a lit material's program cache key. */
+export const AO_PATCH = 'game-ao';
 /** Exact: how much of the occlusion each kind of light's diffuse takes: 1 + share x (ao - 1). */
 export const AO_LIGHTS = { sun: 0.3, spot: 0.5, omni: 0.98 } as const;
 /** Exact: the sky's and the probes' diffuse light takes it whole. */
@@ -282,16 +286,15 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
 
   const join = (material: Material) => {
     ready.add(material);
-    const own = material.onBeforeCompile;
-    material.onBeforeCompile = (shader, drawnBy) => {
-      own.call(material, shader, drawnBy);
+    // Named in the material's program cache key: the occlusion's picture is a sampler, and a material that is not
+    // joined must never draw with a joined one's program (nor the other way around)
+    joinShader(material, AO_PATCH, shader => {
       const lit = shader as unknown as Shader;
       const fragment = occludedFragment(lit.fragmentShader);
       // Joined before, for a scene's occlusion that is gone: this one's picture in its place
       Object.assign(lit.uniforms, uniforms);
       if (fragment) lit.fragmentShader = fragment;
-    };
-    material.needsUpdate = true;
+    });
   };
 
   return {

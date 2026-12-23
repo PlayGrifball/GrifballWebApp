@@ -1,4 +1,5 @@
 import { GAME_AXES, mapOverrides } from './gameSky';
+import { joinShader } from './shaderPatch';
 
 type Three = typeof import('three');
 type Material = InstanceType<Three['Material']>;
@@ -92,6 +93,8 @@ vec3 gameAmbient(vec3 sceneNormal, float meters) {
 /** three.js's line the sky light joins (its ambient lights' irradiance), and its sky picture's diffuse light it replaces. */
 export const AMBIENT_LINE = 'vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );';
 export const PICTURE_LINE = 'iblIrradiance += getIBLIrradiance( geometryNormal );';
+/** The sky light's name in a lit material's program cache key (joinShader: a program is shared only by materials patched alike). */
+export const AMBIENT_PATCH = 'game-ambient';
 
 /**
  * Every lit material under `root` takes the game's sky light (its own shader joined first), in place of the diffuse
@@ -105,9 +108,7 @@ export function withGameAmbient(THREE: Three, root: Object3D, uniforms: Record<s
     for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
       if (ready.has(material) || (material as { isShaderMaterial?: boolean }).isShaderMaterial) continue;
       ready.add(material);
-      const own = material.onBeforeCompile;
-      material.onBeforeCompile = (shader, renderer) => {
-        own.call(material, shader, renderer);
+      joinShader(material, AMBIENT_PATCH, shader => {
         // The chunks as they are when the material is built (the sun's cascades replace the first)
         const lights = THREE.ShaderChunk.lights_fragment_begin, pictures = THREE.ShaderChunk.lights_fragment_maps;
         if (!lights.includes(AMBIENT_LINE) || !shader.fragmentShader.includes('#include <lights_fragment_begin>')) return;
@@ -116,8 +117,7 @@ export function withGameAmbient(THREE: Three, root: Object3D, uniforms: Record<s
           .replace('#include <lights_fragment_begin>', lights.replace(AMBIENT_LINE,
             `${AMBIENT_LINE}\n\tirradiance += PI * gameAmbient( inverseTransformDirection( geometryNormal, viewMatrix ), length( vViewPosition ) );`))
           .replace('#include <lights_fragment_maps>', pictures.replace(PICTURE_LINE, PICTURE_LINE.replace(';', ' * gameSkyPicture;')));
-      };
-      material.needsUpdate = true;
+      });
     }
   });
 }
