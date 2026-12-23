@@ -164,7 +164,8 @@ export function gameStarsMesh(THREE: Three, stars: GameStars, load: (url: string
   const v2 = (c: readonly number[]) => new THREE.Vector2(c[0], c[1]);
   const v3 = (c: readonly number[]) => new THREE.Vector3(c[0], c[1], c[2]);
   const material = new THREE.ShaderMaterial({
-    vertexShader: VERTEX, fragmentShader: FRAGMENT, depthTest: false, depthWrite: false, transparent: true,
+    vertexShader: VERTEX, fragmentShader: FRAGMENT, depthTest: false, depthWrite: false,
+    // Not `transparent`: three.js draws those after every solid piece, whatever their order, and the stars would lie over the court
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
     uniforms: {
       color: { value: textures[0] }, twinkle: { value: textures[1] },

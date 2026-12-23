@@ -19,7 +19,10 @@ interface Shader { uniforms: Record<string, { value: unknown }>, vertexShader: s
 /** The line that sets the depth, put last in the vertex shader's main. */
 export const FAR_DEPTH = 'gl_Position.z = gl_Position.w - farBias;';
 
-/** The meshes under `root` any part of which may be farther than `beyond` (scene units) from the scene's origin. */
+/**
+ * The meshes under `root` any part of which may be farther than `beyond` (scene units) from the scene's origin. Not one
+ * drawn by a shader of its own (an effect's): that places its points itself, and moves by uniforms a copy would not share.
+ */
 export function farMeshes(THREE: Three, root: Object3D, beyond: number): Mesh[] {
   root.updateWorldMatrix(true, true);
   const found: Mesh[] = [];
@@ -27,6 +30,7 @@ export function farMeshes(THREE: Three, root: Object3D, beyond: number): Mesh[] 
   root.traverse(node => {
     const mesh = node as Mesh;
     if (!mesh.isMesh || !mesh.geometry) return;
+    if ((Array.isArray(mesh.material) ? mesh.material : [mesh.material]).some(material => (material as { isShaderMaterial?: boolean }).isShaderMaterial)) return;
     if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
     if (!mesh.geometry.boundingSphere) return;
     sphere.copy(mesh.geometry.boundingSphere).applyMatrix4(mesh.matrixWorld);

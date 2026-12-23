@@ -5,7 +5,10 @@ import { gameSkyMesh, readGameSky, SkyRenderer, sunInScene } from './gameSky';
 import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, readGameDisplay } from './gameDisplay';
 import { gameBeams, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
+import { keepFarMeshes } from './gameFar';
 import { GAME_FOG_ACTIVE, gameFogUniforms, readGameFog, withGameFog } from './gameFog';
+import { gameStarsMesh, readGameStars } from './gameStars';
+import { gameStream, readGameStream } from './gameStream';
 import { AoRenderer, GameAo, gameAo } from './gameAo';
 import { GAME_SUN_VALUE, gameLights } from './gameLights';
 import { applyEnergySwords, applyHardLights, applyInfiniteCoatings, boundsOf, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
@@ -876,15 +879,23 @@ export const createReplayScene = async (
       made = gameDisplayPass(THREE, renderer as DisplayRenderer, shown);
       const built = gameSkyMesh(THREE, renderer as SkyRenderer, settings, replay.floor * metersPerFoot, GAME_EXPOSURE_EV);
       scene.add(built.mesh);
+      const textures = new THREE.TextureLoader();
+      // The sky dome's stars over the sky, when the court's file carries them
+      const starSphere = readGameStars(environment);
+      const stars = starSphere ? gameStarsMesh(THREE, starSphere, url => textures.load(url), 2 ** GAME_EXPOSURE_EV) : null;
+      if (stars) scene.add(stars.mesh);
       // The Forge beacons' effect, in the court file's own axes (the model's)
       const effect = readGameBeams(environment);
-      const textures = new THREE.TextureLoader();
       const beams = effect ? gameBeams(THREE, effect, url => textures.load(url), undefined, 2 ** GAME_EXPOSURE_EV) : null;
       if (beams) model.add(beams.group);
       // The map's other effects (its waterfall), as the game plays them
       const placedEffects = readGameEffects(environment);
       const effects = placedEffects ? gameEffects(THREE, placedEffects, url => textures.load(url), undefined, 2 ** GAME_EXPOSURE_EV) : null;
       if (effects) model.add(effects.group);
+      // The waterfall's streaks (the map's energy stream), when the court's file carries the model
+      const placedStream = readGameStream(environment);
+      const stream = placedStream ? gameStream(THREE, placedStream, url => textures.load(url), undefined, 2 ** GAME_EXPOSURE_EV) : null;
+      if (stream) model.add(stream.group);
       // The game's atmospheric fog over the court, through the sky's own tables
       const fog = GAME_FOG_ACTIVE ? readGameFog(environment) : null;
       const fogged = fog ? { uniforms: gameFogUniforms(THREE, (built.mesh.material as InstanceType<Three['ShaderMaterial']>).uniforms, fog, replay.floor * metersPerFoot, 2 ** GAME_EXPOSURE_EV), ready: new WeakSet<Material>() } : null;
@@ -911,6 +922,8 @@ export const createReplayScene = async (
         dispose: () => {
           scene.remove(built.mesh);
           built.dispose();
+          stars?.mesh.removeFromParent();
+          stars?.dispose();
           skyLight?.dispose();
           scene.environment = drawing.environment;
           scene.environmentIntensity = 1;
@@ -919,6 +932,8 @@ export const createReplayScene = async (
           beams?.dispose();
           effects?.group.removeFromParent();
           effects?.dispose();
+          stream?.group.removeFromParent();
+          stream?.dispose();
           if (fogging === fogged) fogging = null;
           pass.dispose();
           if (display === pass) display = null;
@@ -940,6 +955,13 @@ export const createReplayScene = async (
           if (cascades === shading) cascades = null;
         },
       };
+      // What the map builds beyond the camera's far plane (its ring) stays in the picture. Last of what joins the
+      // court's materials here: a far piece's own copy of its material carries the shadows and the fog the first has,
+      // so the fog's next look over the scene leaves the copy alone
+      const far = keepFarMeshes(THREE, model, camera.far, camera.near);
+      if (fogged) for (const material of far.meshes.flatMap(mesh => mesh.material)) fogged.ready.add(material);
+      const near = sky;
+      sky = { dispose: () => { near?.dispose(); far.dispose(); } };
       // The game's contact shading (its GTAO) on the court's and the Spartans' lit materials
       const shade = gameAo(THREE, renderer as AoRenderer);
       occlusion = shade;

@@ -29,6 +29,17 @@ describe('gameFar', () => {
     expect(farMeshes(THREE, root, 100000)).toEqual([]);
   });
 
+  it('leaves a far mesh drawn by its own shader (an effect) as it is', async () => {
+    const { THREE, root, ring } = await court();
+    const effect = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.ShaderMaterial());
+    effect.position.set(0, 9000, 0);
+    root.add(effect);
+
+    expect(farMeshes(THREE, root, 3000)).toEqual([ring]);
+    expect(keepFarMeshes(THREE, root, 3000).meshes).toEqual([ring]);
+    expect(effect.frustumCulled).toBeTrue();
+  });
+
   it('puts the far depth last in a vertex shader\'s main, once', () => {
     const shader = 'void main() {\n  gl_Position = vec4(0.0);\n}';
     const patched = withFarDepth(shader);

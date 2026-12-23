@@ -2,6 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { AppLog } from '@core/telemetry/appLog';
 import { DEFAULT_HUD_COLORS } from '@shared/charts/hudColors';
 import { testDisplay } from './gameDisplay.testing';
+import { FAR_DEPTH } from './gameFar';
+import { GAME_DISTANCE } from './gameLights';
 import { coatedTriangle, fakeAnisotropy, fakeGpu, fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
 import type { Camera, DirectionalLight, Mesh, Object3D, PerspectiveCamera, Scene, Texture } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -1394,6 +1396,118 @@ describe('with the game\'s own clips', () => {
     expect(named('real-court').getObjectByName('game-beams')).toBeDefined();
     expect(await scene.court(triangle)).toBeTrue();
     expect(draw(0).scene.getObjectByName('game-beams')).toBeUndefined();
+    scene.dispose();
+  });
+
+  /** The sky dome's stars, the map's lights and its energy stream, as the render service writes them into a court's file. */
+  const picture = 'data:image/png;base64,iVBORw0KGgo=';
+  const words = (values: number[]) => btoa(values.map(v => String.fromCharCode(v & 255, v >> 8)).join(''));
+  const streamLayer = {
+    color: 'primary', offset: [0, 0, -7], scaleX: 0.75, scaleY: 1, alpha: 1, pictures: [11, 12, 13, 14, 15],
+    intensity: { min: 1, max: 1, of: 'age', clamp: false, segments: [[1, 0, 0, 0, 0]] }, alpha2: { min: 1, max: 1, of: 'age', clamp: false, segments: [[1, 0, 0, 0, 0]] },
+    scroll: [{ picture: 0, v: -1 }],
+    material: {
+      transforms: [[1, 1, 0, 0], [1, 1, 0.5, 0], [2, 1.5, 0, 0], [4, 2, 0, 0], [1, -0.7, 0, 0]],
+      constants: {
+        distortTex01: true, distortTex02: true, distortAlpha01: false, tex01DistMultiplier: 0.1, tex02DistMultiplier: 0.1, alpha01DistMultiplier: 1,
+        tex01Pow: 0.15, tex01Mult: 0.4, tex02Pow: 1, tex02Mult: 1, texAlphaPow: 1, texAlphaMult: 1, texAlpha02Pow: 1, texAlpha02Mult: 1,
+        distortionXStrength: 0.025, yDistortionPower: 0.08, uvCenterU: 0.5, uvCenterV: 0.5, multiplyTexs: false, premultipliedAlpha: false,
+      },
+    },
+  };
+  const wholeLook = {
+    ...gameSkyEnvironment,
+    stars: {
+      tint: [1, 1, 1], colorIntensity: 5, tiling: [8, 8], emissiveColor: [1, 1, 1], emissiveIntensity: 0.86275, emissiveTiling: [8, 8],
+      skyColorPosZ: [1, 1, 1], skyIntensity: 1, primarySunColor: [1, 0.5, 0.25], staticTint: [1, 1, 1], staticTintIntensity: 0, blend: 'additive',
+      dome: {
+        split: 0.0512,
+        upper: { center: [0.713813, 0.301376], matrix: [[0.176438, 0.242769], [0.242769, -0.176438]] },
+        lower: { center: [0.294825, 0.705723], matrix: [[-0.164458, 0.226283], [-0.226285, -0.164459]] },
+      },
+      curves: { color: 'srgb', twinkle: 'linear' }, pictures: { color: picture, twinkle: picture },
+    },
+    lights: [{ type: 0, position: [0, 1, 0], color: [1, 0.5, 0.25], brightness: 5, range: 10 }],
+    effects: {
+      unitMeters: 3.048,
+      models: {
+        energyStream: {
+          mesh: {
+            vertices: 3, positions: words([0, 0, 0, 65535, 0, 0, 65535, 65535, 65535]), uvs: words([0, 0, 65535, 0, 65535, 65535]), indices: words([0, 1, 2]),
+            bounds: { min: [-1, 0, -2], max: [1, 8, 2] }, uvBounds: { min: [0, 0.5], max: [1, 1] },
+          },
+          layers: [streamLayer], cameraRange: [0, 200], lodDropDistance: 200, fades: { nearCutoff: 0, nearRange: 0.0001, farRange: 160, farCutoff: 200 },
+        },
+      },
+      modelPictures: { 11: picture, 12: picture, 13: picture, 14: picture, 15: picture },
+    },
+    placedEffects: [{ effect: 'energyStream', position: [1, 2, 3], up: [1, 0, 0], forward: [0, 0, 1], fxScale: 5, primary: [0.07, 0.07, 0.07], secondary: [0, 0, 0] }],
+  };
+
+  it('shows the sky dome\'s stars, the map\'s lights and its energy stream when the court\'s file has them, and takes them away with the court', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const THREE = await import('three');
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+
+    expect(await scene.court(withEnvironment(wholeLook))).toBeTrue();
+
+    // The stars with the sky, in the scene; the stream and the lights in the court's own axes
+    expect(draw(0).scene.children.map(child => child.name)).toContain('game-stars');
+    expect(named('real-court').getObjectByName('game-stream')).toBeDefined();
+    const lights = named('real-court').getObjectByName('forge-lights')!;
+    expect(lights.children.map(light => (light as { isPointLight?: boolean }).isPointLight)).toEqual([true]);
+    // Made after the sun's cascades, which put three.js's own light shader back: the game's falloff is in it
+    expect(THREE.ShaderChunk.lights_pars_begin).toContain(GAME_DISTANCE);
+    expect(await scene.court(triangle)).toBeTrue();
+    expect(['game-stars', 'game-stream', 'forge-lights'].map(name => draw(0).scene.getObjectByName(name))).toEqual([undefined, undefined, undefined]);
+    scene.dispose();
+  });
+
+  it('shows none of them for a court whose file has only the sky, or on a phone', async () => {
+    const width = spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    const shown = () => ['game-stars', 'game-stream', 'forge-lights'].map(name => draw(0).scene.getObjectByName(name));
+
+    expect(await scene.court(withEnvironment(gameSkyEnvironment))).toBeTrue();
+
+    expect(gameSkyOf()).toBeDefined();
+    expect(shown()).toEqual([undefined, undefined, undefined]);
+    width.and.returnValue(390);
+    expect(await scene.court(withEnvironment(wholeLook))).toBeTrue();
+    expect(gameSkyOf()).toBeUndefined();
+    expect(shown()).toEqual([undefined, undefined, undefined]);
+    scene.dispose();
+  });
+
+  it('keeps what the map builds beyond the camera\'s far plane in the picture, with the game\'s sky: its own material, the far depth last', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const gltf = JSON.parse(atob(triangle.split(',')[1]));
+    const height = replay.floor * metersPerFoot;
+    gltf.nodes = [{ mesh: 0, name: 'near', translation: [3, height, 3] }, { mesh: 0, name: 'ring', translation: [0, height + 100000, 0] }];
+    gltf.scenes[0].nodes = [0, 1];
+    const far = (environment: unknown) => {
+      gltf.scenes[0].extras = { environment };
+      return 'data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf));
+    };
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+
+    expect(await scene.court(far(gameSkyEnvironment))).toBeTrue();
+
+    const { camera } = draw(0);
+    const near = named('real-court').getObjectByName('near') as Mesh, ring = named('real-court').getObjectByName('ring') as Mesh;
+    const made = ring.material as unknown as { defines?: Record<string, unknown>, onBeforeCompile(shader: unknown, renderer: unknown): void };
+    expect(ring.material).not.toBe(near.material);
+    expect([ring.frustumCulled, ring.castShadow, near.frustumCulled, near.castShadow]).toEqual([false, false, true, true]);
+    // The copy takes the sun's cascades like the rest, and sets its depth after all else its shader does
+    expect(made.defines?.['USE_CSM']).toBe(1);
+    const shader = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: 'void main() {\n}', fragmentShader: '' };
+    made.onBeforeCompile(shader, null);
+    expect(shader.uniforms['farBias'].value).toBe(camera.near);
+    expect(shader.vertexShader).toContain(FAR_DEPTH);
+    // Without the game's sky (a court with none) the far piece is as it came
+    expect(await scene.court(far(undefined))).toBeTrue();
+    const plain = named('real-court').getObjectByName('ring') as Mesh;
+    expect([plain.frustumCulled, plain.material === (named('real-court').getObjectByName('near') as Mesh).material]).toEqual([true, true]);
     scene.dispose();
   });
 

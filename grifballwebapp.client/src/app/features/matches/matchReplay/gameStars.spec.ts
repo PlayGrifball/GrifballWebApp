@@ -93,6 +93,8 @@ describe('gameStars', () => {
     expect(material.blendDst).toBe(THREE.OneFactor);
     expect(material.depthTest).toBeFalse();
     expect(material.depthWrite).toBeFalse();
+    // In the solid pieces' list, right after the sky: a see-through one would be drawn after the court
+    expect(material.transparent).toBeFalse();
     expect(built.mesh.renderOrder).toBe(-999);
     expect(built.mesh.frustumCulled).toBeFalse();
     expect(built.uniforms['exposure'].value).toBe(8);
