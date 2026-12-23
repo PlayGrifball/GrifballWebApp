@@ -94,6 +94,36 @@ describe('gameSky', () => {
     expect(turned.sunLight).toEqual([0.8 * 4, 0.6 * 4, 0.4 * 4]);
   });
 
+  it('puts Sigma Stadium\'s sun, from its file\'s own flag sets, where the game\'s picture has it and lights the floor', async () => {
+    const THREE = await import('three');
+    // MEASURED: toward the sun (game axes) in a screenshot of the game looking down at the court toward the sun (the
+    // camera solved from six court points, 3 px): the mean of four readings, each within 3.3 degrees of the map's sun
+    // and 32 to 37 degrees from the level's: the shadow of a corner post on the floor, of two corner posts on the lake
+    // bed under the water (ray cast in the court's file), and the mirror direction of the sun's glint on the water
+    const measured = [0.279, -0.490, 0.826];
+    // The level's dws sun and the map's lighting as the court's file carries them: its flag sets whole
+    const sun = { color: [0.814847, 0.597202, 0.417885], intensity: 5, intensityEvScalar: 0, timeOfDayAngle: 0, latitudeModifier: 65, azimuth: 230, seasonModifier: 0 };
+    const fields = { 11: [0, 1, 3, 5, 21, 23, 24, 25, 26, 28, 31], 12: [0, 1, 2, 3, 4, 5, 6, 8, 9] };
+    const sky = readGameSky({ dws: { ...environment.dws, sun }, mapLighting: { sunDirection: { yaw: 210, pitch: 35 }, sunIntensity: 5, sunColorIndex: 103, fields } })!;
+    const degrees = (a: readonly number[], b: readonly number[]) => Math.acos((a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (Math.hypot(...a) * Math.hypot(...b))) * 180 / Math.PI;
+
+    // The map's sun (55 degrees up) is within a degree of the measured one; the level's (25 degrees up) is not near it
+    expect(degrees(sky.sun, measured)).toBeLessThan(1);
+    expect(degrees(sunDirection(0, 65, 230, 0), measured)).toBeGreaterThan(30);
+    // Neither is the pitch added to (or taken from) the level's latitude: those suns are under the horizon or 4 degrees off
+    expect(sunDirection(0, 65 + 35, 210, 0)[2]).toBeLessThan(0);
+    expect(degrees(sunDirection(0, 65 - 35, 210, 0), measured)).toBeGreaterThan(degrees(sky.sun, measured) + 3);
+    // In the game a 16.9 unit corner post's shadow on the floor is 11 to 12 units long, toward the scene's -x and +z
+    const toward = sunInScene(THREE, sky.sun), length = 16.9 / toward.y;
+    expect(Math.hypot(toward.x, toward.z) * length).toBeCloseTo(11.8, 1);
+    expect(toward.x).toBeGreaterThan(0);
+    expect(toward.z).toBeLessThan(0);
+    // The map's own sun light: the Forge palette's eggshell at its intensity of 5, with nothing taken off for the air
+    expect(sky.sunLight[0]).toBeCloseTo(4.37569, 5);
+    expect(sky.sunLight[1]).toBeCloseTo(4.13863, 5);
+    expect(sky.sunLight[2]).toBeCloseTo(3.4001, 5);
+  });
+
   it('takes the level\'s Rayleigh scale where the map sets no sky intensity, and has no sky without the level\'s dws', () => {
     expect(readGameSky({ ...environment, mapLighting: undefined })!.rayleighStrength).toBe(22);
     expect(readGameSky({ sun: {} })).toBeNull();
