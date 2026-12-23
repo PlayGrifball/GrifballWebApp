@@ -277,11 +277,9 @@ describe('MatchReplayComponent', () => {
     expect(element().querySelector('canvas.mr-court')).toBeNull();
     expect(scenes).toHaveSize(1);
     // Ana alone is alive at 0:12, and the ball lies where she left it
-    const [moments, ball, seconds] = scenes[0].show.calls.mostRecent().args;
+    const [moments, ball] = scenes[0].show.calls.mostRecent().args;
     expect(moments.map(m => m.player.name)).toEqual(['Ana']);
     expect(ball).toEqual({ x: 100, y: 0 });
-    // The film's time goes with the moment: the map's beacons play by it
-    expect(seconds).toBe(12);
     expect(scenes[0].look).toHaveBeenCalledWith('orbit', null);
     // The flat view's own options are not offered here
     expect(button('Names')).toBeUndefined();

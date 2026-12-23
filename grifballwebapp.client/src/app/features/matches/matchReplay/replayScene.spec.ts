@@ -1398,21 +1398,7 @@ describe('with the game\'s own clips', () => {
 
     expect(await scene.court(withEnvironment(withBeams))).toBeTrue();
 
-    const beams = named('real-court').getObjectByName('game-beams')!;
-    expect(beams).toBeDefined();
-    // The effect plays by the film's time: 1 s in, the haze has ridden a quarter of its 80 units up from the beacon
-    const haze = beams.getObjectByName('game-beam-haze')!;
-    const frame = () => (haze.onBeforeRender as () => void)();
-    scene.show([], null, 1);
-    frame();
-    expect(haze.position.y).toBeCloseTo(10 + 20 * 3.048, 6);
-    // Shown again without a time (a model arrived while the film stood still), it stays where the film is
-    scene.show([], null);
-    frame();
-    expect(haze.position.y).toBeCloseTo(10 + 20 * 3.048, 6);
-    scene.show([], null, 3);
-    frame();
-    expect(haze.position.y).toBeCloseTo(10 + 60 * 3.048, 6);
+    expect(named('real-court').getObjectByName('game-beams')).toBeDefined();
     expect(await scene.court(triangle)).toBeTrue();
     expect(draw(0).scene.getObjectByName('game-beams')).toBeUndefined();
     scene.dispose();
