@@ -92,6 +92,16 @@ describe('gameRocks', () => {
     expect(ROCK_SURFACE).toContain('rockTurn( rockFlat, rockN2, rockLayers )');
   });
 
+  it('lays a rock that is one of a mesh\'s several materials', async () => {
+    const material = rockMaterial(), plain = new THREE.MeshStandardMaterial();
+    const root = new THREE.Group().add(new THREE.Mesh(new THREE.BufferGeometry(), [plain, material]));
+
+    expect(await applyGameRocks(THREE, root, pictures().load, log())).toBe(1);
+
+    expect(material.map).toBeNull();
+    expect(compiled(material).fragmentShader).toContain(ROCK_SURFACE);
+  });
+
   it('leaves a shader it does not know as it is', async () => {
     const material = rockMaterial();
     await applyGameRocks(THREE, sceneOf(material), pictures().load, log());
