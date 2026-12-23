@@ -91,6 +91,7 @@ internal sealed class FakeApplicationDbContext :
     public DbSet<Match> Matches { get; set; } = null!;
     public DbSet<MatchFilm> MatchFilms { get; set; } = null!;
     public DbSet<MapCourtModel> MapCourtModels { get; set; } = null!;
+    public DbSet<MapCourtModelPriority> MapCourtModelPriorities { get; set; } = null!;
     public DbSet<MapInfo> MapInfos { get; set; } = null!;
     public DbSet<PlayerStrike> PlayerStrikes { get; set; } = null!;
     public DbSet<MmrAdjustment> MmrAdjustments { get; set; } = null!;
@@ -170,6 +171,7 @@ internal sealed class FakeApplicationDbContext :
         builder.ApplyConfiguration(new MatchFilmChunkConfiguration());
         builder.ApplyConfiguration(new MatchReplayConfiguration());
         builder.ApplyConfiguration(new MapCourtModelConfiguration());
+        builder.ApplyConfiguration(new MapCourtModelPriorityConfiguration());
         builder.ApplyConfiguration(new MapInfoConfiguration());
         builder.ApplyConfiguration(new MapCourtModelFileConfiguration());
         builder.ApplyConfiguration(new MapFileConfiguration());

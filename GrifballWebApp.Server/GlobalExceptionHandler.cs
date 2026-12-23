@@ -82,6 +82,8 @@ internal sealed class GlobalExceptionHandler : IExceptionHandler
         GrifballWebApp.Application.SeasonMatchPage.SeasonMatchActionNotAllowedException => Refusal(StatusCodes.Status400BadRequest, "Request refused", exception.Message),
         GrifballWebApp.Application.HaloInfinite.HaloPullRefusedException => Refusal(StatusCodes.Status409Conflict, "Conflict", exception.Message),
         StatFlagNotFoundException => Refusal(StatusCodes.Status404NotFound, "Not found", exception.Message),
+        GrifballWebApp.Application.CourtModels.CourtModelNotFoundException => Refusal(StatusCodes.Status404NotFound, "Not found", exception.Message),
+        GrifballWebApp.Domain.Halo.MapCourtModelPriorityException => Refusal(StatusCodes.Status409Conflict, "Conflict", exception.Message),
         LateLeagueEventRuleException => Refusal(StatusCodes.Status400BadRequest, "Request refused", exception.Message),
         QueueBusyException => Refusal(StatusCodes.Status409Conflict, "Conflict", exception.Message),
         BlogRuleException => Refusal(StatusCodes.Status400BadRequest, "Request refused", exception.Message),

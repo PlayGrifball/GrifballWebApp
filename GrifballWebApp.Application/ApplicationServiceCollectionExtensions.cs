@@ -134,6 +134,8 @@ public static class ApplicationServiceCollectionExtensions
         services.AddTransient<Blog.BlogService>();
         services.AddTransient<MatchDetailsService>();
         services.AddTransient<MatchReplayService>();
+        // The staff's court models page: the film job's queue, and putting a map at its front
+        services.AddTransient<CourtModels.CourtModelQueueService>();
         services.AddTransient<XboxAccounts.XboxAccountService>();
         services.AddTransient<XboxAccounts.XboxImageService>();
         // The saved games, as /matches shows them and the agents' get_recent_games gives them

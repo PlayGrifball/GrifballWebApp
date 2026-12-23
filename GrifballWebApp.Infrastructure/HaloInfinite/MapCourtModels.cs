@@ -1,3 +1,4 @@
+using GrifballWebApp.Application.CourtModels;
 using GrifballWebApp.Application.MatchDetails;
 using GrifballWebApp.Domain.Halo;
 using GrifballWebApp.Infrastructure.Spartan;
@@ -222,8 +223,10 @@ public sealed class MapCourtModelSource(
         logger.LogWarning("The court model of map {AssetID} version {VersionID} failed: {Error}", model.MapAssetID, model.MapVersionID, why);
     }
 
-    /// <summary>Asks for the models of the maps that have none yet, whose failed one is due again, or whose model was
-    /// asked for another way than models now are (a smaller radius, an older <see cref="ModelVersion"/>).</summary>
+    /// <summary>Asks for the models of the maps that have none yet, whose failed one is due again, whose model was
+    /// asked for another way than models now are (a smaller radius, an older <see cref="ModelVersion"/>), or that the
+    /// staff asked for (<see cref="MapCourtModelPriority"/>), in the queue's order (<see cref="CourtModelQueue"/>): the
+    /// staff's asks first, then the map with the most replays.</summary>
     private async Task RequestAsync(MapCourtModelsReport report, CancellationToken ct)
     {
         if (report.NoRenderer)
@@ -237,19 +240,13 @@ public sealed class MapCourtModelSource(
         }
         var waiting = waits.Waiting(now);
         var recipe = RecipeOf(_options);
-        // A map some replay has a court for, with no model row, a failed one that is due, or a done one asked another way
-        var maps = await context.MatchFilms
-            .Where(f => f.Replay != null && f.Replay.Court != null && f.Replay.MapAssetID != null && f.Replay.MapVersionID != null)
-            .Where(f => !waiting.Contains(f.Replay!.MapVersionID!.Value))
-            .Select(f => new { AssetID = f.Replay!.MapAssetID!.Value, VersionID = f.Replay.MapVersionID!.Value })
-            .Distinct()
-            .Where(m => !context.MapCourtModels.Any(c => c.MapAssetID == m.AssetID && c.MapVersionID == m.VersionID
-                && (c.State == MapCourtModelState.Rendering
-                    || (c.State == MapCourtModelState.Failed && c.RetryAfter > now)
-                    || (c.State == MapCourtModelState.Done && c.Recipe == recipe))))
-            .OrderBy(m => m.AssetID).ThenBy(m => m.VersionID)
+        // A map some replay has a court for, with no model row, a failed one that is due, a done one asked another way, or
+        // one the staff asked for: those first, then the most played
+        var maps = (await CourtModelQueue.ReadAsync(context, recipe, now, ct))
+            .Where(m => m.Due && !waiting.Contains(m.MapVersionID))
+            .Select(m => new { AssetID = m.MapAssetID, VersionID = m.MapVersionID })
             .Take(Math.Max(0, _options.CourtModelsPerRun))
-            .ToListAsync(ct);
+            .ToList();
 
         foreach (var map in maps)
         {
@@ -311,11 +308,15 @@ public sealed class MapCourtModelSource(
     {
         var now = time.GetUtcNow().UtcDateTime;
         var model = await context.MapCourtModels.FirstOrDefaultAsync(c => c.MapAssetID == assetID && c.MapVersionID == versionID, ct);
+        var ask = await context.MapCourtModelPriorities.FirstOrDefaultAsync(p => p.MapAssetID == assetID && p.MapVersionID == versionID, ct);
         var recipe = RecipeOf(_options);
         if (model is null)
             context.MapCourtModels.Add(model = MapCourtModel.Request(assetID, versionID, now, renderID, recipe));
         else
-            model.RequestAgain(now, renderID, recipe);
+            model.RequestAgain(now, renderID, recipe, staffAsked: ask is not null);
+        // The staff's ask is answered: the map is with the render service (or refused by it), and waits no turn
+        if (ask is not null)
+            context.MapCourtModelPriorities.Remove(ask);
         if (refused is not null)
         {
             model.Fail(now, refused, now + _options.CourtModelRetryAfter);
@@ -323,6 +324,12 @@ public sealed class MapCourtModelSource(
         }
         await context.SaveChangesAsync(ct);
     }
+}
+
+/// <summary>What the film job asks for a court model with now, for the staff's page to tell an outdated one by.</summary>
+public sealed class CourtModelRecipe(IOptions<MatchFilmsOptions> options) : ICourtModelRecipe
+{
+    public string Current => MapCourtModelSource.RecipeOf(options.Value);
 }
 
 /// <summary>A column of a stored file read straight from the database as it is sent, never whole.</summary>
