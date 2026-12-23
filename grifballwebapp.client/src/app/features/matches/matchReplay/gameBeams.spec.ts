@@ -1,4 +1,4 @@
-import { columnStreaks, effectTime, emitterUp, GameBeams, gameBeams, gameFunction, GameFunction, GameSystem, hash, readGameBeams, spritesAlive } from './gameBeams';
+import { CAMERA_FADE, cameraFade, columnStreaks, effectTime, emitterUp, GameBeams, gameBeams, gameFunction, GameFunction, GameSystem, hash, NO_FADES, readGameBeams, spritesAlive } from './gameBeams';
 
 describe('gameBeams', () => {
   const loop = { main: 4, delay: 4 };
@@ -196,5 +196,72 @@ describe('gameBeams', () => {
     expect(meshes.map(m => (m.geometry as InstanceType<typeof THREE.InstancedBufferGeometry>).instanceCount)).toEqual([1, jasmine.any(Number), 1]);
     expect((meshes[1].geometry as InstanceType<typeof THREE.InstancedBufferGeometry>).instanceCount).toBeGreaterThan(0);
     beams.dispose();
+  });
+
+  it('fades a particle by its depth from the camera as the game\'s vertex shader does: in over the near range, out over the far range up to the cutoff', () => {
+    // The glows and the ball (far range 140, cutoff 160): from the court, 93 to 102 units deep, under half their light
+    const glows = { nearCutoff: 0.5, nearRange: 1, farRange: 140, farCutoff: 160 };
+    expect(cameraFade(glows, 102)).toBeCloseTo(58 / 140, 9);
+    expect(cameraFade(glows, 20)).toBe(1);
+    expect(cameraFade(glows, 160)).toBe(0);
+    expect(cameraFade(glows, 1)).toBeCloseTo(0.5, 9);
+    expect(cameraFade(glows, 0.5)).toBe(0);
+    // The base flash (far range 80, cutoff 100) is gone from 100 units
+    const flash = { nearCutoff: 0.5, nearRange: 1, farRange: 80, farCutoff: 100 };
+    expect(cameraFade(flash, 102)).toBe(0);
+    expect(cameraFade(flash, 60)).toBeCloseTo(0.5, 9);
+    // The column and the sparks have the game's "none": whole at any depth the court sees
+    expect(cameraFade(NO_FADES, 0.001)).toBe(1);
+    expect(cameraFade(NO_FADES, 300)).toBe(1);
+    // The shaders hold the same two ramps, and the effect's last level of detail
+    expect(CAMERA_FADE).toContain('clamp((depth - fades.x) / fades.y, 0.0, 1.0) * clamp((fades.w - depth) / fades.z, 0.0, 1.0)');
+    expect(CAMERA_FADE).toContain('distance(cameraPosition, effect.xyz) > effect.w ? 0.0 : fade');
+  });
+
+  it('reads the pictures\' curves and the distance the effect is dropped at, when the file has them', () => {
+    expect(readGameBeams(environment)!.curves).toEqual({});
+    expect(readGameBeams(environment)!.lodDrop).toBeNull();
+    const told = readGameBeams({ ...environment, beam: { ...environment.beam, curves: { streak: 'srgb', distortion: 'linear' }, lodDrop: 160 } })!;
+    expect(told.curves).toEqual({ streak: 'srgb', distortion: 'linear' });
+    expect(told.lodDrop).toBe(160);
+  });
+
+  it('samples the pictures as sRGB bitmaps and the distortion map as numbers, or as the file\'s curves say', async () => {
+    const THREE = await import('three');
+    const read = readGameBeams(environment) as GameBeams;
+    const spaces = (beams: GameBeams) => {
+      const loaded = new Map<string, InstanceType<typeof THREE.Texture>>();
+      const names = new Map(Object.entries(beams.pictures).map(([name, url]) => [url, name]));
+      const built = gameBeams(THREE, beams, url => { const t = new THREE.Texture(); loaded.set(names.get(url)!, t); return t; }, () => 1);
+      const out = Object.fromEntries([...loaded].map(([name, t]) => [name, t.colorSpace]));
+      built.dispose();
+      return out;
+    };
+    const pictures = { streak: 'a', distortion: 'b', ballBase: 'c', ballAlpha: 'd' };
+    expect(spaces({ ...read, pictures })).toEqual({ streak: THREE.SRGBColorSpace, distortion: THREE.NoColorSpace, ballBase: THREE.SRGBColorSpace, ballAlpha: THREE.SRGBColorSpace });
+    expect(spaces({ ...read, pictures, curves: { streak: 'linear', distortion: 'linear', ballBase: 'srgb', ballAlpha: 'linear' } }))
+      .toEqual({ streak: THREE.NoColorSpace, distortion: THREE.NoColorSpace, ballBase: THREE.SRGBColorSpace, ballAlpha: THREE.NoColorSpace });
+  });
+
+  it('gives each system\'s shader its fade numbers, the beacon\'s place and the effect\'s drop distance in meters', async () => {
+    const THREE = await import('three');
+    const read = readGameBeams(environment) as GameBeams;
+    const ball = { ...read.systems[1], fades: { nearCutoff: 0.5, nearRange: 1, farRange: 140, farCutoff: 160 } };
+    const beams = gameBeams(THREE, { ...read, systems: [read.systems[0], ball], lodDrop: 160 }, () => new THREE.Texture(), () => 1);
+    const uniforms = (name: string) => ((beams.group.getObjectByName(name) as InstanceType<typeof THREE.Mesh>).material as InstanceType<typeof THREE.ShaderMaterial>).uniforms;
+    expect((uniforms('game-beam-ball')['fades'].value as InstanceType<typeof THREE.Vector4>).toArray()).toEqual([0.5, 1, 140, 160]);
+    expect((uniforms('game-beam-column')['fades'].value as InstanceType<typeof THREE.Vector4>).toArray()).toEqual([0, 0.0001, 0.0001, 10000]);
+    const effect = (uniforms('game-beam-column')['effect'].value as InstanceType<typeof THREE.Vector4>).toArray();
+    expect(effect.slice(0, 3)).toEqual([1, 2, 3]);
+    expect(effect[3]).toBeCloseTo(160 * 3.048, 9);
+    expect(uniforms('game-beam-ball')['unitMeters'].value).toBe(3.048);
+    beams.dispose();
+
+    // Without a drop distance the effect is drawn from anywhere
+    const always = gameBeams(THREE, read, () => new THREE.Texture(), () => 1);
+    const material = (always.group.getObjectByName('game-beam-column') as InstanceType<typeof THREE.Mesh>).material as InstanceType<typeof THREE.ShaderMaterial>;
+    expect((material.uniforms['effect'].value as InstanceType<typeof THREE.Vector4>).w).toBe(1e30);
+    expect(material.vertexShader).toContain('tint.a * cameraFade(center)');
+    always.dispose();
   });
 });
