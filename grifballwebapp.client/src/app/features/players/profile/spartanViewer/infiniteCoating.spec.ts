@@ -80,8 +80,9 @@ describe('applyInfiniteCoatings', () => {
     expect([block.map?.channel, block.normalMap?.channel]).toEqual([0, 1]);
     expect((uniformsOf(block)['cAsg'].value as { channel: number }).channel).toBe(1);
     // The block's swatches turn their normals in the frame of the set they repeat over; a part has one set, one frame
-    expect([uniformsOf(part)['cFrames'].value, uniformsOf(block)['cFrames'].value]).toEqual([0, 1]);
-    expect(uniformsOf((await setup(coating({ texCoord: 1, swatchTexCoord: 1 }))).coated.material as typeof part)['cFrames'].value).toBe(0);
+    const frames = (material: unknown) => uniformsOf(material)['cFrames'].value as number;
+    expect([frames(part), frames(block)]).toEqual([0, 1]);
+    expect(frames((await setup(coating({ texCoord: 1, swatchTexCoord: 1 }))).coated.material)).toBe(0);
   });
 
   it('reads the part\'s pictures as data through the coating\'s UV set, and each zone\'s numbers', async () => {
