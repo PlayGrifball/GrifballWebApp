@@ -21,7 +21,7 @@ import { GameWater, gameWater, readGameWater, WaterRenderer } from './gameWater'
 import { gameLights } from './gameLights';
 import { gameAmbientUniforms, readGameAmbient, withGameAmbient } from './gameAmbient';
 import { gameDiffuseUniforms, withGameDiffuse, withGameDiffuseChunk } from './gameDiffuse';
-import { GAME_VOLUME_FOG, GAME_VOLUME_SUN_DISC, gameVolumeUniforms, GameReflectionVolume, GameVolumeUniforms, readGameReflectionVolumes, showVolume, VOLUME_AFTER_FRAMES, volumeInScene, withGameReflectionVolume, withTheCourtAlone } from './gameReflectionVolume';
+import { GAME_VOLUME_FOG, gameVolumeUniforms, GameReflectionVolume, GameVolumeUniforms, readGameReflectionVolumes, showVolume, VOLUME_AFTER_FRAMES, volumeInScene, withGameReflectionVolume, withTheCourtAlone } from './gameReflectionVolume';
 import { applyEnergySwords, applyHardLights, applyInfiniteCoatings, boundsOf, hardLightSort, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
 import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
@@ -1113,8 +1113,8 @@ export const createReplayScene = async (
     const fogs = fogging && !GAME_VOLUME_FOG ? [fogging.uniforms['gameFogB'], fogging.uniforms['gameFogVolume']].flatMap(u => (u ? [u.value as { x: number }] : [])) : [];
     const fogged = fogs.map(fog => fog.x);
     const shadows = (drawing.renderer as unknown as { shadowMap?: { autoUpdate: boolean } }).shadowMap, updating = shadows?.autoUpdate;
-    // The sun's disc is left out of it (GAME_VOLUME_SUN_DISC): its glare stays
-    const disc = GAME_VOLUME_SUN_DISC ? undefined : ((mirror.sky as Mesh).material as { uniforms?: Record<string, { value: unknown }> } | undefined)?.uniforms?.['sunDiskSize'];
+    // The sun's disc is left out of it (gameReflectionVolume.ts says why): its glare stays
+    const disc = ((mirror.sky as Mesh).material as { uniforms?: Record<string, { value: unknown }> } | undefined)?.uniforms?.['sunDiskSize'];
     const discSize = disc?.value;
     const unshaded = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
     unshaded.needsUpdate = true;
