@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { GAME_SKY_REACH, SKY_VISIBILITY } from './gameAmbient';
 import {
-  gameVolumeUniforms, readGameReflectionVolumes, showVolume, VOLUME_CHUNK, VOLUME_GLSL, VOLUME_LINE, VOLUME_PATCH, VOLUME_UNIFORMS, volumeInScene,
+  GAME_VOLUME_REACH, gameVolumeUniforms, readGameReflectionVolumes, showVolume, VOLUME_CHUNK, VOLUME_GLSL, VOLUME_LINE, VOLUME_PATCH, VOLUME_UNIFORMS, volumeInScene,
   withGameReflectionVolume, withTheCourtAlone,
 } from './gameReflectionVolume';
 
@@ -52,7 +53,7 @@ describe('gameReflectionVolume', () => {
     withGameReflectionVolume(THREE, root, uniforms, ready);
 
     const shader = compiled(floor, `void main() {}\n#include <${VOLUME_CHUNK}>`);
-    for (const name of ['gameVolumeMap', 'gameVolumeMin', 'gameVolumeMax', 'gameVolumeAt', 'gameVolumeOn'] as const) expect(shader.uniforms[name]).toBe(uniforms[name]);
+    for (const name of ['gameVolumeMap', 'gameVolumeMin', 'gameVolumeMax', 'gameVolumeAt', 'gameVolumeOn', 'gameVolumeReach'] as const) expect(shader.uniforms[name]).toBe(uniforms[name]);
     // three.js's chunk in the include's place, its one line that reads the surroundings for a reflection replaced
     expect(THREE.ShaderChunk[VOLUME_CHUNK].split(VOLUME_LINE)).toHaveSize(2);
     expect(shader.fragmentShader).toBe(`${VOLUME_UNIFORMS}void main() {}\n${THREE.ShaderChunk[VOLUME_CHUNK].replace(VOLUME_LINE, VOLUME_GLSL)}`);
@@ -62,6 +63,10 @@ describe('gameReflectionVolume', () => {
     expect(VOLUME_GLSL).toContain('vec3 gameReach = ( mix( gameVolumeMin, gameVolumeMax, step( 0.0, reflectVec ) ) - gameWorld ) / gameAway;');
     expect(VOLUME_GLSL).toContain('envMapColor = textureLod( gameVolumeMap, normalize( gameLeaves - gameVolumeAt ), roughnessToMip( roughness ) );');
     expect(VOLUME_GLSL).toContain(`envMapColor = ${VOLUME_LINE.replace('vec4 envMapColor = ', '')}`);
+    // Dimmed by the sky's visibility on the surface, as its ambient light is: the reach, and less for a facing that is not up
+    expect(VOLUME_GLSL).toContain('envMapColor.rgb *= gameVolumeReach * ( 0.6 + 0.4 * transformDirectionByInverseViewMatrix( normal, viewMatrix ).y );');
+    expect(uniforms.gameVolumeReach.value).toBe(GAME_VOLUME_REACH);
+    expect(GAME_VOLUME_REACH).toBe(GAME_SKY_REACH * SKY_VISIBILITY.depthNear);
     expect(floor.customProgramCacheKey()).toContain(VOLUME_PATCH);
     // What is not a standard material is left as it was
     expect([glow.customProgramCacheKey(), drawn.customProgramCacheKey()]).toEqual(before);
