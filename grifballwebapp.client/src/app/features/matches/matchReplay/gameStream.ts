@@ -9,14 +9,14 @@ type Quad = [number, number, number, number];
 
 /**
  * The long white streaks of a map's waterfall: the Forge object "Forerunner Energy Stream Long 02", whose effect is a
- * model (a flattened funnel) drawn through a shader that mixes five sliding pictures and adds the result to the scene.
+ * model (two sheets back to back, wide at the top) drawn through a shader that mixes five sliding pictures and adds the result to the scene.
  * The render service writes the model, the pictures and each layer's numbers into the court file (effects.py's
  * MODELS, environment.effects.models.energyStream); this draws them as the game's pixel shader does.
  *
  * EXACT (the tags and the shader's bytecode): the model, the pictures, the mix, the slide rates, the light by camera
  * distance, the far fade, the blend. MEASURED (the game's pictures): the model's length stands up the world from the
- * object, its width lies along the object's up. INFERRED: the slide is steady (the rate x seconds), a layer's scale x
- * is the model's thickness, both walls of the funnel are drawn. Not drawn: the depth fade against the scene, the fog
+ * object, its width lies along the object's up; only the sheet facing the camera is drawn. INFERRED: the slide is
+ * steady (the rate x seconds), a layer's scale x is the model's thickness. Not drawn: the depth fade against the scene, the fog
  * the game adds to it, and its small generator system.
  */
 
@@ -132,11 +132,12 @@ export function streamGeometry(mesh: StreamMesh): { positions: Float32Array, uvs
 
 /**
  * Where a model point stands from the placed object, in game units: [across the sheet (its thickness), up the world,
- * along the object's up (its width)]. The layer's offset slides the model down its length so its far end is at the
- * object, and the FX scale sizes it. MEASURED: which way each axis points; INFERRED: scale x is the thickness.
+ * against the object's up (its width)]. The layer's offset slides the model down its length so its far end is at the
+ * object, and the FX scale sizes it. The model is turned, not mirrored (its length points down, so its width is turned
+ * too): its two sheets keep facing outward. MEASURED: which way each axis points; INFERRED: scale x is the thickness.
  */
 export function streamPoint(layer: Pick<StreamLayer, 'offset' | 'scaleX' | 'scaleY'>, fxScale: number, [x, y, z]: Triple): Triple {
-  return [x * layer.scaleX * fxScale, -(y * layer.scaleY + layer.offset[2]) * fxScale, z * fxScale];
+  return [x * layer.scaleX * fxScale, -(y * layer.scaleY + layer.offset[2]) * fxScale, -z * fxScale];
 }
 
 /** A layer's light and alpha with the camera `distance` game units from the effect: its functions of the distance over the camera range, and the far fade. */
@@ -324,9 +325,11 @@ export function gameStream(THREE: Three, stream: GameStream, load: (url: string)
       uniforms['alpha'] = { value: 0 };
       // The particle's flipbook phase: frame index 1, no animation, so frac(1) = 0
       uniforms['phase'] = { value: 0 };
-      // add_src_times_srcalpha: the destination plus the source times its alpha
+      // add_src_times_srcalpha: the destination plus the source times its alpha. MEASURED: only the sheet that faces the
+      // camera is drawn (the model's two sheets face outward): with both, the fall is twice as bright as the game's
+      // pictures and a rock that stands between the sheets shows as a dark notch the game does not have
       const material = new THREE.ShaderMaterial({
-        vertexShader: VERTEX, fragmentShader: STREAM_FRAGMENT, uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+        vertexShader: VERTEX, fragmentShader: STREAM_FRAGMENT, uniforms, transparent: true, depthWrite: false, side: THREE.FrontSide,
         blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor,
       });
       const mesh = new THREE.Mesh(geometry, material);

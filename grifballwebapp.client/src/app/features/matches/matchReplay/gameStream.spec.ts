@@ -111,8 +111,8 @@ describe('the stream\'s model', () => {
     // The model's y 6.93 end is 0.07 x 5 units above the object; its y -0.58 end 7.58 x 5 units up
     expect(streamPoint(first, 5, [0, 6.93, 0])[1]).toBeCloseTo(0.35, 6);
     expect(streamPoint(first, 5, [0, -0.58, 0])[1]).toBeCloseTo(37.9, 6);
-    // Its width as it is x the FX scale; its thickness x the layer's scale x too
-    expect(streamPoint(first, 5, [0.36, 0, 1.49])).toEqual([0.36 * 0.75 * 5, 35, 1.49 * 5]);
+    // Its width x the FX scale, turned with its length (the model is turned, not mirrored); its thickness x the layer's scale x too
+    expect(streamPoint(first, 5, [0.36, 0, 1.49])).toEqual([0.36 * 0.75 * 5, 35, -1.49 * 5]);
   });
 });
 
@@ -172,7 +172,7 @@ describe('the stream\'s material', () => {
 });
 
 describe('gameStream', () => {
-  it('draws the model once for each layer with a color, added to the scene, its pictures tiled and read as the file is', () => {
+  it('draws the model once for each layer with a color, its camera-facing sheet added to the scene, its pictures tiled and read as the file is', () => {
     const loaded: string[] = [];
     const drawn = gameStream(THREE, readGameStream(environment()) as GameStream, url => { loaded.push(url); return new THREE.Texture(); }, () => 0.5, 0.5);
 
@@ -182,7 +182,7 @@ describe('gameStream', () => {
     expect(loaded).toEqual(['data:11', 'data:12', 'data:13', 'data:beam-distortion', 'data:15']);
     const made = drawn.group.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
     expect([made.material.blending, made.material.blendSrc, made.material.blendDst, made.material.depthWrite, made.material.side])
-      .toEqual([THREE.CustomBlending, THREE.SrcAlphaFactor, THREE.OneFactor, false, THREE.DoubleSide]);
+      .toEqual([THREE.CustomBlending, THREE.SrcAlphaFactor, THREE.OneFactor, false, THREE.FrontSide]);
     const picture = made.material.uniforms['tex01'].value as THREE.Texture;
     expect([picture.flipY, picture.wrapS, picture.wrapT]).toEqual([false, THREE.RepeatWrapping, THREE.RepeatWrapping]);
     // A file that names no curves: the four sRGB bitmaps are sampled as linear light, the distortion map as numbers
@@ -210,9 +210,9 @@ describe('gameStream', () => {
     const made = drawn.group.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
     const at = made.geometry.getAttribute('position');
 
-    // The model's (1, 8, 2) corner: 8 - 7 = 1 unit under the object, 2 x 5 units along the object's up (the file's x),
+    // The model's (1, 8, 2) corner: 8 - 7 = 1 unit under the object, 2 x 5 units against the object's up (the file's x),
     // 1 x 0.75 x 5 units across (up x width = -z)
-    expect(at.getX(2)).toBeCloseTo(10 + 10 * 3.048, 4);
+    expect(at.getX(2)).toBeCloseTo(10 - 10 * 3.048, 4);
     expect(at.getY(2)).toBeCloseTo(20 - 5 * 3.048, 4);
     expect(at.getZ(2)).toBeCloseTo(30 - 3.75 * 3.048, 4);
     // The (-1, 0, -2) corner: 7 x 5 units up
@@ -246,9 +246,9 @@ describe('gameStream', () => {
     const drawn = gameStream(THREE, readGameStream(raw) as GameStream, () => new THREE.Texture());
 
     const [byForward, byDefault] = drawn.group.children.map(c => (c as THREE.Mesh).geometry.getAttribute('position'));
-    // The (1, 8, 2) corner's width: 10 units along the forward (z), or along x
-    expect(byForward.getZ(2)).toBeCloseTo(30 + 10 * 3.048, 4);
-    expect(byDefault.getX(2)).toBeCloseTo(10 + 10 * 3.048, 4);
+    // The (1, 8, 2) corner's width: 10 units against the forward (z), or against x
+    expect(byForward.getZ(2)).toBeCloseTo(30 - 10 * 3.048, 4);
+    expect(byDefault.getX(2)).toBeCloseTo(10 - 10 * 3.048, 4);
     drawn.dispose();
   });
 });
