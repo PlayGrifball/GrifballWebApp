@@ -41,6 +41,15 @@ describe('webglGraphics', () => {
     skyLight.dispose();
     expect(freed).toHaveBeenCalledTimes(1);
 
+    // A court's surroundings, drawn from a place in it with what stands between its near and far, freed on its own too
+    const court = new THREE.Scene();
+    const mirrored = graphics.environmentOf!(court, { position: [1, 2, 3], near: 0.2, far: 500 });
+    expect(lit).toHaveBeenCalledWith(court, 0, 0.2, 500, { position: new THREE.Vector3(1, 2, 3) });
+    const surroundings = lit.calls.mostRecent().returnValue as InstanceType<typeof THREE.WebGLCubeRenderTarget>;
+    expect(mirrored.texture).toBe(surroundings.texture);
+    expect(surroundings).not.toBe(made);
+    mirrored.dispose();
+
     graphics.dispose();
 
     expect(gl.isContextLost()).toBeTrue();
