@@ -141,7 +141,7 @@ export function readVolumeFog(raw: unknown): GameVolumeFog | null {
   if (!ambient || !sky) return null;
   const own = (name: keyof typeof VOLUME_FOG.fields) => mapField(lighting, 11, VOLUME_FOG.fields[name].bit, VOLUME_FOG.fields[name].field, lighting?.volumetricFog?.[name]) ?? VOLUME_FOG[name];
   const extinction = own('density') * VOLUME_FOG.terrainDensityHigh * VOLUME_FOG.noise;
-  if (!(extinction > 0)) return null;
+  if (extinction <= 0) return null;
   const indirect = VOLUME_FOG.indirectLightIntensity / Math.PI;
   return {
     extinction, nearRange: own('nearRange'), farRange: own('farRange'), color1: VOLUME_FOG.color1, color2: VOLUME_FOG.color2,
