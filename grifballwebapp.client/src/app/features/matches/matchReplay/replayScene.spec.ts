@@ -1560,10 +1560,11 @@ describe('with the game\'s own clips', () => {
     expect(shaded).toBeGreaterThan(sky);
     expect(shader.fragmentShader).toContain('float gameSurfaceRoughness = material.roughness;');
     expect(shader.uniforms['gameGrazing'].value).toBe(1);
-    // Set after the lights' own highlights and the sky's light, before the reflections are worked out and shaded
+    // The game's specular terms: the grazing value set before any light, the highlights' geometry term round three.js's
     const grazed = shader.fragmentShader.indexOf(GRAZING_GLSL);
-    expect(grazed).toBeGreaterThan(sky);
-    expect(grazed).toBeLessThan(shaded);
+    expect(grazed).toBeGreaterThan(0);
+    expect(grazed).toBeLessThan(sky);
+    expect(shader.fragmentShader).toContain('RE_Direct_PhysicalOfThree( directLight,');
     // The fog once, after all the light
     expect(shader.fragmentShader.split('gl_FragColor.rgb * vGameFogThrough')).toHaveSize(2);
     expect(await scene.court(triangle)).toBeTrue();
