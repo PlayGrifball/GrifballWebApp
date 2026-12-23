@@ -1403,6 +1403,7 @@ describe('with the game\'s own clips', () => {
 
   /** The sky dome's stars, the map's lights and its energy stream, as the render service writes them into a court's file. */
   const picture = 'data:image/png;base64,iVBORw0KGgo=';
+  const level = (value: number) => ({ min: value, max: value, of: 'random', segments: [[1, 0, 0, 0, 0]] });
   const words = (values: number[]) => btoa(values.map(v => String.fromCharCode(v & 255, v >> 8)).join(''));
   const streamLayer = {
     color: 'primary', offset: [0, 0, -7], scaleX: 0.75, scaleY: 1, alpha: 1, pictures: [11, 12, 13, 14, 15],
@@ -1435,7 +1436,14 @@ describe('with the game\'s own clips', () => {
     },
     lights: [{ type: 0, position: [0, 1, 0], color: [1, 0.5, 0.25], brightness: 5, range: 10 }],
     effects: {
-      unitMeters: 3.048,
+      unitMeters: 3.048, gravity: 3.2174, pictures: { steam: { uri: picture, columns: 4, rows: 4 } },
+      systems: {
+        steamFalling: {
+          color: 'secondary', emitters: [{ shape: 'sprayer', radius: level(0), angle: 0, rate: 2 }], lifespan: level(2), speed: level(1), gravity: 0.2, drag: level(0),
+          size: level(5), scale: level(1), intensity: 3, alpha: level(1), alpha2: 0.5, tint: { a: [1, 1, 1], b: [0.5, 0.5, 0.5] },
+          fades: { nearCutoff: 0, nearRange: 0, farRange: 15, farCutoff: 20 }, lodDropDistance: 20, picture: 'steam', frames: 15, frameIndex: 0, animationRate: 0.4, blend: 'alpha',
+        },
+      },
       models: {
         energyStream: {
           mesh: {
@@ -1447,7 +1455,10 @@ describe('with the game\'s own clips', () => {
       },
       modelPictures: { 11: picture, 12: picture, 13: picture, 14: picture, 15: picture },
     },
-    placedEffects: [{ effect: 'energyStream', position: [1, 2, 3], up: [1, 0, 0], forward: [0, 0, 1], fxScale: 5, primary: [0.07, 0.07, 0.07], secondary: [0, 0, 0] }],
+    placedEffects: [
+      { effect: 'energyStream', position: [1, 2, 3], up: [1, 0, 0], forward: [0, 0, 1], fxScale: 5, primary: [0.07, 0.07, 0.07], secondary: [0, 0, 0] },
+      { effect: 'steamFalling', position: [1, 2, 3], up: [0, 1, 0], forward: [1, 0, 0], fxScale: 2, primary: [1, 1, 1], secondary: [0.4, 0.7, 0.8] },
+    ],
   };
 
   it('shows the sky dome\'s stars, the map\'s lights and its energy stream when the court\'s file has them, and takes them away with the court', async () => {
@@ -1460,6 +1471,7 @@ describe('with the game\'s own clips', () => {
     // The stars with the sky, in the scene; the stream and the lights in the court's own axes
     expect(draw(0).scene.children.map(child => child.name)).toContain('game-stars');
     expect(named('real-court').getObjectByName('game-stream')).toBeDefined();
+    expect(named('real-court').getObjectByName('game-effects')).toBeDefined();
     const lights = named('real-court').getObjectByName('forge-lights')!;
     expect(lights.children.map(light => (light as { isPointLight?: boolean }).isPointLight)).toEqual([true]);
     // Made after the sun's cascades, which put three.js's own light shader back: the game's falloff is in it

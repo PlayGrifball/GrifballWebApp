@@ -215,6 +215,10 @@ describe('gameLights', () => {
     expect((forgeLights(THREE, [read({ ...lamp, direction: null })]).children[0] as THREE.PointLight).isPointLight).toBeTrue();
   });
 
+  it('leaves out a light whose color is black: it would light nothing', () => {
+    expect(forgeLights(THREE, readForgeLights({ lights: [{ ...overCourt, color: [0, 0, 0] }] })).children).toEqual([]);
+  });
+
   it('leaves out a light with nothing in its reach, asked by its place and its range in meters', () => {
     const asked: [number[], number][] = [];
 
