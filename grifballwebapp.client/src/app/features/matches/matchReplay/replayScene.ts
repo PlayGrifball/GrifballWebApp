@@ -1,7 +1,7 @@
 import { inject, InjectionToken } from '@angular/core';
 import { AppLog } from '@core/telemetry/appLog';
 import { HudColors } from '@shared/charts/hudColors';
-import { gameSkyMesh, readGameSky, SkyRenderer, sunInScene } from './gameSky';
+import { asLevelSky, gameSkyMesh, readGameSky, SkyRenderer, sunInScene } from './gameSky';
 import { holdCourtGlow } from './gameGlow';
 import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, readGameDisplay } from './gameDisplay';
 import { gameBeams, readGameBeams } from './gameBeams';
@@ -121,9 +121,10 @@ export const SHADOW_SUN_SPANS = 22;
  */
 export const GAME_LIGHT_SCALE = Math.PI;
 /**
- * INFERRED: the game's sky reflected in the court's shiny pieces, at the sky's own radiance (the game reflects its
- * surroundings from probes this map's file does not carry). MEASURED: the court's metal walls, which show nothing but
- * what they mirror, come to 0.5 to 0.9 of the game's own pictures of them with it (gameReflections.ts).
+ * INFERRED: the level's sky (gameSky.ts's asLevelSky: the sky before the map's own, brighter settings) reflected in the
+ * court's shiny pieces, at its own radiance (the game reflects its surroundings from probes this map's file does not
+ * carry). MEASURED: the court's metal walls, which show nothing but what they mirror, come to 0.5 to 0.9 of the game's
+ * own pictures of them with it (gameReflections.ts).
  */
 export const GAME_SKY_REFLECTION = 1;
 /** Exact: the light bridges' color is the game's own, before the camera's exposure, as the rest of the frame. */
@@ -923,13 +924,14 @@ export const createReplayScene = async (
       holder.add(built.mesh);
       let skyLight: ReturnType<NonNullable<typeof drawing.environmentOf>> | null = null;
       try {
-        skyLight = drawing.environmentOf?.(holder) ?? null;
+        // INFERRED: the reflected sky is the level's own, not the map's brighter one (asLevelSky)
+        skyLight = asLevelSky((built.mesh.material as InstanceType<Three['ShaderMaterial']>).uniforms, settings, () => drawing.environmentOf?.(holder) ?? null);
       } finally {
         scene.add(built.mesh);
       }
       if (skyLight) scene.environment = skyLight.texture;
       // The sky too takes the fog, as the farthest thing it covers: after its picture for the reflections is made, which
-      // is of the sky itself, without the haze the fog pass lays over the frame
+      // is of the level's own sky, without the haze the fog pass lays over the frame
       if (fogged) fogTheSky(built.mesh.material as InstanceType<Three['ShaderMaterial']>, fogged.uniforms);
       scene.environmentIntensity = GAME_SKY_REFLECTION;
       hemisphere.intensity = 0;

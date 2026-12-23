@@ -141,6 +141,8 @@ export interface GameSkySettings {
   mieStrength: number;
   rayleigh: { mul: [number, number, number], mulStrength: number, add: [number, number, number], addStrength: number };
   mie: { mul: [number, number, number], mulStrength: number, add: [number, number, number], addStrength: number };
+  /** The level's own four strengths, before the map's (LEVEL_SKY_UNIFORMS, in their order): the sky of asLevelSky. */
+  level: [number, number, number, number];
 }
 
 const record = (v: unknown): Record<string, unknown> => (v !== null && typeof v === 'object' ? v as Record<string, unknown> : {});
@@ -169,6 +171,8 @@ export function readGameSky(raw: unknown): GameSkySettings | null {
   const palette = mapOverrides(lighting, 11, 1) ? FORGE_COLORS[num(lighting['sunColorIndex'], -1)] : undefined;
   const color = palette ? [...palette] : rgb(sun['color'], [1, 1, 1]);
   const scale = intensity * 2 ** num(sun['intensityEvScalar'], 0);
+  const level: GameSkySettings['level'] = [num(atmosphere['rayleighScale'], 22), num(atmosphere['mieScale'], MIE_STRENGTH),
+    num(atmosphere['rayleighMultipliedTintStrength'], 1), num(atmosphere['mieMultipliedTintStrength'], 0)];
   const mapSky = (name: keyof typeof MAP_SKY_FIELDS) => mapField(lighting, 11, MAP_SKY_FIELDS[name].bit, MAP_SKY_FIELDS[name].field, record(lighting['skyRendering'])[name]);
   return {
     sun: sunDirection(num(sun['timeOfDayAngle'], 0), latitude, azimuth, num(sun['seasonModifier'], 0)),
@@ -181,19 +185,40 @@ export function readGameSky(raw: unknown): GameSkySettings | null {
     cameraHeight: num(atmosphere['cameraHeight'], 0),
     sunColor: rgb(atmosphere['sunLightColor'], [1, 1, 1]),
     // The map's Rayleigh and Mie scales and tint strengths where it overrides them, else the level's
-    rayleighStrength: num(mapSky('rayleighScale'), num(atmosphere['rayleighScale'], 22)),
-    mieStrength: num(mapSky('mieScale'), num(atmosphere['mieScale'], MIE_STRENGTH)),
+    level,
+    rayleighStrength: num(mapSky('rayleighScale'), level[0]),
+    mieStrength: num(mapSky('mieScale'), level[1]),
     rayleigh: {
       mul: rgb(atmosphere['rayleighMultipliedTint'], [1, 1, 1]),
-      mulStrength: num(mapSky('rayleighTintStrength'), num(atmosphere['rayleighMultipliedTintStrength'], 1)),
+      mulStrength: num(mapSky('rayleighTintStrength'), level[2]),
       add: rgb(atmosphere['rayleighAdditiveTint'], [1, 1, 1]), addStrength: num(atmosphere['rayleighAdditiveTintStrength'], 0),
     },
     mie: {
       mul: rgb(atmosphere['mieMultipliedTint'], [1, 1, 1]),
-      mulStrength: num(mapSky('mieTintStrength'), num(atmosphere['mieMultipliedTintStrength'], 0)),
+      mulStrength: num(mapSky('mieTintStrength'), level[3]),
       add: rgb(atmosphere['mieAdditiveTint'], [1, 1, 1]), addStrength: num(atmosphere['mieAdditiveTintStrength'], 0),
     },
   };
+}
+
+/** The sky material's uniforms a map's sky settings replace: the Rayleigh and Mie scales and their multiplied tints' strengths. */
+export const LEVEL_SKY_UNIFORMS = ['rayleighStrength', 'mieStrength', 'rayleighMulStrength', 'mieMulStrength'] as const;
+
+/**
+ * INFERRED: `draw` with the sky at the level's own strengths, for the picture the court's shiny pieces reflect. The
+ * game reflects its surroundings from the level's reflection probes, which no file read here carries and which are
+ * made of the level, not of a map's Light & Atmosphere settings: so the reflected sky is the level's (its sun where
+ * the map puts it). The game's own pictures agree in kind: its metal towers stay dark under a sky the map makes
+ * several times brighter than the level's (Sigma Stadium: Rayleigh 100 x 4 against the level's 22 x 1).
+ */
+export function asLevelSky<T>(uniforms: Record<string, { value: unknown }>, settings: GameSkySettings, draw: () => T): T {
+  const own = LEVEL_SKY_UNIFORMS.map(name => uniforms[name].value);
+  LEVEL_SKY_UNIFORMS.forEach((name, i) => { uniforms[name].value = settings.level[i]; });
+  try {
+    return draw();
+  } finally {
+    LEVEL_SKY_UNIFORMS.forEach((name, i) => { uniforms[name].value = own[i]; });
+  }
 }
 
 /**
