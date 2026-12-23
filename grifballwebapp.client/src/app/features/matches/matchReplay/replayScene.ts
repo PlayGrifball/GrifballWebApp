@@ -6,6 +6,7 @@ import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, re
 import { gameBeams, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
 import { GAME_FOG_ACTIVE, gameFogUniforms, readGameFog, withGameFog } from './gameFog';
+import { AoRenderer, GameAo, gameAo } from './gameAo';
 import { applyEnergySwords, applyHardLights, applyInfiniteCoatings, boundsOf, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
 import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
@@ -245,6 +246,8 @@ export const createReplayScene = async (
   let cascades: Cascades | null = null;
   /** The game's display transform the frame is drawn through, with the game's sky (null: three.js's own). */
   let display: GameDisplayPass | null = null;
+  /** The game's contact shading, with the game's sky (null without it). */
+  let occlusion: GameAo | null = null;
 
   const { minX, minY, maxX, maxY } = replay.bounds;
   const [left, , near] = toScene(replay, minX, minY, null);
@@ -557,6 +560,7 @@ export const createReplayScene = async (
       }
       cascades.csm.update();
     }
+    occlusion?.draw(scene, camera);
     display?.begin();
     renderer.render(scene, camera);
     if (mode === 'first') {
@@ -931,6 +935,11 @@ export const createReplayScene = async (
           if (cascades === shading) cascades = null;
         },
       };
+      // The game's contact shading (its GTAO) on the court's and the Spartans' lit materials
+      const shade = gameAo(THREE, renderer as AoRenderer);
+      occlusion = shade;
+      const lit = sky;
+      sky = { dispose: () => { lit?.dispose(); shade.dispose(); if (occlusion === shade) occlusion = null; } };
       return true;
     } catch (error) {
       made?.dispose();
