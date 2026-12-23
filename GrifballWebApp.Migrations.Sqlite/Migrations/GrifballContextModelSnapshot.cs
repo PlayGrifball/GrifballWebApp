@@ -15,7 +15,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222204214_MapInfos";
+    public override string LastMigrationId => "20261223084800_CourtModelPriorities";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1693,6 +1693,22 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.HasKey("MapAssetID", "MapVersionID");
 
                 b.ToTable("MapCourtModelFiles", "Infinite");
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.Halo.MapCourtModelPriority", b =>
+            {
+                b.Property<Guid>("MapAssetID")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("MapVersionID")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("AskedAt")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("MapAssetID", "MapVersionID");
+
+                b.ToTable("MapCourtModelPriorities", "Infinite");
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.Halo.MapFile", b =>
