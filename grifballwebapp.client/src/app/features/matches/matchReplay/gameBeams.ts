@@ -532,7 +532,7 @@ attribute vec3 center;
 attribute vec4 shape;    // half width, half height, rotation (turns), unused
 attribute vec4 tint;     // rgb (color x intensity), alpha
 uniform vec3 axis;       // the effect's up
-uniform float flat;      // 1: lying across the up (the marker's plane), 0: facing the camera
+uniform float lying;     // 1: lying across the up (the marker's plane), 0: facing the camera
 varying vec2 vUv;
 varying vec4 vTint;
 ${CAMERA_FADE}
@@ -544,7 +544,7 @@ void main() {
   vec3 side = normalize(abs(up.y) < 0.99 ? cross(up, vec3(0.0, 1.0, 0.0)) : cross(up, vec3(1.0, 0.0, 0.0)));
   vec3 other = cross(up, side);
   vec4 view = viewMatrix * vec4(center, 1.0);
-  if (flat > 0.5) view = viewMatrix * vec4(center + side * corner.x + other * corner.y, 1.0);
+  if (lying > 0.5) view = viewMatrix * vec4(center + side * corner.x + other * corner.y, 1.0);
   else view.xy += corner;
   gl_Position = projectionMatrix * view;
   vUv = uv;
@@ -590,7 +590,7 @@ function spritesOf(THREE: Three, system: GameSystem, up: Vector3, along: Along, 
     vertexShader: SPRITE_VERTEX, fragmentShader: SPRITE_FRAGMENT, ...additive,
     uniforms: {
       base: { value: picture(pixel.base ?? 'spark') }, redOnly: { value: pixel.red ? 1 : 0 },
-      axis: { value: up.clone() }, flat: { value: system.billboard === 'marker' ? 1 : 0 },
+      axis: { value: up.clone() }, lying: { value: system.billboard === 'marker' ? 1 : 0 },
       ...fade(system),
     },
   });

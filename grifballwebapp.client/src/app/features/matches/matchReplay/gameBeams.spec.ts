@@ -192,7 +192,9 @@ describe('gameBeams', () => {
 
     const meshes = ['glow11', 'sparks', 'flash'].map(name => beams.group.getObjectByName(`game-beam-${name}`) as InstanceType<typeof THREE.Mesh>);
     const materials = meshes.map(m => m.material as InstanceType<typeof THREE.ShaderMaterial>);
-    expect(materials.map(m => [m.uniforms['flat'].value, m.uniforms['redOnly'].value])).toEqual([[0, 0], [0, 1], [1, 1]]);
+    expect(materials.map(m => [m.uniforms['lying'].value, m.uniforms['redOnly'].value])).toEqual([[0, 0], [0, 1], [1, 1]]);
+    // No uniform is named by a word GLSL ES 3.00 keeps for itself (`flat`: the shader would not compile, the system not be drawn)
+    expect(materials.map(m => /uniform \w+ (flat|smooth|centroid|sample|patch|input|output|filter|active|common|half|fixed)\b/.test(m.vertexShader + m.fragmentShader))).toEqual([false, false, false]);
     expect(meshes.map(m => (m.geometry as InstanceType<typeof THREE.InstancedBufferGeometry>).instanceCount)).toEqual([1, jasmine.any(Number), 1]);
     expect((meshes[1].geometry as InstanceType<typeof THREE.InstancedBufferGeometry>).instanceCount).toBeGreaterThan(0);
     beams.dispose();
