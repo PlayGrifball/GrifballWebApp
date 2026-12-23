@@ -7,6 +7,7 @@ import { gameBeams, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
 import { GAME_FOG_ACTIVE, gameFogUniforms, readGameFog, withGameFog } from './gameFog';
 import { AoRenderer, GameAo, gameAo } from './gameAo';
+import { GAME_SUN_VALUE, gameLights } from './gameLights';
 import { applyEnergySwords, applyHardLights, applyInfiniteCoatings, boundsOf, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
 import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
@@ -884,6 +885,9 @@ export const createReplayScene = async (
       const placedEffects = readGameEffects(environment);
       const effects = placedEffects ? gameEffects(THREE, placedEffects, url => textures.load(url), undefined, 2 ** GAME_EXPOSURE_EV) : null;
       if (effects) model.add(effects.group);
+      // The map's own lights, against the sun as in the game (those with something of the court's in their reach)
+      const mapLights = gameLights(THREE, environment, GAME_SUN_INTENSITY / GAME_SUN_VALUE, model);
+      if (mapLights) model.add(mapLights);
       // The game's atmospheric fog over the court, through the sky's own tables
       const fog = GAME_FOG_ACTIVE ? readGameFog(environment) : null;
       const fogged = fog ? { uniforms: gameFogUniforms(THREE, (built.mesh.material as InstanceType<Three['ShaderMaterial']>).uniforms, fog, replay.floor * metersPerFoot, 2 ** GAME_EXPOSURE_EV), ready: new WeakSet<Material>() } : null;
@@ -918,6 +922,7 @@ export const createReplayScene = async (
           beams?.dispose();
           effects?.group.removeFromParent();
           effects?.dispose();
+          mapLights?.removeFromParent();
           if (fogging === fogged) fogging = null;
           pass.dispose();
           if (display === pass) display = null;
