@@ -30,6 +30,18 @@ describe('gameFar', () => {
     expect(farMeshes(THREE, root, 100000)).toEqual([]);
   });
 
+  it('leaves a piece that only reaches past the distance (a cliff beside the court) among the near ones, its shadow kept', async () => {
+    const { THREE, root, ring } = await court();
+    const cliff = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial());
+    cliff.scale.setScalar(1000);
+    cliff.position.set(2500, 0, 0);
+    cliff.castShadow = true;
+    root.add(cliff);
+
+    expect(keepFarMeshes(THREE, root, 3000).meshes).toEqual([ring]);
+    expect([cliff.castShadow, cliff.frustumCulled]).toEqual([true, true]);
+  });
+
   it('leaves a far mesh drawn by its own shader (an effect) as it is', async () => {
     const { THREE, root, ring } = await court();
     const effect = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.ShaderMaterial());

@@ -20,7 +20,10 @@ interface Shader { uniforms: Record<string, { value: unknown }>, vertexShader: s
 export const FAR_DEPTH = 'gl_Position.z = gl_Position.w - farBias;';
 
 /**
- * The meshes under `root` any part of which may be farther than `beyond` (scene units) from the scene's origin. Not one
+ * The far meshes under `root`: those bigger than the view itself (their bounding sphere's radius is over `beyond`,
+ * scene units: the ring) and those wholly farther than `beyond` from the scene's origin. Not a piece of the map that
+ * only reaches past it (a cliff beside the court, the far plane through it): that stays as it is, in its place among
+ * the near pieces and casting its shadow on them; what of it lies past the far plane is cut off. Nor one
  * drawn by a shader of its own (an effect's): that places its points itself, and moves by uniforms a copy would not share.
  */
 export function farMeshes(THREE: Three, root: Object3D, beyond: number): Mesh[] {
@@ -34,7 +37,7 @@ export function farMeshes(THREE: Three, root: Object3D, beyond: number): Mesh[] 
     if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
     if (!mesh.geometry.boundingSphere) return;
     sphere.copy(mesh.geometry.boundingSphere).applyMatrix4(mesh.matrixWorld);
-    if (sphere.center.length() + sphere.radius > beyond) found.push(mesh);
+    if (sphere.radius > beyond || sphere.center.length() - sphere.radius > beyond) found.push(mesh);
   });
   return found;
 }
