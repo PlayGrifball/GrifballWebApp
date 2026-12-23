@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DIFFUSE_CHUNK, DIFFUSE_GLSL, DIFFUSE_LINE, DIFFUSE_PATCH, DIFFUSE_UNIFORM, gameDiffuseUniforms, withGameDiffuse, withGameDiffuseChunk } from './gameDiffuse';
+import { DIFFUSE_CHUNK, DIFFUSE_GLSL, DIFFUSE_LINE, DIFFUSE_PATCH, DIFFUSE_UNIFORM, gameDiffuseUniforms, HIGHLIGHT_GLSL, HIGHLIGHT_LINE, withGameDiffuse, withGameDiffuseChunk } from './gameDiffuse';
 
 describe('gameDiffuse', () => {
   let chunk: string;
@@ -7,14 +7,15 @@ describe('gameDiffuse', () => {
   afterEach(() => { THREE.ShaderChunk[DIFFUSE_CHUNK] = chunk; });
 
   it('puts the game\'s diffuse terms beside three.js\'s own in its standard direct light, once', () => {
-    const plain = chunk.split(DIFFUSE_UNIFORM).join('').replace(DIFFUSE_GLSL, DIFFUSE_LINE);
+    const plain = chunk.split(DIFFUSE_UNIFORM).join('').replace(DIFFUSE_GLSL, DIFFUSE_LINE).replace(HIGHLIGHT_GLSL, HIGHLIGHT_LINE);
     THREE.ShaderChunk[DIFFUSE_CHUNK] = plain;
     expect(plain.split(DIFFUSE_LINE)).toHaveSize(2);
+    expect(plain.split(HIGHLIGHT_LINE)).toHaveSize(2);
 
     expect(withGameDiffuseChunk(THREE)).toBeTrue();
 
     const made = THREE.ShaderChunk[DIFFUSE_CHUNK];
-    expect(made).toBe(DIFFUSE_UNIFORM + plain.replace(DIFFUSE_LINE, DIFFUSE_GLSL));
+    expect(made).toBe(DIFFUSE_UNIFORM + plain.replace(DIFFUSE_LINE, DIFFUSE_GLSL).replace(HIGHLIGHT_LINE, HIGHLIGHT_GLSL));
     // three.js's own (1 - F) at gameDiffuse 0; the game's (1 - F), (1 - r / 3) and Disney term at 1
     expect(DIFFUSE_GLSL).toContain('mix( 1.0 - F, ( 1.0 - min( gameF, vec3( 1.0 ) ) ) * ( 1.0 - gameRough / 3.0 ) * gameDisney, gameDiffuse )');
     expect(DIFFUSE_GLSL).toContain('float gameRetro = gameRough * ( 2.0 * dotVH * dotVH + 0.5 ) - 1.0;');
@@ -23,13 +24,18 @@ describe('gameDiffuse', () => {
     expect(DIFFUSE_GLSL).toContain('vec3 gameF0 = min( material.specularColorBlended, vec3( 1.0 - gameRough ) );');
     expect(DIFFUSE_GLSL).toContain('vec3 gameF = material.specularColorBlended + ( max( vec3( 1.0 - gameRough ), gameF0 ) - gameF0 ) * pow( 1.0 - dotVH, 5.0 );');
 
+    // The game's highlight: GGX's lobe without its 1 / pi (the light is pi times the game's value), the game's own visibility term
+    expect(HIGHLIGHT_GLSL).toContain('float gameA = pow4( material.roughness ), gameK = pow2( ( 1.0 + material.roughness ) / 2.0 );');
+    expect(HIGHLIGHT_GLSL).toContain('gameA / ( pow2( gameNH * gameNH * ( gameA - 1.0 ) + 1.0 ) * ( gameK + dotNL * ( 1.0 - gameK ) ) * ( gameK + saturate( dot( geometryNormal, geometryViewDir ) ) * ( 1.0 - gameK ) ) )');
+    expect(HIGHLIGHT_GLSL).toContain('mix( irradiance * specularBRDF * material.multiScatteringCompensation, irradiance * RECIPROCAL_PI * min( gameSpecF, vec3( 1.0 ) ) * gameLobe, gameDiffuse )');
+
     // Again: the chunk stays as it is
     expect(withGameDiffuseChunk(THREE)).toBeTrue();
     expect(THREE.ShaderChunk[DIFFUSE_CHUNK]).toBe(made);
   });
 
   it('leaves a chunk that is not the one it knows', () => {
-    const other = chunk.split(DIFFUSE_UNIFORM).join('').replace(DIFFUSE_GLSL, DIFFUSE_LINE).replace(DIFFUSE_LINE, 'reflectedLight.directDiffuse += irradiance;');
+    const other = chunk.split(DIFFUSE_UNIFORM).join('').replace(DIFFUSE_GLSL, DIFFUSE_LINE).replace(HIGHLIGHT_GLSL, HIGHLIGHT_LINE).replace(DIFFUSE_LINE, 'reflectedLight.directDiffuse += irradiance;');
     THREE.ShaderChunk[DIFFUSE_CHUNK] = other;
 
     expect(withGameDiffuseChunk(THREE)).toBeFalse();
