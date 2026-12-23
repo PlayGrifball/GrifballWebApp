@@ -891,11 +891,7 @@ export const createReplayScene = async (
       // The game's atmospheric fog over the court, through the sky's own tables
       const fog = GAME_FOG_ACTIVE ? readGameFog(environment) : null;
       const fogged = fog ? { uniforms: gameFogUniforms(THREE, (built.mesh.material as InstanceType<Three['ShaderMaterial']>).uniforms, fog, replay.floor * metersPerFoot, 1), ready: new WeakSet<Material>() } : null;
-      if (fogged) {
-        withGameFog(model, fogged.uniforms, fogged.ready);
-        // The sky too, as the farthest thing the fog covers
-        fogTheSky(built.mesh.material as InstanceType<Three['ShaderMaterial']>, fogged.uniforms);
-      }
+      if (fogged) withGameFog(model, fogged.uniforms, fogged.ready);
       fogging = fogged;
       // The court lit as the game lights it (GAME_LIGHT_SCALE): the game's sky light on every lit material, no white
       // hemisphere, the map's sun; the sky's own picture in place of the room's, for the reflections alone
@@ -912,6 +908,9 @@ export const createReplayScene = async (
         scene.add(built.mesh);
       }
       if (skyLight) scene.environment = skyLight.texture;
+      // The sky too takes the fog, as the farthest thing it covers: after its picture for the reflections is made, which
+      // is of the sky itself (through the fog it is several times brighter, and the court's metal would shine with it)
+      if (fogged) fogTheSky(built.mesh.material as InstanceType<Three['ShaderMaterial']>, fogged.uniforms);
       scene.environmentIntensity = GAME_SKY_REFLECTION;
       hemisphere.intensity = 0;
       sun.color.setRGB(...settings.sunLight, THREE.LinearSRGBColorSpace);
