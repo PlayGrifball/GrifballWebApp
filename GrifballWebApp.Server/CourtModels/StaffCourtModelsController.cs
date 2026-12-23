@@ -59,7 +59,7 @@ public class StaffCourtModelsController : ControllerBase
     /// again). Nothing to do when it was not asked for. Commissioners and sysadmins only. A normal staff write, so a
     /// token may call it too.</summary>
     [AllowAccessToken]
-    [HttpDelete("court-models/{mapAssetID:guid}/{mapVersionID:guid}/render-next", Name = "CancelCourtModelRenderNext")]
+    [HttpPost("court-models/{mapAssetID:guid}/{mapVersionID:guid}/render-next/cancel", Name = "CancelCourtModelRenderNext")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> CancelRenderNext([FromRoute] Guid mapAssetID, [FromRoute] Guid mapVersionID, CancellationToken ct)
     {
