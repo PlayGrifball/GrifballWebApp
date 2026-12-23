@@ -758,4 +758,134 @@ public class MapCourtModelsTests : SqliteContextFixture
             Assert.That(none.Summary, Is.EqualTo("Every league match has its film and replay"));
         }
     }
+    private static Guid Map(char digit) => Guid.Parse(new string(digit, 8) + "-0000-0000-0000-000000000000");
+
+    private async Task AskNextAsync(Guid asset, Guid version)
+    {
+        Context.MapCourtModelPriorities.Add(MapCourtModelPriority.Ask(asset, version, _time.GetUtcNow().UtcDateTime));
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+    }
+
+    [Test]
+    public async Task RunAsync_Should_AskForTheMostPlayedMapFirst_TiesByTheMapsIDs()
+    {
+        // By their IDs alone the least played map would come first, and the most played last
+        var (least, tieA, tieB, most) = (Map('1'), Map('2'), Map('3'), Map('f'));
+        await AddReplayAsync(least, Version);
+        foreach (var tie in new[] { tieB, tieA, tieB, tieA })
+            await AddReplayAsync(tie, Version);
+        for (var game = 0; game < 3; game++)
+            await AddReplayAsync(most, Version);
+        _options.CourtModelsPerRun = 3;
+
+        var first = await Source().RunAsync();
+        var asked = _maps.Asked.Select(m => m.AssetID).ToList();
+        var second = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(asked, Is.EqualTo(new[] { most, tieA, tieB }), "The map with the most replays first; the same count by the map's ID");
+            Assert.That((first.Requested, second.Requested), Is.EqualTo((3, 1)));
+            Assert.That(_maps.Asked[^1].AssetID, Is.EqualTo(least), "The least played waits for the next run");
+        }
+    }
+
+    [Test]
+    public async Task RunAsync_Should_AskFirstForTheMapsTheStaffAskedFor_TheNewestAskFirst_AndForgetTheAsks()
+    {
+        var (most, early, late) = (Map('1'), Map('2'), Map('3'));
+        for (var game = 0; game < 3; game++)
+            await AddReplayAsync(most, Version);
+        await AddReplayAsync(early, Version);
+        await AddReplayAsync(late, Version);
+        await AskNextAsync(early, Version);
+        _time.Advance(TimeSpan.FromMinutes(1));
+        await AskNextAsync(late, Version);
+        _options.CourtModelsPerRun = 5;
+
+        var report = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_maps.Asked.Select(m => m.AssetID), Is.EqualTo(new[] { late, early, most }), "The staff's asks ahead of the most played map, the newest first");
+            Assert.That(report.Requested, Is.EqualTo(3));
+            Assert.That(await Context.MapCourtModelPriorities.CountAsync(), Is.Zero, "An ask is gone once its model is asked for");
+        }
+    }
+
+    [Test]
+    public async Task RunAsync_Should_MakeADoneModelOnceMore_KeepingItsFileMeanwhile_When_TheStaffAskedForItAgain()
+    {
+        await AddReplayAsync(Asset, Version);
+        await Source().RunAsync();
+        _renderer.Status = _ => new CourtRenderStatus(CourtRenderState.Done, Placed: 169, Skipped: 12);
+        await Source().RunAsync();
+        var idle = await Source().RunAsync();
+
+        await AskNextAsync(Asset, Version);
+        _renderer.NextID = "render-2";
+        _renderer.Status = id => new CourtRenderStatus(id == "render-2" ? CourtRenderState.Pending : CourtRenderState.Done);
+        var asked = await Source().RunAsync();
+        var meanwhile = await ModelAsync();
+        var twice = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(idle.Requested, Is.Zero, "Done the way models now are: left alone until the staff ask");
+            Assert.That((asked.Requested, meanwhile.State, meanwhile.RenderID), Is.EqualTo((1, MapCourtModelState.Rendering, "render-2")));
+            Assert.That(meanwhile.File!.Content, Is.EqualTo(new byte[] { 0x67, 0x6C, 0x54, 0x46 }), "The model it has is served until the new one is done");
+            Assert.That(await Context.MapCourtModelPriorities.CountAsync(), Is.Zero);
+            Assert.That((twice.Requested, _renderer.Submitted.Count), Is.EqualTo((0, 2)), "Asked for once: the ask does not outlive it");
+        }
+    }
+
+    [Test]
+    public async Task RunAsync_Should_AskNowForAFailedModelNotDueYet_When_TheStaffAskedForIt()
+    {
+        await AddReplayAsync(Asset, Version);
+        await Source().RunAsync();
+        _renderer.Status = _ => new CourtRenderStatus(CourtRenderState.Failed, Error: "out of memory");
+        await Source().RunAsync();
+        var waiting = await Source().RunAsync();
+
+        await AskNextAsync(Asset, Version);
+        _renderer.NextID = "render-2";
+        _renderer.Status = _ => new CourtRenderStatus(CourtRenderState.Pending);
+        var asked = await Source().RunAsync();
+
+        var model = await ModelAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(waiting.Requested, Is.Zero, "Failed, and its retry is hours away");
+            Assert.That((asked.Requested, model.State, model.RenderID, model.Error), Is.EqualTo((1, MapCourtModelState.Rendering, "render-2", (string?)null)));
+            Assert.That(await Context.MapCourtModelPriorities.CountAsync(), Is.Zero);
+        }
+    }
+
+    [Test]
+    public async Task RunAsync_Should_ForgetTheStaffsAsk_When_TheRenderServiceRefusesTheMap()
+    {
+        await AddReplayAsync(Asset, Version);
+        await AskNextAsync(Asset, Version);
+        _renderer.Refuses = "the render service refused the map file (400)";
+
+        var refused = await Source().RunAsync();
+        _renderer.Refuses = null;
+        var early = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((refused.Failed, early.Requested), Is.EqualTo((1, 0)), "Refused: tried again when its retry is due, not at once for the ask");
+            Assert.That(await Context.MapCourtModelPriorities.CountAsync(), Is.Zero);
+        }
+    }
+
+    [Test]
+    public void CourtModelRecipe_Should_BeWhatTheJobAsksWith()
+    {
+        _options.CourtModelRadius = 40;
+
+        Assert.That(new CourtModelRecipe(Options.Create(_options)).Current, Is.EqualTo(MapCourtModelSource.RecipeOf(_options)));
+    }
 }

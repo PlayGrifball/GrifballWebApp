@@ -153,14 +153,14 @@ public class DatabaseProviderUnitTests
     private static readonly string[] TablesWithoutHistory =
     [
         "Auth.ChatMonths", "Blog.BlogImages", "Discord.Outbox", "Event.HistoricalImportJobs", "Event.HistoricalProvenance", "Event.HistoricalSeasonReviews", "Event.HistoricalSourceSnapshots",
-        "Event.HistoricalSources", "Event.StatFlags", "Infinite.MapCourtModelFiles", "Infinite.MapCourtModels", "Infinite.MapFiles", "Infinite.MapInfos", "Infinite.MatchFilmChunks", "Infinite.MatchFilms", "Infinite.MatchReplays", "Infinite.SpartanClipFiles", "Infinite.SpartanClips", "Xbox.HaloItems", "Xbox.UserSpartanFiles", "Xbox.UserSpartanRenders", "Xbox.XboxUserArmor", "Xbox.XboxUserGamertagChecks", "Xbox.XboxUserImages", "Xbox.XuidLookups",
+        "Event.HistoricalSources", "Event.StatFlags", "Infinite.MapCourtModelFiles", "Infinite.MapCourtModelPriorities", "Infinite.MapCourtModels", "Infinite.MapFiles", "Infinite.MapInfos", "Infinite.MatchFilmChunks", "Infinite.MatchFilms", "Infinite.MatchReplays", "Infinite.SpartanClipFiles", "Infinite.SpartanClips", "Xbox.HaloItems", "Xbox.UserSpartanFiles", "Xbox.UserSpartanRenders", "Xbox.XboxUserArmor", "Xbox.XboxUserGamertagChecks", "Xbox.XboxUserImages", "Xbox.XuidLookups",
     ];
 
     // Every table keeps its rows' history but the background jobs' bookkeeping, whose rows churn and would grow it
     // without end: the outbox (sent messages deleted after their retention), the historical import's jobs (a heartbeat
     // every few seconds) and their reviews (deleted with them), its sources (each refresh stamps every one), their
     // snapshots (whole downloaded files) and its provenance (each run replaces the rows it read), the XUID lookups (a retry queue), the gamertag checks (every refresh restamps every account), the chat's monthly spend (every paid reply
-    // adds to it), the stat flags (#548: re-running the checks rewrites a game's open ones in place), the blog's images (whole files that never change), the map files Halo gave (whole files kept once, never changed), and what Halo's map service says of each map (read again every day, each read restamping it). A new table
+    // adds to it), the stat flags (#548: re-running the checks rewrites a game's open ones in place), the blog's images (whole files that never change), the map files Halo gave (whole files kept once, never changed), what Halo's map service says of each map (read again every day, each read restamping it), and the staff's asks for a court model next (the film job's queue: each is deleted once its model is asked for). A new table
     // gets history unless it joins them here.
     [Test]
     public void EveryTable_KeepsHistory_ButTheBackgroundJobsBookkeeping()

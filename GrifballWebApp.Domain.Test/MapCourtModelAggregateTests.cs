@@ -145,4 +145,35 @@ public class MapCourtModelAggregateTests
             Assert.That((model.File.Content, model.RenderedAt, model.Placed), Is.EqualTo((new byte[] { 4, 5, 6, 7 }, (DateTime?)Now.AddDays(1).AddMinutes(5), 169)));
         }
     }
+    [Test]
+    public void RequestAgain_Should_MakeADoneModelOnceMore_KeepingItsFile_When_TheStaffAsked()
+    {
+        var model = Requested();
+        model.Finish(Now.AddMinutes(5), [1, 2, 3], 169, 12);
+
+        model.RequestAgain(Now.AddDays(1), "render-2", Recipe, staffAsked: true);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((model.State, model.RenderID, model.RequestedAt), Is.EqualTo((MapCourtModelState.Rendering, "render-2", Now.AddDays(1))));
+            Assert.That((model.File!.Content, model.RenderedAt), Is.EqualTo((new byte[] { 1, 2, 3 }, (DateTime?)Now.AddMinutes(5))), "The model it has is served until the new one is done");
+            Assert.That(() => model.RequestAgain(Now.AddDays(1), "render-3", Recipe, staffAsked: true), Throws.InvalidOperationException, "Being made: not asked for twice, whoever asks");
+        }
+    }
+
+    [Test]
+    public void IsDue_Should_SayWhetherTheJobAsksAgainByItself()
+    {
+        var failed = Requested();
+        failed.Fail(Now.AddHours(2), "the render failed", Now.AddHours(8));
+        var done = Requested();
+        done.Finish(Now.AddMinutes(5), [1], 1, 0);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Requested().IsDue(Now.AddDays(9), "v9 radius 5"), Is.False, "Being made");
+            Assert.That((failed.IsDue(Now.AddHours(7), Recipe), failed.IsDue(Now.AddHours(8), Recipe)), Is.EqualTo((false, true)), "A failed one, once its retry has come");
+            Assert.That((done.IsDue(Now.AddDays(9), Recipe), done.IsDue(Now, "v9 radius 5")), Is.EqualTo((false, true)), "A done one, when models are asked another way now");
+        }
+    }
 }

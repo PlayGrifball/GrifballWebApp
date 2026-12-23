@@ -81,6 +81,8 @@ public class GlobalExceptionHandlerTests
         yield return new TestCaseData(new GrifballWebApp.Application.Reschedule.RescheduleAlreadyActiveException(), 409, "There is already an active reschedule request for this match.").SetName("RescheduleAlreadyActiveException_Is409");
         yield return new TestCaseData(new GrifballWebApp.Application.Reschedule.RescheduleAlreadyProcessedException(), 409, "Reschedule request has already been processed").SetName("RescheduleAlreadyProcessedException_Is409");
         yield return new TestCaseData(new GrifballWebApp.Application.StatFlags.StatFlagNotFoundException(9), 404, "Stat flag 9 does not exist").SetName("StatFlagNotFoundException_Is404");
+        yield return new TestCaseData(new GrifballWebApp.Application.CourtModels.CourtModelNotFoundException(Guid.Empty, Guid.Empty), 404, "No replay with a court was played on map 00000000-0000-0000-0000-000000000000 version 00000000-0000-0000-0000-000000000000").SetName("CourtModelNotFoundException_Is404");
+        yield return new TestCaseData(new GrifballWebApp.Domain.Halo.MapCourtModelPriorityException("That court model is being rendered now."), 409, "That court model is being rendered now.").SetName("MapCourtModelPriorityException_Is409");
     }
 
     [TestCaseSource(nameof(ExpectedRefusals))]
