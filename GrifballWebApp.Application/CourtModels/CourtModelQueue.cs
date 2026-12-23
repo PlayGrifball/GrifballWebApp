@@ -65,7 +65,6 @@ public static class CourtModelQueue
                 return new CourtModelQueueEntry(key.Item1, key.Item2, p.Games, model, askedAt, StateOf(model, recipe), due);
             })
             .OrderByDescending(e => e.Due)
-            .ThenByDescending(e => e.Due && e.AskedAt is not null)
             .ThenByDescending(e => e.Due ? e.AskedAt : null)
             .ThenByDescending(e => e.Games)
             .ThenBy(e => e.MapAssetID)
