@@ -1,0 +1,97 @@
+<div class="hud-page">
+  <div class="hud-page-head">
+    <span class="hud-kicker">&gt; Staff tools</span>
+    <h1 class="hud-title hud-title--md">Court Models</h1>
+  </div>
+
+  <p class="hud-muted cm-lede">
+    The 3D model of every court replays were played on, in the order they are rendered: the map with the most games
+    first. "Render next" puts a map at the very front, ahead of the ones asked for before it. "Render again" makes a
+    finished model once more; the one it has is shown until the new one is done.
+  </p>
+
+  <div class="hud-actions cm-actions">
+    <button type="button" class="hud-btn cm-btn" (click)="refresh()">Refresh</button>
+  </div>
+
+  @if (loading()) {
+    <app-skeleton label="court models" shape="table" [count]="6" [columns]="7" />
+  }
+
+  @if (error()) {
+    <p class="hud-empty hud-empty--error" role="alert">{{ error() }}</p>
+  }
+
+  @if (models(); as list) {
+    @if (!loading()) {
+      @if (list.length === 0) {
+        <p class="hud-empty">No replay with a court yet.</p>
+      } @else {
+        <!-- Scrolls sideways on phones: focusable, so it scrolls with the keyboard too -->
+        <div class="hud-table-wrap" tabindex="0" role="region" aria-label="Court models"> <!-- //NOSONAR(S6845): a scrollable region, focusable so a keyboard can scroll it -->
+          <table class="cm-table">
+            <thead>
+              <tr>
+                <th scope="col">Queue</th>
+                <th scope="col">Map</th>
+                <th scope="col">State</th>
+                <th scope="col">Games</th>
+                <th scope="col">Rendered</th>
+                <th scope="col">Error</th>
+                <th scope="col">Order</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (model of list; track key(model)) {
+                <tr>
+                  <td class="hud-muted">
+                    @if (model.queuePosition) {
+                      #{{ model.queuePosition }}
+                    } @else {
+                      &mdash;
+                    }
+                  </td>
+                  <td>
+                    <span class="cm-strong">{{ model.mapName ?? 'Map ' + model.mapAssetID }}</span>
+                    <span class="cm-version hud-muted">version {{ model.mapVersionID }}</span>
+                  </td>
+                  <td>
+                    <span class="cm-state" [class.cm-state--failed]="model.state === 'Failed'" [class.cm-state--done]="model.state === 'Done'">{{ model.state }}</span>
+                    @if (asked(model)) {
+                      <span class="cm-asked">{{ model.state === 'Done' ? 'Asked again' : 'Asked next' }}</span>
+                    }
+                  </td>
+                  <td>{{ model.games }}</td>
+                  <td class="hud-muted">{{ model.renderedAt ? (model.renderedAt | date: 'medium') : '-' }}</td>
+                  <td class="cm-error">
+                    @if (model.state === 'Failed' && model.error) {
+                      {{ model.error }}
+                      @if (model.retryAfter) {
+                        <span class="hud-muted">(next try {{ model.retryAfter | date: 'short' }})</span>
+                      }
+                    } @else {
+                      <span class="hud-muted">-</span>
+                    }
+                  </td>
+                  <td>
+                    <div class="cm-row-actions">
+                      @if (frontAction(model); as action) {
+                        <button type="button" class="hud-btn cm-btn" [disabled]="busy() !== null" (click)="toFront(model)">{{ action }}</button>
+                      }
+                      @if (asked(model)) {
+                        <button type="button" class="hud-btn cm-btn cm-btn--cancel" [disabled]="busy() !== null" (click)="cancel(model)">Cancel</button>
+                      }
+                      @if (!frontAction(model) && !asked(model)) {
+                        <span class="hud-muted">&mdash;</span>
+                      }
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    }
+  }
+</div>

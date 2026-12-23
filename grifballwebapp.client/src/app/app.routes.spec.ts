@@ -44,6 +44,7 @@ import { ExcelComponent } from './features/admin/excel/excel.component';
 import { CommissionerDashboardComponent } from './features/league/commissionerDashboard/commissionerDashboard.component';
 import { StatFlagsComponent } from './features/league/statFlags/statFlags.component';
 import { AuditLogComponent } from './features/admin/auditLog/auditLog.component';
+import { CourtModelsComponent } from './features/admin/courtModels/courtModels.component';
 import { RescheduleRequestComponent } from './features/league/rescheduleRequest/rescheduleRequest.component';
 import { NotFoundComponent } from './core/layout/notFound/notFound.component';
 import { BlogListComponent } from './features/blog/blogList/blogList.component';
@@ -291,6 +292,7 @@ describe('APP_ROUTES lazy loading', () => {
     'commissioner-dashboard': CommissionerDashboardComponent,
     'stat-flags': StatFlagsComponent,
     'audit-log': AuditLogComponent,
+    'court-models': CourtModelsComponent,
     'reschedule-request/:seasonMatchID': RescheduleRequestComponent,
     '**': NotFoundComponent,
   };
@@ -317,7 +319,7 @@ describe('APP_ROUTES lazy loading', () => {
       'usermanagement/edituser/:userID', 'usermanagement/mergeuser',
       'usermanagement/mergeuser/:fromInput', 'usermanagement/mergeuser/:fromInput/:toInput', 'usermanagement/claims',
       'usermanagement/merges', 'usermanagement/pastgamertags', 'excel', 'excel/:inputSpreadsheetId/:inputSheetName', 'commissioner-dashboard',
-      'stat-flags', 'audit-log', 'late-league/events/new', 'late-league/events/:eventID/edit', 'blog/new', 'blog/:blogPostID/edit',
+      'stat-flags', 'audit-log', 'court-models', 'late-league/events/new', 'late-league/events/:eventID/edit', 'blog/new', 'blog/:blogPostID/edit',
     ]));
   });
 });

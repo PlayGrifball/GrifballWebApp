@@ -5,7 +5,7 @@
 import type { BrowserContext } from '@playwright/test';
 import type { AnswerOf, Operation } from './apiOperations.mts';
 import type {
-  BracketsMatch, CommissionerDashboardDto, DayOfWeek, GamertagClaimDto, HistoricalImportJobDto, LetterDto, MatchDetailsDto, MatchDetailsMedalDto,
+  BracketsMatch, CommissionerDashboardDto, CourtModelQueueItemDto, DayOfWeek, GamertagClaimDto, HistoricalImportJobDto, LetterDto, MatchDetailsDto, MatchDetailsMedalDto,
   LateLeagueEventDetailDto, LateLeagueEventDto, LateLeagueEventListDto, MatchDetailsTeamDto, MatchmakingLadderRankDto, MatchmakingPlayerStatDto, MatchmakingSeasonDto, MetricLeaderDto, Outcomes, ParticpantResult, Participant, PossibleTeamDto,
   ProfileCommendationsDto, ProfileStatsDto, QuickSearchDto, QuickSearchPlayerDto, SeasonDto, SeasonInfoDto, SeasonListItemDto, SeasonPlayerStatDto,
   SeasonMatchPageDto, SeasonSummaryDto, SpartanProfileDto, Status, TeamDto, TeamHistoryDto, TeamHistorySeasonDto, TeamResponseDto, TeamsPlayerDto, TitleDto, UserResponseDto, ViewerDataDto,
@@ -593,6 +593,21 @@ const staffActions = [
   { staffActionID: 1, occurredAt: '2026-11-29T09:05:00Z', actorUserID: 2, actorName: null, action: 'Stat flag dismissed', summary: 'Flag 4: The score is off', link: null },
 ];
 
+// The staff's court models (/court-models): one asked for next, the most played waiting, one rendering, one done, one failed
+const courtModel = (asset: string, mapName: string | null, state: CourtModelQueueItemDto['state'], games: number, queuePosition: number | null,
+  extra: Partial<CourtModelQueueItemDto> = {}): CourtModelQueueItemDto => ({
+  mapAssetID: `${asset}-0989-4d74-b688-baf51ca20f60`, mapVersionID: 'f991948d-cf1e-4288-8ae7-7f3e64c88b74', mapName, state, games, queuePosition,
+  askedNextAt: null, requestedAt: null, renderedAt: null, retryAfter: null, error: null, ...extra,
+});
+const courtModels = [
+  courtModel('a529f70d', 'Grifball Arena', 'Waiting', 4, 1, { askedNextAt: '2026-10-29T17:30:00Z' }),
+  courtModel('b529f70d', 'Sigma Stadium', 'Waiting', 61, 2),
+  courtModel('c529f70d', null, 'Outdated', 9, 3, { requestedAt: '2026-10-20T09:00:00Z', renderedAt: '2026-10-20T10:10:00Z' }),
+  courtModel('d529f70d', 'Foundry Court', 'Rendering', 22, null, { requestedAt: '2026-10-29T17:00:00Z' }),
+  courtModel('e529f70d', 'Erosion Court', 'Done', 17, null, { requestedAt: '2026-10-28T09:00:00Z', renderedAt: '2026-10-28T10:10:00Z' }),
+  courtModel('f529f70d', 'Sandbox Court', 'Failed', 2, null, { requestedAt: '2026-10-29T12:00:00Z', retryAfter: '2026-10-29T20:00:00Z', error: 'the render took longer than 02:00:00' }),
+];
+
 // A franchise's history (/history/team/1): Red Rampage this season, champions of the Summer Smash, and in the archive
 const franchiseSeason = (teamID: number, teamName: string, season: SeasonInfoDto, wins: number, losses: number, titles: string[], players: [number, string, boolean][],
   extra: Partial<TeamHistorySeasonDto> = {}): TeamHistorySeasonDto => ({
@@ -1071,6 +1086,7 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
             }),
     '/api/user-merges': answer('getUserMerges', { totalCount: userMerges.length, results: userMerges }),
     '/api/staff-actions': answer('getStaffActions', { totalCount: staffActions.length, results: staffActions }),
+    '/api/court-models': answer('getCourtModelQueue', courtModels),
     // The signed-in admin's own profile (/profile/999): their claims of past gamertags
     '/api/me/gamertag-claims': answer('getMyGamertagClaims', [{ ...gamertagClaims[3], claimantUserID: 999, userID: 999, claimantName: 'Commander Grif', status: 'Rejected', rejectionReason: 'That was someone else' }]),
     '/api/xuid-lookups/status': answer('getXuidLookupStatus', { placeholders: 12, due: 3, found: 7, notFound: 1, failed: 1, lastLookedUpAt: '2026-10-29T09:00:00Z' }),
