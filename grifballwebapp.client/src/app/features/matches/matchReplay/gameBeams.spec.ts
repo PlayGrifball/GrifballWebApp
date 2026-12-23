@@ -1,4 +1,4 @@
-import { columnStreaks, effectTime, emitterUp, GameBeams, gameBeams, gameFunction, GameFunction, GameSystem, hash, readGameBeams } from './gameBeams';
+import { CAMERA_FADE, cameraFade, columnStreaks, effectTime, emitterUp, GameBeams, gameBeams, gameFunction, GameFunction, GameSystem, hash, NO_FADES, readGameBeams, spritesAlive } from './gameBeams';
 
 describe('gameBeams', () => {
   const loop = { main: 4, delay: 4 };
@@ -159,5 +159,111 @@ describe('gameBeams', () => {
     const column3 = built.group.getObjectByName('game-beam-column') as InstanceType<typeof THREE.Mesh>;
     expect((column3.geometry as InstanceType<typeof THREE.InstancedBufferGeometry>).instanceCount).toBeGreaterThan(0);
     built.dispose();
+  });
+
+  const glow: GameSystem = {
+    name: 'glow11', space: 'local', path: [0, 80], billboard: 'camera', emitters: [{ color: 'override1', count: 1 }],
+    lifespan: constant(4), size: constant(6), intensity: constant(1), alpha: constant(1), rotation: 0.25, pixel: { base: 'glow11' },
+  };
+  const sparks: GameSystem = {
+    name: 'sparks', space: 'world', path: [0, 80], billboard: 'camera', emitters: [{ color: 'override2', perUnit: 12 }],
+    speed: ranged(0.25, 0.5), spray: { radius: 0.34, angle: 90 }, lifespan: ranged(1, 1.5), size: ranged(0.02, 0.05),
+    intensity: constant(15), alpha: constant(1), rotation: ranged(0, 0.1), pixel: { base: 'spark', red: true },
+  };
+
+  it('rides a glow on the head for the 4 s of "main", and sheds the sparks along the path as the head passes', () => {
+    const [riding] = spritesAlive(glow, 1, loop);
+    expect([riding.up, riding.age, riding.across]).toEqual([20, 0.25, [0, 0]]);
+    expect(spritesAlive(glow, 5, loop)).toEqual([]);
+
+    // 1 s in, the head is 20 units up: 12 a unit shed below it, those older than their 1..1.5 s gone
+    const shed = spritesAlive(sparks, 1, loop);
+    expect(shed.length).toBeGreaterThan(0);
+    expect(shed.every(p => p.up <= 20 + 0.5 && p.seconds <= 1.5 && Math.hypot(...p.across) <= 0.34 + 0.5)).toBeTrue();
+    // None from an emitter with neither a count nor a rate per unit, nor from a path of no length
+    expect(spritesAlive({ ...sparks, emitters: [{ color: 'override2' }] }, 1, loop)).toEqual([]);
+    expect(spritesAlive({ ...sparks, path: [5, 5] }, 1, loop)).toEqual([]);
+  });
+
+  it('draws the sprite systems facing the camera, or across the up for the marker\'s, through their pictures', async () => {
+    const THREE = await import('three');
+    const flash: GameSystem = { ...glow, name: 'flash', path: [0, 0], billboard: 'marker', lifespan: constant(1), rotation: ranged(0, 1), pixel: { base: 'spark', red: true } };
+    const beams = gameBeams(THREE, { ...readGameBeams(environment) as GameBeams, systems: [glow, sparks, flash] }, () => new THREE.Texture(), () => 0.5);
+
+    const meshes = ['glow11', 'sparks', 'flash'].map(name => beams.group.getObjectByName(`game-beam-${name}`) as InstanceType<typeof THREE.Mesh>);
+    const materials = meshes.map(m => m.material as InstanceType<typeof THREE.ShaderMaterial>);
+    expect(materials.map(m => [m.uniforms['lying'].value, m.uniforms['redOnly'].value])).toEqual([[0, 0], [0, 1], [1, 1]]);
+    // No uniform is named by a word GLSL ES 3.00 keeps for itself (`flat`: the shader would not compile, the system not be drawn)
+    expect(materials.map(m => /uniform \w+ (flat|smooth|centroid|sample|patch|input|output|filter|active|common|half|fixed)\b/.test(m.vertexShader + m.fragmentShader))).toEqual([false, false, false]);
+    expect(meshes.map(m => (m.geometry as InstanceType<typeof THREE.InstancedBufferGeometry>).instanceCount)).toEqual([1, jasmine.any(Number), 1]);
+    expect((meshes[1].geometry as InstanceType<typeof THREE.InstancedBufferGeometry>).instanceCount).toBeGreaterThan(0);
+    beams.dispose();
+  });
+
+  it('fades a particle by its depth from the camera as the game\'s vertex shader does: in over the near range, out over the far range up to the cutoff', () => {
+    // The glows and the ball (far range 140, cutoff 160): from the court, 93 to 102 units deep, under half their light
+    const glows = { nearCutoff: 0.5, nearRange: 1, farRange: 140, farCutoff: 160 };
+    expect(cameraFade(glows, 102)).toBeCloseTo(58 / 140, 9);
+    expect(cameraFade(glows, 20)).toBe(1);
+    expect(cameraFade(glows, 160)).toBe(0);
+    expect(cameraFade(glows, 1)).toBeCloseTo(0.5, 9);
+    expect(cameraFade(glows, 0.5)).toBe(0);
+    // The base flash (far range 80, cutoff 100) is gone from 100 units
+    const flash = { nearCutoff: 0.5, nearRange: 1, farRange: 80, farCutoff: 100 };
+    expect(cameraFade(flash, 102)).toBe(0);
+    expect(cameraFade(flash, 60)).toBeCloseTo(0.5, 9);
+    // The column and the sparks have the game's "none": whole at any depth the court sees
+    expect(cameraFade(NO_FADES, 0.001)).toBe(1);
+    expect(cameraFade(NO_FADES, 300)).toBe(1);
+    // The shaders hold the same two ramps, and the effect's last level of detail
+    expect(CAMERA_FADE).toContain('clamp((depth - fades.x) / fades.y, 0.0, 1.0) * clamp((fades.w - depth) / fades.z, 0.0, 1.0)');
+    expect(CAMERA_FADE).toContain('distance(cameraPosition, effect.xyz) > effect.w ? 0.0 : fade');
+  });
+
+  it('reads the pictures\' curves and the distance the effect is dropped at, when the file has them', () => {
+    expect(readGameBeams(environment)!.curves).toEqual({});
+    expect(readGameBeams(environment)!.lodDrop).toBeNull();
+    const told = readGameBeams({ ...environment, beam: { ...environment.beam, curves: { streak: 'srgb', distortion: 'linear' }, lodDrop: 160 } })!;
+    expect(told.curves).toEqual({ streak: 'srgb', distortion: 'linear' });
+    expect(told.lodDrop).toBe(160);
+  });
+
+  it('samples the pictures as sRGB bitmaps and the distortion map as numbers, or as the file\'s curves say', async () => {
+    const THREE = await import('three');
+    const read = readGameBeams(environment) as GameBeams;
+    const spaces = (beams: GameBeams) => {
+      const loaded = new Map<string, InstanceType<typeof THREE.Texture>>();
+      const names = new Map(Object.entries(beams.pictures).map(([name, url]) => [url, name]));
+      const built = gameBeams(THREE, beams, url => { const t = new THREE.Texture(); loaded.set(names.get(url)!, t); return t; }, () => 1);
+      const out = Object.fromEntries([...loaded].map(([name, t]) => [name, t.colorSpace]));
+      built.dispose();
+      return out;
+    };
+    const pictures = { streak: 'a', distortion: 'b', ballBase: 'c', ballAlpha: 'd' };
+    expect(spaces({ ...read, pictures })).toEqual({ streak: THREE.SRGBColorSpace, distortion: THREE.NoColorSpace, ballBase: THREE.SRGBColorSpace, ballAlpha: THREE.SRGBColorSpace });
+    expect(spaces({ ...read, pictures, curves: { streak: 'linear', distortion: 'linear', ballBase: 'srgb', ballAlpha: 'linear' } }))
+      .toEqual({ streak: THREE.NoColorSpace, distortion: THREE.NoColorSpace, ballBase: THREE.SRGBColorSpace, ballAlpha: THREE.NoColorSpace });
+  });
+
+  it('gives each system\'s shader its fade numbers, the beacon\'s place and the effect\'s drop distance in meters', async () => {
+    const THREE = await import('three');
+    const read = readGameBeams(environment) as GameBeams;
+    const ball = { ...read.systems[1], fades: { nearCutoff: 0.5, nearRange: 1, farRange: 140, farCutoff: 160 } };
+    const beams = gameBeams(THREE, { ...read, systems: [read.systems[0], ball], lodDrop: 160 }, () => new THREE.Texture(), () => 1);
+    const uniforms = (name: string) => ((beams.group.getObjectByName(name) as InstanceType<typeof THREE.Mesh>).material as InstanceType<typeof THREE.ShaderMaterial>).uniforms;
+    expect((uniforms('game-beam-ball')['fades'].value as InstanceType<typeof THREE.Vector4>).toArray()).toEqual([0.5, 1, 140, 160]);
+    expect((uniforms('game-beam-column')['fades'].value as InstanceType<typeof THREE.Vector4>).toArray()).toEqual([0, 0.0001, 0.0001, 10000]);
+    const effect = (uniforms('game-beam-column')['effect'].value as InstanceType<typeof THREE.Vector4>).toArray();
+    expect(effect.slice(0, 3)).toEqual([1, 2, 3]);
+    expect(effect[3]).toBeCloseTo(160 * 3.048, 9);
+    expect(uniforms('game-beam-ball')['unitMeters'].value).toBeCloseTo(3.048, 9);
+    beams.dispose();
+
+    // Without a drop distance the effect is drawn from anywhere
+    const always = gameBeams(THREE, read, () => new THREE.Texture(), () => 1);
+    const material = (always.group.getObjectByName('game-beam-column') as InstanceType<typeof THREE.Mesh>).material as InstanceType<typeof THREE.ShaderMaterial>;
+    expect((material.uniforms['effect'].value as InstanceType<typeof THREE.Vector4>).w).toBe(1e30);
+    expect(material.vertexShader).toContain('tint.a * cameraFade(center)');
+    always.dispose();
   });
 });

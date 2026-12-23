@@ -1,7 +1,7 @@
 import { webgl } from '@shared/testing/spartanModels';
 import {
   atmosphereTerms, ATMOSPHERE, BETA_O_PER_KM, BETA_R_PER_KM, buildSkyTables, gameSkyMesh, MIE_STRENGTH, readGameSky, SCATTERING,
-  SKY_EXPOSURE, sunInScene, TRANSMITTANCE_SIZE,
+  SKY_EXPOSURE, sunDirection, sunInScene, TRANSMITTANCE_SIZE,
 } from './gameSky';
 
 describe('gameSky', () => {
@@ -18,16 +18,56 @@ describe('gameSky', () => {
     mapLighting: { sunDirection: { yaw: 210, pitch: 35 }, skyRendering: { rayleighIntensity: 25 } },
   };
 
-  it('reads the level\'s atmosphere and the map\'s sky, the sun opposite the map\'s yaw at its pitch', () => {
+  it('reads the level\'s atmosphere and the map\'s sky, the sun where the game puts it for the map\'s yaw and pitch', () => {
     const sky = readGameSky(environment)!;
 
     expect(sky.sunDiskSize).toBe(1.5);
     expect(sky.rayleighStrength).toBe(25);
     expect(sky.rayleigh.mul).toEqual([0.27, 0.46, 0.51]);
     expect(sky.mie.mulStrength).toBeCloseTo(0.06, 6);
-    // Azimuth 30 degrees (210 + 180), elevation 35: z up in the game's axes
-    expect(sky.sun[2]).toBeCloseTo(Math.sin(35 * Math.PI / 180), 6);
-    expect(Math.atan2(sky.sun[1], sky.sun[0]) * 180 / Math.PI).toBeCloseTo(30, 6);
+    // The map's yaw is the dws sun's azimuth and its pitch the latitude modifier: 55 degrees up (90 - 35), as the
+    // game's own code gives for 210 and 35 (its light direction (-0.28679, 0.49673, -0.81915), emulated)
+    expect(sky.sun[0]).toBeCloseTo(0.28679, 5);
+    expect(sky.sun[1]).toBeCloseTo(-0.49673, 5);
+    expect(sky.sun[2]).toBeCloseTo(0.81915, 5);
+    // No dws sun in this file: white at the default intensity of 5
+    expect(sky.sunLight).toEqual([5, 5, 5]);
+  });
+
+  it('puts the sun by the game\'s formula: the level\'s own, a time of day, a season', () => {
+    // The Forge canvas's own sun (time 0, latitude 65, azimuth 230): 25 degrees up
+    const level = sunDirection(0, 65, 230, 0);
+    expect(level[0]).toBeCloseTo(0.69427, 5);
+    expect(level[1]).toBeCloseTo(-0.58256, 5);
+    expect(level[2]).toBeCloseTo(0.42262, 5);
+    // Latitude 0 at time 0 is straight up; a quarter day on it is on the horizon; the time wraps at 180
+    expect(sunDirection(0, 0, 0, 0)).toEqual([0, 0, 1]);
+    expect(sunDirection(90, 0, 0, 0)[2]).toBeCloseTo(0, 9);
+    expect(sunDirection(270, 0, 0, 0)).toEqual(sunDirection(-90, 0, 0, 0));
+    // The season is added to the height before normalizing: it lifts the sun
+    expect(sunDirection(0, 65, 230, 0.5)[2]).toBeGreaterThan(level[2]);
+  });
+
+  it('takes the map\'s sun direction, intensity and color only where the map\'s flags override the level\'s', () => {
+    const sun = { color: [0.8, 0.6, 0.4], intensity: 5, intensityEvScalar: 1, timeOfDayAngle: 0, latitudeModifier: 65, azimuth: 230, seasonModifier: 0 };
+    const dws = { ...environment.dws, sun };
+    const map = { sunDirection: { yaw: 210, pitch: 35 }, sunIntensity: 2, sunColorIndex: 103 };
+
+    // Flag sets as Sigma Stadium's: the intensity (0) and the color (1) in the first, the yaw (8) and pitch (9) in the second
+    const overriding = readGameSky({ dws, mapLighting: { ...map, fields: { 11: [0, 1, 3, 5], 12: [8, 9] } } })!;
+    expect(overriding.sun[2]).toBeCloseTo(0.81915, 5);
+    // The Forge palette's eggshell x the map's intensity x 2 to the level's EV scalar
+    expect(overriding.sunLight[0]).toBeCloseTo(0.875138 * 2 * 2, 6);
+    expect(overriding.sunLight[2]).toBeCloseTo(0.68002 * 2 * 2, 6);
+
+    // No flags set: the level's own sun, 25 degrees up, in its color and intensity
+    const level = readGameSky({ dws, mapLighting: { ...map, fields: { 11: [], 12: [] } } })!;
+    expect(level.sun[2]).toBeCloseTo(0.42262, 5);
+    expect(level.sunLight).toEqual([0.8 * 10, 0.6 * 10, 0.4 * 10]);
+    // The first set's bit 2 turns the whole direction; a color index outside the palette read here keeps the level's color
+    const turned = readGameSky({ dws, mapLighting: { ...map, sunColorIndex: 7, fields: { 11: [0, 1, 2], 12: [] } } })!;
+    expect(turned.sun[2]).toBeCloseTo(0.81915, 5);
+    expect(turned.sunLight).toEqual([0.8 * 4, 0.6 * 4, 0.4 * 4]);
   });
 
   it('takes the level\'s Rayleigh scale where the map sets no sky intensity, and has no sky without the level\'s dws', () => {
@@ -37,18 +77,19 @@ describe('gameSky', () => {
     expect(readGameSky({ dws: 'not an object' })).toBeNull();
   });
 
-  it('turns the game\'s sun into the scene\'s axes (y up, the game\'s y to the scene\'s -z)', async () => {
+  it('turns the game\'s sun into the scene\'s axes as a court\'s file is turned (y up, the game\'s x to the scene\'s -z, its y to -x)', async () => {
     const THREE = await import('three');
 
-    // + 0 makes a -0 (the game's y of 0 turned to the scene's -z) the 0 it is
+    // + 0 makes a -0 the 0 it is
     expect(sunInScene(THREE, [0, 0, 1]).toArray().map(v => v + 0)).toEqual([0, 1, 0]);
-    expect(sunInScene(THREE, [0, 1, 0]).toArray().map(v => v + 0)).toEqual([0, 0, -1]);
+    expect(sunInScene(THREE, [0, 1, 0]).toArray().map(v => v + 0)).toEqual([-1, 0, 0]);
+    expect(sunInScene(THREE, [1, 0, 0]).toArray().map(v => v + 0)).toEqual([0, 0, -1]);
   });
 
   it('keeps the values matched to the game\'s pictures in one place, and the precompute\'s exact ones', () => {
-    expect(MIE_STRENGTH).toBe(3);
-    // 2 to the level's sky offset of -2.5 stops: the camera's own exposure is the display transform's
-    expect(SKY_EXPOSURE).toBeCloseTo(0.1767767, 6);
+    expect(MIE_STRENGTH).toBe(150);
+    // 2 to the dws's sky exposure offset of 0 stops: the camera's own exposure is the display transform's
+    expect(SKY_EXPOSURE).toBe(1);
     expect(TRANSMITTANCE_SIZE).toEqual([256, 64]);
     expect(SCATTERING.muS * SCATTERING.nu).toBe(256);
     // The game's own, in its km: 6360, 6420 and 6421, a 1.2 Mie scale height, 0.004 and 0.00444 per km, 0.1 reflectance
@@ -177,6 +218,9 @@ describe('gameSky', () => {
     const material = sky.mesh.material as InstanceType<typeof THREE.ShaderMaterial>;
     expect(material.uniforms['rayleighStrength'].value).toBe(25);
     expect(material.uniforms['mieStrength'].value).toBe(MIE_STRENGTH);
+    // The map's Mie intensity where it has one, else the level's Mie scale
+    expect(readGameSky({ ...environment, mapLighting: { skyRendering: { mieIntensity: 100 } } })!.mieStrength).toBe(100);
+    expect(readGameSky({ dws: { atmosphere: { mieScale: 120 } } })!.mieStrength).toBe(120);
     expect(material.uniforms['exposure'].value).toBe(SKY_EXPOSURE);
     // The camera's exposure multiplies it as pvExposure does: 2 to it
     const brighter = gameSkyMesh(THREE, recording(), settings, 0, 2);

@@ -8,8 +8,8 @@
  *
  * Exact, read from the game's shaders and executable: the formulas below and their constants (the tables' sizes and
  * coordinates, the phases, the sun's disc and glare, the observer's radius, the precompute's passes and physical
- * constants). What the game's native code decides instead (the sun's direction from the map's yaw and pitch, the exposure) is not in its files: those values are marked INFERRED or FITTED (matched to the
- * game's own pictures of a court) where they are set, until that code is traced.
+ * constants), and the sun's direction and light as its native code makes them of the level's and the map's settings
+ * (sunDirection, sunLight). A value that is not the game's own is marked INFERRED or FITTED where it is set.
  */
 import { SKY_EXPOSURE_OFFSET_EV } from './gameDisplay';
 
@@ -42,16 +42,53 @@ export const HR_BASE = 8;
 /** Exact (per km): Rayleigh's beta, and the ozone's before the level's contribution scales it. */
 export const BETA_R_PER_KM = [0.0058, 0.0135, 0.0331] as const;
 export const BETA_O_PER_KM = [0.0020556, 0.0049788, 0.0002136] as const;
-/** FITTED to the game's pictures: the Mie strength (a host value in the sky shader). */
-export const MIE_STRENGTH = 3;
+/**
+ * INFERRED: the Mie strength (a host value in the sky shader) is the map's Sky Rendering Mie intensity, else the
+ * level's Mie scale, as the Rayleigh strength beside it is the map's Rayleigh intensity, else the level's Rayleigh
+ * scale (the level's when its file has neither).
+ */
+export const MIE_STRENGTH = 150;
 /**
  * Exact (the sky pixel shader and 0x140a7ca74): the sky is multiplied by pvExposure and by scaled_exposure, 2 to the
- * level's sky offset (cfxs: -2.5 stops). pvExposure, 2 to the camera's exposure, is gameSkyMesh's cameraExposure (the
- * game's, gameDisplay.ts's GAME_EXPOSURE_EV); the sky is only drawn through the game's display transform.
+ * sky exposure offset of the level's dws (0 stops: 1). pvExposure, 2 to the camera's exposure, multiplies the whole
+ * frame in the game's display pass (gameDisplay.ts's GAME_EXPOSURE_EV), the sky with it; gameSkyMesh's cameraExposure
+ * is for a sky drawn apart from it.
  */
 export const SKY_EXPOSURE = 2 ** SKY_EXPOSURE_OFFSET_EV;
-/** INFERRED: the sun stands opposite the map's Sun Direction yaw (it matches the sun in the game's picture of a court). */
-export const SUN_AZIMUTH_OFFSET = 180;
+
+/**
+ * Exact (the game's sun, 0x1408e56c0 -> 0x1405db374, emulated): toward the sun, in the game's axes (z up), from the
+ * dws sun's time of day, latitude modifier, azimuth (degrees) and season modifier. The time is wrapped to -180..180;
+ * v = (-sin L cos T, cos L cos T, sin T) is turned about +y by the azimuth, the season added to its y, and normalized
+ * (y up); the game's light direction is (v.z, v.x, -v.y), so toward the sun is its opposite.
+ */
+export function sunDirection(timeOfDay: number, latitude: number, azimuth: number, season: number): [number, number, number] {
+  const radians = Math.PI / 180;
+  const t = ((((timeOfDay + 180) % 360) + 360) % 360 - 180) * radians, l = latitude * radians, a = azimuth * radians;
+  const v = [-Math.sin(l) * Math.cos(t), Math.cos(l) * Math.cos(t), Math.sin(t)];
+  const x = v[0] * Math.cos(a) + v[2] * Math.sin(a), y = v[1] + season, z = v[2] * Math.cos(a) - v[0] * Math.sin(a);
+  const length = Math.hypot(x, y, z);
+  // + 0: a -0 is the 0 it is
+  return [-z / length + 0, -x / length + 0, y / length + 0];
+}
+
+/**
+ * Whether the map overrides a Light & Atmosphere setting: the bit is in one of its two flag sets (fields 11 and 12 of
+ * its lighting, as the map file has them; the game applies a setting only when its bit is set). A file without the
+ * sets (an older one) is taken to override what it carries.
+ */
+export function mapOverrides(mapLighting: unknown, set: 11 | 12, bit: number): boolean {
+  const fields = record(mapLighting)['fields'];
+  if (fields === null || typeof fields !== 'object') return true;
+  const bits = record(fields)[String(set)];
+  return Array.isArray(bits) && bits.includes(bit);
+}
+
+/**
+ * Exact (the game's forg tag, its "forge colors" list, which a map's sun color index reads: its palette type 1): the
+ * colors maps here use, by index. 103 is forge_color_eggshell.
+ */
+export const FORGE_COLORS: Readonly<Record<number, readonly [number, number, number]>> = { 103: [0.875138, 0.827726, 0.68002] };
 
 /** The game sky's settings, from the court's environment; null when the file carries no dws. */
 export interface GameSkySettings {
@@ -65,15 +102,21 @@ export interface GameSkySettings {
   wavelengthVariance: [number, number, number];
   cameraHeight: number;
   sunColor: [number, number, number];
+  /**
+   * The sun's light in the game's units (pvSunIntensity: its color x intensity x 2^EV scalar, exact, 0x1408e56c0). The
+   * game shades with no 1 / pi, so a three.js light of this color has an intensity of pi.
+   */
+  sunLight: [number, number, number];
   rayleighStrength: number;
+  mieStrength: number;
   rayleigh: { mul: [number, number, number], mulStrength: number, add: [number, number, number], addStrength: number };
   mie: { mul: [number, number, number], mulStrength: number, add: [number, number, number], addStrength: number };
 }
 
+const record = (v: unknown): Record<string, unknown> => (v !== null && typeof v === 'object' ? v as Record<string, unknown> : {});
 const num = (v: unknown, otherwise: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : otherwise);
 const rgb = (v: unknown, otherwise: [number, number, number]): [number, number, number] =>
   (Array.isArray(v) && v.length >= 3 && v.slice(0, 3).every(c => typeof c === 'number' && Number.isFinite(c)) ? [v[0], v[1], v[2]] : otherwise);
-const record = (v: unknown): Record<string, unknown> => (v !== null && typeof v === 'object' ? v as Record<string, unknown> : {});
 
 /** The game sky's settings from a court's environment (scene.extras.environment), or null without its dws. */
 export function readGameSky(raw: unknown): GameSkySettings | null {
@@ -82,10 +125,20 @@ export function readGameSky(raw: unknown): GameSkySettings | null {
   const atmosphere = record(record(environment['dws'])['atmosphere']);
   const lighting = record(environment['mapLighting']);
   const direction = record(lighting['sunDirection']);
-  const yaw = (num(direction['yaw'], 0) + SUN_AZIMUTH_OFFSET) * Math.PI / 180;
-  const pitch = num(direction['pitch'], 45) * Math.PI / 180;
+  const sun = record(record(environment['dws'])['sun']);
+  // The map's Sun Direction is the dws sun's azimuth (its yaw) and latitude modifier (its pitch), where the map
+  // overrides them (bits 8 and 9 of its second flag set, or bit 2 of its first): exact, 0x142cacfac and 0x142cacf70
+  const all = mapOverrides(lighting, 11, 2);
+  const azimuth = num(all || mapOverrides(lighting, 12, 8) ? direction['yaw'] : null, num(sun['azimuth'], 0));
+  const latitude = num(all || mapOverrides(lighting, 12, 9) ? direction['pitch'] : null, num(sun['latitudeModifier'], 0));
+  // Its Sun Intensity and Sun Color (bits 0 and 1 of its first flag set) are the dws sun's too
+  const intensity = mapOverrides(lighting, 11, 0) ? num(lighting['sunIntensity'], num(sun['intensity'], 5)) : num(sun['intensity'], 5);
+  const palette = mapOverrides(lighting, 11, 1) ? FORGE_COLORS[num(lighting['sunColorIndex'], -1)] : undefined;
+  const color = palette ? [...palette] : rgb(sun['color'], [1, 1, 1]);
+  const scale = intensity * 2 ** num(sun['intensityEvScalar'], 0);
   return {
-    sun: [Math.cos(yaw) * Math.cos(pitch), Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch)],
+    sun: sunDirection(num(sun['timeOfDayAngle'], 0), latitude, azimuth, num(sun['seasonModifier'], 0)),
+    sunLight: [color[0] * scale, color[1] * scale, color[2] * scale],
     sunDiskSize: num(atmosphere['sunDiskSize'], 1.5),
     aerosolDensity: num(atmosphere['aerosolDensity'], 10000),
     atmosphereDensity: num(atmosphere['atmosphereDensity'], 5),
@@ -95,6 +148,7 @@ export function readGameSky(raw: unknown): GameSkySettings | null {
     sunColor: rgb(atmosphere['sunLightColor'], [1, 1, 1]),
     // The map's Sky Intensity (Rayleigh), else the level's Rayleigh scale
     rayleighStrength: num(record(lighting['skyRendering'])['rayleighIntensity'], num(atmosphere['rayleighScale'], 22)),
+    mieStrength: num(record(lighting['skyRendering'])['mieIntensity'], num(atmosphere['mieScale'], MIE_STRENGTH)),
     rayleigh: {
       mul: rgb(atmosphere['rayleighMultipliedTint'], [1, 1, 1]), mulStrength: num(atmosphere['rayleighMultipliedTintStrength'], 1),
       add: rgb(atmosphere['rayleighAdditiveTint'], [1, 1, 1]), addStrength: num(atmosphere['rayleighAdditiveTintStrength'], 0),
@@ -106,8 +160,14 @@ export function readGameSky(raw: unknown): GameSkySettings | null {
   };
 }
 
-/** Toward the sun in the scene's axes (y up), from the game's (z up): what the scene's own sun light is set to. */
-export const sunInScene = (THREE: Three, sun: readonly number[]): Vector3 => new THREE.Vector3(sun[0], sun[2], -sun[1]).normalize();
+/**
+ * A direction of the game's (z up) in the scene's axes (y up), as a court's file is turned: its root is turned a
+ * quarter about the vertical, so the game's x is the scene's -z and the game's y the scene's -x. The shaders here
+ * (GAME_AXES) go the other way.
+ */
+export const sunInScene = (THREE: Three, sun: readonly number[]): Vector3 => new THREE.Vector3(-sun[1], sun[2], -sun[0]).normalize();
+/** GLSL: a scene vector (y up) in the game's axes (z up), as a court's file is turned (see sunInScene). */
+export const GAME_AXES = /* glsl */ `vec3 gameAxes(vec3 scene) { return vec3(-scene.z, -scene.x, scene.y); }`;
 
 const COMMON = /* glsl */ `
 precision highp float;
@@ -268,9 +328,9 @@ uniform sampler3D scattering;
 uniform vec3 sun, sunColor, rayleighMul, rayleighAdd, mieMul, mieAdd;
 uniform float cameraZ, sunDiskSize, aerosol, cameraHeight, rayleighStrength, mieStrength;
 uniform float rayleighMulStrength, rayleighAddStrength, mieMulStrength, mieAddStrength, exposure;
+${GAME_AXES}
 void main() {
-  vec3 g = normalize(vDirection);
-  vec3 d = vec3(g.x, -g.z, g.y);
+  vec3 d = gameAxes(normalize(vDirection));
   vec3 s = normalize(sun);
   float nu = dot(d, s);
   // The sun's disc, and the aerosols' glare around it
@@ -433,7 +493,7 @@ export function gameSkyMesh(THREE: Three, renderer: SkyRenderer, settings: GameS
       inverseProjection: { value: new THREE.Matrix4() }, cameraWorld: { value: new THREE.Matrix4() }, cameraZ: { value: 0 },
       sun: { value: v3(settings.sun) }, sunColor: { value: v3(settings.sunColor) }, sunDiskSize: { value: settings.sunDiskSize },
       aerosol: { value: settings.aerosolDensity }, cameraHeight: { value: settings.cameraHeight },
-      rayleighStrength: { value: settings.rayleighStrength }, mieStrength: { value: MIE_STRENGTH }, exposure: { value: 2 ** cameraExposure * SKY_EXPOSURE },
+      rayleighStrength: { value: settings.rayleighStrength }, mieStrength: { value: settings.mieStrength }, exposure: { value: 2 ** cameraExposure * SKY_EXPOSURE },
       rayleighMul: { value: v3(settings.rayleigh.mul) }, rayleighMulStrength: { value: settings.rayleigh.mulStrength },
       rayleighAdd: { value: v3(settings.rayleigh.add) }, rayleighAddStrength: { value: settings.rayleigh.addStrength },
       mieMul: { value: v3(settings.mie.mul) }, mieMulStrength: { value: settings.mie.mulStrength },

@@ -4,6 +4,14 @@ import { HudColors } from '@shared/charts/hudColors';
 import { gameSkyMesh, readGameSky, SkyRenderer, sunInScene } from './gameSky';
 import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, readGameDisplay } from './gameDisplay';
 import { gameBeams, readGameBeams } from './gameBeams';
+import { gameEffects, readGameEffects } from './gameEffects';
+import { keepFarMeshes } from './gameFar';
+import { fogTheSky, GAME_FOG_ACTIVE, gameFogUniforms, readGameFog, withGameFog } from './gameFog';
+import { gameStarsMesh, readGameStars, starsView } from './gameStars';
+import { gameStream, readGameStream } from './gameStream';
+import { AoRenderer, GameAo, gameAo } from './gameAo';
+import { gameLights } from './gameLights';
+import { gameAmbientUniforms, readGameAmbient, withGameAmbient } from './gameAmbient';
 import { applyEnergySwords, applyHardLights, applyInfiniteCoatings, boundsOf, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
 import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
@@ -17,6 +25,8 @@ import { GROUND_TINT, HEMISPHERE_GROUND, HEMISPHERE_INTENSITY, HEMISPHERE_SKY, l
 
 type Three = typeof import('three');
 type GLTF = import('three/examples/jsm/loaders/GLTFLoader.js').GLTF;
+type CSM = import('three/examples/jsm/csm/CSM.js').CSM;
+type Material = InstanceType<Three['Material']>;
 type Object3D = InstanceType<Three['Object3D']>;
 type Group = InstanceType<Three['Group']>;
 type Mesh = InstanceType<Three['Mesh']>;
@@ -41,6 +51,8 @@ const replacementOver = 200;
 interface Joint { bone: Object3D, parent: Object3D, rest: Quaternion }
 /** The bones of a Spartan that its gait moves. */
 interface Rig { model: Object3D, leftThigh: Joint, leftKnee: Joint, rightThigh: Joint, rightKnee: Joint, spine: Joint }
+/** The sun's shadow cascades, the materials set up to take them, and the sun they stand in for. */
+interface Cascades { csm: CSM, ready: WeakSet<Material>, sun: InstanceType<Three['DirectionalLight']> }
 /** The game's names for them. */
 const rigBones = { leftThigh: 'b_l_thigh', leftKnee: 'b_l_calf', rightThigh: 'b_r_thigh', rightKnee: 'b_r_calf', spine: 'b_spine1' } as const;
 type Vector3 = InstanceType<Three['Vector3']>;
@@ -87,21 +99,29 @@ const outlineWidest = 2;
  * The sun's shadow map: its texels a side, and how far from the court's middle it reaches, in court spans: far enough
  * that the map's tall pieces round the court (its towers, which shade half the floor in the game's pictures) are in it.
  */
-export const SHADOW_MAP_SIZE = 4096;
-export const SHADOW_REACH_SPANS = 7;
-/** How far out the sun's shadow camera stands, in court spans: what stands that far on the sun's side still shades the court. */
+export const SHADOW_MAP_SIZE = 2048;
+/**
+ * The sun's shadows in cascades over the view, as the game's cascaded shadow maps: so many maps, each farther and
+ * coarser, sharp near the camera, out to this many court spans from it (the map's towers and cliffs round the court).
+ */
+export const SHADOW_CASCADES = 4;
+export const SHADOW_FAR_SPANS = 15;
+/** How far out the sun's shadow cameras stand, in court spans: what stands that far on the sun's side still shades the view. */
 export const SHADOW_SUN_SPANS = 22;
 /**
- * MEASURED: the court lit as the game lights it, behind the game's sky and through its display (the pass's exposure 0).
- * The game's display transform undone on its own pictures of the court (sunlit and shaded floor, the light bridges,
- * rocks, the sky) gives the light there; these give the same here. The sun (its direct light on the floor, about four
- * times the shade's, near white: the map's sun, not the level's orange one), the sky's light from all round (the
- * shade's, bluish), and the light bridges' strength against them.
+ * The court lit in the game's own units, behind the game's sky and through its display at the game's exposure
+ * (gameDisplay.ts's GAME_EXPOSURE_EV, the whole frame). Exact: the game's shaders have no 1 / pi in their diffuse light
+ * (its sun, its lights and its sky light alike), three.js's Lambert has, so a game light value is a three.js light of
+ * pi times it. The sun is the map's (gameSky.ts's sunLight), the sky's light gameAmbient.ts's.
  */
-export const GAME_SUN_INTENSITY = 7.4;
-export const GAME_SUN_COLOR: readonly [number, number, number] = [1, 0.99, 0.84];
-export const GAME_SKY_LIGHT = 0.3;
-export const GAME_HARD_LIGHT = 0.45;
+export const GAME_LIGHT_SCALE = Math.PI;
+/**
+ * INFERRED: the game's sky reflected in the court's shiny pieces, at the sky's own radiance (the game reflects its
+ * surroundings from probes this map's file does not carry).
+ */
+export const GAME_SKY_REFLECTION = 1;
+/** Exact: the light bridges' color is the game's own, before the camera's exposure, as the rest of the frame. */
+export const GAME_HARD_LIGHT = 1;
 /** A Spartan in more pieces than this is tinted in its team's color instead: an outline doubles what is drawn. */
 const outlinePieces = 40;
 const tintStrength = 0.3;
@@ -212,11 +232,12 @@ export const createReplayScene = async (
   log: Pick<AppLog, 'warn' | 'info'>,
   graphics: SceneGraphicsFactory = webglGraphics,
 ): Promise<ReplayScene> => {
-  const [THREE, { GLTFLoader }, { OrbitControls }, { MeshoptDecoder }] = await Promise.all([
+  const [THREE, { GLTFLoader }, { OrbitControls }, { MeshoptDecoder }, { CSM }] = await Promise.all([
     import('three'),
     import('three/examples/jsm/loaders/GLTFLoader.js'),
     import('three/examples/jsm/controls/OrbitControls.js'),
     import('three/examples/jsm/libs/meshopt_decoder.module.js'),
+    import('three/examples/jsm/csm/CSM.js'),
   ]);
 
   const drawing = await graphics(THREE, canvas);
@@ -227,8 +248,16 @@ export const createReplayScene = async (
   scene.add(hemisphere);
   /** The sky behind the real court, when its file gives one (freed with the scene, or when another court replaces it). */
   let sky: { dispose(): void } | null = null;
+  /** The game's atmospheric fog on lit materials, with the game's sky (null without it): its uniforms and the materials it is on. */
+  let fogging: { uniforms: Record<string, { value: unknown }>, ready: WeakSet<Material> } | null = null;
+  /** The game's sky light on lit materials, with the game's sky (null without it): its uniforms and the materials it is on. */
+  let skyLit: { uniforms: Record<string, { value: unknown }>, ready: WeakSet<Material> } | null = null;
+  /** The sun's shadow cascades over the view, with the game's sky (null without it). */
+  let cascades: Cascades | null = null;
   /** The game's display transform the frame is drawn through, with the game's sky (null: three.js's own). */
   let display: GameDisplayPass | null = null;
+  /** The game's contact shading, with the game's sky (null without it). */
+  let occlusion: GameAo | null = null;
 
   const { minX, minY, maxX, maxY } = replay.bounds;
   const [left, , near] = toScene(replay, minX, minY, null);
@@ -522,6 +551,7 @@ export const createReplayScene = async (
     controls.target.lerp(aim.set(...shot.target), share);
     camera.lookAt(controls.target);
   };
+  let cascadeFrames = 0;
   const frame = () => {
     const now = performance.now();
     // A stalled frame (a hidden tab) does not fling the camera
@@ -532,6 +562,16 @@ export const createReplayScene = async (
     else if (mode === 'free') camera.rotation.set(tilt, turn, 0, 'YXZ');
     else controls.update();
     clearView();
+    if (cascades) {
+      // A Spartan may have come since: its materials take the shadows too (one look every second or so)
+      if (++cascadeFrames % 60 === 0) {
+        receiveCascades(cascades);
+        if (fogging) withGameFog(scene, fogging.uniforms, fogging.ready);
+        if (skyLit) lightBySky(skyLit);
+      }
+      cascades.csm.update();
+    }
+    occlusion?.draw(scene, camera);
     display?.begin();
     renderer.render(scene, camera);
     if (mode === 'first') {
@@ -843,16 +883,22 @@ export const createReplayScene = async (
     if (!settings || !shown || typeof renderer.setRenderTarget !== 'function' || typeof renderer.getRenderTarget !== 'function' || typeof renderer.getDrawingBufferSize !== 'function') return false;
     let made: GameDisplayPass | null = null;
     try {
-      made = gameDisplayPass(THREE, renderer as DisplayRenderer, shown);
-      const built = gameSkyMesh(THREE, renderer as SkyRenderer, settings, replay.floor * metersPerFoot, GAME_EXPOSURE_EV);
+      // The frame takes the camera's exposure whole, in the pass: the sky, the effects and the fog are in the game's units
+      made = gameDisplayPass(THREE, renderer as DisplayRenderer, shown, GAME_EXPOSURE_EV);
+      const built = gameSkyMesh(THREE, renderer as SkyRenderer, settings, replay.floor * metersPerFoot);
       scene.add(built.mesh);
-      // The Forge beacons' effect, in the court file's own axes (the model's)
-      const effect = readGameBeams(environment);
-      const textures = new THREE.TextureLoader();
-      const beams = effect ? gameBeams(THREE, effect, url => textures.load(url), undefined, 2 ** GAME_EXPOSURE_EV) : null;
-      if (beams) model.add(beams.group);
-      // The court lit as the game lights it: the sky's own light from all round in place of the room's, no white
-      // hemisphere, the map's sun (all MEASURED, see GAME_SUN_INTENSITY)
+      const sights = gameSights(model, environment);
+      // The game's atmospheric fog over the court, through the sky's own tables
+      const fog = GAME_FOG_ACTIVE ? readGameFog(environment) : null;
+      const fogged = fog ? { uniforms: gameFogUniforms(THREE, (built.mesh.material as InstanceType<Three['ShaderMaterial']>).uniforms, fog, replay.floor * metersPerFoot, 1), ready: new WeakSet<Material>() } : null;
+      if (fogged) withGameFog(model, fogged.uniforms, fogged.ready);
+      fogging = fogged;
+      // The court lit as the game lights it (GAME_LIGHT_SCALE): the game's sky light on every lit material, no white
+      // hemisphere, the map's sun; the sky's own picture in place of the room's, for the reflections alone
+      const ambient = readGameAmbient(environment);
+      const lit = ambient ? { uniforms: gameAmbientUniforms(THREE, ambient), ready: new WeakSet<Material>() } : null;
+      if (lit) withGameAmbient(THREE, model, lit.uniforms, lit.ready);
+      skyLit = lit;
       const holder = new THREE.Scene();
       holder.add(built.mesh);
       let skyLight: ReturnType<NonNullable<typeof drawing.environmentOf>> | null = null;
@@ -862,10 +908,13 @@ export const createReplayScene = async (
         scene.add(built.mesh);
       }
       if (skyLight) scene.environment = skyLight.texture;
-      scene.environmentIntensity = GAME_SKY_LIGHT;
+      // The sky too takes the fog, as the farthest thing it covers: after its picture for the reflections is made, which
+      // is of the sky itself (through the fog it is several times brighter, and the court's metal would shine with it)
+      if (fogged) fogTheSky(built.mesh.material as InstanceType<Three['ShaderMaterial']>, fogged.uniforms);
+      scene.environmentIntensity = GAME_SKY_REFLECTION;
       hemisphere.intensity = 0;
-      sun.color.setRGB(...GAME_SUN_COLOR, THREE.LinearSRGBColorSpace);
-      sun.intensity = GAME_SUN_INTENSITY;
+      sun.color.setRGB(...settings.sunLight, THREE.LinearSRGBColorSpace);
+      sun.intensity = GAME_LIGHT_SCALE;
       const pass = made;
       display = pass;
       sky = {
@@ -876,14 +925,23 @@ export const createReplayScene = async (
           scene.environment = drawing.environment;
           scene.environmentIntensity = 1;
           hemisphere.intensity = HEMISPHERE_INTENSITY;
-          beams?.group.removeFromParent();
-          beams?.dispose();
+          sights();
+          // What stays in the scene (a Spartan) keeps the shaders: the fog and the sky light switched off in them
+          if (fogged) (fogged.uniforms.gameFogB.value as InstanceType<Three['Vector4']>).x = 0;
+          if (fogging === fogged) fogging = null;
+          if (lit) {
+            lit.uniforms.gameSkyReach.value = 0;
+            lit.uniforms.gameSkyPicture.value = 1;
+          }
+          if (skyLit === lit) skyLit = null;
           pass.dispose();
           if (display === pass) display = null;
         },
       };
       sun.position.copy(sunInScene(THREE, settings.sun).multiplyScalar(span * SUN_DISTANCE_SPANS)).add(middle);
-      castShadows(model, sun, middle);
+      const lighting = sky;
+      const unshade = shadeCourt(model, sun, middle, renderer as AoRenderer, [fogged?.ready, lit?.ready]);
+      sky = { dispose: () => { lighting?.dispose(); unshade(); } };
       return true;
     } catch (error) {
       made?.dispose();
@@ -893,31 +951,130 @@ export const createReplayScene = async (
   };
 
   /**
+   * What a court's file places with the game's sky, each when the file carries it: the sky dome's stars beside the sky,
+   * and in the court file's own axes (the model's) the Forge beacons' effect, the map's other effects (its waterfall)
+   * and the waterfall's streaks (the map's energy stream). All in the game's own units: the display pass takes the
+   * camera's exposure for the whole frame. Gives what takes them away again.
+   */
+  const gameSights = (model: Object3D, environment: unknown): (() => void) => {
+    const textures = new THREE.TextureLoader();
+    const load = (url: string) => textures.load(url);
+    const starSphere = readGameStars(environment);
+    const stars = starSphere ? gameStarsMesh(THREE, starSphere, load, 1, starsView(environment)) : null;
+    if (stars) scene.add(stars.mesh);
+    const effect = readGameBeams(environment);
+    const beams = effect ? gameBeams(THREE, effect, load, undefined, 1) : null;
+    if (beams) model.add(beams.group);
+    const placedEffects = readGameEffects(environment);
+    const effects = placedEffects ? gameEffects(THREE, placedEffects, load, undefined, 1) : null;
+    if (effects) model.add(effects.group);
+    const placedStream = readGameStream(environment);
+    const stream = placedStream ? gameStream(THREE, placedStream, load, undefined, 1) : null;
+    if (stream) model.add(stream.group);
+    return () => {
+      stars?.mesh.removeFromParent();
+      stars?.dispose();
+      beams?.group.removeFromParent();
+      beams?.dispose();
+      effects?.group.removeFromParent();
+      effects?.dispose();
+      stream?.group.removeFromParent();
+      stream?.dispose();
+    };
+  };
+
+  /**
+   * The court under the game's sun, each step after what it depends on: the sun's cascaded shadows; the map's own
+   * lights, in the game's units like the sun (after the cascades, which put their own light shader back); what the map
+   * builds beyond the camera's far plane (its ring), kept in the picture (after the shadows, and after the fog and the
+   * sky light: a far piece's copy of its material carries all three, so it joins the lists of those done, `joined`
+   * the fog's and the sky light's, and their next look over the scene leaves it alone); the game's contact shading
+   * (its GTAO) on the court's and the Spartans' lit materials. Gives what takes them away again.
+   */
+  const shadeCourt = (model: Object3D, sun: InstanceType<Three['DirectionalLight']>, middle: InstanceType<Three['Vector3']>, renderer: AoRenderer, joined: (WeakSet<Material> | undefined)[]): (() => void) => {
+    const shading = castShadows(model, sun, middle);
+    cascades = shading;
+    const mapLights = gameLights(THREE, model.userData['environment'], GAME_LIGHT_SCALE, model);
+    if (mapLights) model.add(mapLights);
+    const far = keepFarMeshes(THREE, model, camera.far, camera.near);
+    for (const ready of [...joined, shading?.ready]) for (const material of far.materials) ready?.add(material);
+    const shade = gameAo(THREE, renderer);
+    occlusion = shade;
+    return () => {
+      mapLights?.removeFromParent();
+      shading?.csm.remove();
+      shading?.csm.dispose();
+      if (cascades === shading) cascades = null;
+      far.dispose();
+      shade.dispose();
+      if (occlusion === shade) occlusion = null;
+    };
+  };
+
+  /** Every lit material in the scene, and the watched player's arms, takes the game's sky light (a Spartan may come after the court). */
+  const lightBySky = (lit: NonNullable<typeof skyLit>) => {
+    withGameAmbient(THREE, scene, lit.uniforms, lit.ready);
+    withGameAmbient(THREE, firstPerson.scene, lit.uniforms, lit.ready);
+  };
+
+  /**
    * The game's sun casts shadows (its cascaded shadow maps): the court's solid pieces cast them and every piece takes
    * them, over a box as wide as the court and its walls around it, as deep as the sun is far beyond the court on both
    * sides, so a tall piece out along the sun's way still shades the floor. See-through pieces (the light bridges, glass)
    * cast none.
    */
-  const castShadows = (model: Object3D, sun: InstanceType<Three['DirectionalLight']>, middle: InstanceType<Three['Vector3']>) => {
+  const castShadows = (model: Object3D, sun: InstanceType<Three['DirectionalLight']>, middle: InstanceType<Three['Vector3']>): Cascades | null => {
     const shadowed = drawing.renderer as unknown as { shadowMap?: { enabled: boolean, type: number } };
-    if (!shadowed.shadowMap) return;
+    if (!shadowed.shadowMap) return null;
     shadowed.shadowMap.enabled = true;
     shadowed.shadowMap.type = THREE.PCFShadowMap;
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
-    // Its light is the same from any distance; far out, so what stands on the sun's side of the court is in the box
+    // Its light is the same from any distance: the cascades' lights shine the sun's way, in its color and strength,
+    // and it stands in for them (in the arms' light) without shining itself
     sun.position.sub(middle).setLength(span * SHADOW_SUN_SPANS).add(middle);
-    const reach = span * SHADOW_REACH_SPANS;
-    Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 0.5, far: span * SHADOW_SUN_SPANS * 2 });
-    sun.shadow.camera.updateProjectionMatrix();
-    sun.shadow.bias = -0.0005;
-    sun.shadow.normalBias = 0.05;
+    model.updateMatrixWorld(true);
+    const toward = sun.target.getWorldPosition(new THREE.Vector3()).sub(sun.getWorldPosition(new THREE.Vector3())).normalize();
+    const csm = new CSM({
+      camera, parent: scene, cascades: SHADOW_CASCADES, maxFar: span * SHADOW_FAR_SPANS, mode: 'practical',
+      shadowMapSize: SHADOW_MAP_SIZE, shadowBias: -0.0003, lightDirection: toward, lightIntensity: sun.intensity,
+      lightMargin: span * SHADOW_SUN_SPANS, lightFar: span * SHADOW_SUN_SPANS * 2,
+    });
+    for (const light of csm.lights) {
+      light.color.copy(sun.color);
+      light.shadow.normalBias = 0.05;
+    }
+    sun.visible = false;
     model.traverse(part => {
       const mesh = part as Mesh;
       if (!mesh.isMesh) return;
       const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       mesh.castShadow = materials.every(m => !m.transparent);
       mesh.receiveShadow = true;
+    });
+    const made: Cascades = { csm, ready: new WeakSet(), sun };
+    receiveCascades(made, model);
+    return made;
+  };
+
+  /**
+   * Every lit material in the scene takes the cascades' shadows (a Spartan's too, which may come after the court): the
+   * cascades' part of its shader joined to what its own does (a coating's).
+   */
+  const receiveCascades = (made: Cascades, root: Object3D = scene) => {
+    root.traverse(part => {
+      const mesh = part as Mesh;
+      if (!mesh.isMesh) return;
+      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        if (made.ready.has(material) || (material as { isShaderMaterial?: boolean }).isShaderMaterial) continue;
+        made.ready.add(material);
+        const own = material.onBeforeCompile;
+        made.csm.setupMaterial(material);
+        const theirs = material.onBeforeCompile;
+        material.onBeforeCompile = (shader, renderer) => {
+          own.call(material, shader, renderer);
+          theirs.call(material, shader, renderer);
+        };
+        material.needsUpdate = true;
+      }
     });
   };
 
@@ -1218,6 +1375,8 @@ export const createReplayScene = async (
         }
         realCourt = model;
         scene.add(model);
+        // What the court made of its pieces since it was lit (a far set drawn in one go) takes the shadows too
+        if (cascades) receiveCascades(cascades);
         plain.visible = false;
         // Where the real floor is, a little off the middle (where the ball's stand is): the marks go just over it,
         // and the rings a little over the players' feet, which are on it

@@ -9,23 +9,28 @@
  * - the composite to the display (cbCompositeToDisplayConstants, 0x1404a5028): back from PQ, over the paper white, and
  *   the sRGB curve, into the screen's 8 bits (clipped at 1).
  *
- * The game multiplies its light by the camera's exposure, 2^E (pvExposure), in its shaders. Here only what is in the
- * game's own units takes it, in its own shader: the game's sky and the light bridges. The rest of the court is lit by
- * this scene's lights, not the game's, and is drawn through the transform as it is (the pass's exposure 0). The game's E
- * is measured from its own lit scene (its auto-exposure, 0x140596ca8), which this scene is not lit like.
+ * The game multiplies its light by the camera's exposure, 2^E (pvExposure), in its shaders: the lit scene, the sky, the
+ * fog's light and the effects alike. Here the court is lit in the game's own units (its sun, its sky's light, its fog)
+ * and the pass multiplies the whole frame by that one exposure. The game measures E from its lit scene (its
+ * auto-exposure, 0x140596ca8): see GAME_EXPOSURE_EV.
  * Not ported: the bloom added before the shoulder, and the CAS sharpening of the composite.
  */
 type Three = typeof import('three');
 
-/** The level's exposure range (cfxs 1596218168: minimum 0, maximum 4 stops) and its sky offset (-2.5 stops). Exact. */
-export const EXPOSURE_RANGE_EV = [0, 4] as const;
-export const SKY_EXPOSURE_OFFSET_EV = -2.5;
 /**
- * FITTED: the camera's exposure, in stops (the game measures it; see above), matched to the game's pictures of a court
- * through this transform: its sky at 3.4 is within a few levels of the game's (119, 172, 208 against 120, 175, 213 of
- * 255 in the hero picture's upper sky). Within the level's range.
+ * Exact: the exposure range (minimum -1, maximum +1 stops) and the sky exposure offset (0 stops) of the level's dws
+ * (dwsg -760765905, its Dynamic Camera FX block), which the game meters with while a dws is live (0x140657520), not the
+ * level's own camera effects (0 to 4, sky -2.5).
  */
-export const GAME_EXPOSURE_EV = 3.4;
+export const EXPOSURE_RANGE_EV = [-1, 1] as const;
+export const SKY_EXPOSURE_OFFSET_EV = 0;
+/**
+ * INFERRED from the game's meter (exact: it drives the median white-albedo lighting to 2^-0.5 = 0.707, within the
+ * range): the camera's exposure, in stops. A Forge map's sky light alone is many times that (this canvas's sky colors
+ * at a map's Sky Light Intensity: about 5 on a floor at 100, with the sun's 4 more), so the meter rests on the range's
+ * minimum. A map lit far dimmer (a sky intensity near 1, in shade) would sit higher: not metered here.
+ */
+export const GAME_EXPOSURE_EV = -1;
 /** Exact (ps -1131650826): the grade table is read at (pq - 0.5) * (n - 1) / n + 0.5. */
 export const lutScale = (size: number): number => (size - 1) / size;
 

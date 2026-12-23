@@ -23,9 +23,11 @@ describe('gameDisplay', () => {
     expect(readGameDisplay(null)).toBeNull();
   });
 
-  it('keeps the game\'s exposure values in one place: the level\'s range and sky offset, the camera\'s fitted within it', () => {
-    expect(EXPOSURE_RANGE_EV).toEqual([0, 4]);
-    expect(SKY_EXPOSURE_OFFSET_EV).toBe(-2.5);
+  it('keeps the game\'s exposure values in one place: the dws\'s range and sky offset, the camera\'s within it', () => {
+    expect(EXPOSURE_RANGE_EV).toEqual([-1, 1]);
+    expect(SKY_EXPOSURE_OFFSET_EV).toBe(0);
+    // A Forge map's sky light holds the meter on the range's minimum
+    expect(GAME_EXPOSURE_EV).toBe(-1);
     expect(GAME_EXPOSURE_EV).toBeGreaterThanOrEqual(EXPOSURE_RANGE_EV[0]);
     expect(GAME_EXPOSURE_EV).toBeLessThanOrEqual(EXPOSURE_RANGE_EV[1]);
     expect(lutScale(32)).toBe(31 / 32);
