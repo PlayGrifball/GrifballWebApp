@@ -74,8 +74,10 @@ export function sunDirection(timeOfDay: number, latitude: number, azimuth: numbe
 
 /**
  * Whether the map overrides a Light & Atmosphere setting: the bit is in one of its two flag sets (fields 11 and 12 of
- * its lighting, as the map file has them; the game applies a setting only when its bit is set). A file without the
- * sets (an older one) is taken to override what it carries.
+ * its lighting, as the map file has them; the game applies a setting only when its bit is set). Exact: the game
+ * writes each set as the indices of the bits set in a flags word of the settings (m_overrideFlags, 32 bits, field 11:
+ * 0x14334d1e0; m_overrideFlags2, 16 bits, field 12: 0x142063bc4), the words its setters test. A file without the sets
+ * (an older one) is taken to override what it carries.
  */
 export function mapOverrides(mapLighting: unknown, set: 11 | 12, bit: number): boolean {
   const fields = record(mapLighting)['fields'];
@@ -127,7 +129,10 @@ export function readGameSky(raw: unknown): GameSkySettings | null {
   const direction = record(lighting['sunDirection']);
   const sun = record(record(environment['dws'])['sun']);
   // The map's Sun Direction is the dws sun's azimuth (its yaw) and latitude modifier (its pitch), where the map
-  // overrides them (bits 8 and 9 of its second flag set, or bit 2 of its first): exact, 0x142cacfac and 0x142cacf70
+  // overrides them (bits 8 and 9 of its second flag set, or bit 2 of its first): exact, 0x142cacfac and 0x142cacf70.
+  // Each replaces the level's value (a plain copy: the pitch is not added to the level's latitude), and a map sets
+  // no time of day or season, which stay the level's. MEASURED on Sigma Stadium in a screenshot of the game: the
+  // shadows of its corner posts and the sun's glint on the water put the sun within a degree of this one (the spec)
   const all = mapOverrides(lighting, 11, 2);
   const azimuth = num(all || mapOverrides(lighting, 12, 8) ? direction['yaw'] : null, num(sun['azimuth'], 0));
   const latitude = num(all || mapOverrides(lighting, 12, 9) ? direction['pitch'] : null, num(sun['latitudeModifier'], 0));
