@@ -1,4 +1,4 @@
-import { withGameFog } from './gameFog';
+import { FOG_PATCH, withGameFog } from './gameFog';
 import { FAR_DEPTH, farMeshes, keepFarMeshes, withFarDepth } from './gameFar';
 
 describe('gameFar', () => {
@@ -98,7 +98,7 @@ describe('gameFar', () => {
   });
 
   it('is called before the fog: the fog then patches the copy like any other material, once, and keeps the far depth', async () => {
-    const { THREE, root, ring } = await court();
+    const { THREE, root, ring, material } = await court();
     const kept = keepFarMeshes(THREE, root, 3000);
     const ready = new WeakSet<InstanceType<typeof THREE.Material>>();
     const fog = { gameFogExposure: { value: 1 } };
@@ -121,6 +121,11 @@ describe('gameFar', () => {
     expect(shader.uniforms['gameFogExposure']).toBe(fog.gameFogExposure);
     // The far depth is still the last line of main
     expect(shader.vertexShader.trimEnd().endsWith(FAR_DEPTH + '\n}')).toBeTrue();
+    // Its program cache key says what its shader has, in order: the first's key as it was when copied (not the fog
+    // the first took since: that is the copy's own, named after the far depth)
+    const plain = new THREE.MeshStandardMaterial().customProgramCacheKey();
+    expect(made.customProgramCacheKey()).toBe(`${plain}|far-depth|${FOG_PATCH}`);
+    expect(material.customProgramCacheKey()).toBe(`${plain}|${FOG_PATCH}`);
   });
 
   it('copies a shared material once, each of a mesh\'s several materials, and releases the copies', async () => {

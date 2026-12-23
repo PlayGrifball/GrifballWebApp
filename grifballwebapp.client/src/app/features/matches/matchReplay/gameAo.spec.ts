@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { AO_AMBIENT, AO_FRAGMENT_TOP, AO_INFERRED, AO_INTENSITY, AO_LIGHTS, AO_TUNABLES, AoRenderer, ARC_COSINE, BLUR, GAME_UNIT, gameAo, occludedFragment, OCCLUSION, shares, solidPiece } from './gameAo';
+import { AO_AMBIENT, AO_FRAGMENT_TOP, AO_PATCH, AO_INFERRED, AO_INTENSITY, AO_LIGHTS, AO_TUNABLES, AoRenderer, ARC_COSINE, BLUR, GAME_UNIT, gameAo, occludedFragment, OCCLUSION, shares, solidPiece } from './gameAo';
+import { FOG_PATCH, withGameFog } from './gameFog';
 
 describe('gameAo', () => {
   const lit = '#include <lights_physical_pars_fragment>\nvoid main() {\n#include <lights_fragment_begin>\n#include <lights_fragment_end>\n#include <aomap_fragment>\n}';
@@ -185,6 +186,36 @@ describe('gameAo', () => {
     scene.add(new THREE.Mesh(new THREE.BufferGeometry(), late));
     ao.draw(scene, camera);
     expect(late.onBeforeCompile).not.toBe(lateOwn);
+    ao.dispose();
+  });
+
+  it('names itself in a joined material\'s program cache key: a piece joined before it has the fog keeps a program of its own', () => {
+    // As in the scene: the court's pieces have the fog when they are first drawn; a Spartan that was there before the
+    // court has not, until the scene's next look for new materials. Both are joined here when first seen, last of all
+    const { renderer } = fakeRenderer();
+    const scene = new THREE.Scene();
+    const court = new THREE.MeshStandardMaterial(), spartan = new THREE.MeshStandardMaterial();
+    const plain = spartan.customProgramCacheKey();
+    const piece = new THREE.Mesh(new THREE.BufferGeometry(), court);
+    scene.add(piece, new THREE.Mesh(new THREE.BufferGeometry(), spartan));
+    withGameFog(piece, { gameFogTransmittance: { value: null }, gameFogScattering: { value: null } }, new WeakSet<THREE.Material>());
+    const ao = gameAo(THREE, renderer);
+
+    ao.draw(scene, new THREE.PerspectiveCamera());
+
+    // The court's shader has the fog's tables (samplers) beside the occlusion's picture, the Spartan's only the picture
+    const built = (material: THREE.Material) => {
+      const shader = { uniforms: {} as Record<string, unknown>, vertexShader: '#include <worldpos_vertex>', fragmentShader: lit };
+      material.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as never);
+      return Object.keys(shader.uniforms);
+    };
+    expect(built(court)).toEqual(jasmine.arrayContaining(['gameFogTransmittance', 'gameFogScattering', 'gameAoMap']));
+    expect(built(spartan)).not.toContain('gameFogTransmittance');
+    expect(built(spartan)).toContain('gameAoMap');
+    // three.js shares a program between materials with one key: these two must not have one
+    expect(spartan.customProgramCacheKey()).toBe(`${plain}|${AO_PATCH}`);
+    expect(court.customProgramCacheKey()).toBe(`${plain}|${FOG_PATCH}|${AO_PATCH}`);
+    expect(court.customProgramCacheKey()).not.toBe(spartan.customProgramCacheKey());
     ao.dispose();
   });
 

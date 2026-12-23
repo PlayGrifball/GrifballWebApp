@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { AMBIENT_FRAGMENT, AMBIENT_LINE, GAME_SKY_REACH, gameAmbientUniforms, PICTURE_LINE, readGameAmbient, SKY_VISIBILITY, withGameAmbient } from './gameAmbient';
+import { AMBIENT_FRAGMENT, AMBIENT_LINE, AMBIENT_PATCH, GAME_SKY_REACH, gameAmbientUniforms, PICTURE_LINE, readGameAmbient, SKY_VISIBILITY, withGameAmbient } from './gameAmbient';
+import { FOG_PATCH, withGameFog } from './gameFog';
 
 describe('gameAmbient', () => {
   // As the render service writes it: the level's dws sky, and the map's Light & Atmosphere settings with its flag sets
@@ -91,5 +92,32 @@ describe('gameAmbient', () => {
     const unlit = { uniforms: {}, vertexShader: 'a', fragmentShader: 'no lights here' } as unknown as THREE.WebGLProgramParametersWithUniforms;
     lit.onBeforeCompile(unlit, null as never);
     expect(unlit.fragmentShader).toBe('no lights here');
+  });
+
+  it('keeps a fogged material and one without the fog on programs of their own, though the sky light joined both last', () => {
+    // As in the scene: the court's pieces take the fog, then the sky light; a piece of another scene (the watched
+    // player's arms) the sky light alone. three.js shares a program between materials with one program cache key
+    const court = new THREE.MeshStandardMaterial(), arms = new THREE.MeshStandardMaterial(), second = new THREE.MeshStandardMaterial();
+    const plain = arms.customProgramCacheKey();
+    const group = (...materials: THREE.Material[]) => new THREE.Group().add(...materials.map(material => new THREE.Mesh(new THREE.BufferGeometry(), material)));
+    const fogged = group(court, second), all = group(arms).add(fogged);
+    const uniforms = gameAmbientUniforms(THREE, readGameAmbient(environment)!);
+
+    withGameFog(fogged, { gameFogTransmittance: { value: null }, gameFogScattering: { value: null } }, new WeakSet<THREE.Material>());
+    withGameAmbient(THREE, all, uniforms, new WeakSet<THREE.Material>());
+
+    // The shaders differ: the court's has the fog's tables (samplers), the arms' has not
+    const built = (material: THREE.Material) => {
+      const shader = { uniforms: {} as Record<string, unknown>, vertexShader: '#include <worldpos_vertex>', fragmentShader: '#include <lights_fragment_begin>\n#include <opaque_fragment>' };
+      material.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as never);
+      return shader;
+    };
+    expect('gameFogTransmittance' in built(court).uniforms).toBeTrue();
+    expect('gameFogTransmittance' in built(arms).uniforms).toBeFalse();
+    // So do the keys; two materials patched alike share theirs
+    expect(arms.customProgramCacheKey()).toBe(`${plain}|${AMBIENT_PATCH}`);
+    expect(court.customProgramCacheKey()).toBe(`${plain}|${FOG_PATCH}|${AMBIENT_PATCH}`);
+    expect(court.customProgramCacheKey()).not.toBe(arms.customProgramCacheKey());
+    expect(second.customProgramCacheKey()).toBe(court.customProgramCacheKey());
   });
 });

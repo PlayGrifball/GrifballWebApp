@@ -2,7 +2,10 @@ import { TestBed } from '@angular/core/testing';
 import { AppLog } from '@core/telemetry/appLog';
 import { DEFAULT_HUD_COLORS } from '@shared/charts/hudColors';
 import { testDisplay } from './gameDisplay.testing';
+import { AMBIENT_PATCH } from './gameAmbient';
+import { AO_PATCH } from './gameAo';
 import { FAR_DEPTH } from './gameFar';
+import { FOG_PATCH } from './gameFog';
 import { GAME_DISTANCE } from './gameLights';
 import { coatedTriangle, fakeAnisotropy, fakeGpu, fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
 import type { Camera, DirectionalLight, Mesh, Object3D, PerspectiveCamera, Scene, Texture } from 'three';
@@ -11,7 +14,7 @@ import { momentsAt, readReplay } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
 import { aimOf, chaseShot, eyeFieldOfView, eyeHeight, eyeShot } from './replayCamera';
 import { testArms, testFirstPersonClips } from './replayArms.testing';
-import { createReplayScene, GAME_LIGHT_SCALE, GAME_SKY_REFLECTION, metersPerFoot, REPLAY_SCENE, SHADOW_CASCADES, SHADOW_MAP_SIZE, teamGlow, toScene } from './replayScene';
+import { CASCADES_PATCH, createReplayScene, GAME_LIGHT_SCALE, GAME_SKY_REFLECTION, metersPerFoot, REPLAY_SCENE, SHADOW_CASCADES, SHADOW_MAP_SIZE, teamGlow, toScene } from './replayScene';
 import { HEMISPHERE_INTENSITY } from './replaySky';
 
 describe('toScene', () => {
@@ -1480,6 +1483,26 @@ describe('with the game\'s own clips', () => {
     expect(lights.children.map(light => (light as { isPointLight?: boolean }).isPointLight)).toEqual([true]);
     // Made after the sun's cascades, which put three.js's own light shader back: the game's falloff is in it
     expect(THREE.ShaderChunk.lights_pars_begin).toContain(GAME_DISTANCE);
+    // One frame on, before the scene's next look for new materials: what was in the scene before the court (the ball,
+    // the goals) has the cascades and the contact shading but not the fog and the sky light yet. three.js shares a
+    // program between materials with one program cache key, and a piece without the fog drawing with a fogged
+    // program leaves the fog's samplers on texture units it gives to others: each kind has a key of its own
+    draw();
+    const keysOf = (root: Object3D) => {
+      const keys = new Set<string>();
+      root.traverse(part => {
+        const material = (part as Mesh).material as unknown as { isShaderMaterial?: boolean, isMeshStandardMaterial?: boolean, customProgramCacheKey(): string } | undefined;
+        if ((part as Mesh).isMesh && material?.isMeshStandardMaterial) keys.add(material.customProgramCacheKey());
+      });
+      return keys;
+    };
+    const courtKeys = keysOf(named('real-court')), sceneKeys = keysOf(draw(0).scene);
+    const others = [...sceneKeys].filter(key => !key.includes(`|${FOG_PATCH}|`));
+    expect(courtKeys.size).toBeGreaterThan(0);
+    expect([...courtKeys].every(key => key.endsWith(`|${FOG_PATCH}|${AMBIENT_PATCH}|${CASCADES_PATCH}|${AO_PATCH}`) || key.endsWith(`|${FOG_PATCH}|${AMBIENT_PATCH}|${CASCADES_PATCH}`))).toBeTrue();
+    expect(others.length).toBeGreaterThan(0);
+    expect(others.filter(key => courtKeys.has(key))).toEqual([]);
+    expect(others.every(key => key.includes(`|${CASCADES_PATCH}`))).toBeTrue();
     // A lit piece's shader takes them all, whatever joined it first: the sky's light goes into the light the contact
     // shading then takes its share of, and the map's lights' loops are the ones written out
     for (let frames = 0; frames < 60; frames++) draw();

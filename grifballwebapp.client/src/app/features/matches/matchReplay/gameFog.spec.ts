@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FOG_GLSL, FOG_VERTEX, fogHardLight, fogTheSky, GAME_FOG_ACTIVE, GAME_FOG_LIGHT, gameFogUniforms, LEVEL_FOG, readGameFog, SKY_FOG_METERS, withGameFog } from './gameFog';
+import { FOG_GLSL, FOG_PATCH, FOG_VERTEX, fogHardLight, fogTheSky, GAME_FOG_ACTIVE, GAME_FOG_LIGHT, gameFogUniforms, LEVEL_FOG, readGameFog, SKY_FOG_METERS, withGameFog } from './gameFog';
 
 describe('gameFog', () => {
   const environment = {
@@ -65,6 +65,22 @@ describe('gameFog', () => {
     expect(shader.fragmentShader).toContain('gl_FragColor.rgb = gl_FragColor.rgb * vGameFog.a + vGameFog.rgb * gameFogExposure;');
     expect(shader.uniforms['gameFogExposure']).toBe(uniforms.gameFogExposure);
     expect(ready.has(drawn)).toBeFalse();
+  });
+
+  it('names the fog in a lit material\'s program cache key, after the key it had: a material without the fog never draws with a fogged one\'s program', () => {
+    const fogged = new THREE.MeshStandardMaterial(), bare = new THREE.MeshStandardMaterial(), coated = new THREE.MeshStandardMaterial();
+    coated.customProgramCacheKey = () => 'coating';
+    const plain = bare.customProgramCacheKey();
+    const root = new THREE.Group();
+    root.add(new THREE.Mesh(new THREE.BufferGeometry(), [fogged, coated]));
+
+    withGameFog(root, { gameFogExposure: { value: 8 } }, new WeakSet<THREE.Material>());
+
+    expect(fogged.customProgramCacheKey()).toBe(`${plain}|${FOG_PATCH}`);
+    expect(coated.customProgramCacheKey()).toBe(`coating|${FOG_PATCH}`);
+    // three.js shares a program between materials with one key: the fogged one's has the fog's two tables as
+    // samplers, which only a fogged material gives their texture units
+    expect(fogged.customProgramCacheKey()).not.toBe(bare.customProgramCacheKey());
   });
 
   it('shows the sky through the fog as the farthest thing there is, by pixel, once', () => {

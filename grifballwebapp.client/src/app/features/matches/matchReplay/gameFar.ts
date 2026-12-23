@@ -9,6 +9,8 @@
  * everything nearer than the far plane but its last stretch, and never clipped by it. The rest of their material is
  * untouched, so they are lit and fogged like the court.
  */
+import { programKeyOf } from './shaderPatch';
+
 type Three = typeof import('three');
 type Object3D = InstanceType<Three['Object3D']>;
 type Mesh = InstanceType<Three['Mesh']>;
@@ -71,14 +73,15 @@ export function keepFarMeshes(THREE: Three, root: Object3D, beyond: number, bias
     // clone() starts from the material type's own defines: what was put on this one since (USE_CSM) would be lost
     const defines = (material as { defines?: Record<string, unknown> }).defines;
     if (defines) (made as { defines?: Record<string, unknown> }).defines = { ...defines };
-    const compile = material.onBeforeCompile, key = material.customProgramCacheKey;
+    // The first's key as it is now (programKeyOf): what joins the first later is not in the copy's shader
+    const compile = material.onBeforeCompile, key = programKeyOf(material);
     made.onBeforeCompile = (shader, renderer) => {
       compile.call(made, shader, renderer);
       const patched = shader as unknown as Shader;
       patched.uniforms['farBias'] = uniforms.farBias;
       patched.vertexShader = withFarDepth(patched.vertexShader);
     };
-    made.customProgramCacheKey = () => `${key.call(material)}|far-depth`;
+    made.customProgramCacheKey = () => `${key()}|far-depth`;
     copies.set(material, made);
     return made;
   };

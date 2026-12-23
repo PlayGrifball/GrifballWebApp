@@ -6,6 +6,7 @@ import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, re
 import { gameBeams, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
 import { keepFarMeshes } from './gameFar';
+import { joinShader } from './shaderPatch';
 import { fogTheSky, GAME_FOG_ACTIVE, gameFogUniforms, readGameFog, withGameFog } from './gameFog';
 import { gameStarsMesh, readGameStars, starsView } from './gameStars';
 import { gameStream, readGameStream } from './gameStream';
@@ -105,6 +106,8 @@ export const SHADOW_MAP_SIZE = 2048;
  * coarser, sharp near the camera, out to this many court spans from it (the map's towers and cliffs round the court).
  */
 export const SHADOW_CASCADES = 4;
+/** The cascades' name in a lit material's program cache key (joinShader: a program is shared only by materials patched alike). */
+export const CASCADES_PATCH = 'cascades';
 export const SHADOW_FAR_SPANS = 15;
 /** How far out the sun's shadow cameras stand, in court spans: what stands that far on the sun's side still shades the view. */
 export const SHADOW_SUN_SPANS = 22;
@@ -1057,7 +1060,7 @@ export const createReplayScene = async (
 
   /**
    * Every lit material in the scene takes the cascades' shadows (a Spartan's too, which may come after the court): the
-   * cascades' part of its shader joined to what its own does (a coating's).
+   * cascades' part of its shader joined to what its own does (a coating's), and named in its program cache key.
    */
   const receiveCascades = (made: Cascades, root: Object3D = scene) => {
     root.traverse(part => {
@@ -1069,11 +1072,8 @@ export const createReplayScene = async (
         const own = material.onBeforeCompile;
         made.csm.setupMaterial(material);
         const theirs = material.onBeforeCompile;
-        material.onBeforeCompile = (shader, renderer) => {
-          own.call(material, shader, renderer);
-          theirs.call(material, shader, renderer);
-        };
-        material.needsUpdate = true;
+        material.onBeforeCompile = own;
+        joinShader(material, CASCADES_PATCH, theirs);
       }
     });
   };
