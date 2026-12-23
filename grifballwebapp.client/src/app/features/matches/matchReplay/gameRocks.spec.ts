@@ -1,0 +1,131 @@
+import * as THREE from 'three';
+import { applyGameRocks, readRock, ROCK_EXTENSION, ROCK_FRAGMENT, ROCK_OCCLUSION, ROCK_PATCH, ROCK_SURFACE, rockUniforms } from './gameRocks';
+
+describe('gameRocks', () => {
+  // As the render service writes it: two gray layers under a darker third, the second read through the rock's own coordinates
+  const layer = (second: boolean, scale: number, colors = [[0, 0, 0], [0.5, 0.5, 0.5], [1, 1, 1]]) =>
+    ({ second, scale: [scale, scale], offset: [0.25, -0.1], bumpsScale: [scale, scale], bumpsOffset: [0, 0], colors, rough: [0, 1], strength: 1 });
+  const extension = () => ({
+    texCoord: 0, ownTexCoord: 1, strength: 1,
+    layers: [layer(false, 5), layer(true, 3), layer(false, 6, [[0.067, 0.067, 0.067], [0.223, 0.223, 0.223], [0.305, 0.305, 0.305]])],
+    textures: { weights: 10, control0: 11, bumps0: 12, control1: 13, bumps1: 14, control2: 15, bumps2: 16 },
+  });
+  const rockMaterial = (ext: unknown = extension()) => {
+    const material = new THREE.MeshStandardMaterial({ map: new THREE.Texture(), normalMap: new THREE.Texture(), roughnessMap: new THREE.Texture(), color: 0x2a2a2a });
+    material.aoMap = material.metalnessMap = material.roughnessMap;
+    material.userData = { gltfExtensions: { [ROCK_EXTENSION]: ext } };
+    return material;
+  };
+  const sceneOf = (...materials: THREE.Material[]) => {
+    const root = new THREE.Group();
+    for (const material of materials) root.add(new THREE.Mesh(new THREE.BufferGeometry(), material));
+    return root;
+  };
+  const pictures = () => {
+    const made = new Map<number, THREE.Texture>();
+    const load = jasmine.createSpy('loadTexture').and.callFake(async (index: number) => {
+      if (!made.has(index)) made.set(index, new THREE.Texture());
+      return made.get(index)!;
+    });
+    return { made, load };
+  };
+  const compiled = (material: THREE.Material) => {
+    const shader = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+    material.onBeforeCompile(shader as never, null as never);
+    return shader;
+  };
+  const log = () => ({ warn: jasmine.createSpy('warn') });
+
+  it('reads a rock as the render service writes it, and none where something of it is missing', () => {
+    expect(readRock(rockMaterial())!.layers[1].second).toBeTrue();
+    expect(readRock(new THREE.MeshStandardMaterial())).toBeNull();
+    expect(readRock(rockMaterial({ ...extension(), layers: extension().layers.slice(0, 2) }))).toBeNull();
+    expect(readRock(rockMaterial({ ...extension(), strength: 'one' }))).toBeNull();
+    expect(readRock(rockMaterial({ ...extension(), textures: { ...extension().textures, bumps2: undefined } }))).toBeNull();
+    expect(readRock(rockMaterial({ ...extension(), layers: [layer(false, 5), layer(true, 3), { ...layer(false, 6), colors: [[0, 0, 0]] }] }))).toBeNull();
+    expect(readRock(rockMaterial({ ...extension(), layers: [layer(false, 5), layer(true, 3), { ...layer(false, 6), scale: [Number.NaN, 1] }] }))).toBeNull();
+  });
+
+  it('gives a rock\'s layers their numbers: how each repeats, its colors, its roughness and which coordinates it reads', () => {
+    const textures = Object.fromEntries(Object.keys(extension().textures).map(name => [name, new THREE.Texture()])) as never;
+
+    const uniforms = rockUniforms(THREE, extension() as never, textures);
+
+    expect((uniforms['rockFrame'].value as THREE.Vector4[])[1].toArray()).toEqual([3, 3, 0.25, -0.1]);
+    expect((uniforms['rockBumpsFrame'].value as THREE.Vector4[])[2].toArray()).toEqual([6, 6, 0, 0]);
+    expect((uniforms['rockLayer'].value as THREE.Vector4[]).map(v => v.w)).toEqual([0, 1, 0]);
+    // nine colors: each layer's bottom, middle and top
+    const colors = uniforms['rockColors'].value as THREE.Vector3[];
+    expect(colors).toHaveSize(9);
+    expect(colors[8].toArray()).toEqual([0.305, 0.305, 0.305]);
+    expect(uniforms['rockOwnStrength'].value).toBe(1);
+  });
+
+  it('lays the layers over a rock\'s own normals in its shader, and lets its baked colors, occlusion and roughness go', async () => {
+    const material = rockMaterial(), plain = new THREE.MeshStandardMaterial();
+    const baked = [material.map!, material.roughnessMap!].map(texture => spyOn(texture, 'dispose'));
+    const own = material.normalMap;
+    const { made, load } = pictures();
+
+    expect(await applyGameRocks(THREE, sceneOf(material, plain, material), load, log(), 8)).toBe(1);
+
+    expect(load.calls.allArgs().map(a => a[0])).toEqual([10, 11, 12, 13, 14, 15, 16]);
+    expect([...made.values()].every(t => t.wrapS === THREE.RepeatWrapping && t.wrapT === THREE.RepeatWrapping && t.anisotropy === 8)).toBeTrue();
+    expect([material.map, material.aoMap, material.roughnessMap, material.metalnessMap]).toEqual([null, null, null, null]);
+    expect(baked.every(dispose => dispose.calls.count() === 1)).toBeTrue();
+    expect(material.normalMap).toBe(own);
+    expect(material.color.getHex()).toBe(0xffffff);
+    const shader = compiled(material);
+    expect(shader.uniforms['rockControl2'].value).toBe(made.get(15));
+    expect(shader.vertexShader).toContain('vRockUv = uv;');
+    expect(shader.fragmentShader.startsWith(ROCK_FRAGMENT)).toBeTrue();
+    expect(shader.fragmentShader).toContain('#include <normal_fragment_maps>' + ROCK_SURFACE);
+    expect(shader.fragmentShader).toContain('#include <aomap_fragment>' + ROCK_OCCLUSION);
+    expect(material.customProgramCacheKey()).toContain(ROCK_PATCH);
+    // the plain material is as it was
+    expect(compiled(plain).fragmentShader).toBe(THREE.ShaderLib.standard.fragmentShader);
+  });
+
+  it('lays the third layer over the others as a hard light and turns the layers onto the rock\'s own normal', () => {
+    expect(ROCK_SURFACE).toContain('mix( 1.0 - 2.0 * ( 1.0 - rockTop ) * ( 1.0 - rockUnder ), 2.0 * rockTop * rockUnder, step( rockTop, vec3( 0.5 ) ) )');
+    expect(ROCK_SURFACE).toContain('normal = normalize( rockTurn( rockFlat, normal * rockOwnStrength, rockLayers ) );');
+    expect(ROCK_SURFACE).toContain('rockTurn( rockFlat, rockN2, rockLayers )');
+  });
+
+  it('lays a rock that is one of a mesh\'s several materials', async () => {
+    const material = rockMaterial(), plain = new THREE.MeshStandardMaterial();
+    const root = new THREE.Group().add(new THREE.Mesh(new THREE.BufferGeometry(), [plain, material]));
+
+    expect(await applyGameRocks(THREE, root, pictures().load, log())).toBe(1);
+
+    expect(material.map).toBeNull();
+    expect(compiled(material).fragmentShader).toContain(ROCK_SURFACE);
+  });
+
+  it('leaves a shader it does not know as it is', async () => {
+    const material = rockMaterial();
+    await applyGameRocks(THREE, sceneOf(material), pictures().load, log());
+    const shader = { uniforms: {}, vertexShader: 'void main() {}', fragmentShader: 'void main() {}' };
+
+    material.onBeforeCompile(shader as never, null as never);
+
+    expect(shader).toEqual({ uniforms: {}, vertexShader: 'void main() {}', fragmentShader: 'void main() {}' });
+  });
+
+  it('keeps the baked rock when a picture does not load, or the rock has no normal picture of its own', async () => {
+    const material = rockMaterial(), bare = rockMaterial();
+    bare.normalMap = null;
+    const map = material.map, said = log();
+    const failing = jasmine.createSpy('loadTexture').and.callFake(async (index: number) => {
+      if (index === 14) throw new Error('gone');
+      return new THREE.Texture();
+    });
+
+    expect(await applyGameRocks(THREE, sceneOf(material, bare), failing, said)).toBe(0);
+
+    expect(material.map).toBe(map);
+    expect(bare.map).not.toBeNull();
+    expect(said.warn).toHaveBeenCalledTimes(1);
+    expect(compiled(material).fragmentShader).toBe(THREE.ShaderLib.standard.fragmentShader);
+  });
+});

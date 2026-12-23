@@ -1,15 +1,16 @@
 import { inject, InjectionToken } from '@angular/core';
 import { AppLog } from '@core/telemetry/appLog';
 import { HudColors } from '@shared/charts/hudColors';
-import { gameSkyMesh, readGameSky, SkyRenderer, sunInScene } from './gameSky';
+import { asLevelSky, gameSkyMesh, readGameSky, SkyRenderer, sunInScene } from './gameSky';
 import { holdCourtGlow } from './gameGlow';
 import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, readGameDisplay } from './gameDisplay';
 import { gameBeams, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
 import { keepFarMeshes } from './gameFar';
 import { joinShader } from './shaderPatch';
+import { applyGameRocks } from './gameRocks';
 import { fogTheSky, GAME_FOG_ACTIVE, gameFogUniforms, readGameFog, withGameFog } from './gameFog';
-import { gameStarsMesh, readGameStars, starsView } from './gameStars';
+import { gameStarsMesh, readGameStars, starsThroughFog, starsView } from './gameStars';
 import { gameStream, readGameStream } from './gameStream';
 import { AoRenderer, GameAo, gameAo } from './gameAo';
 import { gameLights } from './gameLights';
@@ -124,9 +125,10 @@ export const SHADOW_SUN_SPANS = 22;
  */
 export const GAME_LIGHT_SCALE = Math.PI;
 /**
- * INFERRED: the game's sky reflected in the court's shiny pieces, at the sky's own radiance (the game reflects its
- * surroundings from probes this map's file does not carry). MEASURED: the court's metal walls, which show nothing but
- * what they mirror, come to 0.5 to 0.9 of the game's own pictures of them with it (gameReflections.ts).
+ * INFERRED: the level's sky (gameSky.ts's asLevelSky: the sky before the map's own, brighter settings) reflected in the
+ * court's shiny pieces, at its own radiance (the game reflects its surroundings from probes this map's file does not
+ * carry). MEASURED: the court's metal walls, which show nothing but what they mirror, come to 0.5 to 0.9 of the game's
+ * own pictures of them with it (gameReflections.ts).
  */
 export const GAME_SKY_REFLECTION = 1;
 /** Exact: the light bridges' color is the game's own, before the camera's exposure, as the rest of the frame. */
@@ -322,6 +324,9 @@ export const createReplayScene = async (
     // The light bridges' panels as the game draws them: their frame, glyphs, circuits and moving energy. Through the
     // game's display transform they take the game's camera exposure, as the game's shader does
     await applyHardLights(THREE, gltf.scene, texture, log, undefined, throughGame ? GAME_HARD_LIGHT : undefined);
+    // The rocks' three layers laid per pixel over each rock's own normals, as the game lays them: the grain of a
+    // rock face, which a baked picture (a texel every meter or two of a cliff) cannot hold
+    await applyGameRocks(THREE, gltf.scene, texture, log, drawing.anisotropy);
     // Their light over the glass panes inside them, as the game shows it (three.js's own order for everything else)
     (drawing.renderer as unknown as { setTransparentSort?: (order: typeof hardLightSort) => void }).setTransparentSort?.(hardLightSort);
   };
@@ -928,6 +933,8 @@ export const createReplayScene = async (
       const fog = GAME_FOG_ACTIVE ? readGameFog(environment) : null;
       const fogged = fog ? { uniforms: gameFogUniforms(THREE, (built.mesh.material as InstanceType<Three['ShaderMaterial']>).uniforms, fog, replay.floor * metersPerFoot, 1), ready: new WeakSet<Material>() } : null;
       if (fogged) withGameFog(model, fogged.uniforms, fogged.ready);
+      // The stars are behind the fog as the sky is: what of them it lets through
+      if (fogged && sights.stars) starsThroughFog(sights.stars, fogged.uniforms);
       fogging = fogged;
       // The court lit as the game lights it (GAME_LIGHT_SCALE): the game's sky light on every lit material, no white
       // hemisphere, the map's sun; the sky's own picture in place of the room's, for the reflections alone
@@ -939,13 +946,14 @@ export const createReplayScene = async (
       holder.add(built.mesh);
       let skyLight: ReturnType<NonNullable<typeof drawing.environmentOf>> | null = null;
       try {
-        skyLight = drawing.environmentOf?.(holder) ?? null;
+        // INFERRED: the reflected sky is the level's own, not the map's brighter one (asLevelSky)
+        skyLight = asLevelSky((built.mesh.material as InstanceType<Three['ShaderMaterial']>).uniforms, settings, () => drawing.environmentOf?.(holder) ?? null);
       } finally {
         scene.add(built.mesh);
       }
       if (skyLight) scene.environment = skyLight.texture;
       // The sky too takes the fog, as the farthest thing it covers: after its picture for the reflections is made, which
-      // is of the sky itself, without the haze the fog pass lays over the frame
+      // is of the level's own sky, without the haze the fog pass lays over the frame
       if (fogged) fogTheSky(built.mesh.material as InstanceType<Three['ShaderMaterial']>, fogged.uniforms);
       scene.environmentIntensity = GAME_SKY_REFLECTION;
       hemisphere.intensity = 0;
@@ -961,7 +969,7 @@ export const createReplayScene = async (
           scene.environment = drawing.environment;
           scene.environmentIntensity = 1;
           hemisphere.intensity = HEMISPHERE_INTENSITY;
-          sights();
+          sights.remove();
           // What stays in the scene (a Spartan) keeps the shaders: the fog and the sky light switched off in them
           if (fogged) (fogged.uniforms.gameFogB.value as InstanceType<Three['Vector4']>).x = 0;
           if (fogging === fogged) fogging = null;
@@ -1051,9 +1059,10 @@ export const createReplayScene = async (
    * What a court's file places with the game's sky, each when the file carries it: the sky dome's stars beside the sky,
    * and in the court file's own axes (the model's) the Forge beacons' effect, the map's other effects (its waterfall)
    * and the waterfall's streaks (the map's energy stream). All in the game's own units: the display pass takes the
-   * camera's exposure for the whole frame. Gives what takes them away again.
+   * camera's exposure for the whole frame. Gives the stars' material (the fog covers them with the sky) and what takes
+   * them all away again.
    */
-  const gameSights = (model: Object3D, environment: unknown): (() => void) => {
+  const gameSights = (model: Object3D, environment: unknown): { stars: InstanceType<Three['ShaderMaterial']> | null, remove: () => void } => {
     const textures = new THREE.TextureLoader();
     const load = (url: string) => textures.load(url);
     const starSphere = readGameStars(environment);
@@ -1068,7 +1077,7 @@ export const createReplayScene = async (
     const placedStream = readGameStream(environment);
     const stream = placedStream ? gameStream(THREE, placedStream, load, undefined, 1) : null;
     if (stream) model.add(stream.group);
-    return () => {
+    return { stars: stars?.mesh.material ?? null, remove: () => {
       stars?.mesh.removeFromParent();
       stars?.dispose();
       beams?.group.removeFromParent();
@@ -1077,7 +1086,7 @@ export const createReplayScene = async (
       effects?.dispose();
       stream?.group.removeFromParent();
       stream?.dispose();
-    };
+    } };
   };
 
   /**
