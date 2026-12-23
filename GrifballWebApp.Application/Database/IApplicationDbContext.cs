@@ -28,6 +28,7 @@ public interface IApplicationDbContext
     DbSet<MapCourtModel> MapCourtModels { get; }
     DbSet<MapCourtModelPriority> MapCourtModelPriorities { get; }
     DbSet<MapInfo> MapInfos { get; }
+    DbSet<ModeInfo> ModeInfos { get; }
     DbSet<RecordedGame> RecordedGames { get; }
     DbSet<Medal> Medals { get; }
     DbSet<MedalDifficulty> MedalDifficulties { get; }

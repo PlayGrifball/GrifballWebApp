@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace GrifballWebApp.Migrations.SqlServer.Migrations;
 
 [DbContext(typeof(GrifballContext))]
-[Migration("20261223082439_CourtModelPriorities")]
-partial class _20261223082439_CourtModelPriorities
+[Migration("20261223075946_ModeInfos")]
+partial class _20261223075946_ModeInfos
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -1151,22 +1151,6 @@ partial class _20261223082439_CourtModelPriorities
                 b.ToTable("MapCourtModelFiles", "Infinite");
             });
 
-        modelBuilder.Entity("GrifballWebApp.Domain.Halo.MapCourtModelPriority", b =>
-            {
-                b.Property<Guid>("MapAssetID")
-                    .HasColumnType("uniqueidentifier");
-
-                b.Property<Guid>("MapVersionID")
-                    .HasColumnType("uniqueidentifier");
-
-                b.Property<DateTime>("AskedAt")
-                    .HasColumnType("datetime2");
-
-                b.HasKey("MapAssetID", "MapVersionID");
-
-                b.ToTable("MapCourtModelPriorities", "Infinite");
-            });
-
         modelBuilder.Entity("GrifballWebApp.Domain.Halo.MapFile", b =>
             {
                 b.Property<Guid>("MapAssetID")
@@ -1189,11 +1173,13 @@ partial class _20261223082439_CourtModelPriorities
 
         modelBuilder.Entity("GrifballWebApp.Domain.Halo.MapInfo", b =>
             {
-                b.Property<Guid>("MapAssetID")
-                    .HasColumnType("uniqueidentifier");
+                b.Property<Guid>("AssetID")
+                    .HasColumnType("uniqueidentifier")
+                    .HasColumnName("MapAssetID");
 
-                b.Property<Guid>("MapVersionID")
-                    .HasColumnType("uniqueidentifier");
+                b.Property<Guid>("VersionID")
+                    .HasColumnType("uniqueidentifier")
+                    .HasColumnName("MapVersionID");
 
                 b.Property<string>("Author")
                     .HasMaxLength(100)
@@ -1220,7 +1206,7 @@ partial class _20261223082439_CourtModelPriorities
                 b.Property<DateTime?>("RetryAfter")
                     .HasColumnType("datetime2");
 
-                b.HasKey("MapAssetID", "MapVersionID");
+                b.HasKey("AssetID", "VersionID");
 
                 b.ToTable("MapInfos", "Infinite");
             });
@@ -1853,6 +1839,46 @@ partial class _20261223082439_CourtModelPriorities
                                 .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("PeriodEnd");
                         }));
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.Halo.ModeInfo", b =>
+            {
+                b.Property<Guid>("AssetID")
+                    .HasColumnType("uniqueidentifier")
+                    .HasColumnName("ModeAssetID");
+
+                b.Property<Guid>("VersionID")
+                    .HasColumnType("uniqueidentifier")
+                    .HasColumnName("ModeVersionID");
+
+                b.Property<string>("Author")
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
+
+                b.Property<DateTime>("CheckedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<string>("Description")
+                    .HasMaxLength(1000)
+                    .HasColumnType("nvarchar(1000)");
+
+                b.Property<string>("Error")
+                    .HasMaxLength(500)
+                    .HasColumnType("nvarchar(500)");
+
+                b.Property<Guid?>("LatestVersionID")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("Name")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<DateTime?>("RetryAfter")
+                    .HasColumnType("datetime2");
+
+                b.HasKey("AssetID", "VersionID");
+
+                b.ToTable("ModeInfos", "Infinite");
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.Halo.SpartanClips", b =>

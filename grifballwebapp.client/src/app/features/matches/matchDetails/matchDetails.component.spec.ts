@@ -214,6 +214,31 @@ describe('MatchDetailsComponent', () => {
     expect(line?.querySelector('.md-note')?.textContent).toBe('Older version');
   });
 
+  it('names the game mode and links its Waypoint page, or says it is no longer published', async () => {
+    const mode = { assetID: '6549a548-a83f-4b99-ae38-6c7ae04a1723', published: true, name: 'AGLA | Octane Grifball', description: 'Competitive',
+      authorGamertag: 'Deathcrawller', isLatestVersion: false, waypointUrl: 'https://www.halowaypoint.com/halo-infinite/ugc/modes/6549a548-a83f-4b99-ae38-6c7ae04a1723' };
+    httpMock.expectOne(URL).flush(apiMatch({ mode }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const line = el.querySelector('.md-mode');
+    const link = line?.querySelector('a');
+    expect(link?.textContent).toBe('AGLA | Octane Grifball');
+    expect(link?.getAttribute('href')).toBe(mode.waypointUrl);
+    expect(line?.textContent).toContain('by Deathcrawller');
+    expect(line?.querySelector('.md-note')?.textContent).toBe('Older version');
+  });
+
+  it('says a game mode its author took down is no longer published, with no link', async () => {
+    httpMock.expectOne(URL).flush(apiMatch({ mode: { assetID: '0ef3ec42-afa9-4fd5-87b5-aeb047298261', published: false, name: null, description: null, authorGamertag: null, isLatestVersion: null, waypointUrl: null } }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const line = el.querySelector('.md-mode');
+    expect(line?.querySelector('a')).toBeNull();
+    expect(line?.textContent).toContain('no longer published');
+  });
+
   it('says no author it does not know, and no note on the map\'s latest version', async () => {
     httpMock.expectOne(URL).flush(apiMatch({ replay: { format: 1, decodedAt: '2026-10-30T23:40:00Z', court: null, mapAssetID: null, mapVersionID: null, hasCourtModel: false,
       map: { name: 'Court', description: null, authorGamertag: null, isLatestVersion: true, waypointUrl: 'https://example.test/m', thumbnailUrl: 'https://example.test/t.jpg' } } }));

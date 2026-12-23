@@ -16,7 +16,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223082439_CourtModelPriorities";
+    public override string LastMigrationId => "20261223075946_ModeInfos";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1153,22 +1153,6 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.ToTable("MapCourtModelFiles", "Infinite");
             });
 
-        modelBuilder.Entity("GrifballWebApp.Domain.Halo.MapCourtModelPriority", b =>
-            {
-                b.Property<Guid>("MapAssetID")
-                    .HasColumnType("uniqueidentifier");
-
-                b.Property<Guid>("MapVersionID")
-                    .HasColumnType("uniqueidentifier");
-
-                b.Property<DateTime>("AskedAt")
-                    .HasColumnType("datetime2");
-
-                b.HasKey("MapAssetID", "MapVersionID");
-
-                b.ToTable("MapCourtModelPriorities", "Infinite");
-            });
-
         modelBuilder.Entity("GrifballWebApp.Domain.Halo.MapFile", b =>
             {
                 b.Property<Guid>("MapAssetID")
@@ -1191,11 +1175,13 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("GrifballWebApp.Domain.Halo.MapInfo", b =>
             {
-                b.Property<Guid>("MapAssetID")
-                    .HasColumnType("uniqueidentifier");
+                b.Property<Guid>("AssetID")
+                    .HasColumnType("uniqueidentifier")
+                    .HasColumnName("MapAssetID");
 
-                b.Property<Guid>("MapVersionID")
-                    .HasColumnType("uniqueidentifier");
+                b.Property<Guid>("VersionID")
+                    .HasColumnType("uniqueidentifier")
+                    .HasColumnName("MapVersionID");
 
                 b.Property<string>("Author")
                     .HasMaxLength(100)
@@ -1222,7 +1208,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime?>("RetryAfter")
                     .HasColumnType("datetime2");
 
-                b.HasKey("MapAssetID", "MapVersionID");
+                b.HasKey("AssetID", "VersionID");
 
                 b.ToTable("MapInfos", "Infinite");
             });
@@ -1855,6 +1841,46 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                                 .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("PeriodEnd");
                         }));
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.Halo.ModeInfo", b =>
+            {
+                b.Property<Guid>("AssetID")
+                    .HasColumnType("uniqueidentifier")
+                    .HasColumnName("ModeAssetID");
+
+                b.Property<Guid>("VersionID")
+                    .HasColumnType("uniqueidentifier")
+                    .HasColumnName("ModeVersionID");
+
+                b.Property<string>("Author")
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
+
+                b.Property<DateTime>("CheckedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<string>("Description")
+                    .HasMaxLength(1000)
+                    .HasColumnType("nvarchar(1000)");
+
+                b.Property<string>("Error")
+                    .HasMaxLength(500)
+                    .HasColumnType("nvarchar(500)");
+
+                b.Property<Guid?>("LatestVersionID")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("Name")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<DateTime?>("RetryAfter")
+                    .HasColumnType("datetime2");
+
+                b.HasKey("AssetID", "VersionID");
+
+                b.ToTable("ModeInfos", "Infinite");
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.Halo.SpartanClips", b =>

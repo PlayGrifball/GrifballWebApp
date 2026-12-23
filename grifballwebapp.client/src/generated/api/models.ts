@@ -143,6 +143,7 @@ export type { MatchmakingQueueDto } from './models/matchmaking-queue-dto';
 export type { MatchmakingSeasonDetailDto } from './models/matchmaking-season-detail-dto';
 export type { MatchmakingSeasonDto } from './models/matchmaking-season-dto';
 export type { MatchMapDto } from './models/match-map-dto';
+export type { MatchModeDto } from './models/match-mode-dto';
 export type { MatchReplayCourtDto } from './models/match-replay-court-dto';
 export type { MatchReplayGoalDto } from './models/match-replay-goal-dto';
 export type { MatchReplaySpawnDto } from './models/match-replay-spawn-dto';

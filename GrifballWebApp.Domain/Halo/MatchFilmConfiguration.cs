@@ -98,15 +98,38 @@ public class MapInfoConfiguration : IEntityTypeConfiguration<MapInfo>
     {
         // What Halo's map service said last: rewritten when asked again, no history kept
         entity.ToTable("MapInfos", "Infinite");
-        entity.HasKey(e => new { e.MapAssetID, e.MapVersionID });
-        entity.Property(e => e.Name).HasMaxLength(MapInfo.MaxNameLength);
-        entity.Property(e => e.Description).HasMaxLength(MapInfo.MaxDescriptionLength);
-        entity.Property(e => e.Author).HasMaxLength(MapInfo.MaxAuthorLength);
-        entity.Property(e => e.Error).HasMaxLength(MapInfo.MaxErrorLength);
+        entity.Property(e => e.AssetID).HasColumnName("MapAssetID");
+        entity.Property(e => e.VersionID).HasColumnName("MapVersionID");
+        UgcInfoConfiguration.Configure(entity);
+        entity.Ignore(e => e.ThumbnailUrl);
+    }
+}
+
+public class ModeInfoConfiguration : IEntityTypeConfiguration<ModeInfo>
+{
+    public void Configure(EntityTypeBuilder<ModeInfo> entity)
+    {
+        // What Halo's UGC discovery said last of a game mode's version: rewritten when asked again, no history kept
+        entity.ToTable("ModeInfos", "Infinite");
+        entity.Property(e => e.AssetID).HasColumnName("ModeAssetID");
+        entity.Property(e => e.VersionID).HasColumnName("ModeVersionID");
+        UgcInfoConfiguration.Configure(entity);
+    }
+}
+
+/// <summary>What every kind of <see cref="UgcInfo"/> maps the same way.</summary>
+public static class UgcInfoConfiguration
+{
+    public static void Configure<TInfo>(EntityTypeBuilder<TInfo> entity) where TInfo : UgcInfo
+    {
+        entity.HasKey(e => new { e.AssetID, e.VersionID });
+        entity.Property(e => e.Name).HasMaxLength(UgcInfo.MaxNameLength);
+        entity.Property(e => e.Description).HasMaxLength(UgcInfo.MaxDescriptionLength);
+        entity.Property(e => e.Author).HasMaxLength(UgcInfo.MaxAuthorLength);
+        entity.Property(e => e.Error).HasMaxLength(UgcInfo.MaxErrorLength);
         entity.Ignore(e => e.IsLatest);
         entity.Ignore(e => e.AuthorXuid);
         entity.Ignore(e => e.WaypointUrl);
-        entity.Ignore(e => e.ThumbnailUrl);
     }
 }
 

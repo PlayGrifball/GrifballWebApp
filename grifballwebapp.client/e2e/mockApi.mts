@@ -173,6 +173,10 @@ const matchDetails = (): MatchDetailsDto => ({
   seasonMatch: { seasonMatchID: 31, seasonID: 12, seasonName: 'Autumn Brawl', gameNumber: 1, bestOf: 3 },
   teams: [matchDetailsTeam(0, 1, 'Red Rampage', 5, 'Won', 0), matchDetailsTeam(1, 2, 'Blue Bombers', 3, 'Lost', 10)],
   medals: [medal(3, 'Double Kill', 6), medal(1, 'Grand Slam', 4), medal(2, 'Pancake', 2)],
+  mode: {
+    assetID: '6549a548-a83f-4b99-ae38-6c7ae04a1723', published: true, name: 'Octane Grifball', description: 'Competitive', authorGamertag: 'Sgt Grif', isLatestVersion: true,
+    waypointUrl: 'https://www.halowaypoint.com/halo-infinite/ugc/modes/6549a548-a83f-4b99-ae38-6c7ae04a1723',
+  },
   replay: {
     format: 1, decodedAt: '2026-10-30T23:40:00Z',
     mapAssetID: 'b529f70d-0989-4d74-b688-baf51ca20f60', mapVersionID: 'f991948d-cf1e-4288-8ae7-7f3e64c88b74', hasCourtModel: false,

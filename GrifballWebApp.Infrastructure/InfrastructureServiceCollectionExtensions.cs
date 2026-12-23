@@ -171,6 +171,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddTransient<MapCourtModelSource>();
         services.AddSingleton<Application.CourtModels.ICourtModelRecipe, CourtModelRecipe>();
         services.AddTransient<MapInfoSource>();
+        services.AddTransient<ModeInfoSource>();
         services.AddScoped<Application.MatchDetails.ICourtModelFiles, CourtModelFiles>();
         services.AddScoped<Application.Spartan.ISpartanFiles, SpartanFiles>();
         // The game's own Spartan clips for the theater view, from the same render service

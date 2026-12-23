@@ -5,6 +5,7 @@ import { MatchDetailsMedalDto } from '../models/match-details-medal-dto';
 import { MatchDetailsReplayDto } from '../models/match-details-replay-dto';
 import { MatchDetailsSeasonMatchDto } from '../models/match-details-season-match-dto';
 import { MatchDetailsTeamDto } from '../models/match-details-team-dto';
+import { MatchModeDto } from '../models/match-mode-dto';
 
 /**
  * One Halo Infinite match (its Waypoint match ID) with every stat pulled for it: each team's score and outcome, each
@@ -19,6 +20,11 @@ export interface MatchDetailsDto {
    * Every medal earned in the match, all players together, most earned first.
    */
   medals: Array<MatchDetailsMedalDto>;
+
+  /**
+   * The game mode the match was played in, as Halo names it; null until it has been asked about.
+   */
+  mode: MatchModeDto | null;
 
   /**
    * The replay decoded from the match's theater film, when there is one (a league match whose film Halo
