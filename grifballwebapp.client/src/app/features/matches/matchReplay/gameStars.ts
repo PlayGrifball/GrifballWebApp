@@ -19,9 +19,10 @@
  * sky's too), so they reach the camera times the fog's own transmittance for the sky in their direction
  * (starsThroughFog): an eighth level with the horizon, more higher up. Exact: the pass and its transmittance.
  * INFERRED from the game's own pictures of Sigma Stadium (2026-12-23), not traced: that the dome is drawn before the
- * pass. MEASURED there, on a sky of about 180 / 240 / 255: about 650 star peaks per megapixel of sky at 1080p, the
- * median adding 0.06 to 0.10 linear display light. This formula on that sky gives (MODELLED at 1080p) 720 to 1090 and
- * 0.11 to 0.12 through the fog, against 1300 and 0.23 with nothing in the way.
+ * pass. MEASURED there (shots 8 and 10, a sky of about 180 / 240 / 255): 682 and 643 star peaks per megapixel of sky
+ * at 1080p, the median adding 0.06 and 0.10 linear display light. MEASURED in this scene through the fog (1280x720,
+ * the same sky boxes): 745 and 868 as at 1080p, medians 0.12; with nothing in the way the same formula gives
+ * (MODELED on the game's sky) 1300 and 0.23.
  *
  * A star is two or three texels of the picture across and a texel is about 0.8 of a pixel at 1080p (the picture tiled
  * 8 x 8 over a disc): the game's stars are two pixels or so wide there for that reason alone. On a smaller canvas
