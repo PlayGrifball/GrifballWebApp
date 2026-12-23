@@ -49,8 +49,12 @@ export function withFarDepth(vertexShader: string): string {
 /**
  * Keeps the far meshes under `root` (farMeshes: beyond `beyond` scene units of the origin, the camera's far plane or a
  * little less) from being clipped by the far plane. Each gets its own copy of its material, since a near mesh may share
- * it, whose vertex shader ends with the far depth; what the material's own onBeforeCompile does (the court's coating,
- * the fog) still runs first. They cast and take no shadows and are never culled. `bias` is the depth's bias, the
+ * it, whose vertex shader ends with the far depth; what the material's own onBeforeCompile does at that moment (the
+ * court's coating, and the fog and the shadow cascades if they are already on it) still runs first, and the copy has
+ * the first's defines (the cascades': without them it would be lit by every cascade's light at once). Called before
+ * the fog and the cascades, they find the copies like any other material; called after, add `materials` (the copies)
+ * to what the fog keeps as done, or its next look over the scene patches them a second time, which does not compile.
+ * They cast and take no shadows (say so again after anything that turns shadows on for every mesh) and are never culled. `bias` is the depth's bias, the
  * camera's near plane by default (0.2): change `uniforms.farBias.value` when the camera's changes.
  * Not for a renderer with a logarithmic depth buffer, which writes its own depth.
  */
@@ -61,6 +65,9 @@ export function keepFarMeshes(THREE: Three, root: Object3D, beyond: number, bias
     const known = copies.get(material);
     if (known) return known;
     const made = material.clone();
+    // clone() starts from the material type's own defines: what was put on this one since (USE_CSM) would be lost
+    const defines = (material as { defines?: Record<string, unknown> }).defines;
+    if (defines) (made as { defines?: Record<string, unknown> }).defines = { ...defines };
     const compile = material.onBeforeCompile, key = material.customProgramCacheKey;
     made.onBeforeCompile = (shader, renderer) => {
       compile.call(made, shader, renderer);
@@ -78,5 +85,5 @@ export function keepFarMeshes(THREE: Three, root: Object3D, beyond: number, bias
     mesh.frustumCulled = false;
     mesh.castShadow = mesh.receiveShadow = false;
   }
-  return { meshes, uniforms, dispose: () => { for (const made of copies.values()) made.dispose(); } };
+  return { meshes, materials: [...copies.values()], uniforms, dispose: () => { for (const made of copies.values()) made.dispose(); } };
 }

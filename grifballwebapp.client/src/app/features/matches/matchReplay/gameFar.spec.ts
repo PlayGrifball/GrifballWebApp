@@ -1,3 +1,4 @@
+import { withGameFog } from './gameFog';
 import { FAR_DEPTH, farMeshes, keepFarMeshes, withFarDepth } from './gameFar';
 
 describe('gameFar', () => {
@@ -54,10 +55,16 @@ describe('gameFar', () => {
     const seen: string[] = [];
     material.onBeforeCompile = shader => { seen.push('court'); shader.vertexShader = shader.vertexShader.replace('vec4(0.0)', 'vec4(1.0)'); };
     material.customProgramCacheKey = () => 'court';
+    // As the shadow cascades leave a material
+    material.defines = { ...material.defines, USE_CSM: 1, CSM_CASCADES: 4 };
 
     const kept = keepFarMeshes(THREE, root, 3000, 0.5);
 
     expect(kept.meshes).toEqual([ring]);
+    expect(kept.materials).toEqual([ring.material as InstanceType<typeof THREE.Material>]);
+    // The copy keeps the defines put on the first (clone() alone would not), in an object of its own
+    expect((ring.material as InstanceType<typeof THREE.MeshStandardMaterial>).defines).toEqual(material.defines);
+    expect((ring.material as InstanceType<typeof THREE.MeshStandardMaterial>).defines).not.toBe(material.defines);
     expect(near.material).toBe(material);
     const made = ring.material as InstanceType<typeof THREE.MeshStandardMaterial>;
     expect(made).not.toBe(material);
@@ -76,6 +83,32 @@ describe('gameFar', () => {
     expect(ring.castShadow).toBeFalse();
     expect(ring.receiveShadow).toBeFalse();
     expect(near.castShadow).toBeTrue();
+  });
+
+  it('is called before the fog: the fog then patches the copy like any other material, once, and keeps the far depth', async () => {
+    const { THREE, root, ring } = await court();
+    const kept = keepFarMeshes(THREE, root, 3000);
+    const ready = new WeakSet<InstanceType<typeof THREE.Material>>();
+    const fog = { gameFogExposure: { value: 1 } };
+
+    withGameFog(root, fog, ready);
+    // A scene that looks for new materials now and then finds none
+    withGameFog(root, fog, ready);
+
+    const made = ring.material as InstanceType<typeof THREE.MeshStandardMaterial>;
+    expect(ready.has(made)).toBeTrue();
+    const shader = {
+      uniforms: {} as Record<string, { value: unknown }>,
+      vertexShader: 'void main() {\n  #include <worldpos_vertex>\n}',
+      fragmentShader: 'void main() {\n  #include <opaque_fragment>\n}',
+    };
+    (made.onBeforeCompile as unknown as (shader: unknown, renderer: unknown) => void)(shader, null);
+    expect(shader.vertexShader.split(FAR_DEPTH)).toHaveSize(2);
+    expect(shader.vertexShader.split('vGameFog = gameFog(')).toHaveSize(2);
+    expect(shader.uniforms['farBias']).toBe(kept.uniforms.farBias);
+    expect(shader.uniforms['gameFogExposure']).toBe(fog.gameFogExposure);
+    // The far depth is still the last line of main
+    expect(shader.vertexShader.trimEnd().endsWith(FAR_DEPTH + '\n}')).toBeTrue();
   });
 
   it('copies a shared material once, each of a mesh\'s several materials, and releases the copies', async () => {
