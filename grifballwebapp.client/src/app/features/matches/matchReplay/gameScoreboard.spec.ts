@@ -28,7 +28,8 @@ describe('gameScoreboard', () => {
     root.add(wall, banner, ...segments);
     return { root, wall, banner, segments };
   };
-  const shown = (segments: THREE.Object3D[]) => [...new Set(segments.filter(node => node.visible).map(node => placeOf(node)))];
+  const inOrder = (places: Iterable<number>) => [...places].sort((a, b) => a - b);
+  const shown = (segments: THREE.Object3D[]) => inOrder(new Set(segments.filter(node => node.visible).map(node => placeOf(node) ?? -1)));
 
   it('reads the board of a court\'s file, and none from a file without one or with one that is not a board', () => {
     expect(readGameScoreboard(environment())?.teams.map(team => team.team)).toEqual([0, 1]);
@@ -43,10 +44,10 @@ describe('gameScoreboard', () => {
   it('lights each team\'s segments for its own score, and none for a score the map\'s script shows nothing for', () => {
     const board = readGameScoreboard(environment())!;
 
-    expect([...litSegments(board, [3, 2])].sort()).toEqual([2012, 2013, 2014, 2015, 2017, 2018, 2019, 2021, 2022, 2023]);
-    expect([...litSegments(board, [1, 0])].sort()).toEqual([2009, 2010, 2012, 2014, 2015, 2019, 2022, 2023]);
+    expect(inOrder(litSegments(board, [3, 2]))).toEqual([2012, 2013, 2014, 2015, 2017, 2018, 2019, 2021, 2022, 2023]);
+    expect(inOrder(litSegments(board, [1, 0]))).toEqual([2009, 2010, 2012, 2014, 2015, 2019, 2022, 2023]);
     expect([...litSegments(board, [6, 1])]).withContext('a score above the board\'s last, and one it skips').toEqual([]);
-    expect([...litSegments(board, [])].length).withContext('no score yet is 0').toBe(12);
+    expect([...litSegments(board, [])]).withContext('no score yet is 0').toHaveSize(12);
   });
 
   it('finds the place in the map a node is named after, by the name the file has', () => {
@@ -61,11 +62,11 @@ describe('gameScoreboard', () => {
     const board = gameScoreboard(root, environment())!;
 
     board.show([3, 2]);
-    expect(shown(segments).sort()).toEqual([2012, 2013, 2014, 2015, 2017, 2018, 2019, 2021, 2022, 2023]);
+    expect(shown(segments)).toEqual([2012, 2013, 2014, 2015, 2017, 2018, 2019, 2021, 2022, 2023]);
     board.show([0, 0]);
-    expect(shown(segments).length).toBe(12);
+    expect(shown(segments)).toHaveSize(12);
     board.show([3, 2]);
-    expect(shown(segments).sort()).withContext('back at a later moment: the same picture').toEqual([2012, 2013, 2014, 2015, 2017, 2018, 2019, 2021, 2022, 2023]);
+    expect(shown(segments)).withContext('back at a later moment: the same picture').toEqual([2012, 2013, 2014, 2015, 2017, 2018, 2019, 2021, 2022, 2023]);
     board.show([9, 9]);
     expect(shown(segments)).toEqual([]);
     expect(wall.visible && banner.visible).withContext('nothing but the segments is touched').toBeTrue();

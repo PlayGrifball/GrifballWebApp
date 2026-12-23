@@ -12,8 +12,12 @@ import type { Object3D } from 'three';
  * So a segment the score does not light is not drawn at all (the game has no such object then), and a lit one is
  * left as the court's file has it, its glow with it.
  *
- * INFERRED: a round of a ball game ends with its score, so the board is shown changing at the moment of the score,
- * not at the round's end a little after it.
+ * The script reads the score with its "Get Team Score" node (the pin "Total Score") and redraws on "On Round Start"
+ * and "On Round End" alone.
+ *
+ * INFERRED: a replay has each score's tick and each later round's start (some eight seconds after a score), but no
+ * round's end. A goal ends its round, so the board is redrawn at the score's own tick: the moment's score, which is
+ * also what the next round's start would draw.
  */
 export interface GameScoreboard {
   teams: { team: number, segments: number[], scores: Record<number, number[]> }[],
