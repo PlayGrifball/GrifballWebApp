@@ -21,15 +21,19 @@ export interface SceneGraphics {
   readonly environment: Texture;
   /**
    * The light a scene (a sky) gives from all round, as the environment's is made (prefiltered for reflections); freed
-   * with dispose. None where the graphics cannot make one: the room's environment stays.
+   * with dispose. Drawn from the scene's origin, or from `view`'s place with what stands between its near and far
+   * (a court's surroundings from inside it). None where the graphics cannot make one: the room's environment stays.
    */
-  environmentOf?(scene: Object3D): { readonly texture: Texture, dispose(): void };
+  environmentOf?(scene: Object3D, view?: EnvironmentView): { readonly texture: Texture, dispose(): void };
   /** How many samples a texture seen at a slant may take (anisotropic filtering): the most the GPU allows; 1 is none. */
   readonly anisotropy: number;
   /** The GPU, for the logs: its name as the browser gives it (null when it gives none), and its largest texture side. */
   readonly gpu: { readonly name: string | null, readonly maxTextureSize: number };
   dispose(): void;
 }
+
+/** Where a scene's surroundings are drawn from for its reflections (world axes), and how near and far they reach. */
+export interface EnvironmentView { readonly position: readonly [number, number, number], readonly near: number, readonly far: number }
 
 /** Makes a canvas's graphics: WebGL in the app (webglGraphics); the scenes' tests give a stand-in that draws nothing. */
 export type SceneGraphicsFactory = (THREE: Three, canvas: HTMLCanvasElement) => Promise<SceneGraphics>;
@@ -60,8 +64,10 @@ export const webglGraphics: SceneGraphicsFactory = async (THREE, canvas) => {
     environment: environment.texture,
     anisotropy: renderer.capabilities.getMaxAnisotropy(),
     gpu: { name: gpuName(renderer.getContext()), maxTextureSize: renderer.capabilities.maxTextureSize },
-    environmentOf(scene) {
-      const made = generator.fromScene(scene as InstanceType<Three['Scene']>, 0, 0.1, 1000);
+    environmentOf(scene, view) {
+      const made = view
+        ? generator.fromScene(scene as InstanceType<Three['Scene']>, 0, view.near, view.far, { position: new THREE.Vector3(...view.position) })
+        : generator.fromScene(scene as InstanceType<Three['Scene']>, 0, 0.1, 1000);
       return { texture: made.texture, dispose: () => made.dispose() };
     },
     dispose() {
