@@ -287,7 +287,9 @@ describe('gameBeams', () => {
     const THREE = await import('three');
     for (const vertex of [quadVertex(NO_BEAM_FOG), spriteVertex(NO_BEAM_FOG)]) {
       // No place goes to the screen or to the fade by the camera's matrix alone
-      expect(vertex).not.toContain('viewMatrix * vec4(center');
+      expect(vertex).not.toContain('cameraFade(center)');
+      expect(vertex).not.toContain('vec4 view = viewMatrix');
+      expect(vertex).not.toContain('cameraPosition - center');
       expect(vertex).toContain('vec3 at = (modelMatrix * vec4(center, 1.0)).xyz;');
       expect(vertex).toContain('cameraFade(at)');
     }
