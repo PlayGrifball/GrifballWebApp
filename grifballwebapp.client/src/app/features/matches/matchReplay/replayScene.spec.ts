@@ -1477,6 +1477,10 @@ describe('with the game\'s own clips', () => {
 
     // The stars with the sky, in the scene; the stream and the lights in the court's own axes
     expect(draw(0).scene.children.map(child => child.name)).toContain('game-stars');
+    // Behind the fog, as the sky is: the fog's transmittance in their shader, with the fog's own uniforms
+    const starMaterial = (draw(0).scene.getObjectByName('game-stars') as InstanceType<typeof THREE.Mesh>).material as InstanceType<typeof THREE.ShaderMaterial>;
+    expect(starMaterial.fragmentShader).toContain('gl_FragColor = vec4(rgb * starsThrough, 1.0);');
+    expect(starMaterial.uniforms['gameFogB'].value.x).toBe(1);
     expect(named('real-court').getObjectByName('game-stream')).toBeDefined();
     expect(named('real-court').getObjectByName('game-effects')).toBeDefined();
     const lights = named('real-court').getObjectByName('forge-lights')!;

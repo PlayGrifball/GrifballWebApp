@@ -8,14 +8,30 @@
  *   light = (skyColorPosZ + the view's sky tint) * skyIntensity + primarySunColor * the view's sun intensity
  *           + staticTint * staticTintIntensity
  *   rgb = light * base + (emissive(uv * emissiveTiling) * emissiveColor + base) * emissiveIntensity, added to the sky,
- *   times the view's exposure.
+ *   times lerp(pvExposure, pvAltExposure, saturate(luminance(rgb))): the view's exposure, since the game gives both
+ *   the same value here (pvAltExposure = pvExposure x 2^(self-illumination exposure - exposure), 0x14085398c; the
+ *   level's dws has no offset between them).
  * Measured on the dome's mesh: its UVs, two stereographic discs split a little above the horizon (domeUv).
  * The view's sky tint and sun intensity are set by the game's native code (starsView: the level's sky tint times the
- * map's sky light intensity, and the sun's intensity). With them alone the stars are several times too many and too
- * bright against the game's own pictures; FITTED to those pictures (STARS_SKY_TRANSMITTANCE), they are dimmed by the
- * share of light the game's fog lets through from far away.
+ * map's sky light intensity, and the sun's intensity).
+ *
+ * The stars are part of the sky the game's fog pass then covers (gameFog.ts: color x T + light on every pixel, the
+ * sky's too), so they reach the camera times the fog's own transmittance for the sky in their direction
+ * (starsThroughFog): an eighth level with the horizon, more higher up. Exact: the pass and its transmittance.
+ * INFERRED from the game's own pictures of Sigma Stadium (2026-12-23), not traced: that the dome is drawn before the
+ * pass. MEASURED there, on a sky of about 180 / 240 / 255: about 650 star peaks per megapixel of sky at 1080p, the
+ * median adding 0.06 to 0.10 linear display light. This formula on that sky gives (MODELLED at 1080p) 720 to 1090 and
+ * 0.11 to 0.12 through the fog, against 1300 and 0.23 with nothing in the way.
+ *
+ * A star is two or three texels of the picture across and a texel is about 0.8 of a pixel at 1080p (the picture tiled
+ * 8 x 8 over a disc): the game's stars are two pixels or so wide there for that reason alone. On a smaller canvas
+ * they are one pixel. The game's sampler is the material's (a plain Sample); whether its bitmap has smaller copies was
+ * not read, and none are used here.
  * The stars neither drift nor twinkle: the material's UV offset map is a single texel of zero.
  */
+import { FOG_GLSL, SKY_FOG_METERS } from './gameFog';
+import { GAME_AXES } from './gameSky';
+
 type Three = typeof import('three');
 type Texture = InstanceType<Three['Texture']>;
 
@@ -53,26 +69,15 @@ export interface GameStars {
 export interface StarsView {
   skyTint: readonly number[];
   sunIntensity: readonly number[];
-  /** The share of the stars' light that reaches the camera (1: all of it). */
-  transmittance: number;
 }
 
-/** A view that adds nothing: no sky tint, no sun term, nothing in the way. The light is then the material's own. */
-export const STARS_VIEW: StarsView = { skyTint: [0, 0, 0], sunIntensity: [0, 0, 0], transmittance: 1 };
-
-/**
- * FITTED to the game's own pictures of Sigma Stadium (2026-12-23), not read from the game: with the exact light of
- * starsView (about 90 there) a picture has some 1500 star peaks per megapixel of sky (as at 1080p, counted over a floor
- * of 0.035 added linear light); the game's pictures have about 950, which a light of about 11 gives (907 at 11, 1131
- * at 20). 0.125 is what the game's fog lets through of anything far away (exact for the court's far pieces), and
- * 90 x 0.125 = 11.3. That the fog's pass also covers the sky is INFERRED from that agreement, not traced.
- */
-export const STARS_SKY_TRANSMITTANCE = 0.125;
+/** A view that adds nothing: no sky tint, no sun term. The light is then the material's own. */
+export const STARS_VIEW: StarsView = { skyTint: [0, 0, 0], sunIntensity: [0, 0, 0] };
 
 /**
  * What the game gives the star shader in a view of this court: pvSkyTint, the level's sky tint times the sky light
- * intensity (the map's own when it sets one, else the level's), pvSunIntensity, the sun's intensity (the map's, else the
- * level's), and the fitted transmittance. STARS_VIEW's nothing for whatever the environment does not carry.
+ * intensity (the map's own when it sets one, else the level's), and pvSunIntensity, the sun's intensity (the map's,
+ * else the level's). STARS_VIEW's nothing for whatever the environment does not carry.
  */
 export function starsView(environment: unknown): StarsView {
   const raw = environment as { dws?: { sky?: { skyTint?: unknown, intensity?: unknown }, sun?: { intensity?: unknown } }, mapLighting?: { skyLightIntensity?: unknown, sunIntensity?: unknown } } | null;
@@ -83,7 +88,6 @@ export function starsView(environment: unknown): StarsView {
   return {
     skyTint: tint && sky !== null ? tint.map(v => v * sky) : STARS_VIEW.skyTint,
     sunIntensity: [sun, sun, sun],
-    transmittance: STARS_SKY_TRANSMITTANCE,
   };
 }
 
@@ -159,7 +163,7 @@ varying vec3 vDirection;
 uniform sampler2D color, twinkle;
 uniform vec3 tint, emissiveColor, light;
 uniform vec2 tiling, emissiveTiling, upperCenter, upperU, upperV, lowerCenter, lowerU, lowerV;
-uniform float colorIntensity, emissiveIntensity, split, exposure, transmittance;
+uniform float colorIntensity, emissiveIntensity, split, exposure;
 void main() {
   vec3 g = normalize(vDirection);
   // The game's axes (z up), as the court's file is turned
@@ -169,7 +173,8 @@ void main() {
   vec2 uv = above ? upperCenter + vec2(dot(upperU, q), dot(upperV, q)) : lowerCenter + vec2(dot(lowerU, q), dot(lowerV, q));
   vec3 base = colorIntensity * texture2D(color, uv * tiling).rgb * tint;
   vec3 em = texture2D(twinkle, uv * emissiveTiling).rgb * emissiveColor;
-  gl_FragColor = vec4((light * base + (em + base) * emissiveIntensity) * exposure * transmittance, 1.0);
+  vec3 rgb = (light * base + (em + base) * emissiveIntensity) * exposure;
+  gl_FragColor = vec4(rgb, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -177,8 +182,8 @@ void main() {
 /**
  * The stars as a mesh drawn over the sky and behind everything else (put it in the scene with the sky's mesh): added to
  * what is there, as the game adds them. `load` gives a picture's texture; `exposure` is the view's (2 to the camera's
- * exposure in stops, as the beams take it); `view` the game's per-view sky tint and sun intensity and what reaches the
- * camera (starsView). Release with dispose.
+ * exposure in stops, as the beams take it); `view` the game's per-view sky tint and sun intensity (starsView). Under
+ * the game's fog, starsThroughFog its material. Release with dispose.
  */
 export function gameStarsMesh(THREE: Three, stars: GameStars, load: (url: string) => Texture, exposure = 1, view: StarsView = STARS_VIEW) {
   const picture = (url: string, srgb: boolean) => {
@@ -205,7 +210,7 @@ export function gameStarsMesh(THREE: Three, stars: GameStars, load: (url: string
       tint: { value: v3(stars.tint) }, colorIntensity: { value: stars.colorIntensity }, tiling: { value: v2(stars.tiling) },
       emissiveColor: { value: v3(stars.emissiveColor) }, emissiveIntensity: { value: stars.emissiveIntensity },
       emissiveTiling: { value: v2(stars.emissiveTiling) }, light: { value: v3(starsLight(stars, view)) },
-      split: { value: stars.split }, exposure: { value: exposure }, transmittance: { value: view.transmittance },
+      split: { value: stars.split }, exposure: { value: exposure },
       upperCenter: { value: v2(stars.upper.center) }, upperU: { value: v2(stars.upper.matrix[0]) }, upperV: { value: v2(stars.upper.matrix[1]) },
       lowerCenter: { value: v2(stars.lower.center) }, lowerU: { value: v2(stars.lower.matrix[0]) }, lowerV: { value: v2(stars.lower.matrix[1]) },
     },
@@ -228,4 +233,22 @@ export function gameStarsMesh(THREE: Three, stars: GameStars, load: (url: string
       mesh.geometry.dispose();
     },
   };
+}
+
+/**
+ * The stars (gameStarsMesh's material) seen through the game's fog as the sky behind them is (gameFog.ts's fogTheSky):
+ * their light times the fog's transmittance for the sky in each pixel's direction; the fog's own light is the sky's to
+ * add, once. `uniforms` are the fog's (gameFogUniforms). Whether it was done (once).
+ */
+export function starsThroughFog(stars: { fragmentShader: string, uniforms: Record<string, { value: unknown }>, needsUpdate: boolean }, uniforms: Record<string, { value: unknown }>): boolean {
+  const main = 'void main() {', drawn = 'gl_FragColor = vec4(rgb, 1.0);';
+  if (!stars.fragmentShader.includes(main) || !stars.fragmentShader.includes(drawn) || stars.fragmentShader.includes('starsThrough')) return false;
+  Object.assign(stars.uniforms, uniforms);
+  stars.fragmentShader = stars.fragmentShader
+    .replace(main, `${GAME_AXES}\n${FOG_GLSL}${main}`)
+    .replace(drawn, `vec3 starsThrough;
+  gameFog(cameraPosition + g * ${SKY_FOG_METERS.toFixed(1)}, cameraPosition, starsThrough);
+  gl_FragColor = vec4(rgb * starsThrough, 1.0);`);
+  stars.needsUpdate = true;
+  return true;
 }
