@@ -25,9 +25,13 @@ export interface ForgeLight {
   /** The begin fade's two ends (Near Begin, Far Begin; game units): 0 and 0, no fade, unless a map sets them. */
   nearBegin: number;
   farBegin: number;
+  /** The least roughness a surface shows this light's highlight with (the game keeps it within 0.05..1). */
+  minimumRoughness: number;
   /** Whether the game has it cast shadows (static or dynamic). Kept for the reader: no light here casts one (see forgeLights). */
   shadows: boolean;
 }
+
+const saturate = (v: number) => Math.min(1, Math.max(0, v));
 
 /** EXACT: one game unit in the file's meters (10 feet). */
 export const UNIT_METERS = 3.048;
@@ -51,6 +55,7 @@ export const GAME_SUN_VALUE = 4.3757;
  */
 export interface LightRows {
   color: Triple;
+  minRoughness: number;
   beginScale: number;
   beginOffset: number;
   farStart: number;
@@ -66,6 +71,7 @@ export interface LightRows {
  * EXACT (the game's row builder, exe 6.10026.19225.0 at 0x1405b24a4, fed a Forge light's settings): the rows of a light.
  * - color x energy = palette color x Brightness, raw (no pi, no exposure). The game also multiplies the light's
  *   animation function when it has one; that curve is not decoded, so a light is shown steady, at 1 (INFERRED).
+ * - the minimum roughness is the light's, kept within 0.05..1;
  * - the begin fade runs 0..1 from Near Begin to Far Begin (both 0 unless the map sets them: then no fade, f = 1);
  * - the far window starts at S = min(Near Attenuation, Light Range): nearer than S the light is as bright as at S (the
  *   brightness cap, 1/S^2), and it ends at F = Light Range: A = 1/dc^2 - (dc - S)/(F^2 (F - S)) - 0.0001/F^2;
@@ -79,6 +85,7 @@ export function lightRows(light: ForgeLight): LightRows {
   const farScale = 1 / (far * far * Math.max(far - start, 1e-8));
   return {
     color: [light.color[0] * light.brightness, light.color[1] * light.brightness, light.color[2] * light.brightness],
+    minRoughness: Math.min(1, Math.max(0.05, light.minimumRoughness)),
     beginScale, beginOffset: -light.nearBegin * beginScale,
     farStart: start, farEnd: far, farScale, farOffset: 0.0001 / (far * far) - start * farScale,
     cosScale: spot ? 1 / Math.max(inner - outer, 1e-8) : null, cosOffset: spot ? -outer / Math.max(inner - outer, 1e-8) : null,
@@ -94,8 +101,6 @@ function coneCosines(light: ForgeLight): [number, number] {
   const outer = Math.min(179, Math.max(1, light.outerCone)), inner = Math.min(Math.max(0, light.innerCone), outer);
   return [Math.cos(outer * Math.PI / 360), Math.cos(inner * Math.PI / 360)];
 }
-
-const saturate = (v: number) => Math.min(1, Math.max(0, v));
 
 /**
  * EXACT (the game's deferred lighting shader, point and spot loop): how much of a light's color x energy reaches a
@@ -113,33 +118,91 @@ export function gameAttenuation(rows: LightRows, distance: number, cosine = 1): 
 }
 
 /**
- * three.js's lights with the game's attenuation for the game's own: a light whose decay is negative is one of the
- * game's, its `distance` the light's range F and minus its decay the window's start S, both in meters (the window is
- * then in 1/m^2; forgeLights puts the meters per unit, squared, in the intensity: the window's three terms all scale
- * alike). Every other light keeps three.js's own falloff and cone. The begin fade is not in the shader (a point light
- * has two numbers to carry): a light whose map sets Near Begin / Far Begin is shown without that fade (no light of Sigma
- * Stadium sets them; at the defaults the fade is 1 from 0.0001 units on).
- * Applied once, to the shader chunk every lit material is built from; false when this three.js's chunk is not the
- * one this was written against (the lights then fall off as three.js's).
+ * How a light says it is one of the game's, and where its window starts: its decay is 2 (three.js's inverse square)
+ * plus its window's start S in meters over this. So where the shader is three.js's own (see withGameAttenuation) the
+ * light still falls off about as the square of the distance, out to its range, instead of not at all.
+ */
+export const START_IN_DECAY = 1000;
+/** The smallest window start carried, in meters: what tells a light of the game's from one of three.js's (decay 2). */
+export const SMALLEST_START = 0.001;
+
+/**
+ * A light's range and its minimum roughness in one number, three.js's `distance`: the range in whole centimeters, and
+ * in the centimeter left over the roughness (ROUGHNESS_FROM meters for 0, ROUGHNESS_SPAN more for 1). three.js's own
+ * shader reads it as the range, a centimeter out at most.
+ */
+export const ROUGHNESS_FROM = 0.0005;
+export const ROUGHNESS_SPAN = 0.009;
+export const rangeWithRoughness = (meters: number, roughness: number) => Math.max(Math.floor(meters * 100 + 1e-6), 1) / 100 + ROUGHNESS_FROM + saturate(roughness) * ROUGHNESS_SPAN;
+
+/**
+ * three.js's lights shaded as the game shades its own, for the game's lights only (a decay above 2: START_IN_DECAY):
+ * - the falloff: the light's `distance` is its range F (rangeWithRoughness) and its decay carries its window's start S,
+ *   both in meters (the window is then in 1/m^2; forgeLights puts the meters per unit, squared, in the intensity: the
+ *   window's three terms all scale alike);
+ * - a spot's cone: the game's, linear over the cosine and squared;
+ * - the highlight: on a standard material the surface's roughness is no less than the light's minimum roughness, for
+ *   that light alone (the game: max(surface roughness, minRoughness) in its GGX).
+ * Every other light keeps three.js's own. Not in the shader: the begin fade (a point light has two numbers to carry):
+ * a light whose map sets Near Begin / Far Begin is shown without it (no light of Sigma Stadium sets them; at the
+ * defaults the fade is 1 from 0.0001 units on); the game's wrapped diffuse and its capsule lights.
+ * Applied to the two shader chunks every lit material is built from; false when this three.js's chunks are not the
+ * ones this was written against. three.js's cascaded shadows (CSM) put their own copies of the chunks back when they
+ * are made: call this (or make the lights) after them.
  */
 const DISTANCE_HEAD = 'float getDistanceAttenuation( const in float lightDistance, const in float cutoffDistance, const in float decayExponent ) {';
-export const GAME_DISTANCE = `${DISTANCE_HEAD}
-	if ( decayExponent < 0.0 ) {
+const GAME_MARK = `decay > ${(2 + SMALLEST_START / START_IN_DECAY / 2).toFixed(7)}`;
+export const GAME_DISTANCE = `float gameLightRange( const in float cutoffDistance ) {
+	return floor( cutoffDistance * 100.0 ) / 100.0;
+}
+float gameMinRoughness( const in float cutoffDistance ) {
+	return saturate( ( cutoffDistance - gameLightRange( cutoffDistance ) - ${ROUGHNESS_FROM} ) / ${ROUGHNESS_SPAN} );
+}
+${DISTANCE_HEAD}
+	if ( ${GAME_MARK.replace('decay', 'decayExponent')} ) {
 		// gameLights.ts, the game's far window: 1/dc^2 - ( dc - S ) / ( F^2 ( F - S ) ) - 0.0001/F^2, dc the distance clamped to S..F
-		float gameStart = min( - decayExponent, cutoffDistance );
-		float gameClamped = clamp( lightDistance, gameStart, cutoffDistance );
-		float gameRange2 = cutoffDistance * cutoffDistance;
-		return max( 1.0 / ( gameClamped * gameClamped ) - ( gameClamped - gameStart ) / ( gameRange2 * max( cutoffDistance - gameStart, 0.00000001 ) ) - 0.0001 / gameRange2, 0.0 );
+		float gameRange = gameLightRange( cutoffDistance );
+		float gameStart = min( ( decayExponent - 2.0 ) * ${START_IN_DECAY.toFixed(1)}, gameRange );
+		float gameClamped = clamp( lightDistance, gameStart, gameRange );
+		float gameRange2 = gameRange * gameRange;
+		return max( 1.0 / ( gameClamped * gameClamped ) - ( gameClamped - gameStart ) / ( gameRange2 * max( gameRange - gameStart, 0.00000001 ) ) - 0.0001 / gameRange2, 0.0 );
 	}`;
 const SPOT_CALL = 'float spotAttenuation = getSpotAttenuation( spotLight.coneCos, spotLight.penumbraCos, angleCos );';
-export const GAME_SPOT = `float spotAttenuation = spotLight.decay < 0.0
+export const GAME_SPOT = `float spotAttenuation = spotLight.${GAME_MARK}
 		? pow2( saturate( ( angleCos - spotLight.coneCos ) / max( spotLight.penumbraCos - spotLight.coneCos, 0.00001 ) ) )
 		: getSpotAttenuation( spotLight.coneCos, spotLight.penumbraCos, angleCos );`;
+/** The surface's own roughness, kept before the lights' loops (the loops are unrolled: nothing may be declared in them). */
+export const GAME_ROUGHNESS_KEPT = '#ifdef STANDARD\n\tfloat gameSurfaceRoughness = material.roughness;\n#endif\n';
+const INFO_CALLS = ['getPointLightInfo( pointLight, geometryPosition, directLight );', 'getSpotLightInfo( spotLight, geometryPosition, directLight );'];
+const SHADE_CALL = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
+/** For one of the game's lights the surface is as rough as the light's minimum at least; the surface's own again after the light is shaded. */
+export const gameRoughness = (light: 'pointLight' | 'spotLight') => `
+		#ifdef STANDARD
+		if ( ${light}.${GAME_MARK} ) material.roughness = max( gameSurfaceRoughness, gameMinRoughness( ${light}.distance ) );
+		#endif`;
+export const GAME_ROUGHNESS_BACK = '\n\t\t#ifdef STANDARD\n\t\tmaterial.roughness = gameSurfaceRoughness;\n\t\t#endif';
+
+/** The lights' loop chunk with the game's minimum roughness round each point and spot light's shading; null when it is not the chunk this knows. */
+function withMinimumRoughness(chunk: string): string | null {
+  if (chunk.includes(GAME_ROUGHNESS_KEPT)) return chunk;
+  let patched = chunk;
+  for (const [index, call] of INFO_CALLS.entries()) {
+    const at = patched.indexOf(call), shade = at < 0 ? -1 : patched.indexOf(SHADE_CALL, at);
+    if (shade < 0 || patched.indexOf(call, at + 1) >= 0) return null;
+    patched = patched.slice(0, at + call.length) + gameRoughness(index === 0 ? 'pointLight' : 'spotLight') + patched.slice(at + call.length, shade + SHADE_CALL.length)
+      + GAME_ROUGHNESS_BACK + patched.slice(shade + SHADE_CALL.length);
+  }
+  return GAME_ROUGHNESS_KEPT + patched;
+}
+
 export function withGameAttenuation(THREE: Three): boolean {
-  const chunk = THREE.ShaderChunk.lights_pars_begin;
-  if (chunk.includes(GAME_DISTANCE) && chunk.includes(GAME_SPOT)) return true;
-  if (!chunk.includes(DISTANCE_HEAD) || !chunk.includes(SPOT_CALL)) return false;
-  THREE.ShaderChunk.lights_pars_begin = chunk.replace(DISTANCE_HEAD, GAME_DISTANCE).replace(SPOT_CALL, GAME_SPOT);
+  const pars = THREE.ShaderChunk.lights_pars_begin;
+  const known = pars.includes(GAME_DISTANCE) && pars.includes(GAME_SPOT);
+  if (!known && (!pars.includes(DISTANCE_HEAD) || !pars.includes(SPOT_CALL))) return false;
+  const loops = withMinimumRoughness(THREE.ShaderChunk.lights_fragment_begin);
+  if (loops === null) return false;
+  if (!known) THREE.ShaderChunk.lights_pars_begin = pars.replace(DISTANCE_HEAD, GAME_DISTANCE).replace(SPOT_CALL, GAME_SPOT);
+  THREE.ShaderChunk.lights_fragment_begin = loops;
   return true;
 }
 
@@ -160,7 +223,7 @@ export function readForgeLights(raw: unknown): ForgeLight[] {
       type: number(light['type'], 1), position: light['position'], direction: triple(light['direction']) ? light['direction'] : null,
       color: light['color'], brightness: number(light['brightness'], 0), innerCone: number(light['innerCone'], 0),
       outerCone: number(light['outerCone'], 60), nearAttenuation: number(light['nearAttenuation'], 0.1), range: number(light['range'], 10),
-      nearBegin: number(fields?.['39'], 0), farBegin: number(fields?.['40'], 0),
+      nearBegin: number(fields?.['39'], 0), farBegin: number(fields?.['40'], 0), minimumRoughness: number(light['minimumRoughness'], 0),
       shadows: light['staticShadows'] !== false || light['dynamicShadows'] === true,
     }];
   });
@@ -170,25 +233,25 @@ export function readForgeLights(raw: unknown): ForgeLight[] {
  * The map's lights as three.js's, shaded by the game's attenuation (withGameAttenuation): a point light (type 0) or a
  * spot at the light's marker; its color x Brightness x `perGameValue` (a game light value in this scene's light:
  * THREE_PER_GAME_VALUE at the game's exposure 0) x the meters per unit squared (the window is in 1/m^2 here, 1/unit^2
- * in the game); the window's end and start in meters; a spot's cone half its outer angle, full from half its
- * inner. `reaches` (a light's place and range in meters) leaves out a light with nothing to light: each one is a
+ * in the game); the window's end (with the light's minimum roughness: rangeWithRoughness) and start in meters; a
+ * spot's cone half its outer angle, full from half its inner. `reaches` (a light's place and range in meters) leaves out a light with nothing to light: each one is a
  * loop in every lit material's shader. No light casts a shadow: a shadow map a light, where the game's pictures show
  * no shadow of theirs on the court.
  */
 export function forgeLights(THREE: Three, lights: ForgeLight[], perGameValue = THREE_PER_GAME_VALUE, reaches?: (position: Triple, range: number) => boolean) {
-  const patched = withGameAttenuation(THREE);
+  withGameAttenuation(THREE);
   const group = new THREE.Group();
   group.name = 'forge-lights';
   for (const light of lights) {
     const rows = lightRows(light);
-    const distance = rows.farEnd * UNIT_METERS;
-    if (reaches && !reaches(light.position, distance)) continue;
+    const meters = rows.farEnd * UNIT_METERS;
+    if (reaches && !reaches(light.position, meters)) continue;
+    const distance = rangeWithRoughness(meters, rows.minRoughness);
     const strength = Math.max(...rows.color);
     if (!(strength > 0)) continue;
     const color = new THREE.Color().setRGB(rows.color[0] / strength, rows.color[1] / strength, rows.color[2] / strength, THREE.LinearSRGBColorSpace);
     const intensity = strength * perGameValue * UNIT_METERS * UNIT_METERS;
-    // Without the game's attenuation in the shader: three.js's own inverse square out to the range
-    const decay = patched ? -rows.farStart * UNIT_METERS : 2;
+    const decay = 2 + Math.max(rows.farStart * UNIT_METERS, SMALLEST_START) / START_IN_DECAY;
     if (rows.cosScale === null || !light.direction) {
       const point = new THREE.PointLight(color, intensity, distance, decay);
       point.position.set(...light.position);
