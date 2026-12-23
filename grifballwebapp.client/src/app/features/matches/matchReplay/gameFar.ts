@@ -1,0 +1,78 @@
+/**
+ * What a map builds far beyond the camera's far plane, kept in the picture. Sigma Stadium's "Halo ring" is such a thing:
+ * not part of the game's sky but ten Forge objects of the map itself ("Forerunner Totem Ring C", scaled to rings 34 km
+ * across that rise along the court's long axis), which the court's file already holds. A camera whose far plane is a
+ * few kilometers away clips every part of them one can see.
+ *
+ * Their meshes are drawn with their depth set just inside the far plane instead: z = w - bias in clip space, which is
+ * 1 - bias / w after the divide. That keeps them in the right order among themselves (farther is deeper), behind
+ * everything nearer than the far plane but its last stretch, and never clipped by it. The rest of their material is
+ * untouched, so they are lit and fogged like the court.
+ */
+type Three = typeof import('three');
+type Object3D = InstanceType<Three['Object3D']>;
+type Mesh = InstanceType<Three['Mesh']>;
+type Material = InstanceType<Three['Material']>;
+
+interface Shader { uniforms: Record<string, { value: unknown }>, vertexShader: string }
+
+/** The line that sets the depth, put last in the vertex shader's main. */
+export const FAR_DEPTH = 'gl_Position.z = gl_Position.w - farBias;';
+
+/** The meshes under `root` any part of which may be farther than `beyond` (scene units) from the scene's origin. */
+export function farMeshes(THREE: Three, root: Object3D, beyond: number): Mesh[] {
+  root.updateWorldMatrix(true, true);
+  const found: Mesh[] = [];
+  const sphere = new THREE.Sphere();
+  root.traverse(node => {
+    const mesh = node as Mesh;
+    if (!mesh.isMesh || !mesh.geometry) return;
+    if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+    if (!mesh.geometry.boundingSphere) return;
+    sphere.copy(mesh.geometry.boundingSphere).applyMatrix4(mesh.matrixWorld);
+    if (sphere.center.length() + sphere.radius > beyond) found.push(mesh);
+  });
+  return found;
+}
+
+/** A vertex shader with the far depth as the last line of its main (once). */
+export function withFarDepth(vertexShader: string): string {
+  if (vertexShader.includes(FAR_DEPTH)) return vertexShader;
+  const end = vertexShader.lastIndexOf('}');
+  return end < 0 ? vertexShader : `uniform float farBias;\n${vertexShader.slice(0, end)}  ${FAR_DEPTH}\n${vertexShader.slice(end)}`;
+}
+
+/**
+ * Keeps the far meshes under `root` (farMeshes: beyond `beyond` scene units of the origin, the camera's far plane or a
+ * little less) from being clipped by the far plane. Each gets its own copy of its material, since a near mesh may share
+ * it, whose vertex shader ends with the far depth; what the material's own onBeforeCompile does (the court's coating,
+ * the fog) still runs first. They cast and take no shadows and are never culled. `bias` is the depth's bias, the
+ * camera's near plane by default (0.2): change `uniforms.farBias.value` when the camera's changes.
+ * Not for a renderer with a logarithmic depth buffer, which writes its own depth.
+ */
+export function keepFarMeshes(THREE: Three, root: Object3D, beyond: number, bias = 0.2) {
+  const uniforms = { farBias: { value: bias } };
+  const copies = new Map<Material, Material>();
+  const copy = (material: Material) => {
+    const known = copies.get(material);
+    if (known) return known;
+    const made = material.clone();
+    const compile = material.onBeforeCompile, key = material.customProgramCacheKey;
+    made.onBeforeCompile = (shader, renderer) => {
+      compile.call(made, shader, renderer);
+      const patched = shader as unknown as Shader;
+      patched.uniforms['farBias'] = uniforms.farBias;
+      patched.vertexShader = withFarDepth(patched.vertexShader);
+    };
+    made.customProgramCacheKey = () => `${key.call(material)}|far-depth`;
+    copies.set(material, made);
+    return made;
+  };
+  const meshes = farMeshes(THREE, root, beyond);
+  for (const mesh of meshes) {
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(copy) : copy(mesh.material);
+    mesh.frustumCulled = false;
+    mesh.castShadow = mesh.receiveShadow = false;
+  }
+  return { meshes, uniforms, dispose: () => { for (const made of copies.values()) made.dispose(); } };
+}
