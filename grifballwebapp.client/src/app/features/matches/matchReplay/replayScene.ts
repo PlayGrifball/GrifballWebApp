@@ -24,6 +24,7 @@ import { createFirstPersonArms, FirstPersonPose } from './replayArms';
 import { firstPersonLayers, firstPersonMotion, firstPersonWeapon } from './replayFirstPerson';
 import { animationLayers, ClipFacts, directionOf, HeldClass, heldClassOf, strideCycles, WeaponClass, weaponClassOf } from './replayAnimation';
 import { bodyOnly, heldClips, showWeapon, weaponNodes } from './replayHeld';
+import { gameGrazingUniforms, withGameGrazing } from './gameReflections';
 import { GROUND_TINT, HEMISPHERE_GROUND, HEMISPHERE_INTENSITY, HEMISPHERE_SKY, linear, readEnvironment, SKY_TINT, skyBackground, SUN_DISTANCE_SPANS, sunDirection, sunIntensity } from './replaySky';
 
 type Three = typeof import('three');
@@ -122,7 +123,8 @@ export const SHADOW_SUN_SPANS = 22;
 export const GAME_LIGHT_SCALE = Math.PI;
 /**
  * INFERRED: the game's sky reflected in the court's shiny pieces, at the sky's own radiance (the game reflects its
- * surroundings from probes this map's file does not carry).
+ * surroundings from probes this map's file does not carry). MEASURED: the court's metal walls, which show nothing but
+ * what they mirror, come to 0.5 to 0.9 of the game's own pictures of them with it (gameReflections.ts).
  */
 export const GAME_SKY_REFLECTION = 1;
 /** Exact: the light bridges' color is the game's own, before the camera's exposure, as the rest of the frame. */
@@ -257,6 +259,8 @@ export const createReplayScene = async (
   let fogging: { uniforms: Record<string, { value: unknown }>, ready: WeakSet<Material> } | null = null;
   /** The game's sky light on lit materials, with the game's sky (null without it): its uniforms and the materials it is on. */
   let skyLit: { uniforms: Record<string, { value: unknown }>, ready: WeakSet<Material> } | null = null;
+  /** The game's reflections at a grazing angle on lit materials, with the game's sky (null without it): its uniform and the materials it is on. */
+  let grazing: { uniforms: Record<string, { value: unknown }>, ready: WeakSet<Material> } | null = null;
   /** The sun's shadow cascades over the view, with the game's sky (null without it). */
   let cascades: Cascades | null = null;
   /** The game's display transform the frame is drawn through, with the game's sky (null: three.js's own). */
@@ -565,6 +569,13 @@ export const createReplayScene = async (
     camera.lookAt(controls.target);
   };
   let cascadeFrames = 0;
+  /** What came into the scene since the court was lit takes what the court's pieces took: the sun's shadows, the fog, the sky's light and the game's reflections. */
+  const joinNewcomers = (shading: Cascades) => {
+    receiveCascades(shading);
+    if (fogging) withGameFog(scene, fogging.uniforms, fogging.ready);
+    if (skyLit) lightBySky(skyLit);
+    if (grazing) withGameGrazing(scene, grazing.uniforms, grazing.ready);
+  };
   const frame = () => {
     const now = performance.now();
     // A stalled frame (a hidden tab) does not fling the camera
@@ -577,11 +588,7 @@ export const createReplayScene = async (
     clearView();
     if (cascades) {
       // A Spartan may have come since: its materials take the shadows too (one look every second or so)
-      if (++cascadeFrames % 60 === 0) {
-        receiveCascades(cascades);
-        if (fogging) withGameFog(scene, fogging.uniforms, fogging.ready);
-        if (skyLit) lightBySky(skyLit);
-      }
+      if (++cascadeFrames % 60 === 0) joinNewcomers(cascades);
       cascades.csm.update();
     }
     occlusion?.draw(scene, camera);
@@ -901,6 +908,10 @@ export const createReplayScene = async (
       const built = gameSkyMesh(THREE, renderer as SkyRenderer, settings, replay.floor * metersPerFoot);
       scene.add(built.mesh);
       const sights = gameSights(model, environment);
+      // The court's reflections rise at a grazing angle as far as the game's do
+      const grazed = { uniforms: gameGrazingUniforms(), ready: new WeakSet<Material>() };
+      withGameGrazing(model, grazed.uniforms, grazed.ready);
+      grazing = grazed;
       // The game's atmospheric fog over the court, through the sky's own tables
       const fog = GAME_FOG_ACTIVE ? readGameFog(environment) : null;
       const fogged = fog ? { uniforms: gameFogUniforms(THREE, (built.mesh.material as InstanceType<Three['ShaderMaterial']>).uniforms, fog, replay.floor * metersPerFoot, 1), ready: new WeakSet<Material>() } : null;
@@ -947,13 +958,15 @@ export const createReplayScene = async (
             lit.uniforms.gameSkyPicture.value = 1;
           }
           if (skyLit === lit) skyLit = null;
+          grazed.uniforms.gameGrazing.value = 0;
+          if (grazing === grazed) grazing = null;
           pass.dispose();
           if (display === pass) display = null;
         },
       };
       sun.position.copy(sunInScene(THREE, settings.sun).multiplyScalar(span * SUN_DISTANCE_SPANS)).add(middle);
       const lighting = sky;
-      const unshade = shadeCourt(model, sun, middle, renderer as AoRenderer, [fogged?.ready, lit?.ready]);
+      const unshade = shadeCourt(model, sun, middle, renderer as AoRenderer, [fogged?.ready, lit?.ready, grazed.ready]);
       sky = { dispose: () => { lighting?.dispose(); unshade(); } };
       return true;
     } catch (error) {

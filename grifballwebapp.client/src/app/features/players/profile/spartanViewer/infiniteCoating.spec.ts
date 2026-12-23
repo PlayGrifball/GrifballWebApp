@@ -1,6 +1,6 @@
 import { webgl } from '@shared/testing/spartanModels';
 import { releaseModel } from './spartanScene';
-import { applyInfiniteCoatings, arraySide, CoatingExtension, CoatingZone, INFINITE_COATING_EXTENSION, patchCoatingShader, pictureArray, SWATCH_SIDE, ZONES } from './infiniteCoating';
+import { applyInfiniteCoatings, arraySide, coatingNormal, CoatingExtension, CoatingZone, INFINITE_COATING_EXTENSION, patchCoatingShader, pictureArray, SWATCH_SIDE, ZONES } from './infiniteCoating';
 
 describe('applyInfiniteCoatings', () => {
   const zone = (gradient: number, normal: number, changes: Partial<CoatingZone> = {}): CoatingZone => ({
@@ -79,6 +79,10 @@ describe('applyInfiniteCoatings', () => {
     expect([part.map?.channel, part.normalMap?.channel]).toEqual([1, 1]);
     expect([block.map?.channel, block.normalMap?.channel]).toEqual([0, 1]);
     expect((uniformsOf(block)['cAsg'].value as { channel: number }).channel).toBe(1);
+    // The block's swatches turn their normals in the frame of the set they repeat over; a part has one set, one frame
+    const frames = (material: unknown) => uniformsOf(material)['cFrames'].value as number;
+    expect([frames(part), frames(block)]).toEqual([0, 1]);
+    expect(frames((await setup(coating({ texCoord: 1, swatchTexCoord: 1 }))).coated.material)).toBe(0);
   });
 
   it('reads the part\'s pictures as data through the coating\'s UV set, and each zone\'s numbers', async () => {
@@ -277,6 +281,13 @@ describe('applyInfiniteCoatings', () => {
 
     expect(chunks.filter(c => patched.includes(`#include <${c}>`))).toEqual(['common']);
     expect(patched).toContain('Coating co = coating(vNormalMapUv, vMapUv);');
+    // One set: the part's normal and its swatches' as one, in that set's frame. Two (a Forge block): the part's in its
+    // own set's frame, the swatches' in the frame of the set they repeat over, about the part's normal
+    expect(patched).toContain(coatingNormal);
+    expect(coatingNormal).toContain('normal = normalize( tbn * mapN );');
+    expect(coatingNormal).toContain('vec3 own = normalize( tbn * ( co.base * 2.0 - 1.0 ) );');
+    expect(coatingNormal).toContain('mat3 tiles = getTangentFrame( - vViewPosition, own, vMapUv );');
+    expect(coatingNormal).toContain('normal = normalize( tiles * ( co.detail * 2.0 - 1.0 ) );');
   });
 
   // Draws with WebGL: the patched standard shader is compiled, and the context is given back
