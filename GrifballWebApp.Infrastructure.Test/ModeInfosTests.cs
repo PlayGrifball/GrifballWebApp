@@ -93,4 +93,20 @@ public class ModeInfosTests : SqliteContextFixture
 
         Assert.That((report.Throttled, await Context.ModeInfos.CountAsync()), Is.EqualTo((true, 0)));
     }
+
+    [Test]
+    public void Report_Should_SayWhatTheRunReadOfTheGameModes_AfterTheMaps()
+    {
+        var maps = new UgcInfosReport { Read = 1 };
+        var modes = new UgcInfosReport { Read = 2, Failed = 1, Throttled = true };
+
+        var both = MatchFilmJob.Report(new MatchFilmsReport(), null, maps, modes);
+        var none = MatchFilmJob.Report(new MatchFilmsReport(), null, new UgcInfosReport(), new UgcInfosReport());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(both.Summary, Does.EndWith("map names: 1 read, 0 not found; game mode names: 2 read, 1 not found (Halo said to wait)"));
+            Assert.That(none.Summary, Does.Not.Contain("names"));
+        }
+    }
 }
