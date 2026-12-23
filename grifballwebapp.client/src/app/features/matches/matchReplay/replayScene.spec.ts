@@ -1420,6 +1420,10 @@ describe('with the game\'s own clips', () => {
   };
   const wholeLook = {
     ...gameSkyEnvironment,
+    mapLighting: {
+      ...gameSkyEnvironment.mapLighting,
+      atmosphericFog: { offset: 5, nearFalloff: 300, intensity: 1, depthScale: 1500, falloffUp: 5, falloffDown: 5, skyFogIntensity: 120, inscattering: 0.5 },
+    },
     dws: {
       ...gameSkyEnvironment.dws,
       sky: { skyTint: [1, 1, 1], intensity: 1, colorPositiveZ: [1, 1, 1], colorPositiveX: [1, 1, 1], colorNegativeX: [1, 1, 1], colorPositiveY: [1, 1, 1], colorNegativeY: [1, 1, 1] },
@@ -1483,11 +1487,13 @@ describe('with the game\'s own clips', () => {
     named('real-court').traverse(part => { if ((part as Mesh).isMesh && !((part as Mesh).material as { isShaderMaterial?: boolean }).isShaderMaterial) pieces.push(part as Mesh); });
     const shader = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
     (pieces[0].material as unknown as { onBeforeCompile(shader: unknown, renderer: unknown): void }).onBeforeCompile(shader, null);
-    expect(Object.keys(shader.uniforms)).toEqual(jasmine.arrayContaining(['gameSkyReach', 'gameAoMap', 'CSM_cascades']));
+    expect(Object.keys(shader.uniforms)).toEqual(jasmine.arrayContaining(['gameSkyReach', 'gameAoMap', 'CSM_cascades', 'gameFogB']));
     const sky = shader.fragmentShader.indexOf('irradiance += PI * gameAmbient('), shaded = shader.fragmentShader.indexOf('reflectedLight.indirectDiffuse *= gameAoBoth;');
     expect(sky).toBeGreaterThan(0);
     expect(shaded).toBeGreaterThan(sky);
     expect(shader.fragmentShader).toContain('float gameSurfaceRoughness = material.roughness;');
+    // The fog once, after all the light
+    expect(shader.fragmentShader.split('gl_FragColor.rgb * vGameFog.a')).toHaveSize(2);
     expect(await scene.court(triangle)).toBeTrue();
     expect(['game-stars', 'game-stream', 'forge-lights'].map(name => draw(0).scene.getObjectByName(name))).toEqual([undefined, undefined, undefined]);
     scene.dispose();
@@ -1521,7 +1527,7 @@ describe('with the game\'s own clips', () => {
     };
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
 
-    expect(await scene.court(far(gameSkyEnvironment))).toBeTrue();
+    expect(await scene.court(far({ ...gameSkyEnvironment, mapLighting: wholeLook.mapLighting }))).toBeTrue();
 
     const { camera } = draw(0);
     const near = named('real-court').getObjectByName('near') as Mesh, ring = named('real-court').getObjectByName('ring') as Mesh;
@@ -1534,6 +1540,11 @@ describe('with the game\'s own clips', () => {
     made.onBeforeCompile(shader, null);
     expect(shader.uniforms['farBias'].value).toBe(camera.near);
     expect(shader.vertexShader).toContain(FAR_DEPTH);
+    // The fog's look over the scene, a second or so on, leaves the copy as it is: fogged once, with the first
+    const fogged = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: '#include <worldpos_vertex>\nvoid main() {\n}', fragmentShader: '' };
+    for (let frames = 0; frames < 60; frames++) draw();
+    made.onBeforeCompile(fogged, null);
+    expect(fogged.vertexShader.split('vGameFog = gameFog(')).toHaveSize(2);
     // Without the game's sky (a court with none) the far piece is as it came
     expect(await scene.court(far(undefined))).toBeTrue();
     const plain = named('real-court').getObjectByName('ring') as Mesh;
