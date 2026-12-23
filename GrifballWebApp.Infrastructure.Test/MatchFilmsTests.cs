@@ -589,7 +589,9 @@ public class MatchFilmsTests : SqliteContextFixture
         var noCourtExport = Substitute.For<ICourtRenderer>();
         noCourtExport.SubmitAsync(default!, default).ReturnsForAnyArgs((string?)null);
         var models = new MapCourtModelSource(Context, new MapFiles(Context, _storage, _time, Microsoft.Extensions.Logging.Abstractions.NullLogger<MapFiles>.Instance), noCourtExport, _waits, Options.Create(_options), _time, NullLogger<MapCourtModelSource>.Instance);
-        await new MatchFilmJob(Source(), models).Execute(context);
+        // No match here has a game variant: the modes' names have nothing to ask
+        var modes = new ModeInfoSource(Context, _halo, _time, NullLogger<ModeInfoSource>.Instance);
+        await new MatchFilmJob(Source(), models, modeInfos: modes).Execute(context);
 
         var report = context.Result as JobRunReport;
         using (Assert.EnterMultipleScope())

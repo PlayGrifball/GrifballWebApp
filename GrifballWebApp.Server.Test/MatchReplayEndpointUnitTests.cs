@@ -149,6 +149,42 @@ public class MatchReplayEndpointUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
+    public async Task GetMatchDetails_Should_NameTheMode_OrSayItIsNoLongerPublished_OnceHalosServiceWasAsked()
+    {
+        var (asset, version, latest) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var match = Match.Seed(Guid.NewGuid(), startTime: DecodedAt.AddHours(-2), duration: TimeSpan.FromMinutes(10));
+        match.AddTeam(0, 5, Outcomes.Won);
+        match.GiveGameVariant(asset, version);
+        Db.Matches.Add(match);
+        var noVariant = Match.Seed(Guid.NewGuid(), startTime: DecodedAt.AddHours(-2), duration: TimeSpan.FromMinutes(10));
+        noVariant.AddTeam(0, 5, Outcomes.Won);
+        Db.Matches.Add(noVariant);
+        await Db.SaveChangesAsync();
+
+        var unasked = (await Controller().GetMatchDetails(match.MatchID, CancellationToken.None)).Value!.Mode;
+        Db.ModeInfos.Add(ModeInfo.Unread(asset, version, DecodedAt, "the game mode service answered 404", DecodedAt.AddHours(6)));
+        await Db.SaveChangesAsync();
+        var takenDown = (await Controller().GetMatchDetails(match.MatchID, CancellationToken.None)).Value!.Mode;
+        Db.ModeInfos.Remove(await Db.ModeInfos.SingleAsync());
+        Db.ModeInfos.Add(ModeInfo.Read(asset, version, DecodedAt, "AGLA | Octane Grifball", "Competitive", "xuid(2535400000000042)", latest));
+        Db.XboxUsers.Add(XboxUser.FromXbox(2535400000000042, "Sgt Grif"));
+        await Db.SaveChangesAsync();
+        Db.ChangeTracker.Clear();
+        var mode = (await Controller().GetMatchDetails(match.MatchID, CancellationToken.None)).Value!.Mode;
+        var none = (await Controller().GetMatchDetails(noVariant.MatchID, CancellationToken.None)).Value!.Mode;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(unasked, Is.Null, "Not asked yet");
+            Assert.That(none, Is.Null, "A match with no game variant");
+            Assert.That((takenDown!.Published, takenDown.AssetID, takenDown.Name, takenDown.WaypointUrl), Is.EqualTo((false, asset, (string?)null, (string?)null)), "Taken down: no page to link");
+            Assert.That((mode!.Published, mode.AssetID, mode.Name, mode.Description, mode.AuthorGamertag, mode.IsLatestVersion),
+                Is.EqualTo((true, asset, (string?)"AGLA | Octane Grifball", (string?)"Competitive", (string?)"Sgt Grif", (bool?)false)));
+            Assert.That(mode.WaypointUrl, Is.EqualTo(ModeInfo.WaypointPage + asset.ToString("D")));
+        }
+    }
+
+    [Test]
     public async Task GetMapCourtModel_Should_ServeTheModel_AndTheDetailsSayThereIsOne_When_TheMapHasIt()
     {
         var (asset, version) = (Guid.NewGuid(), Guid.NewGuid());

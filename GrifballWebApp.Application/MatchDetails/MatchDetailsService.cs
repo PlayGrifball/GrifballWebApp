@@ -100,6 +100,7 @@ public class MatchDetailsService
             Teams = teams,
             Medals = Medals(match.MatchTeams.SelectMany(t => t.MatchParticipants).SelectMany(p => p.MedalEarned)),
             Replay = await new MatchReplayService(_context).DescribeAsync(matchID, ct),
+            Mode = await new MatchReplayService(_context).DescribeModeAsync(match.UgcGameVariantAssetID, match.UgcGameVariantVersionID, ct),
         };
     }
 

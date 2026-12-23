@@ -1,6 +1,6 @@
 import { DateTime } from 'luxon';
 import { fromApiDate } from '@shared/apiDates';
-import type { MatchDetailsDto as ApiMatchDetailsDto, MatchMapDto, MatchReplayCourtDto } from '@api/models';
+import type { MatchDetailsDto as ApiMatchDetailsDto, MatchMapDto, MatchModeDto, MatchReplayCourtDto } from '@api/models';
 
 /** One Halo Infinite match with every stat pulled for it (GET /api/matches/{matchID}). */
 export interface MatchDetailsDto {
@@ -17,6 +17,8 @@ export interface MatchDetailsDto {
   medals: MatchDetailsMedalDto[],
   /** The replay decoded from the match's theater film: its format, and when it was decoded (which names the file). Null without one. */
   replay: MatchDetailsReplayDto | null,
+  /** The game mode it was played in, as Halo names it (or marked not published, one its author took down); null until asked. */
+  mode?: MatchModeDto | null,
 }
 
 export interface MatchDetailsReplayDto {

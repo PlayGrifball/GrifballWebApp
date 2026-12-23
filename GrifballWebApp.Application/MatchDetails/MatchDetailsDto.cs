@@ -21,6 +21,24 @@ public record MatchDetailsDto
     /// <summary>The replay decoded from the match's theater film, when there is one (a league match whose film Halo
     /// had and the decoder read): the file itself is the match's <c>replay</c>.</summary>
     public MatchDetailsReplayDto? Replay { get; set; }
+    /// <summary>The game mode the match was played in, as Halo names it; null until it has been asked about.</summary>
+    public MatchModeDto? Mode { get; set; }
+}
+
+/// <summary>A game mode as Halo's UGC discovery names it, and where it is on Waypoint.</summary>
+public record MatchModeDto
+{
+    public required Guid AssetID { get; set; }
+    /// <summary>Whether Halo has it (and Waypoint a page for it): false for one its author took down.</summary>
+    public required bool Published { get; set; }
+    public string? Name { get; set; }
+    public string? Description { get; set; }
+    /// <summary>The author's gamertag, when the site knows their Xbox account.</summary>
+    public string? AuthorGamertag { get; set; }
+    /// <summary>Whether the match's version is the mode's latest; null when Halo did not say which is.</summary>
+    public bool? IsLatestVersion { get; set; }
+    /// <summary>The mode's page on Waypoint (where it is bookmarked to play in the game); null when not published.</summary>
+    public string? WaypointUrl { get; set; }
 }
 
 /// <summary>A match's replay: the replay file's format version, and when it was decoded, which names the file (a later

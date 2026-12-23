@@ -18338,6 +18338,7 @@
           "endTime",
           "matchID",
           "medals",
+          "mode",
           "replay",
           "seasonMatch",
           "startTime",
@@ -18393,6 +18394,15 @@
               }
             ],
             "description": "The replay decoded from the match's theater film, when there is one (a league match whose film Halo\n            had and the decoder read): the file itself is the match's `replay`.",
+            "nullable": true
+          },
+          "mode": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MatchModeDto"
+              }
+            ],
+            "description": "The game mode the match was played in, as Halo names it; null until it has been asked about.",
             "nullable": true
           }
         },
@@ -18837,6 +18847,53 @@
         },
         "additionalProperties": false,
         "description": "A map as Halo's map service names it, and where it is on Waypoint."
+      },
+      "MatchModeDto": {
+        "required": [
+          "assetID",
+          "authorGamertag",
+          "description",
+          "isLatestVersion",
+          "name",
+          "published",
+          "waypointUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "assetID": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "published": {
+            "type": "boolean",
+            "description": "Whether Halo has it (and Waypoint a page for it): false for one its author took down."
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "authorGamertag": {
+            "type": "string",
+            "description": "The author's gamertag, when the site knows their Xbox account.",
+            "nullable": true
+          },
+          "isLatestVersion": {
+            "type": "boolean",
+            "description": "Whether the match's version is the mode's latest; null when Halo did not say which is.",
+            "nullable": true
+          },
+          "waypointUrl": {
+            "type": "string",
+            "description": "The mode's page on Waypoint (where it is bookmarked to play in the game); null when not published.",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "A game mode as Halo's UGC discovery names it, and where it is on Waypoint."
       },
       "MatchReplayCourtDto": {
         "required": [
