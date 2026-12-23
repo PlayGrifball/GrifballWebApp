@@ -20,7 +20,7 @@
  * (starsThroughFog): an eighth level with the horizon, more higher up. Exact: the pass and its transmittance.
  * INFERRED from the game's own pictures of Sigma Stadium (2026-12-23), not traced: that the dome is drawn before the
  * pass. MEASURED there, on a sky of about 180 / 240 / 255: about 650 star peaks per megapixel of sky at 1080p, the
- * median adding 0.06 to 0.10 linear display light. This formula on that sky gives (MODELLED at 1080p) 720 to 1090 and
+ * median adding 0.06 to 0.10 linear display light. This formula on that sky gives (MODELED at 1080p) 720 to 1090 and
  * 0.11 to 0.12 through the fog, against 1300 and 0.23 with nothing in the way.
  *
  * A star is two or three texels of the picture across and a texel is about 0.8 of a pixel at 1080p (the picture tiled
