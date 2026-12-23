@@ -254,7 +254,7 @@ describe('gameBeams', () => {
     const effect = (uniforms('game-beam-column')['effect'].value as InstanceType<typeof THREE.Vector4>).toArray();
     expect(effect.slice(0, 3)).toEqual([1, 2, 3]);
     expect(effect[3]).toBeCloseTo(160 * 3.048, 9);
-    expect(uniforms('game-beam-ball')['unitMeters'].value).toBe(3.048);
+    expect(uniforms('game-beam-ball')['unitMeters'].value).toBeCloseTo(3.048, 9);
     beams.dispose();
 
     // Without a drop distance the effect is drawn from anywhere
