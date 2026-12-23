@@ -1,4 +1,4 @@
-import { CAMERA_FADE, cameraFade, columnStreaks, effectTime, emitterUp, GameBeams, gameBeams, gameFunction, GameFunction, GameSystem, hash, NO_FADES, readGameBeams, spritesAlive } from './gameBeams';
+import { BEAM_FOG, CAMERA_FADE, cameraFade, columnStreaks, effectTime, emitterUp, GameBeams, gameBeams, gameFunction, GameFunction, GameSystem, hash, NO_FADES, NO_BEAM_FOG, quadVertex, readGameBeams, spritesAlive, spriteVertex } from './gameBeams';
 
 describe('gameBeams', () => {
   const loop = { main: 4, delay: 4 };
@@ -200,6 +200,18 @@ describe('gameBeams', () => {
     beams.dispose();
   });
 
+  it('draws a sprite system that names no picture through the spark\'s', async () => {
+    const THREE = await import('three');
+    const read = readGameBeams(environment) as GameBeams;
+    const asked: string[] = [];
+    const beams = gameBeams(THREE, { ...read, pictures: { ...read.pictures, spark: 'spark.png' }, systems: [{ ...glow, name: 'bare', pixel: {} }] },
+      url => { asked.push(url); return new THREE.Texture(); }, () => 0.5);
+    expect(asked).toEqual(['spark.png']);
+    const material = (beams.group.getObjectByName('game-beam-bare') as InstanceType<typeof THREE.Mesh>).material as InstanceType<typeof THREE.ShaderMaterial>;
+    expect(material.uniforms['redOnly'].value).toBe(0);
+    beams.dispose();
+  });
+
   it('fades a particle by its depth from the camera as the game\'s vertex shader does: in over the near range, out over the far range up to the cutoff', () => {
     // The glows and the ball (far range 140, cutoff 160): from the court, 93 to 102 units deep, under half their light
     const glows = { nearCutoff: 0.5, nearRange: 1, farRange: 140, farCutoff: 160 };
@@ -217,7 +229,8 @@ describe('gameBeams', () => {
     expect(cameraFade(NO_FADES, 300)).toBe(1);
     // The shaders hold the same two ramps, and the effect's last level of detail
     expect(CAMERA_FADE).toContain('clamp((depth - fades.x) / fades.y, 0.0, 1.0) * clamp((fades.w - depth) / fades.z, 0.0, 1.0)');
-    expect(CAMERA_FADE).toContain('distance(cameraPosition, effect.xyz) > effect.w ? 0.0 : fade');
+    // The effect's place is in the court file's axes: it goes through the model's matrix before the camera's distance
+    expect(CAMERA_FADE).toContain('distance(cameraPosition, (modelMatrix * vec4(effect.xyz, 1.0)).xyz) > effect.w ? 0.0 : fade');
   });
 
   it('reads the pictures\' curves and the distance the effect is dropped at, when the file has them', () => {
@@ -263,7 +276,75 @@ describe('gameBeams', () => {
     const always = gameBeams(THREE, read, () => new THREE.Texture(), () => 1);
     const material = (always.group.getObjectByName('game-beam-column') as InstanceType<typeof THREE.Mesh>).material as InstanceType<typeof THREE.ShaderMaterial>;
     expect((material.uniforms['effect'].value as InstanceType<typeof THREE.Vector4>).w).toBe(1e30);
-    expect(material.vertexShader).toContain('tint.a * cameraFade(center)');
+    expect(material.vertexShader).toContain('tint.a * cameraFade(at)');
     always.dispose();
+  });
+
+  it('sends an emitter\'s starting count at the start of "main", before its rate\'s streaks', () => {
+    const started: GameSystem = { ...column, emitters: [{ color: 'override1', count: 1, rate: constant(10) }] };
+    // 0.05 s in: the rate has sent nothing yet (10 a second), the starting streak is there, at the path's foot
+    expect(columnStreaks(column, 0.05, loop)).toEqual([]);
+    const first = columnStreaks(started, 0.05, loop);
+    expect(first).toHaveSize(1);
+    expect(first[0].seconds).toBeCloseTo(0.05, 9);
+    expect(first[0].up).toBeLessThanOrEqual(2.5);
+    expect(first[0].up).toBeGreaterThan(2.5 - 4 * 0.05 - 1e-9);
+    // Later the rate's streaks are the same ones as without the count, after the starting one (if it still lives)
+    const rated = columnStreaks(column, 0.5, loop), both = columnStreaks(started, 0.5, loop);
+    expect(both).toHaveSize(rated.length + 1);
+    expect(both.slice(1)).toEqual(rated);
+  });
+
+  it('places the column and the sprites through the court model\'s matrix: the model does not sit at the scene\'s origin', async () => {
+    const THREE = await import('three');
+    for (const vertex of [quadVertex(NO_BEAM_FOG), spriteVertex(NO_BEAM_FOG)]) {
+      // No place goes to the screen or to the fade by the camera's matrix alone
+      expect(vertex).not.toContain('cameraFade(center)');
+      expect(vertex).not.toContain('vec4 view = viewMatrix');
+      expect(vertex).not.toContain('cameraPosition - center');
+      expect(vertex).toContain('vec3 at = (modelMatrix * vec4(center, 1.0)).xyz;');
+      expect(vertex).toContain('cameraFade(at)');
+    }
+    expect(quadVertex(NO_BEAM_FOG)).toContain('vec3 toCamera = normalize(cameraPosition - at);');
+    expect(quadVertex(NO_BEAM_FOG)).toContain('vec3 world = at + ra * position.x * shape.x + rb * position.y * shape.y;');
+    expect(spriteVertex(NO_BEAM_FOG)).toContain('vec4 view = modelViewMatrix * vec4(center, 1.0);');
+    expect(spriteVertex(NO_BEAM_FOG)).toContain('view = modelViewMatrix * vec4(center + side * corner.x + other * corner.y, 1.0);');
+    // The same sums on a model moved down by the court's floor: a streak at the file's (1, 2, 3) is drawn at the scene's (1, 2 - 152.4, 3)
+    const model = new THREE.Group();
+    model.position.y = -152.4;
+    const beams = gameBeams(THREE, readGameBeams(environment) as GameBeams, () => new THREE.Texture(), () => 1);
+    model.add(beams.group);
+    model.updateMatrixWorld(true);
+    const mesh = beams.group.getObjectByName('game-beam-column') as InstanceType<typeof THREE.Mesh>;
+    expect(new THREE.Vector3(1, 2, 3).applyMatrix4(mesh.matrixWorld).toArray()).toEqual([1, 2 - 152.4, 3]);
+    beams.dispose();
+  });
+
+  it('dims by the fog the systems the game fogs, when the scene has a fog, and no other', async () => {
+    const THREE = await import('three');
+    const read = readGameBeams(environment) as GameBeams;
+    const fog = { gameFogSun: { value: new THREE.Vector3(0, 1, 0) }, gameFogB: { value: new THREE.Vector4(1, 1, 1, 1) } };
+    const glow: GameSystem = { ...read.systems[1], name: 'glow', model: undefined, billboard: 'camera', emitters: [{ color: 'override1', count: 1 }], pixel: { base: 'ballBase' } };
+    const systems = [{ ...read.systems[0], fog: true }, { ...glow, name: 'glow8a', fog: true }, { ...glow, name: 'glow9' }];
+    const vertexOf = (beams: ReturnType<typeof gameBeams>, name: string) => ((beams.group.getObjectByName(name) as InstanceType<typeof THREE.Mesh>).material as InstanceType<typeof THREE.ShaderMaterial>);
+    const fogged = gameBeams(THREE, { ...read, systems }, () => new THREE.Texture(), () => 1, 1, fog);
+    // The tint's color times the fog's transmittance at the particle; the fog's own uniforms, shared with the scene's
+    for (const name of ['game-beam-column', 'game-beam-glow8a']) {
+      expect(vertexOf(fogged, name).vertexShader).toContain(BEAM_FOG);
+      expect(vertexOf(fogged, name).vertexShader).toContain('tint.rgb * beamFog(at)');
+      expect(vertexOf(fogged, name).uniforms['gameFogSun']).toBe(fog.gameFogSun);
+    }
+    expect(BEAM_FOG).toContain('vec3 beamFog(vec3 center) { vec3 through; gameFog(center, cameraPosition, through); return through; }');
+    // A system the game does not fog keeps its light and takes none of the fog's uniforms
+    expect(vertexOf(fogged, 'game-beam-glow9').vertexShader).toContain(NO_BEAM_FOG);
+    expect(vertexOf(fogged, 'game-beam-glow9').vertexShader).not.toContain('gameFog(');
+    expect(vertexOf(fogged, 'game-beam-glow9').uniforms['gameFogSun']).toBeUndefined();
+    fogged.dispose();
+    // Without a fog in the scene nothing is dimmed, whatever the file says
+    const clear = gameBeams(THREE, { ...read, systems }, () => new THREE.Texture(), () => 1);
+    expect(vertexOf(clear, 'game-beam-column').vertexShader).toContain(NO_BEAM_FOG);
+    expect(vertexOf(clear, 'game-beam-column').uniforms['gameFogSun']).toBeUndefined();
+    expect(NO_BEAM_FOG).toBe('vec3 beamFog(vec3 center) { return vec3(1.0); }');
+    clear.dispose();
   });
 });

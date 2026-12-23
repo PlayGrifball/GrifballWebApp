@@ -90,8 +90,10 @@ export function sunDirection(timeOfDay: number, latitude: number, azimuth: numbe
 
 /**
  * Whether the map overrides a Light & Atmosphere setting: the bit is in one of its two flag sets (fields 11 and 12 of
- * its lighting, as the map file has them; the game applies a setting only when its bit is set). A file without the
- * sets (an older one) is taken to override what it carries.
+ * its lighting, as the map file has them; the game applies a setting only when its bit is set). Exact: the game
+ * writes each set as the indices of the bits set in a flags word of the settings (m_overrideFlags, 32 bits, field 11:
+ * 0x14334d1e0; m_overrideFlags2, 16 bits, field 12: 0x142063bc4), the words its setters test. A file without the sets
+ * (an older one) is taken to override what it carries.
  */
 export function mapOverrides(mapLighting: unknown, set: 11 | 12, bit: number): boolean {
   const fields = record(mapLighting)['fields'];
@@ -139,6 +141,8 @@ export interface GameSkySettings {
   mieStrength: number;
   rayleigh: { mul: [number, number, number], mulStrength: number, add: [number, number, number], addStrength: number };
   mie: { mul: [number, number, number], mulStrength: number, add: [number, number, number], addStrength: number };
+  /** The level's own four strengths, before the map's (LEVEL_SKY_UNIFORMS, in their order): the sky of asLevelSky. */
+  level: [number, number, number, number];
 }
 
 const record = (v: unknown): Record<string, unknown> => (v !== null && typeof v === 'object' ? v as Record<string, unknown> : {});
@@ -155,7 +159,10 @@ export function readGameSky(raw: unknown): GameSkySettings | null {
   const direction = record(lighting['sunDirection']);
   const sun = record(record(environment['dws'])['sun']);
   // The map's Sun Direction is the dws sun's azimuth (its yaw) and latitude modifier (its pitch), where the map
-  // overrides them (bits 8 and 9 of its second flag set, or bit 2 of its first): exact, 0x142cacfac and 0x142cacf70
+  // overrides them (bits 8 and 9 of its second flag set, or bit 2 of its first): exact, 0x142cacfac and 0x142cacf70.
+  // Each replaces the level's value (a plain copy: the pitch is not added to the level's latitude), and a map sets
+  // no time of day or season, which stay the level's. MEASURED on Sigma Stadium in a screenshot of the game: the
+  // shadows of its corner posts and the sun's glint on the water put the sun within a degree of this one (the spec)
   const all = mapOverrides(lighting, 11, 2);
   const azimuth = num(all || mapOverrides(lighting, 12, 8) ? direction['yaw'] : null, num(sun['azimuth'], 0));
   const latitude = num(all || mapOverrides(lighting, 12, 9) ? direction['pitch'] : null, num(sun['latitudeModifier'], 0));
@@ -164,6 +171,8 @@ export function readGameSky(raw: unknown): GameSkySettings | null {
   const palette = mapOverrides(lighting, 11, 1) ? FORGE_COLORS[num(lighting['sunColorIndex'], -1)] : undefined;
   const color = palette ? [...palette] : rgb(sun['color'], [1, 1, 1]);
   const scale = intensity * 2 ** num(sun['intensityEvScalar'], 0);
+  const level: GameSkySettings['level'] = [num(atmosphere['rayleighScale'], 22), num(atmosphere['mieScale'], MIE_STRENGTH),
+    num(atmosphere['rayleighMultipliedTintStrength'], 1), num(atmosphere['mieMultipliedTintStrength'], 0)];
   const mapSky = (name: keyof typeof MAP_SKY_FIELDS) => mapField(lighting, 11, MAP_SKY_FIELDS[name].bit, MAP_SKY_FIELDS[name].field, record(lighting['skyRendering'])[name]);
   return {
     sun: sunDirection(num(sun['timeOfDayAngle'], 0), latitude, azimuth, num(sun['seasonModifier'], 0)),
@@ -176,19 +185,40 @@ export function readGameSky(raw: unknown): GameSkySettings | null {
     cameraHeight: num(atmosphere['cameraHeight'], 0),
     sunColor: rgb(atmosphere['sunLightColor'], [1, 1, 1]),
     // The map's Rayleigh and Mie scales and tint strengths where it overrides them, else the level's
-    rayleighStrength: num(mapSky('rayleighScale'), num(atmosphere['rayleighScale'], 22)),
-    mieStrength: num(mapSky('mieScale'), num(atmosphere['mieScale'], MIE_STRENGTH)),
+    level,
+    rayleighStrength: num(mapSky('rayleighScale'), level[0]),
+    mieStrength: num(mapSky('mieScale'), level[1]),
     rayleigh: {
       mul: rgb(atmosphere['rayleighMultipliedTint'], [1, 1, 1]),
-      mulStrength: num(mapSky('rayleighTintStrength'), num(atmosphere['rayleighMultipliedTintStrength'], 1)),
+      mulStrength: num(mapSky('rayleighTintStrength'), level[2]),
       add: rgb(atmosphere['rayleighAdditiveTint'], [1, 1, 1]), addStrength: num(atmosphere['rayleighAdditiveTintStrength'], 0),
     },
     mie: {
       mul: rgb(atmosphere['mieMultipliedTint'], [1, 1, 1]),
-      mulStrength: num(mapSky('mieTintStrength'), num(atmosphere['mieMultipliedTintStrength'], 0)),
+      mulStrength: num(mapSky('mieTintStrength'), level[3]),
       add: rgb(atmosphere['mieAdditiveTint'], [1, 1, 1]), addStrength: num(atmosphere['mieAdditiveTintStrength'], 0),
     },
   };
+}
+
+/** The sky material's uniforms a map's sky settings replace: the Rayleigh and Mie scales and their multiplied tints' strengths. */
+export const LEVEL_SKY_UNIFORMS = ['rayleighStrength', 'mieStrength', 'rayleighMulStrength', 'mieMulStrength'] as const;
+
+/**
+ * INFERRED: `draw` with the sky at the level's own strengths, for the picture the court's shiny pieces reflect. The
+ * game reflects its surroundings from the level's reflection probes, which no file read here carries and which are
+ * made of the level, not of a map's Light & Atmosphere settings: so the reflected sky is the level's (its sun where
+ * the map puts it). The game's own pictures agree in kind: its metal towers stay dark under a sky the map makes
+ * several times brighter than the level's (Sigma Stadium: Rayleigh 100 x 4 against the level's 22 x 1).
+ */
+export function asLevelSky<T>(uniforms: Record<string, { value: unknown }>, settings: GameSkySettings, draw: () => T): T {
+  const own = LEVEL_SKY_UNIFORMS.map(name => uniforms[name].value);
+  LEVEL_SKY_UNIFORMS.forEach((name, i) => { uniforms[name].value = settings.level[i]; });
+  try {
+    return draw();
+  } finally {
+    LEVEL_SKY_UNIFORMS.forEach((name, i) => { uniforms[name].value = own[i]; });
+  }
 }
 
 /**

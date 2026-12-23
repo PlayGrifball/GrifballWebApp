@@ -2,14 +2,16 @@ import { TestBed } from '@angular/core/testing';
 import { AppLog } from '@core/telemetry/appLog';
 import { DEFAULT_HUD_COLORS } from '@shared/charts/hudColors';
 import { testDisplay } from './gameDisplay.testing';
-import { AMBIENT_PATCH } from './gameAmbient';
+import { AMBIENT_PATCH, GAME_SKY_REACH } from './gameAmbient';
 import { AO_PATCH } from './gameAo';
 import { FAR_DEPTH } from './gameFar';
 import { FOG_PATCH } from './gameFog';
+import { DIFFUSE_GLSL, DIFFUSE_CHUNK, DIFFUSE_PATCH } from './gameDiffuse';
 import { GAME_DISTANCE } from './gameLights';
 import { GRAZING_GLSL, GRAZING_PATCH } from './gameReflections';
+import { VOLUME_AFTER_FRAMES, VOLUME_CHUNK } from './gameReflectionVolume';
 import { coatedTriangle, fakeAnisotropy, fakeGpu, fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
-import type { Camera, DirectionalLight, Mesh, Object3D, PerspectiveCamera, Scene, Texture } from 'three';
+import type { Camera, DirectionalLight, Material, Mesh, Object3D, PerspectiveCamera, Scene, Texture, Vector3 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { momentsAt, readReplay } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
@@ -1223,7 +1225,11 @@ describe('with the game\'s own clips', () => {
   /** Where the frames were drawn: the scene's target (null: the screen), and the game's display pass's, as drawn. */
   let frames: { scene: unknown, display: unknown }[] = [];
   /** The sky lights the graphics made: what lit each (the names of the scene's children), and whether it was freed. */
-  let skyLights: { texture: Texture, lit: string[], dispose: jasmine.Spy }[] = [];
+  let skyLights: { texture: Texture, lit: string[], view: unknown, shadows: unknown, dispose: jasmine.Spy }[] = [];
+  /** Whether the graphics can draw a court's surroundings from a place in it (a reflection volume's). */
+  let mirrors = true;
+  /** The renderer's shadow maps, as the graphics made last have them. */
+  let shadowMaps: { enabled: boolean, type: number, autoUpdate: boolean } | null = null;
   /**
    * Graphics whose renderer can draw into targets, as WebGL's can: the game's sky and display transform are built on it
    * (`fails`: it cannot). What the scene draws stays what the specs look at; the display pass's draws are kept apart.
@@ -1233,10 +1239,15 @@ describe('with the game\'s own clips', () => {
     let current: unknown = null;
     frames = [];
     skyLights = [];
+    const shadowMap = { enabled: false, type: 0, autoUpdate: true };
+    shadowMaps = shadowMap;
     return {
       ...made,
-      environmentOf: (lit: Object3D) => {
-        skyLights.push({ texture: new THREE.Texture(), lit: lit.children.map(child => child.name), dispose: jasmine.createSpy('dispose') });
+      environmentOf: (lit: Object3D, view?: unknown) => {
+        if (view && !mirrors) throw new Error('no cube targets');
+        // What it draws: what shows of the scene, the lights aside
+        const shown = lit.children.filter(child => child.visible && !(child as { isLight?: boolean }).isLight).map(child => child.name);
+        skyLights.push({ texture: new THREE.Texture(), lit: shown, view, shadows: shadowMap.autoUpdate, dispose: jasmine.createSpy('dispose') });
         return skyLights[skyLights.length - 1];
       },
       renderer: {
@@ -1247,7 +1258,7 @@ describe('with the game\'s own clips', () => {
           current = target;
         },
         getDrawingBufferSize: <T extends { set(x: number, y: number): T }>(size: T) => size.set(800, 450),
-        shadowMap: { enabled: false, type: 0 },
+        shadowMap,
         render: (drawn: Object3D, camera: Camera) => {
           if (drawn.name === 'game-display') {
             frames[frames.length - 1].display = current;
@@ -1354,6 +1365,280 @@ describe('with the game\'s own clips', () => {
     expect(target.y).toBeCloseTo(0, 3);
     expect(target.z).toBeCloseTo(-(minY + maxY) / 2 * metersPerFoot, 3);
     expect(from.y).toBeGreaterThan(0);
+    scene.dispose();
+  });
+
+  /** The uniforms of the reflection volume, as the court's first standard material's shader takes them. */
+  const volumeOf = (court: Object3D) => {
+    let found: Record<string, { value: unknown }> | null = null;
+    court.traverse(part => {
+      const material = (part as Mesh).material as Material | undefined;
+      if (found || !material || !(material as { isMeshStandardMaterial?: boolean }).isMeshStandardMaterial) return;
+      const shader = { uniforms: {} as Record<string, { value: unknown }>, fragmentShader: `#include <${VOLUME_CHUNK}>`, vertexShader: '' };
+      material.onBeforeCompile(shader as never, null as never);
+      found = shader.uniforms;
+    });
+    return found as Record<string, { value: unknown }> | null;
+  };
+  const slab = { position: [1, 2, 3], min: [-10, 1, -10], max: [10, 4, 10] };
+
+  it('mirrors the map\'s reflection volume where the court lies in its box: its cubemap drawn once from the volume\'s place after the court was drawn, the sky kept for the rest', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    mirrors = true;
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    const room = draw(0).scene.environment;
+    expect(await scene.court(withEnvironment({ ...gameSkyEnvironment, reflectionVolumes: [slab] }))).toBeTrue();
+    const court = draw(0).scene.getObjectByName('real-court')!;
+    const uniforms = volumeOf(court)!;
+    expect(uniforms['gameVolumeOn'].value).toBe(0);
+
+    // Nothing drawn while the court has not been drawn VOLUME_AFTER_FRAMES times
+    for (let frame = 0; frame < VOLUME_AFTER_FRAMES - 2; frame++) draw();
+    const showing = draw(0).scene.children.map(child => child.visible);
+    expect(skyLights).toHaveSize(1);
+    const drawn = draw();
+
+    // Then the court and its sky, without what moves, from the volume's place in the scene, as far as the camera sees
+    expect(skyLights).toHaveSize(2);
+    expect(skyLights[1].lit).toEqual(['game-sky', 'real-court']);
+    expect(skyLights[1].view).toEqual({ position: [1, 2 + court.position.y, 3], near: drawn.camera.near, far: drawn.camera.far });
+    // The sun's shadow maps are not drawn again for it, and are for the frames after
+    expect(skyLights[1].shadows).toBeFalse();
+    expect(shadowMaps?.autoUpdate).toBeTrue();
+    // The scene's own surroundings stay the sky: the volume's cubemap is read by the materials, with its box in the scene's axes
+    expect(drawn.scene.environment).toBe(skyLights[0].texture);
+    expect(uniforms['gameVolumeMap'].value).toBe(skyLights[1].texture);
+    expect(uniforms['gameVolumeOn'].value).toBe(1);
+    expect((uniforms['gameVolumeMin'].value as Vector3).toArray()).toEqual([-10, 1 + court.position.y, -10]);
+    expect((uniforms['gameVolumeMax'].value as Vector3).toArray()).toEqual([10, 4 + court.position.y, 10]);
+    expect((uniforms['gameVolumeAt'].value as Vector3).toArray()).toEqual([1, 2 + court.position.y, 3]);
+    // What moves shows again
+    expect(drawn.scene.children.map(child => child.visible)).toEqual(showing);
+    // Once: the frames after draw none
+    draw();
+    draw();
+    expect(skyLights).toHaveSize(2);
+
+    // Another court: the cubemap is freed and no longer read
+    expect(await scene.court(triangle)).toBeTrue();
+    expect(skyLights.map(light => light.dispose.calls.count())).toEqual([1, 1]);
+    expect(uniforms['gameVolumeOn'].value).toBe(0);
+    expect(uniforms['gameVolumeMap'].value).toBeNull();
+    expect(draw(0).scene.environment).toBe(room);
+    scene.dispose();
+  });
+
+  it('mirrors the sky alone on a court whose file carries no reflection volume, and when the volume\'s cubemap cannot be drawn', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    mirrors = true;
+    const warned = log();
+    const scene = await createReplayScene(sized(), replay, null, colors, none, warned, targets());
+    expect(await scene.court(withEnvironment(gameSkyEnvironment))).toBeTrue();
+    for (let frame = 0; frame < VOLUME_AFTER_FRAMES + 3; frame++) draw();
+    expect(skyLights).toHaveSize(1);
+    expect(volumeOf(draw(0).scene.getObjectByName('real-court')!)?.['gameVolumeOn']).toBeUndefined();
+
+    mirrors = false;
+    expect(await scene.court(withEnvironment({ ...gameSkyEnvironment, reflectionVolumes: [slab] }))).toBeTrue();
+    const showing = draw(0).scene.children.map(child => child.visible);
+    for (let frame = 0; frame < VOLUME_AFTER_FRAMES + 3; frame++) draw();
+    // The second court's sky light, and no cubemap
+    expect(skyLights).toHaveSize(2);
+    expect(volumeOf(draw(0).scene.getObjectByName('real-court')!)!['gameVolumeOn'].value).toBe(0);
+    expect(draw(0).scene.children.map(child => child.visible)).toEqual(showing);
+    expect(shadowMaps?.autoUpdate).toBeTrue();
+    expect(warned.warn).toHaveBeenCalledWith('The court\'s reflection volume could not be drawn: it mirrors the sky alone', jasmine.any(Error));
+    mirrors = true;
+    scene.dispose();
+  });
+
+  // One pixel a face (top: the color's bytes, bottom: its power of two), and a gray picture for the clouds and the nebula
+  const cubePicture = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAYAAAACCAIAAAD0PzoJAAAAEUlEQVR4nGP43+CAhhgaMAAAhMQTe720JPsAAAAASUVORK5CYII=';
+  const grayPicture = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAADklEQVR4nGM4AQYMEAoAQa4JYQOnncMAAAAASUVORK5CYII=';
+  /** The level's global cubemap, cloud shadows and nebula, as the render service writes them. */
+  const skyExtras = {
+    globalCubemap: { size: 1, faces: ['+x', '-x', '+y', '-y', '+z', '-z'], encoding: 'rgb / 255 * 2^(exponent - 128)', picture: cubePicture, tint: [1, 1, 1], skyVisibilityFactor: 1 },
+    cloudShadows: {
+      minimumStrength: 0, gradient: 0, maximumStrength: 1, contrastFactor: 1, contrastThreshold: 0.5, opacity: 1, scalar: 1, tilt: 0,
+      cascades: [{ scale: 1200, rangeStart: 0, rangeEnd: 3750, offsetX: 500, offsetY: 50, picture: 'clouds' }], pictures: { clouds: grayPicture },
+    },
+    nebula: {
+      tint: [1, 1, 1], colorIntensity: 1, emissiveColor: [0, 0, 0], emissiveIntensity: 1, skyColorPosZ: [1, 1, 1], skyIntensity: 1, primarySunColor: [1, 1, 1],
+      staticTint: [1, 1, 1], staticTintIntensity: 0, nebulaIntensity: 1, picture: grayPicture,
+      band: { center: [0, 0, 0], axis: [0, 0, 1], zero: [1, 0, 0], side: [0, 1, 0], uOffset: 0, rings: [[-10, 1], [50, 1]] },
+    },
+  };
+
+  it('mirrors the level\'s global cubemap in place of its sky once the cubemap\'s picture has loaded, with the cloud shadows and the nebula the file carries', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    const room = draw(0).scene.environment;
+    expect(await scene.court(withEnvironment({ ...gameSkyEnvironment, ...skyExtras }))).toBeTrue();
+
+    // At first the level's own sky, as a file without the cubemap keeps it
+    const drawn = draw(0).scene;
+    expect(skyLights).toHaveSize(1);
+    expect(drawn.environment).toBe(skyLights[0].texture);
+    expect(drawn.getObjectByName('game-nebula')).toBeDefined();
+    for (let waited = 0; skyLights.length < 2 && waited < 100; waited++) await new Promise(resolve => setTimeout(resolve, 20));
+    expect(skyLights).toHaveSize(2);
+    expect(skyLights[1].lit).toEqual(['game-global-cubemap']);
+    expect(drawn.environment).toBe(skyLights[1].texture);
+    expect(skyLights[0].dispose).toHaveBeenCalled();
+    expect(skyLights[1].dispose).not.toHaveBeenCalled();
+
+    // Without the game's sky: the room's light back, the cubemap's picture freed, the nebula gone
+    expect(await scene.court(triangle)).toBeTrue();
+    expect(skyLights[1].dispose).toHaveBeenCalled();
+    expect(draw(0).scene.environment).toBe(room);
+    expect(draw(0).scene.getObjectByName('game-nebula')).toBeUndefined();
+    scene.dispose();
+  });
+
+  /** The uniforms a court's lit material reads for what it mirrors of its surroundings (the global cubemap's sky visibility). */
+  const cubeOf = (court: Object3D) => {
+    let found: Record<string, { value: unknown }> | null = null;
+    court.traverse(part => {
+      const material = (part as Mesh).material as Material | undefined;
+      if (found || !material || !(material as { isMeshStandardMaterial?: boolean }).isMeshStandardMaterial) return;
+      const shader = { uniforms: {} as Record<string, { value: unknown }>, fragmentShader: 'void main() {\n#include <lights_fragment_maps>\n}', vertexShader: '' };
+      material.onBeforeCompile(shader as never, null as never);
+      found = shader.uniforms;
+    });
+    return found as Record<string, { value: unknown }> | null;
+  };
+  /** Until `done`, or two seconds. */
+  const until = async (done: () => boolean) => {
+    for (let waited = 0; !done() && waited < 100; waited++) await new Promise(resolve => setTimeout(resolve, 20));
+  };
+
+  it('keeps the map\'s reflection volume out of the global cubemap\'s sky visibility, and fogs the nebula as the stars', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    mirrors = true;
+    const THREE = await import('three');
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    expect(await scene.court(withEnvironment({ ...gameSkyEnvironment, mapLighting: wholeLook.mapLighting, ...skyExtras, reflectionVolumes: [slab] }))).toBeTrue();
+
+    const court = draw(0).scene.getObjectByName('real-court')!;
+    const uniforms = cubeOf(court)!;
+    // Off until the cubemap's picture has loaded and its surroundings picture is drawn
+    expect(uniforms['gameCubeReach'].value).toBe(0);
+    await until(() => skyLights.some(light => light.lit[0] === 'game-global-cubemap'));
+    await until(() => uniforms['gameCubeReach'].value !== 0);
+    expect(uniforms['gameCubeReach'].value).toBe(GAME_SKY_REACH);
+    // The volume's box, in the scene: the court stands lowered
+    const box = [uniforms['gameCubeBoxMin'].value, uniforms['gameCubeBoxMax'].value] as InstanceType<typeof THREE.Vector3>[];
+    [-10, -10, 10, 10].forEach((edge, i) => expect([box[0].x, box[0].z, box[1].x, box[1].z][i]).toBeCloseTo(edge, 6));
+    expect(box[1].y - box[0].y).toBeCloseTo(3, 6);
+    // The fog's part is in the nebula's shader, as in the stars'
+    const band = draw(0).scene.getObjectByName('game-nebula') as InstanceType<typeof THREE.Mesh>;
+    expect((band.material as InstanceType<typeof THREE.ShaderMaterial>).fragmentShader).toContain('starsThrough');
+    scene.dispose();
+  });
+
+  it('frees the global cubemap\'s surroundings picture when the court went before its picture loaded', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const THREE = await import('three');
+    const loading: { loaded?: (picture: never) => void } = {};
+    spyOn(THREE.TextureLoader.prototype, 'loadAsync').and.returnValue(new Promise<never>(resolve => { loading.loaded = resolve; }));
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    const room = draw(0).scene.environment;
+    expect(await scene.court(withEnvironment({ ...gameSkyEnvironment, ...skyExtras }))).toBeTrue();
+    expect(await scene.court(triangle)).toBeTrue();
+
+    loading.loaded?.(new THREE.Texture() as never);
+    await until(() => skyLights.length === 2);
+
+    expect(skyLights).toHaveSize(2);
+    await until(() => skyLights[1].dispose.calls.count() > 0);
+    expect(skyLights[1].dispose).toHaveBeenCalled();
+    expect(draw(0).scene.environment).toBe(room);
+    scene.dispose();
+  });
+
+  it('keeps the level\'s sky mirrored when the global cubemap cannot be drawn, or the graphics make no picture of it', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    for (const outcome of ['throws', 'none'] as const) {
+      const warned = log();
+      const without: FakeGraphics['graphics'] = async (THREE, canvas) => {
+        const made = await targets()(THREE, canvas);
+        const draws = (made as unknown as { environmentOf(lit: Object3D, view?: unknown): unknown }).environmentOf;
+        return {
+          ...made,
+          environmentOf: (lit: Object3D, view?: unknown) => {
+            if (lit.children[0]?.name !== 'game-global-cubemap') return draws(lit, view) as never;
+            if (outcome === 'throws') throw new Error('no cube targets');
+            return undefined as never;
+          },
+        };
+      };
+      const scene = await createReplayScene(sized(), replay, null, colors, none, warned, without);
+      expect(await scene.court(withEnvironment({ ...gameSkyEnvironment, ...skyExtras }))).toBeTrue();
+
+      if (outcome === 'throws') await until(() => warned.warn.calls.count() > 0);
+      else await new Promise(resolve => setTimeout(resolve, 200));
+
+      expect(skyLights).toHaveSize(1);
+      expect(draw(0).scene.environment).toBe(skyLights[0].texture);
+      expect(skyLights[0].dispose).not.toHaveBeenCalled();
+      if (outcome === 'throws') expect(warned.warn).toHaveBeenCalledWith('The level\'s global cubemap could not be drawn: the court mirrors the level\'s sky', jasmine.any(Error));
+      else expect(warned.warn).not.toHaveBeenCalled();
+      scene.dispose();
+    }
+  });
+
+  it('draws a court whose cubemap, cloud shadows or nebula are not as the render service writes them without them', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    const broken = {
+      globalCubemap: { ...skyExtras.globalCubemap, encoding: 'rgbm' }, cloudShadows: { ...skyExtras.cloudShadows, cascades: 'none' },
+      nebula: { ...skyExtras.nebula, band: null },
+    };
+    expect(await scene.court(withEnvironment({ ...gameSkyEnvironment, ...broken }))).toBeTrue();
+
+    await new Promise(resolve => setTimeout(resolve, 100));
+    expect(skyLights).toHaveSize(1);
+    expect(draw(0).scene.getObjectByName('game-nebula')).toBeUndefined();
+    expect(cubeOf(draw(0).scene.getObjectByName('real-court')!)?.['gameCubeReach']).toBeUndefined();
+    scene.dispose();
+  });
+
+  it('gives what comes into the scene after the court its reflection volume too', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    mirrors = true;
+    const THREE = await import('three');
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    expect(await scene.court(withEnvironment({ ...gameSkyEnvironment, reflectionVolumes: [slab] }))).toBeTrue();
+    const court = draw(0).scene.getObjectByName('real-court')!;
+    // A lit piece that was not there when the court was lit: its shader reads no volume yet
+    const late = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial());
+    draw(0).scene.add(late);
+    expect(volumeOf(late)!['gameVolumeOn']).toBeUndefined();
+
+    // Within sixty drawn frames it joins: the same uniforms as the court's pieces, so the one cubemap shows on both
+    for (let frames = 0; frames < 60; frames++) draw();
+    expect(volumeOf(late)!['gameVolumeOn']).toBe(volumeOf(court)!['gameVolumeOn']);
+    expect(volumeOf(late)!['gameVolumeMap']).toBe(volumeOf(court)!['gameVolumeMap']);
+    scene.dispose();
+  });
+
+  it('keeps the room\'s reflections, and mirrors no volume, when the graphics cannot draw surroundings', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const plain: FakeGraphics['graphics'] = async (three, canvas) => ({ ...await targets()(three, canvas), environmentOf: undefined });
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), plain);
+    const room = draw(0).scene.environment;
+
+    expect(await scene.court(withEnvironment({ ...gameSkyEnvironment, reflectionVolumes: [slab] }))).toBeTrue();
+
+    // The game's sky is drawn and back in the scene; no picture of it was made, so the reflections stay the room's
+    expect(gameSkyOf()).toBeDefined();
+    expect(skyLights).toEqual([]);
+    expect(draw(0).scene.environment).toBe(room);
+    expect(draw(0).scene.environmentIntensity).toBe(GAME_SKY_REFLECTION);
+    // And the file's reflection volume is left alone: no cubemap to draw it with
+    for (let frame = 0; frame < VOLUME_AFTER_FRAMES + 3; frame++) draw();
+    expect(skyLights).toEqual([]);
+    expect(volumeOf(draw(0).scene.getObjectByName('real-court')!)?.['gameVolumeOn']).toBeUndefined();
     scene.dispose();
   });
 
@@ -1515,6 +1800,10 @@ describe('with the game\'s own clips', () => {
 
     // The stars with the sky, in the scene; the stream and the lights in the court's own axes
     expect(draw(0).scene.children.map(child => child.name)).toContain('game-stars');
+    // Behind the fog, as the sky is: the fog's transmittance in their shader, with the fog's own uniforms
+    const starMaterial = (draw(0).scene.getObjectByName('game-stars') as InstanceType<typeof THREE.Mesh>).material as InstanceType<typeof THREE.ShaderMaterial>;
+    expect(starMaterial.fragmentShader).toContain('gl_FragColor = vec4(rgb * starsThrough, 1.0);');
+    expect(starMaterial.uniforms['gameFogB'].value.x).toBe(1);
     expect(named('real-court').getObjectByName('game-stream')).toBeDefined();
     expect(named('real-court').getObjectByName('game-effects')).toBeDefined();
     const lights = named('real-court').getObjectByName('forge-lights')!;
@@ -1540,6 +1829,9 @@ describe('with the game\'s own clips', () => {
     expect([...courtKeys].every(key => key.endsWith(`|${FOG_PATCH}|${AMBIENT_PATCH}|${CASCADES_PATCH}|${AO_PATCH}`) || key.endsWith(`|${FOG_PATCH}|${AMBIENT_PATCH}|${CASCADES_PATCH}`))).toBeTrue();
     // The court's pieces mirror their surroundings at a grazing angle as the game does, joined before the fog
     expect([...courtKeys].every(key => key.includes(`|${GRAZING_PATCH}|${FOG_PATCH}|`))).toBeTrue();
+    // And the game's diffuse light from its sun and lights: the terms in three.js's chunk, each court material reading them
+    expect([...courtKeys].every(key => key.includes(`|${DIFFUSE_PATCH}|${GRAZING_PATCH}|`))).toBeTrue();
+    expect(THREE.ShaderChunk[DIFFUSE_CHUNK]).toContain(DIFFUSE_GLSL);
     expect(others.length).toBeGreaterThan(0);
     expect(others.filter(key => courtKeys.has(key))).toEqual([]);
     expect(others.every(key => key.includes(`|${CASCADES_PATCH}`))).toBeTrue();
@@ -1556,10 +1848,11 @@ describe('with the game\'s own clips', () => {
     expect(shaded).toBeGreaterThan(sky);
     expect(shader.fragmentShader).toContain('float gameSurfaceRoughness = material.roughness;');
     expect(shader.uniforms['gameGrazing'].value).toBe(1);
-    // Set after the lights' own highlights and the sky's light, before the reflections are worked out and shaded
+    // The game's specular terms: the grazing value set before any light, the highlights' geometry term round three.js's
     const grazed = shader.fragmentShader.indexOf(GRAZING_GLSL);
-    expect(grazed).toBeGreaterThan(sky);
-    expect(grazed).toBeLessThan(shaded);
+    expect(grazed).toBeGreaterThan(0);
+    expect(grazed).toBeLessThan(sky);
+    expect(shader.fragmentShader).toContain('RE_Direct_PhysicalOfThree( directLight,');
     // The fog once, after all the light
     expect(shader.fragmentShader.split('gl_FragColor.rgb * vGameFogThrough')).toHaveSize(2);
     expect(await scene.court(triangle)).toBeTrue();

@@ -17,9 +17,19 @@
  * (the particle vertex shader: saturate((depth - near cutoff) / near range) x saturate((far cutoff - depth) / far
  * range), the system's own numbers, on the alpha), and the effect is not drawn from further than its last level of
  * detail's distance (160 units).
- * Not drawn: the tracer (its CPU spawn is not known); no depth fade against the scene; no fog on the particles (the
- * game's vertex shader fogs a system when a flag its CPU code sets says so: not known for these).
+ * Exact too (the executable's emitter update, 0x14048de3c, its spawn, 0x14063a428, and the constants it hands the GPU,
+ * 0x14057bfc0): the emitter's place is worked out again every update from the system age; a world-space particle (the
+ * column's streaks, the sparks) is born at that place and left there, a local-space one (the ball, the haze, the
+ * glows) is drawn through the emitter's own transform, so it rides; a system sends particles only while its event
+ * plays, its starting count at once, its rate by the second, its count a unit by the distance it moved.
+ * Fog: the systems whose particle tag does not say "no atmosphere fog" (the column, the sparks, the flash, the bright
+ * glow) are dimmed by the fog's transmittance at the particle, as the game's particle vertex shader multiplies the tint
+ * (vs -1218669534, behind cbParticleRenderConstants[15].z). INFERRED: that the tag's flag is what sets that constant,
+ * and that the fog's own light is not added to these additive sprites (ecInscatterScale was not read).
+ * Not drawn: the tracer (its CPU spawn is not known); no depth fade against the scene.
  */
+import { FOG_VERTEX } from './gameFog';
+
 type Three = typeof import('three');
 type Texture = InstanceType<Three['Texture']>;
 type Vector3 = InstanceType<Three['Vector3']>;
@@ -74,6 +84,7 @@ export function effectTime(seconds: number, loop: { main: number, delay: number 
 export interface GameSystem {
   name: string;
   space: 'world' | 'local';
+  /** An emitter's particles: `count` at the start of "main" (with a `rate`: and then that many a second), or `perUnit` a unit it moves. */
   emitters: { color: string, rate?: GameFunction, perUnit?: number, count?: number }[];
   path: [number, number];
   speed?: GameFunction;
@@ -92,6 +103,8 @@ export interface GameSystem {
   /** The camera's fade, in units: in from the near cutoff over its range, out from the far range to the far cutoff. */
   fades?: { nearCutoff: number, nearRange: number, farRange: number, farCutoff: number };
   model?: 'sphere';
+  /** The game's atmospheric fog dims the system (its particle tag does not say "no atmosphere fog"). */
+  fog?: boolean;
   intensity: GameFunction;
   alpha: GameFunction;
   alpha2?: GameFunction;
@@ -151,16 +164,25 @@ export function cameraFade(fades: Fades, depth: number): number {
   return saturate((depth - fades.nearCutoff) / fades.nearRange) * saturate((fades.farCutoff - depth) / fades.farRange);
 }
 
-/** The same in the shaders, and the effect's last level of detail: nothing from further than `effect.w` meters. */
+/**
+ * The same in the shaders, and the effect's last level of detail: nothing from further than `effect.w` meters.
+ * `center` is a place in the scene; the effect's own place is in the court file's axes, like everything the group
+ * holds, and goes through the model's matrix (the court's model does not sit at the scene's origin).
+ */
 export const CAMERA_FADE = /* glsl */ `
 uniform vec4 fades;      // near cutoff, near range, far range, far cutoff (units)
-uniform vec4 effect;     // the effect's place (its marker) and the distance (meters) past which it is not drawn
+uniform vec4 effect;     // the effect's place (its marker, in the file's axes) and the distance (meters) past which it is not drawn
 uniform float unitMeters;
 float cameraFade(vec3 center) {
   float depth = -(viewMatrix * vec4(center, 1.0)).z / unitMeters;
   float fade = clamp((depth - fades.x) / fades.y, 0.0, 1.0) * clamp((fades.w - depth) / fades.z, 0.0, 1.0);
-  return distance(cameraPosition, effect.xyz) > effect.w ? 0.0 : fade;
+  return distance(cameraPosition, (modelMatrix * vec4(effect.xyz, 1.0)).xyz) > effect.w ? 0.0 : fade;
 }`;
+
+/** A fogged system's dimming at a place in the scene (the fog's transmittance there), and an unfogged one's: none. */
+export const BEAM_FOG = /* glsl */ `${FOG_VERTEX}
+vec3 beamFog(vec3 center) { vec3 through; gameFog(center, cameraPosition, through); return through; }`;
+export const NO_BEAM_FOG = /* glsl */ `vec3 beamFog(vec3 center) { return vec3(1.0); }`;
 
 /** A deterministic random number in 0..1 from integers (the same particle draws the same numbers every frame). */
 export const hash = (...n: number[]): number => {
@@ -189,20 +211,26 @@ export function columnStreaks(system: GameSystem, seconds: number, loop: { main:
     const start = cycle * period;
     system.emitters.forEach((emitter, e) => {
       if (!emitter.rate) return;
+      // Streak `n`, born `t` seconds into "main", if it still lives
+      const streak = (n: number, t: number) => {
+        const lifespan = gameFunction(system.lifespan, { age: 0, system: 0, random: hash(cycle, e, n, 2) });
+        const alive = seconds - (start + t);
+        if (alive < 0 || alive >= lifespan) return;
+        const v0 = system.speed ? gameFunction(system.speed, { age: 0, system: 0, random: hash(cycle, e, n, 1) }) : 0;
+        const drag = system.drag ?? 0;
+        const fell = drag > 0 ? v0 / drag * (1 - Math.exp(-drag * alive)) : v0 * alive;
+        const born = system.path[0] + (system.path[1] - system.path[0]) * (t / loop.main);
+        out.push({ up: born + fell, age: alive / lifespan, seconds: alive, random: hash(cycle, e, n), emitter: e });
+      };
+      // The emitter's starting count at once (numbered below zero: the rate's streaks keep their numbers)
+      for (let k = 1; k <= (emitter.count ?? 0); k++) streak(-k, 0);
       // The rate integrated over "main": a streak each time the count passes a whole number
       let count = 0, n = 0;
       for (let t = 0; t < loop.main && start + t <= seconds; t += step) {
         count += gameFunction(emitter.rate, { age: 0, system: t / loop.main, random: 0 }) * step;
         while (count >= n + 1) {
           n++;
-          const lifespan = gameFunction(system.lifespan, { age: 0, system: 0, random: hash(cycle, e, n, 2) });
-          const alive = seconds - (start + t);
-          if (alive < 0 || alive >= lifespan) continue;
-          const v0 = system.speed ? gameFunction(system.speed, { age: 0, system: 0, random: hash(cycle, e, n, 1) }) : 0;
-          const drag = system.drag ?? 0;
-          const fell = drag > 0 ? v0 / drag * (1 - Math.exp(-drag * alive)) : v0 * alive;
-          const born = system.path[0] + (system.path[1] - system.path[0]) * (t / loop.main);
-          out.push({ up: born + fell, age: alive / lifespan, seconds: alive, random: hash(cycle, e, n), emitter: e });
+          streak(n, t);
         }
       }
     });
@@ -210,8 +238,9 @@ export function columnStreaks(system: GameSystem, seconds: number, loop: { main:
   return out;
 }
 
-const QUAD_VERTEX = /* glsl */ `
-attribute vec3 center;
+/** The column's vertex shader, with a fogged system's dimming or an unfogged one's (BEAM_FOG, NO_BEAM_FOG). */
+export const quadVertex = (fog: string) => /* glsl */ `
+attribute vec3 center;   // the streak's place, in the court file's axes
 attribute vec4 shape;    // half length along the axis, half width, rotation (turns), unused
 attribute vec4 tint;     // rgb (color x intensity), alpha
 attribute vec2 timing;   // seconds alive, random
@@ -220,16 +249,18 @@ varying vec2 vUv;
 varying vec4 vTint;
 varying vec2 vTiming;
 ${CAMERA_FADE}
+${fog}
 void main() {
   // Billboard 2 (velocity): A along the velocity, B across it facing the camera
-  vec3 toCamera = normalize(cameraPosition - center);
-  vec3 a = normalize(axis);
+  vec3 at = (modelMatrix * vec4(center, 1.0)).xyz;
+  vec3 toCamera = normalize(cameraPosition - at);
+  vec3 a = normalize(mat3(modelMatrix) * axis);
   vec3 b = normalize(cross(a, toCamera));
   float turn = shape.z * 6.28318530718;
   vec3 ra = a * cos(turn) + b * sin(turn), rb = b * cos(turn) - a * sin(turn);
-  vec3 world = center + ra * position.x * shape.x + rb * position.y * shape.y;
+  vec3 world = at + ra * position.x * shape.x + rb * position.y * shape.y;
   vUv = uv;
-  vTint = vec4(tint.rgb, tint.a * cameraFade(center));
+  vTint = vec4(tint.rgb * beamFog(at), tint.a * cameraFade(at));
   vTiming = timing;
   gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
 }`;
@@ -299,9 +330,11 @@ export const emitterUp = (system: GameSystem, systemAge: number): number => syst
 
 /**
  * The beacons' effect as a group to add to the court's model (its places are in the file's axes), played by `clock`
- * (seconds). `exposure` is 2 to the camera's exposure: the systems the game draws exposed take it. Release with dispose.
+ * (seconds). `exposure` is 2 to the camera's exposure: the systems the game draws exposed take it. `fog` is the
+ * scene's fog (gameFogUniforms), when it has one: the systems the game fogs are dimmed by it. Release with dispose.
  */
-export function gameBeams(THREE: Three, beams: GameBeams, load: (url: string) => Texture, clock: () => number = () => performance.now() / 1000, exposure = 1) {
+export function gameBeams(THREE: Three, beams: GameBeams, load: (url: string) => Texture, clock: () => number = () => performance.now() / 1000, exposure = 1,
+  fog: Record<string, { value: unknown }> | null = null) {
   const group = new THREE.Group();
   group.name = 'game-beams';
   const unit = beams.unitMeters;
@@ -337,6 +370,7 @@ export function gameBeams(THREE: Three, beams: GameBeams, load: (url: string) =>
         fades: { value: new THREE.Vector4(f.nearCutoff, f.nearRange, f.farRange, f.farCutoff) },
         effect: { value: new THREE.Vector4(origin.x, origin.y, origin.z, beams.lodDrop === null ? 1e30 : beams.lodDrop * unit) },
         unitMeters: { value: unit },
+        ...(fog && system.fog ? fog : {}),
       };
     };
 
@@ -370,6 +404,8 @@ export function gameBeams(THREE: Three, beams: GameBeams, load: (url: string) =>
 type Additive = Record<string, unknown>;
 type Along = (units: number, out: Vector3) => Vector3;
 type Fade = (system: GameSystem) => Record<string, { value: unknown }>;
+/** A system's fog in its vertex shader: the scene's when the game fogs the system and its uniforms came (the fog's sun). */
+const fogOf = (system: GameSystem, uniforms: Record<string, { value: unknown }>): string => (system.fog && 'gameFogSun' in uniforms ? BEAM_FOG : NO_BEAM_FOG);
 
 /** The column (PS7): velocity-facing streaks falling down the axis, as instances of one quad. */
 function columnOf(THREE: Three, column: GameSystem, up: Vector3, along: Along, picture: (name: string) => Texture, color: (name: string) => InstanceType<Three['Color']>,
@@ -389,14 +425,15 @@ function columnOf(THREE: Three, column: GameSystem, up: Vector3, along: Along, p
   geometry.setAttribute('tint', tint);
   geometry.setAttribute('timing', timing);
   const pixel = column.pixel as { distortionScale?: [number, number], distortionSlide?: [number, number], distortionStrength?: number };
+  const fading = fade(column);
   const material = new THREE.ShaderMaterial({
-    vertexShader: QUAD_VERTEX, fragmentShader: COLUMN_FRAGMENT, ...additive,
+    vertexShader: quadVertex(fogOf(column, fading)), fragmentShader: COLUMN_FRAGMENT, ...additive,
     uniforms: {
       streak: { value: picture('streak') }, distortion: { value: picture('distortion') },
       // Without a distortion map's settings the streak is drawn unwarped
       distortionScale: { value: new THREE.Vector2(...(pixel.distortionScale ?? [1, 1])) }, distortionSlide: { value: new THREE.Vector2(...(pixel.distortionSlide ?? [0, 0])) },
       distortionStrength: { value: pixel.distortionStrength ?? 0 }, axis: { value: up.clone().negate() },
-      ...fade(column),
+      ...fading,
     },
   });
   const mesh = new THREE.Mesh(geometry, material);
@@ -527,8 +564,9 @@ export function spritesAlive(system: GameSystem, seconds: number, loop: { main: 
   return out;
 }
 
-const SPRITE_VERTEX = /* glsl */ `
-attribute vec3 center;
+/** A sprite system's vertex shader, with a fogged system's dimming or an unfogged one's (BEAM_FOG, NO_BEAM_FOG). */
+export const spriteVertex = (fog: string) => /* glsl */ `
+attribute vec3 center;   // the sprite's place, in the court file's axes
 attribute vec4 shape;    // half width, half height, rotation (turns), unused
 attribute vec4 tint;     // rgb (color x intensity), alpha
 uniform vec3 axis;       // the effect's up
@@ -536,6 +574,7 @@ uniform float lying;     // 1: lying across the up (the marker's plane), 0: faci
 varying vec2 vUv;
 varying vec4 vTint;
 ${CAMERA_FADE}
+${fog}
 void main() {
   float a = shape.z * 6.28318530718;
   vec2 corner = position.xy * shape.xy;
@@ -543,12 +582,13 @@ void main() {
   vec3 up = normalize(axis);
   vec3 side = normalize(abs(up.y) < 0.99 ? cross(up, vec3(0.0, 1.0, 0.0)) : cross(up, vec3(1.0, 0.0, 0.0)));
   vec3 other = cross(up, side);
-  vec4 view = viewMatrix * vec4(center, 1.0);
-  if (lying > 0.5) view = viewMatrix * vec4(center + side * corner.x + other * corner.y, 1.0);
+  vec4 view = modelViewMatrix * vec4(center, 1.0);
+  if (lying > 0.5) view = modelViewMatrix * vec4(center + side * corner.x + other * corner.y, 1.0);
   else view.xy += corner;
   gl_Position = projectionMatrix * view;
   vUv = uv;
-  vTint = vec4(tint.rgb, tint.a * cameraFade(center));
+  vec3 at = (modelMatrix * vec4(center, 1.0)).xyz;
+  vTint = vec4(tint.rgb * beamFog(at), tint.a * cameraFade(at));
 }`;
 
 /** The generic particle pixel shader with one base picture: its color (or its red, for a red-only picture) times the tint. */
@@ -586,12 +626,13 @@ function spritesOf(THREE: Three, system: GameSystem, up: Vector3, along: Along, 
   geometry.setAttribute('tint', tint);
   geometry.instanceCount = 0;
   const pixel = system.pixel as { base?: string, red?: boolean };
+  const fading = fade(system);
   const material = new THREE.ShaderMaterial({
-    vertexShader: SPRITE_VERTEX, fragmentShader: SPRITE_FRAGMENT, ...additive,
+    vertexShader: spriteVertex(fogOf(system, fading)), fragmentShader: SPRITE_FRAGMENT, ...additive,
     uniforms: {
       base: { value: picture(pixel.base ?? 'spark') }, redOnly: { value: pixel.red ? 1 : 0 },
       axis: { value: up.clone() }, lying: { value: system.billboard === 'marker' ? 1 : 0 },
-      ...fade(system),
+      ...fading,
     },
   });
   const mesh = new THREE.Mesh(geometry, material);

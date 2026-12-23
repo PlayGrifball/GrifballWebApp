@@ -1,4 +1,5 @@
-import { domeUv, gameDirection, gameStarsMesh, GameStars, readGameStars, STARS_SKY_TRANSMITTANCE, starsLight, starsView } from './gameStars';
+import { SKY_FOG_METERS } from './gameFog';
+import { domeUv, gameDirection, gameStarsMesh, GameStars, readGameStars, starsLight, starsThroughFog, starsView } from './gameStars';
 
 describe('gameStars', () => {
   // As the render service writes it (stars.py)
@@ -66,24 +67,23 @@ describe('gameStars', () => {
 
   it('lights the stars with the material\'s own light and the view\'s sky tint and sun', () => {
     expect(starsLight(stars)).toEqual([1, 1, 1]);
-    const lit = starsLight({ ...stars, skyIntensity: 2, staticTintIntensity: 3 }, { skyTint: [0.5, 0, 0], sunIntensity: [4, 4, 4], transmittance: 1 });
+    const lit = starsLight({ ...stars, skyIntensity: 2, staticTintIntensity: 3 }, { skyTint: [0.5, 0, 0], sunIntensity: [4, 4, 4] });
     // (1 + 0.5) * 2 + 1 * 4 + 1 * 3, (1 + 0) * 2 + 0.5 * 4 + 3, (1 + 0) * 2 + 0.25 * 4 + 3
     expect(lit).toEqual([10, 7, 6]);
   });
 
-  it('takes the view\'s sky tint and sun from the level and the map, the map\'s first, with the fitted transmittance', () => {
+  it('takes the view\'s sky tint and sun from the level and the map, the map\'s first', () => {
     const level = { dws: { sky: { skyTint: [0.5, 0.25, 0.125], intensity: 2 }, sun: { intensity: 3 } } };
-    expect(starsView(level)).toEqual({ skyTint: [1, 0.5, 0.25], sunIntensity: [3, 3, 3], transmittance: STARS_SKY_TRANSMITTANCE });
+    expect(starsView(level)).toEqual({ skyTint: [1, 0.5, 0.25], sunIntensity: [3, 3, 3] });
     expect(starsView({ ...level, mapLighting: { skyLightIntensity: 100, sunIntensity: 5 } }))
-      .toEqual({ skyTint: [50, 25, 12.5], sunIntensity: [5, 5, 5], transmittance: STARS_SKY_TRANSMITTANCE });
-    // Sigma Stadium's: (1 + 0.846873 x 100) x 1 + 1 x 5, of which an eighth arrives
+      .toEqual({ skyTint: [50, 25, 12.5], sunIntensity: [5, 5, 5] });
+    // Sigma Stadium's: (1 + 0.846873 x 100) x 1 + 1 x 5
     const sigma = starsView({ dws: { sky: { skyTint: [0.846873, 0.846873, 0.846873], intensity: 1 }, sun: { intensity: 5 } }, mapLighting: { skyLightIntensity: 100, sunIntensity: 5 } });
-    expect(starsLight({ ...stars, primarySunColor: [1, 1, 1] }, sigma)[0] * sigma.transmittance).toBeCloseTo(11.3359, 4);
-    expect(STARS_SKY_TRANSMITTANCE).toBe(0.125);
+    expect(starsLight({ ...stars, primarySunColor: [1, 1, 1] }, sigma)[0]).toBeCloseTo(90.6873, 4);
   });
 
   it('adds nothing for an environment without the level\'s sky', () => {
-    expect(starsView(null)).toEqual({ skyTint: [0, 0, 0], sunIntensity: [0, 0, 0], transmittance: STARS_SKY_TRANSMITTANCE });
+    expect(starsView(null)).toEqual({ skyTint: [0, 0, 0], sunIntensity: [0, 0, 0] });
     expect(starsView({ dws: { sky: { skyTint: [1, 1], intensity: 1 } } }).skyTint).toEqual([0, 0, 0]);
     expect(starsView({ dws: { sky: { skyTint: [1, 1, 1] } } }).skyTint).toEqual([0, 0, 0]);
   });
@@ -113,8 +113,10 @@ describe('gameStars', () => {
     // In the solid pieces' list, right after the sky: a see-through one would be drawn after the court
     expect(material.transparent).toBeFalse();
     expect(built.mesh.renderOrder).toBe(-999);
-    expect(built.uniforms['transmittance'].value).toBe(1);
-    expect(material.fragmentShader).toContain('* exposure * transmittance');
+    // The whole of their light, at the view's exposure, until a fog is put before them
+    expect(material.fragmentShader).toContain('* emissiveIntensity) * exposure;');
+    expect(material.fragmentShader).toContain('gl_FragColor = vec4(rgb, 1.0);');
+    expect(material.fragmentShader).not.toContain('gameFog');
     expect(built.mesh.frustumCulled).toBeFalse();
     expect(built.uniforms['exposure'].value).toBe(8);
     expect(built.uniforms['colorIntensity'].value).toBe(5);
@@ -139,8 +141,7 @@ describe('gameStars', () => {
     expect(built.uniforms['cameraWorld'].value.elements).toEqual(camera.matrixWorld.elements);
     expect(built.uniforms['inverseProjection'].value.elements).toEqual(camera.projectionMatrixInverse.elements);
     expect(built.uniforms['exposure'].value).toBe(1);
-    const dimmed = gameStarsMesh(THREE, stars, () => new THREE.Texture(), 1, { skyTint: [9, 9, 9], sunIntensity: [0, 0, 0], transmittance: 0.125 });
-    expect(dimmed.uniforms['transmittance'].value).toBe(0.125);
+    const dimmed = gameStarsMesh(THREE, stars, () => new THREE.Texture(), 1, { skyTint: [9, 9, 9], sunIntensity: [0, 0, 0] });
     expect(dimmed.uniforms['light'].value.toArray()).toEqual([10, 10, 10]);
     dimmed.dispose();
 
@@ -148,5 +149,32 @@ describe('gameStars', () => {
     for (const texture of loaded) texture.addEventListener('dispose', () => disposed.push(texture));
     built.dispose();
     expect(disposed).toHaveSize(2);
+  });
+
+  it('lets through the fog what the fog lets through of the sky in each star\'s direction, once', async () => {
+    const THREE = await import('three');
+    const built = gameStarsMesh(THREE, stars, () => new THREE.Texture());
+    const material = built.mesh.material;
+    const fog = { gameFogB: { value: new THREE.Vector4(1, 120, 400, 0.5) }, gameFogExposure: { value: 1 } };
+
+    expect(starsThroughFog(material, fog)).toBeTrue();
+    expect(starsThroughFog(material, fog)).toBeFalse();
+
+    // The fog's own uniforms, shared with every fogged piece; the fog's function with the axes it turns by
+    expect(material.uniforms['gameFogB']).toBe(fog.gameFogB);
+    expect(material.fragmentShader).toContain('vec3 gameAxes(vec3 scene)');
+    expect(material.fragmentShader).toContain('vec3 gameFog(vec3 worldMeters, vec3 cameraMeters, out vec3 through)');
+    expect(material.fragmentShader.indexOf('vec3 gameFog(')).toBeLessThan(material.fragmentShader.indexOf('void main() {'));
+    // As far away as the sky is taken to be, in the pixel's own direction; the transmittance alone (the sky adds the fog's light)
+    expect(material.fragmentShader).toContain(`gameFog(cameraPosition + g * ${SKY_FOG_METERS.toFixed(1)}, cameraPosition, starsThrough);`);
+    expect(material.fragmentShader).toContain('gl_FragColor = vec4(rgb * starsThrough, 1.0);');
+    expect(material.fragmentShader).not.toContain('gl_FragColor = vec4(rgb, 1.0);');
+    expect(material.fragmentShader).not.toContain('gameFogExposure;\n  gl_FragColor');
+    built.dispose();
+
+    // A shader that is not the stars' stays as it is
+    const other = { fragmentShader: 'void main() { gl_FragColor = vec4(1.0); }', uniforms: {}, needsUpdate: false };
+    expect(starsThroughFog(other, fog)).toBeFalse();
+    expect(other.needsUpdate).toBeFalse();
   });
 });
