@@ -1,3 +1,5 @@
+import { GAME_AXES } from './gameSky';
+
 type Three = typeof import('three');
 type Material = InstanceType<Three['Material']>;
 type Object3D = InstanceType<Three['Object3D']>;
@@ -41,12 +43,13 @@ export const LEVEL_FOG = {
 };
 
 /**
- * Whether the court is drawn through the fog. The game runs it only while a per-view flag is on
- * (is_sky_scattering_active, from the view's spec settings at run time: not in any file), and with this map's settings
- * it would fog the whole map; the game's pictures of the map show almost none. Off until the game's own pictures of
- * this map's version say otherwise.
+ * Whether the court is drawn through the fog. Exact: the game fogs every opaque pixel in a full-screen pass (cs
+ * -717736853, "Screen Space Fog Pass") whenever the level's dws has a sky and the map's fog intensity is above 0, its
+ * toggles on by default; its own pictures of Sigma Stadium show the haze. That pass has this vertex shader's formula
+ * per pixel, the transmittance per color channel (this one takes the red for all three), and adds
+ * color x transmittance + inscatter x exposure after the lighting.
  */
-export const GAME_FOG_ACTIVE = false;
+export const GAME_FOG_ACTIVE = true;
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
@@ -74,6 +77,7 @@ uniform vec4 gameFogB;  // intensity, rayleigh strength, mie strength, inscatter
 uniform vec4 gameFogC;  // fake extinction, fake intensity, fake distance, falloff power
 uniform vec4 gameFogD;  // falloff start up, end up, start down, end down
 varying vec4 vGameFog;
+${GAME_AXES}
 vec4 gameFogS(float r, float mu, float muS, float k, float fr) {
   float rho = sqrt(r * r - 40449599300000.0), rmu = mu * r, disc = rmu * rmu - r * r + 40449599300000.0;
   bool ground = rmu < 0.0 && disc > 0.0;
@@ -91,8 +95,8 @@ vec3 gameFogT(float r, float mu) {
 }
 vec4 gameFog(vec3 worldMeters, vec3 cameraMeters) {
   // The game's axes (x, y across, z up) in its units (3.048 m), the floor's height added back
-  vec3 P = vec3(worldMeters.x, -worldMeters.z, worldMeters.y + gameFogFloor) / 3.048;
-  vec3 C = vec3(cameraMeters.x, -cameraMeters.z, cameraMeters.y + gameFogFloor) / 3.048;
+  vec3 P = gameAxes(worldMeters + vec3(0.0, gameFogFloor, 0.0)) / 3.048;
+  vec3 C = gameAxes(cameraMeters + vec3(0.0, gameFogFloor, 0.0)) / 3.048;
   vec3 s = normalize(gameFogSun);
   vec3 dv = P - C;
   float D = length(dv);
