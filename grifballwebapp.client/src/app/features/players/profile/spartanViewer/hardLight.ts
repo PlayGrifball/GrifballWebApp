@@ -18,6 +18,14 @@ export const HARD_LIGHT_EXTENSION = 'PLAYGRIFBALL_hard_light';
 export const HARD_LIGHT_SLOTS = ['pattern', 'circuits', 'energy', 'uvd', 'edgeNoise', 'border'] as const;
 export const LIGHT_BEAM_SLOTS = ['diffuse1', 'diffuse2', 'mask', 'alpha', 'uvd'] as const;
 type Slot = typeof HARD_LIGHT_SLOTS[number] | typeof LIGHT_BEAM_SLOTS[number];
+/**
+ * Exact: the pictures the game samples through the sRGB curve (their bitmap tags' curve is sRGB, 5; the file holds
+ * their bytes as the tags do), so the shader works on their linear values: the panel's glyph pattern (890554770 on a court's bridge),
+ * circuits (332873256), energy and border (both 1114614664) and edge noise (-759506727); the beam's first picture and
+ * mask (both 993940822) and its alpha picture (2085518271). The two distortion pictures (1720352415, 1249284225) and
+ * the beam's second picture (961922425) are linear (curve 3): read as they are.
+ */
+export const HARD_LIGHT_SRGB_SLOTS: ReadonlySet<string> = new Set(['pattern', 'circuits', 'energy', 'edgeNoise', 'border', 'diffuse1', 'mask', 'alpha']);
 /** A field's size: a number, or a vector of 2, 3 or 4. */
 type FieldSize = 1 | 2 | 3 | 4;
 
@@ -212,6 +220,26 @@ void main() {
 }
 `;
 
+/**
+ * A light bridge's light is drawn over the glass pane that stands inside its panel. Measured in the game's pictures of
+ * a court: the panel's bright frame lies over the dark pane, never under it. A panel is a thin box round the pane and
+ * shows its near face, which is nearer the camera than the pane; three.js orders see-through things by their middles,
+ * which here are a few centimeters apart either way round. So in that order a light bridge's layers count as this many
+ * meters nearer than their middle: more than half a panel's thickness, far less than the gap to any other wall.
+ */
+export const HARD_LIGHT_SORT_BIAS = 0.3;
+
+/** A see-through thing in three.js's draw list. */
+export interface SortedDraw { groupOrder: number, renderOrder: number, z: number, id: number, material: { userData: Record<string, unknown> } }
+
+/** three.js's own order for see-through things (farthest first), with a light bridge's layers taken as nearer (HARD_LIGHT_SORT_BIAS). */
+export const hardLightSort = (a: SortedDraw, b: SortedDraw): number => {
+  if (a.groupOrder !== b.groupOrder) return a.groupOrder - b.groupOrder;
+  if (a.renderOrder !== b.renderOrder) return a.renderOrder - b.renderOrder;
+  const za = a.z - (a.material.userData['hardLight'] ? HARD_LIGHT_SORT_BIAS : 0), zb = b.z - (b.material.userData['hardLight'] ? HARD_LIGHT_SORT_BIAS : 0);
+  return za !== zb ? zb - za : a.id - b.id;
+};
+
 const extOf = (m: Material) => (m.userData?.['gltfExtensions'] as Record<string, HardLightExtension> | undefined)?.[HARD_LIGHT_EXTENSION];
 const materialsOf = (mesh: Mesh): Material[] => (Array.isArray(mesh.material) ? mesh.material : [mesh.material]);
 
@@ -235,7 +263,9 @@ export const hardLightMaterial = (THREE: Three, old: Material, ext: HardLightExt
   const sampler = (slot: Slot) => `hl${slot[0].toUpperCase()}${slot.slice(1)}`;
   for (const slot of slotsOf(ext)) {
     const t = textures[slot]!;
-    t.colorSpace = THREE.NoColorSpace;
+    const colorSpace = HARD_LIGHT_SRGB_SLOTS.has(slot) ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    // A picture already sent to the graphics card is sent again in its curve
+    if (t.colorSpace !== colorSpace) { t.colorSpace = colorSpace; t.needsUpdate = true; }
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     uniforms[sampler(slot)] = { value: t };
   }
