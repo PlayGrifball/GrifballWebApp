@@ -15,9 +15,8 @@ import type { Object3D } from 'three';
  * The script reads the score with its "Get Team Score" node (the pin "Total Score") and redraws on "On Round Start"
  * and "On Round End" alone.
  *
- * INFERRED: a replay has each score's tick and each later round's start (some eight seconds after a score), but no
- * round's end. A goal ends its round, so the board is redrawn at the score's own tick: the moment's score, which is
- * also what the next round's start would draw.
+ * So the scores given to `show` are those of the last round's start or end (boardScoreAt in replayFile.ts, which says
+ * what of that is inferred).
  */
 export interface GameScoreboard {
   teams: { team: number, segments: number[], scores: Record<number, number[]> }[],
@@ -69,8 +68,8 @@ export function litSegments(board: GameScoreboard, scores: readonly number[]): S
 /** The place in the map a court node is named after, or null for a node that is not named after one. */
 export function placeOf(node: Object3D): number | null {
   // three.js's loader strips a name's dots: the name as the file has it is kept beside it
-  const named = (node.userData?.['name'] as unknown) ?? node.name;
-  const found = typeof named === 'string' ? PLACE.exec(named) : null;
+  const kept: unknown = node.userData['name'];
+  const found = PLACE.exec(typeof kept === 'string' ? kept : node.name);
   return found ? Number(found[1]) : null;
 }
 

@@ -1,4 +1,4 @@
-import { carrierAt, clock, lifeAt, looseBallAt, momentsAt, readReplay, recentKills, scoreAt } from './replayFile';
+import { carrierAt, clock, lifeAt, looseBallAt, momentsAt, readReplay, recentKills, boardScoreAt, scoreAt } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
 
 describe('replayFile', () => {
@@ -243,6 +243,24 @@ it('tells how far a player has gone this life, how fast, and how long since they
 
   it('gives the score as it stood', () => {
     expect([scoreAt(replay, 0, 1099), scoreAt(replay, 0, 1100), scoreAt(replay, 1, 1800)]).toEqual([0, 1, 0]);
+  });
+
+  it('gives a map\'s scoreboard the score as of the last round\'s start or end, whichever way the replay is moved', () => {
+    const sample = sampleReplayFile();
+    const board = (score: { teams: number[][], rounds: number[] }, ticks: number[]) => {
+      const scored = readReplay({ ...sample, score })!;
+      return ticks.map(tick => [0, 1].map(team => boardScoreAt(scored, team, tick)));
+    };
+    // Two scores in one round: the first redraws nothing, the round ends with the second
+    const twice = { teams: [[1000, 0, 1], [1100, 1, 1], [1500, 0, 2]], rounds: [1160] };
+    const ticks = [0, 999, 1000, 1099, 1100, 1160, 1499, 1500, 1800];
+    const shown = [[0, 0], [0, 0], [0, 0], [0, 0], [1, 1], [1, 1], [1, 1], [2, 1], [2, 1]];
+    expect(board(twice, ticks)).toEqual(shown);
+    expect(board(twice, [...ticks].reverse())).withContext('scrubbed back').toEqual([...shown].reverse());
+    // A score at the very tick a round starts is on the board from that start
+    expect(board({ teams: [[1160, 0, 1]], rounds: [1160] }, [1159, 1160])).toEqual([[0, 0], [1, 0]]);
+    // A film without rounds: each change of the score
+    expect(board({ ...twice, rounds: [] }, [999, 1000, 1100])).toEqual([[0, 0], [1, 0], [1, 1]]);
   });
 
   it('lists the kills of the last seconds, newest first', () => {

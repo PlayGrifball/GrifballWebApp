@@ -267,6 +267,22 @@ describe('MatchReplayComponent', () => {
     await fixture.whenStable();
   }
 
+  it('gives the court\'s own scoreboard the score of the last round\'s start or end, whichever way it is moved', async () => {
+    const file = sampleReplayFile();
+    await load({ ...file, score: { teams: [[1000, 0, 1], [1100, 0, 2]], rounds: [1160] } });
+    await seek(12);
+    await to3d();
+    const board = () => scenes[0].score.calls.mostRecent().args[0];
+    expect(board()).toEqual([2, 0]);
+
+    // Tick 1050, between the round's two scores: the page's score has the first, the board is not redrawn yet
+    await seek(7.5);
+    expect(component.sides().map(side => side.score)).toEqual([1, 0]);
+    expect(board()).toEqual([0, 0]);
+    await seek(12);
+    expect(board()).toEqual([2, 0]);
+  });
+
   it('turns to a 3D view of the same moment, and back to the flat one, letting go of the scene', async () => {
     await load();
     await seek(12);
@@ -281,8 +297,7 @@ describe('MatchReplayComponent', () => {
     expect(moments.map(m => m.player.name)).toEqual(['Ana']);
     expect(ball).toEqual({ x: 100, y: 0 });
     expect(scenes[0].look).toHaveBeenCalledWith('orbit', null);
-    // The court's own scoreboard is given the score of the same moment
-    expect(scenes[0].score.calls.mostRecent().args[0]).toEqual(component.sides().map(side => side.score));
+    expect(scenes[0].score.calls.mostRecent().args[0]).toEqual([1, 0]);
     // The flat view's own options are not offered here
     expect(button('Names')).toBeUndefined();
 
