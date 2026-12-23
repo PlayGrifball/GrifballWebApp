@@ -1452,6 +1452,47 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
+  it('mirrors the level\'s global cubemap in place of its sky once the cubemap\'s picture has loaded, with the cloud shadows and the nebula the file carries', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    const room = draw(0).scene.environment;
+    // One pixel a face (top: the color's bytes, bottom: its power of two), and a gray picture for the clouds and the nebula
+    const cube = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAYAAAACCAIAAAD0PzoJAAAAEUlEQVR4nGP43+CAhhgaMAAAhMQTe720JPsAAAAASUVORK5CYII=';
+    const gray = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAADklEQVR4nGM4AQYMEAoAQa4JYQOnncMAAAAASUVORK5CYII=';
+    const extras = {
+      globalCubemap: { size: 1, faces: ['+x', '-x', '+y', '-y', '+z', '-z'], encoding: 'rgb / 255 * 2^(exponent - 128)', picture: cube, tint: [1, 1, 1], skyVisibilityFactor: 1 },
+      cloudShadows: {
+        minimumStrength: 0, gradient: 0, maximumStrength: 1, contrastFactor: 1, contrastThreshold: 0.5, opacity: 1, scalar: 1, tilt: 0,
+        cascades: [{ scale: 1200, rangeStart: 0, rangeEnd: 3750, offsetX: 500, offsetY: 50, picture: 'clouds' }], pictures: { clouds: gray },
+      },
+      nebula: {
+        tint: [1, 1, 1], colorIntensity: 1, emissiveColor: [0, 0, 0], emissiveIntensity: 1, skyColorPosZ: [1, 1, 1], skyIntensity: 1, primarySunColor: [1, 1, 1],
+        staticTint: [1, 1, 1], staticTintIntensity: 0, nebulaIntensity: 1, picture: gray,
+        band: { center: [0, 0, 0], axis: [0, 0, 1], zero: [1, 0, 0], side: [0, 1, 0], uOffset: 0, rings: [[-10, 1], [50, 1]] },
+      },
+    };
+    expect(await scene.court(withEnvironment({ ...gameSkyEnvironment, ...extras }))).toBeTrue();
+
+    // At first the level's own sky, as a file without the cubemap keeps it
+    const drawn = draw(0).scene;
+    expect(skyLights).toHaveSize(1);
+    expect(drawn.environment).toBe(skyLights[0].texture);
+    expect(drawn.getObjectByName('game-nebula')).toBeDefined();
+    for (let waited = 0; skyLights.length < 2 && waited < 100; waited++) await new Promise(resolve => setTimeout(resolve, 20));
+    expect(skyLights).toHaveSize(2);
+    expect(skyLights[1].lit).toEqual(['game-global-cubemap']);
+    expect(drawn.environment).toBe(skyLights[1].texture);
+    expect(skyLights[0].dispose).toHaveBeenCalled();
+    expect(skyLights[1].dispose).not.toHaveBeenCalled();
+
+    // Without the game's sky: the room's light back, the cubemap's picture freed, the nebula gone
+    expect(await scene.court(triangle)).toBeTrue();
+    expect(skyLights[1].dispose).toHaveBeenCalled();
+    expect(draw(0).scene.environment).toBe(room);
+    expect(draw(0).scene.getObjectByName('game-nebula')).toBeUndefined();
+    scene.dispose();
+  });
+
   it('lights the court as the game does behind its sky: the sky\'s picture for the reflections, no white hemisphere, the map\'s sun in the game\'s units; the room\'s light back without it', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(1600);
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());

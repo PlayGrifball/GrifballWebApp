@@ -11,6 +11,9 @@ import { joinShader } from './shaderPatch';
 import { applyGameRocks } from './gameRocks';
 import { fogTheSky, GAME_FOG_ACTIVE, gameFogUniforms, readGameFog, withGameFog } from './gameFog';
 import { gameStarsMesh, readGameStars, starsThroughFog, starsView } from './gameStars';
+import { gameNebulaMesh, readGameNebula } from './gameNebula';
+import { gameCubemapUniforms, globalSurroundings, readGameCubemap, showCubemap, Surroundings, withGameCubemap } from './gameCubemap';
+import { gameCloudUniforms, readGameCloudShadows, withGameCloudShadows } from './gameCloudShadows';
 import { gameStream, readGameStream } from './gameStream';
 import { AoRenderer, GameAo, gameAo } from './gameAo';
 import { gameLights } from './gameLights';
@@ -957,6 +960,14 @@ export const createReplayScene = async (
       // is of the level's own sky, without the haze the fog pass lays over the frame
       if (fogged) fogTheSky(built.mesh.material as InstanceType<Three['ShaderMaterial']>, fogged.uniforms);
       scene.environmentIntensity = GAME_SKY_REFLECTION;
+      // EXACT: what no reflection volume covers mirrors the level's global cubemap, not a sky (gameCubemap.ts), once its
+      // picture has loaded; a file without it keeps the level's sky above. And the level's cloud shadows on the sun
+      const dimmed = globalMirror(model, environment, surroundings => {
+        skyLight?.dispose();
+        skyLight = surroundings;
+        scene.environment = surroundings.texture;
+      });
+      const clouded = cloudShadows(model, environment, settings.sun);
       hemisphere.intensity = 0;
       sun.color.setRGB(...settings.sunLight, THREE.LinearSRGBColorSpace);
       sun.intensity = GAME_LIGHT_SCALE;
@@ -981,6 +992,8 @@ export const createReplayScene = async (
           if (skyLit === lit) skyLit = null;
           grazed.uniforms.gameGrazing.value = 0;
           if (grazing === grazed) grazing = null;
+          dimmed?.off();
+          clouded?.off();
           plainSurfaces(diffused, mirror);
           pass.dispose();
           if (display === pass) display = null;
@@ -988,7 +1001,7 @@ export const createReplayScene = async (
       };
       sun.position.copy(sunInScene(THREE, settings.sun).multiplyScalar(span * SUN_DISTANCE_SPANS)).add(middle);
       const lighting = sky;
-      const unshade = shadeCourt(model, sun, middle, renderer as AoRenderer, [fogged?.ready, lit?.ready, grazed.ready, mirror?.ready, diffused?.ready]);
+      const unshade = shadeCourt(model, sun, middle, renderer as AoRenderer, [fogged?.ready, lit?.ready, grazed.ready, mirror?.ready, diffused?.ready, dimmed?.ready, clouded?.ready]);
       sky = { dispose: () => { lighting?.dispose(); unshade(); } };
       return true;
     } catch (error) {
@@ -996,6 +1009,49 @@ export const createReplayScene = async (
       log.warn('The game\'s sky could not be built: the court keeps its own', error);
       return false;
     }
+  };
+
+  /**
+   * The level's global cubemap in place of the sky the court mirrors (gameCubemap.ts), when the court's file carries it
+   * and the graphics can draw a surroundings picture: every lit standard material of the court takes the sky visibility
+   * on what it mirrors, and `mirrored` is given the cubemap's surroundings picture once the cubemap's own has loaded.
+   * Gives the materials done and what takes it off again; null without a cubemap.
+   */
+  const globalMirror = (model: Object3D, environment: unknown, mirrored: (surroundings: Surroundings) => void) => {
+    const cubemap = drawing.environmentOf ? readGameCubemap(environment) : null;
+    if (!cubemap) return null;
+    const uniforms = gameCubemapUniforms(THREE), ready = new WeakSet<Material>();
+    withGameCubemap(THREE, model, uniforms, ready);
+    let gone = false;
+    globalSurroundings(THREE, cubemap, url => new THREE.TextureLoader().loadAsync(url), holding => drawing.environmentOf?.(holding) ?? null).then(surroundings => {
+      if (!surroundings) return;
+      if (gone) {
+        surroundings.dispose();
+        return;
+      }
+      mirrored(surroundings);
+      // Inside the map's reflection volume nothing is changed: that cubemap has its own visibility
+      const volume = readGameReflectionVolumes(environment)[0];
+      showCubemap(uniforms, cubemap, volume ? volumeInScene(THREE, model, volume) : null);
+    }).catch((error: unknown) => log.warn('The level\'s global cubemap could not be drawn: the court mirrors the level\'s sky', error));
+    return { ready, off: () => { gone = true; showCubemap(uniforms, null); } };
+  };
+
+  /**
+   * The level's cloud shadows on the sun's direct light (gameCloudShadows.ts), when the court's file carries them: on
+   * every lit material of the court once their picture has loaded. `sun` is the way to the sun, in the game's axes.
+   * Gives the materials done and what takes them off again; null without them.
+   */
+  const cloudShadows = (model: Object3D, environment: unknown, sun: readonly number[]) => {
+    const clouds = readGameCloudShadows(environment);
+    if (!clouds) return null;
+    let gone = false;
+    const picture = new THREE.TextureLoader().load(clouds.picture, () => { if (!gone) uniforms.gameCloudOn.value = on; });
+    const uniforms = gameCloudUniforms(THREE, clouds, picture, sun, replay.floor * metersPerFoot), ready = new WeakSet<Material>();
+    const on = uniforms.gameCloudOn.value;
+    uniforms.gameCloudOn.value = 0;
+    withGameCloudShadows(THREE, model, clouds, uniforms, ready);
+    return { ready, off: () => { gone = true; uniforms.gameCloudOn.value = 0; picture.dispose(); } };
   };
 
   /**
@@ -1069,6 +1125,11 @@ export const createReplayScene = async (
     const starSphere = readGameStars(environment);
     const stars = starSphere ? gameStarsMesh(THREE, starSphere, load, 1, starsView(environment)) : null;
     if (stars) scene.add(stars.mesh);
+    const band = readGameNebula(environment);
+    const nebula = band ? gameNebulaMesh(THREE, band, load, 1, starsView(environment)) : null;
+    if (nebula) scene.add(nebula.mesh);
+    // The fog covers the band as it covers the stars
+    if (nebula && fog) starsThroughFog(nebula.mesh.material, fog);
     const effect = readGameBeams(environment);
     const beams = effect ? gameBeams(THREE, effect, load, undefined, 1, fog) : null;
     if (beams) model.add(beams.group);
@@ -1081,6 +1142,8 @@ export const createReplayScene = async (
     return { stars: stars?.mesh.material ?? null, remove: () => {
       stars?.mesh.removeFromParent();
       stars?.dispose();
+      nebula?.mesh.removeFromParent();
+      nebula?.dispose();
       beams?.group.removeFromParent();
       beams?.dispose();
       effects?.group.removeFromParent();
