@@ -55,6 +55,17 @@
                 @if (map.isLatestVersion === false) { <span class="md-note">Older version</span> }
               </span>
             }
+            @if (match.mode; as mode) {
+              <span class="md-mode">
+                @if (mode.published && mode.waypointUrl) {
+                  Mode <a class="hud-text-link" [href]="mode.waypointUrl" target="_blank" rel="noopener" [attr.title]="mode.description">{{mode.name}}</a>
+                  @if (mode.authorGamertag) { <span>by {{mode.authorGamertag}}</span> }
+                  @if (mode.isLatestVersion === false) { <span class="md-note">Older version</span> }
+                } @else {
+                  Mode <span class="md-note" title="Its author took it down: Halo and Waypoint no longer have it">no longer published</span>
+                }
+              </span>
+            }
           </div>
         </section>
 

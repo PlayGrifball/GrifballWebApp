@@ -81,22 +81,49 @@ public class MatchReplayService
     public async Task<MatchMapDto?> DescribeMapAsync(Guid mapAssetID, Guid mapVersionID, CancellationToken ct = default)
     {
         var info = await _context.MapInfos.AsNoTracking()
-            .FirstOrDefaultAsync(m => m.MapAssetID == mapAssetID && m.MapVersionID == mapVersionID && m.Name != null, ct);
+            .FirstOrDefaultAsync(m => m.AssetID == mapAssetID && m.VersionID == mapVersionID && m.Name != null, ct);
         if (info is null)
             return null;
-        var gamertag = info.AuthorXuid is { } xuid
-            ? await _context.XboxUsers.Where(x => x.XboxUserID == xuid).Select(x => x.Gamertag).FirstOrDefaultAsync(ct)
-            : null;
         return new MatchMapDto
         {
             Name = info.Name!,
             Description = info.Description,
-            AuthorGamertag = gamertag,
+            AuthorGamertag = await AuthorGamertagAsync(info, ct),
             IsLatestVersion = info.IsLatest,
             WaypointUrl = info.WaypointUrl,
             ThumbnailUrl = info.ThumbnailUrl,
         };
     }
+
+    /// <summary>
+    /// What Halo said of the game mode's version a match was played in: its name, author and Waypoint page once read;
+    /// marked not published when Halo has none (its author took it down: Waypoint has no page either); null until asked.
+    /// </summary>
+    public async Task<MatchModeDto?> DescribeModeAsync(Guid? modeAssetID, Guid? modeVersionID, CancellationToken ct = default)
+    {
+        if (modeAssetID is not { } asset || modeVersionID is not { } version)
+            return null;
+        var info = await _context.ModeInfos.AsNoTracking().FirstOrDefaultAsync(m => m.AssetID == asset && m.VersionID == version, ct);
+        if (info is null)
+            return null;
+        if (info.Name is null)
+            return new MatchModeDto { Published = false, AssetID = asset };
+        return new MatchModeDto
+        {
+            Published = true,
+            AssetID = asset,
+            Name = info.Name,
+            Description = info.Description,
+            AuthorGamertag = await AuthorGamertagAsync(info, ct),
+            IsLatestVersion = info.IsLatest,
+            WaypointUrl = info.WaypointUrl,
+        };
+    }
+
+    /// <summary>The gamertag of an asset's author when the site knows their Xbox account.</summary>
+    private Task<string?> AuthorGamertagAsync(UgcInfo info, CancellationToken ct) => info.AuthorXuid is { } xuid
+        ? _context.XboxUsers.Where(x => x.XboxUserID == xuid).Select(x => (string?)x.Gamertag).FirstOrDefaultAsync(ct)
+        : Task.FromResult<string?>(null);
 
     /// <summary>
     /// When the 3D model of the court a map's version is was made (the file kept: one being made again is still the

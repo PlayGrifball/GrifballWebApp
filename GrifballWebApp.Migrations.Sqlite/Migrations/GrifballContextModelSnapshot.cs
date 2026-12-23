@@ -15,7 +15,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222204214_MapInfos";
+    public override string LastMigrationId => "20261223081232_ModeInfos";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1717,11 +1717,13 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("GrifballWebApp.Domain.Halo.MapInfo", b =>
             {
-                b.Property<Guid>("MapAssetID")
-                    .HasColumnType("TEXT");
+                b.Property<Guid>("AssetID")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("MapAssetID");
 
-                b.Property<Guid>("MapVersionID")
-                    .HasColumnType("TEXT");
+                b.Property<Guid>("VersionID")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("MapVersionID");
 
                 b.Property<string>("Author")
                     .HasMaxLength(100)
@@ -1752,7 +1754,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime?>("RetryAfter")
                     .HasColumnType("TEXT");
 
-                b.HasKey("MapAssetID", "MapVersionID");
+                b.HasKey("AssetID", "VersionID");
 
                 b.ToTable("MapInfos", "Infinite");
             });
@@ -2885,6 +2887,50 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.ToTable("MedalTypesHistory", "Infinite");
 
                 b.HasAnnotation("Grif:HistoryOf", "MedalTypes");
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.Halo.ModeInfo", b =>
+            {
+                b.Property<Guid>("AssetID")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("ModeAssetID");
+
+                b.Property<Guid>("VersionID")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("ModeVersionID");
+
+                b.Property<string>("Author")
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT")
+                    .UseCollation("NOCASE");
+
+                b.Property<DateTime>("CheckedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Description")
+                    .HasMaxLength(1000)
+                    .HasColumnType("TEXT")
+                    .UseCollation("NOCASE");
+
+                b.Property<string>("Error")
+                    .HasMaxLength(500)
+                    .HasColumnType("TEXT")
+                    .UseCollation("NOCASE");
+
+                b.Property<Guid?>("LatestVersionID")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Name")
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT")
+                    .UseCollation("NOCASE");
+
+                b.Property<DateTime?>("RetryAfter")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("AssetID", "VersionID");
+
+                b.ToTable("ModeInfos", "Infinite");
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.Halo.SpartanClips", b =>
