@@ -15,8 +15,8 @@ describe('gameFog', () => {
     expect(fog.fakeInscatteringColor).toEqual(LEVEL_FOG.fakeInscatteringColor);
     // The game takes a stored distance of 0 as 0.1
     expect(fog.fakeInscatteringDistance).toBeCloseTo(0.1, 9);
-    // Not drawn until the game's own pictures say it shows
-    expect(GAME_FOG_ACTIVE).toBeFalse();
+    // The game fogs every opaque pixel of a map whose level has a sky
+    expect(GAME_FOG_ACTIVE).toBeTrue();
   });
 
   it('is null without the map\'s fog, or with any of its numbers missing', () => {
@@ -57,6 +57,9 @@ describe('gameFog', () => {
     expect(own).toHaveBeenCalledTimes(1);
     expect(shader.vertexShader.startsWith(FOG_VERTEX)).toBeTrue();
     expect(shader.vertexShader).toContain('vGameFog = gameFog((modelMatrix * vec4(transformed, 1.0)).xyz, cameraPosition);');
+    // In the game's axes as a court's file is turned: the game's x is the scene's -z, its y the scene's -x
+    expect(FOG_VERTEX).toContain('vec3 gameAxes(vec3 scene) { return vec3(-scene.z, -scene.x, scene.y); }');
+    expect(FOG_VERTEX).toContain('vec3 P = gameAxes(worldMeters + vec3(0.0, gameFogFloor, 0.0)) / 3.048;');
     expect(shader.fragmentShader).toContain('gl_FragColor.rgb = gl_FragColor.rgb * vGameFog.a + vGameFog.rgb * gameFogExposure;');
     expect(shader.uniforms['gameFogExposure']).toBe(uniforms.gameFogExposure);
     expect(ready.has(drawn)).toBeFalse();

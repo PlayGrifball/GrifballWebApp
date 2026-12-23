@@ -11,7 +11,7 @@ import { momentsAt, readReplay } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
 import { aimOf, chaseShot, eyeFieldOfView, eyeHeight, eyeShot } from './replayCamera';
 import { testArms, testFirstPersonClips } from './replayArms.testing';
-import { createReplayScene, GAME_SKY_LIGHT, GAME_SUN_COLOR, GAME_SUN_INTENSITY, metersPerFoot, REPLAY_SCENE, SHADOW_CASCADES, SHADOW_MAP_SIZE, teamGlow, toScene } from './replayScene';
+import { createReplayScene, GAME_LIGHT_SCALE, GAME_SKY_REFLECTION, metersPerFoot, REPLAY_SCENE, SHADOW_CASCADES, SHADOW_MAP_SIZE, teamGlow, toScene } from './replayScene';
 import { HEMISPHERE_INTENSITY } from './replaySky';
 
 describe('toScene', () => {
@@ -1272,7 +1272,7 @@ describe('with the game\'s own clips', () => {
 
     expect(gameSkyOf()).toBeDefined();
     expect(draw(0).scene.background).toBeNull();
-    // The game's sun is at 30 degrees azimuth and 35 up (the map's yaw 210 turned round): above the court, toward -z and +x
+    // The game's sun for the map's yaw 210 and pitch 35 is 55 degrees up: above the court
     const sun = sunOf();
     expect(sun.position.y).toBeGreaterThan(0);
     // It casts the game's shadows in cascades over the view: so many shadowed lights the sun's way, in its color and
@@ -1316,7 +1316,7 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
-  it('lights the court as the game does behind its sky: the sky\'s light from all round, no white hemisphere, the map\'s sun; the room\'s light back without it', async () => {
+  it('lights the court as the game does behind its sky: the sky\'s picture for the reflections, no white hemisphere, the map\'s sun in the game\'s units; the room\'s light back without it', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(1600);
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
     const room = draw(0).scene.environment;
@@ -1326,11 +1326,13 @@ describe('with the game\'s own clips', () => {
     expect(skyLights).toHaveSize(1);
     expect(skyLights[0].lit).toEqual(['game-sky']);
     expect(drawn.environment).toBe(skyLights[0].texture);
-    expect(drawn.environmentIntensity).toBe(GAME_SKY_LIGHT);
+    expect(drawn.environmentIntensity).toBe(GAME_SKY_REFLECTION);
     expect(gameSkyOf()).toBeDefined(); // back in the scene once it lit the sky light
     const sun = sunOf();
-    expect([sun.color.r, sun.color.g, sun.color.b]).toEqual([...GAME_SUN_COLOR]);
-    expect(sun.intensity).toBe(GAME_SUN_INTENSITY);
+    // The file's sun in the game's units (no dws sun: white x 5), as a three.js light pi times it
+    expect([sun.color.r, sun.color.g, sun.color.b]).toEqual([5, 5, 5]);
+    expect(sun.intensity).toBe(GAME_LIGHT_SCALE);
+    expect(GAME_LIGHT_SCALE).toBe(Math.PI);
     expect((hemisphereOf() as unknown as { intensity: number }).intensity).toBe(0);
 
     expect(await scene.court(triangle)).toBeTrue();
