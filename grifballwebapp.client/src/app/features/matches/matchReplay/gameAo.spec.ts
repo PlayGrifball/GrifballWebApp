@@ -90,7 +90,7 @@ describe('gameAo', () => {
     expect(occludedFragment(THREE.ShaderLib.standard.fragmentShader)).toContain('RE_Direct_Physical( lit,');
     expect(occludedFragment(THREE.ShaderLib.phong.fragmentShader)).toContain('RE_Direct_BlinnPhong( lit,');
     expect(occludedFragment(THREE.ShaderLib.lambert.fragmentShader)).toContain('RE_Direct_Lambert( lit,');
-    expect(occludedFragment(THREE.ShaderLib.toon.fragmentShader)).toContain('RE_Direct_Toon( lit,');
+    expect(occludedFragment(THREE.ShaderLib['toon'].fragmentShader)).toContain('RE_Direct_Toon( lit,');
     expect(shares('RE_Direct_Toon')).toContain('RE_Direct_Toon( lit, at, normal, view, coat, surface, reflected );');
     // The light loops written out in place of their include (the map's own ambient light does that)
     const written = THREE.ShaderLib.standard.fragmentShader.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin);
@@ -220,7 +220,7 @@ describe('gameAo', () => {
     ao.dispose();
 
     const left = ao.uniforms.gameAoMap.value as THREE.DataTexture;
-    expect(left).not.toBe(map);
+    expect(left as unknown).not.toBe(map);
     expect(Array.from(left.image.data as Uint8Array)).toEqual([255, 255, 255, 255]);
   });
 });

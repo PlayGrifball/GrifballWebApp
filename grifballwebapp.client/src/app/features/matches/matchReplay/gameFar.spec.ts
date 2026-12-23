@@ -81,7 +81,7 @@ describe('gameFar', () => {
   it('copies a shared material once, each of a mesh\'s several materials, and releases the copies', async () => {
     const { THREE, root, ring, material } = await court();
     const other = new THREE.MeshBasicMaterial();
-    ring.material = [material, other];
+    (ring as InstanceType<typeof THREE.Mesh>).material = [material, other];
     const second = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), material);
     second.position.set(0, 20000, 0);
     root.add(second);
@@ -89,14 +89,14 @@ describe('gameFar', () => {
     const kept = keepFarMeshes(THREE, root, 3000);
 
     const made = ring.material as unknown as InstanceType<typeof THREE.Material>[];
-    expect(made.length).toBe(2);
+    expect(made).toHaveSize(2);
     expect(made[0]).not.toBe(material);
     expect(made[1]).not.toBe(other);
-    expect(second.material).toBe(made[0]);
+    expect(second.material as unknown).toBe(made[0]);
     expect(kept.uniforms.farBias.value).toBe(0.2);
     const disposed: unknown[] = [];
     for (const copy of made) copy.addEventListener('dispose', () => disposed.push(copy));
     kept.dispose();
-    expect(disposed.length).toBe(2);
+    expect(disposed).toHaveSize(2);
   });
 });
