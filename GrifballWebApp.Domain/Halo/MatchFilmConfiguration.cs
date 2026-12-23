@@ -82,6 +82,16 @@ public class MapCourtModelConfiguration : IEntityTypeConfiguration<MapCourtModel
     }
 }
 
+public class MapCourtModelPriorityConfiguration : IEntityTypeConfiguration<MapCourtModelPriority>
+{
+    public void Configure(EntityTypeBuilder<MapCourtModelPriority> entity)
+    {
+        // The film job's queue: an ask is deleted once its model is asked for, no history kept
+        entity.ToTable("MapCourtModelPriorities", "Infinite");
+        entity.HasKey(e => new { e.MapAssetID, e.MapVersionID });
+    }
+}
+
 public class MapInfoConfiguration : IEntityTypeConfiguration<MapInfo>
 {
     public void Configure(EntityTypeBuilder<MapInfo> entity)

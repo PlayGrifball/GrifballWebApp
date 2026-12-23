@@ -154,6 +154,7 @@ internal sealed class ApplicationServiceCollectionExtensionsTests
         services.AddScoped(_ => Substitute.For<IDatabaseLocks>());
         services.AddScoped(_ => Substitute.For<ISpartanCatalogSource>());
         services.AddScoped(_ => Substitute.For<ICurrentUserService>());
+        services.AddSingleton(_ => Substitute.For<GrifballWebApp.Application.CourtModels.ICourtModelRecipe>());
         services.AddSingleton(_ => Substitute.For<HybridCache>());
         services.AddSingleton(_ => Substitute.For<IChatClientFactory>());
 

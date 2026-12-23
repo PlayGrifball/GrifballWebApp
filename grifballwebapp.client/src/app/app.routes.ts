@@ -305,6 +305,13 @@ export const APP_ROUTES: Routes = [
     canActivate: [isStaffGuard]
   },
   {
+    path: 'court-models',
+    loadComponent: () => import('./features/admin/courtModels/courtModels.component').then(m => m.CourtModelsComponent),
+    title: 'Court Models',
+    // Commissioners or sysadmins, matching the API's role check
+    canActivate: [isStaffGuard]
+  },
+  {
     path: 'reschedule-request/:seasonMatchID',
     loadComponent: () => import('./features/league/rescheduleRequest/rescheduleRequest.component').then(m => m.RescheduleRequestComponent),
     title: 'Request Reschedule'

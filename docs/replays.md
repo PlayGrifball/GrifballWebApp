@@ -37,6 +37,17 @@ The `match-films` job ([Background jobs](jobs.md)) does every step.
    `MatchFilms:CourtModelsPerRun` a run; the file it has is served until the new one is done. To have every model made
    again (a render service that now makes them better), raise `ModelVersion`.
 
+   **The order.** The maps wait in a queue (`CourtModelQueue`): the map version with the most replays (with a court)
+   first, ties by the map's and the version's IDs. Staff (commissioners and sysadmins) see the queue at `/court-models`
+   (linked from the Commissioner Dashboard and the SysAdmin page; `GET /api/court-models`) with each model's state
+   (waiting, rendering, done, failed, outdated), the games played on the map, when it was rendered and why it failed,
+   and can put any map version at the very front: "Render next" (`POST court-models/{mapAssetID}/{mapVersionID}/render-next`)
+   for one not rendered, failed (its retry is not waited for) or outdated, and "Render again"
+   (`.../render-again`) for a finished one, which is served as it is until the new one is done. Several can be asked
+   for: the newest ask goes first. An ask is a row of `Infinite.MapCourtModelPriorities` (a map nobody asked the
+   render service about yet has no model row to carry it), deleted once the job has asked the render service for the
+   model, or when staff take it back ("Cancel", `POST .../render-next/cancel`). One being rendered cannot be asked for.
+
 | Table | Holds |
 | --- | --- |
 | `Infinite.MatchFilms` | One row a match the job has asked Halo about: saved, not at Halo, or a fetch to try again; and whether its replay is decoded, and by which decoder |
@@ -44,6 +55,7 @@ The `match-films` job ([Background jobs](jobs.md)) does every step.
 | `Infinite.MatchReplays` | The replay file, with its format's version, the map the film names, and that map's court |
 | `Infinite.MapFiles` | Each map version's file (`map.mvar`) as Halo gave it, kept the first time it is fetched |
 | `Infinite.MapCourtModels`, `MapCourtModelFiles` | Each court's 3D model: where its render stands, and the file |
+| `Infinite.MapCourtModelPriorities` | The staff's asks for a court model next (or again): the front of the job's queue, the newest ask first |
 
 The film is kept, not only the replay, so a better decoder can read it again. Halo keeps a film for a long time but
 not for ever, and the oldest matches have none left.

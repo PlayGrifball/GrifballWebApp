@@ -42,6 +42,8 @@ export type { ClientTelemetryBatchDto } from './models/client-telemetry-batch-dt
 export type { ClientVitalDto } from './models/client-vital-dto';
 export type { CommendationDto } from './models/commendation-dto';
 export type { CommissionerDashboardDto } from './models/commissioner-dashboard-dto';
+export type { CourtModelQueueItemDto } from './models/court-model-queue-item-dto';
+export type { CourtModelQueueState } from './models/court-model-queue-state';
 export type { CreateAccessTokenRequest } from './models/create-access-token-request';
 export type { CreatedAccessTokenDto } from './models/created-access-token-dto';
 export type { CreateUserRequestDto } from './models/create-user-request-dto';

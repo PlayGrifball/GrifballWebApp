@@ -10,7 +10,8 @@ namespace GrifballWebApp.Domain.Halo;
 /// <item>done with its file (<see cref="Finish"/>), or failed (<see cref="Fail"/>), to be asked for again
 /// (<see cref="RequestAgain"/>) once <see cref="RetryAfter"/> has passed;</item>
 /// <item>asked for again, too, when it is done but was asked for another way than models now are
-/// (<see cref="Recipe"/>): the file it has is kept, and served, until the new one is done.</item>
+/// (<see cref="Recipe"/>): the file it has is kept, and served, until the new one is done;</item>
+/// <item>and when the staff asked for a done one to be made once more (<see cref="MapCourtModelPriority"/>).</item>
 /// </list>
 /// Bookkeeping of the film job with a whole file, so no history is kept.
 /// </summary>
@@ -99,12 +100,18 @@ public class MapCourtModel
     /// <paramref name="recipe"/> (a failed one is due by its <see cref="RetryAfter"/>).</summary>
     public bool IsOutdated(string recipe) => State == MapCourtModelState.Done && !string.Equals(Recipe, recipe, StringComparison.Ordinal);
 
-    /// <summary>Asked for again: after a failure, or a done one that was asked another way than <paramref name="recipe"/>
-    /// (its file stays until the new one is done).</summary>
-    public void RequestAgain(DateTime now, string renderID, string recipe)
+    /// <summary>Whether the film job asks for the model again at <paramref name="now"/> by itself: a failed one once its
+    /// <see cref="RetryAfter"/> has passed, a done one that was asked another way than <paramref name="recipe"/>.</summary>
+    public bool IsDue(DateTime now, string recipe) => State == MapCourtModelState.Failed ? !(RetryAfter > now) : IsOutdated(recipe);
+
+    /// <summary>Asked for again: after a failure, a done one that was asked another way than <paramref name="recipe"/>, or
+    /// a done one the staff asked to have made once more (<paramref name="staffAsked"/>: a
+    /// <see cref="MapCourtModelPriority"/>). A done one's file stays until the new one is done.</summary>
+    public void RequestAgain(DateTime now, string renderID, string recipe, bool staffAsked = false)
     {
-        if (State != MapCourtModelState.Failed && !IsOutdated(recipe))
-            throw new InvalidOperationException($"The court model of map {MapAssetID} is {State}: only a failed one, or one asked for another way, is asked for again");
+        var again = State == MapCourtModelState.Failed || IsOutdated(recipe) || (staffAsked && State == MapCourtModelState.Done);
+        if (!again)
+            throw new InvalidOperationException($"The court model of map {MapAssetID} is {State}: only a failed one, one asked for another way, or one the staff asked for is asked for again");
         Ask(now, renderID, recipe);
     }
 

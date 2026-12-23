@@ -15,11 +15,12 @@ describe('SysAdminComponent', () => {
     await fixture.whenStable();
   });
 
-  it('links to each sysadmin tool under /sysadmin', () => {
+  it('links to each sysadmin tool', () => {
     const links = [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>('a.hud-card')];
     expect(links.map(a => [a.querySelector('.hud-card__title')?.textContent, a.getAttribute('href')])).toEqual([
       ['Historical Import', '/sysadmin/historicalimport'],
       ['Jobs', '/sysadmin/jobs'],
+      ['Court Models', '/court-models'],
       ['Telemetry', '/sysadmin/telemetry'],
       ['Infinite Client', '/infiniteclient'],
       ['Database Backup', '/sysadmin/databasebackup'],

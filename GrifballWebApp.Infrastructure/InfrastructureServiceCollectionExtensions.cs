@@ -169,6 +169,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddHttpClient<ICourtRenderer, HttpCourtRenderer>(client => HttpCourtRenderer.Configure(client, configuration));
         services.AddTransient<MapFiles>();
         services.AddTransient<MapCourtModelSource>();
+        services.AddSingleton<Application.CourtModels.ICourtModelRecipe, CourtModelRecipe>();
         services.AddTransient<MapInfoSource>();
         services.AddTransient<ModeInfoSource>();
         services.AddScoped<Application.MatchDetails.ICourtModelFiles, CourtModelFiles>();

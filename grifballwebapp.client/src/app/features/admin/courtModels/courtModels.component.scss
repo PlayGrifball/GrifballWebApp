@@ -1,0 +1,87 @@
+:host {
+  display: block;
+}
+
+.cm-lede {
+  max-width: 900px;
+  margin-bottom: 16px;
+}
+
+.cm-actions {
+  margin-bottom: 20px;
+}
+
+.cm-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--hud-text-table);
+}
+
+.cm-table th,
+.cm-table td {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--hud-border);
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.cm-table th {
+  font-family: var(--hud-font-mono);
+  font-size: var(--hud-text-sm);
+  color: var(--hud-muted);
+}
+
+.cm-strong {
+  display: block;
+  color: var(--hud-heading);
+  font-weight: 700;
+}
+
+.cm-version {
+  display: block;
+  font-family: var(--hud-font-mono);
+  font-size: var(--hud-text-sm);
+}
+
+.cm-state {
+  display: block;
+  font-weight: 600;
+}
+
+.cm-state--failed {
+  color: var(--hud-red-text);
+}
+
+.cm-state--done {
+  color: var(--hud-heading);
+}
+
+.cm-asked {
+  display: block;
+  font-size: var(--hud-text-sm);
+  color: var(--hud-muted);
+}
+
+// A render's error can be a sentence: it wraps, the other columns do not
+.cm-table .cm-error {
+  min-width: 220px;
+  max-width: 360px;
+  white-space: normal;
+}
+
+.cm-row-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.cm-btn {
+  min-height: var(--hud-compact-btn-height);
+  padding: 0 18px;
+  font-size: var(--hud-compact-btn-text);
+}
+
+.cm-btn--cancel {
+  border-color: var(--hud-red);
+}

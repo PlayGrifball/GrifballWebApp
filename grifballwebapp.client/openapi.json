@@ -10978,6 +10978,272 @@
         ]
       }
     },
+    "/court-models": {
+      "get": {
+        "tags": [
+          "StaffCourtModels"
+        ],
+        "summary": "Every map version replays were played on with where its court model stands, in the order the film job\n            renders them. Commissioners and sysadmins only.",
+        "operationId": "GetCourtModelQueue",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CourtModelQueueItemDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/court-models/{mapAssetID}/{mapVersionID}/render-next": {
+      "post": {
+        "tags": [
+          "StaffCourtModels"
+        ],
+        "summary": "Puts a map version at the very front of the queue, ahead of the ones asked for before. 404 when no replay\n            was played on it, 409 when it is being rendered or already finished. Commissioners and sysadmins only. A normal\n            staff write (it only orders the film job's own work), so a token may call it too.",
+        "operationId": "RenderCourtModelNext",
+        "parameters": [
+          {
+            "name": "mapAssetID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "mapVersionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/court-models/{mapAssetID}/{mapVersionID}/render-again": {
+      "post": {
+        "tags": [
+          "StaffCourtModels"
+        ],
+        "summary": "Has a finished court model made once more, at the very front of the queue; the one it has is served until\n            the new one is done. 404 when no replay was played on the map version, 409 when its model is not finished.\n            Commissioners and sysadmins only. A normal staff write, so a token may call it too.",
+        "operationId": "RenderCourtModelAgain",
+        "parameters": [
+          {
+            "name": "mapAssetID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "mapVersionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/court-models/{mapAssetID}/{mapVersionID}/render-next/cancel": {
+      "post": {
+        "tags": [
+          "StaffCourtModels"
+        ],
+        "summary": "Takes back the staff's ask for a map version: it waits its own turn again (a finished one is not made\n            again). Nothing to do when it was not asked for. Commissioners and sysadmins only. A normal staff write, so a\n            token may call it too.",
+        "operationId": "CancelCourtModelRenderNext",
+        "parameters": [
+          {
+            "name": "mapAssetID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "mapVersionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
     "/stat-flags": {
       "get": {
         "tags": [
@@ -15168,6 +15434,98 @@
           }
         },
         "additionalProperties": false
+      },
+      "CourtModelQueueItemDto": {
+        "required": [
+          "askedNextAt",
+          "error",
+          "games",
+          "mapAssetID",
+          "mapName",
+          "mapVersionID",
+          "queuePosition",
+          "renderedAt",
+          "requestedAt",
+          "retryAfter",
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "mapAssetID": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mapVersionID": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mapName": {
+            "type": "string",
+            "description": "The map's name as Halo's map service gave it; null until it was read (the page shows the IDs).",
+            "nullable": true
+          },
+          "state": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CourtModelQueueState"
+              }
+            ],
+            "description": "Where the court model of a map's version stands, as the staff are told."
+          },
+          "games": {
+            "type": "integer",
+            "description": "The replays with a court played on this version.",
+            "format": "int32"
+          },
+          "queuePosition": {
+            "type": "integer",
+            "description": "Its place in the film job's queue, 1 for the one asked for first; null when there is nothing to ask for\n            (being rendered, done, or failed and not due yet).",
+            "format": "int32",
+            "nullable": true
+          },
+          "askedNextAt": {
+            "type": "string",
+            "description": "When the staff asked for it next (or again); null when they did not, or once the render service has it.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "requestedAt": {
+            "type": "string",
+            "description": "When the render service was last asked for it; null when it never was.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "renderedAt": {
+            "type": "string",
+            "description": "When the model the site serves was made; null when there is none.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "retryAfter": {
+            "type": "string",
+            "description": "When a failed one is asked for again by itself.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "error": {
+            "type": "string",
+            "description": "Why the last render failed.",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "A line of the staff's court models page: a map's version replays were played on, and its court model."
+      },
+      "CourtModelQueueState": {
+        "enum": [
+          "Waiting",
+          "Rendering",
+          "Done",
+          "Failed",
+          "Outdated"
+        ],
+        "type": "string",
+        "description": "Where the court model of a map's version stands, as the staff are told."
       },
       "CreateAccessTokenRequest": {
         "required": [
@@ -26726,6 +27084,9 @@
     },
     {
       "name": "StaffActions"
+    },
+    {
+      "name": "StaffCourtModels"
     },
     {
       "name": "StaffStatFlags"
