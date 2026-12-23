@@ -114,9 +114,25 @@ describe('gameEffects', () => {
     expect(tint.getX(0)).toBeGreaterThan(0);
     expect(tint.getW(3)).toBeCloseTo(0.5, 6);
 
-    // Far beyond 20 units x 2 (its scale) x 3.048 m: dropped
+    // Far beyond 20 units x 3.048 m: dropped
     mesh.onBeforeRender(null as never, null as never, camera([10, 20, 1000]), null as never, null as never, null as never);
     expect(mesh.geometry.instanceCount).toBe(0);
+    effects.dispose();
+  });
+
+  it('drops and fades an effect by the game\'s units, whatever its FX scale', () => {
+    const effects = gameEffects(THREE, readGameEffects(environment()) as GameEffects, () => new THREE.Texture(), () => 10);
+    const mesh = effects.group.children[0] as THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+    const from = (units: number) => mesh.onBeforeRender(null as never, null as never, camera([10, 20, 30 + units * 3.048]), null as never, null as never, null as never);
+
+    // 25 units away: beyond the 20 it drops at, though within 20 x its FX scale of 2
+    from(25);
+    expect(mesh.geometry.instanceCount).toBe(0);
+
+    // 17.5 units from the newest particle (still at the effect's marker): half way through its fade from 15 to 20
+    from(17.5);
+    expect(mesh.geometry.instanceCount).toBe(4);
+    expect(mesh.geometry.getAttribute('tint').getW(3)).toBeCloseTo(0.5 * 0.5, 4);
     effects.dispose();
   });
 
