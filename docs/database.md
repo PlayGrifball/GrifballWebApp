@@ -363,13 +363,17 @@ erDiagram
 
 ### Infinite
 
-Halo Infinite matches, participants and medals (16 tables).
+Halo Infinite matches, participants and medals (17 tables).
 
 ```mermaid
 erDiagram
     MapCourtModelFiles {
         Guid MapAssetID PK, FK
         Guid MapVersionID PK, FK
+    }
+    MapCourtModelPriorities {
+        Guid MapAssetID PK
+        Guid MapVersionID PK
     }
     MapCourtModels {
         Guid MapAssetID PK
@@ -756,6 +760,7 @@ would only grow:
 | `Infinite.MatchReplays` | The replay decoded from a film: one whole file, replaced when a newer decoder reads the film again |
 | `Infinite.MapCourtModels` | Where the 3D model of each court (a map's version) stands with the render service, and what it was asked with (`Recipe`: one asked another way than models now are is made again); bookkeeping the film job rewrites |
 | `Infinite.MapCourtModelFiles` | A court's 3D model: one whole file, and its phone copy (pictures phone sized) when the render service made one |
+| `Infinite.MapCourtModelPriorities` | The staff's asks for a court model next (the front of the film job's queue): each is deleted once the job has asked the render service for its model |
 | `Infinite.MapFiles` | A map version's file (map.mvar) as Halo's map storage gave it, kept the first time it was fetched: one whole file that never changes |
 | `Infinite.MapInfos` | What Halo's map service says of each map version a replay was played on (name, author, the map's latest version), read again every day and after a failure; bookkeeping the film job rewrites |
 | `Infinite.SpartanClips` | Where the game's Spartan clips of each weapon class, their first-person clips (keys `fp-hammer`, `fp-sword`, `fp-ball`), and the game's ball model (key `ball-model`), stand (kept, waiting for the render service to build them, or refused), and the version of the app's fetching that kept them; bookkeeping the clips job rewrites |
