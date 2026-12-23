@@ -51,6 +51,14 @@ export const LEVEL_FOG = {
  */
 export const GAME_FOG_ACTIVE = true;
 
+/**
+ * FITTED, the fog's one number that is: its inscattered light against the formula's. The game's own pictures of Sigma
+ * Stadium (the sky, a far peak, the towers' shaded faces, through the game's display undone) have 5.4 to 6.2 times the
+ * formula's haze on red, green and blue alike, at every distance; what scales it in the game (the tables' sun, a
+ * setting read by the wrong name) was not found. One value for every surface, the sky and every view.
+ */
+export const GAME_FOG_LIGHT = 5.5;
+
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 /** The fog from a court's environment: its map's atmospheric fog, or null when the file has none. */
@@ -66,8 +74,8 @@ export function readGameFog(raw: unknown): GameFogSettings | null {
   return { ...(read as Record<keyof typeof read, number>), ...LEVEL_FOG };
 }
 
-/** The fog's GLSL: vGameFog (rgb inscatter, a transmittance) for a world position in the scene's meters. */
-export const FOG_VERTEX = /* glsl */ `
+/** The fog's GLSL: gameFog (rgb inscatter, a transmittance) for a world position in the scene's meters, seen from the camera's. */
+export const FOG_GLSL = /* glsl */ `
 uniform sampler2D gameFogTransmittance;
 uniform sampler3D gameFogScattering;
 uniform vec3 gameFogSun, gameFogRayleighMul, gameFogRayleighAdd, gameFogMieMul, gameFogMieAdd, gameFogFakeColor;
@@ -76,8 +84,6 @@ uniform vec4 gameFogA;  // extinction offset, rayleigh fade distance, mie fade d
 uniform vec4 gameFogB;  // intensity, rayleigh strength, mie strength, inscattering strength
 uniform vec4 gameFogC;  // fake extinction, fake intensity, fake distance, falloff power
 uniform vec4 gameFogD;  // falloff start up, end up, start down, end down
-varying vec4 vGameFog;
-${GAME_AXES}
 vec4 gameFogS(float r, float mu, float muS, float k, float fr) {
   float rho = sqrt(r * r - 40449599300000.0), rmu = mu * r, disc = rmu * rmu - r * r + 40449599300000.0;
   bool ground = rmu < 0.0 && disc > 0.0;
@@ -153,6 +159,35 @@ vec4 gameFog(vec3 worldMeters, vec3 cameraMeters) {
   return vec4(gameFogB.x * light, clamp(gameFogB.x * (T - 1.0) + 1.0, 0.0, 1.0));
 }
 `;
+/** A lit material's vertex shader's: vGameFog, the fog at the vertex. */
+export const FOG_VERTEX = /* glsl */ `varying vec4 vGameFog;
+${GAME_AXES}
+${FOG_GLSL}`;
+
+/**
+ * INFERRED: how far away the fog takes the sky to be, in meters: beyond every fade distance of the fog (its longest,
+ * the Mie's 20000 units), so the sky takes the fog's far limit. The game's fog pass runs on sky pixels too (it gives
+ * them a distance for its near ramp, and the level's fog has a sky contribution of 1), and its own pictures show the
+ * sky in the far haze's color; the depth it takes for them was not read.
+ */
+export const SKY_FOG_METERS = 1e6;
+
+/**
+ * The game's sky (gameSky.ts's material) seen through the fog as the farthest thing there is: its color x the fog's
+ * transmittance + the fog's inscatter x `gameFogExposure`, by pixel. `uniforms` are the fog's (gameFogUniforms).
+ */
+export function fogTheSky(sky: { fragmentShader: string, uniforms: Record<string, { value: unknown }>, needsUpdate: boolean }, uniforms: Record<string, { value: unknown }>): boolean {
+  const main = 'void main() {', end = '#include <tonemapping_fragment>';
+  if (!sky.fragmentShader.includes(main) || !sky.fragmentShader.includes(end) || sky.fragmentShader.includes('skyFog')) return false;
+  Object.assign(sky.uniforms, uniforms);
+  sky.fragmentShader = sky.fragmentShader
+    .replace(main, `${FOG_GLSL}uniform float gameFogExposure;\n${main}`)
+    .replace(end, `vec4 skyFog = gameFog(cameraPosition + normalize(vDirection) * ${SKY_FOG_METERS.toFixed(1)}, cameraPosition);
+  gl_FragColor.rgb = gl_FragColor.rgb * skyFog.a + skyFog.rgb * gameFogExposure;
+  ${end}`);
+  sky.needsUpdate = true;
+  return true;
+}
 
 /**
  * Every lit material under `root` takes the game's fog (its own shader joined first): the vertex's fog in its vertex
@@ -163,7 +198,11 @@ export function withGameFog(root: Object3D, uniforms: Record<string, { value: un
     const mesh = part as Mesh;
     if (!mesh.isMesh) return;
     for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
-      if (ready.has(material) || (material as { isShaderMaterial?: boolean }).isShaderMaterial) continue;
+      if (ready.has(material)) continue;
+      if ((material as { isShaderMaterial?: boolean }).isShaderMaterial) {
+        if (material.userData['hardLight'] && fogHardLight(material as unknown as Drawn, uniforms)) ready.add(material);
+        continue;
+      }
       ready.add(material);
       const own = material.onBeforeCompile;
       material.onBeforeCompile = (shader, renderer) => {
@@ -179,7 +218,29 @@ export function withGameFog(root: Object3D, uniforms: Record<string, { value: un
   });
 }
 
-/** The uniforms the fog reads: the sky's tables and tints (its material's), the fog's settings, the camera's exposure. */
+/** A material drawn by its own shaders (a light bridge's hard light). */
+interface Drawn { vertexShader: string, fragmentShader: string, uniforms: Record<string, { value: unknown }>, needsUpdate: boolean }
+
+/**
+ * A light bridge's hard light through the fog, as the game's forward shaders take it (per vertex, color x
+ * transmittance + inscatter before the blend). INFERRED: the forward pass's switch (ecUseAtmosphericFog) is filled at
+ * run time and was not read; the game's pictures show the bridges as hazed as the walls beside them.
+ */
+export function fogHardLight(material: Drawn, uniforms: Record<string, { value: unknown }>): boolean {
+  const placed = 'vec4 mv = modelViewMatrix * local;', colored = '#include <tonemapping_fragment>';
+  if (!material.vertexShader.includes(placed) || !material.fragmentShader.includes(colored) || material.vertexShader.includes('vGameFog')) return false;
+  Object.assign(material.uniforms, uniforms);
+  material.vertexShader = material.vertexShader
+    .replace('void main() {', `${FOG_VERTEX}\nvoid main() {`)
+    .replace(placed, `vGameFog = gameFog((modelMatrix * local).xyz, cameraPosition);\n  ${placed}`);
+  material.fragmentShader = material.fragmentShader
+    .replace('void main() {', 'varying vec4 vGameFog;\nuniform float gameFogExposure;\nvoid main() {')
+    .replace(colored, `gl_FragColor.rgb = gl_FragColor.rgb * vGameFog.a + vGameFog.rgb * gameFogExposure;\n  ${colored}`);
+  material.needsUpdate = true;
+  return true;
+}
+
+/** The uniforms the fog reads: the sky's tables and tints (its material's), the fog's settings, the camera's exposure (times GAME_FOG_LIGHT). */
 export function gameFogUniforms(THREE: Three, sky: Record<string, { value: unknown }>, fog: GameFogSettings, floorMeters: number, exposure: number) {
   return {
     gameFogTransmittance: sky['transmittance'], gameFogScattering: sky['scattering'], gameFogSun: sky['sun'],
@@ -192,6 +253,6 @@ export function gameFogUniforms(THREE: Three, sky: Record<string, { value: unkno
     gameFogB: { value: new THREE.Vector4(fog.intensity, fog.rayleighStrength, fog.mieStrength, fog.inscatteringStrength) },
     gameFogC: { value: new THREE.Vector4(fog.fakeInscatteringExtinction, fog.fakeInscatteringIntensity, fog.fakeInscatteringDistance, fog.falloffPower) },
     gameFogD: { value: new THREE.Vector4(fog.falloffStartUp, fog.falloffEndUp, fog.falloffStartDown, fog.falloffEndDown) },
-    gameFogExposure: { value: exposure },
+    gameFogExposure: { value: exposure * GAME_FOG_LIGHT },
   };
 }

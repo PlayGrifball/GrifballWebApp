@@ -87,7 +87,7 @@ describe('gameSky', () => {
   });
 
   it('keeps the values matched to the game\'s pictures in one place, and the precompute\'s exact ones', () => {
-    expect(MIE_STRENGTH).toBe(3);
+    expect(MIE_STRENGTH).toBe(150);
     // 2 to the dws's sky exposure offset of 0 stops: the camera's own exposure is the display transform's
     expect(SKY_EXPOSURE).toBe(1);
     expect(TRANSMITTANCE_SIZE).toEqual([256, 64]);
@@ -218,6 +218,9 @@ describe('gameSky', () => {
     const material = sky.mesh.material as InstanceType<typeof THREE.ShaderMaterial>;
     expect(material.uniforms['rayleighStrength'].value).toBe(25);
     expect(material.uniforms['mieStrength'].value).toBe(MIE_STRENGTH);
+    // The map's Mie intensity where it has one, else the level's Mie scale
+    expect(readGameSky({ ...environment, mapLighting: { skyRendering: { mieIntensity: 100 } } })!.mieStrength).toBe(100);
+    expect(readGameSky({ dws: { atmosphere: { mieScale: 120 } } })!.mieStrength).toBe(120);
     expect(material.uniforms['exposure'].value).toBe(SKY_EXPOSURE);
     // The camera's exposure multiplies it as pvExposure does: 2 to it
     const brighter = gameSkyMesh(THREE, recording(), settings, 0, 2);

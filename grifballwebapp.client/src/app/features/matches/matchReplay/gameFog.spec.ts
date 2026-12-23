@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FOG_VERTEX, GAME_FOG_ACTIVE, gameFogUniforms, LEVEL_FOG, readGameFog, withGameFog } from './gameFog';
+import { FOG_GLSL, FOG_VERTEX, fogHardLight, fogTheSky, GAME_FOG_ACTIVE, GAME_FOG_LIGHT, gameFogUniforms, LEVEL_FOG, readGameFog, SKY_FOG_METERS, withGameFog } from './gameFog';
 
 describe('gameFog', () => {
   const environment = {
@@ -36,7 +36,9 @@ describe('gameFog', () => {
     expect((uniforms.gameFogA.value as THREE.Vector4).toArray()).toEqual([5, 300, LEVEL_FOG.mieFadeDistance, 1500]);
     expect((uniforms.gameFogB.value as THREE.Vector4).toArray()).toEqual([1, 120, LEVEL_FOG.mieStrength, 0.5]);
     expect((uniforms.gameFogD.value as THREE.Vector4).toArray()).toEqual([0, 5, 0, 5]);
-    expect([uniforms.gameFogFloor.value, uniforms.gameFogExposure.value]).toEqual([167, 8]);
+    // The inscatter's exposure carries the fitted strength of the fog's light
+    expect([uniforms.gameFogFloor.value, uniforms.gameFogExposure.value]).toEqual([167, 8 * GAME_FOG_LIGHT]);
+    expect(GAME_FOG_LIGHT).toBe(5.5);
   });
 
   it('joins every lit material\'s shader once, after its own: the vertex\'s fog, then color x transmittance + inscatter x exposure', () => {
@@ -63,5 +65,53 @@ describe('gameFog', () => {
     expect(shader.fragmentShader).toContain('gl_FragColor.rgb = gl_FragColor.rgb * vGameFog.a + vGameFog.rgb * gameFogExposure;');
     expect(shader.uniforms['gameFogExposure']).toBe(uniforms.gameFogExposure);
     expect(ready.has(drawn)).toBeFalse();
+  });
+
+  it('shows the sky through the fog as the farthest thing there is, by pixel, once', () => {
+    const sky = { fragmentShader: 'uniform float x;\nvoid main() {\n  gl_FragColor = vec4(1.0);\n  #include <tonemapping_fragment>\n}', uniforms: { x: { value: 1 } } as Record<string, { value: unknown }>, needsUpdate: false };
+    const uniforms = { gameFogExposure: { value: 2 } };
+
+    expect(fogTheSky(sky, uniforms)).toBeTrue();
+    expect(fogTheSky(sky, uniforms)).toBeFalse();
+
+    expect(sky.uniforms['gameFogExposure']).toBe(uniforms.gameFogExposure);
+    expect(sky.needsUpdate).toBeTrue();
+    expect(sky.fragmentShader).toContain(FOG_GLSL);
+    expect(sky.fragmentShader).toContain(`gameFog(cameraPosition + normalize(vDirection) * ${SKY_FOG_METERS.toFixed(1)}, cameraPosition)`);
+    expect(sky.fragmentShader).toContain('gl_FragColor.rgb = gl_FragColor.rgb * skyFog.a + skyFog.rgb * gameFogExposure;');
+    // Beyond the fog's longest fade (20000 units of 3.048 m)
+    expect(SKY_FOG_METERS).toBeGreaterThan(LEVEL_FOG.mieFadeDistance * 3.048);
+    // A shader that is not the sky's is left as it is
+    const other = { fragmentShader: 'void main() {}', uniforms: {}, needsUpdate: false };
+    expect(fogTheSky(other, uniforms)).toBeFalse();
+    expect(other.fragmentShader).toBe('void main() {}');
+  });
+
+  it('fogs a light bridge\'s hard light in its own shaders, per vertex, and through withGameFog once', () => {
+    const made = () => {
+      const material = new THREE.ShaderMaterial({
+        vertexShader: 'void main() {\n  vec4 local = vec4(position, 1.0);\n  vec4 mv = modelViewMatrix * local;\n  gl_Position = projectionMatrix * mv;\n}',
+        fragmentShader: 'void main() {\n  gl_FragColor = vec4(1.0);\n  #include <tonemapping_fragment>\n}',
+      });
+      material.userData['hardLight'] = true;
+      return material;
+    };
+    const uniforms = { gameFogExposure: { value: 2 } };
+
+    const bridge = made();
+    expect(fogHardLight(bridge, uniforms)).toBeTrue();
+    expect(fogHardLight(bridge, uniforms)).toBeFalse();
+    expect(bridge.vertexShader).toContain(FOG_VERTEX);
+    expect(bridge.vertexShader).toContain('vGameFog = gameFog((modelMatrix * local).xyz, cameraPosition);');
+    expect(bridge.fragmentShader).toContain('gl_FragColor.rgb = gl_FragColor.rgb * vGameFog.a + vGameFog.rgb * gameFogExposure;');
+    expect(bridge.uniforms['gameFogExposure']).toBe(uniforms.gameFogExposure);
+
+    // Through withGameFog: the bridge's material, not another drawn by its own shaders
+    const walled = made(), plain = new THREE.ShaderMaterial();
+    const root = new THREE.Group();
+    root.add(new THREE.Mesh(new THREE.BufferGeometry(), [walled, plain]));
+    withGameFog(root, uniforms, new WeakSet<THREE.Material>());
+    expect(walled.vertexShader).toContain('vGameFog');
+    expect(plain.vertexShader).not.toContain('vGameFog');
   });
 });
