@@ -1553,7 +1553,7 @@ describe('with the game\'s own clips', () => {
     expect(shaded).toBeGreaterThan(sky);
     expect(shader.fragmentShader).toContain('float gameSurfaceRoughness = material.roughness;');
     // The fog once, after all the light
-    expect(shader.fragmentShader.split('gl_FragColor.rgb * vGameFog.a')).toHaveSize(2);
+    expect(shader.fragmentShader.split('gl_FragColor.rgb * vGameFogThrough')).toHaveSize(2);
     expect(await scene.court(triangle)).toBeTrue();
     expect(['game-stars', 'game-stream', 'forge-lights'].map(name => draw(0).scene.getObjectByName(name))).toEqual([undefined, undefined, undefined]);
     scene.dispose();
