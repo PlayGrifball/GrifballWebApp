@@ -80,6 +80,12 @@ export interface GameSystem {
   scaleY?: GameFunction;
   sprite?: [number, number, number, number];
   billboard?: 'velocity' | 'camera' | 'marker';
+  /** Where a per-unit emitter's particles start round its path (a disc of `radius` units) and the cone they leave in (degrees about the up). */
+  spray?: { radius: number, angle: number };
+  /** The particle's turn: a number of turns, or a function of its random number. */
+  rotation?: number | GameFunction;
+  /** The camera's fade, in units: in from the near cutoff over its range, out from the far range to the far cutoff. */
+  fades?: { nearCutoff: number, nearRange: number, farRange: number, farCutoff: number };
   model?: 'sphere';
   intensity: GameFunction;
   alpha: GameFunction;
@@ -288,6 +294,11 @@ export function gameBeams(THREE: Three, beams: GameBeams, load: (url: string) =>
       const system = byName.get(name);
       if (system) updates.push(sphereOf(THREE, system, up, along, picture, color, additive, group, disposables, beams.loop, unit, exposure));
     }
+    // The sprites: the sparks the head sheds, its flash, the glows riding it
+    for (const system of beams.systems) {
+      if (system.billboard === 'camera' || system.billboard === 'marker')
+        updates.push(spritesOf(THREE, system, up, along, picture, color, additive, group, disposables, beams.loop, unit));
+    }
   }
 
   // Every frame: the effect at the clock's time, as its first piece is drawn
@@ -404,5 +415,153 @@ function sphereOf(THREE: Three, system: GameSystem, up: Vector3, along: Along, p
     material.uniforms['seconds'].value = now.at;
     material.uniforms['intensity'].value = gameFunction(system.intensity, inputs) * (pixel['exposed'] ? exposure : 1);
     material.uniforms['opacity'].value = gameFunction(system.alpha, inputs);
+  };
+}
+
+/** A sprite of the effect alive at a moment: units up the effect from the marker, its offset across (units, in the
+ * effect's frame: x up, y and z across), its age 0..1 and seconds alive, its random number. */
+export interface Sprite { up: number, across: [number, number], age: number, seconds: number, random: number, emitter: number }
+
+/**
+ * A sprite system's particles alive at `seconds` (pure): an emitter of `count` particles sends them at the start of
+ * "main", riding the path with the system age (the glows on the head, the flash at its start); a per-unit emitter
+ * sheds them as it travels the path, each from a disc of the spray's radius round it, leaving in the spray's cone at
+ * its speed (the sparks).
+ */
+export function spritesAlive(system: GameSystem, seconds: number, loop: { main: number, delay: number }): Sprite[] {
+  const period = loop.main + loop.delay;
+  const now = effectTime(seconds, loop);
+  const out: Sprite[] = [];
+  const [from, to] = system.path;
+  for (const cycle of [now.cycle - 1, now.cycle]) {
+    const start = cycle * period;
+    system.emitters.forEach((emitter, e) => {
+      if (emitter.count) {
+        for (let n = 0; n < emitter.count; n++) {
+          const random = hash(cycle, e, n);
+          const alive = seconds - start;
+          const lifespan = gameFunction(system.lifespan, { age: 0, system: 0, random });
+          if (alive < 0 || alive >= lifespan) continue;
+          const riding = Math.min(1, alive / loop.main);
+          out.push({ up: from + (to - from) * riding, across: [0, 0], age: alive / lifespan, seconds: alive, random, emitter: e });
+        }
+        return;
+      }
+      if (!emitter.perUnit || to === from) return;
+      const total = Math.floor(Math.abs(to - from) * emitter.perUnit);
+      for (let n = 0; n < total; n++) {
+        const born = start + (n / total) * loop.main;
+        const alive = seconds - born;
+        if (alive < 0) break;
+        const random = hash(cycle, e, n);
+        const lifespan = gameFunction(system.lifespan, { age: 0, system: 0, random: hash(cycle, e, n, 1) });
+        if (alive >= lifespan) continue;
+        const speed = system.speed ? gameFunction(system.speed, { age: 0, system: 0, random: hash(cycle, e, n, 2) }) : 0;
+        const spray = system.spray ?? { radius: 0, angle: 0 };
+        const r = spray.radius * Math.sqrt(hash(cycle, e, n, 3)), at = hash(cycle, e, n, 4) * 2 * Math.PI;
+        const tilt = hash(cycle, e, n, 5) * spray.angle * Math.PI / 180, turn = hash(cycle, e, n, 6) * 2 * Math.PI;
+        const travel = speed * alive;
+        out.push({
+          up: from + (to - from) * (n / total) + Math.cos(tilt) * travel,
+          across: [r * Math.cos(at) + Math.sin(tilt) * Math.cos(turn) * travel, r * Math.sin(at) + Math.sin(tilt) * Math.sin(turn) * travel],
+          age: alive / lifespan, seconds: alive, random, emitter: e,
+        });
+      }
+    });
+  }
+  return out;
+}
+
+const SPRITE_VERTEX = /* glsl */ `
+attribute vec3 center;
+attribute vec4 shape;    // half width, half height, rotation (turns), unused
+attribute vec4 tint;     // rgb (color x intensity), alpha
+uniform vec3 axis;       // the effect's up
+uniform float flat;      // 1: lying across the up (the marker's plane), 0: facing the camera
+varying vec2 vUv;
+varying vec4 vTint;
+void main() {
+  float a = shape.z * 6.28318530718;
+  vec2 corner = position.xy * shape.xy;
+  corner = vec2(corner.x * cos(a) - corner.y * sin(a), corner.x * sin(a) + corner.y * cos(a));
+  vec3 up = normalize(axis);
+  vec3 side = normalize(abs(up.y) < 0.99 ? cross(up, vec3(0.0, 1.0, 0.0)) : cross(up, vec3(1.0, 0.0, 0.0)));
+  vec3 other = cross(up, side);
+  vec4 view = viewMatrix * vec4(center, 1.0);
+  if (flat > 0.5) view = viewMatrix * vec4(center + side * corner.x + other * corner.y, 1.0);
+  else view.xy += corner;
+  gl_Position = projectionMatrix * view;
+  vUv = uv;
+  vTint = tint;
+}`;
+
+/** The generic particle pixel shader with one base picture: its color (or its red, for a red-only picture) times the tint. */
+export const SPRITE_FRAGMENT = /* glsl */ `
+uniform sampler2D base;
+uniform float redOnly;
+varying vec2 vUv;
+varying vec4 vTint;
+void main() {
+  vec4 c = texture2D(base, vUv);
+  vec4 picked = redOnly > 0.5 ? vec4(c.rrr, c.r) : c;
+  gl_FragColor = vec4(picked.rgb * vTint.rgb, clamp(picked.a * vTint.a, 0.0, 1.0));
+}`;
+
+/** A particle's turn: the system's number of turns, or its function of the particle. */
+const turnsOf = (system: GameSystem, inputs: Inputs): number => {
+  if (typeof system.rotation === 'number') return system.rotation;
+  return system.rotation ? gameFunction(system.rotation, inputs) : 0;
+};
+
+/** A sprite system (the sparks PS6, the flash PS5, the glows PS8-PS14): its particles as instances of one quad. */
+function spritesOf(THREE: Three, system: GameSystem, up: Vector3, along: Along, picture: (name: string) => Texture, color: (name: string) => InstanceType<Three['Color']>,
+  additive: Additive, group: InstanceType<Three['Group']>, disposables: { dispose(): void }[], loop: { main: number, delay: number }, unit: number) {
+  const most = system.emitters.reduce((n, e) => n + (e.count ?? Math.ceil(Math.abs(system.path[1] - system.path[0]) * (e.perUnit ?? 0))), 0) + 1;
+  const quad = new THREE.PlaneGeometry(2, 2);
+  const geometry = new THREE.InstancedBufferGeometry();
+  geometry.index = quad.index;
+  geometry.setAttribute('position', quad.getAttribute('position'));
+  geometry.setAttribute('uv', quad.getAttribute('uv'));
+  const center = new THREE.InstancedBufferAttribute(new Float32Array(most * 3), 3);
+  const shape = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4);
+  const tint = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4);
+  geometry.setAttribute('center', center);
+  geometry.setAttribute('shape', shape);
+  geometry.setAttribute('tint', tint);
+  geometry.instanceCount = 0;
+  const pixel = system.pixel as { base?: string, red?: boolean };
+  const material = new THREE.ShaderMaterial({
+    vertexShader: SPRITE_VERTEX, fragmentShader: SPRITE_FRAGMENT, ...additive,
+    uniforms: {
+      base: { value: picture(pixel.base ?? 'spark') }, redOnly: { value: pixel.red ? 1 : 0 },
+      axis: { value: up.clone() }, flat: { value: system.billboard === 'marker' ? 1 : 0 },
+    },
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = `game-beam-${system.name}`;
+  mesh.frustumCulled = false;
+  group.add(mesh);
+  disposables.push(quad, geometry, material);
+  const side = new THREE.Vector3(), other = new THREE.Vector3(), at = new THREE.Vector3();
+  side.crossVectors(up, Math.abs(up.y) < 0.99 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0)).normalize();
+  other.crossVectors(up, side);
+  const [, , spriteWidth, spriteHeight] = system.sprite ?? [-1, -1, 2, 2];
+  return (seconds: number) => {
+    const now = effectTime(seconds, loop);
+    const live = spritesAlive(system, seconds, loop).slice(0, most);
+    live.forEach((p, i) => {
+      const inputs = { age: p.age, system: now.system, random: p.random };
+      along(p.up, at).addScaledVector(side, p.across[0] * unit).addScaledVector(other, p.across[1] * unit);
+      center.setXYZ(i, at.x, at.y, at.z);
+      const size = gameFunction(system.size, inputs) * (system.scale ? gameFunction(system.scale, inputs) : 1);
+      const scaleX = system.scaleX ? gameFunction(system.scaleX, inputs) : 1;
+      const scaleY = system.scaleY ? gameFunction(system.scaleY, inputs) : 1;
+      const turns = turnsOf(system, inputs);
+      shape.setXYZW(i, size * scaleX * (spriteWidth / 2) * unit, size * scaleY * (spriteHeight / 2) * unit, turns, 0);
+      const c = color(system.emitters[p.emitter].color).multiplyScalar(gameFunction(system.intensity, inputs));
+      tint.setXYZW(i, c.r, c.g, c.b, saturate(gameFunction(system.alpha, inputs)));
+    });
+    geometry.instanceCount = live.length;
+    center.needsUpdate = shape.needsUpdate = tint.needsUpdate = true;
   };
 }

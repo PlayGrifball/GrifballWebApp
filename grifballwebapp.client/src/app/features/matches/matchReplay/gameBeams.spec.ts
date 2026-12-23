@@ -1,4 +1,4 @@
-import { columnStreaks, effectTime, emitterUp, GameBeams, gameBeams, gameFunction, GameFunction, GameSystem, hash, readGameBeams } from './gameBeams';
+import { columnStreaks, effectTime, emitterUp, GameBeams, gameBeams, gameFunction, GameFunction, GameSystem, hash, readGameBeams, spritesAlive } from './gameBeams';
 
 describe('gameBeams', () => {
   const loop = { main: 4, delay: 4 };
@@ -159,5 +159,42 @@ describe('gameBeams', () => {
     const column3 = built.group.getObjectByName('game-beam-column') as InstanceType<typeof THREE.Mesh>;
     expect((column3.geometry as InstanceType<typeof THREE.InstancedBufferGeometry>).instanceCount).toBeGreaterThan(0);
     built.dispose();
+  });
+
+  const glow: GameSystem = {
+    name: 'glow11', space: 'local', path: [0, 80], billboard: 'camera', emitters: [{ color: 'override1', count: 1 }],
+    lifespan: constant(4), size: constant(6), intensity: constant(1), alpha: constant(1), rotation: 0.25, pixel: { base: 'glow11' },
+  };
+  const sparks: GameSystem = {
+    name: 'sparks', space: 'world', path: [0, 80], billboard: 'camera', emitters: [{ color: 'override2', perUnit: 12 }],
+    speed: ranged(0.25, 0.5), spray: { radius: 0.34, angle: 90 }, lifespan: ranged(1, 1.5), size: ranged(0.02, 0.05),
+    intensity: constant(15), alpha: constant(1), rotation: ranged(0, 0.1), pixel: { base: 'spark', red: true },
+  };
+
+  it('rides a glow on the head for the 4 s of "main", and sheds the sparks along the path as the head passes', () => {
+    const [riding] = spritesAlive(glow, 1, loop);
+    expect([riding.up, riding.age, riding.across]).toEqual([20, 0.25, [0, 0]]);
+    expect(spritesAlive(glow, 5, loop)).toEqual([]);
+
+    // 1 s in, the head is 20 units up: 12 a unit shed below it, those older than their 1..1.5 s gone
+    const shed = spritesAlive(sparks, 1, loop);
+    expect(shed.length).toBeGreaterThan(0);
+    expect(shed.every(p => p.up <= 20 + 0.5 && p.seconds <= 1.5 && Math.hypot(...p.across) <= 0.34 + 0.5)).toBeTrue();
+    // None from an emitter with neither a count nor a rate per unit, nor from a path of no length
+    expect(spritesAlive({ ...sparks, emitters: [{ color: 'override2' }] }, 1, loop)).toEqual([]);
+    expect(spritesAlive({ ...sparks, path: [5, 5] }, 1, loop)).toEqual([]);
+  });
+
+  it('draws the sprite systems facing the camera, or across the up for the marker\'s, through their pictures', async () => {
+    const THREE = await import('three');
+    const flash: GameSystem = { ...glow, name: 'flash', path: [0, 0], billboard: 'marker', lifespan: constant(1), rotation: ranged(0, 1), pixel: { base: 'spark', red: true } };
+    const beams = gameBeams(THREE, { ...readGameBeams(environment) as GameBeams, systems: [glow, sparks, flash] }, () => new THREE.Texture(), () => 1);
+
+    const meshes = ['glow11', 'sparks', 'flash'].map(name => beams.group.getObjectByName(`game-beam-${name}`) as InstanceType<typeof THREE.Mesh>);
+    const materials = meshes.map(m => m.material as InstanceType<typeof THREE.ShaderMaterial>);
+    expect(materials.map(m => [m.uniforms['flat'].value, m.uniforms['redOnly'].value])).toEqual([[0, 0], [0, 1], [1, 1]]);
+    expect(meshes.map(m => (m.geometry as InstanceType<typeof THREE.InstancedBufferGeometry>).instanceCount)).toEqual([1, jasmine.any(Number), 1]);
+    expect((meshes[1].geometry as InstanceType<typeof THREE.InstancedBufferGeometry>).instanceCount).toBeGreaterThan(0);
+    beams.dispose();
   });
 });
