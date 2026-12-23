@@ -95,6 +95,43 @@ public class ModeInfosTests : SqliteContextFixture
     }
 
     [Test]
+    public async Task RunAsync_Should_AskAgainAfterTheRetry_When_TheServiceStillNamesNoMode()
+    {
+        // No answer at all, then an answer with no name: unread both times, the second on the row the first made
+        await AddMatchAsync(Asset, Version);
+        _halo.HIUGCDiscoveryGetUgcGameVariant(Asset.ToString(), Version.ToString())
+            .Returns(new HaloApiResultContainer<HaloMode, HaloApiErrorContainer>(null!, null!),
+                new HaloApiResultContainer<HaloMode, HaloApiErrorContainer>(new HaloMode { AssetId = Asset, VersionId = Version, PublicName = " " }, null!));
+
+        var first = await Source().RunAsync();
+        var firstError = (await Context.ModeInfos.AsNoTracking().SingleAsync()).Error;
+        var tooSoon = await Source().RunAsync();
+        _time.Advance(ModeInfoSource.RetryAfter);
+        var second = await Source().RunAsync();
+
+        var info = await Context.ModeInfos.AsNoTracking().SingleAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((first.Failed, tooSoon.Failed, second.Failed), Is.EqualTo((1, 0, 1)));
+            Assert.That(firstError, Does.StartWith("the game mode service answered nothing"));
+            Assert.That((info.Name, info.Error), Is.EqualTo(((string?)null, (string?)"the game mode service named no game mode")));
+        }
+    }
+
+    [Test]
+    public async Task RunAsync_Should_StopTheRun_KeepingNothing_When_HaloSaysToWaitForTheLatestVersion()
+    {
+        await AddMatchAsync(Asset, Version);
+        _halo.HIUGCDiscoveryGetUgcGameVariant(Asset.ToString(), Version.ToString()).Returns(Found(Version));
+        _halo.HIUGCDiscoveryGetUgcGameVariantWithoutVersion(Asset.ToString())
+            .Returns(new HaloApiResultContainer<HaloMode, HaloApiErrorContainer>(null!, new HaloApiErrorContainer { Code = 429, Message = "{}" }));
+
+        var report = await Source().RunAsync();
+
+        Assert.That((report.Throttled, report.Read, await Context.ModeInfos.CountAsync()), Is.EqualTo((true, 0, 0)));
+    }
+
+    [Test]
     public void Report_Should_SayWhatTheRunReadOfTheGameModes_AfterTheMaps()
     {
         var maps = new UgcInfosReport { Read = 1 };
