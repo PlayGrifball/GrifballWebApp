@@ -7,6 +7,9 @@
  * grime). A port of Ekur's Halo Infinite Shader node groups (the add-on's src/nodes: hims, color_mixer, infinite_color,
  * infinite_matts, infinite_masking_sorter*, emission, detail_normals, norm_normalize, normal_map_combine_orientation,
  * layer, better_uv_scaling, roughness_math), patched into a MeshStandardMaterial so three.js lights it as any other.
+ *
+ * A court's Forge block is drawn by another road (`forge` below): the game's own Forge layered shader, read from its
+ * bytecode, not Ekur's graph. The armor's shader is another one, not read: a Spartan keeps the port of Ekur's.
  */
 import type { AppLog } from '@core/telemetry/appLog';
 import { closeOnUpload } from './spartanModel';
@@ -34,6 +37,9 @@ export interface CoatingZone {
   roughness: number; roughnessBlack: number; roughnessWhite: number; metallic: number;
   scratchColor: number[]; scratchMetallic: number; scratchRoughness: number;
   emissive: number;
+  /** The game's own fields a Forge block's shader reads, where the file carries them (left out: the shader's defaults). */
+  ior?: number; albedoTintSpec?: number; scratchIor?: number; scratchAlbedoTintSpec?: number;
+  layerOpacity?: number; colorBlend?: boolean; normalBlend?: boolean;
 }
 
 /** The extension as the render service writes it (blender/coating.py add_coatings). */
@@ -49,7 +55,16 @@ export interface CoatingExtension {
   ao: number;
   detailNormals: boolean;
   zones: (CoatingZone | null)[];
+  /** A Forge block's scratch_clip and grunge_clip (0..255: how sharp the ASG picture's scratches and grime cut in); left out: 255. */
+  scratchClip?: number; grungeClip?: number;
 }
+
+/**
+ * A Forge block's roughness as the game's shader works it out: pattern blue x rm_white + rm_black (shbc 1172209746,
+ * %949..%955: exact). That the two registers hold the swatch's roughness_white and roughness_black as they are is
+ * inferred (the CPU's fill is not read): until that is measured the range stays between black and white, as before.
+ */
+export const FORGE_ROUGHNESS_REGISTERS = false;
 
 export const coatingDeclarations = /* glsl */ `
 uniform sampler2D cAsg, cMask0, cMask1, cBaseNormal;
@@ -62,6 +77,10 @@ uniform vec4 cScale[${ZONES}];
 uniform vec3 cTop[${ZONES}], cMid[${ZONES}], cBot[${ZONES}], cScratchColor[${ZONES}];
 uniform vec4 cSpec[${ZONES}];  // roughness, roughness black, roughness white, metallic
 uniform vec4 cExtra[${ZONES}]; // scratch metallic, scratch roughness, emissive amount, on
+uniform float cForge;          // 1: a court's Forge block, drawn as the game's Forge layered shader does
+uniform vec2 cClip;            // scratch_clip, grunge_clip, each / 255
+uniform vec4 cForgeSlot[${ZONES}];    // forge_layer_opacity, ior, albedo tint spec, normal_blend
+uniform vec4 cForgeScratch[${ZONES}]; // scratch ior, scratch albedo tint spec, color_blend, roughness: 1 = the registers' sum
 
 // better_uv_scaling: the part's UV0 (Blender's orientation, v up) scaled by its texel density and the swatch's own
 // scale, moved by the material offset
@@ -99,7 +118,10 @@ vec3 coatingCombined(vec3 base, vec3 detail) {
 
 // normal: the part's and its swatches' as one, in one UV set's frame; base and detail: each apart, for a part whose
 // swatches repeat over another set (each then turns in its own set's frame)
-struct Coating { vec3 color; float roughness; float metallic; float emissive; vec3 normal; float ao; vec3 base; vec3 detail; };
+// glow: what it lights by itself; ao: the part's occlusion as the albedo takes it (a Spartan's), light: as the lights do (a
+// Forge block's); xy: a Forge block's swatch normals summed, in the frame of the set they repeat over; f0, tint: its
+// specular at a right angle before metal, and how much of the albedo tints it
+struct Coating { vec3 color; float roughness; float metallic; vec3 glow; vec3 normal; float ao; vec3 base; vec3 detail; float light; vec2 xy; float f0; float tint; };
 
 // uv: the part's own set as glTF holds it (v down), which its own pictures are read with as they are; tiles: the set its
 // swatches repeat over (the same, but for a Forge block: its UV0, beside its pictures' UV1)
@@ -147,7 +169,67 @@ Coating coating(vec2 uv, vec2 tiles) {
   vec3 base = coatingNormalized(texture2D(cBaseNormal, uv).rgb);
   vec3 detail = coatingNormalized(n);
   vec3 normal = mix(base, coatingCombined(base, detail), cGlobal.w);
-  return Coating(c, r, m, e, normal, pow(max(asg.r, 1e-4), cGlobal.z), base, mix(vec3(0.5, 0.5, 1.0), detail, cGlobal.w));
+  return Coating(c, r, m, c * e, normal, pow(max(asg.r, 1e-4), cGlobal.z), base, mix(vec3(0.5, 0.5, 1.0), detail, cGlobal.w), 1.0, vec2(0.0), 0.04, 0.0);
+}
+
+// A normal map's color as the x and y the game's shader adds up (its green flipped, as coatingNormalized's)
+vec2 forgeXy(vec3 c) {
+  return vec2(c.r * 2.0 - 1.0, 1.0 - 2.0 * c.g);
+}
+
+// Halo Infinite's Forge layered shader (shdv -611533125; its gbuffer pixel shader shbc 1172209746, and the one of its
+// emissive template, shdv -803605551 shbc -610329488): four slots and grime. Slot 0 is the base; slots 1..3 lie where
+// the block's mask picture's red, green and blue are. Every slot's share is its pattern's GREEN x its layer opacity
+// (x its mask); a slot's color, roughness, metal and specular go over the last by that share, its normal's x and y are
+// added by it (normal_blend on: the shader's default) and its scratches cut in by share x the ASG picture's scratch
+// mask. Grime comes last, read through the block's OWN set (not the one the swatches repeat over), its normal added.
+Coating forge(vec2 uv, vec2 tiles) {
+  vec2 blender = vec2(tiles.x, 1.0 - tiles.y);
+  vec3 asg = texture2D(cAsg, uv).rgb;
+  vec3 mask = texture2D(cMask0, uv).rgb;
+  float scratchMask = clamp((asg.g - 1.0 + cGlobal.y) / cClip.x, 0.0, 1.0);
+  float grungeMask = clamp((asg.b - 1.0 + cGlobal.x) / cClip.y, 0.0, 1.0);
+  vec3 c = vec3(0.0);
+  vec2 n = vec2(0.0);
+  float r = 0.0, m = 0.0, f = 0.0, t = 0.0, e = 0.0, scratched = 0.0;
+  for (int k = 0; k < 4; k++) {
+    vec4 g = swatch(cGradients, swatchUv(blender, cScale[k].xy), cLayers[k].x);
+    vec2 d = forgeXy(swatch(cNormals, swatchUv(blender, cScale[k].zw), cLayers[k].y).rgb) * cGlobal.w;
+    float share = g.g * cForgeSlot[k].x * cExtra[k].w * (k == 0 ? 1.0 : mask[max(k - 1, 0)]);
+    vec3 ramp = coatingRamp(g.r, cTop[k], cMid[k], cBot[k]);
+    float range = mix(mix(cSpec[k].y, cSpec[k].z, g.b), g.b * cSpec[k].z + cSpec[k].y, cForgeScratch[k].w);
+    float rough = range * (cSpec[k].x / 4.0);
+    if (k == 0) {
+      c = ramp * share * cForgeScratch[k].z;
+      n = d * share;
+      r = rough * share; m = cSpec[k].w * share; f = cForgeSlot[k].y * share; t = cForgeSlot[k].z * share;
+    } else {
+      c = mix(c, ramp, share * cForgeScratch[k].z);
+      n = mix(mix(n, d, share), n + d * share, cForgeSlot[k].w);
+      r = mix(r, rough, share); m = mix(m, cSpec[k].w, share); f = mix(f, cForgeSlot[k].y, share); t = mix(t, cForgeSlot[k].z, share);
+    }
+    e += cExtra[k].z * share;
+    float s = clamp(share * scratchMask, 0.0, 1.0);
+    scratched = max(scratched, s);
+    r = mix(r, cExtra[k].y, s); m = mix(m, cExtra[k].x, s); f = mix(f, cForgeScratch[k].x, s); t = mix(t, cForgeScratch[k].y, s);
+    c = mix(c, cScratchColor[k], s);
+  }
+  // A scratch's normal is the slope of the ASG picture's scratches on screen
+  n = mix(n, vec2(dFdx(asg.g), dFdy(asg.g)), scratched);
+  // Grime: through the block's own set, about its middle (the game scales it by the placed object's scales, which the file does not carry)
+  vec2 own = vec2(uv.x, 1.0 - uv.y);
+  vec4 gg = swatch(cGradients, swatchUv(own, cScale[7].xy), cLayers[7].x);
+  vec2 gd = forgeXy(swatch(cNormals, swatchUv(own, cScale[7].zw), cLayers[7].y).rgb) * cGlobal.w;
+  float grime = gg.g * grungeMask * cExtra[7].w;
+  r = mix(r, mix(mix(cSpec[7].y, cSpec[7].z, gg.b), gg.b * cSpec[7].z + cSpec[7].y, cForgeScratch[7].w), grime);
+  m = mix(m, cSpec[7].w, grime); f = mix(f, cForgeSlot[7].y, grime); t = mix(t, cForgeSlot[7].z, grime);
+  n += (gd + vec2(dFdx(asg.b), dFdy(asg.b))) * grime;
+  // The glow: the slots' amounts by their shares, off where scratched or under grime, in the color before the grime
+  vec3 glow = c * e * (1.0 - scratchMask) * (1.0 - grime);
+  c = mix(c, coatingRamp(gg.r, cTop[7], cMid[7], cBot[7]), grime);
+  vec3 base = coatingNormalized(texture2D(cBaseNormal, uv).rgb);
+  // The occlusion is the lights' (the game writes it to its own channel), never the albedo's
+  return Coating(c, clamp(r, 0.0, 1.0), clamp(m, 0.0, 1.0), glow, base, 1.0, base, vec3(0.5, 0.5, 1.0), asg.r, n, f, t);
 }
 `;
 
@@ -158,7 +240,18 @@ Coating coating(vec2 uv, vec2 tiles) {
  * part's normal is turned by its own set's frame, and the swatches' by the frame of the set they repeat over, about it.
  */
 export const coatingNormal = /* glsl */ `vec3 mapN = co.normal * 2.0 - 1.0;
-  if ( cFrames > 0.5 ) {
+  if ( cForge > 0.5 ) {
+    // The game's: the block's own normal map, turned by its own set's frame, then read in the frame of the set the
+    // swatches repeat over; the swatches' x and y added to it; z from what is left
+    vec3 own = normalize( tbn * ( co.base * 2.0 - 1.0 ) );
+    mat3 tiles = getTangentFrame( - vViewPosition, normal, vMapUv );
+    #if defined( DOUBLE_SIDED ) && ! defined( FLAT_SHADED )
+      tiles[0] *= faceDirection;
+      tiles[1] *= faceDirection;
+    #endif
+    vec2 xy = co.xy + vec2( dot( own, tiles[0] ), dot( own, tiles[1] ) );
+    normal = normalize( tiles[0] * xy.x + tiles[1] * xy.y + normal * sqrt( clamp( 1.0 - dot( xy, xy ), 0.0, 1.0 ) ) );
+  } else if ( cFrames > 0.5 ) {
     vec3 own = normalize( tbn * ( co.base * 2.0 - 1.0 ) );
     mat3 tiles = getTangentFrame( - vViewPosition, own, vMapUv );
     #if defined( DOUBLE_SIDED ) && ! defined( FLAT_SHADED )
@@ -170,15 +263,27 @@ export const coatingNormal = /* glsl */ `vec3 mapN = co.normal * 2.0 - 1.0;
     normal = normalize( tbn * mapN );
   }`;
 
+/** A sun's share of a surface's occlusion (the level's SSAO "Sun AO", dwsg -760765905: gameAo.ts). */
+export const FORGE_SUN_AO = '0.3';
+
 /** Patches a MeshStandardMaterial's shader to draw the coating: its color, roughness, metalness, normal and glow. */
 export const patchCoatingShader = (fragmentShader: string): string => fragmentShader
   .replace('#include <common>', `#include <common>\n${coatingDeclarations}`)
-  .replace('#include <map_fragment>', 'Coating co = coating(vNormalMapUv, vMapUv);\n  diffuseColor.rgb = co.color * co.ao;')
+  .replace('#include <map_fragment>', 'Coating co;\n  if (cForge > 0.5) co = forge(vNormalMapUv, vMapUv); else co = coating(vNormalMapUv, vMapUv);\n  diffuseColor.rgb = co.color * co.ao;')
   .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = co.roughness;')
   .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = co.metallic;')
   .replace('#include <normal_fragment_maps>', coatingNormal)
   // Beside the material's own glow (the theater's team tint), never in place of it
-  .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += co.color * co.emissive;');
+  .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += co.glow;')
+  // A Forge block's own occlusion, as the game's lights take it: the sky's light whole, a sun's by 0.3 (pvAoParams)
+  .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+  reflectedLight.indirectDiffuse *= co.light;
+  reflectedLight.directDiffuse *= 1.0 + ${FORGE_SUN_AO} * ( co.light - 1.0 );`);
+
+
+/** Whether a coating is a court's Forge block: the only one whose swatches repeat over another set than its own pictures'. */
+export const forgeBlock = (ext: Pick<CoatingExtension, 'texCoord' | 'swatchTexCoord'>): boolean =>
+  ext.swatchTexCoord !== undefined && ext.swatchTexCoord !== ext.texCoord;
 
 type Vec = number[] | undefined;
 const triple = (c: Vec): [number, number, number] => [c?.[0] ?? 0, c?.[1] ?? 0, c?.[2] ?? 0];
@@ -199,7 +304,12 @@ export const coatingUniforms = (
     cDensity: { value: new THREE.Vector2(...ext.density) },
     cOffset: { value: new THREE.Vector2(...ext.offset) },
     cGlobal: { value: new THREE.Vector4(ext.grime, ext.scratch, ext.ao, ext.detailNormals ? 1 : 0) },
-    cFrames: { value: ext.swatchTexCoord !== undefined && ext.swatchTexCoord !== ext.texCoord ? 1 : 0 },
+    cFrames: { value: forgeBlock(ext) ? 1 : 0 },
+    cForge: { value: forgeBlock(ext) ? 1 : 0 },
+    cClip: { value: new THREE.Vector2((ext.scratchClip ?? 255) / 255, (ext.grungeClip ?? 255) / 255) },
+    // The shader's defaults (shdv -611533125): layer opacity 1, ior 0.04, albedo tint spec 0, color and normal blend on
+    cForgeSlot: { value: each(z => new THREE.Vector4(z?.layerOpacity ?? 1, z?.ior ?? 0.04, z?.albedoTintSpec ?? 0, (z?.normalBlend ?? true) ? 1 : 0)) },
+    cForgeScratch: { value: each(z => new THREE.Vector4(z?.scratchIor ?? 0.04, z?.scratchAlbedoTintSpec ?? 0, (z?.colorBlend ?? true) ? 1 : 0, FORGE_ROUGHNESS_REGISTERS ? 1 : 0)) },
     cLayers: { value: each(z => new THREE.Vector2(layers.gradients.get(z?.gradient ?? -1) ?? 0, layers.normals.get(z?.normal ?? -1) ?? 0)) },
     cScale: { value: each(z => new THREE.Vector4(...(z?.gradientScale ?? [1, 1]), ...(z?.normalScale ?? [1, 1]))) },
     cTop: { value: each(z => new THREE.Vector3(...triple(z?.top))) },

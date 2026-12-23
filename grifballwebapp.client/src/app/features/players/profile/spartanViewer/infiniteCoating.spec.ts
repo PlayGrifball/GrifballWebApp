@@ -1,6 +1,6 @@
 import { webgl } from '@shared/testing/spartanModels';
 import { releaseModel } from './spartanScene';
-import { applyInfiniteCoatings, arraySide, coatingNormal, CoatingExtension, CoatingZone, INFINITE_COATING_EXTENSION, patchCoatingShader, pictureArray, SWATCH_SIDE, ZONES } from './infiniteCoating';
+import { applyInfiniteCoatings, arraySide, coatingDeclarations, coatingNormal, CoatingExtension, CoatingZone, FORGE_ROUGHNESS_REGISTERS, forgeBlock, INFINITE_COATING_EXTENSION, patchCoatingShader, pictureArray, SWATCH_SIDE, ZONES } from './infiniteCoating';
 
 describe('applyInfiniteCoatings', () => {
   const zone = (gradient: number, normal: number, changes: Partial<CoatingZone> = {}): CoatingZone => ({
@@ -179,7 +179,7 @@ describe('applyInfiniteCoatings', () => {
     material.onBeforeCompile(shader as never, undefined as never);
 
     expect(shader.uniforms['cGradients']).toBe(uniformsOf(material)['cGradients']);
-    expect(shader.fragmentShader).toContain('Coating co = coating(vNormalMapUv, vMapUv);');
+    expect(shader.fragmentShader).toContain('co = coating(vNormalMapUv, vMapUv);');
     expect(material.customProgramCacheKey()).toBe(INFINITE_COATING_EXTENSION);
     // Without its swatches' normal maps: the part's own alone
     expect((uniformsOf(material)['cGlobal'].value as { w: number }).w).toBe(0);
@@ -201,7 +201,7 @@ describe('applyInfiniteCoatings', () => {
   it('keeps a material\'s own glow (the theater\'s team tint) beside the coating\'s', () => {
     const patched = patchCoatingShader('#include <emissivemap_fragment>');
 
-    expect(patched).toContain('totalEmissiveRadiance += co.color * co.emissive;');
+    expect(patched).toContain('totalEmissiveRadiance += co.glow;');
   });
 
   it('reads a part without its own normal map through the coating\'s UV set all the same', async () => {
@@ -280,7 +280,7 @@ describe('applyInfiniteCoatings', () => {
     const patched = patchCoatingShader(chunks.map(c => `#include <${c}>`).join('\n'));
 
     expect(chunks.filter(c => patched.includes(`#include <${c}>`))).toEqual(['common']);
-    expect(patched).toContain('Coating co = coating(vNormalMapUv, vMapUv);');
+    expect(patched).toContain('if (cForge > 0.5) co = forge(vNormalMapUv, vMapUv); else co = coating(vNormalMapUv, vMapUv);');
     // One set: the part's normal and its swatches' as one, in that set's frame. Two (a Forge block): the part's in its
     // own set's frame, the swatches' in the frame of the set they repeat over, about the part's normal
     expect(patched).toContain(coatingNormal);
@@ -288,6 +288,94 @@ describe('applyInfiniteCoatings', () => {
     expect(coatingNormal).toContain('vec3 own = normalize( tbn * ( co.base * 2.0 - 1.0 ) );');
     expect(coatingNormal).toContain('mat3 tiles = getTangentFrame( - vViewPosition, own, vMapUv );');
     expect(coatingNormal).toContain('normal = normalize( tiles * ( co.detail * 2.0 - 1.0 ) );');
+  });
+
+  describe('a court\'s Forge block, drawn as the game\'s Forge layered shader does', () => {
+    const block = (changes: Partial<CoatingExtension> = {}) => coating({ texCoord: 1, swatchTexCoord: 0, ...changes });
+    const numbers = (material: unknown, name: string) => (uniformsOf(material)[name].value as { toArray(): number[] }[]).map(v => v.toArray());
+
+    it('is the coating whose swatches repeat over another set than its own pictures\'', async () => {
+      expect([forgeBlock({ texCoord: 1, swatchTexCoord: 0 }), forgeBlock({ texCoord: 1, swatchTexCoord: 1 }), forgeBlock({ texCoord: 0 })]).toEqual([true, false, false]);
+      const forge = (material: unknown) => uniformsOf(material)['cForge'].value as number;
+      expect([forge((await setup(coating())).coated.material), forge((await setup(block())).coated.material)]).toEqual([0, 1]);
+    });
+
+    it('takes the shader\'s own defaults for what an older file does not carry', async () => {
+      const { coated } = await setup(block());
+
+      // layer opacity 1, ior 0.04, albedo tint spec 0, normal blend on; scratch ior 0.04, tint 0, color blend on
+      expect(numbers(coated.material, 'cForgeSlot')[0]).toEqual([1, 0.04, 0, 1]);
+      expect(numbers(coated.material, 'cForgeScratch')[0]).toEqual([0.04, 0, 1, FORGE_ROUGHNESS_REGISTERS ? 1 : 0]);
+      // scratch_clip and grunge_clip 255: the ASG picture's scratches and grime cut in over its whole range
+      expect((uniformsOf(coated.material)['cClip'].value as { toArray(): number[] }).toArray()).toEqual([1, 1]);
+    });
+
+    it('reads the game\'s fields where the file carries them', async () => {
+      const zones = [zone(4, 5, { ior: 0, albedoTintSpec: 0.5, scratchIor: 0.02, scratchAlbedoTintSpec: 0.25, layerOpacity: 0.75, colorBlend: false, normalBlend: false }), null, null, null, null, null, null, zone(8, 9)];
+      const { coated } = await setup(block({ zones, scratchClip: 51, grungeClip: 102 }));
+
+      expect(numbers(coated.material, 'cForgeSlot')[0]).toEqual([0.75, 0, 0.5, 0]);
+      expect(numbers(coated.material, 'cForgeScratch')[0].slice(0, 3)).toEqual([0.02, 0.25, 0]);
+      expect((uniformsOf(coated.material)['cClip'].value as { toArray(): number[] }).toArray()).toEqual([0.2, 0.4]);
+    });
+
+    it('layers the slots by their pattern\'s green, their layer opacity and their mask, the base by the first two', () => {
+      expect(coatingDeclarations).toContain('float share = g.g * cForgeSlot[k].x * cExtra[k].w * (k == 0 ? 1.0 : mask[max(k - 1, 0)]);');
+    });
+
+    it('adds a slot\'s normal to the last, or goes over it where its normal blend is off', () => {
+      expect(coatingDeclarations).toContain('n = mix(mix(n, d, share), n + d * share, cForgeSlot[k].w);');
+    });
+
+    it('cuts the scratches and the grime in by their amounts over their clips', () => {
+      expect(coatingDeclarations).toContain('float scratchMask = clamp((asg.g - 1.0 + cGlobal.y) / cClip.x, 0.0, 1.0);');
+      expect(coatingDeclarations).toContain('float grungeMask = clamp((asg.b - 1.0 + cGlobal.x) / cClip.y, 0.0, 1.0);');
+    });
+
+    it('reads the grime through the block\'s own set, not the one its swatches repeat over, and adds its normal', () => {
+      expect(coatingDeclarations).toContain('vec2 own = vec2(uv.x, 1.0 - uv.y);');
+      expect(coatingDeclarations).toContain('vec4 gg = swatch(cGradients, swatchUv(own, cScale[7].xy), cLayers[7].x);');
+      expect(coatingDeclarations).toContain('n += (gd + vec2(dFdx(asg.b), dFdy(asg.b))) * grime;');
+    });
+
+    it('glows by the slots\' amounts and shares, not where scratched or under grime', () => {
+      expect(coatingDeclarations).toContain('e += cExtra[k].z * share;');
+      expect(coatingDeclarations).toContain('vec3 glow = c * e * (1.0 - scratchMask) * (1.0 - grime);');
+    });
+
+    it('gives its occlusion to the lights, never to its albedo: the sky\'s light whole, a sun\'s by 0.3', () => {
+      const patched = patchCoatingShader('#include <aomap_fragment>');
+
+      expect(patched).toContain('#include <aomap_fragment>');
+      expect(patched).toContain('reflectedLight.indirectDiffuse *= co.light;');
+      expect(patched).toContain('reflectedLight.directDiffuse *= 1.0 + 0.3 * ( co.light - 1.0 );');
+      // A Spartan's part keeps its occlusion in its albedo, and its lights whole
+      expect(coatingDeclarations).toContain('mix(vec3(0.5, 0.5, 1.0), detail, cGlobal.w), 1.0, vec2(0.0), 0.04, 0.0);');
+    });
+
+    it('sums the swatches\' normals with the block\'s own in the frame of the set they repeat over', () => {
+      expect(coatingNormal).toContain('mat3 tiles = getTangentFrame( - vViewPosition, normal, vMapUv );');
+      expect(coatingNormal).toContain('vec2 xy = co.xy + vec2( dot( own, tiles[0] ), dot( own, tiles[1] ) );');
+    });
+
+    it('compiles, where the browser can draw WebGL', async () => {
+      if (!webgl) { pending('This browser has no WebGL.'); return; }
+      const { THREE, coated } = await setup(block());
+      const renderer = new THREE.WebGLRenderer({ canvas: document.createElement('canvas') });
+      let error = '';
+      renderer.debug.onShaderError = (gl, program, vertex, fragment) => { error = `${gl.getShaderInfoLog(vertex)} ${gl.getShaderInfoLog(fragment)}`; };
+      const geometry = new THREE.BufferGeometry();
+      for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['uv1', 2]] as const)
+        geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(size * 3), size));
+      const scene = new THREE.Scene();
+      scene.add(new THREE.Mesh(geometry, coated.material), new THREE.AmbientLight());
+
+      renderer.compile(scene, new THREE.PerspectiveCamera());
+      renderer.forceContextLoss();
+      renderer.dispose();
+
+      expect(error).toBe('');
+    });
   });
 
   // Draws with WebGL: the patched standard shader is compiled, and the context is given back
