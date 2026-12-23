@@ -1225,7 +1225,9 @@ describe('with the game\'s own clips', () => {
   /** Where the frames were drawn: the scene's target (null: the screen), and the game's display pass's, as drawn. */
   let frames: { scene: unknown, display: unknown }[] = [];
   /** The sky lights the graphics made: what lit each (the names of the scene's children), and whether it was freed. */
-  let skyLights: { texture: Texture, lit: string[], view: unknown, shadows: unknown, dispose: jasmine.Spy }[] = [];
+  let skyLights: { texture: Texture, lit: string[], view: unknown, shadows: unknown, disc: unknown, dispose: jasmine.Spy }[] = [];
+  /** The size of the sun's disc in the sky a scene shows, as its shader has it now. */
+  const discOf = (lit: Object3D) => ((lit.getObjectByName('game-sky') as Mesh | undefined)?.material as { uniforms?: Record<string, { value: unknown }> } | undefined)?.uniforms?.['sunDiskSize']?.value;
   /** Whether the graphics can draw a court's surroundings from a place in it (a reflection volume's). */
   let mirrors = true;
   /** The renderer's shadow maps, as the graphics made last have them. */
@@ -1247,7 +1249,7 @@ describe('with the game\'s own clips', () => {
         if (view && !mirrors) throw new Error('no cube targets');
         // What it draws: what shows of the scene, the lights aside
         const shown = lit.children.filter(child => child.visible && !(child as { isLight?: boolean }).isLight).map(child => child.name);
-        skyLights.push({ texture: new THREE.Texture(), lit: shown, view, shadows: shadowMap.autoUpdate, dispose: jasmine.createSpy('dispose') });
+        skyLights.push({ texture: new THREE.Texture(), lit: shown, view, shadows: shadowMap.autoUpdate, disc: discOf(lit), dispose: jasmine.createSpy('dispose') });
         return skyLights[skyLights.length - 1];
       },
       renderer: {
@@ -1405,6 +1407,9 @@ describe('with the game\'s own clips', () => {
     // The sun's shadow maps are not drawn again for it, and are for the frames after
     expect(skyLights[1].shadows).toBeFalse();
     expect(shadowMaps?.autoUpdate).toBeTrue();
+    // Nor is the sun's disc in it, which the sky shows again after
+    expect(skyLights[1].disc).toBe(0);
+    expect(discOf(drawn.scene)).toBe(1.5);
     // The scene's own surroundings stay the sky: the volume's cubemap is read by the materials, with its box in the scene's axes
     expect(drawn.scene.environment).toBe(skyLights[0].texture);
     expect(uniforms['gameVolumeMap'].value).toBe(skyLights[1].texture);

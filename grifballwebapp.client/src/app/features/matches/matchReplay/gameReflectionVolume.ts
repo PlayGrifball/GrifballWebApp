@@ -22,8 +22,9 @@
  * - that the game fits a volume's cubemap to its box (the patch's place is the evidence; the shader's code for it was
  *   not read), and that the two 1s are the box's reach up and down;
  * - what the cubemap holds: the court as it stands, drawn from the volume's place with its sky, its light bridges and
- *   its lights, without what moves (the code that fills it was not read), and without the atmospheric fog
+ *   its lights, without what moves (the code that fills it was not read), without the atmospheric fog
  *   (`GAME_VOLUME_FOG`): the game's fog is a pass over the finished frame, which a cubemap's drawing would not have;
+ *   and without the sun's disc (`GAME_VOLUME_SUN_DISC`);
  * - its roughness: three.js's prefiltered levels (the game's own filter was not read).
  *
  * OURS, not the game's: a surface is in the volume or out of it, with no blend at the box's faces (the court's floor
@@ -52,6 +53,12 @@ export interface GameReflectionVolume { readonly position: Triple, readonly min:
 export const GAME_VOLUME_REACH = GAME_SKY_REACH * SKY_VISIBILITY.depthNear;
 /** Inferred: whether the volume's cubemap is drawn through the atmospheric fog (see the top). */
 export const GAME_VOLUME_FOG = false;
+/**
+ * Inferred: whether the volume's cubemap holds the sun's disc. The sun is a light of the game's, whose highlight on the
+ * floor its sun shader draws; MEASURED: the game's patch is soft all through, where a cubemap with the disc in it
+ * shows a white core in the patch's middle. Its glare round the disc stays.
+ */
+export const GAME_VOLUME_SUN_DISC = false;
 /** The scene is drawn this many times with the court in it before the cubemap is: its pictures and shaders are the GPU's by then. */
 export const VOLUME_AFTER_FRAMES = 2;
 /** The volume's name in a lit material's program cache key (joinShader). */
