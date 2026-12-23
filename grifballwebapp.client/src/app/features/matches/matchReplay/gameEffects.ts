@@ -218,7 +218,7 @@ export function gameEffects(THREE: Three, effects: GameEffects, load: (url: stri
     const worldDown = new THREE.Vector3(0, -1, 0);
     const down: Triple = [worldDown.dot(up), worldDown.dot(across), worldDown.dot(third)];
     const origin = new THREE.Vector3(...placed.position);
-    // Sizes (and where particles start) in the effect's FX scale; how they move in the game's units
+    // Sizes (and where particles start) in the effect's FX scale; how they move, and how far they show, in the game's units
     const meters = unit;
     const sized = unit * placed.fxScale;
     const color = new THREE.Color(...(system.color === 'primary' ? placed.primary : placed.secondary));
@@ -253,9 +253,10 @@ export function gameEffects(THREE: Three, effects: GameEffects, load: (url: stri
     const eye = new THREE.Vector3();
     mesh.onBeforeRender = (_renderer, _scene, camera: Camera) => {
       camera.getWorldPosition(eye);
-      // Beyond the distance the game drops it at (its lod; INFERRED: in the effect's FX scale, as the game's pictures
-      // show the waterfall from far beyond its unscaled 20 units): nothing
-      if (eye.distanceTo(origin) / sized > system.lodDropDistance) {
+      // Beyond the distance the game drops it at (its lod, in the game's units: the FX scale sizes the effect, not how
+      // far it shows. MEASURED: the game's pictures show no steam from 57 to 76 units away; the streaks they show from
+      // there are another object, the map's energy stream, which the game draws to 200 units): nothing
+      if (eye.distanceTo(origin) / unit > system.lodDropDistance) {
         geometry.instanceCount = 0;
         return;
       }
@@ -265,7 +266,7 @@ export function gameEffects(THREE: Three, effects: GameEffects, load: (url: stri
         if (count >= most) break;
         const [x, y, z] = particle.at;
         where.copy(origin).addScaledVector(up, x * meters).addScaledVector(across, y * meters).addScaledVector(third, z * meters);
-        const fade = fadeAt(system.fades, where.distanceTo(eye) / sized);
+        const fade = fadeAt(system.fades, where.distanceTo(eye) / unit);
         const emitter = system.emitters[particle.emitter];
         const size = value(system.size, 1, particle.age, particle.seed, 20) * value(emitter.scale ?? system.scale, 1, particle.age, particle.seed, 21) * sized;
         const alpha = value(system.alpha, 1, particle.age, particle.seed, 22) * (system.alpha2 ?? 1) * fade;
