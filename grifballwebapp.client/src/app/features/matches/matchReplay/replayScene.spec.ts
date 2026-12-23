@@ -1300,6 +1300,43 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
+  /** The triangle wearing a baked material that glows 13 times its picture (KHR_materials_emissive_strength), as the render service writes a floor line. */
+  const glowing = (environment?: unknown): string => {
+    const gltf = JSON.parse(atob((environment ? withEnvironment(environment) : triangle).split(',')[1]));
+    gltf.extensionsUsed = [...(gltf.extensionsUsed ?? []), 'KHR_materials_emissive_strength'];
+    gltf.materials = [{ emissiveFactor: [1, 1, 1], extensions: { KHR_materials_emissive_strength: { emissiveStrength: 13 } } }];
+    gltf.meshes[0].primitives[0].material = 0;
+    return 'data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf));
+  };
+  const glowOf = (): number => {
+    const strengths: number[] = [];
+    named('real-court').traverse(o => { if ((o as Mesh).isMesh) strengths.push(((o as Mesh).material as unknown as { emissiveIntensity: number }).emissiveIntensity); });
+    return Math.max(...strengths);
+  };
+
+  it('draws the court\'s glow at the game\'s emissive amounts through the game\'s display, and holds it to its own color without it', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+
+    expect(await scene.court(glowing(gameSkyEnvironment))).toBeTrue();
+    expect(glowOf()).toBe(13);
+
+    // A court file without the game's grade table is lit by the room's own lights
+    expect(await scene.court(glowing())).toBeTrue();
+    expect(glowOf()).toBe(1);
+    scene.dispose();
+  });
+
+  it('holds the court\'s glow to its own color on a phone, which has no game display', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(400);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+
+    expect(await scene.court(glowing(gameSkyEnvironment))).toBeTrue();
+
+    expect(glowOf()).toBe(1);
+    scene.dispose();
+  });
+
   it('centers the sun\'s shadows on the court where it stands, not where the map file has it (its floor high above the file\'s 0)', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(1600);
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
@@ -1516,7 +1553,7 @@ describe('with the game\'s own clips', () => {
     expect(shaded).toBeGreaterThan(sky);
     expect(shader.fragmentShader).toContain('float gameSurfaceRoughness = material.roughness;');
     // The fog once, after all the light
-    expect(shader.fragmentShader.split('gl_FragColor.rgb * vGameFog.a')).toHaveSize(2);
+    expect(shader.fragmentShader.split('gl_FragColor.rgb * vGameFogThrough')).toHaveSize(2);
     expect(await scene.court(triangle)).toBeTrue();
     expect(['game-stars', 'game-stream', 'forge-lights'].map(name => draw(0).scene.getObjectByName(name))).toEqual([undefined, undefined, undefined]);
     scene.dispose();

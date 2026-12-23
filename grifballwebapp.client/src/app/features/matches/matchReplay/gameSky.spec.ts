@@ -1,6 +1,6 @@
 import { webgl } from '@shared/testing/spartanModels';
 import {
-  atmosphereTerms, ATMOSPHERE, BETA_O_PER_KM, BETA_R_PER_KM, buildSkyTables, gameSkyMesh, MIE_STRENGTH, readGameSky, SCATTERING,
+  atmosphereTerms, ATMOSPHERE, BETA_O_PER_KM, BETA_R_PER_KM, buildSkyTables, gameSkyMesh, MAP_SKY_FIELDS, mapField, MIE_STRENGTH, readGameSky, SCATTERING,
   SKY_EXPOSURE, sunDirection, sunInScene, TRANSMITTANCE_SIZE,
 } from './gameSky';
 
@@ -15,16 +15,40 @@ describe('gameSky', () => {
         rayleighAdditiveTintStrength: 0.02, mieMultipliedTint: [0.72, 0.66, 0.22], mieMultipliedTintStrength: 0.06,
       },
     },
-    mapLighting: { sunDirection: { yaw: 210, pitch: 35 }, skyRendering: { rayleighIntensity: 25 } },
+    // Its raw fields: 16 and 17 (skyRendering's "intensities") are the volumetric fog's ranges, 23, 24, 27 and 30 the sky's
+    mapLighting: {
+      sunDirection: { yaw: 210, pitch: 35 }, skyRendering: { rayleighIntensity: 25, mieIntensity: 100 },
+      fields: { 11: [25, 26, 28], 12: [8, 9], 16: 25, 17: 100, 23: 100, 24: 15, 27: 4, 30: 0.5 },
+    },
   };
 
   it('reads the level\'s atmosphere and the map\'s sky, the sun where the game puts it for the map\'s yaw and pitch', () => {
     const sky = readGameSky(environment)!;
 
     expect(sky.sunDiskSize).toBe(1.5);
-    expect(sky.rayleighStrength).toBe(25);
+    // The map's Rayleigh Scale, Mie Scale and Rayleigh Multiplied Tint Strength (fields 23, 24, 27: their bits 25, 26, 28 are set)
+    expect([sky.rayleighStrength, sky.mieStrength, sky.rayleigh.mulStrength]).toEqual([100, 15, 4]);
     expect(sky.rayleigh.mul).toEqual([0.27, 0.46, 0.51]);
+    // Its Mie Multiplied Tint Strength (field 30) is not flagged (bit 30): the level's stands
     expect(sky.mie.mulStrength).toBeCloseTo(0.06, 6);
+    expect(MAP_SKY_FIELDS.mieTintStrength).toEqual({ field: 30, bit: 30 });
+    const flagged = readGameSky({ ...environment, mapLighting: { ...environment.mapLighting, fields: { ...environment.mapLighting.fields, 11: [30] } } })!;
+    expect([flagged.rayleighStrength, flagged.mieStrength, flagged.rayleigh.mulStrength, flagged.mie.mulStrength]).toEqual([22, MIE_STRENGTH, 1, 0.5]);
+    // A field by its id and flag: null when its bit is not set, when it is no number, or when the file has no raw fields
+    expect(mapField(environment.mapLighting, 11, 25, 23)).toBe(100);
+    expect(mapField(environment.mapLighting, 11, 27, 23)).toBeNull();
+    expect(mapField({ fields: { 11: [25], 23: 'much' } }, 11, 25, 23)).toBeNull();
+    expect(mapField({ skyRendering: { rayleighIntensity: 25 } }, 11, 25, 23)).toBeNull();
+    expect(mapField(null, 11, 25, 23)).toBeNull();
+    // A newer file names them (skyRendering.rayleighScale, ...): the name is read before the raw field, under the same flag
+    const named = { ...environment.mapLighting, skyRendering: { rayleighScale: 90, mieScale: 12, rayleighTintStrength: 3, mieTintStrength: 0.2 } };
+    const newer = readGameSky({ ...environment, mapLighting: named })!;
+    expect([newer.rayleighStrength, newer.mieStrength, newer.rayleigh.mulStrength]).toEqual([90, 12, 3]);
+    expect(newer.mie.mulStrength).toBeCloseTo(0.06, 6);
+    expect(mapField(named, 11, 25, 23, 90)).toBe(90);
+    expect(mapField(named, 11, 27, 23, 90)).toBeNull();
+    // An older file's skyRendering.rayleighIntensity (field 16) is never the sky's strength
+    expect(readGameSky({ ...environment, mapLighting: { ...environment.mapLighting, fields: { 11: [], 12: [8, 9], 16: 25, 17: 100 } } })!.rayleighStrength).toBe(22);
     // The map's yaw is the dws sun's azimuth and its pitch the latitude modifier: 55 degrees up (90 - 35), as the
     // game's own code gives for 210 and 35 (its light direction (-0.28679, 0.49673, -0.81915), emulated)
     expect(sky.sun[0]).toBeCloseTo(0.28679, 5);
@@ -216,10 +240,11 @@ describe('gameSky', () => {
     const sky = gameSkyMesh(THREE, recording(), settings, 2);
 
     const material = sky.mesh.material as InstanceType<typeof THREE.ShaderMaterial>;
-    expect(material.uniforms['rayleighStrength'].value).toBe(25);
-    expect(material.uniforms['mieStrength'].value).toBe(MIE_STRENGTH);
-    // The map's Mie intensity where it has one, else the level's Mie scale
-    expect(readGameSky({ ...environment, mapLighting: { skyRendering: { mieIntensity: 100 } } })!.mieStrength).toBe(100);
+    expect(material.uniforms['rayleighStrength'].value).toBe(100);
+    expect(material.uniforms['mieStrength'].value).toBe(15);
+    expect(material.uniforms['rayleighMulStrength'].value).toBe(4);
+    // A file without the map's raw fields: the level's Mie scale (what it names the sky's "intensities" are the volumetric fog's ranges)
+    expect(readGameSky({ ...environment, mapLighting: { skyRendering: { mieIntensity: 100 } } })!.mieStrength).toBe(MIE_STRENGTH);
     expect(readGameSky({ dws: { atmosphere: { mieScale: 120 } } })!.mieStrength).toBe(120);
     expect(material.uniforms['exposure'].value).toBe(SKY_EXPOSURE);
     // The camera's exposure multiplies it as pvExposure does: 2 to it
