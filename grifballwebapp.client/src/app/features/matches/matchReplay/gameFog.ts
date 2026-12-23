@@ -1,4 +1,5 @@
-import { GAME_AXES } from './gameSky';
+import { readGameAmbient } from './gameAmbient';
+import { GAME_AXES, mapField, readGameSky } from './gameSky';
 import { joinShader } from './shaderPatch';
 
 type Three = typeof import('three');
@@ -8,13 +9,25 @@ type Mesh = InstanceType<Three['Mesh']>;
 type Triple = [number, number, number];
 
 /**
- * The game's atmospheric fog on opaque surfaces (its "Bruneton" fog), as the game's material vertex shader computes it
- * (shbc -1006103978, cbPerViewConstants SkyAtm.*; render README "Sky"): per vertex, the sky's own scattering tables
- * between the camera and the vertex, the map's Light & Atmosphere fog settings and the level's, then in the pixel
- * shader color x transmittance + inscatter, before the camera's exposure.
+ * The game's haze over everything it draws, as its "Screen Space Fog Pass" composes it (compute shader -717736853,
+ * cbPerViewConstants SkyAtm.*, run on every pixel after the sky is drawn: 0x141f657e0 draws "Sky Atmospheric", then
+ * calls the pass 0x140ac01b4):
+ *
+ *   color = color x T + pvExposure x light             T and light by red, green and blue
+ *
+ * of two fogs. The atmospheric ("Bruneton") fog: the sky's own two tables (the pass and the sky read the same pair,
+ * 0x144e619f8 and 0x144d647b8) between the camera and the pixel, with the map's Light & Atmosphere fog settings and the
+ * level's. And the volumetric fog, a thin gray haze between its near and far range from the camera (VOLUME_FOG).
+ * Here per vertex (the game's forward shaders do the same, shbc -1006103978), by pixel on the sky. Not ported: the
+ * pass's dither (a blue noise of +-1/1020 on the light), and the level's old height fog (its intensity is 0).
  */
 export interface GameFogSettings {
-  /** The map's (mapLighting.atmosphericFog; Forge ids 31..38, their DWS fields INFERRED by the menu's order). */
+  /**
+   * The map's (mapLighting.atmosphericFog). Exact, traced through the game's code as gameSky.ts's MAP_SKY_FIELDS are:
+   * field 31 -> Fog Extinction Offset (bit 31 of flag set 11), 32 -> Fog Extinction Fade Distance, 33 -> Bruneton Fog
+   * Intensity, 34 -> Fog Depth Scale, 35 / 36 -> Bruneton Fog Falloff End Up / Down, 37 -> Rayleigh Strength, 38 ->
+   * Inscattering Strength (bits 0 to 6 of flag set 12).
+   */
   extinctionOffset: number;
   rayleighFadeDistance: number;
   intensity: number;
@@ -33,7 +46,61 @@ export interface GameFogSettings {
   falloffStartUp: number;
   falloffStartDown: number;
   falloffPower: number;
+  /** The volumetric fog, or null where the level has none or the file has not the lights it scatters. */
+  volume: GameVolumeFog | null;
 }
+
+/** The volumetric fog as the pass composes it: see VOLUME_FOG. Distances in the game's units. */
+export interface GameVolumeFog {
+  /** Extinction per unit along a ray. */
+  extinction: number;
+  nearRange: number;
+  farRange: number;
+  /** The fog's color where the natural light is at its near intensity, and at its far one. */
+  color1: Triple;
+  color2: Triple;
+  /** The natural light's intensity near and far, between its near and far distance from the camera. */
+  naturalNear: number;
+  naturalFar: number;
+  naturalFrom: number;
+  naturalTo: number;
+  /** The sun's light on the fog (pvSunIntensity x VolFog Sun Intensity). */
+  sun: Triple;
+  /** The sky's light on it, by the way the ray points: pvSkyTint x the five sky colors x VolFog Indirect Light Intensity / pi. */
+  sky: [Triple, Triple, Triple, Triple, Triple];
+}
+
+/**
+ * The level's volumetric fog (its dwsg -760765905, Dynamic Fog \ Volumetric Fog, as the tag's bytes have it) and how
+ * the game draws it. Exact:
+ *
+ * - It is on: a view draws it when the "VolumetricFog" render toggle (default true), VolumetricFogTextureResolution
+ *   (default 16) > 0, the fog's flag bit 0 and a density above 0 hold (0x140657b34).
+ * - The map sets its density (field 14, bit 21 of flag set 11), near range (16, bit 23) and far range (17, bit 24):
+ *   mapLighting.volumetricFog in a court's file, its raw fields in an older one.
+ * - A froxel (cs 991908321 and its variants; constants filled by 0x1406596d4) holds extinction = density x terrain
+ *   factor x noise and light = extinction x (the natural light's color x (sky + sun) + the local lights); the pass
+ *   "VolumetricFog::AccumulateAndScatter" (cs 2090117299) integrates them slice by slice from the near range to the
+ *   far one, light += T x (L - L exp(-extinction x length)) / extinction and T x= exp(-extinction x length), and the
+ *   fog pass adds the light and multiplies T at the pixel's depth.
+ * - The terrain factor: with the fog's flag bit 1 and a maximum terrain fog height above 0 (both here), a froxel with
+ *   no terrain under it takes Terrain Density High (0.01); the level has no terrain (its tag depends on none).
+ * - The natural light: intensity = lerp(near, far, sat((d - from) / (to - from))) over the froxel's distance d to the
+ *   camera, nothing where it is 0; color = lerp(color 1, color 2, intensity); sky = pvSkyTint x (0.6 + 0.4 v.z) x
+ *   cube(v) x Indirect Light Intensity / pi for the ray's direction v (gameAmbient.ts's cube; no light probes), sun =
+ *   pvSunIntensity x Sun Intensity x its shadow.
+ *
+ * INFERRED: the noise's mean (the noise texture was not read: its values below 0.45 give 0.9, above 0.55 give 1), and
+ * the sun's shadow (unshadowed here). Not ported: the local lights' glow in the fog, the froxels' jitter and blur.
+ */
+export const VOLUME_FOG = {
+  color1: [0.0742136, 0.0742136, 0.0742136] as Triple, color2: [0.693872, 0.693872, 0.693872] as Triple,
+  density: 0.01, indirectLightIntensity: 1, sunIntensity: 0.18, nearRange: 0.1, farRange: 60,
+  terrainDensityHigh: 0.01, noise: 0.95,
+  naturalNear: 0, naturalFar: 1, naturalFrom: 80, naturalTo: 200,
+  /** The map's fields and their bits of flag set 11. */
+  fields: { density: { field: 14, bit: 21 }, nearRange: { field: 16, bit: 23 }, farRange: { field: 17, bit: 24 } },
+} as const;
 
 /** The level template's fog settings the map does not set: EXACT, its dwsg (-760765905) as the game copies it into the
  * view's constants (0x140a7c828), which takes a fake-inscattering distance of 0 as 0.1. */
@@ -44,21 +111,13 @@ export const LEVEL_FOG = {
 };
 
 /**
- * Whether the court is drawn through the fog. Exact: the game fogs every opaque pixel in a full-screen pass (cs
- * -717736853, "Screen Space Fog Pass") whenever the level's dws has a sky and the map's fog intensity is above 0, its
- * toggles on by default; its own pictures of Sigma Stadium show the haze. That pass has this vertex shader's formula
- * per pixel, the transmittance per color channel (this one takes the red for all three), and adds
- * color x transmittance + inscatter x exposure after the lighting.
+ * Whether the court is drawn through the fog. Exact: the game fogs every pixel in a full-screen pass (cs -717736853,
+ * "Screen Space Fog Pass") whenever the level's dws has a sky and the map's fog intensity is above 0, its toggles on
+ * by default; its own pictures of Sigma Stadium show the haze. Nothing scales its light but the map's and the
+ * level's settings and the camera's exposure: the Rayleigh light takes the sky's Rayleigh Multiplied Tint Strength
+ * and the Mie light the sky's Mie Scale, both the map's own (gameSky.ts's MAP_SKY_FIELDS).
  */
 export const GAME_FOG_ACTIVE = true;
-
-/**
- * FITTED, the fog's one number that is: its inscattered light against the formula's. The game's own pictures of Sigma
- * Stadium (the sky, a far peak, the towers' shaded faces, through the game's display undone) have 5.4 to 6.2 times the
- * formula's haze on red, green and blue alike, at every distance; what scales it in the game (the tables' sun, a
- * setting read by the wrong name) was not found. One value for every surface, the sky and every view.
- */
-export const GAME_FOG_LIGHT = 5.5;
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
@@ -72,10 +131,27 @@ export function readGameFog(raw: unknown): GameFogSettings | null {
     rayleighStrength: num(fog['skyFogIntensity']), inscatteringStrength: num(fog['inscattering']),
   };
   if (Object.values(read).some(v => v === null)) return null;
-  return { ...(read as Record<keyof typeof read, number>), ...LEVEL_FOG };
+  return { ...(read as Record<keyof typeof read, number>), ...LEVEL_FOG, volume: readVolumeFog(raw) };
 }
 
-/** The fog's GLSL: gameFog (rgb inscatter, a transmittance) for a world position in the scene's meters, seen from the camera's. */
+/** The volumetric fog from a court's environment: the level's with the map's density and ranges, lit by the file's sky and sun. */
+export function readVolumeFog(raw: unknown): GameVolumeFog | null {
+  const lighting = (raw as { mapLighting?: { volumetricFog?: Record<string, unknown> } } | null)?.mapLighting;
+  const ambient = readGameAmbient(raw), sky = readGameSky(raw);
+  if (!ambient || !sky) return null;
+  const own = (name: keyof typeof VOLUME_FOG.fields) => mapField(lighting, 11, VOLUME_FOG.fields[name].bit, VOLUME_FOG.fields[name].field, lighting?.volumetricFog?.[name]) ?? VOLUME_FOG[name];
+  const extinction = own('density') * VOLUME_FOG.terrainDensityHigh * VOLUME_FOG.noise;
+  if (!(extinction > 0)) return null;
+  const indirect = VOLUME_FOG.indirectLightIntensity / Math.PI;
+  return {
+    extinction, nearRange: own('nearRange'), farRange: own('farRange'), color1: VOLUME_FOG.color1, color2: VOLUME_FOG.color2,
+    naturalNear: VOLUME_FOG.naturalNear, naturalFar: VOLUME_FOG.naturalFar, naturalFrom: VOLUME_FOG.naturalFrom, naturalTo: VOLUME_FOG.naturalTo,
+    sun: sky.sunLight.map(c => c * VOLUME_FOG.sunIntensity) as Triple,
+    sky: ambient.colors.map(color => color.map((c, i) => c * ambient.tint[i] * indirect) as Triple) as GameVolumeFog['sky'],
+  };
+}
+
+/** The fog's GLSL: gameFog (its light; `through`, its transmittance by color) for a world position in the scene's meters, seen from the camera's. */
 export const FOG_GLSL = /* glsl */ `
 uniform sampler2D gameFogTransmittance;
 uniform sampler3D gameFogScattering;
@@ -85,6 +161,9 @@ uniform vec4 gameFogA;  // extinction offset, rayleigh fade distance, mie fade d
 uniform vec4 gameFogB;  // intensity, rayleigh strength, mie strength, inscattering strength
 uniform vec4 gameFogC;  // fake extinction, fake intensity, fake distance, falloff power
 uniform vec4 gameFogD;  // falloff start up, end up, start down, end down
+uniform vec4 gameFogVolume;  // the volumetric fog's extinction per unit, near range, far range, 1 / (natural light's to - from)
+uniform vec4 gameFogNatural;  // its natural light's near intensity, far intensity, from
+uniform vec3 gameFogVolumeColor1, gameFogVolumeColor2, gameFogVolumeSun, gameFogVolumeSky[5];
 vec4 gameFogS(float r, float mu, float muS, float k, float fr) {
   float rho = sqrt(r * r - 40449599300000.0), rmu = mu * r, disc = rmu * rmu - r * r + 40449599300000.0;
   bool ground = rmu < 0.0 && disc > 0.0;
@@ -100,7 +179,7 @@ vec3 gameFogT(float r, float mu) {
   float u = atan((mu + 0.150000006) * 12.262105) * 0.666666687;
   return textureLod(gameFogTransmittance, vec2(u, v), 0.0).rgb;
 }
-vec4 gameFog(vec3 worldMeters, vec3 cameraMeters) {
+vec3 gameFog(vec3 worldMeters, vec3 cameraMeters, out vec3 through) {
   // The game's axes (x, y across, z up) in its units (3.048 m), the floor's height added back
   vec3 P = gameAxes(worldMeters + vec3(0.0, gameFogFloor, 0.0)) / 3.048;
   vec3 C = gameAxes(cameraMeters + vec3(0.0, gameFogFloor, 0.0)) / 3.048;
@@ -127,9 +206,9 @@ vec4 gameFog(vec3 worldMeters, vec3 cameraMeters) {
   vec3 ins = max(S0.rgb - S1.rgb * Tseg, 0.0);
   float sR = clamp(Dd / max(gameFogA.y * gameFogA.w, 1.0), 0.0, 1.0);
   vec3 rayleigh = vec3(0.0), mie = vec3(0.0);
-  float T = 1.0;
+  vec3 T = vec3(1.0);
   if (!(r > 6420000.0)) {
-    T = clamp(Tseg.r - sR * Tseg.r * gameFogA.x - clamp((D * 0.328083992 - gameFogA.y) * gameFogA.w, 0.0, 1.0) / max(gameFogA.y * gameFogA.w, 1.0) * 0.200000003, 0.0, 1.0);
+    T = clamp(Tseg - sR * Tseg * gameFogA.x - clamp((D * 0.328083992 - gameFogA.y) * gameFogA.w, 0.0, 1.0) / max(gameFogA.y * gameFogA.w, 1.0) * 0.200000003, 0.0, 1.0);
     float sM = clamp(Dd / max(gameFogA.z * gameFogA.w, 10.0), 0.0, 1.0);
     float mieA = max(S0.a - S1.a * Tseg.r, 0.0);
     float shade = clamp(muS * 50.0, 0.0, 1.0);
@@ -145,7 +224,7 @@ vec4 gameFog(vec3 worldMeters, vec3 cameraMeters) {
     float g = clamp(max(D - gameFogC.z, 0.0) / gameFogC.z, 0.0, 1.0);
     vec3 delta = (gameFogFakeColor * ((rayleigh.r + rayleigh.g + rayleigh.b) * 0.333333343) * gameFogC.y - rayleigh) * g;
     rayleigh = rayleigh + delta - delta * gameFogB.w;
-    float dT = (gameFogC.x - T) * g;
+    vec3 dT = (gameFogC.x - T) * g;
     T = T + dT - dT * gameFogB.w;
   }
   vec3 light = rayleigh + mie;
@@ -157,19 +236,40 @@ vec4 gameFog(vec3 worldMeters, vec3 cameraMeters) {
     light *= 1.0 - fall;
     T = fall * (1.0 - T) + T;
   }
-  return vec4(gameFogB.x * light, clamp(gameFogB.x * (T - 1.0) + 1.0, 0.0, 1.0));
+  light *= gameFogB.x;
+  T = clamp(gameFogB.x * (T - 1.0) + 1.0, 0.0, 1.0);
+  // The volumetric fog: from its near range to its far one along the view's depth, or to the surface
+  float facing = max(dot(normalize(worldMeters - cameraMeters), -vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2])), 0.001);
+  float from = gameFogVolume.y / facing, to = min(D, gameFogVolume.z / facing);
+  if (gameFogVolume.x > 0.0 && to > from) {
+    vec3 c = n * n;
+    vec3 lit = (0.6 + 0.4 * n.z) * (c.z * (n.z > 0.0 ? gameFogVolumeSky[0] : 0.5 * gameFogVolumeSky[0]) + c.x * (n.x > 0.0 ? gameFogVolumeSky[1] : gameFogVolumeSky[2])
+      + c.y * (n.y > 0.0 ? gameFogVolumeSky[3] : gameFogVolumeSky[4])) + gameFogVolumeSun;
+    float stride = (to - from) * 0.25;
+    vec3 glow = vec3(0.0);
+    for (int i = 0; i < 4; i++) {
+      float along = from + (float(i) + 0.5) * stride;
+      float natural = mix(gameFogNatural.x, gameFogNatural.y, clamp((along - gameFogNatural.z) * gameFogVolume.w, 0.0, 1.0));
+      if (natural > 0.0) glow += mix(gameFogVolumeColor1, gameFogVolumeColor2, natural) * exp(-gameFogVolume.x * (along - from));
+    }
+    light += glow * lit * (1.0 - exp(-gameFogVolume.x * stride));
+    T *= exp(-gameFogVolume.x * (to - from));
+  }
+  through = T;
+  return light;
 }
 `;
-/** A lit material's vertex shader's: vGameFog, the fog at the vertex. */
-export const FOG_VERTEX = /* glsl */ `varying vec4 vGameFog;
+/** A lit material's vertex shader's: vGameFog and vGameFogThrough, the fog's light and transmittance at the vertex. */
+export const FOG_VERTEX = /* glsl */ `varying vec3 vGameFog, vGameFogThrough;
 ${GAME_AXES}
 ${FOG_GLSL}`;
 
 /**
- * INFERRED: how far away the fog takes the sky to be, in meters: beyond every fade distance of the fog (its longest,
- * the Mie's 20000 units), so the sky takes the fog's far limit. The game's fog pass runs on sky pixels too (it gives
- * them a distance for its near ramp, and the level's fog has a sky contribution of 1), and its own pictures show the
- * sky in the far haze's color; the depth it takes for them was not read.
+ * How far away the fog takes the sky to be, in meters: beyond every fade distance of the fog (its longest, the Mie's
+ * 20000 units), so the sky takes the fog's far limit. Exact: the game draws the sky and then runs the fog pass on
+ * every pixel (0x141f657e0), the sky's too (their depth is 0: the pass has a branch for it, which gives them the whole
+ * fake inscattering). INFERRED: the distance itself, the view's far plane, which was not read; every term of the fog
+ * is at its limit beyond 914 units but the Mie's fade, which is next to nothing at any distance.
  */
 export const SKY_FOG_METERS = 1e6;
 
@@ -183,12 +283,17 @@ export function fogTheSky(sky: { fragmentShader: string, uniforms: Record<string
   Object.assign(sky.uniforms, uniforms);
   sky.fragmentShader = sky.fragmentShader
     .replace(main, `${FOG_GLSL}uniform float gameFogExposure;\n${main}`)
-    .replace(end, `vec4 skyFog = gameFog(cameraPosition + normalize(vDirection) * ${SKY_FOG_METERS.toFixed(1)}, cameraPosition);
-  gl_FragColor.rgb = gl_FragColor.rgb * skyFog.a + skyFog.rgb * gameFogExposure;
+    .replace(end, `vec3 skyFogThrough;
+  vec3 skyFog = gameFog(cameraPosition + normalize(vDirection) * ${SKY_FOG_METERS.toFixed(1)}, cameraPosition, skyFogThrough);
+  gl_FragColor.rgb = gl_FragColor.rgb * skyFogThrough + skyFog * gameFogExposure;
   ${end}`);
   sky.needsUpdate = true;
   return true;
 }
+
+/** A fogged material's fragment shader's: what it declares, and its color through the fog (after its own light, before the display). */
+export const FOG_FRAGMENT = 'varying vec3 vGameFog, vGameFogThrough;\nuniform float gameFogExposure;';
+export const FOG_COLOR = 'gl_FragColor.rgb = gl_FragColor.rgb * vGameFogThrough + vGameFog * gameFogExposure;';
 
 /** The fog's name in a lit material's program cache key. */
 export const FOG_PATCH = 'game-fog';
@@ -213,9 +318,8 @@ export function withGameFog(root: Object3D, uniforms: Record<string, { value: un
       joinShader(material, FOG_PATCH, shader => {
         Object.assign(shader.uniforms, uniforms);
         shader.vertexShader = FOG_VERTEX + shader.vertexShader.replace('#include <worldpos_vertex>',
-          '#include <worldpos_vertex>\n\tvGameFog = gameFog((modelMatrix * vec4(transformed, 1.0)).xyz, cameraPosition);');
-        shader.fragmentShader = 'varying vec4 vGameFog;\nuniform float gameFogExposure;\n' + shader.fragmentShader.replace('#include <opaque_fragment>',
-          '#include <opaque_fragment>\n\tgl_FragColor.rgb = gl_FragColor.rgb * vGameFog.a + vGameFog.rgb * gameFogExposure;');
+          '#include <worldpos_vertex>\n\tvGameFog = gameFog((modelMatrix * vec4(transformed, 1.0)).xyz, cameraPosition, vGameFogThrough);');
+        shader.fragmentShader = `${FOG_FRAGMENT}\n` + shader.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>\n\t${FOG_COLOR}`);
       });
     }
   });
@@ -235,16 +339,18 @@ export function fogHardLight(material: Drawn, uniforms: Record<string, { value: 
   Object.assign(material.uniforms, uniforms);
   material.vertexShader = material.vertexShader
     .replace('void main() {', `${FOG_VERTEX}\nvoid main() {`)
-    .replace(placed, `vGameFog = gameFog((modelMatrix * local).xyz, cameraPosition);\n  ${placed}`);
+    .replace(placed, `vGameFog = gameFog((modelMatrix * local).xyz, cameraPosition, vGameFogThrough);\n  ${placed}`);
   material.fragmentShader = material.fragmentShader
-    .replace('void main() {', 'varying vec4 vGameFog;\nuniform float gameFogExposure;\nvoid main() {')
-    .replace(colored, `gl_FragColor.rgb = gl_FragColor.rgb * vGameFog.a + vGameFog.rgb * gameFogExposure;\n  ${colored}`);
+    .replace('void main() {', `${FOG_FRAGMENT}\nvoid main() {`)
+    .replace(colored, `${FOG_COLOR}\n  ${colored}`);
   material.needsUpdate = true;
   return true;
 }
 
-/** The uniforms the fog reads: the sky's tables and tints (its material's), the fog's settings, the camera's exposure (times GAME_FOG_LIGHT). */
+/** The uniforms the fog reads: the sky's tables, tints and strengths (its material's), the fog's settings, the camera's exposure. */
 export function gameFogUniforms(THREE: Three, sky: Record<string, { value: unknown }>, fog: GameFogSettings, floorMeters: number, exposure: number) {
+  const volume = fog.volume;
+  const v3 = (c?: Triple) => new THREE.Vector3(...(c ?? [0, 0, 0]));
   return {
     gameFogTransmittance: sky['transmittance'], gameFogScattering: sky['scattering'], gameFogSun: sky['sun'],
     gameFogRayleighMul: sky['rayleighMul'], gameFogRayleighAdd: sky['rayleighAdd'], gameFogMieMul: sky['mieMul'], gameFogMieAdd: sky['mieAdd'],
@@ -256,6 +362,10 @@ export function gameFogUniforms(THREE: Three, sky: Record<string, { value: unkno
     gameFogB: { value: new THREE.Vector4(fog.intensity, fog.rayleighStrength, fog.mieStrength, fog.inscatteringStrength) },
     gameFogC: { value: new THREE.Vector4(fog.fakeInscatteringExtinction, fog.fakeInscatteringIntensity, fog.fakeInscatteringDistance, fog.falloffPower) },
     gameFogD: { value: new THREE.Vector4(fog.falloffStartUp, fog.falloffEndUp, fog.falloffStartDown, fog.falloffEndDown) },
-    gameFogExposure: { value: exposure * GAME_FOG_LIGHT },
+    gameFogVolume: { value: new THREE.Vector4(volume?.extinction ?? 0, volume?.nearRange ?? 0, volume?.farRange ?? 0, volume ? 1 / Math.max(volume.naturalTo - volume.naturalFrom, 1e-4) : 0) },
+    gameFogNatural: { value: new THREE.Vector4(volume?.naturalNear ?? 0, volume?.naturalFar ?? 0, volume?.naturalFrom ?? 0, 0) },
+    gameFogVolumeColor1: { value: v3(volume?.color1) }, gameFogVolumeColor2: { value: v3(volume?.color2) }, gameFogVolumeSun: { value: v3(volume?.sun) },
+    gameFogVolumeSky: { value: [0, 1, 2, 3, 4].map(i => v3(volume?.sky[i])) },
+    gameFogExposure: { value: exposure },
   };
 }

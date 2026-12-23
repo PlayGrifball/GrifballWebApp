@@ -42,12 +42,28 @@ export const HR_BASE = 8;
 /** Exact (per km): Rayleigh's beta, and the ozone's before the level's contribution scales it. */
 export const BETA_R_PER_KM = [0.0058, 0.0135, 0.0331] as const;
 export const BETA_O_PER_KM = [0.0020556, 0.0049788, 0.0002136] as const;
-/**
- * INFERRED: the Mie strength (a host value in the sky shader) is the map's Sky Rendering Mie intensity, else the
- * level's Mie scale, as the Rayleigh strength beside it is the map's Rayleigh intensity, else the level's Rayleigh
- * scale (the level's when its file has neither).
- */
+/** The Mie strength of a level whose file has no Mie scale (fo11_blank's own: its dwsg's Sky Rendering Mie Scale). */
 export const MIE_STRENGTH = 150;
+/**
+ * Exact (the map's Light & Atmosphere settings as the game's code applies them: field id -> the settings object's offset
+ * in its serializer 0x143311e34, the offset's override bit in the notifiers at 0x140ac9c6c.., the dws parameter each
+ * copies its value into at 0x1423908a4..): the map's sky settings. Each replaces the level's dws value when its bit of
+ * the first flag set (field 11) is set, a plain copy:
+ *
+ *   field 23, bit 25 -> Sky Rendering \ Rayleigh Scale                       (the sky shader's rayleigh_strength)
+ *   field 24, bit 26 -> Sky Rendering \ Mie Scale                            (mie_strength)
+ *   field 27, bit 28 -> Sky Rendering \ Rayleigh Multiplied Tint Strength
+ *   field 30, bit 30 -> Sky Rendering \ Mie Multiplied Tint Strength
+ *
+ * A court's file names them so under mapLighting.skyRendering; an older file has them only among its raw fields (and
+ * names fields 16 and 17 skyRendering.rayleighIntensity and mieIntensity, which are the volumetric fog's near and far
+ * range: gameFog.ts), so each is read by its name, else by its field. Not read here: the two tints' colors, which a
+ * map sets by a palette index (fields 25 / 26 with bit 27, 28 / 29 with bit 29); a map that sets them keeps the level's.
+ */
+export const MAP_SKY_FIELDS = {
+  rayleighScale: { field: 23, bit: 25 }, mieScale: { field: 24, bit: 26 },
+  rayleighTintStrength: { field: 27, bit: 28 }, mieTintStrength: { field: 30, bit: 30 },
+} as const;
 /**
  * Exact (the sky pixel shader and 0x140a7ca74): the sky is multiplied by pvExposure and by scaled_exposure, 2 to the
  * sky exposure offset of the level's dws (0 stops: 1). pvExposure, 2 to the camera's exposure, multiplies the whole
@@ -89,6 +105,18 @@ export function mapOverrides(mapLighting: unknown, set: 11 | 12, bit: number): b
  * colors maps here use, by index. 103 is forge_color_eggshell.
  */
 export const FORGE_COLORS: Readonly<Record<number, readonly [number, number, number]>> = { 103: [0.875138, 0.827726, 0.68002] };
+
+/**
+ * A Light & Atmosphere setting of the map's, when the map overrides it (its bit of flag set `set`), else null: the
+ * value the file names (`named`), else its raw field by id (a file from before the name). A file without the raw
+ * fields and their flag sets has none: the level's values stand.
+ */
+export function mapField(mapLighting: unknown, set: 11 | 12, bit: number, field: number, named?: unknown): number | null {
+  const fields = record(mapLighting)['fields'];
+  if (fields === null || typeof fields !== 'object' || !mapOverrides(mapLighting, set, bit)) return null;
+  const value = typeof named === 'number' && Number.isFinite(named) ? named : record(fields)[String(field)];
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
 
 /** The game sky's settings, from the court's environment; null when the file carries no dws. */
 export interface GameSkySettings {
@@ -136,6 +164,7 @@ export function readGameSky(raw: unknown): GameSkySettings | null {
   const palette = mapOverrides(lighting, 11, 1) ? FORGE_COLORS[num(lighting['sunColorIndex'], -1)] : undefined;
   const color = palette ? [...palette] : rgb(sun['color'], [1, 1, 1]);
   const scale = intensity * 2 ** num(sun['intensityEvScalar'], 0);
+  const mapSky = (name: keyof typeof MAP_SKY_FIELDS) => mapField(lighting, 11, MAP_SKY_FIELDS[name].bit, MAP_SKY_FIELDS[name].field, record(lighting['skyRendering'])[name]);
   return {
     sun: sunDirection(num(sun['timeOfDayAngle'], 0), latitude, azimuth, num(sun['seasonModifier'], 0)),
     sunLight: [color[0] * scale, color[1] * scale, color[2] * scale],
@@ -146,15 +175,17 @@ export function readGameSky(raw: unknown): GameSkySettings | null {
     wavelengthVariance: rgb(atmosphere['wavelengthVariance'], [0, 0, 0]),
     cameraHeight: num(atmosphere['cameraHeight'], 0),
     sunColor: rgb(atmosphere['sunLightColor'], [1, 1, 1]),
-    // The map's Sky Intensity (Rayleigh), else the level's Rayleigh scale
-    rayleighStrength: num(record(lighting['skyRendering'])['rayleighIntensity'], num(atmosphere['rayleighScale'], 22)),
-    mieStrength: num(record(lighting['skyRendering'])['mieIntensity'], num(atmosphere['mieScale'], MIE_STRENGTH)),
+    // The map's Rayleigh and Mie scales and tint strengths where it overrides them, else the level's
+    rayleighStrength: num(mapSky('rayleighScale'), num(atmosphere['rayleighScale'], 22)),
+    mieStrength: num(mapSky('mieScale'), num(atmosphere['mieScale'], MIE_STRENGTH)),
     rayleigh: {
-      mul: rgb(atmosphere['rayleighMultipliedTint'], [1, 1, 1]), mulStrength: num(atmosphere['rayleighMultipliedTintStrength'], 1),
+      mul: rgb(atmosphere['rayleighMultipliedTint'], [1, 1, 1]),
+      mulStrength: num(mapSky('rayleighTintStrength'), num(atmosphere['rayleighMultipliedTintStrength'], 1)),
       add: rgb(atmosphere['rayleighAdditiveTint'], [1, 1, 1]), addStrength: num(atmosphere['rayleighAdditiveTintStrength'], 0),
     },
     mie: {
-      mul: rgb(atmosphere['mieMultipliedTint'], [1, 1, 1]), mulStrength: num(atmosphere['mieMultipliedTintStrength'], 0),
+      mul: rgb(atmosphere['mieMultipliedTint'], [1, 1, 1]),
+      mulStrength: num(mapSky('mieTintStrength'), num(atmosphere['mieMultipliedTintStrength'], 0)),
       add: rgb(atmosphere['mieAdditiveTint'], [1, 1, 1]), addStrength: num(atmosphere['mieAdditiveTintStrength'], 0),
     },
   };

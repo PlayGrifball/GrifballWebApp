@@ -1,9 +1,21 @@
 import * as THREE from 'three';
-import { FOG_GLSL, FOG_PATCH, FOG_VERTEX, fogHardLight, fogTheSky, GAME_FOG_ACTIVE, GAME_FOG_LIGHT, gameFogUniforms, LEVEL_FOG, readGameFog, SKY_FOG_METERS, withGameFog } from './gameFog';
+import {
+  FOG_COLOR, FOG_FRAGMENT, FOG_GLSL, FOG_PATCH, FOG_VERTEX, fogHardLight, fogTheSky, GAME_FOG_ACTIVE, gameFogUniforms, LEVEL_FOG, readGameFog, readVolumeFog,
+  SKY_FOG_METERS, VOLUME_FOG, withGameFog,
+} from './gameFog';
 
 describe('gameFog', () => {
   const environment = {
     mapLighting: { atmosphericFog: { offset: 5, nearFalloff: 300, intensity: 1, depthScale: 1500, falloffUp: 5, falloffDown: 5, skyFogIntensity: 120, inscattering: 0.5 } },
+  };
+  // As the render service writes a whole court's: the level's dws (its sun and sky) and the map's raw fields with their flag sets
+  const whole = {
+    dws: {
+      sun: { color: [1, 0.5, 0.25], intensity: 2, intensityEvScalar: 0, timeOfDayAngle: 0, latitudeModifier: 65, azimuth: 230, seasonModifier: 0 },
+      sky: { skyTint: [0.5, 0.5, 0.5], intensity: 1, colorPositiveZ: [0.2, 0.3, 0.4], colorPositiveX: [0.1, 0.1, 0.1], colorNegativeX: [0.2, 0.2, 0.2], colorPositiveY: [0, 0, 0], colorNegativeY: [0.8, 0.7, 0.6] },
+      atmosphere: {},
+    },
+    mapLighting: { ...environment.mapLighting, skyLightIntensity: 100, fields: { 5: 100, 11: [5, 21, 23, 24], 12: [], 14: 0.1, 16: 25, 17: 100 } },
   };
 
   it('reads the map\'s fog by the game\'s names, with the level\'s settings the map does not set', () => {
@@ -17,6 +29,32 @@ describe('gameFog', () => {
     expect(fog.fakeInscatteringDistance).toBeCloseTo(0.1, 9);
     // The game fogs every opaque pixel of a map whose level has a sky
     expect(GAME_FOG_ACTIVE).toBeTrue();
+    // No volumetric fog without the level's sky and sun to light it
+    expect(fog.volume).toBeNull();
+  });
+
+  it('reads the volumetric fog: the level\'s, with the map\'s density and ranges where the map overrides them, lit by the sky and the sun', () => {
+    const volume = readGameFog(whole)!.volume!;
+
+    // The map's density (field 14) x the level's density where no terrain is under the fog x the noise's mean
+    expect(volume.extinction).toBeCloseTo(0.1 * 0.01 * 0.95, 9);
+    expect([volume.nearRange, volume.farRange]).toEqual([25, 100]);
+    expect([volume.naturalNear, volume.naturalFar, volume.naturalFrom, volume.naturalTo]).toEqual([0, 1, 80, 200]);
+    expect(volume.color1).toEqual(VOLUME_FOG.color1);
+    // The sun's light x the fog's Sun Intensity; the sky's tint x intensity x each color x the Indirect Light Intensity / pi
+    expect(volume.sun).toEqual([2 * 0.18, 0.5 * 2 * 0.18, 0.25 * 2 * 0.18]);
+    expect(volume.sky[0][2]).toBeCloseTo(0.4 * 0.5 * 100 / Math.PI, 9);
+    expect(volume.sky[4][0]).toBeCloseTo(0.8 * 0.5 * 100 / Math.PI, 9);
+    // A flag not set keeps the level's value; a file without the raw fields has the level's fog
+    const level = readVolumeFog({ ...whole, mapLighting: { ...whole.mapLighting, fields: { ...whole.mapLighting.fields, 11: [5, 23] } } })!;
+    expect(level.extinction).toBeCloseTo(VOLUME_FOG.density * 0.01 * 0.95, 9);
+    expect([level.nearRange, level.farRange]).toEqual([25, VOLUME_FOG.farRange]);
+    expect(readVolumeFog({ ...whole, mapLighting: environment.mapLighting })!.nearRange).toBe(VOLUME_FOG.nearRange);
+    expect(readVolumeFog({ mapLighting: whole.mapLighting })).toBeNull();
+    // A newer file names them (mapLighting.volumetricFog): read before the raw fields, under the same flags
+    const named = readVolumeFog({ ...whole, mapLighting: { ...whole.mapLighting, volumetricFog: { density: 0.2, nearRange: 30, farRange: 90 } } })!;
+    expect(named.extinction).toBeCloseTo(0.2 * 0.01 * 0.95, 9);
+    expect([named.nearRange, named.farRange]).toEqual([30, 90]);
   });
 
   it('is null without the map\'s fog, or with any of its numbers missing', () => {
@@ -36,9 +74,30 @@ describe('gameFog', () => {
     expect((uniforms.gameFogA.value as THREE.Vector4).toArray()).toEqual([5, 300, LEVEL_FOG.mieFadeDistance, 1500]);
     expect((uniforms.gameFogB.value as THREE.Vector4).toArray()).toEqual([1, 120, LEVEL_FOG.mieStrength, 0.5]);
     expect((uniforms.gameFogD.value as THREE.Vector4).toArray()).toEqual([0, 5, 0, 5]);
-    // The inscatter's exposure carries the fitted strength of the fog's light
-    expect([uniforms.gameFogFloor.value, uniforms.gameFogExposure.value]).toEqual([167, 8 * GAME_FOG_LIGHT]);
-    expect(GAME_FOG_LIGHT).toBe(5.5);
+    // The fog's light takes the camera's exposure and nothing else
+    expect([uniforms.gameFogFloor.value, uniforms.gameFogExposure.value]).toEqual([167, 8]);
+    // No volumetric fog: an extinction of 0 switches it off in the shader
+    expect((uniforms.gameFogVolume.value as THREE.Vector4).toArray()).toEqual([0, 0, 0, 0]);
+    expect(uniforms.gameFogVolumeSky.value).toHaveSize(5);
+
+    const lit = gameFogUniforms(THREE, sky, readGameFog(whole)!, 167, 8);
+    const volume = (lit.gameFogVolume.value as THREE.Vector4).toArray();
+    expect(volume[0]).toBeCloseTo(0.00095, 9);
+    expect(volume.slice(1, 3)).toEqual([25, 100]);
+    expect(volume[3]).toBeCloseTo(1 / 120, 9);
+    expect((lit.gameFogNatural.value as THREE.Vector4).toArray()).toEqual([0, 1, 80, 0]);
+    expect(lit.gameFogVolumeSun.value.toArray()).toEqual([2 * 0.18, 0.5 * 2 * 0.18, 0.25 * 2 * 0.18]);
+    expect(lit.gameFogVolumeSky.value[1].x).toBeCloseTo(0.1 * 0.5 * 100 / Math.PI, 9);
+  });
+
+  it('takes the transmittance by color, and the volumetric fog between its ranges along the view\'s depth', () => {
+    // Per channel, as the game's pass has it (its vertex shader takes the red for all three)
+    expect(FOG_GLSL).toContain('T = clamp(Tseg - sR * Tseg * gameFogA.x');
+    expect(FOG_GLSL).toContain('vec3 gameFog(vec3 worldMeters, vec3 cameraMeters, out vec3 through)');
+    expect(FOG_GLSL).toContain('float from = gameFogVolume.y / facing, to = min(D, gameFogVolume.z / facing);');
+    expect(FOG_GLSL).toContain('T *= exp(-gameFogVolume.x * (to - from));');
+    expect(FOG_FRAGMENT).toContain('varying vec3 vGameFog, vGameFogThrough;');
+    expect(FOG_COLOR).toBe('gl_FragColor.rgb = gl_FragColor.rgb * vGameFogThrough + vGameFog * gameFogExposure;');
   });
 
   it('joins every lit material\'s shader once, after its own: the vertex\'s fog, then color x transmittance + inscatter x exposure', () => {
@@ -58,11 +117,12 @@ describe('gameFog', () => {
     lit.onBeforeCompile(shader, null as never);
     expect(own).toHaveBeenCalledTimes(1);
     expect(shader.vertexShader.startsWith(FOG_VERTEX)).toBeTrue();
-    expect(shader.vertexShader).toContain('vGameFog = gameFog((modelMatrix * vec4(transformed, 1.0)).xyz, cameraPosition);');
+    expect(shader.vertexShader).toContain('vGameFog = gameFog((modelMatrix * vec4(transformed, 1.0)).xyz, cameraPosition, vGameFogThrough);');
     // In the game's axes as a court's file is turned: the game's x is the scene's -z, its y the scene's -x
     expect(FOG_VERTEX).toContain('vec3 gameAxes(vec3 scene) { return vec3(-scene.z, -scene.x, scene.y); }');
     expect(FOG_VERTEX).toContain('vec3 P = gameAxes(worldMeters + vec3(0.0, gameFogFloor, 0.0)) / 3.048;');
-    expect(shader.fragmentShader).toContain('gl_FragColor.rgb = gl_FragColor.rgb * vGameFog.a + vGameFog.rgb * gameFogExposure;');
+    expect(shader.fragmentShader.startsWith(FOG_FRAGMENT)).toBeTrue();
+    expect(shader.fragmentShader).toContain(`#include <opaque_fragment>\n\t${FOG_COLOR}`);
     expect(shader.uniforms['gameFogExposure']).toBe(uniforms.gameFogExposure);
     expect(ready.has(drawn)).toBeFalse();
   });
@@ -93,8 +153,8 @@ describe('gameFog', () => {
     expect(sky.uniforms['gameFogExposure']).toBe(uniforms.gameFogExposure);
     expect(sky.needsUpdate).toBeTrue();
     expect(sky.fragmentShader).toContain(FOG_GLSL);
-    expect(sky.fragmentShader).toContain(`gameFog(cameraPosition + normalize(vDirection) * ${SKY_FOG_METERS.toFixed(1)}, cameraPosition)`);
-    expect(sky.fragmentShader).toContain('gl_FragColor.rgb = gl_FragColor.rgb * skyFog.a + skyFog.rgb * gameFogExposure;');
+    expect(sky.fragmentShader).toContain(`gameFog(cameraPosition + normalize(vDirection) * ${SKY_FOG_METERS.toFixed(1)}, cameraPosition, skyFogThrough)`);
+    expect(sky.fragmentShader).toContain('gl_FragColor.rgb = gl_FragColor.rgb * skyFogThrough + skyFog * gameFogExposure;');
     // Beyond the fog's longest fade (20000 units of 3.048 m)
     expect(SKY_FOG_METERS).toBeGreaterThan(LEVEL_FOG.mieFadeDistance * 3.048);
     // A shader that is not the sky's is left as it is
@@ -118,8 +178,9 @@ describe('gameFog', () => {
     expect(fogHardLight(bridge, uniforms)).toBeTrue();
     expect(fogHardLight(bridge, uniforms)).toBeFalse();
     expect(bridge.vertexShader).toContain(FOG_VERTEX);
-    expect(bridge.vertexShader).toContain('vGameFog = gameFog((modelMatrix * local).xyz, cameraPosition);');
-    expect(bridge.fragmentShader).toContain('gl_FragColor.rgb = gl_FragColor.rgb * vGameFog.a + vGameFog.rgb * gameFogExposure;');
+    expect(bridge.vertexShader).toContain('vGameFog = gameFog((modelMatrix * local).xyz, cameraPosition, vGameFogThrough);');
+    expect(bridge.fragmentShader).toContain(`${FOG_FRAGMENT}\nvoid main() {`);
+    expect(bridge.fragmentShader).toContain(FOG_COLOR);
     expect(bridge.uniforms['gameFogExposure']).toBe(uniforms.gameFogExposure);
 
     // Through withGameFog: the bridge's material, not another drawn by its own shaders

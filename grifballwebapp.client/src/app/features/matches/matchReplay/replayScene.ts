@@ -912,7 +912,7 @@ export const createReplayScene = async (
       }
       if (skyLight) scene.environment = skyLight.texture;
       // The sky too takes the fog, as the farthest thing it covers: after its picture for the reflections is made, which
-      // is of the sky itself (through the fog it is several times brighter, and the court's metal would shine with it)
+      // is of the sky itself, without the haze the fog pass lays over the frame
       if (fogged) fogTheSky(built.mesh.material as InstanceType<Three['ShaderMaterial']>, fogged.uniforms);
       scene.environmentIntensity = GAME_SKY_REFLECTION;
       hemisphere.intensity = 0;
