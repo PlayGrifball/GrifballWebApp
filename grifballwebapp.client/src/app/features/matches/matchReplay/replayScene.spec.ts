@@ -7,6 +7,7 @@ import { AO_PATCH } from './gameAo';
 import { FAR_DEPTH } from './gameFar';
 import { FOG_PATCH } from './gameFog';
 import { GAME_DISTANCE } from './gameLights';
+import { GRAZING_GLSL, GRAZING_PATCH } from './gameReflections';
 import { coatedTriangle, fakeAnisotropy, fakeGpu, fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
 import type { Camera, DirectionalLight, Mesh, Object3D, PerspectiveCamera, Scene, Texture } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -1300,6 +1301,43 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
+  /** The triangle wearing a baked material that glows 13 times its picture (KHR_materials_emissive_strength), as the render service writes a floor line. */
+  const glowing = (environment?: unknown): string => {
+    const gltf = JSON.parse(atob((environment ? withEnvironment(environment) : triangle).split(',')[1]));
+    gltf.extensionsUsed = [...(gltf.extensionsUsed ?? []), 'KHR_materials_emissive_strength'];
+    gltf.materials = [{ emissiveFactor: [1, 1, 1], extensions: { KHR_materials_emissive_strength: { emissiveStrength: 13 } } }];
+    gltf.meshes[0].primitives[0].material = 0;
+    return 'data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf));
+  };
+  const glowOf = (): number => {
+    const strengths: number[] = [];
+    named('real-court').traverse(o => { if ((o as Mesh).isMesh) strengths.push(((o as Mesh).material as unknown as { emissiveIntensity: number }).emissiveIntensity); });
+    return Math.max(...strengths);
+  };
+
+  it('draws the court\'s glow at the game\'s emissive amounts through the game\'s display, and holds it to its own color without it', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+
+    expect(await scene.court(glowing(gameSkyEnvironment))).toBeTrue();
+    expect(glowOf()).toBe(13);
+
+    // A court file without the game's grade table is lit by the room's own lights
+    expect(await scene.court(glowing())).toBeTrue();
+    expect(glowOf()).toBe(1);
+    scene.dispose();
+  });
+
+  it('holds the court\'s glow to its own color on a phone, which has no game display', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(400);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+
+    expect(await scene.court(glowing(gameSkyEnvironment))).toBeTrue();
+
+    expect(glowOf()).toBe(1);
+    scene.dispose();
+  });
+
   it('centers the sun\'s shadows on the court where it stands, not where the map file has it (its floor high above the file\'s 0)', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(1600);
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
@@ -1500,6 +1538,8 @@ describe('with the game\'s own clips', () => {
     const others = [...sceneKeys].filter(key => !key.includes(`|${FOG_PATCH}|`));
     expect(courtKeys.size).toBeGreaterThan(0);
     expect([...courtKeys].every(key => key.endsWith(`|${FOG_PATCH}|${AMBIENT_PATCH}|${CASCADES_PATCH}|${AO_PATCH}`) || key.endsWith(`|${FOG_PATCH}|${AMBIENT_PATCH}|${CASCADES_PATCH}`))).toBeTrue();
+    // The court's pieces mirror their surroundings at a grazing angle as the game does, joined before the fog
+    expect([...courtKeys].every(key => key.includes(`|${GRAZING_PATCH}|${FOG_PATCH}|`))).toBeTrue();
     expect(others.length).toBeGreaterThan(0);
     expect(others.filter(key => courtKeys.has(key))).toEqual([]);
     expect(others.every(key => key.includes(`|${CASCADES_PATCH}`))).toBeTrue();
@@ -1515,8 +1555,13 @@ describe('with the game\'s own clips', () => {
     expect(sky).toBeGreaterThan(0);
     expect(shaded).toBeGreaterThan(sky);
     expect(shader.fragmentShader).toContain('float gameSurfaceRoughness = material.roughness;');
+    expect(shader.uniforms['gameGrazing'].value).toBe(1);
+    // Set after the lights' own highlights and the sky's light, before the reflections are worked out and shaded
+    const grazed = shader.fragmentShader.indexOf(GRAZING_GLSL);
+    expect(grazed).toBeGreaterThan(sky);
+    expect(grazed).toBeLessThan(shaded);
     // The fog once, after all the light
-    expect(shader.fragmentShader.split('gl_FragColor.rgb * vGameFog.a')).toHaveSize(2);
+    expect(shader.fragmentShader.split('gl_FragColor.rgb * vGameFogThrough')).toHaveSize(2);
     expect(await scene.court(triangle)).toBeTrue();
     expect(['game-stars', 'game-stream', 'forge-lights'].map(name => draw(0).scene.getObjectByName(name))).toEqual([undefined, undefined, undefined]);
     scene.dispose();

@@ -181,8 +181,8 @@ float cameraFade(vec3 center) {
 
 /** A fogged system's dimming at a place in the scene (the fog's transmittance there), and an unfogged one's: none. */
 export const BEAM_FOG = /* glsl */ `${FOG_VERTEX}
-float beamFog(vec3 center) { return gameFog(center, cameraPosition).a; }`;
-export const NO_BEAM_FOG = /* glsl */ `float beamFog(vec3 center) { return 1.0; }`;
+vec3 beamFog(vec3 center) { vec3 through; gameFog(center, cameraPosition, through); return through; }`;
+export const NO_BEAM_FOG = /* glsl */ `vec3 beamFog(vec3 center) { return vec3(1.0); }`;
 
 /** A deterministic random number in 0..1 from integers (the same particle draws the same numbers every frame). */
 export const hash = (...n: number[]): number => {
