@@ -304,6 +304,8 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
 
   return {
     uniforms,
+    /** The solid pieces' depth as last drawn, as big as the canvas (the water reads what lies under it there: gameWater.ts). */
+    depth,
     /** The occlusion of what `camera` sees of `scene`, ready for the scene's own drawing. */
     draw(scene: Object3D, camera: Camera) {
       renderer.getDrawingBufferSize(canvasSize);
