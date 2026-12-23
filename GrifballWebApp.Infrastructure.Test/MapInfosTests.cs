@@ -136,6 +136,22 @@ public class MapInfosTests : SqliteContextFixture
     }
 
     [Test]
+    public async Task RunAsync_Should_StopTheRun_AndKeepNothing_When_TheHaloClientCannotAskTheMapService()
+    {
+        // The Halo gateway answers only what it exposes: a client that cannot make the call at all is asked again next run
+        await AddReplayAsync(Asset, Version);
+        _halo.HIUGCDiscoveryGetMap(Asset.ToString(), Version.ToString()).ThrowsAsync(new NotSupportedException("not exposed by the Halo gateway"));
+
+        var report = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((report.Read, report.Failed, report.Throttled), Is.EqualTo((0, 0, true)));
+            Assert.That(await Context.MapInfos.CountAsync(), Is.Zero);
+        }
+    }
+
+    [Test]
     public async Task RunAsync_Should_FailIt_When_TheServiceGivesNoNameOrCannotBeReached()
     {
         await AddReplayAsync(Asset, Version);

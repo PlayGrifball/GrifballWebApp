@@ -105,6 +105,11 @@ public sealed class MapInfoSource(GrifballContext context, IHaloInfiniteClient h
                 ? new Asked(null, null, true)
                 : new Asked(null, $"the map service answered {response.Error?.Code.ToString() ?? "nothing"}: {HaloErrors.Describe(response.Error?.Message)}", false);
         }
+        catch (NotSupportedException)
+        {
+            // A Halo client that cannot make this call (the gateway exposes only some): nothing kept, asked again next run
+            return new Asked(null, null, true);
+        }
         catch (HttpRequestException e)
         {
             return new Asked(null, $"no answer from the map service ({e.GetType().Name})", false);
