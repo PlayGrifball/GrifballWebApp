@@ -6,6 +6,7 @@ import { AMBIENT_PATCH } from './gameAmbient';
 import { AO_PATCH } from './gameAo';
 import { FAR_DEPTH } from './gameFar';
 import { FOG_PATCH } from './gameFog';
+import { DIFFUSE_GLSL, DIFFUSE_CHUNK, DIFFUSE_PATCH } from './gameDiffuse';
 import { GAME_DISTANCE } from './gameLights';
 import { GRAZING_GLSL, GRAZING_PATCH } from './gameReflections';
 import { VOLUME_AFTER_FRAMES, VOLUME_CHUNK } from './gameReflectionVolume';
@@ -1634,6 +1635,9 @@ describe('with the game\'s own clips', () => {
     expect([...courtKeys].every(key => key.endsWith(`|${FOG_PATCH}|${AMBIENT_PATCH}|${CASCADES_PATCH}|${AO_PATCH}`) || key.endsWith(`|${FOG_PATCH}|${AMBIENT_PATCH}|${CASCADES_PATCH}`))).toBeTrue();
     // The court's pieces mirror their surroundings at a grazing angle as the game does, joined before the fog
     expect([...courtKeys].every(key => key.includes(`|${GRAZING_PATCH}|${FOG_PATCH}|`))).toBeTrue();
+    // And the game's diffuse light from its sun and lights: the terms in three.js's chunk, each court material reading them
+    expect([...courtKeys].every(key => key.includes(`|${DIFFUSE_PATCH}|${GRAZING_PATCH}|`))).toBeTrue();
+    expect(THREE.ShaderChunk[DIFFUSE_CHUNK]).toContain(DIFFUSE_GLSL);
     expect(others.length).toBeGreaterThan(0);
     expect(others.filter(key => courtKeys.has(key))).toEqual([]);
     expect(others.every(key => key.includes(`|${CASCADES_PATCH}`))).toBeTrue();

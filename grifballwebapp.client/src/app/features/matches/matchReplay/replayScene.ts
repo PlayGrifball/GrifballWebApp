@@ -918,10 +918,6 @@ export const createReplayScene = async (
       const built = gameSkyMesh(THREE, renderer as SkyRenderer, settings, replay.floor * metersPerFoot);
       scene.add(built.mesh);
       const sights = gameSights(model, environment);
-      // The court's reflections rise at a grazing angle as far as the game's do
-      const grazed = { uniforms: gameGrazingUniforms(), ready: new WeakSet<Material>() };
-      withGameGrazing(model, grazed.uniforms, grazed.ready);
-      grazing = grazed;
       // The sun's and the lights' diffuse light as the game gives it
       const diffused = withGameDiffuseChunk(THREE) ? { uniforms: gameDiffuseUniforms(), ready: new WeakSet<Material>() } : null;
       if (diffused) withGameDiffuse(model, diffused.uniforms, diffused.ready);
@@ -932,6 +928,10 @@ export const createReplayScene = async (
         ? { volume, court: model, sky: built.mesh, frames: 0, drawn: false, made: null, uniforms: gameVolumeUniforms(THREE), ready: new WeakSet<Material>() } : null;
       if (mirror) withGameReflectionVolume(THREE, model, mirror.uniforms, mirror.ready);
       mirrored = mirror;
+      // The court's reflections rise at a grazing angle as far as the game's do
+      const grazed = { uniforms: gameGrazingUniforms(), ready: new WeakSet<Material>() };
+      withGameGrazing(model, grazed.uniforms, grazed.ready);
+      grazing = grazed;
       // The game's atmospheric fog over the court, through the sky's own tables
       const fog = GAME_FOG_ACTIVE ? readGameFog(environment) : null;
       const fogged = fog ? { uniforms: gameFogUniforms(THREE, (built.mesh.material as InstanceType<Three['ShaderMaterial']>).uniforms, fog, replay.floor * metersPerFoot, 1), ready: new WeakSet<Material>() } : null;
