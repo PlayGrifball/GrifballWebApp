@@ -1,6 +1,6 @@
 import { webgl } from '@shared/testing/spartanModels';
 import {
-  atmosphereTerms, ATMOSPHERE, BETA_O_PER_KM, BETA_R_PER_KM, buildSkyTables, gameSkyMesh, MAP_SKY_FIELDS, mapField, MIE_STRENGTH, readGameSky, SCATTERING,
+  asLevelSky, atmosphereTerms, ATMOSPHERE, BETA_O_PER_KM, BETA_R_PER_KM, buildSkyTables, gameSkyMesh, MAP_SKY_FIELDS, mapField, MIE_STRENGTH, readGameSky, SCATTERING,
   SKY_EXPOSURE, sunDirection, sunInScene, TRANSMITTANCE_SIZE,
 } from './gameSky';
 
@@ -40,6 +40,15 @@ describe('gameSky', () => {
     expect(mapField({ fields: { 11: [25], 23: 'much' } }, 11, 25, 23)).toBeNull();
     expect(mapField({ skyRendering: { rayleighIntensity: 25 } }, 11, 25, 23)).toBeNull();
     expect(mapField(null, 11, 25, 23)).toBeNull();
+    // The level's own strengths are kept beside the map's, for the sky the court reflects
+    expect(sky.level).toEqual([22, MIE_STRENGTH, 1, 0.06]);
+    const uniforms: Record<string, { value: unknown }> = { rayleighStrength: { value: 100 }, mieStrength: { value: 15 }, rayleighMulStrength: { value: 4 }, mieMulStrength: { value: 0.06 }, sun: { value: 'sun' } };
+    const during = asLevelSky(uniforms, sky, () => [uniforms['rayleighStrength'].value, uniforms['mieStrength'].value, uniforms['rayleighMulStrength'].value, uniforms['sun'].value]);
+    expect(during).toEqual([22, MIE_STRENGTH, 1, 'sun']);
+    expect([uniforms['rayleighStrength'].value, uniforms['mieStrength'].value, uniforms['rayleighMulStrength'].value]).toEqual([100, 15, 4]);
+    // The map's values are back even when the drawing throws
+    expect(() => asLevelSky(uniforms, sky, () => { throw new Error('lost context'); })).toThrowError('lost context');
+    expect(uniforms['rayleighStrength'].value).toBe(100);
     // A newer file names them (skyRendering.rayleighScale, ...): the name is read before the raw field, under the same flag
     const named = { ...environment.mapLighting, skyRendering: { rayleighScale: 90, mieScale: 12, rayleighTintStrength: 3, mieTintStrength: 0.2 } };
     const newer = readGameSky({ ...environment, mapLighting: named })!;
