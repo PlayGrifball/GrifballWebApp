@@ -5,6 +5,7 @@ import { gameSkyMesh, readGameSky, SkyRenderer, sunInScene } from './gameSky';
 import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, readGameDisplay } from './gameDisplay';
 import { gameBeams, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
+import { gameFogUniforms, readGameFog, withGameFog } from './gameFog';
 import { applyEnergySwords, applyHardLights, applyInfiniteCoatings, boundsOf, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
 import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
@@ -238,6 +239,8 @@ export const createReplayScene = async (
   scene.add(hemisphere);
   /** The sky behind the real court, when its file gives one (freed with the scene, or when another court replaces it). */
   let sky: { dispose(): void } | null = null;
+  /** The game's atmospheric fog on lit materials, with the game's sky (null without it): its uniforms and the materials it is on. */
+  let fogging: { uniforms: Record<string, { value: unknown }>, ready: WeakSet<Material> } | null = null;
   /** The sun's shadow cascades over the view, with the game's sky (null without it). */
   let cascades: Cascades | null = null;
   /** The game's display transform the frame is drawn through, with the game's sky (null: three.js's own). */
@@ -548,7 +551,10 @@ export const createReplayScene = async (
     clearView();
     if (cascades) {
       // A Spartan may have come since: its materials take the shadows too (one look every second or so)
-      if (++cascadeFrames % 60 === 0) receiveCascades(cascades);
+      if (++cascadeFrames % 60 === 0) {
+        receiveCascades(cascades);
+        if (fogging) withGameFog(scene, fogging.uniforms, fogging.ready);
+      }
       cascades.csm.update();
     }
     display?.begin();
@@ -874,6 +880,11 @@ export const createReplayScene = async (
       const placedEffects = readGameEffects(environment);
       const effects = placedEffects ? gameEffects(THREE, placedEffects, url => textures.load(url), undefined, 2 ** GAME_EXPOSURE_EV) : null;
       if (effects) model.add(effects.group);
+      // The game's atmospheric fog over the court, through the sky's own tables
+      const fog = readGameFog(environment);
+      const fogged = fog ? { uniforms: gameFogUniforms(THREE, (built.mesh.material as InstanceType<Three['ShaderMaterial']>).uniforms, fog, replay.floor * metersPerFoot, 2 ** GAME_EXPOSURE_EV), ready: new WeakSet<Material>() } : null;
+      if (fogged) withGameFog(model, fogged.uniforms, fogged.ready);
+      fogging = fogged;
       // The court lit as the game lights it: the sky's own light from all round in place of the room's, no white
       // hemisphere, the map's sun (all MEASURED, see GAME_SUN_INTENSITY)
       const holder = new THREE.Scene();
@@ -903,6 +914,7 @@ export const createReplayScene = async (
           beams?.dispose();
           effects?.group.removeFromParent();
           effects?.dispose();
+          if (fogging === fogged) fogging = null;
           pass.dispose();
           if (display === pass) display = null;
         },

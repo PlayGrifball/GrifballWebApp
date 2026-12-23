@@ -188,7 +188,7 @@ describe('gameBeams', () => {
   it('draws the sprite systems facing the camera, or across the up for the marker\'s, through their pictures', async () => {
     const THREE = await import('three');
     const flash: GameSystem = { ...glow, name: 'flash', path: [0, 0], billboard: 'marker', lifespan: constant(1), rotation: ranged(0, 1), pixel: { base: 'spark', red: true } };
-    const beams = gameBeams(THREE, { ...readGameBeams(environment) as GameBeams, systems: [glow, sparks, flash] }, () => new THREE.Texture(), () => 1);
+    const beams = gameBeams(THREE, { ...readGameBeams(environment) as GameBeams, systems: [glow, sparks, flash] }, () => new THREE.Texture(), () => 0.5);
 
     const meshes = ['glow11', 'sparks', 'flash'].map(name => beams.group.getObjectByName(`game-beam-${name}`) as InstanceType<typeof THREE.Mesh>);
     const materials = meshes.map(m => m.material as InstanceType<typeof THREE.ShaderMaterial>);
