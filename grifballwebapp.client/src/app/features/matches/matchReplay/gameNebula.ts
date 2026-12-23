@@ -186,7 +186,6 @@ export function gameNebulaMesh(THREE: Three, nebula: GameNebula, load: (url: str
   picture.generateMipmaps = false;
   picture.minFilter = picture.magFilter = THREE.LinearFilter;
   picture.colorSpace = THREE.SRGBColorSpace;
-  picture.needsUpdate = true;
   const material = new THREE.ShaderMaterial({
     vertexShader: VERTEX, fragmentShader: nebulaFragment(nebula.band), depthTest: false, depthWrite: false,
     // Not \`transparent\`: three.js draws those after every solid piece, and the band would lie over the court

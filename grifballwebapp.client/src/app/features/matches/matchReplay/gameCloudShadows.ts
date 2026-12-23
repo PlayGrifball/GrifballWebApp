@@ -166,7 +166,6 @@ export function gameCloudUniforms(THREE: Three, clouds: GameCloudShadows, pictur
   picture.generateMipmaps = false;
   picture.minFilter = picture.magFilter = THREE.LinearFilter;
   picture.colorSpace = THREE.SRGBColorSpace;
-  picture.needsUpdate = true;
   const basis = cloudBasis(sun, clouds.tilt);
   return {
     gameCloudMap: { value: picture },

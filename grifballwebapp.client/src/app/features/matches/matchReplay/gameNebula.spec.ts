@@ -28,6 +28,12 @@ describe('gameNebula', () => {
       { nebula: { ...entry, band: { ...entry.band, rings: [[0, 1]] } } }, { nebula: { ...entry, band: { ...entry.band, axis: null } } }]) {
       expect(readGameNebula(environment)).toBeNull();
     }
+    // Every number of the material and of the band's place is needed
+    for (const name of ['colorIntensity', 'emissiveIntensity', 'skyIntensity', 'staticTintIntensity', 'nebulaIntensity']) {
+      expect(readGameNebula({ nebula: { ...entry, [name]: 'one' } })).toBeNull();
+    }
+    expect(readGameNebula({ nebula: { ...entry, band: { ...entry.band, uOffset: null } } })).toBeNull();
+    expect(readGameNebula({ nebula: { ...entry, band: undefined } })).toBeNull();
   });
 
   it('puts a direction where the dome\'s mesh does (measured on it, a ray from the level\'s origin)', () => {
@@ -90,6 +96,10 @@ describe('gameNebula', () => {
     const freed = spyOn(picture, 'dispose');
     nebula.dispose();
     expect(freed).toHaveBeenCalled();
+    // With no view given: the view's exposure of 1 and the material's own light
+    const plain = gameNebulaMesh(THREE, readGameNebula({ nebula: entry })!, () => new THREE.Texture());
+    expect([plain.uniforms['exposure'].value, (plain.uniforms['strength'].value as THREE.Vector3).toArray()]).toEqual([1, [2, 2, 2]]);
+    plain.dispose();
   });
 
   // Draws with WebGL: the band's shader is compiled, and the context is given back

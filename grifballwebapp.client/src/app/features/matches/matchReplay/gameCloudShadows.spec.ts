@@ -31,6 +31,9 @@ describe('gameCloudShadows', () => {
       { cloudShadows: { ...entry, cascades: [] } }]) {
       expect(readGameCloudShadows(environment)).toBeNull();
     }
+    // Cascades that are no list, or none of which covers anything
+    expect(readGameCloudShadows({ cloudShadows: { ...entry, cascades: 'none' } })).toBeNull();
+    expect(readGameCloudShadows({ cloudShadows: { ...entry, cascades: [{ ...entry.cascades[0], scale: 0 }] } })).toBeNull();
   });
 
   it('lays the picture at right angles to the way to the sun, as the game\'s own code builds it', () => {
@@ -67,6 +70,10 @@ describe('gameCloudShadows', () => {
     expect(glsl).toContain('vec3 gameCloudPlace = vec3( - gameCloudWorld.z, - gameCloudWorld.x, gameCloudWorld.y + gameCloudFloor ) / 3.048;');
     expect(glsl).toContain('gameCloud = gameCloud < 0.0 ? 0.0 : min( gameCloud, 1.0 );');
     expect(glsl).toContain('if ( gameCloudOn < 0.5 ) return 1.0;');
+    // Cascades that do not overlap: nothing to blend, the nearer one stands
+    const apart = { ...readGameCloudShadows({ cloudShadows: entry })!, cascades: [{ rangeStart: 0, rangeEnd: 100, scale: 10, offsetX: 0.25, offsetY: 0 }, { rangeStart: 200, rangeEnd: 300, scale: 20, offsetX: 0, offsetY: 0 }] };
+    expect(cloudsGlsl(apart)).toContain('if ( gameCloudFound == 0 ) { gameCloud = texture2D( gameCloudMap, gameCloudAt / 20.0 + vec2( 0.0, 0.0 ) ).r; gameCloudFound = 1; } else { gameCloudFound = 2; } }');
+    expect(cloudsGlsl(apart)).toContain('gameCloudAt / 10.0 + vec2( 0.25, 0.0 )');
     // A gradient: the value under the minimum goes along it
     expect(cloudsGlsl({ ...readGameCloudShadows({ cloudShadows: entry })!, minimumStrength: 0.4, gradient: 2 })).toContain('gameCloud < 0.4 ? gameCloud / 2.0 + 0.2 : min( gameCloud, 1.0 )');
   });

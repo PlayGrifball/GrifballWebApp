@@ -87,7 +87,8 @@ describe('gameCubemap', () => {
   it('dims what a lit standard material mirrors by the sky visibility squared, outside the map\'s reflection volume', () => {
     const root = new THREE.Group();
     const tower = new THREE.MeshStandardMaterial(), glow = new THREE.MeshBasicMaterial();
-    root.add(new THREE.Mesh(undefined, tower), new THREE.Mesh(undefined, glow));
+    const rock = new THREE.MeshStandardMaterial();
+    root.add(new THREE.Mesh(undefined, tower), new THREE.Mesh(undefined, [glow, rock]), new THREE.Group());
     const uniforms = gameCubemapUniforms(THREE), ready = new WeakSet<THREE.Material>();
 
     withGameCubemap(THREE, root, uniforms, ready);
@@ -111,7 +112,8 @@ describe('gameCubemap', () => {
     tower.onBeforeCompile(other as never, null as never);
     expect(other.fragmentShader).toBe('void main() {}');
     expect(tower.customProgramCacheKey()).toContain(CUBEMAP_PATCH);
-    expect([ready.has(tower), ready.has(glow)]).toEqual([true, false]);
+    expect([ready.has(tower), ready.has(glow), ready.has(rock)]).toEqual([true, false, true]);
+    expect(rock.customProgramCacheKey()).toContain(CUBEMAP_PATCH);
   });
 
   it('is off until the cubemap is shown, then on with the level\'s factor and the volume\'s box, and off again', () => {
