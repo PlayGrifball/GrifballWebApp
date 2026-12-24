@@ -16,7 +16,8 @@ import { gameNebulaMesh, readGameNebula } from './gameNebula';
 import { gameCubemapUniforms, globalSurroundings, readGameCubemap, showCubemap, Surroundings, withGameCubemap } from './gameCubemap';
 import { gameCloudUniforms, readGameCloudShadows, withGameCloudShadows } from './gameCloudShadows';
 import { gameStream, readGameStream } from './gameStream';
-import { AoRenderer, GameAo, gameAo } from './gameAo';
+import { AoRenderer, GameAo, gameAo, unshadedLayers } from './gameAo';
+import { GameLightProbes, gameProbes, gameProbeUniforms, readGameLightProbes } from './gameProbes';
 import { gameWater, readGameWater, WaterRenderer } from './gameWater';
 import { gameLights } from './gameLights';
 import { gameAmbientUniforms, readGameAmbient, withGameAmbient } from './gameAmbient';
@@ -316,6 +317,8 @@ export const createReplayScene = async (
   };
   const flat = (color: string, opacity = 1) => keep(new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0, transparent: opacity < 1, opacity }));
 
+  /** The light probes each court's file carries. */
+  const courtProbes = new WeakMap<Object3D, GameLightProbes>();
   /** The real court's pictures as this device draws them. */
   const courtPictures = async (gltf: GLTF) => {
     // A whole map has a couple of hundred pictures: at the size they come in they are hundreds of megabytes of
@@ -328,6 +331,11 @@ export const createReplayScene = async (
     // A desktop draws the floor and walls near the court as the game does (their Forge blocks' coatings): the floor's
     // tiles, which its baked picture is far too small to hold. A phone's copy has no coatings
     if (onPhone()) return;
+    const probes = await readGameLightProbes(gltf.parser, gltf.scene.userData['environment']).catch((error: unknown) => {
+      log.warn('The map\'s light probes did not load: the court keeps the sky\'s light without them', error);
+      return null;
+    });
+    if (probes) courtProbes.set(gltf.scene, probes);
     const texture = (i: number) => gltf.parser.getDependency('texture', i);
     await applyInfiniteCoatings(THREE, gltf.scene, texture, log, drawing.anisotropy);
     // The light bridges' panels as the game draws them: their frame, glyphs, circuits and moving energy. Through the
@@ -1115,8 +1123,7 @@ export const createReplayScene = async (
     // The sun's disc is left out of it (gameReflectionVolume.ts says why): its glare stays
     const disc = ((mirror.sky as Mesh).material as { uniforms?: Record<string, { value: unknown }> } | undefined)?.uniforms?.['sunDiskSize'];
     const discSize = disc?.value;
-    const unshaded = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
-    unshaded.needsUpdate = true;
+    const unshaded = unshadedLayers(THREE);
     try {
       if (shade) shade.value = unshaded;
       if (disc) disc.value = 0;
@@ -1194,6 +1201,7 @@ export const createReplayScene = async (
     for (const ready of [...joined, shading?.ready]) for (const material of far.materials) ready?.add(material);
     const shade = gameAo(THREE, renderer);
     occlusion = shade;
+    lightByProbes(model, shade);
     // After the fog and every other join: the water's shader takes the material's fog by pixel
     const settings = readGameWater(model.userData['environment']);
     const lake = settings ? gameWater(THREE, drawing.renderer as unknown as WaterRenderer, model, settings, url => new THREE.TextureLoader().load(url)) : null;
@@ -1213,6 +1221,22 @@ export const createReplayScene = async (
       shade.dispose();
       if (occlusion === shade) occlusion = null;
     };
+  };
+
+  /** The map's baked light probes, when the court's file carries them (courtPictures): their light joins the contact shading's pass once they are unpacked. */
+  const lightByProbes = (model: Object3D, shade: GameAo) => {
+    const probes = courtProbes.get(model);
+    if (!probes) return;
+    gameProbeUniforms(THREE, probes, replay.floor * metersPerFoot).then(uniforms => {
+      if (!uniforms) {
+        log.warn('The map\'s light probes are not as long as their count says: the court keeps the sky\'s light without them');
+        return;
+      }
+      const lit = gameProbes(THREE, uniforms);
+      // The court may have gone while they were unpacked
+      if (occlusion === shade) shade.light(lit);
+      else lit.dispose();
+    }).catch((error: unknown) => log.warn('The map\'s light probes could not be read: the court keeps the sky\'s light without them', error));
   };
 
   /** Every lit material in the scene, and the watched player's arms, takes the game's sky light (a Spartan may come after the court). */

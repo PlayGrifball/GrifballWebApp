@@ -32,7 +32,7 @@
  * OURS, not the game's: a surface is in the volume or out of it, with no blend at the box's faces (the court's floor
  * and base walls lie well inside); outside it the sky alone is mirrored, as before.
  */
-import { GAME_SKY_REACH, SKY_VISIBILITY } from './gameAmbient';
+import { GAME_EXPOSURE_EV } from './gameDisplay';
 import { joinShader } from './shaderPatch';
 
 type Three = typeof import('three');
@@ -45,14 +45,14 @@ type Triple = [number, number, number];
 export interface GameReflectionVolume { readonly position: Triple, readonly min: Triple, readonly max: Triple }
 
 /**
- * How much of the volume's cubemap a surface facing up mirrors: the sky's visibility there, as the sky's ambient light
- * has it near the camera (gameAmbient.ts: its fitted reach GAME_SKY_REACH x the level's near depth scalar 0.5), and
- * 0.6 + 0.4 x the normal's rise of it for another facing. EXACT for the game's global cubemap (its reflection pass
- * multiplies it by the sky's visibility squared, the same term the ambient light takes); INFERRED for a volume's.
- * MEASURED: at 1 the floor's sky patch adds five times what the game's does (1.3 against 0.26 on blue at angle D,
- * linear); at this it adds as much.
+ * How much of the volume's cubemap a surface mirrors, whichever way it faces. EXACT (the reflection pass, compute shader
+ * shbc -1074107663): a cubemap the map places is taken without the sky's visibility, which dims the level's global one
+ * alone. INFERRED: the camera's exposure a second time (2^-1). Every pass of the game multiplies what it draws by the
+ * exposure, so what is drawn into the cubemap has it already, and the pass that mirrors it multiplies again; the code
+ * that fills the cubemap was not read. MEASURED: at this the court's base walls, all metal, come to 1.05 to 1.16 of
+ * the game's in two of its pictures, on red, green and blue alike; at 1 they are about twice too bright.
  */
-export const GAME_VOLUME_REACH = GAME_SKY_REACH * SKY_VISIBILITY.depthNear;
+export const GAME_VOLUME_REACH = 2 ** GAME_EXPOSURE_EV;
 /** Inferred: whether the volume's cubemap is drawn through the atmospheric fog (see the top). */
 export const GAME_VOLUME_FOG = false;
 /** The scene is drawn this many times with the court in it before the cubemap is: its pictures and shaders are the GPU's by then. */
@@ -104,8 +104,7 @@ export const VOLUME_GLSL = /* glsl */ `vec4 envMapColor;
 				vec3 gameReach = ( mix( gameVolumeMin, gameVolumeMax, step( 0.0, reflectVec ) ) - gameWorld ) / gameAway;
 				vec3 gameLeaves = gameWorld + reflectVec * min( min( gameReach.x, gameReach.y ), gameReach.z );
 				envMapColor = textureLod( gameVolumeMap, normalize( gameLeaves - gameVolumeAt ), roughnessToMip( roughness ) );
-				// The sky's visibility on this surface, as its ambient light has it near the camera: 0.6 + 0.4 x the normal's rise, x the reach
-				envMapColor.rgb *= gameVolumeReach * ( 0.6 + 0.4 * transformDirectionByInverseViewMatrix( normal, viewMatrix ).y );
+				envMapColor.rgb *= gameVolumeReach;
 			} else {
 				envMapColor = textureLod( envMap, envMapRotation * reflectVec, roughnessToMip( roughness ) );
 			}`;

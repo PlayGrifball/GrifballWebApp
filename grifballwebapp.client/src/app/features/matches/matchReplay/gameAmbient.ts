@@ -17,7 +17,8 @@ type Triple = [number, number, number];
  *
  * c0..c4 are the level's five sky colors (up, +x, -x, +y, -y), the tint and the intensity its dws's, the intensity the
  * map's own Sky Light Intensity when the map overrides it (a plain copy in the game's code: 100 means x 100).
- * The visibility where no light probe covers a surface (this map's are not in its file): B = 0.6 + 0.4 nz, scaled near
+ * The visibility and the bounced light are the map's light probes' (gameProbes.ts), in a court whose file carries them.
+ * The visibility where no light probe covers a surface: B = 0.6 + 0.4 nz, scaled near
  * the camera: lerp(B, B x depth(d), master(d)) over the distance d to the camera, in the game's units.
  */
 export interface GameAmbientSettings {
@@ -34,11 +35,10 @@ export interface GameAmbientSettings {
 export const SKY_VISIBILITY = { depthNear: 0.5, depthNearAt: 150, depthFar: 1, depthFarAt: 1500, masterNear: 1, masterNearAt: 300, masterFar: 0, masterFarAt: 400 } as const;
 
 /**
- * FITTED, the one number of the court's light that is: how much of the sky's light reaches a surface, against the
- * formula above with no light probes. The game's own pictures of Sigma Stadium (its floor, through the game's display
- * undone) are this much darker than the formula, the same on red, green and blue; the map's built light probes (a
- * visibility of about 0.43 where the formula takes 1) or its ambient occlusion would do it, and neither is in a file
- * read here. One value for every surface and every view.
+ * FITTED, for a court whose file carries no light probes: how much of the sky's light reaches a surface, against the
+ * formula above. The game's own pictures of Sigma Stadium's floor are this much darker than the formula. It stands for
+ * what such a court lacks, the probes' visibility and `gameKept` below (the floor is 70% metal, and keeps 0.44 of its
+ * diffuse light). A court with probes does not read it.
  */
 export const GAME_SKY_REACH = 0.43;
 
@@ -69,8 +69,43 @@ export function readGameAmbient(raw: unknown): GameAmbientSettings | null {
 
 const f = (v: number) => v.toFixed(1);
 
+/**
+ * GLSL: what the light probes give this pixel (gameProbes.ts), set at the start of a shader that has them: the bounced
+ * light, and the share of the sky's light it sees in `a`, which is under 0 where there are none.
+ */
+export const PROBE_LIGHT = /* glsl */ `
+#ifndef GAME_PROBE_LIGHT
+#define GAME_PROBE_LIGHT
+vec4 gameProbeLight = vec4( 0.0, 0.0, 0.0, - 1.0 );
+#endif
+`;
+
+/**
+ * GLSL, exact (the indirect irradiance pass): the share of its light from all round that a surface takes as diffuse is
+ * (1 - F), F its Fresnel term as gray, F0 with the metal's own color in it: F0 + (max(1 - r, F0) - F0) x (1 - n.v)^5.
+ * three.js takes off what a surface that is no metal reflects alone (`1 - singleScattering - multiScattering`): this is
+ * the one over the other. A part metal floor keeps 0.44 where three.js has it keep 0.95.
+ */
+export const KEPT_GLSL = /* glsl */ `
+#ifdef STANDARD
+float gameKept( const in PhysicalMaterial material, vec3 normal, vec3 viewDir ) {
+	if ( gameProbeLight.a < 0.0 ) return 1.0;
+	vec3 single = vec3( 0.0 ), multiple = vec3( 0.0 );
+	computeMultiscattering( material.dfg, material.specularColor, material.specularF90, single, multiple );
+	float smoothness = 1.0 - material.roughness, f0 = dot( material.specularColorBlended, vec3( 0.3086, 0.6094, 0.082 ) );
+	float low = min( f0, smoothness ), held = mix( low + ( f0 - low ) * smoothness, f0, material.metalness );
+	float fresnel = held + ( max( smoothness, held ) - held ) * pow( 1.0 - saturate( dot( normal, viewDir ) ), 5.0 );
+	return ( 1.0 - fresnel ) / max( 1.0 - single.g - multiple.g, 0.01 );
+}
+#else
+#define gameKept( material, normal, viewDir ) 1.0
+#endif
+`;
+const MAIN = 'void main() {';
+
 /** The sky light's GLSL: gameAmbient(the surface's normal in the scene's axes, its distance to the camera in meters). */
 export const AMBIENT_FRAGMENT = /* glsl */ `
+${PROBE_LIGHT}
 uniform vec3 gameSkyUp, gameSkyXPositive, gameSkyXNegative, gameSkyYPositive, gameSkyYNegative;
 uniform float gameSkyReach, gameSkyPicture;
 #ifndef GAME_AXES
@@ -86,6 +121,8 @@ vec3 gameAmbient(vec3 sceneNormal, float meters) {
   float B = 0.6 + 0.4 * n.z;
   float visibility = mix(B, B * depth, master);
   vec3 cube = s.z * (n.z > 0.0 ? gameSkyUp : 0.5 * gameSkyUp) + s.x * (n.x > 0.0 ? gameSkyXPositive : gameSkyXNegative) + s.y * (n.y > 0.0 ? gameSkyYPositive : gameSkyYNegative);
+  // The light probes' own visibility and bounced light, in a court that has them
+  if (gameProbeLight.a >= 0.0 && gameSkyReach > 0.0) return gameProbeLight.a * cube + gameProbeLight.rgb;
   return gameSkyReach * visibility * cube;
 }
 `;
@@ -113,9 +150,9 @@ export function withGameAmbient(THREE: Three, root: Object3D, uniforms: Record<s
         const lights = THREE.ShaderChunk.lights_fragment_begin, pictures = THREE.ShaderChunk.lights_fragment_maps;
         if (!lights.includes(AMBIENT_LINE) || !shader.fragmentShader.includes('#include <lights_fragment_begin>')) return;
         Object.assign(shader.uniforms, uniforms);
-        shader.fragmentShader = AMBIENT_FRAGMENT + shader.fragmentShader
+        shader.fragmentShader = AMBIENT_FRAGMENT + shader.fragmentShader.replace(MAIN, KEPT_GLSL + MAIN)
           .replace('#include <lights_fragment_begin>', lights.replace(AMBIENT_LINE,
-            `${AMBIENT_LINE}\n\tirradiance += PI * gameAmbient( inverseTransformDirection( geometryNormal, viewMatrix ), length( vViewPosition ) );`))
+            `${AMBIENT_LINE}\n\tirradiance += gameKept( material, geometryNormal, geometryViewDir ) * PI * gameAmbient( inverseTransformDirection( geometryNormal, viewMatrix ), length( vViewPosition ) );`))
           .replace('#include <lights_fragment_maps>', pictures.replace(PICTURE_LINE, PICTURE_LINE.replace(';', ' * gameSkyPicture;')));
       });
     }

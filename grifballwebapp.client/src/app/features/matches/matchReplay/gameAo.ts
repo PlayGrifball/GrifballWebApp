@@ -44,6 +44,8 @@
  * normals are the pieces' own (no normal maps); see-through and cut-out pieces neither shade nor are shaded (the
  * game's are drawn after its lighting too).
  */
+import { PROBE_LIGHT } from './gameAmbient';
+import { GameProbes } from './gameProbes';
 import { joinShader } from './shaderPatch';
 
 type Three = typeof import('three');
@@ -78,7 +80,7 @@ export const AO_INFERRED = { stepOnScreen: (step: number, tunables: AoTunables =
 
 /** What the passes ask of the renderer: WebGL's own. */
 export interface AoRenderer {
-  setRenderTarget(target: unknown): void;
+  setRenderTarget(target: unknown, layer?: number): void;
   getRenderTarget(): unknown;
   getDrawingBufferSize(target: InstanceType<Three['Vector2']>): InstanceType<Three['Vector2']>;
   render(scene: Object3D, camera: InstanceType<Three['Camera']>): void;
@@ -185,7 +187,9 @@ void main() {
 
 /** What a lit material's fragment shader gains at its top. */
 export const AO_FRAGMENT_TOP = /* glsl */ `
-uniform sampler2D gameAoMap;
+${PROBE_LIGHT}
+// Two layers: the occlusion, and the light probes' light (one of a shader's 16 textures for both)
+uniform highp sampler2DArray gameAoMap;
 uniform vec2 gameAoTexel;
 uniform vec3 gameAoLights;
 float gameAoSeen = 1.0;
@@ -222,7 +226,7 @@ export function occludedFragment(fragment: string): string | null {
   const direct = DIRECT.find(([chunk]) => fragment.includes(chunk))?.[1];
   if (!direct || !fragment.includes('void main() {') || !fragment.includes('#include <aomap_fragment>') || fragment.includes('gameAoMap')) return null;
   return AO_FRAGMENT_TOP + fragment
-    .replace('void main() {', `${shares(direct)}void main() {\n\tgameAoSeen = texture2D( gameAoMap, gl_FragCoord.xy * gameAoTexel ).r;`)
+    .replace('void main() {', `${shares(direct)}void main() {\n\tgameAoSeen = texture( gameAoMap, vec3( gl_FragCoord.xy * gameAoTexel, 0.0 ) ).r;\n\tgameProbeLight = texture( gameAoMap, vec3( gl_FragCoord.xy * gameAoTexel, 1.0 ) );`)
     .replace('#include <aomap_fragment>', /* glsl */ `#include <aomap_fragment>
 	{
 		// The game: ao = min(the material's own, the screen's), on the sky's diffuse light whole
@@ -246,6 +250,14 @@ export function solidPiece(part: Object3D): boolean {
   return materials.length > 0 && materials.every(m => !m.transparent && !(m as { isShaderMaterial?: boolean }).isShaderMaterial && m.alphaTest === 0 && m.depthWrite && m.visible);
 }
 
+/** What a lit material reads where there is no occlusion and there are no light probes: both layers of one texel. */
+export function unshadedLayers(THREE: Three) {
+  const layers = new THREE.DataArrayTexture(new Float32Array([1, 1, 1, 1, 0, 0, 0, -1]), 1, 1, 2);
+  layers.type = THREE.FloatType;
+  layers.needsUpdate = true;
+  return layers;
+}
+
 /**
  * The game's contact shading for a scene drawn by `renderer`: call `draw(scene, camera)` each frame before the scene is
  * drawn. It draws the solid pieces' depth and normals, works their occlusion out, and makes every lit solid material in
@@ -255,7 +267,13 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
   const depth = new THREE.DepthTexture(1, 1);
   const pieces = new THREE.WebGLRenderTarget(1, 1, { depthTexture: depth, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   const raw = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
-  const shaded = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  // Its layers: the occlusion, and the light probes' light
+  const shaded = new THREE.WebGLArrayRenderTarget(1, 1, 2, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
+  const dark = new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: 'void main() { gl_FragColor = vec4( 0.0, 0.0, 0.0, - 1.0 ); }', depthTest: false, depthWrite: false });
+  /** The map's light probes, once they are loaded. */
+  let probes: GameProbes | null = null;
+  /** Whether the layer the materials read says that there are no probes, at its size of now. */
+  let blank = false;
   const normals = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide });
   const occlusion = new THREE.ShaderMaterial({
     vertexShader: VERTEX, fragmentShader: OCCLUSION, depthTest: false, depthWrite: false,
@@ -273,7 +291,7 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
     vertexShader: VERTEX, fragmentShader: BLUR, depthTest: false, depthWrite: false,
     uniforms: { occlusion: { value: raw.texture }, texel: { value: new THREE.Vector2(1, 1) }, intensity: { value: AO_INTENSITY } },
   });
-  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), occlusion);
+  const quad = new THREE.Mesh<InstanceType<Three['PlaneGeometry']>, Material>(new THREE.PlaneGeometry(2, 2), occlusion);
   quad.frustumCulled = false;
   const screen = new THREE.Scene();
   screen.name = 'game-ao';
@@ -286,6 +304,12 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
     gameAoLights: { value: new THREE.Vector3(AO_LIGHTS.sun, AO_LIGHTS.spot, AO_LIGHTS.omni) },
   };
   const ready = new WeakSet<Material>();
+  /** Draws a material over the whole of a target, or of one of its layers. */
+  const over = (material: Material, target: unknown, layer?: number) => {
+    quad.material = material;
+    renderer.setRenderTarget(target, layer);
+    renderer.render(screen, flat);
+  };
   const canvasSize = new THREE.Vector2();
   const unseen: { part: Object3D, mask: number }[] = [];
 
@@ -302,6 +326,12 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
     });
   };
 
+  /** What the pass does not see takes the light probes' light by itself. */
+  const joinUnseen = (part: Mesh) => {
+    if (!probes || !part.isMesh) return;
+    for (const material of Array.isArray(part.material) ? part.material : [part.material]) probes.join(material);
+  };
+
   return {
     uniforms,
     /** The solid pieces' depth as last drawn, as big as the canvas (the water reads what lies under it there: gameWater.ts). */
@@ -311,7 +341,9 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
       renderer.getDrawingBufferSize(canvasSize);
       const width = Math.max(1, canvasSize.x), height = Math.max(1, canvasSize.y);
       if (pieces.width !== width || pieces.height !== height) {
-        for (const target of [pieces, raw, shaded]) target.setSize(width, height);
+        for (const target of [pieces, raw]) target.setSize(width, height);
+        shaded.setSize(width, height, 2);
+        blank = false;
         uniforms.gameAoTexel.value.set(1 / width, 1 / height);
         blur.uniforms['texel'].value.set(1 / width, 1 / height);
         occlusion.uniforms['size'].value.set(width, height);
@@ -325,6 +357,7 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
         const drawn = part as Mesh & { isLine?: boolean, isPoints?: boolean, isSprite?: boolean };
         if (!drawn.isMesh && !drawn.isLine && !drawn.isPoints && !drawn.isSprite) return;
         if (!solidPiece(part)) {
+          joinUnseen(drawn);
           unseen.push({ part, mask: part.layers.mask });
           part.layers.mask = 0;
           return;
@@ -347,22 +380,24 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
         unseen.length = 0;
       }
       occlusion.uniforms['inverseProjection'].value.copy(camera.projectionMatrixInverse);
-      quad.material = occlusion;
-      renderer.setRenderTarget(raw);
-      renderer.render(screen, flat);
-      quad.material = blur;
-      renderer.setRenderTarget(shaded);
-      renderer.render(screen, flat);
+      over(occlusion, raw);
+      over(blur, shaded, 0);
+      if (probes) probes.draw({ depth, normals: pieces.texture, width, height, camera, screen: over, target: shaded, layer: 1 });
+      else if (!blank) over(dark, shaded, 1);
+      blank = !probes;
       renderer.setRenderTarget(before);
+    },
+    /** The map's light probes from now on (their pass runs with the occlusion's, from the same pictures); null takes them away. */
+    light(given: GameProbes | null) {
+      probes = given;
     },
     /** Frees the passes; the materials joined to them are lit whole again. */
     dispose() {
-      const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
-      white.needsUpdate = true;
-      uniforms.gameAoMap.value = white;
+      uniforms.gameAoMap.value = unshadedLayers(THREE);
       for (const target of [pieces, raw, shaded]) target.dispose();
       depth.dispose();
-      for (const material of [normals, occlusion, blur]) material.dispose();
+      for (const material of [normals, occlusion, blur, dark]) material.dispose();
+      probes?.dispose();
       quad.geometry.dispose();
     },
   };
