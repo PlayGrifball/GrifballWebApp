@@ -65,6 +65,11 @@ describe('gameMeter', () => {
       eased.aim(-1, 1.3);
       eased.step(0.1, 1.5);
       expect(eased.value).toBeCloseTo(-0.015 - 0.1, 6);
+      // And up as down
+      const up = settled(0);
+      up.aim(0.5, 1);
+      up.step(0.02, 1.2);
+      expect(up.value).toBeCloseTo(0.5 * 1.5 * 0.02, 6);
     });
 
     it('holds while the last tenth of a second\'s targets lie on both sides of it', () => {
@@ -195,7 +200,7 @@ describe('gameMeter', () => {
   });
 
   it('has the solid pieces and the sky write their light, and what lies over them leave it', async () => {
-    const { THREE, scene, meter, frame } = await metering(filled({ now: 10 }));
+    const { THREE, exposed, scene, meter, frame } = await metering(filled({ now: 10 }));
     const add = (material: Material, name = '') => {
       const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
       mesh.name = name;
@@ -210,15 +215,49 @@ describe('gameMeter', () => {
     const tint = add(new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.MultiplyBlending, premultipliedAlpha: true }));
     const sky = add(new THREE.ShaderMaterial({ fragmentShader: 'void main() { gl_FragColor = vec4(1.0); }' }), 'game-sky') as ShaderMaterial;
 
+    // Two pieces of one material, and a piece of several: each material is joined once
+    scene.add(new THREE.Mesh(new THREE.BufferGeometry(), [solid, glass]));
+
     await frame();
     await frame();
 
-    expect(solid.customProgramCacheKey()).toContain(METER_PATCH);
+    expect(solid.customProgramCacheKey().split(METER_PATCH)).toHaveSize(2);
+    // Its own shader, as three.js builds it, with the exposure the display has; one that is not lit so stays as it is
+    const built = (fragmentShader: string) => {
+      const shader = { uniforms: {} as Record<string, unknown>, vertexShader: '', fragmentShader };
+      solid.onBeforeCompile(shader as never, null as never);
+      return shader;
+    };
+    const lit = built(THREE.ShaderLib.standard.fragmentShader);
+    expect(lit.fragmentShader).toContain('gameMeterDirect +=');
+    expect(lit.uniforms['gameMeterExposure']).toBe(exposed);
+    expect(built('void main() {}')).toEqual({ uniforms: {}, vertexShader: '', fragmentShader: 'void main() {}' });
     expect(cut.customProgramCacheKey()).not.toContain(METER_PATCH);
     expect(sky.fragmentShader).toContain('gl_FragColor.a = 4.0');
     for (const over of [glass, smoke, glow]) expect([over.blending, over.blendSrcAlpha, over.blendDstAlpha]).toEqual([THREE.CustomBlending, THREE.ZeroFactor, THREE.OneFactor]);
     expect([glass.blendSrc, glass.blendDst, smoke.blendSrc, glow.blendDst]).toEqual([THREE.SrcAlphaFactor, THREE.OneMinusSrcAlphaFactor, THREE.OneFactor, THREE.OneFactor]);
     expect(tint.blending).toBe(THREE.MultiplyBlending);
+    meter.dispose();
+  });
+
+  it('writes the light in the shader three.js makes of a lit piece, each of its materials once, and leaves one it does not know', async () => {
+    const { THREE, exposed, scene, meter, frame } = await metering(filled({ now: 10 }));
+    const [shared, other] = [new THREE.MeshStandardMaterial(), new THREE.MeshStandardMaterial()];
+    scene.add(new THREE.Mesh(new THREE.BufferGeometry(), [shared, other]), new THREE.Mesh(new THREE.BufferGeometry(), shared));
+    await frame();
+
+    const compiled = (material: Material, fragmentShader: string) => {
+      const shader = { uniforms: {} as Record<string, unknown>, vertexShader: '', fragmentShader };
+      material.onBeforeCompile(shader as never, null as never);
+      return shader;
+    };
+    for (const material of [shared, other]) {
+      const shader = compiled(material, THREE.ShaderLib.standard.fragmentShader);
+      expect(shader.uniforms['gameMeterExposure']).toBe(exposed);
+      expect(shader.fragmentShader.match(/gl_FragColor\.a =/g)).withContext('once').toHaveSize(1);
+    }
+    const unknown = compiled(shared, 'void main() {}');
+    expect([unknown.fragmentShader, unknown.uniforms]).toEqual(['void main() {}', {}]);
     meter.dispose();
   });
 
