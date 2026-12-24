@@ -270,10 +270,10 @@ function readLife(life: ReplayFileLife, units: ReplayFile['units'], stood: Map<n
   };
 }
 
-const hammer = 'Gravity Hammer';
+export const hammer = 'Gravity Hammer';
 
 /** Whether a name in the film is one of the three things held in Grifball. */
-const isGrifballs = (weapon: string | undefined): boolean => weapon === hammer || weapon === 'Energy Sword' || weapon === 'Generic Ball';
+export const isGrifballs = (weapon: string | undefined): boolean => weapon === hammer || weapon === 'Energy Sword' || weapon === 'Generic Ball';
 
 /**
  * Whether a film is of Grifball, by what its players hold: Grifball's weapons at least as often as all others. There,

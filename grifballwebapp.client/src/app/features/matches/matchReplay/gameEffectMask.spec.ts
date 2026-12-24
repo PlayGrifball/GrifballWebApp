@@ -67,6 +67,19 @@ describe('gameEffectMask', () => {
     expect(depthFreed).not.toHaveBeenCalled();
   });
 
+  it('masks an effect that says by itself whether it is in the view only when it is, and any other always', () => {
+    const beam = effect('game-beam-column', [1, 1, 1, 1]), told = jasmine.createSpy('told').and.returnValue(false);
+    beam.intersectsFrustum = told;
+    const renderer = { autoClear: true, getRenderTarget: () => null, setRenderTarget: () => undefined, clear: () => undefined, render: () => undefined } as MaskRenderer;
+    const mask = gameEffectMask(THREE, renderer, court(beam, effect('game-stream-0-0', [1, 1, 1, 1])), new THREE.DepthTexture(1, 1), { value: 1 })!;
+    const [masked, other] = mask.scene.children, frustum = new THREE.Frustum();
+
+    expect([masked.frustumCulled, other.frustumCulled]).toEqual([true, false]);
+    expect(masked.intersectsFrustum(frustum)).toBeFalse();
+    expect(told).toHaveBeenCalledOnceWith(frustum);
+    mask.dispose();
+  });
+
   it('ends the effect\'s shader in the game\'s formula, where the browser can draw WebGL', () => {
     expect(maskedFragment('void main() { gl_FragColor = vec4(1.0); }')).toContain('maskNumbers.x, 0.0, 1.0');
     if (!webgl) { pending('This browser has no WebGL.'); return; }

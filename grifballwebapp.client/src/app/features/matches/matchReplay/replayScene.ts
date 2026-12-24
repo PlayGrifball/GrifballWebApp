@@ -2,6 +2,7 @@ import { inject, InjectionToken } from '@angular/core';
 import { AppLog } from '@core/telemetry/appLog';
 import { HudColors } from '@shared/charts/hudColors';
 import { asLevelSky, gameSkyMesh, readGameSky, SkyRenderer, sunInScene } from './gameSky';
+import { ballMarks, DISPLAY_KEEPS } from './gameBallMarks';
 import { holdCourtGlow } from './gameGlow';
 import { gameScoreboard, ScoreboardView } from './gameScoreboard';
 import { canBloom } from './gameBloom';
@@ -10,8 +11,9 @@ import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, re
 import { gameBeams, hash, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
 import { behindUniforms, lookBehind } from './gameSoftEdges';
+import { Batches, batchPieces, canBatch, partsTurned } from './gameBatches';
 import { gameBanners, readGameBanners } from './gameBanner';
-import { keepFarMeshes } from './gameFar';
+import { isFarPiece, keepFarMeshes } from './gameFar';
 import { partSides, partSkinned } from './gameBothSides';
 import { canCompile, compileAhead, Pass, standIns } from './gameCompile';
 import { canShareDepth, DepthFirst, depthFirst, overDepth, startWithDepth } from './gameDepthFirst';
@@ -29,14 +31,14 @@ import { coatedMaterials, withGameNormals } from './gameNormals';
 import { fogTheSky, GAME_FOG_ACTIVE, gameFogUniforms, readGameFog, withGameFog } from './gameFog';
 import { gameStarsMesh, readGameStars, starsThroughFog, starsView } from './gameStars';
 import { gameNebulaMesh, readGameNebula } from './gameNebula';
-import { cubeFilter, gameFilteredCube } from './gameCubeFilter';
+import { cubeFilter, filteredCubeInSteps } from './gameCubeFilter';
 import { gameCubemapUniforms, globalSurroundings, readGameCubemap, showCubemap, Surroundings, withGameCubemap } from './gameCubemap';
 import { gameCloudUniforms, readGameCloudShadows, withGameCloudShadows } from './gameCloudShadows';
 import { gameStream, readGameStream } from './gameStream';
 import { GameEffectMask, gameEffectMask, MaskRenderer } from './gameEffectMask';
 import { gameScreenMirrors } from './gameScreenMirrors';
 import { GameTemporal, gameTemporal, TemporalRenderer } from './gameTemporal';
-import { AoRenderer, GameAo, gameAo, unshadedLayers, SharedAoDepth } from './gameAo';
+import { AoRenderer, GameAo, gameAo, unshadedLayers } from './gameAo';
 import { gameProbes, gameProbeUniforms, readGameLightProbes } from './gameProbes';
 import { gameWater, readGameWater, WaterRenderer } from './gameWater';
 import { gameLights } from './gameLights';
@@ -44,15 +46,27 @@ import { gameAmbientUniforms, readGameAmbient, withGameAmbient } from './gameAmb
 import { gameDiffuseUniforms, withGameDiffuse, withGameDiffuseChunk } from './gameDiffuse';
 import { BAKED_CUBEMAP_HEIGHT, GameBakedUniforms, gameBakedUniforms, withGameBakedMirrors } from './gameBakedMirrors';
 import { GAME_VOLUME_FOG, gameVolumeUniforms, GameReflectionVolume, GameVolumeUniforms, readGameReflectionVolumes, showVolume, VOLUME_AFTER_FRAMES, volumeInScene, withGameReflectionVolume, withTheCourtAlone } from './gameReflectionVolume';
-import { applyEnergySwords, applyHardLights, BladeView, applyInfiniteCoatings, boundsOf, hardLightSort, joinCoatedParts, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
-import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
+import { applyEnergySwords, applyHardLights, BladeView, exposeLightBeams, applyInfiniteCoatings, boundsOf, hardLightSort, joinCoatedParts, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
+import { PlayerMoment, Replay, ReplayCourt, ReplayPlayer } from './replayFile';
 import { teamColor } from './replayCourt';
 import { Gait, gaitAt } from './replayGait';
-import { chaseShot, eyeFieldOfView, eyeShot, Triple } from './replayCamera';
+import { chaseShot, eyeFieldOfView, eyeHeight, eyeShot, Triple } from './replayCamera';
+import type { ReplayFlight } from './replayFlight';
 import { createFirstPersonArms, FirstPersonPose } from './replayArms';
 import { firstPersonLayers, firstPersonMotion, firstPersonWeapon } from './replayFirstPerson';
-import { animationLayers, ClipFacts, directionOf, HeldClass, heldClassOf, strideCycles, WeaponClass, weaponClassOf } from './replayAnimation';
+import { ClipFacts, HeldClass, heldClassOf, WeaponClass, weaponClassOf } from './replayAnimation';
+import { asPosed, BodyBones, bodyBones, bodyMover } from './replayBody';
+import { deathAt } from './replayDeath';
+import { measureWeapon } from './replayFall';
+import { fallenBodies } from './replayFallen';
+import { playerMover, SetOf } from './replayMover';
+import { Ragdoll } from './replayBodies';
+import { DeathLibrary, RecordedDeath } from './replayDying';
+import { modelBones, Pose, poseOf, putPose } from './replayPoses';
+import { PoseFacts, poseLibrary, readPoses, spartanPoser } from './replayPoser';
+import { Footfall, footfallsOf } from './replayStride';
 import { bodyOnly, heldClips, showWeapon, weaponNodes } from './replayHeld';
+import { StowedWeapons, stowWeapons } from './replayStowed';
 import { gameGrazingUniforms, withGameGrazing } from './gameReflections';
 import { GROUND_TINT, HEMISPHERE_GROUND, HEMISPHERE_INTENSITY, HEMISPHERE_SKY, linear, readEnvironment, SKY_TINT, skyBackground, SUN_DISTANCE_SPANS, sunDirection, sunIntensity } from './replaySky';
 
@@ -72,14 +86,16 @@ type AnimationClip = InstanceType<Three['AnimationClip']>;
 type AnimationMixer = InstanceType<Three['AnimationMixer']>;
 type AnimationAction = NonNullable<ReturnType<AnimationMixer['clipAction']>>;
 
-/** A weapon class's clips, by name, with what the file says of each. */
-interface ClipSet { clips: Map<string, AnimationClip>, facts: Map<string, ClipFacts> }
+/** What a weapon class's file says of each of its clips, by name, and where the feet come down in it. */
+interface ClipSet { facts: Map<string, ClipFacts>, falls: Map<string, Footfall> }
+/** A file of the game's clips: a weapon class's, or what every Spartan does whatever they hold (their deaths, their lean, their ragdoll). */
+export type ClipsFile = WeaponClass | 'shared';
+/** What a clips file says of one clip, where it does. */
+interface ClipExtras { layer?: string, speed?: number, aims?: [number, number][], ragdoll?: number, drops?: number }
 /** The weapon classes, in the order their clips stand in for a class whose own have not come: the hammer's first. */
 const weaponClasses: readonly WeaponClass[] = ['hammer', 'sword', 'ball'];
 /** The game's name for the bone a Spartan holds things by (its right palm). */
 const gripBone = 'b_r_grip';
-/** How much more than the whole-body clips a replacement at full strength weighs: its bones are then all but its own. */
-const replacementOver = 200;
 
 /** A bone the scene moves, with how the model's stance holds it. */
 interface Joint { bone: Object3D, parent: Object3D, rest: Quaternion }
@@ -117,15 +133,12 @@ const rides = (mode: CameraMode) => mode === 'third' || mode === 'first';
 
 /** How wide the view is, in degrees from top to bottom (through a player's eyes, as wide across as the game has it: eyeFieldOfView). */
 const viewAngle = 45;
-/** How many times faster the keys fly with Shift held. */
-const flyFaster = 3;
-/** How far a dragged pixel turns the free camera, in radians, and how far up or down it may look. */
-const turnPerPixel = 0.005;
-const steepestLook = 1.5;
-/** How far a wheel's step moves the free camera along its view, in meters a pixel scrolled. */
-const wheelStep = 0.02;
+/** How far the free camera is from the eyes it set out from, in meters, before that player is seen again. */
+const CLEAR_OF_HEAD = 1.2;
 /** How quickly the third-person camera catches up with where it should be: the share of the way left, a second (as a rate). */
 const chaseCatchUp = 10;
+/** How far down (radians) that camera looks over a body on the floor. */
+const overBody = -0.6;
 /** How far a Spartan's outline in its team's color stands off its armor and what it holds, in meters. */
 const outlineWidth = 0.022;
 /** How far behind itself (meters) the outline is taken to be where depths are compared: farther than armor plates and a hammer's ribs stand off what is behind them, so it shows round the whole and not over them. CHOSEN by eye between 0.06 and 0.15. */
@@ -176,13 +189,14 @@ const figureRadius = 0.36;
 /** The stand-in ball's radius, the real ball's size across (the game's ball is about 0.30 m), and how high and how far ahead a carrier holds it, in meters. */
 const ballRadius = 0.24;
 const ballDiameter = 0.3;
+/** Exact (the map's file): how far over its stand's middle a map places the ball's, in meters; and OURS: a ball this near the stand lies on it. */
+const ballOnStand = 0.195;
+const standReach = 0.6;
 const carryHeight = 1.25;
 const carryAhead = 0.45;
 /** Where the camera is put from whoever it starts to follow, in meters (up, and back toward the viewer): nearer a Spartan, to see its armor. */
 const followFigure = [6, 11] as const;
 const followSpartan = [3.2, 6.5] as const;
-/** How fast the keys fly the camera, in meters a second. */
-const flySpeed = 14;
 /**
  * A Spartan's textures are kept at most this large a side. On a desktop with room, the light model's whole atlas (2048,
  * up to 512 px an armor piece): eight of them take about 680 MB of graphics memory (their decoded copies are let go of
@@ -220,31 +234,23 @@ export function toScene(replay: Replay, x: number, y: number, z: number | null, 
 /** A number of a film's own, the same each time it is watched: another film has other birds. */
 const filmSeed = (replay: Replay): number => Math.trunc(hash(replay.start, replay.end, replay.kills.length, replay.carries.length) * 2 ** 31);
 
-/** The keys that fly the camera: forward, back, left, right, down and up. */
-const flyKeys: Record<string, [number, number, number]> = {
-  KeyW: [0, 0, 1], ArrowUp: [0, 0, 1],
-  KeyS: [0, 0, -1], ArrowDown: [0, 0, -1],
-  KeyA: [-1, 0, 0], ArrowLeft: [-1, 0, 0],
-  KeyD: [1, 0, 0], ArrowRight: [1, 0, 0],
-  KeyQ: [0, -1, 0],
-  KeyE: [0, 1, 0],
-};
-
 /** A match's court in 3D with its players and ball, moved to a moment at a time. */
 export interface ReplayScene {
-  /** Puts everyone alive where they are (the others are not shown), and the ball where it lies when nobody has it. */
-  show(moments: readonly PlayerMoment[], looseBall: { x: number, y: number } | null): void;
+  /** Puts everyone alive where they are, the bodies of those who died lately as they fall and lie, and the ball where it lies when nobody has it. `tick` is the moment's own (told by the living when left out). */
+  show(moments: readonly PlayerMoment[], looseBall: { x: number, y: number } | null, tick?: number): void;
   /** Shows each team's score of the moment (the first team's first) on the real court's own scoreboard, where its file has one. */
   score(scores: readonly number[]): void;
   /** Holds the camera this way; `player` is who it stays on when following (null: nobody, so it only turns). */
   look(mode: CameraMode, player: number | null): void;
+  /** Takes the free camera's flight: where it is turned to and goes, asked for with each frame while the camera is the free one. */
+  flight(flight: ReplayFlight): void;
   /** Stands the player's own Spartan model in for their figure. False when it could not be shown. */
   spartan(player: number, url: string): Promise<boolean>;
   /**
    * Takes the game's own clips for a weapon class (one file for every Spartan): from then on the Spartans stand, run,
    * jump, thrust and swing as the game has them, in place of the swung legs. False when the file could not be read.
    */
-  animations(weapon: WeaponClass, url: string): Promise<boolean>;
+  animations(weapon: ClipsFile, url: string): Promise<boolean>;
   /**
    * Takes a player's own first-person arms (their render's `fp-arms`): from then on, looked through with the first-person
    * camera, they are drawn holding what the film says, posed by the game's first-person clips. Kept for when the camera
@@ -316,7 +322,7 @@ export const createReplayScene = async (
    * the materials that mirror it. `baked`: a court with the map's light probes mirrors as the game's baked maps do
    * (gameBakedMirrors.ts), a cubemap drawn over the map with the volume's; its map may have no volume.
    */
-  let mirrored: { volume: GameReflectionVolume | null, court: Object3D, sky: Object3D, frames: number, drawn: boolean, made: Surroundings[], uniforms: GameVolumeUniforms, baked: GameBakedUniforms | null, ready: WeakSet<Material> } | null = null;
+  let mirrored: { volume: GameReflectionVolume | null, court: Object3D, sky: Object3D, frames: number, drawn: boolean, drawing?: Iterator<unknown>, made: Surroundings[], uniforms: GameVolumeUniforms, baked: GameBakedUniforms | null, ready: WeakSet<Material> } | null = null;
   /** The sun's shadow cascades over the view, with the game's sky (null without it). */
   let cascades: Cascades | null = null;
   /** The game's display transform the frame is drawn through, with the game's sky (null: three.js's own). */
@@ -329,10 +335,10 @@ export const createReplayScene = async (
   const filter = cubeFilter(THREE);
   /** The court's depth, drawn before the court is lit, with the game's sky (null without it). */
   let first: DepthFirst | null = null;
-  /** The court's pieces beyond the camera's far plane. */
-  let beyond: ReadonlySet<Object3D> = new Set();
   /** The copies of the real court's far pieces, of which only those in the view are drawn (null without a real court). */
   let copies: FarCopies | null = null;
+  /** The real court's plain pieces in batches (null without any). */
+  let batched: Batches | null = null;
   /** The real court once it is in its place, where it stays. */
   let stillCourt: Object3D | null = null;
   /** What is still coming with a court that its shaders depend on: the map's light probes, the light of the level's cubemap. */
@@ -346,7 +352,9 @@ export const createReplayScene = async (
   /** The shaders whose final code is made. */
   const drawnWith = new WeakSet<object>();
   /** A court with its water as the game's shader draws it (gameWater.ts): its contact shading, then its frame. Null without. */
-  let water: { waters: ReadonlySet<Object3D>, shade: (share?: SharedAoDepth) => void, shadeFace: (from: InstanceType<Three['PerspectiveCamera']>, side: number) => void, draw: () => void } | null = null;
+  /** What joined the court's materials as it was lit is told that a copy of one has it already. Null without the game's look. */
+  let asJoined: ((copy: Material) => void) | null = null;
+  let water: { waters: ReadonlySet<Object3D>, shade: (take?: () => void) => void, shadeFace: (from: InstanceType<Three['PerspectiveCamera']>, side: number) => void, draw: () => void } | null = null;
   /** The game's temporal antialiasing, with the game's display where the renderer can keep its pictures. Null: four samples a pixel. */
   let temporal: GameTemporal | null = null;
   /** Where the court's effects lie on the picture, for it. */
@@ -436,7 +444,7 @@ export const createReplayScene = async (
     if (onPhone()) await shrinkTextures(THREE, gltf.scene, armsTextureOnPhone, log);
     else await applyInfiniteCoatings(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log, drawing.anisotropy);
     return gltf;
-  }, log, blades);
+  }, log, blades, arms => makeArmsShaders(arms));
   firstPerson.scene.environment = scene.environment;
   const armsSky = new THREE.HemisphereLight(HEMISPHERE_SKY, HEMISPHERE_GROUND, HEMISPHERE_INTENSITY);
   const armsSun = new THREE.DirectionalLight(0xffffff, 0);
@@ -526,13 +534,15 @@ export const createReplayScene = async (
   const visorShape = keep(new THREE.BoxGeometry(figureRadius * 0.7, 0.22, figureRadius * 1.3));
   const visorLook = flat(colors.heading);
   interface Actor {
-    group: Group, figure: Object3D, carrier: Object3D, tag: Object3D, model: Group | null, rig: Rig | null,
-    /** The model's mixer, the clips it has been given an action for, and those playing now. */
-    mixer: AnimationMixer | null, actions: Map<AnimationClip, AnimationAction>, playing: Set<AnimationAction>,
+    player: ReplayPlayer, group: Group, figure: Object3D, ring: Object3D, carrier: Object3D, tag: Object3D, model: Group | null, rig: Rig | null,
+    /** The bones that are moved after the clips have posed them; null for a model without them. */
+    body: BodyBones | null,
+    /** The model's mixer: its own stance's and what it holds'. The game's clips pose it without (replayPoser.ts), its bones in their order and the pose they were given last. */
+    mixer: AnimationMixer | null, bones: (Object3D | null)[] | null, pose: Pose | null,
     /** The model's own stance, held until the game's clips take the body over. */
     stance: AnimationAction | null,
     /** The clip that shows each weapon (or none) in its hands, and the one now playing (with what it is for). */
-    holds: Record<HeldClass, AnimationClip | null>, held: AnimationAction | null, holding: HeldClass | null,
+    holds: Record<HeldClass, AnimationClip | null>, held: AnimationAction | null, holding: HeldClass | null, stowed: StowedWeapons | null,
     /** The weapon nodes a light model made to the render service's contract carries (none: an older render, held by the clips above). */
     weapons: Object3D[],
     /** Its outlines, to show or hide. */
@@ -569,7 +579,7 @@ export const createReplayScene = async (
     group.add(figure, ring, carrier, tag);
     group.visible = false;
     scene.add(group);
-    actors.set(player.id, { group, figure, carrier, tag, model: null, rig: null, mixer: null, actions: new Map(), playing: new Set(), stance: null, holds: { hammer: null, sword: null, none: null }, held: null, holding: null, weapons: [], glow: null, grip: null, pitch: null, color });
+    actors.set(player.id, { player, group, figure, ring, carrier, tag, model: null, rig: null, body: null, mixer: null, bones: null, pose: null, stance: null, holds: { hammer: null, sword: null, none: null }, held: null, holding: null, stowed: null, weapons: [], glow: null, grip: null, pitch: null, color });
   }
   // The ball: a gold sphere until the game's own model comes (or when it cannot), which takes its place in the same group
   const ball = new THREE.Group();
@@ -578,27 +588,36 @@ export const createReplayScene = async (
   const sphere = new THREE.Mesh(keep(new THREE.SphereGeometry(ballRadius, 20, 12)), gold);
   sphere.name = 'ball-sphere';
   ball.add(sphere);
+  // The game's marks on it, once it is the game's
+  const ballLook = ballMarks(THREE, () => (display ? display.exposed.value * DISPLAY_KEEPS : 1));
+  ballLook.group.visible = false;
+  keep(ballLook);
+  ball.add(ballLook.group);
   scene.add(ball);
   castsMoving(ball);
   /** The game's ball model, centered and sized, once it has come; and how high the ball's middle is where it lies on the floor. */
   let ballModel: Group | null = null;
   let ballRest = ballRadius;
+  /** Where the real court's ball stand is, when it has one. */
+  let ballStand: Vector3 | null = null;
 
+  /** Whoever asked for less motion sees nobody thrown. */
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let mode: CameraMode = 'orbit';
   let followed: number | null = null;
   /** Who is alive at the moment shown. */
   let alive = new Set<number>();
+  /** Who is on the court then: the living, and the dead whose bodies lie there. */
+  let onCourt = new Set<number>();
   /** The riding camera goes straight to its place (not eased there) on its next frame. */
   let snap = true;
-  /** The free camera's turn about the upright and its tilt up, in radians; Shift held; the drag turning it. */
-  let turn = 0;
-  let tilt = 0;
-  let fast = false;
-  let dragged: { id: number, x: number, y: number } | null = null;
+  /** Who flies the free camera. */
+  let flight: ReplayFlight | null = null;
+  /** The player whose eyes the free camera set out from: not seen until it is clear of their head. */
+  let leaving: number | null = null;
   let disposed = false;
   let seen = true;
   let drawn = performance.now();
-  const held = new Set<string>();
 
   const resize = () => {
     const { clientWidth, clientHeight } = canvas;
@@ -612,25 +631,20 @@ export const createReplayScene = async (
     camera.position.add(by);
     controls.target.add(by);
   };
+  /** Whether a player is not to be seen: looked through, or the free camera has only just left their eyes. */
+  const unseen = (player: number) => (mode === 'first' && followed === player) || (mode === 'free' && leaving === player);
+  /** The free camera's frame: turned and moved as its flight says, above the floor. */
   const fly = (seconds: number) => {
-    if (held.size === 0 || rides(mode)) return;
-    const forward = new THREE.Vector3();
-    camera.getWorldDirection(forward);
-    // The free camera flies the way it looks, up and down too; the others keep their height
-    if (mode !== 'free') forward.y = 0;
-    forward.normalize();
-    const side = new THREE.Vector3().crossVectors(forward, camera.up).normalize();
-    const by = new THREE.Vector3();
-    for (const key of held) {
-      const [x, y, z] = flyKeys[key];
-      by.addScaledVector(side, x).addScaledVector(forward, z);
-      by.y += y;
-    }
-    if (by.lengthSq() === 0) return;
-    shift(by.normalize().multiplyScalar(flySpeed * (fast ? flyFaster : 1) * seconds));
-    // Above the floor, whatever was pressed
+    if (!flight) return;
+    const { turn, tilt, by } = flight.step(seconds);
+    camera.rotation.set(tilt, turn, 0, 'YXZ');
+    shift(new THREE.Vector3(...by));
     if (camera.position.y < 0.5) camera.position.y = 0.5;
-    if (controls.target.y < 0) controls.target.y = 0;
+    if (leaving === null) return;
+    const from = actors.get(leaving)?.group;
+    if (from && Math.hypot(from.position.x - camera.position.x, from.position.y + eyeHeight - camera.position.y, from.position.z - camera.position.z) < CLEAR_OF_HEAD) return;
+    if (from) from.visible = onCourt.has(leaving);
+    leaving = null;
   };
   // The real court's parts that stand above its floor (walls, goals, a roof), each with the box it fills
   let standing: { box: Box3, hidden: boolean, hide: (hidden: boolean) => void }[] = [];
@@ -677,10 +691,12 @@ export const createReplayScene = async (
       camera.fov = eyeFieldOfView(camera.aspect);
       camera.updateProjectionMatrix();
     }
-    const actor = followed === null || !alive.has(followed) ? undefined : actors.get(followed);
+    const actor = followed === null || !onCourt.has(followed) ? undefined : actors.get(followed);
     if (!actor) return;
+    // Dead, whoever's eyes these were is watched from behind where their body lies
+    const lies = alive.has(followed!) ? null : fallen.died(followed!);
     // Through their eyes with their own arms, the camera is the arms' eye bone
-    if (mode === 'first' && firstPersonPose && firstPerson.pose(firstPersonPose, camera)) {
+    if (mode === 'first' && !lies && firstPersonPose && firstPerson.pose(firstPersonPose, camera)) {
       controls.target.copy(camera.position).add(camera.getWorldDirection(aim));
       snap = false;
       return;
@@ -688,9 +704,10 @@ export const createReplayScene = async (
     firstPerson.hide();
     const { x, y, z } = actor.group.position;
     const feet: Triple = [x, y, z];
-    const shot = mode === 'first' ? eyeShot(feet, actor.group.rotation.y, actor.pitch) : chaseShot(feet, actor.group.rotation.y, actor.pitch);
+    const looks = lies ? overBody : actor.pitch;
+    const shot = mode === 'first' && !lies ? eyeShot(feet, actor.group.rotation.y, looks) : chaseShot(feet, actor.group.rotation.y, looks);
     // Eyes are where they are; a camera behind eases after them, so a quick turn is a swing, not a jump
-    const share = snap || mode === 'first' ? 1 : 1 - Math.exp(-chaseCatchUp * seconds);
+    const share = snap || (mode === 'first' && !lies) ? 1 : 1 - Math.exp(-chaseCatchUp * seconds);
     snap = false;
     camera.position.lerp(place.set(...shot.position), share);
     controls.target.lerp(aim.set(...shot.target), share);
@@ -746,17 +763,19 @@ export const createReplayScene = async (
       ...(display ? [{ root: display.screen, target: null }] : []),
       // The court's own cubemaps are drawn once it shows (drawVolume)
       ...(mirrored ? [{ root: filter.box, target }] : []),
+      // What is mirrored on the screen is looked for from the second frame on
+      ...(occlusion?.mirrored ? [{ root: occlusion.mirrored, target }] : []),
     ];
   };
   /** Draws the view's list into a picture nobody sees, of the kind a frame is drawn into. */
-  const drawUnseen = () => {
+  const drawUnseen = (seen: Object3D = view.scene) => {
     const drawer = drawing.renderer as unknown as DisplayRenderer & { shadowMap?: { autoUpdate: boolean } };
     const before = drawer.getRenderTarget(), shadows = drawer.shadowMap, updating = shadows?.autoUpdate ?? true;
     const unseen = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
     try {
       if (shadows) shadows.autoUpdate = false;
       drawer.setRenderTarget(unseen);
-      drawer.render(view.scene, camera);
+      drawer.render(seen, camera);
     } finally {
       if (shadows) shadows.autoUpdate = updating;
       drawer.setRenderTarget(before);
@@ -764,7 +783,7 @@ export const createReplayScene = async (
     }
   };
   /** Has the shaders of what is under `root` (the whole scene without one) made in the background, joined to all they are to be joined to. */
-  const makeShaders = async (root: Object3D = view.scene, pictures?: Promise<unknown>, passes?: readonly Pass[]) => {
+  const makeShaders = async (root: Object3D = view.scene, pictures?: Promise<unknown>, passes?: readonly Pass[], jobs?: readonly (() => void)[]) => {
     joinNewcomers(root);
     occlusion?.join(root, water?.waters);
     display?.meter?.join(root);
@@ -772,11 +791,29 @@ export const createReplayScene = async (
     try {
       await display?.meter?.settled();
       await compileAhead(renderer, root, camera, view.scene, display?.target ?? null, {
-        draw: part => view.alone(part, camera, drawUnseen),
+        draw: part => view.alone(part, camera, () => { drawUnseen(); }),
         // No frame is asked of the card meanwhile: the page would stand still behind it. The picture stands a moment instead
         held: on => { heldUp += on ? 1 : -1; },
-        gone: () => disposed, seen: drawnWith, passes,
+        gone: () => disposed, seen: drawnWith, passes, jobs,
         later: pictures && { come: pictures, waits: material => (material as Material | undefined)?.userData['coated'] === true },
+      });
+    } finally {
+      preparing--;
+    }
+  };
+  /** The arms' scene as `view` is the court's: to draw one thing of it by itself. */
+  const armsView = frameView(THREE, firstPerson.scene);
+  /** The same for what is drawn with the watched player's arms, whose scene has lights of its own: other shaders, for the same materials too. */
+  const makeArmsShaders = async (root: Object3D) => {
+    lightArms();
+    if (skyLit) withGameAmbient(THREE, root, skyLit.uniforms, skyLit.ready);
+    preparing++;
+    try {
+      await display?.meter?.settled();
+      await compileAhead(renderer, root, camera, firstPerson.scene, display?.target ?? null, {
+        draw: part => armsView.alone(part, camera, () => { drawUnseen(armsView.scene); }),
+        held: on => { heldUp += on ? 1 : -1; },
+        gone: () => disposed, seen: drawnWith,
       });
     } finally {
       preparing--;
@@ -791,12 +828,12 @@ export const createReplayScene = async (
   /**
    * The contact shading's depth as the frame's own, where the frame has one sample a pixel as that has (the antialiasing's):
    * no pixel hidden behind another is lit, and no piece's depth is drawn twice. The pieces beyond the camera's far plane
-   * are kept in the picture at a depth of their own, behind all else (gameFar.ts): it is taken before they are in it.
+   * are not in it: their depth in the picture is their own, behind all else (gameFar.ts). Gives what takes it over.
    */
-  const sharedDepth = (): SharedAoDepth | undefined => {
+  const sharedDepth = (): (() => void) | undefined => {
     const shade = occlusion, target = display?.target;
     if (!temporal || !shade || !target?.depthTexture || !canShareDepth(renderer)) return undefined;
-    return { left: beyond, take: () => startWithDepth(renderer, shade.depth, target) };
+    return () => startWithDepth(renderer, shade.depth, target);
   };
   const drawCourt = () => {
     if (temporal) {
@@ -844,9 +881,12 @@ export const createReplayScene = async (
     camera.updateMatrixWorld();
     cascades?.csm.update();
     placeAll();
+    // A segment of the scoreboard came or went
+    if (batched?.batches.map(partsTurned).some(Boolean)) cascades?.kept?.changed();
     // The sun sees copies the camera does not
-    copies?.all();
-    cascades?.kept?.draw(movers());
+    const whole = () => { copies?.all(); };
+    if (cascades?.kept) cascades.kept.draw(movers(), whole);
+    else whole();
   };
   /** Whether a phone's one shadow map (shadeOnce) is still to be drawn: with the first frame of the court, when all of it stands. */
   let shadowDue = false;
@@ -861,10 +901,9 @@ export const createReplayScene = async (
     const now = performance.now();
     // A stalled frame (a hidden tab) does not fling the camera
     const seconds = Math.min((now - drawn) / 1000, 0.1);
-    fly(seconds);
     drawn = now;
     if (rides(mode)) ride(seconds);
-    else if (mode === 'free') camera.rotation.set(tilt, turn, 0, 'YXZ');
+    else if (mode === 'free') fly(seconds);
     else controls.update();
     clearView();
     view.next();
@@ -902,48 +941,6 @@ export const createReplayScene = async (
   watcher.observe(canvas);
   renderer.setAnimationLoop(frame);
 
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (!(event.code in flyKeys) || event.ctrlKey || event.metaKey || event.altKey) return;
-    held.add(event.code);
-    fast = event.shiftKey;
-    // The arrows fly the camera here, not scroll the page
-    event.preventDefault();
-  };
-  const onKeyUp = (event: KeyboardEvent) => {
-    held.delete(event.code);
-    fast = event.shiftKey;
-  };
-  const onBlur = () => {
-    held.clear();
-    fast = false;
-    dragged = null;
-  };
-  // The free camera is turned by dragging: the other modes' dragging is the orbit controls'
-  const onPointerDown = (event: PointerEvent) => {
-    if (mode === 'free') dragged = { id: event.pointerId, x: event.clientX, y: event.clientY };
-  };
-  const onPointerMove = (event: PointerEvent) => {
-    if (dragged?.id !== event.pointerId || mode !== 'free') return;
-    turn -= (event.clientX - dragged.x) * turnPerPixel;
-    tilt = Math.max(-steepestLook, Math.min(steepestLook, tilt - (event.clientY - dragged.y) * turnPerPixel));
-    dragged = { id: event.pointerId, x: event.clientX, y: event.clientY };
-  };
-  const onPointerUp = () => dragged = null;
-  const onWheel = (event: WheelEvent) => {
-    if (mode !== 'free') return;
-    // The wheel moves the free camera along its view, not the page
-    event.preventDefault();
-    camera.position.addScaledVector(camera.getWorldDirection(aim), -event.deltaY * wheelStep);
-  };
-  canvas.addEventListener('keydown', onKeyDown);
-  canvas.addEventListener('keyup', onKeyUp);
-  canvas.addEventListener('blur', onBlur);
-  canvas.addEventListener('pointerdown', onPointerDown);
-  canvas.addEventListener('pointermove', onPointerMove);
-  canvas.addEventListener('pointerup', onPointerUp);
-  canvas.addEventListener('pointercancel', onPointerUp);
-  canvas.addEventListener('pointerleave', onPointerUp);
-  canvas.addEventListener('wheel', onWheel, { passive: false });
   // The browser can take the context away (a phone out of GPU memory): stop, and say so rather than show an empty box
   const onLost = (event: Event) => {
     event.preventDefault();
@@ -1008,6 +1005,7 @@ export const createReplayScene = async (
     if (actor.holding === weapon) return false;
     actor.held?.stop();
     actor.holding = weapon;
+    actor.stowed?.show(weapon, replay.grifball);
     if (actor.weapons.length > 0) {
       showWeapon(actor.weapons, weapon);
       return true;
@@ -1028,24 +1026,13 @@ export const createReplayScene = async (
     }
     return null;
   };
-  /** The strides each life has taken by each of its samples, for each set of clips it has been posed with. */
-  const strode = new WeakMap<ReplayLife, Map<ClipSet, Float64Array>>();
-  /** The strides a player has taken this life by a moment, as a set's clips take them. */
-  const stridesAt = (set: ClipSet, weapon: WeaponClass, moment: PlayerMoment): number => {
-    let sets = strode.get(moment.life);
-    if (!sets) {
-      sets = new Map();
-      strode.set(moment.life, sets);
-    }
-    let cycles = sets.get(set);
-    if (!cycles) {
-      cycles = strideCycles(moment.life, replay.tickRate, 1 / metersPerFoot, weapon, set.facts);
-      sets.set(set, cycles);
-    }
-    const from = Math.floor(moment.sample);
-    const next = Math.min(from + 1, cycles.length - 1);
-    return cycles[from] + (cycles[next] - cycles[from]) * (moment.sample - from);
-  };
+  const setOf: SetOf = weapon => clipsFor(weapon)!;
+  const mover = playerMover(replay, metersPerFoot);
+  /** Every file's clips as poses, and what every Spartan's death is made of once its file has come. */
+  const library = poseLibrary();
+  let deaths: DeathLibrary | null = null;
+  let poser = spartanPoser(library);
+  const move = bodyMover(THREE);
   /**
    * Poses a Spartan with the game's clips for what the film says they are doing. False when there are none to pose
    * it with (the file has not come, or could not be read): the caller swings its legs instead.
@@ -1055,37 +1042,27 @@ export const createReplayScene = async (
     const found = clipsFor(weapon);
     if (!actor.mixer || !actor.model || !found) return false;
     const [used, set] = found;
-    const swung = moment.swung;
-    const layers = animationLayers(used, set.facts, {
-      seconds: moment.seconds, cycles: stridesAt(set, used, moment), speed: moment.speed * metersPerFoot,
-      direction: directionOf(moment.course, moment.yaw), height: moment.height * metersPerFoot,
-      swing: swung && { since: swung.since, height: swung.height * metersPerFoot, speed: swung.speed * metersPerFoot },
-      jump: moment.jump, thrust: moment.thrust,
-    });
-    actor.stance?.stop();
-    actor.stance = null;
-    // What is in their hands is what the film says, whichever class's clips move them
-    hold(actor, actor.mixer, heldClassOf(moment.weapon, moment.hasBall));
-    const now = new Set<AnimationAction>();
-    for (const layer of layers) {
-      // Every clip there are facts for is in the set: they were read together
-      const clip = set.clips.get(layer.clip) as AnimationClip;
-      let action = actor.actions.get(clip);
-      if (!action) {
-        action = actor.mixer.clipAction(clip);
-        actor.actions.set(clip, action);
-      }
-      action.play();
-      action.time = layer.time;
-      // A replacement takes its bones over from the whole-body clips: the mixer shares a bone out by weight
-      action.setEffectiveWeight(layer.replacement ? (layer.weight * replacementOver) / (1 + (1 - layer.weight) * replacementOver) : layer.weight);
-      now.add(action);
+    const posing = mover.pose(moment, actor.group.rotation.y, used, set, sets.get('ball')?.facts.get('combat:ball:throw_ball'), setOf);
+    const { x, y, throwing, change } = posing;
+    actor.bones ??= modelBones(library.bones!, actor.model);
+    actor.pose ??= poseOf(actor.bones.length);
+    if (!poser.pose(posing, used, moment.seconds * replay.tickRate, replay.tickRate, actor.pose)) return false;
+    // The film's places are steps of 4 cm: smoothed, a runner glides and one who stands is still
+    actor.group.position.x = x * metersPerFoot;
+    actor.group.position.z = -y * metersPerFoot;
+    if (actor.body) asPosed(actor.body);
+    if (actor.stance) {
+      actor.stance.stop();
+      actor.stance = null;
+      actor.mixer.update(0);
     }
-    for (const action of actor.playing) if (!now.has(action)) action.stop();
-    actor.playing = now;
+    // What is in their hands is what the film says, whichever class's clips move them
+    if (hold(actor, actor.mixer, throwing ? 'none' : heldClassOf(moment.weapon, moment.hasBall))) actor.mixer.update(0);
+    putPose(actor.pose, actor.bones);
     // The clips keep a Spartan over its own origin with its feet on the floor
     actor.model.position.y = 0;
-    actor.mixer.update(0);
+    // With the game's own poses for an aim the chest and the hips are turned already
+    if (actor.body) move(actor.body, poser.aims(used) ? { ...change, turn: 0, pitch: 0 } : change);
     return true;
   };
 
@@ -1183,7 +1160,7 @@ export const createReplayScene = async (
     const sameAs = ({ geometry, material }: Mesh) => `${geometry.uuid} ${(material as Material).uuid}`;
     const alone = ({ mesh, box }: { mesh: Mesh, box: Box3 }) => {
       const layers = mesh.layers.mask;
-      if (box.max.y > standsFrom) parts.push({ box, hidden: false, hide: hidden => { mesh.layers.mask = hidden ? hiddenMask : layers; } });
+      if (box.max.y > standsFrom) parts.push({ box, hidden: false, hide: hidden => { if (!copies?.hide(mesh, 0, hidden)) mesh.layers.mask = hidden ? hiddenMask : layers; } });
     };
     model.traverse(part => {
       const mesh = part as Mesh;
@@ -1228,16 +1205,28 @@ export const createReplayScene = async (
     }
     return { parts, sets };
   };
+  /** The plain pieces of a court with the game's look in a few drawings (gameBatches.ts), once it is lit and gathered; null when they stay as they are. */
+  const inBatches = (model: Object3D, board: ScoreboardView | null): Batches | null => {
+    const joined = asJoined;
+    if (!occlusion || !joined || !canBatch(renderer)) return null;
+    const made = batchPieces(THREE, model, part => isFarPiece(part) || !!water?.waters.has(part), part => board?.segmentOf(part));
+    for (const { mesh, from } of made?.batches ?? []) {
+      for (const set of from.keys()) first?.remove(set);
+      first?.add(mesh);
+    }
+    made?.materials.forEach(material => joined(material));
+    return made;
+  };
   /** Bumped when the real court is no longer wanted, so one still being loaded is let go of when it arrives. */
   let courtTurn = 0;
   /** Makes the court's shaders and passes ready before it is drawn, once what they depend on has come: for one that went meanwhile, nothing. */
-  const makeReady = async (turn: number, pictures: Promise<unknown>) => {
+  const makeReady = async (turn: number, pictures: Promise<unknown>, jobs?: readonly (() => void)[]) => {
     making = turn;
     try {
       // (the cubemap is drawn once it has come, which would wait for every shader being made)
       await Promise.all(coming);
       if (disposed || turn !== courtTurn) return;
-      await makeShaders(view.scene, pictures, rehearse());
+      await makeShaders(view.scene, pictures, rehearse(), jobs);
     } finally {
       // (another court's may be being made since)
       if (making === turn) making = null;
@@ -1252,8 +1241,17 @@ export const createReplayScene = async (
     if (posed && actor.grip) actor.grip.getWorldPosition(ball.position);
     else ball.position.set(x + Math.cos(yaw) * carryAhead, y + carryHeight, z - Math.sin(yaw) * carryAhead);
   };
+  /** The ball where `carrier` has it (carry), else where it lies: on its stand as the map places it there, or on the floor. */
+  const showBall = (carrier: Actor | null, lying: { x: number, y: number } | null) => {
+    ball.visible = carrier !== null || lying !== null;
+    ballLook.show(carrier?.color ?? null);
+    if (carrier || !lying) return;
+    const [x, , z] = toScene(replay, lying.x, lying.y, null);
+    const stand = ballModel && ballStand && Math.hypot(ballStand.x - x, ballStand.z - z) < standReach ? ballStand : null;
+    ball.position.set(x, stand ? stand.y + ballOnStand : ballRest, z);
+  };
   /** What was last shown, to show again when something that changes it arrives (clips, a model, the court) while the replay is stopped. */
-  let shown: [readonly PlayerMoment[], { x: number, y: number } | null] | null = null;
+  let shown: [readonly PlayerMoment[], { x: number, y: number } | null, number | undefined] | null = null;
   /** Where the film is, in seconds: what comes and goes by the film (a flock of birds) does by this. */
   let shownAt = replay.start / replay.tickRate;
   const showAgain = () => {
@@ -1288,6 +1286,8 @@ export const createReplayScene = async (
       // (a phone's frame has the display alone: no bloom, no metering, no temporal smoothing)
       made = onPhone() ? gameDisplayPass(THREE, renderer as DisplayRenderer, shown, GAME_EXPOSURE_EV, null, false)
         : gameDisplayPass(THREE, renderer as DisplayRenderer, shown, GAME_EXPOSURE_EV, undefined, undefined, canBloom(renderer as DisplayRenderer), sunInScene(THREE, settings.sun));
+      // The blue of the walls takes the camera's exposure in its opacity too, as it moves
+      exposeLightBeams(model, made.exposed);
       const built = gameSkyMesh(THREE, renderer as SkyRenderer, settings, replay.floor * metersPerFoot);
       scene.add(built.mesh);
       // The sun's and the lights' diffuse light as the game gives it, and the map's own reflection volume
@@ -1473,14 +1473,27 @@ export const createReplayScene = async (
     } };
   };
 
+  /** The court's own cubemaps drawn one after the other, a step each time it is asked, and then given to its materials. */
+  const cubemapsOf = function* (mirror: NonNullable<typeof mirrored>, lightFace: object): Generator<undefined, void> {
+    const drawnFrom = function* (position: [number, number, number]): Generator<undefined, Texture> {
+      const cubemap: Surroundings = drawing.environmentOf!(scene, { position, near: camera.near, far: camera.far, drawnBy: (three, drawer, court, from) => filteredCubeInSteps(three, drawer, court, from, filter), ...lightFace });
+      mirror.made.push(cubemap);
+      while (cubemap.step?.()) yield;
+      return cubemap.texture;
+    };
+    const inScene = mirror.volume ? volumeInScene(THREE, mirror.court, mirror.volume) : null;
+    const placed = inScene ? yield* drawnFrom([...inScene.position]) : null;
+    if (mirror.baked) mirror.baked.gameMapMap.value = yield* drawnFrom([0, BAKED_CUBEMAP_HEIGHT - replay.floor * metersPerFoot, 0]);
+    showVolume(mirror.uniforms, placed, inScene);
+  };
+
   /**
-   * The reflection volume's cubemap, drawn once from the volume's place (gameReflectionVolume.ts): the court and its
-   * sky as they are lit, without what moves or
+   * The next step of the reflection volume's cubemap (`cubemapsOf`), drawn once from the volume's place
+   * (gameReflectionVolume.ts), a face a frame: the court and its sky as they are lit, without what moves or
    * a second drawing of the sun's shadow maps. The screen's contact shading, a picture of the view, is left out: a baked
    * map's has its own for each face (gameBakedMirrors.ts). The sky alone stays mirrored when it cannot be drawn.
    */
   const drawVolume = (mirror: NonNullable<typeof mirrored>) => {
-    mirror.drawn = true;
     copies?.all();
     // What clears this moment's view stands in the game: the surfaces mirror it whatever the camera looked at
     showStanding();
@@ -1489,21 +1502,15 @@ export const createReplayScene = async (
     const fogged = fogs.map(fog => fog.x), reflections = scene.environmentIntensity;
     const shadows = (drawing.renderer as unknown as { shadowMap?: { autoUpdate: boolean } }).shadowMap, updating = shadows?.autoUpdate;
     const { lightFace, giveBack } = lightCubemaps(mirror);
-    const drawnFrom = (position: [number, number, number]) => {
-      const cubemap = withTheCourtAlone(scene, new Set([mirror.court, mirror.sky]), () => drawing.environmentOf!(scene, { position, near: camera.near, far: camera.far, drawnBy: (three, drawer, court, from) => gameFilteredCube(three, drawer, court, from, filter), ...lightFace }));
-      mirror.made.push(cubemap);
-      return cubemap.texture;
-    };
     try {
       for (const fog of fogs) fog.x = 0;
       if (shadows) shadows.autoUpdate = false;
       // Nothing in the game's capture mirrors anything (gameBakedMirrors.ts)
       if (mirror.baked) scene.environmentIntensity = 0;
-      const inScene = mirror.volume ? volumeInScene(THREE, mirror.court, mirror.volume) : null;
-      const placed = inScene ? drawnFrom([...inScene.position]) : null;
-      if (mirror.baked) mirror.baked.gameMapMap.value = drawnFrom([0, BAKED_CUBEMAP_HEIGHT - replay.floor * metersPerFoot, 0]);
-      showVolume(mirror.uniforms, placed, inScene);
+      mirror.drawing ??= cubemapsOf(mirror, lightFace);
+      mirror.drawn = !!withTheCourtAlone(scene, new Set([mirror.court, mirror.sky]), () => mirror.drawing!.next()).done;
     } catch (error) {
+      mirror.drawn = true;
       log.warn('The court\'s reflection volume could not be drawn: it mirrors the sky alone', error);
     } finally {
       scene.environmentIntensity = reflections;
@@ -1573,7 +1580,9 @@ export const createReplayScene = async (
     const mapLights = gameLights(THREE, model.userData['environment'], GAME_LIGHT_SCALE, model);
     if (mapLights) model.add(mapLights);
     const far = keepFarMeshes(THREE, model, camera.far, camera.near);
-    for (const ready of [...joined, shading?.ready]) for (const material of far.materials) ready?.add(material);
+    const known = (copy: Material) => { for (const ready of [...joined, shading?.ready]) ready?.add(copy); };
+    far.materials.forEach(material => known(material));
+    asJoined = known;
     const shade = gameAo(THREE, renderer);
     occlusion = shade;
     // What a baked map mirrors is looked for in the last frame first
@@ -1591,7 +1600,7 @@ export const createReplayScene = async (
     lake?.ready.catch((error: unknown) => log.warn('The water\'s pictures could not be read: it is drawn without its waves', error));
     const wet = lake && {
       waters: lake.waters,
-      shade: (share?: SharedAoDepth) => lake.without(() => shade.draw(view.scene, camera, undefined, share)),
+      shade: (take?: () => void) => lake.without(() => shade.draw(view.scene, camera, undefined, take)),
       shadeFace: (from: InstanceType<Three['PerspectiveCamera']>, side: number) => lake.without(() => shade.draw(scene, from, side)),
       draw: () => lake.draw(view.scene, camera, { get color() { return pass.seen(); }, depth: shade.depth, width: pass.target.width, height: pass.target.height }),
     };
@@ -1600,9 +1609,8 @@ export const createReplayScene = async (
     for (const part of lake?.waters ?? []) part.castShadow = false;
     const ahead = depthFirst(THREE, drawing.renderer, model, new Set([...far.meshes, ...(lake?.waters ?? [])]));
     first = ahead;
-    beyond = new Set(far.meshes);
     return () => {
-      beyond = new Set();
+      if (asJoined === known) asJoined = null;
       ahead?.dispose();
       if (first === ahead) first = null;
       lake?.dispose();
@@ -1783,10 +1791,47 @@ export const createReplayScene = async (
     if (environment?.ambient) hemisphere.groundColor.lerp(linear(THREE, environment.ambient), GROUND_TINT);
   };
 
+  /** Puts a player where they are at a moment, posed for what they do. Whether the game's clips posed them. */
+  const stand = (actor: Actor, moment: PlayerMoment, back: boolean): boolean => {
+    actor.pitch = moment.pitch;
+    actor.group.position.set(...toScene(replay, moment.x, moment.y, moment.z, realCourt !== null));
+    face(actor.group, moment, back);
+    const posed = animate(actor, moment);
+    if (!posed) swing(actor, moment);
+    return posed;
+  };
+  const fallen = fallenBodies(THREE, replay, metersPerFoot, (id, moment) => { stand(actors.get(id)!, moment, true); }, calm, () => (sets.size > 0 ? deaths : null));
+
   /** Poses a Spartan the game's clips could not: its legs swung as it goes, the hands holding what the film says (the stance would show what the model's owner picked). */
   const swing = (actor: Actor, moment: PlayerMoment) => {
     if (actor.mixer && hold(actor, actor.mixer, heldClassOf(moment.weapon, moment.hasBall))) actor.mixer.update(0);
     if (actor.rig) pose(actor.rig, gaitAt(moment.walked, moment.speed, moment.swing));
+  };
+
+  /** Keeps the following camera on a player as they go. */
+  const keepOn = (id: number, actor: Actor) => {
+    if (mode === 'follow' && followed === id) shift(actor.group.position.clone().add(new THREE.Vector3(0, figureHeight * 0.6, 0)).sub(controls.target));
+  };
+  /** Shows a player who lives as they are at a moment. */
+  const showLiving = (id: number, actor: Actor, moment: PlayerMoment): boolean => {
+    fallen.rise(id);
+    const posed = stand(actor, moment, !alive.has(id));
+    // Through their own eyes a player is not seen
+    actor.group.visible = !unseen(id);
+    actor.ring.visible = actor.tag.visible = true;
+    actor.carrier.visible = moment.hasBall;
+    if (moment.hasBall) carry(actor, posed);
+    keepOn(id, actor);
+    return true;
+  };
+  /** Shows the body of a player who died lately. False when there is none. */
+  const showDead = (id: number, actor: Actor, tick: number): boolean => {
+    const death = deathAt(replay, actor.player, tick);
+    if (!death || !fallen.show(id, actor, death, tick)) return false;
+    actor.group.visible = true;
+    actor.ring.visible = actor.tag.visible = actor.carrier.visible = false;
+    keepOn(id, actor);
+    return true;
   };
 
   /** The arms' pose of the player looked through, placed where show() put them: none unless the one watched is alive now. */
@@ -1796,76 +1841,69 @@ export const createReplayScene = async (
     return watched && eyes ? firstPersonPoseOf(watched, eyes.position.toArray(), eyes.rotation.y) : null;
   };
 
+  /** Stands the camera where a view the visitor turns starts from: above the court, at its side, or by whoever is followed. */
+  const standBy = (next: CameraMode, player: number | null) => {
+    if (next === 'top') {
+      // Straight down on the whole court, its length across the view
+      controls.target.copy(center);
+      camera.position.set(center.x, span * 1.15, center.z + 0.01);
+    } else if (next === 'orbit') {
+      controls.target.copy(center);
+      fromTheSide();
+    } else {
+      // Close behind and above whoever is followed (show() then keeps the camera on them)
+      const [up, away] = player !== null && actors.get(player)?.model ? followSpartan : followFigure;
+      camera.position.copy(controls.target).add(new THREE.Vector3(0, up, away));
+    }
+  };
+
   const api: ReplayScene = {
+    flight(next) {
+      flight = next;
+    },
     score(now) {
       scores = [...now];
       scoreboard?.show(scores);
     },
-    show(moments, looseBall) {
-      shown = [moments, looseBall];
-      shownAt = moments[0]?.seconds ?? shownAt;
+    show(moments, looseBall, tick) {
+      shown = [moments, looseBall, tick];
+      shownAt = tick === undefined ? moments[0]?.seconds ?? shownAt : tick / replay.tickRate;
       const now = new Map(moments.map(m => [m.player.id, m]));
-      let carried = false;
+      let carrier: Actor | null = null;
+      onCourt = new Set();
       for (const [id, actor] of actors) {
         const moment = now.get(id);
-        const back = !alive.has(id);
-        // Through their own eyes a player is not seen
-        actor.group.visible = moment !== undefined && !(mode === 'first' && followed === id);
-        if (!moment) continue;
-        actor.pitch = moment.pitch;
-        const [x, y, z] = toScene(replay, moment.x, moment.y, moment.z, realCourt !== null);
-        actor.group.position.set(x, y, z);
-        face(actor.group, moment, back);
-        const posed = animate(actor, moment);
-        if (!posed) swing(actor, moment);
-        actor.carrier.visible = moment.hasBall;
-        if (moment.hasBall) {
-          carried = true;
-          carry(actor, posed);
-        }
-        if (mode === 'follow' && followed === id)
-          shift(new THREE.Vector3(x, y + figureHeight * 0.6, z).sub(controls.target));
+        const seen = moment ? showLiving(id, actor, moment) : showDead(id, actor, shownAt * replay.tickRate);
+        if (moment?.hasBall) carrier = actor;
+        if (!seen) actor.group.visible = false;
+        else onCourt.add(id);
       }
       alive = new Set(now.keys());
       firstPersonPose = watchedPose(now);
-      ball.visible = carried || looseBall !== null;
-      if (!carried && looseBall) {
-        const [x, , z] = toScene(replay, looseBall.x, looseBall.y, null);
-        ball.position.set(x, ballRest, z);
-      }
+      showBall(carrier, looseBall);
     },
     look(next, player) {
       const changed = next !== mode;
       if (changed || player !== followed) snap = true;
       const direction = camera.getWorldDirection(aim);
+      // Out of their eyes: a player who is down is seen from outside already
+      if (changed) leaving = next === 'free' && mode === 'first' && followed !== null && alive.has(followed) ? followed : null;
       mode = next;
       followed = player;
       controls.enableRotate = next !== 'top';
       // Flown freely or riding with a player, the camera is not the orbit controls' to move
       controls.enabled = next !== 'free' && !rides(next);
-      for (const [id, actor] of actors) actor.group.visible = alive.has(id) && !(next === 'first' && player === id);
+      for (const [id, actor] of actors) actor.group.visible = onCourt.has(id) && !(unseen(id) && alive.has(id));
       if (!changed) return;
-      camera.fov = next === 'first' ? eyeFieldOfView(camera.aspect) : viewAngle;
-      camera.updateProjectionMatrix();
       if (next === 'free') {
-        // From where the camera is, looking as it looks
-        turn = Math.atan2(-direction.x, -direction.z);
-        tilt = Math.asin(Math.max(-1, Math.min(1, direction.y)));
+        // From where the camera is, looking as it looks and as wide
+        flight?.aim(direction.toArray());
         return;
       }
+      camera.fov = next === 'first' ? eyeFieldOfView(camera.aspect) : viewAngle;
+      camera.updateProjectionMatrix();
       if (rides(next)) return;
-      if (next === 'top') {
-        // Straight down on the whole court, its length across the view
-        controls.target.copy(center);
-        camera.position.set(center.x, span * 1.15, center.z + 0.01);
-      } else if (next === 'orbit') {
-        controls.target.copy(center);
-        fromTheSide();
-      } else {
-        // Close behind and above whoever is followed (show() then keeps the camera on them)
-        const [up, away] = player !== null && actors.get(player)?.model ? followSpartan : followFigure;
-        camera.position.copy(controls.target).add(new THREE.Vector3(0, up, away));
-      }
+      standBy(next, player);
     },
     async spartan(player, url) {
       const actor = actors.get(player);
@@ -1875,6 +1913,7 @@ export const createReplayScene = async (
         const stance = gltf.animations.find(c => c.name === 'stance') ?? gltf.animations.find(c => c.name === 'neutral');
         // Read before the blades are given their shader: a blade is known by its first material
         const weapons = weaponNodes(gltf.scene);
+        for (const weapon of weapons) measureWeapon(THREE, weapon);
         const holds = weapons.length > 0 ? { hammer: null, sword: null, none: null } : heldClips(THREE, gltf.scene, gltf.animations);
         await applyEnergySwords(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log, blades);
         if (!onPhone()) await applyInfiniteCoatings(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log, drawing.anisotropy);
@@ -1899,6 +1938,8 @@ export const createReplayScene = async (
         // push the Spartan off the spot the film has them on
         model.position.set(0, -boundsOf(THREE, model).min.y, 0);
         partSkinned(model);
+        // Before what makes its shadow and outline of the parts it has
+        const stowed = stowWeapons(THREE, model, weapons);
         castsMoving(model);
         joinShapes(THREE, model);
         const glow = teamGlow(THREE, model, actor.color);
@@ -1907,6 +1948,7 @@ export const createReplayScene = async (
           releaseModel(THREE, scene, model);
           return false;
         }
+        fallen.forget(player);
         if (actor.model) {
           // An older render of theirs gives way (it hangs on their group, not the scene)
           actor.group.remove(actor.model);
@@ -1915,12 +1957,13 @@ export const createReplayScene = async (
         actor.group.add(model);
         actor.model = model;
         actor.rig = rigOf(model);
+        actor.body = bodyBones(model);
         actor.mixer = mixer;
-        actor.actions = new Map();
-        actor.playing = new Set();
+        actor.bones = actor.pose = null;
         actor.stance = standing;
         actor.holds = holds;
         actor.weapons = weapons;
+        actor.stowed = stowed;
         showWeapon(weapons, 'none');
         actor.held = null;
         actor.holding = null;
@@ -1951,19 +1994,31 @@ export const createReplayScene = async (
         if (disposed) return false;
         const clips = new Map<string, AnimationClip>();
         const facts = new Map<string, ClipFacts>();
+        const poses = new Map<string, PoseFacts>();
         // What the file says of each clip is beside it in the file (its "extras"), in the clips' own order
-        const described = (gltf.parser.json as { animations: { extras?: Record<string, unknown> }[] }).animations;
+        const { animations: described, scenes } = gltf.parser.json as { animations: { extras?: ClipExtras }[], scenes: { extras?: { ragdoll?: Ragdoll } }[] };
+        const recorded = new Map<string, Omit<RecordedDeath, 'clip'>>();
         gltf.animations.forEach((clip, index) => {
-          const extras = described[index].extras ?? {};
+          const { layer, speed, aims, ragdoll, drops } = described[index].extras ?? {};
           clips.set(clip.name, clip);
-          facts.set(clip.name, {
-            duration: clip.duration,
-            speed: typeof extras['speed'] === 'number' ? extras['speed'] : 0,
-            replacement: extras['layer'] === 'replacement',
-          });
+          poses.set(clip.name, { adds: layer === 'overlay', aims: aims ?? null });
+          if (ragdoll !== undefined) recorded.set(clip.name, { ragdoll, drops: drops ?? ragdoll });
+          else if (layer !== 'overlay') facts.set(clip.name, { duration: clip.duration, speed: typeof speed === 'number' ? speed : 0, replacement: layer === 'replacement' });
         });
         if (clips.size === 0) return false;
-        sets.set(weapon, { clips, facts });
+        readPoses(library, gltf.scene, clips, poses);
+        // What was worked out without these is worked out again
+        poser = spartanPoser(library);
+        if (weapon === 'shared') {
+          const ragdoll = scenes[0]?.extras?.ragdoll;
+          if (ragdoll) deaths = { bones: library.bones!, ragdoll, recorded: new Map([...recorded].map(([name, told]) => [name, { ...told, clip: library.clips.get(name)! }])) };
+        } else {
+          const falls = footfallsOf(THREE, gltf.scene, clips, facts);
+          for (const [name, fall] of falls) facts.get(name)!.middle = fall.middle;
+          sets.set(weapon, { facts, falls });
+        }
+        // Whoever fell before these came fell from another pose
+        fallen.forget();
         showAgain();
         return true;
       } catch (error) {
@@ -1992,16 +2047,25 @@ export const createReplayScene = async (
         pivot.name = 'ball-pivot';
         pivot.scale.setScalar(ballDiameter / biggest);
         pivot.add(model);
+        castsMoving(pivot);
+        // Made before it is seen, as a Spartan's are: one that joins a scene in play has its shaders made as it is drawn, and the page stands still for each
+        await makeShaders(pivot);
+        // It is in the hands of the player looked through too
+        await makeArmsShaders(pivot);
+        if (disposed) {
+          releaseModel(THREE, scene, model);
+          return false;
+        }
         if (ballModel) {
           ball.remove(ballModel);
           releaseModel(THREE, scene, ballModel);
         }
-        castsMoving(pivot);
         ball.add(pivot);
         ballModel = pivot;
         firstPerson.ballModel(pivot);
         ballRest = ballDiameter / 2;
         sphere.visible = false;
+        ballLook.group.visible = true;
         showAgain();
         return true;
       } catch (error) {
@@ -2034,6 +2098,8 @@ export const createReplayScene = async (
         coming = [];
         lightCourt(model);
         model.updateMatrixWorld(true);
+        ballStand = null;
+        model.traverse(part => { if (!ballStand && part.name.startsWith('Ball_Stand')) ballStand = part.getWorldPosition(new THREE.Vector3()); });
         // What is see-through is never one of a set near the court; before the scoreboard looks for its segments among it
         const clear: Mesh[] = [];
         model.traverse(part => { if (mayBeSet(part) && (part.material as Material).transparent) clear.push(part); });
@@ -2044,6 +2110,7 @@ export const createReplayScene = async (
         // (the others' are small, and soon made)
         const lakes = new Set([...(water?.waters ?? [])].flatMap(lake => (lake as Mesh).material));
         if (occlusion) sameLooks(THREE, model, material => lakes.has(material));
+        const made = inBatches(model, board);
         if (realCourt) {
           scene.remove(realCourt);
           releaseModel(THREE, scene, realCourt);
@@ -2055,7 +2122,8 @@ export const createReplayScene = async (
         // What the court made of its pieces since it was lit (a far set drawn in one go) takes the shadows too
         if (cascades) receiveCascades(cascades);
         cascades?.kept?.changed();
-        copies = farCopies(THREE, model, sets);
+        batched = made;
+        copies = farCopies(THREE, model, sets, made?.batches);
         stillCourt = model;
         plain.visible = false;
         // Where the real floor is, a little off the middle (where the ball's stand is): the marks go just over it,
@@ -2065,7 +2133,7 @@ export const createReplayScene = async (
         const floorAt = heights.length > 0 ? Math.max(...heights) : 0;
         for (const mark of lying) mark.part.position.y = mark.over + (mark.atFeet ? ringLift : floorAt);
         showAgain();
-        await makeReady(turn, Promise.all(pictures));
+        await makeReady(turn, Promise.all(pictures), canBatch(renderer) ? made?.jobs(renderer) : undefined);
         // Another came, or this one went, while they were made: it was let go of with its scene
         if (disposed || turn !== courtTurn) return false;
         if (!courtLogged) log.info('The theater shows the real court', undefined, facts());
@@ -2082,7 +2150,8 @@ export const createReplayScene = async (
       scene.remove(realCourt);
       releaseModel(THREE, scene, realCourt);
       realCourt = null;
-      copies = stillCourt = null;
+      ballStand = null;
+      copies = stillCourt = batched = null;
       scoreboard = null;
       standing = [];
       plain.visible = true;
@@ -2097,15 +2166,6 @@ export const createReplayScene = async (
     dispose() {
       disposed = true;
       canvas.removeEventListener('webglcontextlost', onLost);
-      canvas.removeEventListener('keydown', onKeyDown);
-      canvas.removeEventListener('keyup', onKeyUp);
-      canvas.removeEventListener('blur', onBlur);
-      canvas.removeEventListener('pointerdown', onPointerDown);
-      canvas.removeEventListener('pointermove', onPointerMove);
-      canvas.removeEventListener('pointerup', onPointerUp);
-      canvas.removeEventListener('pointercancel', onPointerUp);
-      canvas.removeEventListener('pointerleave', onPointerUp);
-      canvas.removeEventListener('wheel', onWheel);
       renderer.setAnimationLoop(null);
       resizer.disconnect();
       watcher.disconnect();

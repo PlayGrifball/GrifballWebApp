@@ -1,0 +1,30 @@
+<div #strip class="rt" [class.rt--mark]="pointed()?.mark" (pointerdown)="onDown($event)" (pointermove)="onMove($event)" (pointerup)="onUp($event)" (pointercancel)="onUp($event)" (pointerleave)="onLeave()">
+  <input class="mr-seek" type="range" min="0" [max]="playback.duration()" step="0.1" [value]="playback.seconds()" (input)="onSeek($event)"
+    aria-label="Position in the match" [attr.aria-valuetext]="playback.clock() + ' of ' + playback.length()" />
+  <svg class="rt-film" [attr.width]="width()" [attr.height]="height" aria-hidden="true" focusable="false">
+    <rect class="rt-line" x="0" [attr.y]="line - 2" [attr.width]="width()" height="4" />
+    <rect class="rt-seen" x="0" [attr.y]="line - 2" [attr.width]="at()" height="4" />
+    <path class="rt-round" [attr.d]="rounds()" />
+    <path class="rt-first" [attr.d]="deaths()[0]" />
+    <path class="rt-second" [attr.d]="deaths()[1]" />
+    @for (goal of goals(); track goal.x) {
+      <path class="rt-stem" [class.rt-first]="goal.team === 0" [class.rt-second]="goal.team === 1" [attr.d]="goal.stem" />
+      <path class="rt-goal" [class.rt-first]="goal.team === 0" [class.rt-second]="goal.team === 1" [attr.d]="goal.diamond" />
+    }
+    @if (pointed(); as p) {
+      <path class="rt-pointer" [attr.d]="'M' + p.x + ' 4V' + (height - 4)" />
+    }
+    <rect class="rt-now" [attr.x]="at() - 2" [attr.y]="line - 14" width="4" height="28" />
+  </svg>
+  @if (label(); as l) {
+    <div class="rt-label" [style.left]="l.left" aria-hidden="true">
+      <span class="rt-label__time">{{l.time}}</span>
+      @for (told of l.lines; track $index) {
+        <span class="rt-label__line" [class.rt-label__line--first]="told.team === 0" [class.rt-label__line--second]="told.team === 1">{{told.text}}</span>
+      }
+      @if (l.more > 0) {
+        <span>and {{l.more}} more</span>
+      }
+    </div>
+  }
+</div>

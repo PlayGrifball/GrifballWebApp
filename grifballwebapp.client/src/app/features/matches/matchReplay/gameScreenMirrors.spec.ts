@@ -96,6 +96,16 @@ describe('gameScreenMirrors', () => {
     expect(kept - whole).toBeCloseTo(0.95, 1);
   });
 
+  it('has something with each pass\'s material, for their shaders to be made before a frame draws with them', () => {
+    const { mirrors, materials, frame } = mirroring();
+    frame();
+    const passes = frame();
+
+    expect(passes).toHaveSize(4);
+    expect(mirrors.looks.children.map(look => (look as THREE.Mesh).material as THREE.ShaderMaterial)).toEqual(passes.map(name => materials.get(name)!));
+    mirrors.dispose();
+  });
+
   it('leaves a cubemap\'s face without', () => {
     const { drawn, target, mirrors, pass, frame } = mirroring();
     mirrors.leave(pass);

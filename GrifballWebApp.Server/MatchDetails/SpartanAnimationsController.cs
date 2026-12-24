@@ -25,7 +25,8 @@ public class SpartanAnimationsController(ISpartanClipFiles clips, ISpartanClipsN
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable, "application/problem+json")]
     public async Task<IActionResult> GetSpartanAnimations([FromRoute] string weaponClass, CancellationToken ct)
     {
-        if (!SpartanClips.WeaponClasses.Contains(weaponClass))
+        // The clips every Spartan shares are one more such file, asked for in a class's place
+        if (weaponClass != SpartanClips.Shared && !SpartanClips.WeaponClasses.Contains(weaponClass))
             return this.NotFoundProblem("There are no clips for that weapon class");
         return await ServeAsync(weaponClass, ct);
     }

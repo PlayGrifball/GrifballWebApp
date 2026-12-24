@@ -17,6 +17,8 @@ export interface ClipFacts {
   speed: number,
   /** True for a clip that takes over only the bones it poses. */
   replacement: boolean,
+  /** How far through a moving clip (0 to 1) its left foot is in the middle of its stand (replayStride.ts); 0 when not told. */
+  middle?: number,
 }
 
 /** A clip to play: how much of the pose it gives, and where in it. A replacement's weight is 0 to 1 of its own bones. */
@@ -31,7 +33,7 @@ export interface ClipLayer {
 export interface Motion {
   /** Seconds into the film. */
   seconds: number,
-  /** Strides taken this life (`strideCycles`): its fraction is how far through a stride they are. */
+  /** Strides taken this life (replayStride.ts): its fraction is how far through a stride they are. */
   cycles: number,
   /** Meters a second now. */
   speed: number,
@@ -44,28 +46,60 @@ export interface Motion {
   /** Seconds since they last jumped and thrust; null when not lately. */
   jump: number | null,
   thrust: number | null,
+  /** The flight they are in, told from its start and its end (replayMotion.ts): how much of the pose it has and how far through it they are. `height` and `jump` tell of it when not given. */
+  air?: { weight: number, through: number } | null,
+  /** How much of a sprint they are in, and how much they go over the floor faster than anyone runs; told by `speed` and `direction` when not given. */
+  sprint?: number,
+  thrown?: number,
+  /** How much they move rather than stand; told by `speed` when not given (then nearly all at once). */
+  moving?: number,
+  /** Which way their thrust went, in degrees left of the way they faced; `direction` when not given. */
+  thrustDirection?: number,
+  /** What they are doing, when it is told as one thing (replayActs.ts): then all of the pose is that, and the clips above only choose within it. */
+  act?: Act,
+  /** Seconds since they stopped, for `settle`. */
+  since?: number,
+  /** Seconds since what they hold changed to this; null or left out when not lately. */
+  ready?: number | null,
 }
+
+/** The one thing a Spartan's body is doing, of those the game has clips of their own for. `settle`: the feet put right after a stop. */
+export type Act = 'still' | 'settle' | 'move' | 'sprint' | 'air' | 'thrust' | 'thrown';
 
 /** Slower than the first they stand; faster than the second they only move. */
 export const standBelow = 0.4;
 export const moveFrom = 1.2;
+/** From this speed (m/s) a stride is a whole one. */
+const strideWhole = 2.6;
 /** Lower than the first they are on the floor; higher than the second, in the air. */
 const floorBelow = 0.25;
 const airFrom = 0.6;
+/** The speed (m/s) of the game's slow walk, below which its steps are more and more made on the spot. */
+const slowWalk = 0.61;
 /** The speeds (m/s) a walk gives way to a run between, and a run to a sprint. */
 const walkUntil = 3.4;
 const runFrom = 5.4;
 export const runUntil = 7.2;
 export const sprintFrom = 8;
-/** A sprint is only ever ahead: all of one within the first of these degrees either side, none of one past the second. */
-export const sprintWithin = 30;
-export const sprintUntil = 40;
+/** A sprint is only ever ahead: all of one within the first of these degrees either side, none of one past the second (the hips turn to go that way: lowerTurn). */
+export const sprintWithin = 45;
+export const sprintUntil = 65;
+/** Faster than the first (m/s) nobody runs: thrust or thrown, they go over the floor as through the air, all of it from the second on. */
+const thrownFrom = 11;
+const thrownFull = 13.5;
 /** How long a thrust's clip and a swing are shown, and how long each takes to give way, in seconds. */
 export const thrustSeconds = 0.6;
 export const swingShown = 1.3;
 const swingIn = 0.08;
 const swingOut = 0.3;
+const thrustIn = 0.07;
 const thrustOut = 0.15;
+/** The part of the airborne clip a flight goes through, in seconds: from the feet off the floor to stretched out for it. */
+const airClip = [0.12, 2.62] as const;
+/** How long drawing what they hold is shown over the body, and how long it takes to come in and to give way. */
+const readyShown = 0.7;
+const readyIn = 0.06;
+const readyOut = 0.2;
 /** Where in the airborne clip a player is who is in the air with no jump to time it by (a fall, a launch). */
 const midAir = 0.9;
 
@@ -90,7 +124,8 @@ export function nearestDirections(direction: number): [string, number][] {
   const share = turned - from;
   const near: [string, number][] = [[directions[from % 8], 1 - share], [directions[(from + 1) % 8], share]];
   // One right on a made direction takes it all
-  return near.filter(([, part]) => part > 0.001).sort((a, b) => b[1] - a[1]);
+  if (near[1][1] <= 0.001) return [near[0]];
+  return near[0][1] <= 0.001 ? [near[1]] : near.sort((a, b) => b[1] - a[1]);
 }
 
 /**
@@ -106,70 +141,63 @@ export function directionOf(course: number | null, yaw: number | null): number {
 /** A clip a pose wants, with its share of the pose: the first of `clips` the file has is played. */
 type Wanted = [share: number, clips: string[]];
 
+/** The moving clips of a weapon class by their paces and ways, each with what stands in for it in a file without it. */
+function pacesOf(weapon: WeaponClass) {
+  const named = (action: string) => `combat:${weapon}:${action}`;
+  const [run, walk] = [named('locomote_run_front'), named('locomote_walk_front')];
+  const ways: Record<string, { runs: string[], walks: string[], slows: string[] }> = {};
+  for (const way of directions) {
+    const [running, walking] = [named(`locomote_run_${way}`), named(`locomote_walk_${way}`)];
+    ways[way] = { runs: [running, walking, run, walk], walks: [walking, running, walk, run], slows: [named(`locomote_walkslow_${way}`), walking, running, walk, run] };
+  }
+  return { sprints: [`sprint:${weapon}:move_front_fast`, run, walk], ways, onTheSpot: [named('locomote_walk_inplace'), named('locomote_walkslow_front'), walk, run] };
+}
+const paces = { hammer: pacesOf('hammer'), sword: pacesOf('sword'), ball: pacesOf('ball') };
+
 /**
  * The moving clips for a speed and a direction, whose shares add to 1: a sprint, and a run and a walk each of the two
- * nearest directions. Each names what stands in for it in a file without it (a run for a sprint, the walk that way for
+ * nearest directions; slower than a walk, the slow walk, and the steps on the spot. Each names what stands in for it in a file without it (a run for a sprint, the walk that way for
  * a run, then the clips ahead): a clip left out would leave its share of the pose to the model's rest pose.
  */
-function strides(weapon: WeaponClass, speed: number, direction: number): Wanted[] {
-  const named = (action: string) => `combat:${weapon}:${action}`;
-  const ahead = [named('locomote_run_front'), named('locomote_walk_front')];
-  const sprint = ramp(speed, runUntil, sprintFrom) * (1 - ramp(apart(direction, 0), sprintWithin, sprintUntil));
+export function strides(weapon: WeaponClass, speed: number, direction: number, sprint = sprintShare(speed, direction)): Wanted[] {
+  const { sprints, ways, onTheSpot } = paces[weapon];
   const run = ramp(speed, walkUntil, runFrom);
-  const wanted: Wanted[] = [[sprint, [`sprint:${weapon}:move_front_fast`, ...ahead]]];
+  const slow = 1 - ramp(speed, slowWalk, walkUntil);
+  const onSpot = 1 - ramp(speed, 0, slowWalk);
+  const wanted: Wanted[] = [[sprint, sprints]];
   for (const [way, share] of nearestDirections(direction)) {
-    const [running, walking] = [named(`locomote_run_${way}`), named(`locomote_walk_${way}`)];
+    const { runs, walks, slows } = ways[way];
     wanted.push(
-      [(1 - sprint) * run * share, [running, walking, ...ahead]],
-      [(1 - sprint) * (1 - run) * share, [walking, running, ahead[1], ahead[0]]]);
+      [(1 - sprint) * run * share, runs],
+      [(1 - sprint) * (1 - run) * (1 - slow) * share, walks],
+      [(1 - sprint) * slow * (1 - onSpot) * share, slows]);
   }
+  wanted.push([(1 - sprint) * slow * onSpot, onTheSpot]);
   return wanted;
 }
 
+/** How much of a sprint a speed and a direction are. */
+export function sprintShare(speed: number, direction: number): number {
+  return ramp(speed, runUntil, sprintFrom) * (1 - ramp(apart(direction, 0), sprintWithin, sprintUntil));
+}
+
+/** How much of a pose is a stride's at a speed: slower than a walk, a stride is shorter by as much standing as is mixed into it. */
+export function movingShare(speed: number): number {
+  return ramp(speed, standBelow / 2, strideWhole);
+}
+
+/** How much a speed is more than anyone runs at: thrust, or thrown by a blow. */
+export function thrownShare(speed: number): number {
+  return ramp(speed, thrownFrom, thrownFull);
+}
+
 /** The first of some clips a file has. */
-function firstOf(facts: ReadonlyMap<string, ClipFacts>, clips: readonly string[]): [string, ClipFacts] | null {
+export function firstOf(facts: ReadonlyMap<string, ClipFacts>, clips: readonly string[]): [string, ClipFacts] | null {
   for (const clip of clips) {
     const fact = facts.get(clip);
     if (fact) return [clip, fact];
   }
   return null;
-}
-
-/**
- * Meters a stride covers at a speed and a direction: the strides of the clips that play then, by their shares. A clip
- * the file gives no speed is taken as made for the speed it is played at. 0 when the file has no moving clip.
- */
-export function strideLength(weapon: WeaponClass, facts: ReadonlyMap<string, ClipFacts>, speed: number, direction: number): number {
-  let [length, shares] = [0, 0];
-  for (const [share, clips] of strides(weapon, speed, direction)) {
-    const fact = firstOf(facts, clips)?.[1];
-    if (!fact) continue;
-    length += share * (fact.speed > 0 ? fact.speed : speed) * fact.duration;
-    shares += share;
-  }
-  return shares > 0 ? length / shares : 0;
-}
-
-/** A life's path as the film has it: its samples' ticks, where they are, and the aim (radians) when the film tells it. */
-export interface Path { t: ArrayLike<number>, x: ArrayLike<number>, y: ArrayLike<number>, yaw: ArrayLike<number> | null }
-
-/**
- * The strides taken by each sample of a life, for a weapon class's clips: each stretch of ground adds the strides the
- * clips playing over it take to cover it. Every moving clip is played at this one phase, so two blended together
- * (a walk into a run, one direction into the next) step with the same foot, and a foot stays where it lands. Worked
- * out from the film alone, so it is the same however the replay is scrubbed. `meters` is a meter in the path's units.
- */
-export function strideCycles(path: Path, tickRate: number, meters: number, weapon: WeaponClass, facts: ReadonlyMap<string, ClipFacts>): Float64Array {
-  const cycles = new Float64Array(path.t.length);
-  for (let i = 1; i < cycles.length; i++) {
-    const [alongX, alongY] = [path.x[i] - path.x[i - 1], path.y[i] - path.y[i - 1]];
-    const gone = Math.hypot(alongX, alongY) / meters;
-    const seconds = (path.t[i] - path.t[i - 1]) / tickRate;
-    const yaw = path.yaw ? path.yaw[i - 1] : null;
-    const length = gone > 0 && seconds > 0 ? strideLength(weapon, facts, gone / seconds, directionOf(Math.atan2(alongY, alongX), yaw)) : 0;
-    cycles[i] = cycles[i - 1] + (length > 0 ? gone / length : 0);
-  }
-  return cycles;
 }
 
 /**
@@ -197,23 +225,40 @@ export function animationLayers(weapon: WeaponClass, facts: ReadonlyMap<string, 
 
   // How much of a thrust's clip is still to play; none when they have not thrust lately
   const thrustLeft = motion.thrust !== null && motion.thrust >= 0 && motion.thrust < thrustSeconds ? thrustSeconds - motion.thrust : 0;
-  const thrust = ramp(thrustLeft, 0, thrustOut);
-  const air = ramp(motion.height, floorBelow, airFrom) * (1 - thrust);
-  const ground = (1 - ramp(motion.height, floorBelow, airFrom)) * (1 - thrust);
-  const moving = ramp(motion.speed, standBelow, moveFrom);
+  const { act } = motion;
+  /** All or nothing of the pose, when they are doing one thing. */
+  const does = (one: Act, told: () => number) => act === undefined ? told() : Number(act === one);
+  const thrust = does('thrust', () => Math.min(ramp(thrustLeft, 0, thrustOut), ramp(motion.thrust ?? 0, 0, thrustIn)));
+  const flying = does('air', () => motion.air === undefined ? ramp(motion.height, floorBelow, airFrom) : motion.air?.weight ?? 0);
+  const air = flying * (1 - thrust);
+  const thrown = (1 - flying) * (1 - thrust) * does('thrown', () => motion.thrown ?? thrownShare(motion.speed));
+  const ground = (1 - flying) * (1 - thrust) - thrown;
+  const sprint = act === undefined ? motion.sprint : Number(act === 'sprint');
+  const moving = sprint === 1 ? 1 : does('move', () => motion.moving ?? ramp(motion.speed, standBelow, moveFrom));
   const phase = motion.cycles % 1;
 
-  add(ground * (1 - moving), [], () => 0);
-  for (const [share, clips] of strides(weapon, motion.speed, motion.direction))
-    add(ground * moving * share, clips, fact => phase * fact.duration);
-  add(air, [named('airborne_arc')], () => motion.jump ?? midAir);
-  add(thrust, [named(`dodge_${thrustWay(motion.direction)}`)], () => thrustSeconds - thrustLeft);
+  add(ground * (1 - moving), act === 'settle' ? [named('idle_reset')] : [], () => motion.since ?? 0);
+  for (const [share, clips] of strides(weapon, motion.speed, motion.direction, sprint))
+    add(ground * moving * share, clips, fact => ((phase + (fact.middle ?? 0)) % 1) * fact.duration);
+  add(air, [named('airborne_arc')], () => motion.air ? airClip[0] + (airClip[1] - airClip[0]) * motion.air.through : motion.jump ?? midAir);
+  add(thrust, [named(`dodge_${thrustWay(motion.thrustDirection ?? motion.direction)}`)], () => thrustSeconds - thrustLeft);
+  add(thrown, [named('airborne_arc')], () => midAir);
 
   const layers = [...body.values()];
   const whole = layers.reduce((sum, layer) => sum + layer.weight, 0);
   for (const layer of layers) layer.weight /= whole;
-  const swing = swingLayer(weapon, facts, motion.swing);
-  return swing ? [...layers, swing] : layers;
+  const over = swingLayer(weapon, facts, motion.swing) ?? readyLayer(weapon, facts, motion.ready ?? null);
+  return over ? [...layers, over] : layers;
+}
+
+/** Drawing what they hold, over the body's clips, for a moment after it changed. */
+function readyLayer(weapon: WeaponClass, facts: ReadonlyMap<string, ClipFacts>, since: number | null): ClipLayer | null {
+  const clip = `combat:${weapon}:ready`;
+  const fact = facts.get(clip);
+  if (since === null || since < 0 || !fact) return null;
+  const shown = Math.min(readyShown, fact.duration);
+  const weight = Math.min(ramp(since, 0, readyIn), ramp(shown - since, 0, readyOut));
+  return weight > 0.001 ? { clip, weight, time: since, replacement: true } : null;
 }
 
 /**

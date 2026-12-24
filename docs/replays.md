@@ -108,10 +108,31 @@ A match with a replay has a Replay section (`features/matches/matchReplay`) with
 
 - **2D**: the court flat from above, on a canvas.
 - **3D**: the court in 3D (three.js, loaded when it is turned to) with a figure in the team's color for each player, so
-  jumps and launches show; the camera turns about the court, stays on a picked player, or looks straight down, and the
-  keys fly it.
+  jumps and launches show; the camera turns about the court, stays on a picked player, or looks straight down, or is
+  flown freely.
 - **Theater**: the same scene with each player's own rendered Spartan in place of their figure (their profile's model,
   with its textures made small), looked for when the view is turned to. A player without one keeps a figure.
+
+### The player
+
+- **The teams' colors** are the game's, by team ID: the first team (Eagle) is blue and the second (Cobra) red, as the court's
+  own scoreboard has them. `teamHues` (`replayCourt.ts`) is the one place that says so, for the marks, names, outlines, the
+  score and the timeline. A season match's page has other sides: home is red there and away blue, whichever team of a game
+  each was.
+- **The timeline** (`replayTimeline`, `replayEvents.ts`) marks what happened: the first team's marks above the line and the
+  second's below. A diamond is a goal, in the color of the team that scored; a stroke is a death, in the color of the team
+  of whoever died, longer for several at once; a dotted line is a round's start. A click on a mark, and the previous and
+  next buttons, go to two seconds before it. A goal is put where the ball was brought in: the film counts it 18 ticks after
+  that in some matches and 126 in others. Its scorer is whoever of the team had the ball last; a film that doesn't tell
+  names only the team.
+- **Full screen** (`replayStage`, `replayOverlay`): the picture on the whole screen with everything over it, as in a game's
+  theater. The bar goes after three seconds without a move while the film plays; the score and the kills stay; one key
+  hides it all. A browser without full screen for elements (an iPhone's) gets the window filled instead.
+- **The free camera** (`replayFlight.ts`) catches the mouse; W A S D fly where it looks. From any other camera those keys set
+  out from its very view. By touch the left thumb flies and the right one looks; a gamepad works too.
+- **The keys** are in `replayKeys.ts`, and H lists them. They are the player's while the focus is in it, or in full screen.
+- What is shared between the page and full screen (the moment, the speed, the camera, the player picked) is in
+  `replayPlayback.ts`; both show the same parts, laid out twice.
 
 ### The theater's files
 
@@ -139,7 +160,7 @@ A match with a replay has a Replay section (`features/matches/matchReplay`) with
 - **A Spartan on a phone** is its render's `glb-phone`: the light model with its pictures already at the 128 px a phone
   keeps (eight Spartans' 2048 px atlases decoded at once were more memory than a phone's tab has); `glb-lite` for a
   render made before there were copies.
-- **The Spartans' clips** (`GET spartan-animations/{weaponClass}`: `hammer`, `sword`, `ball`) are the game's own
+- **The Spartans' clips** (`GET spartan-animations/{weaponClass}`: `hammer`, `sword`, `ball`, and `shared` for what no weapon changes) are the game's own
   animations, one file a weapon class (about a megabyte) and the same for every Spartan, made by the render service.
   They are kept in the database (`Infinite.SpartanClips`, `SpartanClipFiles`) by the `spartan-clips` job, like the
   court models, and the endpoint serves them from there (streamed as it reads), so the theater has them when the render
@@ -194,17 +215,39 @@ A match with a replay has a Replay section (`features/matches/matchReplay`) with
 ### How the Spartans move
 
 `replayAnimation.ts` picks the clips for each player at each moment from the film alone (nothing keeps time of its
-own, so a replay can be scrubbed and played backward), and `replayScene.ts` plays them on the models:
+own, so a replay can be scrubbed and played backward). `replayMover.ts` puts the parts below together, `replayPoser.ts`
+makes one pose of them, and `replayScene.ts` puts it on the models. The rules are the game's own, read from its animation
+graph; what is ours is said to be:
 
-- **Standing, walking, running, sprinting**: by speed and by the way they go against the way they face (a walk and a
-  run each of eight directions, blended between the nearest two; a sprint only ahead). Every moving clip is played at
-  one stride phase, counted over the life from the clips' own stride lengths (`strideCycles`), so blended clips step
-  with the same foot.
+- **One thing at a time**: a player stands, settles, moves, sprints, flies, thrusts or is thrown (`replayActs.ts`), and goes
+  from one to the next at once. What the pose before was ahead of the new one, and how fast that was changing, dies away
+  over 0.2 s by the game's own curve (`replayPoses.ts`, `lagLeft`): clips are not faded into each other.
+- **After a stop** the feet are put right by `idle_reset` (0.8 s) before the idle.
+- **The aim** is a grid of the game's poses (`aim_*_up`, the scene's `aims` says the way of each) laid over the body for
+  the way they look against the way their hips face, and a **lean** (`lean:any`) as they speed up and brake. A file
+  without them has the chest turned by hand.
+- **Clips as numbers**: three.js's mixer is only used for a model's own clips. The game's are read into arrays once and
+  mixed there, which is less than half the time for eight players.
+
+- **Smooth**: the film has 20 places a second in steps of 4 cm. `replayMotion.ts` smooths each life once, looking as far
+  ahead as back, so nothing lags; a player is never moved more than 5 cm from where the film has them.
+
+- **Standing, walking, running, sprinting**: by speed and by the way they go against the way they face (steps on the
+  spot, a slow walk, a walk and a run, each of eight directions, blended between the nearest two; a sprint only ahead, up to 45 degrees off with the hips
+  turned that way). Every moving clip is played at one stride phase, counted over the life from the clips' own stride
+  lengths and set by when each clip's left foot stands (`replayStride.ts` reads it from the file: a sprint's comes down a
+  seventh of a stride before a run's), so blended clips step with the same foot.
+- **Feet stay where they come down** (ours: the game pins them only as one stands): the spot under a foot in the middle of its stand is worked out from the film, and
+  the leg is bent to keep it there (`replayBody.ts`, a two-bone reach); feet are kept out of the floor. The same file
+  turns the hips against the chest, follows the aim up and down (most with the head, by the shares of the game's own
+  aiming poses), and has the knees give on landing.
 - **In the air**: told per player, from the height they last stood at or stand at next (`ReplayLife.above`): on a
   raised part or in a pit they stand, and one player's fall off the court does not put the others in the air. The
-  court's floor is the height the players stand at most.
+  court's floor is the height the players stand at most. The airborne clip runs from the feet leaving the floor to their
+  landing, however long that is. Faster over the floor than anyone runs (a thrust, a blow), they are posed as in the air.
 - **A swing** plays over the body's clips, chosen by what the player was doing as they swung, and is gone by its
-  clip's own end.
+  clip's own end, or when something else is taken into the hands (`ready` then draws that). A throw of the ball plays
+  its own clip.
 - **A clip a file lacks** has another stand in (a run for a sprint, the walk that way for a run, the idle at the
   last), and the whole-body weights always add to 1: three.js gives any share left over to the model's rest pose.
 - **Whose clips**: a weapon class whose own file has not come is posed with another's. What is in the hands is found
@@ -216,6 +259,31 @@ own, so a replay can be scrubbed and played backward), and `replayScene.ts` play
   (`visible` and a scale of 1), nothing else (not the stance's weapon either), and none for the ball's carrier or empty
   hands. A model rendered before the mark existed has no such nodes, and keeps the older way above (clips and what they
   show) until it is rendered again.
+
+### How they die
+
+The film keeps a dead player's body until the very tick they live again (4 seconds later) but sends nothing of where it
+is: the game lets it fall by itself, and so does the theater. `replayDeath.ts` tells who lies dead and what killed
+them, `replayDying.ts` how they go by the game's rules, `replayBodies.ts` is the ragdoll, and `replayFallen.ts` keeps each fall.
+
+- **A direct hit** (the kill's `cause` is a weapon's or a melee) makes them limp at once, thrown from the blow: a hammer's
+  gives the nearest part of the body the most and the furthest none, a blade's or the ball's mostly the part it struck.
+- **Any other death** (a hammer's blast is `world` in the film: it shoves, and the mode then kills) is one of the game's
+  recorded deaths, from the clips every Spartan shares (`GET spartan-animations/shared`): of the soft ones, that which
+  goes the way they went. The speed they died with carries them on. At the clip's own frame (its `ragdoll`), or 0.2 s after
+  their feet left the floor, they are limp and go on as the clip moved them; what they held is let go at its `drops`.
+- **The ragdoll** is the game's sixteen parts with their weights, shapes and joint limits, which come in the shared file's
+  scene (`extras.ragdoll`) and are not kept here. How they are moved is ours: positions first, then the speeds those moves
+  amount to, 360 steps a second. A pose past a joint's limit may come back by itself but is not pushed.
+- **Without the shared file** (an older render service) `replayRagdoll.ts` lets a body of 17 points fall and `replayFall.ts`
+  turns the model's bones to follow it, thrown as measured from a film: 14.6 m/s from 3.5 m, 11.4 from 8.5 m.
+- **The same every time**: fixed steps from the tick of the death, each kept, no chance in them. Playing,
+  jumping into the middle of a fall and scrubbing backward show the same body.
+- **Its cost**: nothing while nobody lies dead or once a body lies still; a fall's next steps a frame and body while it falls.
+- **The court** is a floor and four walls, just outside where the players ever were: a body does not know the goals or
+  what else stands there.
+- **Through the eyes of a player who dies**, the camera steps back out of them and watches the body until they live again.
+- **Reduced motion**: nobody is thrown; they sink down where they died.
 
 ### First person
 

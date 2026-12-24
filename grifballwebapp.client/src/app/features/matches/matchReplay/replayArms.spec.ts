@@ -197,6 +197,35 @@ describe('createFirstPersonArms', () => {
     expect(await kept.clips('hammer', testFirstPersonClips())).toBeFalse();
   });
 
+  it('shows a player\'s arms only once what is to be done with them is, and lets go of those it was done too late for', async () => {
+    const waiting: { arms: Object3D, done(): void }[] = [], until = async (count: number) => { for (let i = 0; i < 200 && waiting.length < count; i++) await new Promise(settle => setTimeout(settle, 5)); };
+    const kept = createFirstPersonArms(THREE, url => new GLTFLoader().loadAsync(url), { warn }, undefined, given => new Promise<void>(done => { waiting.push({ arms: given, done }); }));
+
+    const coming = kept.arms(7, testArms());
+    await until(1);
+    expect(waiting[0].arms.name).toBe('arms-7');
+    expect(kept.has(7)).toBeFalse();
+    expect(kept.pose(posed(), camera)).toBeFalse();
+    waiting[0].done();
+    expect(await coming).toBeTrue();
+    expect(kept.scene.children).toContain(waiting[0].arms);
+    expect(kept.pose(posed(), camera)).toBeTrue();
+
+    // A newer render's, asked for twice: the last to be ready stays, alone
+    const twice = [kept.arms(7, testArms() + '#new'), kept.arms(7, testArms() + '#new')];
+    await until(3);
+    for (const { done } of waiting.slice(1)) done();
+    expect(await Promise.all(twice)).toEqual([true, true]);
+    expect(kept.scene.children.filter(child => child.name === 'arms-7')).toHaveSize(1);
+
+    const late = kept.arms(8, testArms());
+    await until(4);
+    kept.dispose();
+    waiting[3].done();
+    expect(await late).toBeFalse();
+    expect(kept.scene.getObjectByName('arms-8')).toBeUndefined();
+  });
+
   it('turns the eye bone into a camera that looks along its +X with its +Z up', () => {
     const turn = eyeToCamera(THREE);
     near(new THREE.Vector3(0, 0, -1).applyQuaternion(turn).toArray(), [1, 0, 0]);

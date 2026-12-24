@@ -512,8 +512,9 @@ a.hud-card:hover { background: var(--hud-panel-soft); border-color: var(--hud-bo
   gap: 8px;
   font-size: var(--hud-text-lede);
 
-  > :first-child { border-left: 3px solid var(--hud-red); padding-left: 10px; overflow-wrap: anywhere; }
-  > :last-child { border-right: 3px solid var(--hud-blue); padding-right: 10px; text-align: right; overflow-wrap: anywhere; }
+  // A game's two teams, by team ID, in the game's own colors (teamHues in matchReplay/replayCourt.ts)
+  > :first-child { border-left: 3px solid var(--hud-blue); padding-left: 10px; overflow-wrap: anywhere; }
+  > :last-child { border-right: 3px solid var(--hud-red); padding-right: 10px; text-align: right; overflow-wrap: anywhere; }
 }
 
 .hud-vs__mid { color: var(--hud-muted); text-align: center; padding: 0 4px; }
@@ -1111,6 +1112,9 @@ main > :not(router-outlet):not(:has(> .hud-page)) {
     grid-template-columns: 1fr;
   }
 }
+
+// A replay on the whole screen (matchReplay/replayStage) has nothing of the page over it, the pet neither
+body:has(.rp--full) app-flipyap { display: none; }
 
 .visually-hidden {
   position: absolute;

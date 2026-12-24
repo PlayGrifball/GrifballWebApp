@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import * as cascades from 'three/addons/csm/CSMShader.js';
 import {
   forgeLights, ForgeLight, GAME_DISTANCE, GAME_REACHED, GAME_ROUGHNESS_BACK, GAME_ROUGHNESS_KEPT, GAME_SPOT, GAME_SUN_VALUE, gameAttenuation, gameLights, gameRoughness,
   lightRows, meshesWithin, rangeWithRoughness, readForgeLights, ROUGHNESS_FROM, ROUGHNESS_SPAN, SMALLEST_START, START_IN_DECAY, THREE_PER_GAME_VALUE, UNIT_METERS, withGameAttenuation,
@@ -141,8 +142,11 @@ describe('gameLights', () => {
   });
 
   it('leaves the point and spot lights\' loops as loops: a shader without each light written out is made sooner', () => {
-    const own = THREE.ShaderChunk.lights_fragment_begin;
+    // three.js's own text, whatever a scene of another spec has made of the shared chunk before
+    const own = (cascades as unknown as { CSMShader: { lights_fragment_begin: string } }).CSMShader.lights_fragment_begin;
     withGameAttenuation(THREE);
+    THREE.ShaderChunk.lights_fragment_begin = own;
+    expect(withGameAttenuation(THREE)).toBeTrue();
     const patched = THREE.ShaderChunk.lights_fragment_begin;
 
     // From where its light is declared to where the light is shaded

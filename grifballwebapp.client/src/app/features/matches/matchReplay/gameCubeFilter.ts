@@ -81,22 +81,20 @@ export interface CubeView {
   readonly beforeFace?: (camera: InstanceType<Three['PerspectiveCamera']>, side: number) => void;
 }
 
-/** The six faces of the scene as three.js's own CubeCamera draws them, with `beforeFace` before each. */
-function drawFaces(renderer: WebGLRenderer, court: InstanceType<Three['CubeCamera']>, scene: Object3D, beforeFace: NonNullable<CubeView['beforeFace']>) {
-  const { renderTarget } = court, before = renderer.getRenderTarget(), automatic = renderTarget.texture.mipmapsAutoUpdate;
+/** One of the six faces of the scene, as three.js's own CubeCamera draws them, with `beforeFace` before it. */
+function drawFace(renderer: WebGLRenderer, court: InstanceType<Three['CubeCamera']>, scene: Object3D, face: number, beforeFace?: CubeView['beforeFace']) {
+  const { renderTarget } = court, before = renderer.getRenderTarget(), automatic = renderTarget.texture.mipmapsAutoUpdate, camera = court.children[face] as InstanceType<Three['PerspectiveCamera']>;
   if (court.coordinateSystem !== renderer.coordinateSystem) {
     court.coordinateSystem = renderer.coordinateSystem;
     court.updateCoordinateSystem();
   }
   court.updateMatrixWorld();
   try {
-    for (const [face, camera] of (court.children as InstanceType<Three['PerspectiveCamera']>[]).entries()) {
-      beforeFace(camera, renderTarget.width);
-      // Its levels are made with the last face, when all six are there
-      renderTarget.texture.mipmapsAutoUpdate = automatic && face === 5;
-      renderer.setRenderTarget(renderTarget, face);
-      renderer.render(scene, camera);
-    }
+    beforeFace?.(camera, renderTarget.width);
+    // Its levels are made with the last face, when all six are there
+    renderTarget.texture.mipmapsAutoUpdate = automatic && face === 5;
+    renderer.setRenderTarget(renderTarget, face);
+    renderer.render(scene, camera);
   } finally {
     renderTarget.texture.mipmapsAutoUpdate = automatic;
     renderer.setRenderTarget(before);
@@ -114,11 +112,14 @@ export function cubeFilter(THREE: Three) {
   return { box, uniforms: material.uniforms, dispose: () => { box.geometry.dispose(); material.dispose(); } };
 }
 
+/** A cubemap drawn a step at a time: `step` draws the next of it, and says whether there is more to draw. Its picture is whole after the last. */
+export interface CubeInSteps { readonly texture: Texture, step(): boolean, dispose(): void }
+
 /**
- * `scene` drawn from the view's place into a cubemap whose levels are the game's, by `filter` (one of its own without).
- * Release with dispose.
+ * `scene` drawn from the view's place into a cubemap whose levels are the game's, by `filter` (one of its own without):
+ * a face a step, then the levels. All of it at once held the page for half a second. Release with dispose.
  */
-export function gameFilteredCube(THREE: Three, renderer: WebGLRenderer, scene: Object3D, view: CubeView, filter?: ReturnType<typeof cubeFilter>): { texture: Texture, dispose(): void } {
+export function filteredCubeInSteps(THREE: Three, renderer: WebGLRenderer, scene: Object3D, view: CubeView, filter?: ReturnType<typeof cubeFilter>): CubeInSteps {
   const target = (levels: boolean) => new THREE.WebGLCubeRenderTarget(CUBE_SIZE, {
     minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, type: THREE.HalfFloatType, colorSpace: THREE.LinearSRGBColorSpace,
     generateMipmaps: levels, depthBuffer: levels,
@@ -126,31 +127,61 @@ export function gameFilteredCube(THREE: Three, renderer: WebGLRenderer, scene: O
   const drawn = target(true), made = target(false);
   for (let level = 0; level < CUBE_LEVELS; level++) made.texture.mipmaps.push({ width: CUBE_SIZE >> level, height: CUBE_SIZE >> level } as never);
   const own = filter ? null : cubeFilter(THREE), { box, uniforms } = (filter ?? own)!;
-  uniforms['source'].value = drawn.texture;
-  const cleared = renderer.autoClear;
-  try {
-    renderer.autoClear = true;
-    const court = new THREE.CubeCamera(view.near, view.far, drawn);
-    court.position.set(...view.position);
-    if (view.beforeFace) drawFaces(renderer, court, scene, view.beforeFace);
-    else court.update(renderer, scene as InstanceType<Three['Scene']>);
-    const levels = new THREE.CubeCamera(1, 10, made);
-    for (let level = 0; level < CUBE_LEVELS; level++) {
-      uniforms['roughness'].value = levelRoughness(level);
-      levels.activeMipmapLevel = level;
-      // The renderer takes the target's viewport as it is, whatever the level
-      made.viewport.set(0, 0, CUBE_SIZE >> level, CUBE_SIZE >> level);
-      levels.update(renderer, box as never);
-    }
-    made.viewport.set(0, 0, CUBE_SIZE, CUBE_SIZE);
-  } catch (error) {
-    made.dispose();
-    throw error;
-  } finally {
-    renderer.autoClear = cleared;
-    uniforms['source'].value = null;
+  const court = new THREE.CubeCamera(view.near, view.far, drawn);
+  court.position.set(...view.position);
+  let face = 0;
+  /** What only the drawing of it takes. */
+  const letGo = () => {
     drawn.dispose();
     own?.dispose();
-  }
-  return { texture: made.texture, dispose: () => made.dispose() };
+  };
+  const blur = () => {
+    const levels = new THREE.CubeCamera(1, 10, made);
+    uniforms['source'].value = drawn.texture;
+    try {
+      for (let level = 0; level < CUBE_LEVELS; level++) {
+        uniforms['roughness'].value = levelRoughness(level);
+        levels.activeMipmapLevel = level;
+        // The renderer takes the target's viewport as it is, whatever the level
+        made.viewport.set(0, 0, CUBE_SIZE >> level, CUBE_SIZE >> level);
+        levels.update(renderer, box as never);
+      }
+      made.viewport.set(0, 0, CUBE_SIZE, CUBE_SIZE);
+    } finally {
+      uniforms['source'].value = null;
+    }
+  };
+  return {
+    texture: made.texture,
+    step() {
+      if (face > 6) return false;
+      const cleared = renderer.autoClear;
+      try {
+        renderer.autoClear = true;
+        if (face < 6) drawFace(renderer, court, scene, face, view.beforeFace);
+        else blur();
+      } catch (error) {
+        letGo();
+        made.dispose();
+        face = 7;
+        throw error;
+      } finally {
+        renderer.autoClear = cleared;
+      }
+      if (++face > 6) letGo();
+      return face <= 6;
+    },
+    dispose() {
+      if (face <= 6) letGo();
+      face = 7;
+      made.dispose();
+    },
+  };
+}
+
+/** The same, all of it now. */
+export function gameFilteredCube(THREE: Three, renderer: WebGLRenderer, scene: Object3D, view: CubeView, filter?: ReturnType<typeof cubeFilter>): { texture: Texture, dispose(): void } {
+  const { texture, step, dispose } = filteredCubeInSteps(THREE, renderer, scene, view, filter);
+  while (step()) { /* To the last */ }
+  return { texture, dispose };
 }

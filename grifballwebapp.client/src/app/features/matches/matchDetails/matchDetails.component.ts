@@ -65,7 +65,7 @@ export class MatchDetailsComponent {
   readonly details = this.store.details;
   readonly state = this.store.state;
 
-  /** The two sides for the scoreboard: the first team on the left (red), the second on the right (blue). */
+  /** The two sides for the scoreboard, in team ID order: the first team on the left (blue in the game), the second on the right (red). */
   readonly sides = computed(() => this.details()?.teams ?? []);
   /** The sides' names, in team ID order: what the replay calls its two teams. */
   readonly sideNames = computed(() => this.sides().map(teamName));
@@ -86,7 +86,7 @@ export class MatchDetailsComponent {
     const [first, second] = teams;
     const stats = matchSideStats(first.players, second.players);
     return {
-      option: headToHeadOption(stats, teamName(first), teamName(second)),
+      option: headToHeadOption(stats, teamName(first), teamName(second), true),
       label: describeSides('Head to head', stats, teamName(first), teamName(second)),
     };
   });

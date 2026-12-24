@@ -1,0 +1,137 @@
+:host {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  color: var(--hud-text);
+  // The picture is under it: only what is drawn takes the pointer
+  pointer-events: none;
+}
+
+.ro-score { position: absolute; top: 0; left: 50%; transform: translateX(-50%); }
+
+.ro-feed { position: absolute; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); max-width: 34%; }
+
+.ro-notice {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  max-width: 26%;
+  margin: 0;
+  padding: 4px 12px;
+  background: rgba(6, 9, 14, 0.62);
+  font-size: var(--hud-text-xs);
+}
+
+.ro-deck {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 60px max(32px, env(safe-area-inset-right)) 14px max(32px, env(safe-area-inset-left));
+  background: linear-gradient(to top, rgba(6, 9, 14, 0.86), rgba(6, 9, 14, 0.62) 70%, transparent);
+  transition: opacity 0.25s;
+
+  > * { pointer-events: auto; }
+}
+
+.ro-deck--away { opacity: 0; > * { pointer-events: none; } }
+
+.ro-watch { display: flex; flex-direction: column; width: fit-content; }
+
+.ro-watch__camera {
+  color: var(--hud-gold);
+  font-size: var(--hud-text-xs);
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.ro-watch__who { display: flex; align-items: center; gap: 6px; margin-left: -12px; }
+
+.ro-watch__name {
+  color: var(--hud-heading);
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.1;
+  text-shadow: 0 1px 4px #000;
+}
+
+.ro-watch__name--first { color: var(--team-first-text); }
+.ro-watch__name--second { color: var(--team-second-text); }
+.ro-watch__down { color: var(--hud-muted-2); font-size: var(--hud-text-sm); }
+
+.ro-film { display: grid; grid-template-columns: 1fr auto; gap: 0 16px; }
+
+.ro-state {
+  color: var(--hud-heading);
+  font-size: var(--hud-text-sm);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.ro-time { font-family: var(--hud-font-mono); font-size: var(--hud-text-sm); }
+// A tip over the film leaves whom the camera is with, and the time, in sight
+.ro-line { --tip-from: 400px; --tip-to: 190px; grid-column: 1 / -1; }
+.ro-foot { position: relative; }
+.ro-row { display: flex; align-items: center; gap: 4px; }
+.ro-gap { flex: 1; }
+
+.ro-btn {
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0;
+  border-color: transparent;
+  font-size: var(--hud-text-sm);
+  letter-spacing: 0.08em;
+
+  &[aria-expanded='true'] { border-color: var(--hud-accent); background: var(--hud-accent-tint-strong); }
+  &:disabled { opacity: 0.4; cursor: default; }
+}
+
+.ro-btn--word { padding: 0 14px; }
+.ro-hints { margin-top: 6px; }
+
+.ro-menu {
+  position: absolute;
+  // Above the film, which stays in sight
+  bottom: calc(100% + 92px);
+  --hud-btn-height: 48px;
+  --hud-btn-text: var(--hud-text-sm);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  max-width: min(720px, 100%);
+  max-height: calc(100dvh - 290px);
+  padding: 14px;
+  overflow: auto;
+  border: 1px solid var(--hud-border);
+  background: rgba(8, 11, 16, 0.92);
+}
+
+.ro-menu--right { right: 0; left: auto; }
+
+// A phone on its side: no keyboard, little height
+@media (max-width: 700px), (max-height: 480px) {
+  .ro-deck { padding: 24px max(12px, env(safe-area-inset-right)) 4px max(12px, env(safe-area-inset-left)); }
+  .ro-feed { top: 6px; right: max(6px, env(safe-area-inset-right)); max-width: 30%; }
+  .ro-watch { flex-direction: row; align-items: center; gap: 14px; }
+  .ro-watch__name { font-size: 20px; }
+  .ro-state { display: none; }
+  .ro-time { position: absolute; right: 16px; transform: translateY(-34px); }
+  .ro-hints { display: none; }
+  .ro-menu { bottom: calc(100% + 4px); max-height: calc(100dvh - 70px); }
+}
+
+// Held upright, the buttons take two rows
+@media (max-width: 700px) {
+  .ro-row { flex-wrap: wrap; justify-content: center; }
+  .ro-gap { display: none; }
+  .ro-feed { display: none; }
+  .ro-line { --tip-from: 0px; --tip-to: 0px; }
+}
+
+@media (pointer: coarse) { .ro-hints { display: none; } }
+@media (prefers-reduced-motion: reduce) { .ro-deck { transition: none; } }
