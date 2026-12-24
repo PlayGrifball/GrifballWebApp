@@ -1,3 +1,4 @@
+import { BEHIND } from './gameDepth';
 import { webgl } from '@shared/testing/spartanModels';
 import {
   asLevelSky, atmosphereTerms, ATMOSPHERE, BETA_O_PER_KM, BETA_R_PER_KM, buildSkyTables, gameSkyMesh, MAP_SKY_FIELDS, mapField, MIE_STRENGTH, readGameSky, SCATTERING,
@@ -320,7 +321,9 @@ describe('gameSky', () => {
     renderer.render(scene, new THREE.PerspectiveCamera());
 
     expect(error).toBe('');
-    expect(sky.mesh.renderOrder).toBeLessThan(0);
+    expect([sky.mesh.renderOrder, sky.mesh.material.depthTest]).toEqual([BEHIND.sky, true]);
+    // The sky, its stars over it, its band over them, all after the court (whose pieces are 0)
+    expect([0, BEHIND.sky, BEHIND.stars, BEHIND.band]).toEqual([0, BEHIND.sky, BEHIND.stars, BEHIND.band].sort((a, b) => a - b));
     tables.dispose();
     sky.dispose();
     renderer.forceContextLoss();

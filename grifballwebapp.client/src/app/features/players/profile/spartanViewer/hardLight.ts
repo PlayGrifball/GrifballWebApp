@@ -235,29 +235,23 @@ void main() {
  */
 export const HARD_LIGHT_SORT_OFFSET = 15 * 3.048;
 
-/**
- * Where the light beam's bridge has its middle along its length, as a share of the beam's half length. Exact: the
- * bridge's model (tag 226217404) is bounded from -5.2023492 to 5.2037439 units along it, its beam reaches 5.0033 to
- * either side. The game puts a model's parts in order by the model's own place, and a panel seen lengthwise has its
- * pane within a millimeter of its beam: these 6 mm on a court's side walls decide which lies over the other.
- */
-export const LIGHT_BEAM_MIDDLE = (5.2037439 - 5.2023492) / 2 / 5.0033;
-
 interface Placed { matrixWorld: { elements: ArrayLike<number> } }
 /** A see-through thing in three.js's draw list. */
 export interface SortedDraw { groupOrder: number, renderOrder: number, id: number, object: Placed & { userData: Record<string, unknown> }, material: { userData: Record<string, unknown> } }
 
 /**
  * The game's order for see-through things as `camera` sees them: farthest first by the depth of their middles, each as
- * much farther as its material's sort offset says (HARD_LIGHT_SORT_OFFSET). A light beam's middle is its bridge's
- * (LIGHT_BEAM_MIDDLE). MEASURED, that the depth and those middles are what the game goes by: the beams and the panes lie a
- * few centimeters apart, and on all four walls that two of the game's pictures show from the side it is as they say (over
- * its pane: both side walls in shot 8 and one near wall in shot 5; under it: the other near wall in shot 5).
+ * much farther as its material's sort offset says (HARD_LIGHT_SORT_OFFSET).
+ * Exact, exe 6.10026.19225.0: a see-through piece's key is its offset plus the depth of its place along the view, by the
+ * sort layer first and the larger key first (0x1405b4630, 0x1406623f8), its place being the object's with the piece's
+ * own in its model (0x14057a038). A mesh's middle stands for it here: a beam's is 1 mm from it, a pane's is it. The
+ * beams and the panes of a court's walls lie 4 to 36 mm apart. MEASURED: in 34 of the 35 views of a wall that show the
+ * order in the game's 20 pictures of Sigma Stadium, it is this one.
  */
 export const hardLightSort = (camera: Placed) => {
   const far = ({ object, material }: SortedDraw) => {
     const at = object.matrixWorld.elements, eye = camera.matrixWorld.elements, own = object.userData;
-    const [x, y, z] = (own['sortPlace'] as number[] | undefined) ?? [Number(own['sortMiddle']) || 0, 0, 0];
+    const [x, y, z] = (own['sortPlace'] as number[] | undefined) ?? [0, 0, 0];
     // The camera looks down its own z axis
     const depth = [0, 1, 2].reduce((sum, i) => sum - (at[12 + i] + x * at[i] + y * at[4 + i] + z * at[8 + i] - eye[12 + i]) * eye[8 + i], 0);
     return depth + (Number(material.userData['sortOffset']) || 0);
@@ -351,11 +345,6 @@ export const applyHardLights = async (
     if (!materials.some(m => made.has(m))) continue;
     const replaced = materials.map(m => made.get(m) ?? m);
     mesh.material = Array.isArray(mesh.material) ? replaced : replaced[0];
-    if (replaced.some(m => m.userData['hardLight'] === 'lightBeam')) {
-      mesh.geometry.computeBoundingBox();
-      const { min, max } = mesh.geometry.boundingBox!;
-      mesh.userData['sortMiddle'] = LIGHT_BEAM_MIDDLE * (max.x - min.x) / 2;
-    }
     mesh.onBeforeRender = () => { time.value = clock(); };
   }
   for (const old of made.keys()) old.dispose();

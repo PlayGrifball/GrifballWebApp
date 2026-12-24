@@ -16,7 +16,7 @@ type Skeleton = InstanceType<Three['Skeleton']>;
 
 interface Part {
   visible: boolean, frustumCulled: boolean, layers: Object3D['layers'], children: Object3D[],
-  isLight?: boolean, isMesh?: boolean, isLine?: boolean, isPoints?: boolean, isSprite?: boolean, isInstancedMesh?: boolean,
+  isBone?: boolean, isLight?: boolean, isMesh?: boolean, isLine?: boolean, isPoints?: boolean, isSprite?: boolean, isInstancedMesh?: boolean,
   count?: number, skeleton?: Skeleton,
   intersectsFrustum?(frustum: Frustum): boolean,
 }
@@ -53,9 +53,21 @@ export function frameView(THREE: Three, scene: Scene) {
     };
   };
 
+  /** Bones that hold nothing to draw: half of what is in the scene with eight Spartans. What hangs on a bone is there when its model comes. */
+  const bare = new WeakMap<Object3D, boolean>();
+  const isBare = (bone: Object3D): boolean => {
+    const known = bare.get(bone);
+    if (known !== undefined) return known;
+    let holds = false;
+    bone.traverse(part => { holds ||= !(part as unknown as Part).isBone; });
+    bare.set(bone, !holds);
+    return !holds;
+  };
+
   const walk = (part: Object3D, layers: Object3D['layers']) => {
     if (!part.visible) return;
     const drawn = part as unknown as Part;
+    if (drawn.isBone && isBare(part)) return;
     if (drawn.skeleton) poseOnce(drawn.skeleton);
     const shown = drawn.isLight ? drawn.layers.test(layers) : inView(drawn, layers, frustum);
     if (shown) listed.push(part);

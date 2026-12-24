@@ -1,3 +1,4 @@
+import { BEHIND } from './gameDepth';
 import { SKY_FOG_METERS } from './gameFog';
 import { domeUv, gameDirection, gameStarsMesh, GameStars, readGameStars, STARS_VIEW, starsLight, starsThroughFog, starsView } from './gameStars';
 
@@ -110,11 +111,13 @@ describe('gameStars', () => {
     expect(material.blending).toBe(THREE.CustomBlending);
     expect(material.blendSrc).toBe(THREE.OneFactor);
     expect(material.blendDst).toBe(THREE.OneFactor);
-    expect(material.depthTest).toBeFalse();
+    // As far off as there is: drawn where nothing solid stands
+    expect(material.depthTest).toBeTrue();
+    expect(material.vertexShader).toContain('gl_Position = vec4(position.xy, FARTHEST, 1.0);');
     expect(material.depthWrite).toBeFalse();
     // In the solid pieces' list, right after the sky: a see-through one would be drawn after the court
     expect(material.transparent).toBeFalse();
-    expect(built.mesh.renderOrder).toBe(-999);
+    expect(built.mesh.renderOrder).toBe(BEHIND.stars);
     // The whole of their light, at the view's exposure, until a fog is put before them
     expect(material.fragmentShader).toContain('* emissiveIntensity) * exposure;');
     expect(material.fragmentShader).toContain('gl_FragColor = vec4(rgb, 1.0);');

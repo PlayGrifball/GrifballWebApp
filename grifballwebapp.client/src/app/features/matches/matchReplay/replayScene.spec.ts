@@ -1347,7 +1347,8 @@ describe('with the game\'s own clips', () => {
         shadowMap,
         render: (drawn: Object3D, camera: Camera) => {
           if (drawn.name === 'game-display') {
-            frames[frames.length - 1].display = current;
+            const last = frames.at(-1);
+            if (last) last.display = current;
             return;
           }
           if (drawn instanceof THREE.Scene && drawn.children.length > 1) frames.push({ scene: current, display: undefined });
@@ -1916,6 +1917,24 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
+  it('asks for the court\'s file before the page\'s other files, and says when it is here: before the court shows', async () => {
+    const asked = spyOn(window, 'fetch').and.callThrough(), said: string[] = [];
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+
+    const showing = scene.court(triangle, () => said.push('here')).then(shown => said.push(`shown ${shown}`));
+    await showing;
+    expect(said).toEqual(['here', 'shown true']);
+    await scene.spartan(0, triangle);
+    expect(asked.calls.allArgs().filter(([url]) => url === triangle).map(([, how]) => how)).toEqual([{ priority: 'high' }, undefined]);
+
+    // One the server has not is never here
+    said.length = 0;
+    asked.and.resolveTo(new Response('Not Found', { status: 404 }));
+    expect(await scene.court('/api/maps/a/b/court-model', () => said.push('here'))).toBeFalse();
+    expect(said).toEqual([]);
+    scene.dispose();
+  });
+
   it('draws each new shader once out of sight before the court is shown, the sun\'s maps left alone, and never again', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(1600);
     const { said, ahead } = compiling();
@@ -2433,6 +2452,35 @@ describe('with the game\'s own clips', () => {
     expect(await scene.court(far(undefined))).toBeTrue();
     const plain = named('real-court').getObjectByName('near-near') as Mesh & { instanceMatrix: { count: number } };
     expect([plain.frustumCulled, plain.instanceMatrix.count, named('real-court').getObjectByName('ring')]).toEqual([true, 2, undefined]);
+    scene.dispose();
+  });
+
+  it('lights the frame over the contact shading\'s depth where the renderer can copy it, what is beyond the far plane left out of it', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const gltf = JSON.parse(atob(triangle.split(',')[1])), height = replay.floor * metersPerFoot;
+    gltf.nodes = [{ mesh: 0, name: 'near', translation: [3, height, 3] }, { mesh: 0, name: 'ring', translation: [0, height + 100000, 0] }];
+    gltf.scenes[0].nodes = [0, 1];
+    gltf.scenes[0].extras = { environment: { ...gameSkyEnvironment, mapLighting: wholeLook.mapLighting } };
+    const { said, ahead } = compiling();
+    said.done = true;
+    let steps: string[] = [];
+    const copying: FakeGraphics['graphics'] = async (THREE, canvas) => {
+      const made = await ahead(THREE, canvas), own = made.renderer.render;
+      return { ...made, renderer: { ...made.renderer, clear: () => undefined, copyTextureToTexture: () => { steps.push('copy'); }, render: (drawn: Object3D, camera: Camera) => {
+        const names = drawn.children.map(part => part.name);
+        if (names.includes('ring') || names.includes('near')) steps.push(names.filter(name => ['game-sky', 'near', 'ring'].includes(name)).join());
+        own(drawn, camera);
+      } } };
+    };
+    const told = log(), scene = await createReplayScene(sized(), replay, null, colors, none, told, copying);
+    expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
+
+    expect(told.warn.calls.allArgs().map(args => (args[1] as { error?: string }).error)).toEqual([]);
+    steps = [];
+    draw();
+
+    // The contact shading's near piece alone (what is far has none), its depth taken; then the frame, all of it
+    expect(steps).toEqual(['near', 'copy', 'game-sky,near,ring']);
     scene.dispose();
   });
 

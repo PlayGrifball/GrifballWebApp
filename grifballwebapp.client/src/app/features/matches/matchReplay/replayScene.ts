@@ -14,7 +14,7 @@ import { gameBanners, readGameBanners } from './gameBanner';
 import { keepFarMeshes } from './gameFar';
 import { partSides, partSkinned } from './gameBothSides';
 import { canCompile, compileAhead, Pass, standIns } from './gameCompile';
-import { DepthFirst, depthFirst } from './gameDepthFirst';
+import { canShareDepth, DepthFirst, depthFirst, overDepth, startWithDepth } from './gameDepthFirst';
 import { FarCopies, farCopies, mayBeSet, mayJoin, oneOf, setOfOne } from './gameFarCopies';
 import { frameView } from './gameFrameView';
 import { canKeepShadows, castHidden, castMoving, HIDDEN_LAYER, keepShadows, KeptShadows, SHADOW_BIAS_TEXELS, texelOf } from './gameShadowKeep';
@@ -34,7 +34,7 @@ import { gameStream, readGameStream } from './gameStream';
 import { GameEffectMask, gameEffectMask, MaskRenderer } from './gameEffectMask';
 import { gameScreenMirrors } from './gameScreenMirrors';
 import { GameTemporal, gameTemporal, TemporalRenderer } from './gameTemporal';
-import { AoRenderer, GameAo, gameAo, unshadedLayers } from './gameAo';
+import { AoRenderer, GameAo, gameAo, unshadedLayers, SharedAoDepth } from './gameAo';
 import { gameProbes, gameProbeUniforms, readGameLightProbes } from './gameProbes';
 import { gameWater, readGameWater, WaterRenderer } from './gameWater';
 import { gameLights } from './gameLights';
@@ -252,8 +252,8 @@ export interface ReplayScene {
    * False when it could not be shown (the sphere stays).
    */
   ballModel(url: string): Promise<boolean>;
-  /** Stands the map's real court (its 3D model) in for the plain floor. False when it could not be shown. */
-  court(url: string): Promise<boolean>;
+  /** Stands the map's real court (its 3D model) in for the plain floor. False when it could not be shown. `arrived` is called once its file is here, which leaves the line to others. */
+  court(url: string, arrived?: () => void): Promise<boolean>;
   /** Puts the plain court back, letting go of the real one (and of one still on its way): what the visitor chose, not a fallback. */
   plainCourt(): void;
   /** Shows or hides the outlines (tints) in the teams' colors on every Spartan, those that come later too. */
@@ -323,6 +323,8 @@ export const createReplayScene = async (
   const filter = cubeFilter(THREE);
   /** The court's depth, drawn before the court is lit, with the game's sky (null without it). */
   let first: DepthFirst | null = null;
+  /** The court's pieces beyond the camera's far plane. */
+  let beyond: ReadonlySet<Object3D> = new Set();
   /** The copies of the real court's far pieces, of which only those in the view are drawn (null without a real court). */
   let copies: FarCopies | null = null;
   /** The real court once it is in its place, where it stays. */
@@ -338,7 +340,7 @@ export const createReplayScene = async (
   /** The shaders whose final code is made. */
   const drawnWith = new WeakSet<object>();
   /** A court with its water as the game's shader draws it (gameWater.ts): its contact shading, then its frame. Null without. */
-  let water: { waters: ReadonlySet<Object3D>, shade: () => void, shadeFace: (from: InstanceType<Three['PerspectiveCamera']>, side: number) => void, draw: () => void } | null = null;
+  let water: { waters: ReadonlySet<Object3D>, shade: (share?: SharedAoDepth) => void, shadeFace: (from: InstanceType<Three['PerspectiveCamera']>, side: number) => void, draw: () => void } | null = null;
   /** The game's temporal antialiasing, with the game's display where the renderer can keep its pictures. Null: four samples a pixel. */
   let temporal: GameTemporal | null = null;
   /** Where the court's effects lie on the picture, for it. */
@@ -688,14 +690,16 @@ export const createReplayScene = async (
    */
   const rehearse = (): Pass[] => {
     if (!canCompile(renderer)) return [];
-    // A piece of each kind (alone, one of a set, moved by bones), as small as can be: each has shaders of its own for its depth
+    // A piece of each kind (alone, one of a set, moved by bones; of both sides or one), as small as can be: each has shaders of its own for its depth
     const kinds = standIns(THREE), nothing = new THREE.Scene().add(...kinds), unseen = new THREE.WebGLRenderTarget(1, 1), before = renderer.getRenderTarget();
     renderer.setRenderTarget(unseen);
     occlusion?.draw(nothing, camera);
     display?.begin();
-    for (const kind of kinds) first?.add(kind);
-    first?.draw(nothing, camera, () => undefined);
-    for (const kind of kinds) first?.remove(kind);
+    // A frame that has the contact shading's depth never draws the court's own first
+    const own = sharedDepth() ? null : first;
+    for (const kind of kinds) own?.add(kind);
+    own?.draw(nothing, camera, () => undefined);
+    for (const kind of kinds) own?.remove(kind);
     display?.seen();
     const smoothing = temporal;
     // What it holds over is dropped at the first frame: that one is of another size
@@ -759,19 +763,33 @@ export const createReplayScene = async (
    * water reads what lies under it there.
    */
   const behind = behindUniforms(THREE);
+  /**
+   * The contact shading's depth as the frame's own, where the frame has one sample a pixel as that has (the antialiasing's):
+   * no pixel hidden behind another is lit, and no piece's depth is drawn twice. The pieces beyond the camera's far plane
+   * are kept in the picture at a depth of their own, behind all else (gameFar.ts): it is taken before they are in it.
+   */
+  const sharedDepth = (): SharedAoDepth | undefined => {
+    const shade = occlusion, target = display?.target;
+    if (!temporal || !shade || !target?.depthTexture || !canShareDepth(renderer)) return undefined;
+    return { left: beyond, take: () => startWithDepth(renderer, shade.depth, target) };
+  };
   const drawCourt = () => {
     if (temporal) {
       const { x, y } = (renderer as unknown as DisplayRenderer).getDrawingBufferSize(drawingSize);
       temporal.aside(camera, x, y);
       effectMask?.resize(x, y);
     }
-    if (water) water.shade();
-    else occlusion?.draw(view.scene, camera);
-    display?.begin(scene, camera);
+    const sharing = sharedDepth();
+    // The frame's own picture must be there to take the depth
+    if (sharing) display?.begin(scene, camera);
+    if (water) water.shade(sharing);
+    else occlusion?.draw(view.scene, camera, undefined, sharing);
+    if (!sharing) display?.begin(scene, camera);
     const { width, height } = display?.target ?? drawingSize;
     lookBehind(behind, occlusion?.depth ?? null, width, height, camera);
     const lit = () => (water ? water.draw() : renderer.render(view.scene, camera));
-    if (first) first.draw(view.scene, camera, lit);
+    if (sharing && canShareDepth(renderer)) overDepth(renderer, lit);
+    else if (first) first.draw(view.scene, camera, lit);
     else lit();
     // Before the arms, which clear the court's depth
     effectMask?.draw(camera);
@@ -1065,8 +1083,13 @@ export const createReplayScene = async (
   // The lighter courts have their geometry compressed (EXT_meshopt_compression)
   loader.setMeshoptDecoder(MeshoptDecoder);
   /** A model's file, its pictures drawn as sharp at a slant as the GPU allows. */
-  const loadModel = async (url: string): Promise<GLTF> => {
-    const gltf = await loader.loadAsync(url);
+  const loadModel = async (url: string, arrived?: () => void): Promise<GLTF> => {
+    // The court goes before whatever else the page asks for (`arrived` is only the court's)
+    const answer = await fetch(url, arrived ? { priority: 'high' } : undefined);
+    if (!answer.ok) throw new Error(`${answer.status} for ${url}`);
+    const file = await answer.arrayBuffer();
+    arrived?.();
+    const gltf = await loader.parseAsync(file, THREE.LoaderUtils.extractUrlBase(url));
     sharpenTextures(THREE, gltf.scene, drawing.anisotropy);
     releaseDecodedPictures(THREE, gltf.scene);
     return gltf;
@@ -1530,7 +1553,7 @@ export const createReplayScene = async (
     lake?.ready.catch((error: unknown) => log.warn('The water\'s pictures could not be read: it is drawn without its waves', error));
     const wet = lake && {
       waters: lake.waters,
-      shade: () => lake.without(() => shade.draw(view.scene, camera)),
+      shade: (share?: SharedAoDepth) => lake.without(() => shade.draw(view.scene, camera, undefined, share)),
       shadeFace: (from: InstanceType<Three['PerspectiveCamera']>, side: number) => lake.without(() => shade.draw(scene, from, side)),
       draw: () => lake.draw(view.scene, camera, { get color() { return pass.seen(); }, depth: shade.depth, width: pass.target.width, height: pass.target.height }),
     };
@@ -1539,7 +1562,9 @@ export const createReplayScene = async (
     for (const part of lake?.waters ?? []) part.castShadow = false;
     const ahead = depthFirst(THREE, drawing.renderer, model, new Set([...far.meshes, ...(lake?.waters ?? [])]));
     first = ahead;
+    beyond = new Set(far.meshes);
     return () => {
+      beyond = new Set();
       ahead?.dispose();
       if (first === ahead) first = null;
       lake?.dispose();
@@ -1913,10 +1938,10 @@ export const createReplayScene = async (
         return false;
       }
     },
-    async court(url) {
+    async court(url, arrived) {
       const turn = ++courtTurn;
       try {
-        const gltf = await loadModel(url);
+        const gltf = await loadModel(url, arrived);
         const model = gltf.scene;
         // Its coatings' pictures: the shaders are made while they are read
         const pictures: Promise<void>[] = [];

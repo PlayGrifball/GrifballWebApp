@@ -1,5 +1,5 @@
 import { webgl } from '@shared/testing/spartanModels';
-import { applyHardLights, HARD_LIGHT_EXTENSION, HARD_LIGHT_EXPOSURE, HARD_LIGHT_FIELDS, HARD_LIGHT_SLOTS, HARD_LIGHT_SORT_OFFSET, HardLightExtension, hardLightSort, LIGHT_BEAM_MIDDLE, LIGHT_BEAM_SLOTS, SortedDraw } from './hardLight';
+import { applyHardLights, HARD_LIGHT_EXTENSION, HARD_LIGHT_EXPOSURE, HARD_LIGHT_FIELDS, HARD_LIGHT_SLOTS, HARD_LIGHT_SORT_OFFSET, HardLightExtension, hardLightSort, LIGHT_BEAM_SLOTS, SortedDraw } from './hardLight';
 
 describe('applyHardLights', () => {
   // As the render service writes them: a panel's hard light read through sets 0, 1 and 2, its six pictures 0..5; a beam
@@ -134,14 +134,36 @@ describe('applyHardLights', () => {
       expect([effect([0, 3, -10]), draw(-45)].sort(sort).map(d => d.id)).toEqual([1, 2]);
     });
 
-    it('takes a beam\'s middle where its whole bridge\'s is, along its length', async () => {
-      const { meshes } = await setup([beam()]);
-      expect(meshes[0].userData['sortMiddle']).toBeCloseTo(LIGHT_BEAM_MIDDLE, 12);
-
-      // A wall seen lengthwise, its pane's middle as deep as its beam's: the bridge's is a little toward the beam's +x
-      const glow = (far: boolean): SortedDraw => ({ ...draw(0, {}, { id: 2 }), object: { matrixWorld: { elements: [0, 0, far ? -45 : 45, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, -20, 1] }, userData: meshes[0].userData } });
-      expect([glow(false), draw(-20)].sort(sort).map(d => d.id)).toEqual([1, 2]);
-      expect([draw(-20), glow(true)].sort(sort).map(d => d.id)).toEqual([2, 1]);
+    it('lays each of a court\'s four beams over or under its pane as the game\'s own pictures of Sigma Stadium show it', async () => {
+      const { THREE, meshes } = await setup([beam()]);
+      const glow = (meshes[0].material as { userData: Record<string, unknown> }).userData;
+      // Where the middles of the beams and the panes are, as the court's file has them (units: along the court, up, across it)
+      const walls: Record<string, [number[], number[]]> = {
+        near: [[15.1338, 53.00005, 0.00012], [15.1025, 53.02498, 0]], far: [[-15.1233, 52.99293, -0.00014], [-15.0875, 52.99998, 0]],
+        left: [[0.00016, 53, -11.3662], [0, 53, -11.3725]], right: [[0.00016, 53, 11.3738], [0, 53, 11.3775]],
+      };
+      // The pictures' cameras: where they stand and what they look at, and the walls whose beam is over its pane, and under it
+      const pictures: [string, number[], number[], string[], string[]][] = [
+        ['5', [19.2, 61.42, -14.45], [12.44, 57.91, -8.22], ['near'], ['left']],
+        ['8', [-14.68, 50.18, 0.02], [-5.17, 52.74, 0.19], [], ['right']],
+        ['9', [-14.86, 50.82, 8.07], [-5.95, 53.34, 4.73], ['left'], ['right']],
+        ['10', [0.06, 51.35, 11.13], [-0.07, 53.8, 1.6], ['near', 'far'], []],
+        ['12', [14.05, 51.35, -0.04], [4.42, 53.35, 0.39], ['right'], ['left']],
+        ['22', [29.21, 82.14, -21.03], [23.03, 75.97, -16.51], ['near', 'right'], ['left']],
+      ];
+      for (const [name, eye, target, over, under] of pictures) {
+        const camera = new THREE.PerspectiveCamera();
+        camera.position.set(...eye as [number, number, number]);
+        camera.lookAt(...target as [number, number, number]);
+        camera.updateMatrixWorld(true);
+        const order = (wall: string) => {
+          const [light, pane] = walls[wall].map(([x, y, z], i) => ({ ...draw(0, i ? {} : glow, { id: i }), object: { ...at(x, y, z), userData: i ? {} : meshes[0].userData } }));
+          return [light, pane].sort(hardLightSort(camera)).map(d => d.id);
+        };
+        // The one drawn last is over the other
+        for (const wall of over) expect(order(wall)).withContext(`picture ${name}, ${wall} wall`).toEqual([1, 0]);
+        for (const wall of under) expect(order(wall)).withContext(`picture ${name}, ${wall} wall`).toEqual([0, 1]);
+      }
     });
 
     it('keeps three.js\'s group and render orders first, and its order of two at one depth', () => {
