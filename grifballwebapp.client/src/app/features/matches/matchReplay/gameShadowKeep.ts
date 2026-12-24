@@ -29,6 +29,11 @@ export const EARLY_SHARE = 0.03;
 export const SUN_LAYER = 30;
 /** The layer what moves is drawn into the maps by. */
 export const MOVER_LAYER = 29;
+/**
+ * The layer a piece hidden to clear the view is on, and no other: the camera does not see it and the sun does. In the game
+ * it stands there, so its shadow stays; and no map is drawn again for it.
+ */
+export const HIDDEN_LAYER = 27;
 /** How far (meters) a mover's shadow may fall from it: which cascades it is drawn in. */
 export const MOVER_REACH = 6;
 
@@ -40,6 +45,20 @@ export interface ShadowRenderer {
   clear(): void;
   copyTextureToTexture(from: unknown, to: unknown): void;
   autoClear: boolean;
+}
+
+/** Has a cascade's map take the pieces hidden from the camera too. three.js goes by a shadow camera's own layers once it has more than the first. */
+export const castHidden = (light: { shadow: { camera: { layers: { enable(layer: number): void } } } }) => light.shadow.camera.layers.enable(HIDDEN_LAYER);
+
+/** Puts what is solid of something that moves among the movers' casters, and has all of it take the sun's shadows. */
+export function castMoving(root: Object3D) {
+  root.traverse(part => {
+    const mesh = part as Mesh;
+    if (!mesh.isMesh) return;
+    mesh.receiveShadow = true;
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    if (materials.every(m => !m.transparent && !(m as { isShaderMaterial?: boolean }).isShaderMaterial)) mesh.layers.enable(MOVER_LAYER);
+  });
 }
 
 /** Whether a renderer can keep shadow maps (a test's stand-in cannot: its maps are three.js's own, drawn every frame). */
@@ -72,7 +91,7 @@ export function mapsToDraw(rooms: readonly number[], edge: number, early: number
 
 /**
  * Keeps a scene's cascades: call `draw(movers)` once a frame, after the cascades' own update and before the scene is
- * drawn. `changed` says that what casts is not what it was; pieces hidden or shown again it sees by itself.
+ * drawn. `changed` says that what casts is not what it was; pieces that are no longer `visible`, or are again, it sees by itself.
  */
 export function keepShadows(THREE: Three, renderer: ShadowRenderer, csm: CSM, scene: Object3D, camera: Camera) {
   csm.shadowMapSize = Math.round(csm.shadowMapSize * KEPT_ROOM);
@@ -107,7 +126,7 @@ export function keepShadows(THREE: Three, renderer: ShadowRenderer, csm: CSM, sc
 
   let casters: Mesh[] | null = null;
   let shown: boolean[] = [];
-  /** Whether a caster was hidden or shown again since the maps were drawn (a wall out of the view's way). */
+  /** Whether a caster was hidden or shown again since the maps were drawn (a segment of the scoreboard). */
   const casterTurned = (): boolean => {
     if (!casters) {
       const found: Mesh[] = [];
