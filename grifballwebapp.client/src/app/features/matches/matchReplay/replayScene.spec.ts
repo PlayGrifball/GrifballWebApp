@@ -1065,8 +1065,9 @@ describe('with the game\'s own clips', () => {
     scene.score([1, 0]);
     const gltf = JSON.parse(atob(withEnvironment({ scoreboard: { teams: [{ team: 0, segments: [5], scores: { 1: [5] } }] } }).split(',')[1]));
     gltf.nodes[0].name = 'Lamp @5';
-    // Beside the camera: the board's segments are not drawn far from it (gameScoreboard.ts)
-    gltf.nodes[0].translation = draw(0).camera.position.toArray();
+    // Beside the camera, in the map's own heights: the board's segments are not drawn far from it (gameScoreboard.ts)
+    const { x, y, z } = draw(0).camera.position;
+    gltf.nodes[0].translation = [x, y + replay.floor * metersPerFoot, z];
     expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
     const lamp = (): Object3D => {
       const found: Object3D[] = [];
@@ -1941,10 +1942,10 @@ describe('with the game\'s own clips', () => {
     expect(lights.children.map(light => (light as { isPointLight?: boolean }).isPointLight)).toEqual([true]);
     // Made after the sun's cascades, which put three.js's own light shader back: the game's falloff is in it
     expect(THREE.ShaderChunk.lights_pars_begin).toContain(GAME_DISTANCE);
-    // One frame on, before the scene's next look for new materials: what was in the scene before the court (the ball,
-    // the goals) has the cascades and the contact shading but not the fog and the sky light yet. three.js shares a
-    // program between materials with one program cache key, and a piece without the fog drawing with a fogged
-    // program leaves the fog's samplers on texture units it gives to others: each kind has a key of its own
+    // What was in the scene before the court (the ball, the goals) has the fog and the sky light as soon as the court is
+    // there, joined after its cascades: its shaders are made ready with the court's. three.js shares a program between
+    // materials with one program cache key, and one that names not all the patches it draws with leaves the fog's samplers
+    // on texture units it gives to others: each kind has a key of its own
     draw();
     const keysOf = (root: Object3D) => {
       const keys = new Set<string>();
@@ -1955,7 +1956,7 @@ describe('with the game\'s own clips', () => {
       return keys;
     };
     const courtKeys = keysOf(named('real-court')), sceneKeys = keysOf(draw(0).scene);
-    const others = [...sceneKeys].filter(key => !key.includes(`|${FOG_PATCH}|`));
+    const others = [...sceneKeys].filter(key => !courtKeys.has(key));
     expect(courtKeys.size).toBeGreaterThan(0);
     expect([...courtKeys].every(key => key.endsWith(`|${FOG_PATCH}|${AMBIENT_PATCH}|${CASCADES_PATCH}|${AO_PATCH}`) || key.endsWith(`|${FOG_PATCH}|${AMBIENT_PATCH}|${CASCADES_PATCH}`))).toBeTrue();
     // The court's pieces mirror their surroundings at a grazing angle as the game does, joined before the fog
@@ -1964,8 +1965,7 @@ describe('with the game\'s own clips', () => {
     expect([...courtKeys].every(key => key.includes(`|${DIFFUSE_PATCH}|${GRAZING_PATCH}|`))).toBeTrue();
     expect(THREE.ShaderChunk[DIFFUSE_CHUNK]).toContain(DIFFUSE_GLSL);
     expect(others.length).toBeGreaterThan(0);
-    expect(others.filter(key => courtKeys.has(key))).toEqual([]);
-    expect(others.every(key => key.includes(`|${CASCADES_PATCH}`))).toBeTrue();
+    expect(others.every(key => key.includes(`|${CASCADES_PATCH}|${FOG_PATCH}|`))).withContext([...others].join('\n')).toBeTrue();
     // A lit piece's shader takes them all, whatever joined it first: the sky's light goes into the light the contact
     // shading then takes its share of, and the map's lights' loops are the ones written out
     for (let frames = 0; frames < 60; frames++) draw();
