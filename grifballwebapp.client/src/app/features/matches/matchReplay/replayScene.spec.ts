@@ -1922,6 +1922,37 @@ describe('with the game\'s own clips', () => {
     ],
   };
 
+  it('plays a map\'s birds by the film: gone back to a moment, the same birds are where they were', async () => {
+    const flat = (value: number) => ({ min: value, max: value, of: 'random', segments: [[1, 0, 0, 0, 0]] });
+    const birds = {
+      color: 'primary', bursts: { wait: [0, 2.5], emit: [1, 2], rest: { skip: 0.25, wait: [3, 8], last: [7.5, 15] } },
+      emitters: [{ shape: 'cube', radius: flat(2), angle: 0, rate: 6.5, leastRate: 3 }],
+      lifespan: flat(30), speed: flat(3), gravity: 0, drag: flat(0), size: flat(1), billboard: 'velocity', intensity: 1, alpha: flat(1),
+      fades: { nearCutoff: 0, nearRange: 0, farRange: 1e6, farCutoff: 1e6 }, lodDropDistance: 1e6, picture: 'birds', frames: 16, frameIndex: 0, animationRate: 1, blend: 'alpha',
+    };
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    await scene.court(withEnvironment({
+      ...wholeLook,
+      effects: { unitMeters: 3.048, systems: { birds }, pictures: { birds: { uri: picture, columns: 4, rows: 4 } } },
+      placedEffects: [{ effect: 'birds', position: [0, 0, 0], up: [0, 1, 0], forward: [1, 0, 0], fxScale: 1, primary: [1, 1, 1], secondary: [1, 1, 1] }],
+    }));
+    const flock = named('real-court').getObjectByName('game-effects')!.children[0] as Mesh;
+    const at = (tick: number) => {
+      scene.show(momentsAt(replay, tick), null);
+      const camera = draw(0).camera;
+      flock.onBeforeRender(null as never, null as never, camera as never, null as never, null as never, null as never);
+      const centers = flock.geometry.getAttribute('center').array as Float32Array;
+      return [...centers.slice(0, (flock.geometry as unknown as { instanceCount: number }).instanceCount * 3)];
+    };
+
+    const first = at(replay.start), later = at(replay.start + 2 * replay.tickRate);
+
+    expect(first.length).withContext('birds in the air when the film begins').toBeGreaterThan(0);
+    expect(later).not.toEqual(first);
+    expect(at(replay.start)).toEqual(first);
+  });
+
   it('shows the sky dome\'s stars, the map\'s lights and its energy stream when the court\'s file has them, and takes them away with the court', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(1600);
     const THREE = await import('three');

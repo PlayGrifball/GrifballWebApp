@@ -7,7 +7,7 @@ import { gameScoreboard, ScoreboardView } from './gameScoreboard';
 import { canBloom } from './gameBloom';
 import { reverseDepth } from './gameDepth';
 import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, readGameDisplay } from './gameDisplay';
-import { gameBeams, readGameBeams } from './gameBeams';
+import { gameBeams, hash, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
 import { gameBanners, readGameBanners } from './gameBanner';
 import { keepFarMeshes } from './gameFar';
@@ -203,6 +203,9 @@ export function toScene(replay: Replay, x: number, y: number, z: number | null, 
   const up = ((z ?? replay.floor) - replay.floor) * metersPerFoot;
   return [x * metersPerFoot, sunk ? up : Math.max(0, up), -y * metersPerFoot];
 }
+
+/** A number of a film's own, the same each time it is watched: another film has other birds. */
+const filmSeed = (replay: Replay): number => Math.trunc(hash(replay.start, replay.end, replay.kills.length, replay.carries.length) * 2 ** 31);
 
 /** The keys that fly the camera: forward, back, left, right, down and up. */
 const flyKeys: Record<string, [number, number, number]> = {
@@ -1050,6 +1053,8 @@ export const createReplayScene = async (
   };
   /** What was last shown, to show again when something that changes it arrives (clips, a model, the court) while the replay is stopped. */
   let shown: [readonly PlayerMoment[], { x: number, y: number } | null] | null = null;
+  /** Where the film is, in seconds: what comes and goes by the film (a flock of birds) does by this. */
+  let shownAt = replay.start / replay.tickRate;
   const showAgain = () => {
     if (shown) api.show(...shown);
   };
@@ -1319,7 +1324,7 @@ export const createReplayScene = async (
     const beams = effect ? gameBeams(THREE, effect, load, undefined, 1, fog) : null;
     if (beams) model.add(beams.group);
     const placedEffects = readGameEffects(environment);
-    const effects = placedEffects ? gameEffects(THREE, placedEffects, load, undefined, 1, fog) : null;
+    const effects = placedEffects ? gameEffects(THREE, placedEffects, load, undefined, 1, fog, { seconds: () => shownAt, seed: filmSeed(replay) }) : null;
     if (effects) model.add(effects.group);
     const placedStream = readGameStream(environment);
     const stream = placedStream ? gameStream(THREE, placedStream, load, undefined, 1, fog) : null;
@@ -1543,6 +1548,7 @@ export const createReplayScene = async (
     },
     show(moments, looseBall) {
       shown = [moments, looseBall];
+      shownAt = moments[0]?.seconds ?? shownAt;
       const now = new Map(moments.map(m => [m.player.id, m]));
       let carried = false;
       for (const [id, actor] of actors) {
