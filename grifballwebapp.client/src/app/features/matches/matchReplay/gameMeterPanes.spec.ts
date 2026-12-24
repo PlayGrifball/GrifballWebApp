@@ -35,6 +35,7 @@ describe('gameMeterPanes', () => {
 
   it('draws each pane once more for its light, sharing what changes, and hides it with its pane', () => {
     const exposure = { value: 0.5 }, scene = new THREE.Scene(), glass = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.66 }), bridge = hardLight();
+    glass.defines = { ...glass.defines, USE_CSM: 1 };
     const [pane, other, light] = [new THREE.Mesh(geometry(), glass), new THREE.Mesh(geometry(), glass), new THREE.Mesh(geometry(), bridge)];
     pane.renderOrder = 3;
     const wall = new THREE.Mesh(geometry(), new THREE.MeshStandardMaterial()), beam = new THREE.Mesh(geometry(), new THREE.ShaderMaterial({ transparent: true })), several = new THREE.Mesh(geometry(), [glass]);
@@ -50,6 +51,9 @@ describe('gameMeterPanes', () => {
     expect([twin.geometry, twin.renderOrder, material.opacity, material.depthWrite]).toEqual([pane.geometry, 3, 0.66, false]);
     for (const of of [material, glowing]) expect([of.blending, of.blendSrc, of.blendDst, of.blendSrcAlpha, of.blendDstAlpha]).toEqual([THREE.CustomBlending, THREE.ZeroFactor, THREE.OneFactor, THREE.OneFactor, THREE.OneFactor]);
     expect(material.userData[DRAWN_AS]).toBeTrue();
+    // What was put on its pane's material, or its shaders would be made again when it is given that too
+    expect(material.defines).toEqual({ STANDARD: '', USE_CSM: 1 });
+    expect(material.defines).not.toBe(glass.defines);
     expect([glowing.uniforms, bridge.uniforms['hlExposure']]).toEqual([bridge.uniforms, { value: 1 }]);
     expect(glowing.uniforms).toBe(bridge.uniforms);
     const shader = compiled(material);
