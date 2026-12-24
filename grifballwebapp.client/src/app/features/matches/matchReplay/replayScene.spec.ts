@@ -1991,6 +1991,36 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
+  it('frees light probes that are unpacked only after their court has gone', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const THREE = await import('three');
+    const packed = new Uint8Array(await new Response(new Blob([new Uint8Array(8 * (36 * 5 + 196 * 2))]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+    const lightProbes = { min: [-20, -20, 40], max: [20, 20, 80], count: [2, 2, 2], fade: [0.5, 0.5], farthest: 36, widest: 18, data: btoa(Array.from(packed, b => String.fromCharCode(b)).join('')) };
+    // Unpacking ends when the spec says so
+    let unpacked = () => undefined as void;
+    const held = new Promise<void>(done => { unpacked = done; });
+    const Real = window.DecompressionStream;
+    const unpacking = spyOn(window, 'DecompressionStream').and.callFake((function(format: CompressionFormat) {
+      const { readable, writable } = new Real(format);
+      return { writable, readable: readable.pipeThrough(new TransformStream({ flush: () => held })) };
+    }) as never);
+    const freed = spyOn(THREE.Data3DTexture.prototype, 'dispose').and.callThrough();
+    // The probes' pictures: two slices deep, and wide enough for two probes (the display's small table is as deep, not as wide)
+    const probesFreed = () => freed.calls.all().map(call => (call.object as InstanceType<typeof THREE.Data3DTexture>).image).filter(({ width, depth }) => depth === 2 && width >= 16).length;
+    const said = log(), scene = await createReplayScene(sized(), replay, null, colors, none, said, targets());
+
+    expect(await scene.court(withEnvironment({ ...wholeLook, lightProbes }))).toBeTrue();
+    expect(unpacking).toHaveBeenCalledTimes(1);
+    expect(await scene.court(triangle)).toBeTrue();
+    expect(probesFreed()).toBe(0);
+    unpacked();
+    for (let i = 0; i < 200 && probesFreed() < 3; i++) await new Promise(done => setTimeout(done, 5));
+
+    expect(probesFreed()).toBe(3);
+    expect(said.warn.calls.allArgs().filter(args => String(args[0]).includes('light probes'))).toEqual([]);
+    scene.dispose();
+  });
+
   it('shows none of them for a court whose file has only the sky, or on a phone', async () => {
     const width = spyOnProperty(window, 'innerWidth').and.returnValue(1600);
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());

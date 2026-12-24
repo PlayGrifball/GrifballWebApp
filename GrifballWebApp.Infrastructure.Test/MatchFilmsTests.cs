@@ -959,6 +959,8 @@ public class MatchFilmsTests : SqliteContextFixture
             Assert.That(none, Is.Null);
             Assert.That(() => new FilmChunkDownloader(new HttpClient(new Server(_ => Bytes(101)))).DownloadLightProbesAsync(MapAsset, MapVersion, 100, CancellationToken.None),
                 Throws.InvalidOperationException.With.Message.EqualTo("The light probe file is larger than 100 bytes"));
+            Assert.That(() => new FilmChunkDownloader(new HttpClient(new Server(_ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)))).DownloadLightProbesAsync(MapAsset, MapVersion, 100, CancellationToken.None),
+                Throws.InvalidOperationException.With.Message.EqualTo("The light probe's address answered 503"));
         }
     }
 

@@ -102,6 +102,20 @@ describe('gameNebula', () => {
     plain.dispose();
   });
 
+  it('drifts by the clock, within one turn of its picture', () => {
+    let seconds = 250;
+    const built = gameNebulaMesh(THREE, readGameNebula({ nebula: entry })!, () => new THREE.Texture(), 1, undefined, () => seconds);
+    const draw = () => (built.mesh.onBeforeRender as unknown as (renderer: unknown, scene: unknown, camera: unknown) => void)(null, null, new THREE.PerspectiveCamera());
+
+    draw();
+    expect(built.uniforms['slide'].value).toBeCloseTo(-0.025, 9);
+    seconds = 12000;
+    draw();
+    expect(built.uniforms['slide'].value).toBeCloseTo(-0.2, 9);
+    expect(built.mesh.material.fragmentShader).toContain('/ 6.283185307179586 + slide, ');
+    built.dispose();
+  });
+
   // Draws with WebGL: the band's shader is compiled, and the context is given back
   it('compiles, where the browser can draw WebGL', () => {
     const canvas = document.createElement('canvas');
