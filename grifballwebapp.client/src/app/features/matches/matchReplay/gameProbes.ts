@@ -290,6 +290,8 @@ interface ProbePass {
   layer: number;
 }
 
+/** How a piece of the pass's picture reads its light there (gameAo.ts puts it in). */
+export const PROBES_SEEN = 'gameProbeLight = texture( gameAoMap, vec3( gl_FragCoord.xy * gameAoTexel, 1.0 ) );';
 /** A vertex shader's line after which its place in the view is known, and what is put there. */
 export const VERTEX_AT = '#include <project_vertex>';
 export const VERTEX_LIGHT = /* glsl */ `
@@ -330,7 +332,7 @@ export function gameProbes(THREE: Three, uniforms: GameProbeUniforms) {
       if (!shader.vertexShader.includes(VERTEX_AT) || !shader.fragmentShader.includes('void main() {')) return;
       Object.assign(shader.uniforms, uniforms);
       shader.vertexShader = `varying vec4 vGameProbes;\n${PROBES_GLSL}${shader.vertexShader.replace(VERTEX_AT, VERTEX_AT + VERTEX_LIGHT)}`;
-      shader.fragmentShader = `varying vec4 vGameProbes;\n${PROBE_LIGHT}${shader.fragmentShader.replace('void main() {', 'void main() {\n\tgameProbeLight = vGameProbes;')}`;
+      shader.fragmentShader = `varying vec4 vGameProbes;\n${PROBE_LIGHT}${shader.fragmentShader.replace(PROBES_SEEN, '').replace('void main() {', 'void main() {\n\tgameProbeLight = vGameProbes;')}`;
     });
   };
   return {
@@ -345,7 +347,7 @@ export function gameProbes(THREE: Three, uniforms: GameProbeUniforms) {
       screen(pass, small);
       screen(spread, target, layer);
     },
-    /** The lit materials of a mesh the pass does not see (leaves, glass) take the probes' light at its vertices. */
+    /** The lit materials of a mesh the pass does not see (leaves, glass, what lies past the far plane) take the probes' light at its vertices. */
     join(mesh: Mesh) {
       if (looked.has(mesh)) return;
       looked.add(mesh);
