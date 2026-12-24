@@ -2,7 +2,7 @@
  * The mottles of the court's glass panes, seen near by on their pale rims. Exact: the glass shader (1266253794) takes a
  * pane's opacity from the red of its alpha picture, through the picture's sRGB curve. That red has five bits and is
  * mostly two values (0.67 and 0.62 for "Glass Transparent 80%"), in the blocks the picture is compressed in, stretched
- * over a wall 23 or 30 units long. The render service carries it as grey in the PLAYGRIFBALL_glass material extension
+ * over a wall 23 or 30 units long. The render service carries it as gray in the PLAYGRIFBALL_glass material extension
  * ({ texCoord, textures: { opacity } }). A court's file without it, an older one or a phone's copy, keeps the pane's
  * one opacity, the picture's mean. Not carried: the glass's color and roughness by its control picture. MEASURED with
  * all of them laid on in Sigma Stadium's shot 7: the rim's patches are 3.7% of its light by the opacity, 0.8% by the
