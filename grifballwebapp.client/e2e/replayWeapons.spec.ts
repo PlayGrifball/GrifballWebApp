@@ -75,12 +75,14 @@ test('every living player of a replay holds the hammer, the sword or the ball, w
   test.setTimeout(90_000);
   await openTheater(page);
   const but = (...players: number[]) => everyone.filter(player => !players.includes(player));
+  // Looked at again while it is not so: as the Spartans' shaders are made the picture stands, and what is drawn then is single parts, unseen
+  const shows = (second: number, wanted: Awaited<ReturnType<typeof drawnAt>>) => expect.poll(() => drawnAt(page, second), { timeout: 15_000 }).toEqual(wanted);
 
   // A rifle or nothing, says the film
-  expect(await drawnAt(page, 5)).toEqual({ body: everyone, hammer: everyone, sword: [] });
+  await shows(5, { body: everyone, hammer: everyone, sword: [] });
   // Player 2 carries the ball
-  expect(await drawnAt(page, 20)).toEqual({ body: everyone, hammer: but(2), sword: [] });
+  await shows(20, { body: everyone, hammer: but(2), sword: [] });
   // Player 3 has the sword out; player 5 is dead
-  expect(await drawnAt(page, 45)).toEqual({ body: but(5), hammer: but(3, 5), sword: [3] });
-  expect(await drawnAt(page, 55)).toEqual({ body: but(5), hammer: but(5), sword: [] });
+  await shows(45, { body: but(5), hammer: but(3, 5), sword: [3] });
+  await shows(55, { body: but(5), hammer: but(5), sword: [] });
 });
