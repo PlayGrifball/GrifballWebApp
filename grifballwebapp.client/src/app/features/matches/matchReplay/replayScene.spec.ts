@@ -1543,6 +1543,26 @@ describe('with the game\'s own clips', () => {
       else delete (navigator as { deviceMemory?: number }).deviceMemory;
     });
 
+  for (const { screen, width, has, shown } of [
+    { screen: 'a phone in the game\'s light', width: 390, has: ['EXT_color_buffer_float'], shown: 'lightBeam' },
+    { screen: 'a phone in the plain look', width: 390, has: [], shown: undefined },
+    { screen: 'a desktop', width: 1600, has: null, shown: 'lightBeam' },
+  ]) it(`draws the light bridges on ${screen} ${shown ? 'as the game does' : 'in their flat color'}`, async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(width);
+    const gltf = JSON.parse(atob(texturedTriangle(64).split(',')[1]));
+    gltf.scenes[0].extras = { environment: gameSkyEnvironment };
+    gltf.extensionsUsed = ['PLAYGRIFBALL_hard_light'];
+    gltf.materials[0].extensions = { PLAYGRIFBALL_hard_light: { shader: 'lightBeam', texCoord: 0, texCoord1: 0, scaleTexCoord: 0, values: {}, textures: { diffuse1: 0, diffuse2: 0, mask: 0, alpha: 0, uvd: 0 } } };
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), has ? phoneTargets(has) : targets());
+
+    expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
+
+    const looks: unknown[] = [];
+    named('real-court').traverse(o => { if ((o as Mesh).isMesh) looks.push(((o as Mesh).material as Material).userData['hardLight']); });
+    expect(looks).toContain(shown);
+    scene.dispose();
+  });
+
   /** The uniforms of the reflection volume, as the court's first standard material's shader takes them. */
   const volumeOf = (court: Object3D) => {
     let found: Record<string, { value: unknown }> | null = null;

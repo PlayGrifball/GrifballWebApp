@@ -120,7 +120,7 @@ const lit = ['roughness', 'directionalLights[0].color'];
 /** The parts of the desktop's look by a uniform of each: those no phone has room for, and the game's light, which one that can carry it has. */
 const heavy = ['gameAoLights', 'gameWaterShown', 'CSM_cascades', 'cForge', 'rockOwnStrength'];
 const gameLight = ['gameFogB', 'gameSkyReach', 'paperWhite'];
-/** The light bridge and its beam have shaders of their own on every device; the rest of a phone's court is lit as three.js does it. */
+/** The light bridge and its beam have shaders of their own in the game's light; in the plain look they are lit as three.js does it, as the rest is. */
 const bridge: Piece[] = ['hardLight', 'lightBeam'];
 /** What a phone draws with a shader of its own, in the game's light. */
 const phoneShaders = ['the sky, through the fog', 'the display transform', 'the light bridge', 'the light bridge\'s beam'];
@@ -234,9 +234,9 @@ test.describe('on a phone', () => {
 
   // The ring lies past the camera's far plane, which only the desktop's look brings nearer; the board shows one segment
   const pieces = (Object.keys(PIECES) as Piece[]).filter(piece => piece !== 'farRing' && piece !== 'scoreDark');
-  /** The pieces no program has drawn that has every one of `wanted` (the bridge's: no program at all). */
-  const undrawn = ({ programs }: GlRecord, wanted: string[]): string[] => pieces
-    .filter(piece => !programs.some(program => draws(program, piece) && (bridge.includes(piece) || wanted.every(name => has(program, name)))))
+  /** The pieces no program has drawn that has every one of `wanted` (those of `alone`, with shaders of their own: no program at all). */
+  const undrawn = ({ programs }: GlRecord, wanted: string[], alone: readonly Piece[] = []): string[] => pieces
+    .filter(piece => !programs.some(program => draws(program, piece) && (alone.includes(piece) || wanted.every(name => has(program, name)))))
     .map(piece => `${piece}: not drawn`);
   const used = ({ programs }: GlRecord, names: string[]): string[] => names.filter(name => programs.some(program => name in program.uniforms));
 
@@ -246,7 +246,7 @@ test.describe('on a phone', () => {
     const asked = await openTheater(page);
 
     const record = await drawnWhole(page, complaints, now => [
-      ...undrawn(now, [...lit, 'gameFogB', 'gameSkyReach']),
+      ...undrawn(now, [...lit, 'gameFogB', 'gameSkyReach'], bridge),
       ...phoneShaders.filter(part => !now.programs.some(program => ownShaders[part].every(name => has(program, name)))).map(part => `${part}: not drawn`),
     ], 70_000);
     expect(asked).toHaveLength(1);
@@ -265,7 +265,7 @@ test.describe('on a phone', () => {
     const record = await drawnWhole(page, complaints, now => undrawn(now, lit), 45_000);
     expect(asked).toHaveLength(1);
     expect(asked[0]).toContain('phone=true');
-    expect(used(record, [...heavy, 'gameSkyReach', 'paperWhite'])).toEqual([]);
+    expect(used(record, [...heavy, 'gameSkyReach', 'paperWhite', 'Global_Opacity'])).toEqual([]);
     await showsTheCourt(page, info);
     await texturesFit(page, info);
   });
