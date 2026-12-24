@@ -2,6 +2,7 @@ import { inject, InjectionToken } from '@angular/core';
 import { AppLog } from '@core/telemetry/appLog';
 import { HudColors } from '@shared/charts/hudColors';
 import { asLevelSky, gameSkyMesh, readGameSky, SkyRenderer, sunInScene } from './gameSky';
+import { ballMarks, DISPLAY_KEEPS } from './gameBallMarks';
 import { holdCourtGlow } from './gameGlow';
 import { gameScoreboard, ScoreboardView } from './gameScoreboard';
 import { canBloom } from './gameBloom';
@@ -188,6 +189,9 @@ const figureRadius = 0.36;
 /** The stand-in ball's radius, the real ball's size across (the game's ball is about 0.30 m), and how high and how far ahead a carrier holds it, in meters. */
 const ballRadius = 0.24;
 const ballDiameter = 0.3;
+/** Exact (the map's file): how far over its stand's middle a map places the ball's, in meters; and OURS: a ball this near the stand lies on it. */
+const ballOnStand = 0.195;
+const standReach = 0.6;
 const carryHeight = 1.25;
 const carryAhead = 0.45;
 /** Where the camera is put from whoever it starts to follow, in meters (up, and back toward the viewer): nearer a Spartan, to see its armor. */
@@ -584,11 +588,18 @@ export const createReplayScene = async (
   const sphere = new THREE.Mesh(keep(new THREE.SphereGeometry(ballRadius, 20, 12)), gold);
   sphere.name = 'ball-sphere';
   ball.add(sphere);
+  // The game's marks on it, once it is the game's
+  const ballLook = ballMarks(THREE, () => (display ? display.exposed.value * DISPLAY_KEEPS : 1));
+  ballLook.group.visible = false;
+  keep(ballLook);
+  ball.add(ballLook.group);
   scene.add(ball);
   castsMoving(ball);
   /** The game's ball model, centered and sized, once it has come; and how high the ball's middle is where it lies on the floor. */
   let ballModel: Group | null = null;
   let ballRest = ballRadius;
+  /** Where the real court's ball stand is, when it has one. */
+  let ballStand: Vector3 | null = null;
 
   /** Whoever asked for less motion sees nobody thrown. */
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1210,6 +1221,15 @@ export const createReplayScene = async (
     if (posed && actor.grip) actor.grip.getWorldPosition(ball.position);
     else ball.position.set(x + Math.cos(yaw) * carryAhead, y + carryHeight, z - Math.sin(yaw) * carryAhead);
   };
+  /** The ball where `carrier` has it (carry), else where it lies: on its stand as the map places it there, or on the floor. */
+  const showBall = (carrier: Actor | null, lying: { x: number, y: number } | null) => {
+    ball.visible = carrier !== null || lying !== null;
+    ballLook.show(carrier?.color ?? null);
+    if (carrier || !lying) return;
+    const [x, , z] = toScene(replay, lying.x, lying.y, null);
+    const stand = ballModel && ballStand && Math.hypot(ballStand.x - x, ballStand.z - z) < standReach ? ballStand : null;
+    ball.position.set(x, stand ? stand.y + ballOnStand : ballRest, z);
+  };
   /** What was last shown, to show again when something that changes it arrives (clips, a model, the court) while the replay is stopped. */
   let shown: [readonly PlayerMoment[], { x: number, y: number } | null, number | undefined] | null = null;
   /** Where the film is, in seconds: what comes and goes by the film (a flock of birds) does by this. */
@@ -1822,22 +1842,18 @@ export const createReplayScene = async (
       shown = [moments, looseBall, tick];
       shownAt = tick === undefined ? moments[0]?.seconds ?? shownAt : tick / replay.tickRate;
       const now = new Map(moments.map(m => [m.player.id, m]));
-      let carried = false;
+      let carrier: Actor | null = null;
       onCourt = new Set();
       for (const [id, actor] of actors) {
         const moment = now.get(id);
         const seen = moment ? showLiving(id, actor, moment) : showDead(id, actor, shownAt * replay.tickRate);
-        if (moment?.hasBall) carried = true;
+        if (moment?.hasBall) carrier = actor;
         if (!seen) actor.group.visible = false;
         else onCourt.add(id);
       }
       alive = new Set(now.keys());
       firstPersonPose = watchedPose(now);
-      ball.visible = carried || looseBall !== null;
-      if (!carried && looseBall) {
-        const [x, , z] = toScene(replay, looseBall.x, looseBall.y, null);
-        ball.position.set(x, ballRest, z);
-      }
+      showBall(carrier, looseBall);
     },
     look(next, player) {
       const changed = next !== mode;
@@ -2020,6 +2036,7 @@ export const createReplayScene = async (
         firstPerson.ballModel(pivot);
         ballRest = ballDiameter / 2;
         sphere.visible = false;
+        ballLook.group.visible = true;
         showAgain();
         return true;
       } catch (error) {
@@ -2052,6 +2069,8 @@ export const createReplayScene = async (
         coming = [];
         lightCourt(model);
         model.updateMatrixWorld(true);
+        ballStand = null;
+        model.traverse(part => { if (!ballStand && part.name.startsWith('Ball_Stand')) ballStand = part.getWorldPosition(new THREE.Vector3()); });
         // What is see-through is never one of a set near the court; before the scoreboard looks for its segments among it
         const clear: Mesh[] = [];
         model.traverse(part => { if (mayBeSet(part) && (part.material as Material).transparent) clear.push(part); });
@@ -2102,6 +2121,7 @@ export const createReplayScene = async (
       scene.remove(realCourt);
       releaseModel(THREE, scene, realCourt);
       realCourt = null;
+      ballStand = null;
       copies = stillCourt = batched = null;
       scoreboard = null;
       standing = [];

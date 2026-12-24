@@ -1098,6 +1098,27 @@ describe('with the game\'s own clips', () => {
       scene.dispose();
     });
 
+    it('puts the ball on the court\'s stand while it lies there, with the game\'s marks round it', async () => {
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+      const court = read(triangle);
+      court.nodes = [{ name: 'Ball_Stand_1', mesh: 0, translation: [30, replay.floor * metersPerFoot + 0.02, 0] }];
+      expect(named('ball-marks').visible).toBeFalse();
+      expect(await scene.ballModel(ballModel())).toBeTrue();
+      expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(court)))).toBeTrue();
+
+      scene.show(momentsAt(replay, 1500), { x: 30 / metersPerFoot, y: 0 });
+      expect(named('ball-marks').visible).toBeTrue();
+      expect(named('ball-ring').visible).toBeTrue();
+      expect(named('ball').position.y).toBeCloseTo(0.215, 5);
+      // Rolled off it: on the floor
+      scene.show(momentsAt(replay, 1500), { x: 32 / metersPerFoot, y: 0 });
+      expect(named('ball').position.y).toBeCloseTo(0.15, 5);
+      // Picked up
+      scene.show(momentsAt(replay, 1000), null);
+      expect(named('ball-ring').visible).toBeFalse();
+      scene.dispose();
+    });
+
     it('keeps the gold sphere when the file cannot be read or has no ball in it, and says so', async () => {
       const warned = log();
       const scene = await createReplayScene(sized(), replay, null, colors, none, warned, graphics);
