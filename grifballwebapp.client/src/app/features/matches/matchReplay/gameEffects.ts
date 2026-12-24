@@ -1,5 +1,6 @@
 import { GameFunction, gameFunction, hash, SORT_PLACE } from './gameBeams';
 import { FOG_VERTEX } from './gameFog';
+import { BehindUniforms, behindUniforms, SOFT_EDGE_GLSL } from './gameSoftEdges';
 
 type Three = typeof import('three');
 type Texture = InstanceType<Three['Texture']>;
@@ -79,7 +80,7 @@ export interface EffectSystem {
   acceleration?: Push;
   /** Its particles come in bursts, not all the time. */
   bursts?: Bursts;
-  /** Stands each sprite up along its particle's way, instead of up the picture. */
+  /** Lies each sprite along its particle's way, the picture's left ahead, instead of upright. */
   billboard?: 'velocity';
   size: GameFunction;
   scale?: GameFunction;
@@ -100,6 +101,10 @@ export interface EffectSystem {
   frameIndex: number | GameFunction;
   animationRate: number | GameFunction;
   blend: 'alpha' | 'additive';
+  /** How near something solid behind a sprite makes it fade (units, x the FX scale: gameSoftEdges.ts). */
+  depthFade?: number;
+  /** How much of the camera's exposure it takes, 0 to 1 (all of it when left out). */
+  exposureAmount?: number;
 }
 
 /** An effect object the map places: its marker in the file's meters and axes, its FX scale and its colors. */
@@ -164,6 +169,9 @@ function startOf(emitter: EffectEmitter, seed: number): Triple {
   const theta = random(seed, 7) * 2 * Math.PI, z = random(seed, 8) * 2 - 1, across = Math.sqrt(1 - z * z);
   return [start[0] + r * z, start[1] + r * across * Math.cos(theta), start[2] + r * across * Math.sin(theta)];
 }
+
+/** Exact: the waterfall's materials' DepthFadeRange, in units, for a file from before the service wrote it. */
+const SOFT_RANGES: Record<string, number> = { steamFalling: 1, splashes: 0.25 };
 
 /** No effect draws more particles than this at once, whatever its file says. */
 const MOST_PARTICLES = 4096;
@@ -286,21 +294,22 @@ attribute vec4 tint;     // rgb (color x intensity x exposure), alpha
 attribute vec4 going;    // which way the particle goes, and the alpha that counts as whole
 varying vec2 vUv;
 varying vec4 vTint;
-varying float vPhase, vWhite;
+varying float vPhase, vWhite, vViewZ;
 void main() {
   float a = shape.z * 6.28318530718;
   vec2 corner = position.xy * shape.xy;
   corner = vec2(corner.x * cos(a) - corner.y * sin(a), corner.x * sin(a) + corner.y * cos(a));
   vec4 view = modelViewMatrix * vec4(center, 1.0);
   #ifdef ALONG
-    // Up along the particle's way, turned about it to face the camera
+    // Along the particle's way, turned about it to face the camera: the picture's left lies ahead
     vec3 along = normalize(mat3(modelViewMatrix) * going.xyz);
     vec3 across = cross(along, normalize(-view.xyz));
-    view.xyz += normalize(across + vec3(1e-6, 0.0, 0.0)) * corner.x + along * corner.y;
+    view.xyz += normalize(across + vec3(1e-6, 0.0, 0.0)) * corner.y - along * corner.x;
   #else
     view.xy += corner;
   #endif
   gl_Position = projectionMatrix * view;
+  vViewZ = view.z;
   vUv = uv;
   vTint = tint;
   vPhase = shape.w;
@@ -315,7 +324,9 @@ uniform float frames, columns, rows, hazed;
 varying vec3 vGameFog, vGameFogThrough;
 varying vec2 vUv;
 varying vec4 vTint;
-varying float vPhase, vWhite;
+varying float vPhase, vWhite, vViewZ;
+uniform float exposed, exposureAmount;
+${SOFT_EDGE_GLSL}
 vec4 frameAt(float f, vec2 uv) {
   f = mod(f, frames);
   vec2 cell = vec2(mod(f, columns), floor(f / columns));
@@ -325,20 +336,24 @@ void main() {
   float p = fract(vPhase) * frames;
   float f = floor(p);
   vec4 c = mix(frameAt(f, vUv), frameAt(f + 1.0, vUv), p - f);
-  // Light added to the scene is only dimmed by the fog; what covers the scene takes the fog's own light too
-  gl_FragColor = vec4(c.rgb * vTint.rgb * vGameFogThrough + vGameFog * hazed, min(c.a / vWhite, 1.0) * vTint.a);
+  gl_FragColor = vec4(c.rgb * vTint.rgb * vGameFogThrough + vGameFog * hazed, min(c.a / vWhite, 1.0) * vTint.a * softEdge(vViewZ));
+  // The camera's exposure comes later, over the whole picture: what of it the effect does not take is taken off here
+  gl_FragColor.rgb *= mix(1.0, exposed, exposureAmount) / exposed;
 }`;
 
 /**
  * The map's effects (its waterfall) as the game plays them: each placed object's particles as instances of one quad,
  * facing the camera, through its flipbook. `exposure` multiplies their light as the game's camera exposure does. `fog` is
- * the scene's fog (gameFogUniforms), when it has one: none of these particles' tags say "no atmosphere fog". INFERRED: the
- * ones drawn over the scene take the fog's own light beside its dimming, as the scene behind them does. `film` is where the
+ * the scene's fog (gameFogUniforms), when it has one: none of these particles' tags say "no atmosphere fog". They take the fog's
+ * own light beside its dimming: the shader has a switch for it (ecInscatterScale), whose value for each way of blending was not
+ * found in the game's code. MEASURED for the ones added to the scene, by drawing the waterfall with and without it beside the
+ * game's five pictures of it: with it the fall is bluish white as there, without it brownish. `film` is where the
  * film is and a number of its own: an effect that comes in bursts (a flock of birds) plays by them, so the same moment of
  * the same film always has the same birds.
  */
 export function gameEffects(THREE: Three, effects: GameEffects, load: (url: string) => Texture, clock: () => number = () => performance.now() / 1000, exposure = 1,
-  fog: Record<string, { value: unknown }> | null = null, film: { seconds(): number, seed: number } = { seconds: clock, seed: 0 }) {
+  fog: Record<string, { value: unknown }> | null = null, film: { seconds(): number, seed: number } = { seconds: clock, seed: 0 },
+  view: { behind: BehindUniforms, exposed: { value: number } } = { behind: behindUniforms(THREE), exposed: { value: 1 } }) {
   const group = new THREE.Group();
   group.name = 'game-effects';
   const disposables: { dispose(): void }[] = [];
@@ -401,7 +416,9 @@ export function gameEffects(THREE: Three, effects: GameEffects, load: (url: stri
     const material = new THREE.ShaderMaterial({
       vertexShader: effectVertex(fog !== null), fragmentShader: EFFECT_FRAGMENT, transparent: true, depthWrite: false, ...blending,
       defines: system.billboard === 'velocity' ? { ALONG: '' } : {},
-      uniforms: { ...fog, hazed: { value: system.blend === 'alpha' ? exposure : 0 }, atlas: { value: atlas }, frames: { value: system.frames }, columns: { value: picture.columns }, rows: { value: picture.rows } },
+      uniforms: { ...fog, hazed: { value: exposure }, ...view.behind, exposed: view.exposed,
+        exposureAmount: { value: system.exposureAmount ?? 1 }, softRange: { value: (system.depthFade ?? SOFT_RANGES[placed.effect] ?? 0) * sized },
+        atlas: { value: atlas }, frames: { value: system.frames }, columns: { value: picture.columns }, rows: { value: picture.rows } },
     });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = `game-effect-${placed.effect}-${p}`;

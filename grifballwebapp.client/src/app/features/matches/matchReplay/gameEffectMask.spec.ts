@@ -19,8 +19,10 @@ const court = (...parts: THREE.Object3D[]) => {
 describe('gameEffectMask', () => {
   it('knows each effect\'s numbers by its name, and nothing else of the court', () => {
     expect(effectMaskOf('game-stream-0-1')).toEqual(jasmine.objectContaining({ strength: 5, byAlpha: 1 }));
-    expect(effectMaskOf('game-effect--106979345-2')).toEqual(jasmine.objectContaining({ strength: 2, byAlpha: 1 }));
-    expect(effectMaskOf('game-effect-1694480405-0')).toEqual(jasmine.objectContaining({ strength: 2, byAlpha: 0.25 }));
+    // As gameEffects.ts names its meshes
+    expect(effectMaskOf('game-effect-splashes-5')).toEqual(jasmine.objectContaining({ strength: 2, byAlpha: 1 }));
+    expect(effectMaskOf('game-effect-birds-11')).toEqual(jasmine.objectContaining({ strength: 2, byAlpha: 1 }));
+    expect(effectMaskOf('game-effect-steamFalling-0')).toEqual(jasmine.objectContaining({ strength: 2, byAlpha: 0.25 }));
     expect([effectMaskOf('game-beam-ball')!.byAlpha, effectMaskOf('game-beam-ballLayer')!.byAlpha]).toEqual([1, 0.25]);
     expect(effectMaskOf('256x4x256')).toBeNull();
     expect(gameEffectMask(THREE, null as never, court(new THREE.Mesh(), effect('floor', [1, 1, 1, 1])), new THREE.DepthTexture(1, 1), { value: 1 })).toBeNull();

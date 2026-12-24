@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { behindUniforms } from './gameSoftEdges';
 import { burstsUntil, EFFECT_FRAGMENT, EffectSystem, effectVertex, fadeAt, GAME_GRAVITY, gameEffects, GameEffects, particlesOf, readGameEffects, wander, wanderSums } from './gameEffects';
 
 const flat = (value: number) => ({ min: value, max: value, of: 'random' as const, segments: [[1, 0, 0, 0, 0] as [number, number, number, number, number]] });
@@ -258,7 +259,7 @@ describe('gameEffects', () => {
     effects.dispose();
   });
 
-  it('stands in the scene\'s fog: what covers the scene takes the fog\'s own light too, light added to it is only dimmed', () => {
+  it('stands in the scene\'s fog: dimmed, with the fog\'s own light, whether it covers the scene or is added to it', () => {
     const fog = { gameFogSun: { value: new THREE.Vector3(0, 1, 0) } };
     const materialOf = (blend: 'alpha' | 'additive', through: typeof fog | null) => {
       const effects = gameEffects(THREE, readGameEffects(environment({ ...steam(), blend })) as GameEffects, () => new THREE.Texture(), () => 10, 0.5, through);
@@ -269,8 +270,26 @@ describe('gameEffects', () => {
 
     expect(steamy.uniforms['gameFogSun']).toBe(fog.gameFogSun);
     expect([steamy.vertexShader, clear.vertexShader]).toEqual([effectVertex(true), effectVertex(false)]);
-    expect([steamy, spray].map(m => m.uniforms['hazed'].value)).withContext('at the camera\'s exposure, or none').toEqual([0.5, 0]);
+    expect([steamy, spray].map(m => m.uniforms['hazed'].value)).withContext('at the camera\'s exposure').toEqual([0.5, 0.5]);
     expect(EFFECT_FRAGMENT).toContain('* vGameFogThrough + vGameFog * hazed');
+  });
+
+  it('fades near what stands behind it, and takes only its share of the camera\'s exposure', () => {
+    const behind = behindUniforms(THREE), exposed = { value: 0.5 };
+    const uniformsOf = (system: EffectSystem) => {
+      const effects = gameEffects(THREE, readGameEffects(environment(system)) as GameEffects, () => new THREE.Texture(), () => 10, 1, null, undefined, { behind, exposed });
+      return (effects.group.children[0] as THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>).material.uniforms;
+    };
+
+    const steamy = uniformsOf(steam()), birds = uniformsOf({ ...flock(), depthFade: 0.25, exposureAmount: 0.3 });
+
+    // A file from before the service wrote the range: the steam's own. In units x the FX scale of 2
+    expect(steamy['softRange'].value).toBeCloseTo(1 * 2 * 3.048, 6);
+    expect(birds['softRange'].value).toBeCloseTo(0.25 * 2 * 3.048, 6);
+    expect([steamy['gameBehind'], steamy['exposed']]).toEqual([behind.gameBehind, exposed]);
+    expect([steamy['exposureAmount'].value, birds['exposureAmount'].value]).toEqual([1, 0.3]);
+    expect(EFFECT_FRAGMENT).toContain('* softEdge(vViewZ)');
+    expect(EFFECT_FRAGMENT).toContain('mix(1.0, exposed, exposureAmount) / exposed');
   });
 
   it('is put in the see-through order by where its object stands, not by its mesh at the court\'s middle', () => {
