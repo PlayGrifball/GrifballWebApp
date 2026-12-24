@@ -6,7 +6,7 @@
  *
  * Whatever moves a Spartan goes on as it did: the list reads each model's own bones, and the nodes its weapons hang on, as
  * they stand when the frame is drawn. What is hidden, itself or by anything above it, has its bones shrunk to nothing.
- * What is seen through (a sword's blade) stays where it is, on its model.
+ * What is seen through (a sword's blade) stays where it is, on its model, and so does a mesh that is moved or hidden itself.
  */
 import { coatedCrowd, coatedKind } from '../../players';
 import { MOVER_LAYER } from './gameShadowKeep';
@@ -166,6 +166,9 @@ function dropOnceSent(geometry: Geometry) {
   for (const attribute of [...Object.values(geometry.attributes), geometry.index!] as Attribute[]) attribute.onUpload(() => { (attribute as { array: unknown }).array = null; });
 }
 
+/** Whether a mesh is itself what is moved or hidden: a weapon that is one mesh, or what hangs on a bone alone (it may come off). The crowd goes by what a mesh hangs on. */
+const byItself = (mesh: Mesh): boolean => !isSkinned(mesh) && (typeof mesh.userData['weapon'] === 'string' || (mesh.parent as { isBone?: boolean } | null)?.isBone === true);
+
 /** What of a body the crowd draws: its solid meshes, and what stands for them in its shadow and outline. Null for one that stays as it is. */
 function solidsOf(body: Body): { lit: Piece[], shapes: Piece[] } | null {
   const lit: Piece[] = [], units = new Set<Mesh>();
@@ -174,7 +177,7 @@ function solidsOf(body: Body): { lit: Piece[], shapes: Piece[] } | null {
   body.model.traverse(part => {
     const mesh = part as Mesh, shape = shapeOf(mesh);
     if (mesh.name === 'team-glow') outlined++;
-    if (!mesh.isMesh || mesh.name === 'team-glow' || mesh.name === SHAPE || !mesh.visible || !(shape ?? mesh).layers.isEnabled(MOVER_LAYER)) return;
+    if (!mesh.isMesh || mesh.name === 'team-glow' || mesh.name === SHAPE || !mesh.visible || byItself(mesh) || !(shape ?? mesh).layers.isEnabled(MOVER_LAYER)) return;
     lit.push(piece(mesh));
     units.add(shape ?? mesh);
   });

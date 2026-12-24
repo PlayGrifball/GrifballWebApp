@@ -205,6 +205,35 @@ describe('makeCrowd', () => {
     end();
   });
 
+  it('leaves on the body what moves and hides by itself: a weapon that is one mesh, whatever hangs on a bone alone', async () => {
+    const solid = () => new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+    const scene = new THREE.Scene(), model = new THREE.Group(), grip = new THREE.Group(), bone = new THREE.Bone(), [body, hammer, sword, worn] = [solid(), solid(), solid(), solid()];
+    hammer.userData['weapon'] = 'Gravity Hammer';
+    sword.userData['weapon'] = 'Energy Sword';
+    sword.visible = false;
+    grip.add(hammer, sword);
+    bone.add(worn);
+    model.add(body, grip, bone);
+    scene.add(model);
+    castMoving(model);
+    teamGlow(THREE, model, '#fff');
+    const crowd = (await makeCrowd(THREE, [{ model, color: '#fff' }], () => new THREE.MeshBasicMaterial()))!;
+    crowd.close();
+    scene.add(crowd.root);
+    crowd.look();
+    const meshes = () => { const found: THREE.Object3D[] = []; scene.traverseVisible(part => { if ((part as THREE.Mesh).isMesh && part.name === '') found.push(part); }); return found; };
+    const joined = crowd.root.children.find(part => part.name === '');
+    expect(meshes()).toEqual([hammer, worn, joined!]);
+
+    // Changed for the other, the very same frame has it so
+    hammer.visible = false;
+    sword.visible = true;
+    crowd.look();
+    expect(meshes()).toEqual([sword, worn, joined!]);
+    crowd.open();
+    expect(body.parent).toBe(model);
+  });
+
   it('is none of nobody, of a body without outlines, or once the scene has gone', async () => {
     const look = () => new THREE.MeshBasicMaterial();
     expect(await makeCrowd(THREE, [], look)).toBeNull();
