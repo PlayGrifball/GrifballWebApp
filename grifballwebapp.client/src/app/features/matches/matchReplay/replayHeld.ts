@@ -101,7 +101,8 @@ const weaponNames: Record<HeldClass, string | null> = { hammer: 'Gravity Hammer'
 export function weaponNodes(model: Object3D): Object3D[] {
   const nodes: Object3D[] = [];
   model.traverse(o => {
-    if (typeof o.userData['weapon'] === 'string') nodes.push(o);
+    // One stowed on the body is no weapon of the hands (replayStowed.ts)
+    if (typeof o.userData['weapon'] === 'string' && o.userData['stowed'] === undefined) nodes.push(o);
   });
   return nodes;
 }

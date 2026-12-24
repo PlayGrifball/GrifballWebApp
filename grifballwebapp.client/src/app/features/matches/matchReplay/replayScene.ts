@@ -61,6 +61,7 @@ import { fallenBodies } from './replayFallen';
 import { playerMover } from './replayMover';
 import { Footfall, footfallsOf } from './replayStride';
 import { bodyOnly, heldClips, showWeapon, weaponNodes } from './replayHeld';
+import { StowedWeapons, stowWeapons } from './replayStowed';
 import { gameGrazingUniforms, withGameGrazing } from './gameReflections';
 import { GROUND_TINT, HEMISPHERE_GROUND, HEMISPHERE_INTENSITY, HEMISPHERE_SKY, linear, readEnvironment, SKY_TINT, skyBackground, SUN_DISTANCE_SPANS, sunDirection, sunIntensity } from './replaySky';
 
@@ -531,7 +532,7 @@ export const createReplayScene = async (
     /** The model's own stance, held until the game's clips take the body over. */
     stance: AnimationAction | null,
     /** The clip that shows each weapon (or none) in its hands, and the one now playing (with what it is for). */
-    holds: Record<HeldClass, AnimationClip | null>, held: AnimationAction | null, holding: HeldClass | null,
+    holds: Record<HeldClass, AnimationClip | null>, held: AnimationAction | null, holding: HeldClass | null, stowed: StowedWeapons | null,
     /** The weapon nodes a light model made to the render service's contract carries (none: an older render, held by the clips above). */
     weapons: Object3D[],
     /** Its outlines, to show or hide. */
@@ -568,7 +569,7 @@ export const createReplayScene = async (
     group.add(figure, ring, carrier, tag);
     group.visible = false;
     scene.add(group);
-    actors.set(player.id, { player, group, figure, ring, carrier, tag, model: null, rig: null, body: null, mixer: null, actions: new Map(), playing: new Set(), stance: null, holds: { hammer: null, sword: null, none: null }, held: null, holding: null, weapons: [], glow: null, grip: null, pitch: null, color });
+    actors.set(player.id, { player, group, figure, ring, carrier, tag, model: null, rig: null, body: null, mixer: null, actions: new Map(), playing: new Set(), stance: null, holds: { hammer: null, sword: null, none: null }, held: null, holding: null, stowed: null, weapons: [], glow: null, grip: null, pitch: null, color });
   }
   // The ball: a gold sphere until the game's own model comes (or when it cannot), which takes its place in the same group
   const ball = new THREE.Group();
@@ -967,6 +968,7 @@ export const createReplayScene = async (
     if (actor.holding === weapon) return false;
     actor.held?.stop();
     actor.holding = weapon;
+    actor.stowed?.show(weapon, replay.grifball);
     if (actor.weapons.length > 0) {
       showWeapon(actor.weapons, weapon);
       return true;
@@ -1891,6 +1893,8 @@ export const createReplayScene = async (
         // push the Spartan off the spot the film has them on
         model.position.set(0, -boundsOf(THREE, model).min.y, 0);
         partSkinned(model);
+        // Before what makes its shadow and outline of the parts it has
+        const stowed = stowWeapons(THREE, model, weapons);
         castsMoving(model);
         joinShapes(THREE, model);
         const glow = teamGlow(THREE, model, actor.color);
@@ -1915,6 +1919,7 @@ export const createReplayScene = async (
         actor.stance = standing;
         actor.holds = holds;
         actor.weapons = weapons;
+        actor.stowed = stowed;
         showWeapon(weapons, 'none');
         actor.held = null;
         actor.holding = null;
