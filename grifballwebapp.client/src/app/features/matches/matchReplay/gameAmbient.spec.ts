@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AMBIENT_FRAGMENT, AMBIENT_LINE, AMBIENT_PATCH, GAME_SKY_REACH, gameAmbientUniforms, PICTURE_LINE, readGameAmbient, SKY_VISIBILITY, withGameAmbient } from './gameAmbient';
+import { AMBIENT_FRAGMENT, KEPT_GLSL, PROBE_LIGHT, AMBIENT_LINE, AMBIENT_PATCH, GAME_SKY_REACH, gameAmbientUniforms, PICTURE_LINE, readGameAmbient, SKY_VISIBILITY, withGameAmbient } from './gameAmbient';
 import { FOG_PATCH, withGameFog } from './gameFog';
 
 describe('gameAmbient', () => {
@@ -62,6 +62,18 @@ describe('gameAmbient', () => {
     expect(GAME_SKY_REACH).toBeLessThanOrEqual(1);
   });
 
+  it('takes the light probes\' visibility and bounced light where a court has them, and the game\'s share of it that a part metal surface keeps', () => {
+    // No probes until a shader that has them says so
+    expect(PROBE_LIGHT).toContain('vec4 gameProbeLight = vec4( 0.0, 0.0, 0.0, - 1.0 );');
+    expect(AMBIENT_FRAGMENT).toContain('if (gameProbeLight.a >= 0.0 && gameSkyReach > 0.0) return gameProbeLight.a * cube + gameProbeLight.rgb;');
+    // (1 - F), F0 with the metal's color in it, over what three.js takes off by itself; three.js's own share without probes
+    expect(KEPT_GLSL).toContain('if ( gameProbeLight.a < 0.0 ) return 1.0;');
+    expect(KEPT_GLSL).toContain('float fresnel = held + ( max( smoothness, held ) - held ) * pow( 1.0 - saturate( dot( normal, viewDir ) ), 5.0 );');
+    expect(KEPT_GLSL).toContain('return ( 1.0 - fresnel ) / max( 1.0 - single.g - multiple.g, 0.01 );');
+    // three.js's own names, as its standard shader has them
+    expect(THREE.ShaderChunk.lights_physical_pars_fragment).toContain('void computeMultiscattering( const in vec2 fab');
+  });
+
   it('joins every lit material\'s shader once, after its own: pi times the sky light into three.js\'s irradiance, the surroundings\' diffuse light scaled away', () => {
     // three.js's own lines, as its shader chunks have them
     expect(THREE.ShaderChunk.lights_fragment_begin).toContain(AMBIENT_LINE);
@@ -80,12 +92,12 @@ describe('gameAmbient', () => {
     withGameAmbient(THREE, root, uniforms, ready);
 
     expect(drawn.onBeforeCompile).toBe(untouched);
-    const shader = { uniforms: {} as Record<string, unknown>, vertexShader: 'a', fragmentShader: 'c\n#include <lights_fragment_begin>\n#include <lights_fragment_maps>\nd' } as unknown as THREE.WebGLProgramParametersWithUniforms;
+    const shader = { uniforms: {} as Record<string, unknown>, vertexShader: 'a', fragmentShader: 'c\nvoid main() {\n#include <lights_fragment_begin>\n#include <lights_fragment_maps>\nd' } as unknown as THREE.WebGLProgramParametersWithUniforms;
     lit.onBeforeCompile(shader, null as never);
     expect(own).toHaveBeenCalledTimes(1);
     expect(shader.uniforms['gameSkyUp']).toBe(uniforms.gameSkyUp);
     expect(shader.fragmentShader.startsWith(AMBIENT_FRAGMENT)).toBeTrue();
-    expect(shader.fragmentShader).toContain('irradiance += PI * gameAmbient( inverseTransformDirection( geometryNormal, viewMatrix ), length( vViewPosition ) );');
+    expect(shader.fragmentShader).toContain('irradiance += gameKept( material, geometryNormal, geometryViewDir ) * PI * gameAmbient( inverseTransformDirection( geometryNormal, viewMatrix ), length( vViewPosition ) );');
     expect(shader.fragmentShader).toContain('iblIrradiance += getIBLIrradiance( geometryNormal ) * gameSkyPicture;');
     expect(shader.fragmentShader).not.toContain('#include <lights_fragment_begin>');
     // A shader without three.js's lights (an unlit material's) is left as it is
