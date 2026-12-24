@@ -611,6 +611,18 @@ public class SpartanRenderTests : SqliteContextFixture
     }
 
     [Test]
+    public async Task ARender_IsMade_WhenTheSharedPicturesCannotBeTidiedUp()
+    {
+        await UserAsync(Choice);
+        var table = Context.Model.FindEntityType(typeof(SpartanPicture))!.GetTableName();
+        await Context.Database.ExecuteSqlRawAsync($"DROP TABLE \"{table}\"");
+
+        var report = await Source().RunAsync();
+
+        Assert.That((report.Done, report.Split, report.PicturesLetGo), Is.EqualTo((1, 0, 0)));
+    }
+
+    [Test]
     public async Task ARenderWithoutOnlyItsPhoneCopy_ForTheSameSpartan_IsDone_NotMadeAgain()
     {
         var (userId, xuid) = await UserAsync(Choice);

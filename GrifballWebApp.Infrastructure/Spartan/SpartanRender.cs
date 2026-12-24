@@ -77,9 +77,8 @@ public sealed class SpartanRenderSource(
             return report;
         }
         var now = time.GetUtcNow().UtcDateTime;
+        await TidyPicturesAsync(report, ct);
         report.Marked = await AskAgainForChangedSetsAsync(ct);
-        report.Split = await pictures.SplitOldFilesAsync(ct);
-        report.PicturesLetGo = await pictures.LetGoOfUnusedAsync(ct);
 
         var expired = now - _options.RenderingExpiresAfter;
         // Each with its user's display name for the report, in the same query
@@ -120,6 +119,21 @@ public sealed class SpartanRenderSource(
             });
         }
         return report;
+    }
+
+    /// <summary>The upkeep of the models' shared pictures. The renders people wait for are made whether or not it works.</summary>
+    private async Task TidyPicturesAsync(SpartanRenderReport report, CancellationToken ct)
+    {
+        try
+        {
+            report.Split = await pictures.SplitOldFilesAsync(ct);
+            report.PicturesLetGo = await pictures.LetGoOfUnusedAsync(ct);
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested)
+        {
+            logger.LogWarning(e, "The Spartans' shared pictures were not tidied up; the next run tries again");
+            context.ChangeTracker.Clear();
+        }
     }
 
     private const int LineErrorLength = 120;
