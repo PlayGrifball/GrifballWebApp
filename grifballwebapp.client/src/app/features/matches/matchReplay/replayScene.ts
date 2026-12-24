@@ -740,7 +740,6 @@ export const createReplayScene = async (
     }
     camera.updateMatrixWorld();
     copies?.seenBy(camera);
-    scoreboard?.seenFrom(camera.position);
     view.see(camera, drawCourt);
     let armed = false;
     if (mode === 'first') {

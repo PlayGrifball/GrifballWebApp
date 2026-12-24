@@ -1065,9 +1065,8 @@ describe('with the game\'s own clips', () => {
     scene.score([1, 0]);
     const gltf = JSON.parse(atob(withEnvironment({ scoreboard: { teams: [{ team: 0, segments: [5], scores: { 1: [5] } }] } }).split(',')[1]));
     gltf.nodes[0].name = 'Lamp @5';
-    // Beside the camera, in the map's own heights: the board's segments are not drawn far from it (gameScoreboard.ts)
-    const { x, y, z } = draw(0).camera.position;
-    gltf.nodes[0].translation = [x, y + replay.floor * metersPerFoot, z];
+    // Farther from the camera than the game still draws a segment (101 m): the score is to be read from anywhere
+    gltf.nodes[0].translation = [0, replay.floor * metersPerFoot, -300];
     expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
     const lamp = (): Object3D => {
       const found: Object3D[] = [];
@@ -1075,6 +1074,8 @@ describe('with the game\'s own clips', () => {
       return found[0];
     };
 
+    const from = draw(0).camera.position, at = lamp().matrixWorld.elements;
+    expect(Math.hypot(at[12] - from.x, at[13] - from.y, at[14] - from.z)).toBeGreaterThan(101);
     expect(lamp().visible).toBeTrue();
     scene.score([0, 0]);
     expect(lamp().visible).withContext('a score the board has no segment for').toBeFalse();
