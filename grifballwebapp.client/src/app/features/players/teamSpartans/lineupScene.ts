@@ -3,7 +3,7 @@ import { AppLog } from '@core/telemetry/appLog';
 import { applyEnergySwords } from '../profile/spartanViewer/energySword';
 import { keepInView, releaseModel } from '../profile/spartanViewer/spartanScene';
 import { applyInfiniteCoatings } from '../profile/spartanViewer/infiniteCoating';
-import { createSharedTextures } from '../profile/spartanViewer/sharedTextures';
+import { sharedTextures } from '../profile/spartanViewer/sharedTextures';
 import { boundsOf, FACING_CAMERA, onPhone, shrinkTextures, textureSize } from '../profile/spartanViewer/spartanModel';
 import { SceneGraphicsFactory, webglGraphics } from '../profile/spartanViewer/sceneGraphics';
 
@@ -53,7 +53,6 @@ export const createLineupScene = async (
   ]);
 
   const drawing = await graphics(THREE, canvas);
-  const shared = createSharedTextures(drawing);
   const { renderer } = drawing;
   const scene = new THREE.Scene();
   scene.environment = drawing.environment;
@@ -122,7 +121,7 @@ export const createLineupScene = async (
     async place(index, url, clips) {
       const gltf = await loader.loadAsync(url);
       const swords = await applyEnergySwords(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log);
-      if (!onPhone()) await applyInfiniteCoatings(THREE, gltf.scene, shared.of(gltf.parser), log, drawing.anisotropy);
+      if (!onPhone()) await applyInfiniteCoatings(THREE, gltf.scene, sharedTextures(gltf.parser), log, drawing.anisotropy);
       const model = gltf.scene;
       const size = textureSize(window.innerWidth, places, canvas.clientHeight * renderer.getPixelRatio() * SPARTAN_HEIGHT / LINEUP_HEIGHT);
       if (!disposed && size !== null) await shrinkTextures(THREE, model, size, log);

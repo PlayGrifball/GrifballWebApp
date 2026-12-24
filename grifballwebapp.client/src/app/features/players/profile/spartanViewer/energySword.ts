@@ -17,6 +17,21 @@ export const BLADE_EXPOSURE = 0.1;
  * midnightExposureMult (0.4) in dark ones, set live from the scene's exposure: chosen against in-game screenshots.
  */
 export const BLADE_DAY_NIGHT = 0.6;
+/** What a blade is drawn into: the seconds it has flowed for, and the camera's exposure (2 to its stops) of a frame in the game's own light, null for any other. */
+export interface BladeView { seconds: number, exposure: number | null }
+/**
+ * EXACT (the blade's pixel shader, bytecode -1195940758): how much of its glow and its alpha a blade keeps at an exposure,
+ * from noonExposureMult at noonExposure to midnightExposureMult at midnightExposure, by saturate((exposure - 0.5) * 2 / 3)
+ * * 2.25 - 1. A blade without the two (the hilt's core) keeps all.
+ */
+export function bladeDayNight(values: Record<string, unknown>, exposure: number): number {
+  const noon = num(values, 'noon_exposure'), midnight = num(values, 'midnight_exposure'), bright = num(values, 'noon_exposure_mult', 1);
+  if (noon === midnight) return bright;
+  const measured = Math.min(Math.max((exposure - 0.5) * 2 / 3, 0), 1) * 2.25 - 1;
+  const share = Math.min(Math.max((measured - noon) / (midnight - noon), 0), 1);
+  return bright + (num(values, 'midnight_exposure_mult', 1) - bright) * share;
+}
+
 /** Sword_Fade_Control of a lit sword (the game drives it from 1, out, to 0 as the sword turns on). */
 const LIT = 0;
 
@@ -30,6 +45,8 @@ export interface EnergySwordExtension {
 }
 
 const num = (v: Record<string, unknown>, key: string, fallback = 0): number => (typeof v[key] === 'number' ? (v[key] as number) : fallback);
+const extensionOf = (material: InstanceType<Three['Material']>) => (material.userData?.['gltfExtensions'] as Record<string, EnergySwordExtension> | undefined)?.[ENERGY_SWORD_EXTENSION];
+const valuesOf = (material: InstanceType<Three['Material']>): Record<string, unknown> => extensionOf(material)?.values ?? {};
 const vec4 = (v: Record<string, unknown>, key: string): [number, number, number, number] => {
   const x = v[key];
   return Array.isArray(x) && x.length === 4 ? [x[0], x[1], x[2], x[3]] : [1, 1, 0, 0];
@@ -150,15 +167,32 @@ export const bladeMaterial = (THREE: Three, ext: EnergySwordExtension, maps: Rec
   });
 
 /**
+ * What lights each blade of a mesh by `view`, each time it is drawn. Out here, not where the blades are made: a function
+ * made there keeps all that was at hand there for as long as the mesh lives, the model's whole file with it.
+ */
+const lightEach = (blades: { uniforms: Record<string, { value: unknown }>, values: Record<string, unknown> }[], view: () => BladeView) => () => {
+  const { seconds, exposure } = view();
+  for (const { uniforms, values } of blades) {
+    const kept = exposure === null ? BLADE_DAY_NIGHT : bladeDayNight(values, exposure);
+    uniforms['time'].value = seconds;
+    uniforms['emissive'].value = num(values, 'emissive_strength') * (exposure === null ? BLADE_EXPOSURE : kept);
+    uniforms['alphaMultiplier'].value = num(values, 'alpha_multiplier', 1) * kept;
+  }
+};
+
+/**
  * Draws every blade in the model with its shader: each material carrying the extension (and all its textures) is
- * replaced. Returns the blade materials, whose time the caller advances each frame. A blade missing a texture, or whose
- * textures fail to load, keeps its plain fallback glow.
+ * replaced. Returns the blade materials, whose time the caller advances each frame, unless it gives a `view`: asked each
+ * time a blade is drawn, it tells what into. In a frame of the game's own light the blade is as strong as its material
+ * says (the game multiplies it by the camera's exposure, which that frame takes whole, later); else at BLADE_EXPOSURE.
+ * A blade missing a texture, or whose textures fail to load, keeps its plain fallback glow.
  */
 export const applyEnergySwords = async (
   THREE: Three,
   root: InstanceType<Three['Object3D']>,
   loadTexture: (index: number) => Promise<Texture>,
   log: Pick<AppLog, 'warn'>,
+  view?: () => BladeView,
 ): Promise<InstanceType<Three['ShaderMaterial']>[]> => {
   const meshes: InstanceType<Three['Mesh']>[] = [];
   root.traverse(o => { if (o instanceof THREE.Mesh) meshes.push(o); });
@@ -166,12 +200,14 @@ export const applyEnergySwords = async (
   for (const mesh of meshes) {
     const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     const replaced = await Promise.all(materials.map(async m => {
-      const ext = (m.userData?.['gltfExtensions'] as Record<string, EnergySwordExtension> | undefined)?.[ENERGY_SWORD_EXTENSION];
+      const ext = extensionOf(m);
       if (!ext) return m;
       if (!made.has(m)) made.set(m, await build(ext));
       return made.get(m) ?? m;
     }));
     mesh.material = Array.isArray(mesh.material) ? replaced : replaced[0];
+    const drawn = replaced.flatMap((m, i) => (m === materials[i] ? [] : [{ uniforms: (m as InstanceType<Three['ShaderMaterial']>).uniforms, values: valuesOf(materials[i]) }]));
+    if (view && drawn.length > 0) mesh.onBeforeRender = lightEach(drawn, view);
   }
   return [...made.values()].filter((m): m is InstanceType<Three['ShaderMaterial']> => m !== null);
 

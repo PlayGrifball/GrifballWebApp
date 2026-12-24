@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CARD_MS, compileAhead, CompileRenderer, picturesOf } from './gameCompile';
+import { CARD_MS, compileAhead, CompileRenderer, drawAhead, onePerShader, picturesOf, standIns } from './gameCompile';
 
 describe('gameCompile', () => {
   /** A renderer that says what it was asked, whose card is done after `polls` looks. */
@@ -95,6 +95,39 @@ describe('gameCompile', () => {
     // After each of the three steps
     expect(turns).toHaveBeenCalledTimes(3);
     expect(CARD_MS).toBeGreaterThan(1000);
+  });
+
+  it('draws one thing for each shader, the next once the card is done with the last, until nobody waits', async () => {
+    const { renderer, said } = stage();
+    const root = new THREE.Group(), [one, two, none] = [0, 1, 2].map(() => new THREE.MeshStandardMaterial());
+    const add = (name: string, material: THREE.Material | THREE.Material[]) => { root.add(Object.assign(new THREE.Mesh(new THREE.BufferGeometry(), material), { name })); };
+    add('first', one);
+    add('again', one);
+    add('other', two);
+    add('unmade', none);
+    add('several', [one, two]);
+    const programs = new Map<unknown, object>([[one, {}], [two, {}]]);
+    renderer.properties.get = ((material: unknown) => ({ currentProgram: programs.get(material) })) as never;
+
+    expect(onePerShader(root, material => (renderer.properties.get(material) as { currentProgram?: object }).currentProgram).map(part => part.name)).toEqual(['first', 'other']);
+    await drawAhead(renderer, root, part => said.push(part.name));
+    expect(said).toEqual(['first', 'done', 'other', 'done']);
+    // A shader drawn with before has its code
+    said.length = 0;
+    await drawAhead(renderer, root, part => said.push(part.name), undefined, new WeakSet([programs.get(one)!]));
+    expect(said).toEqual(['other', 'done']);
+
+    said.length = 0;
+    await drawAhead(renderer, root, part => said.push(part.name), () => true);
+    await drawAhead(null, root, part => said.push(part.name));
+    expect(said).toEqual([]);
+  });
+
+  it('has a piece of each kind three.js draws its own way, solid and in any view', () => {
+    const kinds = standIns(THREE) as (THREE.Mesh & { isInstancedMesh?: boolean, isSkinnedMesh?: boolean })[];
+
+    expect(kinds.map(kind => [!!kind.isInstancedMesh, !!kind.isSkinnedMesh, kind.frustumCulled])).toEqual([[false, false, false], [true, false, false], [false, true, false]]);
+    expect(kinds.every(kind => !(kind.material as THREE.Material).transparent && kind.geometry.index!.count === 3)).toBeTrue();
   });
 
   it('finds each picture that has come once, and none the card draws itself', () => {

@@ -61,6 +61,24 @@ describe('gameFrameView', () => {
     expect(view.scene.children).toBe(scene.children);
   });
 
+  it('lists one thing alone with the lights, hidden or behind the camera as it may be, and leaves it as it was', () => {
+    const { scene, camera, view } = stage();
+    const armor = box('armor', 0, 50), glow = box('glow', 0, 0), dark = new THREE.PointLight();
+    dark.visible = false;
+    armor.add(glow);
+    armor.visible = false;
+    armor.layers.set(9);
+    scene.add(new THREE.PointLight(), dark, box('wall', 0, -5));
+    scene.updateMatrixWorld();
+
+    view.alone(armor, camera, () => {
+      expect(view.scene.children.map(part => part.name || part.type)).toEqual(['PointLight', 'armor']);
+      expect([armor.visible, armor.frustumCulled, armor.layers.test(camera.layers), armor.children]).toEqual([true, false, true, []]);
+    });
+
+    expect([armor.visible, armor.frustumCulled, armor.layers.isEnabled(9), armor.layers.isEnabled(0), armor.children]).toEqual([false, true, true, false, [glow]]);
+  });
+
   it('reads a skeleton\'s bones once a frame', () => {
     const { scene, camera, view } = stage();
     const bone = new THREE.Bone(), skeleton = new THREE.Skeleton([bone]);

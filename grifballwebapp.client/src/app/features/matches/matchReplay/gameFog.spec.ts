@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  FOG_COLOR, FOG_FRAGMENT, FOG_GLSL, FOG_PATCH, FOG_PLACE, FOG_THROUGH, FOG_VERTEX, fogHardLight, fogTheSky, GAME_FOG_ACTIVE, gameFogUniforms, LEVEL_FOG, readGameFog, readVolumeFog,
+  FOG_COLOR, FOG_FRAGMENT, FOG_GLSL, FOG_PATCH, FOG_PLACE, FOG_THROUGH, FOG_VERTEX, fogByPixel, fogHardLight, fogTheSky, GAME_FOG_ACTIVE, gameFogUniforms, LEVEL_FOG, readGameFog, readVolumeFog,
   SKY_FOG_METERS, VOLUME_FOG, withGameFog,
 } from './gameFog';
 
@@ -200,5 +200,25 @@ describe('gameFog', () => {
     withGameFog(root, uniforms, new WeakSet<THREE.Material>());
     expect(walled.vertexShader).toContain('vGameFog');
     expect(plain.vertexShader).not.toContain('vGameFog');
+  });
+
+  it('is worked out at each pixel where a piece asks for it: the place is passed on, the fog is the fragment shader\'s', () => {
+    const shader = { vertexShader: `${FOG_VERTEX}\nvoid main() {\n${FOG_PLACE}\n}`, fragmentShader: `${FOG_FRAGMENT}\nvoid main() {\n${FOG_COLOR}\n}` };
+
+    expect(fogByPixel(shader)).toBeTrue();
+
+    expect(shader.vertexShader).toContain('varying vec3 vGameFogAt;');
+    expect(shader.vertexShader).toContain('vGameFogAt = (modelMatrix * gameFogAt).xyz;');
+    expect(shader.fragmentShader).toContain('varying vec3 vGameFogAt;');
+    expect(shader.fragmentShader).toContain('uniform float gameFogExposure;');
+    expect(shader.fragmentShader).toContain('gameFog(vGameFogAt, cameraPosition, gameFogThrough)');
+    expect(shader.fragmentShader).toContain('gl_FragColor.rgb * gameFogThrough + gameFogLight * gameFogExposure');
+    expect(shader.fragmentShader.indexOf('vec3 gameFog(')).toBeLessThan(shader.fragmentShader.indexOf('void main() {'));
+    for (const text of [shader.vertexShader, shader.fragmentShader]) expect(text).not.toMatch(/vGameFog\b|vGameFogThrough/);
+    // Once, and never for a shader without the fog
+    const { vertexShader, fragmentShader } = shader;
+    expect(fogByPixel(shader)).toBeFalse();
+    expect(shader).toEqual({ vertexShader, fragmentShader });
+    expect(fogByPixel({ vertexShader: 'void main() {}', fragmentShader: 'void main() {}' })).toBeFalse();
   });
 });

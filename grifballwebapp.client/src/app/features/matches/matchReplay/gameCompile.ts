@@ -94,3 +94,51 @@ export async function compileAhead(renderer: unknown, root: Object3D, camera: Ca
   }
   await cardDone(renderer.getContext(), gone);
 }
+
+/** One thing under `root` for each shader its materials have that is not among the `seen`, which it then is. */
+export function onePerShader(root: Object3D, programOf: (material: unknown) => object | undefined, seen = new WeakSet<object>()): Object3D[] {
+  const found: Object3D[] = [];
+  root.traverse(part => {
+    const material = (part as InstanceType<Three['Mesh']>).material;
+    if (!material || Array.isArray(material)) return;
+    const program = programOf(material);
+    if (!program || seen.has(program)) return;
+    seen.add(program);
+    found.push(part);
+  });
+  return found;
+}
+
+/**
+ * Draws one thing for each shader under `root` out of sight (`draw`), the next once the card is done with the last: a
+ * graphics card's driver makes a shader's final code only when it is first drawn with, a tenth of a second or more each,
+ * and a first frame that has them all is seconds long. For after compileAhead. `seen` are the shaders drawn with before.
+ */
+export async function drawAhead(renderer: unknown, root: Object3D, draw: (part: Object3D) => void, gone: () => boolean = () => false, seen?: WeakSet<object>): Promise<void> {
+  if (!canCompile(renderer)) return;
+  const programOf = (material: unknown) => (renderer.properties.get(material) as { currentProgram?: object }).currentProgram;
+  for (const part of onePerShader(root, programOf, seen)) {
+    if (gone()) return;
+    draw(part);
+    await cardDone(renderer.getContext(), gone);
+  }
+}
+
+/** A piece of each kind three.js draws its own way (alone, one of a set, moved by bones), of one triangle in front of any camera. */
+export function standIns(THREE: Three): InstanceType<Three['Mesh']>[] {
+  const shape = () => {
+    const made = new THREE.BufferGeometry();
+    made.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1e-6, 0, 0, 0, 1e-6, 0], 3));
+    made.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
+    made.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(new Uint8Array(12), 4));
+    made.setAttribute('skinWeight', new THREE.Float32BufferAttribute(new Float32Array(12), 4));
+    made.setIndex([0, 1, 2]);
+    return made;
+  };
+  const look = () => new THREE.MeshStandardMaterial({ side: THREE.DoubleSide });
+  const bone = new THREE.Bone(), skinned = new THREE.SkinnedMesh(shape(), look());
+  skinned.bind(new THREE.Skeleton([bone]));
+  const kinds = [new THREE.Mesh(shape(), look()), new THREE.InstancedMesh(shape(), look(), 1), skinned];
+  for (const kind of kinds) kind.frustumCulled = false;
+  return kinds;
+}

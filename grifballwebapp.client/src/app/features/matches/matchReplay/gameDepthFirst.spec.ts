@@ -80,6 +80,16 @@ describe('gameDepthFirst', () => {
     said.length = 0;
     first.draw(seenOf(glass), camera, () => undefined);
     expect((said[0] as { seen: unknown }).seen).toEqual([]);
+    // A set of near pieces is taken when it is given: drawn after the others, by a material of its own, over their depth
+    const rocks = new THREE.InstancedMesh(new THREE.BoxGeometry(), material(), 2), leaves = new THREE.InstancedMesh(new THREE.BoxGeometry(), material({ alphaTest: 0.5 }), 2);
+    first.add(rocks);
+    first.add(leaves);
+    said.length = 0;
+    first.draw(seenOf(rocks, solid, leaves), camera, () => undefined);
+    expect((said as { seen: unknown, clears: boolean }[]).map(({ seen, clears }) => [seen, clears])).toEqual([[[solid], true], [[rocks], false]]);
+    expect(renderer.autoClear).toBeTrue();
+    first.remove(rocks);
+    expect(first.pieces.has(rocks)).toBeFalse();
     expect(() => first.dispose()).not.toThrow();
     // What is hidden takes nothing from what is shown beside it
     const shown = piece();

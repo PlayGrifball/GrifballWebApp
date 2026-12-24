@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { AO_AMBIENT, AO_FRAGMENT_TOP, AO_PATCH, AO_INTENSITY, AO_LAYERS, AO_LIGHTS, AO_POWER, AO_TUNABLES, AoRenderer, ARC_COSINE, GAME_UNIT, gameAo, joinLayers, layerPixels, occludedFragment, OCCLUSION, shares, solidPiece, stepOnScreen } from './gameAo';
 import { FOG_PATCH, withGameFog } from './gameFog';
+import { castMoving } from './gameShadowKeep';
+import { joinShapes, shapeOf } from './gameWhole';
 
 describe('gameAo', () => {
   const lit = '#include <lights_physical_pars_fragment>\nvoid main() {\n#include <lights_fragment_begin>\n#include <lights_fragment_end>\n#include <aomap_fragment>\n}';
@@ -178,6 +180,25 @@ describe('gameAo', () => {
     ao.dispose();
   });
 
+  it('has what is mirrored on the screen worked out from its pictures for each frame, and none of it for a cubemap\'s face', () => {
+    const { renderer, drawn } = fakeRenderer();
+    const scene = new THREE.Scene(), ao = gameAo(THREE, renderer), camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.2, 500);
+    const mirrors = { draw: jasmine.createSpy('draw'), leave: jasmine.createSpy('leave'), dispose: jasmine.createSpy('dispose') };
+    ao.mirror(mirrors);
+
+    ao.draw(scene, camera);
+
+    const read = drawn.find(d => (d.target as THREE.WebGLRenderTarget).texture === ao.uniforms.gameAoMap.value)!.target;
+    const pieces = drawn[0].target as THREE.WebGLRenderTarget;
+    expect(mirrors.draw).toHaveBeenCalledOnceWith(jasmine.objectContaining({ depth: pieces.depthTexture, normals: pieces.texture, width: 800, height: 450, camera, target: read, layer: 2 }));
+    expect(mirrors.leave).not.toHaveBeenCalled();
+    ao.draw(scene, camera, 128);
+    expect(mirrors.draw).toHaveBeenCalledTimes(1);
+    expect(mirrors.leave).toHaveBeenCalledOnceWith(jasmine.objectContaining({ width: 128, target: read, layer: 2 }));
+    ao.dispose();
+    expect(mirrors.dispose).toHaveBeenCalledTimes(1);
+  });
+
   it('works a picture of its own size out for another drawing than the canvas\'s, and the canvas\'s again after it', () => {
     const { renderer, drawn } = fakeRenderer();
     const scene = new THREE.Scene(), ao = gameAo(THREE, renderer), camera = new THREE.PerspectiveCamera(-90, 1, 0.2, 500);
@@ -244,6 +265,30 @@ describe('gameAo', () => {
     scene.add(new THREE.Mesh(new THREE.BufferGeometry(), late));
     ao.draw(scene, camera);
     expect(late.onBeforeCompile).not.toBe(lateOwn);
+    ao.dispose();
+  });
+
+  it('draws a Spartan\'s shape once in place of its parts, seen for that alone', () => {
+    const { renderer } = fakeRenderer();
+    const root = new THREE.Group(), bone = new THREE.Bone(), skeleton = new THREE.Skeleton([bone]);
+    const parts = [1, 2].map(() => {
+      const mesh = new THREE.SkinnedMesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+      mesh.geometry.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(new Uint8Array(96), 4)).setAttribute('skinWeight', new THREE.Float32BufferAttribute(new Float32Array(96), 4));
+      mesh.bind(skeleton);
+      return mesh;
+    });
+    root.add(bone, ...parts);
+    castMoving(root);
+    joinShapes(THREE, root);
+    const shape = shapeOf(parts[0])!, camera = new THREE.PerspectiveCamera(), drawn: unknown[] = [];
+    renderer.render = ((drawing: THREE.Object3D) => { if (drawing.name === '' && drawing.children.length > 0) drawn.push([[...drawing.children], shape.layers.test(camera.layers)]); }) as never;
+    const ao = gameAo(THREE, renderer);
+
+    ao.draw(root, camera);
+    ao.draw(root, camera);
+
+    expect(drawn).toEqual([[[shape], true], [[shape], true]]);
+    expect(shape.layers.test(camera.layers)).toBeFalse();
     ao.dispose();
   });
 
@@ -336,9 +381,9 @@ describe('gameAo', () => {
 
     ao.dispose();
 
-    // No occlusion in the first layer, and in the second that there are no light probes
+    // No occlusion in the first layer, in the second that there are no light probes, in the third nothing mirrored
     const left = ao.uniforms.gameAoMap.value as THREE.DataArrayTexture;
     expect(left as unknown).not.toBe(map);
-    expect(Array.from(left.image.data as unknown as Float32Array)).toEqual([1, 1, 1, 1, 0, 0, 0, -1]);
+    expect(Array.from(left.image.data as unknown as Float32Array)).toEqual([1, 1, 1, 1, 0, 0, 0, -1, 0, 0, 0, 0]);
   });
 });

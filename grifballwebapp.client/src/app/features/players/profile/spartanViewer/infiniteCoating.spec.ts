@@ -198,6 +198,9 @@ describe('applyInfiniteCoatings', () => {
     material.onBeforeCompile(shader as never, undefined as never);
 
     expect(shader.uniforms['cGradients']).toBe(uniformsOf(material)['cGradients']);
+    // Its zones' numbers in one row, which three.js sends as they are
+    const tops = (shader.uniforms['cTop'] as { value: Float32Array }).value;
+    expect([tops.constructor, tops.length, [...tops.slice(0, 6)]]).toEqual([Float32Array, ZONES * 3, [1, 1, 1, 1, 1, 1]]);
     expect(shader.fragmentShader).toContain('co = coating(vNormalMapUv, vMapUv);');
     expect(material.customProgramCacheKey()).toBe(INFINITE_COATING_EXTENSION);
     // Without its swatches' normal maps: the part's own alone
@@ -426,6 +429,13 @@ describe('applyInfiniteCoatings', () => {
     it('sums the swatches\' normals with the block\'s own in the frame of the set they repeat over', () => {
       expect(coatingNormal).toContain('mat3 tiles = getTangentFrame( - vViewPosition, normal, vMapUv );');
       expect(coatingNormal).toContain('vec2 xy = co.xy + vec2( dot( own, tiles[0] ), dot( own, tiles[1] ) );');
+    });
+
+    it('takes that frame from the set before the scale stretches it, both axes by the longer one\'s length, as the game does', () => {
+      const stretched = coatingNormal.slice(coatingNormal.indexOf('#ifdef GRIME_UV'), coatingNormal.indexOf('vec2 xy ='));
+      expect(stretched).toContain('tiles[0] *= length( whole.xz ) / max( length( stretched.xz ), 1e-9 );');
+      expect(stretched).toContain('tiles[1] *= length( whole.yw ) / max( length( stretched.yw ), 1e-9 );');
+      expect(stretched).toContain('inversesqrt( max( max( dot( tiles[0], tiles[0] ), dot( tiles[1], tiles[1] ) ), 1e-12 ) )');
     });
 
     for (const [what, changes] of [['a block', {}], ['a scaled block', { grimeTexCoord: 3 }]] as const) it(`compiles for ${what}, where the browser can draw WebGL`, async () => {

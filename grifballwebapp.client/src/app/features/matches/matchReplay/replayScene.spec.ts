@@ -8,7 +8,8 @@ import { WATER_FIELDS, WATER_PATCH, WATER_PICTURES } from './gameWater';
 import { FAR_DEPTH } from './gameFar';
 import { FOG_PATCH } from './gameFog';
 import { DIFFUSE_GLSL, DIFFUSE_CHUNK, DIFFUSE_PATCH } from './gameDiffuse';
-import { HIDDEN_LAYER, SHADOW_BIAS_TEXELS, texelOf } from './gameShadowKeep';
+import { castMoving, HIDDEN_LAYER, SHADOW_BIAS_TEXELS, texelOf } from './gameShadowKeep';
+import { joinShapes } from './gameWhole';
 import { GAME_DISTANCE } from './gameLights';
 import { GRAZING_GLSL, GRAZING_PATCH } from './gameReflections';
 import { gameFilteredCube } from './gameCubeFilter';
@@ -480,6 +481,18 @@ describe('createReplayScene', () => {
     teamGlow(THREE, armed, '#0000ff');
     expect(armed.children.map(piece => piece.children.length)).toEqual([1, 0]);
 
+    // Parts drawn as one shape (gameWhole.ts) have one outline, of the shape
+    const flat = new THREE.PlaneGeometry(), parts = [0, 1].map(() => new THREE.SkinnedMesh(flat.clone(), new THREE.MeshStandardMaterial()));
+    for (const part of parts) {
+      part.geometry.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(new Uint8Array(16), 4)).setAttribute('skinWeight', new THREE.Float32BufferAttribute(new Float32Array(16), 4));
+      part.bind(skinned.skeleton, new THREE.Matrix4());
+    }
+    const coated = new THREE.Group().add(...parts);
+    castMoving(coated);
+    expect(joinShapes(THREE, coated)).toBe(1);
+    teamGlow(THREE, coated, '#0000ff');
+    expect(coated.children.map(part => part.children.map(child => child.name))).toEqual([[], [], ['team-glow']]);
+
     // Many pieces: no outlines, a tint, but not over what glows by its own picture or cannot glow
     const many = new THREE.Group();
     for (let i = 0; i < 41; i++) many.add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial()));
@@ -855,6 +868,27 @@ describe('with the game\'s own clips', () => {
       // The hammer is back in the film's hands, which this model has no hammer for
       scene.show(momentsAt(replay, 7700), null);
       expect(part('sword', 1).scale.x).toBeCloseTo(0, 6);
+      scene.dispose();
+    });
+
+    it('draws a sword\'s blade as strong as the game does in the court\'s own light, held down in any other, and flowing', async () => {
+      spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+      const scene = await createReplayScene(sized(), readReplay(realMoments()), null, colors, none, log(), targets());
+      const model = read(texturedTriangle(4));
+      model.nodes[0].name = 'triangle';
+      const textures = Object.fromEntries(['AlphaMap', 'EnergyLayer1', 'EnergyLayer2', 'Flowmap', 'FlowmapOffset', 'Palette', 'RevealGradient', 'UvDistort'].map(slot => [slot, 0]));
+      model.materials = [{ alphaMode: 'BLEND', extensions: { PLAYGRIFBALL_energy_sword: { textures, values: { emissive_strength: 30, noon_exposure: -1.25, midnight_exposure: 1, noon_exposure_mult: 1, midnight_exposure_mult: 0.4 } } } }];
+      expect(await scene.spartan(1, address(model))).toBeTrue();
+      const blade = part('triangle', 1) as Mesh, { uniforms } = blade.material as unknown as { uniforms: Record<string, { value: number }> };
+      const seen = () => { blade.onBeforeRender(null as never, null as never, null as never, null as never, null as never, null as never); return uniforms['emissive'].value; };
+
+      expect(seen()).toBeCloseTo(3, 10);
+      expect(await scene.court(withEnvironment(gameSkyEnvironment))).toBeTrue();
+      now += 2000;
+      expect(seen()).toBeCloseTo(30 * (1 - 0.6 / 9), 10);
+      expect(uniforms['time'].value).toBeCloseTo(now / 1000, 10);
+      expect(await scene.court(triangle)).toBeTrue();
+      expect(seen()).toBeCloseTo(3, 10);
       scene.dispose();
     });
 
@@ -1268,7 +1302,7 @@ describe('with the game\'s own clips', () => {
   /** Where the frames were drawn: the scene's target (null: the screen), and the game's display pass's, as drawn. */
   let frames: { scene: unknown, display: unknown }[] = [];
   /** The sky lights the graphics made: what lit each (the names of the scene's children), and whether it was freed. */
-  let skyLights: { texture: Texture, lit: string[], view: unknown, shadows: unknown, disc: unknown, dispose: jasmine.Spy }[] = [];
+  let skyLights: { texture: Texture, lit: string[], hidden: string[], view: unknown, shadows: unknown, disc: unknown, dispose: jasmine.Spy }[] = [];
   /** The size of the sun's disc in the sky a scene shows, as its shader has it now. */
   const discOf = (lit: Object3D) => ((lit.getObjectByName('game-sky') as Mesh | undefined)?.material as { uniforms?: Record<string, { value: unknown }> } | undefined)?.uniforms?.['sunDiskSize']?.value;
   /** Whether the graphics can draw a court's surroundings from a place in it (a reflection volume's). */
@@ -1292,7 +1326,9 @@ describe('with the game\'s own clips', () => {
         if (view && !mirrors) throw new Error('no cube targets');
         // What it draws: what shows of the scene, the lights aside
         const shown = lit.children.filter(child => child.visible && !(child as { isLight?: boolean }).isLight).map(child => child.name);
-        skyLights.push({ texture: new THREE.Texture(), lit: shown, view, shadows: shadowMap.autoUpdate, disc: discOf(lit), dispose: jasmine.createSpy('dispose') });
+        const hidden: string[] = [];
+        lit.traverse(part => { if (part.layers.mask === 1 << HIDDEN_LAYER) hidden.push(part.name); });
+        skyLights.push({ texture: new THREE.Texture(), lit: shown, hidden, view, shadows: shadowMap.autoUpdate, disc: discOf(lit), dispose: jasmine.createSpy('dispose') });
         return skyLights[skyLights.length - 1];
       },
       renderer: {
@@ -1358,6 +1394,30 @@ describe('with the game\'s own clips', () => {
     draw(0).scene.traverse(o => { if ((o as { isDirectionalLight?: boolean }).isDirectionalLight && o.parent?.type === 'Scene') after.push(o); });
     expect(after).toEqual([]);
     scene.dispose();
+  });
+
+  it('casts the sun\'s shadows with the shadow meshes of the court\'s file, or with its pieces when they cannot be read', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const base64 = (values: Uint16Array | Float32Array) => btoa(String.fromCodePoint(...new Uint8Array(values.buffer)));
+    const mesh = {
+      positions: base64(new Uint16Array([0, 0, 0, 65535, 0, 0, 0, 65535, 0])), indices: base64(new Uint16Array([0, 1, 2])), min: [0, 0, 0], max: [1, 1, 0],
+      at: base64(new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0])),
+    };
+    for (const [at, casts, warnings] of [[mesh.at, ['shadow mesh'], 0], ['', ['seen'], 1]] as const) {
+      const gltf = JSON.parse(atob(withEnvironment({ ...gameSkyEnvironment, shadowMeshes: [{ ...mesh, at }] }).split(',')[1]));
+      gltf.meshes[0].extras = { shadowMesh: true };
+      const warned = log();
+      const scene = await createReplayScene(sized(), replay, null, colors, none, warned, targets());
+
+      expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
+
+      const casting: string[] = [];
+      named('real-court').traverse(part => { if ((part as Mesh).isMesh && part.castShadow) casting.push(part.name === 'shadow mesh' ? part.name : 'seen'); });
+      expect(casting).toEqual([...casts]);
+      const said = warned.warn.calls.allArgs().filter(([text]) => String(text).includes('shadow meshes'));
+      expect(said).toHaveSize(warnings);
+      scene.dispose();
+    }
   });
 
   /** The triangle wearing a baked material that glows 13 times its picture (KHR_materials_emissive_strength), as the render service writes a floor line. */
@@ -1475,6 +1535,28 @@ describe('with the game\'s own clips', () => {
     expect(uniforms['gameVolumeOn'].value).toBe(0);
     expect(uniforms['gameVolumeMap'].value).toBeNull();
     expect(draw(0).scene.environment).toBe(room);
+    scene.dispose();
+  });
+
+  it('mirrors what is hidden to clear the camera\'s view: it stands there', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    mirrors = true;
+    const gltf = JSON.parse(atob(withEnvironment({ ...gameSkyEnvironment, reflectionVolumes: [slab] }).split(',')[1]));
+    gltf.nodes[0] = { ...gltf.nodes[0], name: 'wall', translation: [-0.5, replay.floor * metersPerFoot, 2], scale: [1, 3, 1] };
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
+    const seen = () => {
+      const { scene: drawn, camera } = draw();
+      return drawn.getObjectByName('wall')!.layers.test(camera.layers);
+    };
+    expect(seen()).toBeFalse();
+
+    for (let frame = 0; frame < VOLUME_AFTER_FRAMES + 1; frame++) draw();
+
+    expect(skyLights).toHaveSize(2);
+    expect(skyLights[1].hidden).toEqual([]);
+    // From the camera it is hidden as before
+    expect(seen()).toBeFalse();
     scene.dispose();
   });
 
@@ -1782,7 +1864,7 @@ describe('with the game\'s own clips', () => {
 
   /** Graphics that can make shaders ahead, whose card is done with them when the spec says so: what was drawn, and asked to be made, for which target. */
   const compiling = () => {
-    const said = { drawn: [] as { name: string, target: unknown }[], made: [] as { name: string, target: unknown }[], done: false };
+    const said = { drawn: [] as { name: string, target: unknown }[], made: [] as { name: string, target: unknown }[], done: false, program: undefined as object | undefined };
     const ahead: FakeGraphics['graphics'] = async (THREE, canvas) => {
       const made = await targets()(THREE, canvas), renderer = made.renderer as typeof made.renderer & { getRenderTarget(): unknown };
       return { ...made, renderer: {
@@ -1792,7 +1874,7 @@ describe('with the game\'s own clips', () => {
           if (!['game-bloom', 'game-temporal', 'name-tag'].includes(drawn.name)) renderer.render(drawn, camera);
         },
         compileAsync: (root: Object3D) => { said.made.push({ name: root.name, target: renderer.getRenderTarget() }); return Promise.resolve(root); },
-        compile: () => undefined, initTexture: () => undefined, info: { programs: [] }, properties: { get: () => ({}) },
+        compile: () => undefined, initTexture: () => undefined, info: { programs: [] }, properties: { get: () => ({ currentProgram: said.program }) },
         getContext: () => ({
           SIGNALED: 1, getSupportedExtensions: () => ['KHR_parallel_shader_compile'],
           fenceSync: () => ({}), flush: () => undefined, deleteSync: () => undefined, getSyncParameter: () => (said.done ? 1 : 0),
@@ -1827,6 +1909,28 @@ describe('with the game\'s own clips', () => {
     expect(said.made[1].target).toEqual(jasmine.objectContaining({ isWebGLRenderTarget: true, width: 800, height: 450 }));
     draw();
     expect(said.drawn[said.drawn.length - 1]).toEqual({ name: 'game-display', target: null });
+    scene.dispose();
+  });
+
+  it('draws each new shader once out of sight before the court is shown, the sun\'s maps left alone, and never again', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const { said, ahead } = compiling();
+    said.done = true;
+    said.program = {};
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), ahead);
+    /** What was drawn as a frame's scene is, into a picture of one pixel. */
+    const unseen = () => said.drawn.filter(({ target }) => (target as { width?: number } | null)?.width === 1 && (target as { texture?: { name: string } }).texture !== undefined);
+    draw();
+    said.drawn.length = 0;
+
+    expect(await scene.court(withEnvironment(gameSkyEnvironment))).toBeTrue();
+
+    expect(unseen().filter(({ name }) => name === '')).not.toEqual([]);
+    expect(shadowMaps?.autoUpdate).toBeTrue();
+    // A Spartan with the same shader: drawn with before
+    said.drawn.length = 0;
+    expect(await scene.spartan(0, triangle)).toBeTrue();
+    expect(unseen()).toEqual([]);
     scene.dispose();
   });
 
@@ -1865,17 +1969,21 @@ describe('with the game\'s own clips', () => {
     reversed.widths.forEach((width, i) => expect(width).toBeCloseTo(usual.widths[i], 1));
   });
 
-  it('draws a court whose file carries its water in the water\'s two steps, its contact shading without the water', async () => {
-    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
-    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
-    // The triangle as a lake: its material named as the file's water names it
+  /** The triangle as a lake, its material named as the file's water names it, in a court of this environment. */
+  const lakeWith = (environment: object) => {
     const gltf = JSON.parse(atob(triangle.split(',')[1]));
     gltf.materials = [{ name: 'lake' }];
     gltf.meshes[0].primitives[0].material = 0;
     const values = Object.fromEntries(Object.entries(WATER_FIELDS).map(([field, count]) => [field, new Array(count).fill(0.5)]));
     const water = { unitMeters: 3.048, curves: { noise: 'srgb' }, surfaces: [{ material: 'lake', values, pictures: Object.fromEntries(WATER_PICTURES.map(name => [name, 'data:image/png;base64,iVBORw0KGgo='])) }] };
-    gltf.scenes[0].extras = { environment: { ...gameSkyEnvironment, water } };
-    expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
+    gltf.scenes[0].extras = { environment: { ...environment, water } };
+    return 'data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf));
+  };
+
+  it('draws a court whose file carries its water in the water\'s two steps, its contact shading without the water', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    expect(await scene.court(lakeWith(gameSkyEnvironment))).toBeTrue();
     const lake = named('real-court').getObjectByProperty('isMesh', true) as unknown as { layers: { mask: number }, material: { customProgramCacheKey(): string } };
     expect(lake.material.customProgramCacheKey()).toContain(WATER_PATCH);
     // Never joined to the contact shading: its depth is drawn without the water
@@ -1895,6 +2003,27 @@ describe('with the game\'s own clips', () => {
     const after = frames.length;
     draw(0);
     expect(frames.length - after).toBe(1);
+    scene.dispose();
+  });
+
+  it('leaves the lake out of the contact shading its cubemaps\' faces get too: it would show the shade of its bed', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    mirrors = true;
+    const packed = new Uint8Array(await new Response(new Blob([new Uint8Array(8 * (36 * 5 + 196 * 2))]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+    const lightProbes = { min: [-20, -20, 40], max: [20, 20, 80], count: [2, 2, 2], fade: [0.5, 0.5], farthest: 36, widest: 18, data: btoa(Array.from(packed, b => String.fromCharCode(b)).join('')) };
+    const THREE = await import('three');
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    expect(await scene.court(lakeWith({ ...wholeLook, lightProbes }))).toBeTrue();
+    for (let frame = 0; frame < VOLUME_AFTER_FRAMES + 1; frame++) draw();
+
+    const faces = skyLights.flatMap(light => (light.view ? [light.view as { beforeFace?: (camera: unknown, side: number) => void }] : []));
+    expect(faces.length).toBeGreaterThan(0);
+    const lake = named('real-court').getObjectByProperty('isMesh', true) as unknown as { visible: boolean, material: { customProgramCacheKey(): string } };
+    for (const { beforeFace } of faces) beforeFace!(new THREE.PerspectiveCamera(-90, 1, 0.2, 500), 128);
+
+    expect(lake.material.customProgramCacheKey()).toContain(WATER_PATCH);
+    expect(lake.material.customProgramCacheKey()).not.toContain(AO_PATCH);
+    expect(lake.visible).toBeTrue();
     scene.dispose();
   });
 
@@ -2050,6 +2179,11 @@ describe('with the game\'s own clips', () => {
     expect(first.length).withContext('birds in the air when the film begins').toBeGreaterThan(0);
     expect(later).not.toEqual(first);
     expect(at(replay.start)).toEqual(first);
+    // Nobody alive says what time it is: the birds stay as they were
+    scene.show([], null);
+    const camera = draw(0).camera;
+    flock.onBeforeRender(null as never, null as never, camera as never, null as never, null as never, null as never);
+    expect([...(flock.geometry.getAttribute('center').array as Float32Array).slice(0, first.length)]).toEqual(first);
   });
 
   it('shows the sky dome\'s stars, the map\'s lights and its energy stream when the court\'s file has them, and takes them away with the court', async () => {
@@ -2250,10 +2384,10 @@ describe('with the game\'s own clips', () => {
     for (let frames = 0; frames < 60; frames++) draw();
     made.onBeforeCompile(fogged, null);
     expect(fogged.vertexShader.split('vGameFog = gameFog(')).toHaveSize(2);
-    // Without the game's sky (a court with none) the far piece is as it came
+    // Without the game's sky (a court with none) the far piece is a piece like the near one: they are drawn as one set
     expect(await scene.court(far(undefined))).toBeTrue();
-    const plain = named('real-court').getObjectByName('ring') as Mesh;
-    expect([plain.frustumCulled, plain.material === (named('real-court').getObjectByName('near') as Mesh).material]).toEqual([true, true]);
+    const plain = named('real-court').getObjectByName('near-near') as Mesh & { instanceMatrix: { count: number } };
+    expect([plain.frustumCulled, plain.instanceMatrix.count, named('real-court').getObjectByName('ring')]).toEqual([true, 2, undefined]);
     scene.dispose();
   });
 
@@ -2621,6 +2755,24 @@ describe('with the game\'s own clips', () => {
     expect(drawn.calls.allArgs().filter(([, options]) => (options as { resizeWidth?: number } | undefined)?.resizeWidth !== undefined)).toEqual([]);
     const mesh = named('real-court').children[0] as unknown as { material: { map: { image: { width: number } } } };
     expect(mesh.material.map.image.width).toBe(128);
+    scene.dispose();
+  });
+
+  it('draws near pieces of one shape and material as one set, and hides the one of them that stands in the way', async () => {
+    const gltf = JSON.parse(atob(triangle.split(',')[1]));
+    const wall = (x: number, z: number) => ({ ...gltf.nodes[0], name: 'wall', translation: [x, replay.floor * metersPerFoot, z], scale: [1, 3, 1] });
+    // One on the near side of the middle, the other far aside of the view's way
+    gltf.nodes = [wall(-0.5, 2), wall(-14, -2)];
+    gltf.scenes[0].nodes = [0, 1];
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+    expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
+
+    const set = () => (draw().scene.getObjectByName('near-wall') as unknown as { count: number }).count;
+    scene.look('top', null);
+    const above = set();
+    scene.look('orbit', null);
+    const aside = set();
+    expect([above, aside]).toEqual([2, 1]);
     scene.dispose();
   });
 

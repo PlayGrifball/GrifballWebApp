@@ -138,7 +138,7 @@ A match with a replay has a Replay section (`features/matches/matchReplay`) with
   phone, and a court without `dws`, keep the level's gradient sky.
 - **The Spartans share their coatings' pictures.** A rendered model names them (`spartan-pictures/{id}`, the id of the
   picture's content) and does not hold them: the page asks for all it is missing in packs (`spartan-pictures?ids=`, 100 at
-  most), the browser keeps each for good by its id, and the graphics card holds a part's picture once for all who show it
+  most), and the browser keeps each for good by its id
   (`sharedTextures.ts`, `pictureStore.ts`). The baked look is in the file, so a phone, and the first-person arms, never ask for
   them, and a picture that is gone leaves that Spartan its baked look.
 - **A Spartan on a phone** is its render's `glb-phone`: the light model with its pictures already at the 128 px a phone

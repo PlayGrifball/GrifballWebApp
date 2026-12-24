@@ -1,114 +1,63 @@
 import * as THREE from 'three';
-import { createSharedTextures, type ModelParser } from './sharedTextures';
+import { type ModelParser, sharedTextures } from './sharedTextures';
 
-const PART = 'a'.repeat(32), SWATCH = 'b'.repeat(32), GONE = 'c'.repeat(32);
+const FIRST = 'a'.repeat(32), SECOND = 'b'.repeat(32), GONE = 'c'.repeat(32);
 const uriOf = (id: string) => '../../../spartan-pictures/' + id;
 
-/** A model's parser as GLTFLoader's: textures 0 a part's picture, 1 a swatch, 2 one the file holds itself; it loads what the image's address says. */
-const parserOf = (loads: string[], part = PART) => {
-  const json = {
-    images: [{ uri: uriOf(part) }, { uri: uriOf(SWATCH) }, { bufferView: 0 }] as { uri?: string }[],
-    textures: [{ extensions: { EXT_texture_webp: { source: 0 } }, sampler: 0 }, { source: 1, sampler: 0 }, { source: 2 }],
-    samplers: [{ wrapS: 10497 }],
-    materials: [{}, { extensions: { PLAYGRIFBALL_infinite_coating: { textures: { asg: 0 } } } }],
-  };
+/** A model's parser as GLTFLoader's: textures 0 and 1 name shared pictures, 2 is one the file holds; it loads what the image's address says. */
+const parserOf = (first = FIRST) => {
+  const loads: string[] = [];
+  const images: { uri?: string }[] = [{ uri: uriOf(first) }, { uri: uriOf(SECOND) }, {}];
   const parser: ModelParser = {
-    json,
+    json: { images, textures: [{ extensions: { EXT_texture_webp: { source: 0 } } }, { source: 1 }, { source: 2 }] },
     getDependency: async (_, index) => {
-      const uri = json.images[index].uri;
+      const uri = images[index].uri;
       if (uri?.startsWith('..')) throw new Error('404');
-      loads.push(`${index} ${uri ? 'blob' : 'file'}`);
-      const texture = new THREE.Texture({ width: 4, height: 4 } as HTMLImageElement);
-      texture.needsUpdate = true;
-      return texture;
+      loads.push(`${index} ${uri ? await (await fetch(uri)).text() : 'its own'}`);
+      return new THREE.Texture();
     },
   };
-  return parser;
+  return { parser, loads };
 };
 
-const scene = () => {
-  const asked: string[][] = [], uploaded: THREE.Texture[] = [];
-  const store = { get: async (ids: string[]) => {
+const storeOf = () => {
+  const asked: string[][] = [];
+  return { asked, get: async (ids: string[]) => {
     asked.push(ids);
     return new Map(ids.filter(id => id !== GONE).map(id => [id, new Blob([id])]));
   } };
-  const shared = createSharedTextures({ renderer: { initTexture: t => uploaded.push(t) }, anisotropy: 4 }, store);
-  return { asked, uploaded, shared };
 };
 
 describe('sharedTextures', () => {
-  it('asks for all the pictures a model names at once, and loads each as the loader does', async () => {
-    const { asked, shared } = scene();
-    const loads: string[] = [];
-    const load = shared.of(parserOf(loads));
+  it('asks for all the pictures a model names at once, and the loader makes its textures from them', async () => {
+    const store = storeOf();
+    const { parser, loads } = parserOf();
+    const load = sharedTextures(parser, store);
 
     await Promise.all([load(0), load(1), load(2)]);
+    await load(0).catch(() => undefined);
 
-    expect(asked).toEqual([[PART, SWATCH]]);
-    expect([...loads].sort((a, b) => a.localeCompare(b))).toEqual(['0 blob', '1 blob', '2 file']);
+    expect(store.asked).toEqual([[FIRST, SECOND]]);
+    expect(loads.slice(0, 3).sort((a, b) => a.localeCompare(b))).toEqual([`0 ${FIRST}`, `1 ${SECOND}`, '2 its own']);
   });
 
-  it('asks the store for nothing when the file holds its pictures', async () => {
-    const { asked, shared } = scene();
+  it('asks the store for nothing when the model holds what is asked of it', async () => {
+    const store = storeOf();
+    const { parser, loads } = parserOf();
 
-    await shared.of(parserOf([]))(2);
+    await sharedTextures(parser, store)(2);
 
-    expect(asked).toEqual([]);
+    expect(store.asked).toEqual([]);
+    expect(loads).toEqual(['2 its own']);
   });
 
-  it('gives two models one picture of a part, loaded and put on the card once', async () => {
-    const { uploaded, shared } = scene();
-    const loads: string[] = [];
+  it('loads a model without pictures or textures as the loader does', async () => {
+    const parser: ModelParser = { json: {}, getDependency: async () => new THREE.Texture() };
 
-    const first = await shared.of(parserOf(loads))(0);
-    const second = await shared.of(parserOf(loads))(0);
-
-    expect(loads).toEqual(['0 blob']);
-    expect(second).not.toBe(first);
-    expect(second.source).toBe(first.source);
-    expect(uploaded.map(t => t.source)).toEqual([first.source]);
-    expect(uploaded[0].anisotropy).toBe(4);
-    // Drawn from what the card has: a new version of the picture would be taken from a decoded one already let go of
-    expect(Math.min(first.version, second.version)).toBeGreaterThan(0);
-    expect(first.source.version).toBe(1);
+    await expectAsync(sharedTextures(parser, storeOf())(0)).toBeResolved();
   });
 
-  it('gives each model a swatch of its own: it is stacked into an array, and let go of', async () => {
-    const { shared } = scene();
-    const loads: string[] = [];
-
-    const first = await shared.of(parserOf(loads))(1);
-    const second = await shared.of(parserOf(loads))(1);
-
-    expect(second.source).not.toBe(first.source);
-    expect(loads).toEqual(['1 blob', '1 blob']);
-  });
-
-  it('keeps the picture on the card while one model shows it, and lets go of it with the last', async () => {
-    const { uploaded, shared } = scene();
-    const loads: string[] = [];
-    const first = await shared.of(parserOf(loads))(0);
-    const second = await shared.of(parserOf(loads))(0);
-    const gone = jasmine.createSpy();
-    uploaded[0].addEventListener('dispose', gone);
-
-    // A material and its uniforms both hold it: let go of twice, it counts once
-    first.dispose();
-    first.dispose();
-    await Promise.resolve();
-    expect(gone).not.toHaveBeenCalled();
-    second.dispose();
-    await Promise.resolve();
-    expect(gone).toHaveBeenCalledTimes(1);
-
-    await shared.of(parserOf(loads))(0);
-    expect(loads).toEqual(['0 blob', '0 blob']);
-  });
-
-  it('fails for a picture that is gone, and not for the next model that shows it', async () => {
-    const { shared } = scene();
-
-    await expectAsync(shared.of(parserOf([], GONE))(0)).toBeRejected();
-    await expectAsync(shared.of(parserOf([], GONE))(0)).toBeRejected();
+  it('fails for a picture that is gone: the caller keeps the baked look', async () => {
+    await expectAsync(sharedTextures(parserOf(GONE).parser, storeOf())(0)).toBeRejected();
   });
 });

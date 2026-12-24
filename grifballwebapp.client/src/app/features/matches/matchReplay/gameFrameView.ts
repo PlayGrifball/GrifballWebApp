@@ -64,6 +64,20 @@ export function frameView(THREE: Three, scene: Scene) {
     if (shown && part.children.length > 0) holders.push({ part, children: part.children });
   };
 
+  /** Lists by `gather`, and runs `draw` with `scene` (this one's) as the list. */
+  const listing = <T>(gather: () => void, draw: () => T): T => {
+    try {
+      gather();
+      for (const { part } of holders) part.children = none;
+      drawing = true;
+      return draw();
+    } finally {
+      drawing = false;
+      for (const { part, children } of holders) part.children = children;
+      holders.length = listed.length = 0;
+    }
+  };
+
   return {
     /** The scene as the camera sees it while `see` draws, and the whole of it at any other time. */
     scene: seen,
@@ -72,15 +86,22 @@ export function frameView(THREE: Three, scene: Scene) {
     /** Lists what `camera` sees and runs `draw`, which draws `scene` (this one's). */
     see<T>(camera: Camera, draw: () => T): T {
       frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
+      return listing(() => walk(scene, camera.layers), draw);
+    },
+    /** Runs `draw` with `scene` (this one's) as its lights and one thing, wherever that is and whether it shows or not. */
+    alone<T>(part: Object3D, camera: Camera, draw: () => T): T {
+      const { visible, frustumCulled } = part, { mask } = part.layers;
+      Object.assign(part, { visible: true, frustumCulled: false });
+      part.layers.mask = camera.layers.mask;
       try {
-        walk(scene, camera.layers);
-        for (const { part } of holders) part.children = none;
-        drawing = true;
-        return draw();
+        return listing(() => {
+          scene.traverseVisible(light => { if ((light as unknown as Part).isLight && light.layers.test(camera.layers)) listed.push(light); });
+          listed.push(part);
+          if (part.children.length > 0) holders.push({ part, children: part.children });
+        }, draw);
       } finally {
-        drawing = false;
-        for (const { part, children } of holders) part.children = children;
-        holders.length = listed.length = 0;
+        Object.assign(part, { visible, frustumCulled });
+        part.layers.mask = mask;
       }
     },
   };
