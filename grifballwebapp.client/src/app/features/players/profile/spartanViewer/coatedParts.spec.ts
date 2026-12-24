@@ -1,7 +1,7 @@
 import { webgl } from '@shared/testing/spartanModels';
 import { releaseModel } from './spartanScene';
 import { sharedPictures } from './sharedPictures';
-import { joinCoatedParts, partsFragment, partsVertex, ROW, rowOf } from './coatedParts';
+import { coatedKind, joinCoatedParts, partsFragment, partsVertex, ROW, rowOf } from './coatedParts';
 import { applyInfiniteCoatings, CoatingExtension, CoatingZone, coatingDeclarations, INFINITE_COATING_EXTENSION, patchCoatingShader } from './infiniteCoating';
 
 describe('joinCoatedParts', () => {
@@ -272,5 +272,57 @@ describe('joinCoatedParts', () => {
     expect(release).toHaveBeenCalledTimes(1);
     const { uniforms } = (node.children[0] as InstanceType<Three['Mesh']>).material as unknown as { uniforms: Record<string, { value: { image: { depth: number } } }> };
     expect(uniforms['cMasks'].value.image.depth).toBe(6);
+  });
+
+  /** A graphics card that keeps the first bytes of each layer of the arrays, by array. */
+  function layerCard() {
+    const holds = new Map<unknown, string[]>(), first = (data: Uint8Array, from = 0) => data.slice(from, from + 32).join();
+    const renderer = {
+      initTexture: (texture: InstanceType<Three['Texture']>) => { const { data } = texture.image as { data: Uint8Array | null }; holds.set(texture, data ? [first(data)] : []); },
+      copyTextureToTexture: (from: unknown, to: unknown, { min, max }: InstanceType<Three['Box3']>, at: InstanceType<Three['Vector3']>, level: number) => {
+        if (level === 0) for (let k = 0; k < max.z - min.z; k++) holds.get(to)![at.z + k] = holds.get(from)![min.z + k];
+      },
+      getContext: () => ({ getParameter: () => 256 }),
+    };
+    return { holds, renderer, first };
+  }
+
+  it('says of each part the very pictures and swatches in the scene\'s arrays that it has in its own', async () => {
+    const wears = () => [coating(0), coating(1), coating(2)];
+    const alone = await weapon(wears()), shared = await weapon(wears()), { holds, renderer, first } = layerCard(), { THREE } = alone;
+    const pictures = sharedPictures(THREE, renderer, 0)!;
+    // Another came before, with pictures of its own: no layer has the number it has in the parts' own arrays
+    expect(await joinCoatedParts(THREE, (await weapon([coating(5), coating(6)])).root, () => false, pictures)).toBe(2);
+    await joinCoatedParts(THREE, alone.root);
+    expect(await joinCoatedParts(THREE, shared.root, () => false, pictures)).toBe(3);
+
+    type Uniforms = Record<string, { value: InstanceType<Three['Texture']> }>;
+    const lookOf = ({ node }: typeof alone) => (node.children[0] as InstanceType<Three['Mesh']>).material as InstanceType<Three['MeshStandardMaterial']>;
+    const given = (from: typeof alone): Uniforms => {
+      const shader = { uniforms: {} as Uniforms, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+      lookOf(from).onBeforeCompile(shader as never, null as never);
+      return shader.uniforms;
+    };
+    const [own, scene] = [given(alone), given(shared)];
+    /** What the numbers of part `at` point at, texel by texel: its three masks, its normal map, its zones' swatches. */
+    const seen = (uniforms: Uniforms, at: number, read: (array: string, layer: number) => string): string[] => {
+      const { data } = uniforms['cNumbers'].value.image as unknown as { data: Float32Array }, row = data.subarray(at * ROW * 4, (at + 1) * ROW * 4), layers = row.subarray((ROW - 1) * 4);
+      const zones = Array.from({ length: 8 }, (_, k) => row.subarray(k * ((ROW - 3) / 8) * 4)).flatMap(zone => [read('cGradients', zone[0]), read('cNormals', zone[1])]);
+      return [...[0, 1, 2].map(k => read('cMasks', layers[k])), read('cBaseNormals', layers[3]), ...zones];
+    };
+    const inOwn = (array: string, layer: number) => { const { data, width, height } = own[array].value.image as unknown as { data: Uint8Array, width: number, height: number }; return first(data, layer * width * height * 4); };
+    const inScene = (array: string, layer: number) => holds.get(scene[array].value)![layer];
+    for (const at of [0, 1, 2]) expect(seen(scene, at, inScene)).withContext(`part ${at}`).toEqual(seen(own, at, inOwn));
+    // The scene's arrays are not the material's to let go of
+    expect(Object.keys((lookOf(shared) as unknown as { uniforms: Uniforms }).uniforms)).not.toContain('cMasks');
+    expect(coatedKind(shared.node.children[0] as InstanceType<Three['Mesh']>)).not.toBeNull();
+    expect(coatedKind(alone.node.children[0] as InstanceType<Three['Mesh']>)).toBeNull();
+  });
+
+  it('keeps arrays of its own when the swatches\' pixels are gone already', async () => {
+    const { THREE, root, node } = await weapon([coating(0), coating(1)]), { renderer } = layerCard();
+    for (const part of node.children) ((part as InstanceType<Three['Mesh']>).material as unknown as { uniforms: Record<string, { value: { image: { data: unknown } } }> }).uniforms['cGradients'].value.image.data = null;
+    expect(await joinCoatedParts(THREE, root, () => false, sharedPictures(THREE, renderer))).toBe(2);
+    expect(Object.keys(((node.children[0] as InstanceType<Three['Mesh']>).material as unknown as { uniforms: object }).uniforms)).toContain('cMasks');
   });
 });

@@ -2179,12 +2179,22 @@ describe('with the game\'s own clips', () => {
     return { said, ahead };
   };
 
-  it('goes on drawing each Spartan by itself while the shaders of the joined ones are made', async () => {
+  /** The same with a card that can copy between pictures, for the Spartans to be joined; `refuse` has it throw at the joined ones' shaders. */
+  const joining = (refuse = false) => {
     const { said, ahead } = compiling();
     const copying: FakeGraphics['graphics'] = async (THREE, canvas) => {
-      const made = await ahead(THREE, canvas), renderer = made.renderer as unknown as { getContext(): object };
-      return { ...made, renderer: { ...renderer, copyTextureToTexture: () => undefined, getContext: () => ({ ...renderer.getContext(), getParameter: () => 256 }) } as unknown as typeof made.renderer };
+      const made = await ahead(THREE, canvas), renderer = made.renderer as unknown as { getContext(): object, compile(root: Object3D): void };
+      const compile = (root: Object3D) => {
+        if (refuse && root.name === 'crowd') throw new Error('no shaders');
+        renderer.compile(root);
+      };
+      return { ...made, renderer: { ...renderer, compile, copyTextureToTexture: () => undefined, getContext: () => ({ ...renderer.getContext(), getParameter: () => 256 }) } as unknown as typeof made.renderer };
     };
+    return { said, copying };
+  };
+
+  it('goes on drawing each Spartan by itself while the shaders of the joined ones are made', async () => {
+    const { said, copying } = joining();
     said.done = true;
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), copying);
     scene.show(momentsAt(replay, 1000), null);
@@ -2202,6 +2212,38 @@ describe('with the game\'s own clips', () => {
     said.done = true;
     await until(() => !!draw(0).scene.getObjectByName('crowd'));
     expect(named('player-0').getObjectByName('team-glow')).toBeUndefined();
+    scene.dispose();
+  });
+
+  it('leaves off joining the Spartans when another comes meanwhile, and begins again after', async () => {
+    const { said, copying } = joining();
+    said.done = true;
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), copying);
+    scene.show(momentsAt(replay, 1000), null);
+    await scene.spartan(0, solidTriangle());
+    said.done = false;
+    await until(() => said.made.some(({ name }) => name === 'crowd'));
+    const coming = scene.spartan(1, solidTriangle());
+    said.done = true;
+
+    expect(await coming).toBeTrue();
+    expect([0, 1].map(id => !!named(`player-${id}`).getObjectByName('team-glow'))).toEqual([true, true]);
+    await until(() => !!draw(0).scene.getObjectByName('crowd'));
+    expect([0, 1].map(id => !!named(`player-${id}`).getObjectByName('team-glow'))).toEqual([false, false]);
+    expect(said.made.filter(({ name }) => name === 'crowd')).toHaveSize(2);
+    scene.dispose();
+  });
+
+  it('draws each Spartan by itself when they cannot be joined, and says so', async () => {
+    const { said, copying } = joining(true), warned = log();
+    said.done = true;
+    const scene = await createReplayScene(sized(), replay, null, colors, none, warned, copying);
+    scene.show(momentsAt(replay, 1000), null);
+    await scene.spartan(0, solidTriangle());
+    await until(() => warned.warn.calls.count() > 0);
+    expect(warned.warn).toHaveBeenCalledOnceWith('The Spartans could not be drawn together: each is by itself', { error: 'Error: no shaders' });
+    expect(named('player-0').getObjectByName('team-glow')).toBeDefined();
+    expect(draw().scene.getObjectByName('crowd')).toBeUndefined();
     scene.dispose();
   });
 

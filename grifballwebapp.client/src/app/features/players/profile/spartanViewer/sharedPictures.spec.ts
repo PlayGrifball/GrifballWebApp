@@ -6,7 +6,7 @@ describe('sharedPictures', () => {
   const picture = (color: number) => () => new Uint8Array(4 * 2 * 4).fill(color);
 
   /** A graphics card that keeps only what is in each array's layers (by the first byte of their largest copy) and may hold so many. */
-  function card(limit = 256) {
+  function card(limit = 256, { width, height } = size, onCopy: () => void = () => undefined) {
     const holds = new Map<THREE.Texture, number[]>(), refused = { copies: false };
     const renderer = {
       initTexture: (texture: THREE.Texture) => {
@@ -17,7 +17,8 @@ describe('sharedPictures', () => {
       copyTextureToTexture: (from: THREE.Texture, to: THREE.Texture, { min, max }: THREE.Box3, at: THREE.Vector3, level: number) => {
         if (refused.copies) throw new Error('no more');
         if (level === 0) for (let k = 0; k < max.z - min.z; k++) holds.get(to)![at.z + k] = holds.get(from)![min.z + k];
-        expect([max.x, max.y]).toEqual([Math.max(1, 4 >> level), Math.max(1, 2 >> level)]);
+        expect([max.x, max.y]).toEqual([Math.max(1, width >> level), Math.max(1, height >> level)]);
+        if (level === 0) onCopy();
       },
       getContext: () => ({ getParameter: () => limit }),
     };
@@ -74,5 +75,41 @@ describe('sharedPictures', () => {
     const { renderer } = card(), pictures = sharedPictures(THREE, renderer)!;
     spyOnProperty(globalThis.crypto, 'subtle').and.returnValue(undefined as never);
     expect(new Set((await pictures.place('mask', size, as, [picture(1), picture(1)]))!.layers).size).toBe(2);
+  });
+
+  // So large that each copy, and each picture sent, is a turn of its own (the stand-in card only asks for their first byte)
+  const large = { width: 4096, height: 4096 };
+
+  it('makes a large array larger one layer after another, the page going on between them', async () => {
+    const { holds, renderer } = card(256, large), pictures = sharedPictures(THREE, renderer, 0)!;
+    const one = (await pictures.place('mask', large, as, [1, 2].map(picture)))!;
+    let turns = 0;
+    const counting = setInterval(() => { turns++; });
+    const two = (await pictures.place('mask', large, as, [3, 4].map(picture)))!;
+    clearInterval(counting);
+
+    expect([...one.layers, ...two.layers].map(layer => holds.get(two.uniform.value)![layer])).toEqual([1, 2, 3, 4]);
+    expect(turns).toBeGreaterThan(0);
+  });
+
+  it('leaves off where it is when the scene goes', async () => {
+    let copies = 0;
+    const { renderer } = card(256, large, () => { if (++copies === 3) pictures.dispose(); }), pictures = sharedPictures(THREE, renderer, 0)!;
+    expect(await pictures.place('mask', large, as, [1, 2].map(picture))).not.toBeNull();
+    // There is room for one more: two need a larger array, and the third copy is the first into it
+    expect(await pictures.place('mask', large, as, [3, 4].map(picture))).toBeNull();
+    expect(copies).toBe(3);
+  });
+
+  it('reads many pictures in turns with the page, and holds one that is worn twice once', async () => {
+    let now = 0;
+    spyOn(performance, 'now').and.callFake(() => now += 10);
+    const { renderer } = card(1), pictures = sharedPictures(THREE, renderer, 0)!;
+    const one = (await pictures.place('mask', size, as, [picture(1)]))!, two = (await pictures.place('mask', size, as, [1, 1].map(picture)))!;
+    expect(two.layers).toEqual([one.layers[0], one.layers[0]]);
+    one.release();
+    expect(await pictures.place('mask', size, as, [picture(2)])).withContext('still worn').toBeNull();
+    two.release();
+    expect(await pictures.place('mask', size, as, [picture(2)])).withContext('free').not.toBeNull();
   });
 });
