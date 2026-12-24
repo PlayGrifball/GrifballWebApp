@@ -1,3 +1,4 @@
+import { flatCamera } from './gameDepth';
 import { BloomRenderer, canBloom, gameBloom, GameBloomSettings, LEVEL_BLOOM } from './gameBloom';
 import { GAME_METER, gameMeter, MeterRenderer } from './gameMeter';
 
@@ -186,7 +187,7 @@ export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, setting
   lut.wrapS = lut.wrapT = lut.wrapR = THREE.ClampToEdgeWrapping;
   lut.needsUpdate = true;
   const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: temporal ? 0 : 4 });
-  if (temporal) target.depthTexture = new THREE.DepthTexture(1, 1);
+  if (temporal) target.depthTexture = new THREE.DepthTexture(1, 1, THREE.FloatType);
   const graded = temporal ? new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }) : null;
   const exposed = { value: 2 ** exposure };
   const glow = bloom && canBloom(renderer) ? gameBloom(THREE, renderer, target.texture, exposed, bloom) : null;
@@ -209,7 +210,7 @@ export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, setting
   const screen = new THREE.Scene();
   screen.name = 'game-display';
   screen.add(quad);
-  const camera = new THREE.Camera();
+  const camera = flatCamera(THREE);
   const canvasSize = new THREE.Vector2();
   let before: unknown = null;
   return {

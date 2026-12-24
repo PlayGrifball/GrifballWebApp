@@ -19,6 +19,8 @@
  * OURS: how far a pixel moved is worked out from the depth and the camera, and for a player from the way their figure
  * went, as there is no picture of the movement here; the depth's near plane is this camera's.
  */
+import { DEPTH_GLSL, flatCamera } from './gameDepth';
+
 type Three = typeof import('three');
 type Texture = InstanceType<Three['Texture']>;
 type PerspectiveCamera = InstanceType<Three['PerspectiveCamera']>;
@@ -36,6 +38,7 @@ export const RESOLVE = /* glsl */ `
 layout(location = 0) out vec4 shown;
 layout(location = 1) out vec4 kept;
 varying vec2 vUv;
+${DEPTH_GLSL}
 uniform sampler2D frame, before, beforeDepth, depthMap, armsMap;
 uniform vec2 size, jitter, range;
 uniform mat4 toWorld, wasSeen, isSeen;
@@ -49,10 +52,10 @@ vec3 turned(vec3 v, float yaw) { float c = cos(yaw), s = sin(yaw); return vec3(c
 // How near: 1 at the camera's near plane, 0 far off (the game's reversed depth)
 float nearness(float away) { return range.x / max(away, range.x); }
 float drawnDepth(ivec2 p) { return texelFetch(depthMap, inside(p), 0).x; }
-float nearAt(ivec2 p) { return nearness(range.x * range.y / (range.y - drawnDepth(p) * (range.y - range.x))); }
+float nearAt(ivec2 p) { return mix(range.x / range.y, 1.0, abs(DEPTH_FAR - drawnDepth(p))); }
 // What is at a pixel, moved since the frame before: pixels across and up, how near it was, and 1 when it has no before
 vec4 movement(ivec2 p) {
-  vec4 place = toWorld * vec4(vec3((vec2(p) + 0.5) / size, drawnDepth(p)) * 2.0 - 1.0, 1.0);
+  vec4 place = toWorld * vec4((vec2(p) + 0.5) / size * 2.0 - 1.0, DEPTH_IN_CLIP(drawnDepth(p)), 1.0);
   place.xyz /= place.w;
   vec3 was = place.xyz;
   float lost = 0.0;
@@ -92,7 +95,7 @@ void main() {
     if (apart > 0.3) keep = nearest;
   }
   // The arms before the camera go with it
-  if (arms > 0.5 && texelFetch(armsMap, inside(p), 0).x < 1.0) { moved = vec4(0.0); since = 0.0; nearest = keep = 1.0; }
+  if (arms > 0.5 && !DEPTH_EMPTY(texelFetch(armsMap, inside(p), 0).x)) { moved = vec4(0.0); since = 0.0; nearest = keep = 1.0; }
   kept = vec4(sqrt(keep), 0.0, 0.0, 1.0);
   vec2 from = vUv + moved.xy / size, step1 = 1.0 / size;
   float speed = max(abs(moved.x), abs(moved.y));
@@ -161,7 +164,7 @@ export function gameTemporal(THREE: Three, renderer: TemporalRenderer, depth: Te
   const screen = new THREE.Scene();
   screen.name = 'game-temporal';
   screen.add(quad);
-  const flat = new THREE.Camera();
+  const flat = flatCamera(THREE);
   const straight = new THREE.Matrix4(), straightBack = new THREE.Matrix4(), place = new THREE.Vector3(), way = new THREE.Vector3(), placeWas = new THREE.Vector3(Infinity), wayWas = new THREE.Vector3();
   let turn = 0;
   let was = new Map<unknown, InstanceType<Three['Vector4']>>();

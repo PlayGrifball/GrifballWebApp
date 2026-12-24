@@ -57,7 +57,7 @@ export const gpuName = (gl: Pick<WebGLRenderingContext, 'getExtension' | 'getPar
 /** three.js's WebGL renderer, lit by a room's reflections, in the renders' view transform. */
 export const webglGraphics: SceneGraphicsFactory = async (THREE, canvas) => {
   const { RoomEnvironment } = await import('three/examples/jsm/environments/RoomEnvironment.js');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, reversedDepthBuffer: new URLSearchParams(location.search).get('rev') === '1' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   // The renders' view transform (Khronos PBR Neutral): saturated colors, the blade's blue among them, stay saturated
   renderer.toneMapping = THREE.NeutralToneMapping;

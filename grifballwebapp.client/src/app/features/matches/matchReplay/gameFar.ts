@@ -19,7 +19,13 @@ type Material = InstanceType<Three['Material']>;
 interface Shader { uniforms: Record<string, { value: unknown }>, vertexShader: string }
 
 /** The line that sets the depth, put last in the vertex shader's main. */
-export const FAR_DEPTH = 'gl_Position.z = gl_Position.w - farBias;';
+export const FAR_DEPTH = `
+#ifdef USE_REVERSED_DEPTH_BUFFER
+gl_Position.z = 0.5 * farBias;
+#else
+gl_Position.z = gl_Position.w - farBias;
+#endif
+`;
 
 /**
  * The far meshes under `root`: those bigger than the view itself (their bounding sphere's radius is over `beyond`,

@@ -5,6 +5,7 @@ import { asLevelSky, gameSkyMesh, readGameSky, SkyRenderer, sunInScene } from '.
 import { holdCourtGlow } from './gameGlow';
 import { gameScoreboard, ScoreboardView } from './gameScoreboard';
 import { canBloom } from './gameBloom';
+import { reverseDepth } from './gameDepth';
 import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, readGameDisplay } from './gameDisplay';
 import { gameBeams, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
@@ -317,6 +318,8 @@ export const createReplayScene = async (
   const span = Math.max(length, depth);
 
   const camera = new THREE.PerspectiveCamera(45, 1, 0.2, span * 8);
+  const reversed = (renderer as { capabilities?: { reversedDepthBuffer?: boolean } }).capabilities?.reversedDepthBuffer === true;
+  reverseDepth(camera, reversed);
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.target.copy(center);
@@ -1340,6 +1343,11 @@ export const createReplayScene = async (
       shadowMapSize: SHADOW_MAP_SIZE, shadowBias: -0.0003, lightDirection: toward, lightIntensity: sun.intensity,
       lightMargin: span * SHADOW_SUN_SPANS, lightFar: span * SHADOW_SUN_SPANS * 2,
     });
+    if (reversed) {
+      // Its corners of the view are where the depth is 1 and 0, not -1 and 1: three.js's cascades are not told
+      Object.assign(csm.mainFrustum, { zNear: 1, zFar: 0 });
+      csm.updateFrustums();
+    }
     for (const light of csm.lights) {
       light.color.copy(sun.color);
       light.shadow.normalBias = 0.05;

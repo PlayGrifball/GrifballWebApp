@@ -5,6 +5,7 @@
  * depth cleared and a camera of their own whose near plane is a centimeter away: nothing of the world right before the eye
  * (a wall, a teammate) ever cuts into them, and they are never clipped by the court's camera.
  */
+import { reverseDepth } from './gameDepth';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { applyEnergySwords, releaseModel, SceneRenderer } from '../../players';
 import { FirstPersonClipFacts, FirstPersonLayer } from './replayFirstPerson';
@@ -325,6 +326,7 @@ export function createFirstPersonArms(
       if (!shown) return false;
       armsCamera.fov = camera.fov;
       armsCamera.aspect = camera.aspect;
+      reverseDepth(armsCamera, camera.reversedDepth);
       armsCamera.updateProjectionMatrix();
       // As far aside as the court is drawn, for the antialiasing (gameTemporal.ts)
       for (const i of [8, 9]) armsCamera.projectionMatrix.elements[i] = camera.projectionMatrix.elements[i];

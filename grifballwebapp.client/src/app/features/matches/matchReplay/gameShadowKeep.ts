@@ -12,6 +12,8 @@
  * What moves (`movers`: the Spartans, once they cast) is drawn each frame over a copy of the still court's depth, and
  * only in the cascades it is seen in.
  */
+import { reverseDepth, flatCamera } from './gameDepth';
+
 type Three = typeof import('three');
 type Object3D = InstanceType<Three['Object3D']>;
 type Mesh = InstanceType<Three['Mesh']>;
@@ -110,7 +112,7 @@ export function keepShadows(THREE: Three, renderer: ShadowRenderer, csm: CSM, sc
       still: null as Target | null, copied: false, over: false,
     };
   });
-  const sunEye = new THREE.Camera();
+  const sunEye = flatCamera(THREE);
   sunEye.layers.set(SUN_LAYER);
   // As three.js draws a caster that is seen from both sides, which the Spartans' armor is
   const depth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
@@ -207,6 +209,7 @@ export function keepShadows(THREE: Three, renderer: ShadowRenderer, csm: CSM, sc
         keepStill(cascade);
         stillAgain(cascade);
         const lens = cascade.shadow.camera;
+        reverseDepth(moverEye, lens.reversedDepth);
         moverEye.projectionMatrix.copy(lens.projectionMatrix);
         moverEye.projectionMatrixInverse.copy(lens.projectionMatrixInverse);
         moverEye.matrixWorld.copy(lens.matrixWorld);
