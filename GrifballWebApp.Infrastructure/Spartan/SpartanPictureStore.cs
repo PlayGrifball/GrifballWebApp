@@ -10,9 +10,6 @@ namespace GrifballWebApp.Infrastructure.Spartan;
 /// </summary>
 public sealed class SpartanPictureStore(GrifballContext context, TimeProvider time) : ISpartanPictures
 {
-    /// <summary>Old files split in one run of the render job (every two minutes): tens of megabytes each, read and written whole.</summary>
-    internal const int OldFilesPerRun = 3;
-
     /// <summary>What a rendered model is kept as.</summary>
     internal const string ModelType = "model/gltf-binary";
 
@@ -29,12 +26,15 @@ public sealed class SpartanPictureStore(GrifballContext context, TimeProvider ti
         context.UserSpartanFiles.Add(file);
     }
 
-    /// <summary>Splits a few of the files kept before models shared their pictures. How many.</summary>
-    public async Task<int> SplitOldFilesAsync(CancellationToken ct)
+    /// <summary>
+    /// Splits up to <paramref name="most"/> of the files kept before models shared their pictures. How many. Each is saved by
+    /// itself, whole or not at all, so it can stop after any and go on later.
+    /// </summary>
+    public async Task<int> SplitOldFilesAsync(int most, CancellationToken ct)
     {
         // One at a time: a model is tens of megabytes
         var split = 0;
-        while (split < OldFilesPerRun)
+        while (split < most)
         {
             var file = await context.UserSpartanFiles.Where(f => !f.PicturesShared && f.ContentType == ModelType).OrderBy(f => f.UserId).ThenBy(f => f.Name).FirstOrDefaultAsync(ct);
             if (file is null)

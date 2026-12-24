@@ -71,7 +71,7 @@ public class SpartanPicturesTests
             await context.SaveChangesAsync();
             context.ChangeTracker.Clear();
 
-            var split = await store.SplitOldFilesAsync(CancellationToken.None);
+            var split = await store.SplitOldFilesAsync(10, CancellationToken.None);
             var ids = new[] { Mask, Swatch }.Select(p => SpartanPicture.IdOf(p)).ToArray();
             var model = new Uri($"https://localhost/users/{user}/spartan/glb-lite");
             var served = Encoding.UTF8.GetString(await client.GetByteArrayAsync(model));

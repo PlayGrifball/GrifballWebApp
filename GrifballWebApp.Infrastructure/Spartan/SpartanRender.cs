@@ -25,6 +25,11 @@ public class SpartanRenderOptions
     public TimeSpan RetryAfter { get; set; } = TimeSpan.FromMinutes(10);
     /// <summary>A render that failed for taking too long is asked for again this long after it did: each try holds the job up to <see cref="Timeout"/>.</summary>
     public TimeSpan TimedOutRetryAfter { get; set; } = TimeSpan.FromHours(1);
+    /// <summary>
+    /// Models kept before they shared their pictures that one run (every two minutes) takes the pictures out of: tens of
+    /// megabytes each, read and written whole. 0 stops it; it goes on where it was once this is more again.
+    /// </summary>
+    public int OldModelsPerRun { get; set; } = 3;
 }
 
 public sealed class SpartanRenderReport
@@ -125,7 +130,7 @@ public sealed class SpartanRenderSource(
     {
         try
         {
-            report.Split = await pictures.SplitOldFilesAsync(ct);
+            report.Split = await pictures.SplitOldFilesAsync(_options.OldModelsPerRun, ct);
             report.PicturesLetGo = await pictures.LetGoOfUnusedAsync(ct);
         }
         catch (Exception e) when (!ct.IsCancellationRequested)
