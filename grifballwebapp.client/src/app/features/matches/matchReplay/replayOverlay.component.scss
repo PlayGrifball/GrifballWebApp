@@ -56,8 +56,8 @@
   text-shadow: 0 1px 4px #000;
 }
 
-.ro-watch__name--first { color: var(--hud-red-text); }
-.ro-watch__name--second { color: var(--hud-blue-text); }
+.ro-watch__name--first { color: var(--team-first-text); }
+.ro-watch__name--second { color: var(--team-second-text); }
 .ro-watch__down { color: var(--hud-muted-2); font-size: var(--hud-text-sm); }
 
 .ro-film { display: grid; grid-template-columns: 1fr auto; gap: 0 16px; }

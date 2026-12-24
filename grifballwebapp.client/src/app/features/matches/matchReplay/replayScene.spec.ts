@@ -457,9 +457,9 @@ describe('createReplayScene', () => {
 
     const glow = named('player-0').getObjectByName('team-glow') as InstanceType<typeof THREE.Mesh>;
     const look = glow.material as InstanceType<typeof THREE.MeshBasicMaterial>;
-    // The armor again from behind, in red, a little larger: its piece's child, so it moves with it
+    // The armor again from behind, in the team's color, a little larger: its piece's child, so it moves with it
     expect(look.side).toBe(THREE.BackSide);
-    expect(look.color.getHexString()).toBe(new THREE.Color(colors.red).getHexString());
+    expect(look.color.getHexString()).toBe(new THREE.Color(colors.blue).getHexString());
     expect((glow.parent as InstanceType<typeof THREE.Mesh>).geometry).toBe(glow.geometry);
     const shader = { vertexShader: 'void main() {\n#include <begin_vertex>\n#include <project_vertex>\n}' };
     look.onBeforeCompile(shader as never, null as never);

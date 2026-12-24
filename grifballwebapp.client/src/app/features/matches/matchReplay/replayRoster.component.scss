@@ -34,8 +34,8 @@
   background: var(--hud-muted);
 }
 
-.mr-player--first .mr-player__dot { background: var(--hud-red); }
-.mr-player--second .mr-player__dot { background: var(--hud-blue); }
+.mr-player--first .mr-player__dot { background: var(--team-first); }
+.mr-player--second .mr-player__dot { background: var(--team-second); }
 
 .mr-player__name {
   min-width: 0;

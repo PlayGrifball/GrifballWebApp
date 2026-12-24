@@ -115,6 +115,10 @@ A match with a replay has a Replay section (`features/matches/matchReplay`) with
 
 ### The player
 
+- **The teams' colors** are the game's, by team ID: the first team (Eagle) is blue and the second (Cobra) red, as the court's
+  own scoreboard has them. `teamHues` (`replayCourt.ts`) is the one place that says so, for the marks, names, outlines, the
+  score and the timeline. A season match's page has other sides: home is red there and away blue, whichever team of a game
+  each was.
 - **The timeline** (`replayTimeline`, `replayEvents.ts`) marks what happened: the first team's marks above the line and the
   second's below. A diamond is a goal, in the color of the team that scored; a stroke is a death, in the color of the team
   of whoever died, longer for several at once; a dotted line is a round's start. A click on a mark, and the previous and

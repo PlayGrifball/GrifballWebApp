@@ -158,6 +158,13 @@ describe('MatchReplayComponent', () => {
     }
   });
 
+  it('has its parts take the teams\' colors from the one place that says whose is whose', async () => {
+    await load();
+    const color = (name: string) => element().style.getPropertyValue(name);
+    expect([color('--team-first'), color('--team-second'), color('--team-first-text'), color('--team-second-text')])
+      .toEqual(['var(--hud-blue)', 'var(--hud-red)', 'var(--hud-blue-text)', 'var(--hud-red-text)']);
+  });
+
   it('says so when the replay cannot be loaded', async () => {
     fixture.detectChanges();
     http.expectOne(r => decodeURIComponent(r.urlWithParams) === URL).flush(new Blob(), { status: 500, statusText: 'Server Error' });

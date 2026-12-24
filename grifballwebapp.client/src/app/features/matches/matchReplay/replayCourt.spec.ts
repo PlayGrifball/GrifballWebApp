@@ -34,8 +34,8 @@ describe('replayCourt', () => {
     expect(fitCourt(readReplay(file), 10, 10).scale).toBeGreaterThan(0);
   });
 
-  it('colors the first team red, the second blue, and anyone else muted', () => {
-    expect([teamColor(colors, 0), teamColor(colors, 1), teamColor(colors, null)]).toEqual([colors.red, colors.blue, colors.muted]);
+  it('colors the first team blue, the second red, as the court\'s scoreboard has them, and anyone else muted', () => {
+    expect([teamColor(colors, 0), teamColor(colors, 1), teamColor(colors, null)]).toEqual([colors.blue, colors.red, colors.muted]);
   });
 
   it('keeps a marker between a size that can be seen and one that does not crowd the court', () => {

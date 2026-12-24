@@ -9,7 +9,7 @@
 }
 
 .rs-side {
-  --team: var(--hud-red);
+  --team: var(--team-first);
 
   position: relative;
   display: flex;
@@ -25,7 +25,7 @@
 .rs-side--first { grid-area: first; }
 
 .rs-side--second {
-  --team: var(--hud-blue);
+  --team: var(--team-second);
 
   grid-area: second;
   flex-direction: row-reverse;

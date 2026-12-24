@@ -20,9 +20,9 @@
   gap: 8px;
 }
 
-.mr-score__side--first .mr-score__name { color: var(--hud-red-text); }
+.mr-score__side--first .mr-score__name { color: var(--team-first-text); }
 
-.mr-score__side--second .mr-score__name { color: var(--hud-blue-text); }
+.mr-score__side--second .mr-score__name { color: var(--team-second-text); }
 
 .mr-score__points {
   color: var(--hud-heading);

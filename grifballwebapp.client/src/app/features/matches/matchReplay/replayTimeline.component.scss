@@ -26,11 +26,11 @@
 .rt-line { fill: var(--hud-control-outline); }
 .rt-seen { fill: var(--hud-heading); }
 .rt-round { stroke: var(--hud-muted-2); stroke-width: 1; stroke-dasharray: 2 3; }
-.rt-first { fill: var(--hud-red); }
-.rt-second { fill: var(--hud-blue); }
+.rt-first { fill: var(--team-first); }
+.rt-second { fill: var(--team-second); }
 .rt-stem { stroke-width: 2; }
-.rt-stem.rt-first { stroke: var(--hud-red); }
-.rt-stem.rt-second { stroke: var(--hud-blue); }
+.rt-stem.rt-first { stroke: var(--team-first); }
+.rt-stem.rt-second { stroke: var(--team-second); }
 .rt-goal { stroke: var(--hud-heading); stroke-width: 1.5; }
 .rt-pointer { stroke: var(--hud-heading); stroke-opacity: 0.6; }
 .rt-now { fill: var(--hud-accent); }
@@ -57,5 +57,5 @@
 }
 
 .rt-label__time { font-family: var(--hud-font-mono); color: var(--hud-heading); }
-.rt-label__line--first { color: var(--hud-red-text); }
-.rt-label__line--second { color: var(--hud-blue-text); }
+.rt-label__line--first { color: var(--team-first-text); }
+.rt-label__line--second { color: var(--team-second-text); }

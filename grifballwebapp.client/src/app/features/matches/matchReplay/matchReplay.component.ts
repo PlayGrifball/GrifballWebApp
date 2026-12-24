@@ -3,7 +3,7 @@ import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { readHudColors } from '@shared/charts/hudColors';
 import { MatchReplayStore, ReplayUser } from './matchReplay.store';
 import { boardScoreAt, looseBallAt, momentsAt, ReplayCourt } from './replayFile';
-import { courtAspect, drawCourt } from './replayCourt';
+import { courtAspect, drawCourt, teamHues } from './replayCourt';
 import { REPLAY_SCENE, ReplayScene } from './replayScene';
 import { onPhone, phoneCopy } from '../../players';
 import { WeaponClass } from './replayAnimation';
@@ -37,9 +37,17 @@ const maxClipTries = 10;
   templateUrl: './matchReplay.component.html',
   styleUrl: './matchReplay.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // The two teams' colors for all of the player's parts, from the one place that says whose is whose
+  host: {
+    '[style.--team-first]': '`var(--hud-${teamHues[0]})`',
+    '[style.--team-first-text]': '`var(--hud-${teamHues[0]}-text)`',
+    '[style.--team-second]': '`var(--hud-${teamHues[1]})`',
+    '[style.--team-second-text]': '`var(--hud-${teamHues[1]}-text)`',
+  },
   providers: [MatchReplayStore, ReplayPlayback, { provide: ReplayFlight, useFactory: () => new ReplayFlight(!prefersStill()) }],
 })
 export class MatchReplayComponent {
+  protected readonly teamHues = teamHues;
   private readonly store = inject(MatchReplayStore);
   private readonly playback = inject(ReplayPlayback);
   private readonly flight = inject(ReplayFlight);
