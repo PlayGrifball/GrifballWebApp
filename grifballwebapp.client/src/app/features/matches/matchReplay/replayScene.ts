@@ -17,7 +17,7 @@ import { gameCubemapUniforms, globalSurroundings, readGameCubemap, showCubemap, 
 import { gameCloudUniforms, readGameCloudShadows, withGameCloudShadows } from './gameCloudShadows';
 import { gameStream, readGameStream } from './gameStream';
 import { AoRenderer, GameAo, gameAo } from './gameAo';
-import { GameWater, gameWater, readGameWater, WaterRenderer } from './gameWater';
+import { gameWater, readGameWater, WaterRenderer } from './gameWater';
 import { gameLights } from './gameLights';
 import { gameAmbientUniforms, readGameAmbient, withGameAmbient } from './gameAmbient';
 import { gameDiffuseUniforms, withGameDiffuse, withGameDiffuseChunk } from './gameDiffuse';
@@ -286,8 +286,8 @@ export const createReplayScene = async (
   let display: GameDisplayPass | null = null;
   /** The game's contact shading, with the game's sky (null without it). */
   let occlusion: GameAo | null = null;
-  /** The court's water drawn as the game's shader draws it (gameWater.ts), when its file carries it. */
-  let water: GameWater | null = null;
+  /** A court with its water as the game's shader draws it (gameWater.ts): its contact shading, then its frame. Null without. */
+  let water: { shade: () => void, draw: () => void } | null = null;
 
   const { minX, minY, maxX, maxY } = replay.bounds;
   const [left, , near] = toScene(replay, minX, minY, null);
@@ -605,11 +605,10 @@ export const createReplayScene = async (
    * water reads what lies under it there.
    */
   const drawCourt = () => {
-    const lake = water, shade = occlusion;
-    if (lake && shade) lake.without(() => shade.draw(scene, camera));
-    else shade?.draw(scene, camera);
+    if (water) water.shade();
+    else occlusion?.draw(scene, camera);
     display?.begin();
-    if (lake) lake.draw(scene, camera, display && shade ? { color: display.target.texture, depth: shade.depth, width: display.target.width, height: display.target.height } : null);
+    if (water) water.draw();
     else renderer.render(scene, camera);
   };
   const frame = () => {
@@ -1021,7 +1020,7 @@ export const createReplayScene = async (
       };
       sun.position.copy(sunInScene(THREE, settings.sun).multiplyScalar(span * SUN_DISTANCE_SPANS)).add(middle);
       const lighting = sky;
-      const unshade = shadeCourt(model, sun, middle, renderer as AoRenderer, [fogged?.ready, lit?.ready, grazed.ready, mirror?.ready, diffused?.ready, dimmed?.ready, clouded?.ready]);
+      const unshade = shadeCourt(model, sun, middle, renderer as AoRenderer, pass, [fogged?.ready, lit?.ready, grazed.ready, mirror?.ready, diffused?.ready, dimmed?.ready, clouded?.ready]);
       sky = { dispose: () => { lighting?.dispose(); unshade(); } };
       return true;
     } catch (error) {
@@ -1186,7 +1185,7 @@ export const createReplayScene = async (
    * the fog's and the sky light's, and their next look over the scene leaves it alone); the game's contact shading
    * (its GTAO) on the court's and the Spartans' lit materials. Gives what takes them away again.
    */
-  const shadeCourt = (model: Object3D, sun: InstanceType<Three['DirectionalLight']>, middle: InstanceType<Three['Vector3']>, renderer: AoRenderer, joined: (WeakSet<Material> | undefined)[]): (() => void) => {
+  const shadeCourt = (model: Object3D, sun: InstanceType<Three['DirectionalLight']>, middle: InstanceType<Three['Vector3']>, renderer: AoRenderer, pass: GameDisplayPass, joined: (WeakSet<Material> | undefined)[]): (() => void) => {
     const shading = castShadows(model, sun, middle);
     cascades = shading;
     const mapLights = gameLights(THREE, model.userData['environment'], GAME_LIGHT_SCALE, model);
@@ -1198,10 +1197,14 @@ export const createReplayScene = async (
     // After the fog and every other join: the water's shader takes the material's fog by pixel
     const settings = readGameWater(model.userData['environment']);
     const lake = settings ? gameWater(THREE, drawing.renderer as unknown as WaterRenderer, model, settings, url => new THREE.TextureLoader().load(url)) : null;
-    water = lake;
+    const wet = lake && {
+      shade: () => lake.without(() => shade.draw(scene, camera)),
+      draw: () => lake.draw(scene, camera, { color: pass.target.texture, depth: shade.depth, width: pass.target.width, height: pass.target.height }),
+    };
+    water = wet;
     return () => {
       lake?.dispose();
-      if (water === lake) water = null;
+      if (water === wet) water = null;
       mapLights?.removeFromParent();
       shading?.csm.remove();
       shading?.csm.dispose();

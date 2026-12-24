@@ -44,6 +44,7 @@ describe('gameWater', () => {
     expect(readGameWater(null)).toBeNull();
     expect(readGameWater({})).toBeNull();
     expect(readGameWater({ water: { ...environment().water, unitMeters: 1 } })).toBeNull();
+    expect(readGameWater({ water: { ...environment().water, surfaces: [null] } })).toBeNull();
     expect(readGameWater(environment({ material: '' }))).toBeNull();
     expect(readGameWater(environment({ values: { ...lake, fog_opacity: [] } }))).toBeNull();
     expect(readGameWater(environment({ values: { ...lake, caustics_color: [1, 'a', 0] } }))).toBeNull();
@@ -297,11 +298,21 @@ describe('gameWater', () => {
     expect(made.uniforms.gameWaterSeen.value).toBe(0);
   });
 
-  it('draws the frame in one step without a picture of what is behind it (no display pass): the water lit as deep water', () => {
-    const { scene, drawn, made } = court();
-    made.draw(scene, new THREE.PerspectiveCamera(), null);
-    expect(drawn).toHaveSize(1);
-    expect(drawn[0]).toEqual(jasmine.objectContaining({ shown: ['sky', 'rock', 'glass', 'bush', 'lake'], clearing: true, seen: 0 }));
+  it('gives its shader once to each lit material of the water\'s name, and to no other', () => {
+    const lit = new THREE.MeshStandardMaterial({ name: 'lake' }), other = new THREE.MeshStandardMaterial({ name: 'shore' }), unlit = new THREE.MeshBasicMaterial({ name: 'lake' });
+    const model = new THREE.Group().add(new THREE.Mesh(new THREE.BufferGeometry(), [other, lit, unlit]), new THREE.Mesh(new THREE.BufferGeometry(), lit));
+    const made = gameWater(THREE, { autoClear: true, render: () => undefined }, model, settings(), () => new THREE.Texture())!;
+    expect(made.waters.size).toBe(2);
+    expect(lit.customProgramCacheKey().split(WATER_PATCH)).toHaveSize(2);
+    expect(other.customProgramCacheKey()).not.toContain(WATER_PATCH);
+    expect(unlit.customProgramCacheKey()).not.toContain(WATER_PATCH);
+  });
+
+  it('leaves a shader it does not know as it is, none of its uniforms added', () => {
+    const { water } = court();
+    const shader = { uniforms: {}, vertexShader: '', fragmentShader: 'void main() {}' };
+    water.onBeforeCompile(shader as never, null as never);
+    expect(shader).toEqual({ uniforms: {}, vertexShader: '', fragmentShader: 'void main() {}' });
   });
 
   it('takes the water out of the scene for what must not see it (the contact shading\'s depth), and puts it back', () => {
