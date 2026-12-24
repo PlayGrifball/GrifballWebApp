@@ -102,7 +102,10 @@ export function onePerShader(root: Object3D, programOf: (material: unknown) => o
  * object, or its lights are counted twice. Everything must be joined to the materials' shaders by now.
  */
 export async function compileAhead(renderer: unknown, root: Object3D, camera: Camera, scene: Object3D, target: unknown, { draw, held, gone = () => false, seen, later, passes = [], jobs = [] }: Ahead = {}): Promise<void> {
-  if (!canCompile(renderer)) return;
+  if (!canCompile(renderer)) {
+    for (const job of jobs) job();
+    return;
+  }
   const before = renderer.getRenderTarget();
   try {
     for (const pass of passes) {

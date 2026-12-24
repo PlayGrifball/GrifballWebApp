@@ -89,6 +89,10 @@ describe('gameCompile', () => {
     await compileAhead(renderer, root, camera, root, null, { jobs: [() => said.push('job 1'), () => said.push('job 2')] });
 
     expect(said.slice(-5)).toEqual(['send own', 'send joined', 'job 1', 'job 2', 'done']);
+    // A renderer that can make nothing ahead is still to have them done
+    said.length = 0;
+    await compileAhead({}, root, camera, root, null, { jobs: [() => said.push('job')] });
+    expect(said).toEqual(['job']);
   });
 
   it('leaves a shader done with before, and has its own among them once each is done', async () => {
