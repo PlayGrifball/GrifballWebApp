@@ -90,7 +90,7 @@ export interface FirstPersonArms {
   /** Draws nothing until posed again. */
   hide(): void;
   /** Draws the arms over what the renderer drew, with the camera they were last posed for. */
-  draw(renderer: SceneRenderer, camera: Camera): void;
+  draw(renderer: SceneRenderer, camera: Camera): boolean;
   /** The scene the arms are drawn in, to light like the court. */
   readonly scene: InstanceType<Three['Scene']>;
   dispose(): void;
@@ -322,10 +322,13 @@ export function createFirstPersonArms(
       shown = null;
     },
     draw(renderer, camera) {
-      if (!shown) return;
+      if (!shown) return false;
       armsCamera.fov = camera.fov;
       armsCamera.aspect = camera.aspect;
       armsCamera.updateProjectionMatrix();
+      // As far aside as the court is drawn, for the antialiasing (gameTemporal.ts)
+      for (const i of [8, 9]) armsCamera.projectionMatrix.elements[i] = camera.projectionMatrix.elements[i];
+      armsCamera.projectionMatrixInverse.copy(armsCamera.projectionMatrix).invert();
       armsCamera.position.copy(camera.position);
       armsCamera.quaternion.copy(camera.quaternion);
       armsCamera.updateMatrixWorld(true);
@@ -335,6 +338,7 @@ export function createFirstPersonArms(
       renderer.clearDepth();
       renderer.render(scene, armsCamera);
       renderer.autoClear = clearing;
+      return true;
     },
     dispose() {
       disposed = true;

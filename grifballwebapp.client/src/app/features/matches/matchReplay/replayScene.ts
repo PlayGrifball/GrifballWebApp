@@ -651,14 +651,15 @@ export const createReplayScene = async (
       cascades.csm.update();
     }
     drawCourt();
+    let armed = false;
     if (mode === 'first') {
       lightArms();
-      firstPerson.draw(renderer, camera);
+      armed = firstPerson.draw(renderer, camera);
     }
     if (temporal) {
       temporal.straighten(camera);
       const going = [...actors].filter(([, a]) => a.group.visible).map(([id, a]) => [id, { position: a.group.position, yaw: a.group.rotation.y }] as const);
-      display?.end(frame => temporal!.resolve(frame, going));
+      display?.end(frame => temporal!.resolve(frame, going, armed));
       drawTags();
     } else display?.end();
     if (mirrored && !mirrored.drawn && ++mirrored.frames > VOLUME_AFTER_FRAMES) drawVolume(mirrored);
@@ -970,7 +971,10 @@ export const createReplayScene = async (
     let made: GameDisplayPass | null = null;
     try {
       // The frame takes the camera's exposure whole, in the pass: the sky, the effects and the fog are in the game's units
-      made = gameDisplayPass(THREE, renderer as DisplayRenderer, shown, GAME_EXPOSURE_EV, undefined, undefined, TEMPORAL_ON ? 1 : 4);
+      made = gameDisplayPass(THREE, renderer as DisplayRenderer, shown, GAME_EXPOSURE_EV, undefined, undefined, TEMPORAL_ON);
+      // PROTOTYPE: ?sharp=<strength> of the game's sharpening
+      const sharp = new URLSearchParams(globalThis.location?.search).get('sharp');
+      if (made.composite && sharp !== null) made.composite.uniforms['strength'].value = Number(sharp);
       const built = gameSkyMesh(THREE, renderer as SkyRenderer, settings, replay.floor * metersPerFoot);
       scene.add(built.mesh);
       // The sun's and the lights' diffuse light as the game gives it, and the map's own reflection volume
@@ -1225,7 +1229,7 @@ export const createReplayScene = async (
     const shade = gameAo(THREE, renderer);
     occlusion = shade;
     if (TEMPORAL_ON) {
-      temporal = gameTemporal(THREE, renderer as unknown as TemporalRenderer, shade.depth, pass.exposed);
+      temporal = gameTemporal(THREE, renderer as unknown as TemporalRenderer, shade.depth, pass.target.depthTexture);
       for (const { group } of actors.values()) group.getObjectByName('name-tag')?.layers.set(31);
     }
     lightByProbes(model.userData['environment'], shade);
@@ -1235,7 +1239,7 @@ export const createReplayScene = async (
     lake?.ready.catch((error: unknown) => log.warn('The water\'s pictures could not be read: it is drawn without its waves', error));
     const wet = lake && {
       shade: () => lake.without(() => shade.draw(scene, camera)),
-      draw: () => lake.draw(scene, camera, { color: pass.target.texture, depth: shade.depth, width: pass.target.width, height: pass.target.height }),
+      draw: () => lake.draw(scene, camera, { get color() { return pass.seen(); }, depth: shade.depth, width: pass.target.width, height: pass.target.height }),
     };
     water = wet;
     return () => {
