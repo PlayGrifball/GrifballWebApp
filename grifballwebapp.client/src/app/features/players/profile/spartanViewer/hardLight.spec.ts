@@ -1,5 +1,5 @@
 import { webgl } from '@shared/testing/spartanModels';
-import { applyHardLights, HARD_LIGHT_EXTENSION, HARD_LIGHT_EXPOSURE, HARD_LIGHT_FIELDS, HARD_LIGHT_SLOTS, HARD_LIGHT_SORT_OFFSET, HardLightExtension, exposeLightBeams, hardLightSort, LIGHT_BEAM_SLOTS, SortedDraw } from './hardLight';
+import { applyHardLights, HARD_LIGHT_EXTENSION, HARD_LIGHT_EXPOSURE, HARD_LIGHT_FIELDS, HARD_LIGHT_SLOTS, HARD_LIGHT_SORT_OFFSET, HardLightExtension, exposeLightBeams, hardLightSort, LIGHT_BEAM_SLOTS, SortedDraw, STAND_IN_SIDE } from './hardLight';
 
 describe('applyHardLights', () => {
   // As the render service writes them: a panel's hard light read through sets 0, 1 and 2, its six pictures 0..5; a beam
@@ -16,7 +16,7 @@ describe('applyHardLights', () => {
     textures: Object.fromEntries(LIGHT_BEAM_SLOTS.map((slot, i) => [slot, 6 + i])),
   });
 
-  async function setup(exts: (HardLightExtension | null)[], { failing = false, exposures = [] as [] | [number, number] } = {}) {
+  async function setup(exts: (HardLightExtension | null)[], { failing = false, exposures = [] as [] | [number, number], sides = {} as Record<number, number> } = {}) {
     const THREE = await import('three');
     const warned: unknown[] = [];
     const loaded: number[] = [];
@@ -33,7 +33,7 @@ describe('applyHardLights', () => {
     const count = await applyHardLights(THREE, root, async index => {
       loaded.push(index);
       if (failing) throw new Error('The picture would not decode');
-      return new THREE.Texture();
+      return Object.assign(new THREE.Texture(), { image: { width: sides[index] ?? 512, height: sides[index] ?? 512 } });
     }, { warn: (_message, cause) => warned.push(cause) }, () => now, ...exposures);
     return { THREE, root, meshes, count, loaded, warned, tick: (t: number) => { now = t; } };
   }
@@ -95,6 +95,20 @@ describe('applyHardLights', () => {
     expect(fragment).toContain('* alpha_multiplier, 0.0, 1.0) * hlCamera);');
     // The hard light's own opacity does not
     expect('hlCamera' in uniformsOf(meshes[0].material)).toBeFalse();
+  });
+
+  it('reads the game\'s stand-in picture as the one gray it is, without its black corner, and any other picture whole', async () => {
+    const definesOf = (material: unknown) => (material as { defines: Record<string, string> }).defines;
+    const [first, , mask] = LIGHT_BEAM_SLOTS.map((_, i) => 6 + i);
+    const { meshes } = await setup([panel(), beam()], { sides: { [first]: STAND_IN_SIDE, [mask]: STAND_IN_SIDE } });
+    expect(definesOf(meshes[1].material)['HL_IN_DIFFUSE1(at)']).toBe('vec2( 0.25 )');
+    expect(definesOf(meshes[1].material)['HL_IN_MASK(at)']).toBe('vec2( 0.25 )');
+    expect(Object.keys(definesOf(meshes[0].material)).some(name => name.startsWith('HL_IN'))).toBeFalse();
+
+    const whole = await setup([beam()]);
+    expect(definesOf(whole.meshes[0].material)['HL_IN_DIFFUSE1(at)']).toBe('( at )');
+    // The distortion's signed values, less a half
+    expect((whole.meshes[0].material as unknown as { fragmentShader: string }).fragmentShader).toContain('.rg * 2.0 - 1.5;');
   });
 
   it('has the beams take the camera\'s exposure as it moves, and nothing else', async () => {
