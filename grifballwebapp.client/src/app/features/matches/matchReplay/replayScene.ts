@@ -850,8 +850,9 @@ export const createReplayScene = async (
     // A segment of the scoreboard came or went
     if (batched?.batches.map(partsTurned).some(Boolean)) cascades?.kept?.changed();
     // The sun sees copies the camera does not
-    copies?.all();
-    cascades?.kept?.draw(movers());
+    const whole = () => { copies?.all(); };
+    if (cascades?.kept) cascades.kept.draw(movers(), whole);
+    else whole();
   };
   /** Whether a phone's one shadow map (shadeOnce) is still to be drawn: with the first frame of the court, when all of it stands. */
   let shadowDue = false;
