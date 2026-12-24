@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  forgeLights, ForgeLight, GAME_DISTANCE, GAME_ROUGHNESS_BACK, GAME_ROUGHNESS_KEPT, GAME_SPOT, GAME_SUN_VALUE, gameAttenuation, gameLights, gameRoughness,
+  forgeLights, ForgeLight, GAME_DISTANCE, GAME_REACHED, GAME_ROUGHNESS_BACK, GAME_ROUGHNESS_KEPT, GAME_SPOT, GAME_SUN_VALUE, gameAttenuation, gameLights, gameRoughness,
   lightRows, meshesWithin, rangeWithRoughness, readForgeLights, ROUGHNESS_FROM, ROUGHNESS_SPAN, SMALLEST_START, START_IN_DECAY, THREE_PER_GAME_VALUE, UNIT_METERS, withGameAttenuation,
 } from './gameLights';
 
@@ -122,7 +122,10 @@ describe('gameLights', () => {
     // The surface's own roughness is kept once, before the loops (they are unrolled: nothing is declared in them)
     expect(patched.startsWith(GAME_ROUGHNESS_KEPT)).toBeTrue();
     expect(patched.split('float gameSurfaceRoughness')).toHaveSize(2);
-    const shade = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
+    // Shaded only where the light reaches: where its color came to 0 (from its range on, outside its cone) it would add 0
+    const shade = GAME_REACHED;
+    expect(shade).toMatch(/^if \( directLight\.visible \) \{\s*RE_Direct\( [^;]+;\s*\}$/);
+    expect(patched.split(shade)).toHaveSize(3);
     for (const [light, info] of [['pointLight', 'getPointLightInfo( pointLight, geometryPosition, directLight );'], ['spotLight', 'getSpotLightInfo( spotLight, geometryPosition, directLight );']] as const) {
       const raised = info + gameRoughness(light);
       expect(patched.split(raised)).toHaveSize(2);
