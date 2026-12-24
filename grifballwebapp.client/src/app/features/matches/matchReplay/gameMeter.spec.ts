@@ -240,6 +240,27 @@ describe('gameMeter', () => {
     meter.dispose();
   });
 
+  it('writes the light in the shader three.js makes of a lit piece, each of its materials once, and leaves one it does not know', async () => {
+    const { THREE, exposed, scene, meter, frame } = await metering(filled({ now: 10 }));
+    const [shared, other] = [new THREE.MeshStandardMaterial(), new THREE.MeshStandardMaterial()];
+    scene.add(new THREE.Mesh(new THREE.BufferGeometry(), [shared, other]), new THREE.Mesh(new THREE.BufferGeometry(), shared));
+    await frame();
+
+    const compiled = (material: Material, fragmentShader: string) => {
+      const shader = { uniforms: {} as Record<string, unknown>, vertexShader: '', fragmentShader };
+      material.onBeforeCompile(shader as never, null as never);
+      return shader;
+    };
+    for (const material of [shared, other]) {
+      const shader = compiled(material, THREE.ShaderLib.standard.fragmentShader);
+      expect(shader.uniforms['gameMeterExposure']).toBe(exposed);
+      expect(shader.fragmentShader.match(/gl_FragColor\.a =/g)).withContext('once').toHaveSize(1);
+    }
+    const unknown = compiled(shared, 'void main() {}');
+    expect([unknown.fragmentShader, unknown.uniforms]).toEqual(['void main() {}', {}]);
+    meter.dispose();
+  });
+
   it('measures the light on a surface, not its color, where the browser can draw WebGL', async () => {
     if (!webgl) { pending('This browser has no WebGL.'); return; }
     const THREE = await import('three');
