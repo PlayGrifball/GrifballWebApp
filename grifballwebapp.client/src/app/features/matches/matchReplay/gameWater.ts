@@ -47,8 +47,9 @@
  * - the scene's color the shader reads is the solid pieces' alone, before the fog pass (see-through pieces are drawn
  *   after the water).
  *
- * OURS, not the game's: the sun's diffuse light on it is this scene's (n.l x (1 - F) x the game's diffuse terms) where
- * the shader has (n.l + 0.25) / 1.25 x (1 - F): about 5% less under this map's sun; the test for a refracted pixel
+ * - the light on it (waterLight): the sun's x (n.l + 0.25) / 1.25 x (1 - F), and the sky's as its own pass sums it.
+ *
+ * OURS, not the game's: a map light on the water is wrapped as the sun is, by the sun's angle; the test for a refracted pixel
  * that lands in front of the water reads one depth where the game gathers four; the water takes no contact shading.
  *
  * How it is drawn: the frame is drawn in two steps into the display pass's target. First the sky and every solid piece but
@@ -56,6 +57,7 @@
  * that. Then the water and the see-through pieces over it, without clearing: the water reads the first step's picture
  * and the contact shading's depth (gameAo.ts, drawn without the water). No piece is drawn twice.
  */
+import { AMBIENT_FRAGMENT } from './gameAmbient';
 import { FOG_COLOR, FOG_GLSL } from './gameFog';
 import { GAME_AXES } from './gameSky';
 import { joinShader } from './shaderPatch';
@@ -311,6 +313,33 @@ vec3 gameWaterColor(vec3 light, vec3 viewNormal, vec3 viewDirection) {
 `;
 }
 
+/**
+ * How much of the sky the water sees. MEASURED in the map's own baked light probes (Sigma Stadium's, sampled as the
+ * shader samples them at twelve places on its lake: 0.47 to 0.57, their bounced light, a hundredth more, with it). A
+ * court's file carries no probes: the shader's own stand-in without them is 0.6 + 0.4 n.z.
+ */
+export const WATER_SKY_SEEN = 0.55;
+/**
+ * The sky's light on the water, in the shader's own sum: the sky's tint x its colors by the way the water faces x how
+ * much of the sky it sees. It is not the solid pieces' (gameAmbient.ts), which a later pass lights: EXACT, the water's
+ * shader has no scalar by the distance to the camera, where that pass halves the sky's light within 150 units.
+ */
+export const waterLight = (values: WaterValues): string => /* glsl */ `// The shader's sun wraps round: (n.l + 0.25) / 1.25 where the solid pieces take n.l (1 - roughness / 3) (gameDiffuse.ts)
+float gameWaterWrap(vec3 viewNormal) {
+#if NUM_DIR_LIGHTS > 0
+	float facing = clamp(dot(viewNormal, directionalLights[0].direction), 0.0, 1.0);
+	return (facing + 0.25) / 1.25 / max(facing * ${glsl(1 - values.water_roughness[0] / 3)}, 0.05);
+#else
+	return 1.0;
+#endif
+}
+vec3 gameWaterSky(vec3 viewNormal) {
+	vec3 n = gameAxes((vec4(viewNormal, 0.0) * viewMatrix).xyz), s = n * n;
+	return gameSkyPicture > 0.5 ? vec3(0.0) : ${WATER_SKY_SEEN} * (s.z * (n.z > 0.0 ? gameSkyUp : 0.5 * gameSkyUp)
+		+ s.x * (n.x > 0.0 ? gameSkyXPositive : gameSkyXNegative) + s.y * (n.y > 0.0 ? gameSkyYPositive : gameSkyYNegative));
+}
+`;
+
 /** The water's fog by pixel, in place of the lit materials' fog by vertex (gameFog.ts's FOG_COLOR). */
 export const WATER_FOG = /* glsl */ `{
 		vec3 gameWaterThrough = vGameFogThrough, gameWaterFog = vGameFog;
@@ -327,8 +356,10 @@ export const WATER_FOG = /* glsl */ `{
 export function waterFragment(fragment: string, values: WaterValues): string | null {
   if (Object.values(WATER_AT).some(line => !fragment.includes(line)) || fragment.includes('gameWaterShown')) return null;
   const fogged = fragment.includes(FOG_COLOR);
+  // The sky's light as the water's shader takes it, where the material has the game's (gameAmbient.ts)
+  const lit = fragment.includes(AMBIENT_FRAGMENT) ? 'reflectedLight.directDiffuse * gameWaterWrap( normal ) + gameWaterSky( normal )' : 'totalDiffuse';
   return fragment
-    .replace(WATER_AT.main, `${waterGlsl(values, fogged)}${WATER_AT.main}`)
+    .replace(WATER_AT.main, `${waterGlsl(values, fogged)}${fragment.includes(AMBIENT_FRAGMENT) ? waterLight(values) : ''}${WATER_AT.main}`)
     .replace(WATER_AT.color, `${WATER_AT.color}\n\tdiffuseColor.rgb = mix( diffuseColor.rgb, vec3( 1.0 ), gameWaterShown );`)
     .replace(WATER_AT.normal, `${WATER_AT.normal}
 	if ( gameWaterShown > 0.5 ) {
@@ -338,7 +369,7 @@ export function waterFragment(fragment: string, values: WaterValues): string | n
 		normal = normalize( ( viewMatrix * vec4( - gameWaterWave.y, gameWaterWave.z, - gameWaterWave.x, 0.0 ) ).xyz );
 	}`)
     .replace(WATER_AT.diffuse, `${WATER_AT.diffuse}
-	if ( gameWaterShown > 0.5 ) totalDiffuse = gameWaterColor( totalDiffuse, normal, normalize( vViewPosition ) );`)
+	if ( gameWaterShown > 0.5 ) totalDiffuse = gameWaterColor( ${lit}, normal, normalize( vViewPosition ) );`)
     .replace(WATER_AT.specular, `${WATER_AT.specular}
 	if ( gameWaterShown > 0.5 ) totalSpecular = reflectedLight.directSpecular * pow( gameWaterEdge, ${glsl(values.waterEdgeFadeSpec[0])} ) + reflectedLight.indirectSpecular;`)
     .replace(FOG_COLOR, WATER_FOG);
