@@ -1,5 +1,6 @@
 import { axis } from '@shared/charts/chartTheme';
 import type { ChartOption } from '@shared/charts/chart.component';
+import { teamHues } from './matchReplay/replayCourt';
 
 /** A game of a series as the series flow draws it: its label and each side's score. */
 export type FlowGame = { label: string; home: number; away: number };
@@ -8,10 +9,10 @@ export type FlowGame = { label: string; home: number; away: number };
 export type SideStat = { label: string; home: number; away: number };
 
 /**
- * A chart of two sides, mirrored: the home side's bars to the left in red and the away side's to the right in blue, as
- * the match page lays them out. Each row is a category (a game, a stat).
+ * A chart of two sides, mirrored: the first side's bars to the left and the second's to the right, each in its color (a
+ * season match's home side is red and its away side blue). Each row is a category (a game, a stat).
  */
-function mirrored(rows: readonly { label: string; home: number; away: number }[], homeName: string, awayName: string, showZero: boolean): ChartOption {
+function mirrored(rows: readonly { label: string; home: number; away: number }[], homeName: string, awayName: string, showZero: boolean, hues: readonly ['red' | 'blue', 'red' | 'blue'] = ['red', 'blue']): ChartOption {
   // Room past the longest bar for its number
   const max = Math.ceil(1.2 * Math.max(1, ...rows.flatMap(r => [r.home, r.away])));
   return colors => ({
@@ -27,12 +28,12 @@ function mirrored(rows: readonly { label: string; home: number; away: number }[]
     yAxis: axis(colors, { type: 'category', data: rows.map(r => r.label), inverse: true, axisLabel: { color: colors.text, fontSize: 15 } }),
     series: [
       {
-        name: homeName, type: 'bar', stack: 'sides', barMaxWidth: 28, itemStyle: { color: colors.red },
+        name: homeName, type: 'bar', stack: 'sides', barMaxWidth: 28, itemStyle: { color: colors[hues[0]] },
         data: rows.map(r => -r.home),
         label: { show: true, position: 'left', color: colors.text, fontFamily: colors.mono, formatter: (p: { value: unknown }) => labelOf(p.value, showZero) },
       },
       {
-        name: awayName, type: 'bar', stack: 'sides', barMaxWidth: 28, itemStyle: { color: colors.blue },
+        name: awayName, type: 'bar', stack: 'sides', barMaxWidth: 28, itemStyle: { color: colors[hues[1]] },
         data: rows.map(r => r.away),
         label: { show: true, position: 'right', color: colors.text, fontFamily: colors.mono, formatter: (p: { value: unknown }) => labelOf(p.value, showZero) },
       },
@@ -58,9 +59,9 @@ export function flowGames(games: readonly { matchNumber: number; homeScore?: num
     .map(g => ({ label: `Game ${g.matchNumber}`, home: g.homeScore!, away: g.awayScore! }));
 }
 
-/** The two sides' totals stat by stat, mirrored. */
-export function headToHeadOption(stats: readonly SideStat[], homeName: string, awayName: string): ChartOption {
-  return mirrored(stats, homeName, awayName, true);
+/** The two sides' totals stat by stat, mirrored. `teams`: the sides are one game's teams, by team ID, in the game's colors. */
+export function headToHeadOption(stats: readonly SideStat[], homeName: string, awayName: string, teams = false): ChartOption {
+  return mirrored(stats, homeName, awayName, true, teams ? teamHues : undefined);
 }
 
 /** A series player's line, as far as the head to head reads it. */
