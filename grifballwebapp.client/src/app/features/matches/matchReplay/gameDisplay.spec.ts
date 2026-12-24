@@ -68,6 +68,34 @@ describe('gameDisplay', () => {
     expect(uniforms['scene'].value).toBe(pass.target.texture);
   });
 
+  it('adds the game\'s bloom of the frame at its exposure where the renderer can draw it, and none where it cannot or is told so', async () => {
+    const THREE = await import('three');
+    const settings = readGameDisplay({ display: testDisplay() })!;
+    const renderer = { ...recording(), extensions: { has: (name: string) => name === 'EXT_color_buffer_float' } };
+    const pass = gameDisplayPass(THREE, renderer, settings, -1);
+
+    pass.begin();
+    pass.end();
+
+    // Its draws come before the frame's own, which goes where the frame was going
+    expect(renderer.drawn.length).toBeGreaterThan(1);
+    expect(renderer.drawn[renderer.drawn.length - 1].target).toBeNull();
+    expect(renderer.drawn.slice(0, -1).every(d => d.target !== null && d.target !== pass.target)).toBeTrue();
+    expect(pass.material.defines).toEqual({ GAME_BLOOM: '' });
+    expect(pass.material.uniforms['bloom'].value).toBe(pass.bloom!.texture);
+    expect(pass.bloom!.passes.reduce.uniforms['exposure']).toBe(pass.material.uniforms['exposure']);
+    const freed = jasmine.createSpy('dispose');
+    pass.bloom!.passes.merge.addEventListener('dispose', freed);
+    pass.dispose();
+    expect(freed).toHaveBeenCalledTimes(1);
+
+    for (const plain of [gameDisplayPass(THREE, recording(), settings), gameDisplayPass(THREE, renderer, settings, 0, null)]) {
+      expect(plain.bloom).toBeNull();
+      expect(plain.material.defines).toEqual({});
+      plain.dispose();
+    }
+  });
+
   it('turns the table into floats the pass filters by hand (texel by texel, as the game\'s trilinear sampler), and lets go of all it made', async () => {
     const THREE = await import('three');
     const pass = gameDisplayPass(THREE, recording(), readGameDisplay({ display: testDisplay(2, 65535) })!);
