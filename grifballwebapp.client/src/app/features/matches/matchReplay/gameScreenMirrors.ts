@@ -230,7 +230,11 @@ export function gameScreenMirrors(THREE: Three, last: InstanceType<Three['WebGLR
   const none = pass('game-mirrors-none', 'void main() { gl_FragColor = vec4( 0.0 ); }', {});
   /** The last frame's way from the world to its picture; null before there is one. */
   let was: InstanceType<Three['Matrix4']> | null = null, size = '', frames = 0;
+  const looks = new THREE.Group(), plane = new THREE.PlaneGeometry(2, 2);
+  for (const material of [halving, rays, smearing, spread]) looks.add(new THREE.Mesh(plane, material));
   return {
+    /** Something with each of its passes' materials, for their shaders to be made before the first frame that has one before it. */
+    looks,
     /** The mirrored light of what `camera` sees, into the materials' layer. */
     draw({ depth, normals, width, height, camera, screen, target, layer }: MirrorPass) {
       const across = Math.max(1, Math.ceil(width / 2)), down = Math.max(1, Math.ceil(height / 2));
@@ -268,7 +272,7 @@ export function gameScreenMirrors(THREE: Three, last: InstanceType<Three['WebGLR
       empty = '';
     },
     dispose() {
-      for (const thing of [halved, small, smeared, halving, rays, smearing, spread, none]) thing.dispose();
+      for (const thing of [halved, small, smeared, halving, rays, smearing, spread, none, plane]) thing.dispose();
     },
   };
 }

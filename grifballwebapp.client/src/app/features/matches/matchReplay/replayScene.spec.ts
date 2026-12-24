@@ -1669,6 +1669,40 @@ describe('with the game\'s own clips', () => {
     }
   });
 
+  it('draws the reflection volume\'s cubemap a step a frame, the scene as it was after each, and mirrors it once it is whole', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    mirrors = true;
+    let left = 3;
+    const seen: [string[], boolean | undefined][] = [];
+    const stepping: FakeGraphics['graphics'] = async (THREE, canvas) => {
+      const made = await targets()(THREE, canvas), { environmentOf } = made as unknown as { environmentOf(lit: Object3D, view?: unknown): { texture: Texture, dispose(): void } };
+      return { ...made, environmentOf: (lit: Object3D, view?: unknown) => {
+        const given = environmentOf(lit, view);
+        return view ? { ...given, step: () => {
+          seen.push([lit.children.filter(child => child.visible && !(child as { isLight?: boolean }).isLight).map(child => child.name), shadowMaps?.autoUpdate]);
+          return --left > 0;
+        } } : given;
+      } };
+    };
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), stepping);
+    expect(await scene.court(withEnvironment({ ...gameSkyEnvironment, reflectionVolumes: [slab] }))).toBeTrue();
+    const court = draw(0).scene.getObjectByName('real-court')!, uniforms = volumeOf(court)!, showing = court.parent!.children.map(child => child.visible);
+    const frames: [number, unknown][] = [];
+
+    for (let frame = 0; frame < 8 && left > 0; frame++) {
+      draw();
+      frames.push([left, uniforms['gameVolumeOn'].value]);
+      expect(court.parent!.children.map(child => child.visible)).toEqual(showing);
+      expect(shadowMaps?.autoUpdate).toBeTrue();
+    }
+
+    expect(frames.filter(([more]) => more < 3)).toEqual([[2, 0], [1, 0], [0, 1]]);
+    expect(seen).toEqual(new Array(3).fill([['game-sky', 'real-court'], false]));
+    draw();
+    expect(seen).toHaveSize(3);
+    scene.dispose();
+  });
+
   it('mirrors the map\'s reflection volume where the court lies in its box: its cubemap drawn once from the volume\'s place after the court was drawn, the sky kept for the rest', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(1600);
     mirrors = true;

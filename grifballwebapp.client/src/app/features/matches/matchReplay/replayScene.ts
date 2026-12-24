@@ -31,7 +31,7 @@ import { coatedMaterials, withGameNormals } from './gameNormals';
 import { fogTheSky, GAME_FOG_ACTIVE, gameFogUniforms, readGameFog, withGameFog } from './gameFog';
 import { gameStarsMesh, readGameStars, starsThroughFog, starsView } from './gameStars';
 import { gameNebulaMesh, readGameNebula } from './gameNebula';
-import { cubeFilter, gameFilteredCube } from './gameCubeFilter';
+import { cubeFilter, filteredCubeInSteps } from './gameCubeFilter';
 import { gameCubemapUniforms, globalSurroundings, readGameCubemap, showCubemap, Surroundings, withGameCubemap } from './gameCubemap';
 import { gameCloudUniforms, readGameCloudShadows, withGameCloudShadows } from './gameCloudShadows';
 import { gameStream, readGameStream } from './gameStream';
@@ -322,7 +322,7 @@ export const createReplayScene = async (
    * the materials that mirror it. `baked`: a court with the map's light probes mirrors as the game's baked maps do
    * (gameBakedMirrors.ts), a cubemap drawn over the map with the volume's; its map may have no volume.
    */
-  let mirrored: { volume: GameReflectionVolume | null, court: Object3D, sky: Object3D, frames: number, drawn: boolean, made: Surroundings[], uniforms: GameVolumeUniforms, baked: GameBakedUniforms | null, ready: WeakSet<Material> } | null = null;
+  let mirrored: { volume: GameReflectionVolume | null, court: Object3D, sky: Object3D, frames: number, drawn: boolean, drawing?: Iterator<unknown>, made: Surroundings[], uniforms: GameVolumeUniforms, baked: GameBakedUniforms | null, ready: WeakSet<Material> } | null = null;
   /** The sun's shadow cascades over the view, with the game's sky (null without it). */
   let cascades: Cascades | null = null;
   /** The game's display transform the frame is drawn through, with the game's sky (null: three.js's own). */
@@ -444,7 +444,7 @@ export const createReplayScene = async (
     if (onPhone()) await shrinkTextures(THREE, gltf.scene, armsTextureOnPhone, log);
     else await applyInfiniteCoatings(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log, drawing.anisotropy);
     return gltf;
-  }, log, blades);
+  }, log, blades, arms => makeArmsShaders(arms));
   firstPerson.scene.environment = scene.environment;
   const armsSky = new THREE.HemisphereLight(HEMISPHERE_SKY, HEMISPHERE_GROUND, HEMISPHERE_INTENSITY);
   const armsSun = new THREE.DirectionalLight(0xffffff, 0);
@@ -763,17 +763,19 @@ export const createReplayScene = async (
       ...(display ? [{ root: display.screen, target: null }] : []),
       // The court's own cubemaps are drawn once it shows (drawVolume)
       ...(mirrored ? [{ root: filter.box, target }] : []),
+      // What is mirrored on the screen is looked for from the second frame on
+      ...(occlusion?.mirrored ? [{ root: occlusion.mirrored, target }] : []),
     ];
   };
   /** Draws the view's list into a picture nobody sees, of the kind a frame is drawn into. */
-  const drawUnseen = () => {
+  const drawUnseen = (seen: Object3D = view.scene) => {
     const drawer = drawing.renderer as unknown as DisplayRenderer & { shadowMap?: { autoUpdate: boolean } };
     const before = drawer.getRenderTarget(), shadows = drawer.shadowMap, updating = shadows?.autoUpdate ?? true;
     const unseen = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
     try {
       if (shadows) shadows.autoUpdate = false;
       drawer.setRenderTarget(unseen);
-      drawer.render(view.scene, camera);
+      drawer.render(seen, camera);
     } finally {
       if (shadows) shadows.autoUpdate = updating;
       drawer.setRenderTarget(before);
@@ -789,11 +791,29 @@ export const createReplayScene = async (
     try {
       await display?.meter?.settled();
       await compileAhead(renderer, root, camera, view.scene, display?.target ?? null, {
-        draw: part => view.alone(part, camera, drawUnseen),
+        draw: part => view.alone(part, camera, () => { drawUnseen(); }),
         // No frame is asked of the card meanwhile: the page would stand still behind it. The picture stands a moment instead
         held: on => { heldUp += on ? 1 : -1; },
         gone: () => disposed, seen: drawnWith, passes, jobs,
         later: pictures && { come: pictures, waits: material => (material as Material | undefined)?.userData['coated'] === true },
+      });
+    } finally {
+      preparing--;
+    }
+  };
+  /** The arms' scene as `view` is the court's: to draw one thing of it by itself. */
+  const armsView = frameView(THREE, firstPerson.scene);
+  /** The same for what is drawn with the watched player's arms, whose scene has lights of its own: other shaders, for the same materials too. */
+  const makeArmsShaders = async (root: Object3D) => {
+    lightArms();
+    if (skyLit) withGameAmbient(THREE, root, skyLit.uniforms, skyLit.ready);
+    preparing++;
+    try {
+      await display?.meter?.settled();
+      await compileAhead(renderer, root, camera, firstPerson.scene, display?.target ?? null, {
+        draw: part => armsView.alone(part, camera, () => { drawUnseen(armsView.scene); }),
+        held: on => { heldUp += on ? 1 : -1; },
+        gone: () => disposed, seen: drawnWith,
       });
     } finally {
       preparing--;
@@ -1453,14 +1473,27 @@ export const createReplayScene = async (
     } };
   };
 
+  /** The court's own cubemaps drawn one after the other, a step each time it is asked, and then given to its materials. */
+  const cubemapsOf = function* (mirror: NonNullable<typeof mirrored>, lightFace: object): Generator<undefined, void> {
+    const drawnFrom = function* (position: [number, number, number]): Generator<undefined, Texture> {
+      const cubemap: Surroundings = drawing.environmentOf!(scene, { position, near: camera.near, far: camera.far, drawnBy: (three, drawer, court, from) => filteredCubeInSteps(three, drawer, court, from, filter), ...lightFace });
+      mirror.made.push(cubemap);
+      while (cubemap.step?.()) yield;
+      return cubemap.texture;
+    };
+    const inScene = mirror.volume ? volumeInScene(THREE, mirror.court, mirror.volume) : null;
+    const placed = inScene ? yield* drawnFrom([...inScene.position]) : null;
+    if (mirror.baked) mirror.baked.gameMapMap.value = yield* drawnFrom([0, BAKED_CUBEMAP_HEIGHT - replay.floor * metersPerFoot, 0]);
+    showVolume(mirror.uniforms, placed, inScene);
+  };
+
   /**
-   * The reflection volume's cubemap, drawn once from the volume's place (gameReflectionVolume.ts): the court and its
-   * sky as they are lit, without what moves or
+   * The next step of the reflection volume's cubemap (`cubemapsOf`), drawn once from the volume's place
+   * (gameReflectionVolume.ts), a face a frame: the court and its sky as they are lit, without what moves or
    * a second drawing of the sun's shadow maps. The screen's contact shading, a picture of the view, is left out: a baked
    * map's has its own for each face (gameBakedMirrors.ts). The sky alone stays mirrored when it cannot be drawn.
    */
   const drawVolume = (mirror: NonNullable<typeof mirrored>) => {
-    mirror.drawn = true;
     copies?.all();
     // What clears this moment's view stands in the game: the surfaces mirror it whatever the camera looked at
     showStanding();
@@ -1469,21 +1502,15 @@ export const createReplayScene = async (
     const fogged = fogs.map(fog => fog.x), reflections = scene.environmentIntensity;
     const shadows = (drawing.renderer as unknown as { shadowMap?: { autoUpdate: boolean } }).shadowMap, updating = shadows?.autoUpdate;
     const { lightFace, giveBack } = lightCubemaps(mirror);
-    const drawnFrom = (position: [number, number, number]) => {
-      const cubemap = withTheCourtAlone(scene, new Set([mirror.court, mirror.sky]), () => drawing.environmentOf!(scene, { position, near: camera.near, far: camera.far, drawnBy: (three, drawer, court, from) => gameFilteredCube(three, drawer, court, from, filter), ...lightFace }));
-      mirror.made.push(cubemap);
-      return cubemap.texture;
-    };
     try {
       for (const fog of fogs) fog.x = 0;
       if (shadows) shadows.autoUpdate = false;
       // Nothing in the game's capture mirrors anything (gameBakedMirrors.ts)
       if (mirror.baked) scene.environmentIntensity = 0;
-      const inScene = mirror.volume ? volumeInScene(THREE, mirror.court, mirror.volume) : null;
-      const placed = inScene ? drawnFrom([...inScene.position]) : null;
-      if (mirror.baked) mirror.baked.gameMapMap.value = drawnFrom([0, BAKED_CUBEMAP_HEIGHT - replay.floor * metersPerFoot, 0]);
-      showVolume(mirror.uniforms, placed, inScene);
+      mirror.drawing ??= cubemapsOf(mirror, lightFace);
+      mirror.drawn = !!withTheCourtAlone(scene, new Set([mirror.court, mirror.sky]), () => mirror.drawing!.next()).done;
     } catch (error) {
+      mirror.drawn = true;
       log.warn('The court\'s reflection volume could not be drawn: it mirrors the sky alone', error);
     } finally {
       scene.environmentIntensity = reflections;
@@ -2023,6 +2050,8 @@ export const createReplayScene = async (
         castsMoving(pivot);
         // Made before it is seen, as a Spartan's are: one that joins a scene in play has its shaders made as it is drawn, and the page stands still for each
         await makeShaders(pivot);
+        // It is in the hands of the player looked through too
+        await makeArmsShaders(pivot);
         if (disposed) {
           releaseModel(THREE, scene, model);
           return false;

@@ -116,6 +116,8 @@ export function createFirstPersonArms(
   load: (url: string) => Promise<GLTF>,
   log: { warn(message: string, data?: Record<string, unknown>): void },
   blades?: () => BladeView,
+  /** What is to be done with a player's arms before they can be shown (their shaders made): they are not drawn until it settles. */
+  ready: (arms: Object3D) => Promise<void> = () => Promise.resolve(),
 ): FirstPersonArms {
   const scene = new THREE.Scene();
   scene.name = 'first-person';
@@ -227,14 +229,21 @@ export function createFirstPersonArms(
         holder.name = `arms-${player}`;
         holder.add(model);
         holder.visible = false;
-        scene.add(holder);
         const arms: Arms = {
           url, model, holder, eye, weapons, chain, ball: null, weaponRoot: model.getObjectByName(weaponRootBone),
           mixer: new THREE.AnimationMixer(model), anchors: new Map(), actions: new Map(), playing: new Set(),
         };
         showWeapon(weapons, 'none');
         hangBall(arms);
-        if (had) forget(had);
+        await ready(holder);
+        if (disposed) {
+          releaseModel(THREE, scene, model);
+          return false;
+        }
+        // Others of theirs may have come meanwhile
+        const older = kept.get(player);
+        if (older) forget(older);
+        scene.add(holder);
         kept.delete(player);
         kept.set(player, arms);
         // The players looked through longest ago go first

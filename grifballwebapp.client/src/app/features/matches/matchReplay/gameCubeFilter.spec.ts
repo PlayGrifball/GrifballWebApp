@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CUBE_FILTER_FRAGMENT, CUBE_LEVEL_GLSL, CUBE_LEVELS, CUBE_SAMPLES, CUBE_SIZE, CUBE_SOLID_ANGLE, cubeFilter, gameFilteredCube, levelRoughness } from './gameCubeFilter';
+import { CUBE_FILTER_FRAGMENT, CUBE_LEVEL_GLSL, CUBE_LEVELS, CUBE_SAMPLES, CUBE_SIZE, CUBE_SOLID_ANGLE, cubeFilter, filteredCubeInSteps, gameFilteredCube, levelRoughness } from './gameCubeFilter';
 
 /** A renderer that draws nothing and tells what it was asked to: the target, face, level, viewport and, for the filter, the roughness. */
 function recorder(fails = false) {
@@ -58,6 +58,26 @@ describe('the game\'s cubemap filter', () => {
     const freed = spyOn(filtered[0].target, 'dispose').and.callThrough();
     made.dispose();
     expect(freed).toHaveBeenCalledTimes(1);
+  });
+
+  it('draws a face each time it is asked and then all levels, and frees what is half drawn', () => {
+    const { draws, use } = recorder(), view = { position: [0, 0, 0], near: 0.1, far: 10 } as const, freed = spyOn(THREE.WebGLCubeRenderTarget.prototype, 'dispose').and.callThrough();
+    const made = filteredCubeInSteps(THREE, use, new THREE.Scene(), view), counts: [boolean, number][] = [];
+    expect(draws).toEqual([]);
+
+    for (let step = 0; step < 8; step++) counts.push([made.step(), draws.length]);
+
+    expect(counts).toEqual([[true, 1], [true, 2], [true, 3], [true, 4], [true, 5], [true, 6], [false, 6 + 6 * CUBE_LEVELS], [false, 6 + 6 * CUBE_LEVELS]]);
+    // The picture it was blurred from goes with the last step, the cubemap when it is let go of
+    expect(freed).toHaveBeenCalledTimes(1);
+    made.dispose();
+    expect(freed).toHaveBeenCalledTimes(2);
+
+    const half = filteredCubeInSteps(THREE, use, new THREE.Scene(), view);
+    half.step();
+    half.dispose();
+    expect(freed).toHaveBeenCalledTimes(4);
+    expect(half.step()).toBeFalse();
   });
 
   it('has each face worked out for its own camera before it is drawn, whatever that draws into', () => {

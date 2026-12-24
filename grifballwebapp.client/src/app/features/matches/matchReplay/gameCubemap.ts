@@ -150,6 +150,8 @@ export function gameCubemapMesh(THREE: Three, cubemap: GameCubemap, picture: Tex
 /** A surroundings picture, as the graphics make one. */
 export interface Surroundings {
   readonly texture: Texture;
+  /** Draws the next of one that is drawn a step at a time (gameCubeFilter.ts); false after its last. */
+  step?(): boolean;
   dispose(): void;
 }
 

@@ -48,6 +48,8 @@ export function meterPanes(THREE: Three, luminance: string, metered: (fragment: 
     // Shared, not copied: they change as it is drawn
     if (glows) pane.uniforms = {};
     const twin = pane.clone() as Pane;
+    // clone() starts from the material type's own defines: what was put on this one since (USE_CSM) would be lost, and its shaders made again once it has it
+    if (pane.defines) twin.defines = { ...pane.defines };
     if (glows) {
       pane.uniforms = twin.uniforms = kept;
       twin.fragmentShader = glowingPane(pane.fragmentShader, luminance);

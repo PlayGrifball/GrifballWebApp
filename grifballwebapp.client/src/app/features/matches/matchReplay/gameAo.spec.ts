@@ -201,7 +201,7 @@ describe('gameAo', () => {
   it('has what is mirrored on the screen worked out from its pictures for each frame, and none of it for a cubemap\'s face', () => {
     const { renderer, drawn } = fakeRenderer();
     const scene = new THREE.Scene(), ao = gameAo(THREE, renderer), camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.2, 500);
-    const mirrors = { draw: jasmine.createSpy('draw'), leave: jasmine.createSpy('leave'), dispose: jasmine.createSpy('dispose') };
+    const mirrors = { draw: jasmine.createSpy('draw'), leave: jasmine.createSpy('leave'), looks: new THREE.Group(), dispose: jasmine.createSpy('dispose') };
     ao.mirror(mirrors);
 
     ao.draw(scene, camera);
