@@ -11,6 +11,8 @@
  *   cross of five and the square of nine, three times as wide where nothing moves), the flicker's rule, and how much the
  *   new frame counts: 1 where there is no history, then 1/2, 1/3 .. down to 0.1, and up at once by 30 times what the
  *   history had to be changed to lie in its box;
+ * - what the effects cover (gameEffectMask.ts): their mask m makes the new frame count 0.1 + 0.9 m there, a frame after
+ *   them too, without the two rules before, and the pixel is taken (1 - m) of the way aside;
  * - what is refused: a place outside the last frame, and one where something nearer stood before (shbc 1163306466 makes
  *   the depth and carries a near edge's movement one pixel out).
  * INFERRED: the picture it works on is the GRADED one, in PQ, after the bloom, the shoulder and the grade table, not the
@@ -19,6 +21,8 @@
  * OURS: how far a pixel moved is worked out from the depth and the camera, and for a player from the way their figure
  * went, as there is no picture of the movement here; the depth's near plane is this camera's.
  */
+import { DEPTH_GLSL, flatCamera } from './gameDepth';
+
 type Three = typeof import('three');
 type Texture = InstanceType<Three['Texture']>;
 type PerspectiveCamera = InstanceType<Three['PerspectiveCamera']>;
@@ -36,12 +40,13 @@ export const RESOLVE = /* glsl */ `
 layout(location = 0) out vec4 shown;
 layout(location = 1) out vec4 kept;
 varying vec2 vUv;
-uniform sampler2D frame, before, beforeDepth, depthMap, armsMap;
+${DEPTH_GLSL}
+uniform sampler2D frame, before, beforeDepth, depthMap, armsMap, maskMap;
 uniform vec2 size, jitter, range;
 uniform mat4 toWorld, wasSeen, isSeen;
 uniform vec4 moversNow[${MOVERS}], moversWas[${MOVERS}];
 uniform int movers;
-uniform float fresh, arms;
+uniform float fresh, arms, masked;
 float luma(vec3 c) { return dot(c, vec3(0.3086, 0.6094, 0.082)); }
 ivec2 inside(ivec2 p) { return clamp(p, ivec2(0), ivec2(size) - 1); }
 vec3 at(ivec2 p) { return texelFetch(frame, inside(p), 0).rgb; }
@@ -49,10 +54,10 @@ vec3 turned(vec3 v, float yaw) { float c = cos(yaw), s = sin(yaw); return vec3(c
 // How near: 1 at the camera's near plane, 0 far off (the game's reversed depth)
 float nearness(float away) { return range.x / max(away, range.x); }
 float drawnDepth(ivec2 p) { return texelFetch(depthMap, inside(p), 0).x; }
-float nearAt(ivec2 p) { return nearness(range.x * range.y / (range.y - drawnDepth(p) * (range.y - range.x))); }
+float nearAt(ivec2 p) { return mix(range.x / range.y, 1.0, abs(DEPTH_FAR - drawnDepth(p))); }
 // What is at a pixel, moved since the frame before: pixels across and up, how near it was, and 1 when it has no before
 vec4 movement(ivec2 p) {
-  vec4 place = toWorld * vec4(vec3((vec2(p) + 0.5) / size, drawnDepth(p)) * 2.0 - 1.0, 1.0);
+  vec4 place = toWorld * vec4((vec2(p) + 0.5) / size * 2.0 - 1.0, DEPTH_IN_CLIP(drawnDepth(p)), 1.0);
   place.xyz /= place.w;
   vec3 was = place.xyz;
   float lost = 0.0;
@@ -70,7 +75,11 @@ vec4 movement(ivec2 p) {
   return vec4((seenWas.xy / seenWas.w - seenNow.xy / seenNow.w) * 0.5 * size, nearness(seenWas.w), lost);
 }
 void main() {
-  vec2 spot = vUv * size - jitter;
+  ivec2 here = ivec2(gl_FragCoord.xy);
+  bool onArms = arms > 0.5 && !DEPTH_EMPTY(texelFetch(armsMap, here, 0).x);
+  // Where an effect lies on the picture the frames before count for less, and the pixel is taken where it was drawn
+  float mask = masked > 0.5 && !onArms ? texelFetch(maskMap, here, 0).r : 0.0;
+  vec2 spot = vUv * size - (1.0 - mask) * jitter;
   ivec2 p = ivec2(floor(spot));
   vec2 f = spot - vec2(p);
   vec3 c = at(p), n = at(p + ivec2(0, 1)), s = at(p - ivec2(0, 1)), e = at(p + ivec2(1, 0)), w = at(p - ivec2(1, 0));
@@ -92,12 +101,12 @@ void main() {
     if (apart > 0.3) keep = nearest;
   }
   // The arms before the camera go with it
-  if (arms > 0.5 && texelFetch(armsMap, inside(p), 0).x < 1.0) { moved = vec4(0.0); since = 0.0; nearest = keep = 1.0; }
-  kept = vec4(sqrt(keep), 0.0, 0.0, 1.0);
+  if (onArms) { moved = vec4(0.0); since = 0.0; nearest = keep = 1.0; }
+  kept = vec4(sqrt(keep), mask, 0.0, 1.0);
   vec2 from = vUv + moved.xy / size, step1 = 1.0 / size;
   float speed = max(abs(moved.x), abs(moved.y));
   bool lost = fresh > 0.5 || moved.w > 0.5 || max(abs(from.x - 0.5), abs(from.y - 0.5)) > 0.5
-    || texture2D(beforeDepth, from).x + since - sqrt(nearest) > ${TEMPORAL.depth} * sqrt(nearest) + 1.0 / 1024.0;
+    || mask == 0.0 && texture2D(beforeDepth, from).x + since - sqrt(nearest) > ${TEMPORAL.depth} * sqrt(nearest) + 1.0 / 1024.0;
   float weight = 1.0;
   vec3 held = vec3(0.0);
   if (!lost) {
@@ -123,7 +132,8 @@ void main() {
     held = mix(clamp(sharp, middle - reach, middle + reach), clamp(sharp, middle9 - reach9, middle9 + reach9), 0.6);
     // How much the new frame counts: as one more of the frames held so far, and more where they were wrong
     vec3 wrong = abs(held - sharp);
-    weight = max(clamp(${TEMPORAL.clipped.toFixed(1)} * max(wrong.r, max(wrong.g, wrong.b)) + ${TEMPORAL.blend}, 0.0, 1.0), last.a / (1.0 + last.a));
+    float covered = max(mask, texture2D(beforeDepth, from).y);
+    weight = covered > 0.0 ? mix(${TEMPORAL.blend}, 1.0, covered) : max(clamp(${TEMPORAL.clipped.toFixed(1)} * max(wrong.r, max(wrong.g, wrong.b)) + ${TEMPORAL.blend}, 0.0, 1.0), last.a / (1.0 + last.a));
     if (weight < 1.0) weight *= 1.0 - clamp(flicker * (1.0 + 0.035 * speed), 0.0, 1.0);
   }
   vec3 now = c;
@@ -138,19 +148,19 @@ export interface TemporalRenderer { setRenderTarget(target: unknown): void, getR
 /** Something that moves on its own: where it is (the scene's axes) and its turn about the upright. */
 export interface Mover { readonly position: { x: number, y: number, z: number }, readonly yaw: number }
 
-/** `depth` is the solid pieces' depth and `arms` the arms' (drawn over the court with a depth of their own), both drawn aside as the frame is. */
-export function gameTemporal(THREE: Three, renderer: TemporalRenderer, depth: Texture, arms: Texture | null) {
-  /** What is shown, with how much its last frame counted (alpha), and how near what is there is. */
+/** `depth` is the solid pieces' depth and `arms` the arms' (drawn over the court with a depth of their own), both drawn aside as the frame is; `mask` where effects lie on it (gameEffectMask.ts). */
+export function gameTemporal(THREE: Three, renderer: TemporalRenderer, depth: Texture, arms: Texture | null, mask: Texture | null = null) {
+  /** What is shown, with how much its last frame counted (alpha), how near what is there is, and the effects' mask. */
   const made = () => {
     const target = new THREE.WebGLRenderTarget(1, 1, { count: 2, type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
-    target.textures[1].format = THREE.RedFormat;
+    target.textures[1].format = THREE.RGFormat;
     return target;
   };
   let shown = made(), last = made();
   const vectors = () => Array.from({ length: MOVERS }, () => new THREE.Vector4());
   const uniforms = {
     frame: { value: null as Texture | null }, before: { value: null as Texture | null }, beforeDepth: { value: null as Texture | null },
-    depthMap: { value: depth }, armsMap: { value: arms }, arms: { value: 0 }, range: { value: new THREE.Vector2(0.1, 1000) },
+    depthMap: { value: depth }, armsMap: { value: arms }, arms: { value: 0 }, maskMap: { value: mask }, masked: { value: mask ? 1 : 0 }, range: { value: new THREE.Vector2(0.1, 1000) },
     size: { value: new THREE.Vector2(1, 1) }, jitter: { value: new THREE.Vector2() },
     toWorld: { value: new THREE.Matrix4() }, wasSeen: { value: new THREE.Matrix4() }, isSeen: { value: new THREE.Matrix4() },
     moversNow: { value: vectors() }, moversWas: { value: vectors() }, movers: { value: 0 }, fresh: { value: 1 },
@@ -161,7 +171,7 @@ export function gameTemporal(THREE: Three, renderer: TemporalRenderer, depth: Te
   const screen = new THREE.Scene();
   screen.name = 'game-temporal';
   screen.add(quad);
-  const flat = new THREE.Camera();
+  const flat = flatCamera(THREE);
   const straight = new THREE.Matrix4(), straightBack = new THREE.Matrix4(), place = new THREE.Vector3(), way = new THREE.Vector3(), placeWas = new THREE.Vector3(Infinity), wayWas = new THREE.Vector3();
   let turn = 0;
   let was = new Map<unknown, InstanceType<Three['Vector4']>>();

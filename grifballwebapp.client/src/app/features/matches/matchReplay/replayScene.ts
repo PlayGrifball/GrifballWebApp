@@ -5,6 +5,7 @@ import { asLevelSky, gameSkyMesh, readGameSky, SkyRenderer, sunInScene } from '.
 import { holdCourtGlow } from './gameGlow';
 import { gameScoreboard, ScoreboardView } from './gameScoreboard';
 import { canBloom } from './gameBloom';
+import { reverseDepth } from './gameDepth';
 import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, readGameDisplay } from './gameDisplay';
 import { gameBeams, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
@@ -18,6 +19,7 @@ import { frameView } from './gameFrameView';
 import { canKeepShadows, castHidden, castMoving, HIDDEN_LAYER, keepShadows, KeptShadows, SHADOW_BIAS_TEXELS, texelOf } from './gameShadowKeep';
 import { joinShader } from './shaderPatch';
 import { applyGameRocks } from './gameRocks';
+import { withGameNormals } from './gameNormals';
 import { fogTheSky, GAME_FOG_ACTIVE, gameFogUniforms, readGameFog, withGameFog } from './gameFog';
 import { gameStarsMesh, readGameStars, starsThroughFog, starsView } from './gameStars';
 import { gameNebulaMesh, readGameNebula } from './gameNebula';
@@ -25,6 +27,7 @@ import { gameFilteredCube } from './gameCubeFilter';
 import { gameCubemapUniforms, globalSurroundings, readGameCubemap, showCubemap, Surroundings, withGameCubemap } from './gameCubemap';
 import { gameCloudUniforms, readGameCloudShadows, withGameCloudShadows } from './gameCloudShadows';
 import { gameStream, readGameStream } from './gameStream';
+import { GameEffectMask, gameEffectMask, MaskRenderer } from './gameEffectMask';
 import { GameTemporal, gameTemporal, TemporalRenderer } from './gameTemporal';
 import { AoRenderer, GameAo, gameAo, unshadedLayers } from './gameAo';
 import { gameProbes, gameProbeUniforms, readGameLightProbes } from './gameProbes';
@@ -262,7 +265,7 @@ export const createReplayScene = async (
   colors: HudColors,
   lost: () => void,
   log: Pick<AppLog, 'warn' | 'info'>,
-  graphics: SceneGraphicsFactory = webglGraphics,
+  graphics: SceneGraphicsFactory = (three, canvas) => webglGraphics(three, canvas, !onPhone()),
 ): Promise<ReplayScene> => {
   const [THREE, { GLTFLoader }, { OrbitControls }, { MeshoptDecoder }, { CSM }] = await Promise.all([
     import('three'),
@@ -304,6 +307,8 @@ export const createReplayScene = async (
   let display: GameDisplayPass | null = null;
   /** The game's contact shading, with the game's sky (null without it). */
   let occlusion: GameAo | null = null;
+  /** Whether a court's light probes are still being unpacked: what its cubemaps are lit by. */
+  let unpacking = false;
   /** The court's depth, drawn before the court is lit, with the game's sky (null without it). */
   let first: DepthFirst | null = null;
   /** The copies of the real court's far pieces, of which only those in the view are drawn (null without a real court). */
@@ -312,12 +317,14 @@ export const createReplayScene = async (
   let stillCourt: Object3D | null = null;
   /** What is still coming with a court that its shaders depend on: the map's light probes, the light of the level's cubemap. */
   let coming: Promise<void>[] = [];
-  /** Whether a court's shaders are being made: the last picture stands meanwhile. */
-  let making = false;
+  /** The court (its turn) whose shaders are being made: the last picture stands meanwhile. */
+  let making: number | null = null;
   /** A court with its water as the game's shader draws it (gameWater.ts): its contact shading, then its frame. Null without. */
-  let water: { shade: () => void, draw: () => void } | null = null;
+  let water: { waters: ReadonlySet<Object3D>, shade: () => void, draw: () => void } | null = null;
   /** The game's temporal antialiasing, with the game's display where the renderer can keep its pictures. Null: four samples a pixel. */
   let temporal: GameTemporal | null = null;
+  /** Where the court's effects lie on the picture, for it. */
+  let effectMask: GameEffectMask | null = null;
 
   const { minX, minY, maxX, maxY } = replay.bounds;
   const [left, , near] = toScene(replay, minX, minY, null);
@@ -328,6 +335,8 @@ export const createReplayScene = async (
   const span = Math.max(length, depth);
 
   const camera = new THREE.PerspectiveCamera(45, 1, 0.2, span * 8);
+  const reversed = (renderer as { capabilities?: { reversedDepthBuffer?: boolean } }).capabilities?.reversedDepthBuffer === true;
+  reverseDepth(camera, reversed);
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.target.copy(center);
@@ -351,6 +360,8 @@ export const createReplayScene = async (
     // A whole map has a couple of hundred pictures: at the size they come in they are hundreds of megabytes of
     // graphics memory, more than a phone has
     await shrinkTextures(THREE, gltf.scene, onPhone() ? courtTextureOnPhone : courtTexture, log);
+    // A piece scaled more along one axis than another is lit as the game lights it
+    withGameNormals(gltf.scene);
     // The file's glow is in the game's units (gameGlow.ts): drawn so through the game's display alone, else held to
     // its own colors, before the coatings read their zones
     const throughGame = !onPhone() && readGameDisplay(gltf.scene.userData['environment']) !== null;
@@ -647,10 +658,12 @@ export const createReplayScene = async (
     const nothing = new THREE.Scene(), unseen = new THREE.WebGLRenderTarget(1, 1), before = renderer.getRenderTarget();
     renderer.setRenderTarget(unseen);
     occlusion?.draw(nothing, camera);
-    display?.begin(nothing, camera);
+    display?.begin();
     const smoothing = temporal;
     // What it holds over is dropped at the first frame: that one is of another size
     display?.end(smoothing ? graded => smoothing.resolve(graded, []) : undefined);
+    // An empty picture is black: the camera would open up for it
+    display?.meter?.restart();
     renderer.setRenderTarget(before);
     unseen.dispose();
     // The last pass is drawn on the canvas, by a shader for the canvas: made without drawing there
@@ -659,7 +672,8 @@ export const createReplayScene = async (
   /** Has the shaders of what is under `root` (the whole scene without one) made in the background, joined to all they are to be joined to. */
   const makeShaders = async (root: Object3D = view.scene) => {
     if (cascades) joinNewcomers(cascades, root);
-    occlusion?.join(root);
+    occlusion?.join(root, water?.waters);
+    display?.meter?.join(root);
     await compileAhead(renderer, root, camera, view.scene, display?.target ?? null, () => disposed);
   };
   /**
@@ -671,6 +685,7 @@ export const createReplayScene = async (
     if (temporal) {
       const { x, y } = (renderer as unknown as DisplayRenderer).getDrawingBufferSize(drawingSize);
       temporal.aside(camera, x, y);
+      effectMask?.resize(x, y);
     }
     if (water) water.shade();
     else occlusion?.draw(view.scene, camera);
@@ -678,6 +693,8 @@ export const createReplayScene = async (
     const lit = () => (water ? water.draw() : renderer.render(view.scene, camera));
     if (first) first.draw(view.scene, camera, lit);
     else lit();
+    // Before the arms, which clear the court's depth
+    effectMask?.draw(camera);
   };
   /** Puts everything in its place. The real court stands still, 1,400 pieces of it: only what the look adds to it moves. */
   const placeAll = () => {
@@ -700,7 +717,7 @@ export const createReplayScene = async (
     renderer.autoClear = clearing;
   };
   const frame = () => {
-    if (making) return;
+    if (making === courtTurn) return;
     const now = performance.now();
     // A stalled frame (a hidden tab) does not fling the camera
     const seconds = Math.min((now - drawn) / 1000, 0.1);
@@ -739,7 +756,7 @@ export const createReplayScene = async (
       display?.end(graded => smoothing.resolve(graded, going, armed));
       drawTags();
     } else display?.end();
-    if (mirrored && !mirrored.drawn && ++mirrored.frames > VOLUME_AFTER_FRAMES) drawVolume(mirrored);
+    if (mirrored && !mirrored.drawn && ++mirrored.frames > VOLUME_AFTER_FRAMES && !unpacking) drawVolume(mirrored);
   };
   const resizer = new ResizeObserver(resize);
   resizer.observe(canvas);
@@ -1008,6 +1025,20 @@ export const createReplayScene = async (
   });
   /** Bumped when the real court is no longer wanted, so one still being loaded is let go of when it arrives. */
   let courtTurn = 0;
+  /** Makes the court's shaders and passes ready before it is drawn, once what they depend on has come: for one that went meanwhile, nothing. */
+  const makeReady = async (turn: number) => {
+    making = turn;
+    try {
+      // (the cubemap is drawn once it has come, which would wait for every shader being made)
+      await Promise.all(coming);
+      if (disposed || turn !== courtTurn) return;
+      await rehearse();
+      await makeShaders();
+    } finally {
+      // (another court's may be being made since)
+      if (making === turn) making = null;
+    }
+  };
   let outlinesOn = true;
 
   /** Puts the ball with its carrier: in the hand the game's clips hold it in, or without them (or the bone) held out ahead. */
@@ -1213,26 +1244,41 @@ export const createReplayScene = async (
   };
 
   /**
+   * How the contact shading's picture and the light probes in it are for the court's cubemaps: worked out for each face of
+   * a baked map's, which are lit as its frames are; left out of another's (the picture is of the view, not of the face).
+   */
+  const lightCubemaps = (mirror: NonNullable<typeof mirrored>) => {
+    const shading = occlusion;
+    if (!shading) return { lightFace: {}, giveBack: () => { /* Nothing was taken */ } };
+    if (mirror.baked && shading.lit()) return { lightFace: { beforeFace: (from: InstanceType<Three['PerspectiveCamera']>, side: number) => shading.draw(scene, from, side) }, giveBack: () => { /* The next frame draws its own */ } };
+    const picture = shading.uniforms.gameAoMap, shaded = picture.value, unshaded = unshadedLayers(THREE);
+    picture.value = unshaded;
+    return { lightFace: {}, giveBack: () => {
+      picture.value = shaded;
+      unshaded.dispose();
+    } };
+  };
+
+  /**
    * The reflection volume's cubemap, drawn once from the volume's place (gameReflectionVolume.ts): the court and its
-   * sky as they are lit, without what moves, the screen's contact shading (a picture of the view, not of this drawing)
-   * or a second drawing of the sun's shadow maps. The sky alone stays mirrored when it cannot be drawn.
+   * sky as they are lit, without what moves or
+   * a second drawing of the sun's shadow maps. The screen's contact shading, a picture of the view, is left out: a baked
+   * map's has its own for each face (gameBakedMirrors.ts). The sky alone stays mirrored when it cannot be drawn.
    */
   const drawVolume = (mirror: NonNullable<typeof mirrored>) => {
     mirror.drawn = true;
     copies?.all();
-    const shade = occlusion?.uniforms.gameAoMap, shaded = shade?.value;
     // Both fogs: the atmospheric one's strength and the volumetric one's density. The game's own capture has them
     const fogs = fogging && !GAME_VOLUME_FOG && !mirror.baked ? [fogging.uniforms['gameFogB'], fogging.uniforms['gameFogVolume']].flatMap(u => (u ? [u.value as { x: number }] : [])) : [];
     const fogged = fogs.map(fog => fog.x), reflections = scene.environmentIntensity;
     const shadows = (drawing.renderer as unknown as { shadowMap?: { autoUpdate: boolean } }).shadowMap, updating = shadows?.autoUpdate;
-    const unshaded = unshadedLayers(THREE);
+    const { lightFace, giveBack } = lightCubemaps(mirror);
     const drawnFrom = (position: [number, number, number]) => {
-      const cubemap = withTheCourtAlone(scene, new Set([mirror.court, mirror.sky]), () => drawing.environmentOf!(scene, { position, near: camera.near, far: camera.far, drawnBy: gameFilteredCube }));
+      const cubemap = withTheCourtAlone(scene, new Set([mirror.court, mirror.sky]), () => drawing.environmentOf!(scene, { position, near: camera.near, far: camera.far, drawnBy: gameFilteredCube, ...lightFace }));
       mirror.made.push(cubemap);
       return cubemap.texture;
     };
     try {
-      if (shade) shade.value = unshaded;
       for (const fog of fogs) fog.x = 0;
       if (shadows) shadows.autoUpdate = false;
       // Nothing in the game's capture mirrors anything (gameBakedMirrors.ts)
@@ -1245,10 +1291,9 @@ export const createReplayScene = async (
       log.warn('The court\'s reflection volume could not be drawn: it mirrors the sky alone', error);
     } finally {
       scene.environmentIntensity = reflections;
-      if (shade) shade.value = shaded;
       fogs.forEach((fog, index) => { fog.x = fogged[index]; });
       if (shadows && updating !== undefined) shadows.autoUpdate = updating;
-      unshaded.dispose();
+      giveBack();
     }
   };
 
@@ -1274,10 +1319,10 @@ export const createReplayScene = async (
     const beams = effect ? gameBeams(THREE, effect, load, undefined, 1, fog) : null;
     if (beams) model.add(beams.group);
     const placedEffects = readGameEffects(environment);
-    const effects = placedEffects ? gameEffects(THREE, placedEffects, load, undefined, 1) : null;
+    const effects = placedEffects ? gameEffects(THREE, placedEffects, load, undefined, 1, fog) : null;
     if (effects) model.add(effects.group);
     const placedStream = readGameStream(environment);
-    const stream = placedStream ? gameStream(THREE, placedStream, load, undefined, 1) : null;
+    const stream = placedStream ? gameStream(THREE, placedStream, load, undefined, 1, fog) : null;
     if (stream) model.add(stream.group);
     const teamBanners = readGameBanners(environment);
     const banners = teamBanners ? gameBanners(THREE, teamBanners, model, load) : null;
@@ -1315,7 +1360,10 @@ export const createReplayScene = async (
     for (const ready of [...joined, shading?.ready]) for (const material of far.materials) ready?.add(material);
     const shade = gameAo(THREE, renderer);
     occlusion = shade;
-    const smoothing = pass.composite ? gameTemporal(THREE, renderer as unknown as TemporalRenderer, shade.depth, pass.target.depthTexture) : null;
+    const aside = pass.target.depthTexture;
+    const mask = pass.composite && aside ? gameEffectMask(THREE, renderer as unknown as MaskRenderer, model, aside, pass.exposed) : null;
+    effectMask = mask;
+    const smoothing = pass.composite ? gameTemporal(THREE, renderer as unknown as TemporalRenderer, shade.depth, aside, mask?.texture) : null;
     temporal = smoothing;
     if (smoothing) for (const { tag } of actors.values()) tag.layers.set(TAG_LAYER);
     lightByProbes(model.userData['environment'], shade);
@@ -1324,6 +1372,7 @@ export const createReplayScene = async (
     const lake = settings ? gameWater(THREE, drawing.renderer as unknown as WaterRenderer, model, settings) : null;
     lake?.ready.catch((error: unknown) => log.warn('The water\'s pictures could not be read: it is drawn without its waves', error));
     const wet = lake && {
+      waters: lake.waters,
       shade: () => lake.without(() => shade.draw(view.scene, camera)),
       draw: () => lake.draw(view.scene, camera, { get color() { return pass.seen(); }, depth: shade.depth, width: pass.target.width, height: pass.target.height }),
     };
@@ -1346,6 +1395,8 @@ export const createReplayScene = async (
       shade.dispose();
       if (smoothing) {
         smoothing.dispose();
+        mask?.dispose();
+        if (effectMask === mask) effectMask = null;
         temporal = null;
         for (const { tag } of actors.values()) tag.layers.set(0);
       }
@@ -1357,6 +1408,7 @@ export const createReplayScene = async (
   const lightByProbes = (environment: unknown, shade: GameAo) => {
     const probes = readGameLightProbes(environment);
     if (!probes) return;
+    unpacking = true;
     const unpacked = gameProbeUniforms(THREE, probes, replay.floor * metersPerFoot).then(uniforms => {
       if (!uniforms) {
         log.warn('The map\'s light probes are not as long as their count says: the court keeps the sky\'s light without them');
@@ -1366,7 +1418,7 @@ export const createReplayScene = async (
       // The court may have gone while they were unpacked
       if (occlusion === shade) shade.light(lit);
       else lit.dispose();
-    }).catch((error: unknown) => log.warn('The map\'s light probes could not be read: the court keeps the sky\'s light without them', error));
+    }).catch((error: unknown) => log.warn('The map\'s light probes could not be read: the court keeps the sky\'s light without them', error)).finally(() => { unpacking = false; });
     coming.push(unpacked);
   };
 
@@ -1397,6 +1449,11 @@ export const createReplayScene = async (
       shadowMapSize: SHADOW_MAP_SIZE, lightDirection: toward, lightIntensity: sun.intensity,
       lightMargin: span * SHADOW_SUN_SPANS, lightFar: span * SHADOW_SUN_SPANS * 2,
     });
+    if (reversed) {
+      // Its corners of the view are where the depth is 1 and 0, not -1 and 1: three.js's cascades are not told
+      Object.assign(csm.mainFrustum, { zNear: 1, zFar: 0 });
+      csm.updateFrustums();
+    }
     for (const light of csm.lights) {
       light.color.copy(sun.color);
       light.shadow.normalBias = 0.05;
@@ -1782,15 +1839,7 @@ export const createReplayScene = async (
         const floorAt = heights.length > 0 ? Math.max(...heights) : 0;
         for (const mark of lying) mark.part.position.y = mark.over + (mark.atFeet ? ringLift : floorAt);
         showAgain();
-        making = true;
-        try {
-          // (the cubemap is drawn once it has come, which would wait for every shader being made)
-          await Promise.all(coming);
-          await rehearse();
-          await makeShaders();
-        } finally {
-          making = false;
-        }
+        await makeReady(turn);
         // Another came, or this one went, while they were made: it was let go of with its scene
         if (disposed || turn !== courtTurn) return false;
         if (!courtLogged) log.info('The theater shows the real court', undefined, facts());

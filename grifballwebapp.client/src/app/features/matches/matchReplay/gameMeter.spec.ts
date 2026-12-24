@@ -188,6 +188,31 @@ describe('gameMeter', () => {
     meter.dispose();
   });
 
+  it('starts anew after a drawing with nothing in it, whose reading may still come', async () => {
+    const waiting: (() => void)[] = [], step = { now: 0 };
+    const { exposed, meter, frame } = await metering((_t, _x, _y, _w, _h, buffer) => new Promise(resolve => waiting.push(() => { buffer.fill(step.now); resolve(buffer); })));
+    const next = async () => {
+      waiting.pop()!();
+      await arrive();
+    };
+
+    // Black: the camera opens up for it
+    await frame();
+    await next();
+    expect(meter.eased.value).toBeGreaterThan(0.5);
+    await frame();
+    meter.restart();
+    expect([meter.eased.value, exposed.value]).toEqual([-1, 0.5]);
+    await next();
+    expect(meter.eased.value).toBe(-1);
+    // The first light picture is taken at once, as at the start
+    step.now = 63;
+    await frame();
+    await next();
+    expect(meter.eased.value).toBe(-1);
+    meter.dispose();
+  });
+
   it('stays at the range\'s minimum when the light cannot be read, and asks no more', async () => {
     for (const read of [undefined, () => Promise.reject(new Error('lost'))]) {
       const { exposed, renderer, frame } = await metering(read);

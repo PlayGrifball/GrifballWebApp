@@ -85,7 +85,7 @@ describe('gameDepthFirst', () => {
     const shown = piece();
     scene.add(shown);
     said.length = 0;
-    depthFirst(THREE, renderer, scene)!.draw(camera, () => undefined);
+    depthFirst(THREE, renderer, scene)!.draw(seenOf(shown), camera, () => undefined);
     expect((said[0] as { seen: unknown }).seen).toEqual([shown]);
     // A renderer without shadow maps
     const bare = { autoClear: true, render: jasmine.createSpy('render') };

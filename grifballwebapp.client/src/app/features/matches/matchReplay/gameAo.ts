@@ -51,6 +51,7 @@
  * normals are the pieces' own (no normal maps); see-through and cut-out pieces neither shade nor are shaded (the
  * game's are drawn after its lighting too).
  */
+import { DEPTH_GLSL, flatCamera } from './gameDepth';
 import { PROBE_LIGHT } from './gameAmbient';
 import { GameProbes } from './gameProbes';
 import { joinShader } from './shaderPatch';
@@ -114,6 +115,7 @@ void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 export const OCCLUSION = /* glsl */ `
 precision highp float;
 varying vec2 vUv;
+${DEPTH_GLSL}
 uniform sampler2D depthMap, normalMap;
 uniform mat4 inverseProjection;
 uniform vec2 size;      // of the picture, in pixels
@@ -121,7 +123,7 @@ uniform vec2 steps, falloff, limits, depths;
 uniform float jitter, unit;
 const float HALF_PI = 1.57079637, PI = 3.14159274;
 vec3 viewAt(vec2 uv) {
-  vec4 v = inverseProjection * vec4(uv * 2.0 - 1.0, texture2D(depthMap, uv).r * 2.0 - 1.0, 1.0);
+  vec4 v = inverseProjection * vec4(uv * 2.0 - 1.0, DEPTH_IN_CLIP(texture2D(depthMap, uv).r), 1.0);
   return v.xyz / v.w;
 }
 float arcCosine(float x) {
@@ -163,7 +165,7 @@ float ordered(vec2 p) {
 }
 void main() {
   float depth = texture2D(depthMap, vUv).r;
-  if (depth >= 1.0) { gl_FragColor = vec4(1.0, 0.0, 0.0, 1.0); return; }
+  if (DEPTH_EMPTY(depth)) { gl_FragColor = vec4(1.0, 0.0, 0.0, 1.0); return; }
   vec3 P = viewAt(vUv);
   vec3 stored = texture2D(normalMap, vUv).rgb;
   vec3 n = stored * 2.0 - 1.0;
@@ -187,14 +189,15 @@ void main() {
 export const joinLayers = (finest: boolean): string => /* glsl */ `
 precision highp float;
 varying vec2 vUv;
+${DEPTH_GLSL}
 uniform sampler2D coarse, ${finest ? 'depthMap' : 'fine'};
 uniform vec2 coarseSize;
 uniform float apart;   // how far apart two depths of one surface may lie, of the depth
 ${finest ? 'uniform mat4 inverseProjection;\nuniform float power;' : ''}
 void main() {
   ${finest ? `float at = texture2D(depthMap, vUv).r;
-  vec4 view = inverseProjection * vec4(vUv * 2.0 - 1.0, at * 2.0 - 1.0, 1.0);
-  vec2 own = vec2(1.0, at >= 1.0 ? 0.0 : - view.z / view.w);` : 'vec2 own = texture2D(fine, vUv).rg;'}
+  vec4 view = inverseProjection * vec4(vUv * 2.0 - 1.0, DEPTH_IN_CLIP(at), 1.0);
+  vec2 own = vec2(1.0, DEPTH_EMPTY(at) ? 0.0 : - view.z / view.w);` : 'vec2 own = texture2D(fine, vUv).rg;'}
   float seen = 1.0;
   if (own.g > 0.0) {
     vec2 place = vUv * coarseSize - 0.5, mid = floor(place + 0.5);
@@ -304,7 +307,7 @@ export function unshadedLayers(THREE: Three) {
  * the scene read it (a material that comes later too: each is joined once, after its own shader).
  */
 export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables = AO_TUNABLES) {
-  const depth = new THREE.DepthTexture(1, 1);
+  const depth = new THREE.DepthTexture(1, 1, THREE.FloatType);
   const pieces = new THREE.WebGLRenderTarget(1, 1, { depthTexture: depth, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   const picture = () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
   // Its layers: the occlusion, and the light probes' light
@@ -350,7 +353,7 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
   const screen = new THREE.Scene();
   screen.name = 'game-ao';
   screen.add(quad);
-  const flat = new THREE.Camera();
+  const flat = flatCamera(THREE);
   /** What the lit materials read: the occlusion's picture, one pixel of it, the lights' shares. */
   const uniforms = {
     gameAoMap: { value: shaded.texture as unknown },
@@ -395,28 +398,33 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
     return true;
   };
 
+  /** Every picture as big as what is drawn. */
+  const fit = (width: number, height: number) => {
+    if (pieces.width === width && pieces.height === height) return;
+    pieces.setSize(width, height);
+    shaded.setSize(width, height, 2);
+    for (const [i, layer] of layers.entries()) {
+      layer.size.value.set(Math.ceil(width / layerPixels(i)), Math.ceil(height / layerPixels(i)));
+      for (const target of new Set([layer.alone, layer.joined])) target.setSize(layer.size.value.x, layer.size.value.y);
+    }
+    blank = false;
+    uniforms.gameAoTexel.value.set(1 / width, 1 / height);
+  };
+
   return {
     uniforms,
-    /** Joins all there is under `root` now, seen or not: its shaders can then be made before it is drawn. */
-    join(root: Object3D) {
-      root.traverse(part => { joinPart(part as Mesh); });
+    /** Joins all there is under `root` now, seen or not, but `left` (the waters, never drawn for this): its shaders can then be made before it is drawn. */
+    join(root: Object3D, left?: ReadonlySet<Object3D>) {
+      root.traverse(part => { if (!left?.has(part)) joinPart(part as Mesh); });
     },
     /** The solid pieces' depth as last drawn, as big as the canvas (the water reads what lies under it there: gameWater.ts). */
     depth,
-    /** The occlusion of what `camera` sees of `scene`, ready for the scene's own drawing. */
-    draw(scene: Object3D, camera: Camera) {
-      renderer.getDrawingBufferSize(canvasSize);
+    /** The occlusion of what `camera` sees of `scene`, ready for the scene's own drawing: over the canvas, or a picture of `side` pixels a side. */
+    draw(scene: Object3D, camera: Camera, side?: number) {
+      if (side === undefined) renderer.getDrawingBufferSize(canvasSize);
+      else canvasSize.set(side, side);
       const width = Math.max(1, canvasSize.x), height = Math.max(1, canvasSize.y);
-      if (pieces.width !== width || pieces.height !== height) {
-        pieces.setSize(width, height);
-        shaded.setSize(width, height, 2);
-        for (const [i, layer] of layers.entries()) {
-          layer.size.value.set(Math.ceil(width / layerPixels(i)), Math.ceil(height / layerPixels(i)));
-          for (const target of new Set([layer.alone, layer.joined])) target.setSize(layer.size.value.x, layer.size.value.y);
-        }
-        blank = false;
-        uniforms.gameAoTexel.value.set(1 / width, 1 / height);
-      }
+      fit(width, height);
       // Only the solid pieces are drawn for it (the rest keep their place in the scene, unseen by this camera's pass),
       // and each lit solid material is joined
       unseen.length = 0;
@@ -461,6 +469,8 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
       blank = !probes;
       renderer.setRenderTarget(before);
     },
+    /** Whether the map's light probes light the pieces. */
+    lit: () => probes !== null,
     /** The map's light probes from now on (their pass runs with the occlusion's, from the same pictures); null takes them away. */
     light(given: GameProbes | null) {
       probes = given;

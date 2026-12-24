@@ -12,6 +12,7 @@ type Camera = InstanceType<Three['Camera']>;
 /** What this asks of the renderer: WebGL's own. */
 export interface CompileRenderer {
   compileAsync(root: Object3D, camera: Camera, scene: Object3D): Promise<unknown>;
+  compile(root: Object3D, camera: Camera, scene: Object3D): unknown;
   initTexture(texture: Texture): void;
   getRenderTarget(): unknown;
   setRenderTarget(target: unknown): void;
@@ -20,11 +21,13 @@ export interface CompileRenderer {
   properties: { get(material: unknown): unknown };
   getContext(): Fences;
 }
-/** What tells when the graphics card has done all it was given: WebGL 2's own. */
-export type Fences = Pick<WebGL2RenderingContext, 'fenceSync' | 'flush' | 'getSyncParameter' | 'deleteSync' | 'SYNC_GPU_COMMANDS_COMPLETE' | 'SYNC_STATUS' | 'SIGNALED'>;
+/** What tells when the graphics card has done all it was given, and what the browser can do: WebGL 2's own. */
+export type Fences = Pick<WebGL2RenderingContext, 'getSupportedExtensions' | 'fenceSync' | 'flush' | 'getSyncParameter' | 'deleteSync' | 'SYNC_GPU_COMMANDS_COMPLETE' | 'SYNC_STATUS' | 'SIGNALED'>;
 
 /** How long (milliseconds) the page works at a time before it lets everything else have its turn. */
 export const SLICE_MS = 12;
+/** What says whether a shader made in the background is done. three.js warns on the console when it is asked for and missing. */
+const IN_BACKGROUND = 'KHR_parallel_shader_compile';
 /** The longest (milliseconds) the graphics card is waited for: the picture is then drawn all the same. */
 export const CARD_MS = 10000;
 const pause = (ms = 0) => new Promise<void>(resolve => { setTimeout(resolve, ms); });
@@ -32,7 +35,7 @@ const pause = (ms = 0) => new Promise<void>(resolve => { setTimeout(resolve, ms)
 /** Whether a renderer can make shaders ahead (a test's stand-in cannot). */
 export const canCompile = (renderer: unknown): renderer is CompileRenderer => {
   const asked = renderer as Partial<CompileRenderer> | null;
-  return [asked?.compileAsync, asked?.initTexture, asked?.getRenderTarget, asked?.setRenderTarget, asked?.getContext].every(f => typeof f === 'function');
+  return [asked?.compileAsync, asked?.compile, asked?.initTexture, asked?.getRenderTarget, asked?.setRenderTarget, asked?.getContext].every(f => typeof f === 'function');
 };
 
 /** Whether a value is a picture that has come, and not one the graphics card draws itself. */
@@ -71,7 +74,9 @@ export async function compileAhead(renderer: unknown, root: Object3D, camera: Ca
   let made: Promise<unknown>;
   try {
     renderer.setRenderTarget(target);
-    made = renderer.compileAsync(root, camera, scene);
+    // Without it the shaders are still handed over together, and waited for one at a time below
+    const background = renderer.getContext().getSupportedExtensions()?.includes(IN_BACKGROUND);
+    made = Promise.resolve(background ? renderer.compileAsync(root, camera, scene) : renderer.compile(root, camera, scene));
   } finally {
     renderer.setRenderTarget(before);
   }

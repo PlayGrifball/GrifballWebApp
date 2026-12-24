@@ -73,7 +73,7 @@ describe('gameAo', () => {
     expect(joinLayers(false)).toContain('seen = own.r * sum / weight;');
     expect(joinLayers(false)).toContain('gl_FragColor = vec4(seen, own.g, 0.0, 1.0);');
     expect(joinLayers(true)).toContain('vec4(vec3(pow(max(seen, 0.0), power)), 1.0)');
-    expect(joinLayers(true)).not.toContain('fine');
+    expect(joinLayers(true)).not.toContain('texture2D(fine');
   });
 
   it('gives each kind of light\'s diffuse its share and the sky\'s the whole, leaving three.js\'s light loops as they are', () => {
@@ -178,6 +178,19 @@ describe('gameAo', () => {
     ao.dispose();
   });
 
+  it('works a picture of its own size out for another drawing than the canvas\'s, and the canvas\'s again after it', () => {
+    const { renderer, drawn } = fakeRenderer();
+    const scene = new THREE.Scene(), ao = gameAo(THREE, renderer), camera = new THREE.PerspectiveCamera(-90, 1, 0.2, 500);
+
+    ao.draw(scene, camera, 128);
+    expect((drawn[1].target as THREE.WebGLRenderTarget).width).toBe(64);
+    expect(ao.uniforms.gameAoTexel.value.toArray()).toEqual([1 / 128, 1 / 128]);
+    ao.draw(scene, camera);
+    expect(ao.uniforms.gameAoTexel.value.toArray()).toEqual([1 / 800, 1 / 450]);
+    expect(ao.lit()).toBeFalse();
+    ao.dispose();
+  });
+
   it('draws pieces of a kind together, each kind with a material of its own, over one cleared picture', () => {
     const { renderer, drawn } = fakeRenderer();
     const shown: string[] = [], own = renderer.render.bind(renderer);
@@ -239,10 +252,12 @@ describe('gameAo', () => {
     const root = new THREE.Group(), solid = new THREE.MeshStandardMaterial(), glass = new THREE.MeshStandardMaterial({ transparent: true });
     const [own, untouched] = [solid.onBeforeCompile, glass.onBeforeCompile];
     root.visible = false;
-    root.add(new THREE.Mesh(new THREE.BufferGeometry(), solid), new THREE.Mesh(new THREE.BufferGeometry(), glass));
+    const water = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial()), still = water.material.onBeforeCompile;
+    root.add(new THREE.Mesh(new THREE.BufferGeometry(), solid), new THREE.Mesh(new THREE.BufferGeometry(), glass), water);
     const ao = gameAo(THREE, renderer);
 
-    ao.join(root);
+    ao.join(root, new Set([water]));
+    expect(water.material.onBeforeCompile).withContext('left out').toBe(still);
 
     expect(solid.onBeforeCompile).not.toBe(own);
     expect(glass.onBeforeCompile).toBe(untouched);
