@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { applyGameRocks, packRocks, readRock, ROCK_EXTENSION, ROCK_FRAGMENT, ROCK_OWN_PLACE, ROCK_OWN_VERTEX, ROCK_PATCH, ROCK_SIDE, ROCK_SURFACE, rockUniforms } from './gameRocks';
+import { GAME_NORMAL } from './gameNormals';
+import { applyGameRocks, packRocks, readRock, reliefNormals, reliefOf, ROCK_EXTENSION, ROCK_FRAGMENT, ROCK_OWN_PLACE, ROCK_OWN_VERTEX, ROCK_PATCH, ROCK_SIDE, ROCK_SURFACE, rockUniforms } from './gameRocks';
 
 describe('gameRocks', () => {
   // As the render service writes it: two gray layers under a darker third, the second read through the rock's own coordinates
@@ -111,11 +112,26 @@ describe('gameRocks', () => {
     expect(shader.fragmentShader).toContain('#define ROCK_OWN');
     expect(shader.vertexShader).toContain(ROCK_OWN_PLACE);
     expect([shader.vertexShader, shader.fragmentShader].every(text => text.includes(ROCK_OWN_VERTEX))).toBeTrue();
+    // Its relief is drawn for the occlusion and the light probes too (gameAo.ts), a far piece's copy of it as well
+    expect(reliefOf(material)).toBe(own);
+    expect(reliefOf(material.clone())).toBe(own);
+    expect(reliefOf([material])).toBeNull();
+    const normals = reliefNormals(THREE, own), drawn = { uniforms: {}, vertexShader: THREE.ShaderLib.normal.vertexShader, fragmentShader: THREE.ShaderLib.normal.fragmentShader };
+    normals.onBeforeCompile(drawn as never, null as never);
+    expect([normals.normalMap, normals.normalMapType, normals.side]).toEqual([own, THREE.ObjectSpaceNormalMap, THREE.DoubleSide]);
+    expect(drawn.vertexShader).toContain('#include <uv_vertex>' + ROCK_OWN_PLACE);
+    expect(drawn.vertexShader).toContain(GAME_NORMAL);
+    // The very line the rock's own shader has
+    const line = 'normal = normalize( vRockTurn * vec3( rockModel.xy, - rockModel.z ) );';
+    expect(ROCK_SURFACE).toContain(line);
+    expect(drawn.fragmentShader.indexOf(line)).toBeGreaterThan(drawn.fragmentShader.indexOf('#include <normal_fragment_maps>'));
+    expect(normals.customProgramCacheKey()).not.toBe(new THREE.MeshNormalMaterial().customProgramCacheKey());
     // A rock without that picture keeps the baked one, and a program of its own
     const older = rockMaterial();
     await applyGameRocks(THREE, sceneOf(older), pictures().load, log());
     expect(compiled(older).fragmentShader).not.toContain('#define ROCK_OWN');
     expect(older.customProgramCacheKey()).not.toBe(material.customProgramCacheKey());
+    expect(reliefOf(older)).toBeNull();
   });
 
   it('packs a rock\'s six repeating pictures in one array of four layers, whatever their sides and color spaces, shared by every rock that repeats them', async () => {

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AO_AMBIENT, AO_FRAGMENT_TOP, AO_PATCH, AO_INTENSITY, AO_LAYERS, AO_LIGHTS, AO_POWER, AO_TUNABLES, AoRenderer, ARC_COSINE, GAME_UNIT, gameAo, joinLayers, layerPixels, occludedFragment, OCCLUSION, shares, solidPiece, stepOnScreen } from './gameAo';
 import { FOG_PATCH, withGameFog } from './gameFog';
+import { GAME_NORMAL } from './gameNormals';
 import { castMoving } from './gameShadowKeep';
 import { joinShapes, shapeOf } from './gameWhole';
 
@@ -250,6 +251,33 @@ describe('gameAo', () => {
     expect(renderer.autoClear).toBeTrue();
     expect(scene.children).toHaveSize(4);
     ao.dispose();
+  });
+
+  it('draws rocks with their sculpted normals, all of one picture together, and every other piece with its own as the game turns them', () => {
+    const { renderer, drawn } = fakeRenderer();
+    const shown: string[] = [], own = renderer.render.bind(renderer);
+    renderer.render = ((drawing: THREE.Object3D) => {
+      if (drawing.name === '') shown.push(drawing.children.map(part => part.name).join());
+      own(drawing);
+    }) as never;
+    const scene = new THREE.Scene(), one = new THREE.Texture(), two = new THREE.Texture(), geometry = new THREE.BufferGeometry();
+    const rock = (name: string, normalMap: THREE.Texture) => Object.assign(new THREE.Mesh(geometry, Object.assign(new THREE.MeshStandardMaterial({ normalMap }), { userData: { rockRelief: true } })), { name });
+    scene.add(rock('cliff', one), Object.assign(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ normalMap: two })), { name: 'wall' }), rock('stone', two), rock('cliff 2', one));
+    const ao = gameAo(THREE, renderer);
+
+    ao.draw(scene, new THREE.PerspectiveCamera());
+    ao.draw(scene, new THREE.PerspectiveCamera());
+
+    expect(shown).toEqual(['wall', 'cliff,cliff 2', 'stone', 'wall', 'cliff,cliff 2', 'stone']);
+    const materials = drawn.filter(d => d.name === '').map(d => d.override as THREE.MeshNormalMaterial);
+    expect(materials.slice(0, 3).map(material => material.normalMap)).toEqual([null, one, two]);
+    expect(materials.slice(3)).withContext('made once').toEqual(materials.slice(0, 3));
+    const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.normal.vertexShader, fragmentShader: THREE.ShaderLib.normal.fragmentShader };
+    materials[0].onBeforeCompile(shader as never, null as never);
+    expect(shader.vertexShader).toContain(GAME_NORMAL);
+    const gone = materials.slice(0, 3).map(material => spyOn(material, 'dispose'));
+    ao.dispose();
+    for (const dispose of gone) expect(dispose).toHaveBeenCalledTimes(1);
   });
 
   it('joins each lit solid material once, after its own shader, and not the see-through ones', () => {

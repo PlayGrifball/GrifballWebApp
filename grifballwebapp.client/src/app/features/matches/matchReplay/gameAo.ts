@@ -48,12 +48,14 @@
  * OURS, not the game's: the noise is a 4 x 4 ordered pattern, not the game's blue-noise picture; a depth-aware average
  * over 4 x 4 pixels stands for the game's blur, its spreading and its filter over time; the coarse pictures read the
  * depths of the screen's own pixels, not averages of them; the
- * normals are the pieces' own (no normal maps); see-through and cut-out pieces neither shade nor are shaded (the
+ * normals are the pieces' own and the rocks' sculpted ones (no other normal maps, the game's have them); see-through and cut-out pieces neither shade nor are shaded (the
  * game's are drawn after its lighting too).
  */
 import { DEPTH_GLSL, flatCamera } from './gameDepth';
 import { PROBE_LIGHT } from './gameAmbient';
 import { GameProbes } from './gameProbes';
+import { GAME_NORMAL, NORMALS_PATCH, OWN_NORMAL } from './gameNormals';
+import { reliefNormals, reliefOf } from './gameRocks';
 import { GameScreenMirrors } from './gameScreenMirrors';
 import { joinShader } from './shaderPatch';
 import { shapeOf } from './gameWhole';
@@ -333,7 +335,16 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
   // Pieces drawn alone, many in one go and by bones each have a material: three.js works a shared one's shader out again
   // whenever a piece of another kind follows (some 40 times a frame, a fifth of this pass)
   const normals = Array.from({ length: 3 }, () => new THREE.MeshNormalMaterial({ side: THREE.DoubleSide }));
+  // Turned as the game turns them, like the lit materials' (gameNormals.ts)
+  for (const material of normals) joinShader(material, NORMALS_PATCH, shader => { shader.vertexShader = shader.vertexShader.replace(OWN_NORMAL, GAME_NORMAL); });
   const kinds: Mesh[][] = normals.map(() => []);
+  /** The rocks, by the picture of their own normals: each such picture has a material that draws it. */
+  const reliefs = new Map<object, { material: Material, rocks: Mesh[] }>();
+  const rocksOf = (own: NonNullable<ReturnType<typeof reliefOf>>): Mesh[] => {
+    const found = reliefs.get(own) ?? { material: reliefNormals(THREE, own), rocks: [] };
+    reliefs.set(own, found);
+    return found.rocks;
+  };
   /** The shapes drawn in their parts' place (gameWhole.ts), and the layers they are on: no camera sees them otherwise. */
   const inPlace = new Map<Mesh, number>();
   const list = new THREE.Scene();
@@ -426,6 +437,40 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
     uniforms.gameAoTexel.value.set(1 / width, 1 / height);
   };
 
+  /** Draws the listed pieces, each kind with its material and each picture's rocks with theirs. */
+  const drawPieces = (camera: Camera) => {
+    const drawAll = (all: Mesh[], material: Material) => {
+      // Their own places in the scene are left as they are: only listed here
+      list.children = all;
+      list.overrideMaterial = material;
+      renderer.render(list, camera);
+    };
+    kinds.forEach((kind, index) => {
+      if (index === 0 || kind.length > 0) drawAll(kind, normals[index]);
+    });
+    for (const { material, rocks } of reliefs.values()) if (rocks.length > 0) drawAll(rocks, material);
+  };
+
+  /** Lists a solid piece with the others of its kind, or a rock with those of its picture, to be drawn for the pass; the rest it hides from the pass's camera. */
+  const listPiece = (part: Object3D) => {
+    const drawn = part as Mesh & { isLine?: boolean, isPoints?: boolean, isSprite?: boolean };
+    if (!drawn.isMesh && !drawn.isLine && !drawn.isPoints && !drawn.isSprite) return;
+    if (!joinPart(drawn)) {
+      unseen.push({ part, mask: part.layers.mask });
+      part.layers.mask = 0;
+      return;
+    }
+    const own = reliefOf(drawn.material);
+    if (own) {
+      rocksOf(own).push(drawn);
+      return;
+    }
+    const shape = shapeOf(drawn);
+    if (shape && inPlace.has(shape)) return;
+    if (shape) inPlace.set(shape, shape.layers.mask);
+    kinds[kindOf(drawn)].push(shape ?? drawn);
+  };
+
   return {
     uniforms,
     /** Joins all there is under `root` now, seen or not, but `left` (the waters, never drawn for this): its shaders can then be made before it is drawn. */
@@ -444,19 +489,8 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
       // and each lit solid material is joined
       unseen.length = 0;
       for (const kind of kinds) kind.length = 0;
-      scene.traverseVisible(part => {
-        const drawn = part as Mesh & { isLine?: boolean, isPoints?: boolean, isSprite?: boolean };
-        if (!drawn.isMesh && !drawn.isLine && !drawn.isPoints && !drawn.isSprite) return;
-        if (!joinPart(drawn)) {
-          unseen.push({ part, mask: part.layers.mask });
-          part.layers.mask = 0;
-          return;
-        }
-        const shape = shapeOf(drawn);
-        if (shape && inPlace.has(shape)) return;
-        if (shape) inPlace.set(shape, shape.layers.mask);
-        kinds[kindOf(drawn)].push(shape ?? drawn);
-      });
+      for (const { rocks } of reliefs.values()) rocks.length = 0;
+      scene.traverseVisible(listPiece);
       const before = renderer.getRenderTarget(), clearing = renderer.autoClear, shadows = renderer.shadowMap?.autoUpdate;
       try {
         // The sun's shadow maps are drawn with the scene itself, once
@@ -465,13 +499,7 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
         renderer.clear?.();
         renderer.autoClear = false;
         for (const shape of inPlace.keys()) shape.layers.mask |= camera.layers.mask;
-        kinds.forEach((kind, index) => {
-          if (index > 0 && kind.length === 0) return;
-          // Their own places in the scene are left as they are: only listed here
-          list.children = kind;
-          list.overrideMaterial = normals[index];
-          renderer.render(list, camera);
-        });
+        drawPieces(camera);
       } finally {
         list.children = [];
         for (const [shape, mask] of inPlace) shape.layers.mask = mask;
@@ -508,7 +536,7 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
       uniforms.gameAoMap.value = unshadedLayers(THREE);
       for (const target of [pieces, shaded, ...layers.flatMap(({ alone, joined }) => [alone, joined])]) target.dispose();
       depth.dispose();
-      for (const material of [...normals, whole, dark, ...layers.map(layer => layer.occlusion), ...joins.map(join => join.material)]) material.dispose();
+      for (const material of [...normals, ...[...reliefs.values()].map(relief => relief.material), whole, dark, ...layers.map(layer => layer.occlusion), ...joins.map(join => join.material)]) material.dispose();
       probes?.dispose();
       mirrors?.dispose();
       quad.geometry.dispose();
