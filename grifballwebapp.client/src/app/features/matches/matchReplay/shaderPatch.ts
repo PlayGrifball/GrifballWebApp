@@ -31,6 +31,7 @@ export function programKeyOf(material: Material): () => string {
 export function joinShader(material: Material, name: string, patch: Compile): void {
   // One that is drawn as another is takes what joins that one
   if (material.userData[DRAWN_AS]) return;
+  if (!Object.hasOwn(material, 'onBeforeCompile')) joinedAlone.add(material);
   const own = material.onBeforeCompile, key = programKeyOf(material);
   material.onBeforeCompile = (shader, renderer) => {
     own.call(material, shader, renderer);
@@ -38,4 +39,16 @@ export function joinShader(material: Material, name: string, patch: Compile): vo
   };
   material.customProgramCacheKey = () => `${key()}|${name}`;
   material.needsUpdate = true;
+}
+
+/** Materials whose shader is three.js's own with what was joined to it (joinShader), and nothing else. */
+const joinedAlone = new WeakSet<Material>();
+/** Whether a copy of a material looks as it does once it is given what was joined to its shader (copyJoined). */
+export const canCopy = (material: Material): boolean => !Object.hasOwn(material, 'onBeforeCompile') || joinedAlone.has(material);
+/** Gives `to`, a copy of `from` (one that canCopy), what was joined to that one's shader so far: clone() leaves it out. */
+export function copyJoined(from: Material, to: Material): void {
+  if (!joinedAlone.has(from)) return;
+  to.onBeforeCompile = from.onBeforeCompile;
+  to.customProgramCacheKey = programKeyOf(from);
+  joinedAlone.add(to);
 }

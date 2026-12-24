@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { partSides, partSkinned } from './gameBothSides';
+import { joinShader } from './shaderPatch';
 
 describe('gameBothSides', () => {
   const glass = (settings: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ transparent: true, side: THREE.DoubleSide, name: 'glass', ...settings });
@@ -43,6 +44,22 @@ describe('gameBothSides', () => {
     expect(freed).toHaveBeenCalledTimes(1);
     // Neither side is drawn in two goes again
     expect(partSides(THREE, root)).toBe(0);
+  });
+
+  it('gives each side what was joined to the whole\'s shader', () => {
+    const whole = glass(), joined = jasmine.createSpy('joined'), piece = mesh(whole), root = new THREE.Group().add(piece);
+    joinShader(whole, 'game-normals', joined);
+    const key = whole.customProgramCacheKey();
+
+    expect(partSides(THREE, root)).toBe(1);
+
+    const sides = root.children.map(side => (side as THREE.Mesh).material as THREE.Material);
+    expect(sides.map(side => side.customProgramCacheKey())).toEqual([key, key]);
+    for (const side of sides) side.onBeforeCompile({} as never, null as never);
+    expect(joined).toHaveBeenCalledTimes(2);
+    // What joins one side later is its own
+    joinShader(sides[0], 'late', () => undefined);
+    expect(sides.map(side => side.customProgramCacheKey().endsWith('|late'))).toEqual([true, false]);
   });
 
   it('leaves what is drawn in one go, or whose copy would not be the same', () => {

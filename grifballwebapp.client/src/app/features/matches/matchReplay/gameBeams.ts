@@ -41,6 +41,7 @@ export const SORT_PLACE = 'sortPlace';
 type Three = typeof import('three');
 type Texture = InstanceType<Three['Texture']>;
 type Vector3 = InstanceType<Three['Vector3']>;
+type Object3D = InstanceType<Three['Object3D']>;
 
 /** A segment of a game function: up to its maximum x, c3 x^3 + c2 x^2 + c1 x + c0. */
 export type Segment = [number, number, number, number, number];
@@ -79,6 +80,20 @@ export function gameFunction(f: GameFunction, inputs: Inputs): number {
   }
   if (f.clamp) v = saturate(v);
   return f.min + (f.max - f.min) * v;
+}
+
+/** The most a property ever comes to, either way: looked for along its input, at both ends of its range. */
+export function mostOf(f: GameFunction | undefined, otherwise: number): number {
+  if (!f) return otherwise;
+  const at = Array.from({ length: 65 }, (_, i) => i / 64);
+  return Math.max(...at.flatMap(x => (f.of === 'random' ? [x] : [0, 1]).map(random => Math.abs(gameFunction(f, { age: x, system: x, random })))));
+}
+
+/** How far from its emitter's path a system's particles are ever seen, in units: their flight, the disc they start on, and half of their size across. */
+export function reachOf(system: GameSystem): number {
+  const [, , width, height] = system.sprite ?? [-1, -1, 2, 2], scale = mostOf(system.scale, 1);
+  const across = Math.max(mostOf(system.scaleX, 1) * width / 2, mostOf(system.scaleY, 1) * height / 2, mostOf(system.scaleX, 1));
+  return mostOf(system.speed, 0) * mostOf(system.lifespan, 0) + (system.spray?.radius ?? 0) + mostOf(system.size, 0) * scale * across * Math.SQRT2;
 }
 
 /** The effect's time at `seconds`: which event plays, and the system age (the event's age over its duration, 1 after). */
@@ -349,6 +364,15 @@ void main() {
 /** How far up the axis a system's emitter is at a system age, in units. */
 export const emitterUp = (system: GameSystem, systemAge: number): number => system.path[0] + (system.path[1] - system.path[0]) * systemAge;
 
+/** Has `pieces` drawn when the ball of `radius` round `middle` (in `group`'s own axes) is in the view: all of them or none. */
+function seenTogether(THREE: Three, group: Object3D, pieces: readonly Object3D[], middle: Vector3, radius: number): void {
+  const round = new THREE.Sphere();
+  for (const piece of pieces) {
+    piece.frustumCulled = true;
+    piece.intersectsFrustum = frustum => frustum.intersectsSphere(round.set(middle, radius).applyMatrix4(group.matrixWorld));
+  }
+}
+
 /**
  * The beacons' effect as a group to add to the court's model (its places are in the file's axes), played by `clock`
  * (seconds). `exposure` is 2 to the camera's exposure: the systems the game draws exposed take it. `fog` is the
@@ -377,10 +401,12 @@ export function gameBeams(THREE: Three, beams: GameBeams, load: (url: string) =>
   // add_src_times_srcalpha: the destination plus the source times its alpha
   const additive = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, side: THREE.DoubleSide } as const;
   const disposables: { dispose(): void }[] = [];
-  const updates: ((seconds: number) => void)[] = [];
+  // What a beacon's pieces have in common: how high its paths go, and how far round them anything of it is seen
+  const paths = beams.systems.flatMap(system => system.path), [low, high] = [Math.min(...paths), Math.max(...paths)], reach = Math.max(...beams.systems.map(reachOf));
   const byName = new Map(beams.systems.map(s => [s.name, s]));
 
   for (const beacon of beams.beacons) {
+    const before = group.children.length, mine: ((seconds: number) => void)[] = [];
     const origin = new THREE.Vector3(...beacon.position);
     const up = new THREE.Vector3(...beacon.up).normalize();
     const along = (units: number, out: Vector3) => out.copy(up).multiplyScalar(units * unit).add(origin);
@@ -396,23 +422,24 @@ export function gameBeams(THREE: Three, beams: GameBeams, load: (url: string) =>
     };
 
     const column = byName.get('column');
-    if (column) updates.push(columnOf(THREE, column, up, along, picture, color, additive, group, disposables, beams.loop, unit, fade));
+    if (column) mine.push(columnOf(THREE, column, up, along, picture, color, additive, group, disposables, beams.loop, unit, fade));
     for (const name of ['ball', 'ballLayer', 'haze']) {
       const system = byName.get(name);
-      if (system) updates.push(sphereOf(THREE, system, up, along, picture, color, additive, group, disposables, beams.loop, unit, exposure, fade));
+      if (system) mine.push(sphereOf(THREE, system, up, along, picture, color, additive, group, disposables, beams.loop, unit, exposure, fade));
     }
     // The sprites: the sparks the head sheds, its flash, the glows riding it
     for (const system of beams.systems) {
       if (system.billboard === 'camera' || system.billboard === 'marker')
-        updates.push(spritesOf(THREE, system, up, along, picture, color, additive, group, disposables, beams.loop, unit, fade));
+        mine.push(spritesOf(THREE, system, up, along, picture, color, additive, group, disposables, beams.loop, unit, fade));
     }
+    // Its pieces are drawn when the ball round all it ever shows is in the view, all of them or none; and then, every frame,
+    // it is worked out at the clock's time as its first piece is drawn
+    const pieces = group.children.slice(before);
+    seenTogether(THREE, group, pieces, along((low + high) / 2, new THREE.Vector3()), ((high - low) / 2 + reach) * unit);
+    const run = () => { for (const update of mine) update(clock()); };
+    if (pieces.length > 0) pieces[0].onBeforeRender = run;
+    run();
   }
-
-  // Every frame: the effect at the clock's time, as its first piece is drawn
-  const run = () => { for (const update of updates) update(clock()); };
-  const first = group.children[0];
-  if (first) first.onBeforeRender = run;
-  run();
   return {
     group,
     dispose: () => {
@@ -532,6 +559,14 @@ function sphereOf(THREE: Three, system: GameSystem, up: Vector3, along: Along, p
   };
 }
 
+/** The longest a system's particle lives, kept for each: a little more, for what lies between the places it was looked for at. */
+const lasting = (lifespan: GameFunction): number => {
+  const known = longest.get(lifespan) ?? mostOf(lifespan, 0) * 1.05;
+  longest.set(lifespan, known);
+  return known;
+};
+const longest = new WeakMap<GameFunction, number>();
+
 /** A sprite of the effect alive at a moment: units up the effect from the marker, its offset across (units, in the
  * effect's frame: x up, y and z across), its age 0..1 and seconds alive, its random number. */
 export interface Sprite { up: number, across: [number, number], age: number, seconds: number, random: number, emitter: number }
@@ -563,7 +598,9 @@ export function spritesAlive(system: GameSystem, seconds: number, loop: { main: 
       }
       if (!emitter.perUnit || to === from) return;
       const total = Math.floor(Math.abs(to - from) * emitter.perUnit);
-      for (let n = 0; n < total; n++) {
+      // Those born longer ago than any lives are not looked at
+      const oldest = seconds - start - lasting(system.lifespan);
+      for (let n = Math.max(0, Math.floor(oldest / loop.main * total)); n < total; n++) {
         const born = start + (n / total) * loop.main;
         const alive = seconds - born;
         if (alive < 0) break;

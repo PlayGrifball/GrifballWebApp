@@ -108,6 +108,49 @@ describe('gameBatches', () => {
     expect(batchPieces(THREE, court)).toBeNull();
   });
 
+  it('leaves what its shader or its arrays cannot hold: other kinds of pictures, one read through other places or gone already, corners kept otherwise', () => {
+    const own = picture(), gone = picture(0), aside = picture(), turned = picture(), floats = new THREE.BoxGeometry();
+    aside.channel = 1;
+    turned.repeat.set(2, 2);
+    turned.updateMatrix();
+    const odd = [{ lightMap: own }, { bumpMap: own }, { displacementMap: own }, { metalnessMap: own }, { map: gone }, { map: aside }, { emissiveMap: turned }].map(given => ({ material: look(given) }));
+    const { court, sets } = courtOf([...odd, { material: look(), geometry: floats }, ...[1, 2, 3, 4].map(x => ({ material: look(), x }))]);
+
+    const [{ from }] = batchPieces(THREE, court)!.batches;
+
+    expect([...from.keys()]).toEqual(sets.slice(8));
+  });
+
+  it('takes a set\'s copies each where it stands, and a piece that is no set', () => {
+    const { court } = courtOf([1, 2, 3].map(x => ({ material: look(), x }))), geometry = shape(), many = new THREE.InstancedMesh(geometry, (court.children[0] as THREE.Mesh).material, 2), alone = new THREE.Mesh(shape(), many.material);
+    geometry.computeBoundingSphere();
+    geometry.computeBoundingBox();
+    many.setMatrixAt(0, new THREE.Matrix4().makeTranslation(7, 0, 0));
+    many.setMatrixAt(1, new THREE.Matrix4().makeTranslation(8, 0, 0));
+    alone.position.x = 9;
+    for (const piece of [many, alone]) {
+      piece.updateMatrix();
+      piece.matrixAutoUpdate = false;
+      court.add(piece);
+    }
+
+    const [{ mesh, from }] = batchPieces(THREE, court)!.batches, x = (piece: number) => new THREE.Vector3().setFromMatrixPosition(mesh.getMatrixAt(piece, new THREE.Matrix4())).x;
+
+    expect(mesh.instanceCount).toBe(6);
+    expect([x(from.get(many)!), x(from.get(many)! + 1), x(from.get(alone)!)]).toEqual([7, 8, 9]);
+  });
+
+  it('makes none when three.js\'s shader is another than it knows', () => {
+    const { standard } = THREE.ShaderLib, { fragmentShader } = standard, { court } = courtOf([1, 2, 3, 4].map(x => ({ material: look(), x })));
+    try {
+      standard.fragmentShader = 'void main() {}';
+      expect(batchPieces(THREE, court)).toBeNull();
+    } finally {
+      standard.fragmentShader = fragmentShader;
+    }
+    expect(court.children).toHaveSize(4);
+  });
+
   it('draws the pieces in the order three.js did, by their materials, and only those in the view and not hidden', () => {
     const [first, second] = [look(), look()];
     const { court, sets } = courtOf([{ material: second, x: 0 }, { material: first, x: 0.5 }, { material: second, x: 900 }, { material: first, x: 0 }]);
@@ -139,8 +182,12 @@ describe('gameBatches', () => {
     ]);
     const segment = new THREE.Group();
 
-    const { batches, materials } = batchPieces(THREE, court, undefined, part => (sets.indexOf(part as THREE.InstancedMesh) < 4 ? segment : undefined))!;
+    const { batches, materials, jobs } = batchPieces(THREE, court, undefined, part => (sets.indexOf(part as THREE.InstancedMesh) < 4 ? segment : undefined))!, copied = jasmine.createSpy('copied');
+    for (const job of jobs({ copyTextureToTexture: copied })) job();
+    expect(copied).not.toHaveBeenCalled();
 
+    // It has no pictures of its own to fill
+    expect(batches).toHaveSize(2);
     const [plain, coated] = [0, 1].map(kind => batches.find(({ mesh }) => Number(mesh.material === housing) === kind)!);
     expect([...coated.from.keys()]).toEqual(sets.slice(0, 4));
     expect([...plain.from.keys()]).toEqual(sets.slice(4, 8));
