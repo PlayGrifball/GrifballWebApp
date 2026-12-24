@@ -57,10 +57,10 @@ async function openTheater(page: Page): Promise<string[]> {
   for (const path of ['**/api/spartan-animations/*', '**/api/objects/ball']) await page.route(path, route => route.fulfill(model(syntheticBall())));
 
   await recordGl(page);
-  // Few pixels: what is tested is that they are drawn, not how they look
+  // Few pixels: what is tested is that they are drawn, not how they look. And no Flipyap over them
   await page.addInitScript(() => {
     const small = new CSSStyleSheet();
-    small.replaceSync('.mr-stage { width: 256px !important; min-height: 0 !important; aspect-ratio: 16 / 9 !important; }');
+    small.replaceSync('.mr-stage { width: 256px !important; min-height: 0 !important; aspect-ratio: 16 / 9 !important; } app-flipyap { display: none; }');
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, small];
   });
   await page.goto(`/match/${matchID}`);
@@ -120,18 +120,22 @@ function missing({ programs }: GlRecord): string[] {
   return left;
 }
 
-/** How many different colors the canvas shows, to eight steps a channel: a blank one shows one. */
-async function colorsShown(page: Page, picture: Buffer): Promise<number> {
-  return page.evaluate(async data => {
+/** The first camera's places of three pieces in the picture, as shares of its width and height. */
+const spots = { floor: [0.35, 0.75], forgeBlock: [0.5, 0.5], scoreLit: [0.471, 0.225] } as const;
+
+/** The picture's colors at those places (red, green and blue, 0 to 255), each the mean of nine pixels. */
+async function colorsOf(page: Page, picture: Buffer): Promise<Record<keyof typeof spots, number[]>> {
+  return page.evaluate(async ([data, places]) => {
     const image = new Image();
     image.src = `data:image/png;base64,${data}`;
     await image.decode();
-    const canvas = new OffscreenCanvas(image.width, image.height), context = canvas.getContext('2d')!;
+    const context = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
     context.drawImage(image, 0, 0);
-    const pixels = context.getImageData(0, 0, image.width, image.height).data, colors = new Set<number>();
-    for (let i = 0; i < pixels.length; i += 4) colors.add((pixels[i] >> 5) * 64 + (pixels[i + 1] >> 5) * 8 + (pixels[i + 2] >> 5));
-    return colors.size;
-  }, picture.toString('base64'));
+    return Object.fromEntries(Object.entries(places).map(([name, [x, y]]) => {
+      const { data: pixels } = context.getImageData(Math.round(x * image.width) - 1, Math.round(y * image.height) - 1, 3, 3);
+      return [name, [0, 1, 2].map(channel => pixels.filter((_, i) => i % 4 === channel).reduce((sum, v) => sum + v, 0) / 9)];
+    })) as Record<keyof typeof places, number[]>;
+  }, [picture.toString('base64'), spots] as const);
 }
 
 /** Waits until `left` names nothing more, or something is wrong already; then nothing may be: no shader, no draw, no word from the page. */
@@ -147,11 +151,14 @@ async function drawnWhole(page: Page, complaints: string[], left: (record: GlRec
   return record;
 }
 
-/** The theater's picture, kept with the test's results, is not a blank one. */
-async function notBlank(page: Page, info: TestInfo): Promise<void> {
+/** The theater's picture, kept with the test's results, shows the court: its floor lit, the block on it, the scoreboard's red. */
+async function showsTheCourt(page: Page, info: TestInfo): Promise<void> {
   const picture = await theater(page).screenshot();
   await info.attach('theater', { body: picture, contentType: 'image/png' });
-  expect(await colorsShown(page, picture)).toBeGreaterThan(8);
+  const { floor: ground, forgeBlock, scoreLit } = await colorsOf(page, picture);
+  expect(Math.min(...ground), `the floor, ${ground}`).toBeGreaterThan(40);
+  expect(Math.max(...ground.map((v, i) => Math.abs(v - forgeBlock[i]))), `the floor, ${ground}, and the block, ${forgeBlock}`).toBeGreaterThan(20);
+  expect(scoreLit[0] - Math.max(scoreLit[1], scoreLit[2]), `the scoreboard, ${scoreLit}`).toBeGreaterThan(40);
 }
 
 test('every shader of the replay court builds and draws, with every part of its look on', async ({ page }, info) => {
@@ -162,7 +169,7 @@ test('every shader of the replay court builds and draws, with every part of its 
   const { programs } = await drawnWhole(page, complaints, missing, 90_000);
   expect(asked).toHaveLength(1);
   expect(asked[0]).not.toContain('phone');
-  await notBlank(page, info);
+  await showsTheCourt(page, info);
 
   // The map's scoreboard: the first team's 0 at the start, its 1 at the end, the other segment not there
   expect(programs.some(program => draws(program, 'scoreDark'))).toBe(false);
@@ -192,6 +199,6 @@ test.describe('on a phone', () => {
     // None of the desktop's look, which a phone has no room for
     const heavy = ['gameFogB', 'gameSkyReach', 'gameAoLights', 'gameWaterShown', 'CSM_cascades', 'cForge', 'rockOwnStrength', 'Global_Opacity', 'paperWhite'];
     expect(heavy.filter(name => programs.some(program => name in program.uniforms))).toEqual([]);
-    await notBlank(page, info);
+    await showsTheCourt(page, info);
   });
 });
