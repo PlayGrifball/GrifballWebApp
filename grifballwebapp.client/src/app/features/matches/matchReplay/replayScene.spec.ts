@@ -2463,6 +2463,47 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
+  it('draws a court\'s plain pieces as one batch in their place, in the contact shading\'s depth too', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const THREE = await import('three');
+    // Corners as the render service keeps them: 16-bit places, turns of 8 bits, both in whole words, and the triangle
+    const bytes = new Uint8Array(44);
+    bytes.set(new Uint8Array(new Int16Array([0, 0, 0, 0, 32767, 0, 0, 0, 0, 32767, 0, 0]).buffer), 0);
+    bytes.set(new Uint8Array(new Int8Array([0, 0, 127, 0, 0, 0, 127, 0, 0, 0, 127, 0]).buffer), 24);
+    bytes.set(new Uint8Array(new Uint16Array([0, 1, 2]).buffer), 36);
+    const gltf = JSON.parse(atob(withEnvironment(wholeLook).split(',')[1])), names = ['one', 'two', 'three', 'four'];
+    const [buffer, view, accessor] = [gltf.buffers.length, gltf.bufferViews.length, gltf.accessors.length];
+    gltf.buffers.push({ byteLength: 44, uri: 'data:application/octet-stream;base64,' + btoa(String.fromCharCode(...bytes)) });
+    gltf.bufferViews.push({ buffer, byteOffset: 0, byteLength: 24, byteStride: 8 }, { buffer, byteOffset: 24, byteLength: 12, byteStride: 4 }, { buffer, byteOffset: 36, byteLength: 6 });
+    gltf.accessors.push({ bufferView: view, componentType: 5122, normalized: true, count: 3, type: 'VEC3', min: [0, 0, 0], max: [32767, 32767, 0] },
+      { bufferView: view + 1, componentType: 5120, normalized: true, count: 3, type: 'VEC3' }, { bufferView: view + 2, componentType: 5123, count: 3, type: 'SCALAR' });
+    gltf.extensionsUsed = gltf.extensionsRequired = ['KHR_mesh_quantization'];
+    gltf.materials = names.map((name, n) => ({ name, doubleSided: true, pbrMetallicRoughness: { baseColorFactor: [n / 4, 0, 0, 1] } }));
+    gltf.meshes = names.map((_, material) => ({ primitives: [{ attributes: { POSITION: accessor, NORMAL: accessor + 1 }, indices: accessor + 2, material }] }));
+    gltf.nodes = names.map((name, mesh) => ({ name, mesh, translation: [mesh, replay.floor * metersPerFoot, 0] }));
+    gltf.scenes[0].nodes = [0, 1, 2, 3];
+    const shaded: Object3D[] = [];
+    const watching: FakeGraphics['graphics'] = async (three, canvas) => {
+      const made = await targets()(three, canvas), render = made.renderer.render.bind(made.renderer);
+      return { ...made, renderer: { ...made.renderer, extensions: { has: () => true }, copyTextureToTexture: () => undefined, clear: () => undefined, render: (drawn: Object3D, camera: Camera) => {
+        if ((drawn as Object3D & { overrideMaterial?: { isMeshNormalMaterial?: boolean } | null }).overrideMaterial?.isMeshNormalMaterial) shaded.push(...drawn.children);
+        render(drawn, camera);
+      } } };
+    };
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), watching);
+
+    expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
+    shaded.length = 0;
+    draw(0);
+
+    const batches = shaded.filter(part => part instanceof THREE.BatchedMesh);
+    expect(batches.map(({ instanceCount }) => instanceCount)).toEqual([4]);
+    const court = batches[0].parent!;
+    expect(court.name).toBe('real-court');
+    expect(names.filter(name => court.getObjectByName(name))).toEqual([]);
+    scene.dispose();
+  });
+
   it('frees light probes that are unpacked only after their court has gone', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(1600);
     const THREE = await import('three');

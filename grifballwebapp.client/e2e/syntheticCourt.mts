@@ -15,6 +15,7 @@ type Json = Record<string, unknown>;
 export const PIECES = {
   plain: 7, textured: 11, forgeBlock: 13, glass: 17, rock: 19, water: 23, emissive: 29, cutOut: 31, hardLight: 37, lightBeam: 41,
   scoreLit: 43, scoreDark: 47, farRing: 53, farTree: 59, bed: 61,
+  blockPicture: 67, blockGlow: 71, blockDark: 73, blockRed: 79,
 } as const;
 export type Piece = keyof typeof PIECES;
 /** How many indices a piece is drawn with. */
@@ -50,6 +51,8 @@ const pictures = {
   noise: png(8, smooth),
   // A coating's own: it lets go of them once they are in its arrays, so nothing else may show them
   swatch: png(8, smooth), swatchBumps: png(8, bump),
+  // A batch's own: they are copied into its arrays, which one the graphics card has already is not
+  block: png(8, (x, y) => ((x + y) % 2 ? [200, 200, 220, 255] : [60, 90, 120, 255])), blockLight: png(8, smooth),
   // A cut-out's holes
   holes: png(8, (x, y) => [80, 160, 80, (x >> 1) % 2 === (y >> 1) % 2 ? 255 : 0]),
 };
@@ -122,10 +125,17 @@ const materials: Record<Piece, Json> = {
   farRing: { pbrMetallicRoughness: rough({ baseColorFactor: [0.4, 0.5, 0.6, 1] }) },
   farTree: { pbrMetallicRoughness: rough({ baseColorFactor: [0.2, 0.4, 0.2, 1] }) },
   bed: { pbrMetallicRoughness: rough({ baseColorFactor: [0.7, 0.6, 0.4, 1] }) },
+  // Four that differ in their numbers and pictures alone: a batch (gameBatches.ts)
+  blockPicture: { pbrMetallicRoughness: rough({ baseColorTexture: map('block') }) },
+  blockGlow: { pbrMetallicRoughness: rough({ baseColorTexture: map('block') }), emissiveFactor: [0.2, 0.2, 0.2], emissiveTexture: map('blockLight') },
+  blockDark: { pbrMetallicRoughness: rough({ baseColorFactor: [0.1, 0.1, 0.1, 1] }) },
+  blockRed: { pbrMetallicRoughness: rough({ baseColorFactor: [0.6, 0.1, 0.1, 1] }) },
 };
 
 /** Where a piece is: its middle (meters, over the floor), its two sides, and whether it lies face up or stands facing the camera. */
 interface Place { at: Triple, size: [number, number], lying?: boolean, name?: string }
+/** The pieces whose corners are kept in small numbers, as the render service keeps every piece's (KHR_mesh_quantization): their shape is one unit wide, and scaled where it stands. */
+const small: readonly Piece[] = ['blockPicture', 'blockGlow', 'blockDark', 'blockRed'];
 /**
  * The boards stand in a row beyond the players' half of the floor, seen from the theater's first camera (in front of the
  * court and above it), the water behind them. The two trees are one shape far off: the scene draws such a set in one go.
@@ -145,6 +155,10 @@ const places: Record<Piece, Place[]> = {
   water: [{ at: [0, -0.5, -48], size: [90, 24], lying: true }],
   bed: [{ at: [0, -3, -48], size: [90, 24], lying: true }],
   farRing: [{ at: [0, 0, -2000], size: [900, 900] }],
+  blockPicture: [{ at: [-28, 2, -20], size: [4, 4] }],
+  blockGlow: [{ at: [-20, 2, -20], size: [4, 4] }],
+  blockDark: [{ at: [20, 2, -20], size: [4, 4] }],
+  blockRed: [{ at: [28, 2, -20], size: [4, 4] }],
   farTree: [{ at: [-30, -20, -170], size: [20, 60] }, { at: [30, -20, -170], size: [20, 60] }],
 };
 
@@ -197,6 +211,17 @@ class Bytes {
     return this.accessors.length - 1;
   }
 
+  /** Numbers of -1 to 1 (places, turns) or 0 to 1 (places on a picture) in 16 or 8 bits, each corner's in a row of whole words. */
+  small(values: number[], components: 2 | 3, kind: 'place' | 'turn' | 'picture'): number {
+    const [type, componentType, most, bytes] = { place: [Int16Array, 5122, 32767, 2], turn: [Int8Array, 5120, 127, 1], picture: [Uint16Array, 5123, 65535, 2] }[kind] as [typeof Int16Array, number, number, number];
+    const wide = components === 3 ? 4 : 2, count = values.length / components, row = new type(count * wide);
+    values.forEach((value, i) => { row[Math.floor(i / components) * wide + (i % components)] = Math.round(value * most); });
+    const bufferView = this.view(Buffer.from(row.buffer)), of = (pick: (...n: number[]) => number) => Array.from({ length: components }, (_, c) => pick(...[...row].filter((__, i) => i % wide === c)));
+    if (wide > components) this.bufferViews[bufferView]['byteStride'] = wide * bytes;
+    this.accessors.push({ bufferView, componentType, normalized: true, count, type: `VEC${components}`, min: of(Math.min), max: of(Math.max) });
+    return this.accessors.length - 1;
+  }
+
   indices(values: number[]): number {
     this.accessors.push({ bufferView: this.view(Buffer.from(new Uint16Array(values).buffer)), componentType: 5123, count: values.length, type: 'SCALAR' });
     return this.accessors.length - 1;
@@ -214,17 +239,18 @@ export function syntheticCourt(floor: number): Buffer {
   const pieces = Object.keys(PIECES) as Piece[];
   const meshes: Json[] = [], nodes: Json[] = [];
   pieces.forEach((piece, material) => {
-    const { size, lying } = places[piece][0];
-    const made = board(PIECES[piece], size, lying ?? false);
-    const uv = bytes.floats(made.uv, 2);
-    const attributes = { POSITION: bytes.floats(made.position, 3), NORMAL: bytes.floats(made.normal, 3), TEXCOORD_0: uv, TEXCOORD_1: uv, TEXCOORD_2: bytes.floats(made.scale, 2) };
+    const { size, lying } = places[piece][0], isSmall = small.includes(piece);
+    const made = board(PIECES[piece], isSmall ? [1, 1] : size, lying ?? false);
+    const uv = isSmall ? bytes.small(made.uv, 2, 'picture') : bytes.floats(made.uv, 2);
+    const attributes = isSmall ? { POSITION: bytes.small(made.position, 3, 'place'), NORMAL: bytes.small(made.normal, 3, 'turn'), TEXCOORD_0: uv } : { POSITION: bytes.floats(made.position, 3), NORMAL: bytes.floats(made.normal, 3), TEXCOORD_0: uv, TEXCOORD_1: uv, TEXCOORD_2: bytes.floats(made.scale, 2) };
     meshes.push({ name: piece, primitives: [{ attributes, indices: bytes.indices(made.index), material }] });
-    places[piece].forEach(({ at, name }, i) => nodes.push({ name: name ?? `${piece}-${i}`, mesh: material, translation: [at[0], at[1] + floor, at[2]] }));
+    places[piece].forEach(({ at, name }, i) => nodes.push({ name: name ?? `${piece}-${i}`, mesh: material, translation: [at[0], at[1] + floor, at[2]], ...(isSmall ? { scale: [size[0], size[1], 1] } : {}) }));
   });
   const buffer = bytes.all();
   return glb({
     asset: { version: '2.0', generator: 'e2e/syntheticCourt.mts' },
-    extensionsUsed: ['PLAYGRIFBALL_infinite_coating', 'PLAYGRIFBALL_rock', 'PLAYGRIFBALL_hard_light', 'KHR_materials_emissive_strength'],
+    extensionsUsed: ['PLAYGRIFBALL_infinite_coating', 'PLAYGRIFBALL_rock', 'PLAYGRIFBALL_hard_light', 'KHR_materials_emissive_strength', 'KHR_mesh_quantization'],
+    extensionsRequired: ['KHR_mesh_quantization'],
     scene: 0, scenes: [{ nodes: nodes.map((_, i) => i), extras: { environment: environment(floor) } }],
     nodes, meshes, materials: pieces.map(name => ({ name, ...materials[name] })),
     textures: images.map((_, source) => ({ source, sampler: 0 })), samplers: [{ magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 }], images,

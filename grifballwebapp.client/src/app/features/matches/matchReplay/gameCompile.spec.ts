@@ -83,6 +83,18 @@ describe('gameCompile', () => {
     expect(said.filter(line => line.startsWith('draw'))).toEqual(['draw first', 'draw other']);
   });
 
+  it('does the other jobs once the pictures are sent, one after another, before the card is waited for', async () => {
+    const { renderer, said, root } = stage();
+
+    await compileAhead(renderer, root, camera, root, null, { jobs: [() => said.push('job 1'), () => said.push('job 2')] });
+
+    expect(said.slice(-5)).toEqual(['send own', 'send joined', 'job 1', 'job 2', 'done']);
+    // A renderer that can make nothing ahead is still to have them done
+    said.length = 0;
+    await compileAhead({}, root, camera, root, null, { jobs: [() => said.push('job')] });
+    expect(said).toEqual(['job']);
+  });
+
   it('leaves a shader done with before, and has its own among them once each is done', async () => {
     const { renderer, said, root, shaders: [one, two] } = stage(), seen = new WeakSet<object>([one]);
 
@@ -142,11 +154,13 @@ describe('gameCompile', () => {
   });
 
   it('has a piece of each kind three.js draws its own way, solid and in any view', () => {
-    const kinds = standIns(THREE) as (THREE.Mesh & { isInstancedMesh?: boolean, isSkinnedMesh?: boolean })[];
+    const kinds = standIns(THREE) as (THREE.Mesh & { isInstancedMesh?: boolean, isSkinnedMesh?: boolean, isBatchedMesh?: boolean })[];
 
-    expect(kinds.map(kind => [!!kind.isInstancedMesh, !!kind.isSkinnedMesh, kind.frustumCulled])).toEqual([[false, false, false], [true, false, false], [false, true, false], [false, false, false], [true, false, false], [false, true, false]]);
+    const each = ['alone', 'set', 'bones', 'batch'];
+    expect(kinds.map(kind => each[(kind.isInstancedMesh && 1) || (kind.isSkinnedMesh && 2) || (kind.isBatchedMesh && 3) || 0])).toEqual([...each, ...each]);
+    expect(kinds.some(kind => kind.frustumCulled)).toBeFalse();
     // The contact shading draws those seen from their front alone with materials of their own
-    expect(kinds.map(kind => (kind.material as THREE.Material).side)).toEqual([...Array(3).fill(THREE.DoubleSide), ...Array(3).fill(THREE.FrontSide)]);
+    expect(kinds.map(kind => (kind.material as THREE.Material).side)).toEqual([...Array(4).fill(THREE.DoubleSide), ...Array(4).fill(THREE.FrontSide)]);
     expect(kinds.every(kind => !(kind.material as THREE.Material).transparent && kind.geometry.index!.count === 3)).toBeTrue();
   });
 

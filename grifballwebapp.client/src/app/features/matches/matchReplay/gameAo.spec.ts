@@ -241,16 +241,17 @@ describe('gameAo', () => {
     const scene = new THREE.Scene(), named = <T extends THREE.Object3D>(name: string, part: T): T => Object.assign(part, { name });
     const material = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide });
     scene.add(named('rocks', new THREE.InstancedMesh(new THREE.BufferGeometry(), material, 2)), named('wall', new THREE.Mesh(new THREE.BufferGeometry(), material)),
-      named('spartan', new THREE.SkinnedMesh(new THREE.BufferGeometry(), material)), named('floor', new THREE.Mesh(new THREE.BufferGeometry(), material)));
+      named('spartan', new THREE.SkinnedMesh(new THREE.BufferGeometry(), material)), named('floor', new THREE.Mesh(new THREE.BufferGeometry(), material)),
+      named('batch', new THREE.BatchedMesh(1, 3, 3, material)));
     const ao = gameAo(THREE, renderer);
 
     ao.draw(scene, new THREE.PerspectiveCamera());
 
-    expect(shown).toEqual(['wall,floor kept', 'rocks kept', 'spartan kept']);
-    expect(new Set(drawn.slice(0, 3).map(d => d.override)).size).toBe(3);
+    expect(shown).toEqual(['wall,floor kept', 'rocks kept', 'spartan kept', 'batch kept']);
+    expect(new Set(drawn.slice(0, 4).map(d => d.override)).size).toBe(4);
     expect(renderer.clear).toHaveBeenCalledTimes(1);
     expect(renderer.autoClear).toBeTrue();
-    expect(scene.children).toHaveSize(4);
+    expect(scene.children).toHaveSize(5);
     ao.dispose();
   });
 
@@ -332,15 +333,15 @@ describe('gameAo', () => {
     ao.dispose();
   });
 
-  it('hands its depth on once every solid piece is in it but the ones left, which it draws after', () => {
+  it('hands its depth on once every solid piece is in it', () => {
     const { renderer } = fakeRenderer(), scene = new THREE.Scene(), said: string[] = [];
     renderer.render = ((drawing: THREE.Scene) => { if (drawing.name === '') said.push(drawing.children.map(part => part.name).join()); }) as never;
     const [floor, ring] = ['floor', 'ring'].map(name => Object.assign(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ side: THREE.DoubleSide })), { name }));
     scene.add(ring, floor);
     const ao = gameAo(THREE, renderer), camera = new THREE.PerspectiveCamera();
 
-    ao.draw(scene, camera, undefined, { left: new Set([ring]), take: () => said.push('taken') });
-    expect(said).toEqual(['floor', 'taken', 'ring']);
+    ao.draw(scene, camera, undefined, () => said.push('taken'));
+    expect(said).toEqual(['ring,floor', 'taken']);
     // Its own again the next time
     said.length = 0;
     ao.draw(scene, camera);

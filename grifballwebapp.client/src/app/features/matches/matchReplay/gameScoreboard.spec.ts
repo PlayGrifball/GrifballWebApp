@@ -81,6 +81,8 @@ describe('gameScoreboard', () => {
 
     expect(board.has(segments[0]) && board.has(piece)).toBeTrue();
     expect(board.has(wall)).toBeFalse();
+    expect(board.segmentOf(piece)).toBe(segments[0]);
+    expect(board.segmentOf(wall)).toBeUndefined();
   });
 
   it('leaves a court alone whose file has no board, or none of whose nodes is a segment', () => {

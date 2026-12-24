@@ -34,7 +34,7 @@ export const releaseModel = (
     if (!(object instanceof THREE.Mesh)) return;
     object.geometry.dispose();
     // The places of an instanced mesh's copies are on the graphics card too
-    if (object instanceof THREE.InstancedMesh) object.dispose();
+    if (object instanceof THREE.InstancedMesh || object instanceof THREE.BatchedMesh) object.dispose();
     if (object instanceof THREE.SkinnedMesh) object.skeleton?.dispose();
     for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
       for (const value of Object.values(material)) if (value instanceof THREE.Texture) value.dispose();

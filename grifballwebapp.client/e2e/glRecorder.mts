@@ -53,7 +53,7 @@ export async function recordGl(page: Page): Promise<void> {
     const contexts = new Map<WebGLProgram, WebGL2RenderingContext>();
     const current = new WeakMap<WebGL2RenderingContext, WebGLProgram | null>();
     const gl = WebGL2RenderingContext.prototype;
-    const { getParameter, linkProgram, useProgram, drawElements, drawArrays, drawElementsInstanced, drawArraysInstanced } = gl;
+    const { getExtension, getParameter, linkProgram, useProgram, drawElements, drawArrays, drawElementsInstanced, drawArraysInstanced } = gl;
 
     gl.getParameter = function (name) {
       if (name === this.MAX_TEXTURE_IMAGE_UNITS) return limits.fragment;
@@ -91,10 +91,12 @@ export async function recordGl(page: Page): Promise<void> {
      */
     const byShader = (): { programs: GlSamplers[], refused: string[] } => {
       const context = new OffscreenCanvas(1, 1).getContext('webgl2')!;
+      // A batch's shaders ask for it by name
+      context.getExtension('WEBGL_multi_draw');
       const refused: string[] = [];
       const programs = [...linked.values()].map(({ material, vertex, fragment }) => {
         const above = readBy(context, vertex, '#version 300 es\nprecision mediump float;\nout vec4 color;\nvoid main() { color = vec4(0.0); }');
-        const below = readBy(context, '#version 300 es\nvoid main() { gl_Position = vec4(0.0); }', fragment.replace(/#define varying in\b/, '#define varying'));
+        const below = readBy(context, '#version 300 es\nvoid main() { gl_Position = vec4(0.0); }', fragment.replace(/#define varying in\b/, '#define varying').replace(/\bflat varying\b/g, 'varying'));
         for (const { refused: words } of [above, below]) if (words) refused.push(`${material}: its samplers could not be told: ${words}`);
         return { material, vertex: above.used, fragment: below.used };
       });
@@ -183,6 +185,20 @@ export async function recordGl(page: Page): Promise<void> {
       drawArraysInstanced.call(this, mode, first, count, instances);
       after(this, count);
     };
+
+    // Many pieces in one call (a batch): each counts as a draw of its own
+    const wrapped = new WeakSet<object>();
+    gl.getExtension = function (this: WebGL2RenderingContext, name: string) {
+      const found = (getExtension as (this: WebGL2RenderingContext, name: string) => WEBGL_multi_draw | null).call(this, name);
+      if (name !== 'WEBGL_multi_draw' || !found || wrapped.has(found)) return found;
+      wrapped.add(found);
+      const multi = found.multiDrawElementsWEBGL.bind(found);
+      found.multiDrawElementsWEBGL = (mode, counts, countsFrom, type, offsets, offsetsFrom, pieces) => {
+        multi(mode, counts, countsFrom, type, offsets, offsetsFrom, pieces);
+        for (let piece = 0; piece < pieces; piece++) after(this, (counts as Int32Array)[countsFrom + piece]);
+      };
+      return found;
+    } as typeof gl.getExtension;
 
     // Looked up once a program: asked anew at every reading, a slow runner did little else
     const places = new WeakMap<WebGLProgram, Map<string, WebGLUniformLocation>>();
