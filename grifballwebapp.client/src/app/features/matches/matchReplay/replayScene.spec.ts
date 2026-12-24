@@ -1381,6 +1381,30 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
+  it('casts the sun\'s shadows with the shadow meshes of the court\'s file, or with its pieces when they cannot be read', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const base64 = (values: Uint16Array | Float32Array) => btoa(String.fromCodePoint(...new Uint8Array(values.buffer)));
+    const mesh = {
+      positions: base64(new Uint16Array([0, 0, 0, 65535, 0, 0, 0, 65535, 0])), indices: base64(new Uint16Array([0, 1, 2])), min: [0, 0, 0], max: [1, 1, 0],
+      at: base64(new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0])),
+    };
+    for (const [at, casts, warnings] of [[mesh.at, ['shadow mesh'], 0], ['', ['seen'], 1]] as const) {
+      const gltf = JSON.parse(atob(withEnvironment({ ...gameSkyEnvironment, shadowMeshes: [{ ...mesh, at }] }).split(',')[1]));
+      gltf.meshes[0].extras = { shadowMesh: true };
+      const warned = log();
+      const scene = await createReplayScene(sized(), replay, null, colors, none, warned, targets());
+
+      expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
+
+      const casting: string[] = [];
+      named('real-court').traverse(part => { if ((part as Mesh).isMesh && part.castShadow) casting.push(part.name === 'shadow mesh' ? part.name : 'seen'); });
+      expect(casting).toEqual([...casts]);
+      const said = warned.warn.calls.allArgs().filter(([text]) => String(text).includes('shadow meshes'));
+      expect(said).toHaveSize(warnings);
+      scene.dispose();
+    }
+  });
+
   /** The triangle wearing a baked material that glows 13 times its picture (KHR_materials_emissive_strength), as the render service writes a floor line. */
   const glowing = (environment?: unknown): string => {
     const gltf = JSON.parse(atob((environment ? withEnvironment(environment) : triangle).split(',')[1]));
