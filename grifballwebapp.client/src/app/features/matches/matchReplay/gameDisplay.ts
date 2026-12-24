@@ -244,9 +244,9 @@ export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, setting
       renderer.setRenderTarget(target);
       return graded.texture;
     },
-    /** After it: `resolve` antialiases the graded picture. */
-    end(resolve?: (graded: InstanceType<Three['Texture']>) => InstanceType<Three['Texture']>) {
-      meter?.measure();
+    /** After it: `resolve` antialiases the graded picture. A frame with nothing in it is not `measured` for the exposure. */
+    end(resolve?: (graded: InstanceType<Three['Texture']>) => InstanceType<Three['Texture']>, measured = true) {
+      if (measured) meter?.measure();
       glow?.draw(target.width, target.height);
       quad.material = material;
       if (graded && composite) {

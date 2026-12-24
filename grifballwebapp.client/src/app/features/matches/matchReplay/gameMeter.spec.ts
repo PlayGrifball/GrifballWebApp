@@ -169,6 +169,19 @@ describe('gameMeter', () => {
     meter.dispose();
   });
 
+  it('joins what a scene has when asked, before any frame of it', async () => {
+    const THREE = await import('three');
+    const root = new THREE.Group(), lit = new THREE.MeshStandardMaterial(), own = lit.onBeforeCompile;
+    root.visible = false;
+    root.add(new THREE.Group(), new THREE.Mesh(new THREE.BufferGeometry(), lit));
+    const meter = gameMeter(THREE, { render: () => undefined, setRenderTarget: () => undefined } as never, new THREE.Texture(), { value: 1 }, [-1, 3]);
+
+    meter.join(root);
+
+    expect(lit.onBeforeCompile).not.toBe(own);
+    meter.dispose();
+  });
+
   it('asks for one reading at a time, and takes none of the view before a jump', async () => {
     const waiting: (() => void)[] = [];
     const { renderer, meter, camera, frame } = await metering((_t, _x, _y, _w, _h, buffer) => new Promise(resolve => waiting.push(() => { buffer.fill(0); resolve(buffer); })));

@@ -319,7 +319,7 @@ export const createReplayScene = async (
   /** Whether a court's shaders are being made: the last picture stands meanwhile. */
   let making = false;
   /** A court with its water as the game's shader draws it (gameWater.ts): its contact shading, then its frame. Null without. */
-  let water: { shade: () => void, draw: () => void } | null = null;
+  let water: { waters: ReadonlySet<Object3D>, shade: () => void, draw: () => void } | null = null;
   /** The game's temporal antialiasing, with the game's display where the renderer can keep its pictures. Null: four samples a pixel. */
   let temporal: GameTemporal | null = null;
   /** Where the court's effects lie on the picture, for it. */
@@ -655,10 +655,10 @@ export const createReplayScene = async (
     const nothing = new THREE.Scene(), unseen = new THREE.WebGLRenderTarget(1, 1), before = renderer.getRenderTarget();
     renderer.setRenderTarget(unseen);
     occlusion?.draw(nothing, camera);
-    display?.begin(nothing, camera);
+    display?.begin();
     const smoothing = temporal;
     // What it holds over is dropped at the first frame: that one is of another size
-    display?.end(smoothing ? graded => smoothing.resolve(graded, []) : undefined);
+    display?.end(smoothing ? graded => smoothing.resolve(graded, []) : undefined, false);
     renderer.setRenderTarget(before);
     unseen.dispose();
     // The last pass is drawn on the canvas, by a shader for the canvas: made without drawing there
@@ -667,7 +667,8 @@ export const createReplayScene = async (
   /** Has the shaders of what is under `root` (the whole scene without one) made in the background, joined to all they are to be joined to. */
   const makeShaders = async (root: Object3D = view.scene) => {
     if (cascades) joinNewcomers(cascades, root);
-    occlusion?.join(root);
+    occlusion?.join(root, water?.waters);
+    display?.meter?.join(root);
     await compileAhead(renderer, root, camera, view.scene, display?.target ?? null, () => disposed);
   };
   /**
@@ -1353,6 +1354,7 @@ export const createReplayScene = async (
     const lake = settings ? gameWater(THREE, drawing.renderer as unknown as WaterRenderer, model, settings) : null;
     lake?.ready.catch((error: unknown) => log.warn('The water\'s pictures could not be read: it is drawn without its waves', error));
     const wet = lake && {
+      waters: lake.waters,
       shade: () => lake.without(() => shade.draw(view.scene, camera)),
       draw: () => lake.draw(view.scene, camera, { get color() { return pass.seen(); }, depth: shade.depth, width: pass.target.width, height: pass.target.height }),
     };
@@ -1806,7 +1808,7 @@ export const createReplayScene = async (
         making = true;
         try {
           // (the cubemap is drawn once it has come, which would wait for every shader being made)
-          await Promise.all(coming);
+          if (canCompile(renderer)) await Promise.all(coming);
           await rehearse();
           await makeShaders();
         } finally {

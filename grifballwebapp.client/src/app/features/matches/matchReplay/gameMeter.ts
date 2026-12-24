@@ -257,20 +257,22 @@ export function gameMeter(THREE: Three, renderer: MeterRenderer, frame: Instance
     }
   };
 
+  /** Joins all there is under `shown` now. */
+  const joinAll = (shown: Object3D) => shown.traverse(part => {
+    const mesh = part as Mesh;
+    if (!mesh.material) return;
+    for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) join(m, mesh.name === 'game-sky');
+  });
+
   return {
     target,
     material,
     eased,
+    join: joinAll,
     /** Before a frame of `shown` from `camera`: its new materials joined (looked for now and then), a jump seen, the exposure's step. */
     look(shown: Object3D, camera: Camera) {
       if (broken) return;
-      if (frames++ % 60 === 0) {
-        shown.traverse(part => {
-          const mesh = part as Mesh;
-          if (!mesh.material) return;
-          for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) join(m, mesh.name === 'game-sky');
-        });
-      }
+      if (frames++ % 60 === 0) joinAll(shown);
       const at = now();
       camera.getWorldPosition(place);
       camera.getWorldDirection(way);

@@ -1782,12 +1782,11 @@ describe('with the game\'s own clips', () => {
     const before = frames.length;
     draw(0);
 
-    // The contact shading's depth, then the two steps into the display pass's target, which is then shown
+    // The two steps into the display pass's target, which is then shown (the contact shading's depth is a drawing of its own pieces)
     const drawn = frames.slice(before);
-    expect(drawn).toHaveSize(3);
-    expect(drawn[1].scene).toBe(drawn[2].scene);
+    expect(drawn).toHaveSize(2);
+    expect(drawn[0].scene).toBe(drawn[1].scene);
     expect(drawn[1].scene).toEqual(jasmine.objectContaining({ isWebGLRenderTarget: true, width: 800, height: 450 }));
-    expect(drawn[0].scene).not.toBe(drawn[1].scene);
     expect(lake.layers.mask).toBe(1);
     // The court gone, the frame is drawn in one step again
     expect(await scene.court(triangle)).toBeTrue();
@@ -1939,10 +1938,8 @@ describe('with the game\'s own clips', () => {
     expect(lights.children.map(light => (light as { isPointLight?: boolean }).isPointLight)).toEqual([true]);
     // Made after the sun's cascades, which put three.js's own light shader back: the game's falloff is in it
     expect(THREE.ShaderChunk.lights_pars_begin).toContain(GAME_DISTANCE);
-    // One frame on, before the scene's next look for new materials: what was in the scene before the court (the ball,
-    // the goals) has the cascades and the contact shading but not the fog and the sky light yet. three.js shares a
-    // program between materials with one program cache key, and a piece without the fog drawing with a fogged
-    // program leaves the fog's samplers on texture units it gives to others: each kind has a key of its own
+    // What was in the scene before the court (the ball, the goals) is joined with the court, before the first frame, and
+    // in the court's order: joined to the contact shading first, it had a look of its own (no light from the sky)
     draw();
     const keysOf = (root: Object3D) => {
       const keys = new Set<string>();
@@ -1953,7 +1950,7 @@ describe('with the game\'s own clips', () => {
       return keys;
     };
     const courtKeys = keysOf(named('real-court')), sceneKeys = keysOf(draw(0).scene);
-    const others = [...sceneKeys].filter(key => !key.includes(`|${FOG_PATCH}|`));
+    const others = [...sceneKeys].filter(key => !courtKeys.has(key));
     expect(courtKeys.size).toBeGreaterThan(0);
     expect([...courtKeys].every(key => key.endsWith(`|${FOG_PATCH}|${AMBIENT_PATCH}|${CASCADES_PATCH}|${AO_PATCH}`) || key.endsWith(`|${FOG_PATCH}|${AMBIENT_PATCH}|${CASCADES_PATCH}`))).toBeTrue();
     // The court's pieces mirror their surroundings at a grazing angle as the game does, joined before the fog
@@ -1962,8 +1959,7 @@ describe('with the game\'s own clips', () => {
     expect([...courtKeys].every(key => key.includes(`|${DIFFUSE_PATCH}|${GRAZING_PATCH}|`))).toBeTrue();
     expect(THREE.ShaderChunk[DIFFUSE_CHUNK]).toContain(DIFFUSE_GLSL);
     expect(others.length).toBeGreaterThan(0);
-    expect(others.filter(key => courtKeys.has(key))).toEqual([]);
-    expect(others.every(key => key.includes(`|${CASCADES_PATCH}`))).toBeTrue();
+    for (const key of others) expect(key).toMatch(new RegExp(`\\|${CASCADES_PATCH}\\|${FOG_PATCH}\\|${AMBIENT_PATCH}.*?(\\|${AO_PATCH})?$`));
     // A lit piece's shader takes them all, whatever joined it first: the sky's light goes into the light the contact
     // shading then takes its share of, and the map's lights' loops are the ones written out
     for (let frames = 0; frames < 60; frames++) draw();
