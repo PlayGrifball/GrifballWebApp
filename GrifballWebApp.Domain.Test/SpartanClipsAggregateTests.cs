@@ -33,7 +33,7 @@ public class SpartanClipsAggregateTests
                 Is.EqualTo(("sword", SpartanClipsState.Waiting, (SpartanClipsFile?)null, (DateTime?)null, (DateTime?)null, (DateTime?)null, (string?)null)));
             Assert.That(() => SpartanClips.Ask("rifle"), Throws.ArgumentException, "Not a class there are clips for");
             Assert.That(SpartanClips.WeaponClasses, Is.EquivalentTo(Classes));
-            Assert.That(SpartanClips.Keys, Is.EquivalentTo([.. Classes, "fp-hammer", "fp-sword", "fp-ball", "ball-model", "shared"]),
+            Assert.That(SpartanClips.Keys, Is.EquivalentTo([.. Classes, "fp-hammer", "fp-sword", "fp-ball", "ball-model", "thruster-model", "shared"]),
                 "The first-person clips and the ball model are kept beside the clips");
             Assert.That(SpartanClips.Ask(SpartanClips.FirstPersonKey("sword")).WeaponClass, Is.EqualTo("fp-sword"));
             Assert.That(SpartanClips.Keys.Max(k => k.Length), Is.LessThanOrEqualTo(SpartanClips.MaxWeaponClassLength), "Every key fits its column");

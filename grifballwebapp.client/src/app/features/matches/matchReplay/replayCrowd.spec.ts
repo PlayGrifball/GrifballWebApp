@@ -5,6 +5,7 @@ import { castMoving, MOVER_LAYER } from './gameShadowKeep';
 import { joinShapes, SHAPE, shapeOf } from './gameWhole';
 import { Body, Crowd, makeCrowd } from './replayCrowd';
 import { teamGlow } from './replayScene';
+import { wearThruster } from './replayThruster';
 
 describe('makeCrowd', () => {
   const COATING = 'PLAYGRIFBALL_infinite_coating';
@@ -33,8 +34,9 @@ describe('makeCrowd', () => {
     return made.setAttribute('uv1', made.getAttribute('uv').clone());
   };
 
+  type Wear = (on: { model: THREE.Group, bones: THREE.Bone[] }) => void;
   /** A Spartan of two coated squares and a plain one, each on a bone of its own, and a weapon (a coated square and a plain one) on the second. */
-  async function spartan(at: number, pictures: ReturnType<typeof sharedPictures>) {
+  async function spartan(at: number, pictures: ReturnType<typeof sharedPictures>, wear?: Wear) {
     const model = new THREE.Group(), group = new THREE.Group(), bones = [new THREE.Bone(), new THREE.Bone()], weapon = new THREE.Group(), color = at ? '#ff8800' : '#0088ff';
     bones[0].add(bones[1]);
     bones[1].position.set(0.6, 0, 0);
@@ -56,6 +58,7 @@ describe('makeCrowd', () => {
     bones[1].add(weapon);
     await applyInfiniteCoatings(THREE, model, picture, { warn: fail }, 1);
     await joinCoatedParts(THREE, model, () => false, pictures);
+    wear?.({ model, bones });
     castMoving(model);
     joinShapes(THREE, model);
     teamGlow(THREE, model, color);
@@ -66,14 +69,14 @@ describe('makeCrowd', () => {
     return { group, model, weapon, bones, color };
   }
 
-  async function court() {
+  async function court(wear?: Wear) {
     const canvas = Object.assign(document.createElement('canvas'), { width: 160, height: 96 });
     const renderer = new THREE.WebGLRenderer({ canvas, preserveDrawingBuffer: true }), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, 160 / 96, 0.1, 50), sun = new THREE.DirectionalLight(0xffffff, 2);
     const said: string[] = [];
     renderer.debug.onShaderError = (gl, program, vertex, fragment) => { said.push(`${gl.getShaderInfoLog(vertex)} ${gl.getShaderInfoLog(fragment)}`); };
     camera.position.z = 4;
     sun.position.set(1, 2, 3);
-    const pictures = sharedPictures(THREE, renderer), players = [await spartan(0, pictures), await spartan(1, pictures)];
+    const pictures = sharedPictures(THREE, renderer), players = [await spartan(0, pictures, wear), await spartan(1, pictures, wear)];
     scene.add(sun, new THREE.AmbientLight(0xffffff, 0.5), ...players.map(({ group }) => group));
     const drawn = () => {
       renderer.render(scene, camera);
@@ -159,6 +162,34 @@ describe('makeCrowd', () => {
     expect(apart(drawn(), left)).toBe(0);
     crowd.open();
     expect(crowd.root.parent).toBeNull();
+    end();
+  });
+
+  it('draws every Thruster in one drawing, in the shape and the outline too, on the back and where it falls', async () => {
+    if (!webgl) { pending('This browser has no WebGL.'); return; }
+    const thruster = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.2, 0.2), new THREE.MeshStandardMaterial({ color: '#667733' }));
+    const { players, drawn, crowded, end } = await court(({ model, bones }) => {
+      bones[0].name = 'b_pelvis';
+      wearThruster(THREE, model, thruster);
+    });
+    const nodes = players.map(({ model }) => model.getObjectByName('thruster')!), worn = drawn();
+    const fall = () => {
+      nodes[0].position.set(0, -0.6, 0.3);
+      nodes[1].visible = false;
+    };
+    fall();
+    const fallen = drawn();
+    nodes[1].visible = true;
+    nodes[0].position.copy(nodes[1].position);
+    expect(apart(worn, fallen)).toBeGreaterThan(100);
+
+    const crowd = await crowded(), both = 2 * thruster.geometry.index!.count, drawnWith = crowd.root.children.filter(part => (part as THREE.Mesh).material === thruster.material) as THREE.Mesh[];
+    expect(drawnWith.map(({ geometry }) => geometry.index!.count)).toEqual([both]);
+    // Its corners are in what stands for the bodies in the shadow
+    expect(shapeOf(drawnWith[0])).toBe(crowd.root.children.find(part => part.name === SHAPE) as THREE.Mesh);
+    expect(apart(drawn(), worn)).toBeLessThan(12);
+    fall();
+    expect(apart(drawn(), fallen)).toBeLessThan(12);
     end();
   });
 

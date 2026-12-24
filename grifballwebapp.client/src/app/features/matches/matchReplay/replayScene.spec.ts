@@ -1076,6 +1076,26 @@ describe('with the game\'s own clips', () => {
       return { size: Math.max(...box.getSize(new THREE.Vector3()).toArray()), middle: box.getCenter(new THREE.Vector3()) };
     };
 
+    it('hangs the Thruster on the Spartans that come once its file is read, and leaves them without when it cannot be', async () => {
+      const spartan = () => {
+        const model = read(triangle);
+        model.nodes = [{ name: 'b_pelvis', children: [1] }, { mesh: 0 }];
+        return 'data:model/gltf+json;base64,' + btoa(JSON.stringify(model));
+      };
+      const file = read(triangle);
+      file.nodes = [{ name: 'court', children: [1] }, { name: 'thruster', mesh: 0 }];
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+      expect(await scene.thruster('data:model/gltf+json;base64,bm9wZQ==')).toBeFalse();
+      expect(await scene.thruster(triangle)).toBeFalse();
+      expect(await scene.spartan(0, spartan())).toBeTrue();
+      expect(named('player-0').getObjectByName('thruster')).toBeUndefined();
+
+      expect(await scene.thruster('data:model/gltf+json;base64,' + btoa(JSON.stringify(file)))).toBeTrue();
+      expect(await scene.spartan(1, spartan())).toBeTrue();
+      expect(named('player-1').getObjectByName('thruster')!.parent!.name).toBe('b_pelvis');
+      scene.dispose();
+    });
+
     it('draws the gold sphere until the model comes, then the model in its place, about 0.30 m across, carried and lying', async () => {
       const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
       scene.show(momentsAt(replay, 1000), null);
