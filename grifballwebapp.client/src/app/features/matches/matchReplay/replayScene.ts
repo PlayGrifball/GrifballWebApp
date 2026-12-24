@@ -661,6 +661,7 @@ export const createReplayScene = async (
     }
     camera.updateMatrixWorld();
     copies?.seenBy(camera);
+    scoreboard?.seenFrom(camera.position);
     drawCourt();
     if (mode === 'first') {
       lightArms();
