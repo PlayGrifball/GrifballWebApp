@@ -26,6 +26,14 @@ type Slot = typeof HARD_LIGHT_SLOTS[number] | typeof LIGHT_BEAM_SLOTS[number];
  * the beam's second picture (961922425) are linear (curve 3): read as they are.
  */
 export const HARD_LIGHT_SRGB_SLOTS: ReadonlySet<string> = new Set(['pattern', 'circuits', 'energy', 'edgeNoise', 'border', 'diffuse1', 'mask', 'alpha']);
+/**
+ * The side, in pixels, of the game's stand-in for a picture a material has none of (993940822): one gray, but for its
+ * last pixel, which is black in the game's own file. A court's beam has it for its first picture and its mask, and drew
+ * that pixel as a dark streak two or three meters long that ran along every wall, once in five seconds. INFERRED, not
+ * read: that it is only a gray to the game. By the shader the streak would show there too, but none of the twelve blue
+ * walls in the game's pictures of Sigma Stadium has it, nor do players know it. So the gray alone is read of it.
+ */
+export const STAND_IN_SIDE = 16;
 /** A field's size: a number, or a vector of 2, 3 or 4. */
 type FieldSize = 1 | 2 | 3 | 4;
 
@@ -199,13 +207,14 @@ void main() {
   #include <logdepthbuf_fragment>
   float t = time_multiplier * hlTime;
   vec2 uv = vUv0;
-  // The pictures' coordinates: scaled, offset and scrolled (%192-%211), warped by the distortion, -0.5..0.5 (%217-%265)
+  // The pictures' coordinates: scaled, offset and scrolled (%192-%211), warped by the distortion. Exact: that picture
+  // (1249284225) has signed values, -1..1, and the shader takes 0.5 off them (%217-%265); the file holds them as 0..1
   vec2 base = uv / vec2(map_scale_u, map_scale_v) + (map_random_offset != 0.0 ? map_random_seed : 0.0) - vec2(map_slide_u, map_slide_v) * t;
-  vec2 warp = texture2D(hlUvd, (uv - vec2(uv_distortion_map_slide_u, uv_distortion_map_slide_v) * t) * uv_distortion_map_transform.xy + uv_distortion_map_transform.zw).rg - 0.5;
-  vec4 s1 = texture2D(hlDiffuse1, base * diffuse_texture1_transform.xy + diffuse_texture1_transform.zw + basemap_uv_distortion_strength * warp);
+  vec2 warp = texture2D(hlUvd, (uv - vec2(uv_distortion_map_slide_u, uv_distortion_map_slide_v) * t) * uv_distortion_map_transform.xy + uv_distortion_map_transform.zw).rg * 2.0 - 1.5;
+  vec4 s1 = texture2D(hlDiffuse1, HL_IN_DIFFUSE1(base * diffuse_texture1_transform.xy + diffuse_texture1_transform.zw + basemap_uv_distortion_strength * warp));
   vec4 s2 = texture2D(hlDiffuse2, base * diffuse_texture2_transform.xy + diffuse_texture2_transform.zw + basemap_uv_distortion_strength * warp);
   // The two, tinted, blended by the mask (%343-%501)
-  float m = clamp(mask_texture_bias + texture2D(hlMask, uv * mask_texture_transform.xy + mask_texture_transform.zw + mask_texture_uv_distortion_strength * warp).r, 0.0, 1.0);
+  float m = clamp(mask_texture_bias + texture2D(hlMask, HL_IN_MASK(uv * mask_texture_transform.xy + mask_texture_transform.zw + mask_texture_uv_distortion_strength * warp)).r, 0.0, 1.0);
   vec3 color = mix(diffuse_texture1_tint * s1.rgb * diffuse_texture1_intensity, diffuse_texture2_tint * s2.rgb * diffuse_texture2_intensity, m);
   float a = mix(diffuse_texture1_intensity * s1.a, diffuse_texture2_intensity * s2.a, m);
   // Through the alpha picture (%507-%568)
@@ -275,6 +284,14 @@ const fieldUniform = (THREE: Three, values: number[] | undefined, size: FieldSiz
   return { value: new THREE.Vector4(v[0], v[1], v[2], v[3]) };
 };
 
+/** Where a beam's first picture and mask are read, as the shader's text: at their place, `at`, and the stand-in always in its gray. */
+const placesIn = ({ diffuse1, mask }: Partial<Record<Slot, Texture>>): Record<string, string> =>
+  Object.fromEntries(Object.entries({ diffuse1, mask }).flatMap(([slot, picture]) => {
+    if (!picture) return [];
+    const { width, height } = (picture.image ?? {}) as { width?: number, height?: number };
+    return [[`HL_IN_${slot.toUpperCase()}(at)`, width === STAND_IN_SIDE && height === STAND_IN_SIDE ? 'vec2( 0.25 )' : '( at )']];
+  }));
+
 /** The hard light material in place of `old`: its name, drawn see-through over what is behind it. */
 export const hardLightMaterial = (THREE: Three, old: Material, ext: HardLightExtension, textures: Partial<Record<Slot, Texture>>, time: { value: number }, exposure = HARD_LIGHT_EXPOSURE, camera = HARD_LIGHT_EXPOSURE) => {
   const beam = ext.shader === 'lightBeam';
@@ -290,7 +307,7 @@ export const hardLightMaterial = (THREE: Three, old: Material, ext: HardLightExt
     uniforms[sampler(slot)] = { value: t };
   }
   const sets = [ext.texCoord, ext.texCoord1, ext.scaleTexCoord];
-  const defines: Record<string, string> = { HL_UV0: ATTRIBUTE[sets[0]], HL_UV1: ATTRIBUTE[sets[1]], HL_SCALE: ATTRIBUTE[sets[2]] };
+  const defines: Record<string, string> = { HL_UV0: ATTRIBUTE[sets[0]], HL_UV1: ATTRIBUTE[sets[1]], HL_SCALE: ATTRIBUTE[sets[2]], ...placesIn(textures) };
   // three.js declares a second, third or fourth UV set's attribute when asked for it
   for (const set of sets) if (set > 0) defines[`USE_UV${set}`] = '';
   const material = new THREE.ShaderMaterial({
