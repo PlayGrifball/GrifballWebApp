@@ -659,6 +659,8 @@ export const createReplayScene = async (
     const smoothing = temporal;
     // What it holds over is dropped at the first frame: that one is of another size
     display?.end(smoothing ? graded => smoothing.resolve(graded, []) : undefined);
+    // An empty picture is black: the camera would open up for it
+    display?.meter?.restart();
     renderer.setRenderTarget(before);
     unseen.dispose();
     // The last pass is drawn on the canvas, by a shader for the canvas: made without drawing there
@@ -668,6 +670,7 @@ export const createReplayScene = async (
   const makeShaders = async (root: Object3D = view.scene) => {
     if (cascades) joinNewcomers(cascades, root);
     occlusion?.join(root);
+    display?.meter?.join(root);
     await compileAhead(renderer, root, camera, view.scene, display?.target ?? null, () => disposed);
   };
   /**
