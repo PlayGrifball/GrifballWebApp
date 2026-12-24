@@ -448,15 +448,11 @@ export function gameWater(THREE: Three, renderer: WaterRenderer, model: Object3D
       }
     },
     /**
-     * Draws the frame into the renderer's target: with `seen` (the target's own picture once its solid pieces are
-     * drawn, and their depth) in the two steps; without it in one, the water lit as deep water all over.
+     * Draws the frame into the renderer's target in the two steps: `seen` is the target's own picture once its solid
+     * pieces are drawn, and their depth. Any other drawing of the scene (a reflection's) lights the water as deep water.
      */
-    draw(scene: Object3D, camera: Camera, seen: WaterSeen | null) {
+    draw(scene: Object3D, camera: Camera, seen: WaterSeen) {
       uniforms.gameWaterTime.value = (now() - started) / 1000;
-      if (!seen) {
-        renderer.render(scene, camera);
-        return;
-      }
       const solid: Object3D[] = [], after: Object3D[] = [];
       scene.traverseVisible(part => {
         if (drawable(part)) (underWater(part) && !waters.has(part) ? solid : after).push(part);
@@ -502,4 +498,3 @@ export function gameWater(THREE: Three, renderer: WaterRenderer, model: Object3D
   };
 }
 
-export type GameWater = ReturnType<typeof gameWater>;
