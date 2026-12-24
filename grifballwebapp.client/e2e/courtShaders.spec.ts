@@ -129,7 +129,7 @@ async function colorsOf(page: Page, picture: Buffer): Promise<Record<keyof typeo
     const image = new Image();
     image.src = `data:image/png;base64,${data}`;
     await image.decode();
-    const context = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+    const context = new OffscreenCanvas(image.width, image.height).getContext('2d', { willReadFrequently: true })!;
     context.drawImage(image, 0, 0);
     return Object.fromEntries(Object.entries(places).map(([name, [x, y]]) => {
       const { data: pixels } = context.getImageData(Math.round(x * image.width) - 1, Math.round(y * image.height) - 1, 3, 3);
