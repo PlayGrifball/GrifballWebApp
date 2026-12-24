@@ -306,8 +306,6 @@ export function solidPiece(part: Object3D): boolean {
   return materials.length > 0 && materials.every(m => !m.transparent && !(m as { isShaderMaterial?: boolean }).isShaderMaterial && m.alphaTest === 0 && m.depthWrite && m.visible);
 }
 
-/** Who else goes on from the depth drawn here: `take` is called once it has every solid piece but the ones `left`, which are drawn after. */
-export interface SharedAoDepth { left: ReadonlySet<Object3D>, take(): void }
 /** How three.js draws a piece, each with a shader of its own: 0 alone, 1 many in one go, 2 by bones. */
 const kindOf = (piece: Mesh & { isInstancedMesh?: boolean, isSkinnedMesh?: boolean }): number => (piece.isSkinnedMesh ? 2 : Number(!!piece.isInstancedMesh));
 
@@ -345,9 +343,6 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
   // lean on a stretched piece. The court's cyan lines are drawn out 35 times and more, and each of their ribs lay in a dark
   // of its own; 20 of the game's pictures are met better so (a mean error of 3.05 of 255, 3.16 with the others)
   const kinds: Mesh[][] = normals.map(() => []);
-  /** What `share` leaves out, drawn after the rest. */
-  const late: Mesh[][] = normals.map(() => []);
-  let left: ReadonlySet<Object3D> | null = null;
   /** The rocks, by their relief: each has a material that draws it. */
   const reliefs = new Map<RockRelief, { material: Material, rocks: Mesh[] }>();
   const rocksOf = (relief: RockRelief): Mesh[] => {
@@ -450,7 +445,7 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
   };
 
   /** Draws the listed pieces, each kind with its material and each picture's rocks with theirs. */
-  const drawPieces = (camera: Camera, share?: SharedAoDepth) => {
+  const drawPieces = (camera: Camera) => {
     const drawAll = (all: Mesh[], material: Material) => {
       // Their own places in the scene are left as they are: only listed here
       list.children = all;
@@ -463,10 +458,6 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
       if (kind.length > 0 || (none && index === 0)) drawAll(kind, normals[index]);
     });
     for (const { material, rocks } of reliefs.values()) if (rocks.length > 0) drawAll(rocks, material);
-    if (!share) return;
-    share.take();
-    renderer.setRenderTarget(pieces);
-    late.forEach((kind, index) => { if (kind.length > 0) drawAll(kind, normals[index]); });
   };
 
   /** Lists a solid piece with the others of its kind, or a rock with those of its picture, to be drawn for the pass; the rest it hides from the pass's camera. */
@@ -483,10 +474,6 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
     if (side === THREE.BackSide) return;
     // OURS: a mountain that reaches past the far plane has no occlusion, or its nearer slope would lie darker, up to an edge
     if (isFarPiece(part)) return;
-    if (left?.has(drawn)) {
-      late[kind].push(drawn);
-      return;
-    }
     const relief = reliefOf(drawn.material);
     if (relief) {
       rocksOf(relief).push(drawn);
@@ -506,8 +493,8 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
     },
     /** The solid pieces' depth as last drawn, as big as the canvas (the water reads what lies under it there: gameWater.ts). */
     depth,
-    /** The occlusion of what `camera` sees of `scene`, ready for the scene's own drawing: over the canvas, or a picture of `side` pixels a side. */
-    draw(scene: Object3D, camera: Camera, side?: number, share?: SharedAoDepth) {
+    /** The occlusion of what `camera` sees of `scene`, ready for the scene's own drawing: over the canvas, or a picture of `side` pixels a side. `take` is called once the solid pieces' depth is drawn. */
+    draw(scene: Object3D, camera: Camera, side?: number, take?: () => void) {
       if (side === undefined) renderer.getDrawingBufferSize(canvasSize);
       else canvasSize.set(side, side);
       const width = Math.max(1, canvasSize.x), height = Math.max(1, canvasSize.y);
@@ -515,8 +502,7 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
       // Only the solid pieces are drawn for it (the rest keep their place in the scene, unseen by this camera's pass),
       // and each lit solid material is joined
       unseen.length = 0;
-      for (const kind of [...kinds, ...late]) kind.length = 0;
-      left = share?.left ?? null;
+      for (const kind of kinds) kind.length = 0;
       for (const { rocks } of reliefs.values()) rocks.length = 0;
       scene.traverseVisible(listPiece);
       const before = renderer.getRenderTarget(), clearing = renderer.autoClear, shadows = renderer.shadowMap?.autoUpdate;
@@ -527,7 +513,8 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
         renderer.clear?.();
         renderer.autoClear = false;
         for (const shape of inPlace.keys()) shape.layers.mask |= camera.layers.mask;
-        drawPieces(camera, share);
+        drawPieces(camera);
+        take?.();
       } finally {
         list.children = [];
         for (const [shape, mask] of inPlace) shape.layers.mask = mask;

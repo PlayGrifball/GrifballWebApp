@@ -34,7 +34,7 @@ import { gameStream, readGameStream } from './gameStream';
 import { GameEffectMask, gameEffectMask, MaskRenderer } from './gameEffectMask';
 import { gameScreenMirrors } from './gameScreenMirrors';
 import { GameTemporal, gameTemporal, TemporalRenderer } from './gameTemporal';
-import { AoRenderer, GameAo, gameAo, unshadedLayers, SharedAoDepth } from './gameAo';
+import { AoRenderer, GameAo, gameAo, unshadedLayers } from './gameAo';
 import { gameProbes, gameProbeUniforms, readGameLightProbes } from './gameProbes';
 import { gameWater, readGameWater, WaterRenderer } from './gameWater';
 import { gameLights } from './gameLights';
@@ -323,8 +323,6 @@ export const createReplayScene = async (
   const filter = cubeFilter(THREE);
   /** The court's depth, drawn before the court is lit, with the game's sky (null without it). */
   let first: DepthFirst | null = null;
-  /** The court's pieces beyond the camera's far plane. */
-  let beyond: ReadonlySet<Object3D> = new Set();
   /** The copies of the real court's far pieces, of which only those in the view are drawn (null without a real court). */
   let copies: FarCopies | null = null;
   /** The real court once it is in its place, where it stays. */
@@ -340,7 +338,7 @@ export const createReplayScene = async (
   /** The shaders whose final code is made. */
   const drawnWith = new WeakSet<object>();
   /** A court with its water as the game's shader draws it (gameWater.ts): its contact shading, then its frame. Null without. */
-  let water: { waters: ReadonlySet<Object3D>, shade: (share?: SharedAoDepth) => void, shadeFace: (from: InstanceType<Three['PerspectiveCamera']>, side: number) => void, draw: () => void } | null = null;
+  let water: { waters: ReadonlySet<Object3D>, shade: (take?: () => void) => void, shadeFace: (from: InstanceType<Three['PerspectiveCamera']>, side: number) => void, draw: () => void } | null = null;
   /** The game's temporal antialiasing, with the game's display where the renderer can keep its pictures. Null: four samples a pixel. */
   let temporal: GameTemporal | null = null;
   /** Where the court's effects lie on the picture, for it. */
@@ -766,12 +764,12 @@ export const createReplayScene = async (
   /**
    * The contact shading's depth as the frame's own, where the frame has one sample a pixel as that has (the antialiasing's):
    * no pixel hidden behind another is lit, and no piece's depth is drawn twice. The pieces beyond the camera's far plane
-   * are kept in the picture at a depth of their own, behind all else (gameFar.ts): it is taken before they are in it.
+   * are not in it: their depth in the picture is their own, behind all else (gameFar.ts). Gives what takes it over.
    */
-  const sharedDepth = (): SharedAoDepth | undefined => {
+  const sharedDepth = (): (() => void) | undefined => {
     const shade = occlusion, target = display?.target;
     if (!temporal || !shade || !target?.depthTexture || !canShareDepth(renderer)) return undefined;
-    return { left: beyond, take: () => startWithDepth(renderer, shade.depth, target) };
+    return () => startWithDepth(renderer, shade.depth, target);
   };
   const drawCourt = () => {
     if (temporal) {
@@ -1553,7 +1551,7 @@ export const createReplayScene = async (
     lake?.ready.catch((error: unknown) => log.warn('The water\'s pictures could not be read: it is drawn without its waves', error));
     const wet = lake && {
       waters: lake.waters,
-      shade: (share?: SharedAoDepth) => lake.without(() => shade.draw(view.scene, camera, undefined, share)),
+      shade: (take?: () => void) => lake.without(() => shade.draw(view.scene, camera, undefined, take)),
       shadeFace: (from: InstanceType<Three['PerspectiveCamera']>, side: number) => lake.without(() => shade.draw(scene, from, side)),
       draw: () => lake.draw(view.scene, camera, { get color() { return pass.seen(); }, depth: shade.depth, width: pass.target.width, height: pass.target.height }),
     };
@@ -1562,9 +1560,7 @@ export const createReplayScene = async (
     for (const part of lake?.waters ?? []) part.castShadow = false;
     const ahead = depthFirst(THREE, drawing.renderer, model, new Set([...far.meshes, ...(lake?.waters ?? [])]));
     first = ahead;
-    beyond = new Set(far.meshes);
     return () => {
-      beyond = new Set();
       ahead?.dispose();
       if (first === ahead) first = null;
       lake?.dispose();
