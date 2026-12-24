@@ -1,7 +1,8 @@
 :host { display: block; }
 
 .rp { position: relative; &:focus { outline: none; } }
-.rp-picture:focus { outline: none; }
+// What lies over the canvas is placed by it, on the page and in full screen
+.rp-picture { position: relative; &:focus { outline: none; } }
 
 .rp--full {
   position: fixed;
