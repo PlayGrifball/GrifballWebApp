@@ -175,12 +175,12 @@ export function gameBloom(THREE: Three, renderer: BloomRenderer, frame: Instance
     passes,
     targets,
     /** Draws the bloom of a frame `width` by `height`; the renderer is left drawing into the bloom's picture. */
-    draw(width: number, height: number) {
+    draw(width: number, height: number, picture = frame) {
       const aspect = width / Math.max(height, 1);
       bloomSizes(aspect).forEach(([w, h], i) => targets[i].forEach(target => {
         if (target.width !== w || target.height !== h) target.setSize(w, h);
       }));
-      draw(passes.reduce, frame, reduced[0], 1 / (1080 * aspect), 1 / 1080);
+      draw(passes.reduce, picture, reduced[0], 1 / (1080 * aspect), 1 / 1080);
       blur(reduced);
       draw(passes.bright, reduced[0].texture, large[0], 0, 0);
       blur(large);

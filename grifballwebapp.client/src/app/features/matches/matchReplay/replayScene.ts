@@ -17,6 +17,7 @@ import { gameCubemapUniforms, globalSurroundings, readGameCubemap, showCubemap, 
 import { gameCloudUniforms, readGameCloudShadows, withGameCloudShadows } from './gameCloudShadows';
 import { gameStream, readGameStream } from './gameStream';
 import { AoRenderer, GameAo, gameAo } from './gameAo';
+import { GameTemporal, gameTemporal, TemporalRenderer } from './gameTemporal';
 import { gameWater, readGameWater, WaterRenderer } from './gameWater';
 import { gameLights } from './gameLights';
 import { gameAmbientUniforms, readGameAmbient, withGameAmbient } from './gameAmbient';
@@ -287,6 +288,9 @@ export const createReplayScene = async (
   /** The game's contact shading, with the game's sky (null without it). */
   let occlusion: GameAo | null = null;
   /** A court with its water as the game's shader draws it (gameWater.ts): its contact shading, then its frame. Null without. */
+  /** PROTOTYPE (?taa=1): one sample a pixel and the game's temporal antialiasing. */
+  const TEMPORAL_ON = globalThis.location?.search.includes('taa=1') ?? false;
+  let temporal: GameTemporal | null = null;
   let water: { shade: () => void, draw: () => void } | null = null;
 
   const { minX, minY, maxX, maxY } = replay.bounds;
@@ -605,11 +609,28 @@ export const createReplayScene = async (
    * water reads what lies under it there.
    */
   const drawCourt = () => {
+    if (temporal && display) {
+      const size = (renderer as unknown as DisplayRenderer).getDrawingBufferSize(new THREE.Vector2());
+      temporal.aside(camera, size.x, size.y);
+    }
     if (water) water.shade();
     else occlusion?.draw(scene, camera);
     display?.begin(scene, camera);
     if (water) water.draw();
     else renderer.render(scene, camera);
+  };
+  /** The names over the finished picture: sharp, and never part of what is held over. */
+  const drawTags = () => {
+    const clearing = renderer.autoClear;
+    renderer.autoClear = false;
+    for (const { group } of actors.values()) {
+      const tag = group.getObjectByName('name-tag');
+      if (!tag || !group.visible) continue;
+      tag.layers.set(0);
+      renderer.render(tag, camera);
+      tag.layers.set(31);
+    }
+    renderer.autoClear = clearing;
   };
   const frame = () => {
     const now = performance.now();
@@ -631,7 +652,12 @@ export const createReplayScene = async (
       lightArms();
       firstPerson.draw(renderer, camera);
     }
-    display?.end();
+    if (temporal) {
+      temporal.straighten(camera);
+      const going = [...actors].filter(([, a]) => a.group.visible).map(([id, a]) => [id, { position: a.group.position, yaw: a.group.rotation.y }] as const);
+      display?.end(frame => temporal!.resolve(frame, going));
+      drawTags();
+    } else display?.end();
     if (mirrored && !mirrored.drawn && ++mirrored.frames > VOLUME_AFTER_FRAMES) drawVolume(mirrored);
   };
   const resizer = new ResizeObserver(resize);
@@ -941,7 +967,7 @@ export const createReplayScene = async (
     let made: GameDisplayPass | null = null;
     try {
       // The frame takes the camera's exposure whole, in the pass: the sky, the effects and the fog are in the game's units
-      made = gameDisplayPass(THREE, renderer as DisplayRenderer, shown, GAME_EXPOSURE_EV);
+      made = gameDisplayPass(THREE, renderer as DisplayRenderer, shown, GAME_EXPOSURE_EV, undefined, undefined, TEMPORAL_ON ? 1 : 4);
       const built = gameSkyMesh(THREE, renderer as SkyRenderer, settings, replay.floor * metersPerFoot);
       scene.add(built.mesh);
       // The sun's and the lights' diffuse light as the game gives it, and the map's own reflection volume
@@ -1194,6 +1220,10 @@ export const createReplayScene = async (
     for (const ready of [...joined, shading?.ready]) for (const material of far.materials) ready?.add(material);
     const shade = gameAo(THREE, renderer);
     occlusion = shade;
+    if (TEMPORAL_ON) {
+      temporal = gameTemporal(THREE, renderer as unknown as TemporalRenderer, shade.depth, pass.exposed);
+      for (const { group } of actors.values()) group.getObjectByName('name-tag')?.layers.set(31);
+    }
     // After the fog and every other join: the water's shader takes the material's fog by pixel
     const settings = readGameWater(model.userData['environment']);
     const lake = settings ? gameWater(THREE, drawing.renderer as unknown as WaterRenderer, model, settings) : null;
@@ -1212,6 +1242,9 @@ export const createReplayScene = async (
       if (cascades === shading) cascades = null;
       far.dispose();
       shade.dispose();
+      temporal?.dispose();
+      temporal = null;
+      for (const { group } of actors.values()) group.getObjectByName('name-tag')?.layers.set(0);
       if (occlusion === shade) occlusion = null;
     };
   };
@@ -1723,6 +1756,7 @@ function nameTag(THREE: Three, name: string, color: string, colors: HudColors, k
   const texture = keep(new THREE.CanvasTexture(canvas));
   // The same size on screen however far the camera is: a name can be read from across the court
   const sprite = new THREE.Sprite(keep(new THREE.SpriteMaterial({ map: texture, depthTest: false, transparent: true, sizeAttenuation: false })));
+  sprite.name = 'name-tag';
   sprite.scale.set(0.16, 0.03, 1);
   sprite.position.y = figureHeight + 0.55;
   return sprite;

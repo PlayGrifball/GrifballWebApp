@@ -137,7 +137,7 @@ export interface DisplayRenderer extends BloomRenderer, MeterRenderer {
  * (0: what is drawn is taken as it is; see the top). The game's `bloom` is on it where the renderer can (null: none).
  * With the `metered` exposure (gameMeter.ts) it is the camera's own, from what it sees, `exposure` where it cannot be.
  */
-export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, settings: GameDisplaySettings, exposure = 0, bloom: GameBloomSettings | null = LEVEL_BLOOM, metered = GAME_METER) {
+export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, settings: GameDisplaySettings, exposure = 0, bloom: GameBloomSettings | null = LEVEL_BLOOM, metered = GAME_METER, samples = 4) {
   const { size } = settings;
   const rgba = new Float32Array(size ** 3 * 4);
   for (let i = 0; i < size ** 3; i++) {
@@ -150,7 +150,7 @@ export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, setting
   lut.minFilter = lut.magFilter = THREE.NearestFilter;
   lut.wrapS = lut.wrapT = lut.wrapR = THREE.ClampToEdgeWrapping;
   lut.needsUpdate = true;
-  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples });
   const exposed = { value: 2 ** exposure };
   const glow = bloom && canBloom(renderer) ? gameBloom(THREE, renderer, target.texture, exposed, bloom) : null;
   const meter = metered && renderer.readRenderTargetPixelsAsync ? gameMeter(THREE, renderer, target.texture, exposed, EXPOSURE_RANGE_EV) : null;
@@ -173,6 +173,7 @@ export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, setting
   return {
     material,
     target,
+    exposed,
     bloom: glow,
     meter,
     /** Before the frame of `shown` from `camera` (what the exposure is measured of). */
@@ -183,9 +184,11 @@ export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, setting
       before = renderer.getRenderTarget();
       renderer.setRenderTarget(target);
     },
-    end() {
+    end(resolved?: (frame: InstanceType<Three['Texture']>) => InstanceType<Three['Texture']>) {
       meter?.measure();
-      glow?.draw(target.width, target.height);
+      const picture = resolved?.(target.texture) ?? target.texture;
+      material.uniforms['scene'].value = picture;
+      glow?.draw(target.width, target.height, picture);
       renderer.setRenderTarget(before);
       renderer.render(screen, camera);
     },
