@@ -175,6 +175,28 @@ describe('gameWater', () => {
     expect(waterFragment(standard, lake)).toContain('gameWaterColor( totalDiffuse, normal');
   });
 
+  it('takes the sun\'s shadow of what lies under it, not its own: one shadow on the lake, not two', () => {
+    const lights = 'getShadow( map, vDirectionalShadowCoord[ i ] );\nfloat linearDepth = (vViewPosition.z) / (shadowFar - cameraNear);';
+    // The step that lights it, still an include, or written out already (the game's sky light does that)
+    const shader = (step: string) => standard.replace(WATER_AT.diffuse, `${step}\n\t${WATER_AT.diffuse}`);
+    for (const step of ['#include <lights_fragment_begin>', lights]) {
+      const made = waterFragment(shader(step), lake, lights)!;
+      expect(made).not.toContain('#include <lights_fragment_begin>');
+      expect(made).toContain('getShadow( map, gameWaterShadowAt[ i ] );');
+      expect(made).toContain('float linearDepth = (gameWaterShadowDepth) / (shadowFar - cameraNear);');
+      expect(made).not.toContain('vDirectionalShadowCoord');
+      // Looked up before the lights: first for the water's own place, then, with a depth to read, for the bed's
+      const [own, bed, lit] = ['gameWaterShadowed( - vViewPosition );', 'gameWaterSurface( - vViewPosition );', 'getShadow( map'].map(line => made.indexOf(line));
+      expect(own).toBeGreaterThan(0);
+      expect(bed).toBeGreaterThan(own);
+      expect(lit).toBeGreaterThan(bed);
+    }
+    expect(waterGlsl(lake, false)).toContain('gameWaterShadowed(under);');
+    expect(waterGlsl(lake, false)).toContain('gameWaterShadowAt[i] = directionalShadowMatrix[i] * world;');
+    // Without the step's text three.js's own stays
+    expect(waterFragment(shader('#include <lights_fragment_begin>'), lake)).toContain('#include <lights_fragment_begin>');
+  });
+
   it('leaves a shader that is not the standard one, or is the water\'s already, as it is', () => {
     expect(waterFragment('void main() {}', lake)).toBeNull();
     expect(waterFragment(standard.replace(WATER_AT.diffuse, ''), lake)).toBeNull();
