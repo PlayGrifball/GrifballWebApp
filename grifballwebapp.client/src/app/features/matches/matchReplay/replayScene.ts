@@ -329,6 +329,10 @@ export const createReplayScene = async (
   let making: number | null = null;
   /** How many models' shaders and pictures are being made ready: the graphics card is busy with them. */
   let preparing = 0;
+  /** How many of them have the card making shaders' final code: the last picture stands. */
+  let heldUp = 0;
+  /** The shaders whose final code is made. */
+  const drawnWith = new WeakSet<object>();
   /** A court with its water as the game's shader draws it (gameWater.ts): its contact shading, then its frame. Null without. */
   let water: { waters: ReadonlySet<Object3D>, shade: () => void, shadeFace: (from: InstanceType<Three['PerspectiveCamera']>, side: number) => void, draw: () => void } | null = null;
   /** The game's temporal antialiasing, with the game's display where the renderer can keep its pictures. Null: four samples a pixel. */
@@ -728,7 +732,13 @@ export const createReplayScene = async (
     preparing++;
     try {
       await compileAhead(renderer, root, camera, view.scene, display?.target ?? null, () => disposed);
-      await drawAhead(renderer, root, part => view.alone(part, camera, drawUnseen), () => disposed);
+      // No frame is asked of the card meanwhile: the page would stand still behind it. The picture stands a moment instead
+      heldUp++;
+      try {
+        await drawAhead(renderer, root, part => view.alone(part, camera, drawUnseen), () => disposed, drawnWith);
+      } finally {
+        heldUp--;
+      }
     } finally {
       preparing--;
     }
@@ -786,7 +796,7 @@ export const createReplayScene = async (
     cascades?.kept?.draw(movers());
   };
   const frame = () => {
-    if (making === courtTurn) return;
+    if (making === courtTurn || heldUp > 0) return;
     const now = performance.now();
     // A stalled frame (a hidden tab) does not fling the camera
     const seconds = Math.min((now - drawn) / 1000, 0.1);

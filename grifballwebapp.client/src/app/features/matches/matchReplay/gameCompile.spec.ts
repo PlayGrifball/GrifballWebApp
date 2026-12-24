@@ -106,12 +106,16 @@ describe('gameCompile', () => {
     add('other', two);
     add('unmade', none);
     add('several', [one, two]);
-    const programs = new Map<unknown, string>([[one, 'a'], [two, 'b']]);
+    const programs = new Map<unknown, object>([[one, {}], [two, {}]]);
     renderer.properties.get = (material: unknown) => ({ currentProgram: programs.get(material) }) as never;
 
-    expect(onePerShader(root, material => (renderer.properties.get(material) as { currentProgram?: unknown }).currentProgram).map(part => part.name)).toEqual(['first', 'other']);
+    expect(onePerShader(root, material => (renderer.properties.get(material) as { currentProgram?: object }).currentProgram).map(part => part.name)).toEqual(['first', 'other']);
     await drawAhead(renderer, root, part => said.push(part.name));
     expect(said).toEqual(['first', 'done', 'other', 'done']);
+    // A shader drawn with before has its code
+    said.length = 0;
+    await drawAhead(renderer, root, part => said.push(part.name), undefined, new WeakSet([programs.get(one)!]));
+    expect(said).toEqual(['other', 'done']);
 
     said.length = 0;
     await drawAhead(renderer, root, part => said.push(part.name), () => true);
