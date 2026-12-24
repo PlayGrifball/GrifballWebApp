@@ -254,7 +254,7 @@ describe('gameAo', () => {
     ao.dispose();
   });
 
-  it('draws rocks with their relief, all of one kind together, and every other piece with its own normals as the game turns them', async () => {
+  it('draws rocks with their relief, all of one kind together, and every other piece with its own normals square to it', async () => {
     const { renderer, drawn } = fakeRenderer();
     const shown: string[] = [], own = renderer.render.bind(renderer);
     renderer.render = ((drawing: THREE.Object3D) => {
@@ -277,9 +277,11 @@ describe('gameAo', () => {
     const materials = drawn.filter(d => d.name === '').map(d => d.override as THREE.MeshNormalMaterial);
     expect(materials.slice(0, 3).map(material => material.normalMap)).toEqual([null, cliff.normalMap, stone.normalMap]);
     expect(materials.slice(3).every((material, i) => material === materials[i])).withContext('made once').toBeTrue();
+    // Not leaned as the lit materials' are: the ribs of the floor's cyan lines, drawn out 35 times, lay dark
+    expect(materials[0].customProgramCacheKey()).toBe(new THREE.MeshNormalMaterial().customProgramCacheKey());
     const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.normal.vertexShader, fragmentShader: THREE.ShaderLib.normal.fragmentShader };
-    materials[0].onBeforeCompile(shader as never, null as never);
-    expect(shader.vertexShader).toContain(GAME_NORMAL);
+    materials[1].onBeforeCompile(shader as never, null as never);
+    expect(shader.vertexShader).withContext('a rock leans').toContain(GAME_NORMAL);
     const gone = materials.slice(0, 3).map(material => spyOn(material, 'dispose'));
     ao.dispose();
     for (const dispose of gone) expect(dispose).toHaveBeenCalledTimes(1);
