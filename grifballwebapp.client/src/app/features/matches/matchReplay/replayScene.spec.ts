@@ -15,7 +15,7 @@ import { GRAZING_GLSL, GRAZING_PATCH } from './gameReflections';
 import { gameFilteredCube } from './gameCubeFilter';
 import { VOLUME_AFTER_FRAMES, VOLUME_CHUNK } from './gameReflectionVolume';
 import { coatedTriangle, fakeAnisotropy, fakeGpu, fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
-import type { Camera, DirectionalLight, Material, Mesh, Object3D, OrthographicCamera, PerspectiveCamera, Scene, Texture, Vector2, Vector3 } from 'three';
+import type { Camera, DirectionalLight, Material, Mesh, MeshStandardMaterial, Object3D, OrthographicCamera, PerspectiveCamera, Scene, Texture, Vector2, Vector3 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { momentsAt, readReplay } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
@@ -93,6 +93,12 @@ describe('createReplayScene', () => {
     return stage;
   };
   const named = (name: string): Object3D => draw(0).scene.getObjectByName(name)!;
+  /** The real court's own look: its first lit material. */
+  const courtLook = () => {
+    const looks: MeshStandardMaterial[] = [];
+    named('real-court').traverse(part => { for (const look of [(part as Mesh).material ?? []].flat()) if ((look as MeshStandardMaterial).isMeshStandardMaterial) looks.push(look as MeshStandardMaterial); });
+    return looks[0];
+  };
   const key = (canvas: HTMLCanvasElement, type: 'keydown' | 'keyup', code: string, init: KeyboardEventInit = {}) => {
     const event = new KeyboardEvent(type, { code, cancelable: true, ...init });
     canvas.dispatchEvent(event);
@@ -2263,7 +2269,7 @@ describe('with the game\'s own clips', () => {
     // Eight probes: 36 texels of light and sky, five bytes each, and 196 of distances, two bytes each
     const whole = 8 * (36 * 5 + 196 * 2);
     const lightProbes = { min: [-20, -20, 40], max: [20, 20, 80], count: [2, 2, 2], fade: [0.5, 0.5], farthest: 36, widest: 18, data: await deflated(whole) };
-    const said = log(), shadesOf = () => (named('real-court').getObjectByProperty('isMesh', true) as Mesh).material as unknown as { onBeforeCompile(shader: unknown, renderer: unknown): void };
+    const said = log(), shadesOf = () => courtLook() as unknown as { onBeforeCompile(shader: unknown, renderer: unknown): void };
     const warnings = () => said.warn.calls.allArgs().map(args => String(args[0])).filter(text => text.includes('light probes'));
     const warned = async (times: number) => { for (let i = 0; i < 200 && warnings().length < times; i++) await new Promise(done => setTimeout(done, 5)); };
     const scene = await createReplayScene(sized(), replay, null, colors, none, said, targets());
@@ -2302,6 +2308,18 @@ describe('with the game\'s own clips', () => {
     expect(warnings()[1]).toBe('The map\'s light probes could not be read: the court keeps the sky\'s light without them');
     // The first court's cubemaps are freed
     expect(taken['gameMapMap'].value).toBeNull();
+    scene.dispose();
+  });
+
+  it('has one shader for the court\'s plain pieces: each a set, if only of one, and white for a picture it has not', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    expect(await scene.court(withEnvironment(wholeLook))).toBeTrue();
+
+    const look = courtLook(), pieces: { isInstancedMesh?: boolean, count?: number }[] = [];
+    named('real-court').traverse(part => { if ((part as Mesh).material === look) pieces.push(part as never); });
+    expect(pieces.map(({ isInstancedMesh, count }) => [isInstancedMesh, count])).toEqual([[true, 1]]);
+    expect([look.map, look.emissiveMap, look.roughnessMap, look.metalnessMap, look.aoMap].map(picture => picture?.name)).toEqual(new Array(5).fill('white'));
     scene.dispose();
   });
 

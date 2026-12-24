@@ -119,7 +119,7 @@ describe('gameLights', () => {
     expect(withGameAttenuation(THREE)).toBeTrue();
 
     expect(THREE.ShaderChunk.lights_fragment_begin).toBe(patched);
-    // The surface's own roughness is kept once, before the loops (they are unrolled: nothing is declared in them)
+    // The surface's own roughness is kept once, before the loops
     expect(patched.startsWith(GAME_ROUGHNESS_KEPT)).toBeTrue();
     expect(patched.split('float gameSurfaceRoughness')).toHaveSize(2);
     // Shaded only where the light reaches: where its color came to 0 (from its range on, outside its cone) it would add 0
@@ -138,6 +138,24 @@ describe('gameLights', () => {
     expect(patched.split(GAME_ROUGHNESS_BACK)).toHaveSize(3);
     // Only where the material has a roughness
     expect(GAME_ROUGHNESS_KEPT + gameRoughness('spotLight') + GAME_ROUGHNESS_BACK).toMatch(/^(#ifdef STANDARD[^#]+#endif\s*){3}$/);
+  });
+
+  it('leaves the point and spot lights\' loops as loops: a shader without each light written out is made sooner', () => {
+    const own = THREE.ShaderChunk.lights_fragment_begin;
+    withGameAttenuation(THREE);
+    const patched = THREE.ShaderChunk.lights_fragment_begin;
+
+    // From where its light is declared to where the light is shaded
+    const loopOf = (count: string) => patched.slice(patched.indexOf(`#if ( ${count} > 0 )`), patched.indexOf(GAME_ROUGHNESS_BACK, patched.indexOf(`i < ${count}; i ++`)));
+    for (const count of ['NUM_POINT_LIGHTS', 'NUM_SPOT_LIGHTS']) {
+      expect(loopOf(count)).withContext(count).toContain(`for ( int i = 0; i < ${count}; i ++ ) {`);
+      expect(loopOf(count)).withContext(count).not.toContain('unroll_loop');
+      expect(loopOf(count)).withContext(count).not.toContain('UNROLLED_LOOP_INDEX');
+    }
+    // The sun's stay written out: each has a shadow map of its own
+    expect(own.split('#pragma unroll_loop_start').length - patched.split('#pragma unroll_loop_start').length).toBe(2);
+    expect(patched.split('#pragma unroll_loop_start')).toHaveSize(patched.split('#pragma unroll_loop_end').length);
+    expect(patched).toContain('directionalLight = directionalLights[ i ];');
   });
 
   it('carries a light\'s minimum roughness in the centimeter its range leaves over, as the shader reads it back', () => {

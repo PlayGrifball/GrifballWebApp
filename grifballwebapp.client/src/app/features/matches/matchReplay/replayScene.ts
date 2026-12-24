@@ -15,11 +15,12 @@ import { keepFarMeshes } from './gameFar';
 import { partSides, partSkinned } from './gameBothSides';
 import { canCompile, compileAhead, drawAhead, standIns } from './gameCompile';
 import { DepthFirst, depthFirst } from './gameDepthFirst';
-import { FarCopies, farCopies, mayJoin, oneOf } from './gameFarCopies';
+import { FarCopies, farCopies, mayBeSet, mayJoin, oneOf, setOfOne } from './gameFarCopies';
 import { frameView } from './gameFrameView';
 import { canKeepShadows, castHidden, castMoving, HIDDEN_LAYER, keepShadows, KeptShadows, SHADOW_BIAS_TEXELS, texelOf } from './gameShadowKeep';
 import { castShadowMeshes } from './gameShadowMeshes';
 import { joinShader } from './shaderPatch';
+import { sameLooks } from './gameFewerShaders';
 import { isShape, joinShapes, shapeOf } from './gameWhole';
 import { applyGameRocks } from './gameRocks';
 import { withGameNormals } from './gameNormals';
@@ -1094,6 +1095,19 @@ export const createReplayScene = async (
     'theater.real_court': realCourt !== null,
     'theater.texture_mb': Math.round((textureMegabytes(THREE, scene) + textureMegabytes(THREE, firstPerson.scene)) * 10) / 10,
   });
+  /** Pieces drawn as sets of one. */
+  const ones = new WeakSet<Object3D>();
+  /** A piece as a set of one (setOfOne) with the game's look, whose shaders are long to make; the lake's water stays what it is. */
+  const inSets = (mesh: Mesh): Mesh => {
+    if (!occlusion || ones.has(mesh) || !mayBeSet(mesh) || water?.waters.has(mesh)) return mesh;
+    const set = setOfOne(THREE, mesh);
+    ones.add(set);
+    if (first?.pieces.has(mesh)) {
+      first.remove(mesh);
+      first.add(set);
+    }
+    return set;
+  };
   /**
    * A whole map is a couple of thousand pieces, most of them the same few rocks and trees placed again and again far from
    * the court: each such set is drawn in one go. So are the same few near it (`sets`), where a copy that stands in the way
@@ -1101,7 +1115,7 @@ export const createReplayScene = async (
    */
   const gatherPieces = (model: Object3D, board: ScoreboardView | null) => {
     const parts: typeof standing = [];
-    const far = new Map<string, Mesh[]>(), near = new Map<string, { mesh: Mesh, box: Box3 }[]>();
+    const far = new Map<string, Mesh[]>(), near = new Map<string, { mesh: Mesh, box: Box3 }[]>(), lone: { mesh: Mesh, box: Box3 }[] = [];
     const sameAs = ({ geometry, material }: Mesh) => `${geometry.uuid} ${(material as Material).uuid}`;
     const alone = ({ mesh, box }: { mesh: Mesh, box: Box3 }) => {
       const layers = mesh.layers.mask;
@@ -1112,20 +1126,25 @@ export const createReplayScene = async (
       // A segment of the scoreboard is shown by the score alone: it is never drawn with others in one go, nor shown again for being out of the view's way
       if (!mesh.isMesh || board?.has(mesh)) return;
       // A court that comes with its far objects already instanced (EXT_mesh_gpu_instancing) keeps them as they are
-      if ((mesh as InstancedMesh).isInstancedMesh) {
+      if ((mesh as InstancedMesh).isInstancedMesh && !ones.has(mesh)) {
         (mesh as InstancedMesh).computeBoundingSphere();
         return;
       }
       const box = new THREE.Box3().setFromObject(mesh);
       const reach = Math.hypot(box.clampPoint(center, met).x - center.x, met.z - center.z);
-      if (reach > farFrom && !Array.isArray(mesh.material)) {
+      if (ones.has(mesh)) lone.push({ mesh, box });
+      else if (reach > farFrom && !Array.isArray(mesh.material)) {
         far.set(sameAs(mesh), [...(far.get(sameAs(mesh)) ?? []), mesh]);
       } else if (mayJoin(mesh)) near.set(sameAs(mesh), [...(near.get(sameAs(mesh)) ?? []), { mesh, box }]);
-      else alone({ mesh, box });
+      else lone.push({ mesh, box });
     });
+    for (const { mesh, box } of lone) alone({ mesh: inSets(mesh), box });
     const fromModel = new THREE.Matrix4().copy(model.matrixWorld).invert();
     for (const placed of far.values()) {
-      if (placed.length < 2) continue;
+      if (placed.length < 2) {
+        inSets(placed[0]);
+        continue;
+      }
       const together = oneOf(THREE, placed, fromModel);
       together.name = `far-${placed[0].name}`;
       model.add(together);
@@ -1133,7 +1152,7 @@ export const createReplayScene = async (
     const sets = new Set<Object3D>();
     for (const pieces of near.values()) {
       if (pieces.length < 2) {
-        pieces.forEach(alone);
+        pieces.forEach(({ mesh, box }) => alone({ mesh: inSets(mesh), box }));
         continue;
       }
       const together = oneOf(THREE, pieces.map(({ mesh }) => mesh), fromModel);
@@ -1911,9 +1930,16 @@ export const createReplayScene = async (
         coming = [];
         lightCourt(model);
         model.updateMatrixWorld(true);
+        // What is see-through is never one of a set near the court; before the scoreboard looks for its segments among it
+        const clear: Mesh[] = [];
+        model.traverse(part => { if (mayBeSet(part) && (part.material as Material).transparent) clear.push(part); });
+        clear.forEach(inSets);
         const board = gameScoreboard(model, model.userData['environment']);
         const { parts, sets } = gatherPieces(model, board);
         standing = parts;
+        // (the others' are small, and soon made)
+        const lakes = new Set([...(water?.waters ?? [])].flatMap(lake => (lake as Mesh).material));
+        if (occlusion) sameLooks(THREE, model, material => lakes.has(material));
         if (realCourt) {
           scene.remove(realCourt);
           releaseModel(THREE, scene, realCourt);
