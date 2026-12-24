@@ -61,6 +61,16 @@ public class SpartanAnimationsController(ISpartanClipFiles clips, ISpartanClipsN
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable, "application/problem+json")]
     public Task<IActionResult> GetBallModel(CancellationToken ct) => ServeAsync(SpartanClips.BallModel, ct);
 
+    /// <summary>
+    /// The game's own Thruster (a GLB: the scene's node <c>thruster</c>), the armor ability the replay's theater view hangs on
+    /// the Spartans of a match that is played with it. Kept and served as the ball model is; 503 only while none has ever been kept.
+    /// </summary>
+    [AllowAnonymous]
+    [HttpGet("objects/thruster", Name = "GetThrusterModel")]
+    [ProducesResponseType<FileResult>(StatusCodes.Status200OK, SpartanClipsFile.ContentType)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable, "application/problem+json")]
+    public Task<IActionResult> GetThrusterModel(CancellationToken ct) => ServeAsync(SpartanClips.ThrusterModel, ct);
+
     private async Task<IActionResult> ServeAsync(string weaponClass, CancellationToken ct)
     {
         if (await clips.VersionAsync(weaponClass, ct) is not { } version)

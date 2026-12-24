@@ -72,6 +72,9 @@ export function castMoving(root: Object3D) {
   });
 }
 
+/** One shape for many movers (replayCrowd.ts): `only` has it drawn of the movers given alone. */
+export interface MovingCrowd { root: Object3D, only(movers: readonly Object3D[] | null): void }
+
 /** Whether a renderer can keep shadow maps (a test's stand-in cannot: its maps are three.js's own, drawn every frame). */
 export const canKeepShadows = (renderer: unknown): renderer is ShadowRenderer => {
   const asked = renderer as Partial<ShadowRenderer> | null;
@@ -203,7 +206,7 @@ export function keepShadows(THREE: Three, renderer: ShadowRenderer, csm: CSM, sc
     cascade.copied = true;
   };
 
-  const drawMovers = (movers: readonly Object3D[]) => {
+  const drawMovers = (movers: readonly Object3D[], crowd: MovingCrowd | null) => {
     const before = renderer.getRenderTarget(), clearing = renderer.autoClear;
     const far = Math.min(camera.far, csm.maxFar);
     const depths = movers.map(mover => -at.setFromMatrixPosition(mover.matrixWorld).applyMatrix4(camera.matrixWorldInverse).z);
@@ -224,13 +227,15 @@ export function keepShadows(THREE: Three, renderer: ShadowRenderer, csm: CSM, sc
         moverEye.matrixWorld.copy(lens.matrixWorld);
         moverEye.matrixWorldInverse.copy(lens.matrixWorldInverse);
         // Their own places in the scene are left as they are: only listed here
-        moving.children = here;
+        crowd?.only(here);
+        moving.children = crowd ? [...here, crowd.root] : here;
         renderer.setRenderTarget(cascade.shadow.map);
         renderer.autoClear = false;
         renderer.render(moving, moverEye);
         cascade.over = true;
       });
     } finally {
+      crowd?.only(null);
       moving.children = [];
       renderer.autoClear = clearing;
       renderer.setRenderTarget(before);
@@ -240,8 +245,8 @@ export function keepShadows(THREE: Three, renderer: ShadowRenderer, csm: CSM, sc
   return {
     /** What casts is not what it was (a court shown, a piece added or taken away): every map is drawn again. */
     changed() { casters = null; },
-    /** The maps for this frame's view, everything in its place (its world matrices as they are now). `movers` are roots in the scene, their meshes on MOVER_LAYER. `whole` is run before the still court is drawn, which is seldom: it has all of it in the scene, not the camera's part alone. */
-    draw(movers: readonly Object3D[] = [], whole: () => void = () => { /* It is */ }) {
+    /** The maps for this frame's view, everything in its place (its world matrices as they are now). `movers` are roots in the scene, their meshes on MOVER_LAYER; `crowd` is the shape many of them have in common. `whole` is run before the still court is drawn, which is seldom: it has all of it in the scene, not the camera's part alone. */
+    draw(movers: readonly Object3D[] = [], whole: () => void = () => { /* It is */ }, crowd: MovingCrowd | null = null) {
       camera.updateMatrixWorld();
       const turned = casterTurned();
       const rooms = cascades.map(({ shadow, index, drawn }) => {
@@ -255,7 +260,7 @@ export function keepShadows(THREE: Three, renderer: ShadowRenderer, csm: CSM, sc
         whole();
         drawStill(again.map(index => cascades[index]));
       }
-      if (movers.length > 0 || cascades.some(c => c.over)) drawMovers(movers);
+      if (movers.length > 0 || cascades.some(c => c.over)) drawMovers(movers, crowd);
       return again;
     },
     dispose() {

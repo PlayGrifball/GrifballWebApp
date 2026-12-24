@@ -145,6 +145,11 @@ export class MatchReplayStore {
     return answer;
   }
 
+  /** The game's Thruster, or null while the server has none to give: it is not waited for. */
+  thruster(): Promise<Blob | null> {
+    return firstValueFrom(this.animations.getThrusterModel().pipe(catchError(() => of(null))));
+  }
+
   /** Loading (also before the inputs are handed over), loaded, or failed. */
   readonly state = computed<MatchReplayState>(() => {
     if (this.file.failed())

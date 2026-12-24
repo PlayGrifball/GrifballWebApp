@@ -5,6 +5,7 @@
  * body's marker `weapon_thigh`, on the bone of the right thigh, the hammer at `weapon_back`, on the torso's; there the weapon's
  * own marker `weapon_stow_anchor` lies on the body's. The bones stand in the model's files as they do in the tag. A stowed sword
  * is its handle: its blade is off.
+ * The dead have none on them, as in the game (the owner's word); the replay's file does not say where theirs fell.
  * INFERRED: who has both. The replay's file says what is in the hands, not what else a player has: in Grifball everybody has the
  * hammer and the sword, elsewhere nothing is shown. The ball's carrier has both on the body.
  *
@@ -36,6 +37,8 @@ export const STOWED: Readonly<Record<string, { held: HeldClass, bone: string, bo
 export interface StowedWeapons {
   /** Shows those that are not `held`; none for a player who has no second weapon. */
   show(held: HeldClass, armed: boolean): void;
+  /** Has them on a player who is alive, and none on a body. */
+  wear(alive: boolean): void;
 }
 
 /** Whether a mesh is a blade (or another thing of light): seen through, or drawn by a shader of its own. */
@@ -76,9 +79,17 @@ export function stowWeapons(THREE: Three, model: Object3D, weapons: readonly Obj
     bone.add(node);
     made.push({ node, held: stowed.held });
   }
+  let hands: HeldClass | null = null, worn = true;
+  const see = () => { for (const each of made) each.node.visible = worn && hands !== null && each.held !== hands; };
   return {
     show(held, armed) {
-      for (const each of made) each.node.visible = armed && each.held !== held;
+      hands = armed ? held : null;
+      see();
+    },
+    wear(alive) {
+      if (worn === alive) return;
+      worn = alive;
+      see();
     },
   };
 }

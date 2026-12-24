@@ -435,6 +435,8 @@ export type { GetFirstPersonAnimations$Params as GetFirstPersonAnimations$Params
 export { getFirstPersonAnimations as getFirstPersonAnimations } from './fn/spartan-animations/get-first-person-animations';
 export type { GetBallModel$Params as GetBallModel$Params } from './fn/spartan-animations/get-ball-model';
 export { getBallModel as getBallModel } from './fn/spartan-animations/get-ball-model';
+export type { GetThrusterModel$Params as GetThrusterModel$Params } from './fn/spartan-animations/get-thruster-model';
+export { getThrusterModel as getThrusterModel } from './fn/spartan-animations/get-thruster-model';
 export type { GetSpartanPicture$Params as GetSpartanPicture$Params } from './fn/spartan-pictures/get-spartan-picture';
 export { getSpartanPicture as getSpartanPicture } from './fn/spartan-pictures/get-spartan-picture';
 export type { GetSpartanPictures$Params as GetSpartanPictures$Params } from './fn/spartan-pictures/get-spartan-pictures';

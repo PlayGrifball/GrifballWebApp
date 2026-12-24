@@ -13,7 +13,7 @@ import { joinShapes } from './gameWhole';
 import { GAME_DISTANCE } from './gameLights';
 import { GRAZING_GLSL, GRAZING_PATCH } from './gameReflections';
 import { VOLUME_AFTER_FRAMES, VOLUME_CHUNK } from './gameReflectionVolume';
-import { coatedTriangle, fakeAnisotropy, fakeGpu, fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
+import { coatedTriangle, fakeAnisotropy, fakeGpu, fakeGraphics, FakeGraphics, skipHeavyGraphics, solidTriangle, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
 import type { Camera, DirectionalLight, Material, Mesh, MeshStandardMaterial, Object3D, OrthographicCamera, PerspectiveCamera, Scene, Texture, Vector2, Vector3 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { ReplayFlight } from './replayFlight';
@@ -736,6 +736,38 @@ describe('with the game\'s own clips', () => {
       scene.dispose();
     });
 
+    it('takes the second weapon off the body as he dies, by the game\'s falls and without them, and gives it back when he lives again', async () => {
+      const file = sampleReplayFile(), model = read(skeletonModel(triangle));
+      file.lives[2].t = [1443, 300];
+      const film = readReplay(file), bone = (name: string) => model.nodes.findIndex((node: { name: string }) => node.name === name);
+      model.nodes.push({ name: 'weapon:Energy Sword', mesh: 0, scale: [0, 0, 0], extras: { weapon: 'Energy Sword' } }, { name: 'weapon:Gravity Hammer', mesh: 0, scale: [0, 0, 0], extras: { weapon: 'Gravity Hammer' } });
+      const grip = model.nodes[bone('b_r_grip')];
+      grip.children = [...grip.children ?? [], model.nodes.length - 2, model.nodes.length - 1];
+      const scene = await createReplayScene(sized(), { ...film, grifball: true }, null, colors, none, log(), graphics);
+      expect(await scene.spartan(1, address(model))).toBeTrue();
+      const worn = (tick: number) => {
+        scene.show(momentsAt(film, tick), null, tick);
+        const seen: string[] = [];
+        named('player-1').traverseVisible(part => { if (part.userData['stowed']) seen.push(part.userData['stowed'] as string); });
+        return seen;
+      };
+
+      for (const shared of [false, true]) {
+        if (shared) {
+          const deaths = read(clipsOf('any')), [idle] = deaths.animations;
+          deaths.scenes[0].extras = { ragdoll: { bodies: [{ bone: 'b_pelvis', mass: 30, center: [0, 0, 0], inertia: [1, 1, 1], drag: [0, 0], balls: [[0, 0, 0, 0.2]] }], joints: [], hinges: [], pairs: [] } };
+          deaths.animations = [{ ...idle, name: 'death:soft:back:gut', extras: { ragdoll: 1, travels: true } }, { ...idle, name: 'lean:any', extras: { layer: 'overlay', aims: [[0, 0]] } }];
+          expect(await scene.animations('hammer', clipsOf('hammer'))).toBeTrue();
+          expect(await scene.animations('shared', address(deaths))).toBeTrue();
+        }
+        expect(worn(1190).length).withContext('alive').toBe(1);
+        for (const tick of [1201, 1300, 1230, 1442]) expect(worn(tick)).withContext(`dead, tick ${tick}, shared file: ${shared}`).toEqual([]);
+        expect(worn(1443).length).withContext('again').toBe(1);
+        expect(worn(1300)).withContext('jumped back to').toEqual([]);
+      }
+      scene.dispose();
+    });
+
     it('finds the pose that shows a weapon by what the pose shows, whatever it is called, or the stance\'s', async () => {
       const file = acting();
       // Ana holds a sword from tick 800; Bo a sword throughout
@@ -1076,6 +1108,26 @@ describe('with the game\'s own clips', () => {
       return { size: Math.max(...box.getSize(new THREE.Vector3()).toArray()), middle: box.getCenter(new THREE.Vector3()) };
     };
 
+    it('hangs the Thruster on the Spartans that come once its file is read, and leaves them without when it cannot be', async () => {
+      const spartan = () => {
+        const model = read(triangle);
+        model.nodes = [{ name: 'b_pelvis', children: [1] }, { mesh: 0 }];
+        return 'data:model/gltf+json;base64,' + btoa(JSON.stringify(model));
+      };
+      const file = read(triangle);
+      file.nodes = [{ name: 'court', children: [1] }, { name: 'thruster', mesh: 0 }];
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+      expect(await scene.thruster('data:model/gltf+json;base64,bm9wZQ==')).toBeFalse();
+      expect(await scene.thruster(triangle)).toBeFalse();
+      expect(await scene.spartan(0, spartan())).toBeTrue();
+      expect(named('player-0').getObjectByName('thruster')).toBeUndefined();
+
+      expect(await scene.thruster('data:model/gltf+json;base64,' + btoa(JSON.stringify(file)))).toBeTrue();
+      expect(await scene.spartan(1, spartan())).toBeTrue();
+      expect(named('player-1').getObjectByName('thruster')!.parent!.name).toBe('b_pelvis');
+      scene.dispose();
+    });
+
     it('draws the gold sphere until the model comes, then the model in its place, about 0.30 m across, carried and lying', async () => {
       const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
       scene.show(momentsAt(replay, 1000), null);
@@ -1258,6 +1310,37 @@ describe('with the game\'s own clips', () => {
     scene.plainCourt();
 
     expect(named('goal-0').position.y).toBeCloseTo(0.05, 6);
+    scene.dispose();
+  });
+
+  it('draws the Spartans together once none has come for a moment, and one by one while another comes', async () => {
+    // A card that can copy between pictures: what the Spartans share theirs by
+    const copying: FakeGraphics['graphics'] = async (THREE, canvas) => {
+      const made = await graphics(THREE, canvas);
+      return { ...made, renderer: { ...made.renderer, copyTextureToTexture: () => undefined, initTexture: () => undefined, getContext: () => ({ getParameter: () => 256 }) } as typeof made.renderer };
+    };
+    const until = async (done: () => boolean) => { for (let i = 0; i < 400 && !done(); i++) await new Promise(resolve => { setTimeout(resolve, 10); }); };
+    const crowd = () => draw(0).scene.getObjectByName('crowd');
+    const outlined = () => !!named('player-0').getObjectByName('team-glow');
+    const warned = log(), scene = await createReplayScene(sized(), replay, null, colors, none, warned, copying);
+    scene.show(momentsAt(replay, 1000), null);
+    await scene.spartan(0, solidTriangle());
+    expect([outlined(), crowd()]).toEqual([true, undefined]);
+
+    await until(() => !!crowd());
+    expect(crowd()!.children.map(part => part.name)).toContain('team-glow');
+    expect(outlined()).toBeFalse();
+    scene.outlines(false);
+    expect(crowd()!.getObjectByName('team-glow')!.visible).toBeFalse();
+
+    // A newer render of theirs is drawn by itself, and what is left of the old one is gone with it, until all are put together again
+    const first = crowd();
+    await scene.spartan(0, solidTriangle());
+    expect(outlined()).toBeTrue();
+    expect(crowd()).toBe(first);
+    await until(() => !!crowd() && crowd() !== first);
+    expect(crowd()!.getObjectByName('team-glow')!.visible).toBeFalse();
+    expect(warned.warn).not.toHaveBeenCalled();
     scene.dispose();
   });
 
@@ -2095,6 +2178,74 @@ describe('with the game\'s own clips', () => {
     };
     return { said, ahead };
   };
+
+  /** The same with a card that can copy between pictures, for the Spartans to be joined; `refuse` has it throw at the joined ones' shaders. */
+  const joining = (refuse = false) => {
+    const { said, ahead } = compiling();
+    const copying: FakeGraphics['graphics'] = async (THREE, canvas) => {
+      const made = await ahead(THREE, canvas), renderer = made.renderer as unknown as { getContext(): object, compile(root: Object3D): void };
+      const compile = (root: Object3D) => {
+        if (refuse && root.name === 'crowd') throw new Error('no shaders');
+        renderer.compile(root);
+      };
+      return { ...made, renderer: { ...renderer, compile, copyTextureToTexture: () => undefined, getContext: () => ({ ...renderer.getContext(), getParameter: () => 256 }) } as unknown as typeof made.renderer };
+    };
+    return { said, copying };
+  };
+
+  it('goes on drawing each Spartan by itself while the shaders of the joined ones are made', async () => {
+    const { said, copying } = joining();
+    said.done = true;
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), copying);
+    scene.show(momentsAt(replay, 1000), null);
+    expect(await scene.spartan(0, solidTriangle())).toBeTrue();
+    // The card is at the joined ones' for as long as the spec says
+    said.done = false;
+    await until(() => said.made.some(({ name }) => name === 'crowd'));
+    said.drawn.length = 0;
+
+    draw();
+
+    expect(said.drawn).not.toEqual([]);
+    expect(named('player-0').getObjectByName('team-glow')).toBeDefined();
+    expect(stage.scene.getObjectByName('crowd')).toBeUndefined();
+    said.done = true;
+    await until(() => !!draw(0).scene.getObjectByName('crowd'));
+    expect(named('player-0').getObjectByName('team-glow')).toBeUndefined();
+    scene.dispose();
+  });
+
+  it('leaves off joining the Spartans when another comes meanwhile, and begins again after', async () => {
+    const { said, copying } = joining();
+    said.done = true;
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), copying);
+    scene.show(momentsAt(replay, 1000), null);
+    await scene.spartan(0, solidTriangle());
+    said.done = false;
+    await until(() => said.made.some(({ name }) => name === 'crowd'));
+    const coming = scene.spartan(1, solidTriangle());
+    said.done = true;
+
+    expect(await coming).toBeTrue();
+    expect([0, 1].map(id => !!named(`player-${id}`).getObjectByName('team-glow'))).toEqual([true, true]);
+    await until(() => !!draw(0).scene.getObjectByName('crowd'));
+    expect([0, 1].map(id => !!named(`player-${id}`).getObjectByName('team-glow'))).toEqual([false, false]);
+    expect(said.made.filter(({ name }) => name === 'crowd')).toHaveSize(2);
+    scene.dispose();
+  });
+
+  it('draws each Spartan by itself when they cannot be joined, and says so', async () => {
+    const { said, copying } = joining(true), warned = log();
+    said.done = true;
+    const scene = await createReplayScene(sized(), replay, null, colors, none, warned, copying);
+    scene.show(momentsAt(replay, 1000), null);
+    await scene.spartan(0, solidTriangle());
+    await until(() => warned.warn.calls.count() > 0);
+    expect(warned.warn).toHaveBeenCalledOnceWith('The Spartans could not be drawn together: each is by itself', { error: 'Error: no shaders' });
+    expect(named('player-0').getObjectByName('team-glow')).toBeDefined();
+    expect(draw().scene.getObjectByName('crowd')).toBeUndefined();
+    scene.dispose();
+  });
 
   it('makes the court\'s shaders before it is drawn: the last picture stands meanwhile, and nothing of the rehearsal reaches the canvas', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(1600);

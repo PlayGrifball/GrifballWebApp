@@ -10826,6 +10826,38 @@
         }
       }
     },
+    "/objects/thruster": {
+      "get": {
+        "tags": [
+          "SpartanAnimations"
+        ],
+        "summary": "The game's own Thruster (a GLB: the scene's node `thruster`), the armor ability the replay's theater view hangs on\nthe Spartans of a match that is played with it. Kept and served as the ball model is; 503 only while none has ever been kept.",
+        "operationId": "GetThrusterModel",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "model/gltf-binary": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/spartan-pictures/{id}": {
       "get": {
         "tags": [
