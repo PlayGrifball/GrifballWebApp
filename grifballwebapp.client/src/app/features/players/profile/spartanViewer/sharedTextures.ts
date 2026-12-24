@@ -61,9 +61,10 @@ export const createSharedTextures = ({ renderer, anisotropy }: Pick<SceneGraphic
     };
     try {
       const kept = await entry.first;
+      // A copy asks the card for the picture again, from a decoded one already let go of: what is there stays as it is
+      const { version } = kept.source;
       const mine = kept.clone();
-      // Drawn from the picture the first one brought: needsUpdate would have the card take it again, from a copy already let go of
-      mine.version = Math.max(1, kept.version);
+      kept.source.version = version;
       const onDispose = () => {
         mine.removeEventListener('dispose', onDispose);
         leave();

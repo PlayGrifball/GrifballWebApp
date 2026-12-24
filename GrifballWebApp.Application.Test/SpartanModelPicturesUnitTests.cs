@@ -65,8 +65,7 @@ public class SpartanModelPicturesUnitTests
     private static (JsonNode Json, byte[] Bin) Read(byte[] glb)
     {
         var length = BitConverter.ToInt32(glb, 12);
-        Assert.That(BitConverter.ToInt32(glb, 8), Is.EqualTo(glb.Length), "the length the header gives");
-        Assert.That(BitConverter.ToInt32(glb, 20 + length), Is.EqualTo(glb.Length - 28 - length), "the length of its bytes");
+        Assert.That((BitConverter.ToInt32(glb, 8), BitConverter.ToInt32(glb, 20 + length)), Is.EqualTo((glb.Length, glb.Length - 28 - length)), "the lengths the file gives of itself and of its bytes");
         return (JsonNode.Parse(glb.AsSpan(20, length))!, glb[(28 + length)..]);
     }
 
