@@ -10,6 +10,7 @@ import { reverseDepth } from './gameDepth';
 import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, readGameDisplay } from './gameDisplay';
 import { gameBeams, hash, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
+import { cardTimer, gameScale } from './gameScale';
 import { behindUniforms, lookBehind } from './gameSoftEdges';
 import { Batches, batchPieces, canBatch, partsTurned } from './gameBatches';
 import { gameBanners, readGameBanners } from './gameBanner';
@@ -153,6 +154,8 @@ const outlineWidest = 2;
 const CROWD_AFTER_MS = 1500;
 /** How many shaders the graphics card is asked for at a time while the picture goes on: it waits for those it is at. The court's are asked for all at once, the picture stands then. */
 const FEW_SHADERS = 2;
+/** Shown this much farther on (or back) at once, the film was sought through, not played. */
+const SEEK_SECONDS = 1;
 /**
  * The sun's shadow map: its texels a side, and how far from the court's middle it reaches, in court spans: far enough
  * that the map's tall pieces round the court (its towers, which shade half the floor in the game's pictures) are in it.
@@ -361,6 +364,8 @@ export const createReplayScene = async (
   let preparing = 0;
   /** Whoever sends the graphics card something large, or has shaders made, waits for a turn. */
   const atCard = cardTurns();
+  /** How many files of it are coming, their parts being built. */
+  let loading = 0;
   /** The shaders whose final code is made. */
   const drawnWith = new WeakSet<object>();
   /** A court with its water as the game's shader draws it (gameWater.ts): its contact shading, then its frame. Null without. */
@@ -635,6 +640,18 @@ export const createReplayScene = async (
   let disposed = false;
   let seen = true;
   let drawn = performance.now();
+  /** How large the court is drawn, of the canvas, where the display's last pass brings it to size; the names are drawn on the canvas itself. */
+  const drawingScale = gameScale();
+  const sized = renderer as unknown as Partial<DisplayRenderer> & { getContext?(): WebGL2RenderingContext };
+  const card = cardTimer(sized.getContext?.(), ms => drawingScale.card(ms));
+  const wholeSize = sized.getDrawingBufferSize?.bind(sized);
+  if (wholeSize) {
+    // Every picture the court is drawn through takes its size from this
+    sized.getDrawingBufferSize = size => {
+      wholeSize(size);
+      return temporal && drawingScale.value < 1 ? size.multiplyScalar(drawingScale.value).round() : size;
+    };
+  }
 
   const resize = () => {
     const { clientWidth, clientHeight } = canvas;
@@ -911,11 +928,15 @@ export const createReplayScene = async (
     (renderer as unknown as { shadowMap: { needsUpdate: boolean } }).shadowMap.needsUpdate = true;
   };
   const frame = () => {
-    if (making === courtTurn) return;
+    if (making === courtTurn) {
+      drawingScale.pause();
+      return;
+    }
     const now = performance.now();
     // A stalled frame (a hidden tab) does not fling the camera
     const seconds = Math.min((now - drawn) / 1000, 0.1);
     drawn = now;
+    card?.begin();
     if (rides(mode)) ride(seconds);
     else if (mode === 'free') fly(seconds);
     else controls.update();
@@ -942,6 +963,9 @@ export const createReplayScene = async (
       drawTags();
     } else display?.end(undefined, preparing === 0);
     if (mirrored && !mirrored.drawn && ++mirrored.frames > VOLUME_AFTER_FRAMES && !unpacking) drawVolume(mirrored);
+    card?.end();
+    if (preparing > 0 || loading > 0) drawingScale.pause();
+    drawingScale.frame(now, performance.now() - now);
   };
   const resizer = new ResizeObserver(resize);
   resizer.observe(canvas);
@@ -1921,7 +1945,9 @@ export const createReplayScene = async (
     },
     show(moments, looseBall, tick) {
       shown = [moments, looseBall, tick];
+      const before = shownAt;
       shownAt = tick === undefined ? moments[0]?.seconds ?? shownAt : tick / replay.tickRate;
+      if (Math.abs(shownAt - before) > SEEK_SECONDS) drawingScale.pause();
       const now = new Map(moments.map(m => [m.player.id, m]));
       let carrier: Actor | null = null;
       onCourt = new Set();
@@ -2250,6 +2276,7 @@ export const createReplayScene = async (
       resizer.disconnect();
       watcher.disconnect();
       controls.dispose();
+      card?.dispose();
       clearTimeout(crowdDue);
       crowd?.open();
       for (const actor of actors.values()) if (actor.model) releaseModel(THREE, scene, actor.model);
@@ -2264,7 +2291,25 @@ export const createReplayScene = async (
       drawing.dispose();
     },
   };
-  return api;
+  /** The frames say nothing of the graphics card meanwhile. */
+  const whileLoading = async (load: () => Promise<boolean>) => {
+    loading++;
+    try {
+      return await load();
+    } finally {
+      loading--;
+    }
+  };
+  return {
+    ...api,
+    spartan: (player, url) => whileLoading(() => api.spartan(player, url)),
+    animations: (weapon, url) => whileLoading(() => api.animations(weapon, url)),
+    arms: (player, url) => whileLoading(() => api.arms(player, url)),
+    firstPersonAnimations: (weapon, url) => whileLoading(() => api.firstPersonAnimations(weapon, url)),
+    ballModel: url => whileLoading(() => api.ballModel(url)),
+    thruster: url => whileLoading(() => api.thruster(url)),
+    court: (url, arrived) => whileLoading(() => api.court(url, arrived)),
+  };
 };
 
 /** A Spartan's team marking, which can be shown or hidden (the outline shells' visibility, or the tint put on and given back). */

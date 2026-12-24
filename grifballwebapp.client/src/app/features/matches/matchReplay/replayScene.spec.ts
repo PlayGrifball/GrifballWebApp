@@ -2113,6 +2113,52 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
+  it('draws the court smaller where the graphics card cannot keep up, the names still on the canvas itself, and not while it is sought through', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const query = {}, tags: unknown[] = [];
+    const gl = {
+      getExtension: () => ({}), createQuery: () => query, beginQuery: () => undefined, endQuery: () => undefined, deleteQuery: jasmine.createSpy('deleteQuery'),
+      QUERY_RESULT_AVAILABLE: 1, QUERY_RESULT: 2, getParameter: () => false, getQueryParameter: (_: object, what: number) => (what === 1 ? true : 33e6),
+    };
+    let shownOn: { name: string, width: number | null }[] = [];
+    const slow: FakeGraphics['graphics'] = async (THREE, canvas) => {
+      const made = await targets()(THREE, canvas);
+      const renderer = made.renderer as typeof made.renderer & { getRenderTarget(): { width: number } | null };
+      return { ...made, renderer: {
+        ...renderer, extensions: { has: () => true }, getContext: () => gl,
+        render: (drawn: Object3D, camera: Camera) => {
+          shownOn.push({ name: drawn.name, width: renderer.getRenderTarget()?.width ?? null });
+          if (drawn.name === 'name-tag') tags.push(renderer.getRenderTarget());
+          if (!['game-bloom', 'game-temporal', 'name-tag'].includes(drawn.name)) renderer.render(drawn, camera);
+        },
+      } };
+    };
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), slow);
+    expect(await scene.court(withEnvironment(gameSkyEnvironment))).toBeTrue();
+    /** The widths the frame is smoothed at over `seconds` of 25 frames each, the film going on by `step` ticks a frame. */
+    const play = (seconds: number, step: number) => {
+      const widths = new Set<number | null>();
+      for (let i = 0; i < seconds * 25; i++) {
+        shownOn = [];
+        scene.show(momentsAt(replay, 1200 + (i % 2) * step), null, 1200 + (i % 2) * step);
+        draw(40);
+        for (const { name, width } of shownOn) if (name === 'game-temporal') widths.add(width);
+      }
+      return [...widths];
+    };
+
+    expect(play(10, 70)).toEqual([800]);
+    // Nor while a file of it is still coming
+    const coming = scene.ballModel(triangle);
+    expect(play(10, 1)).toEqual([800]);
+    await coming;
+    expect(play(10, 1)).toEqual([800, 680, 600]);
+    expect(tags.length).toBeGreaterThan(0);
+    expect(tags.every(target => target === null)).toBeTrue();
+    scene.dispose();
+    expect(gl.deleteQuery).toHaveBeenCalledOnceWith(query);
+  });
+
   it('smooths the court\'s frames over time where the renderer can keep them, the names drawn over the finished picture', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(1600);
     const passes: string[] = [];
