@@ -66,11 +66,11 @@ export async function open(page: Page, path: string): Promise<void> {
 /** Opens the match page's replay on the whole screen, at the only goal of its film, and gives what fills it. */
 async function openReplay(page: Page): Promise<Locator> {
   await page.getByRole('heading', { name: 'Replay', exact: true }).scrollIntoViewIfNeeded();
-  await page.getByRole('button', { name: 'Next goal' }).click();
+  // By the film's own slider, a little before the goal at 30 seconds: the button for it says so for a moment, which would be waited for at every size
+  await page.getByLabel('Position in the match').fill('28');
   await page.getByRole('button', { name: 'Full screen', exact: true }).click();
   const player = page.locator('.rp--full');
   await expect(player.getByRole('button', { name: 'Leave full screen' })).toBeVisible();
-  // What the last button said has gone again
   await expect(player.getByRole('status')).toBeEmpty();
   return player;
 }
