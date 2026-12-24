@@ -4,7 +4,7 @@ import { readHudColors } from '@shared/charts/hudColors';
 import { MatchReplayStore, ReplayUser } from './matchReplay.store';
 import { boardScoreAt, looseBallAt, momentsAt, ReplayCourt } from './replayFile';
 import { courtAspect, drawCourt, teamHues } from './replayCourt';
-import { REPLAY_SCENE, ReplayScene } from './replayScene';
+import { ClipsFile, REPLAY_SCENE, ReplayScene } from './replayScene';
 import { onPhone, phoneCopy } from '../../players';
 import { WeaponClass } from './replayAnimation';
 import { ReplayChoicesComponent } from './replayChoices.component';
@@ -289,9 +289,9 @@ export class MatchReplayComponent {
    */
   private async loadClips(scene: ReplayScene): Promise<void> {
     const shown = () => untracked(this.scene) === scene;
-    let wanted: WeaponClass[] = ['hammer', 'ball', 'sword'];
+    let wanted: ClipsFile[] = ['hammer', 'ball', 'sword', 'shared'];
     for (let tries = 1; wanted.length > 0 && tries <= maxClipTries; tries++) {
-      const later: WeaponClass[] = [];
+      const later: ClipsFile[] = [];
       let wait = 0;
       for (const weapon of wanted) {
         if (!shown()) return;
@@ -383,7 +383,7 @@ export class MatchReplayComponent {
   }
 
   /** Hands a scene a file of clips, by an address of its own for as long as the scene reads it. */
-  private async giveClips(scene: ReplayScene, weapon: WeaponClass, file: Blob): Promise<void> {
+  private async giveClips(scene: ReplayScene, weapon: ClipsFile, file: Blob): Promise<void> {
     const url = URL.createObjectURL(file);
     try {
       await scene.animations(weapon, url);

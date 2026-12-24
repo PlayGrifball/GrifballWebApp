@@ -53,12 +53,11 @@ const blows: Record<'hammer' | 'sword' | 'other', { push: number, rise: number }
   other: { push: 3, rise: 1.1 },
 };
 
-/** How a death throws the body: away from its killer, by what killed it; the same every time for the same death. Nothing but the way they went when nobody did it. */
-export function blowOf(replay: Replay, death: Death, metersPerFoot: number): Blow {
-  const { kill, life, tick, player } = death;
+/** Which way (along the scene's x and z) a killer's blow goes to a player who died, and how far apart they stood in meters; null when nobody did it. */
+export function wayOf(replay: Replay, { kill, life, tick, player }: Death, metersPerFoot: number): { x: number, z: number, apart: number } | null {
   const by = kill?.killer === undefined || kill.killer === player.id ? undefined : replay.players.find(p => p.id === kill.killer);
   const from = by?.lives.find(l => l.t[0] <= tick && tick - l.t[l.t.length - 1] <= 4);
-  if (!from) return { push: [0, 0, 0], spin: [0, 0, 0] };
+  if (!from) return null;
   let at = from.t.length - 1;
   while (at > 0 && from.t[at] > tick) at--;
   const next = Math.min(at + 1, from.t.length - 1);
@@ -69,7 +68,23 @@ export function blowOf(replay: Replay, death: Death, metersPerFoot: number): Blo
   const apart = Math.hypot(east, north);
   // On the very same spot: the way the killer looks
   const yaw = from.yaw?.[at] ?? 0;
-  const [x, z] = apart > 0.05 ? [east / apart, -north / apart] : [Math.cos(yaw), -Math.sin(yaw)];
+  return apart > 0.05 ? { x: east / apart, z: -north / apart, apart } : { x: Math.cos(yaw), z: -Math.sin(yaw), apart };
+}
+
+/** The weapon that struck a player down and which way (along the scene's x and z); null for any other death: the film says of each what it was, and a hammer's blast ("world") is no direct hit. */
+export function struckFrom(replay: Replay, death: Death, metersPerFoot: number): { weapon: 'hammer' | 'other', way: [number, number] } | null {
+  const { kill } = death;
+  if (!kill || kill.cause === 'world') return null;
+  const way = wayOf(replay, death, metersPerFoot);
+  return way && { weapon: kill.weapon?.toLowerCase().includes('hammer') ? 'hammer' : 'other', way: [way.x, way.z] };
+}
+
+/** How a death throws the body: away from its killer, by what killed it; the same every time for the same death. Nothing but the way they went when nobody did it. For who has no ragdoll of the game's (replayDying.ts). */
+export function blowOf(replay: Replay, death: Death, metersPerFoot: number): Blow {
+  const { kill, tick, player } = death;
+  const found = wayOf(replay, death, metersPerFoot);
+  if (!found) return { push: [0, 0, 0], spin: [0, 0, 0] };
+  const { x, z, apart } = found;
   const blast = kill!.cause === 'world';
   const name = kill!.weapon?.toLowerCase() ?? '';
   const blow = blows[(['hammer', 'sword'] as const).find(weapon => name.includes(weapon)) ?? 'other'];

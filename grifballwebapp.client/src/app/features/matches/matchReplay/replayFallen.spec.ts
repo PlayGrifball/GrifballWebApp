@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { asPosed, bodyBones } from './replayBody';
 import { deathAt } from './replayDeath';
-import { fallenBodies, Faller } from './replayFallen';
-import { readReplay } from './replayFile';
+import { fallenBodies, Faller, lastAloft, lastSpeed } from './replayFallen';
+import { readReplay, ReplayLife } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
+import { poseBones } from './replayPoses';
 import { placeOf, skeleton } from './replaySkeleton.testing';
 
 const meters = 0.3048;
@@ -90,6 +91,24 @@ describe('fallenBodies', () => {
     expect(placeOf(model, 'b_pelvis').y).toBeLessThan(0.5);
   });
 
+  it('lets the dead go the game\'s way when it has the game\'s ragdoll', () => {
+    const { model, group, who } = setUp();
+    const body = { bone: 'b_pelvis', mass: 30, center: [0, 0, 0], inertia: [1, 1, 1], drag: [0, 0], balls: [[0, 0, 0, 0.2]] } as const;
+    const library = { bones: poseBones(skeleton()), recorded: new Map(), ragdoll: { bodies: [body], joints: [], hinges: [], pairs: [] } };
+    const bodies = fallenBodies(THREE, replay, meters, (_, moment) => { group.position.set(moment.x * meters, 0, -moment.y * meters); }, false, () => library);
+
+    expect(bodies.show(1, who, death, 1201)).toBeTrue();
+    expect(bodies.show(1, who, death, 1440)).toBeTrue();
+    group.updateMatrixWorld(true);
+    // Its one part, a ball of 0.2 m, lies on the floor
+    expect(placeOf(model, 'b_pelvis').y).toBeCloseTo(0.2, 1);
+    bodies.rise(1);
+    group.position.set(0, 0, 0);
+    group.rotation.y = 0;
+    group.updateMatrixWorld(true);
+    expect(placeOf(model, 'b_head').distanceTo(placeOf(skeleton(), 'b_head'))).toBeLessThan(1e-5);
+  });
+
   it('shows no body of a player whose model has not come, or is not a Spartan\'s', () => {
     const { who, bodies } = setUp(false, false);
     expect(bodies.show(1, who, death, 1210)).toBeFalse();
@@ -98,5 +117,23 @@ describe('fallenBodies', () => {
     expect(other.bodies.show(1, other.who, death, 1210)).toBeFalse();
     expect(other.bodies.show(1, other.who, death, 1211)).toBeFalse();
     expect(other.posed()).toBe(2);
+  });
+});
+
+describe('how a life ended', () => {
+  const life = (t: number[], x: number[], above: number[]) => ({ t: Float64Array.from(t), x: Float64Array.from(x), y: Float64Array.from(x), above: Float64Array.from(above) }) as unknown as ReplayLife;
+
+  it('tells the speed by the last two places, unless they are too far apart to', () => {
+    const [ahead, up, side] = lastSpeed(life([0, 3, 6], [0, 0, 2], [0, 0, 1]), 60, meters);
+    expect(ahead).toBeCloseTo(2 * meters * 20, 6);
+    expect(up).toBeCloseTo(meters * 20, 6);
+    expect(side).toBeCloseTo(-2 * meters * 20, 6);
+    expect(lastSpeed(life([0, 60], [0, 9], [0, 0]), 60, meters)).toEqual([0, 0, 0]);
+    expect(lastSpeed(life([0], [0], [0]), 60, meters)).toEqual([0, 0, 0]);
+  });
+
+  it('tells how long they had been in the air', () => {
+    expect(lastAloft(life([0, 3, 6, 12], [0, 0, 0, 0], [0, 1, 2, 2]), 60, meters)).toBeCloseTo(9 / 60, 9);
+    expect(lastAloft(life([0, 3], [0, 0], [1, 0]), 60, meters)).toBe(0);
   });
 });

@@ -1,4 +1,4 @@
-import { blowOf, deathAt } from './replayDeath';
+import { blowOf, deathAt, struckFrom } from './replayDeath';
 import { readReplay, ReplayFile } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
 
@@ -82,5 +82,22 @@ describe('blowOf', () => {
 
     expect(push[0]).toBeCloseTo(16.6, 6);
     expect(push[2]).toBeCloseTo(0, 6);
+  });
+});
+
+describe('struckFrom', () => {
+  const by = (kill: Partial<ReplayFile['kills'][number]>) => {
+    const replay = read({ kills: [{ tick: 1200, victim: 1, killer: 0, cause: 'melee', weapon: 'Gravity Hammer', ...kill }] });
+    return struckFrom(replay, deathAt(replay, bo(replay), 1201)!, meters);
+  };
+
+  it('tells a direct hit and its way by the film\'s own word, and a hammer\'s blast is none', () => {
+    expect(by({})!.weapon).toBe('hammer');
+    expect(by({ cause: 'weapon' })!.weapon).toBe('hammer');
+    expect(by({ weapon: 'Energy Sword' })!.weapon).toBe('other');
+    expect(by({ weapon: undefined })!.weapon).toBe('other');
+    expect(by({})!.way[0]).toBeCloseTo(-by({})!.way[1], 9);
+    expect(by({ cause: 'world' })).toBeNull();
+    expect(by({ killer: undefined })).toBeNull();
   });
 });

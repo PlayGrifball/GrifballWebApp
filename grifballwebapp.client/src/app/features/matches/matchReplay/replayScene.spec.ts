@@ -717,6 +717,25 @@ describe('with the game\'s own clips', () => {
       scene.dispose();
     });
 
+    it('lets the dead go the game\'s way once the clips every Spartan shares are in, and forgets how they fell before', async () => {
+      const replay = readReplay(sampleReplayFile());
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+      const shared = read(clipsOf('any'));
+      const [idle] = shared.animations;
+      const body = { bone: 'b_pelvis', mass: 30, center: [0, 0, 0], inertia: [1, 1, 1], drag: [0, 0], balls: [[0, 0, 0, 0.2]] };
+      shared.scenes[0].extras = { ragdoll: { bodies: [body], joints: [], hinges: [], pairs: [] } };
+      shared.animations = [{ ...idle, name: 'death:soft:back:gut', extras: { ragdoll: 1, travels: true } }, { ...idle, name: 'lean:any', extras: { layer: 'overlay', aims: [[0, 0]] } }];
+      expect(await scene.animations('hammer', clipsOf('hammer'))).toBeTrue();
+      expect(await scene.spartan(1, skeletonModel(triangle))).toBeTrue();
+      const dead = () => { scene.show(momentsAt(replay, 1210), null, 1210); return part('b_pelvis', 1).getWorldPosition(new (part('b_pelvis', 1).position.constructor as typeof Vector3)()).toArray().map(v => v.toFixed(3)).join(); };
+      const before = dead();
+
+      expect(await scene.animations('shared', address(shared))).toBeTrue();
+      expect(dead()).not.toBe(before);
+      expect(named('player-1').visible).toBeTrue();
+      scene.dispose();
+    });
+
     it('finds the pose that shows a weapon by what the pose shows, whatever it is called, or the stance\'s', async () => {
       const file = acting();
       // Ana holds a sword from tick 800; Bo a sword throughout

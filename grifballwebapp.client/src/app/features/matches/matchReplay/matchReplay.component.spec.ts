@@ -464,12 +464,12 @@ describe('MatchReplayComponent', () => {
     await settle();
     await fixture.whenStable();
     // One at a time, each handed to the scene as a file of its own
-    for (const weapon of ['hammer', 'ball', 'sword']) {
+    for (const weapon of ['hammer', 'ball', 'sword', 'shared']) {
       await answerClips(weapon);
       await settle();
     }
 
-    expect(scenes[1].animations.calls.allArgs().map(([weapon, url]) => [weapon, url.split(':')[0]])).toEqual([['hammer', 'blob'], ['ball', 'blob'], ['sword', 'blob']]);
+    expect(scenes[1].animations.calls.allArgs().map(([weapon, url]) => [weapon, url.split(':')[0]])).toEqual([['hammer', 'blob'], ['ball', 'blob'], ['sword', 'blob'], ['shared', 'blob']]);
     // Each file's address is let go of once the scene has read it
     expect(freed.calls.allArgs().flat()).toEqual(made.calls.all().map(call => call.returnValue));
     http.expectNone(isClips);
@@ -486,6 +486,9 @@ describe('MatchReplayComponent', () => {
     await answerClips('hammer', 0);
     await answerClips('ball');
     http.expectOne('/api/spartan-animations/sword').flush(new Blob(), { status: 404, statusText: 'Not Found' });
+    await settle();
+    // An older render service has none for all of them together
+    http.expectOne('/api/spartan-animations/shared').flush(new Blob(), { status: 404, statusText: 'Not Found' });
     await settle();
     expect(scenes[0].animations.calls.allArgs().map(([weapon]) => weapon)).toEqual(['ball']);
 
@@ -512,6 +515,8 @@ describe('MatchReplayComponent', () => {
     http.expectOne('/api/spartan-animations/ball').flush(new Blob(), { status: 404, statusText: 'Not Found' });
     await settle();
     http.expectOne('/api/spartan-animations/sword').flush(new Blob(), { status: 404, statusText: 'Not Found' });
+    await settle();
+    http.expectOne('/api/spartan-animations/shared').flush(new Blob(), { status: 404, statusText: 'Not Found' });
     await settle();
     // Nine tries more, each waiting its turn
     for (let tries = 2; tries <= 10; tries++) {
