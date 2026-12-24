@@ -14,7 +14,7 @@ import { gameBanners, readGameBanners } from './gameBanner';
 import { keepFarMeshes } from './gameFar';
 import { partSides, partSkinned } from './gameBothSides';
 import { canCompile, compileAhead, drawAhead, standIns } from './gameCompile';
-import { DepthFirst, depthFirst } from './gameDepthFirst';
+import { canShareDepth, DepthFirst, depthFirst, overDepth, SharedDepthRenderer } from './gameDepthFirst';
 import { FarCopies, farCopies, mayJoin, oneOf } from './gameFarCopies';
 import { frameView } from './gameFrameView';
 import { canKeepShadows, castHidden, castMoving, HIDDEN_LAYER, keepShadows, KeptShadows, SHADOW_BIAS_TEXELS, texelOf } from './gameShadowKeep';
@@ -109,6 +109,8 @@ const chestHeight = 1.2;
 export type CameraMode = 'orbit' | 'top' | 'free' | 'follow' | 'third' | 'first';
 /** Where the names are kept, drawn over the antialiased picture by themselves: no camera looks at this layer. */
 const TAG_LAYER = 31;
+/** The sky, its stars and its band are drawn before all else, in an order under this. */
+const BEHIND_ALL = -900;
 /** The modes that put the camera where a player is, turned as they aim: the visitor does not move it. */
 const rides = (mode: CameraMode) => mode === 'third' || mode === 'first';
 
@@ -320,6 +322,8 @@ export const createReplayScene = async (
   let unpacking = false;
   /** The court's depth, drawn before the court is lit, with the game's sky (null without it). */
   let first: DepthFirst | null = null;
+  /** The court's pieces beyond the camera's far plane. */
+  let beyond: ReadonlySet<Object3D> = new Set();
   /** The copies of the real court's far pieces, of which only those in the view are drawn (null without a real court). */
   let copies: FarCopies | null = null;
   /** The real court once it is in its place, where it stays. */
@@ -751,6 +755,18 @@ export const createReplayScene = async (
    * water reads what lies under it there.
    */
   const behind = behindUniforms(THREE);
+  /**
+   * Lights the frame over the contact shading's depth. The pieces beyond the camera's far plane are kept in the picture at
+   * a depth of their own (gameFar.ts), behind all else: where one is seen, they and the sky go first, without that depth.
+   */
+  const litOver = (drawer: SharedDepthRenderer, depth: unknown, target: { depthTexture: unknown }, lit: () => void) => {
+    const back = (part: Object3D) => beyond.has(part) || part.renderOrder < BEHIND_ALL;
+    if (!view.scene.children.some(part => beyond.has(part))) {
+      overDepth(drawer, depth, target, lit);
+      return;
+    }
+    overDepth(drawer, depth, target, () => view.only(part => !back(part), lit), () => view.only(back, () => renderer.render(view.scene, camera)));
+  };
   const drawCourt = () => {
     if (temporal) {
       const { x, y } = (renderer as unknown as DisplayRenderer).getDrawingBufferSize(drawingSize);
@@ -763,7 +779,9 @@ export const createReplayScene = async (
     const { width, height } = display?.target ?? drawingSize;
     lookBehind(behind, occlusion?.depth ?? null, width, height, camera);
     const lit = () => (water ? water.draw() : renderer.render(view.scene, camera));
-    if (first) first.draw(view.scene, camera, lit);
+    // With the antialiasing the frame has one sample a pixel, as the contact shading's depth has
+    if (temporal && occlusion && display?.target.depthTexture && canShareDepth(renderer)) litOver(renderer, occlusion.depth, display.target, lit);
+    else if (first) first.draw(view.scene, camera, lit);
     else lit();
     // Before the arms, which clear the court's depth
     effectMask?.draw(camera);
@@ -1514,7 +1532,9 @@ export const createReplayScene = async (
     for (const part of lake?.waters ?? []) part.castShadow = false;
     const ahead = depthFirst(THREE, drawing.renderer, model, new Set([...far.meshes, ...(lake?.waters ?? [])]));
     first = ahead;
+    beyond = new Set(far.meshes);
     return () => {
+      beyond = new Set();
       ahead?.dispose();
       if (first === ahead) first = null;
       lake?.dispose();

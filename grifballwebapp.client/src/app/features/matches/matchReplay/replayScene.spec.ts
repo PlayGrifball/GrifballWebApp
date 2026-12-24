@@ -1342,7 +1342,8 @@ describe('with the game\'s own clips', () => {
         shadowMap,
         render: (drawn: Object3D, camera: Camera) => {
           if (drawn.name === 'game-display') {
-            frames[frames.length - 1].display = current;
+            const last = frames.at(-1);
+            if (last) last.display = current;
             return;
           }
           if (drawn instanceof THREE.Scene && drawn.children.length > 1) frames.push({ scene: current, display: undefined });
@@ -2388,6 +2389,35 @@ describe('with the game\'s own clips', () => {
     expect(await scene.court(far(undefined))).toBeTrue();
     const plain = named('real-court').getObjectByName('near-near') as Mesh & { instanceMatrix: { count: number } };
     expect([plain.frustumCulled, plain.instanceMatrix.count, named('real-court').getObjectByName('ring')]).toEqual([true, 2, undefined]);
+    scene.dispose();
+  });
+
+  it('lights the frame over the contact shading\'s depth where the renderer can copy it, what is beyond the far plane before that', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const gltf = JSON.parse(atob(triangle.split(',')[1])), height = replay.floor * metersPerFoot;
+    gltf.nodes = [{ mesh: 0, name: 'near', translation: [3, height, 3] }, { mesh: 0, name: 'ring', translation: [0, height + 100000, 0] }];
+    gltf.scenes[0].nodes = [0, 1];
+    gltf.scenes[0].extras = { environment: { ...gameSkyEnvironment, mapLighting: wholeLook.mapLighting } };
+    const { said, ahead } = compiling();
+    said.done = true;
+    let steps: string[] = [];
+    const copying: FakeGraphics['graphics'] = async (THREE, canvas) => {
+      const made = await ahead(THREE, canvas), own = made.renderer.render;
+      return { ...made, renderer: { ...made.renderer, clear: () => undefined, copyTextureToTexture: () => { steps.push('copy'); }, render: (drawn: Object3D, camera: Camera) => {
+        const names = drawn.children.map(part => part.name);
+        if (names.includes('ring') || names.includes('near')) steps.push(names.filter(name => ['game-sky', 'near', 'ring'].includes(name)).join());
+        own(drawn, camera);
+      } } };
+    };
+    const told = log(), scene = await createReplayScene(sized(), replay, null, colors, none, told, copying);
+    expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
+
+    expect(told.warn.calls.allArgs().map(args => (args[1] as { error?: string }).error)).toEqual([]);
+    steps = [];
+    draw();
+
+    // The contact shading's own drawing first; the sky's place in the list is before the court's
+    expect(steps.slice(steps.indexOf('game-sky,ring'))).toEqual(['game-sky,ring', 'copy', 'near']);
     scene.dispose();
   });
 

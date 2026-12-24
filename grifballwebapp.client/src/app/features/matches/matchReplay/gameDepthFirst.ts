@@ -99,3 +99,38 @@ export function depthFirst(THREE: Three, renderer: DepthRenderer, court: Object3
 }
 
 export type DepthFirst = NonNullable<ReturnType<typeof depthFirst>>;
+
+/** What going on from a drawn depth asks of the renderer: WebGL's own. */
+export interface SharedDepthRenderer {
+  clear(): void;
+  copyTextureToTexture(from: unknown, to: unknown): void;
+  setRenderTarget(target: unknown): void;
+  autoClear: boolean;
+}
+
+/** Whether a renderer can (a test's stand-in cannot). */
+export const canShareDepth = (renderer: unknown): renderer is SharedDepthRenderer => {
+  const asked = renderer as Partial<SharedDepthRenderer> | null;
+  return [asked?.clear, asked?.copyTextureToTexture, asked?.setRenderTarget].every(f => typeof f === 'function');
+};
+
+/**
+ * Draws into `target` (the renderer's now) over a depth of the same view drawn before, `from`, instead of drawing the
+ * court's again: the contact shading's, which has every solid piece at the very positions they are lit at (`invariant`).
+ * Both must be of one size and one sample a pixel. `behind` draws what has another depth there and stands behind all else
+ * (the sky, the pieces beyond the camera's far plane), before that depth is there.
+ */
+export function overDepth(renderer: SharedDepthRenderer, from: unknown, target: { depthTexture: unknown }, drawing: () => void, behind?: () => void): void {
+  const clearing = renderer.autoClear;
+  renderer.clear();
+  try {
+    renderer.autoClear = false;
+    behind?.();
+    renderer.copyTextureToTexture(from, target.depthTexture);
+    // The copy leaves the canvas bound
+    renderer.setRenderTarget(target);
+    drawing();
+  } finally {
+    renderer.autoClear = clearing;
+  }
+}

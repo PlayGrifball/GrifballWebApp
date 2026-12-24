@@ -322,8 +322,9 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
   /** Whether the layer the materials read says that there are no probes, at its size of now. */
   let blank = false;
   // Pieces drawn alone, many in one go and by bones each have a material: three.js works a shared one's shader out again
-  // whenever a piece of another kind follows (some 40 times a frame, a fifth of this pass)
-  const normals = Array.from({ length: 3 }, () => new THREE.MeshNormalMaterial({ side: THREE.DoubleSide }));
+  // whenever a piece of another kind follows (some 40 times a frame, a fifth of this pass). So have those seen from their
+  // front alone: their backs leave no depth
+  const normals = Array.from({ length: 6 }, (_, kind) => new THREE.MeshNormalMaterial({ side: kind < 3 ? THREE.DoubleSide : THREE.FrontSide }));
   const kinds: Mesh[][] = normals.map(() => []);
   /** The shapes drawn in their parts' place (gameWhole.ts), and the layers they are on: no camera sees them otherwise. */
   const inPlace = new Map<Mesh, number>();
@@ -443,10 +444,13 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
           part.layers.mask = 0;
           return;
         }
+        const { side } = [drawn.material].flat()[0];
+        // A shell seen from behind (the team's outline) stands round its piece: the piece is what is drawn here
+        if (side === THREE.BackSide) return;
         const shape = shapeOf(drawn);
         if (shape && inPlace.has(shape)) return;
         if (shape) inPlace.set(shape, shape.layers.mask);
-        kinds[kindOf(drawn)].push(shape ?? drawn);
+        kinds[kindOf(drawn) + (side === THREE.FrontSide ? 3 : 0)].push(shape ?? drawn);
       });
       const before = renderer.getRenderTarget(), clearing = renderer.autoClear, shadows = renderer.shadowMap?.autoUpdate;
       try {
