@@ -34,7 +34,9 @@
  *   water_normalIntensity x lerp(normalIntensityNear, normalIntensityFar, by the distance from normalIntensityStart to
  *   normalIntensityEnd) x saturate(D / waterEdgeFadeNormal); the normal is that tilt about the plane's own;
  * - the pictures' curves (their bitmap tags' curve byte): the two normal pictures and the caustics linear, the noise
- *   sRGB (the sampler turns it linear).
+ *   sRGB (the sampler turns it linear);
+ * - the caustics' smaller copies fade to one gray (read in the picture's own, bitm -1246354524): from a dozen meters off
+ *   the lake shows no pattern of them, only their light, and their green.
  *
  * The fog: the game lays its fog over the finished frame, by each pixel's depth, and the water writes its depth: the
  * water is fogged once, at its own distance, and what shows through it is not fogged by its own. Here each material
@@ -444,6 +446,40 @@ export function packSpread(caustics: Pixels, noise: Pixels, curves: GameWaterSet
   return Uint8Array.from(caustics.data, (_, i) => [light(caustics.data[i]), spread(noise.data[i]), spread(noise.data[i]), 255][i % 4]);
 }
 
+/** One size of a picture: its largest, or one of its smaller copies. */
+export interface Copy { data: Uint8Array, width: number, height: number }
+
+/**
+ * EXACT, read in the caustics' own smaller copies (bitm -1246354524, 512 across): against plain averages of the largest
+ * their contrast is 1, 0.8, 0.6, 0.4, 0.2 and then 0, about the same mean.
+ */
+export const CAUSTICS_FADE = 5;
+
+/** Four numbers a pixel at half the size: each pixel the average of the four it covers (two, along a side of one pixel). */
+function halved(whole: Float64Array, width: number, height: number): Float64Array {
+  const across = Math.max(1, width >> 1), down = Math.max(1, height >> 1);
+  const at = (x: number, y: number) => (Math.min(y, height - 1) * width + Math.min(x, width - 1)) * 4;
+  return Float64Array.from({ length: across * down * 4 }, (_, i) => {
+    const channel = i % 4, pixel = i >> 2, x = 2 * (pixel % across), y = 2 * Math.floor(pixel / across);
+    return (whole[at(x, y) + channel] + whole[at(x + 1, y) + channel] + whole[at(x, y + 1) + channel] + whole[at(x + 1, y + 1) + channel]) / 4;
+  });
+}
+
+/** The packed caustics and noise (packSpread) and its smaller copies, down to one pixel: each the average of the one before, the caustics' red fading to its mean. */
+export function spreadCopies(data: Uint8Array, width: number, height: number): Copy[] {
+  const copies: Copy[] = [{ data, width, height }], reds = data.filter((_, i) => i % 4 === 0);
+  const mean = reds.reduce((sum, red) => sum + red, 0) / reds.length;
+  let whole = Float64Array.from(data);
+  while (width > 1 || height > 1) {
+    whole = halved(whole, width, height);
+    width = Math.max(1, width >> 1);
+    height = Math.max(1, height >> 1);
+    const kept = Math.max(0, 1 - copies.length / CAUSTICS_FADE);
+    copies.push({ data: Uint8Array.from(whole, (value, i) => Math.round(i % 4 === 0 ? mean + (value - mean) * kept : value)), width, height });
+  }
+  return copies;
+}
+
 /** A picture's pixels from its data URI, at its own size or stretched to one. */
 export async function readPixels(url: string, size?: { width: number, height: number }): Promise<Pixels> {
   const image = new Image();
@@ -502,13 +538,14 @@ export function gameWater(THREE: Three, renderer: WaterRenderer, model: Object3D
   const waters = new Set<Object3D>();
   const pictures = new Set<Texture>();
   let gone = false;
-  /** A packed picture, repeated, its smaller copies for the distance. */
-  const texture = (data: Uint8Array, width: number, height: number): Texture => {
+  /** A packed picture, repeated, its smaller copies for the distance: its own when it brings them. */
+  const texture = (data: Uint8Array, width: number, height: number, copies: Copy[] = []): Texture => {
     const made = new THREE.DataTexture(data, width, height);
     made.wrapS = made.wrapT = THREE.RepeatWrapping;
     made.magFilter = THREE.LinearFilter;
     made.minFilter = THREE.LinearMipmapLinearFilter;
-    made.generateMipmaps = true;
+    made.mipmaps = copies as unknown as typeof made.mipmaps;
+    made.generateMipmaps = copies.length === 0;
     made.needsUpdate = true;
     pictures.add(made);
     return made;
@@ -516,10 +553,10 @@ export function gameWater(THREE: Three, renderer: WaterRenderer, model: Object3D
   /** A water's two pictures: flat waves, no caustics and the noise's middle, until its file's are read. */
   const samplersOf = (surface: GameWaterSurface) => {
     const waves = { value: texture(new Uint8Array([128, 128, 128, 128]), 1, 1) }, spread = { value: texture(new Uint8Array([0, 55, 55, 255]), 1, 1) };
-    const put = (sampler: { value: Texture }, data: Uint8Array, { width, height }: Pixels) => {
+    const put = (sampler: { value: Texture }, data: Uint8Array, { width, height }: Pixels, copies?: Copy[]) => {
       if (gone) return;
       const was = sampler.value;
-      sampler.value = texture(data, width, height);
+      sampler.value = texture(data, width, height, copies);
       pictures.delete(was);
       was.dispose();
     };
@@ -527,7 +564,8 @@ export function gameWater(THREE: Three, renderer: WaterRenderer, model: Object3D
       const first = await read(surface.pictures.normal1), second = await read(surface.pictures.normal2, first);
       put(waves, packWaves(first, second, settings.curves), first);
       const caustics = await read(surface.pictures.caustics), noise = await read(surface.pictures.noise, caustics);
-      put(spread, packSpread(caustics, noise, settings.curves), caustics);
+      const packedSpread = packSpread(caustics, noise, settings.curves);
+      put(spread, packedSpread, caustics, spreadCopies(packedSpread, caustics.width, caustics.height));
     };
     return { gameWaterWaves: waves, gameWaterSpread: spread, ready: packed() };
   };
