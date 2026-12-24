@@ -115,6 +115,9 @@ function bonesOf(THREE: Three, { mesh, holder }: Piece, bones: BoneList): (corne
   };
 }
 
+/** How many corners a geometry's triangles have, listed or one after another. */
+const listedIn = (geometry: Geometry): number => geometry.index?.count ?? geometry.getAttribute('position').count;
+
 /** Copies an attribute's numbers as they are, from the corner `first` on. */
 function copyRows(attribute: Attribute, out: Numbers, first: number) {
   // Its own numbers may stand in a longer row (padded to four bytes)
@@ -131,17 +134,17 @@ async function gather(THREE: Three, pieces: readonly Piece[], names: readonly st
     return { name, itemSize, normalized, out: new (array.constructor as new (length: number) => Numbers)(total * itemSize) };
   });
   const skinIndex = new Uint16Array(total * 4), skinWeight = new Float32Array(total * 4);
-  const index = new Uint32Array(pieces.reduce((sum, { mesh }) => sum + mesh.geometry.index!.count, 0)), starts: number[] = [], ranges: Range[] = [];
+  const index = new Uint32Array(pieces.reduce((sum, { mesh }) => sum + listedIn(mesh.geometry), 0)), starts: number[] = [], ranges: Range[] = [];
   let first = 0, listed = 0;
   for (const [at, piece] of pieces.entries()) {
-    const { geometry } = piece.mesh, boneOf = bonesOf(THREE, piece, bones), corners = geometry.index!;
+    const { geometry } = piece.mesh, boneOf = bonesOf(THREE, piece, bones), corners = geometry.index, count = listedIn(geometry);
     for (const { name, out } of kept) copyRows(geometry.getAttribute(name) as Attribute, out, first);
     for (let corner = 0; corner < counts[at]; corner++) for (let k = 0; k < 4; k++) [skinIndex[(first + corner) * 4 + k], skinWeight[(first + corner) * 4 + k]] = boneOf(corner, k);
-    for (let i = 0; i < corners.count; i++) index[listed + i] = first + corners.getX(i);
+    for (let i = 0; i < count; i++) index[listed + i] = first + (corners?.getX(i) ?? i);
     starts.push(first);
-    ranges.push({ start: listed, count: corners.count });
+    ranges.push({ start: listed, count });
     first += counts[at];
-    listed += corners.count;
+    listed += count;
     await pause();
   }
   const made = new THREE.BufferGeometry();
@@ -171,7 +174,7 @@ function solidsOf(body: Body): { lit: Piece[], shapes: Piece[] } | null {
   });
   // An older render, in more pieces than are outlined, is tinted instead: its materials are its own
   const shapes = [...units].map(piece), all = [...lit, ...shapes];
-  return outlined < shapes.length || all.some(({ mesh: { geometry, material } }) => !geometry.index || Array.isArray(material) || Object.keys(geometry.morphAttributes).length > 0) ? null : { lit, shapes };
+  return outlined < shapes.length || all.some(({ mesh: { geometry, material } }) => Array.isArray(material) || Object.keys(geometry.morphAttributes).length > 0 || !SHAPED.every(name => geometry.hasAttribute(name))) ? null : { lit, shapes };
 }
 
 /** The bodies' pieces by what they are drawn with: the lit ones by their kind, their shapes by how the corners are kept. */

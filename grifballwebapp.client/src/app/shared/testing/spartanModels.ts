@@ -93,6 +93,8 @@ export const triangleWith = (clip: string | null): string => {
   return `data:model/gltf+json;base64,${btoa(JSON.stringify(gltf))}`;
 };
 export const triangle = triangleWith(null);
+/** The triangle with normals (its corners' own places). */
+export const solidTriangle = (): string => `data:model/gltf+json;base64,${btoa(atob(triangle.split(',')[1]).replace('"POSITION":0', '"POSITION":0,"NORMAL":0'))}`;
 
 /** The triangle with a size × size picture on it. */
 export const texturedTriangle = (size: number): string => {

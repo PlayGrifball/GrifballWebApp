@@ -13,7 +13,7 @@ import { joinShapes } from './gameWhole';
 import { GAME_DISTANCE } from './gameLights';
 import { GRAZING_GLSL, GRAZING_PATCH } from './gameReflections';
 import { VOLUME_AFTER_FRAMES, VOLUME_CHUNK } from './gameReflectionVolume';
-import { coatedTriangle, fakeAnisotropy, fakeGpu, fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
+import { coatedTriangle, fakeAnisotropy, fakeGpu, fakeGraphics, FakeGraphics, skipHeavyGraphics, solidTriangle, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
 import type { Camera, DirectionalLight, Material, Mesh, MeshStandardMaterial, Object3D, OrthographicCamera, PerspectiveCamera, Scene, Texture, Vector2, Vector3 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { ReplayFlight } from './replayFlight';
@@ -1258,6 +1258,37 @@ describe('with the game\'s own clips', () => {
     scene.plainCourt();
 
     expect(named('goal-0').position.y).toBeCloseTo(0.05, 6);
+    scene.dispose();
+  });
+
+  it('draws the Spartans together once none has come for a moment, and one by one while another comes', async () => {
+    // A card that can copy between pictures: what the Spartans share theirs by
+    const copying: FakeGraphics['graphics'] = async (THREE, canvas) => {
+      const made = await graphics(THREE, canvas);
+      return { ...made, renderer: { ...made.renderer, copyTextureToTexture: () => undefined, initTexture: () => undefined, getContext: () => ({ getParameter: () => 256 }) } as typeof made.renderer };
+    };
+    const until = async (done: () => boolean) => { for (let i = 0; i < 400 && !done(); i++) await new Promise(resolve => { setTimeout(resolve, 10); }); };
+    const crowd = () => draw(0).scene.getObjectByName('crowd');
+    const outlined = () => !!named('player-0').getObjectByName('team-glow');
+    const warned = log(), scene = await createReplayScene(sized(), replay, null, colors, none, warned, copying);
+    scene.show(momentsAt(replay, 1000), null);
+    await scene.spartan(0, solidTriangle());
+    expect([outlined(), crowd()]).toEqual([true, undefined]);
+
+    await until(() => !!crowd());
+    expect(crowd()!.children.map(part => part.name)).toContain('team-glow');
+    expect(outlined()).toBeFalse();
+    scene.outlines(false);
+    expect(crowd()!.getObjectByName('team-glow')!.visible).toBeFalse();
+
+    // A newer render of theirs is drawn by itself, and what is left of the old one is gone with it, until all are put together again
+    const first = crowd();
+    await scene.spartan(0, solidTriangle());
+    expect(outlined()).toBeTrue();
+    expect(crowd()).toBe(first);
+    await until(() => !!crowd() && crowd() !== first);
+    expect(crowd()!.getObjectByName('team-glow')!.visible).toBeFalse();
+    expect(warned.warn).not.toHaveBeenCalled();
     scene.dispose();
   });
 
